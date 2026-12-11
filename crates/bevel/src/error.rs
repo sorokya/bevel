@@ -12,6 +12,8 @@ pub enum ErrorKind {
     Graphics,
     /// The app could not be mounted into the web page.
     Mount,
+    /// A font file is invalid or unsupported.
+    Font,
 }
 
 /// An error from running a bevel app.

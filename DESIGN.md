@@ -64,6 +64,7 @@ through typed handles. This is the Win32 model (controls send `WM_COMMAND` and y
 `SetWindowText(hwnd, …)`), with Rust types instead of `HWND`s and integers.
 
 ```rust
+#[derive(Clone)]
 enum Msg { Increment }
 
 struct App { count: i32, label: Handle<Label> }
@@ -72,7 +73,8 @@ impl Application for App {
     type Message = Msg;
 
     fn init(ui: &mut Ui<Msg>) -> Self {
-        let form = ui.form().caption("Hello").size(300, 200);
+        ui.set_font(Font::from_bytes(FONT).expect("valid font")); // fonts ship separately (§9.2)
+        let mut form = ui.form().caption("Hello").size(300, 200);
         let label = form.add(Label::new("0").bounds(10, 10, 100, 20));
         form.add(Button::new("&Increment").bounds(10, 40, 75, 23).on_click(Msg::Increment));
         App { count: 0, label }

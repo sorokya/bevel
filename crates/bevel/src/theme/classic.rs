@@ -26,6 +26,10 @@ pub struct Scheme {
     pub button_text: Color,
     pub window: Color,
     pub window_text: Color,
+    /// `COLOR_WINDOWFRAME`: the outline of default buttons.
+    pub window_frame: Color,
+    /// `COLOR_GRAYTEXT`.
+    pub gray_text: Color,
 }
 
 impl Scheme {
@@ -51,6 +55,8 @@ impl Scheme {
             button_text: Color::rgb(0x000000),
             window: Color::rgb(0xffffff),
             window_text: Color::rgb(0x000000),
+            window_frame: Color::rgb(0x000000),
+            gray_text: Color::rgb(0x808080),
         }
     }
 
@@ -76,6 +82,8 @@ impl Scheme {
             button_text: Color::rgb(0x000000),
             window: Color::rgb(0xffffff),
             window_text: Color::rgb(0x000000),
+            window_frame: Color::rgb(0x000000),
+            gray_text: Color::rgb(0x808080),
         }
     }
 }

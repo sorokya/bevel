@@ -7,7 +7,9 @@
 use crate::{
     color::Color,
     geometry::{Point, Rect, Size},
+    paint::PaintCx,
     render::DrawList,
+    text::TextStyle,
     theme::classic::Scheme,
 };
 
@@ -228,8 +230,15 @@ pub(crate) struct FrameLook<'a> {
 }
 
 /// Paints the frame and fills the client area with the button face color.
-pub(crate) fn paint(list: &mut DrawList, layout: &FrameLayout, look: &FrameLook<'_>) {
+/// Paints the frame, caption and empty client area, with `caption` as the title.
+pub(crate) fn paint(
+    cx: &mut PaintCx<'_>,
+    layout: &FrameLayout,
+    look: &FrameLook<'_>,
+    caption: &str,
+) {
     let s = look.scheme;
+    let list = cx.list();
     let outer = layout.outer;
     if layout.border > 0 {
         let border = if look.active {
@@ -267,6 +276,33 @@ pub(crate) fn paint(list: &mut DrawList, layout: &FrameLayout, look: &FrameLook<
     for (button, rect) in &layout.buttons {
         paint_caption_button(list, *rect, *button, look.pressed == Some(*button), s);
     }
+
+    // Caption text: bold, left-aligned, clipped short of the buttons.
+    let style = TextStyle {
+        bold: true,
+        ..TextStyle::default()
+    };
+    let height = cx.measure(caption, style).height;
+    let text_area = Rect::new(
+        layout.caption.x + 2,
+        layout.caption.y,
+        layout.buttons[0].1.x - 2 - (layout.caption.x + 2),
+        layout.caption.height,
+    );
+    let color = if look.active {
+        s.caption_text
+    } else {
+        s.inactive_caption_text
+    };
+    cx.list().push_clip(text_area);
+    cx.text(
+        Point::new(text_area.x, text_area.y + (text_area.height - height) / 2),
+        caption,
+        color,
+        style,
+        None,
+    );
+    cx.list().pop_clip();
 }
 
 /// Draws a two-pixel 3D edge like Win32 `DrawEdge`: `outer` and `inner` are

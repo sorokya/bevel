@@ -1,0 +1,13 @@
+[package]
+name = "fontgen"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Converts fonts into bevel's pre-drawn strike format (.bvf)"
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+bevel.workspace = true

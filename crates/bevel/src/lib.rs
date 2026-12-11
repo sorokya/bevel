@@ -32,9 +32,13 @@ mod color;
 mod error;
 mod frame;
 mod geometry;
+mod paint;
 mod platform;
 mod render;
+mod text;
 pub mod theme;
+mod widget;
+pub mod widgets;
 
 pub use app::{Application, FormBuilder, FormId, Sender, Ui};
 pub use color::Color;
@@ -43,6 +47,9 @@ pub use geometry::{Point, Rect, Size};
 pub use platform::run;
 #[cfg(target_arch = "wasm32")]
 pub use platform::run_in;
+pub use text::Font;
+pub use widget::{Anchors, Handle, Widget};
+pub use widgets::{Button, Label};
 
 /// The version of bevel this app was built with.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

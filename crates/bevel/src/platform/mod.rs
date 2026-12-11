@@ -27,7 +27,10 @@ use crate::{
     app::{Application, FormId, Ui},
     frame::{self, CaptionButton, Edge, FrameLayout, FrameLook, Part, WindowState},
     geometry::{Point, Rect, Size},
-    render::{DrawList, FrameResult, Gpu, RenderSurface},
+    paint::PaintCx,
+    render::{Atlas, DrawList, FrameResult, Gpu, RenderSurface},
+    text::{GlyphCache, TextPainter},
+    widget::{Base, EventCx, PointerEvent, PointerKind, WidgetId},
 };
 
 /// Runs the app until its last form closes.
@@ -129,6 +132,10 @@ struct Host {
     /// A caption button being held down.
     pressed: Option<(FormId, CaptionButton)>,
     drag: Option<Drag>,
+    /// The widget under the pointer.
+    hover: Option<(FormId, WidgetId)>,
+    /// The widget the left button went down on: it gets every pointer event until release.
+    capture: Option<(FormId, WidgetId)>,
     focused: bool,
     cursor: CursorIcon,
     title: String,
@@ -145,6 +152,8 @@ impl Host {
             pointer: None,
             pressed: None,
             drag: None,
+            hover: None,
+            capture: None,
             focused: false,
             cursor: CursorIcon::Default,
             title: String::new(),
@@ -188,6 +197,8 @@ struct Runner<A: Application> {
     #[cfg(target_arch = "wasm32")]
     gpu_result: web::GpuSlot,
     draw: DrawList,
+    atlas: Atlas,
+    glyphs: GlyphCache,
     error: Rc<RefCell<Option<Error>>>,
     #[cfg(not(target_arch = "wasm32"))]
     dev: dev::DevHooks,
@@ -209,6 +220,8 @@ impl<A: Application> Runner<A> {
             #[cfg(target_arch = "wasm32")]
             gpu_result: Default::default(),
             draw: DrawList::new(),
+            atlas: Atlas::new(),
+            glyphs: GlyphCache::default(),
             error,
             #[cfg(not(target_arch = "wasm32"))]
             dev: dev::DevHooks::from_env(std::time::Instant::now()),
@@ -267,6 +280,23 @@ impl<A: Application> Runner<A> {
             GpuState::Pending | GpuState::Failed => {}
         }
 
+        if self.ui.font_changed {
+            self.ui.font_changed = false;
+            self.glyphs.clear();
+            self.atlas = Atlas::new();
+        }
+        let redraw = std::mem::take(&mut self.ui.redraw);
+        if !self.ui.dirty {
+            for host in self.hosts.values() {
+                let shows = |id: &FormId| match &host.kind {
+                    HostKind::Native(form) => form == id,
+                    HostKind::Desktop { z_order } => z_order.contains(id),
+                };
+                if redraw.iter().any(shows) {
+                    host.window.request_redraw();
+                }
+            }
+        }
         if self.ui.dirty {
             self.ui.dirty = false;
             for host in self.hosts.values_mut() {
@@ -506,6 +536,12 @@ impl<A: Application> Runner<A> {
             }
             WindowEvent::PointerLeft { .. } => {
                 host.pointer = None;
+                if host.capture.is_none()
+                    && let Some(hover) = host.hover.take()
+                {
+                    let layouts = layouts(&self.ui, host);
+                    send_pointer(&mut self.ui, &layouts, hover, PointerKind::Leave, None);
+                }
                 if host.pressed.is_some() {
                     host.window.request_redraw();
                 }
@@ -556,10 +592,46 @@ impl<A: Application> Runner<A> {
             None => {}
         }
 
-        let cursor = match hit_test(&self.ui, host, point) {
+        let hit = hit_test(&self.ui, host, point);
+        let cursor = match hit {
             Some((_, _, Part::Border(edge))) => resize_cursor(edge),
             _ => CursorIcon::Default,
         };
+        let layouts = layouts(&self.ui, host);
+        if let Some(capture) = host.capture {
+            send_pointer(
+                &mut self.ui,
+                &layouts,
+                capture,
+                PointerKind::Move,
+                Some(point),
+            );
+        } else {
+            let target = match hit {
+                Some((form, layout, Part::Client)) => {
+                    widget_at(&self.ui, form, layout.client, point).map(|widget| (form, widget))
+                }
+                _ => None,
+            };
+            if target != host.hover {
+                if let Some(old) = host.hover {
+                    send_pointer(&mut self.ui, &layouts, old, PointerKind::Leave, Some(point));
+                }
+                if let Some(new) = target {
+                    send_pointer(&mut self.ui, &layouts, new, PointerKind::Enter, Some(point));
+                }
+                host.hover = target;
+            }
+            if let Some(target) = target {
+                send_pointer(
+                    &mut self.ui,
+                    &layouts,
+                    target,
+                    PointerKind::Move,
+                    Some(point),
+                );
+            }
+        }
         let host = self.hosts.get_mut(&window_id).expect("host exists");
         host.set_cursor(cursor);
         if host.pressed.is_some() {
@@ -616,7 +688,33 @@ impl<A: Application> Runner<A> {
                 host.pressed = Some((id, button));
                 host.window.request_redraw();
             }
-            Part::Caption | Part::Client => {}
+            Part::Client => {
+                let Some(widget) = widget_at(&self.ui, id, layout.client, point) else {
+                    return;
+                };
+                host.capture = Some((id, widget));
+                let focusable = self
+                    .ui
+                    .widgets
+                    .get(widget)
+                    .is_some_and(|entry| entry.widget.focusable());
+                if let Some(form) = self.ui.forms.get_mut(id)
+                    && focusable
+                    && form.focus != Some(widget)
+                {
+                    form.focus = Some(widget);
+                    self.ui.redraw.push(id);
+                }
+                let layouts = layouts(&self.ui, host);
+                send_pointer(
+                    &mut self.ui,
+                    &layouts,
+                    (id, widget),
+                    PointerKind::Down,
+                    Some(point),
+                );
+            }
+            Part::Caption => {}
         }
     }
 
@@ -625,6 +723,16 @@ impl<A: Application> Runner<A> {
             return;
         };
         host.drag = None;
+        if let Some(capture) = host.capture.take() {
+            let layouts = layouts(&self.ui, host);
+            send_pointer(
+                &mut self.ui,
+                &layouts,
+                capture,
+                PointerKind::Up,
+                host.pointer,
+            );
+        }
         let Some((id, button)) = host.pressed.take() else {
             return;
         };
@@ -668,6 +776,8 @@ impl<A: Application> Runner<A> {
             hosts,
             gpu,
             draw,
+            atlas,
+            glyphs,
             #[cfg(not(target_arch = "wasm32"))]
             dev,
             ..
@@ -691,15 +801,47 @@ impl<A: Application> Runner<A> {
                 });
                 (form == *id && over).then_some(button)
             });
+            let Some(form) = ui.forms.get(*id) else {
+                continue;
+            };
+            let mut cx = PaintCx {
+                text: TextPainter {
+                    list: draw,
+                    atlas,
+                    cache: glyphs,
+                    font: ui.font.as_ref(),
+                },
+                scheme: &ui.scheme,
+                rect: layout.outer,
+                focused: false,
+            };
             frame::paint(
-                draw,
+                &mut cx,
                 layout,
                 &FrameLook {
                     active,
                     pressed,
                     scheme: &ui.scheme,
                 },
+                &form.caption,
             );
+            cx.list().push_clip(layout.client);
+            for child in &form.children {
+                let Some(entry) = ui.widgets.get(*child) else {
+                    continue;
+                };
+                let base = entry.widget.base();
+                if !base.visible {
+                    continue;
+                }
+                let rect = widget_rect(base, layout.client);
+                cx.rect = rect;
+                cx.focused = active && form.focus == Some(*child);
+                cx.list().push_clip(rect);
+                entry.widget.paint(&mut cx);
+                cx.list().pop_clip();
+            }
+            cx.list().pop_clip();
         }
         let clear = match host.kind {
             HostKind::Native(_) => ui.scheme.button_face,
@@ -709,7 +851,7 @@ impl<A: Application> Runner<A> {
             return;
         };
         let window = host.window.clone();
-        match gpu.render(surface, draw, clear, || window.pre_present_notify()) {
+        match gpu.render(surface, draw, atlas, clear, || window.pre_present_notify()) {
             FrameResult::Retry => window.request_redraw(),
             FrameResult::Skipped => {}
             FrameResult::Presented => {
@@ -719,7 +861,7 @@ impl<A: Application> Runner<A> {
                     if dev.wants_capture(window_id) {
                         let size = window.surface_size();
                         let size = (size.width, size.height);
-                        let pixels = gpu.capture(draw, size, clear);
+                        let pixels = gpu.capture(draw, atlas, size, clear);
                         let name = match host.kind {
                             HostKind::Native(id) => ui
                                 .forms
@@ -780,6 +922,58 @@ fn layouts<M: Send + 'static>(ui: &Ui<M>, host: &Host) -> Vec<(FormId, FrameLayo
                 })
                 .collect()
         }
+    }
+}
+
+/// Where a widget is, in host logical pixels, inside a form's client area.
+fn widget_rect(base: &Base, client: Rect) -> Rect {
+    base.layout(client.size()).translate(client.origin())
+}
+
+/// The topmost visible, enabled widget of `form` under `point`.
+fn widget_at<M: Send + 'static>(
+    ui: &Ui<M>,
+    form: FormId,
+    client: Rect,
+    point: Point,
+) -> Option<WidgetId> {
+    let form = ui.forms.get(form)?;
+    form.children.iter().rev().copied().find(|id| {
+        ui.widgets.get(*id).is_some_and(|entry| {
+            let base = entry.widget.base();
+            base.visible && base.enabled && widget_rect(base, client).contains(point)
+        })
+    })
+}
+
+/// Delivers a pointer event to a widget. `point` is in host logical pixels; `None` means the
+/// pointer left the window.
+fn send_pointer<M: Send + 'static>(
+    ui: &mut Ui<M>,
+    layouts: &[(FormId, FrameLayout)],
+    (form, widget): (FormId, WidgetId),
+    kind: PointerKind,
+    point: Option<Point>,
+) {
+    let Some((_, layout)) = layouts.iter().find(|(id, _)| *id == form) else {
+        return;
+    };
+    let Some(entry) = ui.widgets.get_mut(widget) else {
+        return;
+    };
+    let rect = widget_rect(entry.widget.base(), layout.client);
+    let event = PointerEvent {
+        kind,
+        position: point.map_or(Point::new(-1, -1), |point| point - rect.origin()),
+        inside: point.is_some_and(|point| rect.contains(point) && layout.client.contains(point)),
+    };
+    let mut cx = EventCx {
+        queue: &mut ui.queue,
+        redraw: false,
+    };
+    entry.widget.pointer(event, &mut cx);
+    if cx.redraw && !ui.redraw.contains(&form) {
+        ui.redraw.push(form);
     }
 }
 

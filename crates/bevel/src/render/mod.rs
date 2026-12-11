@@ -1,12 +1,15 @@
-//! Rendering (DESIGN.md §6): a draw list and the wgpu backend that draws it.
+//! Rendering (DESIGN.md §6): a backend-independent draw list and atlas, and the wgpu backend
+//! that draws them.
 //!
-//! M0 so far: solid and gradient quads. Textures, clipping and the backend trait follow in
-//! M0 item 3.
+//! The backend boundary is `DrawList` + `Atlas` in, pixels out. Everything wgpu-specific lives
+//! in `Gpu` and `RenderSurface`; there is no `Backend` trait until a second backend exists.
 
+mod atlas;
 mod draw;
 
 use std::sync::Arc;
 
+pub(crate) use atlas::Atlas;
 pub(crate) use draw::DrawList;
 use draw::Vertex;
 use winit::window::Window;
@@ -23,6 +26,7 @@ pub(crate) struct Gpu {
     shader: wgpu::ShaderModule,
     pipelines: Vec<(wgpu::TextureFormat, wgpu::RenderPipeline)>,
     globals: wgpu::Buffer,
+    atlas_texture: wgpu::Texture,
     bind_group: wgpu::BindGroup,
     vertex_buffer: Option<wgpu::Buffer>,
     index_buffer: Option<wgpu::Buffer>,
@@ -86,17 +90,35 @@ impl Gpu {
     ) -> Self {
         let shader = device.create_shader_module(wgpu::include_wgsl!("shader.wgsl"));
         let bind_group_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("bevel globals"),
-            entries: &[wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::VERTEX,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
+            label: Some("bevel"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
                 },
-                count: None,
-            }],
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+            ],
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("bevel"),
@@ -109,24 +131,56 @@ impl Gpu {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
+        let atlas_texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("bevel atlas"),
+            size: wgpu::Extent3d {
+                width: atlas::ATLAS_SIZE,
+                height: atlas::ATLAS_SIZE,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
+        // Nearest sampling: pixel art and text stay crisp at whole-number scales.
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("bevel atlas"),
+            ..Default::default()
+        });
         let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("bevel globals"),
+            label: Some("bevel"),
             layout: &bind_group_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: globals.as_entire_binding(),
-            }],
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: globals.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(
+                        &atlas_texture.create_view(&Default::default()),
+                    ),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::Sampler(&sampler),
+                },
+            ],
         });
         Self {
             instance,
             adapter,
             device,
             queue,
-
             pipeline_layout,
             shader,
             pipelines: Vec::new(),
             globals,
+            atlas_texture,
             bind_group,
             vertex_buffer: None,
             index_buffer: None,
@@ -191,6 +245,7 @@ impl Gpu {
         &mut self,
         target: &mut RenderSurface,
         list: &DrawList,
+        atlas: &mut Atlas,
         clear: Color,
         pre_present: impl FnOnce(),
     ) -> FrameResult {
@@ -219,22 +274,51 @@ impl Gpu {
             ..Default::default()
         });
         let size = (target.config.width, target.config.height);
-        let encoder = self.encode(list, &view, target.view_format, size, clear);
+        let encoder = self.encode(list, atlas, &view, target.view_format, size, clear);
         self.queue.submit([encoder.finish()]);
         pre_present();
         self.queue.present(frame);
         FrameResult::Presented
     }
 
-    /// Records drawing `list` into `view` (of `format` and `size`) after clearing it to `clear`.
+    /// Uploads atlas changes, then records drawing `list` into `view` (of `format` and `size`)
+    /// after clearing it to `clear`.
     fn encode(
         &mut self,
         list: &DrawList,
+        atlas: &mut Atlas,
         view: &wgpu::TextureView,
         format: wgpu::TextureFormat,
         (width, height): (u32, u32),
         clear: Color,
     ) -> wgpu::CommandEncoder {
+        if let Some((dirty, pixels)) = atlas.take_dirty() {
+            let row = atlas::ATLAS_SIZE * 4;
+            self.queue.write_texture(
+                wgpu::TexelCopyTextureInfo {
+                    texture: &self.atlas_texture,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d {
+                        x: dirty.x as u32,
+                        y: dirty.y as u32,
+                        z: 0,
+                    },
+                    aspect: wgpu::TextureAspect::All,
+                },
+                pixels,
+                wgpu::TexelCopyBufferLayout {
+                    offset: u64::from(dirty.y as u32 * row + dirty.x as u32 * 4),
+                    bytes_per_row: Some(row),
+                    rows_per_image: None,
+                },
+                wgpu::Extent3d {
+                    width: dirty.width as u32,
+                    height: dirty.height as u32,
+                    depth_or_array_layers: 1,
+                },
+            );
+        }
+
         let viewport = [width as f32, height as f32, 0.0, 0.0];
         self.queue
             .write_buffer(&self.globals, 0, bytemuck::cast_slice(&viewport));
@@ -288,7 +372,23 @@ impl Gpu {
                 pass.set_bind_group(0, &self.bind_group, &[]);
                 pass.set_vertex_buffer(0, vertices.slice(..));
                 pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
-                pass.draw_indexed(0..list.indices.len() as u32, 0, 0..1);
+                for batch in list.batches() {
+                    let (x, y, w, h) = match batch.clip {
+                        None => (0, 0, width, height),
+                        Some(clip) => {
+                            let x = clip.x.clamp(0, width as i32);
+                            let y = clip.y.clamp(0, height as i32);
+                            let right = clip.right().clamp(x, width as i32);
+                            let bottom = clip.bottom().clamp(y, height as i32);
+                            (x as u32, y as u32, (right - x) as u32, (bottom - y) as u32)
+                        }
+                    };
+                    if w == 0 || h == 0 {
+                        continue;
+                    }
+                    pass.set_scissor_rect(x, y, w, h);
+                    pass.draw_indexed(batch.indices.clone(), 0, 0..1);
+                }
             }
         }
         encoder
@@ -299,6 +399,7 @@ impl Gpu {
     pub fn capture(
         &mut self,
         list: &DrawList,
+        atlas: &mut Atlas,
         (width, height): (u32, u32),
         clear: Color,
     ) -> Vec<u8> {
@@ -320,7 +421,14 @@ impl Gpu {
             texture_binding_view_dimension: None,
         });
         let view = texture.create_view(&Default::default());
-        let mut encoder = self.encode(list, &view, format, (extent.width, extent.height), clear);
+        let mut encoder = self.encode(
+            list,
+            atlas,
+            &view,
+            format,
+            (extent.width, extent.height),
+            clear,
+        );
 
         let row = extent.width * 4;
         let padded_row =
@@ -382,7 +490,11 @@ impl Gpu {
                     buffers: &[Some(wgpu::VertexBufferLayout {
                         array_stride: std::mem::size_of::<Vertex>() as u64,
                         step_mode: wgpu::VertexStepMode::Vertex,
-                        attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Unorm8x4],
+                        attributes: &wgpu::vertex_attr_array![
+                            0 => Float32x2,
+                            1 => Float32x2,
+                            2 => Unorm8x4
+                        ],
                     })],
                 },
                 fragment: Some(wgpu::FragmentState {
