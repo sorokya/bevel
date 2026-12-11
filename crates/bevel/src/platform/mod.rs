@@ -1,0 +1,865 @@
+//! The platform layer (DESIGN.md §5): runs the winit event loop and hosts forms in windows.
+//!
+//! A form lives in a *host*, which is one winit window:
+//! - **Native**: one OS window per form. The OS moves, resizes, minimizes and maximizes it; bevel
+//!   draws the frame inside the window.
+//! - **Desktop**: one window (the browser canvas, or an OS window when `BEVEL_VIRTUAL_WINDOWS=1`
+//!   is set) holding any number of *virtual* windows that bevel manages itself.
+
+#[cfg(not(target_arch = "wasm32"))]
+mod dev;
+#[cfg(target_arch = "wasm32")]
+mod web;
+
+use std::{cell::RefCell, collections::HashMap, rc::Rc, sync::Arc};
+
+use winit::{
+    application::ApplicationHandler,
+    cursor::CursorIcon,
+    dpi::{PhysicalPosition, PhysicalSize},
+    event::{ElementState, MouseButton, WindowEvent},
+    event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
+    window::{ResizeDirection, Window, WindowAttributes, WindowId},
+};
+
+use crate::{
+    Error,
+    app::{Application, FormId, Ui},
+    frame::{self, CaptionButton, Edge, FrameLayout, FrameLook, Part, WindowState},
+    geometry::{Point, Rect, Size},
+    render::{DrawList, FrameResult, Gpu, RenderSurface},
+};
+
+/// Runs the app until its last form closes.
+///
+/// On desktop each form is a native window (set `BEVEL_VIRTUAL_WINDOWS=1` to get the browser's
+/// behavior instead: one window with virtual windows inside). In the browser the app fills
+/// `<body>`; use `run_in` (WASM only) to mount it into a specific element.
+pub fn run<A: Application>() -> Result<(), Error> {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let virtual_windows = std::env::var_os("BEVEL_VIRTUAL_WINDOWS").is_some_and(|v| v != "0");
+        start::<A>(if virtual_windows {
+            Mode::Virtual
+        } else {
+            Mode::Native
+        })
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        run_in::<A>(web::body()?)
+    }
+}
+
+/// Runs the app inside `element`: a `<canvas>` is drawn into directly, any other element gets a
+/// canvas that fills it.
+#[cfg(target_arch = "wasm32")]
+pub fn run_in<A: Application>(element: web_sys::HtmlElement) -> Result<(), Error> {
+    start::<A>(Mode::Web(element))
+}
+
+enum Mode {
+    #[cfg(not(target_arch = "wasm32"))]
+    Native,
+    #[cfg(not(target_arch = "wasm32"))]
+    Virtual,
+    #[cfg(target_arch = "wasm32")]
+    Web(web_sys::HtmlElement),
+}
+
+fn start<A: Application>(mode: Mode) -> Result<(), Error> {
+    #[cfg(not(target_arch = "wasm32"))]
+    let started = std::time::Instant::now();
+    let event_loop = EventLoop::new()?;
+    let error = Rc::new(RefCell::new(None));
+    #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
+    let mut runner = Runner::<A>::new(event_loop.create_proxy(), mode, error.clone());
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        runner.dev = dev::DevHooks::from_env(started);
+    }
+    // On the web this returns immediately and the browser drives the loop.
+    event_loop.run_app(Box::new(runner))?;
+    match error.borrow_mut().take() {
+        Some(error) => Err(error),
+        None => Ok(()),
+    }
+}
+
+/// Logical-to-device pixel factor for an OS scale factor (DESIGN.md §8).
+fn ui_scale(scale_factor: f64) -> i32 {
+    (scale_factor.round() as i32).max(1)
+}
+
+fn physical(size: Size, scale: i32) -> PhysicalSize<u32> {
+    PhysicalSize::new(
+        (size.width.max(1) * scale) as u32,
+        (size.height.max(1) * scale) as u32,
+    )
+}
+
+enum HostKind {
+    Native(FormId),
+    /// Virtual windows, bottom to top.
+    Desktop {
+        z_order: Vec<FormId>,
+    },
+}
+
+enum Drag {
+    Move {
+        form: FormId,
+        grab: Point,
+    },
+    Resize {
+        form: FormId,
+        edge: Edge,
+        start: Point,
+        bounds: Rect,
+    },
+}
+
+struct Host {
+    window: Arc<dyn Window>,
+    surface: Option<RenderSurface>,
+    kind: HostKind,
+    scale: i32,
+    /// Pointer position in logical pixels, if it is over the window.
+    pointer: Option<Point>,
+    /// A caption button being held down.
+    pressed: Option<(FormId, CaptionButton)>,
+    drag: Option<Drag>,
+    focused: bool,
+    cursor: CursorIcon,
+    title: String,
+}
+
+impl Host {
+    fn new(window: Arc<dyn Window>, kind: HostKind) -> Self {
+        let scale = ui_scale(window.scale_factor());
+        Self {
+            window,
+            surface: None,
+            kind,
+            scale,
+            pointer: None,
+            pressed: None,
+            drag: None,
+            focused: false,
+            cursor: CursorIcon::Default,
+            title: String::new(),
+        }
+    }
+
+    /// The window's client size in logical pixels.
+    fn logical_size(&self) -> Size {
+        let size = self.window.surface_size();
+        Size::new(
+            size.width as i32 / self.scale,
+            size.height as i32 / self.scale,
+        )
+    }
+
+    fn set_cursor(&mut self, cursor: CursorIcon) {
+        if self.cursor != cursor {
+            self.cursor = cursor;
+            self.window.set_cursor(cursor.into());
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum GpuState {
+    Uninitialized,
+    /// Waiting for the asynchronous browser setup.
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    Pending,
+    Ready,
+    Failed,
+}
+
+struct Runner<A: Application> {
+    app: Option<A>,
+    ui: Ui<A::Message>,
+    mode: Mode,
+    hosts: HashMap<WindowId, Host>,
+    gpu: Option<Gpu>,
+    gpu_state: GpuState,
+    #[cfg(target_arch = "wasm32")]
+    gpu_result: web::GpuSlot,
+    draw: DrawList,
+    error: Rc<RefCell<Option<Error>>>,
+    #[cfg(not(target_arch = "wasm32"))]
+    dev: dev::DevHooks,
+}
+
+impl<A: Application> Runner<A> {
+    fn new(
+        proxy: winit::event_loop::EventLoopProxy,
+        mode: Mode,
+        error: Rc<RefCell<Option<Error>>>,
+    ) -> Self {
+        Self {
+            app: None,
+            ui: Ui::new(proxy),
+            mode,
+            hosts: HashMap::new(),
+            gpu: None,
+            gpu_state: GpuState::Uninitialized,
+            #[cfg(target_arch = "wasm32")]
+            gpu_result: Default::default(),
+            draw: DrawList::new(),
+            error,
+            #[cfg(not(target_arch = "wasm32"))]
+            dev: dev::DevHooks::from_env(std::time::Instant::now()),
+        }
+    }
+
+    fn fail(&mut self, event_loop: &dyn ActiveEventLoop, error: Error) {
+        log::error!("{error}");
+        #[cfg(target_arch = "wasm32")]
+        web::report_error(&error);
+        self.error.borrow_mut().get_or_insert(error);
+        event_loop.exit();
+    }
+
+    fn is_native(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            matches!(self.mode, Mode::Native)
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            false
+        }
+    }
+
+    /// Runs pending messages through `update`, then brings windows in line with the forms.
+    fn sync(&mut self, event_loop: &dyn ActiveEventLoop) {
+        if let Some(app) = self.app.as_mut() {
+            while let Some(message) = self.ui.next_message() {
+                app.update(message, &mut self.ui);
+            }
+        }
+
+        for id in self.ui.remove_closed() {
+            self.hosts.retain(|_, host| match &mut host.kind {
+                HostKind::Native(form) => *form != id,
+                HostKind::Desktop { z_order } => {
+                    z_order.retain(|form| *form != id);
+                    true
+                }
+            });
+        }
+        if self.app.is_some() && self.ui.open_forms().next().is_none() {
+            event_loop.exit();
+            return;
+        }
+
+        if let Err(error) = self.create_hosts(event_loop) {
+            self.fail(event_loop, error);
+            return;
+        }
+
+        match self.gpu_state {
+            GpuState::Uninitialized => self.start_gpu(event_loop),
+            GpuState::Ready => self.create_surfaces(event_loop),
+            GpuState::Pending | GpuState::Failed => {}
+        }
+
+        if self.ui.dirty {
+            self.ui.dirty = false;
+            for host in self.hosts.values_mut() {
+                if let HostKind::Native(id) = host.kind
+                    && let Some(form) = self.ui.forms.get(id)
+                    && host.title != form.caption
+                {
+                    host.title.clone_from(&form.caption);
+                    host.window.set_title(&host.title);
+                }
+                host.window.request_redraw();
+            }
+        }
+    }
+
+    fn create_hosts(&mut self, event_loop: &dyn ActiveEventLoop) -> Result<(), Error> {
+        let open: Vec<FormId> = self.ui.open_forms().collect();
+        if self.is_native() {
+            for id in open {
+                let hosted = self
+                    .hosts
+                    .values()
+                    .any(|host| matches!(host.kind, HostKind::Native(form) if form == id));
+                if !hosted {
+                    let host = self.create_native_host(event_loop, id)?;
+                    self.hosts.insert(host.window.id(), host);
+                }
+            }
+            return Ok(());
+        }
+
+        if self.hosts.is_empty() {
+            let attributes = self.desktop_attributes()?;
+            let window: Arc<dyn Window> = Arc::from(event_loop.create_window(attributes)?);
+            let host = Host::new(
+                window,
+                HostKind::Desktop {
+                    z_order: Vec::new(),
+                },
+            );
+            self.hosts.insert(host.window.id(), host);
+        }
+        for host in self.hosts.values_mut() {
+            let size = host.logical_size();
+            if let HostKind::Desktop { z_order } = &mut host.kind {
+                for id in open.iter().copied() {
+                    if !z_order.contains(&id) {
+                        let form = &mut self.ui.forms[id];
+                        if !form.positioned {
+                            // Cascade new windows like MDI does.
+                            let step = 24 * (z_order.len() as i32 % 8);
+                            form.bounds = Rect::new(
+                                8 + step,
+                                8 + step,
+                                form.bounds.width.min(size.width.max(frame::MIN_SIZE.width)),
+                                form.bounds
+                                    .height
+                                    .min(size.height.max(frame::MIN_SIZE.height)),
+                            );
+                        }
+                        z_order.push(id);
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn create_native_host(
+        &self,
+        event_loop: &dyn ActiveEventLoop,
+        id: FormId,
+    ) -> Result<Host, Error> {
+        let form = &self.ui.forms[id];
+        let scale = event_loop
+            .primary_monitor()
+            .map(|monitor| ui_scale(monitor.scale_factor()))
+            .unwrap_or(1);
+        let mut attributes = WindowAttributes::default()
+            .with_title(form.caption.clone())
+            .with_decorations(false)
+            .with_surface_size(physical(form.bounds.size(), scale))
+            .with_min_surface_size(physical(frame::MIN_SIZE, scale));
+        if form.positioned {
+            attributes = attributes.with_position(PhysicalPosition::new(
+                form.bounds.x * scale,
+                form.bounds.y * scale,
+            ));
+        }
+        let window: Arc<dyn Window> = Arc::from(event_loop.create_window(attributes)?);
+        let mut host = Host::new(window, HostKind::Native(id));
+        if host.scale != scale {
+            // The window opened on a monitor with a different scale than the primary one.
+            let _ = host
+                .window
+                .request_surface_size(physical(form.bounds.size(), host.scale).into());
+        }
+        host.title.clone_from(&form.caption);
+        Ok(host)
+    }
+
+    fn desktop_attributes(&self) -> Result<WindowAttributes, Error> {
+        match &self.mode {
+            #[cfg(not(target_arch = "wasm32"))]
+            Mode::Native | Mode::Virtual => Ok(WindowAttributes::default()
+                .with_title("bevel")
+                .with_surface_size(winit::dpi::LogicalSize::new(1024.0, 768.0))),
+            #[cfg(target_arch = "wasm32")]
+            Mode::Web(element) => web::canvas_attributes(element),
+        }
+    }
+
+    fn start_gpu(&mut self, event_loop: &dyn ActiveEventLoop) {
+        let Some(window) = self.hosts.values().next().map(|host| host.window.clone()) else {
+            return;
+        };
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let instance =
+                wgpu::Instance::new(wgpu::InstanceDescriptor::new_with_display_handle_from_env(
+                    Box::new(event_loop.owned_display_handle()),
+                ));
+            let id = window.id();
+            match pollster::block_on(crate::render::init(instance, window)) {
+                Ok((gpu, surface)) => self.gpu_ready(event_loop, gpu, id, surface),
+                Err(error) => {
+                    self.gpu_state = GpuState::Failed;
+                    self.fail(event_loop, error);
+                }
+            }
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = event_loop;
+            self.gpu_state = GpuState::Pending;
+            web::start_gpu(window, self.gpu_result.clone(), self.ui.proxy.clone());
+        }
+    }
+
+    fn gpu_ready(
+        &mut self,
+        event_loop: &dyn ActiveEventLoop,
+        gpu: Gpu,
+        window: WindowId,
+        surface: RenderSurface,
+    ) {
+        self.gpu = Some(gpu);
+        self.gpu_state = GpuState::Ready;
+        if let Some(host) = self.hosts.get_mut(&window) {
+            host.surface = Some(surface);
+            host.window.request_redraw();
+        }
+        self.create_surfaces(event_loop);
+    }
+
+    fn create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
+        let Some(gpu) = &self.gpu else { return };
+        let mut failure = None;
+        for host in self.hosts.values_mut() {
+            if host.surface.is_none() {
+                match gpu.create_surface(host.window.clone()) {
+                    Ok(surface) => {
+                        host.surface = Some(surface);
+                        host.window.request_redraw();
+                    }
+                    Err(error) => failure = Some(error),
+                }
+            }
+        }
+        if let Some(error) = failure {
+            self.fail(event_loop, error);
+        }
+    }
+
+    fn handle_window_event(&mut self, window_id: WindowId, event: WindowEvent) {
+        let Some(host) = self.hosts.get_mut(&window_id) else {
+            return;
+        };
+        match event {
+            WindowEvent::CloseRequested => match &host.kind {
+                HostKind::Native(id) => self.ui.request_close(*id),
+                HostKind::Desktop { z_order } => {
+                    for id in z_order.clone() {
+                        self.ui.request_close(id);
+                    }
+                }
+            },
+            WindowEvent::SurfaceResized(size) => {
+                if let (Some(gpu), Some(surface)) = (&self.gpu, &mut host.surface) {
+                    gpu.resize(surface, size.width, size.height);
+                }
+                // Some platforms report 0×0 while minimized; keep the last real size.
+                if let HostKind::Native(id) = host.kind
+                    && size.width > 0
+                    && size.height > 0
+                    && let Some(form) = self.ui.forms.get_mut(id)
+                {
+                    let logical = Size::new(
+                        size.width as i32 / host.scale,
+                        size.height as i32 / host.scale,
+                    );
+                    form.bounds = Rect::from_origin_size(form.bounds.origin(), logical);
+                    form.state = if host.window.is_maximized() {
+                        WindowState::Maximized
+                    } else {
+                        WindowState::Normal
+                    };
+                }
+                host.window.request_redraw();
+            }
+            WindowEvent::ScaleFactorChanged {
+                scale_factor,
+                mut surface_size_writer,
+            } => {
+                let scale = ui_scale(scale_factor);
+                if scale != host.scale {
+                    host.scale = scale;
+                    if let HostKind::Native(id) = host.kind
+                        && let Some(form) = self.ui.forms.get(id)
+                    {
+                        let _ = surface_size_writer
+                            .request_surface_size(physical(form.bounds.size(), scale));
+                    }
+                }
+                host.window.request_redraw();
+            }
+            WindowEvent::Focused(focused) => {
+                host.focused = focused;
+                host.window.request_redraw();
+            }
+            WindowEvent::PointerMoved { position, .. } => {
+                let point = Point::new(
+                    (position.x / f64::from(host.scale)).floor() as i32,
+                    (position.y / f64::from(host.scale)).floor() as i32,
+                );
+                self.pointer_moved(window_id, point);
+            }
+            WindowEvent::PointerLeft { .. } => {
+                host.pointer = None;
+                if host.pressed.is_some() {
+                    host.window.request_redraw();
+                }
+            }
+            WindowEvent::PointerButton { state, button, .. } => {
+                if button.mouse_button() == Some(MouseButton::Left) {
+                    match state {
+                        ElementState::Pressed => self.pointer_pressed(window_id),
+                        ElementState::Released => self.pointer_released(window_id),
+                    }
+                }
+            }
+            WindowEvent::RedrawRequested => self.paint(window_id),
+            _ => {}
+        }
+    }
+
+    fn pointer_moved(&mut self, window_id: WindowId, point: Point) {
+        let Some(host) = self.hosts.get_mut(&window_id) else {
+            return;
+        };
+        host.pointer = Some(point);
+        match &host.drag {
+            Some(Drag::Move { form, grab }) => {
+                let size = host.logical_size();
+                if let Some(form) = self.ui.forms.get_mut(*form) {
+                    let mut origin = point - *grab;
+                    // Keep part of the caption reachable.
+                    origin.x = origin.x.clamp(40 - form.bounds.width, size.width - 40);
+                    origin.y = origin.y.clamp(0, (size.height - frame::CAPTION).max(0));
+                    form.bounds = Rect::from_origin_size(origin, form.bounds.size());
+                    host.window.request_redraw();
+                }
+                return;
+            }
+            Some(Drag::Resize {
+                form,
+                edge,
+                start,
+                bounds,
+            }) => {
+                if let Some(form) = self.ui.forms.get_mut(*form) {
+                    form.bounds = frame::resize_rect(*bounds, *edge, point - *start);
+                    host.window.request_redraw();
+                }
+                return;
+            }
+            None => {}
+        }
+
+        let cursor = match hit_test(&self.ui, host, point) {
+            Some((_, _, Part::Border(edge))) => resize_cursor(edge),
+            _ => CursorIcon::Default,
+        };
+        let host = self.hosts.get_mut(&window_id).expect("host exists");
+        host.set_cursor(cursor);
+        if host.pressed.is_some() {
+            host.window.request_redraw();
+        }
+    }
+
+    fn pointer_pressed(&mut self, window_id: WindowId) {
+        let Some(host) = self.hosts.get(&window_id) else {
+            return;
+        };
+        let Some(point) = host.pointer else { return };
+        let Some((id, layout, part)) = hit_test(&self.ui, host, point) else {
+            return;
+        };
+        let host = self.hosts.get_mut(&window_id).expect("host exists");
+        let native = matches!(host.kind, HostKind::Native(_));
+        if let HostKind::Desktop { z_order } = &mut host.kind {
+            // Clicking a virtual window brings it to the front.
+            z_order.retain(|form| *form != id);
+            z_order.push(id);
+            host.window.request_redraw();
+        }
+        let Some(form) = self.ui.forms.get(id) else {
+            return;
+        };
+        match part {
+            Part::Caption if native => {
+                if let Err(error) = host.window.drag_window() {
+                    log::debug!("drag_window: {error}");
+                }
+            }
+            Part::Caption if form.state == WindowState::Normal => {
+                host.drag = Some(Drag::Move {
+                    form: id,
+                    grab: point - layout.outer.origin(),
+                });
+            }
+            Part::Border(edge) if native => {
+                // On macOS this isn't supported, but the OS resizes frameless windows itself.
+                if let Err(error) = host.window.drag_resize_window(resize_direction(edge)) {
+                    log::debug!("drag_resize_window: {error}");
+                }
+            }
+            Part::Border(edge) => {
+                host.drag = Some(Drag::Resize {
+                    form: id,
+                    edge,
+                    start: point,
+                    bounds: form.bounds,
+                });
+            }
+            Part::Button(button) => {
+                host.pressed = Some((id, button));
+                host.window.request_redraw();
+            }
+            Part::Caption | Part::Client => {}
+        }
+    }
+
+    fn pointer_released(&mut self, window_id: WindowId) {
+        let Some(host) = self.hosts.get_mut(&window_id) else {
+            return;
+        };
+        host.drag = None;
+        let Some((id, button)) = host.pressed.take() else {
+            return;
+        };
+        host.window.request_redraw();
+        let still_over = host.pointer.is_some_and(|point| {
+            matches!(hit_test(&self.ui, host, point), Some((form, _, Part::Button(b))) if form == id && b == button)
+        });
+        if still_over {
+            self.caption_button(window_id, id, button);
+        }
+    }
+
+    fn caption_button(&mut self, window_id: WindowId, id: FormId, button: CaptionButton) {
+        let Some(host) = self.hosts.get(&window_id) else {
+            return;
+        };
+        if button == CaptionButton::Close {
+            self.ui.request_close(id);
+            return;
+        }
+        if let HostKind::Native(_) = host.kind {
+            match button {
+                CaptionButton::Minimize => host.window.set_minimized(true),
+                CaptionButton::Maximize => host.window.set_maximized(true),
+                CaptionButton::Restore => host.window.set_maximized(false),
+                CaptionButton::Close => {}
+            }
+        } else if let Some(form) = self.ui.forms.get_mut(id) {
+            form.state = match button {
+                CaptionButton::Minimize => WindowState::Minimized,
+                CaptionButton::Maximize => WindowState::Maximized,
+                CaptionButton::Restore | CaptionButton::Close => WindowState::Normal,
+            };
+            self.ui.dirty = true;
+        }
+    }
+
+    fn paint(&mut self, window_id: WindowId) {
+        let Self {
+            ui,
+            hosts,
+            gpu,
+            draw,
+            #[cfg(not(target_arch = "wasm32"))]
+            dev,
+            ..
+        } = self;
+        let (Some(gpu), Some(host)) = (gpu.as_mut(), hosts.get_mut(&window_id)) else {
+            return;
+        };
+        let layouts = layouts(ui, host);
+        let top = layouts.last().map(|(id, _)| *id);
+        draw.reset(host.scale);
+        for (id, layout) in &layouts {
+            let active = match host.kind {
+                HostKind::Native(_) => host.focused,
+                HostKind::Desktop { .. } => Some(*id) == top,
+            };
+            let pressed = host.pressed.and_then(|(form, button)| {
+                let over = host.pointer.is_some_and(|point| {
+                    layout
+                        .button_rect(button)
+                        .is_some_and(|rect| rect.contains(point))
+                });
+                (form == *id && over).then_some(button)
+            });
+            frame::paint(
+                draw,
+                layout,
+                &FrameLook {
+                    active,
+                    pressed,
+                    scheme: &ui.scheme,
+                },
+            );
+        }
+        let clear = match host.kind {
+            HostKind::Native(_) => ui.scheme.button_face,
+            HostKind::Desktop { .. } => ui.scheme.desktop,
+        };
+        let Some(surface) = host.surface.as_mut() else {
+            return;
+        };
+        let window = host.window.clone();
+        match gpu.render(surface, draw, clear, || window.pre_present_notify()) {
+            FrameResult::Retry => window.request_redraw(),
+            FrameResult::Skipped => {}
+            FrameResult::Presented => {
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    dev.presented();
+                    if dev.wants_capture(window_id) {
+                        let size = window.surface_size();
+                        let size = (size.width, size.height);
+                        let pixels = gpu.capture(draw, size, clear);
+                        let name = match host.kind {
+                            HostKind::Native(id) => ui
+                                .forms
+                                .get(id)
+                                .map_or("form", |form| form.caption.as_str()),
+                            HostKind::Desktop { .. } => "desktop",
+                        };
+                        dev.save_capture(window_id, name, size, &pixels);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The frames of the forms in `host`, bottom to top.
+fn layouts<M: Send + 'static>(ui: &Ui<M>, host: &Host) -> Vec<(FormId, FrameLayout)> {
+    match &host.kind {
+        HostKind::Native(id) => ui
+            .forms
+            .get(*id)
+            .map(|form| {
+                let outer = Rect::from_origin_size(Point::default(), host.logical_size());
+                vec![(*id, FrameLayout::new(outer, form.state))]
+            })
+            .unwrap_or_default(),
+        HostKind::Desktop { z_order } => {
+            let desktop = Rect::from_origin_size(Point::default(), host.logical_size());
+            let minimized: Vec<FormId> = ui
+                .order
+                .iter()
+                .copied()
+                .filter(|id| {
+                    ui.forms
+                        .get(*id)
+                        .is_some_and(|form| form.state == WindowState::Minimized)
+                })
+                .collect();
+            z_order
+                .iter()
+                .filter_map(|id| {
+                    let form = ui.forms.get(*id)?;
+                    let outer = match form.state {
+                        WindowState::Normal => form.bounds,
+                        WindowState::Maximized => desktop,
+                        WindowState::Minimized => {
+                            // Minimized windows line up along the bottom, like MDI icons.
+                            let slot = minimized.iter().position(|m| m == id).unwrap_or(0) as i32;
+                            Rect::new(
+                                2 + slot * (frame::MINIMIZED.width + 2),
+                                desktop.bottom() - 2 - frame::MINIMIZED.height,
+                                frame::MINIMIZED.width,
+                                frame::MINIMIZED.height,
+                            )
+                        }
+                    };
+                    Some((*id, FrameLayout::new(outer, form.state)))
+                })
+                .collect()
+        }
+    }
+}
+
+/// Finds the topmost form under `point` and the part of it that was hit.
+fn hit_test<M: Send + 'static>(
+    ui: &Ui<M>,
+    host: &Host,
+    point: Point,
+) -> Option<(FormId, FrameLayout, Part)> {
+    layouts(ui, host)
+        .into_iter()
+        .rev()
+        .find_map(|(id, layout)| layout.hit_test(point).map(|part| (id, layout, part)))
+}
+
+fn resize_direction(edge: Edge) -> ResizeDirection {
+    match edge {
+        Edge::North => ResizeDirection::North,
+        Edge::South => ResizeDirection::South,
+        Edge::East => ResizeDirection::East,
+        Edge::West => ResizeDirection::West,
+        Edge::NorthEast => ResizeDirection::NorthEast,
+        Edge::NorthWest => ResizeDirection::NorthWest,
+        Edge::SouthEast => ResizeDirection::SouthEast,
+        Edge::SouthWest => ResizeDirection::SouthWest,
+    }
+}
+
+fn resize_cursor(edge: Edge) -> CursorIcon {
+    match edge {
+        Edge::North | Edge::South => CursorIcon::NsResize,
+        Edge::East | Edge::West => CursorIcon::EwResize,
+        Edge::NorthEast | Edge::SouthWest => CursorIcon::NeswResize,
+        Edge::NorthWest | Edge::SouthEast => CursorIcon::NwseResize,
+    }
+}
+
+impl<A: Application> ApplicationHandler for Runner<A> {
+    fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
+        event_loop.set_control_flow(ControlFlow::Wait);
+        if self.app.is_none() {
+            self.app = Some(A::init(&mut self.ui));
+        }
+        self.sync(event_loop);
+    }
+
+    fn destroy_surfaces(&mut self, _event_loop: &dyn ActiveEventLoop) {
+        for host in self.hosts.values_mut() {
+            host.surface = None;
+        }
+    }
+
+    fn proxy_wake_up(&mut self, event_loop: &dyn ActiveEventLoop) {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let gpu_result = self.gpu_result.borrow_mut().take();
+            if let Some((window, result)) = gpu_result {
+                match result {
+                    Ok((gpu, surface)) => self.gpu_ready(event_loop, gpu, window, surface),
+                    Err(error) => {
+                        self.gpu_state = GpuState::Failed;
+                        self.fail(event_loop, error);
+                    }
+                }
+            }
+        }
+        self.sync(event_loop);
+    }
+
+    fn window_event(
+        &mut self,
+        event_loop: &dyn ActiveEventLoop,
+        window_id: WindowId,
+        event: WindowEvent,
+    ) {
+        self.handle_window_event(window_id, event);
+        self.sync(event_loop);
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.dev.done(self.hosts.len()) {
+            event_loop.exit();
+        }
+    }
+}

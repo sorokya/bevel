@@ -1,0 +1,429 @@
+//! Rendering (DESIGN.md §6): a draw list and the wgpu backend that draws it.
+//!
+//! M0 so far: solid and gradient quads. Textures, clipping and the backend trait follow in
+//! M0 item 3.
+
+mod draw;
+
+use std::sync::Arc;
+
+pub(crate) use draw::DrawList;
+use draw::Vertex;
+use winit::window::Window;
+
+use crate::{Error, color::Color};
+
+/// The wgpu objects shared by every window.
+pub(crate) struct Gpu {
+    pub instance: wgpu::Instance,
+    adapter: wgpu::Adapter,
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    pipeline_layout: wgpu::PipelineLayout,
+    shader: wgpu::ShaderModule,
+    pipelines: Vec<(wgpu::TextureFormat, wgpu::RenderPipeline)>,
+    globals: wgpu::Buffer,
+    bind_group: wgpu::BindGroup,
+    vertex_buffer: Option<wgpu::Buffer>,
+    index_buffer: Option<wgpu::Buffer>,
+}
+
+/// A window's swap chain.
+pub(crate) struct RenderSurface {
+    surface: wgpu::Surface<'static>,
+    config: wgpu::SurfaceConfiguration,
+    /// The non-sRGB format we render with, so colors are written unchanged.
+    view_format: wgpu::TextureFormat,
+}
+
+/// What happened when a frame was requested.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FrameResult {
+    Presented,
+    /// Nothing was drawn this time; ask for another redraw.
+    Retry,
+    /// Nothing was drawn and there is no point retrying now (occluded, zero-sized, ...).
+    Skipped,
+}
+
+/// Creates the GPU context using the first window's surface, so the adapter is guaranteed to be
+/// able to present to it (required for WebGL).
+pub(crate) async fn init(
+    instance: wgpu::Instance,
+    window: Arc<dyn Window>,
+) -> Result<(Gpu, RenderSurface), Error> {
+    let size = window.surface_size();
+    let surface = instance.create_surface(window)?;
+    let adapter = instance
+        .request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::LowPower,
+            force_fallback_adapter: false,
+            compatible_surface: Some(&surface),
+            ..Default::default()
+        })
+        .await?;
+    log::info!("using {:?}", adapter.get_info());
+    let (device, queue) = adapter
+        .request_device(&wgpu::DeviceDescriptor {
+            label: Some("bevel"),
+            required_limits: wgpu::Limits::downlevel_webgl2_defaults()
+                .using_resolution(adapter.limits()),
+            memory_hints: wgpu::MemoryHints::MemoryUsage,
+            ..Default::default()
+        })
+        .await?;
+    let gpu = Gpu::new(instance, adapter, device, queue);
+    let surface = gpu.configure_surface(surface, size.width, size.height)?;
+    Ok((gpu, surface))
+}
+
+impl Gpu {
+    fn new(
+        instance: wgpu::Instance,
+        adapter: wgpu::Adapter,
+        device: wgpu::Device,
+        queue: wgpu::Queue,
+    ) -> Self {
+        let shader = device.create_shader_module(wgpu::include_wgsl!("shader.wgsl"));
+        let bind_group_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("bevel globals"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::VERTEX,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            }],
+        });
+        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("bevel"),
+            bind_group_layouts: &[Some(&bind_group_layout)],
+            ..Default::default()
+        });
+        let globals = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("bevel globals"),
+            size: 16,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("bevel globals"),
+            layout: &bind_group_layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: globals.as_entire_binding(),
+            }],
+        });
+        Self {
+            instance,
+            adapter,
+            device,
+            queue,
+
+            pipeline_layout,
+            shader,
+            pipelines: Vec::new(),
+            globals,
+            bind_group,
+            vertex_buffer: None,
+            index_buffer: None,
+        }
+    }
+
+    /// Creates a surface for another window.
+    pub fn create_surface(&self, window: Arc<dyn Window>) -> Result<RenderSurface, Error> {
+        let size = window.surface_size();
+        let surface = self.instance.create_surface(window)?;
+        self.configure_surface(surface, size.width, size.height)
+    }
+
+    fn configure_surface(
+        &self,
+        surface: wgpu::Surface<'static>,
+        width: u32,
+        height: u32,
+    ) -> Result<RenderSurface, Error> {
+        let caps = surface.get_capabilities(&self.adapter);
+        let format = caps
+            .formats
+            .iter()
+            .copied()
+            .find(|format| format.remove_srgb_suffix() == *format)
+            .or_else(|| caps.formats.first().copied())
+            .ok_or_else(Error::incompatible_surface)?;
+        let view_format = format.remove_srgb_suffix();
+        let mut config = surface
+            .get_default_config(&self.adapter, width.max(1), height.max(1))
+            .ok_or_else(Error::incompatible_surface)?;
+        config.format = format;
+        config.present_mode = wgpu::PresentMode::AutoVsync;
+        if view_format != format {
+            config.view_formats = vec![view_format];
+        }
+        let surface = RenderSurface {
+            surface,
+            config,
+            view_format,
+        };
+        if width > 0 && height > 0 {
+            surface.surface.configure(&self.device, &surface.config);
+        }
+        Ok(surface)
+    }
+
+    pub fn resize(&self, target: &mut RenderSurface, width: u32, height: u32) {
+        if width == 0 || height == 0 {
+            return;
+        }
+        if (target.config.width, target.config.height) != (width, height) {
+            target.config.width = width;
+            target.config.height = height;
+            target.surface.configure(&self.device, &target.config);
+        }
+    }
+
+    /// Draws `list` into `target`. `clear` fills anything the list doesn't cover.
+    /// `pre_present` runs right before the frame is handed to the compositor.
+    pub fn render(
+        &mut self,
+        target: &mut RenderSurface,
+        list: &DrawList,
+        clear: Color,
+        pre_present: impl FnOnce(),
+    ) -> FrameResult {
+        let frame = match target.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(frame) => frame,
+            wgpu::CurrentSurfaceTexture::Suboptimal(frame) => {
+                // Present this one and reconfigure before the next.
+                target.surface.configure(&self.device, &target.config);
+                frame
+            }
+            wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
+                target.surface.configure(&self.device, &target.config);
+                return FrameResult::Retry;
+            }
+            wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
+                return FrameResult::Skipped;
+            }
+            wgpu::CurrentSurfaceTexture::Validation => {
+                log::error!("surface validation error");
+                return FrameResult::Skipped;
+            }
+        };
+
+        let view = frame.texture.create_view(&wgpu::TextureViewDescriptor {
+            format: Some(target.view_format),
+            ..Default::default()
+        });
+        let size = (target.config.width, target.config.height);
+        let encoder = self.encode(list, &view, target.view_format, size, clear);
+        self.queue.submit([encoder.finish()]);
+        pre_present();
+        self.queue.present(frame);
+        FrameResult::Presented
+    }
+
+    /// Records drawing `list` into `view` (of `format` and `size`) after clearing it to `clear`.
+    fn encode(
+        &mut self,
+        list: &DrawList,
+        view: &wgpu::TextureView,
+        format: wgpu::TextureFormat,
+        (width, height): (u32, u32),
+        clear: Color,
+    ) -> wgpu::CommandEncoder {
+        let viewport = [width as f32, height as f32, 0.0, 0.0];
+        self.queue
+            .write_buffer(&self.globals, 0, bytemuck::cast_slice(&viewport));
+        let has_geometry = !list.indices.is_empty();
+        if has_geometry {
+            write_growing(
+                &self.device,
+                &self.queue,
+                &mut self.vertex_buffer,
+                wgpu::BufferUsages::VERTEX,
+                bytemuck::cast_slice(&list.vertices),
+            );
+            write_growing(
+                &self.device,
+                &self.queue,
+                &mut self.index_buffer,
+                wgpu::BufferUsages::INDEX,
+                bytemuck::cast_slice(&list.indices),
+            );
+        }
+        let pipeline = self.pipeline(format);
+
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("bevel"),
+            });
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("bevel"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color {
+                            r: f64::from(clear.r) / 255.0,
+                            g: f64::from(clear.g) / 255.0,
+                            b: f64::from(clear.b) / 255.0,
+                            a: 1.0,
+                        }),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                ..Default::default()
+            });
+            if let (true, Some(vertices), Some(indices)) =
+                (has_geometry, &self.vertex_buffer, &self.index_buffer)
+            {
+                pass.set_pipeline(&pipeline);
+                pass.set_bind_group(0, &self.bind_group, &[]);
+                pass.set_vertex_buffer(0, vertices.slice(..));
+                pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
+                pass.draw_indexed(0..list.indices.len() as u32, 0, 0..1);
+            }
+        }
+        encoder
+    }
+
+    /// Draws `list` offscreen and returns the pixels as tightly packed RGBA rows.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn capture(
+        &mut self,
+        list: &DrawList,
+        (width, height): (u32, u32),
+        clear: Color,
+    ) -> Vec<u8> {
+        let format = wgpu::TextureFormat::Rgba8Unorm;
+        let extent = wgpu::Extent3d {
+            width: width.max(1),
+            height: height.max(1),
+            depth_or_array_layers: 1,
+        };
+        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("bevel capture"),
+            size: extent,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
+        let view = texture.create_view(&Default::default());
+        let mut encoder = self.encode(list, &view, format, (extent.width, extent.height), clear);
+
+        let row = extent.width * 4;
+        let padded_row =
+            row.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("bevel capture"),
+            size: u64::from(padded_row * extent.height),
+            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        encoder.copy_texture_to_buffer(
+            wgpu::TexelCopyTextureInfo {
+                texture: &texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(padded_row),
+                    rows_per_image: None,
+                },
+            },
+            extent,
+        );
+        self.queue.submit([encoder.finish()]);
+        buffer.map_async(wgpu::MapMode::Read, .., |_| {});
+        if let Err(error) = self.device.poll(wgpu::PollType::wait_indefinitely()) {
+            log::error!("capture failed: {error}");
+            return Vec::new();
+        }
+        let Ok(mapped) = buffer.get_mapped_range(..) else {
+            log::error!("capture failed: buffer not mapped");
+            return Vec::new();
+        };
+        mapped
+            .chunks(padded_row as usize)
+            .flat_map(|padded| &padded[..row as usize])
+            .copied()
+            .collect()
+    }
+
+    /// Returns the pipeline for `format`, creating it on first use.
+    fn pipeline(&mut self, format: wgpu::TextureFormat) -> wgpu::RenderPipeline {
+        if let Some((_, pipeline)) = self.pipelines.iter().find(|(f, _)| *f == format) {
+            return pipeline.clone();
+        }
+        let pipeline = self
+            .device
+            .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("bevel quads"),
+                layout: Some(&self.pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &self.shader,
+                    entry_point: Some("vs_main"),
+                    compilation_options: Default::default(),
+                    buffers: &[Some(wgpu::VertexBufferLayout {
+                        array_stride: std::mem::size_of::<Vertex>() as u64,
+                        step_mode: wgpu::VertexStepMode::Vertex,
+                        attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Unorm8x4],
+                    })],
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &self.shader,
+                    entry_point: Some("fs_main"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format,
+                        blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                primitive: wgpu::PrimitiveState::default(),
+                depth_stencil: None,
+                multisample: wgpu::MultisampleState::default(),
+                multiview_mask: None,
+                cache: None,
+            });
+        self.pipelines.push((format, pipeline.clone()));
+        pipeline
+    }
+}
+
+/// Uploads `data` into `buffer`, replacing it with a larger one (next power of two) if needed.
+fn write_growing(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    buffer: &mut Option<wgpu::Buffer>,
+    usage: wgpu::BufferUsages,
+    data: &[u8],
+) {
+    let needed = (data.len() as u64).next_power_of_two().max(256);
+    if buffer.as_ref().is_none_or(|b| b.size() < data.len() as u64) {
+        *buffer = Some(device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("bevel geometry"),
+            size: needed,
+            usage: usage | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        }));
+    }
+    if let Some(buffer) = buffer {
+        queue.write_buffer(buffer, 0, data);
+    }
+}

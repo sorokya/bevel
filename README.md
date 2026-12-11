@@ -27,6 +27,15 @@ cargo xtask web --release --serve     # optimized browser build (runs wasm-opt i
 cargo xtask size                      # report native and wasm artifact sizes
 ```
 
+Environment variables for development (desktop):
+
+- `BEVEL_VIRTUAL_WINDOWS=1`: host all forms as virtual windows inside one OS window, as in the
+  browser.
+- `BEVEL_SCREENSHOT=<dir>`: render each window's first frame offscreen to `<dir>/*.png`, then
+  exit.
+- `RUST_LOG=info` (with an `env_logger`-style logger, as in the examples): logs the GPU adapter
+  and the time to the first frame.
+
 Browser builds need the wasm target (`rustup target add wasm32-unknown-unknown`). Install
 [binaryen](https://github.com/WebAssembly/binaryen) for `wasm-opt`, or point `WASM_OPT` at it.
 

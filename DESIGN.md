@@ -179,8 +179,11 @@ auto-hide panes, or float as their own windows. Documents are tabbed.
 Wayland clients **cannot set or read their window's position on screen**. This affects
 popups and docking:
 
-- **Popups** must use `xdg_popup` with a positioner relative to a parent window. As far as we
-  know, winit 0.30 has no real popup support. Need to check the latest winit release.
+- **Popups** must use `xdg_popup` with a positioner relative to a parent window.
+  **winit 0.31.0-beta.5 supports this**: `WindowType::Popup` plus `with_positioner`
+  (anchor, gravity, constraint adjustment) maps to `xdg_popup` on Wayland and is emulated on
+  Windows and macOS. It is *not* implemented on X11 or the web, which can use absolute
+  positioning and in-canvas drawing respectively. Still to confirm in practice (M0 item 10).
   - Fallback: draw popups inside the parent window (clipped to its edges), the same way WASM
     does.
 - **Docking**: an ordinary compositor-driven window move tells the client nothing about where
@@ -200,7 +203,8 @@ less smooth than on other platforms.
 
 - **Windows**: frameless windows lose Aero Snap. Accepted for now.
 - **macOS**: the menu bar is in the window, not the global menu bar. The traffic-light
-  buttons are hidden; we draw our own caption buttons.
+  buttons are hidden; we draw our own caption buttons. `drag_resize_window` is not supported,
+  but winit's frameless windows stay resizable from their edges by the OS.
 - **WASM**: `App::mount(target)` where `target` is a `<canvas>` or a `<div>`. For a `<div>`
   the library creates and sizes a canvas inside it. A hidden `<textarea>` handles text input,
   IME and clipboard events.

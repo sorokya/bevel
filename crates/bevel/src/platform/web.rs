@@ -1,0 +1,79 @@
+//! Browser support: mounting into the page and asynchronous GPU setup.
+
+use std::{cell::RefCell, rc::Rc, sync::Arc};
+
+use wasm_bindgen::JsCast;
+use winit::{
+    event_loop::EventLoopProxy,
+    platform::web::WindowAttributesWeb,
+    window::{Window, WindowAttributes, WindowId},
+};
+
+use crate::{
+    Error,
+    error::ErrorKind,
+    render::{self, Gpu, RenderSurface},
+};
+
+/// Where the asynchronous GPU setup leaves its result for the event loop to pick up.
+pub(super) type GpuSlot = Rc<RefCell<Option<(WindowId, Result<(Gpu, RenderSurface), Error>)>>>;
+
+pub(super) fn body() -> Result<web_sys::HtmlElement, Error> {
+    web_sys::window()
+        .and_then(|window| window.document())
+        .and_then(|document| document.body())
+        .ok_or_else(|| Error::new(ErrorKind::Mount, "the page has no <body>"))
+}
+
+/// Window attributes that draw into `element` (a canvas), or into a new canvas filling it.
+pub(super) fn canvas_attributes(element: &web_sys::HtmlElement) -> Result<WindowAttributes, Error> {
+    let canvas = match element.clone().dyn_into::<web_sys::HtmlCanvasElement>() {
+        Ok(canvas) => canvas,
+        Err(element) => {
+            let mount_error = |_| Error::new(ErrorKind::Mount, "couldn't create a <canvas>");
+            let document = element
+                .owner_document()
+                .ok_or_else(|| Error::new(ErrorKind::Mount, "the element is not in a document"))?;
+            let canvas = document
+                .create_element("canvas")
+                .map_err(mount_error)?
+                .dyn_into::<web_sys::HtmlCanvasElement>()
+                .map_err(|_| Error::new(ErrorKind::Mount, "couldn't create a <canvas>"))?;
+            let style = canvas.style();
+            for (property, value) in [
+                ("display", "block"),
+                ("width", "100%"),
+                ("height", "100%"),
+                ("outline", "none"),
+            ] {
+                style.set_property(property, value).map_err(mount_error)?;
+            }
+            element.append_child(&canvas).map_err(mount_error)?;
+            canvas
+        }
+    };
+    Ok(
+        WindowAttributes::default().with_platform_attributes(Box::new(
+            WindowAttributesWeb::default().with_canvas(Some(canvas)),
+        )),
+    )
+}
+
+/// Sets up the GPU in the background (WebGPU if the browser has it, WebGL2 otherwise), then
+/// wakes the event loop.
+pub(super) fn start_gpu(window: Arc<dyn Window>, slot: GpuSlot, proxy: EventLoopProxy) {
+    wasm_bindgen_futures::spawn_local(async move {
+        let instance = wgpu::util::new_instance_with_webgpu_detection(
+            wgpu::InstanceDescriptor::new_without_display_handle_from_env(),
+        )
+        .await;
+        let id = window.id();
+        let result = render::init(instance, window).await;
+        *slot.borrow_mut() = Some((id, result));
+        proxy.wake_up();
+    });
+}
+
+pub(super) fn report_error(error: &Error) {
+    web_sys::console::error_1(&format!("bevel: {error}").into());
+}
