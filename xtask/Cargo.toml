@@ -10,5 +10,6 @@ workspace = true
 
 [dependencies]
 flate2 = "1"
+sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
 tiny_http = "0.12"
 wasm-bindgen-cli-support = "=0.2.130"

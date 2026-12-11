@@ -1,0 +1,14 @@
+[package]
+name = "spike-popup"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "M0 research spike: a popup window that extends outside its parent (menus, dropdowns)"
+
+[lints]
+workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+softbuffer = "0.4"
+winit = { version = "=0.31.0-beta.5", default-features = false, features = ["x11", "wayland", "wayland-dlopen"] }

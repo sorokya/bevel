@@ -185,7 +185,18 @@ popups and docking:
   **winit 0.31.0-beta.5 supports this**: `WindowType::Popup` plus `with_positioner`
   (anchor, gravity, constraint adjustment) maps to `xdg_popup` on Wayland and is emulated on
   Windows and macOS. It is *not* implemented on X11 or the web, which can use absolute
-  positioning and in-canvas drawing respectively. Still to confirm in practice (M0 item 10).
+  positioning and in-canvas drawing respectively.
+  - **M0 spike (`examples/spike-popup`, 2026-12-11, KDE Plasma 6.8):** on Wayland a 200×150
+    popup anchored below a button near the parent's bottom edge was created as an `xdg_popup`
+    in under 1 ms at the expected parent-relative position, extending past the parent. On X11
+    (XWayland) winit returns "not supported", and an override-redirect window with
+    `_NET_WM_WINDOW_TYPE_DROPDOWN_MENU` at screen coordinates
+    (`outer_position + surface_position + anchor`) works instead. **No
+    `smithay-client-toolkit` code is needed for popups.** Still to check by hand: how it looks
+    and behaves (dismissal on outside click, keyboard grab) on Wayland and X11, and the whole
+    spike on Windows and macOS.
+  - `with_parent_window` is `unsafe` (it takes a raw handle), so the platform layer will need
+    one narrowly scoped `#[allow(unsafe_code)]`.
   - Fallback: draw popups inside the parent window (clipped to its edges), the same way WASM
     does.
 - **Docking**: an ordinary compositor-driven window move tells the client nothing about where
@@ -355,12 +366,27 @@ upstream source, and the source needed to rebuild it.
 | Theme | Original | Look-alike | License |
 |---|---|---|---|
 | Classic | MS Sans Serif 8pt (bitmap) | Wine's `sserife.fon` replacement | LGPL-2.1-or-later |
-| XP | Tahoma 8pt | Wine's Tahoma replacement *(to verify)* | LGPL-2.1-or-later |
-| Vista | Segoe UI 9pt | Selawik (Microsoft's open Segoe UI fallback) *(to verify)* | OFL-1.1 |
+| XP | Tahoma 8pt | Wine's `tahoma.ttf`/`tahomabd.ttf` | LGPL-2.1-or-later |
+| Vista | Segoe UI 9pt | Selawik (Microsoft's open Segoe UI fallback) | OFL-1.1, Reserved Font Name "Selawik" |
 | (apps) | Arial | Liberation Sans | OFL-1.1 |
 
 "MS Sans Serif", "Tahoma", "Segoe UI" and "Arial" are Microsoft/Monotype trademarks, used
 only to describe what a face stands in for, never as branding.
+
+**Verified (M0 item 10):**
+
+- Wine's Tahoma replacement is an outline font with no embedded bitmaps: "Copyright (c) 2004
+  Larry Snyder, based on Bitstream Vera Sans", relicensed under LGPL-2.1-or-later (from the
+  font's own `name` table). `fontgen` therefore needs a TrueType rasterizer to produce 8-bit
+  strikes; the runtime still needs none. Wine's `marlett.ttf` (caption and scroll-bar glyphs)
+  is LGPL too, but the Classic theme already draws those glyphs as pixel patterns.
+- Selawik is OFL-1.1 with Reserved Font Name "Selawik"
+  ([Microsoft](https://learn.microsoft.com/en-us/typography/font-list/selawik),
+  [source](https://github.com/Microsoft/Selawik)). The OFL FAQ treats format conversion as
+  creating a Modified Version, so our converted strikes must **not** be called Selawik: ship
+  them under another name ("bevel UI Sans, derived from Selawik"), with the OFL text.
+- The Classic font is done: `assets/fonts/wine-ms-sans-serif.bvf` with its provenance in
+  `assets/fonts/README.md`.
 
 **Licensing:** the Wine faces are LGPL, and themes get embedded in app binaries, so they
 can't simply sit inside the MIT `bevel` crate. Plan: ship them in a separate crate
@@ -474,12 +500,12 @@ Concrete budgets will be set after the prototype. Until then:
 
 ## 18. Open questions
 
-- winit popup support on Wayland today, and whether `xdg-toplevel-drag-v1` is usable
-  through winit or needs `smithay-client-toolkit` *(research)*.
-- Startup time and memory cost of wgpu on each platform, and whether a CPU backend is
-  needed *(M0)*.
-- Confirm the Tahoma and Segoe UI look-alikes and their licenses, and the LGPL packaging of
-  the Wine faces *(research)*.
+- Whether `xdg-toplevel-drag-v1` is usable through winit or needs `smithay-client-toolkit`
+  *(research; popups are settled, see §5.4)*.
+- Startup time and memory cost of wgpu on Windows and macOS. On Linux wgpu is acceptable
+  as the default; a CPU backend would only help tiny utilities (`docs/measurements.md`).
+- A second opinion on LGPL obligations for font data embedded in app binaries, before the
+  first release that ships the Wine faces (§9.2).
 - HiDPI behavior at 125%.
 - `Canvas`/`Viewport` API details, to be settled with the map editor.
 - Optional data binding between app state and widgets.

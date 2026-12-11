@@ -1,0 +1,15 @@
+[package]
+name = "baseline-wgpu"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Measurement baseline: a bare winit + wgpu window that clears to a color"
+
+[lints]
+workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+pollster = "1"
+wgpu = "31"
+winit = { version = "=0.31.0-beta.5", default-features = false, features = ["x11", "wayland", "wayland-dlopen"] }

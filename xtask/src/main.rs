@@ -2,9 +2,12 @@
 
 use std::{
     env, fs,
-    io::Write as _,
+    io::{BufRead as _, BufReader, Write as _},
     path::{Path, PathBuf},
-    process::{self, Command},
+    process::{self, Command, Stdio},
+    sync::mpsc,
+    thread,
+    time::{Duration, Instant},
 };
 
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
@@ -15,6 +18,8 @@ usage: cargo xtask <command> [options]
 commands:
   web     build an example for the browser (into target/web/<example>/)
   size    build an example natively and for the browser, and report artifact sizes
+  measure run hello and the baselines (release builds) and report startup time, idle
+          memory and idle CPU (docs/measurements.md)
 
 options:
   --example <name>   example package to build (default: hello)
@@ -22,6 +27,7 @@ options:
   --serve            web: serve the build on http://127.0.0.1:<port>/
   --port <port>      web: port for --serve (default: 8080)
   --no-web           size: skip the browser build
+  --runs <n>         measure: runs per app (default: 5)
 
 environment:
   WASM_OPT           path to wasm-opt (default: wasm-opt on PATH; skipped if missing)
@@ -45,6 +51,7 @@ struct Options {
     serve: bool,
     port: u16,
     no_web: bool,
+    runs: usize,
 }
 
 impl Options {
@@ -55,6 +62,7 @@ impl Options {
             serve: false,
             port: 8080,
             no_web: false,
+            runs: 5,
         };
         while let Some(arg) = args.next() {
             match arg.as_str() {
@@ -63,6 +71,7 @@ impl Options {
                 "--serve" => options.serve = true,
                 "--port" => options.port = args.next().ok_or("--port needs a value")?.parse()?,
                 "--no-web" => options.no_web = true,
+                "--runs" => options.runs = args.next().ok_or("--runs needs a value")?.parse()?,
                 other => return Err(format!("unknown option `{other}`\n\n{USAGE}").into()),
             }
         }
@@ -90,6 +99,7 @@ fn run() -> Result {
             }
         }
         Some("size") => size(&Options::parse(args)?)?,
+        Some("measure") => measure(&Options::parse(args)?)?,
         Some("-h" | "--help" | "help") => println!("{USAGE}"),
         _ => {
             eprintln!("{USAGE}");
@@ -319,4 +329,129 @@ fn artifact_size(path: &Path) -> Result<(u64, u64)> {
 
 fn kib(bytes: u64) -> String {
     format!("{:.1} KiB", bytes as f64 / 1024.0)
+}
+
+/// The apps `measure` runs: bevel's example and the two baselines.
+const MEASURED: &[&str] = &["hello", "baseline-wgpu", "baseline-softbuffer"];
+/// How long an app sits idle after its first frame before memory and CPU are sampled.
+const SETTLE: Duration = Duration::from_secs(2);
+/// How long idle CPU use is measured over.
+const IDLE_WINDOW: Duration = Duration::from_secs(5);
+
+struct Sample {
+    startup: Duration,
+    rss: u64,
+    idle_cpu: f64,
+}
+
+fn measure(options: &Options) -> Result {
+    let mut args = vec!["build", "--release"];
+    for app in MEASURED {
+        args.extend(["--package", app]);
+    }
+    cargo(&args)?;
+
+    let mut report = String::from(
+        "| App | Startup (median) | Idle RSS (median) | Idle CPU (max) |\n\
+         | --- | ---: | ---: | ---: |\n",
+    );
+    for app in MEASURED {
+        let exe = target_dir()
+            .join("release")
+            .join(format!("{app}{}", env::consts::EXE_SUFFIX));
+        let mut samples = Vec::new();
+        for run in 1..=options.runs.max(1) {
+            eprint!("\r{app}: run {run}/{}", options.runs.max(1));
+            samples.push(measure_once(&exe)?);
+        }
+        eprintln!();
+        let median = |mut values: Vec<f64>| {
+            values.sort_by(f64::total_cmp);
+            values[values.len() / 2]
+        };
+        let startup = median(
+            samples
+                .iter()
+                .map(|s| s.startup.as_secs_f64() * 1000.0)
+                .collect(),
+        );
+        let rss = median(
+            samples
+                .iter()
+                .map(|s| s.rss as f64 / 1024.0 / 1024.0)
+                .collect(),
+        );
+        let cpu = samples.iter().map(|s| s.idle_cpu).fold(0.0, f64::max);
+        report.push_str(&format!(
+            "| {app} | {startup:.0} ms | {rss:.1} MiB | {cpu:.2} % |\n"
+        ));
+    }
+    println!("\n{report}");
+    println!(
+        "{} runs each on {} {}. Startup is from spawning the process to its first presented frame.",
+        options.runs.max(1),
+        env::consts::OS,
+        env::consts::ARCH
+    );
+    Ok(())
+}
+
+/// Starts `exe`, waits for its first frame, lets it settle, then samples memory and CPU.
+fn measure_once(exe: &Path) -> Result<Sample> {
+    let started = Instant::now();
+    let mut child = Command::new(exe)
+        .env("RUST_LOG", "info,wgpu=warn")
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("{}: {e}", exe.display()))?;
+    let stderr = child.stderr.take().expect("stderr is piped");
+    let (sender, receiver) = mpsc::channel();
+    // Keeps draining stderr until the process exits, so it never blocks on a full pipe.
+    thread::spawn(move || {
+        for line in BufReader::new(stderr)
+            .lines()
+            .map_while(std::result::Result::ok)
+        {
+            if line.contains("first frame presented") {
+                let _ = sender.send(started.elapsed());
+            }
+        }
+    });
+    let result = sample(&mut child, &receiver);
+    let _ = child.kill();
+    let _ = child.wait();
+    result
+}
+
+fn sample(child: &mut process::Child, first_frame: &mpsc::Receiver<Duration>) -> Result<Sample> {
+    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+
+    let startup = first_frame
+        .recv_timeout(Duration::from_secs(30))
+        .map_err(|_| "no frame was presented within 30 s")?;
+    thread::sleep(SETTLE);
+    let pid = Pid::from_u32(child.id());
+    let mut system = System::new().map_err(|e| format!("sysinfo: {e}"))?;
+    let mut refresh = || {
+        system.refresh_processes_specifics(
+            ProcessesToUpdate::Some(&[pid]),
+            true,
+            ProcessRefreshKind::nothing().with_memory().with_cpu(),
+        );
+        system
+            .process(pid)
+            .map(|process| (process.accumulated_cpu_time(), process.memory()))
+            .ok_or("the app exited early")
+    };
+    let (cpu_before, _) = refresh()?;
+    let window_started = Instant::now();
+    thread::sleep(IDLE_WINDOW);
+    let (cpu_after, rss) = refresh()?;
+    let elapsed_ms = window_started.elapsed().as_secs_f64() * 1000.0;
+    Ok(Sample {
+        startup,
+        rss,
+        idle_cpu: cpu_after.saturating_sub(cpu_before) as f64 / elapsed_ms * 100.0,
+    })
 }

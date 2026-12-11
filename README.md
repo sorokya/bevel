@@ -25,6 +25,7 @@ cargo run -p hello                    # run an example natively
 cargo xtask web --serve               # build it for the browser, serve on http://127.0.0.1:8080/
 cargo xtask web --release --serve     # optimized browser build (runs wasm-opt if installed)
 cargo xtask size                      # report native and wasm artifact sizes
+cargo xtask measure                   # startup, idle memory and idle CPU vs. baselines (docs/measurements.md)
 ```
 
 Environment variables for development (desktop):
