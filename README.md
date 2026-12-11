@@ -18,6 +18,18 @@ classic 2002-era Win32 applications, the kind built with:
   will also need to draw simple images within components like button icons, list cells, etc.
 - Performance: Apps built with the library should open fast and run smooth while consuming minimal system resources.
 
+# Development
+
+```sh
+cargo run -p hello                    # run an example natively
+cargo xtask web --serve               # build it for the browser, serve on http://127.0.0.1:8080/
+cargo xtask web --release --serve     # optimized browser build (runs wasm-opt if installed)
+cargo xtask size                      # report native and wasm artifact sizes
+```
+
+Browser builds need the wasm target (`rustup target add wasm32-unknown-unknown`). Install
+[binaryen](https://github.com/WebAssembly/binaryen) for `wasm-opt`, or point `WASM_OPT` at it.
+
 # License
 
 MIT

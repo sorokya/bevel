@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/bevel"]
+members = ["crates/bevel", "examples/*", "xtask"]
 
 [workspace.package]
 version = "0.0.1"
@@ -9,6 +9,12 @@ rust-version = "1.85"
 license = "MIT"
 authors = ["Richard Leek <richard@richardleek.com>"]
 repository = "https://github.com/sorokya/bevel"
+
+[workspace.dependencies]
+bevel = { path = "crates/bevel", version = "0.0.1" }
+# Pinned exactly: xtask's wasm-bindgen-cli-support must match the version in Cargo.lock.
+wasm-bindgen = "=0.2.130"
+web-sys = "0.3"
 
 [profile.release]
 opt-level = 3

@@ -5,3 +5,6 @@
 //!
 //! **Early development:** there is no usable API yet. See the
 //! [repository](https://github.com/sorokya/bevel) for the design and progress.
+
+/// The version of bevel this app was built with.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
