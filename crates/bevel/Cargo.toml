@@ -1,0 +1,17 @@
+[package]
+name = "bevel"
+description = "A cross-platform (desktop + WASM) GUI library for building apps that look and feel like classic 2002-era Win32 applications"
+readme = "README.md"
+keywords = ["gui", "ui", "widgets", "win32", "retro"]
+categories = ["gui", "wasm"]
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
