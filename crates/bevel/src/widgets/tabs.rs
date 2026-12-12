@@ -284,15 +284,16 @@ impl TabStrip {
         let metrics = *cx.metrics();
         let font = cx.text.font;
         cx.list().fill_rect(rect, s.button_face);
-        // The page frame: soft raised, like a push button.
-        let page_top = metrics.tab_top + metrics.tab_height;
+        let themed = cx.part_named("Tab.TabItem.Normal").is_some();
+        // The themed page frame starts on the tabs' bottom border so the two share a
+        // row; Classic keeps its measured one-row gap.
+        let page_top = metrics.tab_top + metrics.tab_height - i32::from(themed);
         let page = Rect::new(
             rect.x,
             rect.y + page_top,
             rect.width,
             rect.height - page_top,
         );
-        let themed = cx.part_named("Tab.TabItem.Normal").is_some();
         if !cx.nine_slice_named("Tab.Pane.Normal", page) && !themed {
             crate::frame::paint_button_edge(cx.list(), page, false, s);
         }

@@ -1114,6 +1114,27 @@ AtlasRecipe(
                     (at: 0.750, role: "button_face_bottom"),
                 ],
             ),
+            // The rounded outer corner is a blend of the border and the dialog face.
+            Pattern(
+                at: (1, 1),
+                rows: ["#"],
+                colors: { "#": (role: "checkbox_border") },
+            ),
+            Pattern(
+                at: (46, 1),
+                rows: ["#"],
+                colors: { "#": (role: "checkbox_border") },
+            ),
+            Pattern(
+                at: (1, 19),
+                rows: ["#"],
+                colors: { "#": (role: "checkbox_border") },
+            ),
+            Pattern(
+                at: (46, 19),
+                rows: ["#"],
+                colors: { "#": (role: "checkbox_border") },
+            ),
         ],
         "Button.PushButton.Hot": [
             RoundedRect(
@@ -1214,6 +1235,9 @@ AtlasRecipe(
                 ),
                 border: (role: "button_border", width: 1),
             ),
+            // The outer ring runs (206,231,255) -> (105,130,238); the inner ring
+            // (188,212,246) -> (137,173,228), so the darker blue sits inside at the
+            // bottom and outside at the top.
             RoundedRect(
                 rect: (x: 1, y: 1, width: 46, height: 19),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
@@ -1222,7 +1246,7 @@ AtlasRecipe(
                     direction: Vertical,
                     stops: [
                         (at: 0.000, role: "button_default_ring_top"),
-                        (at: 1.000, role: "button_default_ring_bottom"),
+                        (at: 1.000, role: "button_default_inner_bottom"),
                     ],
                 ),
             ),
@@ -1234,7 +1258,7 @@ AtlasRecipe(
                     direction: Vertical,
                     stops: [
                         (at: 0.000, role: "button_default_inner_top"),
-                        (at: 1.000, role: "button_default_inner_bottom"),
+                        (at: 1.000, role: "button_default_ring_bottom"),
                     ],
                 ),
             ),
@@ -1248,18 +1272,30 @@ AtlasRecipe(
                         (at: 0.000, role: "button_face_top"),
                         (at: 0.867, role: "button_face_bottom"),
                         (at: 0.950, role: "button_face_bottom"),
-                        (at: 1.000, role: "button_face_bottom"),
+                        (at: 1.000, role: "button_face_bottom", shade: 250),
                     ],
                 ),
             ),
-            // The right edge is a shade darker than the face.
-            Gradient(
-                rect: (x: 43, y: 3, width: 2, height: 15),
-                direction: Horizontal,
-                stops: [
-                    (at: 0.250, role: "button_face_bottom"),
-                    (at: 0.750, role: "button_face_bottom"),
-                ],
+            // The rounded outer corner is a blend of the border and the dialog face.
+            Pattern(
+                at: (1, 1),
+                rows: ["#"],
+                colors: { "#": (role: "checkbox_border") },
+            ),
+            Pattern(
+                at: (46, 1),
+                rows: ["#"],
+                colors: { "#": (role: "checkbox_border") },
+            ),
+            Pattern(
+                at: (1, 19),
+                rows: ["#"],
+                colors: { "#": (role: "checkbox_border") },
+            ),
+            Pattern(
+                at: (46, 19),
+                rows: ["#"],
+                colors: { "#": (role: "checkbox_border") },
             ),
         ],
         "Button.PushButton.Focused": [
@@ -1331,13 +1367,12 @@ AtlasRecipe(
         "Button.CheckBox.UncheckedNormal": [
             RoundedRect(
                 rect: (x: 0, y: 0, width: 13, height: 13),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Gradient(
                     rect: (x: 0, y: 0, width: 13, height: 13),
                     direction: Diagonal,
                     stops: [
-                        (at: 0.000, role: "checkbox_face_top"),
-                        (at: 1.000, role: "checkbox_face_bottom"),
+                        (at: 0.200, role: "checkbox_face_top"),
+                        (at: 0.730, role: "checkbox_face_bottom"),
                     ],
                 ),
                 border: (role: "checkbox_border", width: 1),
@@ -1346,13 +1381,12 @@ AtlasRecipe(
         "Button.CheckBox.UncheckedHot": [
             RoundedRect(
                 rect: (x: 0, y: 0, width: 13, height: 13),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Gradient(
                     rect: (x: 0, y: 0, width: 13, height: 13),
                     direction: Vertical,
                     stops: [
-                        (at: 0.000, role: "checkbox_hot_top"),
-                        (at: 1.000, role: "checkbox_hot_bottom"),
+                        (at: 0.200, role: "checkbox_hot_top"),
+                        (at: 0.730, role: "checkbox_hot_bottom"),
                     ],
                 ),
                 border: (role: "checkbox_hot_border", width: 1),
@@ -1366,13 +1400,12 @@ AtlasRecipe(
         "Button.CheckBox.UncheckedPressed": [
             RoundedRect(
                 rect: (x: 0, y: 0, width: 13, height: 13),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Gradient(
                     rect: (x: 0, y: 0, width: 13, height: 13),
                     direction: Vertical,
                     stops: [
-                        (at: 0.000, role: "checkbox_pressed_top"),
-                        (at: 1.000, role: "checkbox_pressed_bottom"),
+                        (at: 0.200, role: "checkbox_pressed_top"),
+                        (at: 0.730, role: "checkbox_pressed_bottom"),
                     ],
                 ),
                 border: (role: "checkbox_hot_border", width: 1),
@@ -1386,7 +1419,6 @@ AtlasRecipe(
         "Button.CheckBox.UncheckedDisabled": [
             RoundedRect(
                 rect: (x: 0, y: 0, width: 13, height: 13),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Gradient(
                     rect: (x: 0, y: 0, width: 13, height: 13),
                     direction: Vertical,
@@ -1401,13 +1433,12 @@ AtlasRecipe(
         "Button.CheckBox.CheckedNormal": [
             RoundedRect(
                 rect: (x: 0, y: 0, width: 13, height: 13),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Gradient(
                     rect: (x: 0, y: 0, width: 13, height: 13),
                     direction: Diagonal,
                     stops: [
-                        (at: 0.000, role: "checkbox_face_top"),
-                        (at: 1.000, role: "checkbox_face_bottom"),
+                        (at: 0.200, role: "checkbox_face_top"),
+                        (at: 0.730, role: "checkbox_face_bottom"),
                     ],
                 ),
                 border: (role: "checkbox_border", width: 1),
@@ -1421,13 +1452,12 @@ AtlasRecipe(
         "Button.CheckBox.CheckedHot": [
             RoundedRect(
                 rect: (x: 0, y: 0, width: 13, height: 13),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Gradient(
                     rect: (x: 0, y: 0, width: 13, height: 13),
                     direction: Vertical,
                     stops: [
-                        (at: 0.000, role: "checkbox_hot_top"),
-                        (at: 1.000, role: "checkbox_hot_bottom"),
+                        (at: 0.200, role: "checkbox_hot_top"),
+                        (at: 0.730, role: "checkbox_hot_bottom"),
                     ],
                 ),
                 border: (role: "checkbox_hot_border", width: 1),
@@ -1446,13 +1476,12 @@ AtlasRecipe(
         "Button.CheckBox.CheckedPressed": [
             RoundedRect(
                 rect: (x: 0, y: 0, width: 13, height: 13),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Gradient(
                     rect: (x: 0, y: 0, width: 13, height: 13),
                     direction: Vertical,
                     stops: [
-                        (at: 0.000, role: "checkbox_pressed_top"),
-                        (at: 1.000, role: "checkbox_pressed_bottom"),
+                        (at: 0.200, role: "checkbox_pressed_top"),
+                        (at: 0.730, role: "checkbox_pressed_bottom"),
                     ],
                 ),
                 border: (role: "checkbox_hot_border", width: 1),
@@ -1471,7 +1500,6 @@ AtlasRecipe(
         "Button.CheckBox.CheckedDisabled": [
             RoundedRect(
                 rect: (x: 0, y: 0, width: 13, height: 13),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Gradient(
                     rect: (x: 0, y: 0, width: 13, height: 13),
                     direction: Vertical,
@@ -1784,36 +1812,132 @@ AtlasRecipe(
             ),
         ],
         "ScrollBar.ArrowBtn.UpNormal": [
+            // Measured from xp-font-selector.png (142,78): a white frame on the track,
+            // a glossy blue face whose top row is a light-to-dark horizontal ramp, and
+            // the track's bevel on the right and below.
             RoundedRect(
                 rect: (x: 0, y: 0, width: 17, height: 17),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Solid((role: "scrollbar_track_top")),
             ),
             RoundedRect(
-                rect: (x: 1, y: 1, width: 15, height: 15),
+                rect: (x: 1, y: 0, width: 15, height: 16),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Solid((role: "window")),
             ),
+            // Top bevel row: (230,238,252) at the left to (175,197,244) at the right.
+            Gradient(
+                rect: (x: 2, y: 1, width: 13, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "scrollbar_face_top"),
+                    (at: 0.100, role: "combo_button_top"),
+                    (at: 0.900, role: "scrollbar_face_bottom"),
+                    (at: 1.000, role: "scrollbar_face_top", shade: 250),
+                ],
+            ),
+            // Light second row.
+            Gradient(
+                rect: (x: 2, y: 2, width: 13, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "scrollbar_face_top"),
+                    (at: 1.000, role: "scrollbar_face_bottom"),
+                ],
+            ),
+            // Body: nearly flat (195,216,251), with the last row a shade darker.
             RoundedRect(
-                rect: (x: 2, y: 2, width: 13, height: 13),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                fill: Gradient(
-                    rect: (x: 2, y: 2, width: 13, height: 13),
-                    direction: Vertical,
-                    stops: [
-                        (at: 0.000, role: "scrollbar_face_top"),
-                        (at: 1.000, role: "scrollbar_face_bottom"),
-                    ],
-                ),
+                rect: (x: 2, y: 3, width: 13, height: 10),
+                fill: Solid((role: "scrollbar_hot_bottom")),
+            ),
+            RoundedRect(
+                rect: (x: 2, y: 13, width: 13, height: 1),
+                fill: Solid((role: "button_default_inner_top")),
+            ),
+            // The gloss darkens toward its right edge and toward the bottom.
+            Gradient(
+                rect: (x: 9, y: 3, width: 3, height: 10),
+                direction: Vertical,
+                stops: [
+                    (at: 0.000, role: "combo_button_top"),
+                    (at: 1.000, role: "scrollbar_face_bottom"),
+                ],
+            ),
+            RoundedRect(
+                rect: (x: 12, y: 3, width: 2, height: 10),
+                fill: Solid((role: "button_default_inner_top")),
+            ),
+            // Bottom face row: dark in the middle, light at the corners.
+            Gradient(
+                rect: (x: 2, y: 14, width: 13, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "scrollbar_face_top", shade: 245),
+                    (at: 0.080, role: "scrollbar_face_bottom"),
+                    (at: 0.920, role: "scrollbar_face_bottom"),
+                    (at: 1.000, role: "scrollbar_face_top", shade: 245),
+                ],
+            ),
+            // Left and right inner bevel columns.
+            Gradient(
+                rect: (x: 2, y: 3, width: 1, height: 10),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "scrollbar_face_bottom"),
+                    (at: 1.000, role: "combo_button_top"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 14, y: 3, width: 1, height: 10),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "scrollbar_face_bottom"),
+                    (at: 1.000, role: "combo_button_top"),
+                ],
+            ),
+            // The track's right bevel beside the face.
+            Gradient(
+                rect: (x: 16, y: 1, width: 1, height: 14),
+                direction: Vertical,
+                stops: [
+                    (at: 0.000, role: "scrollbar_track_top", shade: 240),
+                    (at: 0.600, role: "toolbar_hot_border", shade: 235),
+                    (at: 1.000, role: "toolbar_hot_border", shade: 255),
+                ],
+            ),
+            // The track's top bevel below the button.
+            Gradient(
+                rect: (x: 0, y: 16, width: 17, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "scrollbar_track_top"),
+                    (at: 0.100, role: "scrollbar_track_top"),
+                    (at: 0.160, role: "toolbar_hot_border"),
+                    (at: 0.200, role: "scrollbar_face_border"),
+                    (at: 0.820, role: "scrollbar_face_border"),
+                    (at: 0.870, role: "toolbar_hot_border"),
+                    (at: 0.930, role: "scrollbar_track_top"),
+                    (at: 1.000, role: "scrollbar_track_top"),
+                ],
+            ),
+            // The frame's rounded-out corner pixels.
+            Pattern(
+                at: (15, 0),
+                rows: ["#"],
+                colors: { "#": (role: "window") },
             ),
             Pattern(
-                at: (2, 14),
-                rows: ["#############"],
-                colors: { "#": (role: "scrollbar_face_border") },
+                at: (1, 15),
+                rows: ["#"],
+                colors: { "#": (role: "scrollbar_hot_bottom", shade: 245) },
+            ),
+            Pattern(
+                at: (15, 15),
+                rows: ["#"],
+                colors: { "#": (role: "toolbar_hot_border") },
             ),
             Pattern(
                 at: (4, 5),
-                rows: ["....#....", "...###...", "..#####..", ".###.###.", "###..###.", ".#....#.."],
+                rows: ["....#....", "...###...", "..#####..", ".###.###.", "###...###", ".#.....#."],
                 colors: { "#": (role: "scrollbar_arrow") },
             ),
         ],
@@ -2368,32 +2492,100 @@ AtlasRecipe(
             ),
         ],
         "ScrollBar.ThumbVert.Normal": [
+            // Measured from xp-font-selector.png (323,103): the same glossy face as the
+            // arrow, without the white top/bottom rows, stretched to the thumb.
             RoundedRect(
-                rect: (x: 0, y: 0, width: 17, height: 17),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                rect: (x: 0, y: 0, width: 17, height: 22),
                 fill: Solid((role: "scrollbar_track_top")),
             ),
             RoundedRect(
-                rect: (x: 1, y: 1, width: 15, height: 15),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                rect: (x: 1, y: 0, width: 1, height: 22),
                 fill: Solid((role: "window")),
             ),
             RoundedRect(
-                rect: (x: 2, y: 2, width: 13, height: 13),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                fill: Gradient(
-                    rect: (x: 2, y: 2, width: 13, height: 13),
-                    direction: Vertical,
-                    stops: [
-                        (at: 0.000, role: "scrollbar_face_top"),
-                        (at: 1.000, role: "scrollbar_face_bottom"),
-                    ],
-                ),
+                rect: (x: 15, y: 0, width: 1, height: 22),
+                fill: Solid((role: "window")),
             ),
-            Pattern(
-                at: (2, 14),
-                rows: ["#############"],
-                colors: { "#": (role: "scrollbar_face_border") },
+            // Top bevel row.
+            Gradient(
+                rect: (x: 2, y: 0, width: 13, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "scrollbar_face_top"),
+                    (at: 0.100, role: "combo_button_top"),
+                    (at: 0.900, role: "scrollbar_face_bottom"),
+                    (at: 1.000, role: "scrollbar_face_top", shade: 250),
+                ],
+            ),
+            // Light second row.
+            Gradient(
+                rect: (x: 2, y: 1, width: 13, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "scrollbar_face_top"),
+                    (at: 1.000, role: "scrollbar_face_bottom"),
+                ],
+            ),
+            // Body: nearly flat (200,214,251), with the last row a shade darker.
+            RoundedRect(
+                rect: (x: 2, y: 2, width: 13, height: 19),
+                fill: Solid((role: "combo_button_top")),
+            ),
+            RoundedRect(
+                rect: (x: 2, y: 20, width: 13, height: 1),
+                fill: Solid((role: "button_default_inner_top")),
+            ),
+            // The gloss darkens toward its right edge and toward the bottom.
+            Gradient(
+                rect: (x: 9, y: 2, width: 3, height: 19),
+                direction: Vertical,
+                stops: [
+                    (at: 0.000, role: "combo_button_top"),
+                    (at: 1.000, role: "scrollbar_face_bottom"),
+                ],
+            ),
+            RoundedRect(
+                rect: (x: 12, y: 2, width: 2, height: 19),
+                fill: Solid((role: "button_default_inner_top")),
+            ),
+            // Bottom face row: dark in the middle, light at the corners.
+            Gradient(
+                rect: (x: 2, y: 21, width: 13, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "scrollbar_face_top", shade: 245),
+                    (at: 0.080, role: "scrollbar_face_bottom"),
+                    (at: 0.920, role: "scrollbar_face_bottom"),
+                    (at: 1.000, role: "scrollbar_face_top", shade: 245),
+                ],
+            ),
+            // Left and right inner bevel columns.
+            Gradient(
+                rect: (x: 2, y: 2, width: 1, height: 19),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "scrollbar_face_bottom"),
+                    (at: 1.000, role: "combo_button_top"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 14, y: 2, width: 1, height: 19),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "scrollbar_face_bottom"),
+                    (at: 1.000, role: "combo_button_top"),
+                ],
+            ),
+            // The track's right bevel beside the thumb.
+            Gradient(
+                rect: (x: 16, y: 1, width: 1, height: 21),
+                direction: Vertical,
+                stops: [
+                    (at: 0.000, role: "scrollbar_track_top", shade: 240),
+                    (at: 0.080, role: "toolbar_hot_border", shade: 235),
+                    (at: 0.920, role: "toolbar_hot_border", shade: 235),
+                    (at: 1.000, role: "toolbar_hot_border", shade: 255),
+                ],
             ),
         ],
         "ScrollBar.ThumbHorz.Normal": [
@@ -2558,9 +2750,11 @@ AtlasRecipe(
             ),
         ],
         "ScrollBar.GripperVert.Normal": [
+            // The light ridges start one pixel left of the dark ones (measured
+            // xp-font-selector.png x=328..334).
             Pattern(
                 at: (0, 0),
-                rows: ["llllll", "bbbbbb", "llllll", "bbbbbb", "llllll", "bbbbbb", "llllll"],
+                rows: ["llllll.", ".bbbbbb", "llllll.", ".bbbbbb", "llllll.", ".bbbbbb", "llllll.", ".bbbbbb"],
                 colors: { "l": (role: "scrollbar_gripper_light"), "b": (role: "scrollbar_gripper_shadow") },
             ),
         ],
@@ -2890,22 +3084,81 @@ AtlasRecipe(
             ),
         ],
         "ComboBox.DropButton.Normal": [
+            // Measured from xp-display-themes.png (199,127), 16x19: white top/bottom
+            // rows, a light-to-dark top bevel, a flat glossy face and the V chevron.
             RoundedRect(
-                rect: (x: 0, y: 0, width: 17, height: 22),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                rect: (x: 0, y: 0, width: 16, height: 19),
                 fill: Solid((role: "window")),
             ),
+            // Top bevel row.
+            Gradient(
+                rect: (x: 0, y: 1, width: 15, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "scrollbar_face_top"),
+                    (at: 0.100, role: "combo_button_top"),
+                    (at: 0.900, role: "scrollbar_face_bottom"),
+                    (at: 1.000, role: "scrollbar_face_top", shade: 250),
+                ],
+            ),
+            // Light second row.
+            Gradient(
+                rect: (x: 0, y: 2, width: 15, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "scrollbar_face_top"),
+                    (at: 1.000, role: "scrollbar_face_bottom"),
+                ],
+            ),
+            // Body.
             RoundedRect(
-                rect: (x: 0, y: 1, width: 16, height: 20),
-                fill: Gradient(
-                    rect: (x: 0, y: 1, width: 16, height: 20),
-                    direction: Vertical,
-                    stops: [
-                        (at: 0.000, role: "scrollbar_face_top"),
-                        (at: 0.120, role: "combo_button_top"),
-                        (at: 1.000, role: "combo_button_bottom"),
-                    ],
-                ),
+                rect: (x: 0, y: 3, width: 15, height: 14),
+                fill: Solid((role: "scrollbar_hot_bottom")),
+            ),
+            RoundedRect(
+                rect: (x: 0, y: 16, width: 15, height: 1),
+                fill: Solid((role: "button_default_inner_top")),
+            ),
+            // The gloss darkens toward its right edge and toward the bottom.
+            Gradient(
+                rect: (x: 8, y: 3, width: 4, height: 14),
+                direction: Vertical,
+                stops: [
+                    (at: 0.000, role: "combo_button_top"),
+                    (at: 1.000, role: "scrollbar_face_bottom"),
+                ],
+            ),
+            RoundedRect(
+                rect: (x: 12, y: 3, width: 2, height: 14),
+                fill: Solid((role: "button_default_inner_top")),
+            ),
+            // Bottom face row: dark in the middle, light at the corners.
+            Gradient(
+                rect: (x: 0, y: 17, width: 15, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "scrollbar_face_top", shade: 245),
+                    (at: 0.080, role: "scrollbar_face_bottom"),
+                    (at: 0.920, role: "scrollbar_face_bottom"),
+                    (at: 1.000, role: "scrollbar_face_top", shade: 245),
+                ],
+            ),
+            // Left and right inner bevel columns.
+            Gradient(
+                rect: (x: 0, y: 3, width: 1, height: 14),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "scrollbar_face_bottom"),
+                    (at: 1.000, role: "combo_button_top"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 14, y: 3, width: 1, height: 14),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "scrollbar_face_bottom"),
+                    (at: 1.000, role: "combo_button_top"),
+                ],
             ),
             Pattern(
                 at: (3, 7),
@@ -2974,11 +3227,18 @@ AtlasRecipe(
             ),
         ],
         "Tab.TabItem.Normal": [
+            // The first tab has no left halo; later tabs carry a one-pixel light
+            // halo inside their left edge so adjacent tabs read grey / halo / grey.
             RoundedRect(
                 rect: (x: 0, y: 0, width: 24, height: 21),
-                radius: (top_left: 0, top_right: 0, bottom_right: 0, bottom_left: 0),
+                radius: (top_left: 2, top_right: 2, bottom_right: 0, bottom_left: 0),
+                fill: Solid((role: "track_channel_fill")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 0, width: 23, height: 21),
+                radius: (top_left: 2, top_right: 2, bottom_right: 0, bottom_left: 0),
                 fill: Gradient(
-                    rect: (x: 0, y: 0, width: 24, height: 21),
+                    rect: (x: 1, y: 0, width: 23, height: 21),
                     direction: Vertical,
                     stops: [
                         (at: 0.024, role: "window"),
@@ -2987,14 +3247,30 @@ AtlasRecipe(
                     ],
                 ),
                 border: (role: "tab_border", width: 1),
+            ),
+            // The page's top border runs under the unselected tabs.
+            Gradient(
+                rect: (x: 0, y: 20, width: 24, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "tab_border"),
+                    (at: 1.000, role: "tab_border"),
+                ],
             ),
         ],
         "Tab.TabItem.Hot": [
+            // The first tab has no left halo; later tabs carry a one-pixel light
+            // halo inside their left edge so adjacent tabs read grey / halo / grey.
             RoundedRect(
                 rect: (x: 0, y: 0, width: 24, height: 21),
-                radius: (top_left: 0, top_right: 0, bottom_right: 0, bottom_left: 0),
+                radius: (top_left: 2, top_right: 2, bottom_right: 0, bottom_left: 0),
+                fill: Solid((role: "track_channel_fill")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 0, width: 23, height: 21),
+                radius: (top_left: 2, top_right: 2, bottom_right: 0, bottom_left: 0),
                 fill: Gradient(
-                    rect: (x: 0, y: 0, width: 24, height: 21),
+                    rect: (x: 1, y: 0, width: 23, height: 21),
                     direction: Vertical,
                     stops: [
                         (at: 0.000, role: "tab_selected_top"),
@@ -3004,12 +3280,22 @@ AtlasRecipe(
                     ],
                 ),
                 border: (role: "tab_border", width: 1),
+            ),
+            // The page's top border runs under the unselected tabs.
+            Gradient(
+                rect: (x: 0, y: 20, width: 24, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "tab_border"),
+                    (at: 1.000, role: "tab_border"),
+                ],
             ),
         ],
         "Tab.TabItem.Selected": [
+            // Selected: rounded orange top, flat page face and grey side/bottom borders.
             RoundedRect(
                 rect: (x: 0, y: 0, width: 24, height: 21),
-                radius: (top_left: 0, top_right: 0, bottom_right: 0, bottom_left: 0),
+                radius: (top_left: 2, top_right: 2, bottom_right: 0, bottom_left: 0),
                 fill: Gradient(
                     rect: (x: 0, y: 0, width: 24, height: 21),
                     direction: Vertical,
@@ -3020,13 +3306,31 @@ AtlasRecipe(
                         (at: 0.167, role: "tab_selected_face"),
                         (at: 1.000, role: "tab_selected_face"),
                     ],
-                )
+                ),
+            ),
+            Gradient(
+                rect: (x: 0, y: 3, width: 1, height: 18),
+                direction: Vertical,
+                stops: [
+                    (at: 0.000, role: "tab_border"),
+                    (at: 1.000, role: "tab_border"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 23, y: 3, width: 1, height: 18),
+                direction: Vertical,
+                stops: [
+                    (at: 0.000, role: "tab_border"),
+                    (at: 1.000, role: "tab_border"),
+                ],
             ),
         ],
         "Tab.TabItemFirst.Normal": [
+            // The first tab has no left halo; later tabs carry a one-pixel light
+            // halo inside their left edge so adjacent tabs read grey / halo / grey.
             RoundedRect(
                 rect: (x: 0, y: 0, width: 24, height: 21),
-                radius: (top_left: 0, top_right: 0, bottom_right: 0, bottom_left: 0),
+                radius: (top_left: 2, top_right: 2, bottom_right: 0, bottom_left: 0),
                 fill: Gradient(
                     rect: (x: 0, y: 0, width: 24, height: 21),
                     direction: Vertical,
@@ -3037,12 +3341,23 @@ AtlasRecipe(
                     ],
                 ),
                 border: (role: "tab_border", width: 1),
+            ),
+            // The page's top border runs under the unselected tabs.
+            Gradient(
+                rect: (x: 0, y: 20, width: 24, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "tab_border"),
+                    (at: 1.000, role: "tab_border"),
+                ],
             ),
         ],
         "Tab.TabItemFirst.Hot": [
+            // The first tab has no left halo; later tabs carry a one-pixel light
+            // halo inside their left edge so adjacent tabs read grey / halo / grey.
             RoundedRect(
                 rect: (x: 0, y: 0, width: 24, height: 21),
-                radius: (top_left: 0, top_right: 0, bottom_right: 0, bottom_left: 0),
+                radius: (top_left: 2, top_right: 2, bottom_right: 0, bottom_left: 0),
                 fill: Gradient(
                     rect: (x: 0, y: 0, width: 24, height: 21),
                     direction: Vertical,
@@ -3055,11 +3370,21 @@ AtlasRecipe(
                 ),
                 border: (role: "tab_border", width: 1),
             ),
+            // The page's top border runs under the unselected tabs.
+            Gradient(
+                rect: (x: 0, y: 20, width: 24, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "tab_border"),
+                    (at: 1.000, role: "tab_border"),
+                ],
+            ),
         ],
         "Tab.TabItemFirst.Selected": [
+            // Selected: rounded orange top, flat page face and grey side/bottom borders.
             RoundedRect(
                 rect: (x: 0, y: 0, width: 24, height: 21),
-                radius: (top_left: 0, top_right: 0, bottom_right: 0, bottom_left: 0),
+                radius: (top_left: 2, top_right: 2, bottom_right: 0, bottom_left: 0),
                 fill: Gradient(
                     rect: (x: 0, y: 0, width: 24, height: 21),
                     direction: Vertical,
@@ -3070,15 +3395,38 @@ AtlasRecipe(
                         (at: 0.167, role: "tab_selected_face"),
                         (at: 1.000, role: "tab_selected_face"),
                     ],
-                )
+                ),
+            ),
+            Gradient(
+                rect: (x: 0, y: 3, width: 1, height: 18),
+                direction: Vertical,
+                stops: [
+                    (at: 0.000, role: "tab_border"),
+                    (at: 1.000, role: "tab_border"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 23, y: 3, width: 1, height: 18),
+                direction: Vertical,
+                stops: [
+                    (at: 0.000, role: "tab_border"),
+                    (at: 1.000, role: "tab_border"),
+                ],
             ),
         ],
         "Tab.TabItemLast.Normal": [
+            // The first tab has no left halo; later tabs carry a one-pixel light
+            // halo inside their left edge so adjacent tabs read grey / halo / grey.
             RoundedRect(
                 rect: (x: 0, y: 0, width: 24, height: 21),
-                radius: (top_left: 0, top_right: 0, bottom_right: 0, bottom_left: 0),
+                radius: (top_left: 2, top_right: 2, bottom_right: 0, bottom_left: 0),
+                fill: Solid((role: "track_channel_fill")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 0, width: 23, height: 21),
+                radius: (top_left: 2, top_right: 2, bottom_right: 0, bottom_left: 0),
                 fill: Gradient(
-                    rect: (x: 0, y: 0, width: 24, height: 21),
+                    rect: (x: 1, y: 0, width: 23, height: 21),
                     direction: Vertical,
                     stops: [
                         (at: 0.024, role: "window"),
@@ -3088,13 +3436,29 @@ AtlasRecipe(
                 ),
                 border: (role: "tab_border", width: 1),
             ),
+            // The page's top border runs under the unselected tabs.
+            Gradient(
+                rect: (x: 0, y: 20, width: 24, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "tab_border"),
+                    (at: 1.000, role: "tab_border"),
+                ],
+            ),
         ],
         "Tab.TabItemLast.Hot": [
+            // The first tab has no left halo; later tabs carry a one-pixel light
+            // halo inside their left edge so adjacent tabs read grey / halo / grey.
             RoundedRect(
                 rect: (x: 0, y: 0, width: 24, height: 21),
-                radius: (top_left: 0, top_right: 0, bottom_right: 0, bottom_left: 0),
+                radius: (top_left: 2, top_right: 2, bottom_right: 0, bottom_left: 0),
+                fill: Solid((role: "track_channel_fill")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 0, width: 23, height: 21),
+                radius: (top_left: 2, top_right: 2, bottom_right: 0, bottom_left: 0),
                 fill: Gradient(
-                    rect: (x: 0, y: 0, width: 24, height: 21),
+                    rect: (x: 1, y: 0, width: 23, height: 21),
                     direction: Vertical,
                     stops: [
                         (at: 0.000, role: "tab_selected_top"),
@@ -3105,11 +3469,21 @@ AtlasRecipe(
                 ),
                 border: (role: "tab_border", width: 1),
             ),
+            // The page's top border runs under the unselected tabs.
+            Gradient(
+                rect: (x: 0, y: 20, width: 24, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "tab_border"),
+                    (at: 1.000, role: "tab_border"),
+                ],
+            ),
         ],
         "Tab.TabItemLast.Selected": [
+            // Selected: rounded orange top, flat page face and grey side/bottom borders.
             RoundedRect(
                 rect: (x: 0, y: 0, width: 24, height: 21),
-                radius: (top_left: 0, top_right: 0, bottom_right: 0, bottom_left: 0),
+                radius: (top_left: 2, top_right: 2, bottom_right: 0, bottom_left: 0),
                 fill: Gradient(
                     rect: (x: 0, y: 0, width: 24, height: 21),
                     direction: Vertical,
@@ -3120,7 +3494,23 @@ AtlasRecipe(
                         (at: 0.167, role: "tab_selected_face"),
                         (at: 1.000, role: "tab_selected_face"),
                     ],
-                )
+                ),
+            ),
+            Gradient(
+                rect: (x: 0, y: 3, width: 1, height: 18),
+                direction: Vertical,
+                stops: [
+                    (at: 0.000, role: "tab_border"),
+                    (at: 1.000, role: "tab_border"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 23, y: 3, width: 1, height: 18),
+                direction: Vertical,
+                stops: [
+                    (at: 0.000, role: "tab_border"),
+                    (at: 1.000, role: "tab_border"),
+                ],
             ),
         ],
         "Tab.Pane.Normal": [

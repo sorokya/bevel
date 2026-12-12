@@ -320,7 +320,7 @@ ThemeManifest(
         tree_box: 9,
         tab_top: 2,
         tab_height: 19,
-        tab_pad: 6,
+        tab_pad: 5,
         tab_scroll_arrow: 16,
         tab_page_inset: 4,
         combo_height: 22,
@@ -741,7 +741,7 @@ ThemeManifest(
             margins: (left: 2, top: 2, right: 2, bottom: 2),
         ),
         "ScrollBar.ThumbVert.Normal": (
-            rect: (x: 361, y: 102, width: 17, height: 17),
+            rect: (x: 494, y: 77, width: 17, height: 22),
             margins: (left: 2, top: 2, right: 2, bottom: 2),
         ),
         "ScrollBar.ThumbHorz.Normal": (
@@ -773,7 +773,7 @@ ThemeManifest(
             margins: (left: 2, top: 2, right: 2, bottom: 2),
         ),
         "ScrollBar.GripperVert.Normal": (
-            rect: (x: 75, y: 139, width: 6, height: 7),
+            rect: (x: 75, y: 139, width: 7, height: 8),
         ),
         "ScrollBar.GripperHorz.Normal": (
             rect: (x: 101, y: 139, width: 7, height: 6),
@@ -898,7 +898,7 @@ ThemeManifest(
             text: "#a6a6a6",
         ),
         "ComboBox.DropButton.Normal": (
-            rect: (x: 90, y: 32, width: 17, height: 22),
+            rect: (x: 90, y: 32, width: 16, height: 19),
             margins: (left: 2, top: 2, right: 2, bottom: 2),
         ),
         "ComboBox.DropButton.Hot": (
@@ -916,55 +916,55 @@ ThemeManifest(
         "Tab.TabItem.Normal": (
             rect: (x: 454, y: 32, width: 24, height: 21),
             margins: (left: 4, top: 0, right: 4, bottom: 0),
-            content: (left: 10, top: 2, right: 6, bottom: 3),
+            content: (left: 8, top: 2, right: 6, bottom: 3),
             text: "#000000",
         ),
         "Tab.TabItem.Hot": (
             rect: (x: 428, y: 32, width: 24, height: 21),
             margins: (left: 4, top: 0, right: 4, bottom: 0),
-            content: (left: 10, top: 2, right: 6, bottom: 3),
+            content: (left: 8, top: 2, right: 6, bottom: 3),
             text: "#000000",
         ),
         "Tab.TabItem.Selected": (
             rect: (x: 480, y: 32, width: 24, height: 21),
             margins: (left: 4, top: 0, right: 4, bottom: 0),
-            content: (left: 10, top: 2, right: 6, bottom: 3),
+            content: (left: 8, top: 2, right: 6, bottom: 3),
             text: "#000000",
         ),
         "Tab.TabItemFirst.Normal": (
             rect: (x: 26, y: 56, width: 24, height: 21),
-            margins: (left: 4, top: 0, right: 0, bottom: 0),
-            content: (left: 10, top: 2, right: 6, bottom: 3),
+            margins: (left: 4, top: 0, right: 4, bottom: 0),
+            content: (left: 8, top: 2, right: 6, bottom: 3),
             text: "#000000",
         ),
         "Tab.TabItemFirst.Hot": (
             rect: (x: 0, y: 56, width: 24, height: 21),
-            margins: (left: 4, top: 0, right: 0, bottom: 0),
-            content: (left: 10, top: 2, right: 6, bottom: 3),
+            margins: (left: 4, top: 0, right: 4, bottom: 0),
+            content: (left: 8, top: 2, right: 6, bottom: 3),
             text: "#000000",
         ),
         "Tab.TabItemFirst.Selected": (
             rect: (x: 52, y: 56, width: 24, height: 21),
-            margins: (left: 4, top: 0, right: 0, bottom: 0),
-            content: (left: 10, top: 2, right: 6, bottom: 3),
+            margins: (left: 4, top: 0, right: 4, bottom: 0),
+            content: (left: 8, top: 2, right: 6, bottom: 3),
             text: "#000000",
         ),
         "Tab.TabItemLast.Normal": (
             rect: (x: 104, y: 56, width: 24, height: 21),
-            margins: (left: 0, top: 0, right: 4, bottom: 0),
-            content: (left: 10, top: 2, right: 6, bottom: 3),
+            margins: (left: 4, top: 0, right: 4, bottom: 0),
+            content: (left: 8, top: 2, right: 6, bottom: 3),
             text: "#000000",
         ),
         "Tab.TabItemLast.Hot": (
             rect: (x: 78, y: 56, width: 24, height: 21),
-            margins: (left: 0, top: 0, right: 4, bottom: 0),
-            content: (left: 10, top: 2, right: 6, bottom: 3),
+            margins: (left: 4, top: 0, right: 4, bottom: 0),
+            content: (left: 8, top: 2, right: 6, bottom: 3),
             text: "#000000",
         ),
         "Tab.TabItemLast.Selected": (
             rect: (x: 130, y: 56, width: 24, height: 21),
-            margins: (left: 0, top: 0, right: 4, bottom: 0),
-            content: (left: 10, top: 2, right: 6, bottom: 3),
+            margins: (left: 4, top: 0, right: 4, bottom: 0),
+            content: (left: 8, top: 2, right: 6, bottom: 3),
             text: "#000000",
         ),
         "Tab.Pane.Normal": (

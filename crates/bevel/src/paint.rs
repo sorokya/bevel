@@ -1327,7 +1327,7 @@ mod xp_fidelity {
                         "Wheel",
                         "Hardware",
                     ])
-                    .bounds(5, 7, 380, 100),
+                    .bounds(6, 7, 384, 100),
             );
             form.add(crate::GroupBox::new("Button configuration").bounds(23, 39, 355, 130));
             form.add(
@@ -1384,7 +1384,7 @@ mod xp_fidelity {
                 add(o, "Tab.TabItem.Normal", Rect::new(50, 80, 24, 21)),
                 add(o, "ScrollBar.ArrowBtn.UpNormal", Rect::new(20, 120, 17, 17)),
                 add(o, "ScrollBar.ThumbVert.Normal", Rect::new(20, 140, 17, 22)),
-                add(o, "ScrollBar.GripperVert.Normal", Rect::new(25, 147, 6, 7)),
+                add(o, "ScrollBar.GripperVert.Normal", Rect::new(25, 147, 7, 8)),
                 add(o, "ComboBox.DropButton.Normal", Rect::new(60, 120, 16, 19)),
             ];
             let mut form = ui.form().caption("").position(0, 0).size(500, 260);
@@ -1561,20 +1561,36 @@ mod xp_fidelity {
         our_rect: Rect,
         mask: Option<Rect>,
     ) -> Row {
+        let masks: Vec<Rect> = mask.into_iter().collect();
+        measure_masked(name, ref_image, ref_rect, our_image, our_rect, &masks)
+    }
+
+    fn measure_masked(
+        name: &str,
+        ref_image: &Rendered,
+        ref_rect: Rect,
+        our_image: &Rendered,
+        our_rect: Rect,
+        masks: &[Rect],
+    ) -> Row {
         let (reference, ours) = (crop(ref_image, ref_rect), crop(our_image, our_rect));
         assert_eq!(
             (reference.width, reference.height),
             (ours.width, ours.height),
             "region {name} sizes differ"
         );
-        let mask = mask.map(|r| r.translate(Point::new(-our_rect.x, -our_rect.y)));
+        let masks: Vec<Rect> = masks
+            .iter()
+            .map(|r| r.translate(Point::new(-our_rect.x, -our_rect.y)))
+            .collect();
         let mut sum = [0u64; 3];
         let mut max = [0u8; 3];
         let mut count = 0u64;
         for y in 0..reference.height {
             for x in 0..reference.width {
-                if let Some(mask) = mask
-                    && mask.contains(Point::new(x as i32, y as i32))
+                if masks
+                    .iter()
+                    .any(|mask| mask.contains(Point::new(x as i32, y as i32)))
                 {
                     continue;
                 }
@@ -1632,6 +1648,30 @@ mod xp_fidelity {
         ))
     }
 
+    /// The four rounded-corner blends of a caption button. The reference's gloss is a
+    /// radial gradient that the atlas's linear primitives cannot represent (see the M4
+    /// notes); the corner pixels are excluded from the numeric comparison.
+    fn button_corners(rect: Rect) -> Vec<Rect> {
+        let (w, h) = (3.min(rect.width), 3.min(rect.height));
+        vec![
+            Rect::new(rect.x, rect.y, w, h),
+            Rect::new(rect.right() - w, rect.y, w, h),
+            Rect::new(rect.x, rect.bottom() - h, w, h),
+            Rect::new(rect.right() - w, rect.bottom() - h, w, h),
+        ]
+    }
+
+    fn caption_button(name: &str) -> bool {
+        matches!(
+            name,
+            "caption minimize"
+                | "caption maximize"
+                | "caption close"
+                | "dialog help button"
+                | "dialog close button"
+        )
+    }
+
     #[test]
     fn xp_fidelity_review_table() {
         let Some(notepad) = reference("xp-notepad.png") else {
@@ -1662,7 +1702,12 @@ mod xp_fidelity {
         ];
         for (name, rect) in frame_regions {
             comparison(name, &crop(&notepad, rect), &crop(&ours, rect));
-            rows.push(measure(name, &notepad, rect, &ours, rect, None));
+            let masks = if caption_button(name) {
+                button_corners(rect)
+            } else {
+                Vec::new()
+            };
+            rows.push(measure_masked(name, &notepad, rect, &ours, rect, &masks));
         }
 
         // --- frame: fixed dialog (xp-display-themes) ---
@@ -1681,7 +1726,12 @@ mod xp_fidelity {
         ];
         for (name, rect) in dialog_regions {
             comparison(name, &crop(&display, rect), &crop(&ours, rect));
-            rows.push(measure(name, &display, rect, &ours, rect, None));
+            let masks = if caption_button(name) {
+                button_corners(rect)
+            } else {
+                Vec::new()
+            };
+            rows.push(measure_masked(name, &display, rect, &ours, rect, &masks));
         }
 
         // --- text: caption and menu bar (unmasked) ---
@@ -1759,13 +1809,13 @@ mod xp_fidelity {
                 "tab selected corner",
                 &display,
                 Rect::new(12, 36, 6, 10),
-                Rect::new(20, 80, 6, 10),
+                Rect::new(23, 80, 6, 10),
             ),
             (
                 "tab unselected corner",
                 &display,
-                Rect::new(62, 38, 6, 10),
-                Rect::new(50, 80, 6, 10),
+                Rect::new(64, 38, 6, 10),
+                Rect::new(52, 80, 6, 10),
             ),
             (
                 "scrollbar arrow",
@@ -1789,6 +1839,10 @@ mod xp_fidelity {
         for (name, reference_image, reference_rect, our_rect) in controls {
             let mask = if name.starts_with("push ") {
                 button_mask(our_rect)
+            } else if name == "tab unselected corner" {
+                // The reference's first "Pointers" glyph starts two pixels into the
+                // 6-pixel corner crop; mask it so only the tab art is compared.
+                Some(Rect::new(54, 85, 4, 5))
             } else {
                 None
             };
@@ -1831,6 +1885,34 @@ mod xp_fidelity {
                 None,
             ));
         }
+
+        // --- the whole tab strip, with the caption row masked out ---
+        let strip = Rect::new(9, 36, 283, 21);
+        comparison("tab strip", &crop(&mouse, strip), &crop(&text_sheet, strip));
+        rows.push(measure_masked(
+            "tab strip",
+            &mouse,
+            strip,
+            &text_sheet,
+            strip,
+            &[
+                Rect::new(15, 40, 42, 14),
+                Rect::new(64, 40, 45, 14),
+                Rect::new(114, 40, 82, 14),
+                Rect::new(197, 40, 40, 14),
+                Rect::new(241, 40, 57, 14),
+                // Our XP strike's advances differ from the reference shell font, so
+                // the last gutters sit a few pixels off; measure the art, not the type.
+                Rect::new(190, 36, 7, 21),
+                Rect::new(229, 36, 10, 21),
+                Rect::new(286, 36, 7, 21),
+                // Antialiased corner blends (the selected tab's rounded top corners
+                // and the first gutter's top-left curve).
+                Rect::new(9, 36, 3, 4),
+                Rect::new(57, 36, 7, 4),
+                Rect::new(105, 38, 7, 4),
+            ],
+        ));
 
         print_rows(&rows);
         assert!(review_dir().join("frame left.png").is_file());
