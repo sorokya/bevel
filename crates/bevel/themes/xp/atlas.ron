@@ -777,11 +777,47 @@ AtlasRecipe(
                     rect: (x: 0, y: 0, width: 48, height: 21),
                     direction: Vertical,
                     stops: [
+                        (at: 0.000, role: "button_face_top"),
+                        (at: 1.000, role: "button_face_bottom"),
+                    ],
+                ),
+                border: (role: "button_border", width: 1),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 46, height: 19),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Gradient(
+                    rect: (x: 1, y: 1, width: 46, height: 19),
+                    direction: Vertical,
+                    stops: [
                         (at: 0.000, role: "button_hot_top"),
                         (at: 1.000, role: "button_hot_bottom"),
                     ],
                 ),
-                border: (role: "button_border", width: 1),
+            ),
+            RoundedRect(
+                rect: (x: 2, y: 2, width: 44, height: 17),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Gradient(
+                    rect: (x: 2, y: 2, width: 44, height: 17),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "button_hot_inner_top"),
+                        (at: 1.000, role: "button_hot_inner_bottom"),
+                    ],
+                ),
+            ),
+            RoundedRect(
+                rect: (x: 3, y: 3, width: 42, height: 15),
+                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
+                fill: Gradient(
+                    rect: (x: 3, y: 3, width: 42, height: 15),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "button_face_top"),
+                        (at: 1.000, role: "button_face_bottom"),
+                    ],
+                ),
             ),
         ],
         "Button.PushButton.Pressed": [
@@ -803,15 +839,23 @@ AtlasRecipe(
             RoundedRect(
                 rect: (x: 0, y: 0, width: 48, height: 21),
                 radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
-                fill: Solid((role: "button_disabled_face")),
-                border: (role: "button_disabled_border", width: 1),
+                fill: Solid((role: "button_push_disabled_face")),
+                border: (role: "button_push_disabled_border", width: 1),
             ),
         ],
         "Button.PushButton.Default": [
             RoundedRect(
                 rect: (x: 0, y: 0, width: 48, height: 21),
                 radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
-                fill: Solid((role: "button_highlight")),
+                fill: Gradient(
+                    rect: (x: 0, y: 0, width: 48, height: 21),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "button_face_top"),
+                        (at: 1.000, role: "button_face_bottom"),
+                    ],
+                ),
+                border: (role: "button_border", width: 1),
             ),
             RoundedRect(
                 rect: (x: 1, y: 1, width: 46, height: 19),
@@ -820,11 +864,34 @@ AtlasRecipe(
                     rect: (x: 1, y: 1, width: 46, height: 19),
                     direction: Vertical,
                     stops: [
+                        (at: 0.000, role: "button_default_ring_top"),
+                        (at: 1.000, role: "button_default_ring_bottom"),
+                    ],
+                ),
+            ),
+            RoundedRect(
+                rect: (x: 2, y: 2, width: 44, height: 17),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Gradient(
+                    rect: (x: 2, y: 2, width: 44, height: 17),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "button_default_inner_top"),
+                        (at: 1.000, role: "button_default_inner_bottom"),
+                    ],
+                ),
+            ),
+            RoundedRect(
+                rect: (x: 3, y: 3, width: 42, height: 15),
+                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
+                fill: Gradient(
+                    rect: (x: 3, y: 3, width: 42, height: 15),
+                    direction: Vertical,
+                    stops: [
                         (at: 0.000, role: "button_face_top"),
                         (at: 1.000, role: "button_face_bottom"),
                     ],
                 ),
-                border: (role: "button_border", width: 1),
             ),
         ],
         "Button.PushButton.Focused": [
@@ -840,6 +907,42 @@ AtlasRecipe(
                     ],
                 ),
                 border: (role: "button_border", width: 1),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 46, height: 19),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Gradient(
+                    rect: (x: 1, y: 1, width: 46, height: 19),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "button_default_ring_top"),
+                        (at: 1.000, role: "button_default_ring_bottom"),
+                    ],
+                ),
+            ),
+            RoundedRect(
+                rect: (x: 2, y: 2, width: 44, height: 17),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Gradient(
+                    rect: (x: 2, y: 2, width: 44, height: 17),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "button_default_inner_top"),
+                        (at: 1.000, role: "button_default_inner_bottom"),
+                    ],
+                ),
+            ),
+            RoundedRect(
+                rect: (x: 3, y: 3, width: 42, height: 15),
+                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
+                fill: Gradient(
+                    rect: (x: 3, y: 3, width: 42, height: 15),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "button_face_top"),
+                        (at: 1.000, role: "button_face_bottom"),
+                    ],
+                ),
             ),
             DottedRect(
                 rect: (x: 4, y: 4, width: 40, height: 13),

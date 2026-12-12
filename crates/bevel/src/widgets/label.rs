@@ -214,6 +214,7 @@ impl<M: 'static> WidgetImpl<M> for Label {
         let style = TextStyle::default();
         let font = cx.text.font;
         let line_height = cx.measure("", style).height;
+        let themed = cx.theme().is_some();
         let color = cx.scheme.button_text;
         for (i, (start, line)) in self.lines(&text, font, rect.width).iter().enumerate() {
             let width = cx.measure(line, style).width;
@@ -226,7 +227,12 @@ impl<M: 'static> WidgetImpl<M> for Label {
                 .and_then(|u| u.checked_sub(*start))
                 .filter(|u| *u < line.chars().count());
             let origin = Point::new(x, rect.y + i as i32 * line_height);
-            cx.caption_text(origin, line, color, self.base.enabled, underline);
+            if themed && !self.base.enabled {
+                // XP disabled labels are flat gray, not Classic's embossed pair.
+                cx.text(origin, line, cx.scheme.gray_text, style, underline);
+            } else {
+                cx.caption_text(origin, line, color, self.base.enabled, underline);
+            }
         }
     }
 }

@@ -106,16 +106,6 @@ impl Metrics {
     pub(crate) fn caption_button(&self) -> Size {
         Size::new(self.caption_button_width, (self.caption_height - 4).max(1))
     }
-
-    /// The smallest outer size a window can be resized to.
-    pub(crate) fn min_window_size(&self) -> Size {
-        Size::new(120, 2 * self.frame() + self.caption_height + 1)
-    }
-
-    /// The size of a minimized virtual window.
-    pub(crate) fn minimized_size(&self) -> Size {
-        Size::new(160, 2 * self.frame() + self.caption_height)
-    }
 }
 
 impl Scheme {

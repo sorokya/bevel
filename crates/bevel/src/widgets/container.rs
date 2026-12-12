@@ -6,7 +6,7 @@ use crate::{
     geometry::{Point, Rect, Size},
     paint::PaintCx,
     text::{Font, TextStyle, measure, mnemonic_char, parse_mnemonic},
-    theme::classic::Edge,
+    theme::Edge,
     widget::{
         Accessible, Base, Container, Mnemonic, Role, Widget, common_widget_methods,
         sealed::WidgetImpl,
@@ -89,25 +89,36 @@ impl<M: 'static> WidgetImpl<M> for GroupBox {
         let (text, underline) = parse_mnemonic(&self.caption);
         let size = cx.measure(&text, TextStyle::default());
         let line_height = cx.measure("0", TextStyle::default()).height;
-        // The frame's top line runs through the middle of the caption's text cell.
-        let top = rect.y + line_height / 2;
-        cx.edge(
-            Rect::new(rect.x, top, rect.width, rect.bottom() - top),
-            Edge::Etched,
-        );
+        let themed = cx.nine_slice_named("Button.GroupBox.Normal", rect);
+        if !themed {
+            // The frame's top line runs through the middle of the caption's text cell.
+            let top = rect.y + line_height / 2;
+            cx.edge(
+                Rect::new(rect.x, top, rect.width, rect.bottom() - top),
+                Edge::Etched,
+            );
+        }
         if !text.is_empty() {
+            let text_x = if themed {
+                rect.x + cx.content_margins_named("Button.GroupBox.Normal").left
+            } else {
+                rect.x + GROUP_TEXT_X
+            };
             // The frame stops two pixels before the caption and resumes two after it.
             let face = cx.scheme.button_face;
-            let gap = Rect::new(
-                rect.x + GROUP_TEXT_X - 2,
-                rect.y,
-                size.width + 4,
-                line_height,
-            );
+            let gap = Rect::new(text_x - 2, rect.y, size.width + 4, line_height);
             cx.list().fill_rect(gap, face);
-            let color = cx.scheme.button_text;
-            let origin = Point::new(rect.x + GROUP_TEXT_X, rect.y);
-            cx.caption_text(origin, &text, color, self.base.enabled, underline);
+            let color = if themed && !self.base.enabled {
+                cx.scheme.gray_text
+            } else {
+                cx.text_color_named("Button.GroupBox.Normal", cx.scheme.button_text)
+            };
+            let origin = Point::new(text_x, rect.y);
+            if themed {
+                cx.text(origin, &text, color, TextStyle::default(), underline);
+            } else {
+                cx.caption_text(origin, &text, color, self.base.enabled, underline);
+            }
         }
     }
 }

@@ -36,7 +36,7 @@ use crate::{
     Error,
     app::{FormId, Ui},
     color::Color,
-    frame::{self, CaptionButton, Edge, FrameLayout, FrameLook, Part, WindowState},
+    frame::{self, CaptionButton, Edge, FrameLayout, FrameLook, FrameSizes, Part, WindowState},
     geometry::{Point, Rect, Size},
     input::{self, KeyEvent, Modifiers},
     paint::PaintCx,
@@ -235,6 +235,8 @@ struct Host {
     pointer: Option<Point>,
     /// A caption button being held down.
     pressed: Option<(FormId, CaptionButton)>,
+    /// The caption button under the pointer, for its hot look.
+    hot_caption: Option<(FormId, CaptionButton)>,
     drag: Option<Drag>,
     /// The widget under the pointer.
     hover: Option<(FormId, WidgetId)>,
@@ -269,6 +271,7 @@ impl Host {
             scale,
             pointer: None,
             pressed: None,
+            hot_caption: None,
             drag: None,
             hover: None,
             capture: None,
@@ -780,7 +783,8 @@ impl<A: Application> Runner<A> {
                             let step = 24 * (z_order.len() as i32 % 8);
                             let mut bounds = form.bounds.size();
                             // In the browser the desktop can still be 0×0 here.
-                            let min = self.ui.scheme.metrics.min_window_size();
+                            let min = FrameSizes::resolve(&self.ui.scheme, self.ui.theme.as_ref())
+                                .min_window_size();
                             if size.width > 0 && size.height > 0 {
                                 bounds.width = bounds.width.min(size.width.max(min.width));
                                 bounds.height = bounds.height.min(size.height.max(min.height));
@@ -809,7 +813,10 @@ impl<A: Application> Runner<A> {
             .with_title(form.caption.clone())
             .with_decorations(false)
             .with_surface_size(physical(form.bounds.size(), scale))
-            .with_min_surface_size(physical(self.ui.scheme.metrics.min_window_size(), scale));
+            .with_min_surface_size(physical(
+                FrameSizes::resolve(&self.ui.scheme, self.ui.theme.as_ref()).min_window_size(),
+                scale,
+            ));
         if form.positioned {
             attributes = attributes.with_position(PhysicalPosition::new(
                 form.bounds.x * scale,
@@ -1051,6 +1058,9 @@ impl<A: Application> Runner<A> {
             }
             WindowEvent::PointerLeft { .. } => {
                 host.pointer = None;
+                if host.hot_caption.take().is_some() {
+                    host.window.request_redraw();
+                }
                 if host.capture.is_none()
                     && let Some(hover) = host.hover.take()
                 {
@@ -1308,7 +1318,7 @@ impl<A: Application> Runner<A> {
         let Some(host) = self.hosts.get_mut(&window_id) else {
             return;
         };
-        let metrics = self.ui.scheme.metrics;
+        let sizes = FrameSizes::resolve(&self.ui.scheme, self.ui.theme.as_ref());
         match &host.drag {
             Some(Drag::Move { form, grab }) => {
                 let size = host.logical_size();
@@ -1318,7 +1328,7 @@ impl<A: Application> Runner<A> {
                     origin.x = origin.x.clamp(40 - form.bounds.width, size.width - 40);
                     origin.y = origin
                         .y
-                        .clamp(0, (size.height - metrics.caption_height).max(0));
+                        .clamp(0, (size.height - sizes.caption_height()).max(0));
                     form.bounds = Rect::from_origin_size(origin, form.bounds.size());
                     host.window.request_redraw();
                 }
@@ -1331,12 +1341,8 @@ impl<A: Application> Runner<A> {
                 bounds,
             }) => {
                 if let Some(form) = self.ui.forms.get_mut(*form) {
-                    form.bounds = frame::resize_rect(
-                        *bounds,
-                        *edge,
-                        point - *start,
-                        metrics.min_window_size(),
-                    );
+                    form.bounds =
+                        frame::resize_rect(*bounds, *edge, point - *start, sizes.min_window_size());
                     host.window.request_redraw();
                 }
                 return;
@@ -1347,6 +1353,15 @@ impl<A: Application> Runner<A> {
         // A form blocked by a modal one shows no hover effects.
         let hit =
             hit_test(&self.ui, host, point).filter(|(form, ..)| self.ui.modal_for(*form).is_none());
+        let hot_caption = match hit {
+            Some((form, _, Part::Button(button))) => Some((form, button)),
+            _ => None,
+        };
+        if hot_caption != host.hot_caption {
+            host.hot_caption = hot_caption;
+            // Only an enter/leave changes the picture, not every move over the caption.
+            host.window.request_redraw();
+        }
         let cursor = match hit {
             Some((_, _, Part::Border(edge))) => resize_cursor(edge),
             _ => CursorIcon::Default,
@@ -1613,13 +1628,14 @@ impl<A: Application> Runner<A> {
                     }
                     None => window.set_maximized(false),
                 },
-                CaptionButton::Close => {}
+                CaptionButton::Close | CaptionButton::Help => {}
             }
         } else if let Some(form) = self.ui.forms.get_mut(id) {
             form.state = match button {
                 CaptionButton::Minimize => WindowState::Minimized,
                 CaptionButton::Maximize => WindowState::Maximized,
                 CaptionButton::Restore | CaptionButton::Close => WindowState::Normal,
+                CaptionButton::Help => form.state,
             };
             self.ui.dirty = true;
         }
@@ -1807,6 +1823,13 @@ impl<A: Application> Runner<A> {
                 });
                 (form == *id && over).then_some(button)
             });
+            let hot = host.pointer.and_then(|point| {
+                layout
+                    .buttons
+                    .iter()
+                    .find(|(_, rect)| rect.contains(point))
+                    .map(|(button, _)| *button)
+            });
             let Some(form) = ui.forms.get(*id) else {
                 continue;
             };
@@ -1834,6 +1857,7 @@ impl<A: Application> Runner<A> {
                 &FrameLook {
                     active,
                     pressed,
+                    hot,
                     scheme: &ui.scheme,
                 },
                 &form.caption,
@@ -1888,7 +1912,16 @@ impl<A: Application> Runner<A> {
             }
         }
         Some(match host.kind {
-            HostKind::Native(_) => ui.scheme.button_face,
+            // Native surfaces are opaque (no `with_transparent` and alpha is cleared to 1),
+            // so the XP frame's rounded corner pixels show this color. See the M4 item 6
+            // notes; virtual windows show the desktop through the atlas alpha.
+            HostKind::Native(_) => {
+                if host.focused {
+                    ui.scheme.active_border
+                } else {
+                    ui.scheme.inactive_border
+                }
+            }
             HostKind::Desktop { .. } => ui.scheme.desktop,
             HostKind::Popup(_) => ui.scheme.menu,
         })
@@ -1958,7 +1991,7 @@ impl<A: Application> Runner<A> {
 
 /// The frames of the forms in `host`, bottom to top.
 fn layouts<M: Send + 'static>(ui: &Ui<M>, host: &Host) -> Vec<(FormId, FrameLayout)> {
-    let metrics = &ui.scheme.metrics;
+    let sizes = FrameSizes::resolve(&ui.scheme, ui.theme.as_ref());
     match &host.kind {
         HostKind::Native(id) => ui
             .forms
@@ -1967,7 +2000,13 @@ fn layouts<M: Send + 'static>(ui: &Ui<M>, host: &Host) -> Vec<(FormId, FrameLayo
                 let outer = Rect::from_origin_size(Point::default(), host.logical_size());
                 vec![(
                     *id,
-                    form.frame_layout(outer, form.state, &ui.scheme, ui.font.as_ref()),
+                    form.frame_layout(
+                        outer,
+                        form.state,
+                        &ui.scheme,
+                        ui.theme.as_ref(),
+                        ui.font.as_ref(),
+                    ),
                 )]
             })
             .unwrap_or_default(),
@@ -1984,7 +2023,7 @@ fn layouts<M: Send + 'static>(ui: &Ui<M>, host: &Host) -> Vec<(FormId, FrameLayo
                         .is_some_and(|form| form.state == WindowState::Minimized)
                 })
                 .collect();
-            let icon = metrics.minimized_size();
+            let icon = sizes.minimized_size();
             z_order
                 .iter()
                 .filter_map(|id| {
@@ -2005,7 +2044,13 @@ fn layouts<M: Send + 'static>(ui: &Ui<M>, host: &Host) -> Vec<(FormId, FrameLayo
                     };
                     Some((
                         *id,
-                        form.frame_layout(outer, form.state, &ui.scheme, ui.font.as_ref()),
+                        form.frame_layout(
+                            outer,
+                            form.state,
+                            &ui.scheme,
+                            ui.theme.as_ref(),
+                            ui.font.as_ref(),
+                        ),
                     ))
                 })
                 .collect()

@@ -16,3 +16,5 @@ mod recolor;
 mod roles;
 
 pub use data::{FontRole, FontRoles, PartMargins, PartState, Theme, ThemeMetrics, ThemePart};
+
+pub(crate) use classic::{Edge, Metrics, Scheme, draw_edge, frame_rect};

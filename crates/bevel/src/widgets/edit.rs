@@ -7,7 +7,7 @@ use crate::{
     input::{Key, KeyEvent},
     paint::PaintCx,
     text::{Font, TextStyle, measure},
-    theme::classic::Edge,
+    theme::Edge,
     widget::{
         Accessible, Base, EventCx, PointerEvent, PointerKind, Role, Wants, Widget,
         common_widget_methods, sealed::WidgetImpl,
@@ -295,8 +295,11 @@ pub struct Edit<M> {
     caret_rect: Cell<Option<Rect>>,
     /// Whether it draws its sunken border (not inside a combo box).
     frame: bool,
-    /// Where unscrolled text starts.
+    /// Where unscrolled text starts (Classic's fixed origin, or a combo box's).
     text_origin: Point,
+    /// Where the last paint started the text: the theme part's content margin or
+    /// `text_origin`. Hit testing uses the same origin.
+    painted_origin: Cell<Point>,
 }
 
 impl<M> std::fmt::Debug for Edit<M> {
@@ -352,6 +355,7 @@ impl<M: 'static> Edit<M> {
             caret_rect: Cell::new(None),
             frame: true,
             text_origin: TEXT_ORIGIN,
+            painted_origin: Cell::new(TEXT_ORIGIN),
         }
     }
 
@@ -421,6 +425,7 @@ impl<M: 'static> Edit<M> {
     pub(crate) fn frameless(mut self, origin: Point) -> Self {
         self.frame = false;
         self.text_origin = origin;
+        self.painted_origin.set(origin);
         self
     }
 
@@ -433,7 +438,7 @@ impl<M: 'static> Edit<M> {
 
     /// The caret position under a widget-relative point.
     fn hit(&self, point: Point, font: Option<&Font>) -> usize {
-        let x = point.x - self.text_origin.x + self.scroll.get();
+        let x = point.x - self.painted_origin.get().x + self.scroll.get();
         let positions = caret_positions(&self.text.display(self.password), font);
         let mut best = 0;
         for (i, pair) in positions.windows(2).enumerate() {
@@ -572,19 +577,40 @@ impl<M: 'static> WidgetImpl<M> for Edit<M> {
         let rect = cx.rect;
         let s = cx.scheme;
         let enabled = self.base.enabled;
-        // Disabled and read-only boxes get the face color (`WM_CTLCOLORSTATIC`).
-        let background = if enabled && !self.read_only {
-            s.window
+        let part_name = if !enabled {
+            "Edit.Field.Disabled"
+        } else if self.read_only {
+            "Edit.Field.ReadOnly"
         } else {
-            s.button_face
+            "Edit.Field.Normal"
         };
-        cx.list().fill_rect(rect, background);
-        let inner = if self.frame {
-            cx.edge(rect, Edge::Sunken);
-            rect.inset(BORDER)
+        let themed = self.frame && cx.nine_slice_named(part_name, rect);
+        let (inner, offset, visible) = if themed {
+            let m = cx.content_margins_named(part_name);
+            let inner = Rect::new(
+                rect.x + m.left,
+                rect.y + m.top,
+                (rect.width - m.left - m.right).max(1),
+                (rect.height - m.top - m.bottom).max(1),
+            );
+            (inner, Point::new(m.left, m.top), inner.width)
         } else {
-            rect
+            // Disabled and read-only boxes get the face color (`WM_CTLCOLORSTATIC`).
+            let background = if enabled && !self.read_only {
+                s.window
+            } else {
+                s.button_face
+            };
+            cx.list().fill_rect(rect, background);
+            let inner = if self.frame {
+                cx.edge(rect, Edge::Sunken);
+                rect.inset(BORDER)
+            } else {
+                rect
+            };
+            (inner, self.text_origin, (inner.width - 2 * MARGIN).max(1))
         };
+        self.painted_origin.set(offset);
         let style = TextStyle::default();
         let height = cx.measure("", style).height;
 
@@ -596,7 +622,6 @@ impl<M: 'static> WidgetImpl<M> for Edit<M> {
         let preedit_width = cx.measure(&self.preedit, style).width;
 
         // Scroll to keep the caret (and the composition) visible.
-        let visible = (inner.width - 2 * MARGIN).max(1);
         let total = positions.last().copied().unwrap_or(0) + preedit_width;
         let mut scroll = self.scroll.get().min((total + 1 - visible).max(0));
         let caret_end = caret_x + preedit_width;
@@ -608,12 +633,18 @@ impl<M: 'static> WidgetImpl<M> for Edit<M> {
         self.scroll.set(scroll.max(0));
         let scroll = self.scroll.get();
 
-        let origin = rect.origin() + self.text_origin - Point::new(scroll, 0);
+        let origin = rect.origin() + offset - Point::new(scroll, 0);
         let caret_index = self.text.caret().min(chars.len());
         let before: String = chars[..caret_index].iter().collect();
         let after: String = chars[caret_index..].iter().collect();
         let after_x = caret_x + preedit_width;
-        let text_color = if enabled { s.window_text } else { s.gray_text };
+        let text_color = if themed {
+            cx.text_color_named(part_name, s.window_text)
+        } else if enabled {
+            s.window_text
+        } else {
+            s.gray_text
+        };
 
         cx.list().push_clip(inner);
         cx.text(origin, &before, text_color, style, None);

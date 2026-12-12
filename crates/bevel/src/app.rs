@@ -11,7 +11,7 @@ use slotmap::SlotMap;
 use winit::event_loop::EventLoopProxy;
 
 use crate::{
-    frame::{FrameLayout, WindowState},
+    frame::{FrameLayout, FrameSizes, WindowState},
     geometry::{Point, Rect, Size},
     layout,
     text::Font,
@@ -197,6 +197,8 @@ pub(crate) struct Form<M> {
     /// client coordinates.
     pub on_context_menu: Option<Box<dyn Fn(Point) -> M>>,
     pub border: crate::frame::BorderStyle,
+    /// Whether the dialog frame has a help button (XP property sheets do).
+    pub show_help: bool,
     /// The form this one is modal to: the owner takes no input while this is open.
     pub owner: Option<FormId>,
     /// Opens centered on the screen (VCL's `poScreenCenter`).
@@ -208,12 +210,25 @@ pub(crate) struct Form<M> {
 }
 
 impl<M> Form<M> {
-    /// The client size for an outer size, ignoring the window state.
+    /// The client size for an outer size, ignoring the window state (Classic geometry).
+    #[allow(dead_code)] // Part of the form API; `Ui` uses the theme-aware variant below.
     pub fn client_size_for(&self, outer: Size, scheme: &Scheme, font: Option<&Font>) -> Size {
+        self.client_size_for_theme(outer, scheme, None, font)
+    }
+
+    /// The client size for an outer size using the active theme's frame sizes.
+    pub(crate) fn client_size_for_theme(
+        &self,
+        outer: Size,
+        scheme: &Scheme,
+        theme: Option<&crate::Theme>,
+        font: Option<&Font>,
+    ) -> Size {
         self.frame_layout(
             Rect::from_origin_size(Point::default(), outer),
             WindowState::Normal,
             scheme,
+            theme,
             font,
         )
         .client
@@ -226,10 +241,15 @@ impl<M> Form<M> {
         outer: Rect,
         state: WindowState,
         scheme: &Scheme,
+        theme: Option<&crate::Theme>,
         font: Option<&Font>,
     ) -> FrameLayout {
-        let mut layout = FrameLayout::new(outer, state, &scheme.metrics, self.border);
+        let sizes = FrameSizes::resolve(scheme, theme);
+        let mut layout = FrameLayout::new(outer, state, &sizes, self.border);
         layout.close_enabled = self.on_result.is_none() || self.close_result.is_some();
+        if self.show_help && self.border == crate::frame::BorderStyle::Dialog {
+            layout.add_help_button();
+        }
         let bar = self.menu_bar(layout.client.width, scheme, font);
         layout.with_menu_bar(bar.map_or(0, |bar| bar.height))
     }
@@ -306,6 +326,7 @@ impl<M: Send + 'static> Ui<M> {
             alt_alone: false,
             on_context_menu: None,
             border: crate::frame::BorderStyle::default(),
+            show_help: false,
             owner: None,
             centered: false,
             on_result: None,
@@ -696,7 +717,12 @@ impl<M: Send + 'static> Ui<M> {
         // The first layout runs at the size the app designed the form for, so anchors refer
         // to it even if the window opened at another size (a tiling window manager).
         if !f.was_laid_out && f.children.iter().any(|id| self.needs_design(*id)) {
-            let design = f.client_size_for(f.design_size, &self.scheme, self.font.as_ref());
+            let design = f.client_size_for_theme(
+                f.design_size,
+                &self.scheme,
+                self.theme.as_ref(),
+                self.font.as_ref(),
+            );
             if design != client {
                 self.layout_at(form, design);
             }
@@ -744,7 +770,12 @@ impl<M: Send + 'static> Ui<M> {
     #[cfg(test)]
     pub(crate) fn layout(&mut self, form: FormId) {
         let f = &self.forms[form];
-        let client = f.client_size_for(f.design_size, &self.scheme, self.font.as_ref());
+        let client = f.client_size_for_theme(
+            f.design_size,
+            &self.scheme,
+            self.theme.as_ref(),
+            self.font.as_ref(),
+        );
         self.layout_at(form, client);
     }
 
@@ -1238,6 +1269,13 @@ impl<M: Send + 'static> FormBuilder<'_, M> {
         M: Clone + 'static,
     {
         self.form().on_close = Some(Box::new(move || message.clone()));
+        self
+    }
+
+    /// Shows a help button left of the close button on a dialog frame. Clicking it does
+    /// nothing yet; the art and hit test are in place for a help handler in a later item.
+    pub fn help(mut self, show: bool) -> Self {
+        self.form().show_help = show;
         self
     }
 

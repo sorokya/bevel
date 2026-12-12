@@ -98,19 +98,42 @@ impl<'a> PaintCx<'a> {
         true
     }
 
-    /// Draws a part by its full `Class.Part.State` name. Test-only because widgets ask by
-    /// class, part and [`PartState`]; this covers the review sheet's combined state names
-    /// such as `Button.CheckBox.CheckedHot`. It uses the same nine-slice path as
-    /// [`PaintCx::nine_slice_part`].
-    #[cfg(all(test, feature = "theme-xp", not(target_arch = "wasm32")))]
+    /// Looks up a theme part by its full `Class.Part.State` name, falling back to the part's
+    /// `Normal` state. This covers combined state names such as
+    /// `Button.CheckBox.CheckedHot`, which one bit of art can represent.
+    pub(crate) fn part_named(&self, name: &str) -> Option<&'a ThemePart> {
+        self.theme?.resolve(name)
+    }
+
+    /// Draws a part by its full `Class.Part.State` name over `dest` as a 9-slice part from
+    /// the theme atlas. Returns `false` when the theme has no such part, so the caller can
+    /// fall back to Classic.
     pub(crate) fn nine_slice_named(&mut self, name: &str, dest: Rect) -> bool {
-        let Some(theme_part) = self.theme.and_then(|theme| theme.resolve(name)) else {
+        let Some(theme_part) = self.part_named(name) else {
             return false;
         };
         let (source, margins) = (theme_part.rect(), theme_part.margins());
         self.list()
             .nine_slice(dest, source, margins, TextureSource::Theme);
         true
+    }
+
+    /// The text color of a part named `Class.Part.State`, or `classic` when it has none.
+    pub(crate) fn text_color_named(&self, name: &str, classic: Color) -> Color {
+        self.part_named(name)
+            .and_then(ThemePart::text_color)
+            .unwrap_or(classic)
+    }
+
+    /// The content margins of a part named `Class.Part.State`, or zero margins.
+    pub(crate) fn content_margins_named(&self, name: &str) -> PartMargins {
+        self.part_named(name)
+            .map_or_else(PartMargins::default, ThemePart::content_margins)
+    }
+
+    /// Draws a one-pixel outline just inside `rect`.
+    pub(crate) fn frame_rect(&mut self, rect: Rect, color: Color) {
+        crate::theme::frame_rect(self.list(), rect, color);
     }
 
     /// Where content (text, glyphs) goes inside a theme part. Falls back to zero margins

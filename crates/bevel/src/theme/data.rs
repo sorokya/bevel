@@ -124,12 +124,35 @@ impl PartMargins {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ThemeMetrics {
-    /// A resizable window's active border width (`Metrics::border_width`).
+    /// A resizable window's active border width (`Metrics::border_width`); the frame is
+    /// this plus 3 pixels, as Classic's [`Metrics::frame`](crate::Metrics) is.
     pub border_width: i32,
     /// A window caption's height.
     pub caption_height: i32,
+    /// A fixed dialog's border width; Classic uses 3 pixels.
+    #[serde(default = "default_fixed_border_width")]
+    pub fixed_border_width: i32,
+    /// A fixed dialog's caption height; 0 uses [`ThemeMetrics::caption_height`].
+    #[serde(default)]
+    pub fixed_caption_height: i32,
     /// The width of a caption button.
     pub caption_button_width: i32,
+    /// The height of a caption button; Classic's is the caption height minus 4.
+    #[serde(default = "default_caption_button_height")]
+    pub caption_button_height: i32,
+    /// A caption button's top offset from the window's top edge.
+    #[serde(default = "default_caption_button_margin")]
+    pub caption_button_top: i32,
+    /// A fixed dialog's caption button top offset; 0 uses
+    /// [`ThemeMetrics::caption_button_top`].
+    #[serde(default)]
+    pub fixed_caption_button_top: i32,
+    /// A caption button's right offset from the window's right edge.
+    #[serde(default = "default_caption_button_margin")]
+    pub caption_button_right: i32,
+    /// The gap between caption buttons.
+    #[serde(default = "default_caption_button_margin")]
+    pub caption_button_gap: i32,
     /// A scroll bar's width.
     pub scrollbar_size: i32,
     /// One menu bar line's height.
@@ -164,8 +187,27 @@ impl From<Metrics> for ThemeMetrics {
             status_height: 20,
             tab_height: 20,
             row_height: 17,
+            fixed_border_width: 3,
+            fixed_caption_height: 0,
+            caption_button_height: (metrics.caption_height - 4).max(1),
+            caption_button_top: 2,
+            fixed_caption_button_top: 0,
+            caption_button_right: 2,
+            caption_button_gap: 2,
         }
     }
+}
+
+const fn default_fixed_border_width() -> i32 {
+    3
+}
+
+const fn default_caption_button_height() -> i32 {
+    14
+}
+
+const fn default_caption_button_margin() -> i32 {
+    2
 }
 
 /// One text face a theme uses: a family name and a point size at 96 DPI.
@@ -792,7 +834,14 @@ fn validate_metrics(file: &str, metrics: &ThemeMetrics) -> Result<(), Error> {
     for (field, value) in [
         ("border_width", metrics.border_width),
         ("caption_height", metrics.caption_height),
+        ("fixed_border_width", metrics.fixed_border_width),
+        ("fixed_caption_height", metrics.fixed_caption_height),
         ("caption_button_width", metrics.caption_button_width),
+        ("caption_button_height", metrics.caption_button_height),
+        ("caption_button_top", metrics.caption_button_top),
+        ("fixed_caption_button_top", metrics.fixed_caption_button_top),
+        ("caption_button_right", metrics.caption_button_right),
+        ("caption_button_gap", metrics.caption_button_gap),
         ("scrollbar_size", metrics.scrollbar_size),
         ("menu_height", metrics.menu_height),
         ("toolbar_height", metrics.toolbar_height),

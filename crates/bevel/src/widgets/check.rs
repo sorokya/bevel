@@ -7,7 +7,7 @@ use crate::{
     input::{Key, KeyEvent},
     paint::PaintCx,
     text::{Font, TextStyle, measure, mnemonic_char, parse_mnemonic},
-    theme::classic::{Edge, Scheme},
+    theme::{Edge, Scheme},
     widget::{
         Accessible, Base, EventCx, Mnemonic, Notify, PointerEvent, PointerKind, Role, Widget,
         common_widget_methods, sealed::WidgetImpl,
@@ -38,6 +38,8 @@ struct Press {
     held: bool,
     space: bool,
     pushed: bool,
+    /// The pointer is over the button: its XP hot look.
+    hovered: bool,
 }
 
 impl Press {
@@ -59,6 +61,7 @@ impl Press {
             }
         };
         self.set(pushed, cx);
+        self.set_hovered(event.inside, cx);
         click
     }
 
@@ -90,6 +93,13 @@ impl Press {
     fn set<M>(&mut self, pushed: bool, cx: &mut EventCx<'_, M>) {
         if pushed != self.pushed {
             self.pushed = pushed;
+            cx.request_redraw();
+        }
+    }
+
+    fn set_hovered<M>(&mut self, hovered: bool, cx: &mut EventCx<'_, M>) {
+        if hovered != self.hovered {
+            self.hovered = hovered;
             cx.request_redraw();
         }
     }
@@ -251,9 +261,20 @@ impl<M: 'static> WidgetImpl<M> for CheckBox<M> {
             box_rect,
             self.state,
             self.press.pushed,
+            self.press.hovered,
             self.base.enabled,
         );
-        paint_caption(cx, &self.caption, self.base.enabled);
+        paint_caption(
+            cx,
+            &self.caption,
+            self.base.enabled,
+            part_state(
+                self.state == CheckState::Checked,
+                self.press.pushed,
+                self.press.hovered,
+                self.base.enabled,
+            ),
+        );
     }
 
     fn pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {
@@ -427,9 +448,20 @@ impl<M: 'static> WidgetImpl<M> for RadioButton<M> {
             origin,
             self.checked,
             self.press.pushed,
+            self.press.hovered,
             self.base.enabled,
         );
-        paint_caption(cx, &self.caption, self.base.enabled);
+        paint_caption(
+            cx,
+            &self.caption,
+            self.base.enabled,
+            radio_part_state(
+                self.checked,
+                self.press.pushed,
+                self.press.hovered,
+                self.base.enabled,
+            ),
+        );
     }
 
     fn pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {
@@ -467,24 +499,76 @@ fn caption_size(caption: &str, font: Option<&Font>) -> Size {
     Size::new(TEXT_X + text.width + 2, (text.height + 4).max(BOX))
 }
 
+/// The combined state name of a check box or radio part.
+fn part_state(checked: bool, pushed: bool, hovered: bool, enabled: bool) -> &'static str {
+    let checked = if checked { "Checked" } else { "Unchecked" };
+    let state = if !enabled {
+        "Disabled"
+    } else if pushed {
+        "Pressed"
+    } else if hovered {
+        "Hot"
+    } else {
+        "Normal"
+    };
+    match (checked, state) {
+        ("Checked", "Disabled") => "Button.CheckBox.CheckedDisabled",
+        ("Checked", "Pressed") => "Button.CheckBox.CheckedPressed",
+        ("Checked", "Hot") => "Button.CheckBox.CheckedHot",
+        ("Checked", _) => "Button.CheckBox.CheckedNormal",
+        ("Unchecked", "Disabled") => "Button.CheckBox.UncheckedDisabled",
+        ("Unchecked", "Pressed") => "Button.CheckBox.UncheckedPressed",
+        ("Unchecked", "Hot") => "Button.CheckBox.UncheckedHot",
+        _ => "Button.CheckBox.UncheckedNormal",
+    }
+}
+
+fn radio_part_state(checked: bool, pushed: bool, hovered: bool, enabled: bool) -> &'static str {
+    let checked = if checked { "Checked" } else { "Unchecked" };
+    let state = if !enabled {
+        "Disabled"
+    } else if pushed {
+        "Pressed"
+    } else if hovered {
+        "Hot"
+    } else {
+        "Normal"
+    };
+    match (checked, state) {
+        ("Checked", "Disabled") => "Button.RadioButton.CheckedDisabled",
+        ("Checked", "Pressed") => "Button.RadioButton.CheckedPressed",
+        ("Checked", "Hot") => "Button.RadioButton.CheckedHot",
+        ("Checked", _) => "Button.RadioButton.CheckedNormal",
+        ("Unchecked", "Disabled") => "Button.RadioButton.UncheckedDisabled",
+        ("Unchecked", "Pressed") => "Button.RadioButton.UncheckedPressed",
+        ("Unchecked", "Hot") => "Button.RadioButton.UncheckedHot",
+        _ => "Button.RadioButton.UncheckedNormal",
+    }
+}
+
 /// Draws the caption right of the box, vertically centered, with the focus rectangle
 /// around it.
-fn paint_caption(cx: &mut PaintCx<'_>, caption: &str, enabled: bool) {
+fn paint_caption(cx: &mut PaintCx<'_>, caption: &str, enabled: bool, part_name: &str) {
     let rect = cx.rect;
     let (text, underline) = parse_mnemonic(caption);
+    let themed = cx.part_named(part_name).is_some();
+    let text_x = if themed {
+        rect.x + cx.content_margins_named(part_name).left.max(0)
+    } else {
+        rect.x + TEXT_X
+    };
     let size = cx.measure(&text, TextStyle::default());
-    let origin = Point::new(rect.x + TEXT_X, rect.y + (rect.height - size.height) / 2);
-    let color = cx.scheme.button_text;
-    cx.caption_text(origin, &text, color, enabled, underline);
+    let origin = Point::new(text_x, rect.y + (rect.height - size.height) / 2);
+    let color = cx.text_color_named(part_name, cx.scheme.button_text);
+    if themed {
+        cx.text(origin, &text, color, TextStyle::default(), underline);
+    } else {
+        cx.caption_text(origin, &text, color, enabled, underline);
+    }
     if cx.focused && !text.is_empty() {
         cx.focus_rect(text_focus_rect(origin, size));
     }
 }
-
-/// The check mark, 7×7.
-const CHECK: [&str; 7] = [
-    "......#", ".....##", "#...###", "##.###.", "#####..", ".###...", "..#....",
-];
 
 /// Draws a 13×13 check box square: a sunken edge around a white well, with the check mark.
 fn paint_check_box(
@@ -492,9 +576,27 @@ fn paint_check_box(
     rect: Rect,
     state: CheckState,
     pushed: bool,
+    hovered: bool,
     enabled: bool,
 ) {
     let s = cx.scheme;
+    let name = part_state(state == CheckState::Checked, pushed, hovered, enabled);
+    if cx.nine_slice_named(name, rect) {
+        if state == CheckState::Grayed {
+            // No XP indeterminate art in the reference set: a small dither in the text color.
+            let inner = rect.inset(2);
+            let color = cx.text_color_named(name, s.gray_text);
+            let list = cx.list();
+            for y in inner.y..inner.bottom() {
+                let mut x = inner.x + (y + inner.x).rem_euclid(2);
+                while x < inner.right() {
+                    list.fill_rect(Rect::new(x, y, 1, 1), color);
+                    x += 2;
+                }
+            }
+        }
+        return;
+    }
     let inner = rect.inset(2);
     let (well, mark) = match (enabled, state) {
         (false, _) => (s.button_face, s.gray_text),
@@ -515,6 +617,11 @@ fn paint_check_box(
             .pattern(inner.origin() + Point::new(1, 1), &CHECK, mark);
     }
 }
+
+/// The check mark, 7×7.
+const CHECK: [&str; 7] = [
+    "......#", ".....##", "#...###", "##.###.", "#####..", ".###...", "..#....",
+];
 
 fn dither(list: &mut crate::render::DrawList, rect: Rect, s: &Scheme) {
     for y in rect.y..rect.bottom() {
@@ -547,7 +654,19 @@ const RADIO: [&str; 12] = [
 /// The dot of a checked radio button, 4×4, centered in the circle.
 const DOT: [&str; 4] = [".##.", "####", "####", ".##."];
 
-fn paint_radio(cx: &mut PaintCx<'_>, origin: Point, checked: bool, pushed: bool, enabled: bool) {
+fn paint_radio(
+    cx: &mut PaintCx<'_>,
+    origin: Point,
+    checked: bool,
+    pushed: bool,
+    hovered: bool,
+    enabled: bool,
+) {
+    let rect = Rect::from_origin_size(origin, Size::new(BOX, BOX));
+    let name = radio_part_state(checked, pushed, hovered, enabled);
+    if cx.nine_slice_named(name, rect) {
+        return;
+    }
     let s = cx.scheme;
     let well = if enabled && !pushed {
         s.window

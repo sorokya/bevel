@@ -4,7 +4,7 @@ use crate::{
     input::{Key, KeyEvent},
     paint::PaintCx,
     text::{TextStyle, mnemonic_char, parse_mnemonic},
-    theme::classic::frame_rect,
+    theme::PartState,
     widget::{
         Accessible, Base, EventCx, Mnemonic, Notify, PointerEvent, PointerKind, Role, Widget,
         common_widget_methods, sealed::WidgetImpl,
@@ -26,6 +26,8 @@ pub struct Button<M> {
     space: bool,
     /// Held and the pointer is over the button, or Space is down: drawn pushed in.
     pushed: bool,
+    /// The pointer is over the button: its XP hot look.
+    hovered: bool,
 }
 
 impl<M> std::fmt::Debug for Button<M> {
@@ -52,6 +54,7 @@ impl<M: 'static> Button<M> {
             held: false,
             space: false,
             pushed: false,
+            hovered: false,
         }
     }
 
@@ -117,6 +120,13 @@ impl<M: 'static> Button<M> {
             cx.request_redraw();
         }
     }
+
+    fn set_hovered(&mut self, hovered: bool, cx: &mut EventCx<'_, M>) {
+        if hovered != self.hovered {
+            self.hovered = hovered;
+            cx.request_redraw();
+        }
+    }
 }
 
 impl<M: 'static> WidgetImpl<M> for Button<M> {
@@ -163,19 +173,34 @@ impl<M: 'static> WidgetImpl<M> for Button<M> {
 
     fn paint(&self, cx: &mut PaintCx<'_>) {
         let s = cx.scheme;
-        let (face, frame, shadow) = (s.button_face, s.window_frame, s.button_shadow);
-        let mut rect = cx.rect;
-        let list = &mut *cx.text.list;
-        list.fill_rect(rect, face);
-        if cx.is_default {
-            frame_rect(list, rect, frame);
-            rect = rect.inset(1);
-        }
-        if self.pushed {
-            // A pushed default button: a flat shadow frame inside the outline.
-            frame_rect(list, rect, shadow);
+        let state = if !self.base.enabled {
+            PartState::Disabled
+        } else if self.pushed {
+            PartState::Pressed
+        } else if self.hovered {
+            PartState::Hot
+        } else if self.default {
+            PartState::Default
+        } else if cx.focused && cx.show_focus {
+            PartState::Focused
         } else {
-            paint_button_edge(list, rect, false, s);
+            PartState::Normal
+        };
+        let themed = cx.nine_slice_part("Button", "PushButton", state, cx.rect);
+        if !themed {
+            let (face, frame, shadow) = (s.button_face, s.window_frame, s.button_shadow);
+            let mut rect = cx.rect;
+            cx.list().fill_rect(rect, face);
+            if cx.is_default {
+                cx.frame_rect(rect, frame);
+                rect = rect.inset(1);
+            }
+            if self.pushed {
+                // A pushed default button: a flat shadow frame inside the outline.
+                cx.frame_rect(rect, shadow);
+            } else {
+                paint_button_edge(cx.list(), rect, false, s);
+            }
         }
 
         let (text, underline) = parse_mnemonic(&self.caption);
@@ -187,9 +212,14 @@ impl<M: 'static> WidgetImpl<M> for Button<M> {
             cx.rect.x + (cx.rect.width - size.width) / 2 + shift,
             cx.rect.y + (cx.rect.height - 1 - size.height) / 2 + shift,
         );
-        let color = cx.scheme.button_text;
-        cx.caption_text(origin, &text, color, self.base.enabled, underline);
-        if cx.focused {
+        if themed {
+            let color = cx.text_color("Button", "PushButton", state, s.button_text);
+            cx.text(origin, &text, color, TextStyle::default(), underline);
+        } else {
+            let color = s.button_text;
+            cx.caption_text(origin, &text, color, self.base.enabled, underline);
+        }
+        if cx.focused && state != PartState::Focused {
             cx.focus_rect(cx.rect.inset(4));
         }
     }
@@ -212,6 +242,7 @@ impl<M: 'static> WidgetImpl<M> for Button<M> {
             }
         };
         self.set_pushed(pushed, cx);
+        self.set_hovered(event.inside, cx);
     }
 
     fn key(&mut self, event: &KeyEvent, cx: &mut EventCx<'_, M>) -> bool {
@@ -307,10 +338,14 @@ mod tests {
     }
 
     #[test]
-    fn hovering_without_pressing_changes_nothing() {
+    fn hovering_repaints_only_on_enter_and_leave() {
         let mut button = Button::new("OK").on_click(1);
-        assert_eq!(send(&mut button, PointerKind::Enter, true), (vec![], false));
+        // The XP hot look needs one repaint when the pointer enters and one when it leaves.
+        assert_eq!(send(&mut button, PointerKind::Enter, true), (vec![], true));
         assert_eq!(send(&mut button, PointerKind::Move, true), (vec![], false));
+        assert_eq!(send(&mut button, PointerKind::Leave, false), (vec![], true));
+        assert_eq!(send(&mut button, PointerKind::Move, false), (vec![], false));
+        assert!(!button.pushed);
     }
 
     #[test]

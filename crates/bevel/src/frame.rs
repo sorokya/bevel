@@ -2,18 +2,133 @@
 //!
 //! The same layout, hit testing and painting serve native windows (where the frame fills the
 //! OS window) and virtual windows (drawn inside a host surface), see DESIGN.md §5.1.
-//! Sizes come from the scheme's [`Metrics`].
+//! Sizes come from the scheme's [`Metrics`], or from the active data theme's
+//! [`ThemeMetrics`] once it has frame art.
 
 use crate::{
+    color::Color,
     geometry::{Point, Rect, Size},
     paint::PaintCx,
     render::DrawList,
     text::TextStyle,
-    theme::classic::{Edge as BevelEdge, Metrics, Scheme, draw_edge},
+    theme::{Edge as BevelEdge, Metrics, PartState, Scheme, ThemeMetrics, draw_edge},
 };
 
 /// How far along an edge the diagonal resize zones extend from each corner.
 const CORNER: i32 = 16;
+
+/// The frame sizes a window lays out with: Classic's [`Metrics`] or a data theme's
+/// [`ThemeMetrics`]. Keeping both in one value lets the frame use a theme's measured caption
+/// and button geometry without changing Classic.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct FrameSizes {
+    resizable_border: i32,
+    fixed_border: i32,
+    caption_height: i32,
+    fixed_caption_height: i32,
+    button: Size,
+    button_top: i32,
+    fixed_button_top: i32,
+    button_right: i32,
+    fixed_button_right: i32,
+    /// The gap before the close button (Classic has one there).
+    close_gap: i32,
+    /// The gap between the other caption buttons (Classic has none).
+    button_gap: i32,
+    /// Whether a one-pixel face-colored line separates the caption from the client.
+    client_separator: bool,
+    /// Classic button insets are measured from the border, themed ones from the window.
+    from_classic: bool,
+    /// Whether the caption starts at the window's top edge (XP's frame side bands start
+    /// below it) instead of below a Classic border.
+    caption_at_top: bool,
+}
+
+impl FrameSizes {
+    /// Win98/2000 geometry from an Appearance [`Metrics`] table.
+    pub(crate) fn classic(metrics: &Metrics) -> Self {
+        let border = metrics.frame();
+        Self {
+            resizable_border: border,
+            fixed_border: 3,
+            caption_height: metrics.caption_height,
+            fixed_caption_height: metrics.caption_height,
+            button: metrics.caption_button(),
+            button_top: 2,
+            fixed_button_top: 2,
+            button_right: 2,
+            fixed_button_right: 2,
+            close_gap: 2,
+            button_gap: 0,
+            client_separator: true,
+            from_classic: true,
+            caption_at_top: false,
+        }
+    }
+
+    /// XP/Vista geometry from a theme manifest.
+    pub(crate) fn themed(metrics: &ThemeMetrics) -> Self {
+        Self {
+            resizable_border: metrics.border_width.max(0) + 3,
+            fixed_border: metrics.fixed_border_width.max(0),
+            caption_height: metrics.caption_height.max(0),
+            fixed_caption_height: if metrics.fixed_caption_height > 0 {
+                metrics.fixed_caption_height
+            } else {
+                metrics.caption_height
+            },
+            button: Size::new(
+                metrics.caption_button_width.max(1),
+                metrics.caption_button_height.max(1),
+            ),
+            button_top: metrics.caption_button_top.max(0),
+            fixed_button_top: if metrics.fixed_caption_button_top > 0 {
+                metrics.fixed_caption_button_top
+            } else {
+                metrics.caption_button_top.max(0)
+            },
+            button_right: metrics.caption_button_right.max(0),
+            fixed_button_right: metrics.caption_button_right.max(0),
+            close_gap: metrics.caption_button_gap.max(0),
+            button_gap: metrics.caption_button_gap.max(0),
+            client_separator: false,
+            from_classic: false,
+            caption_at_top: true,
+        }
+    }
+
+    /// The active theme's sizes, or Classic's when none is set. A theme without frame art
+    /// keeps Classic geometry, so a synthetic theme that only supplies widgets still has a
+    /// Classic frame.
+    pub(crate) fn resolve(scheme: &Scheme, theme: Option<&crate::Theme>) -> Self {
+        let themed = theme.filter(|theme| {
+            theme.resolve("Window.Frame.Resizable").is_some()
+                || theme.resolve("Window.Frame.Fixed").is_some()
+        });
+        themed.map_or_else(
+            || Self::classic(&scheme.metrics),
+            |theme| Self::themed(theme.metrics()),
+        )
+    }
+
+    /// A resizable window's caption height.
+    pub(crate) fn caption_height(&self) -> i32 {
+        self.caption_height
+    }
+
+    /// The smallest outer size a window can be resized to.
+    pub(crate) fn min_window_size(&self) -> Size {
+        Size::new(
+            120,
+            2 * self.resizable_border + self.caption_height + i32::from(self.client_separator),
+        )
+    }
+
+    /// The size of a minimized virtual window.
+    pub(crate) fn minimized_size(&self) -> Size {
+        Size::new(160, 2 * self.resizable_border + self.caption_height)
+    }
+}
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) enum WindowState {
@@ -29,6 +144,22 @@ pub(crate) enum CaptionButton {
     Maximize,
     Restore,
     Close,
+    /// A dialog's help button (a form opts in with `FormBuilder::help`); it has no handler
+    /// yet.
+    Help,
+}
+
+impl CaptionButton {
+    /// The `Window.<part>Button.<state>` part name segment for this button.
+    pub(crate) fn part(self) -> &'static str {
+        match self {
+            Self::Minimize => "MinimizeButton",
+            Self::Maximize => "MaximizeButton",
+            Self::Restore => "RestoreButton",
+            Self::Close => "CloseButton",
+            Self::Help => "HelpButton",
+        }
+    }
 }
 
 /// A border or corner a window can be resized from.
@@ -96,25 +227,30 @@ pub(crate) struct FrameLayout {
     /// Whether the close button works (a message box without Cancel grays it).
     pub close_enabled: bool,
     pub style: BorderStyle,
+    /// Whether a one-pixel face-colored line separates the caption from the client.
+    client_separator: bool,
 }
 
 impl FrameLayout {
-    pub fn new(outer: Rect, state: WindowState, metrics: &Metrics, style: BorderStyle) -> Self {
+    pub fn new(outer: Rect, state: WindowState, sizes: &FrameSizes, style: BorderStyle) -> Self {
         // Maximized windows have no visible border, as on Win32 where it is pushed off-screen.
         let border = match (state, style) {
             (WindowState::Maximized, _) => 0,
-            (_, BorderStyle::Sizeable) => metrics.frame(),
-            // SM_CXDLGFRAME: the raised edge and one face-colored line.
-            (_, BorderStyle::Dialog) => 3,
+            (_, BorderStyle::Sizeable) => sizes.resizable_border,
+            (_, BorderStyle::Dialog) => sizes.fixed_border,
+        };
+        let caption_height = match style {
+            BorderStyle::Sizeable => sizes.caption_height,
+            BorderStyle::Dialog => sizes.fixed_caption_height,
         };
         let caption = Rect::new(
             outer.x + border,
-            outer.y + border,
+            outer.y + if sizes.caption_at_top { 0 } else { border },
             outer.width - 2 * border,
-            metrics.caption_height,
+            caption_height,
         );
-        let button = metrics.caption_button();
-        let client_top = caption.bottom() + 1;
+        let button = sizes.button;
+        let client_top = caption.bottom() + i32::from(sizes.client_separator);
         let client = Rect::new(
             caption.x,
             client_top,
@@ -122,15 +258,35 @@ impl FrameLayout {
             (outer.bottom() - border - client_top).max(0),
         );
 
-        let y = caption.y + 2;
+        let (top, right, close_gap, button_gap) = match style {
+            BorderStyle::Sizeable => (
+                sizes.button_top,
+                sizes.button_right,
+                sizes.close_gap,
+                sizes.button_gap,
+            ),
+            BorderStyle::Dialog => (
+                sizes.fixed_button_top,
+                sizes.fixed_button_right,
+                sizes.close_gap,
+                sizes.button_gap,
+            ),
+        };
+        // Classic measures the inset from the caption's edge (the border), so a maximized
+        // window keeps its 2 px margin; XP's measured offsets are from the window's edge.
+        let (top, right) = if sizes.from_classic {
+            (border + top, border + right)
+        } else {
+            (top, right)
+        };
         let close = Rect::new(
-            caption.right() - 2 - button.width,
-            y,
+            outer.right() - right - button.width,
+            outer.y + top,
             button.width,
             button.height,
         );
-        let middle = close.translate(Point::new(-2 - button.width, 0));
-        let left = middle.translate(Point::new(-button.width, 0));
+        let middle = close.translate(Point::new(-(close_gap + button.width), 0));
+        let left = middle.translate(Point::new(-(button_gap + button.width), 0));
         let buttons = match (style, state) {
             (BorderStyle::Dialog, _) => vec![(CaptionButton::Close, close)],
             (_, WindowState::Normal) => vec![
@@ -160,7 +316,13 @@ impl FrameLayout {
             resizable: state == WindowState::Normal && style == BorderStyle::Sizeable,
             close_enabled: true,
             style,
+            client_separator: sizes.client_separator,
         }
+    }
+
+    /// Whether a one-pixel face-colored line separates the caption from the client.
+    pub(crate) fn client_separator(&self) -> bool {
+        self.client_separator
     }
 
     /// Takes a `height` menu bar off the top of the client area.
@@ -226,6 +388,25 @@ impl FrameLayout {
         })
     }
 
+    /// Adds a help button left of the close button, as XP property sheets have.
+    pub fn add_help_button(&mut self) {
+        let Some((_, close)) = self
+            .buttons
+            .iter()
+            .find(|(button, _)| *button == CaptionButton::Close)
+            .copied()
+        else {
+            return;
+        };
+        let help = Rect::new(
+            close.x - 2 - close.width,
+            close.y,
+            close.width,
+            close.height,
+        );
+        self.buttons.insert(0, (CaptionButton::Help, help));
+    }
+
     pub fn button_rect(&self, button: CaptionButton) -> Option<Rect> {
         self.buttons
             .iter()
@@ -258,10 +439,40 @@ pub(crate) struct FrameLook<'a> {
     pub active: bool,
     /// A caption button that is held down with the pointer over it.
     pub pressed: Option<CaptionButton>,
+    /// A caption button the pointer is over.
+    pub hot: Option<CaptionButton>,
     pub scheme: &'a Scheme,
 }
 
-/// Paints the frame and fills the client area with the button face color.
+/// The caption text style: the theme's caption font role (item 12 wires real strikes) or
+/// Classic's bold 8-point face.
+fn caption_style(cx: &PaintCx<'_>) -> TextStyle {
+    cx.theme().map_or_else(
+        || TextStyle {
+            bold: true,
+            ..TextStyle::default()
+        },
+        |theme| {
+            let font = &theme.fonts().caption;
+            TextStyle {
+                size: u16::try_from(font.point_size.max(1)).unwrap_or(8),
+                bold: font.bold,
+            }
+        },
+    )
+}
+
+/// A dark version of a caption color for the 1 px XP caption drop shadow. Derived from the
+/// measured Luna Blue shadow `(8,66,150)` on the `(0,85,229)` caption body.
+fn shadow_color(color: Color) -> Color {
+    Color::new(
+        (u16::from(color.r) * 3 / 5) as u8,
+        (u16::from(color.g) * 3 / 5) as u8,
+        (u16::from(color.b) * 3 / 5) as u8,
+        color.a,
+    )
+}
+
 /// Paints the frame, caption and empty client area, with `caption` as the title.
 pub(crate) fn paint(
     cx: &mut PaintCx<'_>,
@@ -270,9 +481,25 @@ pub(crate) fn paint(
     caption: &str,
 ) {
     let s = look.scheme;
-    let list = cx.list();
     let outer = layout.outer;
-    if layout.border > 0 {
+    let caption_part = match layout.style {
+        BorderStyle::Sizeable => "Caption",
+        BorderStyle::Dialog => "CaptionFixed",
+    };
+    let caption_state = if look.active {
+        PartState::Active
+    } else {
+        PartState::Inactive
+    };
+    let frame_name = match layout.style {
+        BorderStyle::Sizeable => "Window.Frame.Resizable",
+        BorderStyle::Dialog => "Window.Frame.Fixed",
+    };
+    let themed_frame = cx.nine_slice_named(frame_name, outer);
+    let themed_caption = cx.nine_slice_part("Window", caption_part, caption_state, layout.caption);
+
+    if !themed_frame && layout.border > 0 {
+        let list = cx.list();
         let border = if layout.style == BorderStyle::Dialog {
             s.button_face
         } else if look.active {
@@ -283,71 +510,111 @@ pub(crate) fn paint(
         list.fill_rect(outer, border);
         draw_edge(list, outer, BevelEdge::Raised, s);
     }
-
-    let (from, to) = if look.active {
-        (s.active_caption, s.gradient_active_caption)
-    } else {
-        (s.inactive_caption, s.gradient_inactive_caption)
-    };
-    list.fill_gradient_h(layout.caption, from, to);
-    // The line under the caption and the client area.
-    list.fill_rect(
-        Rect::new(
-            layout.caption.x,
-            layout.caption.bottom(),
-            layout.caption.width,
-            1 + layout.client.height,
-        ),
+    if !themed_caption {
+        let list = cx.list();
+        let (from, to) = if look.active {
+            (s.active_caption, s.gradient_active_caption)
+        } else {
+            (s.inactive_caption, s.gradient_inactive_caption)
+        };
+        list.fill_gradient_h(layout.caption, from, to);
+    }
+    // The client area, and (Classic only) the one-pixel line under the caption.
+    cx.list().fill_rect(
+        if layout.client_separator() {
+            Rect::new(
+                layout.caption.x,
+                layout.caption.bottom(),
+                layout.caption.width,
+                1 + layout.client.height,
+            )
+        } else {
+            layout.client
+        },
         s.button_face,
     );
 
     for (button, rect) in &layout.buttons {
         let enabled = *button != CaptionButton::Close || layout.close_enabled;
         let pressed = enabled && look.pressed == Some(*button);
-        paint_caption_button(list, *rect, *button, pressed, enabled, s);
+        let hot = enabled && look.hot == Some(*button);
+        paint_caption_button(cx, *rect, *button, pressed, hot, enabled);
     }
 
-    // Caption text: bold, left-aligned, clipped short of the buttons.
-    let style = TextStyle {
-        bold: true,
-        ..TextStyle::default()
-    };
+    // Caption text, left-aligned and clipped short of the buttons.
+    let style = caption_style(cx);
     let height = cx.measure(caption, style).height;
+    let content = cx.content_margins("Window", caption_part, caption_state);
+    let x = if themed_caption {
+        outer.x + content.left
+    } else {
+        layout.caption.x + 2
+    };
+    let inset = if themed_caption { content.right } else { 2 };
+    let right = layout
+        .buttons
+        .first()
+        .map_or(layout.caption.right(), |(_, r)| r.x)
+        - inset;
     let text_area = Rect::new(
-        layout.caption.x + 2,
+        x,
         layout.caption.y,
-        layout
-            .buttons
-            .first()
-            .map_or(layout.caption.right(), |(_, r)| r.x)
-            - 2
-            - (layout.caption.x + 2),
+        (right - x).max(0),
         layout.caption.height,
     );
-    let color = if look.active {
+    let classic_color = if look.active {
         s.caption_text
     } else {
         s.inactive_caption_text
     };
+    let color = cx.text_color("Window", caption_part, caption_state, classic_color);
+    let y = if themed_caption {
+        layout.caption.y + content.top
+    } else {
+        text_area.y + (text_area.height - height) / 2
+    };
     cx.list().push_clip(text_area);
-    cx.text(
-        Point::new(text_area.x, text_area.y + (text_area.height - height) / 2),
-        caption,
-        color,
-        style,
-        None,
-    );
+    if themed_caption {
+        let shadow = shadow_color(if look.active {
+            s.active_caption
+        } else {
+            s.inactive_caption
+        });
+        cx.text(
+            Point::new(text_area.x + 1, y + 1),
+            caption,
+            shadow,
+            style,
+            None,
+        );
+    }
+    cx.text(Point::new(text_area.x, y), caption, color, style, None);
     cx.list().pop_clip();
 }
 
 fn paint_caption_button(
-    list: &mut DrawList,
+    cx: &mut PaintCx<'_>,
     rect: Rect,
     button: CaptionButton,
     pressed: bool,
+    hot: bool,
     enabled: bool,
-    s: &Scheme,
 ) {
+    let state = if !enabled {
+        PartState::Disabled
+    } else if pressed {
+        PartState::Pressed
+    } else if hot {
+        PartState::Hot
+    } else {
+        PartState::Normal
+    };
+    if cx.nine_slice_part("Window", button.part(), state, rect) {
+        return;
+    }
+
+    let s = cx.scheme;
+    let list = cx.list();
     list.fill_rect(rect, s.button_face);
     paint_button_edge(list, rect, pressed, s);
 
@@ -379,6 +646,13 @@ fn paint_caption_button(
             &[
                 "..######", "..######", "..#....#", "######.#", "######.#", "#....###", "#....#..",
                 "#....#..", "######..",
+            ],
+        ),
+        CaptionButton::Help => (
+            Point::new(5, 3),
+            &[
+                ".####.", "#....#", "......#", ".....#.", "....#..", "...#...", "...#...",
+                ".......", "...#...",
             ],
         ),
     };
@@ -417,7 +691,7 @@ mod tests {
         FrameLayout::new(
             Rect::new(0, 0, 300, 200),
             WindowState::Normal,
-            &Metrics::default(),
+            &FrameSizes::classic(&Metrics::default()),
             BorderStyle::Sizeable,
         )
     }
@@ -498,7 +772,10 @@ mod tests {
         let bounds = Rect::new(100, 100, 300, 200);
         let shrunk = resize_rect(bounds, Edge::NorthWest, Point::new(1000, 1000), MIN);
         assert_eq!(shrunk.size(), MIN);
-        assert_eq!(MIN, Metrics::default().min_window_size());
+        assert_eq!(
+            MIN,
+            FrameSizes::classic(&Metrics::default()).min_window_size()
+        );
         assert_eq!(
             (shrunk.right(), shrunk.bottom()),
             (bounds.right(), bounds.bottom())
@@ -510,7 +787,7 @@ mod tests {
         let layout = FrameLayout::new(
             Rect::new(0, 0, 300, 200),
             WindowState::Maximized,
-            &Metrics::default(),
+            &FrameSizes::classic(&Metrics::default()),
             BorderStyle::Sizeable,
         );
         assert_eq!(layout.border, 0);
