@@ -2,7 +2,7 @@
 //! events delivered to the app as messages.
 
 use std::{
-    collections::VecDeque,
+    collections::{HashSet, VecDeque},
     ops::{Index, IndexMut},
     sync::{Arc, Mutex},
 };
@@ -11,6 +11,7 @@ use slotmap::SlotMap;
 use winit::event_loop::EventLoopProxy;
 
 use crate::{
+    color::Color,
     frame::{FrameLayout, FrameSizes, WindowState},
     geometry::{Point, Rect, Size},
     layout,
@@ -87,6 +88,14 @@ pub struct Ui<M> {
     /// The active data theme; `None` means Classic drawing (the default).
     pub(crate) theme: Option<Theme>,
     pub(crate) font: Option<Font>,
+    /// Fonts supplied for theme font families, e.g. `"bevel XP Sans"`. The app's `font`
+    /// remains the fallback when a theme asks for a family that is not here.
+    pub(crate) theme_fonts: Vec<(String, Font)>,
+    /// Font families already warned about; a missing face logs once, never per frame.
+    warned_fonts: HashSet<String>,
+    /// How many missing-font warnings have been logged (tests only).
+    #[cfg(all(test, not(target_arch = "wasm32")))]
+    font_warnings: u64,
     /// Set by `set_font`; the platform layer drops its cached glyphs and clears it.
     pub(crate) font_changed: bool,
     /// Set by `set_theme` and by `set_scheme` for a data theme; the platform layer recolors
@@ -213,7 +222,7 @@ impl<M> Form<M> {
     /// The client size for an outer size, ignoring the window state (Classic geometry).
     #[allow(dead_code)] // Part of the form API; `Ui` uses the theme-aware variant below.
     pub fn client_size_for(&self, outer: Size, scheme: &Scheme, font: Option<&Font>) -> Size {
-        self.client_size_for_theme(outer, scheme, None, font)
+        self.client_size_for_theme(outer, scheme, None, font, crate::TextStyle::default())
     }
 
     /// The client size for an outer size using the active theme's frame sizes.
@@ -223,6 +232,7 @@ impl<M> Form<M> {
         scheme: &Scheme,
         theme: Option<&crate::Theme>,
         font: Option<&Font>,
+        style: crate::TextStyle,
     ) -> Size {
         self.frame_layout(
             Rect::from_origin_size(Point::default(), outer),
@@ -230,6 +240,7 @@ impl<M> Form<M> {
             scheme,
             theme,
             font,
+            style,
         )
         .client
         .size()
@@ -243,6 +254,7 @@ impl<M> Form<M> {
         scheme: &Scheme,
         theme: Option<&crate::Theme>,
         font: Option<&Font>,
+        style: crate::TextStyle,
     ) -> FrameLayout {
         let sizes = FrameSizes::resolve(scheme, theme);
         let mut layout = FrameLayout::new(outer, state, &sizes, self.border);
@@ -254,7 +266,7 @@ impl<M> Form<M> {
             || ThemeMetrics::from(scheme.metrics),
             |theme| *theme.metrics(),
         );
-        let bar = self.menu_bar(layout.client.width, &metrics, font);
+        let bar = self.menu_bar(layout.client.width, &metrics, font, style);
         layout.with_menu_bar(bar.map_or(0, |bar| bar.height))
     }
 
@@ -264,10 +276,11 @@ impl<M> Form<M> {
         width: i32,
         metrics: &ThemeMetrics,
         font: Option<&Font>,
+        style: crate::TextStyle,
     ) -> Option<crate::menu::BarLayout> {
         let menu = self.menu.as_ref().filter(|m| !m.items.is_empty())?;
         let (items, height) =
-            crate::menu::bar_layout(menu, width, metrics.menu_height, font, metrics);
+            crate::menu::bar_layout(menu, width, metrics.menu_height, font, style, metrics);
         Some(crate::menu::BarLayout {
             width,
             items,
@@ -288,6 +301,10 @@ impl<M: Send + 'static> Ui<M> {
             scheme: Scheme::default(),
             theme: None,
             font: None,
+            theme_fonts: Vec::new(),
+            warned_fonts: HashSet::new(),
+            #[cfg(all(test, not(target_arch = "wasm32")))]
+            font_warnings: 0,
             font_changed: false,
             theme_changed: false,
             theme_uploads: 0,
@@ -390,7 +407,10 @@ impl<M: Send + 'static> Ui<M> {
         self.scheme = theme.default_scheme().clone();
         self.theme = Some(theme);
         self.theme_changed = true;
+        // A different theme selects different faces: drop the cached glyphs.
+        self.font_changed = true;
         self.dirty = true;
+        self.warn_missing_fonts();
         for form in self.forms.values_mut() {
             form.laid_out = None;
         }
@@ -423,25 +443,156 @@ impl<M: Send + 'static> Ui<M> {
     }
 
     /// The size of `text` on one line in the UI font (VCL `TextWidth` and `TextHeight`),
-    /// for laying out what a [`Canvas`](crate::Canvas) draws.
+    /// for laying out what a [`Canvas`](crate::Canvas) draws. The active theme's UI face,
+    /// point size and weight are used.
     pub fn text_size(&self, text: &str, bold: bool) -> Size {
         let style = crate::text::TextStyle {
             bold,
-            ..crate::text::TextStyle::default()
+            ..self.text_style(crate::TextRole::Ui)
         };
-        crate::text::measure(self.font.as_ref(), text, style)
+        crate::text::measure(self.ui_font(), text, style)
+    }
+
+    /// The theme's text style for `role`: face family, point size and weight. Classic uses
+    /// the 8-point MS Sans Serif face (bold for captions).
+    pub fn text_style(&self, role: crate::TextRole) -> crate::TextStyle {
+        match &self.theme {
+            Some(theme) => theme.text_style(role),
+            None => crate::TextStyle {
+                role,
+                bold: role == crate::TextRole::Caption,
+                ..crate::TextStyle::CLASSIC
+            },
+        }
+    }
+
+    /// The colour the theme's `role` names in the active scheme, or `classic` when the role
+    /// names none.
+    pub fn text_color(&self, role: crate::TextRole, classic: Color) -> Color {
+        self.theme
+            .as_ref()
+            .and_then(|theme| theme.text_color(role, &self.scheme))
+            .unwrap_or(classic)
+    }
+
+    /// The font the theme's `role` asks for, or the app's default font when that family was
+    /// not supplied (Classic face), as `set_theme_font` documents.
+    pub fn font_for(&self, role: crate::TextRole) -> Option<&Font> {
+        self.theme
+            .as_ref()
+            .and_then(|theme| self.theme_font(theme.fonts().get(role).family.as_str()))
+            .or(self.font.as_ref())
+    }
+
+    /// The UI face, for layout measurements.
+    pub(crate) fn ui_font(&self) -> Option<&Font> {
+        self.font_for(crate::TextRole::Ui)
+    }
+
+    /// The menu face, for menu geometry.
+    pub(crate) fn menu_font(&self) -> Option<&Font> {
+        self.font_for(crate::TextRole::Menu)
+    }
+
+    pub(crate) fn ui_text_style(&self) -> crate::TextStyle {
+        self.text_style(crate::TextRole::Ui)
+    }
+
+    pub(crate) fn menu_text_style(&self) -> crate::TextStyle {
+        self.text_style(crate::TextRole::Menu)
+    }
+
+    /// The fonts the paint and measurement paths select from.
+    pub(crate) fn paint_fonts(&self) -> crate::text::TextFonts<'_> {
+        crate::text::TextFonts {
+            default: self.font.as_ref(),
+            ui: self.font_for(crate::TextRole::Ui),
+            menu: self.font_for(crate::TextRole::Menu),
+            caption: self.font_for(crate::TextRole::Caption),
+        }
+    }
+
+    fn theme_font(&self, family: &str) -> Option<&Font> {
+        self.theme_fonts
+            .iter()
+            .find(|(name, _)| name == family)
+            .map(|(_, font)| font)
+    }
+
+    /// Logs each theme font family the app has not supplied, once per family.
+    fn warn_missing_fonts(&mut self) {
+        let Some(theme) = &self.theme else { return };
+        let name = theme.name().to_owned();
+        let missing: Vec<String> = crate::TextRole::ALL
+            .into_iter()
+            .map(|role| theme.fonts().get(role).family.clone())
+            .filter(|family| self.theme_font(family).is_none())
+            .collect();
+        for family in missing {
+            if self.warned_fonts.insert(family.clone()) {
+                #[cfg(all(test, not(target_arch = "wasm32")))]
+                {
+                    self.font_warnings += 1;
+                }
+                log::warn!(
+                    "theme {name:?}: no font supplied for family {family:?}; using the app's default font"
+                );
+            }
+        }
+    }
+
+    /// Supplies a font for a theme font family, for example `"bevel XP Sans"`. Call it after
+    /// [`Ui::set_theme`] or before; the theme's `fonts` roles name the family they need.
+    ///
+    /// A theme whose family is not supplied falls back to the font from [`Ui::set_font`]
+    /// (Classic's face) and logs a warning once. Fonts are not part of the MIT `bevel` crate
+    /// (DESIGN.md §9.2): the app embeds the strike files it has licenses for.
+    pub fn set_theme_font(&mut self, family: impl Into<String>, font: Font) {
+        let family = family.into();
+        if let Some((_, existing)) = self
+            .theme_fonts
+            .iter_mut()
+            .find(|(name, _)| *name == family)
+        {
+            *existing = font;
+        } else {
+            self.theme_fonts.push((family, font));
+        }
+        self.font_changed = true;
+        self.dirty = true;
+        self.warn_missing_fonts();
+        for form in self.forms.values_mut() {
+            form.laid_out = None;
+        }
+    }
+
+    /// Removes a theme font family, restoring the default-font fallback.
+    pub fn remove_theme_font(&mut self, family: &str) {
+        self.theme_fonts.retain(|(name, _)| name != family);
+        self.font_changed = true;
+        self.dirty = true;
+        for form in self.forms.values_mut() {
+            form.laid_out = None;
+        }
+    }
+
+    #[cfg(all(test, not(target_arch = "wasm32")))]
+    pub(crate) fn missing_font_warning_count(&self) -> u64 {
+        self.font_warnings
     }
 
     pub fn scheme(&self) -> &Scheme {
         &self.scheme
     }
 
-    /// Sets the font all text is drawn with. bevel ships without fonts (DESIGN.md §9.2): until
-    /// one is set, no text is drawn.
+    /// Sets the fallback font all text is drawn with when the active theme's family is not
+    /// supplied. bevel ships without fonts (DESIGN.md §9.2): until one is set, no text is
+    /// drawn.
     pub fn set_font(&mut self, font: Font) {
         self.font = Some(font);
         self.font_changed = true;
         self.dirty = true;
+        self.warn_missing_fonts();
         for form in self.forms.values_mut() {
             form.laid_out = None;
         }
@@ -729,11 +880,14 @@ impl<M: Send + 'static> Ui<M> {
         // The first layout runs at the size the app designed the form for, so anchors refer
         // to it even if the window opened at another size (a tiling window manager).
         if !f.was_laid_out && f.children.iter().any(|id| self.needs_design(*id)) {
+            let font = self.ui_font().cloned();
+            let style = self.ui_text_style();
             let design = f.client_size_for_theme(
                 f.design_size,
                 &self.scheme,
                 self.theme.as_ref(),
-                self.font.as_ref(),
+                font.as_ref(),
+                style,
             );
             if design != client {
                 self.layout_at(form, design);
@@ -769,13 +923,18 @@ impl<M: Send + 'static> Ui<M> {
         f.was_laid_out = true;
         let children = f.children.clone();
         let metrics = self.metrics();
+        let font = self.ui_font().cloned();
+        let style = self.ui_text_style();
         layout::layout_children(
             &mut self.widgets,
             &children,
             Point::default(),
             client,
             Rect::from_origin_size(Point::default(), client),
-            self.font.as_ref(),
+            crate::text::TextLayout {
+                font: font.as_ref(),
+                style,
+            },
             &metrics,
         );
     }
@@ -784,11 +943,14 @@ impl<M: Send + 'static> Ui<M> {
     #[cfg(test)]
     pub(crate) fn layout(&mut self, form: FormId) {
         let f = &self.forms[form];
+        let font = self.ui_font().cloned();
+        let style = self.ui_text_style();
         let client = f.client_size_for_theme(
             f.design_size,
             &self.scheme,
             self.theme.as_ref(),
-            self.font.as_ref(),
+            font.as_ref(),
+            style,
         );
         self.layout_at(form, client);
     }
@@ -967,10 +1129,13 @@ impl<M: Send + 'static> Ui<M> {
         f: impl FnOnce(&mut dyn Widget<M>, &mut EventCx<'_, M>) -> R,
     ) -> Option<R> {
         let metrics = self.metrics();
+        let font = self.ui_font().cloned();
+        let style = self.ui_text_style();
         let entry = self.widgets.get_mut(id)?;
         let (form, parent) = (entry.form, entry.parent);
         let mut cx = EventCx::new(&mut self.queue);
-        cx.font = self.font.as_ref();
+        cx.font = font.as_ref();
+        cx.style = style;
         cx.metrics = metrics;
         let result = f(&mut *entry.widget, &mut cx);
         let EventCx {
@@ -1400,5 +1565,34 @@ impl<M> Sender<M> {
         if let Some(proxy) = &self.proxy {
             proxy.wake_up();
         }
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_missing_theme_font_falls_back_and_warns_once() {
+        let mut ui = Ui::<()>::new(None);
+        // Classic's three roles all name the same family, so it warns once for that family.
+        ui.set_theme(Theme::classic());
+        assert_eq!(ui.missing_font_warning_count(), 1);
+        assert!(ui.font_for(crate::TextRole::Ui).is_none());
+        ui.set_font(crate::text::tiny_font());
+        // The warning was already recorded; supplying the font does not log again.
+        ui.set_theme_font("MS Sans Serif", crate::text::tiny_font());
+        assert_eq!(ui.missing_font_warning_count(), 1);
+        assert!(ui.font_for(crate::TextRole::Ui).is_some());
+        ui.set_theme(Theme::classic());
+        assert_eq!(ui.missing_font_warning_count(), 1);
+    }
+
+    #[test]
+    fn classic_text_styles_are_the_same_eight_point_face() {
+        let ui = Ui::<()>::new(None);
+        assert_eq!(ui.text_style(crate::TextRole::Ui).size, 8);
+        assert!(!ui.text_style(crate::TextRole::Ui).bold);
+        assert!(ui.text_style(crate::TextRole::Caption).bold);
     }
 }

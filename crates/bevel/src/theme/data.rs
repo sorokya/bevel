@@ -277,6 +277,30 @@ pub struct ThemeMetrics {
     pub progress_gap: i32,
     /// One list, tree or combo row's height.
     pub row_height: i32,
+    /// A message box's button width.
+    #[serde(default = "default_dialog_button_width")]
+    pub dialog_button_width: i32,
+    /// A message box's button height.
+    #[serde(default = "default_dialog_button_height")]
+    pub dialog_button_height: i32,
+    /// The margin around a message box's content.
+    #[serde(default = "default_dialog_margin")]
+    pub dialog_margin: i32,
+    /// A message box icon's width and height.
+    #[serde(default = "default_dialog_icon")]
+    pub dialog_icon: i32,
+    /// Where message box text starts after an icon.
+    #[serde(default = "default_dialog_text_x")]
+    pub dialog_text_x: i32,
+    /// The right margin of a message box's text.
+    #[serde(default = "default_dialog_right_margin")]
+    pub dialog_right_margin: i32,
+    /// The gap between a message box's buttons.
+    #[serde(default = "default_dialog_button_gap")]
+    pub dialog_button_gap: i32,
+    /// Space between a message box's content and its buttons.
+    #[serde(default = "default_dialog_content_to_buttons")]
+    pub dialog_content_to_buttons: i32,
 }
 
 impl Default for ThemeMetrics {
@@ -343,6 +367,14 @@ impl From<Metrics> for ThemeMetrics {
             combo_button_width: default_combo_button_width(),
             splitter_size: default_splitter_size(),
             progress_gap: default_progress_gap(),
+            dialog_button_width: default_dialog_button_width(),
+            dialog_button_height: default_dialog_button_height(),
+            dialog_margin: default_dialog_margin(),
+            dialog_icon: default_dialog_icon(),
+            dialog_text_x: default_dialog_text_x(),
+            dialog_right_margin: default_dialog_right_margin(),
+            dialog_button_gap: default_dialog_button_gap(),
+            dialog_content_to_buttons: default_dialog_content_to_buttons(),
         }
     }
 }
@@ -455,17 +487,48 @@ const fn default_splitter_size() -> i32 {
 const fn default_progress_gap() -> i32 {
     2
 }
+const fn default_dialog_button_width() -> i32 {
+    75
+}
+const fn default_dialog_button_height() -> i32 {
+    23
+}
+const fn default_dialog_margin() -> i32 {
+    11
+}
+const fn default_dialog_icon() -> i32 {
+    32
+}
+const fn default_dialog_text_x() -> i32 {
+    60
+}
+const fn default_dialog_right_margin() -> i32 {
+    12
+}
+const fn default_dialog_button_gap() -> i32 {
+    6
+}
+const fn default_dialog_content_to_buttons() -> i32 {
+    17
+}
 
-/// One text face a theme uses: a family name and a point size at 96 DPI.
+/// One text face a theme uses: a family name, a point size at 96 DPI and its colour role.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FontRole {
-    /// The family name the app must supply a strike for, for example `"Tahoma"`.
+    /// The family name the app must supply a strike for, for example `"bevel XP Sans"`.
     pub family: String,
     /// The point size at 96 DPI.
     pub point_size: i32,
-    /// Whether the face is bold.
+    /// Whether the face is bold (weight 700).
     pub bold: bool,
+    /// The colour role this text uses, resolved against the active scheme. Absent keeps the
+    /// widget's own colour (usually the Classic scheme's `button_text`).
+    #[serde(default, deserialize_with = "optional_string")]
+    pub color: Option<String>,
+    /// Whether captions draw a 1 px down-right drop shadow (XP); Vista does not.
+    #[serde(default)]
+    pub shadow: bool,
 }
 
 impl Default for FontRole {
@@ -474,6 +537,8 @@ impl Default for FontRole {
             family: "MS Sans Serif".to_owned(),
             point_size: 8,
             bold: false,
+            color: Some("button_text".to_owned()),
+            shadow: false,
         }
     }
 }
@@ -487,13 +552,28 @@ pub struct FontRoles {
     pub caption: FontRole,
 }
 
+impl FontRoles {
+    /// The role for `TextRole`.
+    pub(crate) fn get(&self, role: crate::text::TextRole) -> &FontRole {
+        match role {
+            crate::text::TextRole::Ui => &self.ui,
+            crate::text::TextRole::Menu => &self.menu,
+            crate::text::TextRole::Caption => &self.caption,
+        }
+    }
+}
+
 impl Default for FontRoles {
     fn default() -> Self {
         Self {
             ui: FontRole::default(),
-            menu: FontRole::default(),
+            menu: FontRole {
+                color: Some("menu_text".to_owned()),
+                ..FontRole::default()
+            },
             caption: FontRole {
                 bold: true,
+                color: Some("caption_text".to_owned()),
                 ..FontRole::default()
             },
         }
@@ -657,6 +737,33 @@ impl Theme {
     /// The theme's text faces.
     pub fn fonts(&self) -> &FontRoles {
         &self.fonts
+    }
+
+    /// The [`TextStyle`](crate::TextStyle) for a text role: face, point size and weight.
+    pub(crate) fn text_style(&self, role: crate::text::TextRole) -> crate::text::TextStyle {
+        let font = self.fonts.get(role);
+        crate::text::TextStyle {
+            role,
+            size: u16::try_from(font.point_size.max(1)).unwrap_or(8),
+            bold: font.bold,
+        }
+    }
+
+    /// The colour role a text role names, resolved from `scheme`, or `None` when the role
+    /// names no colour.
+    pub(crate) fn text_color(&self, role: crate::text::TextRole, scheme: &Scheme) -> Option<Color> {
+        let name = self.fonts.get(role).color.as_deref()?;
+        scheme
+            .roles
+            .get(name)
+            .copied()
+            .or_else(|| self.default_scheme().roles.get(name).copied())
+            .or_else(|| Some(classic_role_color(name, scheme)))
+    }
+
+    /// Whether captions draw the measured 1 px down-right drop shadow.
+    pub(crate) fn caption_shadow(&self) -> bool {
+        self.fonts.caption.shadow
     }
 
     /// The scheme [`Ui::set_theme`](crate::Ui::set_theme) applies.
@@ -1168,6 +1275,17 @@ fn validate_metrics(file: &str, metrics: &ThemeMetrics) -> Result<(), Error> {
         ("splitter_size", metrics.splitter_size),
         ("progress_gap", metrics.progress_gap),
         ("row_height", metrics.row_height),
+        ("dialog_button_width", metrics.dialog_button_width),
+        ("dialog_button_height", metrics.dialog_button_height),
+        ("dialog_margin", metrics.dialog_margin),
+        ("dialog_icon", metrics.dialog_icon),
+        ("dialog_text_x", metrics.dialog_text_x),
+        ("dialog_right_margin", metrics.dialog_right_margin),
+        ("dialog_button_gap", metrics.dialog_button_gap),
+        (
+            "dialog_content_to_buttons",
+            metrics.dialog_content_to_buttons,
+        ),
     ] {
         if value < 0 {
             return Err(error(
@@ -1198,6 +1316,12 @@ fn validate_fonts(file: &str, fonts: &FontRoles) -> Result<(), Error> {
                     "fonts: {field}: point_size {} must be positive",
                     font.point_size
                 ),
+            ));
+        }
+        if font.color.as_deref() == Some("") {
+            return Err(error(
+                file,
+                format!("fonts: {field}: color must not be empty"),
             ));
         }
     }
@@ -1362,6 +1486,13 @@ fn optional_color<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<Color>, D::Error> {
     Color::deserialize(deserializer).map(Some)
+}
+
+/// A font role's `color` field is a plain role name, not RON's `Some("...")`.
+fn optional_string<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<String>, D::Error> {
+    String::deserialize(deserializer).map(Some)
 }
 
 fn parse_manifest(file: &str, text: &str) -> Result<ThemeManifest, Error> {

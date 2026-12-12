@@ -6,7 +6,7 @@ use slotmap::SlotMap;
 use crate::{
     app::WidgetEntry,
     geometry::{Point, Rect, Size},
-    text::Font,
+    text::TextLayout,
     theme::ThemeMetrics,
     widget::{Align, WidgetId},
 };
@@ -20,7 +20,7 @@ pub(crate) fn layout_children<M: 'static>(
     origin: Point,
     parent: Size,
     area: Rect,
-    font: Option<&Font>,
+    text: TextLayout<'_>,
     metrics: &ThemeMetrics,
 ) {
     let mut remaining = area;
@@ -49,7 +49,8 @@ pub(crate) fn layout_children<M: 'static>(
             let mut size = base.bounds.size();
             let has_children = !entry.children.is_empty();
             if base.auto_size
-                && let Some(preferred) = widget.preferred_size_themed(font, metrics)
+                && let Some(preferred) =
+                    widget.preferred_size_themed(text.font, text.style, metrics)
             {
                 size = preferred;
             }
@@ -106,7 +107,10 @@ pub(crate) fn layout_children<M: 'static>(
                 // A scroll box lays out its children again if its scroll bars came or went.
                 for _ in 0..2 {
                     let entry = &widgets[id];
-                    let inner = entry.widget.align_rect_themed(rect.size(), font, metrics);
+                    let inner =
+                        entry
+                            .widget
+                            .align_rect_themed(rect.size(), text.font, text.style, metrics);
                     let origin = entry.rect.origin() - entry.widget.scroll_offset();
                     layout_children(
                         widgets,
@@ -114,7 +118,7 @@ pub(crate) fn layout_children<M: 'static>(
                         origin,
                         rect.size(),
                         inner,
-                        font,
+                        text,
                         metrics,
                     );
                     let extent = children

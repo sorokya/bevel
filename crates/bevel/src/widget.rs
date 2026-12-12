@@ -382,6 +382,8 @@ pub struct EventCx<'a, M> {
     pub(crate) notify: Option<Notify>,
     /// The font text is drawn with, for measuring.
     pub(crate) font: Option<&'a Font>,
+    /// The active theme's UI text style (face role, point size, weight).
+    pub(crate) style: crate::text::TextStyle,
     /// What the widget asked for about its popup.
     pub(crate) popup: Option<crate::popup::PopupRequest>,
     /// A timer to start (`Some(None)` stops it).
@@ -401,6 +403,7 @@ impl<'a, M> EventCx<'a, M> {
             paste: false,
             notify: None,
             font: None,
+            style: crate::text::TextStyle::default(),
             popup: None,
             timer: None,
             menu: None,
@@ -577,6 +580,7 @@ pub(crate) mod sealed {
         Wants,
     };
     use crate::paint::PaintCx;
+    use crate::text::TextStyle;
     use crate::theme::ThemeMetrics;
 
     /// The widget interface. Sealed for now: it will open up for custom widgets once it
@@ -600,7 +604,7 @@ pub(crate) mod sealed {
             false
         }
         /// The area aligned children share, in the widget's own coordinates.
-        fn align_rect(&self, size: Size, _font: Option<&Font>) -> Rect {
+        fn align_rect(&self, size: Size, _font: Option<&Font>, _style: TextStyle) -> Rect {
             Rect::new(0, 0, size.width, size.height)
         }
         /// [`align_rect`](Self::align_rect) with the active theme's metrics. Widgets whose
@@ -610,21 +614,23 @@ pub(crate) mod sealed {
             &self,
             size: Size,
             font: Option<&Font>,
+            style: TextStyle,
             _metrics: &ThemeMetrics,
         ) -> Rect {
-            self.align_rect(size, font)
+            self.align_rect(size, font, style)
         }
         /// The size AutoSize gives the widget.
-        fn preferred_size(&self, _font: Option<&Font>) -> Option<Size> {
+        fn preferred_size(&self, _font: Option<&Font>, _style: TextStyle) -> Option<Size> {
             None
         }
         /// [`preferred_size`](Self::preferred_size) with the active theme's metrics.
         fn preferred_size_themed(
             &self,
             font: Option<&Font>,
+            style: TextStyle,
             _metrics: &ThemeMetrics,
         ) -> Option<Size> {
-            self.preferred_size(font)
+            self.preferred_size(font, style)
         }
         fn wants(&self) -> Wants {
             Wants::default()

@@ -9,8 +9,8 @@
 use std::path::Path;
 
 use bevel::{
-    Application, Button, CheckBox, Edit, Label, PartState, Theme, Ui, include_theme,
-    testing::Harness,
+    Anchors, Application, Button, CheckBox, Edit, Label, PartState, Point, Theme, Ui,
+    include_theme, testing::Harness,
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -136,10 +136,12 @@ const SYNTHETIC_MANIFEST: &str = r##"ThemeManifest(
 )"##;
 
 struct MetricsLayout {
+    form: bevel::FormId,
     label: bevel::Handle<Label>,
     pages: bevel::Handle<bevel::PageControl<()>>,
     sheet: bevel::Handle<bevel::TabSheet>,
     list: bevel::Handle<bevel::ListBox<()>>,
+    anchored: bevel::Handle<Label>,
 }
 
 impl Application for MetricsLayout {
@@ -164,11 +166,19 @@ impl Application for MetricsLayout {
                 .items((0..50).map(|i| format!("Row {i}")))
                 .bounds(8, 170, 120, 50),
         );
+        let anchored = form.add(
+            Label::new("Anchored")
+                .bounds(220, 220, 80, 17)
+                .anchors(Anchors::RIGHT | Anchors::BOTTOM),
+        );
+        let form = form.id();
         MetricsLayout {
+            form,
             label,
             pages,
             sheet,
             list,
+            anchored,
         }
     }
 
@@ -225,6 +235,16 @@ fn a_synthetic_theme_changes_widget_layout() {
         "scrollbar pixel {pixel:?}"
     );
     let _ = classic_bar;
+
+    // The synthetic metrics must not break anchors: resizing the form keeps the label's
+    // distance to the right and bottom edges.
+    let before = h.widget_rect(h.app().anchored).unwrap();
+    let outer = h.form_rect(h.app().form).unwrap();
+    let corner = Point::new(outer.right() - 1, outer.bottom() - 1);
+    h.drag(corner, Point::new(corner.x + 24, corner.y + 16));
+    let after = h.widget_rect(h.app().anchored).unwrap();
+    assert_eq!(after.right() - before.right(), 24);
+    assert_eq!(after.bottom() - before.bottom(), 16);
 }
 
 #[cfg(feature = "theme-xp")]
@@ -236,6 +256,20 @@ mod xp_snapshots {
     };
 
     const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
+
+    const XP_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf");
+    const CAPTION_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf");
+
+    fn use_xp_fonts<M: Send + 'static>(ui: &mut Ui<M>) {
+        ui.set_theme_font(
+            "bevel XP Sans",
+            Font::from_bytes(XP_FONT).expect("the XP UI strike is valid"),
+        );
+        ui.set_theme_font(
+            "bevel Caption Sans",
+            Font::from_bytes(CAPTION_FONT).expect("the XP caption strike is valid"),
+        );
+    }
 
     struct Controls {
         hot: Handle<Button<()>>,
@@ -251,6 +285,7 @@ mod xp_snapshots {
 
         fn init(ui: &mut Ui<()>) -> Self {
             ui.set_font(Font::from_bytes(FONT).expect("valid font"));
+            use_xp_fonts(ui);
             ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
             let mut form = ui
                 .form()
@@ -344,6 +379,7 @@ mod xp_snapshots {
 
         fn init(ui: &mut Ui<()>) -> Self {
             ui.set_font(Font::from_bytes(FONT).expect("valid font"));
+            use_xp_fonts(ui);
             ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
             ui.set_keyboard_cues(KeyboardCues::Always);
             ui.form()
@@ -369,6 +405,7 @@ mod xp_snapshots {
 
         fn init(ui: &mut Ui<()>) -> Self {
             ui.set_font(Font::from_bytes(FONT).expect("valid font"));
+            use_xp_fonts(ui);
             ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
             ui.set_keyboard_cues(KeyboardCues::Always);
             let mut form = ui
@@ -511,6 +548,7 @@ mod xp_snapshots {
             type Message = ();
             fn init(ui: &mut Ui<()>) -> Self {
                 ui.set_font(Font::from_bytes(FONT).expect("valid font"));
+                use_xp_fonts(ui);
                 ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
                 ui.set_keyboard_cues(KeyboardCues::Always);
                 let owner = ui
@@ -557,6 +595,20 @@ mod xp_widgets {
 
     const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
 
+    const XP_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf");
+    const CAPTION_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf");
+
+    fn use_xp_fonts<M: Send + 'static>(ui: &mut Ui<M>) {
+        ui.set_theme_font(
+            "bevel XP Sans",
+            Font::from_bytes(XP_FONT).expect("the XP UI strike is valid"),
+        );
+        ui.set_theme_font(
+            "bevel Caption Sans",
+            Font::from_bytes(CAPTION_FONT).expect("the XP caption strike is valid"),
+        );
+    }
+
     struct Widgets {
         scroll: Handle<ScrollBar<()>>,
         combo: Handle<ComboBox<()>>,
@@ -571,6 +623,7 @@ mod xp_widgets {
 
         fn init(ui: &mut Ui<()>) -> Self {
             ui.set_font(Font::from_bytes(FONT).expect("valid font"));
+            use_xp_fonts(ui);
             ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
             let mut form = ui
                 .form()
@@ -824,6 +877,7 @@ mod xp_widgets {
 
         fn init(ui: &mut Ui<()>) -> Self {
             ui.set_font(Font::from_bytes(FONT).expect("valid font"));
+            use_xp_fonts(ui);
             ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
             let mut form = ui
                 .form()
@@ -867,5 +921,96 @@ mod xp_widgets {
         h.press_key(Key::Right, Modifiers::NONE);
         h.press_key(Key::Down, Modifiers::NONE);
         h.assert_snapshot("xp_menu_view");
+    }
+}
+
+#[cfg(feature = "theme-xp")]
+mod xp_text_metrics {
+    use super::*;
+    use bevel::{Font, TextRole};
+
+    const XP_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf");
+    const CAPTION_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf");
+
+    struct App;
+
+    impl Application for App {
+        type Message = ();
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme_font(
+                "bevel XP Sans",
+                Font::from_bytes(XP_FONT).expect("the XP UI strike is valid"),
+            );
+            ui.set_theme_font(
+                "bevel Caption Sans",
+                Font::from_bytes(CAPTION_FONT).expect("the XP caption strike is valid"),
+            );
+            ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            ui.form().caption("Text").size(200, 100);
+            App
+        }
+        fn update(&mut self, _: (), _: &mut Ui<()>) {}
+    }
+
+    #[test]
+    fn xp_uses_eight_point_tahoma_role_metrics() {
+        let mut h = Harness::<App>::new(220, 140).expect("a GPU adapter");
+        let ui = h.ui();
+        let theme = ui.theme().expect("the XP theme");
+        assert_eq!(theme.fonts().ui.family, "bevel XP Sans");
+        assert_eq!(theme.fonts().ui.point_size, 8);
+        assert_eq!(theme.fonts().ui.color.as_deref(), Some("button_text"));
+        assert_eq!(theme.fonts().caption.point_size, 10);
+        assert!(theme.fonts().caption.bold);
+        assert!(theme.fonts().caption.shadow);
+        assert_eq!(ui.text_style(TextRole::Ui).size, 8);
+        assert_eq!(ui.text_style(TextRole::Menu).size, 8);
+        assert_eq!(ui.text_style(TextRole::Caption).size, 10);
+        assert!(ui.text_style(TextRole::Caption).bold);
+        let file = ui.text_size("File", false);
+        assert_eq!(file.height, 13, "the XP 8 pt strike's 13 px cell");
+        assert_eq!(file.width, 15, "the measured Tahoma-role advance");
+        assert!(ui.font_for(TextRole::Ui).is_some());
+        assert!(ui.font_for(TextRole::Caption).is_some());
+    }
+}
+
+#[cfg(feature = "theme-vista")]
+mod vista_text_metrics {
+    use super::*;
+    use bevel::{Font, TextRole};
+
+    const VISTA_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
+
+    struct App;
+
+    impl Application for App {
+        type Message = ();
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme_font(
+                "bevel UI Sans",
+                Font::from_bytes(VISTA_FONT).expect("the Vista strike is valid"),
+            );
+            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            ui.form().caption("Text").size(200, 100);
+            App
+        }
+        fn update(&mut self, _: (), _: &mut Ui<()>) {}
+    }
+
+    #[test]
+    fn vista_uses_nine_point_segoe_role_metrics() {
+        let mut h = Harness::<App>::new(220, 140).expect("a GPU adapter");
+        let ui = h.ui();
+        let theme = ui.theme().expect("the Vista theme");
+        assert_eq!(theme.fonts().ui.family, "bevel UI Sans");
+        assert_eq!(theme.fonts().ui.point_size, 9);
+        assert_eq!(theme.fonts().caption.point_size, 9);
+        assert!(!theme.fonts().caption.bold);
+        assert!(!theme.fonts().caption.shadow);
+        assert_eq!(ui.text_style(TextRole::Ui).size, 9);
+        let file = ui.text_size("File", false);
+        assert_eq!(file.height, 16, "the Vista 9 pt strike's 16 px cell");
+        assert_eq!(file.width, 19, "the measured Segoe-role advance");
     }
 }

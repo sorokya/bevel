@@ -1,7 +1,7 @@
 use crate::{
     geometry::{Point, Size},
     paint::PaintCx,
-    text::{Font, TextStyle, measure, mnemonic_char, parse_mnemonic},
+    text::{Font, TextRole, TextStyle, measure, mnemonic_char, parse_mnemonic},
     widget::{Accessible, Base, Mnemonic, Role, Widget, common_widget_methods, sealed::WidgetImpl},
 };
 
@@ -95,6 +95,7 @@ impl Label {
         &self,
         text: &str,
         font: Option<&Font>,
+        style: TextStyle,
         width: i32,
     ) -> Vec<(usize, String)> {
         let mut lines = Vec::new();
@@ -103,7 +104,7 @@ impl Label {
                 lines.push((start, paragraph.to_owned()));
                 continue;
             }
-            wrap(paragraph, start, font, width, &mut lines);
+            wrap(paragraph, start, font, style, width, &mut lines);
         }
         lines
     }
@@ -126,10 +127,10 @@ fn wrap(
     paragraph: &str,
     start: usize,
     font: Option<&Font>,
+    style: TextStyle,
     width: i32,
     lines: &mut Vec<(usize, String)>,
 ) {
-    let style = TextStyle::default();
     let chars: Vec<char> = paragraph.chars().collect();
     if chars.is_empty() {
         lines.push((start, String::new()));
@@ -189,11 +190,10 @@ impl<M: 'static> WidgetImpl<M> for Label {
         mnemonic_char(&self.caption).map(|c| (c, Mnemonic::FocusNext))
     }
 
-    fn preferred_size(&self, font: Option<&Font>) -> Option<Size> {
+    fn preferred_size(&self, font: Option<&Font>, style: TextStyle) -> Option<Size> {
         let (text, _) = self.text();
-        let style = TextStyle::default();
         let line_height = measure(font, "", style).height;
-        let lines = self.lines(&text, font, self.base.bounds.width);
+        let lines = self.lines(&text, font, style, self.base.bounds.width);
         if self.word_wrap {
             return Some(Size::new(
                 self.base.bounds.width,
@@ -211,12 +211,16 @@ impl<M: 'static> WidgetImpl<M> for Label {
     fn paint(&self, cx: &mut PaintCx<'_>) {
         let rect = cx.rect;
         let (text, underline) = self.text();
-        let style = TextStyle::default();
+        let style = cx.ui_style();
         let font = cx.text.font;
         let line_height = cx.measure("", style).height;
         let themed = cx.theme().is_some();
-        let color = cx.scheme.button_text;
-        for (i, (start, line)) in self.lines(&text, font, rect.width).iter().enumerate() {
+        let color = cx.text_role_color(TextRole::Ui, cx.scheme.button_text);
+        for (i, (start, line)) in self
+            .lines(&text, font, style, rect.width)
+            .iter()
+            .enumerate()
+        {
             let width = cx.measure(line, style).width;
             let x = match self.alignment {
                 Alignment::Left => rect.x,
@@ -250,12 +254,12 @@ mod tests {
         let label = Label::new("A&A");
         // Two 'A's, 3 pixels each; the tiny font is 4 pixels high.
         assert_eq!(
-            WidgetImpl::<()>::preferred_size(&label, Some(&font)),
+            WidgetImpl::<()>::preferred_size(&label, Some(&font), TextStyle::default()),
             Some(Size::new(6, 4))
         );
         let two_lines = Label::new("AAA\nA");
         assert_eq!(
-            WidgetImpl::<()>::preferred_size(&two_lines, Some(&font)),
+            WidgetImpl::<()>::preferred_size(&two_lines, Some(&font), TextStyle::default()),
             Some(Size::new(9, 8))
         );
     }
@@ -265,14 +269,14 @@ mod tests {
         let font = tiny_font();
         // "AA AA AA": each word is 6 wide, a space 2; 15 fits "AA AA" (14).
         let label = Label::new("AA AA AA").bounds(0, 0, 15, 4).word_wrap(true);
-        let lines = label.lines("AA AA AA", Some(&font), 15);
+        let lines = label.lines("AA AA AA", Some(&font), TextStyle::default(), 15);
         assert_eq!(
             lines,
             [(0, "AA AA".to_owned()), (6, "AA".to_owned())],
             "the second line starts after the dropped space"
         );
         assert_eq!(
-            WidgetImpl::<()>::preferred_size(&label, Some(&font)),
+            WidgetImpl::<()>::preferred_size(&label, Some(&font), TextStyle::default()),
             Some(Size::new(15, 8))
         );
     }
@@ -281,7 +285,7 @@ mod tests {
     fn word_wrap_splits_words_wider_than_the_line() {
         let font = tiny_font();
         let label = Label::new("").word_wrap(true);
-        let lines = label.lines("AAAA", Some(&font), 7);
+        let lines = label.lines("AAAA", Some(&font), TextStyle::default(), 7);
         assert_eq!(lines, [(0, "AA".to_owned()), (2, "AA".to_owned())]);
     }
 

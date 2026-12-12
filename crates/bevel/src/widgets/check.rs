@@ -249,8 +249,8 @@ impl<M: 'static> WidgetImpl<M> for CheckBox<M> {
         self.toggle(cx);
     }
 
-    fn preferred_size(&self, font: Option<&Font>) -> Option<Size> {
-        Some(caption_size(&self.caption, font))
+    fn preferred_size(&self, font: Option<&Font>, style: TextStyle) -> Option<Size> {
+        Some(caption_size(&self.caption, font, style))
     }
 
     fn paint(&self, cx: &mut PaintCx<'_>) {
@@ -435,8 +435,8 @@ impl<M: 'static> WidgetImpl<M> for RadioButton<M> {
         std::mem::take(&mut self.pending).then_some(Notify::RadioChecked)
     }
 
-    fn preferred_size(&self, font: Option<&Font>) -> Option<Size> {
-        Some(caption_size(&self.caption, font))
+    fn preferred_size(&self, font: Option<&Font>, style: TextStyle) -> Option<Size> {
+        Some(caption_size(&self.caption, font, style))
     }
 
     fn paint(&self, cx: &mut PaintCx<'_>) {
@@ -494,8 +494,8 @@ impl<M: 'static> Widget<M> for RadioButton<M> {}
 
 /// The size AutoSize gives a check box or radio button: the box, the gap and the caption,
 /// with room for the focus rectangle.
-fn caption_size(caption: &str, font: Option<&Font>) -> Size {
-    let text = measure(font, &parse_mnemonic(caption).0, TextStyle::default());
+fn caption_size(caption: &str, font: Option<&Font>, style: TextStyle) -> Size {
+    let text = measure(font, &parse_mnemonic(caption).0, style);
     Size::new(TEXT_X + text.width + 2, (text.height + 4).max(BOX))
 }
 
@@ -557,11 +557,11 @@ fn paint_caption(cx: &mut PaintCx<'_>, caption: &str, enabled: bool, part_name: 
     } else {
         rect.x + TEXT_X
     };
-    let size = cx.measure(&text, TextStyle::default());
+    let size = cx.measure(&text, cx.ui_style());
     let origin = Point::new(text_x, rect.y + (rect.height - size.height) / 2);
     let color = cx.text_color_named(part_name, cx.scheme.button_text);
     if themed {
-        cx.text(origin, &text, color, TextStyle::default(), underline);
+        cx.text(origin, &text, color, cx.ui_style(), underline);
     } else {
         cx.caption_text(origin, &text, color, enabled, underline);
     }

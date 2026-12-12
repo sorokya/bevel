@@ -52,6 +52,10 @@ Vista strikes are subset to WGL4 to keep the embedded data small.
 default because Windows UI text rarely shows a visible difference at 8–9 pt. Fonts whose only
 kerning lives in `GPOS` currently produce no table.
 
+TrueType outlines are y-up while the rasterizer is y-down, so `fontgen` mirrors each glyph's
+mask rows before storing it; `.bvf` bitmaps are top-down in every strike, matching the classic
+`.fon` conversion.
+
 Run `cargo run -p fontgen -- --help` for the full option list. Every shipped `.bvf` below
 records the exact command that rebuilds it.
 
@@ -104,7 +108,7 @@ so the strikes are `--bits 1`.
       --ppem 11,22 --bits 1 --charset wgl4 \
       DroidSans.ttf DroidSans-Bold.ttf -o bevel-xp-sans.bvf
   ```
-  Output SHA-256 `92baf1bad90ca07733f0f4d526d10d7abefebe76adf7b009162deca447fde4bd`
+  Output SHA-256 `fa3cfcbe2bc0a61d5d0c001ab67f10a77070e559ac08380831a35db6b6236a36`
   (84,441 bytes). Each 1× and 2× strike has 560 glyphs; Droid Sans lacks 90 of WGL4's 650
   characters (arrows, U+221F/U+2229/U+2261, box drawing, blocks and geometric symbols).
   Latin, Greek, Cyrillic and punctuation, including all characters used by the UI, are
@@ -144,7 +148,7 @@ The Vista UI face: a stand-in for Segoe UI 9 pt at 96 DPI (12 px), regular and b
       --ppem 12,24 --bits 8 --charset wgl4 \
       selawk.ttf selawkb.ttf -o bevel-ui-sans.bvf
   ```
-  Output SHA-256 `8ea7331caaa9dbde4e73f1ab7327f67a442cc4475ab83c652ca4d7832c7ac964`
+  Output SHA-256 `7d6412c7a4a2e19494c6482c174f12cb1dd75ac7bca0538e58c71b55deecf296`
   (195,902 bytes). Each strike has 324 glyphs: Selawik 1.01 covers only 324 of WGL4's 650
   characters, so 326 (including Greek and Cyrillic) are missing and skipped. That is the
   upstream face's coverage, not a conversion error.
@@ -179,7 +183,7 @@ caption is not pure 1-bit: its white glyph edges blend into the gradient, for ex
       --ppem 13,26 --bits 8 --charset wgl4 \
       FiraSans-Bold.ttf -o bevel-caption-sans.bvf
   ```
-  Output SHA-256 `c7104c6c00d28052a213db617acaa934104055bdfefc0484a39437708f6c9096`
+  Output SHA-256 `9c3b5a2e144d6b3ee609151401345e1ba168f2be00fdcc54de9389f865376610`
   (217,574 bytes). Each strike has 556 glyphs; Fira Sans Bold lacks 94 of WGL4's 650
   characters (mostly box drawing, blocks and legacy symbols).
 - **Measured 1× bold:** 16 px cell, 13 px ascent. Advances are File 21, Edit 24, Format 42,

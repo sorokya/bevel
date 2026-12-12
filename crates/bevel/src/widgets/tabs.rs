@@ -31,17 +31,23 @@ pub(crate) struct TabStrip {
 }
 
 impl TabStrip {
-    fn width(caption: &str, font: Option<&Font>, metrics: &ThemeMetrics) -> i32 {
+    fn width(caption: &str, font: Option<&Font>, style: TextStyle, metrics: &ThemeMetrics) -> i32 {
         let (text, _) = parse_mnemonic(caption);
-        crate::text::measure(font, &text, TextStyle::default()).width + 2 * metrics.tab_pad
+        crate::text::measure(font, &text, style).width + 2 * metrics.tab_pad
     }
 
     /// Whether the tabs need the scroll arrows in a control `width` wide.
-    fn overflows(&self, width: i32, font: Option<&Font>, metrics: &ThemeMetrics) -> bool {
+    fn overflows(
+        &self,
+        width: i32,
+        font: Option<&Font>,
+        style: TextStyle,
+        metrics: &ThemeMetrics,
+    ) -> bool {
         let total: i32 = self
             .captions
             .iter()
-            .map(|c| Self::width(c, font, metrics))
+            .map(|c| Self::width(c, font, style, metrics))
             .sum();
         total > width - 2 * metrics.tab_top
     }
@@ -52,16 +58,22 @@ impl TabStrip {
     }
 
     /// The unselected rectangle of each shown tab: `(index, rect)`.
-    fn rects(&self, width: i32, font: Option<&Font>, metrics: &ThemeMetrics) -> Vec<(usize, Rect)> {
+    fn rects(
+        &self,
+        width: i32,
+        font: Option<&Font>,
+        style: TextStyle,
+        metrics: &ThemeMetrics,
+    ) -> Vec<(usize, Rect)> {
         let mut x = metrics.tab_top;
-        let limit = if self.overflows(width, font, metrics) {
+        let limit = if self.overflows(width, font, style, metrics) {
             width - 2 * metrics.tab_scroll_arrow
         } else {
             width
         };
         let mut out = Vec::new();
         for (i, caption) in self.captions.iter().enumerate().skip(self.first) {
-            let w = Self::width(caption, font, metrics);
+            let w = Self::width(caption, font, style, metrics);
             if x >= limit {
                 break;
             }
@@ -86,9 +98,10 @@ impl TabStrip {
         point: Point,
         width: i32,
         font: Option<&Font>,
+        style: TextStyle,
         metrics: &ThemeMetrics,
     ) -> Option<usize> {
-        let rects = self.rects(width, font, metrics);
+        let rects = self.rects(width, font, style, metrics);
         // The selected tab is on top of its neighbors.
         if let Some((i, r)) = rects.iter().find(|(i, _)| *i == self.active)
             && Self::selected_rect(*r, metrics).contains(point)
@@ -108,24 +121,34 @@ impl TabStrip {
         index: usize,
         width: i32,
         font: Option<&Font>,
+        style: TextStyle,
         metrics: &ThemeMetrics,
     ) -> bool {
         if index >= self.captions.len() || index == self.active {
             return false;
         }
         self.active = index;
-        self.reveal(width, font, metrics);
+        self.reveal(width, font, style, metrics);
         true
     }
 
-    fn reveal(&mut self, width: i32, font: Option<&Font>, metrics: &ThemeMetrics) {
+    fn reveal(
+        &mut self,
+        width: i32,
+        font: Option<&Font>,
+        style: TextStyle,
+        metrics: &ThemeMetrics,
+    ) {
         if self.active < self.first {
             self.first = self.active;
         }
         while self.first < self.active
-            && !self.rects(width, font, metrics).iter().any(|(i, r)| {
-                *i == self.active && r.right() <= width - 2 * metrics.tab_scroll_arrow
-            })
+            && !self
+                .rects(width, font, style, metrics)
+                .iter()
+                .any(|(i, r)| {
+                    *i == self.active && r.right() <= width - 2 * metrics.tab_scroll_arrow
+                })
         {
             self.first += 1;
         }
@@ -150,14 +173,17 @@ impl TabStrip {
         point: Point,
         width: i32,
         font: Option<&Font>,
+        style: TextStyle,
         metrics: &ThemeMetrics,
     ) -> Option<usize> {
-        if self.overflows(width, font, metrics) && Self::arrows(width, metrics).contains(point) {
+        if self.overflows(width, font, style, metrics)
+            && Self::arrows(width, metrics).contains(point)
+        {
             let arrow = metrics.tab_scroll_arrow;
             if point.x < width - arrow {
                 self.first = self.first.saturating_sub(1);
             } else if self
-                .rects(width, font, metrics)
+                .rects(width, font, style, metrics)
                 .last()
                 .is_some_and(|(i, r)| *i + 1 < self.captions.len() || r.right() > width - 2 * arrow)
             {
@@ -165,7 +191,7 @@ impl TabStrip {
             }
             return None;
         }
-        self.tab_at(point, width, font, metrics)
+        self.tab_at(point, width, font, style, metrics)
     }
 
     /// Tracks the tab under the pointer. Returns whether the hot tab changed.
@@ -174,11 +200,12 @@ impl TabStrip {
         point: Point,
         width: i32,
         font: Option<&Font>,
+        style: TextStyle,
         metrics: &ThemeMetrics,
         inside: bool,
     ) -> bool {
         let hovered = if inside {
-            self.tab_at(point, width, font, metrics)
+            self.tab_at(point, width, font, style, metrics)
         } else {
             None
         };
@@ -269,7 +296,7 @@ impl TabStrip {
         if !cx.nine_slice_named("Tab.Pane.Normal", page) && !themed {
             crate::frame::paint_button_edge(cx.list(), page, false, s);
         }
-        let overflow = self.overflows(rect.width, font, &metrics);
+        let overflow = self.overflows(rect.width, font, cx.ui_style(), &metrics);
         let clip = if overflow {
             Rect::new(
                 rect.x,
@@ -281,7 +308,7 @@ impl TabStrip {
             rect
         };
         cx.list().push_clip(clip);
-        let rects = self.rects(rect.width, font, &metrics);
+        let rects = self.rects(rect.width, font, cx.ui_style(), &metrics);
         let mut selected = None;
         for (i, r) in &rects {
             let r = r.translate(rect.origin());
@@ -341,7 +368,7 @@ impl TabStrip {
         let (text, underline) = parse_mnemonic(&self.captions[index]);
         if themed {
             let margins = cx.content_margins_named(name);
-            let width = cx.measure(&text, TextStyle::default()).width;
+            let width = cx.measure(&text, cx.ui_style()).width;
             let x = if margins.left > 0 {
                 r.x + margins.left
             } else {
@@ -353,13 +380,7 @@ impl TabStrip {
             } else {
                 s.gray_text
             };
-            cx.text(
-                Point::new(x, y),
-                &text,
-                color,
-                TextStyle::default(),
-                underline,
-            );
+            cx.text(Point::new(x, y), &text, color, cx.ui_style(), underline);
             if selected && self.focused {
                 cx.focus_rect(r.inset(3));
             }
@@ -389,7 +410,7 @@ impl TabStrip {
             Rect::new(r.right() - 1, r.y + 2, 1, side),
             s.button_dark_shadow,
         );
-        let width = cx.measure(&text, TextStyle::default()).width;
+        let width = cx.measure(&text, cx.ui_style()).width;
         // Centered, with the cap height 5 px below the tab's top (selected or not).
         let origin = Point::new(r.x + (r.width - width) / 2, r.y + 3);
         let color = s.button_text;
@@ -465,10 +486,13 @@ impl<M: 'static> TabControl<M> {
     }
 
     fn change(&mut self, index: usize, cx: &mut EventCx<'_, M>) {
-        if self
-            .strip
-            .select(index, self.base.size().width, cx.font(), &cx.metrics)
-            && let Some(message) = &self.on_change
+        if self.strip.select(
+            index,
+            self.base.size().width,
+            cx.font(),
+            cx.style,
+            &cx.metrics,
+        ) && let Some(message) = &self.on_change
         {
             cx.emit(message(index));
         }
@@ -522,11 +546,17 @@ impl<M: 'static> WidgetImpl<M> for TabControl<M> {
         }
     }
 
-    fn align_rect(&self, size: Size, _font: Option<&Font>) -> Rect {
+    fn align_rect(&self, size: Size, _font: Option<&Font>, _style: TextStyle) -> Rect {
         TabStrip::page_area(size, &ThemeMetrics::default())
     }
 
-    fn align_rect_themed(&self, size: Size, _font: Option<&Font>, metrics: &ThemeMetrics) -> Rect {
+    fn align_rect_themed(
+        &self,
+        size: Size,
+        _font: Option<&Font>,
+        _style: TextStyle,
+        metrics: &ThemeMetrics,
+    ) -> Rect {
         TabStrip::page_area(size, metrics)
     }
 
@@ -541,13 +571,18 @@ impl<M: 'static> WidgetImpl<M> for TabControl<M> {
             event.position,
             self.base.size().width,
             cx.font(),
+            cx.style,
             &metrics,
             event.inside,
         );
         if event.kind == PointerKind::Down
-            && let Some(index) =
-                self.strip
-                    .pointer(event.position, self.base.size().width, cx.font(), &metrics)
+            && let Some(index) = self.strip.pointer(
+                event.position,
+                self.base.size().width,
+                cx.font(),
+                cx.style,
+                &metrics,
+            )
         {
             self.change(index, cx);
         }
@@ -710,10 +745,13 @@ impl<M: 'static> PageControl<M> {
 
     /// Selects a page as the user did; `focus` moves the focus into it (Ctrl+Tab).
     fn change(&mut self, index: usize, focus: bool, cx: &mut EventCx<'_, M>) {
-        if self
-            .strip
-            .select(index, self.base.size().width, cx.font(), &cx.metrics)
-            && let Some(message) = &self.on_change
+        if self.strip.select(
+            index,
+            self.base.size().width,
+            cx.font(),
+            cx.style,
+            &cx.metrics,
+        ) && let Some(message) = &self.on_change
         {
             cx.emit(message(index));
         }
@@ -772,11 +810,17 @@ impl<M: 'static> WidgetImpl<M> for PageControl<M> {
         }
     }
 
-    fn align_rect(&self, size: Size, _font: Option<&Font>) -> Rect {
+    fn align_rect(&self, size: Size, _font: Option<&Font>, _style: TextStyle) -> Rect {
         TabStrip::page_area(size, &ThemeMetrics::default())
     }
 
-    fn align_rect_themed(&self, size: Size, _font: Option<&Font>, metrics: &ThemeMetrics) -> Rect {
+    fn align_rect_themed(
+        &self,
+        size: Size,
+        _font: Option<&Font>,
+        _style: TextStyle,
+        metrics: &ThemeMetrics,
+    ) -> Rect {
         TabStrip::page_area(size, metrics)
     }
 
@@ -803,13 +847,18 @@ impl<M: 'static> WidgetImpl<M> for PageControl<M> {
             event.position,
             self.base.size().width,
             cx.font(),
+            cx.style,
             &metrics,
             event.inside,
         );
         if event.kind == PointerKind::Down
-            && let Some(index) =
-                self.strip
-                    .pointer(event.position, self.base.size().width, cx.font(), &metrics)
+            && let Some(index) = self.strip.pointer(
+                event.position,
+                self.base.size().width,
+                cx.font(),
+                cx.style,
+                &metrics,
+            )
         {
             self.change(index, false, cx);
         }
@@ -871,7 +920,7 @@ mod tests {
     #[test]
     fn tabs_line_up_from_two_pixels_in() {
         let s = strip(3);
-        let rects = s.rects(289, None, &ThemeMetrics::default());
+        let rects = s.rects(289, None, TextStyle::default(), &ThemeMetrics::default());
         assert_eq!(rects[0].1.x, 2);
         assert_eq!(rects[1].1.x, rects[0].1.right());
         assert_eq!(rects[0].1.height, 18);
@@ -907,9 +956,15 @@ mod tests {
     #[test]
     fn many_tabs_scroll() {
         let mut s = strip(30);
-        assert!(s.overflows(200, None, &ThemeMetrics::default()));
-        assert!(s.select(20, 200, None, &ThemeMetrics::default()));
-        let rects = s.rects(200, None, &ThemeMetrics::default());
+        assert!(s.overflows(200, None, TextStyle::default(), &ThemeMetrics::default()));
+        assert!(s.select(
+            20,
+            200,
+            None,
+            TextStyle::default(),
+            &ThemeMetrics::default()
+        ));
+        let rects = s.rects(200, None, TextStyle::default(), &ThemeMetrics::default());
         assert!(rects.iter().any(|(i, _)| *i == 20));
         assert!(s.first > 0);
     }

@@ -442,7 +442,7 @@ impl<M: 'static> ListView<M> {
     fn paint_rows(&self, cx: &mut PaintCx<'_>, area: Rect, row: i32) {
         let s = cx.scheme;
         let font = cx.text.font;
-        let style = TextStyle::default();
+        let style = cx.ui_style();
         let show = self.focused || !self.hide_selection;
         let (sel_back, sel_text) = if self.focused {
             (s.highlight, s.highlight_text)

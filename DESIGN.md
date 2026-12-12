@@ -358,6 +358,12 @@ Because UI scaling uses whole numbers only (§8), a theme needs only a few font 
   converted directly; outline fonts (`.ttf`) are rasterized and hinted by the tool.
 - At runtime no font rasterizer is needed. Strikes are copied into the glyph atlas on first
   use. This keeps binaries small and startup fast.
+- Each theme's `fonts` roles name the family, point size, weight, colour role and (for XP
+  captions) drop shadow. An app supplies strikes by family with
+  `Ui::set_theme_font("bevel XP Sans", font)`; `Ui::set_font` is the fallback used, with a
+  one-time log, when a theme's family is not supplied. `TextRole` and `TextStyle` are public so
+  an app can measure with the same face the theme paints; `Ui::text_style`, `Ui::text_color`
+  and `Ui::text_size` expose it.
 - Apps that need arbitrary sizes (for example text inside a map viewport) can later enable an
   optional runtime rasterizer feature (`fontdue` or `ab_glyph`).
 - No shaping engine. Unicode coverage is whatever the source font has, Latin first.

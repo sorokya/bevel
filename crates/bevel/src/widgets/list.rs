@@ -414,7 +414,7 @@ impl ListCore {
                 Point::new(rect.x + text_left, rect.y),
                 &text,
                 color,
-                TextStyle::default(),
+                cx.ui_style(),
                 None,
             );
             if focused && self.caret.map_or(index == 0, |c| c == index) {

@@ -325,10 +325,10 @@ const CHECK_ORIGIN: Point = Point::new(6, 5);
 /// Space right of the shortcut, where submenu arrows go.
 const ARROW_COLUMN: i32 = 21;
 
-fn style(item_default: bool) -> TextStyle {
+fn item_style(base: TextStyle, item_default: bool) -> TextStyle {
     TextStyle {
         bold: item_default,
-        ..TextStyle::default()
+        ..base
     }
 }
 
@@ -336,6 +336,7 @@ fn style(item_default: bool) -> TextStyle {
 pub(crate) fn popup_layout<M>(
     menu: &Menu<M>,
     font: Option<&Font>,
+    style: TextStyle,
     metrics: &ThemeMetrics,
 ) -> (Vec<Rect>, Size) {
     let border = metrics.menu_popup_border;
@@ -350,11 +351,11 @@ pub(crate) fn popup_layout<M>(
             continue;
         }
         let (text, _) = parse_mnemonic(&item.caption);
-        caption_width = caption_width.max(text::measure(font, &text, style(item.default)).width);
+        caption_width =
+            caption_width.max(text::measure(font, &text, item_style(style, item.default)).width);
         if let Some(shortcut) = item.shortcut {
             let text = shortcut.to_string();
-            shortcut_width =
-                shortcut_width.max(text::measure(font, &text, TextStyle::default()).width);
+            shortcut_width = shortcut_width.max(text::measure(font, &text, style).width);
         }
     }
     let gap = if shortcut_width > 0 {
@@ -388,6 +389,7 @@ pub(crate) fn bar_layout<M>(
     width: i32,
     line_height: i32,
     font: Option<&Font>,
+    style: TextStyle,
     metrics: &ThemeMetrics,
 ) -> (Vec<Rect>, i32) {
     let mut rects = Vec::with_capacity(menu.items.len());
@@ -395,7 +397,7 @@ pub(crate) fn bar_layout<M>(
     let padding = metrics.menu_bar_padding;
     for item in &menu.items {
         let (text, _) = parse_mnemonic(&item.caption);
-        let w = text::measure(font, &text, TextStyle::default()).width + 2 * padding;
+        let w = text::measure(font, &text, style).width + 2 * padding;
         if x > 0 && x + w > width {
             x = 0;
             y += line_height;
@@ -537,7 +539,12 @@ impl<M: Send + 'static> Ui<M> {
         let first = keyboard
             .then(|| menu.items.iter().position(MenuItem::selectable))
             .flatten();
-        let (_, size) = popup_layout(menu, self.font.as_ref(), &self.metrics());
+        let (_, size) = popup_layout(
+            menu,
+            self.menu_font(),
+            self.menu_text_style(),
+            &self.metrics(),
+        );
         let form = self.menu.as_ref().expect("menu is open").form;
         let popup = self.push_popup(form, anchor, placement, size, PopupOwner::Menu(level));
         let mode = self.menu.as_mut().expect("menu is open");
@@ -562,7 +569,12 @@ impl<M: Send + 'static> Ui<M> {
         if item.submenu().is_none_or(|m| m.items.is_empty()) || !item.enabled {
             return;
         }
-        let (rects, _) = popup_layout(menu, self.font.as_ref(), &self.metrics());
+        let (rects, _) = popup_layout(
+            menu,
+            self.menu_font(),
+            self.menu_text_style(),
+            &self.metrics(),
+        );
         // The submenu overlaps the parent by 6 px, with its first item level with the
         // parent's (measured on Windows 98).
         let anchor = rects[hot].translate(Point::new(-POPUP_BORDER, -POPUP_BORDER));
@@ -649,7 +661,12 @@ impl<M: Send + 'static> Ui<M> {
     pub(crate) fn bar_item_rect(&self, form: FormId, index: usize) -> Option<Rect> {
         let f = self.forms.get(form)?;
         let width = f.laid_out.map_or(f.bounds.width, |size| size.width);
-        let bar = f.menu_bar(width, &self.metrics(), self.font.as_ref())?;
+        let bar = f.menu_bar(
+            width,
+            &self.metrics(),
+            self.menu_font(),
+            self.menu_text_style(),
+        )?;
         let rect = *bar.items.get(index)?;
         Some(rect.translate(Point::new(0, -bar.height)))
     }
@@ -657,14 +674,24 @@ impl<M: Send + 'static> Ui<M> {
     /// The menu bar item of `form` at `point`, relative to the bar.
     pub(crate) fn bar_item_at(&self, form: FormId, width: i32, point: Point) -> Option<usize> {
         let f = self.forms.get(form)?;
-        let bar = f.menu_bar(width, &self.metrics(), self.font.as_ref())?;
+        let bar = f.menu_bar(
+            width,
+            &self.metrics(),
+            self.menu_font(),
+            self.menu_text_style(),
+        )?;
         bar.items.iter().position(|rect| rect.contains(point))
     }
 
     /// The item of popup level `level` at `point`, relative to the popup.
     pub(crate) fn popup_item_at(&self, level: usize, point: Point) -> Option<usize> {
         let menu = self.level_menu(level)?;
-        let (rects, _) = popup_layout(menu, self.font.as_ref(), &self.metrics());
+        let (rects, _) = popup_layout(
+            menu,
+            self.menu_font(),
+            self.menu_text_style(),
+            &self.metrics(),
+        );
         rects.iter().position(|rect| rect.contains(point))
     }
 
@@ -1101,7 +1128,7 @@ pub(crate) fn paint_popup<M: Send + 'static>(cx: &mut PaintCx<'_>, ui: &Ui<M>, l
         cx.list().fill_rect(rect, s.menu);
         cx.edge(rect, Edge::Raised);
     }
-    let (rects, _) = popup_layout(menu, ui.font.as_ref(), &ui.metrics());
+    let (rects, _) = popup_layout(menu, ui.menu_font(), ui.menu_text_style(), &ui.metrics());
     let show_accel = cx.show_accel;
     cx.show_accel = show_accel || mode.keyboard;
     for (i, (item, item_rect)) in menu.items.iter().zip(rects).enumerate() {
@@ -1148,7 +1175,8 @@ fn paint_item<M>(cx: &mut PaintCx<'_>, item: &MenuItem<M>, r: Rect, hot: bool) {
         s.gray_text
     };
     let (text, underline) = parse_mnemonic(&item.caption);
-    let height = text::measure(cx.text.font, "Wg", TextStyle::default()).height;
+    let st = cx.menu_style();
+    let height = text::measure(cx.text.font, "Wg", st).height;
     // Measured on Windows 98: the text cell is a pixel above the middle of the item. XP's
     // taller items center it.
     let y = if themed {
@@ -1157,20 +1185,20 @@ fn paint_item<M>(cx: &mut PaintCx<'_>, item: &MenuItem<M>, r: Rect, hot: bool) {
         r.y + (r.height - height) / 2 - 1
     };
     let origin = Point::new(r.x + metrics.menu_check_column, y);
-    let st = style(item.default);
+    let item_style = item_style(st, item.default);
     if embossed {
-        cx.embossed_text(origin, &text, st, underline);
+        cx.embossed_text(origin, &text, item_style, underline);
     } else {
-        cx.text(origin, &text, color, st, underline);
+        cx.text(origin, &text, color, item_style, underline);
     }
     if let Some(shortcut) = item.shortcut {
         let text = shortcut.to_string();
-        let w = cx.measure(&text, TextStyle::default()).width;
+        let w = cx.measure(&text, st).width;
         let origin = Point::new(r.right() - metrics.menu_arrow_column - w, y);
         if embossed {
-            cx.embossed_text(origin, &text, TextStyle::default(), None);
+            cx.embossed_text(origin, &text, st, None);
         } else {
-            cx.text(origin, &text, color, TextStyle::default(), None);
+            cx.text(origin, &text, color, st, None);
         }
     }
     if item.checked {
@@ -1260,7 +1288,12 @@ pub(crate) fn paint_bar<M: Send + 'static>(
     let Some(f) = ui.forms.get(form) else { return };
     let (Some(menu), Some(layout)) = (
         &f.menu,
-        f.menu_bar(bar.width, &ui.metrics(), ui.font.as_ref()),
+        f.menu_bar(
+            bar.width,
+            &ui.metrics(),
+            ui.menu_font(),
+            ui.menu_text_style(),
+        ),
     ) else {
         return;
     };
@@ -1301,7 +1334,7 @@ pub(crate) fn paint_bar<M: Send + 'static>(
             bar_text
         };
         if themed_bar && hot {
-            cx.text(origin, &text, color, TextStyle::default(), underline);
+            cx.text(origin, &text, color, cx.menu_style(), underline);
         } else {
             cx.caption_text(origin, &text, color, item.enabled, underline);
         }
@@ -1377,7 +1410,12 @@ mod tests {
     #[test]
     fn popup_layout_stacks_items_and_separators() {
         let font = tiny_font();
-        let (rects, size) = popup_layout(&file_menu(), Some(&font), &ThemeMetrics::default());
+        let (rects, size) = popup_layout(
+            &file_menu(),
+            Some(&font),
+            TextStyle::default(),
+            &ThemeMetrics::default(),
+        );
         assert_eq!(rects.len(), 5);
         assert_eq!(rects[0].y, POPUP_BORDER);
         let m = ThemeMetrics::default();
@@ -1397,11 +1435,25 @@ mod tests {
             .submenu("&File", Menu::new())
             .submenu("&Edit", Menu::new())
             .submenu("&View", Menu::new());
-        let (wide, h1) = bar_layout(&bar, 500, 18, Some(&font), &ThemeMetrics::default());
+        let (wide, h1) = bar_layout(
+            &bar,
+            500,
+            18,
+            Some(&font),
+            TextStyle::default(),
+            &ThemeMetrics::default(),
+        );
         assert!(wide.iter().all(|r| r.y == 1 && r.height == 17));
         assert_eq!(h1, 19);
         let width = wide[0].width + wide[1].width;
-        let (narrow, h2) = bar_layout(&bar, width, 18, Some(&font), &ThemeMetrics::default());
+        let (narrow, h2) = bar_layout(
+            &bar,
+            width,
+            18,
+            Some(&font),
+            TextStyle::default(),
+            &ThemeMetrics::default(),
+        );
         assert_eq!(narrow[2].y, 19);
         assert_eq!(narrow[2].x, 0);
         assert_eq!(h2, 37);

@@ -194,7 +194,7 @@ impl StatusBar {
         inset: i32,
         color: crate::color::Color,
     ) {
-        let size = cx.measure(text, TextStyle::default());
+        let size = cx.measure(text, cx.ui_style());
         let inner = rect.inset(1);
         let x = match alignment {
             Alignment::Left => rect.x + inset,
@@ -203,7 +203,7 @@ impl StatusBar {
         };
         let y = rect.y + (rect.height - size.height) / 2;
         cx.list().push_clip(inner);
-        cx.text(Point::new(x, y), text, color, TextStyle::default(), None);
+        cx.text(Point::new(x, y), text, color, cx.ui_style(), None);
         cx.list().pop_clip();
     }
 }
@@ -246,12 +246,17 @@ impl<M> WidgetImpl<M> for StatusBar {
     }
 
     /// 20 px for the default font: the text, its margins and the top border.
-    fn preferred_size(&self, font: Option<&Font>) -> Option<Size> {
+    fn preferred_size(&self, font: Option<&Font>, _style: TextStyle) -> Option<Size> {
         let text = crate::widgets::list::row_height(font);
         Some(Size::new(self.base.bounds.width, (text + 7).max(20)))
     }
 
-    fn preferred_size_themed(&self, font: Option<&Font>, metrics: &ThemeMetrics) -> Option<Size> {
+    fn preferred_size_themed(
+        &self,
+        font: Option<&Font>,
+        _style: TextStyle,
+        metrics: &ThemeMetrics,
+    ) -> Option<Size> {
         let text = crate::widgets::list::row_height(font);
         Some(Size::new(
             self.base.bounds.width,

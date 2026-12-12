@@ -6,6 +6,7 @@ use crate::{
     paint::PaintCx,
     scroll::{Orientation, SIZE as BAR, Scroll},
     text::Font,
+    text::TextStyle,
     theme::classic::Edge,
     widget::{
         Accessible, Base, Container, EventCx, Notify, PointerEvent, PointerKind, Role, Widget,
@@ -127,7 +128,7 @@ impl<M> WidgetImpl<M> for ScrollBox {
     }
 
     /// Children are placed in client coordinates, inside the border (as in VCL).
-    fn align_rect(&self, size: Size, _font: Option<&Font>) -> Rect {
+    fn align_rect(&self, size: Size, _font: Option<&Font>, _style: TextStyle) -> Rect {
         Rect::from_origin_size(Point::default(), self.client(size).size())
     }
 

@@ -197,7 +197,7 @@ impl HeaderCore {
         let metrics = *cx.metrics();
         cx.list().push_clip(rect);
         cx.list().fill_rect(rect, s.button_face);
-        let style = TextStyle::default();
+        let style = cx.ui_style();
         let mut end = rect.x;
         for (i, (column, (left, right))) in self.columns.iter().zip(self.edges()).enumerate() {
             let item = Rect::new(rect.x + left, rect.y, right - left, rect.height);
@@ -378,14 +378,19 @@ impl<M: 'static> WidgetImpl<M> for Header<M> {
         }
     }
 
-    fn preferred_size(&self, font: Option<&Font>) -> Option<Size> {
+    fn preferred_size(&self, font: Option<&Font>, _style: TextStyle) -> Option<Size> {
         Some(Size::new(
             self.base.bounds.width,
             HeaderCore::height(font, &ThemeMetrics::default()),
         ))
     }
 
-    fn preferred_size_themed(&self, font: Option<&Font>, metrics: &ThemeMetrics) -> Option<Size> {
+    fn preferred_size_themed(
+        &self,
+        font: Option<&Font>,
+        _style: TextStyle,
+        metrics: &ThemeMetrics,
+    ) -> Option<Size> {
         Some(Size::new(
             self.base.bounds.width,
             HeaderCore::height(font, metrics),

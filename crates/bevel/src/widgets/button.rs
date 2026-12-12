@@ -3,7 +3,7 @@ use crate::{
     geometry::{Point, Rect},
     input::{Key, KeyEvent},
     paint::PaintCx,
-    text::{TextStyle, mnemonic_char, parse_mnemonic},
+    text::{mnemonic_char, parse_mnemonic},
     theme::PartState,
     widget::{
         Accessible, Base, EventCx, Mnemonic, Notify, PointerEvent, PointerKind, Role, Widget,
@@ -204,7 +204,7 @@ impl<M: 'static> WidgetImpl<M> for Button<M> {
         }
 
         let (text, underline) = parse_mnemonic(&self.caption);
-        let size = cx.measure(&text, TextStyle::default());
+        let size = cx.measure(&text, cx.ui_style());
         let shift = i32::from(self.pushed);
         // Win32 centers the caption above the bottom shadow row: in a 23-pixel button the
         // 13-pixel text cell starts 4 pixels down (measured on Windows 98).
@@ -214,7 +214,7 @@ impl<M: 'static> WidgetImpl<M> for Button<M> {
         );
         if themed {
             let color = cx.text_color("Button", "PushButton", state, s.button_text);
-            cx.text(origin, &text, color, TextStyle::default(), underline);
+            cx.text(origin, &text, color, cx.ui_style(), underline);
         } else {
             let color = s.button_text;
             cx.caption_text(origin, &text, color, self.base.enabled, underline);

@@ -332,9 +332,9 @@ ThemeManifest(
         row_height: 17,
     ),
     fonts: FontRoles(
-        ui: FontRole(family: "Tahoma", point_size: 8, bold: false),
-        menu: FontRole(family: "Tahoma", point_size: 8, bold: false),
-        caption: FontRole(family: "bevel Caption Sans", point_size: 10, bold: true),
+        ui: FontRole(family: "bevel XP Sans", point_size: 8, bold: false, color: "button_text"),
+        menu: FontRole(family: "bevel XP Sans", point_size: 8, bold: false, color: "menu_text"),
+        caption: FontRole(family: "bevel Caption Sans", point_size: 10, bold: true, color: "caption_text", shadow: true),
     ),
     parts: {
         // 4 px resizable-window frame ring (the caption covers the top; the side and
@@ -356,26 +356,26 @@ ThemeManifest(
         "Window.Caption.Active": (
             rect: (x: 0, y: 0, width: 64, height: 30),
             margins: (left: 20, top: 0, right: 20, bottom: 0),
-            content: (left: 8, top: 10, right: 8, bottom: 7),
+            content: (left: 8, top: 8, right: 8, bottom: 7),
             text: "#ffffff",
         ),
         "Window.Caption.Inactive": (
             rect: (x: 66, y: 0, width: 64, height: 30),
             margins: (left: 20, top: 0, right: 20, bottom: 0),
-            content: (left: 8, top: 10, right: 8, bottom: 7),
+            content: (left: 8, top: 8, right: 8, bottom: 7),
             text: "#dbe6f7",
         ),
         // fixed-dialog active caption
         "Window.CaptionFixed.Active": (
             rect: (x: 132, y: 0, width: 64, height: 29),
             margins: (left: 20, top: 0, right: 20, bottom: 0),
-            content: (left: 8, top: 9, right: 8, bottom: 7),
+            content: (left: 8, top: 7, right: 8, bottom: 7),
             text: "#ffffff",
         ),
         "Window.CaptionFixed.Inactive": (
             rect: (x: 198, y: 0, width: 64, height: 29),
             margins: (left: 20, top: 0, right: 20, bottom: 0),
-            content: (left: 8, top: 9, right: 8, bottom: 7),
+            content: (left: 8, top: 7, right: 8, bottom: 7),
             text: "#dbe6f7",
         ),
         // MinimizeButton normal
@@ -916,55 +916,55 @@ ThemeManifest(
         "Tab.TabItem.Normal": (
             rect: (x: 454, y: 32, width: 24, height: 21),
             margins: (left: 4, top: 0, right: 4, bottom: 0),
-            content: (left: 6, top: 3, right: 6, bottom: 3),
+            content: (left: 10, top: 2, right: 6, bottom: 3),
             text: "#000000",
         ),
         "Tab.TabItem.Hot": (
             rect: (x: 428, y: 32, width: 24, height: 21),
             margins: (left: 4, top: 0, right: 4, bottom: 0),
-            content: (left: 6, top: 3, right: 6, bottom: 3),
+            content: (left: 10, top: 2, right: 6, bottom: 3),
             text: "#000000",
         ),
         "Tab.TabItem.Selected": (
             rect: (x: 480, y: 32, width: 24, height: 21),
             margins: (left: 4, top: 0, right: 4, bottom: 0),
-            content: (left: 6, top: 3, right: 6, bottom: 3),
+            content: (left: 10, top: 2, right: 6, bottom: 3),
             text: "#000000",
         ),
         "Tab.TabItemFirst.Normal": (
             rect: (x: 26, y: 56, width: 24, height: 21),
             margins: (left: 4, top: 0, right: 0, bottom: 0),
-            content: (left: 6, top: 3, right: 6, bottom: 3),
+            content: (left: 10, top: 2, right: 6, bottom: 3),
             text: "#000000",
         ),
         "Tab.TabItemFirst.Hot": (
             rect: (x: 0, y: 56, width: 24, height: 21),
             margins: (left: 4, top: 0, right: 0, bottom: 0),
-            content: (left: 6, top: 3, right: 6, bottom: 3),
+            content: (left: 10, top: 2, right: 6, bottom: 3),
             text: "#000000",
         ),
         "Tab.TabItemFirst.Selected": (
             rect: (x: 52, y: 56, width: 24, height: 21),
             margins: (left: 4, top: 0, right: 0, bottom: 0),
-            content: (left: 6, top: 3, right: 6, bottom: 3),
+            content: (left: 10, top: 2, right: 6, bottom: 3),
             text: "#000000",
         ),
         "Tab.TabItemLast.Normal": (
             rect: (x: 104, y: 56, width: 24, height: 21),
             margins: (left: 0, top: 0, right: 4, bottom: 0),
-            content: (left: 6, top: 3, right: 6, bottom: 3),
+            content: (left: 10, top: 2, right: 6, bottom: 3),
             text: "#000000",
         ),
         "Tab.TabItemLast.Hot": (
             rect: (x: 78, y: 56, width: 24, height: 21),
             margins: (left: 0, top: 0, right: 4, bottom: 0),
-            content: (left: 6, top: 3, right: 6, bottom: 3),
+            content: (left: 10, top: 2, right: 6, bottom: 3),
             text: "#000000",
         ),
         "Tab.TabItemLast.Selected": (
             rect: (x: 130, y: 56, width: 24, height: 21),
             margins: (left: 0, top: 0, right: 4, bottom: 0),
-            content: (left: 6, top: 3, right: 6, bottom: 3),
+            content: (left: 10, top: 2, right: 6, bottom: 3),
             text: "#000000",
         ),
         "Tab.Pane.Normal": (

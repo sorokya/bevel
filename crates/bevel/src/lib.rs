@@ -63,7 +63,7 @@ pub use platform::run;
 pub use platform::run_in;
 pub use scroll::Orientation;
 pub use task::{MaybeSend, Task};
-pub use text::{Font, StrikeInfo};
+pub use text::{Font, StrikeInfo, TextRole, TextStyle};
 pub use theme::classic::{Metrics, Scheme};
 pub use theme::{FontRole, FontRoles, PartMargins, PartState, Theme, ThemeMetrics, ThemePart};
 /// The wgpu version bevel draws with, for [`ViewportRenderer`]s.

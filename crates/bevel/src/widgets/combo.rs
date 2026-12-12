@@ -362,14 +362,19 @@ impl<M: 'static> WidgetImpl<M> for ComboBox<M> {
 
     /// The height follows the font, as Win32 sizes combo boxes: the text cell, 2 px of
     /// margin above and below, and the border.
-    fn preferred_size(&self, font: Option<&Font>) -> Option<Size> {
+    fn preferred_size(&self, font: Option<&Font>, _style: TextStyle) -> Option<Size> {
         Some(Size::new(
             self.base.size().width,
             row_height(font) + 4 + 2 * BORDER,
         ))
     }
 
-    fn preferred_size_themed(&self, font: Option<&Font>, metrics: &ThemeMetrics) -> Option<Size> {
+    fn preferred_size_themed(
+        &self,
+        font: Option<&Font>,
+        _style: TextStyle,
+        metrics: &ThemeMetrics,
+    ) -> Option<Size> {
         let height = if metrics.combo_height > 0 {
             metrics.combo_height
         } else {
@@ -438,7 +443,7 @@ impl<M: 'static> WidgetImpl<M> for ComboBox<M> {
                         Point::new(text_x, text_y),
                         &text,
                         color,
-                        TextStyle::default(),
+                        cx.ui_style(),
                         None,
                     );
                     cx.list().pop_clip();

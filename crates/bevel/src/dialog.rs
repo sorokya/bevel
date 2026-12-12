@@ -11,7 +11,7 @@ use crate::{
     app::{FormId, Ui},
     frame::BorderStyle,
     image::Image,
-    text::{TextStyle, measure},
+    text::measure,
     widgets::{Button, ImageView, Label},
 };
 
@@ -119,18 +119,6 @@ impl MessageButtons {
     }
 }
 
-const MARGIN: i32 = 11;
-const ICON: i32 = 32;
-/// The text's left edge after an icon: 11 + 32 + 17.
-const TEXT_X: i32 = 60;
-const RIGHT_MARGIN: i32 = 12;
-const BUTTON: (i32, i32) = (75, 23);
-const BUTTON_GAP: i32 = 6;
-const CONTENT_TO_BUTTONS: i32 = 17;
-/// Lines wrap at 4/5 of an 800 px wide screen, less the margins (the screen is unknown to
-/// bevel on some platforms, so a fixed width keeps boxes the same everywhere).
-const MAX_TEXT_WIDTH: i32 = 800 * 4 / 5 - TEXT_X - RIGHT_MARGIN;
-
 impl<M: Send + 'static> Ui<M> {
     /// Shows a message box over `owner`, which takes no input until it closes, and sends
     /// `on_result` with the button chosen. The box sizes itself to its text and is centered
@@ -145,12 +133,33 @@ impl<M: Send + 'static> Ui<M> {
         buttons: MessageButtons,
         on_result: impl Fn(ModalResult) -> M + 'static,
     ) -> FormId {
-        let font = self.font.clone();
+        let font = self.ui_font().cloned();
         let font = font.as_ref();
-        let style = TextStyle::default();
+        let style = self.ui_text_style();
         let image = icon.image();
         let label = Label::new(text).show_accel_char(false).word_wrap(true);
-        let lines = label.lines(text, font, MAX_TEXT_WIDTH);
+        let metrics = self.metrics();
+        let (
+            margin,
+            icon_size,
+            text_x,
+            right_margin,
+            button_width,
+            button_height,
+            button_gap,
+            content_to_buttons,
+        ) = (
+            metrics.dialog_margin,
+            metrics.dialog_icon,
+            metrics.dialog_text_x,
+            metrics.dialog_right_margin,
+            metrics.dialog_button_width,
+            metrics.dialog_button_height,
+            metrics.dialog_button_gap,
+            metrics.dialog_content_to_buttons,
+        );
+        let max_text_width: i32 = 800 * 4 / 5 - text_x - right_margin;
+        let lines = label.lines(text, font, style, max_text_width);
         let text_width = lines
             .iter()
             .map(|(_, line)| measure(font, line, style).width)
@@ -159,36 +168,36 @@ impl<M: Send + 'static> Ui<M> {
         let text_height = measure(font, "", style).height * lines.len() as i32;
 
         let (text_x, text_y, content_bottom) = match image {
-            Some(_) if text_height < ICON => {
-                (TEXT_X, MARGIN + (ICON - text_height) / 2, MARGIN + ICON)
-            }
-            Some(_) => (TEXT_X, MARGIN, MARGIN + text_height),
-            None => (MARGIN, MARGIN, MARGIN + text_height),
+            Some(_) if text_height < icon_size => (
+                text_x,
+                margin + (icon_size - text_height) / 2,
+                margin + icon_size,
+            ),
+            Some(_) => (text_x, margin, margin + text_height),
+            None => (margin, margin, margin + text_height),
         };
         let results = buttons.results();
         let count = results.len() as i32;
-        let row = count * BUTTON.0 + (count - 1) * BUTTON_GAP;
-        let bold = TextStyle {
-            bold: true,
-            ..style
-        };
+        let row = count * button_width + (count - 1) * button_gap;
+        let caption_style = self.text_style(crate::TextRole::Caption);
+        let caption_font = self.font_for(crate::TextRole::Caption);
         // Room for the caption beside the close button.
         let themed = self.theme.as_ref().is_some_and(|theme| {
             theme.resolve("Window.Frame.Fixed").is_some()
                 || theme.resolve("Window.Frame.Resizable").is_some()
         });
-        let metrics = self.metrics();
         let caption_button = if themed {
             metrics.caption_button_width
         } else {
             self.scheme.metrics.caption_button_width
         };
-        let caption_width = measure(font, caption, bold).width + caption_button + 8;
-        let client_width = (text_x + text_width + RIGHT_MARGIN)
-            .max(row + 2 * MARGIN)
+        let caption_width =
+            measure(caption_font, caption, caption_style).width + caption_button + 8;
+        let client_width = (text_x + text_width + right_margin)
+            .max(row + 2 * margin)
             .max(caption_width);
-        let button_top = content_bottom.max(text_y + text_height) + CONTENT_TO_BUTTONS;
-        let client_height = button_top + BUTTON.1 + MARGIN;
+        let button_top = content_bottom.max(text_y + text_height) + content_to_buttons;
+        let client_height = button_top + button_height + margin;
         let (frame, caption_height) = if themed {
             let caption = if metrics.fixed_caption_height > 0 {
                 metrics.fixed_caption_height
@@ -212,7 +221,7 @@ impl<M: Send + 'static> Ui<M> {
             .centered()
             .on_result(on_result);
         if let Some(image) = image {
-            form.add(ImageView::new(image).bounds(MARGIN, MARGIN, ICON, ICON));
+            form.add(ImageView::new(image).bounds(margin, margin, icon_size, icon_size));
         }
         form.add(
             label
@@ -223,12 +232,12 @@ impl<M: Send + 'static> Ui<M> {
         for (i, result) in results.iter().enumerate() {
             form.add(
                 Button::new(result.caption())
-                    .bounds(x, button_top, BUTTON.0, BUTTON.1)
+                    .bounds(x, button_top, button_width, button_height)
                     .modal_result(*result)
                     .default(i == 0)
                     .cancel(cancel == Some(*result)),
             );
-            x += BUTTON.0 + BUTTON_GAP;
+            x += button_width + button_gap;
         }
         let id = form.id();
         let f = &mut self.forms[id];

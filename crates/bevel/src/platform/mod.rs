@@ -41,7 +41,7 @@ use crate::{
     input::{self, KeyEvent, Modifiers},
     paint::PaintCx,
     render::{Atlas, DrawList, FrameResult, Gpu, RenderSurface},
-    text::{GlyphCache, TextPainter},
+    text::{GlyphCache, TextPainter, TextRole, TextStyles},
     theme::Theme,
     widget::{Cursor, EventCx, PointerEvent, PointerKind, WidgetId},
 };
@@ -1779,6 +1779,13 @@ impl<A: Application> Runner<A> {
         let layouts = layouts(ui, host);
         let top = layouts.last().map(|(id, _)| *id);
         let metrics = ui.metrics();
+        let styles = TextStyles {
+            ui: ui.ui_text_style(),
+            menu: ui.menu_text_style(),
+            caption: ui.text_style(TextRole::Caption),
+        };
+        let fonts = ui.paint_fonts();
+        let ui_font = ui.ui_font();
         draw.reset(host.scale);
         draw.set_theme_size(
             ui.theme
@@ -1794,11 +1801,13 @@ impl<A: Application> Runner<A> {
                     list: draw,
                     atlas,
                     cache: glyphs,
-                    font: ui.font.as_ref(),
+                    font: ui_font,
+                    fonts,
                 },
                 scheme: &ui.scheme,
                 theme: ui.theme.as_ref(),
                 metrics,
+                styles,
                 rect: Rect::default(),
                 focused: false,
                 show_accel: cues.accel,
@@ -1841,11 +1850,13 @@ impl<A: Application> Runner<A> {
                     list: draw,
                     atlas,
                     cache: glyphs,
-                    font: ui.font.as_ref(),
+                    font: ui_font,
+                    fonts,
                 },
                 scheme: &ui.scheme,
                 theme: ui.theme.as_ref(),
                 metrics,
+                styles,
                 rect: layout.outer,
                 focused: false,
                 show_accel: cues.accel,
@@ -1895,11 +1906,13 @@ impl<A: Application> Runner<A> {
                     list: draw,
                     atlas,
                     cache: glyphs,
-                    font: ui.font.as_ref(),
+                    font: ui_font,
+                    fonts,
                 },
                 scheme: &ui.scheme,
                 theme: ui.theme.as_ref(),
                 metrics,
+                styles,
                 rect: Rect::default(),
                 focused: false,
                 show_accel: false,
@@ -2009,7 +2022,8 @@ fn layouts<M: Send + 'static>(ui: &Ui<M>, host: &Host) -> Vec<(FormId, FrameLayo
                         form.state,
                         &ui.scheme,
                         ui.theme.as_ref(),
-                        ui.font.as_ref(),
+                        ui.ui_font(),
+                        ui.menu_text_style(),
                     ),
                 )]
             })
@@ -2053,7 +2067,8 @@ fn layouts<M: Send + 'static>(ui: &Ui<M>, host: &Host) -> Vec<(FormId, FrameLayo
                             form.state,
                             &ui.scheme,
                             ui.theme.as_ref(),
-                            ui.font.as_ref(),
+                            ui.ui_font(),
+                            ui.menu_text_style(),
                         ),
                     ))
                 })

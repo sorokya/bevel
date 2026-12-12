@@ -426,7 +426,7 @@ impl<M: 'static> WidgetImpl<M> for Canvas<M> {
                 Command::Text(at, text, color, bold) => {
                     let style = TextStyle {
                         bold: *bold,
-                        ..TextStyle::default()
+                        ..cx.ui_style()
                     };
                     cx.text(*at + origin, text, *color, style, None);
                 }

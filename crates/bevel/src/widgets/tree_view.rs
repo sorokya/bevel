@@ -711,7 +711,7 @@ impl<M: 'static> TreeView<M> {
                 Point::new(label.x + LABEL_TEXT, text_y),
                 &node.data.caption,
                 color,
-                TextStyle::default(),
+                cx.ui_style(),
                 None,
             );
             if self.focused && self.selected == Some(row.id) && cx.show_focus {

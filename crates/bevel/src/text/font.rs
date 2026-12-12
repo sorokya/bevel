@@ -153,6 +153,12 @@ impl Font {
         })
     }
 
+    /// A stable identity for the glyph cache. Two `Font` values parsed separately have
+    /// different ids; clones of one share it, as they share the strike data.
+    pub(crate) fn cache_id(&self) -> usize {
+        Arc::as_ptr(&self.strikes) as *const u8 as usize
+    }
+
     /// The index of the strike that best matches `point_size`, `weight` and `scale`.
     ///
     /// Point size wins first, then weight, then scale. A font without a bold strike therefore
@@ -710,6 +716,11 @@ pub(crate) mod tests {
         assert_eq!(ink_height(regular, 'H'), 8); // XP Tahoma cap height
         assert_eq!(ink_height(regular, 'x'), 6); // XP Tahoma x-height
         assert_eq!(ink_height(bold, 'H'), 8);
+        // The strikes are top-down: `L`'s stem is on the left and its foot along the bottom.
+        let l = regular.glyph('L').unwrap();
+        assert_ne!(regular.coverage(l, 0, 0), 0);
+        assert_eq!(regular.coverage(l, l.width - 1, 0), 0);
+        assert_ne!(regular.coverage(l, l.width - 1, l.height - 1), 0);
         for (text, width) in [
             ("File", 15),
             ("Edit", 18),

@@ -320,8 +320,13 @@ impl<M: 'static> ToolBar<M> {
     }
 
     /// The size of every non-separator button, and each button's own width.
-    fn button_metrics(&self, font: Option<&Font>, metrics: &ThemeMetrics) -> (i32, Vec<i32>) {
-        let measure = |text: &str| crate::text::measure(font, text, TextStyle::default()).width;
+    fn button_metrics(
+        &self,
+        font: Option<&Font>,
+        style: TextStyle,
+        metrics: &ThemeMetrics,
+    ) -> (i32, Vec<i32>) {
+        let measure = |text: &str| crate::text::measure(font, text, style).width;
         let captions = self.show_captions;
         let height = if captions && !self.list {
             // The image 3 px down, the caption 1 px below it, 3 px under the caption.
@@ -361,8 +366,8 @@ impl<M: 'static> ToolBar<M> {
     }
 
     /// Each button's rectangle, relative to the toolbar.
-    fn layout(&self, font: Option<&Font>, metrics: &ThemeMetrics) -> Vec<Rect> {
-        let (height, widths) = self.button_metrics(font, metrics);
+    fn layout(&self, font: Option<&Font>, style: TextStyle, metrics: &ThemeMetrics) -> Vec<Rect> {
+        let (height, widths) = self.button_metrics(font, style, metrics);
         let top = self.top(metrics);
         let mut x = 0;
         widths
@@ -379,8 +384,14 @@ impl<M: 'static> ToolBar<M> {
         metrics.toolbar_border + if self.flat { 0 } else { metrics.toolbar_margin }
     }
 
-    fn hit(&self, point: Point, font: Option<&Font>, metrics: &ThemeMetrics) -> Option<Hit> {
-        let rects = self.layout(font, metrics);
+    fn hit(
+        &self,
+        point: Point,
+        font: Option<&Font>,
+        style: TextStyle,
+        metrics: &ThemeMetrics,
+    ) -> Option<Hit> {
+        let rects = self.layout(font, style, metrics);
         let index = rects.iter().position(|r| r.contains(point))?;
         let button = &self.buttons[index];
         if button.is_gap() || !button.enabled {
@@ -557,7 +568,7 @@ impl<M: 'static> ToolBar<M> {
             }
         }
         if captions {
-            let text = cx.measure(&button.caption, TextStyle::default());
+            let text = cx.measure(&button.caption, cx.ui_style());
             let origin = if self.list {
                 Point::new(
                     image_origin.x + size.width + 4,
@@ -576,7 +587,7 @@ impl<M: 'static> ToolBar<M> {
                 } else {
                     s.gray_text
                 };
-                cx.text(origin, &caption, color, TextStyle::default(), None);
+                cx.text(origin, &caption, color, cx.ui_style(), None);
             } else {
                 cx.caption_text(origin, &caption, s.button_text, enabled, None);
             }
@@ -609,17 +620,22 @@ impl<M: 'static> WidgetImpl<M> for ToolBar<M> {
     }
 
     /// As tall as the buttons, with the border and margins (29 px for 22 px buttons).
-    fn preferred_size(&self, font: Option<&Font>) -> Option<Size> {
+    fn preferred_size(&self, font: Option<&Font>, style: TextStyle) -> Option<Size> {
         let metrics = ThemeMetrics::default();
-        let (height, _) = self.button_metrics(font, &metrics);
+        let (height, _) = self.button_metrics(font, style, &metrics);
         Some(Size::new(
             self.base.bounds.width,
             self.top(&metrics) + height + 3,
         ))
     }
 
-    fn preferred_size_themed(&self, font: Option<&Font>, metrics: &ThemeMetrics) -> Option<Size> {
-        let (height, _) = self.button_metrics(font, metrics);
+    fn preferred_size_themed(
+        &self,
+        font: Option<&Font>,
+        style: TextStyle,
+        metrics: &ThemeMetrics,
+    ) -> Option<Size> {
+        let (height, _) = self.button_metrics(font, style, metrics);
         Some(Size::new(
             self.base.bounds.width,
             self.top(metrics) + height + 3,
@@ -641,7 +657,11 @@ impl<M: 'static> WidgetImpl<M> for ToolBar<M> {
             );
         }
         cx.list().push_clip(rect);
-        for (index, r) in self.layout(cx.text.font, &metrics).into_iter().enumerate() {
+        for (index, r) in self
+            .layout(cx.text.font, cx.ui_style(), &metrics)
+            .into_iter()
+            .enumerate()
+        {
             self.paint_button(cx, index, r.translate(rect.origin()), &metrics);
         }
         cx.list().pop_clip();
@@ -651,7 +671,7 @@ impl<M: 'static> WidgetImpl<M> for ToolBar<M> {
         let font = cx.font();
         let metrics = cx.metrics;
         let hit = if event.inside {
-            self.hit(event.position, font, &metrics)
+            self.hit(event.position, font, cx.style, &metrics)
         } else {
             None
         };
@@ -668,7 +688,7 @@ impl<M: 'static> WidgetImpl<M> for ToolBar<M> {
                 if hit.arrow {
                     // The arrow part drops the menu down at once, from the button's
                     // bottom-left corner.
-                    let rect = self.layout(font, &metrics)[hit.index];
+                    let rect = self.layout(font, cx.style, &metrics)[hit.index];
                     if let Some(menu) = self.buttons[hit.index].menu.clone() {
                         self.pressed = None;
                         self.hot = None;
@@ -715,17 +735,20 @@ mod tests {
 
     #[test]
     fn buttons_line_up_with_separators_and_arrows() {
-        let rects = bar().layout(None, &ThemeMetrics::default());
+        let rects = bar().layout(None, TextStyle::default(), &ThemeMetrics::default());
         assert_eq!(rects[0], Rect::new(0, 4, 23, 22));
         assert_eq!(rects[1].width, 8);
         assert_eq!(rects[2].x, 31);
         assert_eq!(rects[5].width, 23 + 11);
         assert_eq!(
-            bar().flat(true).layout(None, &ThemeMetrics::default())[0].y,
+            bar()
+                .flat(true)
+                .layout(None, TextStyle::default(), &ThemeMetrics::default())[0]
+                .y,
             2
         );
         assert_eq!(
-            WidgetImpl::<u8>::preferred_size(&bar(), None),
+            WidgetImpl::<u8>::preferred_size(&bar(), None, TextStyle::default()),
             Some(Size::new(150, 29))
         );
     }

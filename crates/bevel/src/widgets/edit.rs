@@ -321,8 +321,7 @@ const MARGIN: i32 = 1;
 const TEXT_ORIGIN: Point = Point::new(BORDER + MARGIN, BORDER + 1);
 
 /// The x of each caret position in `text`, from 0 to the full width.
-fn caret_positions(text: &str, font: Option<&Font>) -> Vec<i32> {
-    let style = TextStyle::default();
+fn caret_positions(text: &str, font: Option<&Font>, style: TextStyle) -> Vec<i32> {
     let mut positions = Vec::with_capacity(text.len() + 1);
     let mut prefix = String::new();
     positions.push(0);
@@ -437,9 +436,9 @@ impl<M: 'static> Edit<M> {
     }
 
     /// The caret position under a widget-relative point.
-    fn hit(&self, point: Point, font: Option<&Font>) -> usize {
+    fn hit(&self, point: Point, font: Option<&Font>, style: TextStyle) -> usize {
         let x = point.x - self.painted_origin.get().x + self.scroll.get();
-        let positions = caret_positions(&self.text.display(self.password), font);
+        let positions = caret_positions(&self.text.display(self.password), font, style);
         let mut best = 0;
         for (i, pair) in positions.windows(2).enumerate() {
             let middle = (pair[0] + pair[1]) / 2;
@@ -564,8 +563,8 @@ impl<M: 'static> WidgetImpl<M> for Edit<M> {
     }
 
     /// AutoSize keeps the width and fits the height to the font, as VCL does.
-    fn preferred_size(&self, font: Option<&Font>) -> Option<Size> {
-        let height = measure(font, "", TextStyle::default()).height;
+    fn preferred_size(&self, font: Option<&Font>, style: TextStyle) -> Option<Size> {
+        let height = measure(font, "", style).height;
         Some(Size::new(self.base.bounds.width, height + 8))
     }
 
@@ -611,13 +610,13 @@ impl<M: 'static> WidgetImpl<M> for Edit<M> {
             (inner, self.text_origin, (inner.width - 2 * MARGIN).max(1))
         };
         self.painted_origin.set(offset);
-        let style = TextStyle::default();
+        let style = cx.ui_style();
         let height = cx.measure("", style).height;
 
         // Caret positions of the displayed text, with the composition text at the caret.
         let display = self.text.display(self.password);
         let chars: Vec<char> = display.chars().collect();
-        let positions = caret_positions(&display, cx.text.font);
+        let positions = caret_positions(&display, cx.text.font, cx.ui_style());
         let caret_x = positions[self.text.caret().min(chars.len())];
         let preedit_width = cx.measure(&self.preedit, style).width;
 
@@ -693,7 +692,7 @@ impl<M: 'static> WidgetImpl<M> for Edit<M> {
     }
 
     fn pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {
-        let index = self.hit(event.position, cx.font);
+        let index = self.hit(event.position, cx.font, cx.style);
         match event.kind {
             PointerKind::Down => {
                 self.selecting = true;

@@ -74,8 +74,8 @@ impl<M: 'static> WidgetImpl<M> for GroupBox {
     }
 
     /// Below the caption and inside the frame, as VCL's `AdjustClientRect`.
-    fn align_rect(&self, size: Size, font: Option<&Font>) -> Rect {
-        let text_height = measure(font, "0", TextStyle::default()).height;
+    fn align_rect(&self, size: Size, font: Option<&Font>, style: TextStyle) -> Rect {
+        let text_height = measure(font, "0", style).height;
         Rect::new(
             2,
             text_height + 2,
@@ -87,8 +87,8 @@ impl<M: 'static> WidgetImpl<M> for GroupBox {
     fn paint(&self, cx: &mut PaintCx<'_>) {
         let rect = cx.rect;
         let (text, underline) = parse_mnemonic(&self.caption);
-        let size = cx.measure(&text, TextStyle::default());
-        let line_height = cx.measure("0", TextStyle::default()).height;
+        let size = cx.measure(&text, cx.ui_style());
+        let line_height = cx.measure("0", cx.ui_style()).height;
         let themed = cx.nine_slice_named("Button.GroupBox.Normal", rect);
         if !themed {
             // The frame's top line runs through the middle of the caption's text cell.
@@ -115,7 +115,7 @@ impl<M: 'static> WidgetImpl<M> for GroupBox {
             };
             let origin = Point::new(text_x, rect.y);
             if themed {
-                cx.text(origin, &text, color, TextStyle::default(), underline);
+                cx.text(origin, &text, color, cx.ui_style(), underline);
             } else {
                 cx.caption_text(origin, &text, color, self.base.enabled, underline);
             }
@@ -247,7 +247,7 @@ impl<M: 'static> WidgetImpl<M> for Panel {
         true
     }
 
-    fn align_rect(&self, size: Size, _font: Option<&Font>) -> Rect {
+    fn align_rect(&self, size: Size, _font: Option<&Font>, _style: TextStyle) -> Rect {
         Rect::new(0, 0, size.width, size.height).inset(self.inset())
     }
 
@@ -270,7 +270,7 @@ impl<M: 'static> WidgetImpl<M> for Panel {
             }
         }
         if !self.caption.is_empty() {
-            let size = cx.measure(&self.caption, TextStyle::default());
+            let size = cx.measure(&self.caption, cx.ui_style());
             let origin = Point::new(
                 rect.x + (rect.width - size.width) / 2,
                 rect.y + (rect.height - size.height) / 2,
@@ -295,7 +295,7 @@ mod tests {
             .bevel_width(2)
             .border_width(3);
         assert_eq!(
-            WidgetImpl::<()>::align_rect(&panel, Size::new(100, 50), None),
+            WidgetImpl::<()>::align_rect(&panel, Size::new(100, 50), None, TextStyle::default()),
             Rect::new(7, 7, 86, 36)
         );
     }
@@ -305,7 +305,12 @@ mod tests {
         let font = tiny_font();
         // The tiny font is 4 pixels high.
         assert_eq!(
-            WidgetImpl::<()>::align_rect(&GroupBox::new("A"), Size::new(100, 50), Some(&font)),
+            WidgetImpl::<()>::align_rect(
+                &GroupBox::new("A"),
+                Size::new(100, 50),
+                Some(&font),
+                TextStyle::default(),
+            ),
             Rect::new(2, 6, 96, 42)
         );
     }

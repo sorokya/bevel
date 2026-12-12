@@ -5,7 +5,7 @@ use crate::{
     geometry::{Point, Rect, Size},
     image::Image,
     render::{DrawList, TextureSource},
-    text::{TextPainter, TextStyle},
+    text::{TextPainter, TextRole, TextStyle, TextStyles},
     theme::{
         PartMargins, PartState, Theme, ThemeMetrics, ThemePart,
         classic::{Edge, Scheme, draw_edge},
@@ -21,6 +21,8 @@ pub struct PaintCx<'a> {
     pub(crate) theme: Option<&'a Theme>,
     /// The active theme's layout metrics, or Classic's when no data theme is set.
     pub(crate) metrics: ThemeMetrics,
+    /// The active theme's text styles (face, point size, weight) by role.
+    pub(crate) styles: TextStyles,
     /// Where the widget is, in host logical pixels.
     pub(crate) rect: Rect,
     /// Whether the widget has the keyboard focus in the active form.
@@ -55,6 +57,28 @@ impl<'a> PaintCx<'a> {
     /// The active theme's layout metrics, or Classic's when no data theme is set.
     pub(crate) fn metrics(&self) -> &ThemeMetrics {
         &self.metrics
+    }
+
+    /// The UI style: labels, buttons and ordinary widget captions.
+    pub(crate) fn ui_style(&self) -> TextStyle {
+        self.styles.ui
+    }
+
+    /// The menu style: menu bar and popup items.
+    pub(crate) fn menu_style(&self) -> TextStyle {
+        self.styles.menu
+    }
+
+    /// The caption style.
+    pub(crate) fn caption_style(&self) -> TextStyle {
+        self.styles.caption
+    }
+
+    /// The colour a theme text role names in the active scheme, or `classic`.
+    pub(crate) fn text_role_color(&self, role: TextRole, classic: Color) -> Color {
+        self.theme
+            .and_then(|theme| theme.text_color(role, self.scheme))
+            .unwrap_or(classic)
     }
 
     /// Looks up a theme part by class, part and state (DESIGN.md §7.2), falling back to the
@@ -213,7 +237,7 @@ impl<'a> PaintCx<'a> {
         enabled: bool,
         underline: Option<usize>,
     ) {
-        let style = TextStyle::default();
+        let style = self.ui_style();
         if enabled {
             self.text(origin, text, color, style, underline);
         } else {
@@ -1197,38 +1221,131 @@ mod xp_fidelity {
         scheme
     }
 
-    /// A resizable window at the Notepad reference size, with an empty caption.
+    const XP_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf");
+    const CAPTION_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf");
+
+    fn use_xp_fonts(ui: &mut Ui<()>) {
+        ui.set_theme_font(
+            "bevel XP Sans",
+            crate::Font::from_bytes(XP_FONT).expect("the XP UI strike is valid"),
+        );
+        ui.set_theme_font(
+            "bevel Caption Sans",
+            crate::Font::from_bytes(CAPTION_FONT).expect("the XP caption strike is valid"),
+        );
+    }
+
+    /// A resizable window at the Notepad reference size, with its menu bar and caption.
     struct ResizableWindow;
 
     impl Application for ResizableWindow {
         type Message = ();
         fn init(ui: &mut Ui<()>) -> Self {
+            use_xp_fonts(ui);
             ui.set_theme(Theme::xp().expect("XP theme"));
             let scheme = themed_scheme(ui.theme().expect("theme"));
             ui.set_scheme(scheme);
-            ui.form().caption("").position(0, 0).size(600, 404).id();
+            let menu = crate::Menu::new()
+                .submenu(
+                    "&File",
+                    crate::Menu::new().item(crate::MenuItem::new("&New")),
+                )
+                .submenu(
+                    "&Edit",
+                    crate::Menu::new().item(crate::MenuItem::new("&Undo")),
+                )
+                .submenu(
+                    "F&ormat",
+                    crate::Menu::new().item(crate::MenuItem::new("&Word Wrap")),
+                )
+                .submenu(
+                    "&View",
+                    crate::Menu::new().item(crate::MenuItem::new("&Status Bar")),
+                )
+                .submenu(
+                    "&Help",
+                    crate::Menu::new().item(crate::MenuItem::new("&About")),
+                );
+            ui.form()
+                .caption("Scheduled - Notepad")
+                .position(0, 0)
+                .size(600, 404)
+                .menu(menu)
+                .id();
             ResizableWindow
         }
         fn update(&mut self, _: (), _: &mut Ui<()>) {}
     }
 
-    /// A fixed dialog at the Display Properties reference size, with help and close.
+    /// A fixed dialog at the Mouse Properties reference size, with help and close.
     struct FixedDialog;
 
     impl Application for FixedDialog {
         type Message = ();
         fn init(ui: &mut Ui<()>) -> Self {
+            use_xp_fonts(ui);
             ui.set_theme(Theme::xp().expect("XP theme"));
             let scheme = themed_scheme(ui.theme().expect("theme"));
             ui.set_scheme(scheme);
             ui.form()
-                .caption("")
+                .caption("Mouse Properties")
                 .position(0, 0)
                 .size(404, 455)
                 .border(BorderStyle::Dialog)
                 .help(true)
                 .id();
             FixedDialog
+        }
+        fn update(&mut self, _: (), _: &mut Ui<()>) {}
+    }
+
+    /// The text-bearing controls at the Mouse Properties reference positions. The client
+    /// origin of a themed fixed dialog is (3, 29), so bounds are the reference pixels less
+    /// that offset.
+    struct TextSheet;
+
+    impl Application for TextSheet {
+        type Message = ();
+        fn init(ui: &mut Ui<()>) -> Self {
+            use_xp_fonts(ui);
+            ui.set_theme(Theme::xp().expect("XP theme"));
+            let scheme = themed_scheme(ui.theme().expect("theme"));
+            ui.set_scheme(scheme);
+            let mut form = ui
+                .form()
+                .caption("Mouse Properties")
+                .position(0, 0)
+                .size(404, 455)
+                .border(BorderStyle::Dialog)
+                .help(true);
+            form.add(
+                crate::TabControl::new()
+                    .tabs([
+                        "Buttons",
+                        "Pointers",
+                        "Pointer Options",
+                        "Wheel",
+                        "Hardware",
+                    ])
+                    .bounds(5, 7, 380, 100),
+            );
+            form.add(crate::GroupBox::new("Button configuration").bounds(23, 39, 355, 130));
+            form.add(
+                crate::CheckBox::new("Switch primary and secondary buttons")
+                    .bounds(30, 60, 230, 17),
+            );
+            form.add(
+                crate::Button::new("OK")
+                    .bounds(156, 394, 73, 21)
+                    .default(true),
+            );
+            form.add(crate::Button::new("Cancel").bounds(237, 394, 73, 21));
+            form.add(
+                crate::Button::new("Apply")
+                    .bounds(318, 394, 73, 21)
+                    .enabled(false),
+            );
+            TextSheet
         }
         fn update(&mut self, _: (), _: &mut Ui<()>) {}
     }
@@ -1277,12 +1394,22 @@ mod xp_fidelity {
         fn update(&mut self, _: (), _: &mut Ui<()>) {}
     }
 
-    fn review_dir() -> PathBuf {
-        let root = std::env::var_os("CARGO_TARGET_DIR")
+    fn review_root() -> PathBuf {
+        std::env::var_os("CARGO_TARGET_DIR")
             .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target"));
-        let dir = root.join("m4-review").join("xpfix");
+            .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target"))
+    }
+
+    fn review_dir() -> PathBuf {
+        let dir = review_root().join("m4-review").join("xpfix");
         std::fs::create_dir_all(&dir).expect("create target/m4-review/xpfix");
+        dir
+    }
+
+    /// The item-12 text comparison output, kept apart from the art review sheets.
+    fn text_review_dir() -> PathBuf {
+        let dir = review_root().join("m4-review").join("item12");
+        std::fs::create_dir_all(&dir).expect("create target/m4-review/item12");
         dir
     }
 
@@ -1398,6 +1525,24 @@ mod xp_fidelity {
         image
             .save_png(&review_dir().join(format!("{name}.png")))
             .expect("write comparison");
+    }
+
+    fn text_comparison(name: &str, reference: &Rendered, ours: &Rendered) {
+        let (reference, ours) = (zoom(reference, 4), zoom(ours, 4));
+        let gap = 12;
+        let width = reference.width + gap + ours.width;
+        let height = reference.height.max(ours.height);
+        let mut rgba = vec![255u8; (width * height * 4) as usize];
+        paste(&mut rgba, width, &reference, 0, 0);
+        paste(&mut rgba, width, &ours, reference.width + gap, 0);
+        let image = Rendered {
+            width,
+            height,
+            pixels: rgba,
+        };
+        image
+            .save_png(&text_review_dir().join(format!("{name}.png")))
+            .expect("write text comparison");
     }
 
     struct Row {
@@ -1539,6 +1684,39 @@ mod xp_fidelity {
             rows.push(measure(name, &display, rect, &ours, rect, None));
         }
 
+        // --- text: caption and menu bar (unmasked) ---
+        let caption_text = Rect::new(0, 8, 150, 18);
+        text_comparison(
+            "caption-text",
+            &crop(&mouse, caption_text),
+            &crop(&ours, caption_text),
+        );
+        rows.push(measure(
+            "caption text",
+            &mouse,
+            caption_text,
+            &ours,
+            caption_text,
+            None,
+        ));
+
+        let mut harness = Harness::<ResizableWindow>::new(600, 404).expect("a GPU adapter");
+        let notepad_window = harness.render();
+        let menu_text = Rect::new(0, 30, 250, 20);
+        text_comparison(
+            "menubar-text",
+            &crop(&notepad, menu_text),
+            &crop(&notepad_window, menu_text),
+        );
+        rows.push(measure(
+            "menu bar text",
+            &notepad,
+            menu_text,
+            &notepad_window,
+            menu_text,
+            None,
+        ));
+
         // --- controls at reference sizes ---
         let mut harness = Harness::<ControlSheet>::new(500, 260).expect("a GPU adapter");
         let sheet = harness.render();
@@ -1626,6 +1804,31 @@ mod xp_fidelity {
                 &sheet,
                 our_rect,
                 mask,
+            ));
+        }
+
+        // --- text: push buttons, checkbox label, tabs and group caption ---
+        let mut harness = Harness::<TextSheet>::new(404, 455).expect("a GPU adapter");
+        let text_sheet = harness.render();
+        text_sheet
+            .save_png(&text_review_dir().join("text-sheet.png"))
+            .expect("save text sheet");
+        let text_rows = [
+            ("push OK text", &display, Rect::new(183, 426, 25, 15)),
+            ("push Cancel text", &display, Rect::new(255, 426, 44, 15)),
+            ("checkbox label", &mouse, Rect::new(50, 88, 200, 19)),
+            ("tab text", &mouse, Rect::new(8, 39, 300, 17)),
+            ("group caption", &mouse, Rect::new(26, 68, 220, 15)),
+        ];
+        for (name, reference_image, rect) in text_rows {
+            text_comparison(name, &crop(reference_image, rect), &crop(&text_sheet, rect));
+            rows.push(measure(
+                name,
+                reference_image,
+                rect,
+                &text_sheet,
+                rect,
+                None,
             ));
         }
 

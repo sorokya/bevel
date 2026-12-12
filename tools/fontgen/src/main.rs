@@ -635,7 +635,19 @@ fn rasterize(
         let (mut coverage, width, height, left, top) = if outline_path.0.is_empty() {
             (Vec::new(), 0, 0, 0, 0)
         } else {
-            let (mask, placement) = Mask::new(&outline_path.0).render();
+            let (mut mask, placement) = Mask::new(&outline_path.0).render();
+            // skrifa's outlines are y-up while zeno rasterizes y-down, so the mask comes out
+            // upside down. Flip its rows before storing; `placement.top` is already measured
+            // upwards from the baseline.
+            if placement.width > 0 && placement.height > 1 {
+                let stride = placement.width as usize;
+                for row in 0..placement.height as usize / 2 {
+                    let other = placement.height as usize - 1 - row;
+                    for column in 0..stride {
+                        mask.swap(row * stride + column, other * stride + column);
+                    }
+                }
+            }
             // `placement.top` is the bottom of the mask measured upwards from the baseline,
             // so the cell-relative top is `ascent - (top + height)`.
             let top = i32::from(ascent) - placement.top - placement.height as i32;

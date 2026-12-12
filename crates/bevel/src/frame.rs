@@ -10,7 +10,6 @@ use crate::{
     geometry::{Point, Rect, Size},
     paint::PaintCx,
     render::DrawList,
-    text::TextStyle,
     theme::{Edge as BevelEdge, Metrics, PartState, Scheme, ThemeMetrics, draw_edge},
 };
 
@@ -459,24 +458,6 @@ pub(crate) struct FrameLook<'a> {
     pub scheme: &'a Scheme,
 }
 
-/// The caption text style: the theme's caption font role (item 12 wires real strikes) or
-/// Classic's bold 8-point face.
-fn caption_style(cx: &PaintCx<'_>) -> TextStyle {
-    cx.theme().map_or_else(
-        || TextStyle {
-            bold: true,
-            ..TextStyle::default()
-        },
-        |theme| {
-            let font = &theme.fonts().caption;
-            TextStyle {
-                size: u16::try_from(font.point_size.max(1)).unwrap_or(8),
-                bold: font.bold,
-            }
-        },
-    )
-}
-
 /// A dark version of a caption color for the 1 px XP caption drop shadow. Derived from the
 /// measured Luna Blue shadow `(8,66,150)` on the `(0,85,229)` caption body.
 fn shadow_color(color: Color) -> Color {
@@ -557,7 +538,7 @@ pub(crate) fn paint(
     }
 
     // Caption text, left-aligned and clipped short of the buttons.
-    let style = caption_style(cx);
+    let style = cx.caption_style();
     let height = cx.measure(caption, style).height;
     let content = cx.content_margins("Window", caption_part, caption_state);
     let x = if themed_caption {
@@ -589,7 +570,7 @@ pub(crate) fn paint(
         text_area.y + (text_area.height - height) / 2
     };
     cx.list().push_clip(text_area);
-    if themed_caption {
+    if themed_caption && cx.theme().is_some_and(|theme| theme.caption_shadow()) {
         let shadow = shadow_color(if look.active {
             s.active_caption
         } else {

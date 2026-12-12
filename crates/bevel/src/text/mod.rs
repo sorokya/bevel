@@ -19,30 +19,107 @@ use crate::{
     render::{Atlas, DrawList},
 };
 
-/// How text is drawn.
+/// Which theme font role a piece of text is drawn with (`theme.ron`'s `fonts` table).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum TextRole {
+    /// Labels, buttons and every other ordinary widget caption.
+    #[default]
+    Ui,
+    /// Menu bar and popup menu text.
+    Menu,
+    /// Window and dialog captions.
+    Caption,
+}
+
+impl TextRole {
+    pub(crate) const ALL: [TextRole; 3] = [TextRole::Ui, TextRole::Menu, TextRole::Caption];
+}
+
+/// How text is drawn: the theme role that selects a face, its point size at 96 DPI and
+/// whether the bold strike (or a synthesized bold) is used.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) struct TextStyle {
+pub struct TextStyle {
+    /// The theme font role whose face is used.
+    pub role: TextRole,
     /// Point size at 96 DPI.
     pub size: u16,
-    /// Synthesized like Windows does for bitmap fonts: each glyph overstruck one pixel to the
-    /// right, one pixel wider.
+    /// The bold weight: 700 when true, 400 otherwise.
     pub bold: bool,
 }
 
 impl Default for TextStyle {
+    /// Classic's 8-point MS Sans Serif, regular.
     fn default() -> Self {
         Self {
+            role: TextRole::Ui,
             size: 8,
             bold: false,
         }
     }
 }
 
-/// Glyphs already copied into the atlas, keyed by (strike, character, bold), and images,
+impl TextStyle {
+    /// The Classic UI style, for docs and tests.
+    pub const CLASSIC: Self = Self {
+        role: TextRole::Ui,
+        size: 8,
+        bold: false,
+    };
+}
+
+/// The active theme's styles for each text role.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct TextStyles {
+    pub ui: TextStyle,
+    pub menu: TextStyle,
+    pub caption: TextStyle,
+}
+
+/// A face and style together, for layout passes that measure text.
+#[derive(Clone, Copy)]
+pub(crate) struct TextLayout<'a> {
+    pub font: Option<&'a Font>,
+    pub style: TextStyle,
+}
+
+/// The fonts a paint context can select from by [`TextStyle::role`].
+#[derive(Clone, Copy, Default)]
+pub(crate) struct TextFonts<'a> {
+    /// The app's font from `Ui::set_font`, used when a role's family is not supplied.
+    pub default: Option<&'a Font>,
+    pub ui: Option<&'a Font>,
+    pub menu: Option<&'a Font>,
+    pub caption: Option<&'a Font>,
+}
+
+impl<'a> TextFonts<'a> {
+    /// The font for `role`, falling back to the app's default (Classic) font.
+    pub(crate) fn get(&self, role: TextRole) -> Option<&'a Font> {
+        let role_font = match role {
+            TextRole::Ui => self.ui,
+            TextRole::Menu => self.menu,
+            TextRole::Caption => self.caption,
+        };
+        role_font.or(self.default)
+    }
+
+    /// A font set where every role uses the same face (tests and Classic).
+    #[cfg(test)]
+    pub(crate) fn uniform(font: Option<&'a Font>) -> Self {
+        Self {
+            default: font,
+            ui: font,
+            menu: font,
+            caption: font,
+        }
+    }
+}
+
+/// Glyphs already copied into the atlas, keyed by (font, strike, character, bold), and images,
 /// keyed by their id.
 #[derive(Default)]
 pub(crate) struct GlyphCache {
-    entries: HashMap<(usize, char, bool), Option<Rect>>,
+    entries: HashMap<(usize, usize, char, bool), Option<Rect>>,
     images: HashMap<u64, Option<Rect>>,
 }
 
@@ -118,28 +195,31 @@ impl GlyphCache {
         c: char,
         bold: bool,
     ) -> Option<Rect> {
-        *self.entries.entry((strike, c, bold)).or_insert_with(|| {
-            let strike = &font.strikes[strike];
-            let glyph = strike.glyph(c)?;
-            let extra = u16::from(bold);
-            let (width, height) = (glyph.width + extra, glyph.height);
-            if glyph.width == 0 || height == 0 {
-                return None;
-            }
-            let region = atlas.allocate(width.into(), height.into())?;
-            let mut rgba = Vec::with_capacity(usize::from(width) * usize::from(height) * 4);
-            for y in 0..height {
-                for x in 0..width {
-                    let mut coverage = strike.coverage(glyph, x, y);
-                    if bold && x > 0 {
-                        coverage = coverage.max(strike.coverage(glyph, x - 1, y));
-                    }
-                    rgba.extend_from_slice(&[0xff, 0xff, 0xff, coverage]);
+        *self
+            .entries
+            .entry((font.cache_id(), strike, c, bold))
+            .or_insert_with(|| {
+                let strike = &font.strikes[strike];
+                let glyph = strike.glyph(c)?;
+                let extra = u16::from(bold);
+                let (width, height) = (glyph.width + extra, glyph.height);
+                if glyph.width == 0 || height == 0 {
+                    return None;
                 }
-            }
-            atlas.write(region, &rgba);
-            Some(region)
-        })
+                let region = atlas.allocate(width.into(), height.into())?;
+                let mut rgba = Vec::with_capacity(usize::from(width) * usize::from(height) * 4);
+                for y in 0..height {
+                    for x in 0..width {
+                        let mut coverage = strike.coverage(glyph, x, y);
+                        if bold && x > 0 {
+                            coverage = coverage.max(strike.coverage(glyph, x - 1, y));
+                        }
+                        rgba.extend_from_slice(&[0xff, 0xff, 0xff, coverage]);
+                    }
+                }
+                atlas.write(region, &rgba);
+                Some(region)
+            })
     }
 }
 
@@ -181,13 +261,16 @@ pub(crate) struct TextPainter<'a> {
     pub list: &'a mut DrawList,
     pub atlas: &'a mut Atlas,
     pub cache: &'a mut GlyphCache,
+    /// The UI face (or the app's default), for direct measurements that do not name a role.
     pub font: Option<&'a Font>,
+    /// The face for each text role.
+    pub fonts: TextFonts<'a>,
 }
 
 impl TextPainter<'_> {
     /// The size of `text` on one line.
     pub fn measure(&self, text: &str, style: TextStyle) -> Size {
-        measure(self.font, text, style)
+        measure(self.fonts.get(style.role), text, style)
     }
 
     /// Draws `text` with its cell's top-left corner at `origin`, and underlines the
@@ -200,7 +283,9 @@ impl TextPainter<'_> {
         style: TextStyle,
         underline: Option<usize>,
     ) -> i32 {
-        let Some(font) = self.font else { return 0 };
+        let Some(font) = self.fonts.get(style.role) else {
+            return 0;
+        };
         let ui_scale = self.list.scale();
         let scale = u8::try_from(ui_scale.min(2)).unwrap_or(1);
         let (index, synthetic_bold) = select_strike(font, style, scale);
@@ -342,6 +427,7 @@ mod tests {
         let style = TextStyle {
             size: 8,
             bold: true,
+            ..TextStyle::default()
         };
         // The real bold strike's advance is used; a synthesized bold adds one logical pixel.
         assert_eq!(measure(Some(&font), "A", style), Size::new(5, 4));
@@ -370,6 +456,7 @@ mod tests {
             atlas: &mut atlas,
             cache: &mut cache,
             font: Some(&font),
+            fonts: TextFonts::uniform(Some(&font)),
         };
         let width = painter.draw(
             Point::new(5, 7),
@@ -408,6 +495,7 @@ mod tests {
             atlas: &mut atlas,
             cache: &mut cache,
             font: Some(&font),
+            fonts: TextFonts::uniform(Some(&font)),
         };
         let width = painter.draw(
             Point::new(5, 7),
@@ -467,6 +555,7 @@ mod tests {
             atlas: &mut atlas,
             cache: &mut cache,
             font: Some(&font),
+            fonts: TextFonts::uniform(Some(&font)),
         };
         let width = painter.draw(
             Point::new(0, 0),
@@ -489,6 +578,7 @@ mod tests {
             atlas: &mut atlas,
             cache: &mut cache,
             font: Some(&font),
+            fonts: TextFonts::uniform(Some(&font)),
         };
         let width = painter.draw(
             Point::new(10, 20),
