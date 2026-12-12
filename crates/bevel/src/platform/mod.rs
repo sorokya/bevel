@@ -42,6 +42,7 @@ use crate::{
     paint::PaintCx,
     render::{Atlas, DrawList, FrameResult, Gpu, RenderSurface},
     text::{GlyphCache, TextPainter},
+    theme::Theme,
     widget::{Cursor, EventCx, PointerEvent, PointerKind, WidgetId},
 };
 
@@ -623,6 +624,17 @@ impl<A: Application> Runner<A> {
             self.ui.font_changed = false;
             self.glyphs.clear();
             self.atlas = Atlas::new();
+        }
+        // Upload the active theme's atlas once per change, and free the old texture. Wait
+        // for a GPU if one is still starting (the browser creates it asynchronously).
+        if self.ui.theme_changed
+            && let Some(gpu) = self.gpu.as_mut()
+        {
+            self.ui.theme_changed = false;
+            match self.ui.theme.as_ref().and_then(Theme::atlas) {
+                Some(atlas) => gpu.set_theme(atlas),
+                None => gpu.clear_theme(),
+            }
         }
         self.ui.process_notifies();
         self.ui.validate_focus();
@@ -1742,6 +1754,12 @@ impl<A: Application> Runner<A> {
         let layouts = layouts(ui, host);
         let top = layouts.last().map(|(id, _)| *id);
         draw.reset(host.scale);
+        draw.set_theme_size(
+            ui.theme
+                .as_ref()
+                .and_then(Theme::atlas)
+                .map_or((0, 0), |atlas| (atlas.width(), atlas.height())),
+        );
         if let HostKind::Popup(id) = host.kind {
             let entry = ui.popup(id)?.clone();
             let cues = ui.cues(entry.form);
@@ -1753,6 +1771,7 @@ impl<A: Application> Runner<A> {
                     font: ui.font.as_ref(),
                 },
                 scheme: &ui.scheme,
+                theme: ui.theme.as_ref(),
                 rect: Rect::default(),
                 focused: false,
                 show_accel: cues.accel,
@@ -1791,6 +1810,7 @@ impl<A: Application> Runner<A> {
                     font: ui.font.as_ref(),
                 },
                 scheme: &ui.scheme,
+                theme: ui.theme.as_ref(),
                 rect: layout.outer,
                 focused: false,
                 show_accel: cues.accel,
@@ -1842,6 +1862,7 @@ impl<A: Application> Runner<A> {
                     font: ui.font.as_ref(),
                 },
                 scheme: &ui.scheme,
+                theme: ui.theme.as_ref(),
                 rect: Rect::default(),
                 focused: false,
                 show_accel: false,

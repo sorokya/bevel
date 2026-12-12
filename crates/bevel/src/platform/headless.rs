@@ -379,6 +379,20 @@ impl<A: Application> Harness<A> {
             .map(|(_, layout)| layout.outer)
     }
 
+    /// The last frame's draw-list buffer capacities: vertices, indices and batches.
+    ///
+    /// Tests use it to prove that a frame keeps reusing its allocations.
+    #[cfg(all(test, not(target_arch = "wasm32")))]
+    pub(crate) fn draw_capacity(&self) -> (usize, usize, usize) {
+        self.runner.draw.capacity()
+    }
+
+    /// The number of draw-list batches in the last frame.
+    #[cfg(all(test, not(target_arch = "wasm32")))]
+    pub(crate) fn batch_count(&self) -> usize {
+        self.runner.draw.batches().len()
+    }
+
     /// Renders the desktop offscreen.
     pub fn render(&mut self) -> Image {
         self.settle();

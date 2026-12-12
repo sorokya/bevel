@@ -11,10 +11,10 @@ use std::sync::Arc;
 
 pub(crate) use atlas::{ATLAS_SIZE, Atlas};
 use draw::Vertex;
-pub(crate) use draw::{DrawList, intersect};
+pub(crate) use draw::{DrawList, TextureSource, intersect};
 use winit::window::Window;
 
-use crate::{Error, color::Color};
+use crate::{Error, color::Color, image::Image};
 
 /// The wgpu objects shared by every window.
 pub(crate) struct Gpu {
@@ -30,6 +30,11 @@ pub(crate) struct Gpu {
     bind_group: wgpu::BindGroup,
     bind_group_layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
+    /// The active theme's atlas, if one is uploaded. Classic has none. Kept alive so the
+    /// bind group's view stays valid; replacing it frees the old texture.
+    #[allow(dead_code)]
+    theme_texture: Option<wgpu::Texture>,
+    theme_bind_group: Option<wgpu::BindGroup>,
     vertex_buffer: Option<wgpu::Buffer>,
     index_buffer: Option<wgpu::Buffer>,
     /// Each viewport's render target, by the viewport's texture id.
@@ -263,6 +268,8 @@ impl Gpu {
             bind_group,
             bind_group_layout,
             sampler,
+            theme_texture: None,
+            theme_bind_group: None,
             vertex_buffer: None,
             index_buffer: None,
             viewports: std::collections::HashMap::new(),
@@ -275,6 +282,77 @@ impl Gpu {
 
     pub fn queue(&self) -> &wgpu::Queue {
         &self.queue
+    }
+
+    /// Uploads `image` as the active theme's atlas, replacing (and so freeing) the previous
+    /// theme texture and bind group.
+    ///
+    /// Item 3 uploads the neutral atlas as-is; recoloring for a scheme comes later. The
+    /// texture has the same format, sampler and bind group layout as the glyph atlas, so the
+    /// pipeline and WebGL2 bindings are unchanged: only the bound texture differs.
+    pub fn set_theme(&mut self, image: &Image) {
+        let (width, height) = (image.width().max(1), image.height().max(1));
+        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("bevel theme"),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
+        self.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            image.rgba(),
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(image.width() * 4),
+                rows_per_image: None,
+            },
+            wgpu::Extent3d {
+                width: image.width(),
+                height: image.height(),
+                depth_or_array_layers: 1,
+            },
+        );
+        let view = texture.create_view(&Default::default());
+        let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("bevel theme"),
+            layout: &self.bind_group_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: self.globals.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
+            ],
+        });
+        self.theme_texture = Some(texture);
+        self.theme_bind_group = Some(bind_group);
+    }
+
+    /// Frees the theme texture: the active theme has no atlas (Classic).
+    pub fn clear_theme(&mut self) {
+        self.theme_texture = None;
+        self.theme_bind_group = None;
     }
 
     /// Viewport `id`'s render target at `size` (device pixels), made or remade as needed.
@@ -531,8 +609,13 @@ impl Gpu {
                 pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
                 for batch in list.batches() {
                     let bind_group = match batch.texture {
-                        None => &self.bind_group,
-                        Some(id) => match self.viewports.get(&id) {
+                        TextureSource::Atlas => &self.bind_group,
+                        TextureSource::Theme => match &self.theme_bind_group {
+                            Some(bind_group) => bind_group,
+                            // No theme texture uploaded: leave its area as it is.
+                            None => continue,
+                        },
+                        TextureSource::Viewport(id) => match self.viewports.get(&id) {
                             Some(target) => &target.bind_group,
                             // Not rendered yet: leave its area as it is.
                             None => continue,

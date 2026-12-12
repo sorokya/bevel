@@ -4,15 +4,21 @@ use crate::{
     color::Color,
     geometry::{Point, Rect, Size},
     image::Image,
-    render::DrawList,
+    render::{DrawList, TextureSource},
     text::{TextPainter, TextStyle},
-    theme::classic::{Edge, Scheme, draw_edge},
+    theme::{
+        PartMargins, PartState, Theme, ThemePart,
+        classic::{Edge, Scheme, draw_edge},
+    },
 };
 
 /// Painting state for one widget (or window frame).
 pub struct PaintCx<'a> {
     pub(crate) text: TextPainter<'a>,
     pub(crate) scheme: &'a Scheme,
+    /// The active data theme; `None` when the app never called [`Ui::set_theme`](crate::Ui::set_theme)
+    /// and everything is drawn Classic.
+    pub(crate) theme: Option<&'a Theme>,
     /// Where the widget is, in host logical pixels.
     pub(crate) rect: Rect,
     /// Whether the widget has the keyboard focus in the active form.
@@ -36,6 +42,102 @@ impl<'a> PaintCx<'a> {
 
     pub(crate) fn measure(&self, text: &str, style: TextStyle) -> Size {
         self.text.measure(text, style)
+    }
+
+    /// The active data theme, or `None` when Classic painting is in effect.
+    #[allow(dead_code)] // Items 6–9 switch widgets over.
+    pub(crate) fn theme(&self) -> Option<&'a Theme> {
+        self.theme
+    }
+
+    /// Looks up a theme part by class, part and state (DESIGN.md §7.2), falling back to the
+    /// part's `Normal` state. `None` means the active theme has no such part and the caller
+    /// must draw it with Classic code.
+    ///
+    /// The lookup hashes names into the theme's maps and allocates nothing.
+    #[allow(dead_code)] // Items 6–9 switch widgets over.
+    pub(crate) fn part(&self, class: &str, part: &str, state: PartState) -> Option<&'a ThemePart> {
+        self.theme?.part(class, part, state)
+    }
+
+    /// Draws `class.part.state` stretched over `dest` in one quad, without slicing. Returns
+    /// `false` when the theme has no such part, so the caller can fall back to Classic.
+    #[allow(dead_code)] // Items 6–9 switch widgets over.
+    pub(crate) fn part_rect(
+        &mut self,
+        class: &str,
+        part: &str,
+        state: PartState,
+        dest: Rect,
+    ) -> bool {
+        let Some(theme_part) = self.part(class, part, state) else {
+            return false;
+        };
+        let source = theme_part.rect();
+        self.list()
+            .nine_slice(dest, source, PartMargins::default(), TextureSource::Theme);
+        true
+    }
+
+    /// Draws `class.part.state` over `dest` as a 9-slice part from the theme atlas. Returns
+    /// `false` when the theme has no such part, so the caller can fall back to Classic.
+    #[allow(dead_code)] // Items 6–9 switch widgets over; the theme tests use it now.
+    pub(crate) fn nine_slice_part(
+        &mut self,
+        class: &str,
+        part: &str,
+        state: PartState,
+        dest: Rect,
+    ) -> bool {
+        let Some(theme_part) = self.part(class, part, state) else {
+            return false;
+        };
+        let (source, margins) = (theme_part.rect(), theme_part.margins());
+        self.list()
+            .nine_slice(dest, source, margins, TextureSource::Theme);
+        true
+    }
+
+    /// Where content (text, glyphs) goes inside a theme part. Falls back to zero margins
+    /// when the theme has no part: Classic painting uses its own measured padding.
+    #[allow(dead_code)] // Items 6–9 switch widgets over.
+    pub(crate) fn content_margins(&self, class: &str, part: &str, state: PartState) -> PartMargins {
+        self.part(class, part, state)
+            .map_or_else(PartMargins::default, ThemePart::content_margins)
+    }
+
+    /// The text color of a theme part in this state, or `classic` when the theme has no part
+    /// or the part does not override its text color.
+    #[allow(dead_code)] // Items 6–9 switch widgets over.
+    pub(crate) fn text_color(
+        &self,
+        class: &str,
+        part: &str,
+        state: PartState,
+        classic: Color,
+    ) -> Color {
+        self.part(class, part, state)
+            .and_then(ThemePart::text_color)
+            .unwrap_or(classic)
+    }
+
+    /// The caption text color for an active or inactive window: the theme's
+    /// `Window.Caption` color, else the Classic scheme's.
+    #[allow(dead_code)] // Items 6–9 switch widgets over.
+    pub(crate) fn caption_text_color(&self, active: bool) -> Color {
+        let (state, classic) = if active {
+            (PartState::Active, self.scheme.caption_text)
+        } else {
+            (PartState::Inactive, self.scheme.inactive_caption_text)
+        };
+        self.text_color("Window", "Caption", state, classic)
+    }
+
+    /// The color of a focus rectangle drawn over `class.part.state`: the theme's text color
+    /// for the part, else the Classic button text.
+    #[allow(dead_code)] // Items 6–9 switch widgets over.
+    pub(crate) fn focus_color(&self, class: &str, part: &str, state: PartState) -> Color {
+        self.text_color(class, part, state, self.scheme.button_text)
     }
 
     /// The underline index to draw, if accelerators are shown.
@@ -167,5 +269,197 @@ impl<'a> PaintCx<'a> {
             dot(rect.x, y);
             dot(rect.right() - 1, y);
         }
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+    use crate::{
+        app::{Application, Ui},
+        testing::Harness,
+        widget::{Accessible, Base, Role, Widget, sealed::WidgetImpl},
+    };
+
+    const ATLAS: &[u8] = include_bytes!("../tests/fixtures/tiny/atlas.png");
+    const ROLES: &[u8] = include_bytes!("../tests/fixtures/tiny/atlas.roles.png");
+    const SCHEME: &str = include_str!("../tests/fixtures/tiny/schemes/tiny.ron");
+
+    /// The tiny fixture's atlas and role map, with a part sliced by one-texel margins. The
+    /// fixture's own parts have no margins, so this shows corners, edges and the centre.
+    const MANIFEST: &str = r##"ThemeManifest(
+        name: "Tiny Slice",
+        default_scheme: "Tiny Blue",
+        roles: ["caption", "face"],
+        metrics: ThemeMetrics(
+            border_width: 1,
+            caption_height: 18,
+            caption_button_width: 16,
+            scrollbar_size: 16,
+            menu_height: 18,
+            toolbar_height: 22,
+            status_height: 20,
+            tab_height: 20,
+            row_height: 17,
+        ),
+        fonts: FontRoles(
+            ui: FontRole(family: "MS Sans Serif", point_size: 8, bold: false),
+            menu: FontRole(family: "MS Sans Serif", point_size: 8, bold: false),
+            caption: FontRole(family: "MS Sans Serif", point_size: 8, bold: true),
+        ),
+        parts: {
+            "Test.Slice.Normal": (
+                rect: (x: 0, y: 0, width: 4, height: 4),
+                margins: (left: 1, top: 1, right: 1, bottom: 1),
+                content: (left: 1, top: 1, right: 1, bottom: 1),
+                text: "#000000",
+            ),
+        },
+        schemes: ["tiny.ron"],
+    )"##;
+
+    fn theme() -> Theme {
+        Theme::from_bytes(MANIFEST, ATLAS, ROLES, &[("tiny.ron", SCHEME)]).unwrap()
+    }
+
+    /// Paints a theme part through [`PaintCx`], or a Classic face when the theme lacks it.
+    struct PartView {
+        base: Base,
+    }
+
+    impl PartView {
+        fn new(bounds: Rect) -> Self {
+            let mut base = Base::with_size(bounds.width, bounds.height);
+            base.bounds = bounds;
+            Self { base }
+        }
+    }
+
+    impl WidgetImpl<()> for PartView {
+        fn base(&self) -> &Base {
+            &self.base
+        }
+
+        fn base_mut(&mut self) -> &mut Base {
+            &mut self.base
+        }
+
+        fn accessible(&self) -> Accessible {
+            Accessible {
+                role: Role::Image,
+                name: String::new(),
+                value: None,
+                checked: None,
+            }
+        }
+
+        fn paint(&self, cx: &mut PaintCx<'_>) {
+            let rect = cx.rect;
+            let face = cx.scheme.button_face;
+            if !cx.nine_slice_part("Test", "Slice", PartState::Normal, rect) {
+                cx.list().fill_rect(rect, face);
+            }
+        }
+    }
+
+    impl Widget<()> for PartView {}
+
+    struct Parts;
+
+    impl Application for Parts {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme(theme());
+            let mut form = ui.form().caption("Parts").position(4, 4).size(100, 100);
+            form.add(PartView::new(Rect::new(10, 10, 70, 60)));
+            Parts
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    #[test]
+    fn nine_slice_parts_render_at_one_times() {
+        let mut harness = Harness::<Parts>::new(100, 100).expect("a GPU adapter");
+        let image = harness.render();
+        let view = harness
+            .find::<PartView>("")
+            .expect("the part view is there");
+        let rect = harness.widget_rect(view).expect("the view is shown");
+        // The corners take their atlas texel exactly, the edges stretch one texel and the
+        // centre stretches the middle: the 4×4 atlas's corner shades are 64, 88, 208.
+        assert_eq!(image.pixel(rect.x as u32, rect.y as u32), [64, 64, 64, 255]);
+        assert_eq!(
+            image.pixel((rect.right() - 1) as u32, rect.y as u32),
+            [88, 88, 88, 255]
+        );
+        assert_eq!(
+            image.pixel(rect.x as u32, (rect.bottom() - 1) as u32),
+            [208, 208, 208, 255]
+        );
+        // One pixel in from the corner the top edge has moved to the next texel.
+        assert_eq!(
+            image.pixel((rect.x + 1) as u32, rect.y as u32),
+            [72, 72, 72, 255]
+        );
+        harness.assert_snapshot("theme_nine_slice");
+    }
+
+    #[test]
+    fn nine_slice_parts_render_at_two_times() {
+        let mut harness = Harness::<Parts>::with_scale(100, 100, 2).expect("a GPU adapter");
+        let image = harness.render();
+        let view = harness
+            .find::<PartView>("")
+            .expect("the part view is there");
+        let rect = harness.widget_rect(view).expect("the view is shown");
+        // A corner texel covers a whole 2×2 block of device pixels at 2×.
+        let x = 2 * rect.x as u32;
+        let y = 2 * rect.y as u32;
+        for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+            assert_eq!(
+                image.pixel(x + dx, y + dy),
+                [64, 64, 64, 255],
+                "corner at {dx},{dy}"
+            );
+        }
+        assert_eq!(
+            image.pixel(x + 2, y),
+            [72, 72, 72, 255],
+            "the top edge starts at the next texel"
+        );
+        harness.assert_snapshot("theme_nine_slice_2x");
+    }
+
+    #[test]
+    fn nine_slice_frames_reuse_their_draw_list_buffers() {
+        let mut harness = Harness::<Parts>::new(100, 100).expect("a GPU adapter");
+        harness.render();
+        let capacity = harness.draw_capacity();
+        let batches = harness.batch_count();
+        for frame in 1..5 {
+            harness.render();
+            assert_eq!(harness.draw_capacity(), capacity, "after frame {frame}");
+            assert_eq!(harness.batch_count(), batches, "after frame {frame}");
+        }
+    }
+
+    #[test]
+    fn changing_the_scheme_keeps_the_batch_count() {
+        let mut harness = Harness::<Parts>::new(100, 100).expect("a GPU adapter");
+        harness.render();
+        let batches = harness.batch_count();
+        let original = harness.ui().scheme().clone();
+
+        let mut other = Scheme::windows_classic();
+        other.name = "Other".to_owned();
+        harness.ui().set_scheme(other);
+        harness.render();
+        assert_eq!(harness.batch_count(), batches, "another scheme");
+
+        harness.ui().set_scheme(original);
+        harness.render();
+        assert_eq!(harness.batch_count(), batches, "back to the first scheme");
     }
 }

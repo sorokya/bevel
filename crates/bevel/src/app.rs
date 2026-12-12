@@ -89,6 +89,8 @@ pub struct Ui<M> {
     pub(crate) font: Option<Font>,
     /// Set by `set_font`; the platform layer drops its cached glyphs and clears it.
     pub(crate) font_changed: bool,
+    /// Set by `set_theme`; the platform layer re-uploads the theme texture and clears it.
+    pub(crate) theme_changed: bool,
     pub(crate) keyboard_cues: KeyboardCues,
     /// Set whenever something visible in every window changed; the platform layer repaints
     /// and clears it.
@@ -260,6 +262,7 @@ impl<M: Send + 'static> Ui<M> {
             theme: None,
             font: None,
             font_changed: false,
+            theme_changed: false,
             keyboard_cues: KeyboardCues::default(),
             dirty: true,
             redraw: Vec::new(),
@@ -337,12 +340,14 @@ impl<M: Send + 'static> Ui<M> {
     /// Switches the whole app to a data-driven theme and applies its default scheme.
     ///
     /// The theme's metrics, fonts and parts become available through [`Ui::theme`]; this
-    /// relayouts and repaints because a theme may change sizes. Classic stays the default:
-    /// [`Theme::classic`] is a data-less theme whose missing parts fall back to Classic
-    /// drawing, and an app that never calls this method is unaffected.
+    /// relayouts and repaints because a theme may change sizes. Its atlas is uploaded once,
+    /// on the next platform update, and replaces (and frees) the previous theme texture.
+    /// Classic stays the default: [`Theme::classic`] is a data-less theme whose missing parts
+    /// fall back to Classic drawing, and an app that never calls this method is unaffected.
     pub fn set_theme(&mut self, theme: Theme) {
         self.scheme = theme.default_scheme().clone();
         self.theme = Some(theme);
+        self.theme_changed = true;
         self.dirty = true;
         for form in self.forms.values_mut() {
             form.laid_out = None;
