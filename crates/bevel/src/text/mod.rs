@@ -4,7 +4,7 @@ mod font;
 
 use std::collections::HashMap;
 
-pub use font::Font;
+pub use font::{Font, StrikeInfo};
 
 /// A tiny two-glyph font for unit tests ('A' and ' ', 4 pixels high).
 #[cfg(test)]
@@ -48,6 +48,31 @@ pub(crate) struct GlyphCache {
 
 /// The largest side an image keeps in the atlas; bigger ones are scaled down to fit.
 const MAX_IMAGE: u32 = crate::render::ATLAS_SIZE / 2;
+
+/// The weight a [`TextStyle`] asks for: 700 when bold, 400 otherwise.
+fn style_weight(bold: bool) -> u16 {
+    if bold { 700 } else { 400 }
+}
+
+/// The strike for `style` at `scale`, and whether bold has to be synthesized because the
+/// font has no bold strike at that size.
+fn select_strike(font: &Font, style: TextStyle, scale: u8) -> (usize, bool) {
+    let index = font.strike_index(style.size, style_weight(style.bold), scale);
+    (index, style.bold && font.strikes[index].weight != 700)
+}
+
+/// Converts `value` from strike pixels by `numerator / denominator`, rounding to nearest.
+///
+/// The ratios text uses are exact (1× or 2×); the rounding keeps a 2× strike usable when the
+/// display scale is not a multiple of it.
+fn convert(value: i32, numerator: i32, denominator: i32) -> i32 {
+    let scaled = value * numerator;
+    if scaled >= 0 {
+        (scaled + denominator / 2) / denominator
+    } else {
+        -((-scaled + denominator / 2) / denominator)
+    }
+}
 
 impl GlyphCache {
     /// Forgets every glyph and image, for example after the font changed.
@@ -176,31 +201,52 @@ impl TextPainter<'_> {
         underline: Option<usize>,
     ) -> i32 {
         let Some(font) = self.font else { return 0 };
-        let index = font.strike_index(style.size);
+        let ui_scale = self.list.scale();
+        let scale = u8::try_from(ui_scale.min(2)).unwrap_or(1);
+        let (index, synthetic_bold) = select_strike(font, style, scale);
         let strike = &font.strikes[index];
-        let extra = i32::from(style.bold);
-        let mut x = origin.x;
+        // The pen and every glyph metric start in strike pixels and are converted to device
+        // pixels. With a 1× strike at 2× that doubles each bitmap; with a 2× strike it places
+        // every glyph on its own device pixels.
+        let extra = i32::from(synthetic_bold);
+        let (origin_x, origin_y) = (origin.x * ui_scale, origin.y * ui_scale);
+        let strike_scale = i32::from(strike.scale);
+        let mut pen = 0;
+        let mut previous = None;
         for (i, c) in text.chars().enumerate() {
             let Some((c, glyph)) = strike.glyph_or_fallback(c) else {
                 continue;
             };
+            if let Some(previous) = previous {
+                pen += i32::from(strike.kerning(previous, c));
+            }
             let advance = i32::from(glyph.advance) + extra;
-            if let Some(region) = self.cache.get(self.atlas, font, index, c, style.bold) {
+            if let Some(region) = self.cache.get(self.atlas, font, index, c, synthetic_bold) {
+                let x = origin_x + convert(pen + i32::from(glyph.left), ui_scale, strike_scale);
+                let y = origin_y + convert(i32::from(glyph.top), ui_scale, strike_scale);
                 let dest = Rect::new(
-                    x + i32::from(glyph.left),
-                    origin.y + i32::from(glyph.top),
-                    region.width,
-                    region.height,
+                    x,
+                    y,
+                    convert(region.width, ui_scale, strike_scale).max(1),
+                    convert(region.height, ui_scale, strike_scale).max(1),
                 );
-                self.list.image(dest, region, color);
+                self.list.image_device(dest, region, color);
             }
             if underline == Some(i) {
-                let y = origin.y + i32::from(strike.ascent) + 1;
-                self.list.hline(x, y, advance - extra, color);
+                let y =
+                    origin_y + convert(i32::from(strike.ascent), ui_scale, strike_scale) + ui_scale;
+                let dest = Rect::new(
+                    origin_x + convert(pen, ui_scale, strike_scale),
+                    y,
+                    convert(advance - extra, ui_scale, strike_scale),
+                    ui_scale,
+                );
+                self.list.fill_rect_device(dest, color);
             }
-            x += advance;
+            pen += advance;
+            previous = Some(c);
         }
-        x - origin.x
+        convert(pen, 1, strike_scale)
     }
 }
 
@@ -235,14 +281,22 @@ pub(crate) fn measure(font: Option<&Font>, text: &str, style: TextStyle) -> Size
     let Some(font) = font else {
         return Size::default();
     };
-    let strike = &font.strikes[font.strike_index(style.size)];
-    let extra = i32::from(style.bold);
-    let width = text
-        .chars()
-        .filter_map(|c| strike.glyph_or_fallback(c))
-        .map(|(_, glyph)| i32::from(glyph.advance) + extra)
-        .sum();
-    Size::new(width, i32::from(strike.height))
+    let (index, synthetic_bold) = select_strike(font, style, 1);
+    let strike = &font.strikes[index];
+    let extra = i32::from(synthetic_bold);
+    let mut width = 0;
+    let mut previous = None;
+    for c in text.chars() {
+        let Some((c, glyph)) = strike.glyph_or_fallback(c) else {
+            continue;
+        };
+        if let Some(previous) = previous {
+            width += i32::from(strike.logical_kerning(previous, c));
+        }
+        width += i32::from(strike.logical_advance(glyph)) + extra;
+        previous = Some(c);
+    }
+    Size::new(width, i32::from(strike.logical_height()))
 }
 
 #[cfg(test)]
@@ -272,6 +326,156 @@ mod tests {
         assert_eq!(measure(Some(&font), "A A", regular), Size::new(8, 4));
         assert_eq!(measure(Some(&font), "A A", bold), Size::new(11, 4));
         assert_eq!(measure(None, "A", regular), Size::default());
+    }
+
+    fn v2_font(strikes: &[font::tests::TestStrike]) -> Font {
+        Font::from_bytes(&font::tests::v2_font_bytes(strikes)).unwrap()
+    }
+
+    #[test]
+    fn uses_a_bold_strike_when_one_exists() {
+        let regular =
+            font::tests::TestStrike::new(8, 1, 400, 4, 3).bitmap('A', 3, 0, 1, 2, 2, &[255; 4]);
+        let bold =
+            font::tests::TestStrike::new(8, 1, 700, 4, 3).bitmap('A', 5, 0, 0, 5, 2, &[200; 10]);
+        let font = v2_font(&[regular, bold]);
+        let style = TextStyle {
+            size: 8,
+            bold: true,
+        };
+        // The real bold strike's advance is used; a synthesized bold adds one logical pixel.
+        assert_eq!(measure(Some(&font), "A", style), Size::new(5, 4));
+        let regular_only = v2_font(&[
+            font::tests::TestStrike::new(8, 1, 400, 4, 3).bitmap('A', 3, 0, 1, 2, 2, &[255; 4])
+        ]);
+        assert_eq!(
+            measure(Some(&regular_only), "A", style),
+            Size::new(4, 4),
+            "no bold strike: the regular glyph is overstruck"
+        );
+    }
+
+    #[test]
+    fn selects_a_two_times_strike_on_a_two_times_draw_list() {
+        let strikes = [
+            font::tests::TestStrike::new(8, 1, 400, 4, 3).bitmap('A', 3, 1, 1, 2, 2, &[255; 4]),
+            font::tests::TestStrike::new(8, 2, 400, 8, 6).bitmap('A', 6, 3, 1, 5, 3, &[128; 15]),
+        ];
+        let font = v2_font(&strikes);
+        let (mut list, mut atlas, mut cache) =
+            (DrawList::new(), Atlas::new(), GlyphCache::default());
+        list.reset(2);
+        let mut painter = TextPainter {
+            list: &mut list,
+            atlas: &mut atlas,
+            cache: &mut cache,
+            font: Some(&font),
+        };
+        let width = painter.draw(
+            Point::new(5, 7),
+            "A",
+            Color::rgb(0),
+            TextStyle::default(),
+            None,
+        );
+        // The 2× strike's 6-pixel advance is 3 logical pixels.
+        assert_eq!(width, 3);
+        // It is placed on device pixels: 5×2 + left 3 = 13, 7×2 + top 1 = 15,
+        // with the native 5×3 bitmap.
+        let positions: Vec<_> = painter
+            .list
+            .vertices
+            .iter()
+            .map(|v| (v.position[0] as i32, v.position[1] as i32))
+            .collect();
+        assert_eq!(
+            positions,
+            [(13, 15), (18, 15), (18, 18), (13, 18)],
+            "2× strike at device positions"
+        );
+    }
+
+    #[test]
+    fn pixel_doubles_the_one_times_strike_without_a_two_times_strike() {
+        let font = v2_font(&[
+            font::tests::TestStrike::new(8, 1, 400, 4, 3).bitmap('A', 3, 1, 1, 2, 2, &[255; 4])
+        ]);
+        let (mut list, mut atlas, mut cache) =
+            (DrawList::new(), Atlas::new(), GlyphCache::default());
+        list.reset(2);
+        let mut painter = TextPainter {
+            list: &mut list,
+            atlas: &mut atlas,
+            cache: &mut cache,
+            font: Some(&font),
+        };
+        let width = painter.draw(
+            Point::new(5, 7),
+            "A",
+            Color::rgb(0),
+            TextStyle::default(),
+            None,
+        );
+        assert_eq!(width, 3, "measurement stays in logical pixels");
+        let positions: Vec<_> = painter
+            .list
+            .vertices
+            .iter()
+            .map(|v| (v.position[0] as i32, v.position[1] as i32))
+            .collect();
+        // The 1× glyph is drawn at 2×: left 1 and top 1 become 2 device pixels.
+        assert_eq!(positions, [(12, 16), (16, 16), (16, 20), (12, 20)]);
+    }
+
+    #[test]
+    fn eight_bit_coverage_reaches_the_atlas_alpha() {
+        let font = v2_font(&[font::tests::TestStrike::new(8, 1, 400, 4, 3).bitmap(
+            'A',
+            2,
+            0,
+            1,
+            2,
+            1,
+            &[64, 200],
+        )]);
+        let (mut atlas, mut cache) = (Atlas::new(), GlyphCache::default());
+        let region = cache.get(&mut atlas, &font, 0, 'A', false).unwrap();
+        let (_, pixels) = atlas.take_dirty().unwrap();
+        let size = crate::render::ATLAS_SIZE as usize;
+        let alpha = |x: usize, y: usize| {
+            pixels[((region.y as usize + y) * size + region.x as usize + x) * 4 + 3]
+        };
+        assert_eq!(alpha(0, 0), 64);
+        assert_eq!(alpha(1, 0), 200);
+    }
+
+    #[test]
+    fn applies_kerning_from_the_strike() {
+        let font = v2_font(&[font::tests::TestStrike::new(8, 1, 400, 4, 3)
+            .bitmap('A', 3, 0, 1, 2, 2, &[255; 4])
+            .bitmap('V', 3, 0, 1, 2, 2, &[255; 4])
+            .kern('A', 'V', -1)]);
+        assert_eq!(
+            measure(Some(&font), "AV", TextStyle::default()),
+            Size::new(5, 4)
+        );
+        let (mut list, mut atlas, mut cache) =
+            (DrawList::new(), Atlas::new(), GlyphCache::default());
+        list.reset(1);
+        let mut painter = TextPainter {
+            list: &mut list,
+            atlas: &mut atlas,
+            cache: &mut cache,
+            font: Some(&font),
+        };
+        let width = painter.draw(
+            Point::new(0, 0),
+            "AV",
+            Color::rgb(0),
+            TextStyle::default(),
+            None,
+        );
+        assert_eq!(width, 5);
     }
 
     #[test]

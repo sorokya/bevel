@@ -6,6 +6,36 @@ it. They are used by the examples and are licensed separately, as described belo
 No Microsoft font is included. "MS Sans Serif" is a Microsoft trademark and appears here only
 as the functional name of the face that the replacement stands in for.
 
+## Rebuilding a strike file
+
+`tools/fontgen` writes bevel's pre-drawn `.bvf` strikes. Bitmap `.fon` inputs produce the
+original version-1 format with 1-bit glyphs; TrueType/OpenType inputs produce version 2 with
+8-bit grayscale coverage, a strike scale (1 = 96 DPI, 2 = 192 DPI) and a weight (400 or 700).
+The version-2 reader also accepts an optional kerning table.
+
+A `.fon` input uses the original command (the output is byte-for-byte reproducible):
+
+```sh
+cargo run -p fontgen -- sserife.fon wine-ms-sans-serif.bvf
+```
+
+TrueType/OpenType inputs are rasterized with the font's own TrueType bytecode when it has any,
+falling back to the automatic hinter when it does not. `--scales 1,2` emits 96 DPI and 192 DPI
+strikes of the same point size; `--size` accepts a comma-separated list. The weight of each
+input comes from its OS/2 table, so a regular and a bold face merge into one family file:
+
+```sh
+cargo run -p fontgen -- ttf --family "bevel UI Sans" --size 8,9 --scales 1,2 \
+    regular.ttf bold.ttf -o bevel-ui-sans.bvf
+```
+
+`--kern` includes the face's legacy `kern` table (format 0) when it has one. It is off by
+default because Windows UI text rarely shows a visible difference at 8–9 pt. Fonts whose only
+kerning lives in `GPOS` (Wine's Tahoma stand-in, for example) currently produce no table.
+
+Run `cargo run -p fontgen -- --help` for the full option list. Every shipped `.bvf` below
+records the exact command that rebuilds it.
+
 ## wine-ms-sans-serif.bvf
 
 A replacement for the Windows bitmap font MS Sans Serif (8, 10 and 12 pt at 96 DPI;

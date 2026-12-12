@@ -6,6 +6,13 @@ license.workspace = true
 publish = false
 description = "Converts fonts into bevel's pre-drawn strike format (.bvf)"
 
+[dependencies]
+# Outlines, TrueType bytecode hinting and the automatic hinter for the tool only. bevel's
+# runtime keeps its no-rasterizer dependency tree (DESIGN.md §9.1).
+skrifa = "0.50"
+# Path rasterization to 8-bit coverage.
+zeno = "0.3"
+
 [lints]
 workspace = true
 

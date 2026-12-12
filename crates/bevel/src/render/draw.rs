@@ -167,15 +167,23 @@ impl DrawList {
     /// Draws the atlas texels `source` stretched over `dest` (logical pixels), multiplied by
     /// `tint`.
     pub fn image(&mut self, dest: Rect, source: Rect, tint: Color) {
-        let top_left = Atlas::uv(source.x, source.y);
-        let bottom_right = Atlas::uv(source.right(), source.bottom());
-        let uvs = [
-            top_left,
-            [bottom_right[0], top_left[1]],
-            bottom_right,
-            [top_left[0], bottom_right[1]],
-        ];
+        let uvs = image_uvs(source);
         self.quad(dest, uvs, [tint; 4]);
+    }
+
+    /// Draws the atlas texels `source` over `dest` in device pixels, multiplied by `tint`.
+    ///
+    /// Unlike [`image`](Self::image), `dest` is not multiplied by the list's `ui_scale`. Text
+    /// uses this to place a 2× strike on exact device pixels.
+    pub fn image_device(&mut self, dest: Rect, source: Rect, tint: Color) {
+        let uvs = image_uvs(source);
+        self.quad_at(dest, uvs, [tint; 4], TextureSource::Atlas, false);
+    }
+
+    /// Fills `rect` in device pixels, without multiplying by the list's `ui_scale`.
+    pub fn fill_rect_device(&mut self, rect: Rect, color: Color) {
+        let uv = Atlas::white_uv();
+        self.quad_at(rect, [uv; 4], [color; 4], TextureSource::Atlas, false);
     }
 
     /// Draws the texels `source` of `texture` stretched over `dest` (logical pixels): one
@@ -293,16 +301,35 @@ impl DrawList {
         colors: [Color; 4],
         texture: TextureSource,
     ) {
+        self.quad_at(rect, uvs, colors, texture, true);
+    }
+
+    /// Adds a quad at either logical (`to_device`) or device coordinates.
+    fn quad_at(
+        &mut self,
+        rect: Rect,
+        uvs: [[f32; 2]; 4],
+        colors: [Color; 4],
+        texture: TextureSource,
+        to_device: bool,
+    ) {
         if rect.is_empty() {
             return;
         }
         let clip = self.clips.last().copied();
-        if clip.is_some_and(|clip| intersect(clip, rect).is_empty()) {
+        let s = self.scale;
+        let (scale_x, scale_y) = if to_device { (s, s) } else { (1, 1) };
+        let left = rect.x * scale_x;
+        let top = rect.y * scale_y;
+        let right = rect.right() * scale_x;
+        let bottom = rect.bottom() * scale_y;
+        let device_rect = Rect::new(left, top, right - left, bottom - top);
+        let device_clip =
+            clip.map(|clip| Rect::new(clip.x * s, clip.y * s, clip.width * s, clip.height * s));
+        if device_clip.is_some_and(|clip| intersect(clip, device_rect).is_empty()) {
             return;
         }
-        let s = self.scale;
-        let (left, top) = ((rect.x * s) as f32, (rect.y * s) as f32);
-        let (right, bottom) = ((rect.right() * s) as f32, (rect.bottom() * s) as f32);
+        let (left, top, right, bottom) = (left as f32, top as f32, right as f32, bottom as f32);
         let base = self.vertices.len() as u32;
         let corners = [[left, top], [right, top], [right, bottom], [left, bottom]];
         for ((position, uv), color) in corners.into_iter().zip(uvs).zip(colors) {
@@ -317,8 +344,6 @@ impl DrawList {
             .extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
         let end = self.indices.len() as u32;
 
-        let device_clip =
-            clip.map(|clip| Rect::new(clip.x * s, clip.y * s, clip.width * s, clip.height * s));
         match self.batches.last_mut() {
             Some(batch)
                 if batch.clip == device_clip
@@ -334,6 +359,19 @@ impl DrawList {
             }),
         }
     }
+}
+
+/// The atlas coordinates of `source`'s corners in reading order: top-left, top-right,
+/// bottom-right, bottom-left.
+fn image_uvs(source: Rect) -> [[f32; 2]; 4] {
+    let top_left = Atlas::uv(source.x, source.y);
+    let bottom_right = Atlas::uv(source.right(), source.bottom());
+    [
+        top_left,
+        [bottom_right[0], top_left[1]],
+        bottom_right,
+        [top_left[0], bottom_right[1]],
+    ]
 }
 
 pub(crate) fn intersect(a: Rect, b: Rect) -> Rect {
