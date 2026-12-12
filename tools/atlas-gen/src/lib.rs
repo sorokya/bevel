@@ -247,6 +247,10 @@ enum Primitive {
         fill: Option<Fill>,
         #[serde(default, deserialize_with = "optional")]
         border: Option<Border>,
+        /// Rasterize the corner mask at pixel centres (1-bit, no coverage blending), as
+        /// Windows XP's caption corners are drawn.
+        #[serde(default)]
+        hard: bool,
     },
     /// A bare linear gradient (no rounding or border).
     Gradient {
@@ -724,6 +728,7 @@ impl Primitive {
                 radius,
                 fill,
                 border,
+                ..
             } => {
                 check_rect(rect.to_local())?;
                 for radius in [
@@ -956,9 +961,18 @@ impl Primitive {
                 radius,
                 fill,
                 border,
+                hard,
             } => {
                 let rect = rect.to_local();
-                if !inside_rounded(rect, *radius, p) {
+                let point = if *hard {
+                    Point {
+                        x: p.x.floor() + 0.5,
+                        y: p.y.floor() + 0.5,
+                    }
+                } else {
+                    p
+                };
+                if !inside_rounded(rect, *radius, point) {
                     return None;
                 }
                 if let Some(border) = border {
@@ -971,7 +985,7 @@ impl Primitive {
                     let inner_radius = shrink(*radius, border.width);
                     if rect.width > border.width * 2
                         && rect.height > border.width * 2
-                        && inside_rounded(inner, inner_radius, p)
+                        && inside_rounded(inner, inner_radius, point)
                     {
                         return fill.as_ref().and_then(|fill| fill.sample(p, rect, roles));
                     }
@@ -1356,6 +1370,7 @@ mod tests {
             },
             fill: Some(Fill::Solid(solid("white"))),
             border: None,
+            hard: false,
         };
         let roles = roles();
         let corner = pixel_at(std::slice::from_ref(&primitive), &roles, 0, 0).alpha;
@@ -1554,6 +1569,7 @@ mod tests {
                 shade: 255,
                 width: 1,
             }),
+            hard: false,
         };
         let roles = roles();
         let first = render_part(4, 4, std::slice::from_ref(&primitive), &roles).unwrap();

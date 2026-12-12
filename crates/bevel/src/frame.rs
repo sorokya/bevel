@@ -42,6 +42,9 @@ pub(crate) struct FrameSizes {
     /// Whether the caption starts at the window's top edge (XP's frame side bands start
     /// below it) instead of below a Classic border.
     caption_at_top: bool,
+    /// Whether the caption spans the whole window width (XP/Vista) instead of sitting
+    /// between the side borders (Classic).
+    caption_full_width: bool,
 }
 
 impl FrameSizes {
@@ -63,6 +66,7 @@ impl FrameSizes {
             client_separator: true,
             from_classic: true,
             caption_at_top: false,
+            caption_full_width: false,
         }
     }
 
@@ -88,12 +92,17 @@ impl FrameSizes {
                 metrics.caption_button_top.max(0)
             },
             button_right: metrics.caption_button_right.max(0),
-            fixed_button_right: metrics.caption_button_right.max(0),
+            fixed_button_right: if metrics.fixed_caption_button_right > 0 {
+                metrics.fixed_caption_button_right
+            } else {
+                metrics.caption_button_right.max(0)
+            },
             close_gap: metrics.caption_button_gap.max(0),
             button_gap: metrics.caption_button_gap.max(0),
             client_separator: false,
             from_classic: false,
             caption_at_top: true,
+            caption_full_width: true,
         }
     }
 
@@ -243,18 +252,24 @@ impl FrameLayout {
             BorderStyle::Sizeable => sizes.caption_height,
             BorderStyle::Dialog => sizes.fixed_caption_height,
         };
-        let caption = Rect::new(
-            outer.x + border,
-            outer.y + if sizes.caption_at_top { 0 } else { border },
-            outer.width - 2 * border,
-            caption_height,
-        );
+        let caption = if sizes.caption_full_width {
+            // XP/Vista captions span the full window width: the side bands begin below
+            // them, and the caption's own rounded top corners show the desktop.
+            Rect::new(outer.x, outer.y, outer.width, caption_height)
+        } else {
+            Rect::new(
+                outer.x + border,
+                outer.y + if sizes.caption_at_top { 0 } else { border },
+                outer.width - 2 * border,
+                caption_height,
+            )
+        };
         let button = sizes.button;
         let client_top = caption.bottom() + i32::from(sizes.client_separator);
         let client = Rect::new(
-            caption.x,
+            outer.x + border,
             client_top,
-            caption.width,
+            (outer.width - 2 * border).max(0),
             (outer.bottom() - border - client_top).max(0),
         );
 

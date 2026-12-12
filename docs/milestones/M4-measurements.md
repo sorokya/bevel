@@ -49,11 +49,11 @@ Source key (full URLs are in `INDEX.md`):
 
 | Measure | Value | Source | Exact? |
 |---|---|---|---|
-| Resizable frame width | **5 px** each side: 4 px blue gradient (outer → inner: `(0,25,207)`, `(8,49,216)`, `(22,106,238)`, `(8,85,221)`) + 1 px inner grey `(127,157,185)` | `xp-notepad` | exact |
-| Fixed-dialog frame width | **3 px** blue gradient; no 1 px inner grey | `xp-display-themes`, `xp-about` | exact |
+| Resizable frame width | **4 px** each side: outer → inner on the left `(0,25,207)`, `(8,49,216)`, `(22,106,238)`, `(8,85,221)`; inner → outer on the right and bottom `(0,72,241)`, `(0,61,221)`, `(0,30,160)`, `(0,19,140)`. The `(127,157,185)` column just inside the frame is the **Edit control's border**, not the frame | `xp-notepad` | exact |
+| Fixed-dialog frame width | **3 px** blue gradient; no 1 px inner grey. Left `(8,49,216)`, `(22,106,238)`, `(8,85,221)`; right `(0,62,220)`, `(0,30,161)`, `(0,19,140)`; bottom `(0,72,241)`, `(0,30,160)`, `(0,19,140)` | `xp-display-themes`, `xp-about` | exact |
 | Caption height, resizable window | **30 px** (rows 0–29, full width) | `xp-notepad`, `xp-wordpad`, `xp-explorer` | exact |
 | Caption height, fixed dialog | **29 px** (rows 0–28) | `xp-display-themes`, `xp-about` | exact |
-| Top corner rounding | outer edge starts 5 px in at row 0, 3 px at row 1, 2 px at row 2, 1 px at rows 3–4, full width by row 5; **≈6 px radius** | `xp-notepad` | exact |
+| Top corner rounding | the caption spans the full window width and its rounded top corners are **hard-edged, ≈8 px radius**: transparent at x 0–4 on row 0, 0–2 on row 1, 0–1 on row 2, x 0 on rows 3–4, full width by row 5 (mirrored on the right) | `xp-notepad` | exact |
 | Caption text left inset | **8 px** from window left | `xp-notepad` (“Scheduled - Notepad”) | exact |
 | Caption text box | x 8–148, y 12–24: cap top y12, **baseline y21**, descender y24; 10 px cap height, 13 px total text height | `xp-notepad` | exact |
 | Caption drop shadow | **1 px** offset down-right; measured shadow pixels `(8,66,150)` … `(62,104,166)` depending on the gradient stop (the earlier research note’s `(10,24,131)` is in the same family; it was not the exact pixel in this crop) | `xp-notepad` | exact |
@@ -247,7 +247,7 @@ estimated colours only.
 |---|---|---|---|
 | Caption height, resizable | **30 px** | **34 px** | Vista adds a taller 30 px gradient plus 2 px top/bottom borders |
 | Caption height, fixed dialog | **29 px** | **28 px** | Vista fixed dialogs are slightly shorter |
-| Frame width, resizable | **5 px** (4 + 1) | **8 px** (1 dark + 1 white + 6 blue) | Vista frames are visibly thicker |
+| Frame width, resizable | **4 px** | **8 px** (1 dark + 1 white + 6 blue) | Vista frames are visibly thicker |
 | Caption buttons | **21 × 21 px**, 2 px gaps | **28 × 15 px**, 2 px gaps; **42 × 15 px** when alone | Vista buttons are wider and shorter |
 | Caption text | white, **8 px** left inset, baseline 21 px, 1 px shadow | dark near-black, **10 px** left inset, baseline 17 px below the caption top edge (15 px below the gradient start), no shadow | Vista dialogs left-align; Explorer title text was not present in the capture |
 | Caption glyph height | 10 px (cap) | 9 px (cap) |  |

@@ -150,6 +150,10 @@ pub struct ThemeMetrics {
     /// A caption button's right offset from the window's right edge.
     #[serde(default = "default_caption_button_margin")]
     pub caption_button_right: i32,
+    /// A fixed dialog's caption button right offset; 0 uses
+    /// [`ThemeMetrics::caption_button_right`].
+    #[serde(default)]
+    pub fixed_caption_button_right: i32,
     /// The gap between caption buttons.
     #[serde(default = "default_caption_button_margin")]
     pub caption_button_gap: i32,
@@ -301,6 +305,7 @@ impl From<Metrics> for ThemeMetrics {
             caption_button_top: 2,
             fixed_caption_button_top: 0,
             caption_button_right: 2,
+            fixed_caption_button_right: 0,
             caption_button_gap: 2,
             menu_bar_padding: default_menu_bar_padding(),
             menu_item_height: default_menu_item_height(),
@@ -1116,6 +1121,10 @@ fn validate_metrics(file: &str, metrics: &ThemeMetrics) -> Result<(), Error> {
         ("caption_button_top", metrics.caption_button_top),
         ("fixed_caption_button_top", metrics.fixed_caption_button_top),
         ("caption_button_right", metrics.caption_button_right),
+        (
+            "fixed_caption_button_right",
+            metrics.fixed_caption_button_right,
+        ),
         ("caption_button_gap", metrics.caption_button_gap),
         ("scrollbar_size", metrics.scrollbar_size),
         ("menu_height", metrics.menu_height),

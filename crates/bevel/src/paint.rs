@@ -1126,6 +1126,514 @@ mod xp_review {
     }
 }
 
+/// M4 XP fidelity review (the "XP fidelity pass"): renders real bevel windows at the reference
+/// sizes plus a sheet of control parts, compares named regions with the untracked GUIdebook
+/// crops, and writes a per-region error table (mean and max per channel) and ×4 side-by-side
+/// images to `$CARGO_TARGET_DIR/m4-review/xpfix/`. Text is masked in the push-button regions.
+///
+/// ```sh
+/// cargo test -p bevel --features theme-xp xp_fidelity -- --nocapture
+/// ```
+#[cfg(all(test, feature = "theme-xp", not(target_arch = "wasm32")))]
+mod xp_fidelity {
+    use std::path::PathBuf;
+
+    use super::*;
+    use crate::{
+        app::{Application, Ui},
+        frame::BorderStyle,
+        platform::headless::Image as Rendered,
+        testing::Harness,
+        widget::{Accessible, Base, Role, Widget, sealed::WidgetImpl},
+    };
+
+    #[derive(Clone)]
+    struct Item {
+        name: String,
+        dest: Rect,
+    }
+
+    struct PaintItems {
+        base: Base,
+        items: Vec<Item>,
+    }
+
+    impl PaintItems {
+        fn new(bounds: Rect, items: Vec<Item>) -> Self {
+            let mut base = Base::with_size(bounds.width, bounds.height);
+            base.bounds = bounds;
+            Self { base, items }
+        }
+    }
+
+    impl WidgetImpl<()> for PaintItems {
+        fn base(&self) -> &Base {
+            &self.base
+        }
+        fn base_mut(&mut self) -> &mut Base {
+            &mut self.base
+        }
+        fn accessible(&self) -> Accessible {
+            Accessible {
+                role: Role::Image,
+                name: String::new(),
+                value: None,
+                checked: None,
+            }
+        }
+        fn paint(&self, cx: &mut PaintCx<'_>) {
+            for item in &self.items {
+                cx.nine_slice_named(&item.name, item.dest);
+            }
+        }
+    }
+
+    impl Widget<()> for PaintItems {}
+
+    fn themed_scheme(theme: &Theme) -> crate::theme::classic::Scheme {
+        let mut scheme = theme.default_scheme().clone();
+        // GUIdebook captures show the desktop through the rounded caption corners as white.
+        scheme.desktop = Color::rgb(0xffffff);
+        scheme
+    }
+
+    /// A resizable window at the Notepad reference size, with an empty caption.
+    struct ResizableWindow;
+
+    impl Application for ResizableWindow {
+        type Message = ();
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme(Theme::xp().expect("XP theme"));
+            let scheme = themed_scheme(ui.theme().expect("theme"));
+            ui.set_scheme(scheme);
+            ui.form().caption("").position(0, 0).size(600, 404).id();
+            ResizableWindow
+        }
+        fn update(&mut self, _: (), _: &mut Ui<()>) {}
+    }
+
+    /// A fixed dialog at the Display Properties reference size, with help and close.
+    struct FixedDialog;
+
+    impl Application for FixedDialog {
+        type Message = ();
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme(Theme::xp().expect("XP theme"));
+            let scheme = themed_scheme(ui.theme().expect("theme"));
+            ui.set_scheme(scheme);
+            ui.form()
+                .caption("")
+                .position(0, 0)
+                .size(404, 455)
+                .border(BorderStyle::Dialog)
+                .help(true)
+                .id();
+            FixedDialog
+        }
+        fn update(&mut self, _: (), _: &mut Ui<()>) {}
+    }
+
+    fn add(origin: Point, name: &str, rect: Rect) -> Item {
+        Item {
+            name: name.to_owned(),
+            dest: rect.translate(origin),
+        }
+    }
+
+    /// Control parts at the exact reference sizes used by the comparison table.
+    struct ControlSheet;
+
+    impl Application for ControlSheet {
+        type Message = ();
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme(Theme::xp().expect("XP theme"));
+            let scheme = themed_scheme(ui.theme().expect("theme"));
+            ui.set_scheme(scheme);
+            let o = Point::new(0, 0);
+            let items = vec![
+                add(o, "Button.PushButton.Normal", Rect::new(20, 40, 73, 21)),
+                add(o, "Button.PushButton.Default", Rect::new(110, 40, 73, 21)),
+                add(o, "Button.PushButton.Disabled", Rect::new(200, 40, 73, 21)),
+                add(
+                    o,
+                    "Button.CheckBox.UncheckedNormal",
+                    Rect::new(300, 40, 13, 13),
+                ),
+                // The reference group boxes sit on a tab page, so give the group box the
+                // same surface behind it.
+                add(o, "Tab.Pane.Normal", Rect::new(330, 30, 100, 80)),
+                add(o, "Button.GroupBox.Normal", Rect::new(340, 40, 80, 60)),
+                add(o, "Tab.TabItemFirst.Selected", Rect::new(20, 80, 24, 21)),
+                add(o, "Tab.TabItem.Normal", Rect::new(50, 80, 24, 21)),
+                add(o, "ScrollBar.ArrowBtn.UpNormal", Rect::new(20, 120, 17, 17)),
+                add(o, "ScrollBar.ThumbVert.Normal", Rect::new(20, 140, 17, 22)),
+                add(o, "ScrollBar.GripperVert.Normal", Rect::new(25, 147, 6, 7)),
+                add(o, "ComboBox.DropButton.Normal", Rect::new(60, 120, 16, 19)),
+            ];
+            let mut form = ui.form().caption("").position(0, 0).size(500, 260);
+            form.add(PaintItems::new(Rect::new(0, 0, 492, 229), items));
+            ControlSheet
+        }
+        fn update(&mut self, _: (), _: &mut Ui<()>) {}
+    }
+
+    fn review_dir() -> PathBuf {
+        let root = std::env::var_os("CARGO_TARGET_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target"));
+        let dir = root.join("m4-review").join("xpfix");
+        std::fs::create_dir_all(&dir).expect("create target/m4-review/xpfix");
+        dir
+    }
+
+    fn reference_dir() -> Option<PathBuf> {
+        if let Some(dir) = std::env::var_os("BEVEL_XP_REFERENCE") {
+            let dir = PathBuf::from(dir);
+            return dir.is_dir().then_some(dir);
+        }
+        let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        [
+            manifest.join("../../../../unnamed-gui-lib/target/reference/xp"),
+            manifest.join("../../../../../unnamed-gui-lib/target/reference/xp"),
+            manifest.join("../../target/reference/xp"),
+            PathBuf::from("/home/sorokya/Projects/EO/unnamed-gui-lib/target/reference/xp"),
+        ]
+        .into_iter()
+        .find(|dir| dir.is_dir())
+    }
+
+    fn reference(name: &str) -> Option<Rendered> {
+        let path = reference_dir()?.join(name);
+        // GUIdebook PNGs are 8-bit RGB; expand them to the harness's RGBA layout.
+        let decoder = png::Decoder::new(std::io::BufReader::new(std::fs::File::open(&path).ok()?));
+        let mut reader = decoder.read_info().ok()?;
+        let mut pixels = vec![0; reader.output_buffer_size().unwrap_or(0)];
+        let info = reader.next_frame(&mut pixels).ok()?;
+        pixels.truncate(info.buffer_size());
+        let pixels = match info.color_type {
+            png::ColorType::Rgba => pixels,
+            png::ColorType::Rgb => {
+                let mut rgba = Vec::with_capacity(pixels.len() / 3 * 4);
+                for pixel in pixels.chunks_exact(3) {
+                    rgba.extend_from_slice(&[pixel[0], pixel[1], pixel[2], 255]);
+                }
+                rgba
+            }
+            _ => return None,
+        };
+        Some(Rendered {
+            width: info.width,
+            height: info.height,
+            pixels,
+        })
+    }
+
+    fn crop(image: &Rendered, rect: Rect) -> Rendered {
+        let x0 = rect.x.max(0) as u32;
+        let y0 = rect.y.max(0) as u32;
+        let x1 = (rect.right().max(0) as u32).min(image.width);
+        let y1 = (rect.bottom().max(0) as u32).min(image.height);
+        let width = x1.saturating_sub(x0);
+        let height = y1.saturating_sub(y0);
+        let mut pixels = Vec::with_capacity((width * height * 4) as usize);
+        for y in y0..y1 {
+            let start = ((y * image.width + x0) * 4) as usize;
+            pixels.extend_from_slice(&image.pixels[start..start + (width * 4) as usize]);
+        }
+        Rendered {
+            width,
+            height,
+            pixels,
+        }
+    }
+
+    fn paste(canvas: &mut [u8], canvas_width: u32, image: &Rendered, ox: u32, oy: u32) {
+        for y in 0..image.height {
+            for x in 0..image.width {
+                let source = ((y * image.width + x) * 4) as usize;
+                let pixel = &image.pixels[source..source + 4];
+                let target = (((oy + y) * canvas_width) + ox + x) as usize * 4;
+                let alpha = u32::from(pixel[3]);
+                for channel in 0..3 {
+                    canvas[target + channel] =
+                        ((u32::from(pixel[channel]) * alpha + 255 * (255 - alpha) + 127) / 255)
+                            as u8;
+                }
+                canvas[target + 3] = 255;
+            }
+        }
+    }
+
+    fn zoom(image: &Rendered, factor: u32) -> Rendered {
+        let width = image.width * factor;
+        let height = image.height * factor;
+        let mut pixels = vec![0u8; (width * height * 4) as usize];
+        for y in 0..height {
+            for x in 0..width {
+                let source = (((y / factor) * image.width + x / factor) * 4) as usize;
+                let target = ((y * width + x) * 4) as usize;
+                pixels[target..target + 4].copy_from_slice(&image.pixels[source..source + 4]);
+            }
+        }
+        Rendered {
+            width,
+            height,
+            pixels,
+        }
+    }
+
+    fn comparison(name: &str, reference: &Rendered, ours: &Rendered) {
+        let (reference, ours) = (zoom(reference, 4), zoom(ours, 4));
+        let gap = 12;
+        let width = reference.width + gap + ours.width;
+        let height = reference.height.max(ours.height);
+        let mut rgba = vec![255u8; (width * height * 4) as usize];
+        paste(&mut rgba, width, &reference, 0, 0);
+        paste(&mut rgba, width, &ours, reference.width + gap, 0);
+        let image = Rendered {
+            width,
+            height,
+            pixels: rgba,
+        };
+        image
+            .save_png(&review_dir().join(format!("{name}.png")))
+            .expect("write comparison");
+    }
+
+    struct Row {
+        name: String,
+        mean: f64,
+        max: u8,
+        mean_channels: [f64; 3],
+        max_channels: [u8; 3],
+    }
+
+    fn measure(
+        name: &str,
+        ref_image: &Rendered,
+        ref_rect: Rect,
+        our_image: &Rendered,
+        our_rect: Rect,
+        mask: Option<Rect>,
+    ) -> Row {
+        let (reference, ours) = (crop(ref_image, ref_rect), crop(our_image, our_rect));
+        assert_eq!(
+            (reference.width, reference.height),
+            (ours.width, ours.height),
+            "region {name} sizes differ"
+        );
+        let mask = mask.map(|r| r.translate(Point::new(-our_rect.x, -our_rect.y)));
+        let mut sum = [0u64; 3];
+        let mut max = [0u8; 3];
+        let mut count = 0u64;
+        for y in 0..reference.height {
+            for x in 0..reference.width {
+                if let Some(mask) = mask
+                    && mask.contains(Point::new(x as i32, y as i32))
+                {
+                    continue;
+                }
+                let at = ((y * reference.width + x) * 4) as usize;
+                for channel in 0..3 {
+                    let error = reference.pixels[at + channel].abs_diff(ours.pixels[at + channel]);
+                    sum[channel] += u64::from(error);
+                    max[channel] = max[channel].max(error);
+                }
+                count += 1;
+            }
+        }
+        let mean_channels = sum.map(|s| s as f64 / count.max(1) as f64);
+        Row {
+            name: name.to_owned(),
+            mean: mean_channels.iter().sum::<f64>() / 3.0,
+            max: *max.iter().max().unwrap_or(&0),
+            mean_channels,
+            max_channels: max,
+        }
+    }
+
+    fn print_rows(rows: &[Row]) {
+        println!(
+            "\n{:<28} {:>6} {:>6}   {:>15}   {:>15}",
+            "region", "mean", "max", "mean per channel", "max per channel"
+        );
+        for row in rows {
+            println!(
+                "{:<28} {:>6.2} {:>6}   {:>15}   {:>15}",
+                row.name,
+                row.mean,
+                row.max,
+                format!(
+                    "{:.1}/{:.1}/{:.1}",
+                    row.mean_channels[0], row.mean_channels[1], row.mean_channels[2]
+                ),
+                format!(
+                    "{}/{}/{}",
+                    row.max_channels[0], row.max_channels[1], row.max_channels[2]
+                )
+            );
+        }
+        let worst = rows.iter().map(|r| r.mean).fold(0.0, f64::max);
+        println!("worst mean: {worst:.2}");
+    }
+
+    /// Push buttons: mask the centred text so only the border and face bands are compared.
+    fn button_mask(rect: Rect) -> Option<Rect> {
+        Some(Rect::new(
+            rect.x + 8,
+            rect.y + 4,
+            (rect.width - 16).max(0),
+            (rect.height - 8).max(0),
+        ))
+    }
+
+    #[test]
+    fn xp_fidelity_review_table() {
+        let Some(notepad) = reference("xp-notepad.png") else {
+            println!("no XP references found; skipped the fidelity table");
+            return;
+        };
+        let display = reference("xp-display-themes.png").expect("display reference");
+        let mouse = reference("xp-cpl-mouse.png").expect("mouse reference");
+        let font = reference("xp-font-selector.png").expect("font reference");
+
+        let mut rows = Vec::new();
+
+        // --- frame: resizable (xp-notepad) ---
+        let mut harness = Harness::<ResizableWindow>::new(600, 404).expect("a GPU adapter");
+        let ours = harness.render();
+        ours.save_png(&review_dir().join("xpfix-resizable-window.png"))
+            .expect("save render");
+        let frame_regions = [
+            ("frame left", Rect::new(0, 30, 4, 360)),
+            ("frame right", Rect::new(596, 30, 4, 360)),
+            ("frame bottom", Rect::new(4, 400, 592, 4)),
+            ("caption top-left", Rect::new(0, 0, 7, 12)),
+            ("caption top-right", Rect::new(588, 0, 12, 6)),
+            ("caption column", Rect::new(300, 0, 1, 30)),
+            ("caption minimize", Rect::new(527, 6, 21, 21)),
+            ("caption maximize", Rect::new(550, 6, 21, 21)),
+            ("caption close", Rect::new(573, 6, 21, 21)),
+        ];
+        for (name, rect) in frame_regions {
+            comparison(name, &crop(&notepad, rect), &crop(&ours, rect));
+            rows.push(measure(name, &notepad, rect, &ours, rect, None));
+        }
+
+        // --- frame: fixed dialog (xp-display-themes) ---
+        let mut harness = Harness::<FixedDialog>::new(404, 455).expect("a GPU adapter");
+        let ours = harness.render();
+        ours.save_png(&review_dir().join("xpfix-fixed-dialog.png"))
+            .expect("save render");
+        let dialog_regions = [
+            ("dialog frame left", Rect::new(0, 29, 3, 400)),
+            ("dialog frame right", Rect::new(401, 29, 3, 400)),
+            ("dialog frame bottom", Rect::new(3, 452, 398, 3)),
+            ("dialog caption top-left", Rect::new(0, 0, 7, 12)),
+            ("dialog caption column", Rect::new(200, 0, 1, 29)),
+            ("dialog help button", Rect::new(355, 5, 21, 21)),
+            ("dialog close button", Rect::new(378, 5, 21, 21)),
+        ];
+        for (name, rect) in dialog_regions {
+            comparison(name, &crop(&display, rect), &crop(&ours, rect));
+            rows.push(measure(name, &display, rect, &ours, rect, None));
+        }
+
+        // --- controls at reference sizes ---
+        let mut harness = Harness::<ControlSheet>::new(500, 260).expect("a GPU adapter");
+        let sheet = harness.render();
+        sheet
+            .save_png(&review_dir().join("xpfix-controls.png"))
+            .expect("save render");
+        // (name, reference image, reference rect, our rect, mask)
+        let controls = [
+            (
+                "push normal",
+                &display,
+                Rect::new(240, 423, 73, 21),
+                Rect::new(20, 40, 73, 21),
+            ),
+            (
+                "push default",
+                &display,
+                Rect::new(159, 423, 73, 21),
+                Rect::new(110, 40, 73, 21),
+            ),
+            (
+                "push disabled",
+                &display,
+                Rect::new(321, 423, 73, 21),
+                Rect::new(200, 40, 73, 21),
+            ),
+            (
+                "checkbox",
+                &mouse,
+                Rect::new(33, 91, 13, 13),
+                Rect::new(300, 40, 13, 13),
+            ),
+            (
+                "group box corner",
+                &mouse,
+                Rect::new(373, 176, 8, 8),
+                Rect::new(412, 92, 8, 8),
+            ),
+            (
+                "tab selected corner",
+                &display,
+                Rect::new(12, 36, 6, 10),
+                Rect::new(20, 80, 6, 10),
+            ),
+            (
+                "tab unselected corner",
+                &display,
+                Rect::new(62, 38, 6, 10),
+                Rect::new(50, 80, 6, 10),
+            ),
+            (
+                "scrollbar arrow",
+                &font,
+                Rect::new(142, 78, 17, 17),
+                Rect::new(20, 120, 17, 17),
+            ),
+            (
+                "scrollbar thumb",
+                &font,
+                Rect::new(323, 103, 17, 22),
+                Rect::new(20, 140, 17, 22),
+            ),
+            (
+                "combo drop button",
+                &display,
+                Rect::new(199, 127, 16, 19),
+                Rect::new(60, 120, 16, 19),
+            ),
+        ];
+        for (name, reference_image, reference_rect, our_rect) in controls {
+            let mask = if name.starts_with("push ") {
+                button_mask(our_rect)
+            } else {
+                None
+            };
+            comparison(
+                name,
+                &crop(reference_image, reference_rect),
+                &crop(&sheet, our_rect),
+            );
+            rows.push(measure(
+                name,
+                reference_image,
+                reference_rect,
+                &sheet,
+                our_rect,
+                mask,
+            ));
+        }
+
+        print_rows(&rows);
+        assert!(review_dir().join("frame left.png").is_file());
+    }
+}
+
 /// M4 item 9a visual review: renders the Vista Aero Basic atlas through the real nine-slice
 /// path and writes sheets, mock windows and reference comparisons to
 /// `target/m4-review/vista-*.png` (not committed).

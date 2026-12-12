@@ -65,21 +65,34 @@ Scheme(
         "caption_inactive_26": "#dfdfe8",
         "caption_inactive_27": "#d6d5e0",
         "caption_inactive_bottom": "#cccbd9", // derived, not seen
-        "caption_text": "#ffffff",
-        "caption_text_inactive": "#f4f5fa", // derived, not seen
+        "caption_edge_light": "#6c6e7f",
+        "caption_edge_inner": "#7a7c8c", // derived, not seen
         "frame_outer": "#66667e", // derived, not seen
         "frame_mid": "#7a7d94", // derived, not seen
         "frame_light": "#b8bccb", // derived, not seen
         "frame_inner": "#9295a8", // derived, not seen
-        "frame_line": "#a8a7b4", // derived, not seen
+        "caption_edge_dark": "#4b4c5e", // derived, not seen
+        "frame_right_inner": "#b8bccb", // derived from Blue, not seen
+        "frame_right_mid": "#767a90", // derived from Blue, not seen
+        "frame_dark": "#5d5f70", // derived from Blue, not seen
+        "frame_edge": "#4b4c5e", // derived from Blue, not seen
+        "caption_button_high": "#d3d5e0", // derived, not seen
+        "caption_button_face": "#c4c7d5", // derived, not seen
+        "caption_button_face2": "#b5b9ca", // derived, not seen
+        "caption_button_face3": "#a7abbf", // derived, not seen
+        "caption_button_low": "#9da1b5", // derived, not seen
+        "caption_button_low2": "#9397ab", // derived, not seen
+        "caption_button_low3": "#8b8fa3", // derived, not seen not seen
+        "button_face_low2": "#e2dfd6",
+        "button_face_low3": "#d6d0c5",
         "button_face_top": "#fcfcfb",
         "button_face_bottom": "#f0f0ea",
         "button_border": "#003c74",
-        "button_highlight": "#cee7ff",
+        "caption_edge_mid": "#5d5f70",
         "button_disabled_face": "#c9c7ba",
         "button_disabled_border": "#d8d5c7",
-        "button_text": "#000000",
-        "button_text_disabled": "#a6a6a6",
+        "caption_bevel_a": "#90929f",
+        "caption_bevel_b": "#9799a5",
         "button_hot_top": "#fff0cf",
         "button_hot_bottom": "#fdd889",
         "button_pressed_top": "#dcdcd3",
@@ -110,7 +123,7 @@ Scheme(
         "radio_face": "#ffffff",
         "radio_dot": "#3da129",
         "groupbox_border": "#d0d0bf",
-        "groupbox_text": "#0046d5",
+        "caption_bevel_c": "#6f7080",
         "edit_border": "#7f9db9",
         "edit_face": "#ffffff",
         "edit_disabled_face": "#ece9d8",
@@ -137,7 +150,7 @@ Scheme(
         "menu_border": "#aca899",
         "menu_hot_top": "#dcdce4",
         "menu_hot_bottom": "#bcbcc6",
-        "menu_hot_border": "#a4a4b0",
+        "caption_bevel_d": "#898a98",
         "menu_separator": "#c0bdb0",
         "menu_arrow": "#4a4a4a",
         "scrollbar_face_top": "#eef0f5",
@@ -166,7 +179,7 @@ Scheme(
         "toolbar_checked_bottom": "#f3ead0",
         "toolbar_separator": "#c0bdb0",
         "toolbar_arrow": "#4a4a4a",
-        "toolbar_disabled_text": "#a6a6a6",
+        "caption_bevel_e": "#555667",
         "status_border": "#d6d2c2",
         "status_separator": "#aca899",
         "list_field_face": "#ffffff",
@@ -174,7 +187,7 @@ Scheme(
         "list_field_inner_shadow": "#d6d2c2",
         "list_selection_top": "#dcdce4",
         "list_selection_bottom": "#bcbcc6",
-        "list_selection_text": "#ffffff",
+        "caption_bevel_f": "#7b7c8b",
         "header_top": "#ffffff",
         "header_bottom": "#ece9d8",
         "header_border": "#aca899",
@@ -202,18 +215,18 @@ Scheme(
         "combo_arrow": "#4d6185",
         "tab_face_top": "#ffffff",
         "tab_face_bottom": "#ece9d8",
-        "tab_border": "#aca899",
-        "tab_hot_top": "#fff9ea",
-        "tab_hot_bottom": "#ffe8b6",
+        "tab_border": "#91a7b4",
+        "caption_bevel_g": "#858795",
+        "caption_bevel_h": "#7d7f8d",
         "tab_selected_top": "#ffc83c",
         "tab_selected_mid": "#e68b2c",
         "tab_selected_face": "#fcfcfe",
-        "tab_selected_border": "#d6d2c2",
+        "caption_bevel_i": "#7e7f8e",
         "tab_pane_face": "#fcfcfe",
         "tab_pane_border": "#aca899",
         "splitter_face": "#ece9d8",
         "splitter_light": "#ffffff",
-        "splitter_shadow": "#aca899",
+        "caption_bevel_j": "#888997",
         "splitter_grip": "#7f7f7f",
         "progress_track_top": "#ffffff",
         "progress_track_bottom": "#ece9d8",
@@ -222,7 +235,7 @@ Scheme(
         "progress_chunk_top": "#9be64c",
         "progress_chunk_mid": "#5cc41c",
         "progress_chunk_bottom": "#2e8a0a",
-        "progress_chunk_border": "#2e6b08",
+        "caption_bevel_k": "#8f909d",
         "track_channel": "#9d9c99",
         "track_channel_fill": "#f0ede0",
         "track_channel_border": "#b4b2ab",
@@ -244,8 +257,8 @@ Scheme(
         "checkbox_hot_ring": "#ffd77a",
         "radio_dot_dark": "#0a6e0a",
         "radio_dot_light": "#73c95c",
-        "caption_button_mid": "#c8cbd8",
-        "caption_button_deep": "#8f92a4",
+        "caption_bevel_l": "#c1c3cd",
+        "caption_bevel_m": "#818291",
         "caption_button_hot_mid": "#cdd0db",
         "caption_button_hot_deep": "#9296a8",
         "caption_button_pressed_mid": "#5c5e72",
@@ -257,8 +270,8 @@ Scheme(
         "close_button_pressed_mid": "#c94525",
         "close_button_pressed_deep": "#a82e0e",
         "window": "#ffffff",
-        "window_text": "#000000",
-        "highlight": "#ccccd4",
+        "caption_bevel_n": "#878896",
+        "caption_bevel_o": "#6f7080",
         "highlight_text": "#000000",
         "menu": "#ece9d8",
         "menu_text": "#000000",
@@ -266,15 +279,15 @@ Scheme(
         "status": "#ece9d8",
         "scrollbar_track_top": "#eeede5",
         "scrollbar_track_bottom": "#fefefb",
-        "desktop": "#7a7a8e", // derived, not seen
-        "active_border": "#9093a8",
-        "inactive_border": "#dbdde6",
-        "info_background": "#ffffe1",
-        "info_text": "#000000",
-        "gray_text": "#a6a6a6",
-        "app_workspace": "#808080",
-        "hot_light": "#9093a8", // derived, not seen
-        "window_frame": "#7f9db9",
+        "caption_bevel_p": "#9394a1", // derived, not seen
+        "caption_bevel_q": "#dee0e8",
+        "caption_bevel_r": "#cbcdd6",
+        "caption_bevel_s": "#9b9da9",
+        "caption_bevel_t": "#a9aab6",
+        "caption_bevel_u": "#a3a5b1",
+        "caption_bevel_v": "#898a98",
+        "caption_bevel_w": "#999aa7", // derived, not seen
+        "caption_bevel_x": "#8b8d9a",
     },
     metrics: Metrics(
         border_width: 2,
