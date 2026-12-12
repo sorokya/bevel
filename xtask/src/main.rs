@@ -30,6 +30,9 @@ testing (docs/testing.md):
           Playwright tests of the browser build in Chromium (WebGL2 and WebGPU)
   remote <host> [--fetch <path>]... -- <command...>
           copy the working tree to ~/bevel on an SSH host and run a command there
+  desktop-test [window|popup|all]
+          real windows with OS-level input on Windows and macOS (tools/desktop-drive); run it
+          on the machine, e.g. `cargo xtask remote mac -- cargo xtask desktop-test`
   gui-run [--timeout <seconds>] [--env NAME=VALUE]... -- <command...>
           run a command inside the logged-in desktop session (macOS, Windows), for windows
           opened over SSH
@@ -117,6 +120,7 @@ fn run() -> Result {
         Some("web-test") => testing::web_test(&args.collect::<Vec<_>>())?,
         Some("remote") => testing::remote(&args.collect::<Vec<_>>())?,
         Some("gui-run") => testing::gui_run(&args.collect::<Vec<_>>())?,
+        Some("desktop-test") => testing::desktop_test(&args.collect::<Vec<_>>())?,
         Some("-h" | "--help" | "help") => println!("{USAGE}"),
         _ => {
             eprintln!("{USAGE}");

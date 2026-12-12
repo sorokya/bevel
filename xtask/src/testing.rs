@@ -9,7 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::{Result, target_dir, workspace_root};
+use crate::{Result, cargo, target_dir, workspace_root};
 
 fn check(status: ExitStatus, what: &str) -> Result {
     if status.success() {
@@ -204,7 +204,8 @@ fn sync(host: &str, windows: bool) -> Result {
     let mut stdin = tar.stdin.take().expect("piped");
     let writer = std::thread::spawn(move || stdin.write_all(&list));
     let unpack = if windows {
-        "if not exist bevel mkdir bevel && tar -xf - -C bevel"
+        // The parentheses matter: in cmd, `if ... a && b` makes both conditional.
+        "(if not exist bevel mkdir bevel) && tar -xmf - -C bevel"
     } else {
         "mkdir -p ~/bevel && tar -xmf - -C ~/bevel"
     };
@@ -237,6 +238,47 @@ fn shell_line(args: &[String], windows: bool) -> String {
         })
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+/// `cargo xtask desktop-test [window|popup|all]`: drives hello and the popup spike with
+/// OS-level input on Windows and macOS (tools/desktop-drive), inside the desktop session.
+pub fn desktop_test(args: &[String]) -> Result {
+    let which = args.first().map_or("all", String::as_str);
+    let modes: &[(&str, &str)] = match which {
+        "window" => &[("window", "hello")],
+        "popup" => &[("popup", "spike-popup")],
+        "all" => &[("window", "hello"), ("popup", "spike-popup")],
+        other => return Err(format!("unknown desktop test `{other}`").into()),
+    };
+    cargo(&[
+        "build",
+        "-p",
+        "hello",
+        "-p",
+        "spike-popup",
+        "-p",
+        "desktop-drive",
+    ])?;
+    let bin = |name: &str| {
+        target_dir()
+            .join("debug")
+            .join(format!("{name}{}", env::consts::EXE_SUFFIX))
+            .to_string_lossy()
+            .into_owned()
+    };
+    let driver = bin("desktop-drive");
+    if cfg!(target_os = "macos") {
+        // macOS keeps the Accessibility and Screen Recording permissions only for a stable
+        // signature.
+        let script = workspace_root().join("tools/desktop-drive/macos-sign.sh");
+        let status = Command::new("sh").arg(script).arg(&driver).status()?;
+        check(status, "signing desktop-drive")?;
+    }
+    for (mode, example) in modes {
+        println!("== desktop-drive {mode}");
+        gui_run(&[driver.clone(), (*mode).into(), bin(example)])?;
+    }
+    Ok(())
 }
 
 /// `cargo xtask gui-run [--timeout <seconds>] [--env NAME=VALUE]... -- <command...>`: runs a

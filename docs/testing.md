@@ -7,7 +7,7 @@ bevel is tested in four layers, from cheapest to most realistic (DESIGN.md §16)
 | In-process harness | `cargo test` | anywhere with a GPU or software adapter | widgets, input routing, painting (snapshots) |
 | Linux desktops | `cargo xtask linux-ui` | Docker | real windows and OS-level input on X11 and Wayland |
 | Browsers | `cargo xtask web-test` | Node + Playwright | the WASM build in Chromium (WebGL2, WebGPU) |
-| Physical machines | `cargo xtask remote` | your Windows and macOS machines over SSH | everything above on the real OS |
+| Physical machines | `cargo xtask remote` | your Windows and macOS machines over SSH | everything above on the real OS, plus `desktop-test`: real windows and OS input |
 
 CI runs the first three on every push.
 
@@ -91,6 +91,34 @@ session (as a temporary app bundle through LaunchServices on macOS, as an intera
 scheduled task on Windows), waits for it, and prints its output. Someone must be logged in
 at the machine, and it must not be locked if you want to watch.
 
+### Real windows and OS input: `desktop-test`
+
+```sh
+cargo xtask remote mac --fetch target/desktop-drive -- cargo xtask desktop-test
+cargo xtask remote win --fetch target/desktop-drive -- cargo xtask desktop-test
+```
+
+The counterpart of `linux-ui` for Windows and macOS. It builds `tools/desktop-drive` and runs
+it inside the desktop session. The helper moves the real pointer, so don't use the machine
+while it runs (a few seconds per test):
+
+- `window`: hello. Clicks Increment three times, drags the caption, drags the bottom-right
+  corner, maximizes, restores, closes, then minimizes a second instance. It checks each step
+  through the app's log and the window's position and size as the OS reports them.
+- `popup`: the popup spike. Opens the popup, checks that it hangs from the button and
+  extends outside the parent, clicks inside it outside the parent, and closes it.
+
+Screenshots land in `target/desktop-drive/` (fetched into `target/remote/<host>/`).
+
+On macOS the helper needs the **Accessibility** (input) and **Screen Recording** (window list
+and screenshots) permissions. macOS ties them to the program's signature, so
+`desktop-test` signs the helper with a stable, self-signed identity
+(`tools/desktop-drive/macos-sign.sh`, kept in its own keychain,
+`~/Library/Keychains/bevel-test.keychain-db`). The helper also relaunches itself as its own
+"responsible process", so macOS checks the helper rather than whatever started it. Approve
+`desktop-drive` once in System Settings → Privacy & Security under both permissions; rebuilds
+keep the approval.
+
 ### Recipes
 
 ```sh
@@ -119,7 +147,8 @@ Tools it asks for) and Git. Then:
 1. System Settings → General → Sharing → turn on **Remote Login**. Allow your user.
 2. From the Linux machine: `ssh-copy-id you@macbook.local` (or append your public key to
    `~/.ssh/authorized_keys` on the Mac).
-3. The first `gui-run` may show a prompt on the Mac; allow it once.
+3. The first `desktop-test` asks for the Accessibility and Screen Recording permissions for
+   `desktop-drive` (see above); allow both.
 
 **Windows** (PowerShell as Administrator)
 

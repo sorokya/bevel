@@ -219,6 +219,9 @@ struct Host {
     focused: bool,
     cursor: CursorIcon,
     title: String,
+    /// macOS only: whether bevel maximized the window, and its frame before that (outer
+    /// position, client size). See [`Host::is_maximized`].
+    maximized: Option<(PhysicalPosition<i32>, PhysicalSize<u32>)>,
 }
 
 impl Host {
@@ -237,6 +240,19 @@ impl Host {
             focused: false,
             cursor: CursorIcon::Default,
             title: String::new(),
+            maximized: None,
+        }
+    }
+
+    /// Whether the window is maximized. On macOS winit can't tell for a borderless window:
+    /// AppKit's `isZoomed` says no for a zoomed borderless window (and asking resizes the
+    /// window, see the `SurfaceResized` handler). Only bevel's caption buttons maximize a
+    /// borderless window there, so bevel keeps track itself.
+    fn is_maximized(&self) -> bool {
+        if cfg!(target_os = "macos") {
+            self.maximized.is_some()
+        } else {
+            self.window.is_maximized()
         }
     }
 
@@ -613,7 +629,7 @@ impl<A: Application> Runner<A> {
                     && form.bounds.size() != logical
                 {
                     form.bounds = Rect::from_origin_size(form.bounds.origin(), logical);
-                    form.state = if host.window.is_maximized() {
+                    form.state = if host.is_maximized() {
                         WindowState::Maximized
                     } else {
                         WindowState::Normal
@@ -867,18 +883,32 @@ impl<A: Application> Runner<A> {
     }
 
     fn caption_button(&mut self, window_id: WindowId, id: FormId, button: CaptionButton) {
-        let Some(host) = self.hosts.get(&window_id) else {
+        let Some(host) = self.hosts.get_mut(&window_id) else {
             return;
         };
         if button == CaptionButton::Close {
             self.ui.request_close(id);
             return;
         }
-        if let (HostKind::Native(_), Some(window)) = (&host.kind, host.window.winit()) {
+        if let (HostKind::Native(_), Some(window)) = (&host.kind, host.window.winit().cloned()) {
             match button {
                 CaptionButton::Minimize => window.set_minimized(true),
-                CaptionButton::Maximize => window.set_maximized(true),
-                CaptionButton::Restore => window.set_maximized(false),
+                CaptionButton::Maximize => {
+                    if cfg!(target_os = "macos") {
+                        let position = window.outer_position().unwrap_or_default();
+                        host.maximized = Some((position, window.surface_size()));
+                    }
+                    window.set_maximized(true);
+                }
+                CaptionButton::Restore => match host.maximized.take() {
+                    // winit won't restore a borderless window on macOS, because it doesn't
+                    // see it as maximized (`Host::is_maximized`): put the frame back directly.
+                    Some((position, size)) => {
+                        let _ = window.request_surface_size(size.into());
+                        window.set_outer_position(position.into());
+                    }
+                    None => window.set_maximized(false),
+                },
                 CaptionButton::Close => {}
             }
         } else if let Some(form) = self.ui.forms.get_mut(id) {

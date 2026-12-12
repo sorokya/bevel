@@ -1,0 +1,595 @@
+//! Test helper: drives bevel's examples with OS-level mouse input on Windows and macOS, the
+//! way `tools/linux-ui` does on Linux (docs/testing.md). It moves the real pointer, so nobody
+//! should use the machine while it runs. Run it inside the desktop session:
+//!
+//! ```sh
+//! cargo build -p hello -p spike-popup -p desktop-drive
+//! cargo xtask gui-run -- target/debug/desktop-drive window target/debug/hello
+//! cargo xtask gui-run -- target/debug/desktop-drive popup target/debug/spike-popup
+//! ```
+//!
+//! On macOS the first run asks for the Accessibility permission (to send input) and Screen
+//! Recording (to list windows and take screenshots).
+//!
+//! Screenshots land in `target/desktop-drive/`.
+
+#[cfg(any(windows, target_os = "macos"))]
+fn main() {
+    #[cfg(target_os = "macos")]
+    responsibility::become_responsible();
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let result = match args
+        .iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .as_slice()
+    {
+        ["window", exe] => drive::window(exe),
+        ["popup", exe] => drive::popup(exe),
+        ["list"] => drive::list(),
+        _ => Err("usage: desktop-drive (window <hello> | popup <spike-popup> | list)".into()),
+    };
+    match result {
+        Ok(()) => println!("== passed"),
+        Err(error) => {
+            println!("FAIL: {error}");
+            std::process::exit(1);
+        }
+    }
+}
+
+/// macOS checks privacy permissions (Accessibility, Screen Recording) against the
+/// *responsible* process: normally the app that started us, here `cargo xtask gui-run`'s
+/// launcher script, which isn't signed and changes with every command. Relaunch ourselves
+/// with responsibility disclaimed, as Terminal and debuggers do for their children, so macOS
+/// checks this binary and its stable signature (tools/desktop-drive/macos-sign.sh).
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)] // posix_spawn and its attributes
+mod responsibility {
+    use std::{ffi::CString, os::unix::ffi::OsStrExt as _};
+
+    const MARK: &str = "DESKTOP_DRIVE_RESPONSIBLE";
+
+    unsafe extern "C" {
+        // libSystem; not in public headers, but stable and widely used.
+        fn responsibility_spawnattrs_setdisclaim(
+            attrs: *mut libc::posix_spawnattr_t,
+            disclaim: libc::c_int,
+        ) -> libc::c_int;
+    }
+
+    pub fn become_responsible() {
+        if std::env::var_os(MARK).is_some() {
+            return;
+        }
+        let Ok(exe) = std::env::current_exe() else {
+            return;
+        };
+        let cstring = |bytes: &[u8]| CString::new(bytes).expect("no NUL in arguments");
+        let path = cstring(exe.as_os_str().as_bytes());
+        let args: Vec<CString> = std::env::args_os()
+            .map(|arg| cstring(arg.as_bytes()))
+            .collect();
+        let env: Vec<CString> = std::env::vars_os()
+            .map(|(k, v)| cstring(&[k.as_bytes(), b"=", v.as_bytes()].concat()))
+            .chain([cstring(format!("{MARK}=1").as_bytes())])
+            .collect();
+        let pointers = |strings: &[CString]| -> Vec<*mut libc::c_char> {
+            strings
+                .iter()
+                .map(|s| s.as_ptr().cast_mut())
+                .chain([std::ptr::null_mut()])
+                .collect()
+        };
+        let (argv, envp) = (pointers(&args), pointers(&env));
+        // SAFETY: the attributes are initialized before use and destroyed after; argv and envp
+        // are NUL-terminated arrays of C strings that outlive the call.
+        unsafe {
+            let mut attrs: libc::posix_spawnattr_t = std::mem::zeroed();
+            if libc::posix_spawnattr_init(&mut attrs) != 0 {
+                return;
+            }
+            responsibility_spawnattrs_setdisclaim(&mut attrs, 1);
+            let mut pid = 0;
+            let spawned = libc::posix_spawn(
+                &mut pid,
+                path.as_ptr(),
+                std::ptr::null(),
+                &attrs,
+                argv.as_ptr(),
+                envp.as_ptr(),
+            );
+            libc::posix_spawnattr_destroy(&mut attrs);
+            if spawned != 0 {
+                eprintln!("desktop-drive: couldn't relaunch, continuing as is");
+                return;
+            }
+            let mut status = 0;
+            libc::waitpid(pid, &mut status, 0);
+            std::process::exit(if libc::WIFEXITED(status) {
+                libc::WEXITSTATUS(status)
+            } else {
+                1
+            });
+        }
+    }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn main() {
+    eprintln!("desktop-drive runs on Windows and macOS; on Linux use `cargo xtask linux-ui`");
+    std::process::exit(1);
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+mod drive {
+    use std::{
+        io::{BufRead, BufReader},
+        path::PathBuf,
+        process::{Child, Command, Stdio},
+        sync::{Arc, Mutex},
+        thread,
+        time::{Duration, Instant},
+    };
+
+    use enigo::{Button, Coordinate, Direction, Enigo, Mouse, Settings};
+    use xcap::{Monitor, Window};
+
+    pub type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+    /// A window's outer rectangle in the units the OS uses for pointer positions: physical
+    /// pixels on Windows, points on macOS.
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    struct Rect {
+        x: i32,
+        y: i32,
+        w: i32,
+        h: i32,
+    }
+
+    impl Rect {
+        fn of(window: &Window) -> Result<Self> {
+            Ok(Self {
+                x: window.x()?,
+                y: window.y()?,
+                w: window.width()? as i32,
+                h: window.height()? as i32,
+            })
+        }
+
+        fn bottom(self) -> i32 {
+            self.y + self.h
+        }
+    }
+
+    /// A launched example, with its stderr collected.
+    struct App {
+        child: Child,
+        lines: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl App {
+        fn launch(exe: &str) -> Result<Self> {
+            let mut child = Command::new(exe)
+                .env("RUST_LOG", "bevel::dev=debug,info")
+                .stderr(Stdio::piped())
+                .spawn()
+                .map_err(|e| format!("can't start {exe}: {e}"))?;
+            let lines = Arc::new(Mutex::new(Vec::new()));
+            let stderr = child.stderr.take().expect("piped");
+            let sink = lines.clone();
+            thread::spawn(move || {
+                for line in BufReader::new(stderr)
+                    .lines()
+                    .map_while(std::io::Result::ok)
+                {
+                    eprintln!("  | {line}");
+                    sink.lock().unwrap().push(line);
+                }
+            });
+            Ok(Self { child, lines })
+        }
+
+        fn count(&self, needle: &str) -> usize {
+            self.lines
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|line| line.contains(needle))
+                .count()
+        }
+
+        fn windows(&self) -> Result<Vec<Window>> {
+            let pid = self.child.id();
+            Ok(Window::all()?
+                .into_iter()
+                .filter(|window| window.pid().ok() == Some(pid))
+                .filter(|window| !window.is_minimized().unwrap_or(false))
+                .collect())
+        }
+
+        /// The app's windows, largest first, once there are `n`.
+        fn wait_windows(&self, n: usize) -> Result<Vec<Rect>> {
+            let mut rects = Vec::new();
+            wait(&format!("{n} window(s)"), || {
+                let windows = self.windows()?;
+                rects = windows.iter().map(Rect::of).collect::<Result<Vec<_>>>()?;
+                rects.sort_by_key(|r| -(r.w * r.h));
+                Ok(rects.len() == n)
+            })?;
+            Ok(rects)
+        }
+
+        fn rect(&self) -> Result<Rect> {
+            Ok(self.wait_windows(1)?[0])
+        }
+
+        /// The window's rectangle once it stops changing: macOS animates windows opening, and
+        /// moves and resizes finish asynchronously.
+        fn settled(&self) -> Result<Rect> {
+            let mut last = self.rect()?;
+            let mut same = 0;
+            wait("the window to settle", || {
+                pause(100);
+                let rect = self.rect()?;
+                same = if rect == last { same + 1 } else { 0 };
+                last = rect;
+                Ok(same >= 3)
+            })?;
+            Ok(last)
+        }
+
+        fn exited(&mut self) -> bool {
+            matches!(self.child.try_wait(), Ok(Some(_)))
+        }
+    }
+
+    impl Drop for App {
+        fn drop(&mut self) {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+    }
+
+    fn wait(what: &str, mut done: impl FnMut() -> Result<bool>) -> Result {
+        let started = Instant::now();
+        while started.elapsed() < Duration::from_secs(10) {
+            if done()? {
+                return Ok(());
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+        Err(format!("timed out waiting for {what}").into())
+    }
+
+    fn pause(ms: u64) {
+        thread::sleep(Duration::from_millis(ms));
+    }
+
+    struct Pointer(Enigo);
+
+    impl Pointer {
+        fn new() -> Result<Self> {
+            Ok(Self(Enigo::new(&Settings::default())?))
+        }
+
+        fn to(&mut self, (x, y): (i32, i32)) -> Result {
+            self.0.move_mouse(x, y, Coordinate::Abs)?;
+            pause(50);
+            Ok(())
+        }
+
+        fn click(&mut self, at: (i32, i32)) -> Result {
+            self.to(at)?;
+            self.0.button(Button::Left, Direction::Press)?;
+            pause(50);
+            self.0.button(Button::Left, Direction::Release)?;
+            pause(150);
+            Ok(())
+        }
+
+        /// Presses at `from`, moves to `from + by` in steps, and releases. The OS runs moves
+        /// and resizes after the press, so give it time.
+        fn drag(&mut self, from: (i32, i32), by: (i32, i32)) -> Result {
+            self.to(from)?;
+            self.0.button(Button::Left, Direction::Press)?;
+            pause(300);
+            for step in 1..=6 {
+                self.to((from.0 + by.0 * step / 6, from.1 + by.1 * step / 6))?;
+                pause(50);
+            }
+            pause(200);
+            self.0.button(Button::Left, Direction::Release)?;
+            pause(400);
+            Ok(())
+        }
+    }
+
+    /// Maps logical pixels inside a window of known logical width to screen positions.
+    fn at(rect: Rect, logical_width: i32, x: i32, y: i32) -> (i32, i32) {
+        let scale = f64::from(rect.w) / f64::from(logical_width);
+        (
+            rect.x + (f64::from(x) * scale).round() as i32,
+            rect.y + (f64::from(y) * scale).round() as i32,
+        )
+    }
+
+    fn near(a: i32, b: i32, slack: i32) -> bool {
+        (a - b).abs() <= slack
+    }
+
+    fn out_dir() -> Result<PathBuf> {
+        let dir = PathBuf::from("target/desktop-drive");
+        std::fs::create_dir_all(&dir)?;
+        Ok(dir)
+    }
+
+    /// Saves the screen area around `rects`. A failure is only reported: screenshots are
+    /// for people, not for the checks.
+    fn screenshot(name: &str, rects: &[Rect]) {
+        let result = (|| -> Result<PathBuf> {
+            let left = rects.iter().map(|r| r.x).min().unwrap_or(0) - 20;
+            let top = rects.iter().map(|r| r.y).min().unwrap_or(0) - 20;
+            let right = rects.iter().map(|r| r.x + r.w).max().unwrap_or(0) + 20;
+            let bottom = rects.iter().map(|r| r.bottom()).max().unwrap_or(0) + 20;
+            let monitor = Monitor::from_point(left + 30, top + 30)?;
+            let image = monitor.capture_image()?;
+            // The image is in physical pixels; positions may be in points.
+            let scale = f64::from(image.width()) / f64::from(monitor.width()?);
+            let px = |v: i32| (f64::from(v) * scale).round().max(0.0) as u32;
+            let (mx, my) = (monitor.x()?, monitor.y()?);
+            let x = px(left - mx).min(image.width() - 1);
+            let y = px(top - my).min(image.height() - 1);
+            let w = px(right - left).min(image.width() - x);
+            let h = px(bottom - top).min(image.height() - y);
+            let crop = image::imageops::crop_imm(&image, x, y, w, h).to_image();
+            let path = out_dir()?.join(format!("{name}.png"));
+            crop.save(&path)?;
+            Ok(path)
+        })();
+        match result {
+            Ok(path) => println!("screenshot {}", path.display()),
+            Err(error) => println!("warning: no screenshot {name}: {error}"),
+        }
+    }
+
+    /// macOS lists other apps' windows, and lets us capture the screen, only with the Screen
+    /// Recording permission. Asks for it (once; macOS remembers the answer).
+    #[cfg(target_os = "macos")]
+    #[allow(unsafe_code)] // Two CoreGraphics calls without arguments.
+    fn screen_access() -> Result {
+        #[link(name = "CoreGraphics", kind = "framework")]
+        unsafe extern "C" {
+            fn CGPreflightScreenCaptureAccess() -> bool;
+            fn CGRequestScreenCaptureAccess() -> bool;
+        }
+        // SAFETY: both only read or request the process's permission.
+        if unsafe { CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() } {
+            Ok(())
+        } else {
+            Err(
+                "needs the Screen Recording permission: allow it in System Settings → \
+                 Privacy & Security → Screen Recording, then run again"
+                    .into(),
+            )
+        }
+    }
+
+    #[cfg(windows)]
+    fn screen_access() -> Result {
+        Ok(())
+    }
+
+    /// Asks for both permissions at once, so a first run brings up both prompts.
+    fn permissions() -> Result<Pointer> {
+        let pointer = Pointer::new();
+        let screen = screen_access();
+        match (pointer, screen) {
+            (Ok(pointer), Ok(())) => Ok(pointer),
+            (Err(input), Ok(())) => Err(input),
+            (Ok(_), Err(screen)) => Err(screen),
+            (Err(input), Err(screen)) => Err(format!("{input}; and it {screen}").into()),
+        }
+    }
+
+    /// Prints which process macOS holds responsible for us and what the permission checks
+    /// say, for debugging.
+    #[cfg(target_os = "macos")]
+    #[allow(unsafe_code)] // read-only queries
+    fn report_permissions() {
+        unsafe extern "C" {
+            fn responsibility_get_pid_responsible_for_pid(pid: libc::pid_t) -> libc::pid_t;
+        }
+        #[link(name = "ApplicationServices", kind = "framework")]
+        unsafe extern "C" {
+            fn AXIsProcessTrusted() -> bool;
+        }
+        #[link(name = "CoreGraphics", kind = "framework")]
+        unsafe extern "C" {
+            fn CGPreflightScreenCaptureAccess() -> bool;
+        }
+        // SAFETY: plain queries about this process.
+        unsafe {
+            let pid = libc::getpid();
+            println!(
+                "pid {pid}, responsible pid {}, accessibility {}, screen recording {}",
+                responsibility_get_pid_responsible_for_pid(pid),
+                AXIsProcessTrusted(),
+                CGPreflightScreenCaptureAccess()
+            );
+        }
+    }
+
+    #[cfg(windows)]
+    fn report_permissions() {}
+
+    /// Prints every window the OS reports, for debugging.
+    pub fn list() -> Result {
+        report_permissions();
+        screen_access()?;
+        for window in Window::all()? {
+            println!(
+                "pid {:?} {:?} {:?} at {:?}",
+                window.pid(),
+                window.app_name(),
+                window.title(),
+                Rect::of(&window)
+            );
+        }
+        Ok(())
+    }
+
+    /// hello: one 300×200 (logical) form with a label and an Increment button.
+    pub fn window(exe: &str) -> Result {
+        const WIDTH: i32 = 300;
+        let mut pointer = permissions()?;
+        let mut app = App::launch(exe)?;
+        let start = app.settled()?;
+        println!("window at {start:?}");
+        screenshot("window-start", &[start]);
+
+        for _ in 0..3 {
+            pointer.click(at(start, WIDTH, 51, 74))?;
+        }
+        wait("3 messages", || Ok(app.count("dispatched message") == 3))?;
+        println!("ok: 3 clicks -> 3 messages");
+
+        pointer.drag(at(start, WIDTH, 60, 10), (120, 80))?;
+        let moved = app.settled()?;
+        if !(near(moved.x, start.x + 120, 12) && near(moved.y, start.y + 80, 12)) {
+            return Err(format!(
+                "caption drag: expected about +120,+80 from {start:?}, got {moved:?}"
+            )
+            .into());
+        }
+        println!(
+            "ok: caption drag moved the window to {},{}",
+            moved.x, moved.y
+        );
+
+        let corner = at(moved, WIDTH, WIDTH - 2, 200 - 2);
+        pointer.drag(corner, (60, 40))?;
+        let resized = app.settled()?;
+        if !(near(resized.w, moved.w + 60, 12) && near(resized.h, moved.h + 40, 12)) {
+            return Err(format!(
+                "corner drag: expected about +60,+40 from {moved:?}, got {resized:?}"
+            )
+            .into());
+        }
+        println!(
+            "ok: corner drag resized the window to {}x{}",
+            resized.w, resized.h
+        );
+        let width = (f64::from(WIDTH) * f64::from(resized.w) / f64::from(moved.w)).round() as i32;
+        screenshot("window-resized", &[resized]);
+
+        // Caption buttons, right to left: close, a 2 px gap, maximize, minimize (frame.rs).
+        pointer.click(at(resized, width, width - 32, 13))?;
+        let monitor = Monitor::from_point(resized.x + 10, resized.y + 10)?;
+        let maximized = {
+            let mut rect = resized;
+            wait("the window to grow", || {
+                rect = app.rect()?;
+                Ok(rect.w > resized.w + 50)
+            })?;
+            app.settled()?
+        };
+        let screen = (monitor.width()? as i32, monitor.height()? as i32);
+        if !near(maximized.w, screen.0, 4) || maximized.h < screen.1 * 3 / 4 {
+            return Err(format!("maximize: {maximized:?} on a {screen:?} screen").into());
+        }
+        println!("ok: maximize filled the screen: {maximized:?} on {screen:?}");
+        screenshot("window-maximized", &[maximized]);
+
+        // Maximized windows have no border: the restore button is 2 px further up and right.
+        let max_width =
+            (f64::from(width) * f64::from(maximized.w) / f64::from(resized.w)).round() as i32;
+        pointer.click(at(maximized, max_width, max_width - 28, 9))?;
+        let restored = {
+            wait("the window to shrink", || {
+                Ok(app.rect()?.w < maximized.w - 50)
+            })?;
+            app.settled()?
+        };
+        if !(near(restored.w, resized.w, 4) && near(restored.h, resized.h, 4)) {
+            return Err(format!("restore: expected {resized:?}, got {restored:?}").into());
+        }
+        println!("ok: restore brought back {}x{}", restored.w, restored.h);
+
+        pointer.click(at(restored, width, width - 14, 13))?;
+        wait("the app to exit", || Ok(app.exited()))?;
+        println!("ok: close button exited the app");
+
+        let app = App::launch(exe)?;
+        let rect = app.settled()?;
+        pointer.click(at(rect, WIDTH, WIDTH - 48, 13))?;
+        wait("the window to minimize", || Ok(app.windows()?.is_empty()))?;
+        println!("ok: minimize hid the window");
+        Ok(())
+    }
+
+    /// spike-popup: a 320×200 (logical) window with a button near the bottom that opens a
+    /// popup mostly outside the window.
+    pub fn popup(exe: &str) -> Result {
+        const WIDTH: i32 = 320;
+        const HEIGHT: i32 = 200;
+        let mut pointer = permissions()?;
+        let app = App::launch(exe)?;
+        let outer = app.settled()?;
+        // Unlike bevel's forms, the spike's parent has the OS's title bar and borders: find
+        // the client area from its known size. The scale comes from the monitor.
+        let monitor = Monitor::from_point(outer.x + 10, outer.y + 10)?;
+        let scale = if cfg!(target_os = "macos") {
+            1.0 // positions are in points
+        } else {
+            f64::from(monitor.scale_factor()?)
+        };
+        let (w, h) = (
+            (f64::from(WIDTH) * scale).round() as i32,
+            (f64::from(HEIGHT) * scale).round() as i32,
+        );
+        let side = (outer.w - w) / 2;
+        let parent = Rect {
+            x: outer.x + side,
+            y: outer.bottom() - side - h,
+            w,
+            h,
+        };
+        println!("parent window at {outer:?}, client area {parent:?}");
+
+        pointer.click(at(parent, WIDTH, 70, 172))?;
+        let rects = app.wait_windows(2)?;
+        pause(500);
+        let popup = rects[1];
+        println!("popup at {popup:?}");
+        screenshot("popup-open", &[outer, popup]);
+        if popup.bottom() <= parent.bottom() {
+            return Err(format!("the popup {popup:?} doesn't extend below {parent:?}").into());
+        }
+        let (button_x, button_bottom) = at(parent, WIDTH, 10, 184);
+        if !(near(popup.x, button_x, 4) && near(popup.y, button_bottom, 4)) {
+            println!(
+                "note: popup at {},{}; the button's bottom-left is {button_x},{button_bottom}",
+                popup.x, popup.y
+            );
+        } else {
+            println!("ok: the popup hangs from the button's bottom-left corner");
+        }
+        println!(
+            "ok: the popup extends {} below the window",
+            popup.bottom() - parent.bottom()
+        );
+
+        let before = app.count("popup: PointerButton");
+        pointer.click((popup.x + popup.w / 2, popup.bottom() - 20))?;
+        wait("input in the popup", || {
+            Ok(app.count("popup: PointerButton") > before)
+        })?;
+        println!("ok: the popup gets pointer input, including outside the parent");
+
+        pointer.click(at(parent, WIDTH, 200, 60))?;
+        app.wait_windows(1)?;
+        println!("ok: clicking the parent closed the popup");
+        Ok(())
+    }
+}
