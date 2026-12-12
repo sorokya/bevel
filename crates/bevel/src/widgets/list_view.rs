@@ -449,6 +449,7 @@ impl<M: 'static> ListView<M> {
         } else {
             (s.button_face, s.button_text)
         };
+        let sel_text = cx.text_color_named("ListView.Item.Selected", sel_text);
         let text_color = if self.base.enabled {
             s.window_text
         } else {

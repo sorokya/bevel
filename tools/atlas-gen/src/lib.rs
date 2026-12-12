@@ -283,6 +283,16 @@ enum Primitive {
         width: f32,
         paint: PaintSpec,
     },
+    /// A filled and/or outlined polygon. Points are part-local atlas pixels in order; the
+    /// outline is the last `border.width` pixels inside each edge. Used for the pointed
+    /// trackbar thumbs, whose shape is drawn rather than transcribed.
+    Polygon {
+        points: Vec<(f32, f32)>,
+        #[serde(default, deserialize_with = "optional")]
+        fill: Option<Fill>,
+        #[serde(default, deserialize_with = "optional")]
+        border: Option<Border>,
+    },
     /// A pixel pattern: each character that appears in `colors` fills its whole 1×1 cell.
     Pattern {
         at: (i32, i32),
@@ -797,9 +807,64 @@ impl Primitive {
                 }
                 check_paint(part, paint, roles)?;
             }
+            Self::Polygon {
+                points,
+                fill,
+                border,
+            } => {
+                if points.len() < 3 {
+                    return Err(format!(
+                        "atlas.ron: part {part:?} has a polygon with fewer than 3 points"
+                    ));
+                }
+                for (x, y) in points {
+                    if !x.is_finite()
+                        || !y.is_finite()
+                        || *x < 0.0
+                        || *y < 0.0
+                        || *x > bounds.width as f32
+                        || *y > bounds.height as f32
+                    {
+                        return Err(format!(
+                            "atlas.ron: part {part:?} has a polygon point ({x}, {y}) outside its {}×{} rectangle",
+                            bounds.width, bounds.height
+                        ));
+                    }
+                }
+                if fill.is_none() && border.is_none() {
+                    return Err(format!(
+                        "atlas.ron: part {part:?} has a polygon with no fill or border"
+                    ));
+                }
+                if let Some(fill) = fill {
+                    validate_fill(part, fill, roles)?;
+                }
+                if let Some(border) = border {
+                    check_border(part, border, roles)?;
+                }
+            }
             Self::Pattern { at, rows, colors } => {
                 let height = rows.len() as i32;
                 let width = rows.iter().map(String::len).max().unwrap_or(0) as i32;
+                if width > 16 || height > 16 {
+                    return Err(format!(
+                        "atlas.ron: part {part:?} has a {width}×{height} pattern (at most 16×16); draw it from primitives or split it"
+                    ));
+                }
+                let mut symbols = std::collections::BTreeSet::new();
+                for row in rows {
+                    for cell in row.chars() {
+                        if cell != '.' {
+                            symbols.insert(cell);
+                        }
+                    }
+                }
+                if symbols.len() > 4 {
+                    return Err(format!(
+                        "atlas.ron: part {part:?} uses {} pattern symbols (at most 4); a hand-designed glyph keeps to a few colours — draw shading with primitives",
+                        symbols.len()
+                    ));
+                }
                 if at.0 < 0
                     || at.1 < 0
                     || at.0 + width > bounds.width
@@ -838,6 +903,12 @@ fn validate_stops(
     if stops.is_empty() {
         return Err(format!(
             "atlas.ron: part {part:?} has a gradient with no stops"
+        ));
+    }
+    if stops.len() > 8 {
+        return Err(format!(
+            "atlas.ron: part {part:?} has a gradient with {} stops (at most 8); use a few measured stops, not a transcribed row",
+            stops.len()
         ));
     }
     let mut last = f32::NEG_INFINITY;
@@ -1093,6 +1164,22 @@ impl Primitive {
                 };
                 inside.then(|| single(paint.role.as_str(), paint.shade, roles))
             }
+            Self::Polygon {
+                points,
+                fill,
+                border,
+            } => {
+                if !inside_polygon(points, p) {
+                    return None;
+                }
+                if let Some(border) = border
+                    && distance_to_polygon(points, p) <= border.width as f32
+                {
+                    return Some(single(border.role.as_str(), border.shade, roles));
+                }
+                let rect = polygon_bounds(points);
+                fill.as_ref().and_then(|fill| fill.sample(p, rect, roles))
+            }
             Self::Pattern { at, rows, colors } => {
                 let x = (p.x.floor() as i32) - at.0;
                 let y = (p.y.floor() as i32) - at.1;
@@ -1278,6 +1365,69 @@ fn inside_ellipse(rect: IntRect, p: Point) -> bool {
     let dx = (p.x - cx) / rx;
     let dy = (p.y - cy) / ry;
     dx * dx + dy * dy <= 1.0
+}
+
+/// Even-odd ray cast against a closed polygon.
+fn inside_polygon(points: &[(f32, f32)], p: Point) -> bool {
+    let mut inside = false;
+    let mut j = points.len() - 1;
+    for i in 0..points.len() {
+        let (xi, yi) = points[i];
+        let (xj, yj) = points[j];
+        if (yi > p.y) != (yj > p.y) {
+            let x = xi + (p.y - yi) * (xj - xi) / (yj - yi);
+            if p.x < x {
+                inside = !inside;
+            }
+        }
+        j = i;
+    }
+    inside
+}
+
+/// Distance from a point to a closed polygon's outline.
+fn distance_to_polygon(points: &[(f32, f32)], p: Point) -> f32 {
+    let mut nearest = f32::INFINITY;
+    let mut j = points.len() - 1;
+    for i in 0..points.len() {
+        nearest = nearest.min(distance_to_segment(p, points[j], points[i]));
+        j = i;
+    }
+    nearest
+}
+
+fn distance_to_segment(p: Point, a: (f32, f32), b: (f32, f32)) -> f32 {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let length_squared = dx * dx + dy * dy;
+    let t = if length_squared > 0.0 {
+        (((p.x - a.0) * dx + (p.y - a.1) * dy) / length_squared).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let (x, y) = (a.0 + dx * t, a.1 + dy * t);
+    ((p.x - x) * (p.x - x) + (p.y - y) * (p.y - y)).sqrt()
+}
+
+/// The smallest integer rectangle containing a polygon, used as a gradient's extent.
+fn polygon_bounds(points: &[(f32, f32)]) -> IntRect {
+    let mut min_x = f32::INFINITY;
+    let mut min_y = f32::INFINITY;
+    let mut max_x = f32::NEG_INFINITY;
+    let mut max_y = f32::NEG_INFINITY;
+    for (x, y) in points {
+        min_x = min_x.min(*x);
+        min_y = min_y.min(*y);
+        max_x = max_x.max(*x);
+        max_y = max_y.max(*y);
+    }
+    let x = min_x.floor() as i32;
+    let y = min_y.floor() as i32;
+    IntRect {
+        x,
+        y,
+        width: ((max_x.ceil() as i32) - x).max(1),
+        height: ((max_y.ceil() as i32) - y).max(1),
+    }
 }
 
 /// Encodes an image with explicit, deterministic settings.
@@ -1525,6 +1675,24 @@ mod tests {
     }
 
     #[test]
+    fn polygon_fills_interior_and_borders_edges() {
+        let primitive = Primitive::Polygon {
+            points: vec![(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0)],
+            fill: Some(Fill::Solid(solid("white"))),
+            border: Some(Border {
+                role: "black".to_owned(),
+                shade: 255,
+                width: 1,
+            }),
+        };
+        let roles = roles();
+        let inside = pixel_at(std::slice::from_ref(&primitive), &roles, 2, 2).first;
+        let border = pixel_at(std::slice::from_ref(&primitive), &roles, 2, 0).first;
+        assert_eq!(inside, 1, "interior uses the fill role");
+        assert_eq!(border, 2, "the top edge uses the border role");
+    }
+
+    #[test]
     fn patterns_fill_whole_cells() {
         let mut colors = BTreeMap::new();
         colors.insert("#".to_owned(), solid("red"));
@@ -1728,6 +1896,79 @@ mod tests {
         let error =
             validate_parts(&recipes, &parts, &role_indices(&manifest.roles).unwrap()).unwrap_err();
         assert!(error.contains("unknown role"), "{error}");
+    }
+
+    #[test]
+    fn validation_rejects_transcribed_patterns_and_gradients() {
+        let rect = RectDef {
+            x: 0,
+            y: 0,
+            width: 4,
+            height: 4,
+        };
+        let manifest = manifest(&[("A.Normal", rect, Margins::default())]);
+        let parts = manifest.parts.0.into_iter().collect::<BTreeMap<_, _>>();
+        let roles = role_indices(&manifest.roles).unwrap();
+        let mut colors = BTreeMap::new();
+        colors.insert("#".to_owned(), solid("white"));
+        let long = Primitive::Pattern {
+            at: (0, 0),
+            rows: vec!["#".repeat(17)],
+            colors: colors.clone(),
+        };
+        let error = validate_parts(
+            &recipe(&[("A.Normal", PartRecipe(vec![long]))]),
+            &parts,
+            &roles,
+        )
+        .unwrap_err();
+        assert!(
+            error.contains("A.Normal") && error.contains("17×1"),
+            "{error}"
+        );
+
+        let mut many = BTreeMap::new();
+        for symbol in ["a", "b", "c", "d", "e"] {
+            many.insert(symbol.to_owned(), solid("white"));
+        }
+        let noisy = Primitive::Pattern {
+            at: (0, 0),
+            rows: vec!["abcde".to_owned()],
+            colors: many,
+        };
+        let error = validate_parts(
+            &recipe(&[("A.Normal", PartRecipe(vec![noisy]))]),
+            &parts,
+            &roles,
+        )
+        .unwrap_err();
+        assert!(
+            error.contains("A.Normal") && error.contains("5 pattern symbols"),
+            "{error}"
+        );
+
+        let stops = (0..9)
+            .map(|i| GradientStop {
+                at: i as f32 / 8.0,
+                role: "white".to_owned(),
+                shade: 255,
+            })
+            .collect();
+        let ramp = Primitive::Gradient {
+            rect,
+            direction: Direction::Vertical,
+            stops,
+        };
+        let error = validate_parts(
+            &recipe(&[("A.Normal", PartRecipe(vec![ramp]))]),
+            &parts,
+            &roles,
+        )
+        .unwrap_err();
+        assert!(
+            error.contains("A.Normal") && error.contains("9 stops"),
+            "{error}"
+        );
     }
 
     #[test]

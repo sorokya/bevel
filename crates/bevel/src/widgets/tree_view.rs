@@ -645,6 +645,7 @@ impl<M: 'static> TreeView<M> {
         } else {
             (s.button_face, s.button_text)
         };
+        let sel_text = cx.text_color_named("TreeView.Item.Selected", sel_text);
         let top = self.top_row();
         let visible = (area.height + height - 1) / height;
         let x0 = area.x - self.hscroll.pos();

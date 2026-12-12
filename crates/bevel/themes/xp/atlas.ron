@@ -86,8 +86,7 @@ AtlasRecipe(
             ),
         ],
         "Window.Caption.Active": [
-            // resizable active caption
-            RoundedRect(
+RoundedRect(
                 rect: (x: 0, y: 0, width: 64, height: 30),
                 radius: (top_left: 8, top_right: 8, bottom_right: 0, bottom_left: 0),
                 hard: true,
@@ -95,106 +94,73 @@ AtlasRecipe(
                     rect: (x: 0, y: 0, width: 64, height: 30),
                     direction: Vertical,
                     stops: [
-                        (at: 0.017, role: "caption_edge"),
-                        (at: 0.050, role: "caption_light"),
-                        (at: 0.083, role: "caption_second"),
-                        (at: 0.117, role: "caption_bright"),
-                        (at: 0.150, role: "caption_four"),
-                        (at: 0.183, role: "caption_five"),
-                        (at: 0.217, role: "caption_six"),
-                        (at: 0.250, role: "caption_base"),
-                        (at: 0.283, role: "caption_base"),
-                        (at: 0.317, role: "caption_base"),
-                        (at: 0.350, role: "caption"),
-                        (at: 0.383, role: "caption"),
-                        (at: 0.417, role: "caption"),
-                        (at: 0.450, role: "caption"),
-                        (at: 0.483, role: "caption"),
-                        (at: 0.517, role: "caption_mid2"),
-                        (at: 0.550, role: "caption_mid2"),
-                        (at: 0.583, role: "caption_edge"),
-                        (at: 0.617, role: "caption_lower"),
-                        (at: 0.650, role: "caption_low"),
-                        (at: 0.683, role: "caption_lower3"),
-                        (at: 0.717, role: "caption_lower4"),
-                        (at: 0.750, role: "caption_glow"),
-                        (at: 0.783, role: "caption_glow"),
-                        (at: 0.817, role: "caption_glow"),
-                        (at: 0.850, role: "caption_glow"),
-                        (at: 0.883, role: "caption_glow2"),
-                        (at: 0.917, role: "caption_glow3"),
-                        (at: 0.950, role: "caption_deep"),
-                        (at: 0.983, role: "caption_bottom"),
+                        (at: 0.0000, role: "caption_edge"),
+                        (at: 0.1000, role: "caption_bright"),
+                        (at: 0.2500, role: "caption"),
+                        (at: 0.5500, role: "caption_low"),
+                        (at: 0.8000, role: "caption_glow3"),
+                        (at: 0.9830, role: "caption_bottom"),
                     ],
                 ),
             ),
-            // Measured top-corner bevel (20x8 source cells, 1:1 in the 9-slice).
-            Pattern(
-                at: (0, 0),
-                rows: [".....nddggjjjkpwwwwu", "...ddttlrrrqqqqqqqqq", "..dsttlllrrrrqqqqqqq", ".ikauuuuutttltttltll", ".inbbbbwuuuttttttttt", "cvnaaabbwuuuuuuttttu", "ccidaabbwuuuuuuuuuuu", "ecidaabwwuuuuuuuuuuu"],
-                colors: { "a": (role: "caption_bevel_a"), "b": (role: "caption_bevel_b"), "c": (role: "caption_bevel_c"), "d": (role: "caption_bevel_d"), "e": (role: "caption_bevel_e"), "f": (role: "caption_bevel_f"), "g": (role: "caption_bevel_g"), "h": (role: "caption_bevel_h"), "i": (role: "caption_bevel_i"), "j": (role: "caption_bevel_j"), "k": (role: "caption_bevel_k"), "l": (role: "caption_bevel_l"), "m": (role: "caption_bevel_m"), "n": (role: "caption_bevel_n"), "o": (role: "caption_bevel_o"), "p": (role: "caption_bevel_p"), "q": (role: "caption_bevel_q"), "r": (role: "caption_bevel_r"), "s": (role: "caption_bevel_s"), "t": (role: "caption_bevel_t"), "u": (role: "caption_bevel_u"), "v": (role: "caption_bevel_v"), "w": (role: "caption_bevel_w"), "x": (role: "caption_bevel_x") },
+Arc(
+                rect: (x: 0, y: 0, width: 16, height: 16),
+                start: 180.0, end: 270.0, width: 1.0, paint: (role: "caption_edge_dark"),
             ),
-            // Measured top-corner bevel (20x8 source cells, 1:1 in the 9-slice).
-            Pattern(
-                at: (44, 0),
-                rows: ["ppxxxxxxxxxxxxh.....", "qqqqqqqqqqqrrltho...", "rrrrrrrrrrrlllttsh..", "ssttssssssswsssspmh.", "ppppppppkkvvjggjmfe.", "vvvvjjjjggmmhffffcce", "............qffoccee", "eeeeeeeeeeeeqqooceee"],
-                colors: { "a": (role: "caption_bevel_a"), "b": (role: "caption_bevel_b"), "c": (role: "caption_bevel_c"), "d": (role: "caption_bevel_d"), "e": (role: "caption_bevel_e"), "f": (role: "caption_bevel_f"), "g": (role: "caption_bevel_g"), "h": (role: "caption_bevel_h"), "i": (role: "caption_bevel_i"), "j": (role: "caption_bevel_j"), "k": (role: "caption_bevel_k"), "l": (role: "caption_bevel_l"), "m": (role: "caption_bevel_m"), "n": (role: "caption_bevel_n"), "o": (role: "caption_bevel_o"), "p": (role: "caption_bevel_p"), "q": (role: "caption_bevel_q"), "r": (role: "caption_bevel_r"), "s": (role: "caption_bevel_s"), "t": (role: "caption_bevel_t"), "u": (role: "caption_bevel_u"), "v": (role: "caption_bevel_v"), "w": (role: "caption_bevel_w"), "x": (role: "caption_bevel_x") },
+Arc(
+                rect: (x: 48, y: 0, width: 16, height: 16),
+                start: 270.0, end: 360.0, width: 1.0, paint: (role: "caption_edge_dark"),
             ),
-            // Dark side bevel over the caption, below the rounded top corners.
-            Gradient(
-                rect: (x: 0, y: 8, width: 4, height: 22),
-                direction: Horizontal,
-                stops: [
-                    (at: 0.125, role: "caption_edge_dark"),
-                    (at: 0.375, role: "caption_edge_mid"),
-                    (at: 0.625, role: "caption_edge_light"),
-                    (at: 0.875, role: "caption_edge_inner"),
-                ],
-            ),
-            Gradient(
-                rect: (x: 59, y: 8, width: 5, height: 22),
-                direction: Horizontal,
-                stops: [
-                    (at: 0.100, role: "caption_bevel_o"),
-                    (at: 0.300, role: "caption_bevel_o"),
-                    (at: 0.500, role: "caption_bevel_e"),
-                    (at: 0.700, role: "caption_bevel_e"),
-                    (at: 0.900, role: "frame_edge"),
-                ],
-            ),
-            // Lower side bevel (measured x=0..3 and x=595..599 rows 20..29).
-            Gradient(
-                rect: (x: 0, y: 20, width: 4, height: 9),
-                direction: Horizontal,
-                stops: [
-                    (at: 0.125, role: "frame_outer"),
-                    (at: 0.375, role: "caption_edge_light"),
-                    (at: 0.625, role: "caption_bevel_x"),
-                    (at: 0.875, role: "caption_edge"),
-                ],
-            ),
-            Gradient(
-                rect: (x: 59, y: 20, width: 5, height: 9),
-                direction: Horizontal,
-                stops: [
-                    (at: 0.100, role: "caption_bevel_x"),
-                    (at: 0.300, role: "frame_right_mid"),
-                    (at: 0.500, role: "frame_right_mid"),
-                    (at: 0.700, role: "caption_edge_mid"),
-                    (at: 0.900, role: "frame_edge"),
-                ],
-            ),
-            Gradient(
-                rect: (x: 2, y: 27, width: 2, height: 2),
-                direction: Horizontal,
-                stops: [
-                    (at: 0.250, role: "caption_edge_light"),
-                    (at: 0.750, role: "caption_bevel_x"),
-                ],
-            ),
+Gradient(
+                    rect: (x: 0, y: 8, width: 4, height: 22),
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.1250, role: "caption_edge_dark"),
+                        (at: 0.3750, role: "caption_edge_mid"),
+                        (at: 0.6250, role: "caption_edge_light"),
+                        (at: 0.8750, role: "caption_edge_inner"),
+                    ],
+                ),
+Gradient(
+                    rect: (x: 59, y: 8, width: 5, height: 22),
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.100000, role: "caption_bevel_o"),
+                        (at: 0.500000, role: "caption_bevel_e"),
+                        (at: 0.900000, role: "frame_edge"),
+                    ],
+                ),
+Gradient(
+                    rect: (x: 0, y: 20, width: 4, height: 9),
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.1250, role: "frame_outer"),
+                        (at: 0.3750, role: "caption_edge_light"),
+                        (at: 0.6250, role: "caption_bevel_x"),
+                        (at: 0.8750, role: "caption_edge"),
+                    ],
+                ),
+Gradient(
+                    rect: (x: 59, y: 20, width: 5, height: 9),
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.100000, role: "caption_bevel_x"),
+                        (at: 0.300000, role: "frame_right_mid"),
+                        (at: 0.700000, role: "caption_edge_mid"),
+                        (at: 0.900000, role: "frame_edge"),
+                    ],
+                ),
+Gradient(
+                    rect: (x: 2, y: 27, width: 2, height: 2),
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.2500, role: "caption_edge_light"),
+                        (at: 0.7500, role: "caption_bevel_x"),
+                    ],
+                ),
         ],
         "Window.Caption.Inactive": [
-            RoundedRect(
+RoundedRect(
                 rect: (x: 0, y: 0, width: 64, height: 30),
                 radius: (top_left: 8, top_right: 8, bottom_right: 0, bottom_left: 0),
                 hard: true,
@@ -202,81 +168,73 @@ AtlasRecipe(
                     rect: (x: 0, y: 0, width: 64, height: 30),
                     direction: Vertical,
                     stops: [
-                        (at: 0.017, role: "caption_inactive_edge"),
-                        (at: 0.050, role: "caption_inactive_light"),
-                        (at: 0.083, role: "caption_inactive_highlight"),
-                        (at: 0.117, role: "caption_inactive_3"),
-                        (at: 0.150, role: "caption_inactive_4"),
-                        (at: 0.183, role: "caption_inactive_5"),
-                        (at: 0.217, role: "caption_inactive_6"),
-                        (at: 0.250, role: "caption_inactive"),
-                        (at: 0.583, role: "caption_inactive_mid"),
-                        (at: 0.783, role: "caption_inactive_lower"),
-                        (at: 0.817, role: "caption_inactive_lower"),
-                        (at: 0.850, role: "caption_inactive_25"),
-                        (at: 0.883, role: "caption_inactive_26"),
-                        (at: 0.917, role: "caption_inactive_27"),
-                        (at: 0.950, role: "caption_inactive_bottom"),
-                        (at: 0.983, role: "caption_inactive_bottom"),
+                        (at: 0.0170, role: "caption_inactive_light"),
+                        (at: 0.1500, role: "caption_inactive_3"),
+                        (at: 0.3500, role: "caption_inactive"),
+                        (at: 0.6500, role: "caption_inactive_mid"),
+                        (at: 0.8500, role: "caption_inactive_lower"),
+                        (at: 0.9830, role: "caption_inactive_bottom"),
                     ],
                 ),
             ),
-            // Dark side bevel over the caption, below the rounded top corners.
-            Gradient(
-                rect: (x: 0, y: 8, width: 4, height: 22),
-                direction: Horizontal,
-                stops: [
-                    (at: 0.125, role: "caption_edge_dark"),
-                    (at: 0.375, role: "caption_edge_mid"),
-                    (at: 0.625, role: "caption_edge_light"),
-                    (at: 0.875, role: "caption_edge_inner"),
-                ],
+Arc(
+                rect: (x: 0, y: 0, width: 16, height: 16),
+                start: 180.0, end: 270.0, width: 1.0, paint: (role: "caption_inactive_edge"),
             ),
-            Gradient(
-                rect: (x: 59, y: 8, width: 5, height: 22),
-                direction: Horizontal,
-                stops: [
-                    (at: 0.100, role: "caption_bevel_o"),
-                    (at: 0.300, role: "caption_bevel_o"),
-                    (at: 0.500, role: "caption_bevel_e"),
-                    (at: 0.700, role: "caption_bevel_e"),
-                    (at: 0.900, role: "frame_edge"),
-                ],
+Arc(
+                rect: (x: 48, y: 0, width: 16, height: 16),
+                start: 270.0, end: 360.0, width: 1.0, paint: (role: "caption_inactive_edge"),
             ),
-            // Lower side bevel (measured x=0..3 and x=595..599 rows 20..29).
-            Gradient(
-                rect: (x: 0, y: 20, width: 4, height: 9),
-                direction: Horizontal,
-                stops: [
-                    (at: 0.125, role: "frame_outer"),
-                    (at: 0.375, role: "caption_edge_light"),
-                    (at: 0.625, role: "caption_bevel_x"),
-                    (at: 0.875, role: "caption_edge"),
-                ],
-            ),
-            Gradient(
-                rect: (x: 59, y: 20, width: 5, height: 9),
-                direction: Horizontal,
-                stops: [
-                    (at: 0.100, role: "caption_bevel_x"),
-                    (at: 0.300, role: "frame_right_mid"),
-                    (at: 0.500, role: "frame_right_mid"),
-                    (at: 0.700, role: "caption_edge_mid"),
-                    (at: 0.900, role: "frame_edge"),
-                ],
-            ),
-            Gradient(
-                rect: (x: 2, y: 27, width: 2, height: 2),
-                direction: Horizontal,
-                stops: [
-                    (at: 0.250, role: "caption_edge_light"),
-                    (at: 0.750, role: "caption_bevel_x"),
-                ],
-            ),
+Gradient(
+                    rect: (x: 0, y: 8, width: 4, height: 22),
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.1250, role: "caption_edge_dark"),
+                        (at: 0.3750, role: "caption_edge_mid"),
+                        (at: 0.6250, role: "caption_edge_light"),
+                        (at: 0.8750, role: "caption_edge_inner"),
+                    ],
+                ),
+Gradient(
+                    rect: (x: 59, y: 8, width: 5, height: 22),
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.100000, role: "caption_bevel_o"),
+                        (at: 0.500000, role: "caption_bevel_e"),
+                        (at: 0.900000, role: "frame_edge"),
+                    ],
+                ),
+Gradient(
+                    rect: (x: 0, y: 20, width: 4, height: 9),
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.1250, role: "frame_outer"),
+                        (at: 0.3750, role: "caption_edge_light"),
+                        (at: 0.6250, role: "caption_bevel_x"),
+                        (at: 0.8750, role: "caption_edge"),
+                    ],
+                ),
+Gradient(
+                    rect: (x: 59, y: 20, width: 5, height: 9),
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.100000, role: "caption_bevel_x"),
+                        (at: 0.300000, role: "frame_right_mid"),
+                        (at: 0.700000, role: "caption_edge_mid"),
+                        (at: 0.900000, role: "frame_edge"),
+                    ],
+                ),
+Gradient(
+                    rect: (x: 2, y: 27, width: 2, height: 2),
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.2500, role: "caption_edge_light"),
+                        (at: 0.7500, role: "caption_bevel_x"),
+                    ],
+                ),
         ],
         "Window.CaptionFixed.Active": [
-            // fixed-dialog active caption
-            RoundedRect(
+RoundedRect(
                 rect: (x: 0, y: 0, width: 64, height: 29),
                 radius: (top_left: 8, top_right: 8, bottom_right: 0, bottom_left: 0),
                 hard: true,
@@ -284,105 +242,73 @@ AtlasRecipe(
                     rect: (x: 0, y: 0, width: 64, height: 29),
                     direction: Vertical,
                     stops: [
-                        (at: 0.017, role: "caption_edge"),
-                        (at: 0.052, role: "caption_light"),
-                        (at: 0.086, role: "caption_second"),
-                        (at: 0.121, role: "caption_bright"),
-                        (at: 0.155, role: "caption_four"),
-                        (at: 0.190, role: "caption_five"),
-                        (at: 0.224, role: "caption_six"),
-                        (at: 0.259, role: "caption_base"),
-                        (at: 0.293, role: "caption_base"),
-                        (at: 0.328, role: "caption_base"),
-                        (at: 0.362, role: "caption"),
-                        (at: 0.397, role: "caption"),
-                        (at: 0.431, role: "caption"),
-                        (at: 0.466, role: "caption"),
-                        (at: 0.500, role: "caption"),
-                        (at: 0.534, role: "caption_mid2"),
-                        (at: 0.569, role: "caption_mid2"),
-                        (at: 0.603, role: "caption_edge"),
-                        (at: 0.638, role: "caption_lower"),
-                        (at: 0.672, role: "caption_low"),
-                        (at: 0.707, role: "caption_lower3"),
-                        (at: 0.741, role: "caption_lower4"),
-                        (at: 0.776, role: "caption_glow"),
-                        (at: 0.810, role: "caption_glow"),
-                        (at: 0.845, role: "caption_glow"),
-                        (at: 0.879, role: "caption_glow"),
-                        (at: 0.914, role: "caption_glow2"),
-                        (at: 0.948, role: "caption_glow3"),
-                        (at: 0.983, role: "caption_deep"),
+                        (at: 0.0000, role: "caption_edge"),
+                        (at: 0.1000, role: "caption_bright"),
+                        (at: 0.2500, role: "caption"),
+                        (at: 0.5500, role: "caption_low"),
+                        (at: 0.8000, role: "caption_glow3"),
+                        (at: 0.9830, role: "caption_bottom"),
                     ],
                 ),
             ),
-            // Measured top-corner bevel (20x8 source cells, 1:1 in the 9-slice).
-            Pattern(
-                at: (0, 0),
-                rows: [".....nddggjjjkpwwwwu", "...ddttlrrrqqqqqqqqq", "..dsttlllrrrrqqqqqqq", ".ikauuuuutttltttltll", ".inbbbbwuuuttttttttt", "cvnaaabbwuuuuuuttttu", "ccidaabbwuuuuuuuuuuu", "ecidaabwwuuuuuuuuuuu"],
-                colors: { "a": (role: "caption_bevel_a"), "b": (role: "caption_bevel_b"), "c": (role: "caption_bevel_c"), "d": (role: "caption_bevel_d"), "e": (role: "caption_bevel_e"), "f": (role: "caption_bevel_f"), "g": (role: "caption_bevel_g"), "h": (role: "caption_bevel_h"), "i": (role: "caption_bevel_i"), "j": (role: "caption_bevel_j"), "k": (role: "caption_bevel_k"), "l": (role: "caption_bevel_l"), "m": (role: "caption_bevel_m"), "n": (role: "caption_bevel_n"), "o": (role: "caption_bevel_o"), "p": (role: "caption_bevel_p"), "q": (role: "caption_bevel_q"), "r": (role: "caption_bevel_r"), "s": (role: "caption_bevel_s"), "t": (role: "caption_bevel_t"), "u": (role: "caption_bevel_u"), "v": (role: "caption_bevel_v"), "w": (role: "caption_bevel_w"), "x": (role: "caption_bevel_x") },
+Arc(
+                rect: (x: 0, y: 0, width: 16, height: 16),
+                start: 180.0, end: 270.0, width: 1.0, paint: (role: "caption_edge_dark"),
             ),
-            // Measured top-corner bevel (20x8 source cells, 1:1 in the 9-slice).
-            Pattern(
-                at: (44, 0),
-                rows: ["ppxxxxxxxxxxxxh.....", "qqqqqqqqqqqrrltho...", "rrrrrrrrrrrlllttsh..", "ssttssssssswsssspmh.", "ppppppppkkvvjggjmfe.", "vvvvjjjjggmmhffffcce", "............qffoccee", "eeeeeeeeeeeeqqooceee"],
-                colors: { "a": (role: "caption_bevel_a"), "b": (role: "caption_bevel_b"), "c": (role: "caption_bevel_c"), "d": (role: "caption_bevel_d"), "e": (role: "caption_bevel_e"), "f": (role: "caption_bevel_f"), "g": (role: "caption_bevel_g"), "h": (role: "caption_bevel_h"), "i": (role: "caption_bevel_i"), "j": (role: "caption_bevel_j"), "k": (role: "caption_bevel_k"), "l": (role: "caption_bevel_l"), "m": (role: "caption_bevel_m"), "n": (role: "caption_bevel_n"), "o": (role: "caption_bevel_o"), "p": (role: "caption_bevel_p"), "q": (role: "caption_bevel_q"), "r": (role: "caption_bevel_r"), "s": (role: "caption_bevel_s"), "t": (role: "caption_bevel_t"), "u": (role: "caption_bevel_u"), "v": (role: "caption_bevel_v"), "w": (role: "caption_bevel_w"), "x": (role: "caption_bevel_x") },
+Arc(
+                rect: (x: 48, y: 0, width: 16, height: 16),
+                start: 270.0, end: 360.0, width: 1.0, paint: (role: "caption_edge_dark"),
             ),
-            // Dark side bevel over the caption, below the rounded top corners.
-            Gradient(
-                rect: (x: 0, y: 8, width: 4, height: 21),
-                direction: Horizontal,
-                stops: [
-                    (at: 0.125, role: "caption_edge_dark"),
-                    (at: 0.375, role: "caption_edge_mid"),
-                    (at: 0.625, role: "caption_edge_light"),
-                    (at: 0.875, role: "caption_edge_inner"),
-                ],
-            ),
-            Gradient(
-                rect: (x: 59, y: 8, width: 5, height: 21),
-                direction: Horizontal,
-                stops: [
-                    (at: 0.100, role: "caption_bevel_o"),
-                    (at: 0.300, role: "caption_bevel_o"),
-                    (at: 0.500, role: "caption_bevel_e"),
-                    (at: 0.700, role: "caption_bevel_e"),
-                    (at: 0.900, role: "frame_edge"),
-                ],
-            ),
-            // Lower side bevel (measured x=0..3 and x=595..599 rows 20..29).
-            Gradient(
-                rect: (x: 0, y: 20, width: 4, height: 9),
-                direction: Horizontal,
-                stops: [
-                    (at: 0.125, role: "frame_outer"),
-                    (at: 0.375, role: "caption_edge_light"),
-                    (at: 0.625, role: "caption_bevel_x"),
-                    (at: 0.875, role: "caption_edge"),
-                ],
-            ),
-            Gradient(
-                rect: (x: 59, y: 20, width: 5, height: 9),
-                direction: Horizontal,
-                stops: [
-                    (at: 0.100, role: "caption_bevel_x"),
-                    (at: 0.300, role: "frame_right_mid"),
-                    (at: 0.500, role: "frame_right_mid"),
-                    (at: 0.700, role: "caption_edge_mid"),
-                    (at: 0.900, role: "frame_edge"),
-                ],
-            ),
-            Gradient(
-                rect: (x: 2, y: 27, width: 2, height: 2),
-                direction: Horizontal,
-                stops: [
-                    (at: 0.250, role: "caption_edge_light"),
-                    (at: 0.750, role: "caption_bevel_x"),
-                ],
-            ),
+Gradient(
+                    rect: (x: 0, y: 8, width: 4, height: 21),
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.1250, role: "caption_edge_dark"),
+                        (at: 0.3750, role: "caption_edge_mid"),
+                        (at: 0.6250, role: "caption_edge_light"),
+                        (at: 0.8750, role: "caption_edge_inner"),
+                    ],
+                ),
+Gradient(
+                    rect: (x: 59, y: 8, width: 5, height: 21),
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.100000, role: "caption_bevel_o"),
+                        (at: 0.500000, role: "caption_bevel_e"),
+                        (at: 0.900000, role: "frame_edge"),
+                    ],
+                ),
+Gradient(
+                    rect: (x: 0, y: 20, width: 4, height: 9),
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.1250, role: "frame_outer"),
+                        (at: 0.3750, role: "caption_edge_light"),
+                        (at: 0.6250, role: "caption_bevel_x"),
+                        (at: 0.8750, role: "caption_edge"),
+                    ],
+                ),
+Gradient(
+                    rect: (x: 59, y: 20, width: 5, height: 9),
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.100000, role: "caption_bevel_x"),
+                        (at: 0.300000, role: "frame_right_mid"),
+                        (at: 0.700000, role: "caption_edge_mid"),
+                        (at: 0.900000, role: "frame_edge"),
+                    ],
+                ),
+Gradient(
+                    rect: (x: 2, y: 27, width: 2, height: 2),
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.2500, role: "caption_edge_light"),
+                        (at: 0.7500, role: "caption_bevel_x"),
+                    ],
+                ),
         ],
         "Window.CaptionFixed.Inactive": [
-            RoundedRect(
+RoundedRect(
                 rect: (x: 0, y: 0, width: 64, height: 29),
                 radius: (top_left: 8, top_right: 8, bottom_right: 0, bottom_left: 0),
                 hard: true,
@@ -390,76 +316,70 @@ AtlasRecipe(
                     rect: (x: 0, y: 0, width: 64, height: 29),
                     direction: Vertical,
                     stops: [
-                        (at: 0.017, role: "caption_inactive_edge"),
-                        (at: 0.052, role: "caption_inactive_light"),
-                        (at: 0.086, role: "caption_inactive_highlight"),
-                        (at: 0.121, role: "caption_inactive_3"),
-                        (at: 0.155, role: "caption_inactive_4"),
-                        (at: 0.190, role: "caption_inactive_5"),
-                        (at: 0.224, role: "caption_inactive_6"),
-                        (at: 0.259, role: "caption_inactive"),
-                        (at: 0.603, role: "caption_inactive_mid"),
-                        (at: 0.810, role: "caption_inactive_lower"),
-                        (at: 0.845, role: "caption_inactive_lower"),
-                        (at: 0.879, role: "caption_inactive_25"),
-                        (at: 0.914, role: "caption_inactive_26"),
-                        (at: 0.948, role: "caption_inactive_27"),
-                        (at: 0.983, role: "caption_inactive_bottom"),
+                        (at: 0.0170, role: "caption_inactive_light"),
+                        (at: 0.1500, role: "caption_inactive_3"),
+                        (at: 0.3500, role: "caption_inactive"),
+                        (at: 0.6500, role: "caption_inactive_mid"),
+                        (at: 0.8500, role: "caption_inactive_lower"),
+                        (at: 0.9830, role: "caption_inactive_bottom"),
                     ],
                 ),
             ),
-            // Dark side bevel over the caption, below the rounded top corners.
-            Gradient(
-                rect: (x: 0, y: 8, width: 4, height: 21),
-                direction: Horizontal,
-                stops: [
-                    (at: 0.125, role: "caption_edge_dark"),
-                    (at: 0.375, role: "caption_edge_mid"),
-                    (at: 0.625, role: "caption_edge_light"),
-                    (at: 0.875, role: "caption_edge_inner"),
-                ],
+Arc(
+                rect: (x: 0, y: 0, width: 16, height: 16),
+                start: 180.0, end: 270.0, width: 1.0, paint: (role: "caption_inactive_edge"),
             ),
-            Gradient(
-                rect: (x: 59, y: 8, width: 5, height: 21),
-                direction: Horizontal,
-                stops: [
-                    (at: 0.100, role: "caption_bevel_o"),
-                    (at: 0.300, role: "caption_bevel_o"),
-                    (at: 0.500, role: "caption_bevel_e"),
-                    (at: 0.700, role: "caption_bevel_e"),
-                    (at: 0.900, role: "frame_edge"),
-                ],
+Arc(
+                rect: (x: 48, y: 0, width: 16, height: 16),
+                start: 270.0, end: 360.0, width: 1.0, paint: (role: "caption_inactive_edge"),
             ),
-            // Lower side bevel (measured x=0..3 and x=595..599 rows 20..29).
-            Gradient(
-                rect: (x: 0, y: 20, width: 4, height: 9),
-                direction: Horizontal,
-                stops: [
-                    (at: 0.125, role: "frame_outer"),
-                    (at: 0.375, role: "caption_edge_light"),
-                    (at: 0.625, role: "caption_bevel_x"),
-                    (at: 0.875, role: "caption_edge"),
-                ],
-            ),
-            Gradient(
-                rect: (x: 59, y: 20, width: 5, height: 9),
-                direction: Horizontal,
-                stops: [
-                    (at: 0.100, role: "caption_bevel_x"),
-                    (at: 0.300, role: "frame_right_mid"),
-                    (at: 0.500, role: "frame_right_mid"),
-                    (at: 0.700, role: "caption_edge_mid"),
-                    (at: 0.900, role: "frame_edge"),
-                ],
-            ),
-            Gradient(
-                rect: (x: 2, y: 27, width: 2, height: 2),
-                direction: Horizontal,
-                stops: [
-                    (at: 0.250, role: "caption_edge_light"),
-                    (at: 0.750, role: "caption_bevel_x"),
-                ],
-            ),
+Gradient(
+                    rect: (x: 0, y: 8, width: 4, height: 21),
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.1250, role: "caption_edge_dark"),
+                        (at: 0.3750, role: "caption_edge_mid"),
+                        (at: 0.6250, role: "caption_edge_light"),
+                        (at: 0.8750, role: "caption_edge_inner"),
+                    ],
+                ),
+Gradient(
+                    rect: (x: 59, y: 8, width: 5, height: 21),
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.100000, role: "caption_bevel_o"),
+                        (at: 0.500000, role: "caption_bevel_e"),
+                        (at: 0.900000, role: "frame_edge"),
+                    ],
+                ),
+Gradient(
+                    rect: (x: 0, y: 20, width: 4, height: 9),
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.1250, role: "frame_outer"),
+                        (at: 0.3750, role: "caption_edge_light"),
+                        (at: 0.6250, role: "caption_bevel_x"),
+                        (at: 0.8750, role: "caption_edge"),
+                    ],
+                ),
+Gradient(
+                    rect: (x: 59, y: 20, width: 5, height: 9),
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.100000, role: "caption_bevel_x"),
+                        (at: 0.300000, role: "frame_right_mid"),
+                        (at: 0.700000, role: "caption_edge_mid"),
+                        (at: 0.900000, role: "frame_edge"),
+                    ],
+                ),
+Gradient(
+                    rect: (x: 2, y: 27, width: 2, height: 2),
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.2500, role: "caption_edge_light"),
+                        (at: 0.7500, role: "caption_bevel_x"),
+                    ],
+                ),
         ],
         "Window.MinimizeButton.Normal": [
             RoundedRect(
@@ -474,16 +394,12 @@ AtlasRecipe(
                     rect: (x: 1, y: 1, width: 19, height: 19),
                     direction: Diagonal,
                     stops: [
-                        (at: 0.079, role: "caption_button_top"),
-                        (at: 0.184, role: "caption_button_high"),
-                        (at: 0.289, role: "caption_button_face"),
-                        (at: 0.395, role: "caption_button_face2"),
-                        (at: 0.500, role: "caption_button_face3"),
-                        (at: 0.605, role: "caption_button_face3"),
-                        (at: 0.711, role: "caption_button_low"),
-                        (at: 0.816, role: "caption_button_low2"),
-                        (at: 0.868, role: "caption_button_low3"),
-                        (at: 0.950, role: "caption_button_low3"),
+                        (at: 0.079000, role: "caption_button_top"),
+                        (at: 0.184000, role: "caption_button_high"),
+                        (at: 0.395000, role: "caption_button_face2"),
+                        (at: 0.500000, role: "caption_button_face3"),
+                        (at: 0.816000, role: "caption_button_low2"),
+                        (at: 0.868000, role: "caption_button_low3"),
                     ],
                 ),
             ),
@@ -500,9 +416,8 @@ AtlasRecipe(
                 rect: (x: 4, y: 19, width: 14, height: 1),
                 direction: Horizontal,
                 stops: [
-                    (at: 0.000, role: "caption_button_bottom"),
-                    (at: 1.000, role: "caption_button_bottom"),
-                ],
+                        (at: 0.000000, role: "caption_button_bottom"),
+                    ],
             ),
             Pattern(
                 at: (5, 13),
@@ -524,11 +439,10 @@ AtlasRecipe(
                     rect: (x: 1, y: 1, width: 19, height: 19),
                     direction: Diagonal,
                     stops: [
-                        (at: 0.000, role: "caption_button_hot_top"),
-                        (at: 0.220, role: "caption_button_hot_mid"),
-                        (at: 0.550, role: "caption_button_hot_deep"),
-                        (at: 0.850, role: "caption_button_hot_bottom"),
-                        (at: 1.000, role: "caption_button_hot_bottom"),
+                        (at: 0.000000, role: "caption_button_hot_top"),
+                        (at: 0.220000, role: "caption_button_hot_mid"),
+                        (at: 0.550000, role: "caption_button_hot_deep"),
+                        (at: 0.850000, role: "caption_button_hot_bottom"),
                     ],
                 ),
                 border: (role: "caption_button_border", width: 1),
@@ -553,11 +467,10 @@ AtlasRecipe(
                     rect: (x: 1, y: 1, width: 19, height: 19),
                     direction: Diagonal,
                     stops: [
-                        (at: 0.000, role: "caption_button_pressed_top"),
-                        (at: 0.220, role: "caption_button_pressed_mid"),
-                        (at: 0.550, role: "caption_button_pressed_deep"),
-                        (at: 0.850, role: "caption_button_pressed_bottom"),
-                        (at: 1.000, role: "caption_button_pressed_bottom"),
+                        (at: 0.000000, role: "caption_button_pressed_top"),
+                        (at: 0.220000, role: "caption_button_pressed_mid"),
+                        (at: 0.550000, role: "caption_button_pressed_deep"),
+                        (at: 0.850000, role: "caption_button_pressed_bottom"),
                     ],
                 ),
                 border: (role: "caption_button_border", width: 1),
@@ -600,16 +513,12 @@ AtlasRecipe(
                     rect: (x: 1, y: 1, width: 19, height: 19),
                     direction: Diagonal,
                     stops: [
-                        (at: 0.079, role: "caption_button_top"),
-                        (at: 0.184, role: "caption_button_high"),
-                        (at: 0.289, role: "caption_button_face"),
-                        (at: 0.395, role: "caption_button_face2"),
-                        (at: 0.500, role: "caption_button_face3"),
-                        (at: 0.605, role: "caption_button_face3"),
-                        (at: 0.711, role: "caption_button_low"),
-                        (at: 0.816, role: "caption_button_low2"),
-                        (at: 0.868, role: "caption_button_low3"),
-                        (at: 0.950, role: "caption_button_low3"),
+                        (at: 0.079000, role: "caption_button_top"),
+                        (at: 0.184000, role: "caption_button_high"),
+                        (at: 0.395000, role: "caption_button_face2"),
+                        (at: 0.500000, role: "caption_button_face3"),
+                        (at: 0.816000, role: "caption_button_low2"),
+                        (at: 0.868000, role: "caption_button_low3"),
                     ],
                 ),
             ),
@@ -626,9 +535,8 @@ AtlasRecipe(
                 rect: (x: 4, y: 19, width: 14, height: 1),
                 direction: Horizontal,
                 stops: [
-                    (at: 0.000, role: "caption_button_bottom"),
-                    (at: 1.000, role: "caption_button_bottom"),
-                ],
+                        (at: 0.000000, role: "caption_button_bottom"),
+                    ],
             ),
             Pattern(
                 at: (5, 5),
@@ -650,11 +558,10 @@ AtlasRecipe(
                     rect: (x: 1, y: 1, width: 19, height: 19),
                     direction: Diagonal,
                     stops: [
-                        (at: 0.000, role: "caption_button_hot_top"),
-                        (at: 0.220, role: "caption_button_hot_mid"),
-                        (at: 0.550, role: "caption_button_hot_deep"),
-                        (at: 0.850, role: "caption_button_hot_bottom"),
-                        (at: 1.000, role: "caption_button_hot_bottom"),
+                        (at: 0.000000, role: "caption_button_hot_top"),
+                        (at: 0.220000, role: "caption_button_hot_mid"),
+                        (at: 0.550000, role: "caption_button_hot_deep"),
+                        (at: 0.850000, role: "caption_button_hot_bottom"),
                     ],
                 ),
                 border: (role: "caption_button_border", width: 1),
@@ -679,11 +586,10 @@ AtlasRecipe(
                     rect: (x: 1, y: 1, width: 19, height: 19),
                     direction: Diagonal,
                     stops: [
-                        (at: 0.000, role: "caption_button_pressed_top"),
-                        (at: 0.220, role: "caption_button_pressed_mid"),
-                        (at: 0.550, role: "caption_button_pressed_deep"),
-                        (at: 0.850, role: "caption_button_pressed_bottom"),
-                        (at: 1.000, role: "caption_button_pressed_bottom"),
+                        (at: 0.000000, role: "caption_button_pressed_top"),
+                        (at: 0.220000, role: "caption_button_pressed_mid"),
+                        (at: 0.550000, role: "caption_button_pressed_deep"),
+                        (at: 0.850000, role: "caption_button_pressed_bottom"),
                     ],
                 ),
                 border: (role: "caption_button_border", width: 1),
@@ -726,16 +632,12 @@ AtlasRecipe(
                     rect: (x: 1, y: 1, width: 19, height: 19),
                     direction: Diagonal,
                     stops: [
-                        (at: 0.079, role: "caption_button_top"),
-                        (at: 0.184, role: "caption_button_high"),
-                        (at: 0.289, role: "caption_button_face"),
-                        (at: 0.395, role: "caption_button_face2"),
-                        (at: 0.500, role: "caption_button_face3"),
-                        (at: 0.605, role: "caption_button_face3"),
-                        (at: 0.711, role: "caption_button_low"),
-                        (at: 0.816, role: "caption_button_low2"),
-                        (at: 0.868, role: "caption_button_low3"),
-                        (at: 0.950, role: "caption_button_low3"),
+                        (at: 0.079000, role: "caption_button_top"),
+                        (at: 0.184000, role: "caption_button_high"),
+                        (at: 0.395000, role: "caption_button_face2"),
+                        (at: 0.500000, role: "caption_button_face3"),
+                        (at: 0.816000, role: "caption_button_low2"),
+                        (at: 0.868000, role: "caption_button_low3"),
                     ],
                 ),
             ),
@@ -752,9 +654,8 @@ AtlasRecipe(
                 rect: (x: 4, y: 19, width: 14, height: 1),
                 direction: Horizontal,
                 stops: [
-                    (at: 0.000, role: "caption_button_bottom"),
-                    (at: 1.000, role: "caption_button_bottom"),
-                ],
+                        (at: 0.000000, role: "caption_button_bottom"),
+                    ],
             ),
             Pattern(
                 at: (5, 5),
@@ -776,11 +677,10 @@ AtlasRecipe(
                     rect: (x: 1, y: 1, width: 19, height: 19),
                     direction: Diagonal,
                     stops: [
-                        (at: 0.000, role: "caption_button_hot_top"),
-                        (at: 0.220, role: "caption_button_hot_mid"),
-                        (at: 0.550, role: "caption_button_hot_deep"),
-                        (at: 0.850, role: "caption_button_hot_bottom"),
-                        (at: 1.000, role: "caption_button_hot_bottom"),
+                        (at: 0.000000, role: "caption_button_hot_top"),
+                        (at: 0.220000, role: "caption_button_hot_mid"),
+                        (at: 0.550000, role: "caption_button_hot_deep"),
+                        (at: 0.850000, role: "caption_button_hot_bottom"),
                     ],
                 ),
                 border: (role: "caption_button_border", width: 1),
@@ -805,11 +705,10 @@ AtlasRecipe(
                     rect: (x: 1, y: 1, width: 19, height: 19),
                     direction: Diagonal,
                     stops: [
-                        (at: 0.000, role: "caption_button_pressed_top"),
-                        (at: 0.220, role: "caption_button_pressed_mid"),
-                        (at: 0.550, role: "caption_button_pressed_deep"),
-                        (at: 0.850, role: "caption_button_pressed_bottom"),
-                        (at: 1.000, role: "caption_button_pressed_bottom"),
+                        (at: 0.000000, role: "caption_button_pressed_top"),
+                        (at: 0.220000, role: "caption_button_pressed_mid"),
+                        (at: 0.550000, role: "caption_button_pressed_deep"),
+                        (at: 0.850000, role: "caption_button_pressed_bottom"),
                     ],
                 ),
                 border: (role: "caption_button_border", width: 1),
@@ -852,10 +751,9 @@ AtlasRecipe(
                     rect: (x: 1, y: 1, width: 19, height: 19),
                     direction: Diagonal,
                     stops: [
-                        (at: 0.079, role: "close_button_top"),
-                        (at: 0.300, role: "close_button_mid"),
-                        (at: 0.700, role: "close_button_deep"),
-                        (at: 1.000, role: "close_button_deep"),
+                        (at: 0.079000, role: "close_button_top"),
+                        (at: 0.300000, role: "close_button_mid"),
+                        (at: 0.700000, role: "close_button_deep"),
                     ],
                 ),
             ),
@@ -872,9 +770,8 @@ AtlasRecipe(
                 rect: (x: 4, y: 19, width: 14, height: 1),
                 direction: Horizontal,
                 stops: [
-                    (at: 0.000, role: "close_button_bottom"),
-                    (at: 1.000, role: "close_button_bottom"),
-                ],
+                        (at: 0.000000, role: "close_button_bottom"),
+                    ],
             ),
             Pattern(
                 at: (5, 5),
@@ -896,11 +793,10 @@ AtlasRecipe(
                     rect: (x: 1, y: 1, width: 19, height: 19),
                     direction: Diagonal,
                     stops: [
-                        (at: 0.000, role: "close_button_hot_top"),
-                        (at: 0.220, role: "close_button_hot_mid"),
-                        (at: 0.550, role: "close_button_hot_deep"),
-                        (at: 0.850, role: "close_button_hot_bottom"),
-                        (at: 1.000, role: "close_button_hot_bottom"),
+                        (at: 0.000000, role: "close_button_hot_top"),
+                        (at: 0.220000, role: "close_button_hot_mid"),
+                        (at: 0.550000, role: "close_button_hot_deep"),
+                        (at: 0.850000, role: "close_button_hot_bottom"),
                     ],
                 ),
                 border: (role: "close_button_border", width: 1),
@@ -925,11 +821,10 @@ AtlasRecipe(
                     rect: (x: 1, y: 1, width: 19, height: 19),
                     direction: Diagonal,
                     stops: [
-                        (at: 0.000, role: "close_button_pressed_top"),
-                        (at: 0.220, role: "close_button_pressed_mid"),
-                        (at: 0.550, role: "close_button_pressed_deep"),
-                        (at: 0.850, role: "close_button_pressed_bottom"),
-                        (at: 1.000, role: "close_button_pressed_bottom"),
+                        (at: 0.000000, role: "close_button_pressed_top"),
+                        (at: 0.220000, role: "close_button_pressed_mid"),
+                        (at: 0.550000, role: "close_button_pressed_deep"),
+                        (at: 0.850000, role: "close_button_pressed_bottom"),
                     ],
                 ),
                 border: (role: "close_button_border", width: 1),
@@ -972,16 +867,12 @@ AtlasRecipe(
                     rect: (x: 1, y: 1, width: 19, height: 19),
                     direction: Diagonal,
                     stops: [
-                        (at: 0.079, role: "caption_button_top"),
-                        (at: 0.184, role: "caption_button_high"),
-                        (at: 0.289, role: "caption_button_face"),
-                        (at: 0.395, role: "caption_button_face2"),
-                        (at: 0.500, role: "caption_button_face3"),
-                        (at: 0.605, role: "caption_button_face3"),
-                        (at: 0.711, role: "caption_button_low"),
-                        (at: 0.816, role: "caption_button_low2"),
-                        (at: 0.868, role: "caption_button_low3"),
-                        (at: 0.950, role: "caption_button_low3"),
+                        (at: 0.079000, role: "caption_button_top"),
+                        (at: 0.184000, role: "caption_button_high"),
+                        (at: 0.395000, role: "caption_button_face2"),
+                        (at: 0.500000, role: "caption_button_face3"),
+                        (at: 0.816000, role: "caption_button_low2"),
+                        (at: 0.868000, role: "caption_button_low3"),
                     ],
                 ),
             ),
@@ -998,9 +889,8 @@ AtlasRecipe(
                 rect: (x: 4, y: 19, width: 14, height: 1),
                 direction: Horizontal,
                 stops: [
-                    (at: 0.000, role: "caption_button_bottom"),
-                    (at: 1.000, role: "caption_button_bottom"),
-                ],
+                        (at: 0.000000, role: "caption_button_bottom"),
+                    ],
             ),
             Pattern(
                 at: (6, 5),
@@ -1022,11 +912,10 @@ AtlasRecipe(
                     rect: (x: 1, y: 1, width: 19, height: 19),
                     direction: Diagonal,
                     stops: [
-                        (at: 0.000, role: "caption_button_hot_top"),
-                        (at: 0.220, role: "caption_button_hot_mid"),
-                        (at: 0.550, role: "caption_button_hot_deep"),
-                        (at: 0.850, role: "caption_button_hot_bottom"),
-                        (at: 1.000, role: "caption_button_hot_bottom"),
+                        (at: 0.000000, role: "caption_button_hot_top"),
+                        (at: 0.220000, role: "caption_button_hot_mid"),
+                        (at: 0.550000, role: "caption_button_hot_deep"),
+                        (at: 0.850000, role: "caption_button_hot_bottom"),
                     ],
                 ),
                 border: (role: "caption_button_border", width: 1),
@@ -1051,11 +940,10 @@ AtlasRecipe(
                     rect: (x: 1, y: 1, width: 19, height: 19),
                     direction: Diagonal,
                     stops: [
-                        (at: 0.000, role: "caption_button_pressed_top"),
-                        (at: 0.220, role: "caption_button_pressed_mid"),
-                        (at: 0.550, role: "caption_button_pressed_deep"),
-                        (at: 0.850, role: "caption_button_pressed_bottom"),
-                        (at: 1.000, role: "caption_button_pressed_bottom"),
+                        (at: 0.000000, role: "caption_button_pressed_top"),
+                        (at: 0.220000, role: "caption_button_pressed_mid"),
+                        (at: 0.550000, role: "caption_button_pressed_deep"),
+                        (at: 0.850000, role: "caption_button_pressed_bottom"),
                     ],
                 ),
                 border: (role: "caption_button_border", width: 1),
@@ -1086,55 +974,29 @@ AtlasRecipe(
             ),
         ],
         "Button.PushButton.Normal": [
-            RoundedRect(
+RoundedRect(
                 rect: (x: 0, y: 0, width: 48, height: 21),
                 radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
                 fill: Gradient(
                     rect: (x: 0, y: 0, width: 48, height: 21),
                     direction: Vertical,
                     stops: [
-                        (at: 0.000, role: "glyph_light"),
-                        (at: 0.060, role: "glyph_light"),
-                        (at: 0.140, role: "button_face_top"),
-                        (at: 0.750, role: "button_face_bottom"),
-                        (at: 0.830, role: "button_face_bottom"),
-                        (at: 0.890, role: "button_face_low2"),
-                        (at: 0.940, role: "button_face_low3"),
-                        (at: 1.000, role: "button_face_low3"),
+                        (at: 0.000000, role: "glyph_light"),
+                        (at: 0.140000, role: "button_face_top"),
+                        (at: 0.750000, role: "button_face_bottom"),
+                        (at: 0.890000, role: "button_face_low2"),
+                        (at: 1.000000, role: "button_face_low3"),
                     ],
                 ),
                 border: (role: "button_border", width: 1),
             ),
-            // The right edge is a shade darker than the face.
-            Gradient(
-                rect: (x: 45, y: 1, width: 2, height: 19),
-                direction: Horizontal,
-                stops: [
-                    (at: 0.250, role: "button_face_bottom"),
-                    (at: 0.750, role: "button_face_bottom"),
-                ],
-            ),
-            // The rounded outer corner is a blend of the border and the dialog face.
-            Pattern(
-                at: (1, 1),
-                rows: ["#"],
-                colors: { "#": (role: "checkbox_border") },
-            ),
-            Pattern(
-                at: (46, 1),
-                rows: ["#"],
-                colors: { "#": (role: "checkbox_border") },
-            ),
-            Pattern(
-                at: (1, 19),
-                rows: ["#"],
-                colors: { "#": (role: "checkbox_border") },
-            ),
-            Pattern(
-                at: (46, 19),
-                rows: ["#"],
-                colors: { "#": (role: "checkbox_border") },
-            ),
+Gradient(
+                    rect: (x: 45, y: 1, width: 2, height: 19),
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.250000, role: "button_face_bottom"),
+                    ],
+                ),
         ],
         "Button.PushButton.Hot": [
             RoundedRect(
@@ -1181,10 +1043,8 @@ AtlasRecipe(
                     rect: (x: 3, y: 3, width: 42, height: 15),
                     direction: Vertical,
                     stops: [
-                        (at: 0.000, role: "button_face_top"),
-                        (at: 0.867, role: "button_face_bottom"),
-                        (at: 0.950, role: "button_face_bottom"),
-                        (at: 1.000, role: "button_face_bottom"),
+                        (at: 0.000000, role: "button_face_top"),
+                        (at: 0.867000, role: "button_face_bottom"),
                     ],
                 ),
             ),
@@ -1193,9 +1053,8 @@ AtlasRecipe(
                 rect: (x: 43, y: 3, width: 2, height: 15),
                 direction: Horizontal,
                 stops: [
-                    (at: 0.250, role: "button_face_bottom"),
-                    (at: 0.750, role: "button_face_bottom"),
-                ],
+                        (at: 0.250000, role: "button_face_bottom"),
+                    ],
             ),
         ],
         "Button.PushButton.Pressed": [
@@ -1222,80 +1081,55 @@ AtlasRecipe(
             ),
         ],
         "Button.PushButton.Default": [
-            RoundedRect(
+RoundedRect(
                 rect: (x: 0, y: 0, width: 48, height: 21),
                 radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
                 fill: Gradient(
                     rect: (x: 0, y: 0, width: 48, height: 21),
                     direction: Vertical,
                     stops: [
-                        (at: 0.000, role: "button_face_top"),
-                        (at: 1.000, role: "button_face_bottom"),
+                        (at: 0.0000, role: "button_face_top"),
+                        (at: 1.0000, role: "button_face_bottom"),
                     ],
                 ),
                 border: (role: "button_border", width: 1),
             ),
-            // The outer ring runs (206,231,255) -> (105,130,238); the inner ring
-            // (188,212,246) -> (137,173,228), so the darker blue sits inside at the
-            // bottom and outside at the top.
-            RoundedRect(
+RoundedRect(
                 rect: (x: 1, y: 1, width: 46, height: 19),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Gradient(
                     rect: (x: 1, y: 1, width: 46, height: 19),
                     direction: Vertical,
                     stops: [
-                        (at: 0.000, role: "button_default_ring_top"),
-                        (at: 1.000, role: "button_default_inner_bottom"),
+                        (at: 0.0000, role: "button_default_ring_top"),
+                        (at: 1.0000, role: "button_default_inner_bottom"),
                     ],
                 ),
             ),
-            RoundedRect(
+RoundedRect(
                 rect: (x: 2, y: 2, width: 44, height: 17),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Gradient(
                     rect: (x: 2, y: 2, width: 44, height: 17),
                     direction: Vertical,
                     stops: [
-                        (at: 0.000, role: "button_default_inner_top"),
-                        (at: 1.000, role: "button_default_ring_bottom"),
+                        (at: 0.0000, role: "button_default_inner_top"),
+                        (at: 1.0000, role: "button_default_ring_bottom"),
                     ],
                 ),
             ),
-            RoundedRect(
+RoundedRect(
                 rect: (x: 3, y: 3, width: 42, height: 15),
                 radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
                 fill: Gradient(
                     rect: (x: 3, y: 3, width: 42, height: 15),
                     direction: Vertical,
                     stops: [
-                        (at: 0.000, role: "button_face_top"),
-                        (at: 0.867, role: "button_face_bottom"),
-                        (at: 0.950, role: "button_face_bottom"),
-                        (at: 1.000, role: "button_face_bottom", shade: 250),
+                        (at: 0.0000, role: "button_face_top"),
+                        (at: 0.8670, role: "button_face_bottom"),
+                        (at: 1.0000, role: "button_face_bottom", shade: 250),
                     ],
                 ),
-            ),
-            // The rounded outer corner is a blend of the border and the dialog face.
-            Pattern(
-                at: (1, 1),
-                rows: ["#"],
-                colors: { "#": (role: "checkbox_border") },
-            ),
-            Pattern(
-                at: (46, 1),
-                rows: ["#"],
-                colors: { "#": (role: "checkbox_border") },
-            ),
-            Pattern(
-                at: (1, 19),
-                rows: ["#"],
-                colors: { "#": (role: "checkbox_border") },
-            ),
-            Pattern(
-                at: (46, 19),
-                rows: ["#"],
-                colors: { "#": (role: "checkbox_border") },
             ),
         ],
         "Button.PushButton.Focused": [
@@ -1343,10 +1177,8 @@ AtlasRecipe(
                     rect: (x: 3, y: 3, width: 42, height: 15),
                     direction: Vertical,
                     stops: [
-                        (at: 0.000, role: "button_face_top"),
-                        (at: 0.867, role: "button_face_bottom"),
-                        (at: 0.950, role: "button_face_bottom"),
-                        (at: 1.000, role: "button_face_bottom"),
+                        (at: 0.000000, role: "button_face_top"),
+                        (at: 0.867000, role: "button_face_bottom"),
                     ],
                 ),
             ),
@@ -1355,9 +1187,8 @@ AtlasRecipe(
                 rect: (x: 43, y: 3, width: 2, height: 15),
                 direction: Horizontal,
                 stops: [
-                    (at: 0.250, role: "button_face_bottom"),
-                    (at: 0.750, role: "button_face_bottom"),
-                ],
+                        (at: 0.250000, role: "button_face_bottom"),
+                    ],
             ),
             DottedRect(
                 rect: (x: 4, y: 4, width: 40, height: 13),
@@ -1423,8 +1254,7 @@ AtlasRecipe(
                     rect: (x: 0, y: 0, width: 13, height: 13),
                     direction: Vertical,
                     stops: [
-                        (at: 0.000, role: "checkbox_disabled_face"),
-                        (at: 1.000, role: "checkbox_disabled_face"),
+                        (at: 0.000000, role: "checkbox_disabled_face"),
                     ],
                 ),
                 border: (role: "checkbox_disabled_border", width: 1),
@@ -1504,8 +1334,7 @@ AtlasRecipe(
                     rect: (x: 0, y: 0, width: 13, height: 13),
                     direction: Vertical,
                     stops: [
-                        (at: 0.000, role: "checkbox_disabled_face"),
-                        (at: 1.000, role: "checkbox_disabled_face"),
+                        (at: 0.000000, role: "checkbox_disabled_face"),
                     ],
                 ),
                 border: (role: "checkbox_disabled_border", width: 1),
@@ -1665,10 +1494,9 @@ AtlasRecipe(
                 rect: (x: 0, y: 0, width: 16, height: 19),
                 fill: Solid((role: "menu")),
             ),
-            Pattern(
-                at: (0, 17),
-                rows: ["################"],
-                colors: { "#": (role: "menu_separator") },
+            RoundedRect(
+                rect: (x: 0, y: 17, width: 16, height: 1),
+                fill: Solid((role: "menu_separator")),
             ),
         ],
         "Menu.PopupFrame.Normal": [
@@ -1721,15 +1549,13 @@ AtlasRecipe(
             ),
         ],
         "Menu.Separator.Normal": [
-            Pattern(
-                at: (0, 0),
-                rows: ["########"],
-                colors: { "#": (role: "menu_separator") },
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 8, height: 1),
+                fill: Solid((role: "menu_separator")),
             ),
-            Pattern(
-                at: (0, 1),
-                rows: ["########"],
-                colors: { "#": (role: "window") },
+            RoundedRect(
+                rect: (x: 0, y: 1, width: 8, height: 1),
+                fill: Solid((role: "window")),
             ),
         ],
         "Menu.CheckMark.Normal": [
@@ -1871,11 +1697,10 @@ AtlasRecipe(
                 rect: (x: 2, y: 14, width: 13, height: 1),
                 direction: Horizontal,
                 stops: [
-                    (at: 0.000, role: "scrollbar_face_top", shade: 245),
-                    (at: 0.080, role: "scrollbar_face_bottom"),
-                    (at: 0.920, role: "scrollbar_face_bottom"),
-                    (at: 1.000, role: "scrollbar_face_top", shade: 245),
-                ],
+                        (at: 0.000000, role: "scrollbar_face_top", shade: 245),
+                        (at: 0.080000, role: "scrollbar_face_bottom"),
+                        (at: 1.000000, role: "scrollbar_face_top", shade: 245),
+                    ],
             ),
             // Left and right inner bevel columns.
             Gradient(
@@ -1909,32 +1734,14 @@ AtlasRecipe(
                 rect: (x: 0, y: 16, width: 17, height: 1),
                 direction: Horizontal,
                 stops: [
-                    (at: 0.000, role: "scrollbar_track_top"),
-                    (at: 0.100, role: "scrollbar_track_top"),
-                    (at: 0.160, role: "toolbar_hot_border"),
-                    (at: 0.200, role: "scrollbar_face_border"),
-                    (at: 0.820, role: "scrollbar_face_border"),
-                    (at: 0.870, role: "toolbar_hot_border"),
-                    (at: 0.930, role: "scrollbar_track_top"),
-                    (at: 1.000, role: "scrollbar_track_top"),
-                ],
+                        (at: 0.000000, role: "scrollbar_track_top"),
+                        (at: 0.160000, role: "toolbar_hot_border"),
+                        (at: 0.200000, role: "scrollbar_face_border"),
+                        (at: 0.870000, role: "toolbar_hot_border"),
+                        (at: 0.930000, role: "scrollbar_track_top"),
+                    ],
             ),
             // The frame's rounded-out corner pixels.
-            Pattern(
-                at: (15, 0),
-                rows: ["#"],
-                colors: { "#": (role: "window") },
-            ),
-            Pattern(
-                at: (1, 15),
-                rows: ["#"],
-                colors: { "#": (role: "scrollbar_hot_bottom", shade: 245) },
-            ),
-            Pattern(
-                at: (15, 15),
-                rows: ["#"],
-                colors: { "#": (role: "toolbar_hot_border") },
-            ),
             Pattern(
                 at: (4, 5),
                 rows: ["....#....", "...###...", "..#####..", ".###.###.", "###...###", ".#.....#."],
@@ -1964,10 +1771,9 @@ AtlasRecipe(
                     ],
                 ),
             ),
-            Pattern(
-                at: (2, 14),
-                rows: ["#############"],
-                colors: { "#": (role: "scrollbar_hot_border") },
+            RoundedRect(
+                rect: (x: 2, y: 14, width: 13, height: 1),
+                fill: Solid((role: "scrollbar_hot_border")),
             ),
             Pattern(
                 at: (4, 5),
@@ -1998,10 +1804,9 @@ AtlasRecipe(
                     ],
                 ),
             ),
-            Pattern(
-                at: (2, 14),
-                rows: ["#############"],
-                colors: { "#": (role: "scrollbar_pressed_border") },
+            RoundedRect(
+                rect: (x: 2, y: 14, width: 13, height: 1),
+                fill: Solid((role: "scrollbar_pressed_border")),
             ),
             Pattern(
                 at: (4, 5),
@@ -2027,15 +1832,13 @@ AtlasRecipe(
                     rect: (x: 2, y: 2, width: 13, height: 13),
                     direction: Vertical,
                     stops: [
-                        (at: 0.000, role: "scrollbar_disabled_face"),
-                        (at: 1.000, role: "scrollbar_disabled_face"),
+                        (at: 0.000000, role: "scrollbar_disabled_face"),
                     ],
                 ),
             ),
-            Pattern(
-                at: (2, 14),
-                rows: ["#############"],
-                colors: { "#": (role: "scrollbar_disabled_border") },
+            RoundedRect(
+                rect: (x: 2, y: 14, width: 13, height: 1),
+                fill: Solid((role: "scrollbar_disabled_border")),
             ),
             Pattern(
                 at: (4, 5),
@@ -2066,10 +1869,9 @@ AtlasRecipe(
                     ],
                 ),
             ),
-            Pattern(
-                at: (2, 14),
-                rows: ["#############"],
-                colors: { "#": (role: "scrollbar_face_border") },
+            RoundedRect(
+                rect: (x: 2, y: 14, width: 13, height: 1),
+                fill: Solid((role: "scrollbar_face_border")),
             ),
             Pattern(
                 at: (4, 6),
@@ -2100,10 +1902,9 @@ AtlasRecipe(
                     ],
                 ),
             ),
-            Pattern(
-                at: (2, 14),
-                rows: ["#############"],
-                colors: { "#": (role: "scrollbar_hot_border") },
+            RoundedRect(
+                rect: (x: 2, y: 14, width: 13, height: 1),
+                fill: Solid((role: "scrollbar_hot_border")),
             ),
             Pattern(
                 at: (4, 6),
@@ -2134,10 +1935,9 @@ AtlasRecipe(
                     ],
                 ),
             ),
-            Pattern(
-                at: (2, 14),
-                rows: ["#############"],
-                colors: { "#": (role: "scrollbar_pressed_border") },
+            RoundedRect(
+                rect: (x: 2, y: 14, width: 13, height: 1),
+                fill: Solid((role: "scrollbar_pressed_border")),
             ),
             Pattern(
                 at: (4, 6),
@@ -2163,15 +1963,13 @@ AtlasRecipe(
                     rect: (x: 2, y: 2, width: 13, height: 13),
                     direction: Vertical,
                     stops: [
-                        (at: 0.000, role: "scrollbar_disabled_face"),
-                        (at: 1.000, role: "scrollbar_disabled_face"),
+                        (at: 0.000000, role: "scrollbar_disabled_face"),
                     ],
                 ),
             ),
-            Pattern(
-                at: (2, 14),
-                rows: ["#############"],
-                colors: { "#": (role: "scrollbar_disabled_border") },
+            RoundedRect(
+                rect: (x: 2, y: 14, width: 13, height: 1),
+                fill: Solid((role: "scrollbar_disabled_border")),
             ),
             Pattern(
                 at: (4, 6),
@@ -2202,15 +2000,9 @@ AtlasRecipe(
                     ],
                 ),
             ),
-            Pattern(
-                at: (2, 14),
-                rows: ["#############"],
-                colors: { "#": (role: "scrollbar_face_border") },
-            ),
-            Pattern(
-                at: (5, 4),
-                rows: ["...#...", "..##...", ".###...", "###....", ".###...", "..##...", "...#..."],
-                colors: { "#": (role: "window") },
+            RoundedRect(
+                rect: (x: 2, y: 14, width: 13, height: 1),
+                fill: Solid((role: "scrollbar_face_border")),
             ),
             Pattern(
                 at: (6, 5),
@@ -2241,15 +2033,9 @@ AtlasRecipe(
                     ],
                 ),
             ),
-            Pattern(
-                at: (2, 14),
-                rows: ["#############"],
-                colors: { "#": (role: "scrollbar_hot_border") },
-            ),
-            Pattern(
-                at: (5, 4),
-                rows: ["...#...", "..##...", ".###...", "###....", ".###...", "..##...", "...#..."],
-                colors: { "#": (role: "window") },
+            RoundedRect(
+                rect: (x: 2, y: 14, width: 13, height: 1),
+                fill: Solid((role: "scrollbar_hot_border")),
             ),
             Pattern(
                 at: (6, 5),
@@ -2280,15 +2066,9 @@ AtlasRecipe(
                     ],
                 ),
             ),
-            Pattern(
-                at: (2, 14),
-                rows: ["#############"],
-                colors: { "#": (role: "scrollbar_pressed_border") },
-            ),
-            Pattern(
-                at: (5, 4),
-                rows: ["...#...", "..##...", ".###...", "###....", ".###...", "..##...", "...#..."],
-                colors: { "#": (role: "window") },
+            RoundedRect(
+                rect: (x: 2, y: 14, width: 13, height: 1),
+                fill: Solid((role: "scrollbar_pressed_border")),
             ),
             Pattern(
                 at: (6, 5),
@@ -2314,20 +2094,13 @@ AtlasRecipe(
                     rect: (x: 2, y: 2, width: 13, height: 13),
                     direction: Vertical,
                     stops: [
-                        (at: 0.000, role: "scrollbar_disabled_face"),
-                        (at: 1.000, role: "scrollbar_disabled_face"),
+                        (at: 0.000000, role: "scrollbar_disabled_face"),
                     ],
                 ),
             ),
-            Pattern(
-                at: (2, 14),
-                rows: ["#############"],
-                colors: { "#": (role: "scrollbar_disabled_border") },
-            ),
-            Pattern(
-                at: (5, 4),
-                rows: ["...#...", "..##...", ".###...", "###....", ".###...", "..##...", "...#..."],
-                colors: { "#": (role: "window") },
+            RoundedRect(
+                rect: (x: 2, y: 14, width: 13, height: 1),
+                fill: Solid((role: "scrollbar_disabled_border")),
             ),
             Pattern(
                 at: (6, 5),
@@ -2358,15 +2131,9 @@ AtlasRecipe(
                     ],
                 ),
             ),
-            Pattern(
-                at: (2, 14),
-                rows: ["#############"],
-                colors: { "#": (role: "scrollbar_face_border") },
-            ),
-            Pattern(
-                at: (5, 4),
-                rows: ["...#...", "...##..", "...###.", "....###", "...###.", "...##..", "...#..."],
-                colors: { "#": (role: "window") },
+            RoundedRect(
+                rect: (x: 2, y: 14, width: 13, height: 1),
+                fill: Solid((role: "scrollbar_face_border")),
             ),
             Pattern(
                 at: (6, 5),
@@ -2397,15 +2164,9 @@ AtlasRecipe(
                     ],
                 ),
             ),
-            Pattern(
-                at: (2, 14),
-                rows: ["#############"],
-                colors: { "#": (role: "scrollbar_hot_border") },
-            ),
-            Pattern(
-                at: (5, 4),
-                rows: ["...#...", "...##..", "...###.", "....###", "...###.", "...##..", "...#..."],
-                colors: { "#": (role: "window") },
+            RoundedRect(
+                rect: (x: 2, y: 14, width: 13, height: 1),
+                fill: Solid((role: "scrollbar_hot_border")),
             ),
             Pattern(
                 at: (6, 5),
@@ -2436,15 +2197,9 @@ AtlasRecipe(
                     ],
                 ),
             ),
-            Pattern(
-                at: (2, 14),
-                rows: ["#############"],
-                colors: { "#": (role: "scrollbar_pressed_border") },
-            ),
-            Pattern(
-                at: (5, 4),
-                rows: ["...#...", "...##..", "...###.", "....###", "...###.", "...##..", "...#..."],
-                colors: { "#": (role: "window") },
+            RoundedRect(
+                rect: (x: 2, y: 14, width: 13, height: 1),
+                fill: Solid((role: "scrollbar_pressed_border")),
             ),
             Pattern(
                 at: (6, 5),
@@ -2470,20 +2225,13 @@ AtlasRecipe(
                     rect: (x: 2, y: 2, width: 13, height: 13),
                     direction: Vertical,
                     stops: [
-                        (at: 0.000, role: "scrollbar_disabled_face"),
-                        (at: 1.000, role: "scrollbar_disabled_face"),
+                        (at: 0.000000, role: "scrollbar_disabled_face"),
                     ],
                 ),
             ),
-            Pattern(
-                at: (2, 14),
-                rows: ["#############"],
-                colors: { "#": (role: "scrollbar_disabled_border") },
-            ),
-            Pattern(
-                at: (5, 4),
-                rows: ["...#...", "...##..", "...###.", "....###", "...###.", "...##..", "...#..."],
-                colors: { "#": (role: "window") },
+            RoundedRect(
+                rect: (x: 2, y: 14, width: 13, height: 1),
+                fill: Solid((role: "scrollbar_disabled_border")),
             ),
             Pattern(
                 at: (6, 5),
@@ -2553,11 +2301,10 @@ AtlasRecipe(
                 rect: (x: 2, y: 21, width: 13, height: 1),
                 direction: Horizontal,
                 stops: [
-                    (at: 0.000, role: "scrollbar_face_top", shade: 245),
-                    (at: 0.080, role: "scrollbar_face_bottom"),
-                    (at: 0.920, role: "scrollbar_face_bottom"),
-                    (at: 1.000, role: "scrollbar_face_top", shade: 245),
-                ],
+                        (at: 0.000000, role: "scrollbar_face_top", shade: 245),
+                        (at: 0.080000, role: "scrollbar_face_bottom"),
+                        (at: 1.000000, role: "scrollbar_face_top", shade: 245),
+                    ],
             ),
             // Left and right inner bevel columns.
             Gradient(
@@ -2581,11 +2328,10 @@ AtlasRecipe(
                 rect: (x: 16, y: 1, width: 1, height: 21),
                 direction: Vertical,
                 stops: [
-                    (at: 0.000, role: "scrollbar_track_top", shade: 240),
-                    (at: 0.080, role: "toolbar_hot_border", shade: 235),
-                    (at: 0.920, role: "toolbar_hot_border", shade: 235),
-                    (at: 1.000, role: "toolbar_hot_border", shade: 255),
-                ],
+                        (at: 0.000000, role: "scrollbar_track_top", shade: 240),
+                        (at: 0.080000, role: "toolbar_hot_border", shade: 235),
+                        (at: 1.000000, role: "toolbar_hot_border"),
+                    ],
             ),
         ],
         "ScrollBar.ThumbHorz.Normal": [
@@ -2611,10 +2357,9 @@ AtlasRecipe(
                     ],
                 ),
             ),
-            Pattern(
-                at: (2, 14),
-                rows: ["#############"],
-                colors: { "#": (role: "scrollbar_face_border") },
+            RoundedRect(
+                rect: (x: 2, y: 14, width: 13, height: 1),
+                fill: Solid((role: "scrollbar_face_border")),
             ),
         ],
         "ScrollBar.ThumbVert.Hot": [
@@ -2640,10 +2385,9 @@ AtlasRecipe(
                     ],
                 ),
             ),
-            Pattern(
-                at: (2, 14),
-                rows: ["#############"],
-                colors: { "#": (role: "scrollbar_hot_border") },
+            RoundedRect(
+                rect: (x: 2, y: 14, width: 13, height: 1),
+                fill: Solid((role: "scrollbar_hot_border")),
             ),
         ],
         "ScrollBar.ThumbHorz.Hot": [
@@ -2669,10 +2413,9 @@ AtlasRecipe(
                     ],
                 ),
             ),
-            Pattern(
-                at: (2, 14),
-                rows: ["#############"],
-                colors: { "#": (role: "scrollbar_hot_border") },
+            RoundedRect(
+                rect: (x: 2, y: 14, width: 13, height: 1),
+                fill: Solid((role: "scrollbar_hot_border")),
             ),
         ],
         "ScrollBar.ThumbVert.Pressed": [
@@ -2698,10 +2441,9 @@ AtlasRecipe(
                     ],
                 ),
             ),
-            Pattern(
-                at: (2, 14),
-                rows: ["#############"],
-                colors: { "#": (role: "scrollbar_pressed_border") },
+            RoundedRect(
+                rect: (x: 2, y: 14, width: 13, height: 1),
+                fill: Solid((role: "scrollbar_pressed_border")),
             ),
         ],
         "ScrollBar.ThumbHorz.Pressed": [
@@ -2727,10 +2469,9 @@ AtlasRecipe(
                     ],
                 ),
             ),
-            Pattern(
-                at: (2, 14),
-                rows: ["#############"],
-                colors: { "#": (role: "scrollbar_pressed_border") },
+            RoundedRect(
+                rect: (x: 2, y: 14, width: 13, height: 1),
+                fill: Solid((role: "scrollbar_pressed_border")),
             ),
         ],
         "ScrollBar.ThumbVert.Disabled": [
@@ -2770,10 +2511,9 @@ AtlasRecipe(
                 rect: (x: 0, y: 0, width: 16, height: 16),
                 fill: Solid((role: "toolbar")),
             ),
-            Pattern(
-                at: (0, 15),
-                rows: ["################"],
-                colors: { "#": (role: "toolbar_border") },
+            RoundedRect(
+                rect: (x: 0, y: 15, width: 16, height: 1),
+                fill: Solid((role: "toolbar_border")),
             ),
         ],
         "ToolBar.Button.Normal": [
@@ -2836,15 +2576,13 @@ AtlasRecipe(
             ),
         ],
         "ToolBar.Separator.Normal": [
-            Pattern(
-                at: (0, 0),
-                rows: ["#", "#", "#", "#", "#", "#", "#", "#", "#", "#", "#", "#", "#", "#", "#", "#"],
-                colors: { "#": (role: "toolbar_separator") },
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 1, height: 16),
+                fill: Solid((role: "toolbar_separator")),
             ),
-            Pattern(
-                at: (1, 0),
-                rows: ["#", "#", "#", "#", "#", "#", "#", "#", "#", "#", "#", "#", "#", "#", "#", "#"],
-                colors: { "#": (role: "window") },
+            RoundedRect(
+                rect: (x: 1, y: 0, width: 1, height: 16),
+                fill: Solid((role: "window")),
             ),
         ],
         "ToolBar.DropdownArrow.Normal": [
@@ -2859,22 +2597,19 @@ AtlasRecipe(
                 rect: (x: 0, y: 0, width: 16, height: 20),
                 fill: Solid((role: "status")),
             ),
-            Pattern(
-                at: (0, 0),
-                rows: ["################"],
-                colors: { "#": (role: "status_border") },
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 16, height: 1),
+                fill: Solid((role: "status_border")),
             ),
         ],
         "StatusBar.PanelSeparator.Normal": [
-            Pattern(
-                at: (0, 0),
-                rows: ["#", "#", "#", "#", "#", "#", "#", "#", "#", "#", "#", "#", "#", "#", "#", "#", "#", "#", "#", "#"],
-                colors: { "#": (role: "status_separator") },
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 1, height: 20),
+                fill: Solid((role: "status_separator")),
             ),
-            Pattern(
-                at: (1, 0),
-                rows: ["#", "#", "#", "#", "#", "#", "#", "#", "#", "#", "#", "#", "#", "#", "#", "#", "#", "#", "#", "#"],
-                colors: { "#": (role: "window") },
+            RoundedRect(
+                rect: (x: 1, y: 0, width: 1, height: 20),
+                fill: Solid((role: "window")),
             ),
         ],
         "StatusBar.SizeGrip.Normal": [
@@ -2985,17 +2720,15 @@ AtlasRecipe(
                 fill: Solid((role: "tree_box_face")),
                 border: (role: "tree_box_border", width: 1),
             ),
-            Pattern(
-                at: (2, 4),
-                rows: ["#####"],
-                colors: { "#": (role: "tree_box_symbol") },
+            RoundedRect(
+                rect: (x: 2, y: 4, width: 5, height: 1),
+                fill: Solid((role: "tree_box_symbol")),
             ),
         ],
         "TreeView.Line.Normal": [
-            Pattern(
-                at: (0, 0),
-                rows: ["#", ".", "#", ".", "#", ".", "#", "."],
-                colors: { "#": (role: "tree_line") },
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 1, height: 8),
+                fill: Solid((role: "tree_line")),
             ),
         ],
         "Header.Item.Normal": [
@@ -3027,10 +2760,9 @@ AtlasRecipe(
                 ),
                 border: (role: "header_border", width: 1),
             ),
-            Pattern(
-                at: (0, 17),
-                rows: ["########################"],
-                colors: { "#": (role: "header_hot_line") },
+            RoundedRect(
+                rect: (x: 0, y: 17, width: 24, height: 1),
+                fill: Solid((role: "header_hot_line")),
             ),
         ],
         "Header.Item.Pressed": [
@@ -3137,11 +2869,10 @@ AtlasRecipe(
                 rect: (x: 0, y: 17, width: 15, height: 1),
                 direction: Horizontal,
                 stops: [
-                    (at: 0.000, role: "scrollbar_face_top", shade: 245),
-                    (at: 0.080, role: "scrollbar_face_bottom"),
-                    (at: 0.920, role: "scrollbar_face_bottom"),
-                    (at: 1.000, role: "scrollbar_face_top", shade: 245),
-                ],
+                        (at: 0.000000, role: "scrollbar_face_top", shade: 245),
+                        (at: 0.080000, role: "scrollbar_face_bottom"),
+                        (at: 1.000000, role: "scrollbar_face_top", shade: 245),
+                    ],
             ),
             // Left and right inner bevel columns.
             Gradient(
@@ -3214,8 +2945,7 @@ AtlasRecipe(
                     rect: (x: 0, y: 0, width: 17, height: 22),
                     direction: Vertical,
                     stops: [
-                        (at: 0.000, role: "combo_disabled_face"),
-                        (at: 1.000, role: "combo_disabled_face"),
+                        (at: 0.000000, role: "combo_disabled_face"),
                     ],
                 ),
                 border: (role: "combo_disabled_border", width: 1),
@@ -3253,9 +2983,8 @@ AtlasRecipe(
                 rect: (x: 0, y: 20, width: 24, height: 1),
                 direction: Horizontal,
                 stops: [
-                    (at: 0.000, role: "tab_border"),
-                    (at: 1.000, role: "tab_border"),
-                ],
+                        (at: 0.000000, role: "tab_border"),
+                    ],
             ),
         ],
         "Tab.TabItem.Hot": [
@@ -3286,9 +3015,8 @@ AtlasRecipe(
                 rect: (x: 0, y: 20, width: 24, height: 1),
                 direction: Horizontal,
                 stops: [
-                    (at: 0.000, role: "tab_border"),
-                    (at: 1.000, role: "tab_border"),
-                ],
+                        (at: 0.000000, role: "tab_border"),
+                    ],
             ),
         ],
         "Tab.TabItem.Selected": [
@@ -3300,11 +3028,9 @@ AtlasRecipe(
                     rect: (x: 0, y: 0, width: 24, height: 21),
                     direction: Vertical,
                     stops: [
-                        (at: 0.024, role: "tab_selected_mid"),
-                        (at: 0.071, role: "tab_selected_top"),
-                        (at: 0.119, role: "tab_selected_top"),
-                        (at: 0.167, role: "tab_selected_face"),
-                        (at: 1.000, role: "tab_selected_face"),
+                        (at: 0.024000, role: "tab_selected_mid"),
+                        (at: 0.071000, role: "tab_selected_top"),
+                        (at: 0.167000, role: "tab_selected_face"),
                     ],
                 ),
             ),
@@ -3312,17 +3038,15 @@ AtlasRecipe(
                 rect: (x: 0, y: 3, width: 1, height: 18),
                 direction: Vertical,
                 stops: [
-                    (at: 0.000, role: "tab_border"),
-                    (at: 1.000, role: "tab_border"),
-                ],
+                        (at: 0.000000, role: "tab_border"),
+                    ],
             ),
             Gradient(
                 rect: (x: 23, y: 3, width: 1, height: 18),
                 direction: Vertical,
                 stops: [
-                    (at: 0.000, role: "tab_border"),
-                    (at: 1.000, role: "tab_border"),
-                ],
+                        (at: 0.000000, role: "tab_border"),
+                    ],
             ),
         ],
         "Tab.TabItemFirst.Normal": [
@@ -3347,9 +3071,8 @@ AtlasRecipe(
                 rect: (x: 0, y: 20, width: 24, height: 1),
                 direction: Horizontal,
                 stops: [
-                    (at: 0.000, role: "tab_border"),
-                    (at: 1.000, role: "tab_border"),
-                ],
+                        (at: 0.000000, role: "tab_border"),
+                    ],
             ),
         ],
         "Tab.TabItemFirst.Hot": [
@@ -3375,9 +3098,8 @@ AtlasRecipe(
                 rect: (x: 0, y: 20, width: 24, height: 1),
                 direction: Horizontal,
                 stops: [
-                    (at: 0.000, role: "tab_border"),
-                    (at: 1.000, role: "tab_border"),
-                ],
+                        (at: 0.000000, role: "tab_border"),
+                    ],
             ),
         ],
         "Tab.TabItemFirst.Selected": [
@@ -3389,11 +3111,9 @@ AtlasRecipe(
                     rect: (x: 0, y: 0, width: 24, height: 21),
                     direction: Vertical,
                     stops: [
-                        (at: 0.024, role: "tab_selected_mid"),
-                        (at: 0.071, role: "tab_selected_top"),
-                        (at: 0.119, role: "tab_selected_top"),
-                        (at: 0.167, role: "tab_selected_face"),
-                        (at: 1.000, role: "tab_selected_face"),
+                        (at: 0.024000, role: "tab_selected_mid"),
+                        (at: 0.071000, role: "tab_selected_top"),
+                        (at: 0.167000, role: "tab_selected_face"),
                     ],
                 ),
             ),
@@ -3401,17 +3121,15 @@ AtlasRecipe(
                 rect: (x: 0, y: 3, width: 1, height: 18),
                 direction: Vertical,
                 stops: [
-                    (at: 0.000, role: "tab_border"),
-                    (at: 1.000, role: "tab_border"),
-                ],
+                        (at: 0.000000, role: "tab_border"),
+                    ],
             ),
             Gradient(
                 rect: (x: 23, y: 3, width: 1, height: 18),
                 direction: Vertical,
                 stops: [
-                    (at: 0.000, role: "tab_border"),
-                    (at: 1.000, role: "tab_border"),
-                ],
+                        (at: 0.000000, role: "tab_border"),
+                    ],
             ),
         ],
         "Tab.TabItemLast.Normal": [
@@ -3441,9 +3159,8 @@ AtlasRecipe(
                 rect: (x: 0, y: 20, width: 24, height: 1),
                 direction: Horizontal,
                 stops: [
-                    (at: 0.000, role: "tab_border"),
-                    (at: 1.000, role: "tab_border"),
-                ],
+                        (at: 0.000000, role: "tab_border"),
+                    ],
             ),
         ],
         "Tab.TabItemLast.Hot": [
@@ -3474,9 +3191,8 @@ AtlasRecipe(
                 rect: (x: 0, y: 20, width: 24, height: 1),
                 direction: Horizontal,
                 stops: [
-                    (at: 0.000, role: "tab_border"),
-                    (at: 1.000, role: "tab_border"),
-                ],
+                        (at: 0.000000, role: "tab_border"),
+                    ],
             ),
         ],
         "Tab.TabItemLast.Selected": [
@@ -3488,11 +3204,9 @@ AtlasRecipe(
                     rect: (x: 0, y: 0, width: 24, height: 21),
                     direction: Vertical,
                     stops: [
-                        (at: 0.024, role: "tab_selected_mid"),
-                        (at: 0.071, role: "tab_selected_top"),
-                        (at: 0.119, role: "tab_selected_top"),
-                        (at: 0.167, role: "tab_selected_face"),
-                        (at: 1.000, role: "tab_selected_face"),
+                        (at: 0.024000, role: "tab_selected_mid"),
+                        (at: 0.071000, role: "tab_selected_top"),
+                        (at: 0.167000, role: "tab_selected_face"),
                     ],
                 ),
             ),
@@ -3500,17 +3214,15 @@ AtlasRecipe(
                 rect: (x: 0, y: 3, width: 1, height: 18),
                 direction: Vertical,
                 stops: [
-                    (at: 0.000, role: "tab_border"),
-                    (at: 1.000, role: "tab_border"),
-                ],
+                        (at: 0.000000, role: "tab_border"),
+                    ],
             ),
             Gradient(
                 rect: (x: 23, y: 3, width: 1, height: 18),
                 direction: Vertical,
                 stops: [
-                    (at: 0.000, role: "tab_border"),
-                    (at: 1.000, role: "tab_border"),
-                ],
+                        (at: 0.000000, role: "tab_border"),
+                    ],
             ),
         ],
         "Tab.Pane.Normal": [
@@ -3526,10 +3238,9 @@ AtlasRecipe(
                 fill: Solid((role: "splitter_face")),
                 border: (role: "splitter_light", width: 1),
             ),
-            Pattern(
-                at: (2, 4),
-                rows: ["##", "..", "##", "..", "##", "..", "##"],
-                colors: { "#": (role: "splitter_grip") },
+            RoundedRect(
+                rect: (x: 2, y: 4, width: 2, height: 7),
+                fill: Solid((role: "splitter_grip")),
             ),
         ],
         "Splitter.Horiz.Normal": [
@@ -3607,397 +3318,627 @@ AtlasRecipe(
             ),
         ],
         "TrackBar.Track.HorizNormal": [
-            Pattern(
-                at: (0, 0),
-                rows: ["aaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbb", "bbbbbbbbbbbbbbbb", "cccccccccccccccc"],
-                colors: { "a": (role: "track_channel"), "b": (role: "track_channel_fill"), "c": (role: "window") },
-            ),
+Gradient(
+                    rect: (x: 0, y: 0, width: 16, height: 4),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.125000, role: "track_channel"),
+                        (at: 0.375000, role: "track_channel_fill"),
+                        (at: 0.875000, role: "window"),
+                    ],
+                ),
         ],
         "TrackBar.Track.HorizDisabled": [
-            Pattern(
-                at: (0, 0),
-                rows: ["aaaaaaaaaaaaaaaa", "dddddddddddddddd", "dddddddddddddddd", "dddddddddddddddd"],
-                colors: { "a": (role: "track_channel_border"), "d": (role: "track_channel_fill") },
-            ),
+Gradient(
+                    rect: (x: 0, y: 0, width: 16, height: 4),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.1250, role: "track_channel_border"),
+                        (at: 0.3750, role: "track_channel_fill"),
+                    ],
+                ),
         ],
         "TrackBar.Track.VertNormal": [
-            Pattern(
-                at: (0, 0),
-                rows: ["abbc","abbc","abbc","abbc","abbc","abbc","abbc","abbc","abbc","abbc","abbc","abbc","abbc","abbc","abbc","abbc"],
-                colors: { "a": (role: "track_channel"), "b": (role: "track_channel_fill"), "c": (role: "window") },
-            ),
+Gradient(
+                    rect: (x: 0, y: 0, width: 4, height: 16),
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.125000, role: "track_channel"),
+                        (at: 0.375000, role: "track_channel_fill"),
+                        (at: 0.875000, role: "window"),
+                    ],
+                ),
         ],
         "TrackBar.Track.VertDisabled": [
-            Pattern(
-                at: (0, 0),
-                rows: ["addd","addd","addd","addd","addd","addd","addd","addd","addd","addd","addd","addd","addd","addd","addd","addd"],
-                colors: { "a": (role: "track_channel_border"), "d": (role: "track_channel_fill") },
-            ),
+Gradient(
+                    rect: (x: 0, y: 0, width: 4, height: 16),
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.1250, role: "track_channel_border"),
+                        (at: 0.3750, role: "track_channel_fill"),
+                    ],
+                ),
         ],
         "TrackBar.Thumb.Normal": [
-            Pattern(
-                at: (0, 0),
-                rows: ["OGGGGGGGGGO", "OGGGGGGGGGO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTRTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OGFFFFFFFGO", ".OGFFFFFGO.", "..OGFFFGO..", "...OGFGO...", "....OGO....", ".....G....."],
-                colors: { "O": (role: "track_thumb_border"), "G": (role: "track_thumb_green"), "T": (role: "track_thumb_top"), "F": (role: "track_thumb_bottom"), "R": (role: "track_thumb_grip") },
+Polygon(
+                points: [(1.0, 0.0), (10.0, 0.0), (11.0, 1.0), (11.0, 16.0), (6.0, 21.0), (5.0, 21.0), (0.0, 16.0), (0.0, 1.0)],
+                fill: Gradient(
+                    rect: (x: 0, y: 0, width: 11, height: 21),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000000, role: "track_thumb_green"),
+                        (at: 0.150000, role: "track_thumb_top"),
+                        (at: 0.760000, role: "track_thumb_bottom"),
+                    ],
+                ),
+                border: (role: "track_thumb_border", width: 1),
+            ),
+RoundedRect(
+                rect: (x: 4, y: 9, width: 3, height: 1),
+                fill: Solid((role: "track_thumb_grip")),
             ),
         ],
         "TrackBar.ThumbVert.Normal": [
-            RoundedRect(
+RoundedRect(
                 rect: (x: 0, y: 0, width: 21, height: 11),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Gradient(
                     rect: (x: 0, y: 0, width: 21, height: 11),
                     direction: Horizontal,
                     stops: [
-                        (at: 0.000, role: "track_thumb_top"),
-                        (at: 1.000, role: "track_thumb_bottom"),
+                        (at: 0.0000, role: "track_thumb_top"),
+                        (at: 1.0000, role: "track_thumb_bottom"),
                     ],
                 ),
                 border: (role: "track_thumb_border", width: 1),
             ),
-            Pattern(
-                at: (0, 2),
-                rows: ["##", "##", "##", "##", "##", "##", "##"],
-                colors: { "#": (role: "track_thumb_green") },
+RoundedRect(
+                rect: (x: 0, y: 2, width: 2, height: 7),
+                fill: Solid((role: "track_thumb_green")),
             ),
-            Pattern(
+Pattern(
                 at: (9, 4),
-                rows: ["...", "###", "..."],
-                colors: { "#": (role: "track_thumb_grip") },
+                rows: [
+                    "...",
+                    "###",
+                    "...",
+                ],
+                colors: {
+                    "#": (role: "track_thumb_grip"),
+                },
             ),
-            Pattern(
-                at: (19, 2),
-                rows: ["##", "##", "##", "##", "##", "##", "##"],
-                colors: { "#": (role: "track_thumb_green") },
+RoundedRect(
+                rect: (x: 19, y: 2, width: 2, height: 7),
+                fill: Solid((role: "track_thumb_green")),
             ),
         ],
         "TrackBar.Thumb.Hot": [
-            Pattern(
-                at: (0, 0),
-                rows: ["OGGGGGGGGGO", "OGGGGGGGGGO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTRTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OGFFFFFFFGO", ".OGFFFFFGO.", "..OGFFFGO..", "...OGFGO...", "....OGO....", ".....G....."],
-                colors: { "O": (role: "track_thumb_border"), "G": (role: "track_thumb_green"), "T": (role: "track_thumb_hot_top"), "F": (role: "track_thumb_hot_bottom"), "R": (role: "track_thumb_grip") },
+Polygon(
+                points: [(1.0, 0.0), (10.0, 0.0), (11.0, 1.0), (11.0, 16.0), (6.0, 21.0), (5.0, 21.0), (0.0, 16.0), (0.0, 1.0)],
+                fill: Gradient(
+                    rect: (x: 0, y: 0, width: 11, height: 21),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000000, role: "track_thumb_green"),
+                        (at: 0.150000, role: "track_thumb_hot_top"),
+                        (at: 0.760000, role: "track_thumb_hot_bottom"),
+                    ],
+                ),
+                border: (role: "track_thumb_border", width: 1),
+            ),
+RoundedRect(
+                rect: (x: 4, y: 9, width: 3, height: 1),
+                fill: Solid((role: "track_thumb_grip")),
             ),
         ],
         "TrackBar.ThumbVert.Hot": [
-            RoundedRect(
+RoundedRect(
                 rect: (x: 0, y: 0, width: 21, height: 11),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Gradient(
                     rect: (x: 0, y: 0, width: 21, height: 11),
                     direction: Horizontal,
                     stops: [
-                        (at: 0.000, role: "track_thumb_hot_top"),
-                        (at: 1.000, role: "track_thumb_hot_bottom"),
+                        (at: 0.0000, role: "track_thumb_hot_top"),
+                        (at: 1.0000, role: "track_thumb_hot_bottom"),
                     ],
                 ),
                 border: (role: "track_thumb_border", width: 1),
             ),
-            Pattern(
-                at: (0, 2),
-                rows: ["##", "##", "##", "##", "##", "##", "##"],
-                colors: { "#": (role: "track_thumb_green") },
+RoundedRect(
+                rect: (x: 0, y: 2, width: 2, height: 7),
+                fill: Solid((role: "track_thumb_green")),
             ),
-            Pattern(
+Pattern(
                 at: (9, 4),
-                rows: ["...", "###", "..."],
-                colors: { "#": (role: "track_thumb_grip") },
+                rows: [
+                    "...",
+                    "###",
+                    "...",
+                ],
+                colors: {
+                    "#": (role: "track_thumb_grip"),
+                },
             ),
-            Pattern(
-                at: (19, 2),
-                rows: ["##", "##", "##", "##", "##", "##", "##"],
-                colors: { "#": (role: "track_thumb_green") },
+RoundedRect(
+                rect: (x: 19, y: 2, width: 2, height: 7),
+                fill: Solid((role: "track_thumb_green")),
             ),
         ],
         "TrackBar.Thumb.Pressed": [
-            Pattern(
-                at: (0, 0),
-                rows: ["OGGGGGGGGGO", "OGGGGGGGGGO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTRTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OGFFFFFFFGO", ".OGFFFFFGO.", "..OGFFFGO..", "...OGFGO...", "....OGO....", ".....G....."],
-                colors: { "O": (role: "track_thumb_border"), "G": (role: "track_thumb_green_dark"), "T": (role: "track_thumb_pressed_top"), "F": (role: "track_thumb_pressed_bottom"), "R": (role: "track_thumb_grip") },
+Polygon(
+                points: [(1.0, 0.0), (10.0, 0.0), (11.0, 1.0), (11.0, 16.0), (6.0, 21.0), (5.0, 21.0), (0.0, 16.0), (0.0, 1.0)],
+                fill: Gradient(
+                    rect: (x: 0, y: 0, width: 11, height: 21),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000000, role: "track_thumb_green_dark"),
+                        (at: 0.150000, role: "track_thumb_pressed_top"),
+                        (at: 0.760000, role: "track_thumb_pressed_bottom"),
+                    ],
+                ),
+                border: (role: "track_thumb_border", width: 1),
+            ),
+RoundedRect(
+                rect: (x: 4, y: 9, width: 3, height: 1),
+                fill: Solid((role: "track_thumb_grip")),
             ),
         ],
         "TrackBar.ThumbVert.Pressed": [
-            RoundedRect(
+RoundedRect(
                 rect: (x: 0, y: 0, width: 21, height: 11),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Gradient(
                     rect: (x: 0, y: 0, width: 21, height: 11),
                     direction: Horizontal,
                     stops: [
-                        (at: 0.000, role: "track_thumb_pressed_top"),
-                        (at: 1.000, role: "track_thumb_pressed_bottom"),
+                        (at: 0.0000, role: "track_thumb_pressed_top"),
+                        (at: 1.0000, role: "track_thumb_pressed_bottom"),
                     ],
                 ),
                 border: (role: "track_thumb_border", width: 1),
             ),
-            Pattern(
-                at: (0, 2),
-                rows: ["##", "##", "##", "##", "##", "##", "##"],
-                colors: { "#": (role: "track_thumb_green_dark") },
+RoundedRect(
+                rect: (x: 0, y: 2, width: 2, height: 7),
+                fill: Solid((role: "track_thumb_green_dark")),
             ),
-            Pattern(
+Pattern(
                 at: (9, 4),
-                rows: ["...", "###", "..."],
-                colors: { "#": (role: "track_thumb_grip") },
+                rows: [
+                    "...",
+                    "###",
+                    "...",
+                ],
+                colors: {
+                    "#": (role: "track_thumb_grip"),
+                },
             ),
-            Pattern(
-                at: (19, 2),
-                rows: ["##", "##", "##", "##", "##", "##", "##"],
-                colors: { "#": (role: "track_thumb_green_dark") },
+RoundedRect(
+                rect: (x: 19, y: 2, width: 2, height: 7),
+                fill: Solid((role: "track_thumb_green_dark")),
             ),
         ],
         "TrackBar.Thumb.Disabled": [
-            Pattern(
-                at: (0, 0),
-                rows: ["OGGGGGGGGGO", "OGGGGGGGGGO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTRTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OGFFFFFFFGO", ".OGFFFFFGO.", "..OGFFFGO..", "...OGFGO...", "....OGO....", ".....G....."],
-                colors: { "O": (role: "track_thumb_disabled_border"), "G": (role: "checkbox_mark_disabled"), "T": (role: "track_thumb_disabled_face"), "F": (role: "track_thumb_disabled_face"), "R": (role: "track_thumb_grip") },
+Polygon(
+                points: [(1.0, 0.0), (10.0, 0.0), (11.0, 1.0), (11.0, 16.0), (6.0, 21.0), (5.0, 21.0), (0.0, 16.0), (0.0, 1.0)],
+                fill: Gradient(
+                    rect: (x: 0, y: 0, width: 11, height: 21),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000000, role: "checkbox_mark_disabled"),
+                        (at: 0.150000, role: "track_thumb_disabled_face"),
+                    ],
+                ),
+                border: (role: "track_thumb_disabled_border", width: 1),
+            ),
+RoundedRect(
+                rect: (x: 4, y: 9, width: 3, height: 1),
+                fill: Solid((role: "track_thumb_grip")),
             ),
         ],
         "TrackBar.ThumbVert.Disabled": [
-            RoundedRect(
+RoundedRect(
                 rect: (x: 0, y: 0, width: 21, height: 11),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Gradient(
                     rect: (x: 0, y: 0, width: 21, height: 11),
                     direction: Horizontal,
                     stops: [
-                        (at: 0.000, role: "track_thumb_disabled_face"),
-                        (at: 1.000, role: "track_thumb_disabled_face"),
+                        (at: 0.000000, role: "track_thumb_disabled_face"),
                     ],
                 ),
                 border: (role: "track_thumb_disabled_border", width: 1),
             ),
-            Pattern(
-                at: (0, 2),
-                rows: ["##", "##", "##", "##", "##", "##", "##"],
-                colors: { "#": (role: "checkbox_mark_disabled") },
+RoundedRect(
+                rect: (x: 0, y: 2, width: 2, height: 7),
+                fill: Solid((role: "checkbox_mark_disabled")),
             ),
-            Pattern(
+Pattern(
                 at: (9, 4),
-                rows: ["...", "###", "..."],
-                colors: { "#": (role: "track_thumb_grip") },
+                rows: [
+                    "...",
+                    "###",
+                    "...",
+                ],
+                colors: {
+                    "#": (role: "track_thumb_grip"),
+                },
             ),
-            Pattern(
-                at: (19, 2),
-                rows: ["##", "##", "##", "##", "##", "##", "##"],
-                colors: { "#": (role: "checkbox_mark_disabled") },
+RoundedRect(
+                rect: (x: 19, y: 2, width: 2, height: 7),
+                fill: Solid((role: "checkbox_mark_disabled")),
             ),
         ],
         "TrackBar.ThumbUp.Normal": [
-            Pattern(
-                at: (0, 0),
-                rows: [".....G.....", "....OGO....", "...OGFGO...", "..OGFFFGO..", ".OGFFFFFGO.", "OGFFFFFFFGO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTRTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OGGGGGGGGGO", "OGGGGGGGGGO"],
-                colors: { "O": (role: "track_thumb_border"), "G": (role: "track_thumb_green"), "T": (role: "track_thumb_top"), "F": (role: "track_thumb_bottom"), "R": (role: "track_thumb_grip") },
+Polygon(
+                points: [(1.0, 0.0), (10.0, 0.0), (11.0, 1.0), (11.0, 16.0), (6.0, 21.0), (5.0, 21.0), (0.0, 16.0), (0.0, 1.0)],
+                fill: Gradient(
+                    rect: (x: 0, y: 0, width: 11, height: 21),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000000, role: "track_thumb_green"),
+                        (at: 0.150000, role: "track_thumb_top"),
+                        (at: 0.760000, role: "track_thumb_bottom"),
+                    ],
+                ),
+                border: (role: "track_thumb_border", width: 1),
+            ),
+RoundedRect(
+                rect: (x: 4, y: 9, width: 3, height: 1),
+                fill: Solid((role: "track_thumb_grip")),
             ),
         ],
         "TrackBar.ThumbUp.Hot": [
-            Pattern(
-                at: (0, 0),
-                rows: [".....G.....", "....OGO....", "...OGFGO...", "..OGFFFGO..", ".OGFFFFFGO.", "OGFFFFFFFGO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTRTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OGGGGGGGGGO", "OGGGGGGGGGO"],
-                colors: { "O": (role: "track_thumb_border"), "G": (role: "track_thumb_green"), "T": (role: "track_thumb_hot_top"), "F": (role: "track_thumb_hot_bottom"), "R": (role: "track_thumb_grip") },
+Polygon(
+                points: [(1.0, 0.0), (10.0, 0.0), (11.0, 1.0), (11.0, 16.0), (6.0, 21.0), (5.0, 21.0), (0.0, 16.0), (0.0, 1.0)],
+                fill: Gradient(
+                    rect: (x: 0, y: 0, width: 11, height: 21),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000000, role: "track_thumb_green"),
+                        (at: 0.150000, role: "track_thumb_hot_top"),
+                        (at: 0.760000, role: "track_thumb_hot_bottom"),
+                    ],
+                ),
+                border: (role: "track_thumb_border", width: 1),
+            ),
+RoundedRect(
+                rect: (x: 4, y: 9, width: 3, height: 1),
+                fill: Solid((role: "track_thumb_grip")),
             ),
         ],
         "TrackBar.ThumbUp.Pressed": [
-            Pattern(
-                at: (0, 0),
-                rows: [".....G.....", "....OGO....", "...OGFGO...", "..OGFFFGO..", ".OGFFFFFGO.", "OGFFFFFFFGO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTRTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OGGGGGGGGGO", "OGGGGGGGGGO"],
-                colors: { "O": (role: "track_thumb_border"), "G": (role: "track_thumb_green_dark"), "T": (role: "track_thumb_pressed_top"), "F": (role: "track_thumb_pressed_bottom"), "R": (role: "track_thumb_grip") },
+Polygon(
+                points: [(1.0, 0.0), (10.0, 0.0), (11.0, 1.0), (11.0, 16.0), (6.0, 21.0), (5.0, 21.0), (0.0, 16.0), (0.0, 1.0)],
+                fill: Gradient(
+                    rect: (x: 0, y: 0, width: 11, height: 21),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000000, role: "track_thumb_green_dark"),
+                        (at: 0.150000, role: "track_thumb_pressed_top"),
+                        (at: 0.760000, role: "track_thumb_pressed_bottom"),
+                    ],
+                ),
+                border: (role: "track_thumb_border", width: 1),
+            ),
+RoundedRect(
+                rect: (x: 4, y: 9, width: 3, height: 1),
+                fill: Solid((role: "track_thumb_grip")),
             ),
         ],
         "TrackBar.ThumbUp.Disabled": [
-            Pattern(
-                at: (0, 0),
-                rows: [".....G.....", "....OGO....", "...OGFGO...", "..OGFFFGO..", ".OGFFFFFGO.", "OGFFFFFFFGO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTRTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OGGGGGGGGGO", "OGGGGGGGGGO"],
-                colors: { "O": (role: "track_thumb_disabled_border"), "G": (role: "checkbox_mark_disabled"), "T": (role: "track_thumb_disabled_face"), "F": (role: "track_thumb_disabled_face"), "R": (role: "track_thumb_grip") },
-            ),
-        ],
-        "TrackBar.ThumbRect.Normal": [
-            RoundedRect(
-                rect: (x: 0, y: 0, width: 11, height: 21),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+Polygon(
+                points: [(1.0, 0.0), (10.0, 0.0), (11.0, 1.0), (11.0, 16.0), (6.0, 21.0), (5.0, 21.0), (0.0, 16.0), (0.0, 1.0)],
                 fill: Gradient(
                     rect: (x: 0, y: 0, width: 11, height: 21),
                     direction: Vertical,
                     stops: [
-                        (at: 0.000, role: "track_thumb_top"),
-                        (at: 1.000, role: "track_thumb_bottom"),
-                    ],
-                ),
-                border: (role: "track_thumb_border", width: 1),
-            ),
-            Pattern(
-                at: (2, 0),
-                rows: ["#######", "#######"],
-                colors: { "#": (role: "track_thumb_green") },
-            ),
-            Pattern(
-                at: (4, 9),
-                rows: ["...", "###", "..."],
-                colors: { "#": (role: "track_thumb_grip") },
-            ),
-            Pattern(
-                at: (2, 19),
-                rows: ["#######", "#######"],
-                colors: { "#": (role: "track_thumb_green") },
-            ),
-        ],
-        "TrackBar.ThumbRect.Hot": [
-            RoundedRect(
-                rect: (x: 0, y: 0, width: 11, height: 21),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                fill: Gradient(
-                    rect: (x: 0, y: 0, width: 11, height: 21),
-                    direction: Vertical,
-                    stops: [
-                        (at: 0.000, role: "track_thumb_hot_top"),
-                        (at: 1.000, role: "track_thumb_hot_bottom"),
-                    ],
-                ),
-                border: (role: "track_thumb_border", width: 1),
-            ),
-            Pattern(
-                at: (2, 0),
-                rows: ["#######", "#######"],
-                colors: { "#": (role: "track_thumb_green") },
-            ),
-            Pattern(
-                at: (4, 9),
-                rows: ["...", "###", "..."],
-                colors: { "#": (role: "track_thumb_grip") },
-            ),
-            Pattern(
-                at: (2, 19),
-                rows: ["#######", "#######"],
-                colors: { "#": (role: "track_thumb_green") },
-            ),
-        ],
-        "TrackBar.ThumbRect.Pressed": [
-            RoundedRect(
-                rect: (x: 0, y: 0, width: 11, height: 21),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                fill: Gradient(
-                    rect: (x: 0, y: 0, width: 11, height: 21),
-                    direction: Vertical,
-                    stops: [
-                        (at: 0.000, role: "track_thumb_pressed_top"),
-                        (at: 1.000, role: "track_thumb_pressed_bottom"),
-                    ],
-                ),
-                border: (role: "track_thumb_border", width: 1),
-            ),
-            Pattern(
-                at: (2, 0),
-                rows: ["#######", "#######"],
-                colors: { "#": (role: "track_thumb_green_dark") },
-            ),
-            Pattern(
-                at: (4, 9),
-                rows: ["...", "###", "..."],
-                colors: { "#": (role: "track_thumb_grip") },
-            ),
-            Pattern(
-                at: (2, 19),
-                rows: ["#######", "#######"],
-                colors: { "#": (role: "track_thumb_green_dark") },
-            ),
-        ],
-        "TrackBar.ThumbRect.Disabled": [
-            RoundedRect(
-                rect: (x: 0, y: 0, width: 11, height: 21),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                fill: Gradient(
-                    rect: (x: 0, y: 0, width: 11, height: 21),
-                    direction: Vertical,
-                    stops: [
-                        (at: 0.000, role: "track_thumb_disabled_face"),
-                        (at: 1.000, role: "track_thumb_disabled_face"),
+                        (at: 0.000000, role: "checkbox_mark_disabled"),
+                        (at: 0.150000, role: "track_thumb_disabled_face"),
                     ],
                 ),
                 border: (role: "track_thumb_disabled_border", width: 1),
             ),
-            Pattern(
-                at: (2, 0),
-                rows: ["#######", "#######"],
-                colors: { "#": (role: "checkbox_mark_disabled") },
+RoundedRect(
+                rect: (x: 4, y: 9, width: 3, height: 1),
+                fill: Solid((role: "track_thumb_grip")),
             ),
-            Pattern(
+        ],
+        "TrackBar.ThumbRect.Normal": [
+RoundedRect(
+                rect: (x: 0, y: 0, width: 11, height: 21),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Gradient(
+                    rect: (x: 0, y: 0, width: 11, height: 21),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.0000, role: "track_thumb_top"),
+                        (at: 1.0000, role: "track_thumb_bottom"),
+                    ],
+                ),
+                border: (role: "track_thumb_border", width: 1),
+            ),
+RoundedRect(
+                rect: (x: 2, y: 0, width: 7, height: 2),
+                fill: Solid((role: "track_thumb_green")),
+            ),
+Pattern(
                 at: (4, 9),
-                rows: ["...", "###", "..."],
-                colors: { "#": (role: "track_thumb_grip") },
+                rows: [
+                    "...",
+                    "###",
+                    "...",
+                ],
+                colors: {
+                    "#": (role: "track_thumb_grip"),
+                },
             ),
-            Pattern(
-                at: (2, 19),
-                rows: ["#######", "#######"],
-                colors: { "#": (role: "checkbox_mark_disabled") },
+RoundedRect(
+                rect: (x: 2, y: 19, width: 7, height: 2),
+                fill: Solid((role: "track_thumb_green")),
+            ),
+        ],
+        "TrackBar.ThumbRect.Hot": [
+RoundedRect(
+                rect: (x: 0, y: 0, width: 11, height: 21),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Gradient(
+                    rect: (x: 0, y: 0, width: 11, height: 21),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.0000, role: "track_thumb_hot_top"),
+                        (at: 1.0000, role: "track_thumb_hot_bottom"),
+                    ],
+                ),
+                border: (role: "track_thumb_border", width: 1),
+            ),
+RoundedRect(
+                rect: (x: 2, y: 0, width: 7, height: 2),
+                fill: Solid((role: "track_thumb_green")),
+            ),
+Pattern(
+                at: (4, 9),
+                rows: [
+                    "...",
+                    "###",
+                    "...",
+                ],
+                colors: {
+                    "#": (role: "track_thumb_grip"),
+                },
+            ),
+RoundedRect(
+                rect: (x: 2, y: 19, width: 7, height: 2),
+                fill: Solid((role: "track_thumb_green")),
+            ),
+        ],
+        "TrackBar.ThumbRect.Pressed": [
+RoundedRect(
+                rect: (x: 0, y: 0, width: 11, height: 21),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Gradient(
+                    rect: (x: 0, y: 0, width: 11, height: 21),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.0000, role: "track_thumb_pressed_top"),
+                        (at: 1.0000, role: "track_thumb_pressed_bottom"),
+                    ],
+                ),
+                border: (role: "track_thumb_border", width: 1),
+            ),
+RoundedRect(
+                rect: (x: 2, y: 0, width: 7, height: 2),
+                fill: Solid((role: "track_thumb_green_dark")),
+            ),
+Pattern(
+                at: (4, 9),
+                rows: [
+                    "...",
+                    "###",
+                    "...",
+                ],
+                colors: {
+                    "#": (role: "track_thumb_grip"),
+                },
+            ),
+RoundedRect(
+                rect: (x: 2, y: 19, width: 7, height: 2),
+                fill: Solid((role: "track_thumb_green_dark")),
+            ),
+        ],
+        "TrackBar.ThumbRect.Disabled": [
+RoundedRect(
+                rect: (x: 0, y: 0, width: 11, height: 21),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Gradient(
+                    rect: (x: 0, y: 0, width: 11, height: 21),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000000, role: "track_thumb_disabled_face"),
+                    ],
+                ),
+                border: (role: "track_thumb_disabled_border", width: 1),
+            ),
+RoundedRect(
+                rect: (x: 2, y: 0, width: 7, height: 2),
+                fill: Solid((role: "checkbox_mark_disabled")),
+            ),
+Pattern(
+                at: (4, 9),
+                rows: [
+                    "...",
+                    "###",
+                    "...",
+                ],
+                colors: {
+                    "#": (role: "track_thumb_grip"),
+                },
+            ),
+RoundedRect(
+                rect: (x: 2, y: 19, width: 7, height: 2),
+                fill: Solid((role: "checkbox_mark_disabled")),
             ),
         ],
         "TrackBar.ThumbRight.Normal": [
-            Pattern(
-                at: (0, 0),
-                rows: [".....OOOOOOOOOOOOOOOO", "....OGTTTTTTTTTTTTTGG", "...OGFTTTTTTTTTTTTTGG", "..OGFFTTTTTTTTTTTTTGG", ".OGFFFTTTTTTTTTTTTTGG", "GGFFFFTTTTTRTTTTTTTGG", ".OGFFFTTTTTTTTTTTTTGG", "..OGFFTTTTTTTTTTTTTGG", "...OGFTTTTTTTTTTTTTGG", "....OGTTTTTTTTTTTTTGG", ".....OOOOOOOOOOOOOOOO"],
-                colors: { "O": (role: "track_thumb_border"), "G": (role: "track_thumb_green"), "T": (role: "track_thumb_top"), "F": (role: "track_thumb_bottom"), "R": (role: "track_thumb_grip") },
+Polygon(
+                points: [(5.0, 0.0), (21.0, 0.0), (21.0, 11.0), (5.0, 11.0), (0.0, 5.5)],
+                fill: Gradient(
+                    rect: (x: 0, y: 0, width: 21, height: 11),
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.000000, role: "track_thumb_bottom"),
+                        (at: 0.180000, role: "track_thumb_top"),
+                        (at: 0.900000, role: "track_thumb_green"),
+                    ],
+                ),
+                border: (role: "track_thumb_border", width: 1),
+            ),
+RoundedRect(
+                rect: (x: 11, y: 5, width: 3, height: 1),
+                fill: Solid((role: "track_thumb_grip")),
             ),
         ],
         "TrackBar.ThumbRight.Hot": [
-            Pattern(
-                at: (0, 0),
-                rows: [".....OOOOOOOOOOOOOOOO", "....OGTTTTTTTTTTTTTGG", "...OGFTTTTTTTTTTTTTGG", "..OGFFTTTTTTTTTTTTTGG", ".OGFFFTTTTTTTTTTTTTGG", "GGFFFFTTTTTRTTTTTTTGG", ".OGFFFTTTTTTTTTTTTTGG", "..OGFFTTTTTTTTTTTTTGG", "...OGFTTTTTTTTTTTTTGG", "....OGTTTTTTTTTTTTTGG", ".....OOOOOOOOOOOOOOOO"],
-                colors: { "O": (role: "track_thumb_border"), "G": (role: "track_thumb_green"), "T": (role: "track_thumb_hot_top"), "F": (role: "track_thumb_hot_bottom"), "R": (role: "track_thumb_grip") },
+Polygon(
+                points: [(5.0, 0.0), (21.0, 0.0), (21.0, 11.0), (5.0, 11.0), (0.0, 5.5)],
+                fill: Gradient(
+                    rect: (x: 0, y: 0, width: 21, height: 11),
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.000000, role: "track_thumb_hot_bottom"),
+                        (at: 0.180000, role: "track_thumb_hot_top"),
+                        (at: 0.900000, role: "track_thumb_green"),
+                    ],
+                ),
+                border: (role: "track_thumb_border", width: 1),
+            ),
+RoundedRect(
+                rect: (x: 11, y: 5, width: 3, height: 1),
+                fill: Solid((role: "track_thumb_grip")),
             ),
         ],
         "TrackBar.ThumbRight.Pressed": [
-            Pattern(
-                at: (0, 0),
-                rows: [".....OOOOOOOOOOOOOOOO", "....OGTTTTTTTTTTTTTGG", "...OGFTTTTTTTTTTTTTGG", "..OGFFTTTTTTTTTTTTTGG", ".OGFFFTTTTTTTTTTTTTGG", "GGFFFFTTTTTRTTTTTTTGG", ".OGFFFTTTTTTTTTTTTTGG", "..OGFFTTTTTTTTTTTTTGG", "...OGFTTTTTTTTTTTTTGG", "....OGTTTTTTTTTTTTTGG", ".....OOOOOOOOOOOOOOOO"],
-                colors: { "O": (role: "track_thumb_border"), "G": (role: "track_thumb_green_dark"), "T": (role: "track_thumb_pressed_top"), "F": (role: "track_thumb_pressed_bottom"), "R": (role: "track_thumb_grip") },
+Polygon(
+                points: [(5.0, 0.0), (21.0, 0.0), (21.0, 11.0), (5.0, 11.0), (0.0, 5.5)],
+                fill: Gradient(
+                    rect: (x: 0, y: 0, width: 21, height: 11),
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.000000, role: "track_thumb_pressed_bottom"),
+                        (at: 0.180000, role: "track_thumb_pressed_top"),
+                        (at: 0.900000, role: "track_thumb_green_dark"),
+                    ],
+                ),
+                border: (role: "track_thumb_border", width: 1),
+            ),
+RoundedRect(
+                rect: (x: 11, y: 5, width: 3, height: 1),
+                fill: Solid((role: "track_thumb_grip")),
             ),
         ],
         "TrackBar.ThumbRight.Disabled": [
-            Pattern(
-                at: (0, 0),
-                rows: [".....OOOOOOOOOOOOOOOO", "....OGTTTTTTTTTTTTTGG", "...OGFTTTTTTTTTTTTTGG", "..OGFFTTTTTTTTTTTTTGG", ".OGFFFTTTTTTTTTTTTTGG", "GGFFFFTTTTTRTTTTTTTGG", ".OGFFFTTTTTTTTTTTTTGG", "..OGFFTTTTTTTTTTTTTGG", "...OGFTTTTTTTTTTTTTGG", "....OGTTTTTTTTTTTTTGG", ".....OOOOOOOOOOOOOOOO"],
-                colors: { "O": (role: "track_thumb_disabled_border"), "G": (role: "checkbox_mark_disabled"), "T": (role: "track_thumb_disabled_face"), "F": (role: "track_thumb_disabled_face"), "R": (role: "track_thumb_grip") },
+Polygon(
+                points: [(5.0, 0.0), (21.0, 0.0), (21.0, 11.0), (5.0, 11.0), (0.0, 5.5)],
+                fill: Gradient(
+                    rect: (x: 0, y: 0, width: 21, height: 11),
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.000000, role: "track_thumb_disabled_face"),
+                        (at: 0.900000, role: "checkbox_mark_disabled"),
+                    ],
+                ),
+                border: (role: "track_thumb_disabled_border", width: 1),
+            ),
+RoundedRect(
+                rect: (x: 11, y: 5, width: 3, height: 1),
+                fill: Solid((role: "track_thumb_grip")),
             ),
         ],
         "TrackBar.ThumbLeft.Normal": [
-            Pattern(
-                at: (0, 0),
-                rows: ["OOOOOOOOOOOOOOOO.....", "GGTTTTTTTTTTTTTGO....", "GGTTTTTTTTTTTTTFGO...", "GGTTTTTTTTTTTTTFFGO..", "GGTTTTTTTTTTTTTFFFGO.", "GGTTTTTTTRTTTTTFFFFGG", "GGTTTTTTTTTTTTTFFFGO.", "GGTTTTTTTTTTTTTFFGO..", "GGTTTTTTTTTTTTTFGO...", "GGTTTTTTTTTTTTTGO....", "OOOOOOOOOOOOOOOO....."],
-                colors: { "O": (role: "track_thumb_border"), "G": (role: "track_thumb_green"), "T": (role: "track_thumb_top"), "F": (role: "track_thumb_bottom"), "R": (role: "track_thumb_grip") },
+Polygon(
+                points: [(0.0, 0.0), (16.0, 0.0), (21.0, 5.5), (16.0, 11.0), (0.0, 11.0)],
+                fill: Gradient(
+                    rect: (x: 0, y: 0, width: 21, height: 11),
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.000000, role: "track_thumb_green"),
+                        (at: 0.220000, role: "track_thumb_top"),
+                        (at: 1.000000, role: "track_thumb_bottom"),
+                    ],
+                ),
+                border: (role: "track_thumb_border", width: 1),
+            ),
+RoundedRect(
+                rect: (x: 7, y: 5, width: 3, height: 1),
+                fill: Solid((role: "track_thumb_grip")),
             ),
         ],
         "TrackBar.ThumbLeft.Hot": [
-            Pattern(
-                at: (0, 0),
-                rows: ["OOOOOOOOOOOOOOOO.....", "GGTTTTTTTTTTTTTGO....", "GGTTTTTTTTTTTTTFGO...", "GGTTTTTTTTTTTTTFFGO..", "GGTTTTTTTTTTTTTFFFGO.", "GGTTTTTTTRTTTTTFFFFGG", "GGTTTTTTTTTTTTTFFFGO.", "GGTTTTTTTTTTTTTFFGO..", "GGTTTTTTTTTTTTTFGO...", "GGTTTTTTTTTTTTTGO....", "OOOOOOOOOOOOOOOO....."],
-                colors: { "O": (role: "track_thumb_border"), "G": (role: "track_thumb_green"), "T": (role: "track_thumb_hot_top"), "F": (role: "track_thumb_hot_bottom"), "R": (role: "track_thumb_grip") },
+Polygon(
+                points: [(0.0, 0.0), (16.0, 0.0), (21.0, 5.5), (16.0, 11.0), (0.0, 11.0)],
+                fill: Gradient(
+                    rect: (x: 0, y: 0, width: 21, height: 11),
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.000000, role: "track_thumb_green"),
+                        (at: 0.220000, role: "track_thumb_hot_top"),
+                        (at: 1.000000, role: "track_thumb_hot_bottom"),
+                    ],
+                ),
+                border: (role: "track_thumb_border", width: 1),
+            ),
+RoundedRect(
+                rect: (x: 7, y: 5, width: 3, height: 1),
+                fill: Solid((role: "track_thumb_grip")),
             ),
         ],
         "TrackBar.ThumbLeft.Pressed": [
-            Pattern(
-                at: (0, 0),
-                rows: ["OOOOOOOOOOOOOOOO.....", "GGTTTTTTTTTTTTTGO....", "GGTTTTTTTTTTTTTFGO...", "GGTTTTTTTTTTTTTFFGO..", "GGTTTTTTTTTTTTTFFFGO.", "GGTTTTTTTRTTTTTFFFFGG", "GGTTTTTTTTTTTTTFFFGO.", "GGTTTTTTTTTTTTTFFGO..", "GGTTTTTTTTTTTTTFGO...", "GGTTTTTTTTTTTTTGO....", "OOOOOOOOOOOOOOOO....."],
-                colors: { "O": (role: "track_thumb_border"), "G": (role: "track_thumb_green_dark"), "T": (role: "track_thumb_pressed_top"), "F": (role: "track_thumb_pressed_bottom"), "R": (role: "track_thumb_grip") },
+Polygon(
+                points: [(0.0, 0.0), (16.0, 0.0), (21.0, 5.5), (16.0, 11.0), (0.0, 11.0)],
+                fill: Gradient(
+                    rect: (x: 0, y: 0, width: 21, height: 11),
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.000000, role: "track_thumb_green_dark"),
+                        (at: 0.220000, role: "track_thumb_pressed_top"),
+                        (at: 1.000000, role: "track_thumb_pressed_bottom"),
+                    ],
+                ),
+                border: (role: "track_thumb_border", width: 1),
+            ),
+RoundedRect(
+                rect: (x: 7, y: 5, width: 3, height: 1),
+                fill: Solid((role: "track_thumb_grip")),
             ),
         ],
         "TrackBar.ThumbLeft.Disabled": [
-            Pattern(
-                at: (0, 0),
-                rows: ["OOOOOOOOOOOOOOOO.....", "GGTTTTTTTTTTTTTGO....", "GGTTTTTTTTTTTTTFGO...", "GGTTTTTTTTTTTTTFFGO..", "GGTTTTTTTTTTTTTFFFGO.", "GGTTTTTTTRTTTTTFFFFGG", "GGTTTTTTTTTTTTTFFFGO.", "GGTTTTTTTTTTTTTFFGO..", "GGTTTTTTTTTTTTTFGO...", "GGTTTTTTTTTTTTTGO....", "OOOOOOOOOOOOOOOO....."],
-                colors: { "O": (role: "track_thumb_disabled_border"), "G": (role: "checkbox_mark_disabled"), "T": (role: "track_thumb_disabled_face"), "F": (role: "track_thumb_disabled_face"), "R": (role: "track_thumb_grip") },
+Polygon(
+                points: [(0.0, 0.0), (16.0, 0.0), (21.0, 5.5), (16.0, 11.0), (0.0, 11.0)],
+                fill: Gradient(
+                    rect: (x: 0, y: 0, width: 21, height: 11),
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.000000, role: "checkbox_mark_disabled"),
+                        (at: 0.220000, role: "track_thumb_disabled_face"),
+                    ],
+                ),
+                border: (role: "track_thumb_disabled_border", width: 1),
+            ),
+RoundedRect(
+                rect: (x: 7, y: 5, width: 3, height: 1),
+                fill: Solid((role: "track_thumb_grip")),
             ),
         ],
         "TrackBar.Tick.Horiz": [
-            Pattern(
-                at: (0, 0),
-                rows: ["#", "#", "#"],
-                colors: { "#": (role: "track_tick") },
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 1, height: 3),
+                fill: Solid((role: "track_tick")),
             ),
         ],
         "TrackBar.Tick.Vert": [
-            Pattern(
-                at: (0, 0),
-                rows: ["###"],
-                colors: { "#": (role: "track_tick") },
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 3, height: 1),
+                fill: Solid((role: "track_tick")),
             ),
         ],
     },
