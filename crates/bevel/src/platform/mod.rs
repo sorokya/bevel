@@ -127,6 +127,29 @@ fn physical(size: Size, scale: i32) -> PhysicalSize<u32> {
     )
 }
 
+/// The browser canvas's backing-store size in device pixels: its CSS content box times
+/// `ui_scale`.
+///
+/// winit's `devicePixelContentBoxSize` is the CSS content box in Chromium (including under
+/// Playwright's `deviceScaleFactor`), so it cannot size the backing store. The canvas keeps
+/// its CSS size — bevel styles a canvas it creates as 100% of its parent — and this is the
+/// size the drawing buffer and wgpu surface use.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn web_surface_size(window: &Arc<dyn Window>) -> Option<PhysicalSize<u32>> {
+    use winit::platform::web::WindowExtWeb;
+
+    let canvas = window.canvas()?;
+    let (width, height) = (canvas.client_width(), canvas.client_height());
+    if width <= 0 || height <= 0 {
+        return None;
+    }
+    let scale = ui_scale(window.scale_factor()) as u32;
+    Some(PhysicalSize::new(
+        width as u32 * scale,
+        height as u32 * scale,
+    ))
+}
+
 enum HostKind {
     Native(FormId),
     /// A popup's own window (`popups.rs`).
@@ -184,6 +207,20 @@ impl HostWindow {
     }
 
     fn surface_size(&self) -> PhysicalSize<u32> {
+        // The browser is the one platform where winit's reported size cannot be trusted for
+        // the backing store: Chromium's `devicePixelContentBoxSize` reports the canvas's CSS
+        // content box (e.g. 540x420 at DPR 2) rather than CSS x devicePixelRatio, so using it
+        // would render at 1x and let the browser bilinearly upscale the canvas. Bevel owns the
+        // whole-number scale, so the backing store is the canvas's CSS size times `ui_scale`;
+        // the canvas keeps its CSS size (100% of its parent) and the browser maps the backing
+        // store onto it. Fractional DPRs (125%) use nearest scaling via `image-rendering:
+        // pixelated` (DESIGN.md §8).
+        #[cfg(target_arch = "wasm32")]
+        if let Self::Winit(window) = self
+            && let Some(size) = web_surface_size(window)
+        {
+            return size;
+        }
         match self {
             Self::Winit(window) => window.surface_size(),
             #[cfg(not(target_arch = "wasm32"))]
@@ -231,6 +268,10 @@ struct Host {
     surface: Option<RenderSurface>,
     kind: HostKind,
     scale: i32,
+    /// The last known device-pixel surface size. Cached so painting and layout do not have to
+    /// ask the browser for the canvas's CSS size every frame; `SurfaceResized` and a scale
+    /// change refresh it.
+    surface_size: PhysicalSize<u32>,
     /// Pointer position in logical pixels, if it is over the window.
     pointer: Option<Point>,
     /// A caption button being held down.
@@ -264,11 +305,13 @@ struct Host {
 impl Host {
     fn new(window: HostWindow, kind: HostKind) -> Self {
         let scale = ui_scale(window.scale_factor());
+        let surface_size = window.surface_size();
         Self {
             window,
             surface: None,
             kind,
             scale,
+            surface_size,
             pointer: None,
             pressed: None,
             hot_caption: None,
@@ -303,10 +346,9 @@ impl Host {
 
     /// The window's client size in logical pixels.
     fn logical_size(&self) -> Size {
-        let size = self.window.surface_size();
         Size::new(
-            size.width as i32 / self.scale,
-            size.height as i32 / self.scale,
+            self.surface_size.width as i32 / self.scale,
+            self.surface_size.height as i32 / self.scale,
         )
     }
 
@@ -931,7 +973,12 @@ impl<A: Application> Runner<A> {
                 && let Some(window) = host.window.winit()
             {
                 match gpu.create_surface(window.clone()) {
-                    Ok(surface) => {
+                    Ok(mut surface) => {
+                        // The browser's canvas has a backing store bigger than winit reports;
+                        // resize before the first frame (see `web_surface_size`).
+                        let size = host.window.surface_size();
+                        host.surface_size = size;
+                        gpu.resize(&mut surface, size.width, size.height);
                         host.surface = Some(surface);
                         host.window.request_redraw();
                     }
@@ -970,6 +1017,14 @@ impl<A: Application> Runner<A> {
                 }
             },
             WindowEvent::SurfaceResized(size) => {
+                // In the browser winit reports the canvas's CSS content box; use bevel's own
+                // backing-store size (CSS x `ui_scale`) instead.
+                #[cfg(target_arch = "wasm32")]
+                let size = {
+                    let _ = size;
+                    host.window.surface_size()
+                };
+                host.surface_size = size;
                 if let (Some(gpu), Some(surface)) = (&self.gpu, &mut host.surface) {
                     gpu.resize(surface, size.width, size.height);
                 }
@@ -1002,12 +1057,42 @@ impl<A: Application> Runner<A> {
             } => {
                 let scale = ui_scale(scale_factor);
                 if scale != host.scale {
-                    host.scale = scale;
-                    if let HostKind::Native(id) = host.kind
-                        && let Some(form) = self.ui.forms.get(id)
+                    #[cfg(not(target_arch = "wasm32"))]
                     {
-                        let _ = surface_size_writer
-                            .request_surface_size(physical(form.bounds.size(), scale));
+                        // Keep the host's logical size when the device pixels change. A
+                        // native window follows its form's bounds; a virtual desktop (and a
+                        // popup) keeps the logical area its forms were laid out in, so nothing
+                        // shrinks or is clipped when the window moves to a 2× monitor.
+                        let logical = host.logical_size();
+                        host.scale = scale;
+                        match host.kind {
+                            HostKind::Native(id) => {
+                                if let Some(form) = self.ui.forms.get(id) {
+                                    let want = physical(form.bounds.size(), scale);
+                                    host.surface_size = want;
+                                    let _ = surface_size_writer.request_surface_size(want);
+                                }
+                            }
+                            HostKind::Desktop { .. } | HostKind::Popup(_) => {
+                                let want = physical(logical, scale);
+                                host.surface_size = want;
+                                let _ = surface_size_writer.request_surface_size(want);
+                            }
+                        }
+                    }
+                    #[cfg(target_arch = "wasm32")]
+                    {
+                        // The canvas's CSS size stays the same (100% of its parent); only the
+                        // backing store changes with `ui_scale`, so don't ask winit to rewrite
+                        // the CSS size. Reconfigure the surface at the new size now, because
+                        // the ResizeObserver may not fire when the CSS box did not change.
+                        let _ = &mut surface_size_writer;
+                        host.scale = scale;
+                        host.surface_size = host.window.surface_size();
+                        let size = host.surface_size;
+                        if let (Some(gpu), Some(surface)) = (&self.gpu, &mut host.surface) {
+                            gpu.resize(surface, size.width, size.height);
+                        }
                     }
                 }
                 host.window.request_redraw();
@@ -1965,14 +2050,34 @@ impl<A: Application> Runner<A> {
         let (Some(gpu), Some(host)) = (gpu.as_mut(), hosts.get_mut(&window_id)) else {
             return;
         };
+        // Catch up on a size that changed before the GPU was ready. On desktop the window's
+        // size is cheap to ask for; in the browser it means a synchronous CSS layout read, so
+        // there we only do it until the surface is configured (the ResizeObserver and
+        // `ScaleFactorChanged` keep the cache current afterwards).
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let size = host.window.surface_size();
+            host.surface_size = size;
+            if let Some(surface) = host.surface.as_mut() {
+                gpu.resize(surface, size.width, size.height);
+            }
+        }
+        #[cfg(target_arch = "wasm32")]
+        if !host
+            .surface
+            .as_ref()
+            .is_some_and(RenderSurface::is_configured)
+        {
+            let size = host.window.surface_size();
+            host.surface_size = size;
+            if let Some(surface) = host.surface.as_mut() {
+                gpu.resize(surface, size.width, size.height);
+            }
+        }
         let (Some(surface), Some(window)) = (host.surface.as_mut(), host.window.winit().cloned())
         else {
             return;
         };
-        // The size may have changed before the GPU was ready (the browser sizes the canvas
-        // asynchronously), so catch up here.
-        let size = window.surface_size();
-        gpu.resize(surface, size.width, size.height);
         match gpu.render(surface, draw, atlas, clear, || window.pre_present_notify()) {
             FrameResult::Retry => window.request_redraw(),
             FrameResult::Skipped => {}

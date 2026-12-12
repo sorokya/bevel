@@ -52,6 +52,10 @@ pub(super) fn canvas_attributes(element: &web_sys::HtmlElement) -> Result<Window
             canvas
         }
     };
+    // The backing store is the CSS size times bevel's whole-number `ui_scale`. At 100%/200%
+    // the two match and this has no effect; at fractional DPRs (125%) the browser must scale
+    // the canvas up with nearest sampling, not bilinear smoothing (DESIGN.md §8).
+    let _ = canvas.style().set_property("image-rendering", "pixelated");
     Ok(
         WindowAttributes::default().with_platform_attributes(Box::new(
             WindowAttributesWeb::default().with_canvas(Some(canvas)),

@@ -20,7 +20,7 @@ export default defineConfig({
     viewport: { width: 480, height: 320 },
     deviceScaleFactor: 1,
   },
-  testIgnore: measuring ? [] : ["measure.spec.ts"],
+  testIgnore: measuring ? [] : ["measure.spec.ts", "gallery-2x.spec.ts"],
   testMatch: measuring ? ["measure.spec.ts"] : undefined,
   // Measurements run one at a time so they don't compete for the CPU.
   workers: measuring ? 1 : undefined,
@@ -60,6 +60,23 @@ export default defineConfig({
             "--enable-unsafe-swiftshader",
           ],
         },
+      },
+    },
+    {
+      // HiDPI (M4 item 13): the gallery at a 2× device scale factor, Chromium only. The other
+      // projects ignore this spec (see testIgnore above); its own testMatch keeps this project
+      // to that one spec. The screenshot is captured at device resolution (`scale: "device"`),
+      // so it proves the browser build renders 2× pixels, not a downsampled 1× frame.
+      name: "chromium-2x",
+      testMatch: /gallery-2x\.spec\.ts/,
+      testIgnore: [],
+      // The two HiDPI checks are heavy (a 1080×840 software canvas); run them one at a time
+      // so they don't starve the animation tests running in the other projects.
+      fullyParallel: false,
+      use: {
+        ...devices["Desktop Chrome"],
+        viewport: { width: 540, height: 420 },
+        deviceScaleFactor: 2,
       },
     },
   ],

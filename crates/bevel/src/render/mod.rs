@@ -63,6 +63,14 @@ pub(crate) struct RenderSurface {
     configured: bool,
 }
 
+impl RenderSurface {
+    /// Whether the surface has a non-zero size and was configured at least once.
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    pub(crate) fn is_configured(&self) -> bool {
+        self.configured
+    }
+}
+
 /// What happened when a frame was requested.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FrameResult {
@@ -101,7 +109,16 @@ pub(crate) async fn init(
     instance: wgpu::Instance,
     window: Arc<dyn Window>,
 ) -> Result<(Gpu, RenderSurface), Error> {
-    let size = window.surface_size();
+    let size = {
+        #[cfg(target_arch = "wasm32")]
+        {
+            crate::platform::web_surface_size(&window).unwrap_or_else(|| window.surface_size())
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            window.surface_size()
+        }
+    };
     let surface = instance.create_surface(window)?;
     let adapter = instance
         .request_adapter(&wgpu::RequestAdapterOptions {

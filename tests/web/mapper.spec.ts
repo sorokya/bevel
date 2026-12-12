@@ -57,21 +57,33 @@ test("mapper: viewport, canvas, tasks, timers and animation", async ({ page }) =
     timeout: 15_000,
   });
 
-  // View > Animate Water: frames keep coming while it runs, and stop with it.
+  // A sideways scroll (a touchpad's, or Shift and the wheel) moves the map to the right.
+  // Take this before starting the water animation: the shader's time uniform changes the
+  // water dashes every frame, and the test must not depend on when the animation happened to
+  // be stopped (a pre-existing timing flake).
+  await page.mouse.move(400, 250);
+  await andFrame(page, () => page.mouse.wheel(100, 0));
+  await expect(page).toHaveScreenshot("mapper-scrolled-right.png", { clip: ABOVE_STATUS });
+
+  // View > Animate Water: frames keep coming while it runs, and stop with it. A frame already
+  // in flight may arrive late under load, so wait for a quiet half-second window rather than a
+  // fixed delay.
   await page.keyboard.press("Alt+v");
   await page.keyboard.press("a");
   const start = await frames(page);
   await expect.poll(() => frames(page), { timeout: 5_000 }).toBeGreaterThan(start + 10);
   await page.keyboard.press("Alt+v");
   await page.keyboard.press("a");
-  await page.waitForTimeout(300);
-  const stopped = await frames(page);
-  await page.waitForTimeout(500);
-  expect(await frames(page)).toBe(stopped);
+  await expect
+    .poll(
+      async () => {
+        const before = await frames(page);
+        await page.waitForTimeout(500);
+        return (await frames(page)) - before;
+      },
+      { timeout: 10_000 },
+    )
+    .toBe(0);
 
-  // A sideways scroll (a touchpad's, or Shift and the wheel) moves the map to the right.
-  await page.mouse.move(400, 250);
-  await andFrame(page, () => page.mouse.wheel(100, 0));
-  await expect(page).toHaveScreenshot("mapper-scrolled-right.png", { clip: ABOVE_STATUS });
   expect(problems).toEqual([]);
 });

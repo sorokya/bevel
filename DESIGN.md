@@ -340,10 +340,21 @@ Aero glass is faked with gradients and a highlight sheen. No transparency, no bl
 Authentic scaling: art is designed at 96 DPI and drawn at a **whole-number scale**.
 
 - `ui_scale = max(1, round(os_scale_factor))`. At 100% and 125% → 1×, at 150% and 200% → 2×.
+- **125% stays 1×.** It is the one common fractional Windows preset of the era; rounding it
+  down keeps every theme on its crisp 1× art instead of resampling it at 1.25×. There is no
+  app-level scale override: an app that wants different sizing uses layout, not DPI. Windows'
+  150% and 200% presets are the 2× case.
 - Geometry, 9-slices and Classic bevels scale by `ui_scale` with nearest-neighbor sampling.
+- **In the browser** a canvas's backing store is its CSS content size × `ui_scale`, while its
+  CSS size stays the layout size and `image-rendering: pixelated` is set. At 100% and 200% the
+  backing store matches the device pixels 1:1; at 125% (`ui_scale` 1) it is CSS-sized and the
+  browser nearest-upscales it; at 150% (`ui_scale` 2) it is twice the CSS size and the browser
+  samples it down to the 1.5× device area. `image-rendering: pixelated` keeps both fractional
+  cases nearest rather than bilinear. Chromium's `devicePixelContentBoxSize` reports CSS pixels
+  for a canvas, so the web platform layer derives this size from the canvas's CSS size and does
+  not use winit's reported surface size.
 - Fonts use a strike drawn for `size × ui_scale` when the theme has one. Otherwise the 1×
   strike is pixel-doubled, which is authentic for Classic bitmap fonts.
-- *Open:* whether 125% should get 1× (slightly small) or be offered as an opt-in.
 
 ## 9. Text
 
@@ -552,7 +563,6 @@ How it is set up (M0, details in `docs/testing.md`):
 
 - Whether `xdg-toplevel-drag-v1` is usable through winit or needs `smithay-client-toolkit`
   *(research; popups are settled, see §5.4)*.
-- HiDPI behavior at 125%.
 - `Canvas`/`Viewport` API details, to be settled with the map editor.
 - Optional data binding between app state and widgets.
 

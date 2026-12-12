@@ -11,7 +11,7 @@ use super::{
 use crate::{
     Error,
     app::{Application, FormId, Ui},
-    geometry::{Point, Rect},
+    geometry::{Point, Rect, Size},
     input::{Key, KeyEvent, Modifiers},
     render,
     widget::{Accessible, Handle, Widget},
@@ -84,6 +84,44 @@ impl<A: Application> Harness<A> {
         let mut harness = Self { runner, window };
         harness.settle();
         Ok(harness)
+    }
+
+    /// Changes the OS scale factor as a monitor change or browser zoom would, keeping the same
+    /// logical desktop size (as `WindowEvent::ScaleFactorChanged` does for a window whose
+    /// logical size doesn't change).
+    ///
+    /// The whole-number rule from DESIGN.md §8 applies: 1.25 stays 1×, 1.5 and 2 become 2×, and
+    /// there is no app-level override. Layout is measured in logical pixels, so widget bounds
+    /// don't move; the next frame repaints every quad and glyph at the new device scale.
+    pub fn set_scale_factor(&mut self, scale_factor: f64) {
+        let scale = super::ui_scale(scale_factor);
+        let Some(host) = self.runner.hosts.get_mut(&self.window) else {
+            return;
+        };
+        if scale == host.scale {
+            return;
+        }
+        // Use the window's current size, not the cached one: the cache is about to be replaced
+        // along with the window.
+        let size = host.window.surface_size();
+        let logical = Size::new(
+            size.width as i32 / host.scale,
+            size.height as i32 / host.scale,
+        );
+        let id = host.window.id();
+        let size = PhysicalSize::new(
+            (logical.width.max(1) * scale) as u32,
+            (logical.height.max(1) * scale) as u32,
+        );
+        // A headless window has no OS surface, so the harness resizes the stand-in itself.
+        host.window = HostWindow::Headless(Rc::new(Headless {
+            id,
+            size,
+            scale: f64::from(scale),
+        }));
+        host.scale = scale;
+        host.surface_size = size;
+        self.settle();
     }
 
     /// Delivers queued messages and applies changes, as the event loop does after each event.

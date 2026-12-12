@@ -39,7 +39,10 @@ dialog keyboard handling as real key events. The harness has an in-memory clipbo
 
 Tests: `crates/bevel/tests/harness.rs` (windows and pointer), `keyboard.rs` (keyboard
 navigation, accelerators, Edit, clipboard), `widgets.rs` (every widget state in both schemes,
-Align), and the tests in `examples/hello` and `examples/gallery`.
+Align), `hidpi.rs` (1×/2× frames, theme atlas and font strikes, and a mid-run
+`Harness::set_scale_factor` compared with a fresh harness), and the tests in `examples/hello`
+and `examples/gallery`. The XP/Vista assertions in `hidpi.rs` need their theme features:
+`cargo test -p bevel --features theme-xp,theme-vista --test hidpi`.
 
 Snapshots are the same on every platform. Shortcuts use Command on macOS, so tests that
 press them pick the modifier per platform.
@@ -104,18 +107,30 @@ cargo xtask web-test            # `--update` to accept new screenshots
 Installs Playwright and its browsers on first use (`tests/web/node_modules`), builds the hello,
 gallery, explorer and mapper examples for the web, serves them (hello at `/`, the others at
 `/gallery/`, `/explorer/` and `/mapper/`), and runs
-`tests/web/*.spec.ts` in two projects: Chromium (WebGL2) and Chromium with WebGPU enabled.
+`tests/web/*.spec.ts` in three projects: Chromium (WebGL2), Chromium with WebGPU enabled, and
+`chromium-2x`, which runs only `gallery-2x.spec.ts`. That project sets `deviceScaleFactor: 2`
+and captures `gallery-2x.png` at device resolution (1080×840 rather than 540×420 CSS pixels) to
+cover the 2× browser case from M4 item 13. The canvas's backing store must be
+`CSS size × ui_scale` (the web platform derives it itself; Chromium's
+`devicePixelContentBoxSize` reports CSS pixels), its CSS size stays `100%`, and
+`image-rendering: pixelated` keeps fractional DPRs nearest. The spec checks that sizing and
+decodes the committed PNG to assert every 2×2 block is uniform (±2 per channel), so a blurry
+1×-canvas upscale fails. A second test opens contexts at DPR 1/1.25/1.5/2 and checks the 125%
+1× backing and 150% 2× backing (and that fractional screenshots invent no new colours).
+
 `gallery.spec.ts` types, copies and pastes through the browser's Clipboard API (the test
 grants the clipboard permissions), and uses accelerators and Enter. `explorer.spec.ts` opens a
 menu and a submenu, the address box's list, a folder, and a delete confirmation (a modal
 message box). `mapper.spec.ts` checks the map the app's own wgpu pipeline renders into the
 Viewport's texture (the WebGL2 and WebGPU screenshots are identical, and match the harness),
 paints with the mouse, loads a map through `ui.spawn`, generates one on a timer (there are no
-threads in the browser), and checks that frames keep coming while the water animates and
-stop when it stops, and that a sideways scroll moves the map right. Each test waits for frames with
-the `data-bevel-frames` counter that bevel keeps on its canvas, clicks with real browser
-input, compares screenshots, and fails on any console error. The GPU backend each browser
-used is attached to the test as an annotation.
+threads in the browser), checks that a sideways scroll moves the map right, and checks that
+frames keep coming while the water animates and stop when it stops. The scrolled screenshot is
+taken before the animation starts (the water shader's time uniform would otherwise make it
+depend on when the animation stopped) and the stop check waits for a quiet half-second window.
+Each test waits for frames with the `data-bevel-frames` counter that bevel keeps on its canvas,
+clicks with real browser input, compares screenshots, and fails on any console error. The GPU
+backend each browser used is attached to the test as an annotation.
 
 Without a GPU (CI runners have none):
 
@@ -124,7 +139,8 @@ Without a GPU (CI runners have none):
   same with and without a GPU.
 
 Firefox isn't tested: without a GPU it has no WebGL at all. Check it by hand with
-`cargo xtask web --serve` when the web platform code changes.
+`cargo xtask web --serve` when the web platform code changes, including the canvas backing
+store at 2× and a fractional browser zoom.
 
 ## 4. Your Windows and macOS machines
 
