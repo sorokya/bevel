@@ -20,7 +20,7 @@ use std::{
     collections::{BTreeMap, HashMap},
     fmt::{self, Write as _},
     fs,
-    path::{Path, PathBuf},
+    path::Path,
 };
 
 use serde::Deserialize;
@@ -442,8 +442,7 @@ pub fn run(root: &Path, args: impl IntoIterator<Item = String>) -> Result<String
             }
         }
     }
-    let all = themes.is_empty();
-    if all {
+    if themes.is_empty() {
         themes = THEMES.iter().map(|theme| (*theme).to_owned()).collect();
     }
 
@@ -454,11 +453,9 @@ pub fn run(root: &Path, args: impl IntoIterator<Item = String>) -> Result<String
             .join("bevel")
             .join("themes")
             .join(&theme);
+        // Every known theme ships, so a missing directory is an error even for `all`:
+        // otherwise `--check` would pass without checking anything.
         if !dir.is_dir() {
-            if all {
-                writeln!(out, "{theme}: no theme directory, skipped").unwrap();
-                continue;
-            }
             return Err(format!("{} does not exist", dir.display()));
         }
         let stats = generate(&dir, check)?;
@@ -481,7 +478,7 @@ fn help() -> String {
     concat!(
         "usage: atlas-gen [xp|vista|all] [--check]\n",
         "\n",
-        "  all      generate every theme directory that exists (default)\n",
+        "  all      generate every theme (default)\n",
         "  --check  regenerate in memory and byte-compare with the committed PNGs\n",
     )
     .to_owned()
@@ -1286,11 +1283,21 @@ fn encode_png(width: u32, height: u32, color: png::ColorType, data: &[u8]) -> Ve
 
 /// The command-line entry point shared by the binary.
 pub fn run_cli() {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .and_then(Path::parent)
-        .expect("tools/atlas-gen is two levels below the workspace root")
-        .to_owned();
+    // Find the workspace at run time, from the current directory upwards. A path baked in at
+    // compile time (`CARGO_MANIFEST_DIR`) goes stale when one target directory is shared by
+    // several checkouts or worktrees.
+    let cwd = std::env::current_dir().expect("a current directory");
+    let Some(root) = cwd
+        .ancestors()
+        .find(|dir| dir.join("crates").join("bevel").join("themes").is_dir())
+        .map(Path::to_owned)
+    else {
+        eprintln!(
+            "atlas-gen: run it inside the bevel workspace (no crates/bevel/themes above {})",
+            cwd.display()
+        );
+        std::process::exit(1);
+    };
     let args = std::env::args().skip(1);
     match run(&root, args) {
         Ok(output) => print!("{output}"),
