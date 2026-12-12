@@ -287,7 +287,8 @@ impl Gpu {
     /// Uploads `image` as the active theme's atlas, replacing (and so freeing) the previous
     /// theme texture and bind group.
     ///
-    /// Item 3 uploads the neutral atlas as-is; recoloring for a scheme comes later. The
+    /// The image is the recolored atlas for the active scheme (M4 item 5); the platform layer
+    /// only calls this when the theme texture changed, so idle frames upload nothing. The
     /// texture has the same format, sampler and bind group layout as the glyph atlas, so the
     /// pipeline and WebGL2 bindings are unchanged: only the bound texture differs.
     pub fn set_theme(&mut self, image: &Image) {

@@ -4,14 +4,14 @@
 //! by [`Theme::classic`] therefore has no parts and every lookup falls back to Classic drawing.
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{HashMap, HashSet, VecDeque},
     fmt,
     path::Path,
 };
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
-use super::roles::RoleMap;
+use super::{recolor, roles::RoleMap};
 use crate::{
     Error,
     color::Color,
@@ -265,9 +265,18 @@ pub struct Theme {
     schemes: Vec<Scheme>,
     default_scheme: usize,
     atlas: Option<Image>,
-    /// Validated role map, kept for recoloring (M4 item 5).
-    #[allow(dead_code)]
+    /// Validated role map, used to recolor the atlas (M4 item 5).
     role_map: Option<RoleMap>,
+    /// Recolored atlases, most recently used last, keyed by the resolved role palette (the
+    /// colors actually used after fallback). Bounded so live scheme editing cannot grow it
+    /// without limit.
+    recolor_cache: VecDeque<(Vec<Color>, Image)>,
+    /// How many times the atlas was recolored (tests prove identical palettes hit the cache).
+    recolor_count: u64,
+    /// `(scheme name, role name)` pairs already warned about, so a missing role logs once.
+    warned_roles: HashSet<(String, String)>,
+    /// How many missing-role warnings have been logged (tests check the once-per-pair rule).
+    missing_role_warnings: u64,
 }
 
 impl Theme {
@@ -284,6 +293,10 @@ impl Theme {
             default_scheme: 0,
             atlas: None,
             role_map: None,
+            recolor_cache: VecDeque::new(),
+            recolor_count: 0,
+            warned_roles: HashSet::new(),
+            missing_role_warnings: 0,
         }
     }
 
@@ -428,10 +441,96 @@ impl Theme {
         self.atlas.as_ref()
     }
 
-    /// The decoded role map, for recoloring (item 5).
-    #[allow(dead_code)]
-    pub(crate) fn role_map(&self) -> Option<&RoleMap> {
-        self.role_map.as_ref()
+    /// The recolored atlas for `scheme`, computed once per distinct resolved palette.
+    ///
+    /// The key is the per-role colors actually used after fallback, not the scheme name, so
+    /// editing one role color under the same name recolors immediately while changing the
+    /// colors back is a cache hit. The cache is a small most-recently-used list (see
+    /// [`recolor::CACHE_CAPACITY`]), so live editing cannot grow it without limit. `None` for
+    /// Classic, which has no atlas. Recoloring reads the neutral atlas and role map and
+    /// allocates exactly one new RGBA buffer; it never runs per frame.
+    pub(crate) fn recolored_atlas(&mut self, scheme: &Scheme) -> Option<&Image> {
+        self.atlas.as_ref()?;
+        // Resolving is cheap and keeps warnings once per (scheme, role) even on a cache hit.
+        let palette = self.palette(scheme);
+        if let Some(index) = self
+            .recolor_cache
+            .iter()
+            .position(|(colors, _)| colors == &palette)
+        {
+            // Move a cache hit to the back so the list is ordered by last use.
+            if index + 1 != self.recolor_cache.len() {
+                let entry = self
+                    .recolor_cache
+                    .remove(index)
+                    .expect("the index is valid");
+                self.recolor_cache.push_back(entry);
+            }
+            return self.recolor_cache.back().map(|(_, image)| image);
+        }
+        let atlas = self.atlas.as_ref()?;
+        let role_map = self.role_map.as_ref()?;
+        let image = recolor::recolor(atlas, role_map, &palette);
+        self.recolor_count += 1;
+        if self.recolor_cache.len() >= recolor::CACHE_CAPACITY {
+            self.recolor_cache.pop_front();
+        }
+        self.recolor_cache.push_back((palette, image));
+        self.recolor_cache.back().map(|(_, image)| image)
+    }
+
+    /// The resolved color of every role, in role-index order, for `scheme`.
+    ///
+    /// A role the scheme omits takes the theme's default scheme's value; if that is missing
+    /// too, [`classic_role_color`] supplies a Classic system color. Either way a warning is
+    /// logged once per `(scheme, role)`, never per pixel or per frame.
+    pub(crate) fn palette(&mut self, scheme: &Scheme) -> Vec<Color> {
+        let names = self.roles.clone();
+        names
+            .iter()
+            .map(|name| self.role_color(scheme, name))
+            .collect()
+    }
+
+    fn role_color(&mut self, scheme: &Scheme, name: &str) -> Color {
+        if let Some(color) = scheme.roles.get(name) {
+            return *color;
+        }
+        let (color, source) = if let Some(color) = self.default_scheme().roles.get(name) {
+            (*color, "the default scheme")
+        } else {
+            (
+                classic_role_color(name, scheme),
+                "the Classic system colors",
+            )
+        };
+        let first_time = self
+            .warned_roles
+            .insert((scheme.name.clone(), name.to_owned()));
+        if first_time {
+            self.missing_role_warnings += 1;
+            log::warn!(
+                "theme {:?}: role {:?} is missing from scheme {:?}; using {} from {}",
+                self.name,
+                name,
+                scheme.name,
+                color.to_hex(),
+                source
+            );
+        }
+        color
+    }
+
+    /// How many times this theme has recolored its atlas (tests only).
+    #[cfg(all(test, not(target_arch = "wasm32")))]
+    pub(crate) fn recolor_count(&self) -> u64 {
+        self.recolor_count
+    }
+
+    /// How many missing-role warnings this theme has logged (tests only).
+    #[cfg(all(test, not(target_arch = "wasm32")))]
+    pub(crate) fn missing_role_warning_count(&self) -> u64 {
+        self.missing_role_warnings
     }
 
     fn build(
@@ -609,6 +708,10 @@ impl Theme {
             default_scheme,
             atlas: Some(atlas),
             role_map: Some(role_map),
+            recolor_cache: VecDeque::new(),
+            recolor_count: 0,
+            warned_roles: HashSet::new(),
+            missing_role_warnings: 0,
         })
     }
 }
@@ -616,6 +719,46 @@ impl Theme {
 impl Default for Theme {
     fn default() -> Self {
         Self::classic()
+    }
+}
+
+/// The Classic system color a role falls back to when no scheme names it.
+///
+/// Role names are theme-defined, so this maps the names that also exist in [`Scheme`] and a
+/// few common aliases. Anything unrecognized uses `button_face`, the neutral control grey.
+fn classic_role_color(name: &str, scheme: &Scheme) -> Color {
+    match name {
+        "caption" | "active_caption" => scheme.active_caption,
+        "gradient_active_caption" | "caption_gradient" => scheme.gradient_active_caption,
+        "inactive_caption" => scheme.inactive_caption,
+        "gradient_inactive_caption" | "inactive_caption_gradient" => {
+            scheme.gradient_inactive_caption
+        }
+        "caption_text" => scheme.caption_text,
+        "inactive_caption_text" => scheme.inactive_caption_text,
+        "face" | "button_face" => scheme.button_face,
+        "highlight" | "button_highlight" => scheme.button_highlight,
+        "light" | "button_light" => scheme.button_light,
+        "shadow" | "button_shadow" => scheme.button_shadow,
+        "dark_shadow" | "button_dark_shadow" => scheme.button_dark_shadow,
+        "text" | "button_text" => scheme.button_text,
+        "window" => scheme.window,
+        "window_text" => scheme.window_text,
+        "window_frame" | "border" => scheme.window_frame,
+        "gray_text" => scheme.gray_text,
+        "selection" | "highlight_selection" => scheme.highlight,
+        "selection_text" | "highlight_text" => scheme.highlight_text,
+        "hot_light" => scheme.hot_light,
+        "menu" => scheme.menu,
+        "menu_text" => scheme.menu_text,
+        "scrollbar" => scheme.scrollbar,
+        "info_background" => scheme.info_background,
+        "info_text" => scheme.info_text,
+        "desktop" => scheme.desktop,
+        "app_workspace" => scheme.app_workspace,
+        "active_border" => scheme.active_border,
+        "inactive_border" => scheme.inactive_border,
+        _ => scheme.button_face,
     }
 }
 

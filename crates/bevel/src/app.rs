@@ -89,8 +89,11 @@ pub struct Ui<M> {
     pub(crate) font: Option<Font>,
     /// Set by `set_font`; the platform layer drops its cached glyphs and clears it.
     pub(crate) font_changed: bool,
-    /// Set by `set_theme`; the platform layer re-uploads the theme texture and clears it.
+    /// Set by `set_theme` and by `set_scheme` for a data theme; the platform layer recolors
+    /// the atlas if needed, re-uploads the theme texture and clears it.
     pub(crate) theme_changed: bool,
+    /// Theme textures uploaded (or cleared) so far; tests prove frames do no upload work.
+    pub(crate) theme_uploads: u64,
     pub(crate) keyboard_cues: KeyboardCues,
     /// Set whenever something visible in every window changed; the platform layer repaints
     /// and clears it.
@@ -263,6 +266,7 @@ impl<M: Send + 'static> Ui<M> {
             font: None,
             font_changed: false,
             theme_changed: false,
+            theme_uploads: 0,
             keyboard_cues: KeyboardCues::default(),
             dirty: true,
             redraw: Vec::new(),
@@ -329,8 +333,20 @@ impl<M: Send + 'static> Ui<M> {
     }
 
     /// Switches the color scheme for the whole app.
+    ///
+    /// With a data theme active its atlas is recolored for the new scheme's roles (once per
+    /// distinct palette, cached) and uploaded on the next platform update. For Classic this is
+    /// only a repaint.
     pub fn set_scheme(&mut self, scheme: Scheme) {
         self.scheme = scheme;
+        // The neutral atlas is scheme-independent; a data theme's texture is not.
+        if self
+            .theme
+            .as_ref()
+            .is_some_and(|theme| theme.atlas().is_some())
+        {
+            self.theme_changed = true;
+        }
         self.dirty = true;
         for form in self.forms.values_mut() {
             form.laid_out = None;
@@ -340,10 +356,11 @@ impl<M: Send + 'static> Ui<M> {
     /// Switches the whole app to a data-driven theme and applies its default scheme.
     ///
     /// The theme's metrics, fonts and parts become available through [`Ui::theme`]; this
-    /// relayouts and repaints because a theme may change sizes. Its atlas is uploaded once,
-    /// on the next platform update, and replaces (and frees) the previous theme texture.
-    /// Classic stays the default: [`Theme::classic`] is a data-less theme whose missing parts
-    /// fall back to Classic drawing, and an app that never calls this method is unaffected.
+    /// relayouts and repaints because a theme may change sizes. Its atlas is recolored for the
+    /// theme's default scheme (cached by palette) and uploaded once on the next platform
+    /// update, replacing (and freeing) the previous theme texture. Classic stays the default:
+    /// [`Theme::classic`] is a data-less theme whose missing parts fall back to Classic
+    /// drawing, and an app that never calls this method is unaffected.
     pub fn set_theme(&mut self, theme: Theme) {
         self.scheme = theme.default_scheme().clone();
         self.theme = Some(theme);
@@ -358,6 +375,18 @@ impl<M: Send + 'static> Ui<M> {
     /// drawing).
     pub fn theme(&self) -> Option<&Theme> {
         self.theme.as_ref()
+    }
+
+    /// How many times the active theme recolored its atlas (tests only).
+    #[cfg(all(test, not(target_arch = "wasm32")))]
+    pub(crate) fn theme_recolor_count(&self) -> u64 {
+        self.theme.as_ref().map_or(0, Theme::recolor_count)
+    }
+
+    /// How many theme textures have been uploaded or cleared (tests only).
+    #[cfg(all(test, not(target_arch = "wasm32")))]
+    pub(crate) fn theme_upload_count(&self) -> u64 {
+        self.theme_uploads
     }
 
     /// The size of `text` on one line in the UI font (VCL `TextWidth` and `TextHeight`),

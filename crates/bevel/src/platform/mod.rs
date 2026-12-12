@@ -625,13 +625,22 @@ impl<A: Application> Runner<A> {
             self.glyphs.clear();
             self.atlas = Atlas::new();
         }
-        // Upload the active theme's atlas once per change, and free the old texture. Wait
-        // for a GPU if one is still starting (the browser creates it asynchronously).
+        // Upload the active theme's atlas once per change, and free the old texture. A data
+        // theme's atlas is recolored for the active scheme first; the result is cached by
+        // scheme name, so repeated frames and switching back do no recoloring. Wait for a GPU
+        // if one is still starting (the browser creates it asynchronously).
         if self.ui.theme_changed
             && let Some(gpu) = self.gpu.as_mut()
         {
             self.ui.theme_changed = false;
-            match self.ui.theme.as_ref().and_then(Theme::atlas) {
+            self.ui.theme_uploads += 1;
+            let scheme = &self.ui.scheme;
+            let recolored = self
+                .ui
+                .theme
+                .as_mut()
+                .and_then(|theme| theme.recolored_atlas(scheme));
+            match recolored {
                 Some(atlas) => gpu.set_theme(atlas),
                 None => gpu.clear_theme(),
             }

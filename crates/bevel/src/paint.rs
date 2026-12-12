@@ -388,20 +388,22 @@ mod tests {
             .expect("the part view is there");
         let rect = harness.widget_rect(view).expect("the view is shown");
         // The corners take their atlas texel exactly, the edges stretch one texel and the
-        // centre stretches the middle: the 4×4 atlas's corner shades are 64, 88, 208.
-        assert_eq!(image.pixel(rect.x as u32, rect.y as u32), [64, 64, 64, 255]);
+        // centre stretches the middle. The tiny scheme recolors the fixture: role 1 (caption
+        // #0054e3) to role 2 (face #ece9d8) at blend 128 for the first two columns, face
+        // alone for the last two, each multiplied by the neutral shade.
+        assert_eq!(image.pixel(rect.x as u32, rect.y as u32), [30, 40, 55, 255]);
         assert_eq!(
             image.pixel((rect.right() - 1) as u32, rect.y as u32),
-            [88, 88, 88, 255]
+            [81, 80, 75, 255]
         );
         assert_eq!(
             image.pixel(rect.x as u32, (rect.bottom() - 1) as u32),
-            [208, 208, 208, 255]
+            [96, 130, 180, 255]
         );
         // One pixel in from the corner the top edge has moved to the next texel.
         assert_eq!(
             image.pixel((rect.x + 1) as u32, rect.y as u32),
-            [72, 72, 72, 255]
+            [33, 45, 62, 255]
         );
         harness.assert_snapshot("theme_nine_slice");
     }
@@ -420,13 +422,13 @@ mod tests {
         for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
             assert_eq!(
                 image.pixel(x + dx, y + dy),
-                [64, 64, 64, 255],
+                [30, 40, 55, 255],
                 "corner at {dx},{dy}"
             );
         }
         assert_eq!(
             image.pixel(x + 2, y),
-            [72, 72, 72, 255],
+            [33, 45, 62, 255],
             "the top edge starts at the next texel"
         );
         harness.assert_snapshot("theme_nine_slice_2x");
@@ -461,5 +463,51 @@ mod tests {
         harness.ui().set_scheme(original);
         harness.render();
         assert_eq!(harness.batch_count(), batches, "back to the first scheme");
+    }
+
+    #[test]
+    fn switching_the_scheme_recolors_the_cached_atlas() {
+        let mut harness = Harness::<Parts>::new(100, 100).expect("a GPU adapter");
+        let first = harness.render();
+        let view = harness
+            .find::<PartView>("")
+            .expect("the part view is there");
+        let rect = harness.widget_rect(view).expect("the view is shown");
+        let (x, y) = (rect.x as u32, rect.y as u32);
+        assert_eq!(first.pixel(x, y), [30, 40, 55, 255]);
+        assert_eq!(harness.ui().theme_recolor_count(), 1);
+        assert_eq!(harness.ui().theme_upload_count(), 1);
+
+        // Idle frames reuse the recolored texture: no recolor, no upload.
+        for frame in 1..4 {
+            harness.render();
+            assert_eq!(harness.ui().theme_recolor_count(), 1, "frame {frame}");
+            assert_eq!(harness.ui().theme_upload_count(), 1, "frame {frame}");
+        }
+
+        // A different scheme has different role colors: caption green, face white. The
+        // blended corner is predicted by the same lerp (128) and shade (luminance 64).
+        let original = harness.ui().scheme().clone();
+        let mut green = original.clone();
+        green.name = "Green".to_owned();
+        green
+            .roles
+            .insert("caption".to_owned(), Color::rgb(0x008000));
+        green.roles.insert("face".to_owned(), Color::rgb(0xffffff));
+        harness.ui().set_scheme(green);
+        let second = harness.render();
+        assert_eq!(second.pixel(x, y), [32, 48, 32, 255]);
+        assert_eq!(harness.ui().theme_recolor_count(), 2);
+        assert_eq!(harness.ui().theme_upload_count(), 2);
+        harness.render();
+        assert_eq!(harness.ui().theme_recolor_count(), 2);
+        assert_eq!(harness.ui().theme_upload_count(), 2);
+
+        // Switching back is a cache hit for the pixels (one upload puts the texture back).
+        harness.ui().set_scheme(original);
+        let third = harness.render();
+        assert_eq!(third.pixel(x, y), [30, 40, 55, 255]);
+        assert_eq!(harness.ui().theme_recolor_count(), 2);
+        assert_eq!(harness.ui().theme_upload_count(), 3);
     }
 }

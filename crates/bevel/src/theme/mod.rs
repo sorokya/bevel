@@ -12,6 +12,7 @@
 pub mod classic;
 mod data;
 mod include;
+mod recolor;
 mod roles;
 
 pub use data::{FontRole, FontRoles, PartMargins, PartState, Theme, ThemeMetrics, ThemePart};
