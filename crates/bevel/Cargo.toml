@@ -17,8 +17,8 @@ include = ["src/**", "themes/**", "LICENSE", "README.md"]
 [features]
 # Classic's drawing code is always compiled because it is the fallback; the feature selects
 # its data (DESIGN.md §7.1). `theme-xp` compiles the Luna atlas and its three schemes in and
-# enables `Theme::xp()`. `theme-vista` is still an empty marker until M4 item 9 adds the Vista
-# atlas; it exists now so apps can opt in early without a feature-name change.
+# enables `Theme::xp()`; `theme-vista` compiles the Aero Basic atlas and its single scheme in
+# and enables `Theme::vista()`.
 default = ["theme-classic"]
 theme-classic = []
 theme-xp = []

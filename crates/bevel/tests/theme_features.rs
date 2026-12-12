@@ -1,16 +1,18 @@
-//! Feature-combination checks for the built-in theme data (M4 item 2/4).
+//! Feature-combination checks for the built-in theme data (M4 item 2/4/9).
 //!
-//! The three compile checks are run by CI and by the commands in `docs/testing.md`:
+//! The compile checks are run by CI and by the commands in `docs/testing.md`:
 //!
 //! ```sh
 //! cargo check -p bevel --no-default-features
 //! cargo check -p bevel --no-default-features --features theme-xp
+//! cargo check -p bevel --no-default-features --features theme-vista
 //! cargo check -p bevel --all-features
 //! ```
 //!
-//! The `not(feature = "theme-xp")` test below only compiles in a Classic-only build. Its
-//! presence is the proof that `Theme::xp` and the embedded XP bytes are absent: the build
-//! would not compile if the constructor or `include_theme!` were unconditional.
+//! The `not(any(feature = "theme-xp", feature = "theme-vista"))` test below only compiles in
+//! a Classic-only build. Its presence is the proof that `Theme::xp`/`Theme::vista` and the
+//! embedded data are absent: the build would not compile if a constructor or `include_theme!`
+//! were unconditional.
 
 #![cfg(not(target_arch = "wasm32"))]
 
@@ -52,7 +54,7 @@ fn time_xp_theme_load() {
     println!("Theme::xp() load, best of 5: {best:?}");
 }
 
-#[cfg(not(feature = "theme-xp"))]
+#[cfg(not(any(feature = "theme-xp", feature = "theme-vista")))]
 #[test]
 fn classic_only_build_has_no_data_theme() {
     // The Classic theme has no atlas, roles or parts, so no XP bytes can be reached.
@@ -61,4 +63,73 @@ fn classic_only_build_has_no_data_theme() {
     assert_eq!(theme.parts().count(), 0);
     assert_eq!(theme.role_names().count(), 0);
     assert!(theme.resolve("Window.Caption.Active").is_none());
+}
+
+#[cfg(feature = "theme-vista")]
+#[test]
+fn vista_theme_has_aero_basic_and_the_vista_parts() {
+    let theme = Theme::vista().expect("the embedded Vista theme loads");
+    assert_eq!(theme.name(), "Vista Aero Basic");
+    assert_eq!(theme.schemes().count(), 1);
+    assert_eq!(theme.default_scheme().name, "Aero Basic");
+    assert!(theme.scheme("Aero Basic").is_some());
+    assert!(theme.atlas().is_some());
+    assert!(theme.parts().count() >= 158);
+    assert!(theme.resolve("Window.Caption.Active").is_some());
+    assert!(theme.resolve("Window.CaptionFixed.Active").is_some());
+    assert!(theme.resolve("Window.CloseButtonSingle.Normal").is_some());
+    assert!(theme.resolve("Button.PushButton.Default").is_some());
+    assert!(theme.resolve("Button.CheckBox.CheckedHot").is_some());
+    assert!(theme.resolve("ScrollBar.ThumbVert.Normal").is_some());
+    // The Vista metrics come from the measured Aero Basic frame and caption.
+    assert_eq!(theme.metrics().caption_height, 34);
+    assert_eq!(theme.metrics().border_width, 5); // Metrics::frame() adds 3 → 8 px
+    assert_eq!(theme.metrics().caption_button_width, 28);
+    assert_eq!(theme.metrics().scrollbar_size, 16);
+    // The single scheme declares every role the art uses.
+    assert!(theme.role_index("cap_grad_top").is_some());
+    assert!(theme.default_scheme().roles.contains_key("cap_grad_top"));
+}
+
+/// Every XP part name must have a Vista counterpart so the paint code never forks. A
+/// deliberate fallback belongs in this allow-list, with a comment saying why.
+#[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
+const VISTA_FALLBACKS: &[&str] = &[];
+
+#[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
+#[test]
+fn every_xp_part_has_a_vista_counterpart() {
+    let xp = Theme::xp().expect("the embedded XP theme loads");
+    let vista = Theme::vista().expect("the embedded Vista theme loads");
+    let mut missing = Vec::new();
+    for part in xp.parts() {
+        let name = part.name();
+        if vista.resolve(name).is_none() {
+            missing.push(name.to_owned());
+        }
+    }
+    for name in &missing {
+        assert!(
+            VISTA_FALLBACKS.contains(&name.as_str()),
+            "Vista has no counterpart for XP part {name:?} and it is not in VISTA_FALLBACKS"
+        );
+    }
+
+    // The only Vista-only names are the fixed dialog's single close button. XP resolves
+    // them to its CloseButton part (the fallback documented in `theme::data`).
+    let xp_names: std::collections::BTreeSet<&str> = xp.parts().map(|part| part.name()).collect();
+    let vista_only: Vec<&str> = vista
+        .parts()
+        .map(|part| part.name())
+        .filter(|name| !xp_names.contains(name))
+        .collect();
+    assert_eq!(vista_only.len(), 4, "{vista_only:?}");
+    for state in ["Normal", "Hot", "Pressed", "Disabled"] {
+        let name = format!("Window.CloseButtonSingle.{state}");
+        assert_eq!(vista.resolve(&name).unwrap().name(), name);
+        assert_eq!(
+            xp.resolve(&name).unwrap().name(),
+            format!("Window.CloseButton.{state}")
+        );
+    }
 }

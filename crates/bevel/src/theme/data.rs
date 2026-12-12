@@ -464,7 +464,7 @@ impl Theme {
     pub fn resolve(&self, name: &str) -> Option<&ThemePart> {
         let (group, state) = name.rsplit_once('.')?;
         let (class, part) = group.split_once('.')?;
-        let states = self.parts.get(class)?.get(part)?;
+        let states = self.part_states(class, part)?;
         states
             .get(state)
             .or_else(|| states.get(PartState::Normal.as_str()))
@@ -472,10 +472,19 @@ impl Theme {
 
     /// The part for a class, part and state, with the same fallback as [`Theme::resolve`].
     pub fn part(&self, class: &str, part: &str, state: PartState) -> Option<&ThemePart> {
-        let states = self.parts.get(class)?.get(part)?;
+        let states = self.part_states(class, part)?;
         states
             .get(state.as_str())
             .or_else(|| states.get(PartState::Normal.as_str()))
+    }
+
+    /// The state map for a class and part, applying the deliberate name fallbacks.
+    fn part_states(&self, class: &str, part: &str) -> Option<&HashMap<String, ThemePart>> {
+        let class_parts = self.parts.get(class)?;
+        class_parts.get(part).or_else(|| {
+            let alias = fallback_part(class, part)?;
+            class_parts.get(alias)
+        })
     }
 
     /// The neutral atlas, or `None` for Classic.
@@ -777,6 +786,19 @@ impl Theme {
     }
 }
 
+#[cfg(feature = "theme-vista")]
+impl Theme {
+    /// The built-in Vista Aero Basic theme, with its single "Aero Basic" scheme.
+    ///
+    /// The manifest, both atlases and the scheme are compiled in by the `theme-vista`
+    /// feature. The art is opaque only: the Aero Basic look is faked with gradients and a
+    /// highlight sheen rather than DWM glass (the "Vista look" decision). The atlas is
+    /// recolored lazily by [`Theme::recolored_atlas`].
+    pub fn vista() -> Result<Self, Error> {
+        crate::include_theme!("../../themes/vista", "schemes/aero-basic.ron")
+    }
+}
+
 impl Default for Theme {
     fn default() -> Self {
         Self::classic()
@@ -828,6 +850,18 @@ fn split_part_name(name: &str) -> Option<(&str, &str, &str)> {
     let (group, state) = name.rsplit_once('.')?;
     let (class, part) = group.split_once('.')?;
     (!class.is_empty() && !part.is_empty()).then_some((class, part, state))
+}
+
+/// Deliberate part-name fallbacks for a theme that does not define the newer name.
+///
+/// Vista fixed dialogs use a 42×15 single close button (`Window.CloseButtonSingle`) where
+/// XP uses the same 21×21 `Window.CloseButton` as a resizable window. XP therefore resolves
+/// the new name to the old part; Classic has no parts at all and draws its own button.
+fn fallback_part<'a>(class: &str, part: &'a str) -> Option<&'a str> {
+    match (class, part) {
+        ("Window", "CloseButtonSingle") => Some("CloseButton"),
+        _ => None,
+    }
 }
 
 fn validate_metrics(file: &str, metrics: &ThemeMetrics) -> Result<(), Error> {
@@ -1237,6 +1271,37 @@ mod tests {
         assert!(theme.scheme("Nope").is_none());
         assert_eq!(theme.role_names().count(), 0);
         assert_eq!(Theme::default().name(), "Classic");
+    }
+
+    #[test]
+    fn the_single_close_name_falls_back_to_the_close_button() {
+        // Vista's fixed-dialog part has no XP counterpart, so XP resolves the newer name
+        // to its own CloseButton part (M4 item 9a).
+        let text = manifest().replace(
+            "\"Button.PushButton.Hot\": (",
+            "\"Window.CloseButton.Normal\": (\n                    rect: (x: 0, y: 2, width: 2, height: 2),\n                ),\n                \"Button.PushButton.Hot\": (",
+        );
+        let theme = theme_from(&text).unwrap();
+        assert_eq!(
+            theme
+                .resolve("Window.CloseButtonSingle.Normal")
+                .unwrap()
+                .name(),
+            "Window.CloseButton.Normal"
+        );
+        assert_eq!(
+            theme
+                .part("Window", "CloseButtonSingle", PartState::Hot)
+                .unwrap()
+                .name(),
+            "Window.CloseButton.Normal",
+            "the state fallback still applies after the name fallback"
+        );
+        assert!(
+            theme
+                .part("Window", "CloseButtonSingleMissing", PartState::Normal)
+                .is_none()
+        );
     }
 
     #[test]

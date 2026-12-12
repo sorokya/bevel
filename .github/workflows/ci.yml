@@ -50,6 +50,7 @@ jobs:
         run: |
           cargo check -p bevel --no-default-features --locked
           cargo check -p bevel --no-default-features --features theme-xp --locked
+          cargo check -p bevel --no-default-features --features theme-vista --locked
           cargo check -p bevel --all-features --locked
       - name: Upload snapshot differences
         if: failure()

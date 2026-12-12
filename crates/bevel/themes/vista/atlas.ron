@@ -1,0 +1,3828 @@
+// Vista Aero Basic drawing recipe (M4 item 9a). Every rectangle and 9-slice
+// margin lives in theme.ron; primitives draw inside the part rectangle in
+// part-local coordinates and are supersampled 4x4 by tools/atlas-gen.
+//
+// The gradients reproduce measured rows: one stop per output row centre.
+// Opaque pixels only; the faked "glass" is a light-to-dark gradient with a
+// bright bottom highlight, never transparency (Decisions: "Vista look").
+AtlasRecipe(
+    width: 768,
+    height: 120,
+    parts: {
+        "Window.Frame.Resizable": [
+            Gradient(
+                                rect: (x: 0, y: 0, width: 24, height: 8),
+                                direction: Vertical,
+                                stops: [
+                                    (at: 0.0000, role: "frame_outer", shade: 255),
+                                    (at: 0.0625, role: "frame_outer", shade: 255),
+                                    (at: 0.1875, role: "frame_white", shade: 255),
+                                    (at: 0.3125, role: "frame_band", shade: 255),
+                                    (at: 1.0000, role: "frame_band", shade: 255),
+                                ],
+                            )
+            ,
+            Gradient(
+                                rect: (x: 0, y: 16, width: 24, height: 8),
+                                direction: Vertical,
+                                stops: [
+                                    (at: 0.0000, role: "frame_band", shade: 255),
+                                    (at: 0.7500, role: "frame_band", shade: 255),
+                                    (at: 0.8125, role: "frame_white", shade: 255),
+                                    (at: 0.9375, role: "frame_outer", shade: 255),
+                                    (at: 1.0000, role: "frame_outer", shade: 255),
+                                ],
+                            )
+            ,
+            Gradient(
+                                rect: (x: 0, y: 0, width: 8, height: 24),
+                                direction: Horizontal,
+                                stops: [
+                                    (at: 0.0000, role: "frame_outer", shade: 255),
+                                    (at: 0.0625, role: "frame_outer", shade: 255),
+                                    (at: 0.1875, role: "frame_white", shade: 255),
+                                    (at: 0.3125, role: "frame_band", shade: 255),
+                                    (at: 1.0000, role: "frame_band", shade: 255),
+                                ],
+                            )
+            ,
+            Gradient(
+                                rect: (x: 16, y: 0, width: 8, height: 24),
+                                direction: Horizontal,
+                                stops: [
+                                    (at: 0.0000, role: "frame_band", shade: 255),
+                                    (at: 0.7500, role: "frame_band", shade: 255),
+                                    (at: 0.8125, role: "frame_white", shade: 255),
+                                    (at: 0.9375, role: "frame_outer", shade: 255),
+                                    (at: 1.0000, role: "frame_outer", shade: 255),
+                                ],
+                            )
+            ,
+        ],
+        "Window.Frame.Fixed": [
+            Gradient(
+                                rect: (x: 0, y: 0, width: 24, height: 8),
+                                direction: Vertical,
+                                stops: [
+                                    (at: 0.0000, role: "frame_fixed_outer", shade: 255),
+                                    (at: 0.0625, role: "frame_fixed_outer", shade: 255),
+                                    (at: 0.1875, role: "frame_white", shade: 255),
+                                    (at: 0.3125, role: "frame_band", shade: 255),
+                                    (at: 0.6875, role: "frame_band", shade: 255),
+                                    (at: 0.8125, role: "frame_fixed_highlight", shade: 255),
+                                    (at: 0.9375, role: "frame_fixed_inner", shade: 255),
+                                    (at: 1.0000, role: "frame_fixed_inner", shade: 255),
+                                ],
+                            )
+            ,
+            Gradient(
+                                rect: (x: 0, y: 16, width: 24, height: 8),
+                                direction: Vertical,
+                                stops: [
+                                    (at: 0.0000, role: "frame_fixed_inner", shade: 255),
+                                    (at: 0.0625, role: "frame_fixed_inner", shade: 255),
+                                    (at: 0.1875, role: "frame_fixed_highlight", shade: 255),
+                                    (at: 0.3125, role: "frame_band", shade: 255),
+                                    (at: 0.6875, role: "frame_band", shade: 255),
+                                    (at: 0.8125, role: "frame_white", shade: 255),
+                                    (at: 0.9375, role: "frame_fixed_outer", shade: 255),
+                                    (at: 1.0000, role: "frame_fixed_outer", shade: 255),
+                                ],
+                            )
+            ,
+            Gradient(
+                                rect: (x: 0, y: 0, width: 8, height: 24),
+                                direction: Horizontal,
+                                stops: [
+                                    (at: 0.0000, role: "frame_fixed_outer", shade: 255),
+                                    (at: 0.0625, role: "frame_fixed_outer", shade: 255),
+                                    (at: 0.1875, role: "frame_white", shade: 255),
+                                    (at: 0.3125, role: "frame_band", shade: 255),
+                                    (at: 0.6875, role: "frame_band", shade: 255),
+                                    (at: 0.8125, role: "frame_fixed_highlight", shade: 255),
+                                    (at: 0.9375, role: "frame_fixed_inner", shade: 255),
+                                    (at: 1.0000, role: "frame_fixed_inner", shade: 255),
+                                ],
+                            )
+            ,
+            Gradient(
+                                rect: (x: 16, y: 0, width: 8, height: 24),
+                                direction: Horizontal,
+                                stops: [
+                                    (at: 0.0000, role: "frame_fixed_inner", shade: 255),
+                                    (at: 0.0625, role: "frame_fixed_inner", shade: 255),
+                                    (at: 0.1875, role: "frame_fixed_highlight", shade: 255),
+                                    (at: 0.3125, role: "frame_band", shade: 255),
+                                    (at: 0.6875, role: "frame_band", shade: 255),
+                                    (at: 0.8125, role: "frame_white", shade: 255),
+                                    (at: 0.9375, role: "frame_fixed_outer", shade: 255),
+                                    (at: 1.0000, role: "frame_fixed_outer", shade: 255),
+                                ],
+                            )
+            ,
+        ],
+        "Window.SizeGrip.Normal": [
+            Pattern(
+                                at: (8, 8),
+                                rows: [
+                                    "##......",
+                                    "##......",
+                                    "..##....",
+                                    "..##....",
+                                    "....##..",
+                                    "....##..",
+                                    "......##",
+                                    "......##",
+                                ],
+                                colors: {
+                                    "#": (role: "size_grip"),
+                                },
+                            )
+            ,
+        ],
+        "Window.Caption.Active": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 96, height: 34),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 0, bottom_left: 0),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 96, height: 34),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0147, role: "cap_line_dark", shade: 255),
+                                                        (at: 0.0441, role: "cap_line_white", shade: 255),
+                                                        (at: 0.0735, role: "cap_grad_top", shade: 255),
+                                                        (at: 0.5147, role: "cap_grad_mid", shade: 255),
+                                                        (at: 0.9265, role: "cap_grad_bottom", shade: 255),
+                                                        (at: 0.9559, role: "cap_highlight", shade: 255),
+                                                        (at: 0.9853, role: "cap_bottom_line", shade: 255),
+                                                        (at: 1.0000, role: "cap_bottom_line", shade: 255),
+                                                    ],
+                                                ),
+                            )
+            ,
+        ],
+        "Window.Caption.Inactive": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 96, height: 34),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 0, bottom_left: 0),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 96, height: 34),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0147, role: "cap_inactive_line", shade: 255),
+                                                        (at: 0.0441, role: "cap_line_white", shade: 255),
+                                                        (at: 0.0735, role: "cap_inactive_top", shade: 255),
+                                                        (at: 0.5147, role: "cap_inactive_mid", shade: 255),
+                                                        (at: 0.9265, role: "cap_inactive_bottom", shade: 255),
+                                                        (at: 0.9559, role: "cap_inactive_highlight", shade: 255),
+                                                        (at: 0.9853, role: "cap_inactive_line", shade: 255),
+                                                        (at: 1.0000, role: "cap_inactive_line", shade: 255),
+                                                    ],
+                                                ),
+                            )
+            ,
+        ],
+        "Window.CaptionFixed.Active": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 96, height: 28),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 0, bottom_left: 0),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 96, height: 28),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0179, role: "cap_line_dark", shade: 255),
+                                                        (at: 0.0536, role: "cap_line_white", shade: 255),
+                                                        (at: 0.0893, role: "capfix_grad_top", shade: 255),
+                                                        (at: 0.5179, role: "capfix_grad_mid", shade: 255),
+                                                        (at: 0.9107, role: "capfix_grad_bottom", shade: 255),
+                                                        (at: 0.9464, role: "capfix_highlight", shade: 255),
+                                                        (at: 0.9821, role: "capfix_line", shade: 255),
+                                                        (at: 1.0000, role: "capfix_line", shade: 255),
+                                                    ],
+                                                ),
+                            )
+            ,
+        ],
+        "Window.CaptionFixed.Inactive": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 96, height: 28),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 0, bottom_left: 0),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 96, height: 28),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0179, role: "cap_inactive_line", shade: 255),
+                                                        (at: 0.0536, role: "cap_line_white", shade: 255),
+                                                        (at: 0.0893, role: "cap_inactive_top", shade: 255),
+                                                        (at: 0.5179, role: "cap_inactive_mid", shade: 255),
+                                                        (at: 0.9107, role: "cap_inactive_bottom", shade: 255),
+                                                        (at: 0.9464, role: "cap_inactive_highlight", shade: 255),
+                                                        (at: 0.9821, role: "cap_inactive_line", shade: 255),
+                                                        (at: 1.0000, role: "cap_inactive_line", shade: 255),
+                                                    ],
+                                                ),
+                            )
+            ,
+        ],
+        "Window.MinimizeButton.Normal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 28, height: 15),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Solid((role: "cb_border", shade: 255)),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 1, y: 1, width: 26, height: 13),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 1, y: 1, width: 26, height: 13),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "cb_top", shade: 255),
+                                                        (at: 0.1000, role: "cb_top", shade: 255),
+                                                        (at: 0.1800, role: "cb_face_top", shade: 255),
+                                                        (at: 0.7200, role: "cb_face_bottom", shade: 255),
+                                                        (at: 0.9000, role: "cb_bottom", shade: 255),
+                                                        (at: 1.0000, role: "cb_bottom", shade: 255),
+                                                    ],
+                                                ),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 10, y: 3, width: 9, height: 9),
+                                fill: Solid((role: "cb_plate", shade: 255)),
+                            )
+            ,
+            Pattern(
+                                at: (12, 7),
+                                rows: [
+                                    "#######",
+                                    "#######",
+                                ],
+                                colors: {
+                                    "#": (role: "cb_glyph"),
+                                },
+                            )
+            ,
+        ],
+        "Window.MaximizeButton.Normal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 28, height: 15),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Solid((role: "cb_border", shade: 255)),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 1, y: 1, width: 26, height: 13),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 1, y: 1, width: 26, height: 13),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "cb_top", shade: 255),
+                                                        (at: 0.1000, role: "cb_top", shade: 255),
+                                                        (at: 0.1800, role: "cb_face_top", shade: 255),
+                                                        (at: 0.7200, role: "cb_face_bottom", shade: 255),
+                                                        (at: 0.9000, role: "cb_bottom", shade: 255),
+                                                        (at: 1.0000, role: "cb_bottom", shade: 255),
+                                                    ],
+                                                ),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 10, y: 3, width: 9, height: 9),
+                                fill: Solid((role: "cb_plate", shade: 255)),
+                            )
+            ,
+            Pattern(
+                                at: (11, 4),
+                                rows: [
+                                    "########",
+                                    "#......#",
+                                    "#......#",
+                                    "#......#",
+                                    "#......#",
+                                    "#......#",
+                                    "#......#",
+                                    "########",
+                                ],
+                                colors: {
+                                    "#": (role: "cb_glyph"),
+                                },
+                            )
+            ,
+        ],
+        "Window.RestoreButton.Normal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 28, height: 15),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Solid((role: "cb_border", shade: 255)),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 1, y: 1, width: 26, height: 13),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 1, y: 1, width: 26, height: 13),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "cb_top", shade: 255),
+                                                        (at: 0.1000, role: "cb_top", shade: 255),
+                                                        (at: 0.1800, role: "cb_face_top", shade: 255),
+                                                        (at: 0.7200, role: "cb_face_bottom", shade: 255),
+                                                        (at: 0.9000, role: "cb_bottom", shade: 255),
+                                                        (at: 1.0000, role: "cb_bottom", shade: 255),
+                                                    ],
+                                                ),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 10, y: 3, width: 9, height: 9),
+                                fill: Solid((role: "cb_plate", shade: 255)),
+                            )
+            ,
+            Pattern(
+                                at: (10, 3),
+                                rows: [
+                                    "..#####..",
+                                    "..#...#..",
+                                    "..#...#..",
+                                    "###...#..",
+                                    "#.#...#..",
+                                    "#.#...#..",
+                                    "#.#####..",
+                                    "#........",
+                                    "###......",
+                                ],
+                                colors: {
+                                    "#": (role: "cb_glyph"),
+                                },
+                            )
+            ,
+        ],
+        "Window.CloseButton.Normal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 28, height: 15),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Solid((role: "close_border", shade: 255)),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 1, y: 1, width: 26, height: 13),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 1, y: 1, width: 26, height: 13),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "close_top", shade: 255),
+                                                        (at: 0.1200, role: "close_top", shade: 255),
+                                                        (at: 0.2000, role: "close_upper", shade: 255),
+                                                        (at: 0.5000, role: "close_face", shade: 255),
+                                                        (at: 0.8200, role: "close_lower", shade: 255),
+                                                        (at: 0.9400, role: "close_bottom", shade: 255),
+                                                        (at: 1.0000, role: "close_bottom", shade: 255),
+                                                    ],
+                                                ),
+                            )
+            ,
+            Pattern(
+                                at: (9, 2),
+                                rows: [
+                                    "##.......##",
+                                    "###.....##.",
+                                    "####...##..",
+                                    ".####.##...",
+                                    "..######...",
+                                    "...####....",
+                                    "..######...",
+                                    ".####.##...",
+                                    "####...##..",
+                                    "###.....##.",
+                                    "##.......##",
+                                ],
+                                colors: {
+                                    "#": (role: "close_plate"),
+                                },
+                            )
+            ,
+            Pattern(
+                                at: (10, 3),
+                                rows: [
+                                    "##.....##",
+                                    ".##...##.",
+                                    "..##.##..",
+                                    "...###...",
+                                    "....#....",
+                                    "...###...",
+                                    "..##.##..",
+                                    ".##...##.",
+                                    "##.....##",
+                                ],
+                                colors: {
+                                    "#": (role: "close_glyph"),
+                                },
+                            )
+            ,
+        ],
+        "Window.HelpButton.Normal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 28, height: 15),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Solid((role: "cb_border", shade: 255)),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 1, y: 1, width: 26, height: 13),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 1, y: 1, width: 26, height: 13),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "cb_top", shade: 255),
+                                                        (at: 0.1000, role: "cb_top", shade: 255),
+                                                        (at: 0.1800, role: "cb_face_top", shade: 255),
+                                                        (at: 0.7200, role: "cb_face_bottom", shade: 255),
+                                                        (at: 0.9000, role: "cb_bottom", shade: 255),
+                                                        (at: 1.0000, role: "cb_bottom", shade: 255),
+                                                    ],
+                                                ),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 10, y: 3, width: 9, height: 9),
+                                fill: Solid((role: "cb_plate", shade: 255)),
+                            )
+            ,
+            Pattern(
+                                at: (10, 3),
+                                rows: [
+                                    "..#####..",
+                                    ".##...##.",
+                                    "##.....##",
+                                    ".......##",
+                                    "......##.",
+                                    ".....##..",
+                                    "....##...",
+                                    ".........",
+                                    "....##...",
+                                ],
+                                colors: {
+                                    "#": (role: "cb_glyph"),
+                                },
+                            )
+            ,
+        ],
+        "Window.MinimizeButton.Hot": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 28, height: 15),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Solid((role: "cb_hot_border", shade: 255)),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 1, y: 1, width: 26, height: 13),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 1, y: 1, width: 26, height: 13),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "cb_hot_top", shade: 255),
+                                                        (at: 0.1200, role: "cb_hot_top", shade: 255),
+                                                        (at: 0.2500, role: "cb_hot_bottom", shade: 255),
+                                                        (at: 1.0000, role: "cb_hot_bottom", shade: 255),
+                                                    ],
+                                                ),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 10, y: 3, width: 9, height: 9),
+                                fill: Solid((role: "cb_plate", shade: 255)),
+                            )
+            ,
+            Pattern(
+                                at: (12, 7),
+                                rows: [
+                                    "#######",
+                                    "#######",
+                                ],
+                                colors: {
+                                    "#": (role: "cb_glyph"),
+                                },
+                            )
+            ,
+        ],
+        "Window.MaximizeButton.Hot": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 28, height: 15),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Solid((role: "cb_hot_border", shade: 255)),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 1, y: 1, width: 26, height: 13),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 1, y: 1, width: 26, height: 13),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "cb_hot_top", shade: 255),
+                                                        (at: 0.1200, role: "cb_hot_top", shade: 255),
+                                                        (at: 0.2500, role: "cb_hot_bottom", shade: 255),
+                                                        (at: 1.0000, role: "cb_hot_bottom", shade: 255),
+                                                    ],
+                                                ),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 10, y: 3, width: 9, height: 9),
+                                fill: Solid((role: "cb_plate", shade: 255)),
+                            )
+            ,
+            Pattern(
+                                at: (11, 4),
+                                rows: [
+                                    "########",
+                                    "#......#",
+                                    "#......#",
+                                    "#......#",
+                                    "#......#",
+                                    "#......#",
+                                    "#......#",
+                                    "########",
+                                ],
+                                colors: {
+                                    "#": (role: "cb_glyph"),
+                                },
+                            )
+            ,
+        ],
+        "Window.RestoreButton.Hot": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 28, height: 15),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Solid((role: "cb_hot_border", shade: 255)),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 1, y: 1, width: 26, height: 13),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 1, y: 1, width: 26, height: 13),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "cb_hot_top", shade: 255),
+                                                        (at: 0.1200, role: "cb_hot_top", shade: 255),
+                                                        (at: 0.2500, role: "cb_hot_bottom", shade: 255),
+                                                        (at: 1.0000, role: "cb_hot_bottom", shade: 255),
+                                                    ],
+                                                ),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 10, y: 3, width: 9, height: 9),
+                                fill: Solid((role: "cb_plate", shade: 255)),
+                            )
+            ,
+            Pattern(
+                                at: (10, 3),
+                                rows: [
+                                    "..#####..",
+                                    "..#...#..",
+                                    "..#...#..",
+                                    "###...#..",
+                                    "#.#...#..",
+                                    "#.#...#..",
+                                    "#.#####..",
+                                    "#........",
+                                    "###......",
+                                ],
+                                colors: {
+                                    "#": (role: "cb_glyph"),
+                                },
+                            )
+            ,
+        ],
+        "Window.CloseButton.Hot": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 28, height: 15),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Solid((role: "close_hot_border", shade: 255)),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 1, y: 1, width: 26, height: 13),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 1, y: 1, width: 26, height: 13),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "close_hot_top", shade: 255),
+                                                        (at: 0.1600, role: "close_hot_top", shade: 255),
+                                                        (at: 0.5500, role: "close_hot_face", shade: 255),
+                                                        (at: 1.0000, role: "close_hot_bottom", shade: 255),
+                                                    ],
+                                                ),
+                            )
+            ,
+            Pattern(
+                                at: (9, 2),
+                                rows: [
+                                    "##.......##",
+                                    "###.....##.",
+                                    "####...##..",
+                                    ".####.##...",
+                                    "..######...",
+                                    "...####....",
+                                    "..######...",
+                                    ".####.##...",
+                                    "####...##..",
+                                    "###.....##.",
+                                    "##.......##",
+                                ],
+                                colors: {
+                                    "#": (role: "close_plate"),
+                                },
+                            )
+            ,
+            Pattern(
+                                at: (10, 3),
+                                rows: [
+                                    "##.....##",
+                                    ".##...##.",
+                                    "..##.##..",
+                                    "...###...",
+                                    "....#....",
+                                    "...###...",
+                                    "..##.##..",
+                                    ".##...##.",
+                                    "##.....##",
+                                ],
+                                colors: {
+                                    "#": (role: "close_glyph"),
+                                },
+                            )
+            ,
+        ],
+        "Window.HelpButton.Hot": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 28, height: 15),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Solid((role: "cb_hot_border", shade: 255)),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 1, y: 1, width: 26, height: 13),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 1, y: 1, width: 26, height: 13),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "cb_hot_top", shade: 255),
+                                                        (at: 0.1200, role: "cb_hot_top", shade: 255),
+                                                        (at: 0.2500, role: "cb_hot_bottom", shade: 255),
+                                                        (at: 1.0000, role: "cb_hot_bottom", shade: 255),
+                                                    ],
+                                                ),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 10, y: 3, width: 9, height: 9),
+                                fill: Solid((role: "cb_plate", shade: 255)),
+                            )
+            ,
+            Pattern(
+                                at: (10, 3),
+                                rows: [
+                                    "..#####..",
+                                    ".##...##.",
+                                    "##.....##",
+                                    ".......##",
+                                    "......##.",
+                                    ".....##..",
+                                    "....##...",
+                                    ".........",
+                                    "....##...",
+                                ],
+                                colors: {
+                                    "#": (role: "cb_glyph"),
+                                },
+                            )
+            ,
+        ],
+        "Window.MinimizeButton.Pressed": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 28, height: 15),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Solid((role: "cb_pressed_border", shade: 255)),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 1, y: 1, width: 26, height: 13),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 1, y: 1, width: 26, height: 13),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "cb_pressed_top", shade: 255),
+                                                        (at: 1.0000, role: "cb_pressed_bottom", shade: 255),
+                                                    ],
+                                                ),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 10, y: 3, width: 9, height: 9),
+                                fill: Solid((role: "cb_plate", shade: 255)),
+                            )
+            ,
+            Pattern(
+                                at: (12, 7),
+                                rows: [
+                                    "#######",
+                                    "#######",
+                                ],
+                                colors: {
+                                    "#": (role: "cb_glyph"),
+                                },
+                            )
+            ,
+        ],
+        "Window.MaximizeButton.Pressed": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 28, height: 15),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Solid((role: "cb_pressed_border", shade: 255)),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 1, y: 1, width: 26, height: 13),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 1, y: 1, width: 26, height: 13),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "cb_pressed_top", shade: 255),
+                                                        (at: 1.0000, role: "cb_pressed_bottom", shade: 255),
+                                                    ],
+                                                ),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 10, y: 3, width: 9, height: 9),
+                                fill: Solid((role: "cb_plate", shade: 255)),
+                            )
+            ,
+            Pattern(
+                                at: (11, 4),
+                                rows: [
+                                    "########",
+                                    "#......#",
+                                    "#......#",
+                                    "#......#",
+                                    "#......#",
+                                    "#......#",
+                                    "#......#",
+                                    "########",
+                                ],
+                                colors: {
+                                    "#": (role: "cb_glyph"),
+                                },
+                            )
+            ,
+        ],
+        "Window.RestoreButton.Pressed": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 28, height: 15),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Solid((role: "cb_pressed_border", shade: 255)),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 1, y: 1, width: 26, height: 13),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 1, y: 1, width: 26, height: 13),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "cb_pressed_top", shade: 255),
+                                                        (at: 1.0000, role: "cb_pressed_bottom", shade: 255),
+                                                    ],
+                                                ),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 10, y: 3, width: 9, height: 9),
+                                fill: Solid((role: "cb_plate", shade: 255)),
+                            )
+            ,
+            Pattern(
+                                at: (10, 3),
+                                rows: [
+                                    "..#####..",
+                                    "..#...#..",
+                                    "..#...#..",
+                                    "###...#..",
+                                    "#.#...#..",
+                                    "#.#...#..",
+                                    "#.#####..",
+                                    "#........",
+                                    "###......",
+                                ],
+                                colors: {
+                                    "#": (role: "cb_glyph"),
+                                },
+                            )
+            ,
+        ],
+        "Window.CloseButton.Pressed": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 28, height: 15),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Solid((role: "close_pressed_border", shade: 255)),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 1, y: 1, width: 26, height: 13),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 1, y: 1, width: 26, height: 13),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "close_pressed_top", shade: 255),
+                                                        (at: 0.5500, role: "close_pressed_face", shade: 255),
+                                                        (at: 1.0000, role: "close_pressed_bottom", shade: 255),
+                                                    ],
+                                                ),
+                            )
+            ,
+            Pattern(
+                                at: (9, 2),
+                                rows: [
+                                    "##.......##",
+                                    "###.....##.",
+                                    "####...##..",
+                                    ".####.##...",
+                                    "..######...",
+                                    "...####....",
+                                    "..######...",
+                                    ".####.##...",
+                                    "####...##..",
+                                    "###.....##.",
+                                    "##.......##",
+                                ],
+                                colors: {
+                                    "#": (role: "close_plate"),
+                                },
+                            )
+            ,
+            Pattern(
+                                at: (10, 3),
+                                rows: [
+                                    "##.....##",
+                                    ".##...##.",
+                                    "..##.##..",
+                                    "...###...",
+                                    "....#....",
+                                    "...###...",
+                                    "..##.##..",
+                                    ".##...##.",
+                                    "##.....##",
+                                ],
+                                colors: {
+                                    "#": (role: "close_glyph"),
+                                },
+                            )
+            ,
+        ],
+        "Window.HelpButton.Pressed": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 28, height: 15),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Solid((role: "cb_pressed_border", shade: 255)),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 1, y: 1, width: 26, height: 13),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 1, y: 1, width: 26, height: 13),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "cb_pressed_top", shade: 255),
+                                                        (at: 1.0000, role: "cb_pressed_bottom", shade: 255),
+                                                    ],
+                                                ),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 10, y: 3, width: 9, height: 9),
+                                fill: Solid((role: "cb_plate", shade: 255)),
+                            )
+            ,
+            Pattern(
+                                at: (10, 3),
+                                rows: [
+                                    "..#####..",
+                                    ".##...##.",
+                                    "##.....##",
+                                    ".......##",
+                                    "......##.",
+                                    ".....##..",
+                                    "....##...",
+                                    ".........",
+                                    "....##...",
+                                ],
+                                colors: {
+                                    "#": (role: "cb_glyph"),
+                                },
+                            )
+            ,
+        ],
+        "Window.MinimizeButton.Disabled": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 28, height: 15),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Solid((role: "cb_disabled_border", shade: 255)),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 1, y: 1, width: 26, height: 13),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 1, y: 1, width: 26, height: 13),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "cb_disabled_face", shade: 255),
+                                                        (at: 1.0000, role: "cb_disabled_face", shade: 255),
+                                                    ],
+                                                ),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 10, y: 3, width: 9, height: 9),
+                                fill: Solid((role: "cb_disabled_glyph", shade: 255)),
+                            )
+            ,
+            Pattern(
+                                at: (12, 7),
+                                rows: [
+                                    "#######",
+                                    "#######",
+                                ],
+                                colors: {
+                                    "#": (role: "cb_disabled_glyph"),
+                                },
+                            )
+            ,
+        ],
+        "Window.MaximizeButton.Disabled": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 28, height: 15),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Solid((role: "cb_disabled_border", shade: 255)),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 1, y: 1, width: 26, height: 13),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 1, y: 1, width: 26, height: 13),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "cb_disabled_face", shade: 255),
+                                                        (at: 1.0000, role: "cb_disabled_face", shade: 255),
+                                                    ],
+                                                ),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 10, y: 3, width: 9, height: 9),
+                                fill: Solid((role: "cb_disabled_glyph", shade: 255)),
+                            )
+            ,
+            Pattern(
+                                at: (11, 4),
+                                rows: [
+                                    "########",
+                                    "#......#",
+                                    "#......#",
+                                    "#......#",
+                                    "#......#",
+                                    "#......#",
+                                    "#......#",
+                                    "########",
+                                ],
+                                colors: {
+                                    "#": (role: "cb_disabled_glyph"),
+                                },
+                            )
+            ,
+        ],
+        "Window.RestoreButton.Disabled": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 28, height: 15),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Solid((role: "cb_disabled_border", shade: 255)),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 1, y: 1, width: 26, height: 13),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 1, y: 1, width: 26, height: 13),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "cb_disabled_face", shade: 255),
+                                                        (at: 1.0000, role: "cb_disabled_face", shade: 255),
+                                                    ],
+                                                ),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 10, y: 3, width: 9, height: 9),
+                                fill: Solid((role: "cb_disabled_glyph", shade: 255)),
+                            )
+            ,
+            Pattern(
+                                at: (10, 3),
+                                rows: [
+                                    "..#####..",
+                                    "..#...#..",
+                                    "..#...#..",
+                                    "###...#..",
+                                    "#.#...#..",
+                                    "#.#...#..",
+                                    "#.#####..",
+                                    "#........",
+                                    "###......",
+                                ],
+                                colors: {
+                                    "#": (role: "cb_disabled_glyph"),
+                                },
+                            )
+            ,
+        ],
+        "Window.CloseButton.Disabled": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 28, height: 15),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Solid((role: "cb_disabled_border", shade: 255)),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 1, y: 1, width: 26, height: 13),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 1, y: 1, width: 26, height: 13),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "cb_disabled_face", shade: 255),
+                                                        (at: 1.0000, role: "cb_disabled_face", shade: 255),
+                                                    ],
+                                                ),
+                            )
+            ,
+            Pattern(
+                                at: (10, 3),
+                                rows: [
+                                    "##.....##",
+                                    ".##...##.",
+                                    "..##.##..",
+                                    "...###...",
+                                    "....#....",
+                                    "...###...",
+                                    "..##.##..",
+                                    ".##...##.",
+                                    "##.....##",
+                                ],
+                                colors: {
+                                    "#": (role: "cb_disabled_glyph"),
+                                },
+                            )
+            ,
+        ],
+        "Window.HelpButton.Disabled": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 28, height: 15),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Solid((role: "cb_disabled_border", shade: 255)),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 1, y: 1, width: 26, height: 13),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 1, y: 1, width: 26, height: 13),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "cb_disabled_face", shade: 255),
+                                                        (at: 1.0000, role: "cb_disabled_face", shade: 255),
+                                                    ],
+                                                ),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 10, y: 3, width: 9, height: 9),
+                                fill: Solid((role: "cb_disabled_glyph", shade: 255)),
+                            )
+            ,
+            Pattern(
+                                at: (10, 3),
+                                rows: [
+                                    "..#####..",
+                                    ".##...##.",
+                                    "##.....##",
+                                    ".......##",
+                                    "......##.",
+                                    ".....##..",
+                                    "....##...",
+                                    ".........",
+                                    "....##...",
+                                ],
+                                colors: {
+                                    "#": (role: "cb_disabled_glyph"),
+                                },
+                            )
+            ,
+        ],
+        "Window.CloseButtonSingle.Normal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 42, height: 15),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Solid((role: "close_border", shade: 255)),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 1, y: 1, width: 40, height: 13),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 1, y: 1, width: 40, height: 13),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "close_top", shade: 255),
+                                                        (at: 0.1200, role: "close_top", shade: 255),
+                                                        (at: 0.2000, role: "close_upper", shade: 255),
+                                                        (at: 0.5000, role: "close_face", shade: 255),
+                                                        (at: 0.8200, role: "close_lower", shade: 255),
+                                                        (at: 0.9400, role: "close_bottom", shade: 255),
+                                                        (at: 1.0000, role: "close_bottom", shade: 255),
+                                                    ],
+                                                ),
+                            )
+            ,
+            Pattern(
+                                at: (16, 2),
+                                rows: [
+                                    "##.......##",
+                                    "###.....##.",
+                                    "####...##..",
+                                    ".####.##...",
+                                    "..######...",
+                                    "...####....",
+                                    "..######...",
+                                    ".####.##...",
+                                    "####...##..",
+                                    "###.....##.",
+                                    "##.......##",
+                                ],
+                                colors: {
+                                    "#": (role: "close_plate"),
+                                },
+                            )
+            ,
+            Pattern(
+                                at: (17, 3),
+                                rows: [
+                                    "##.....##",
+                                    ".##...##.",
+                                    "..##.##..",
+                                    "...###...",
+                                    "....#....",
+                                    "...###...",
+                                    "..##.##..",
+                                    ".##...##.",
+                                    "##.....##",
+                                ],
+                                colors: {
+                                    "#": (role: "close_glyph"),
+                                },
+                            )
+            ,
+        ],
+        "Window.CloseButtonSingle.Hot": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 42, height: 15),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Solid((role: "close_hot_border", shade: 255)),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 1, y: 1, width: 40, height: 13),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 1, y: 1, width: 40, height: 13),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "close_hot_top", shade: 255),
+                                                        (at: 0.1600, role: "close_hot_top", shade: 255),
+                                                        (at: 0.5500, role: "close_hot_face", shade: 255),
+                                                        (at: 1.0000, role: "close_hot_bottom", shade: 255),
+                                                    ],
+                                                ),
+                            )
+            ,
+            Pattern(
+                                at: (16, 2),
+                                rows: [
+                                    "##.......##",
+                                    "###.....##.",
+                                    "####...##..",
+                                    ".####.##...",
+                                    "..######...",
+                                    "...####....",
+                                    "..######...",
+                                    ".####.##...",
+                                    "####...##..",
+                                    "###.....##.",
+                                    "##.......##",
+                                ],
+                                colors: {
+                                    "#": (role: "close_plate"),
+                                },
+                            )
+            ,
+            Pattern(
+                                at: (17, 3),
+                                rows: [
+                                    "##.....##",
+                                    ".##...##.",
+                                    "..##.##..",
+                                    "...###...",
+                                    "....#....",
+                                    "...###...",
+                                    "..##.##..",
+                                    ".##...##.",
+                                    "##.....##",
+                                ],
+                                colors: {
+                                    "#": (role: "close_glyph"),
+                                },
+                            )
+            ,
+        ],
+        "Window.CloseButtonSingle.Pressed": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 42, height: 15),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Solid((role: "close_pressed_border", shade: 255)),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 1, y: 1, width: 40, height: 13),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 1, y: 1, width: 40, height: 13),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "close_pressed_top", shade: 255),
+                                                        (at: 0.5500, role: "close_pressed_face", shade: 255),
+                                                        (at: 1.0000, role: "close_pressed_bottom", shade: 255),
+                                                    ],
+                                                ),
+                            )
+            ,
+            Pattern(
+                                at: (16, 2),
+                                rows: [
+                                    "##.......##",
+                                    "###.....##.",
+                                    "####...##..",
+                                    ".####.##...",
+                                    "..######...",
+                                    "...####....",
+                                    "..######...",
+                                    ".####.##...",
+                                    "####...##..",
+                                    "###.....##.",
+                                    "##.......##",
+                                ],
+                                colors: {
+                                    "#": (role: "close_plate"),
+                                },
+                            )
+            ,
+            Pattern(
+                                at: (17, 3),
+                                rows: [
+                                    "##.....##",
+                                    ".##...##.",
+                                    "..##.##..",
+                                    "...###...",
+                                    "....#....",
+                                    "...###...",
+                                    "..##.##..",
+                                    ".##...##.",
+                                    "##.....##",
+                                ],
+                                colors: {
+                                    "#": (role: "close_glyph"),
+                                },
+                            )
+            ,
+        ],
+        "Window.CloseButtonSingle.Disabled": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 42, height: 15),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Solid((role: "cb_disabled_border", shade: 255)),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 1, y: 1, width: 40, height: 13),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 1, y: 1, width: 40, height: 13),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "cb_disabled_face", shade: 255),
+                                                        (at: 1.0000, role: "cb_disabled_face", shade: 255),
+                                                    ],
+                                                ),
+                            )
+            ,
+            Pattern(
+                                at: (17, 3),
+                                rows: [
+                                    "##.....##",
+                                    ".##...##.",
+                                    "..##.##..",
+                                    "...###...",
+                                    "....#....",
+                                    "...###...",
+                                    "..##.##..",
+                                    ".##...##.",
+                                    "##.....##",
+                                ],
+                                colors: {
+                                    "#": (role: "cb_disabled_glyph"),
+                                },
+                            )
+            ,
+        ],
+        "Button.PushButton.Normal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 48, height: 21),
+                                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                                fill: Solid((role: "push_white", shade: 255)),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 48, height: 21),
+                                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                                border: (role: "push_border", width: 1),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 2, y: 2, width: 44, height: 17),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 2, y: 2, width: 44, height: 17),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "push_face_top", shade: 255),
+                                                        (at: 0.8800, role: "push_face_bottom", shade: 255),
+                                                        (at: 1.0000, role: "push_highlight", shade: 255),
+                                                    ],
+                                                ),
+                            )
+            ,
+        ],
+        "Button.PushButton.Hot": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 48, height: 21),
+                                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                                fill: Solid((role: "push_white", shade: 255)),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 48, height: 21),
+                                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                                border: (role: "push_hot_border", width: 1),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 2, y: 2, width: 44, height: 17),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 2, y: 2, width: 44, height: 17),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "push_hot_top", shade: 255),
+                                                        (at: 0.8800, role: "push_hot_bottom", shade: 255),
+                                                        (at: 1.0000, role: "push_hot_top", shade: 255),
+                                                    ],
+                                                ),
+                            )
+            ,
+        ],
+        "Button.PushButton.Pressed": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 48, height: 21),
+                                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                                fill: Solid((role: "push_white", shade: 255)),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 48, height: 21),
+                                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                                border: (role: "push_pressed_border", width: 1),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 2, y: 2, width: 44, height: 17),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 2, y: 2, width: 44, height: 17),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "push_pressed_top", shade: 255),
+                                                        (at: 0.8800, role: "push_pressed_bottom", shade: 255),
+                                                        (at: 1.0000, role: "push_pressed_bottom", shade: 255),
+                                                    ],
+                                                ),
+                            )
+            ,
+        ],
+        "Button.PushButton.Disabled": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 48, height: 21),
+                                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                                fill: Solid((role: "push_disabled_face", shade: 255)),
+                                border: (role: "push_disabled_border", width: 1),
+                            )
+            ,
+        ],
+        "Button.PushButton.Default": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 48, height: 21),
+                                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                                fill: Solid((role: "ring_outer", shade: 255)),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 1, y: 1, width: 46, height: 19),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Solid((role: "ring_inner", shade: 255)),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 2, y: 2, width: 44, height: 17),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 2, y: 2, width: 44, height: 17),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "push_face_top", shade: 255),
+                                                        (at: 0.8800, role: "push_face_bottom", shade: 255),
+                                                        (at: 1.0000, role: "push_highlight", shade: 255),
+                                                    ],
+                                                ),
+                            )
+            ,
+        ],
+        "Button.PushButton.Focused": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 48, height: 21),
+                                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                                fill: Solid((role: "push_white", shade: 255)),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 48, height: 21),
+                                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                                border: (role: "push_border", width: 1),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 2, y: 2, width: 44, height: 17),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 2, y: 2, width: 44, height: 17),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "push_face_top", shade: 255),
+                                                        (at: 0.8800, role: "push_face_bottom", shade: 255),
+                                                        (at: 1.0000, role: "push_highlight", shade: 255),
+                                                    ],
+                                                ),
+                            )
+            ,
+            DottedRect(
+                                rect: (x: 4, y: 4, width: 40, height: 13),
+                                paint: (role: "focus"),
+                            )
+            ,
+        ],
+        "Button.CheckBox.UncheckedNormal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 13, height: 13),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Solid((role: "check_face", shade: 255)),
+                                border: (role: "check_border", width: 1),
+                            )
+            ,
+        ],
+        "Button.CheckBox.CheckedNormal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 13, height: 13),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Solid((role: "check_face", shade: 255)),
+                                border: (role: "check_border", width: 1),
+                            )
+            ,
+            Pattern(
+                                at: (2, 2),
+                                rows: [
+                                    "........c",
+                                    ".......cc",
+                                    "......cc.",
+                                    "a....cc..",
+                                    "aa..cc...",
+                                    ".aacc....",
+                                    "..bb.....",
+                                    "...b.....",
+                                    ".........",
+                                ],
+                                colors: {
+                                    "a": (role: "check_mark_dark"),
+                                    "b": (role: "check_mark"),
+                                    "c": (role: "check_mark_light"),
+                                },
+                            )
+            ,
+        ],
+        "Button.CheckBox.UncheckedHot": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 13, height: 13),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Solid((role: "check_hot_face", shade: 255)),
+                                border: (role: "check_hot_border", width: 1),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 1, y: 1, width: 11, height: 11),
+                                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
+                                border: (role: "check_hot_border", width: 1),
+                            )
+            ,
+        ],
+        "Button.CheckBox.CheckedHot": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 13, height: 13),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Solid((role: "check_hot_face", shade: 255)),
+                                border: (role: "check_hot_border", width: 1),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 1, y: 1, width: 11, height: 11),
+                                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
+                                border: (role: "check_hot_border", width: 1),
+                            )
+            ,
+            Pattern(
+                                at: (2, 2),
+                                rows: [
+                                    "........c",
+                                    ".......cc",
+                                    "......cc.",
+                                    "a....cc..",
+                                    "aa..cc...",
+                                    ".aacc....",
+                                    "..bb.....",
+                                    "...b.....",
+                                    ".........",
+                                ],
+                                colors: {
+                                    "a": (role: "check_mark_dark"),
+                                    "b": (role: "check_mark"),
+                                    "c": (role: "check_mark_light"),
+                                },
+                            )
+            ,
+        ],
+        "Button.CheckBox.UncheckedPressed": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 13, height: 13),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Solid((role: "check_pressed_face", shade: 255)),
+                                border: (role: "check_hot_border", width: 1),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 1, y: 1, width: 11, height: 11),
+                                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
+                                border: (role: "check_hot_border", width: 1),
+                            )
+            ,
+        ],
+        "Button.CheckBox.CheckedPressed": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 13, height: 13),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Solid((role: "check_pressed_face", shade: 255)),
+                                border: (role: "check_hot_border", width: 1),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 1, y: 1, width: 11, height: 11),
+                                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
+                                border: (role: "check_hot_border", width: 1),
+                            )
+            ,
+            Pattern(
+                                at: (2, 2),
+                                rows: [
+                                    "........c",
+                                    ".......cc",
+                                    "......cc.",
+                                    "a....cc..",
+                                    "aa..cc...",
+                                    ".aacc....",
+                                    "..bb.....",
+                                    "...b.....",
+                                    ".........",
+                                ],
+                                colors: {
+                                    "a": (role: "check_mark_dark"),
+                                    "b": (role: "check_mark"),
+                                    "c": (role: "check_mark_light"),
+                                },
+                            )
+            ,
+        ],
+        "Button.CheckBox.UncheckedDisabled": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 13, height: 13),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Solid((role: "check_disabled_face", shade: 255)),
+                                border: (role: "check_disabled_border", width: 1),
+                            )
+            ,
+        ],
+        "Button.CheckBox.CheckedDisabled": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 13, height: 13),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Solid((role: "check_disabled_face", shade: 255)),
+                                border: (role: "check_disabled_border", width: 1),
+                            )
+            ,
+            Pattern(
+                                at: (2, 2),
+                                rows: [
+                                    "........c",
+                                    ".......cc",
+                                    "......cc.",
+                                    "a....cc..",
+                                    "aa..cc...",
+                                    ".aacc....",
+                                    "..bb.....",
+                                    "...b.....",
+                                    ".........",
+                                ],
+                                colors: {
+                                    "a": (role: "check_mark_disabled"),
+                                    "b": (role: "check_mark_disabled"),
+                                    "c": (role: "check_mark_disabled"),
+                                },
+                            )
+            ,
+        ],
+        "Button.RadioButton.UncheckedNormal": [
+            Ellipse(
+                                rect: (x: 0, y: 0, width: 13, height: 13),
+                                fill: (role: "radio_face"),
+                                border: (role: "radio_border", width: 1),
+                            )
+            ,
+        ],
+        "Button.RadioButton.CheckedNormal": [
+            Ellipse(
+                                rect: (x: 0, y: 0, width: 13, height: 13),
+                                fill: (role: "radio_face"),
+                                border: (role: "radio_border", width: 1),
+                            )
+            ,
+            Ellipse(
+                                rect: (x: 4, y: 4, width: 5, height: 5),
+                                fill: (role: "check_mark_dark"),
+                            )
+            ,
+            Ellipse(
+                                rect: (x: 5, y: 5, width: 3, height: 3),
+                                fill: (role: "check_mark"),
+                            )
+            ,
+            Ellipse(
+                                rect: (x: 5, y: 5, width: 1, height: 1),
+                                fill: (role: "check_mark_light"),
+                            )
+            ,
+        ],
+        "Button.RadioButton.UncheckedHot": [
+            Ellipse(
+                                rect: (x: 0, y: 0, width: 13, height: 13),
+                                fill: (role: "check_hot_face"),
+                                border: (role: "check_hot_border", width: 1),
+                            )
+            ,
+            Ellipse(
+                                rect: (x: 1, y: 1, width: 11, height: 11),
+                                border: (role: "check_hot_border", width: 1),
+                            )
+            ,
+        ],
+        "Button.RadioButton.CheckedHot": [
+            Ellipse(
+                                rect: (x: 0, y: 0, width: 13, height: 13),
+                                fill: (role: "check_hot_face"),
+                                border: (role: "check_hot_border", width: 1),
+                            )
+            ,
+            Ellipse(
+                                rect: (x: 1, y: 1, width: 11, height: 11),
+                                border: (role: "check_hot_border", width: 1),
+                            )
+            ,
+            Ellipse(
+                                rect: (x: 4, y: 4, width: 5, height: 5),
+                                fill: (role: "check_mark_dark"),
+                            )
+            ,
+            Ellipse(
+                                rect: (x: 5, y: 5, width: 3, height: 3),
+                                fill: (role: "check_mark"),
+                            )
+            ,
+            Ellipse(
+                                rect: (x: 5, y: 5, width: 1, height: 1),
+                                fill: (role: "check_mark_light"),
+                            )
+            ,
+        ],
+        "Button.RadioButton.UncheckedPressed": [
+            Ellipse(
+                                rect: (x: 0, y: 0, width: 13, height: 13),
+                                fill: (role: "check_pressed_face"),
+                                border: (role: "check_hot_border", width: 1),
+                            )
+            ,
+            Ellipse(
+                                rect: (x: 1, y: 1, width: 11, height: 11),
+                                border: (role: "check_hot_border", width: 1),
+                            )
+            ,
+        ],
+        "Button.RadioButton.CheckedPressed": [
+            Ellipse(
+                                rect: (x: 0, y: 0, width: 13, height: 13),
+                                fill: (role: "check_pressed_face"),
+                                border: (role: "check_hot_border", width: 1),
+                            )
+            ,
+            Ellipse(
+                                rect: (x: 1, y: 1, width: 11, height: 11),
+                                border: (role: "check_hot_border", width: 1),
+                            )
+            ,
+            Ellipse(
+                                rect: (x: 4, y: 4, width: 5, height: 5),
+                                fill: (role: "check_mark_dark"),
+                            )
+            ,
+            Ellipse(
+                                rect: (x: 5, y: 5, width: 3, height: 3),
+                                fill: (role: "check_mark"),
+                            )
+            ,
+            Ellipse(
+                                rect: (x: 5, y: 5, width: 1, height: 1),
+                                fill: (role: "check_mark_light"),
+                            )
+            ,
+        ],
+        "Button.RadioButton.UncheckedDisabled": [
+            Ellipse(
+                                rect: (x: 0, y: 0, width: 13, height: 13),
+                                fill: (role: "check_disabled_face"),
+                                border: (role: "check_disabled_border", width: 1),
+                            )
+            ,
+        ],
+        "Button.RadioButton.CheckedDisabled": [
+            Ellipse(
+                                rect: (x: 0, y: 0, width: 13, height: 13),
+                                fill: (role: "check_disabled_face"),
+                                border: (role: "check_disabled_border", width: 1),
+                            )
+            ,
+            Ellipse(
+                                rect: (x: 4, y: 4, width: 5, height: 5),
+                                fill: (role: "check_mark_disabled"),
+                            )
+            ,
+            Ellipse(
+                                rect: (x: 5, y: 5, width: 3, height: 3),
+                                fill: (role: "check_mark_disabled"),
+                            )
+            ,
+        ],
+        "Button.GroupBox.Normal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 24, height: 24),
+                                border: (role: "groupbox_border", width: 1),
+                            )
+            ,
+        ],
+        "Edit.Field.Normal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 24, height: 22),
+                                fill: Solid((role: "edit_face", shade: 255)),
+                                border: (role: "edit_border", width: 1),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 1, y: 1, width: 22, height: 20),
+                                border: (role: "edit_inner", width: 1),
+                            )
+            ,
+        ],
+        "Edit.Field.Disabled": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 24, height: 22),
+                                fill: Solid((role: "edit_disabled_face", shade: 255)),
+                                border: (role: "edit_disabled_border", width: 1),
+                            )
+            ,
+        ],
+        "Edit.Field.ReadOnly": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 24, height: 22),
+                                fill: Solid((role: "edit_readonly_face", shade: 255)),
+                                border: (role: "edit_border", width: 1),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 1, y: 1, width: 22, height: 20),
+                                border: (role: "edit_inner", width: 1),
+                            )
+            ,
+        ],
+        "Menu.Bar.Normal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 20),
+                                fill: Solid((role: "menu", shade: 255)),
+                            )
+            ,
+            Pattern(
+                                at: (0, 19),
+                                rows: [
+                                    "################",
+                                ],
+                                colors: {
+                                    "#": (role: "menu_separator"),
+                                },
+                            )
+            ,
+        ],
+        "Menu.PopupFrame.Normal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 12, height: 12),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Solid((role: "menu_background", shade: 255)),
+                                border: (role: "menu_border", width: 1),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 1, y: 1, width: 10, height: 10),
+                                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
+                                border: (role: "window", width: 1),
+                            )
+            ,
+        ],
+        "Menu.PopupBackground.Normal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 8, height: 8),
+                                fill: Solid((role: "menu_background", shade: 255)),
+                            )
+            ,
+        ],
+        "Menu.PopupItem.Normal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 20),
+                                fill: Solid((role: "menu_background", shade: 255)),
+                            )
+            ,
+        ],
+        "Menu.PopupItem.Hot": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 20),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 16, height: 20),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "menu_hot_top", shade: 255),
+                                                        (at: 1.0000, role: "menu_hot_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "menu_hot_border", width: 1),
+                            )
+            ,
+        ],
+        "Menu.BarItem.Hot": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 20),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 16, height: 20),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "menu_hot_top", shade: 255),
+                                                        (at: 1.0000, role: "menu_hot_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "menu_hot_border", width: 1),
+                            )
+            ,
+        ],
+        "Menu.Separator.Normal": [
+            Pattern(
+                                at: (0, 0),
+                                rows: [
+                                    "########",
+                                ],
+                                colors: {
+                                    "#": (role: "menu_separator"),
+                                },
+                            )
+            ,
+            Pattern(
+                                at: (0, 1),
+                                rows: [
+                                    "########",
+                                ],
+                                colors: {
+                                    "#": (role: "window"),
+                                },
+                            )
+            ,
+        ],
+        "Menu.CheckMark.Normal": [
+            Pattern(
+                                at: (2, 2),
+                                rows: [
+                                    "........c",
+                                    ".......cc",
+                                    "......cc.",
+                                    "a....cc..",
+                                    "aa..cc...",
+                                    ".aacc....",
+                                    "..bb.....",
+                                    "...b.....",
+                                    ".........",
+                                ],
+                                colors: {
+                                    "a": (role: "check_mark_dark"),
+                                    "b": (role: "check_mark"),
+                                    "c": (role: "check_mark_light"),
+                                },
+                            )
+            ,
+        ],
+        "Menu.RadioMark.Normal": [
+            Ellipse(
+                                rect: (x: 4, y: 4, width: 5, height: 5),
+                                fill: (role: "check_mark_dark"),
+                            )
+            ,
+            Ellipse(
+                                rect: (x: 5, y: 5, width: 3, height: 3),
+                                fill: (role: "check_mark"),
+                            )
+            ,
+            Ellipse(
+                                rect: (x: 5, y: 5, width: 1, height: 1),
+                                fill: (role: "check_mark_light"),
+                            )
+            ,
+        ],
+        "Menu.SubmenuArrow.Normal": [
+            Pattern(
+                                at: (0, 0),
+                                rows: [
+                                    "#....",
+                                    "##...",
+                                    "###..",
+                                    "####.",
+                                    "#####",
+                                    "####.",
+                                    "###..",
+                                    "##...",
+                                    "#....",
+                                ],
+                                colors: {
+                                    "#": (role: "menu_arrow"),
+                                },
+                            )
+            ,
+        ],
+        "ScrollBar.ArrowBtn.UpNormal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 16),
+                                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
+                                fill: Solid((role: "sb_track", shade: 255)),
+                                border: (role: "sb_border", width: 1),
+                            )
+            ,
+            Pattern(
+                                at: (4, 6),
+                                rows: [
+                                    "...#...",
+                                    "..###..",
+                                    ".#####.",
+                                    "#######",
+                                ],
+                                colors: {
+                                    "#": (role: "sb_gripper"),
+                                },
+                            )
+            ,
+        ],
+        "ScrollBar.ArrowBtn.DownNormal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 16),
+                                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
+                                fill: Solid((role: "sb_track", shade: 255)),
+                                border: (role: "sb_border", width: 1),
+                            )
+            ,
+            Pattern(
+                                at: (4, 6),
+                                rows: [
+                                    "#######",
+                                    ".#####.",
+                                    "..###..",
+                                    "...#...",
+                                ],
+                                colors: {
+                                    "#": (role: "sb_gripper"),
+                                },
+                            )
+            ,
+        ],
+        "ScrollBar.ArrowBtn.LeftNormal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 16),
+                                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
+                                fill: Solid((role: "sb_track", shade: 255)),
+                                border: (role: "sb_border", width: 1),
+                            )
+            ,
+            Pattern(
+                                at: (6, 4),
+                                rows: [
+                                    "...#...",
+                                    "..##...",
+                                    ".###...",
+                                    "###....",
+                                    ".###...",
+                                    "..##...",
+                                    "...#...",
+                                ],
+                                colors: {
+                                    "#": (role: "sb_gripper"),
+                                },
+                            )
+            ,
+        ],
+        "ScrollBar.ArrowBtn.RightNormal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 16),
+                                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
+                                fill: Solid((role: "sb_track", shade: 255)),
+                                border: (role: "sb_border", width: 1),
+                            )
+            ,
+            Pattern(
+                                at: (5, 4),
+                                rows: [
+                                    "...#...",
+                                    "...##..",
+                                    "...###.",
+                                    "....###",
+                                    "...###.",
+                                    "...##..",
+                                    "...#...",
+                                ],
+                                colors: {
+                                    "#": (role: "sb_gripper"),
+                                },
+                            )
+            ,
+        ],
+        "ScrollBar.ArrowBtn.UpHot": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 16),
+                                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
+                                fill: Solid((role: "sb_hot_bottom", shade: 255)),
+                                border: (role: "sb_hot_border", width: 1),
+                            )
+            ,
+            Pattern(
+                                at: (4, 6),
+                                rows: [
+                                    "...#...",
+                                    "..###..",
+                                    ".#####.",
+                                    "#######",
+                                ],
+                                colors: {
+                                    "#": (role: "sb_gripper"),
+                                },
+                            )
+            ,
+        ],
+        "ScrollBar.ArrowBtn.DownHot": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 16),
+                                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
+                                fill: Solid((role: "sb_hot_bottom", shade: 255)),
+                                border: (role: "sb_hot_border", width: 1),
+                            )
+            ,
+            Pattern(
+                                at: (4, 6),
+                                rows: [
+                                    "#######",
+                                    ".#####.",
+                                    "..###..",
+                                    "...#...",
+                                ],
+                                colors: {
+                                    "#": (role: "sb_gripper"),
+                                },
+                            )
+            ,
+        ],
+        "ScrollBar.ArrowBtn.LeftHot": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 16),
+                                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
+                                fill: Solid((role: "sb_hot_bottom", shade: 255)),
+                                border: (role: "sb_hot_border", width: 1),
+                            )
+            ,
+            Pattern(
+                                at: (6, 4),
+                                rows: [
+                                    "...#...",
+                                    "..##...",
+                                    ".###...",
+                                    "###....",
+                                    ".###...",
+                                    "..##...",
+                                    "...#...",
+                                ],
+                                colors: {
+                                    "#": (role: "sb_gripper"),
+                                },
+                            )
+            ,
+        ],
+        "ScrollBar.ArrowBtn.RightHot": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 16),
+                                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
+                                fill: Solid((role: "sb_hot_bottom", shade: 255)),
+                                border: (role: "sb_hot_border", width: 1),
+                            )
+            ,
+            Pattern(
+                                at: (5, 4),
+                                rows: [
+                                    "...#...",
+                                    "...##..",
+                                    "...###.",
+                                    "....###",
+                                    "...###.",
+                                    "...##..",
+                                    "...#...",
+                                ],
+                                colors: {
+                                    "#": (role: "sb_gripper"),
+                                },
+                            )
+            ,
+        ],
+        "ScrollBar.ArrowBtn.UpPressed": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 16),
+                                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
+                                fill: Solid((role: "sb_pressed_bottom", shade: 255)),
+                                border: (role: "sb_pressed_border", width: 1),
+                            )
+            ,
+            Pattern(
+                                at: (4, 6),
+                                rows: [
+                                    "...#...",
+                                    "..###..",
+                                    ".#####.",
+                                    "#######",
+                                ],
+                                colors: {
+                                    "#": (role: "sb_gripper"),
+                                },
+                            )
+            ,
+        ],
+        "ScrollBar.ArrowBtn.DownPressed": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 16),
+                                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
+                                fill: Solid((role: "sb_pressed_bottom", shade: 255)),
+                                border: (role: "sb_pressed_border", width: 1),
+                            )
+            ,
+            Pattern(
+                                at: (4, 6),
+                                rows: [
+                                    "#######",
+                                    ".#####.",
+                                    "..###..",
+                                    "...#...",
+                                ],
+                                colors: {
+                                    "#": (role: "sb_gripper"),
+                                },
+                            )
+            ,
+        ],
+        "ScrollBar.ArrowBtn.LeftPressed": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 16),
+                                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
+                                fill: Solid((role: "sb_pressed_bottom", shade: 255)),
+                                border: (role: "sb_pressed_border", width: 1),
+                            )
+            ,
+            Pattern(
+                                at: (6, 4),
+                                rows: [
+                                    "...#...",
+                                    "..##...",
+                                    ".###...",
+                                    "###....",
+                                    ".###...",
+                                    "..##...",
+                                    "...#...",
+                                ],
+                                colors: {
+                                    "#": (role: "sb_gripper"),
+                                },
+                            )
+            ,
+        ],
+        "ScrollBar.ArrowBtn.RightPressed": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 16),
+                                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
+                                fill: Solid((role: "sb_pressed_bottom", shade: 255)),
+                                border: (role: "sb_pressed_border", width: 1),
+                            )
+            ,
+            Pattern(
+                                at: (5, 4),
+                                rows: [
+                                    "...#...",
+                                    "...##..",
+                                    "...###.",
+                                    "....###",
+                                    "...###.",
+                                    "...##..",
+                                    "...#...",
+                                ],
+                                colors: {
+                                    "#": (role: "sb_gripper"),
+                                },
+                            )
+            ,
+        ],
+        "ScrollBar.ArrowBtn.UpDisabled": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 16),
+                                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
+                                fill: Solid((role: "sb_disabled_face", shade: 255)),
+                                border: (role: "sb_disabled_border", width: 1),
+                            )
+            ,
+            Pattern(
+                                at: (4, 6),
+                                rows: [
+                                    "...#...",
+                                    "..###..",
+                                    ".#####.",
+                                    "#######",
+                                ],
+                                colors: {
+                                    "#": (role: "sb_disabled_text"),
+                                },
+                            )
+            ,
+        ],
+        "ScrollBar.ArrowBtn.DownDisabled": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 16),
+                                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
+                                fill: Solid((role: "sb_disabled_face", shade: 255)),
+                                border: (role: "sb_disabled_border", width: 1),
+                            )
+            ,
+            Pattern(
+                                at: (4, 6),
+                                rows: [
+                                    "#######",
+                                    ".#####.",
+                                    "..###..",
+                                    "...#...",
+                                ],
+                                colors: {
+                                    "#": (role: "sb_disabled_text"),
+                                },
+                            )
+            ,
+        ],
+        "ScrollBar.ArrowBtn.LeftDisabled": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 16),
+                                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
+                                fill: Solid((role: "sb_disabled_face", shade: 255)),
+                                border: (role: "sb_disabled_border", width: 1),
+                            )
+            ,
+            Pattern(
+                                at: (6, 4),
+                                rows: [
+                                    "...#...",
+                                    "..##...",
+                                    ".###...",
+                                    "###....",
+                                    ".###...",
+                                    "..##...",
+                                    "...#...",
+                                ],
+                                colors: {
+                                    "#": (role: "sb_disabled_text"),
+                                },
+                            )
+            ,
+        ],
+        "ScrollBar.ArrowBtn.RightDisabled": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 16),
+                                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
+                                fill: Solid((role: "sb_disabled_face", shade: 255)),
+                                border: (role: "sb_disabled_border", width: 1),
+                            )
+            ,
+            Pattern(
+                                at: (5, 4),
+                                rows: [
+                                    "...#...",
+                                    "...##..",
+                                    "...###.",
+                                    "....###",
+                                    "...###.",
+                                    "...##..",
+                                    "...#...",
+                                ],
+                                colors: {
+                                    "#": (role: "sb_disabled_text"),
+                                },
+                            )
+            ,
+        ],
+        "ScrollBar.ThumbVert.Normal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 16),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 16, height: 16),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "sb_thumb_top", shade: 255),
+                                                        (at: 1.0000, role: "sb_thumb_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "sb_thumb_border", width: 1),
+                            )
+            ,
+        ],
+        "ScrollBar.ThumbHorz.Normal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 16),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 16, height: 16),
+                                                    direction: Horizontal,
+                                                    stops: [
+                                                        (at: 0.0000, role: "sb_thumb_top", shade: 255),
+                                                        (at: 1.0000, role: "sb_thumb_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "sb_thumb_border", width: 1),
+                            )
+            ,
+        ],
+        "ScrollBar.ThumbVert.Hot": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 16),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 16, height: 16),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "sb_hot_top", shade: 255),
+                                                        (at: 1.0000, role: "sb_hot_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "sb_hot_border", width: 1),
+                            )
+            ,
+        ],
+        "ScrollBar.ThumbHorz.Hot": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 16),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 16, height: 16),
+                                                    direction: Horizontal,
+                                                    stops: [
+                                                        (at: 0.0000, role: "sb_hot_top", shade: 255),
+                                                        (at: 1.0000, role: "sb_hot_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "sb_hot_border", width: 1),
+                            )
+            ,
+        ],
+        "ScrollBar.ThumbVert.Pressed": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 16),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 16, height: 16),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "sb_pressed_top", shade: 255),
+                                                        (at: 1.0000, role: "sb_pressed_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "sb_pressed_border", width: 1),
+                            )
+            ,
+        ],
+        "ScrollBar.ThumbHorz.Pressed": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 16),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 16, height: 16),
+                                                    direction: Horizontal,
+                                                    stops: [
+                                                        (at: 0.0000, role: "sb_pressed_top", shade: 255),
+                                                        (at: 1.0000, role: "sb_pressed_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "sb_pressed_border", width: 1),
+                            )
+            ,
+        ],
+        "ScrollBar.ThumbVert.Disabled": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 16),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 16, height: 16),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "sb_disabled_face", shade: 255),
+                                                        (at: 1.0000, role: "sb_disabled_face", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "sb_disabled_border", width: 1),
+                            )
+            ,
+        ],
+        "ScrollBar.ThumbHorz.Disabled": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 16),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 16, height: 16),
+                                                    direction: Horizontal,
+                                                    stops: [
+                                                        (at: 0.0000, role: "sb_disabled_face", shade: 255),
+                                                        (at: 1.0000, role: "sb_disabled_face", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "sb_disabled_border", width: 1),
+                            )
+            ,
+        ],
+        "ScrollBar.Track.VertNormal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 16),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 16, height: 16),
+                                                    direction: Horizontal,
+                                                    stops: [
+                                                        (at: 0.0000, role: "sb_border", shade: 255),
+                                                        (at: 0.1200, role: "sb_track", shade: 255),
+                                                        (at: 0.8800, role: "sb_track", shade: 255),
+                                                        (at: 1.0000, role: "sb_border", shade: 255),
+                                                    ],
+                                                ),
+                            )
+            ,
+        ],
+        "ScrollBar.Track.HorizNormal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 16),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 16, height: 16),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "sb_border", shade: 255),
+                                                        (at: 0.1200, role: "sb_track", shade: 255),
+                                                        (at: 0.8800, role: "sb_track", shade: 255),
+                                                        (at: 1.0000, role: "sb_border", shade: 255),
+                                                    ],
+                                                ),
+                            )
+            ,
+        ],
+        "ScrollBar.GripperVert.Normal": [
+            Pattern(
+                                at: (0, 0),
+                                rows: [
+                                    "######",
+                                    "......",
+                                    "######",
+                                    "......",
+                                    "######",
+                                    "......",
+                                    "......",
+                                ],
+                                colors: {
+                                    "#": (role: "sb_gripper"),
+                                },
+                            )
+            ,
+        ],
+        "ScrollBar.GripperHorz.Normal": [
+            Pattern(
+                                at: (0, 0),
+                                rows: [
+                                    "#.#.#.#",
+                                    "#.#.#.#",
+                                    "#.#.#.#",
+                                    "#.#.#.#",
+                                    "#.#.#.#",
+                                    "#.#.#.#",
+                                ],
+                                colors: {
+                                    "#": (role: "sb_gripper"),
+                                },
+                            )
+            ,
+        ],
+        "ToolBar.Background.Normal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 39),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 16, height: 39),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "toolbar_top", shade: 255),
+                                                        (at: 0.8800, role: "toolbar_bottom", shade: 255),
+                                                        (at: 1.0000, role: "toolbar_bottom", shade: 255),
+                                                    ],
+                                                ),
+                            )
+            ,
+            Pattern(
+                                at: (0, 38),
+                                rows: [
+                                    "################",
+                                ],
+                                colors: {
+                                    "#": (role: "toolbar_border"),
+                                },
+                            )
+            ,
+        ],
+        "ToolBar.Button.Normal": [
+        ],
+        "ToolBar.Button.Hot": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 18, height: 18),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 18, height: 18),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "toolbar_hot_top", shade: 255),
+                                                        (at: 1.0000, role: "toolbar_hot_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "toolbar_hot_border", width: 1),
+                            )
+            ,
+        ],
+        "ToolBar.Button.Pressed": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 18, height: 18),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 18, height: 18),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "toolbar_pressed_top", shade: 255),
+                                                        (at: 1.0000, role: "toolbar_pressed_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "toolbar_pressed_border", width: 1),
+                            )
+            ,
+        ],
+        "ToolBar.Button.Checked": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 18, height: 18),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 18, height: 18),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "toolbar_checked_top", shade: 255),
+                                                        (at: 1.0000, role: "toolbar_checked_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "toolbar_hot_border", width: 1),
+                            )
+            ,
+        ],
+        "ToolBar.Button.Disabled": [
+        ],
+        "ToolBar.Separator.Normal": [
+            Pattern(
+                                at: (0, 0),
+                                rows: [
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                ],
+                                colors: {
+                                    "#": (role: "toolbar_separator"),
+                                },
+                            )
+            ,
+            Pattern(
+                                at: (1, 0),
+                                rows: [
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                ],
+                                colors: {
+                                    "#": (role: "window"),
+                                },
+                            )
+            ,
+        ],
+        "ToolBar.DropdownArrow.Normal": [
+            Pattern(
+                                at: (0, 0),
+                                rows: [
+                                    "#######",
+                                    ".#####.",
+                                    "..###..",
+                                    "...#...",
+                                ],
+                                colors: {
+                                    "#": (role: "toolbar_arrow"),
+                                },
+                            )
+            ,
+        ],
+        "StatusBar.Background.Normal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 22),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 16, height: 22),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "status_top", shade: 255),
+                                                        (at: 1.0000, role: "status_bottom", shade: 255),
+                                                    ],
+                                                ),
+                            )
+            ,
+            Pattern(
+                                at: (0, 0),
+                                rows: [
+                                    "################",
+                                ],
+                                colors: {
+                                    "#": (role: "status_border"),
+                                },
+                            )
+            ,
+        ],
+        "StatusBar.PanelSeparator.Normal": [
+            Pattern(
+                                at: (0, 0),
+                                rows: [
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                ],
+                                colors: {
+                                    "#": (role: "status_separator"),
+                                },
+                            )
+            ,
+            Pattern(
+                                at: (1, 0),
+                                rows: [
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                    "#",
+                                ],
+                                colors: {
+                                    "#": (role: "window"),
+                                },
+                            )
+            ,
+        ],
+        "StatusBar.SizeGrip.Normal": [
+            Pattern(
+                                at: (8, 8),
+                                rows: [
+                                    "##......",
+                                    "##......",
+                                    "..##....",
+                                    "..##....",
+                                    "....##..",
+                                    "....##..",
+                                    "......##",
+                                    "......##",
+                                ],
+                                colors: {
+                                    "#": (role: "size_grip"),
+                                },
+                            )
+            ,
+        ],
+        "ListBox.Field.Normal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 24, height: 24),
+                                fill: Solid((role: "list_face", shade: 255)),
+                                border: (role: "list_border", width: 1),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 1, y: 1, width: 22, height: 22),
+                                border: (role: "list_inner", width: 1),
+                            )
+            ,
+        ],
+        "ListBox.Field.Disabled": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 24, height: 24),
+                                fill: Solid((role: "check_disabled_face", shade: 255)),
+                                border: (role: "check_disabled_border", width: 1),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 1, y: 1, width: 22, height: 22),
+                                border: (role: "list_inner", width: 1),
+                            )
+            ,
+        ],
+        "ListView.Field.Normal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 24, height: 24),
+                                fill: Solid((role: "list_face", shade: 255)),
+                                border: (role: "list_border", width: 1),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 1, y: 1, width: 22, height: 22),
+                                border: (role: "list_inner", width: 1),
+                            )
+            ,
+        ],
+        "TreeView.Field.Normal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 24, height: 24),
+                                fill: Solid((role: "list_face", shade: 255)),
+                                border: (role: "list_border", width: 1),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 1, y: 1, width: 22, height: 22),
+                                border: (role: "list_inner", width: 1),
+                            )
+            ,
+        ],
+        "ListBox.Item.Selected": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 18),
+                                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 16, height: 18),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "list_sel_top", shade: 255),
+                                                        (at: 1.0000, role: "list_sel_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "list_sel_border", width: 1),
+                            )
+            ,
+        ],
+        "ListView.Item.Selected": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 18),
+                                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 16, height: 18),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "list_sel_top", shade: 255),
+                                                        (at: 1.0000, role: "list_sel_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "list_sel_border", width: 1),
+                            )
+            ,
+        ],
+        "TreeView.Item.Selected": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 18),
+                                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 16, height: 18),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "list_sel_top", shade: 255),
+                                                        (at: 1.0000, role: "list_sel_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "list_sel_border", width: 1),
+                            )
+            ,
+        ],
+        "TreeView.Glyph.Closed": [
+            Pattern(
+                                at: (0, 0),
+                                rows: [
+                                    "#........",
+                                    "##.......",
+                                    "###......",
+                                    "####.....",
+                                    "#####....",
+                                    "####.....",
+                                    "###......",
+                                    "##.......",
+                                    "#........",
+                                ],
+                                colors: {
+                                    "#": (role: "tree_glyph"),
+                                },
+                            )
+            ,
+        ],
+        "TreeView.Glyph.Open": [
+            Pattern(
+                                at: (0, 2),
+                                rows: [
+                                    ".........",
+                                    "#########",
+                                    ".#######.",
+                                    "..#####..",
+                                    "...###...",
+                                    "....#....",
+                                    ".........",
+                                ],
+                                colors: {
+                                    "#": (role: "tree_glyph"),
+                                },
+                            )
+            ,
+        ],
+        "TreeView.Line.Normal": [
+            Pattern(
+                                at: (0, 0),
+                                rows: [
+                                    "#",
+                                    ".",
+                                    "#",
+                                    ".",
+                                    "#",
+                                    ".",
+                                    "#",
+                                    ".",
+                                ],
+                                colors: {
+                                    "#": (role: "tree_line"),
+                                },
+                            )
+            ,
+        ],
+        "Header.Item.Normal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 24, height: 22),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 24, height: 22),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "header_top", shade: 255),
+                                                        (at: 1.0000, role: "header_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "header_border", width: 1),
+                            )
+            ,
+        ],
+        "Header.Item.Hot": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 24, height: 22),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 24, height: 22),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "header_hot_top", shade: 255),
+                                                        (at: 1.0000, role: "header_hot_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "header_border", width: 1),
+                            )
+            ,
+            Pattern(
+                                at: (0, 21),
+                                rows: [
+                                    "########################",
+                                ],
+                                colors: {
+                                    "#": (role: "header_hot_line"),
+                                },
+                            )
+            ,
+        ],
+        "Header.Item.Pressed": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 24, height: 22),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 24, height: 22),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "header_pressed_top", shade: 255),
+                                                        (at: 1.0000, role: "header_pressed_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "header_border", width: 1),
+                            )
+            ,
+        ],
+        "Header.SortArrow.Up": [
+            Pattern(
+                                at: (0, 0),
+                                rows: [
+                                    "...#...",
+                                    "..###..",
+                                    ".#####.",
+                                    "#######",
+                                ],
+                                colors: {
+                                    "#": (role: "header_sort"),
+                                },
+                            )
+            ,
+        ],
+        "Header.SortArrow.Down": [
+            Pattern(
+                                at: (0, 0),
+                                rows: [
+                                    "#######",
+                                    ".#####.",
+                                    "..###..",
+                                    "...#...",
+                                ],
+                                colors: {
+                                    "#": (role: "header_sort"),
+                                },
+                            )
+            ,
+        ],
+        "ComboBox.Field.Normal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 24, height: 22),
+                                fill: Solid((role: "combo_face", shade: 255)),
+                                border: (role: "combo_border", width: 1),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 1, y: 1, width: 22, height: 20),
+                                border: (role: "edit_inner", width: 1),
+                            )
+            ,
+        ],
+        "ComboBox.Field.Hot": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 24, height: 22),
+                                fill: Solid((role: "combo_face", shade: 255)),
+                                border: (role: "combo_hot_border", width: 1),
+                            )
+            ,
+            RoundedRect(
+                                rect: (x: 1, y: 1, width: 22, height: 20),
+                                border: (role: "edit_inner", width: 1),
+                            )
+            ,
+        ],
+        "ComboBox.Field.Disabled": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 24, height: 22),
+                                fill: Solid((role: "combo_disabled_face", shade: 255)),
+                                border: (role: "combo_disabled_border", width: 1),
+                            )
+            ,
+        ],
+        "ComboBox.DropButton.Normal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 17, height: 22),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 17, height: 22),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "combo_btn_top", shade: 255),
+                                                        (at: 1.0000, role: "combo_btn_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "combo_btn_border", width: 1),
+                            )
+            ,
+            Pattern(
+                                at: (5, 9),
+                                rows: [
+                                    "#######",
+                                    ".#####.",
+                                    "..###..",
+                                    "...#...",
+                                ],
+                                colors: {
+                                    "#": (role: "combo_arrow"),
+                                },
+                            )
+            ,
+        ],
+        "ComboBox.DropButton.Hot": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 17, height: 22),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 17, height: 22),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "combo_hot_top", shade: 255),
+                                                        (at: 1.0000, role: "combo_hot_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "combo_hot_border", width: 1),
+                            )
+            ,
+            Pattern(
+                                at: (5, 9),
+                                rows: [
+                                    "#######",
+                                    ".#####.",
+                                    "..###..",
+                                    "...#...",
+                                ],
+                                colors: {
+                                    "#": (role: "combo_arrow"),
+                                },
+                            )
+            ,
+        ],
+        "ComboBox.DropButton.Pressed": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 17, height: 22),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 17, height: 22),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "combo_pressed_top", shade: 255),
+                                                        (at: 1.0000, role: "combo_pressed_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "combo_pressed_border", width: 1),
+                            )
+            ,
+            Pattern(
+                                at: (5, 9),
+                                rows: [
+                                    "#######",
+                                    ".#####.",
+                                    "..###..",
+                                    "...#...",
+                                ],
+                                colors: {
+                                    "#": (role: "combo_arrow"),
+                                },
+                            )
+            ,
+        ],
+        "ComboBox.DropButton.Disabled": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 17, height: 22),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 17, height: 22),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "combo_disabled_face", shade: 255),
+                                                        (at: 1.0000, role: "combo_disabled_face", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "combo_disabled_border", width: 1),
+                            )
+            ,
+            Pattern(
+                                at: (5, 9),
+                                rows: [
+                                    "#######",
+                                    ".#####.",
+                                    "..###..",
+                                    "...#...",
+                                ],
+                                colors: {
+                                    "#": (role: "combo_arrow"),
+                                },
+                            )
+            ,
+        ],
+        "Tab.TabItem.Normal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 24, height: 25),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 24, height: 25),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "tab_top", shade: 255),
+                                                        (at: 1.0000, role: "tab_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "tab_border", width: 1),
+                            )
+            ,
+        ],
+        "Tab.TabItemFirst.Normal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 24, height: 25),
+                                radius: (top_left: 3, top_right: 0, bottom_right: 0, bottom_left: 0),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 24, height: 25),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "tab_top", shade: 255),
+                                                        (at: 1.0000, role: "tab_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "tab_border", width: 1),
+                            )
+            ,
+        ],
+        "Tab.TabItemLast.Normal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 24, height: 25),
+                                radius: (top_left: 0, top_right: 3, bottom_right: 0, bottom_left: 0),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 24, height: 25),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "tab_top", shade: 255),
+                                                        (at: 1.0000, role: "tab_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "tab_border", width: 1),
+                            )
+            ,
+        ],
+        "Tab.TabItem.Hot": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 24, height: 25),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 24, height: 25),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "tab_hot_top", shade: 255),
+                                                        (at: 1.0000, role: "tab_hot_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "tab_border", width: 1),
+                            )
+            ,
+        ],
+        "Tab.TabItemFirst.Hot": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 24, height: 25),
+                                radius: (top_left: 3, top_right: 0, bottom_right: 0, bottom_left: 0),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 24, height: 25),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "tab_hot_top", shade: 255),
+                                                        (at: 1.0000, role: "tab_hot_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "tab_border", width: 1),
+                            )
+            ,
+        ],
+        "Tab.TabItemLast.Hot": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 24, height: 25),
+                                radius: (top_left: 0, top_right: 3, bottom_right: 0, bottom_left: 0),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 24, height: 25),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "tab_hot_top", shade: 255),
+                                                        (at: 1.0000, role: "tab_hot_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "tab_border", width: 1),
+                            )
+            ,
+        ],
+        "Tab.TabItem.Selected": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 24, height: 25),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 24, height: 25),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "tab_sel_highlight", shade: 255),
+                                                        (at: 0.1000, role: "tab_sel_highlight", shade: 255),
+                                                        (at: 0.1800, role: "tab_sel_top", shade: 255),
+                                                        (at: 0.3000, role: "tab_sel_face", shade: 255),
+                                                        (at: 1.0000, role: "tab_sel_face", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "tab_sel_border", width: 1),
+                            )
+            ,
+        ],
+        "Tab.TabItemFirst.Selected": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 24, height: 25),
+                                radius: (top_left: 3, top_right: 0, bottom_right: 0, bottom_left: 0),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 24, height: 25),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "tab_sel_highlight", shade: 255),
+                                                        (at: 0.1000, role: "tab_sel_highlight", shade: 255),
+                                                        (at: 0.1800, role: "tab_sel_top", shade: 255),
+                                                        (at: 0.3000, role: "tab_sel_face", shade: 255),
+                                                        (at: 1.0000, role: "tab_sel_face", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "tab_sel_border", width: 1),
+                            )
+            ,
+        ],
+        "Tab.TabItemLast.Selected": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 24, height: 25),
+                                radius: (top_left: 0, top_right: 3, bottom_right: 0, bottom_left: 0),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 24, height: 25),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "tab_sel_highlight", shade: 255),
+                                                        (at: 0.1000, role: "tab_sel_highlight", shade: 255),
+                                                        (at: 0.1800, role: "tab_sel_top", shade: 255),
+                                                        (at: 0.3000, role: "tab_sel_face", shade: 255),
+                                                        (at: 1.0000, role: "tab_sel_face", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "tab_sel_border", width: 1),
+                            )
+            ,
+        ],
+        "Tab.Pane.Normal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 16),
+                                fill: Solid((role: "tab_pane_face", shade: 255)),
+                                border: (role: "tab_pane_border", width: 1),
+                            )
+            ,
+        ],
+        "Splitter.Vert.Normal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 6, height: 16),
+                                fill: Solid((role: "splitter_face", shade: 255)),
+                                border: (role: "splitter_light", width: 1),
+                            )
+            ,
+            Pattern(
+                                at: (2, 4),
+                                rows: [
+                                    "##",
+                                    "..",
+                                    "##",
+                                    "..",
+                                    "##",
+                                    "..",
+                                    "##",
+                                ],
+                                colors: {
+                                    "#": (role: "splitter_grip"),
+                                },
+                            )
+            ,
+        ],
+        "Splitter.Horiz.Normal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 6),
+                                fill: Solid((role: "splitter_face", shade: 255)),
+                                border: (role: "splitter_light", width: 1),
+                            )
+            ,
+            Pattern(
+                                at: (4, 2),
+                                rows: [
+                                    "####",
+                                    "....",
+                                    "####",
+                                ],
+                                colors: {
+                                    "#": (role: "splitter_grip"),
+                                },
+                            )
+            ,
+        ],
+        "Progress.Track.Normal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 16),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 16, height: 16),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "prog_track_top", shade: 255),
+                                                        (at: 1.0000, role: "prog_track_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "prog_track_border", width: 1),
+                            )
+            ,
+        ],
+        "Progress.Track.Vertical": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 16),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 16, height: 16),
+                                                    direction: Horizontal,
+                                                    stops: [
+                                                        (at: 0.0000, role: "prog_track_top", shade: 255),
+                                                        (at: 1.0000, role: "prog_track_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "prog_track_border", width: 1),
+                            )
+            ,
+        ],
+        "Progress.Chunk.Normal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 12, height: 12),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 12, height: 12),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "prog_hi", shade: 255),
+                                                        (at: 0.1800, role: "prog_top", shade: 255),
+                                                        (at: 0.6500, role: "prog_mid", shade: 255),
+                                                        (at: 1.0000, role: "prog_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "prog_border", width: 1),
+                            )
+            ,
+        ],
+        "Progress.Chunk.Vertical": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 12, height: 12),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 12, height: 12),
+                                                    direction: Horizontal,
+                                                    stops: [
+                                                        (at: 0.0000, role: "prog_hi", shade: 255),
+                                                        (at: 0.1800, role: "prog_top", shade: 255),
+                                                        (at: 0.6500, role: "prog_mid", shade: 255),
+                                                        (at: 1.0000, role: "prog_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "prog_border", width: 1),
+                            )
+            ,
+        ],
+        "TrackBar.Track.HorizNormal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 4),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 16, height: 4),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "track_fill", shade: 255),
+                                                        (at: 1.0000, role: "track_channel", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "track_border", width: 1),
+                            )
+            ,
+        ],
+        "TrackBar.Track.HorizDisabled": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 4),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Solid((role: "track_fill", shade: 255)),
+                                border: (role: "track_border", width: 1),
+                            )
+            ,
+        ],
+        "TrackBar.Track.VertNormal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 4, height: 16),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 4, height: 16),
+                                                    direction: Horizontal,
+                                                    stops: [
+                                                        (at: 0.0000, role: "track_fill", shade: 255),
+                                                        (at: 1.0000, role: "track_channel", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "track_border", width: 1),
+                            )
+            ,
+        ],
+        "TrackBar.Track.VertDisabled": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 4, height: 16),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Solid((role: "track_fill", shade: 255)),
+                                border: (role: "track_border", width: 1),
+                            )
+            ,
+        ],
+        "TrackBar.Thumb.Normal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 11, height: 21),
+                                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 11, height: 21),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "thumb_top", shade: 255),
+                                                        (at: 1.0000, role: "thumb_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "thumb_border", width: 1),
+                            )
+            ,
+            Pattern(
+                                at: (4, 9),
+                                rows: [
+                                    "...",
+                                    "###",
+                                    "...",
+                                ],
+                                colors: {
+                                    "#": (role: "thumb_grip"),
+                                },
+                            )
+            ,
+        ],
+        "TrackBar.ThumbVert.Normal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 21, height: 11),
+                                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 21, height: 11),
+                                                    direction: Horizontal,
+                                                    stops: [
+                                                        (at: 0.0000, role: "thumb_top", shade: 255),
+                                                        (at: 1.0000, role: "thumb_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "thumb_border", width: 1),
+                            )
+            ,
+            Pattern(
+                                at: (9, 4),
+                                rows: [
+                                    "...",
+                                    "###",
+                                    "...",
+                                ],
+                                colors: {
+                                    "#": (role: "thumb_grip"),
+                                },
+                            )
+            ,
+        ],
+        "TrackBar.Thumb.Hot": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 11, height: 21),
+                                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 11, height: 21),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "thumb_hot_top", shade: 255),
+                                                        (at: 1.0000, role: "thumb_hot_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "thumb_border", width: 1),
+                            )
+            ,
+            Pattern(
+                                at: (4, 9),
+                                rows: [
+                                    "...",
+                                    "###",
+                                    "...",
+                                ],
+                                colors: {
+                                    "#": (role: "thumb_grip"),
+                                },
+                            )
+            ,
+        ],
+        "TrackBar.ThumbVert.Hot": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 21, height: 11),
+                                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 21, height: 11),
+                                                    direction: Horizontal,
+                                                    stops: [
+                                                        (at: 0.0000, role: "thumb_hot_top", shade: 255),
+                                                        (at: 1.0000, role: "thumb_hot_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "thumb_border", width: 1),
+                            )
+            ,
+            Pattern(
+                                at: (9, 4),
+                                rows: [
+                                    "...",
+                                    "###",
+                                    "...",
+                                ],
+                                colors: {
+                                    "#": (role: "thumb_grip"),
+                                },
+                            )
+            ,
+        ],
+        "TrackBar.Thumb.Pressed": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 11, height: 21),
+                                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 11, height: 21),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "thumb_pressed_top", shade: 255),
+                                                        (at: 1.0000, role: "thumb_pressed_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "thumb_border", width: 1),
+                            )
+            ,
+            Pattern(
+                                at: (4, 9),
+                                rows: [
+                                    "...",
+                                    "###",
+                                    "...",
+                                ],
+                                colors: {
+                                    "#": (role: "thumb_grip"),
+                                },
+                            )
+            ,
+        ],
+        "TrackBar.ThumbVert.Pressed": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 21, height: 11),
+                                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 21, height: 11),
+                                                    direction: Horizontal,
+                                                    stops: [
+                                                        (at: 0.0000, role: "thumb_pressed_top", shade: 255),
+                                                        (at: 1.0000, role: "thumb_pressed_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "thumb_border", width: 1),
+                            )
+            ,
+            Pattern(
+                                at: (9, 4),
+                                rows: [
+                                    "...",
+                                    "###",
+                                    "...",
+                                ],
+                                colors: {
+                                    "#": (role: "thumb_grip"),
+                                },
+                            )
+            ,
+        ],
+        "TrackBar.Thumb.Disabled": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 11, height: 21),
+                                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 11, height: 21),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "thumb_disabled_face", shade: 255),
+                                                        (at: 1.0000, role: "thumb_disabled_face", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "thumb_disabled_border", width: 1),
+                            )
+            ,
+            Pattern(
+                                at: (4, 9),
+                                rows: [
+                                    "...",
+                                    "###",
+                                    "...",
+                                ],
+                                colors: {
+                                    "#": (role: "thumb_grip"),
+                                },
+                            )
+            ,
+        ],
+        "TrackBar.ThumbVert.Disabled": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 21, height: 11),
+                                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 21, height: 11),
+                                                    direction: Horizontal,
+                                                    stops: [
+                                                        (at: 0.0000, role: "thumb_disabled_face", shade: 255),
+                                                        (at: 1.0000, role: "thumb_disabled_face", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "thumb_disabled_border", width: 1),
+                            )
+            ,
+            Pattern(
+                                at: (9, 4),
+                                rows: [
+                                    "...",
+                                    "###",
+                                    "...",
+                                ],
+                                colors: {
+                                    "#": (role: "thumb_grip"),
+                                },
+                            )
+            ,
+        ],
+        "TrackBar.Tick.Horiz": [
+            Pattern(
+                                at: (0, 0),
+                                rows: [
+                                    "#",
+                                    "#",
+                                    "#",
+                                ],
+                                colors: {
+                                    "#": (role: "tick"),
+                                },
+                            )
+            ,
+        ],
+        "TrackBar.Tick.Vert": [
+            Pattern(
+                                at: (0, 0),
+                                rows: [
+                                    "###",
+                                ],
+                                colors: {
+                                    "#": (role: "tick"),
+                                },
+                            )
+            ,
+        ],
+    },
+)

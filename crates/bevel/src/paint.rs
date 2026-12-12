@@ -1118,3 +1118,985 @@ mod xp_review {
         assert!(dir.join("xp-blue-sheet-1x.png").is_file());
     }
 }
+
+/// M4 item 9a visual review: renders the Vista Aero Basic atlas through the real nine-slice
+/// path and writes sheets, mock windows and reference comparisons to
+/// `target/m4-review/vista-*.png` (not committed).
+///
+/// Run with the Vista data enabled:
+///
+/// ```sh
+/// cargo test -p bevel --features theme-vista vista_atlas_review -- --nocapture
+/// ```
+#[cfg(all(test, feature = "theme-vista", not(target_arch = "wasm32")))]
+mod vista_review {
+    use std::path::{Path, PathBuf};
+
+    use super::*;
+    use crate::{
+        app::{Application, Ui},
+        platform::headless::Image as Rendered,
+        testing::Harness,
+        widget::{Accessible, Base, Role, Widget, sealed::WidgetImpl},
+    };
+
+    #[derive(Clone)]
+    struct Item {
+        name: String,
+        dest: Rect,
+    }
+
+    struct PaintItems {
+        base: Base,
+        items: Vec<Item>,
+    }
+
+    impl PaintItems {
+        fn new(bounds: Rect, items: Vec<Item>) -> Self {
+            let mut base = Base::with_size(bounds.width, bounds.height);
+            base.bounds = bounds;
+            Self { base, items }
+        }
+    }
+
+    impl WidgetImpl<()> for PaintItems {
+        fn base(&self) -> &Base {
+            &self.base
+        }
+
+        fn base_mut(&mut self) -> &mut Base {
+            &mut self.base
+        }
+
+        fn accessible(&self) -> Accessible {
+            Accessible {
+                role: Role::Image,
+                name: String::new(),
+                value: None,
+                checked: None,
+            }
+        }
+
+        fn paint(&self, cx: &mut PaintCx<'_>) {
+            for item in &self.items {
+                cx.nine_slice_named(&item.name, item.dest);
+            }
+        }
+    }
+
+    impl Widget<()> for PaintItems {}
+
+    const SHEET_COLUMNS: i32 = 12;
+    const CELL_WIDTH: i32 = 104;
+    const CELL_HEIGHT: i32 = 38;
+    const SHEET_ORIGIN: Point = Point::new(8, 40);
+
+    fn sheet_items(theme: &Theme) -> Vec<Item> {
+        let mut parts: Vec<(String, Rect)> = theme
+            .parts()
+            .map(|part| (part.name().to_owned(), part.rect()))
+            .collect();
+        parts.sort_by(|a, b| a.0.cmp(&b.0));
+        parts
+            .into_iter()
+            .enumerate()
+            .map(|(index, (name, rect))| {
+                let column = index as i32 % SHEET_COLUMNS;
+                let row = index as i32 / SHEET_COLUMNS;
+                Item {
+                    name,
+                    dest: Rect::new(
+                        SHEET_ORIGIN.x + column * CELL_WIDTH + (CELL_WIDTH - rect.width) / 2,
+                        SHEET_ORIGIN.y + row * CELL_HEIGHT + (CELL_HEIGHT - rect.height) / 2,
+                        rect.width,
+                        rect.height,
+                    ),
+                }
+            })
+            .collect()
+    }
+
+    fn add(origin: Point, name: &str, rect: Rect) -> Item {
+        Item {
+            name: name.to_owned(),
+            dest: rect.translate(origin),
+        }
+    }
+
+    struct SheetApp;
+
+    impl Application for SheetApp {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            let theme = Theme::vista().expect("the embedded Vista theme loads");
+            let items = sheet_items(&theme);
+            ui.set_theme(theme);
+            let mut form = ui
+                .form()
+                .caption("Vista atlas review")
+                .position(0, 0)
+                .size(1280, 600);
+            form.add(PaintItems::new(Rect::new(0, 0, 1280, 600), items));
+            SheetApp
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    struct CaptionApp;
+
+    impl Application for CaptionApp {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            let origin = Point::new(8, 40);
+            let items = vec![
+                add(origin, "Window.Caption.Active", Rect::new(0, 0, 600, 34)),
+                add(
+                    origin,
+                    "Window.MinimizeButton.Normal",
+                    Rect::new(527, 10, 28, 15),
+                ),
+                add(
+                    origin,
+                    "Window.MaximizeButton.Normal",
+                    Rect::new(557, 10, 28, 15),
+                ),
+                add(
+                    origin,
+                    "Window.CloseButton.Normal",
+                    Rect::new(587, 10, 28, 15),
+                ),
+            ];
+            let mut form = ui
+                .form()
+                .caption("Caption mock")
+                .position(0, 0)
+                .size(620, 120);
+            form.add(PaintItems::new(Rect::new(0, 0, 620, 120), items));
+            CaptionApp
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    struct InactiveCaptionApp;
+
+    impl Application for InactiveCaptionApp {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            let origin = Point::new(8, 40);
+            let items = vec![add(
+                origin,
+                "Window.Caption.Inactive",
+                Rect::new(0, 0, 600, 34),
+            )];
+            let mut form = ui
+                .form()
+                .caption("Inactive caption mock")
+                .position(0, 0)
+                .size(620, 120);
+            form.add(PaintItems::new(Rect::new(0, 0, 620, 120), items));
+            InactiveCaptionApp
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    struct DialogApp;
+
+    impl Application for DialogApp {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            let origin = Point::new(8, 40);
+            let items = vec![
+                add(
+                    origin,
+                    "Window.CaptionFixed.Active",
+                    Rect::new(0, 0, 404, 28),
+                ),
+                add(
+                    origin,
+                    "Window.CloseButtonSingle.Normal",
+                    Rect::new(354, 7, 42, 15),
+                ),
+            ];
+            let mut form = ui
+                .form()
+                .caption("Dialog mock")
+                .position(0, 0)
+                .size(424, 120);
+            form.add(PaintItems::new(Rect::new(0, 0, 424, 120), items));
+            DialogApp
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    struct WindowApp;
+
+    impl Application for WindowApp {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            let origin = Point::new(8, 40);
+            let items = vec![
+                add(origin, "Window.Frame.Resizable", Rect::new(0, 0, 600, 404)),
+                add(origin, "Window.Caption.Active", Rect::new(0, 0, 600, 34)),
+                add(
+                    origin,
+                    "Window.MinimizeButton.Normal",
+                    Rect::new(527, 10, 28, 15),
+                ),
+                add(
+                    origin,
+                    "Window.MaximizeButton.Normal",
+                    Rect::new(557, 10, 28, 15),
+                ),
+                add(
+                    origin,
+                    "Window.CloseButton.Normal",
+                    Rect::new(587, 10, 28, 15),
+                ),
+            ];
+            let mut form = ui
+                .form()
+                .caption("Window mock")
+                .position(0, 0)
+                .size(620, 480);
+            form.add(PaintItems::new(Rect::new(0, 0, 620, 480), items));
+            WindowApp
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    struct ButtonsApp;
+
+    impl Application for ButtonsApp {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            let origin = Point::new(8, 40);
+            let items = vec![
+                add(origin, "Button.PushButton.Normal", Rect::new(0, 0, 48, 21)),
+                add(origin, "Button.PushButton.Hot", Rect::new(52, 0, 48, 21)),
+                add(
+                    origin,
+                    "Button.PushButton.Pressed",
+                    Rect::new(104, 0, 48, 21),
+                ),
+                add(
+                    origin,
+                    "Button.PushButton.Default",
+                    Rect::new(156, 0, 48, 21),
+                ),
+                add(
+                    origin,
+                    "Button.PushButton.Disabled",
+                    Rect::new(208, 0, 48, 21),
+                ),
+                add(
+                    origin,
+                    "Button.PushButton.Focused",
+                    Rect::new(260, 0, 48, 21),
+                ),
+            ];
+            let mut form = ui
+                .form()
+                .caption("Buttons mock")
+                .position(0, 0)
+                .size(340, 100);
+            form.add(PaintItems::new(Rect::new(0, 0, 340, 100), items));
+            ButtonsApp
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    struct CheckApp;
+
+    impl Application for CheckApp {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            let origin = Point::new(8, 40);
+            let items = vec![
+                add(
+                    origin,
+                    "Button.CheckBox.UncheckedNormal",
+                    Rect::new(0, 0, 13, 13),
+                ),
+                add(
+                    origin,
+                    "Button.CheckBox.CheckedNormal",
+                    Rect::new(20, 0, 13, 13),
+                ),
+                add(
+                    origin,
+                    "Button.RadioButton.UncheckedNormal",
+                    Rect::new(0, 20, 13, 13),
+                ),
+                add(
+                    origin,
+                    "Button.RadioButton.CheckedNormal",
+                    Rect::new(20, 20, 13, 13),
+                ),
+            ];
+            let mut form = ui
+                .form()
+                .caption("Check mock")
+                .position(0, 0)
+                .size(120, 100);
+            form.add(PaintItems::new(Rect::new(0, 0, 120, 100), items));
+            CheckApp
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    struct ScrollBarApp;
+
+    impl Application for ScrollBarApp {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            let origin = Point::new(8, 40);
+            let items = vec![
+                add(
+                    origin,
+                    "ScrollBar.ArrowBtn.UpNormal",
+                    Rect::new(0, 0, 16, 16),
+                ),
+                add(
+                    origin,
+                    "ScrollBar.Track.VertNormal",
+                    Rect::new(0, 16, 16, 132),
+                ),
+                add(
+                    origin,
+                    "ScrollBar.ThumbVert.Normal",
+                    Rect::new(0, 20, 16, 110),
+                ),
+                add(
+                    origin,
+                    "ScrollBar.GripperVert.Normal",
+                    Rect::new(5, 68, 6, 7),
+                ),
+                add(
+                    origin,
+                    "ScrollBar.ArrowBtn.DownNormal",
+                    Rect::new(0, 148, 16, 16),
+                ),
+            ];
+            let mut form = ui
+                .form()
+                .caption("Scrollbar mock")
+                .position(0, 0)
+                .size(120, 200);
+            form.add(PaintItems::new(Rect::new(0, 0, 120, 200), items));
+            ScrollBarApp
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    struct TabsApp;
+
+    impl Application for TabsApp {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            let origin = Point::new(8, 40);
+            let items = vec![
+                add(origin, "Tab.TabItemFirst.Normal", Rect::new(0, 0, 24, 25)),
+                add(origin, "Tab.TabItem.Normal", Rect::new(26, 0, 24, 25)),
+                add(origin, "Tab.TabItem.Hot", Rect::new(52, 0, 24, 25)),
+                add(origin, "Tab.TabItem.Selected", Rect::new(78, 0, 24, 25)),
+                add(
+                    origin,
+                    "Tab.TabItemLast.Selected",
+                    Rect::new(104, 0, 24, 25),
+                ),
+                add(origin, "Tab.Pane.Normal", Rect::new(0, 25, 130, 70)),
+            ];
+            let mut form = ui.form().caption("Tabs mock").position(0, 0).size(200, 160);
+            form.add(PaintItems::new(Rect::new(0, 0, 200, 160), items));
+            TabsApp
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    struct ComboApp;
+
+    impl Application for ComboApp {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            let origin = Point::new(8, 40);
+            let items = vec![
+                add(origin, "ComboBox.Field.Normal", Rect::new(0, 0, 120, 22)),
+                add(
+                    origin,
+                    "ComboBox.DropButton.Normal",
+                    Rect::new(120, 0, 17, 22),
+                ),
+                add(origin, "ComboBox.Field.Hot", Rect::new(0, 32, 120, 22)),
+                add(
+                    origin,
+                    "ComboBox.DropButton.Pressed",
+                    Rect::new(120, 32, 17, 22),
+                ),
+                add(origin, "ComboBox.Field.Disabled", Rect::new(0, 64, 120, 22)),
+                add(
+                    origin,
+                    "ComboBox.DropButton.Disabled",
+                    Rect::new(120, 64, 17, 22),
+                ),
+            ];
+            let mut form = ui
+                .form()
+                .caption("Combo mock")
+                .position(0, 0)
+                .size(300, 160);
+            form.add(PaintItems::new(Rect::new(0, 0, 300, 160), items));
+            ComboApp
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    struct ProgressApp;
+
+    impl Application for ProgressApp {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            let origin = Point::new(8, 40);
+            let mut items = vec![add(
+                origin,
+                "Progress.Track.Normal",
+                Rect::new(0, 0, 200, 16),
+            )];
+            for i in 0..10 {
+                items.push(add(
+                    origin,
+                    "Progress.Chunk.Normal",
+                    Rect::new(2 + i * 14, 2, 12, 12),
+                ));
+            }
+            let mut form = ui
+                .form()
+                .caption("Progress mock")
+                .position(0, 0)
+                .size(300, 120);
+            form.add(PaintItems::new(Rect::new(0, 0, 300, 120), items));
+            ProgressApp
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    struct MenuApp;
+
+    impl Application for MenuApp {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            let origin = Point::new(8, 40);
+            let items = vec![
+                add(origin, "Menu.Bar.Normal", Rect::new(0, 0, 300, 20)),
+                add(origin, "Menu.PopupFrame.Normal", Rect::new(0, 22, 180, 90)),
+                add(origin, "Menu.PopupItem.Normal", Rect::new(2, 24, 176, 20)),
+                add(origin, "Menu.PopupItem.Hot", Rect::new(2, 44, 176, 20)),
+                add(origin, "Menu.CheckMark.Normal", Rect::new(4, 25, 13, 13)),
+                add(origin, "Menu.RadioMark.Normal", Rect::new(4, 45, 13, 13)),
+                add(origin, "Menu.Separator.Normal", Rect::new(2, 66, 176, 2)),
+                add(origin, "Menu.SubmenuArrow.Normal", Rect::new(167, 49, 5, 9)),
+            ];
+            let mut form = ui.form().caption("Menu mock").position(0, 0).size(360, 180);
+            form.add(PaintItems::new(Rect::new(0, 0, 360, 180), items));
+            MenuApp
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    struct HeaderApp;
+
+    impl Application for HeaderApp {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            let origin = Point::new(8, 40);
+            let items = vec![
+                add(origin, "Header.Item.Normal", Rect::new(0, 0, 80, 22)),
+                add(origin, "Header.Item.Hot", Rect::new(82, 0, 80, 22)),
+                add(origin, "Header.Item.Pressed", Rect::new(164, 0, 80, 22)),
+                add(origin, "Header.SortArrow.Up", Rect::new(64, 8, 7, 4)),
+                add(origin, "Header.SortArrow.Down", Rect::new(146, 8, 7, 4)),
+            ];
+            let mut form = ui
+                .form()
+                .caption("Header mock")
+                .position(0, 0)
+                .size(300, 100);
+            form.add(PaintItems::new(Rect::new(0, 0, 300, 100), items));
+            HeaderApp
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    struct TreeApp;
+
+    impl Application for TreeApp {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            let origin = Point::new(8, 40);
+            let items = vec![
+                add(origin, "TreeView.Field.Normal", Rect::new(0, 0, 200, 60)),
+                add(origin, "TreeView.Glyph.Closed", Rect::new(4, 4, 9, 9)),
+                add(origin, "TreeView.Glyph.Open", Rect::new(4, 24, 9, 9)),
+                add(origin, "TreeView.Line.Normal", Rect::new(8, 14, 1, 8)),
+                add(origin, "TreeView.Item.Selected", Rect::new(16, 38, 160, 18)),
+                add(origin, "ListView.Field.Normal", Rect::new(0, 62, 200, 40)),
+                add(origin, "ListBox.Item.Selected", Rect::new(4, 66, 160, 18)),
+            ];
+            let mut form = ui.form().caption("Tree mock").position(0, 0).size(260, 180);
+            form.add(PaintItems::new(Rect::new(0, 0, 260, 180), items));
+            TreeApp
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    /// Renders a window frame and caption at the Explorer reference's own geometry.
+    struct ExplorerApp;
+
+    impl Application for ExplorerApp {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            let o = Point::new(8, 50);
+            let items = vec![
+                Item {
+                    name: "Window.Frame.Resizable".to_owned(),
+                    dest: Rect::new(0, 0, 744, 530).translate(o),
+                },
+                Item {
+                    name: "Window.Caption.Active".to_owned(),
+                    dest: Rect::new(0, 0, 744, 34).translate(o),
+                },
+                Item {
+                    name: "Window.MinimizeButton.Normal".to_owned(),
+                    dest: Rect::new(646, 10, 28, 15).translate(o),
+                },
+                Item {
+                    name: "Window.MaximizeButton.Normal".to_owned(),
+                    dest: Rect::new(676, 10, 28, 15).translate(o),
+                },
+                Item {
+                    name: "Window.CloseButton.Normal".to_owned(),
+                    dest: Rect::new(706, 10, 28, 15).translate(o),
+                },
+            ];
+            let mut form = ui
+                .form()
+                .caption("Explorer mock")
+                .position(0, 0)
+                .size(760, 610);
+            form.add(PaintItems::new(Rect::new(0, 0, 760, 610), items));
+            ExplorerApp
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    /// The two measured message-box buttons at their reference sizes.
+    struct ReferenceButtonsApp;
+
+    impl Application for ReferenceButtonsApp {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            let o = Point::new(8, 50);
+            let items = vec![
+                Item {
+                    name: "Button.PushButton.Normal".to_owned(),
+                    dest: Rect::new(0, 0, 140, 21).translate(o),
+                },
+                Item {
+                    name: "Button.PushButton.Default".to_owned(),
+                    dest: Rect::new(149, 0, 88, 21).translate(o),
+                },
+            ];
+            let mut form = ui
+                .form()
+                .caption("Reference buttons")
+                .position(0, 0)
+                .size(256, 79);
+            form.add(PaintItems::new(Rect::new(0, 0, 256, 79), items));
+            ReferenceButtonsApp
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    struct ReferenceCheckApp;
+
+    impl Application for ReferenceCheckApp {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            let o = Point::new(8, 50);
+            let items = vec![Item {
+                name: "Button.CheckBox.CheckedNormal".to_owned(),
+                dest: Rect::new(3, 3, 13, 13).translate(o),
+            }];
+            let mut form = ui
+                .form()
+                .caption("Reference check")
+                .position(0, 0)
+                .size(41, 80);
+            form.add(PaintItems::new(Rect::new(0, 0, 41, 80), items));
+            ReferenceCheckApp
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    struct ReferenceScrollApp;
+
+    impl Application for ReferenceScrollApp {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            let o = Point::new(8, 50);
+            let items = vec![
+                Item {
+                    name: "ScrollBar.ArrowBtn.UpNormal".to_owned(),
+                    dest: Rect::new(0, 0, 16, 16).translate(o),
+                },
+                Item {
+                    name: "ScrollBar.Track.VertNormal".to_owned(),
+                    dest: Rect::new(0, 16, 16, 132).translate(o),
+                },
+                Item {
+                    name: "ScrollBar.ThumbVert.Normal".to_owned(),
+                    dest: Rect::new(0, 20, 16, 110).translate(o),
+                },
+                Item {
+                    name: "ScrollBar.GripperVert.Normal".to_owned(),
+                    dest: Rect::new(5, 68, 6, 7).translate(o),
+                },
+                Item {
+                    name: "ScrollBar.ArrowBtn.DownNormal".to_owned(),
+                    dest: Rect::new(0, 148, 16, 16).translate(o),
+                },
+            ];
+            let mut form = ui
+                .form()
+                .caption("Reference scrollbar")
+                .position(0, 0)
+                .size(32, 222);
+            form.add(PaintItems::new(Rect::new(0, 0, 32, 222), items));
+            ReferenceScrollApp
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    struct ReferenceTreeApp;
+
+    impl Application for ReferenceTreeApp {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            let o = Point::new(8, 50);
+            let items = vec![
+                Item {
+                    name: "TreeView.Field.Normal".to_owned(),
+                    dest: Rect::new(0, 0, 150, 30).translate(o),
+                },
+                Item {
+                    name: "TreeView.Item.Selected".to_owned(),
+                    dest: Rect::new(6, 7, 80, 18).translate(o),
+                },
+            ];
+            let mut form = ui
+                .form()
+                .caption("Reference tree")
+                .position(0, 0)
+                .size(166, 88);
+            form.add(PaintItems::new(Rect::new(0, 0, 166, 88), items));
+            ReferenceTreeApp
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    struct ReferenceCloseApp;
+
+    impl Application for ReferenceCloseApp {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            let o = Point::new(8, 50);
+            let items = vec![Item {
+                name: "Window.CloseButtonSingle.Normal".to_owned(),
+                dest: Rect::new(0, 0, 42, 15).translate(o),
+            }];
+            let mut form = ui
+                .form()
+                .caption("Reference close")
+                .position(0, 0)
+                .size(58, 73);
+            form.add(PaintItems::new(Rect::new(0, 0, 58, 73), items));
+            ReferenceCloseApp
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    fn review_dir() -> PathBuf {
+        let root = std::env::var_os("CARGO_TARGET_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target"));
+        let dir = root.join("m4-review");
+        std::fs::create_dir_all(&dir).expect("create target/m4-review");
+        dir
+    }
+
+    fn save(harness: &mut Harness<impl Application<Message = ()>>, name: &str) -> Rendered {
+        let image = harness.render();
+        let path = review_dir().join(format!("{name}.png"));
+        image.save_png(&path).expect("write the review image");
+        println!("wrote {}", path.display());
+        image
+    }
+
+    fn save_crop(
+        harness: &mut Harness<impl Application<Message = ()>>,
+        name: &str,
+        rect: Rect,
+    ) -> Rendered {
+        let image = save(harness, name);
+        crop(&image, rect)
+    }
+
+    /// The Vista reference screenshots are untracked measurement material. A run without
+    /// them still writes the sheets; only the comparisons are skipped.
+    fn reference_dir() -> Option<PathBuf> {
+        if let Some(dir) = std::env::var_os("BEVEL_VISTA_REFERENCE") {
+            let dir = PathBuf::from(dir);
+            return dir.is_dir().then_some(dir);
+        }
+        let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        [
+            manifest.join("../../../../unnamed-gui-lib/target/reference/vista"),
+            manifest.join("../../target/reference/vista"),
+            manifest.join("../../../reference/vista"),
+        ]
+        .into_iter()
+        .find(|dir| dir.is_dir())
+    }
+
+    fn reference(name: &str) -> Option<Rendered> {
+        let path = reference_dir()?.join(name);
+        Rendered::load_png(&path).ok()
+    }
+
+    fn crop(image: &Rendered, rect: Rect) -> Rendered {
+        let x0 = rect.x.max(0) as u32;
+        let y0 = rect.y.max(0) as u32;
+        let x1 = (rect.right().max(0) as u32).min(image.width);
+        let y1 = (rect.bottom().max(0) as u32).min(image.height);
+        let width = x1.saturating_sub(x0);
+        let height = y1.saturating_sub(y0);
+        let mut pixels = Vec::with_capacity((width * height * 4) as usize);
+        for y in y0..y1 {
+            let start = ((y * image.width + x0) * 4) as usize;
+            pixels.extend_from_slice(&image.pixels[start..start + (width * 4) as usize]);
+        }
+        Rendered {
+            width,
+            height,
+            pixels,
+        }
+    }
+
+    fn paste(canvas: &mut [u8], canvas_width: u32, image: &Rendered, ox: u32, oy: u32) {
+        for y in 0..image.height {
+            for x in 0..image.width {
+                let source = ((y * image.width + x) * 4) as usize;
+                let pixel = &image.pixels[source..source + 4];
+                let target = (((oy + y) * canvas_width) + ox + x) as usize * 4;
+                let alpha = u32::from(pixel[3]);
+                for channel in 0..3 {
+                    canvas[target + channel] =
+                        ((u32::from(pixel[channel]) * alpha + 255 * (255 - alpha) + 127) / 255)
+                            as u8;
+                }
+                canvas[target + 3] = 255;
+            }
+        }
+    }
+
+    fn save_comparison(dir: &Path, name: &str, reference: &Rendered, ours: &Rendered) {
+        let gap = 8;
+        let width = reference.width + gap + ours.width;
+        let height = reference.height.max(ours.height);
+        let mut rgba = vec![255u8; (width * height * 4) as usize];
+        for pixel in rgba.chunks_exact_mut(4) {
+            pixel[3] = 255;
+        }
+        paste(&mut rgba, width, reference, 0, 0);
+        paste(&mut rgba, width, ours, reference.width + gap, 0);
+        let image = Rendered {
+            width,
+            height,
+            pixels: rgba,
+        };
+        let path = dir.join(format!("{name}.png"));
+        image.save_png(&path).expect("write the comparison image");
+        println!("wrote {}", path.display());
+    }
+
+    fn comparisons(dir: &Path) {
+        // The reference files may be absent on another machine; skip only the comparisons.
+        let Some(explorer) = reference("vista-explorer-aerobasic.png") else {
+            println!("no Vista references found; skipped comparisons");
+            return;
+        };
+        let mut harness = Harness::<ExplorerApp>::new(760, 610).expect("a GPU adapter");
+        let ours = save_crop(
+            &mut harness,
+            "vista-window-mock-744",
+            Rect::new(8, 50, 744, 530),
+        );
+        save_comparison(dir, "vista-compare-caption", &explorer, &ours);
+
+        if let Some(msgbox) = reference("vista-search-online-dialog.png") {
+            let left = crop(&msgbox, Rect::new(225, 135, 240, 21));
+            let mut harness = Harness::<ReferenceButtonsApp>::new(256, 79).expect("a GPU adapter");
+            let right = save_crop(
+                &mut harness,
+                "vista-reference-buttons",
+                Rect::new(8, 50, 240, 21),
+            );
+            save_comparison(dir, "vista-compare-buttons", &left, &right);
+        }
+
+        if let Some(about) = reference("vista-homebasic-rtm-5.png") {
+            let left = crop(&about, Rect::new(410, 35, 42, 15));
+            let mut harness = Harness::<ReferenceCloseApp>::new(58, 73).expect("a GPU adapter");
+            let right = save_crop(
+                &mut harness,
+                "vista-reference-close",
+                Rect::new(8, 50, 42, 15),
+            );
+            save_comparison(dir, "vista-compare-close", &left, &right);
+        }
+
+        if let Some(welcome) = reference("vista-homebasic-rtm-3.png") {
+            let left = crop(&welcome, Rect::new(245, 634, 25, 22));
+            let mut harness = Harness::<ReferenceCheckApp>::new(41, 80).expect("a GPU adapter");
+            let right = save_crop(
+                &mut harness,
+                "vista-reference-checkbox",
+                Rect::new(8, 50, 25, 22),
+            );
+            save_comparison(dir, "vista-compare-checkbox", &left, &right);
+
+            let left = crop(&welcome, Rect::new(1109, 336, 16, 164));
+            let mut harness = Harness::<ReferenceScrollApp>::new(32, 222).expect("a GPU adapter");
+            let right = save_crop(
+                &mut harness,
+                "vista-reference-scrollbar",
+                Rect::new(8, 50, 16, 164),
+            );
+            save_comparison(dir, "vista-compare-scrollbar", &left, &right);
+        }
+
+        let left = crop(&explorer, Rect::new(30, 290, 150, 30));
+        let mut harness = Harness::<ReferenceTreeApp>::new(166, 88).expect("a GPU adapter");
+        let right = save_crop(
+            &mut harness,
+            "vista-reference-tree",
+            Rect::new(8, 50, 150, 30),
+        );
+        save_comparison(dir, "vista-compare-tree", &left, &right);
+    }
+
+    #[test]
+    fn vista_atlas_review_writes_sheets_and_mocks() {
+        let dir = review_dir();
+        let theme = Theme::vista().expect("the embedded Vista theme loads");
+        let scheme = theme.default_scheme().clone();
+        let mut harness = Harness::<SheetApp>::new(1280, 600).expect("a GPU adapter");
+        harness.ui().set_scheme(scheme);
+        save(&mut harness, "vista-aero-basic-sheet-1x");
+
+        let mut harness = Harness::<SheetApp>::with_scale(1280, 600, 2).expect("a GPU adapter");
+        save(&mut harness, "vista-aero-basic-sheet-2x");
+
+        let mut harness = Harness::<CaptionApp>::new(620, 120).expect("a GPU adapter");
+        save(&mut harness, "vista-caption-mock");
+        let mut harness = Harness::<CaptionApp>::with_scale(620, 120, 2).expect("a GPU adapter");
+        save(&mut harness, "vista-caption-mock-2x");
+        let mut harness = Harness::<InactiveCaptionApp>::new(620, 120).expect("a GPU adapter");
+        save(&mut harness, "vista-inactive-caption-mock");
+        let mut harness = Harness::<DialogApp>::new(424, 120).expect("a GPU adapter");
+        save(&mut harness, "vista-dialog-mock");
+        let mut harness = Harness::<WindowApp>::new(620, 480).expect("a GPU adapter");
+        save(&mut harness, "vista-window-mock");
+        let mut harness = Harness::<ButtonsApp>::new(340, 100).expect("a GPU adapter");
+        save(&mut harness, "vista-buttons-mock");
+        let mut harness = Harness::<CheckApp>::new(120, 100).expect("a GPU adapter");
+        save(&mut harness, "vista-checkbox-mock");
+        let mut harness = Harness::<ScrollBarApp>::new(120, 200).expect("a GPU adapter");
+        save(&mut harness, "vista-scrollbar-mock");
+        let mut harness = Harness::<TabsApp>::new(200, 160).expect("a GPU adapter");
+        save(&mut harness, "vista-tabs-mock");
+        let mut harness = Harness::<ComboApp>::new(300, 160).expect("a GPU adapter");
+        save(&mut harness, "vista-combo-mock");
+        let mut harness = Harness::<ProgressApp>::new(300, 120).expect("a GPU adapter");
+        save(&mut harness, "vista-progress-mock");
+        let mut harness = Harness::<MenuApp>::new(360, 180).expect("a GPU adapter");
+        save(&mut harness, "vista-menu-mock");
+        let mut harness = Harness::<HeaderApp>::new(300, 100).expect("a GPU adapter");
+        save(&mut harness, "vista-header-mock");
+        let mut harness = Harness::<TreeApp>::new(260, 180).expect("a GPU adapter");
+        save(&mut harness, "vista-tree-mock");
+
+        comparisons(&dir);
+
+        assert!(dir.join("vista-aero-basic-sheet-1x.png").is_file());
+        assert!(dir.join("vista-aero-basic-sheet-2x.png").is_file());
+    }
+}
