@@ -44,6 +44,7 @@ options:
   --port <port>      web: port for --serve (default: 8080)
   --no-web           size: skip the browser build
   --runs <n>         measure: runs per app (default: 5)
+  --web              measure: hello in Chromium (WebGL2 and WebGPU) instead of natively
 
 environment:
   WASM_OPT           path to wasm-opt (default: wasm-opt on PATH; skipped if missing)
@@ -67,6 +68,7 @@ struct Options {
     serve: bool,
     port: u16,
     no_web: bool,
+    web: bool,
     runs: usize,
 }
 
@@ -78,6 +80,7 @@ impl Options {
             serve: false,
             port: 8080,
             no_web: false,
+            web: false,
             runs: 5,
         };
         while let Some(arg) = args.next() {
@@ -87,6 +90,7 @@ impl Options {
                 "--serve" => options.serve = true,
                 "--port" => options.port = args.next().ok_or("--port needs a value")?.parse()?,
                 "--no-web" => options.no_web = true,
+                "--web" => options.web = true,
                 "--runs" => options.runs = args.next().ok_or("--runs needs a value")?.parse()?,
                 other => return Err(format!("unknown option `{other}`\n\n{USAGE}").into()),
             }
@@ -219,7 +223,8 @@ fn build_web(example: &str, release: bool) -> Result<WebBuild> {
   <div id="app"></div>
   <script type="module">
     import init from "./{example}.js";
-    init({{ module_or_path: new URL("./{example}_bg.wasm", import.meta.url) }});
+    // Kept for tests and measurements (tests/web), which read the WASM memory size.
+    window.bevelWasm = await init({{ module_or_path: new URL("./{example}_bg.wasm", import.meta.url) }});
   </script>
 </body>
 </html>
@@ -369,6 +374,9 @@ struct Sample {
 }
 
 fn measure(options: &Options) -> Result {
+    if options.web {
+        return testing::web_measure(options.runs.max(1));
+    }
     let mut args = vec!["build", "--release"];
     for app in MEASURED {
         args.extend(["--package", app]);

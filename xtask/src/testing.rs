@@ -62,22 +62,60 @@ pub fn linux_ui(args: &[String]) -> Result {
     check(status, "the Linux desktop tests")
 }
 
-/// `cargo xtask web-test [--update] [playwright args...]`: Playwright tests of the WASM build
-/// (tests/web).
-pub fn web_test(args: &[String]) -> Result {
+const NPX: &str = if cfg!(windows) { "npx.cmd" } else { "npx" };
+
+/// Installs Playwright and its browser on first use.
+fn playwright_dir() -> Result<PathBuf> {
     let dir = workspace_root().join("tests/web");
     let npm = if cfg!(windows) { "npm.cmd" } else { "npm" };
-    let npx = if cfg!(windows) { "npx.cmd" } else { "npx" };
     if !dir.join("node_modules").exists() {
         let status = Command::new(npm).arg("ci").current_dir(&dir).status()?;
         check(status, "npm ci")?;
-        let status = Command::new(npx)
+        let status = Command::new(NPX)
             .args(["playwright", "install", "chromium"])
             .current_dir(&dir)
             .status()?;
         check(status, "playwright install")?;
     }
-    let mut command = Command::new(npx);
+    Ok(dir)
+}
+
+/// `cargo xtask measure --web`: startup, memory and idle cost of hello in Chromium
+/// (tests/web/measure.spec.ts), for docs/measurements.md.
+pub fn web_measure(runs: usize) -> Result {
+    let dir = playwright_dir()?;
+    let out = target_dir().join("web-measure");
+    let _ = fs::remove_dir_all(&out);
+    let status = Command::new(NPX)
+        .args(["playwright", "test", "--reporter", "line"])
+        .env("BEVEL_MEASURE", "1")
+        .env("BEVEL_MEASURE_RUNS", runs.to_string())
+        .current_dir(&dir)
+        .status()?;
+    check(status, "the browser measurements")?;
+    let mut report = String::from(
+        "| Backend | GPU (as the browser reports it) | Startup (median) | WASM memory | JS heap | Idle frames (max) | Idle CPU (max) |\n\
+         | --- | --- | ---: | ---: | ---: | ---: | ---: |\n",
+    );
+    for project in ["webgl2", "webgpu"] {
+        report.push_str(&fs::read_to_string(out.join(format!("{project}.md")))?);
+    }
+    println!("\n{report}");
+    println!(
+        "{runs} runs each, release build, headless Chromium on {} {}. Startup is from \
+         navigation start to the first presented frame; idle CPU is all Chromium processes, \
+         which Chromium reports in 10 ms steps (so 0.00 % means under 0.2 %).",
+        env::consts::OS,
+        env::consts::ARCH
+    );
+    Ok(())
+}
+
+/// `cargo xtask web-test [--update] [playwright args...]`: Playwright tests of the WASM build
+/// (tests/web).
+pub fn web_test(args: &[String]) -> Result {
+    let dir = playwright_dir()?;
+    let mut command = Command::new(NPX);
     command.args(["playwright", "test"]).current_dir(&dir);
     for arg in args {
         command.arg(if arg == "--update" {

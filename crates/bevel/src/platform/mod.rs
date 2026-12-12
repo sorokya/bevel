@@ -534,12 +534,27 @@ impl<A: Application> Runner<A> {
         };
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let instance =
-                wgpu::Instance::new(wgpu::InstanceDescriptor::new_with_display_handle_from_env(
-                    Box::new(event_loop.owned_display_handle()),
-                ));
             let id = window.id();
-            match pollster::block_on(crate::render::init(instance, window)) {
+            let mut result = None;
+            for backends in crate::render::backend_attempts() {
+                let mut descriptor = wgpu::InstanceDescriptor::new_with_display_handle_from_env(
+                    Box::new(event_loop.owned_display_handle()),
+                );
+                descriptor.backends = backends;
+                let attempt = pollster::block_on(crate::render::init(
+                    wgpu::Instance::new(descriptor),
+                    window.clone(),
+                ));
+                if let Err(error) = &attempt {
+                    log::info!("no GPU with {backends:?}: {error}");
+                }
+                let done = attempt.is_ok();
+                result = Some(attempt);
+                if done {
+                    break;
+                }
+            }
+            match result.expect("at least one attempt") {
                 Ok((gpu, surface)) => self.gpu_ready(event_loop, gpu, id, surface),
                 Err(error) => {
                     self.gpu_state = GpuState::Failed;

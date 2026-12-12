@@ -238,7 +238,12 @@ widget tree ──paint──▶ draw list ──backend──▶ pixels
 - The **wgpu backend** batches the list into as few draw calls as possible: textured quads
   from a small number of atlases (theme atlas, glyph atlas, image atlas or separate textures).
 - The backend sits behind a small trait so a CPU backend can be added if wgpu's startup time
-  or memory proves too high. One wgpu `Device` is shared by all windows.
+  or memory proves too high. M0 measured it and keeps wgpu as the default; a CPU backend is
+  an option for tiny utilities (`docs/measurements.md`). One wgpu `Device` is shared by all
+  windows.
+- bevel starts only the platform's native GPU API (DX12, Metal, Vulkan) and falls back to the
+  others (GL) when it finds no GPU there, because wgpu initializes every backend it is given:
+  this halved startup on Windows and Linux. `WGPU_BACKEND` overrides the choice.
 - **Pixel accuracy**: geometry is snapped to whole device pixels. Classic and 9-slice art use
   nearest-neighbor sampling. Only content that asks for it (scaled images, viewports) uses
   linear filtering.
@@ -515,8 +520,6 @@ How it is set up (M0, details in `docs/testing.md`):
 
 - Whether `xdg-toplevel-drag-v1` is usable through winit or needs `smithay-client-toolkit`
   *(research; popups are settled, see §5.4)*.
-- Startup time and memory cost of wgpu on Windows and macOS. On Linux wgpu is acceptable
-  as the default; a CPU backend would only help tiny utilities (`docs/measurements.md`).
 - A second opinion on LGPL obligations for font data embedded in app binaries, before the
   first release that ships the Wine faces (§9.2).
 - HiDPI behavior at 125%.

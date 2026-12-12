@@ -26,7 +26,11 @@ cargo xtask web --serve               # build it for the browser, serve on http:
 cargo xtask web --release --serve     # optimized browser build (runs wasm-opt if installed)
 cargo xtask size                      # report native and wasm artifact sizes
 cargo xtask measure                   # startup, idle memory and idle CPU vs. baselines (docs/measurements.md)
+cargo xtask measure --web             # the same for the browser build in Chromium
 ```
+
+Testing, including Linux desktops in Docker, browsers, and remote Windows and macOS machines,
+is described in [docs/testing.md](docs/testing.md).
 
 Environment variables for development (desktop):
 

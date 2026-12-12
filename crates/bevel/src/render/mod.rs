@@ -53,6 +53,28 @@ pub(crate) enum FrameResult {
     Skipped,
 }
 
+/// The wgpu backends to try, in order. wgpu initializes every backend an instance includes
+/// when the instance is created, which costs startup time (about 270 ms on a Windows laptop with
+/// Vulkan, DX12 and GL drivers, docs/measurements.md), so try the platform's native API alone
+/// first and the rest only if it finds no adapter. `WGPU_BACKEND` overrides this.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn backend_attempts() -> Vec<wgpu::Backends> {
+    if let Some(backends) = wgpu::Backends::from_env() {
+        return vec![backends];
+    }
+    let native = if cfg!(windows) {
+        wgpu::Backends::DX12
+    } else if cfg!(target_vendor = "apple") {
+        wgpu::Backends::METAL
+    } else {
+        wgpu::Backends::VULKAN
+    };
+    vec![
+        native,
+        wgpu::Backends::all() - native - wgpu::Backends::BROWSER_WEBGPU,
+    ]
+}
+
 /// Creates the GPU context using the first window's surface, so the adapter is guaranteed to be
 /// able to present to it (required for WebGL).
 pub(crate) async fn init(
@@ -88,17 +110,30 @@ pub(crate) async fn init(
 /// software adapter (WARP, lavapipe, llvmpipe) when there is no usable GPU.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn init_headless() -> Result<Gpu, Error> {
-    let instance =
-        wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
-    let request = |force_fallback_adapter| {
-        pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            power_preference: wgpu::PowerPreference::LowPower,
-            force_fallback_adapter,
-            compatible_surface: None,
-            ..Default::default()
-        }))
-    };
-    let adapter = request(false).or_else(|_| request(true))?;
+    // Native backend first, as for windows: besides being faster, this keeps tests running in
+    // parallel from initializing Mesa's GL driver on several threads at once, which crashes.
+    let mut found = None;
+    for backends in backend_attempts() {
+        let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
+        descriptor.backends = backends;
+        let instance = wgpu::Instance::new(descriptor);
+        let request = |force_fallback_adapter| {
+            pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+                power_preference: wgpu::PowerPreference::LowPower,
+                force_fallback_adapter,
+                compatible_surface: None,
+                ..Default::default()
+            }))
+        };
+        let adapter = request(false).or_else(|_| request(true));
+        let done = adapter.is_ok();
+        found = Some((instance, adapter));
+        if done {
+            break;
+        }
+    }
+    let (instance, adapter) = found.expect("at least one attempt");
+    let adapter = adapter?;
     log::debug!("headless: using {:?}", adapter.get_info());
     let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
         label: Some("bevel headless"),
