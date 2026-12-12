@@ -464,23 +464,22 @@ mod vista {
             );
         }
 
-        // The caption's top-left atlas texel is partly transparent; the blend with the
-        // desktop keeps a partial alpha through to the frame.
+        // The caption's top-left atlas texel is transparent (fully, or partly where the
+        // rounded corner is antialiased), so the desktop shows through at 1× and 2× alike.
         let caption = theme
             .resolve("Window.Caption.Active")
             .expect("the active caption");
         let (rect, atlas) = (caption.rect(), theme.atlas().expect("the atlas"));
         let corner_alpha = atlas.pixel(rect.x as u32, rect.y as u32).a;
         assert!(
-            (1..255).contains(&corner_alpha),
-            "the Vista caption corner keeps its antialiased alpha ({corner_alpha})"
+            corner_alpha < 255,
+            "the Vista caption corner is transparent ({corner_alpha})"
         );
-        let desktop = h.ui().scheme().desktop;
-        let desktop = [desktop.r, desktop.g, desktop.b, 255];
-        assert_ne!(
-            one.pixel(0, 0),
-            desktop,
-            "the antialiased caption corner covers part of the desktop pixel"
+        assert_nearest_double(
+            &one,
+            &two,
+            Rect::new(0, 0, 4, 4),
+            "the Vista caption corner over the desktop",
         );
     }
 

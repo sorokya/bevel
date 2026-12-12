@@ -140,6 +140,14 @@ pub struct ThemeMetrics {
     /// The height of a caption button; Classic's is the caption height minus 4.
     #[serde(default = "default_caption_button_height")]
     pub caption_button_height: i32,
+    /// A fixed dialog's close-button width; 0 uses
+    /// [`ThemeMetrics::caption_button_width`]. Vista's single close is 42 rather than 28.
+    #[serde(default)]
+    pub fixed_caption_button_width: i32,
+    /// A fixed dialog's close-button height; 0 uses
+    /// [`ThemeMetrics::caption_button_height`].
+    #[serde(default)]
+    pub fixed_caption_button_height: i32,
     /// A caption button's top offset from the window's top edge.
     #[serde(default = "default_caption_button_margin")]
     pub caption_button_top: i32,
@@ -159,6 +167,12 @@ pub struct ThemeMetrics {
     pub caption_button_gap: i32,
     /// A scroll bar's width.
     pub scrollbar_size: i32,
+    /// The width of a scroll bar's gripper.
+    #[serde(default = "default_scrollbar_gripper_width")]
+    pub scrollbar_gripper_width: i32,
+    /// The height of a scroll bar's gripper.
+    #[serde(default = "default_scrollbar_gripper_height")]
+    pub scrollbar_gripper_height: i32,
     /// One menu bar line's height.
     pub menu_height: i32,
     /// Space either side of a menu bar item's caption.
@@ -318,6 +332,8 @@ impl From<Metrics> for ThemeMetrics {
             caption_height: metrics.caption_height,
             caption_button_width: metrics.caption_button_width,
             scrollbar_size: metrics.scrollbar_size,
+            scrollbar_gripper_width: 6,
+            scrollbar_gripper_height: 7,
             menu_height: metrics.menu_height,
             toolbar_height: 29,
             status_height: 20,
@@ -326,6 +342,8 @@ impl From<Metrics> for ThemeMetrics {
             fixed_border_width: 3,
             fixed_caption_height: 0,
             caption_button_height: (metrics.caption_height - 4).max(1),
+            fixed_caption_button_width: 0,
+            fixed_caption_button_height: 0,
             caption_button_top: 2,
             fixed_caption_button_top: 0,
             caption_button_right: 2,
@@ -387,6 +405,12 @@ const fn default_caption_button_height() -> i32 {
 }
 const fn default_caption_button_margin() -> i32 {
     2
+}
+const fn default_scrollbar_gripper_width() -> i32 {
+    6
+}
+const fn default_scrollbar_gripper_height() -> i32 {
+    7
 }
 const fn default_menu_bar_padding() -> i32 {
     6
@@ -1128,7 +1152,7 @@ impl Theme {
     /// feature. Decoding happens here rather than on the first frame; the images are a
     /// 320×192 atlas (under 2 KB of neutral luminance) and its role map, so the explicit
     /// `Theme::xp()` call is the only cost and a Classic-only app never includes or decodes
-    /// them. The atlas is recolored lazily per scheme by [`Theme::recolored_atlas`].
+    /// them. The atlas is recolored lazily per scheme by `Theme::recolored_atlas`.
     pub fn xp() -> Result<Self, Error> {
         crate::include_theme!(
             "../../themes/xp",
@@ -1146,7 +1170,7 @@ impl Theme {
     /// The manifest, both atlases and the scheme are compiled in by the `theme-vista`
     /// feature. The art is opaque only: the Aero Basic look is faked with gradients and a
     /// highlight sheen rather than DWM glass (the "Vista look" decision). The atlas is
-    /// recolored lazily by [`Theme::recolored_atlas`].
+    /// recolored lazily by `Theme::recolored_atlas`.
     pub fn vista() -> Result<Self, Error> {
         crate::include_theme!("../../themes/vista", "schemes/aero-basic.ron")
     }
@@ -1225,6 +1249,14 @@ fn validate_metrics(file: &str, metrics: &ThemeMetrics) -> Result<(), Error> {
         ("fixed_caption_height", metrics.fixed_caption_height),
         ("caption_button_width", metrics.caption_button_width),
         ("caption_button_height", metrics.caption_button_height),
+        (
+            "fixed_caption_button_width",
+            metrics.fixed_caption_button_width,
+        ),
+        (
+            "fixed_caption_button_height",
+            metrics.fixed_caption_button_height,
+        ),
         ("caption_button_top", metrics.caption_button_top),
         ("fixed_caption_button_top", metrics.fixed_caption_button_top),
         ("caption_button_right", metrics.caption_button_right),
@@ -1234,6 +1266,8 @@ fn validate_metrics(file: &str, metrics: &ThemeMetrics) -> Result<(), Error> {
         ),
         ("caption_button_gap", metrics.caption_button_gap),
         ("scrollbar_size", metrics.scrollbar_size),
+        ("scrollbar_gripper_width", metrics.scrollbar_gripper_width),
+        ("scrollbar_gripper_height", metrics.scrollbar_gripper_height),
         ("menu_height", metrics.menu_height),
         ("menu_bar_padding", metrics.menu_bar_padding),
         ("menu_item_height", metrics.menu_item_height),

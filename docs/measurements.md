@@ -271,3 +271,31 @@ laptop's desktop was being shown over Remote Desktop during the run, which usual
 it to about 30 frames a second; that probably explains its 32 frames and its low CPU, but
 a run on its own display wasn't made.
 
+
+## M4: XP/Vista themes in the examples (items 14 and 15)
+
+2026-12-12. `gallery` and `explorer` now enable `theme-xp` and `theme-vista` in their own
+`Cargo.toml`, and the new `appearance` editor enables both too. Native builds load the three
+`.bvf` strikes from `assets/fonts/`; the browser builds embed them with `include_bytes!`
+(497,917 B of font data, plus the XP 12,382 B and Vista 11,973 B atlas PNGs). `bevel`'s own
+default feature set is still Classic-only, and `hello` is unchanged.
+
+`cargo xtask size`, Linux x86_64, unstripped release binaries and `wasm-release` + `wasm-opt
+-Oz`; measurements are the tool's KiB and gzipped KiB:
+
+| Example | Artifact | Before item 15 | After | Change |
+| --- | --- | ---: | ---: | ---: |
+| gallery | native | 13387.9 (4108.4 gz) | 13918.8 (4292.5 gz) | +530.9 (+184.1 gz) |
+| gallery | wasm | 2315.0 (935.4 gz) | 3120.5 (1246.7 gz) | +805.5 (+311.3 gz) |
+| explorer | native | 13635.3 (4188.2 gz) | 14275.5 (4405.1 gz) | +640.2 (+216.9 gz) |
+| explorer | wasm | 2296.8 (940.3 gz) | 3125.8 (1257.9 gz) | +829.0 (+317.6 gz) |
+| appearance | native | — | 14131.8 (4353.0 gz) | new |
+
+The native growth is the XP/Vista theme code plus both built-in atlases; the fonts are read
+from disk at startup and cost no binary space there. The browser growth is mostly the three
+embedded strikes (about 486 KiB) and the atlases (about 24 KiB); the rest is the recolor,
+theme-selection and example code. `wasm-bindgen`'s glue is unchanged. The first frame still
+starts in Classic and paints no theme texture; `Theme::xp()`/`Theme::vista()` decode their
+atlases only when the app selects them, and the recolor is the one-off 1.2–5.4 ms measured in
+the M4 item 5 notes. Idle CPU is unchanged at 0 %: the theme texture and atlas are uploaded
+only on a theme or scheme change.

@@ -26,6 +26,8 @@ pub(crate) struct FrameSizes {
     caption_height: i32,
     fixed_caption_height: i32,
     button: Size,
+    /// A fixed dialog's close button size (Vista's 42×15 single close).
+    fixed_button: Size,
     button_top: i32,
     fixed_button_top: i32,
     button_right: i32,
@@ -56,6 +58,7 @@ impl FrameSizes {
             caption_height: metrics.caption_height,
             fixed_caption_height: metrics.caption_height,
             button: metrics.caption_button(),
+            fixed_button: metrics.caption_button(),
             button_top: 2,
             fixed_button_top: 2,
             button_right: 2,
@@ -83,6 +86,18 @@ impl FrameSizes {
             button: Size::new(
                 metrics.caption_button_width.max(1),
                 metrics.caption_button_height.max(1),
+            ),
+            fixed_button: Size::new(
+                if metrics.fixed_caption_button_width > 0 {
+                    metrics.fixed_caption_button_width
+                } else {
+                    metrics.caption_button_width.max(1)
+                },
+                if metrics.fixed_caption_button_height > 0 {
+                    metrics.fixed_caption_button_height
+                } else {
+                    metrics.caption_button_height.max(1)
+                },
             ),
             button_top: metrics.caption_button_top.max(0),
             fixed_button_top: if metrics.fixed_caption_button_top > 0 {
@@ -263,7 +278,10 @@ impl FrameLayout {
                 caption_height,
             )
         };
-        let button = sizes.button;
+        let button = match style {
+            BorderStyle::Sizeable => sizes.button,
+            BorderStyle::Dialog => sizes.fixed_button,
+        };
         let client_top = caption.bottom() + i32::from(sizes.client_separator);
         let client = Rect::new(
             outer.x + border,
@@ -534,7 +552,14 @@ pub(crate) fn paint(
         let enabled = *button != CaptionButton::Close || layout.close_enabled;
         let pressed = enabled && look.pressed == Some(*button);
         let hot = enabled && look.hot == Some(*button);
-        paint_caption_button(cx, *rect, *button, pressed, hot, enabled);
+        // Vista fixed dialogs draw their 42 px single close part; XP resolves the name to
+        // its own CloseButton, and Classic has no parts.
+        let part = if layout.style == BorderStyle::Dialog && *button == CaptionButton::Close {
+            "CloseButtonSingle"
+        } else {
+            button.part()
+        };
+        paint_caption_button(cx, *rect, *button, part, pressed, hot, enabled);
     }
 
     // Caption text, left-aligned and clipped short of the buttons.
@@ -592,6 +617,7 @@ fn paint_caption_button(
     cx: &mut PaintCx<'_>,
     rect: Rect,
     button: CaptionButton,
+    part: &str,
     pressed: bool,
     hot: bool,
     enabled: bool,
@@ -605,7 +631,7 @@ fn paint_caption_button(
     } else {
         PartState::Normal
     };
-    if cx.nine_slice_part("Window", button.part(), state, rect) {
+    if cx.nine_slice_part("Window", part, state, rect) {
         return;
     }
 

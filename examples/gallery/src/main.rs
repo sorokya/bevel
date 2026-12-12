@@ -1,18 +1,49 @@
 //! Every M1 widget on one form: buttons, check boxes, radio buttons, edit boxes, group
 //! boxes, panels and labels, laid out with Align, Anchors, AutoSize (the labels) and
-//! Constraints, with a scheme switcher.
+//! Constraints, with a theme and scheme switcher.
 //!
-//! The third scheme is read from a RON file at run time: `assets/schemes/sandstone.ron`
-//! (built in), or the file named on the command line (`cargo run -p gallery -- my.ron`).
+//! Classic is the default and its row is unchanged; selecting XP or Vista from the
+//! View menu shows the theme row. The third Classic scheme is read from a RON file at run
+//! time: `assets/schemes/sandstone.ron` (built in), or the file named on the command line
+//! (`cargo run -p gallery -- my.ron`).
 
 use bevel::{
-    Align, Anchors, Application, Bevel, Button, CheckBox, CheckState, Constraints, Edit, Font,
-    FormId, GroupBox, Handle, KeyboardCues, Label, Menu, MenuItem, Panel, Point, RadioButton,
-    Scheme, Ui,
+    Align, Anchors, Application, Bevel, Button, CheckBox, CheckState, ComboBox, Constraints, Edit,
+    Font, FormId, GroupBox, Handle, KeyboardCues, Label, Menu, MenuItem, Panel, Point, RadioButton,
+    Scheme, Theme, Ui,
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
 const SANDSTONE: &str = include_str!("../../../assets/schemes/sandstone.ron");
+
+/// The themes the gallery can show. Classic is the default and needs no data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ThemeChoice {
+    Classic,
+    Xp,
+    Vista,
+}
+
+impl ThemeChoice {
+    /// The theme's name for the status line and menu checks.
+    pub fn name(self) -> &'static str {
+        match self {
+            ThemeChoice::Classic => "Classic",
+            ThemeChoice::Xp => "XP",
+            ThemeChoice::Vista => "Vista",
+        }
+    }
+
+    /// Builds the theme. Classic is a data-less value so switching back needs no special case;
+    /// XP and Vista are compiled in by the features the example enables.
+    fn build(self) -> Theme {
+        match self {
+            ThemeChoice::Classic => Theme::classic(),
+            ThemeChoice::Xp => Theme::xp().expect("the embedded XP theme loads"),
+            ThemeChoice::Vista => Theme::vista().expect("the embedded Vista theme loads"),
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Which {
@@ -24,6 +55,12 @@ pub enum Which {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Msg {
     Scheme(Which),
+    /// Switches the whole app to Classic, XP or Vista. Its default scheme is applied, or for
+    /// Classic the scheme the user last chose there.
+    Theme(ThemeChoice),
+    /// Selects one of the active theme's schemes by index; the last row is the RON file when
+    /// it loaded.
+    ThemeScheme(Option<usize>),
     Pushed,
     Default,
     Cancel,
@@ -40,18 +77,132 @@ pub enum Msg {
 
 pub struct Gallery {
     form: FormId,
-    /// The scheme radio buttons, in `Which` order.
+    /// The scheme radio buttons, in `Which` order (Classic only).
     schemes: [Handle<RadioButton<Msg>>; 3],
     scheme: Which,
+    /// The controls that make up the Classic scheme row; hidden while a data theme is active.
+    classic_row: Vec<ClassicRow>,
+    /// The controls that only make sense with a data theme: theme radios and the scheme box.
+    theme_row: [Handle<RadioButton<Msg>>; 3],
+    theme_label: Handle<Label>,
+    scheme_label: Handle<Label>,
+    scheme_box: Handle<ComboBox<Msg>>,
+    theme: ThemeChoice,
+    /// The active theme's scheme names, in menu and combo-box order.
+    theme_schemes: Vec<String>,
+    /// Whether the RON file's scheme is the one showing in the themed selector.
+    file_selected: bool,
+    /// The text the Classic status line shows when no theme message is being reported.
+    idle_status: String,
     status: Handle<Label>,
     echo: Handle<Edit<Msg>>,
     /// The scheme from the RON file, or why it didn't load.
     file_scheme: Result<Scheme, String>,
 }
 
+/// One widget of the Classic scheme row, so the row can be hidden and shown as a unit.
+#[derive(Clone, Copy)]
+enum ClassicRow {
+    Label(Handle<Label>),
+    Radio(Handle<RadioButton<Msg>>),
+}
+
+impl ClassicRow {
+    fn set_visible(self, ui: &mut Ui<Msg>, visible: bool) {
+        match self {
+            ClassicRow::Label(handle) => ui[handle].set_visible(visible),
+            ClassicRow::Radio(handle) => ui[handle].set_visible(visible),
+        }
+    }
+}
+
+/// The theme faces the examples use. Fonts are not part of the MIT `bevel` crate
+/// (`assets/fonts/README.md`); an app that embeds one must ship its license.
+///
+/// Native builds read the `.bvf` strikes from `assets/fonts/` (the current directory, the
+/// workspace beside this source tree, or next to the executable). The browser build embeds
+/// them with `include_bytes!` because it has no file system.
+#[cfg(not(target_arch = "wasm32"))]
+mod theme_fonts {
+    use std::path::PathBuf;
+
+    use bevel::Font;
+
+    pub const FAMILIES: [(&str, &str); 3] = [
+        ("bevel XP Sans", "bevel-xp-sans.bvf"),
+        ("bevel UI Sans", "bevel-ui-sans.bvf"),
+        ("bevel Caption Sans", "bevel-caption-sans.bvf"),
+    ];
+
+    /// Where an asset may be, in the order they are tried. `BEVEL_FONTS` wins so a packaged
+    /// app can point at its own directory; then the workspace layout (`cargo run` from the
+    /// root and `cargo test` from the example crate), then a copy installed beside the exe.
+    fn candidates(file: &str) -> Vec<PathBuf> {
+        let mut dirs = Vec::new();
+        if let Some(dir) = std::env::var_os("BEVEL_FONTS") {
+            dirs.push(PathBuf::from(dir));
+        }
+        dirs.push(PathBuf::from("assets/fonts"));
+        dirs.push(PathBuf::from(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/fonts"
+        )));
+        if let Ok(exe) = std::env::current_exe()
+            && let Some(dir) = exe.parent()
+        {
+            dirs.push(dir.join("assets/fonts"));
+            dirs.push(dir.join("fonts"));
+        }
+        dirs.into_iter().map(|dir| dir.join(file)).collect()
+    }
+
+    /// Loads and registers the three theme faces, returning the families not found.
+    pub fn register<M: Send + 'static>(ui: &mut bevel::Ui<M>) -> Vec<&'static str> {
+        let mut missing = Vec::new();
+        for (family, file) in FAMILIES {
+            let font = candidates(file).into_iter().find_map(|path| {
+                let bytes = std::fs::read(path).ok()?;
+                Font::from_bytes(&bytes).ok()
+            });
+            match font {
+                Some(font) => ui.set_theme_font(family, font),
+                None => missing.push(family),
+            }
+        }
+        missing
+    }
+}
+
+/// The browser has no file system, so the example embeds the strikes (not bevel: the crate
+/// stays MIT and font-free).
+#[cfg(target_arch = "wasm32")]
+mod theme_fonts {
+    use bevel::Font;
+
+    const XP: &[u8] = include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf");
+    const UI: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
+    const CAPTION: &[u8] = include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf");
+
+    pub fn register<M: Send + 'static>(ui: &mut bevel::Ui<M>) -> Vec<&'static str> {
+        for (family, bytes) in [
+            ("bevel XP Sans", XP),
+            ("bevel UI Sans", UI),
+            ("bevel Caption Sans", CAPTION),
+        ] {
+            ui.set_theme_font(
+                family,
+                Font::from_bytes(bytes).expect("the bundled strike is valid"),
+            );
+        }
+        Vec::new()
+    }
+}
+
 /// The scheme file named on the command line, or the built-in example.
 fn file_scheme() -> Result<Scheme, String> {
-    #[cfg(not(target_arch = "wasm32"))]
+    // Not under `cargo test`: the test binary's own arguments (`--quiet`, filters) would be
+    // read as a path and the built-in scheme would never load.
+    #[cfg(all(not(target_arch = "wasm32"), not(test)))]
     if let Some(path) = std::env::args_os().nth(1) {
         let text = std::fs::read_to_string(&path)
             .map_err(|e| format!("{}: {e}", path.to_string_lossy()))?;
@@ -60,11 +211,144 @@ fn file_scheme() -> Result<Scheme, String> {
     Scheme::from_ron(SANDSTONE).map_err(|e| e.to_string())
 }
 
+impl Gallery {
+    /// Rebuilds the menu so its radio marks follow the active theme and scheme.
+    fn refresh_menu(&mut self, ui: &mut Ui<Msg>) {
+        let current_name = ui.scheme().name.clone();
+        let menu = menu_bar(
+            self.theme,
+            self.scheme,
+            &current_name,
+            &self.theme_schemes,
+            self.file_scheme.is_ok(),
+        );
+        ui.set_menu(self.form, Some(menu));
+    }
+
+    /// Shows either the Classic scheme row or the theme row, so Classic's default layout and
+    /// every existing snapshot stay exactly as they were.
+    fn show_theme_row(&mut self, ui: &mut Ui<Msg>, themed: bool) {
+        for row in &self.classic_row {
+            row.set_visible(ui, !themed);
+        }
+        ui[self.theme_label].set_visible(themed);
+        for radio in self.theme_row {
+            ui[radio].set_visible(themed);
+        }
+        ui[self.scheme_label].set_visible(themed);
+        ui[self.scheme_box].set_visible(themed);
+    }
+
+    /// Checks the theme radio and selects the scheme in the combo box.
+    fn sync_theme_controls(&mut self, ui: &mut Ui<Msg>, scheme_name: &str) {
+        let choice = self.theme;
+        for (radio, theme) in self.theme_row.into_iter().zip([
+            ThemeChoice::Classic,
+            ThemeChoice::Xp,
+            ThemeChoice::Vista,
+        ]) {
+            ui[radio].set_checked(theme == choice);
+        }
+        let file_name = self
+            .file_scheme
+            .as_ref()
+            .ok()
+            .map(|scheme| format!("{} (RON file)", scheme.name));
+        let mut items = self.theme_schemes.clone();
+        if let Some(name) = &file_name {
+            items.push(name.clone());
+        }
+        let selected = if self.file_selected {
+            file_name.as_ref().map(|_| items.len() - 1)
+        } else {
+            items.iter().position(|item| item == scheme_name)
+        };
+        ui[self.scheme_box].set_items(items);
+        ui[self.scheme_box].select(selected);
+    }
+
+    fn change_theme(&mut self, ui: &mut Ui<Msg>, choice: ThemeChoice) -> String {
+        self.theme = choice;
+        match choice {
+            ThemeChoice::Classic => {
+                ui.set_theme(Theme::classic());
+                self.theme_schemes.clear();
+                self.show_theme_row(ui, false);
+                // Restore the Classic scheme the user had chosen before leaving Classic, not
+                // the theme's default, so switching back is visually exact.
+                let which = self.scheme;
+                let scheme = match which {
+                    Which::Standard => Scheme::windows_standard(),
+                    Which::Classic => Scheme::windows_classic(),
+                    Which::File => self
+                        .file_scheme
+                        .clone()
+                        .unwrap_or_else(|_| Scheme::windows_standard()),
+                };
+                let name = scheme.name.clone();
+                ui.set_scheme(scheme);
+                self.file_selected = which == Which::File;
+                for (index, radio) in self.schemes.into_iter().enumerate() {
+                    ui[radio].set_checked(index == which as usize);
+                }
+                self.refresh_menu(ui);
+                format!("Theme: Classic, scheme: {name}")
+            }
+            ThemeChoice::Xp | ThemeChoice::Vista => {
+                let theme = choice.build();
+                self.theme_schemes = theme.schemes().map(|s| s.name.clone()).collect();
+                ui.set_theme(theme);
+                self.file_selected = false;
+                self.show_theme_row(ui, true);
+                let name = ui.scheme().name.clone();
+                self.sync_theme_controls(ui, &name);
+                self.refresh_menu(ui);
+                format!("Theme: {}, scheme: {name}", choice.name())
+            }
+        }
+    }
+
+    fn change_theme_scheme(&mut self, ui: &mut Ui<Msg>, index: Option<usize>) -> String {
+        let Some(index) = index else {
+            return "No scheme selected.".to_string();
+        };
+        if index < self.theme_schemes.len() {
+            let name = self.theme_schemes[index].clone();
+            let Some(scheme) = ui.theme().and_then(|theme| theme.scheme(&name)).cloned() else {
+                return format!("No scheme named {name:?} in {}", self.theme.name());
+            };
+            let name = scheme.name.clone();
+            ui.set_scheme(scheme);
+            self.file_selected = false;
+            self.sync_theme_controls(ui, &name);
+            self.refresh_menu(ui);
+            return format!("Theme: {}, scheme: {name}", self.theme.name());
+        }
+        match &self.file_scheme {
+            Ok(scheme) => {
+                let text = format!(
+                    "Theme: {}, scheme: {} (RON file)",
+                    self.theme.name(),
+                    scheme.name
+                );
+                ui.set_scheme(scheme.clone());
+                self.file_selected = true;
+                let name = scheme.name.clone();
+                self.sync_theme_controls(ui, &name);
+                self.refresh_menu(ui);
+                text
+            }
+            Err(error) => error.clone(),
+        }
+    }
+}
+
 impl Application for Gallery {
     type Message = Msg;
 
     fn init(ui: &mut Ui<Msg>) -> Self {
         ui.set_font(Font::from_bytes(FONT).expect("the bundled font is valid"));
+        let missing_fonts = theme_fonts::register(ui);
         let file_scheme = file_scheme();
         let file_caption = match &file_scheme {
             Ok(scheme) => format!("&{} (RON file)", scheme.name),
@@ -76,12 +360,19 @@ impl Application for Gallery {
             .form()
             .caption("Bevel Gallery")
             .size(520, 400)
-            .menu(menu_bar(Which::Standard, file_ok))
+            .menu(menu_bar(
+                ThemeChoice::Classic,
+                Which::Standard,
+                "",
+                &[],
+                file_ok,
+            ))
             .on_context_menu(Msg::ContextMenu);
 
-        // Top: the scheme switcher.
+        // Top: the scheme switcher (Classic). A data theme hides this row and shows the theme
+        // row in its place, so Classic's rendering is unchanged.
         let top = form.add(Panel::new().align(Align::Top).bounds(0, 0, 0, 31));
-        form.add_to(top, Label::new("Scheme:").bounds(8, 9, 44, 13));
+        let scheme_label = form.add_to(top, Label::new("Scheme:").bounds(8, 9, 44, 13));
         let standard = form.add_to(
             top,
             RadioButton::new("&Windows Standard")
@@ -102,6 +393,50 @@ impl Application for Gallery {
                 .bounds(300, 7, 200, 17)
                 .on_select(Msg::Scheme(Which::File)),
         );
+        let classic_row = vec![
+            ClassicRow::Label(scheme_label),
+            ClassicRow::Radio(standard),
+            ClassicRow::Radio(classic),
+            ClassicRow::Radio(file),
+        ];
+
+        // The data-theme row, hidden until one is selected.
+        let theme_label = form.add_to(
+            top,
+            Label::new("Theme:").visible(false).bounds(8, 9, 44, 13),
+        );
+        let classic_theme = form.add_to(
+            top,
+            RadioButton::new("&Classic")
+                .visible(false)
+                .bounds(56, 7, 68, 17)
+                .on_select(Msg::Theme(ThemeChoice::Classic)),
+        );
+        let xp_theme = form.add_to(
+            top,
+            RadioButton::new("&XP")
+                .visible(false)
+                .bounds(128, 7, 44, 17)
+                .on_select(Msg::Theme(ThemeChoice::Xp)),
+        );
+        let vista_theme = form.add_to(
+            top,
+            RadioButton::new("&Vista")
+                .visible(false)
+                .bounds(176, 7, 58, 17)
+                .on_select(Msg::Theme(ThemeChoice::Vista)),
+        );
+        let scheme_label2 = form.add_to(
+            top,
+            Label::new("Scheme:").visible(false).bounds(252, 9, 48, 13),
+        );
+        let scheme_box = form.add_to(
+            top,
+            ComboBox::new()
+                .visible(false)
+                .bounds(304, 3, 196, 21)
+                .on_change(Msg::ThemeScheme),
+        );
 
         // Bottom: a status bar.
         let bottom = form.add(
@@ -110,9 +445,17 @@ impl Application for Gallery {
                 .align(Align::Bottom)
                 .bounds(0, 0, 0, 19),
         );
+        let status_text = if missing_fonts.is_empty() {
+            "Tab, arrows, Alt+letters, Enter and Esc all work.".to_string()
+        } else {
+            format!(
+                "Fonts not found ({}); using MS Sans Serif. See assets/fonts/.",
+                missing_fonts.join(", ")
+            )
+        };
         let status = form.add_to(
             bottom,
-            Label::new("Tab, arrows, Alt+letters, Enter and Esc all work.")
+            Label::new(status_text.clone())
                 .auto_size(false)
                 .anchors(Anchors::LEFT | Anchors::TOP | Anchors::RIGHT)
                 .bounds(4, 2, 400, 13),
@@ -281,6 +624,15 @@ impl Application for Gallery {
             form: form.id(),
             schemes: [standard, classic, file],
             scheme: Which::Standard,
+            classic_row,
+            theme_row: [classic_theme, xp_theme, vista_theme],
+            theme_label,
+            scheme_label: scheme_label2,
+            scheme_box,
+            theme: ThemeChoice::Classic,
+            theme_schemes: Vec::new(),
+            file_selected: false,
+            idle_status: status_text.clone(),
             status,
             echo: echo.expect("the echo row"),
             file_scheme,
@@ -305,10 +657,17 @@ impl Application for Gallery {
                 ui.set_scheme(scheme);
                 // The radio buttons and the menu show the choice, whichever was used.
                 self.scheme = *which;
+                self.file_selected = *which == Which::File;
                 ui[self.schemes[*which as usize]].set_checked(true);
-                ui.set_menu(self.form, Some(menu_bar(*which, self.file_scheme.is_ok())));
+                if self.theme != ThemeChoice::Classic {
+                    let name = ui.scheme().name.clone();
+                    self.sync_theme_controls(ui, &name);
+                }
+                self.refresh_menu(ui);
                 text
             }
+            Msg::Theme(choice) => self.change_theme(ui, *choice),
+            Msg::ThemeScheme(index) => self.change_theme_scheme(ui, *index),
             Msg::Pushed => "Push me was clicked.".into(),
             Msg::Default => "Default was clicked.".into(),
             Msg::Cancel => "Cancel was clicked.".into(),
@@ -329,9 +688,15 @@ impl Application for Gallery {
                 "Keyboard cues changed.".into()
             }
             Msg::ContextMenu(point) => {
-                let menu = scheme_menu(self.scheme, self.file_scheme.is_ok())
-                    .separator()
-                    .item(MenuItem::new("&About Bevel Gallery").on_click(Msg::About));
+                let menu = scheme_menu(
+                    self.theme,
+                    self.scheme,
+                    &ui.scheme().name.clone(),
+                    &self.theme_schemes,
+                    self.file_scheme.is_ok(),
+                )
+                .separator()
+                .item(MenuItem::new("&About Bevel Gallery").on_click(Msg::About));
                 ui.popup_menu(self.form, menu, *point);
                 format!("Context menu at {}, {}", point.x, point.y)
             }
@@ -343,31 +708,86 @@ impl Application for Gallery {
         };
         // Logged too, for the OS-level input tests (tools/linux-ui, tools/desktop-drive).
         log::info!(target: "gallery", "{status}");
-        ui[self.status].set_caption(status);
+        // Switching back to Classic restores the frame exactly, status line included; the log
+        // still records the theme change.
+        if matches!(msg, Msg::Theme(ThemeChoice::Classic)) {
+            ui[self.status].set_caption(self.idle_status.clone());
+        } else {
+            ui[self.status].set_caption(status);
+        }
     }
 }
 
-/// The scheme choices, as radio items.
-fn scheme_menu(current: Which, file_ok: bool) -> Menu<Msg> {
+/// The scheme choices for the active theme, as radio items. Classic keeps the two built-in
+/// schemes and the RON file in the positions the example has always used.
+fn scheme_menu(
+    theme: ThemeChoice,
+    current: Which,
+    current_name: &str,
+    theme_schemes: &[String],
+    file_ok: bool,
+) -> Menu<Msg> {
     let item = |caption: &str, which: Which| {
         MenuItem::new(caption)
             .on_click(Msg::Scheme(which))
             .radio(true)
             .checked(current == which)
     };
-    Menu::new()
-        .item(item("Windows &Standard", Which::Standard))
-        .item(item("Windows &Classic", Which::Classic))
-        .item(item("&RON File", Which::File).enabled(file_ok))
+    if theme == ThemeChoice::Classic {
+        return Menu::new()
+            .item(item("Windows &Standard", Which::Standard))
+            .item(item("Windows &Classic", Which::Classic))
+            .item(item("&RON File", Which::File).enabled(file_ok));
+    }
+    let mut menu = Menu::new();
+    for (index, name) in theme_schemes.iter().enumerate() {
+        menu = menu.item(
+            MenuItem::new(name.clone())
+                .on_click(Msg::ThemeScheme(Some(index)))
+                .radio(true)
+                .checked(name == current_name),
+        );
+    }
+    if file_ok {
+        menu = menu
+            .separator()
+            .item(MenuItem::new("&RON File").on_click(Msg::Scheme(Which::File)));
+    }
+    menu
 }
 
-fn menu_bar(current: Which, file_ok: bool) -> Menu<Msg> {
+/// Class, XP and Vista, as radio items under View → Theme.
+fn theme_menu(current: ThemeChoice) -> Menu<Msg> {
+    let item = |name: &str, theme: ThemeChoice| {
+        MenuItem::new(name)
+            .on_click(Msg::Theme(theme))
+            .radio(true)
+            .checked(current == theme)
+    };
+    Menu::new()
+        .item(item("&Classic", ThemeChoice::Classic))
+        .item(item("&XP", ThemeChoice::Xp))
+        .item(item("&Vista", ThemeChoice::Vista))
+}
+
+fn menu_bar(
+    theme: ThemeChoice,
+    current: Which,
+    current_name: &str,
+    theme_schemes: &[String],
+    file_ok: bool,
+) -> Menu<Msg> {
     Menu::new()
         .submenu(
             "&File",
             Menu::new().item(MenuItem::new("E&xit").on_click(Msg::Exit)),
         )
-        .submenu("&View", scheme_menu(current, file_ok))
+        .submenu(
+            "&View",
+            scheme_menu(theme, current, current_name, theme_schemes, file_ok)
+                .separator()
+                .submenu("&Theme", theme_menu(theme)),
+        )
         .submenu(
             "&Help",
             Menu::new().item(MenuItem::new("&About Bevel Gallery").on_click(Msg::About)),
@@ -429,7 +849,7 @@ fn main() {
 mod tests {
     use bevel::{Key, Modifiers, Point, testing::Harness};
 
-    use super::{Gallery, Msg};
+    use super::{Gallery, Msg, ThemeChoice};
 
     fn harness() -> Harness<Gallery> {
         Harness::<Gallery>::new(540, 420).expect("a GPU adapter")
@@ -487,6 +907,48 @@ mod tests {
         // The radio button follows the menu.
         let classic_radio = h.app().schemes[1];
         assert!(h.ui()[classic_radio].is_checked());
+    }
+
+    #[test]
+    fn the_menu_switches_themes() {
+        let mut h = harness();
+        // Alt+V opens View; skip the three scheme items and the separator, open Theme, then
+        // pick the second item: XP.
+        h.press_key(Key::Char('v'), Modifiers::ALT);
+        for _ in 0..3 {
+            h.press_key(Key::Down, Modifiers::NONE);
+        }
+        h.press_key(Key::Right, Modifiers::NONE);
+        h.press_key(Key::Down, Modifiers::NONE);
+        h.press_key(Key::Enter, Modifiers::NONE);
+        let status = h.app().status;
+        assert_eq!(h.ui()[status].caption(), "Theme: XP, scheme: Luna Blue");
+        // The theme row appeared and the Classic row is hidden.
+        let xp_radio = h.app().theme_row[1];
+        assert!(h.ui()[xp_radio].is_visible());
+        assert!(h.ui()[xp_radio].is_checked());
+        let classic_radio = h.app().schemes[0];
+        assert!(!h.ui()[classic_radio].is_visible());
+    }
+
+    #[test]
+    fn switching_themes_and_back_restores_classic() {
+        let mut h = harness();
+        let classic = h.render();
+        h.send(Msg::Theme(ThemeChoice::Xp));
+        h.assert_snapshot("gallery_xp");
+        h.send(Msg::ThemeScheme(Some(1)));
+        h.assert_snapshot("gallery_xp_olive");
+        h.send(Msg::ThemeScheme(Some(2)));
+        h.assert_snapshot("gallery_xp_silver");
+        h.send(Msg::Theme(ThemeChoice::Vista));
+        h.assert_snapshot("gallery_vista");
+        h.send(Msg::Theme(ThemeChoice::Classic));
+        assert_eq!(
+            classic,
+            h.render(),
+            "Classic renders exactly as it did before the switch"
+        );
     }
 
     #[test]

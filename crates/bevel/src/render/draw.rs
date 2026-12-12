@@ -207,8 +207,9 @@ impl DrawList {
             return;
         }
         // The corners keep their source texels and grow by `ui_scale` only; edges stretch
-        // along one axis and the centre along both. Shrink the far margins if the
-        // destination or the source cannot hold both, so no slice is inverted.
+        // along one axis and the centre along both. When the destination or the source cannot
+        // hold both margins, shrink the near margin first so the far (right/bottom) border
+        // survives a window smaller than its top glow, and no slice is inverted.
         let (left, right) = fit_margins(margins.left, margins.right, dest.width, source.width);
         let (top, bottom) = fit_margins(margins.top, margins.bottom, dest.height, source.height);
         let (sx, sy) = (source.x, source.y);
@@ -384,8 +385,8 @@ pub(crate) fn intersect(a: Rect, b: Rect) -> Rect {
 /// up inverted. The near margin is kept when it can be; otherwise it fills the space.
 fn fit_margins(near: i32, far: i32, dest: i32, source: i32) -> (i32, i32) {
     let limit = dest.min(source).max(0);
-    let near = near.clamp(0, limit);
-    let far = far.clamp(0, limit - near);
+    let far = far.clamp(0, limit);
+    let near = near.clamp(0, limit - far);
     (near, far)
 }
 
@@ -712,5 +713,41 @@ mod tests {
             }
         }
         assert_eq!(list.batches().len(), 1);
+    }
+
+    #[test]
+    fn nine_slice_keeps_the_far_border_when_the_near_margin_is_tall() {
+        let mut list = DrawList::new();
+        list.reset(1);
+        list.set_theme_size((32, 32));
+        list.nine_slice(
+            Rect::new(0, 0, 10, 10),
+            Rect::new(0, 0, 8, 20),
+            PartMargins {
+                left: 2,
+                top: 16,
+                right: 2,
+                bottom: 2,
+            },
+            TextureSource::Theme,
+        );
+        let quads = corners(&list);
+        assert_eq!(quads.len(), 6, "the zero-height middle row emits nothing");
+        for quad in &quads[..3] {
+            for [_, y] in quad {
+                assert!(
+                    *y <= 8.0,
+                    "the near slice must stop short of the far border"
+                );
+            }
+        }
+        for quad in &quads[3..] {
+            for [_, y] in quad {
+                assert!(
+                    (8.0..=10.0).contains(y),
+                    "the far border must occupy the last two pixels"
+                );
+            }
+        }
     }
 }

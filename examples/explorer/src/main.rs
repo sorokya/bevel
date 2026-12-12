@@ -14,12 +14,111 @@ use bevel::{
     ComboStyle, Edit, Font, FormId, Handle, Image, ImageList, ImageView, Key, Label, ListBox,
     ListItem, ListView, Menu, MenuItem, MessageButtons, MessageIcon, ModalResult, Modifiers,
     NodeId, PageControl, Panel, Point, ScrollBox, Shortcut, Splitter, StatusBar, StatusPanel,
-    TabSheet, ToolBar, ToolButton, TreeNode, TreeView, Ui,
+    TabSheet, Theme, ToolBar, ToolButton, TreeNode, TreeView, Ui,
 };
 use fs::{Fs, Id, Kind};
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
 const ICONS: &[u8] = include_bytes!("../../../assets/icons/icons16.bmp");
+
+/// The themes the explorer can wear. Classic is the default, so its first frame is unchanged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ThemeChoice {
+    Classic,
+    Xp,
+    Vista,
+}
+
+impl ThemeChoice {
+    pub fn name(self) -> &'static str {
+        match self {
+            ThemeChoice::Classic => "Classic",
+            ThemeChoice::Xp => "XP",
+            ThemeChoice::Vista => "Vista",
+        }
+    }
+
+    fn build(self) -> Theme {
+        match self {
+            ThemeChoice::Classic => Theme::classic(),
+            ThemeChoice::Xp => Theme::xp().expect("the embedded XP theme loads"),
+            ThemeChoice::Vista => Theme::vista().expect("the embedded Vista theme loads"),
+        }
+    }
+}
+
+/// Theme faces are not part of the MIT `bevel` crate (`assets/fonts/README.md`). Native builds
+/// read them from `assets/fonts` (the current directory, the workspace source tree, or beside
+/// the executable); the browser embeds them because it has no file system.
+#[cfg(not(target_arch = "wasm32"))]
+mod theme_fonts {
+    use std::path::PathBuf;
+
+    use bevel::Font;
+
+    pub const FAMILIES: [(&str, &str); 3] = [
+        ("bevel XP Sans", "bevel-xp-sans.bvf"),
+        ("bevel UI Sans", "bevel-ui-sans.bvf"),
+        ("bevel Caption Sans", "bevel-caption-sans.bvf"),
+    ];
+
+    fn candidates(file: &str) -> Vec<PathBuf> {
+        let mut dirs = Vec::new();
+        if let Some(dir) = std::env::var_os("BEVEL_FONTS") {
+            dirs.push(PathBuf::from(dir));
+        }
+        dirs.push(PathBuf::from("assets/fonts"));
+        dirs.push(PathBuf::from(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/fonts"
+        )));
+        if let Ok(exe) = std::env::current_exe()
+            && let Some(dir) = exe.parent()
+        {
+            dirs.push(dir.join("assets/fonts"));
+            dirs.push(dir.join("fonts"));
+        }
+        dirs.into_iter().map(|dir| dir.join(file)).collect()
+    }
+
+    pub fn register<M: Send + 'static>(ui: &mut bevel::Ui<M>) -> Vec<&'static str> {
+        let mut missing = Vec::new();
+        for (family, file) in FAMILIES {
+            let font = candidates(file).into_iter().find_map(|path| {
+                let bytes = std::fs::read(path).ok()?;
+                Font::from_bytes(&bytes).ok()
+            });
+            match font {
+                Some(font) => ui.set_theme_font(family, font),
+                None => missing.push(family),
+            }
+        }
+        missing
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+mod theme_fonts {
+    use bevel::Font;
+
+    const XP: &[u8] = include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf");
+    const UI: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
+    const CAPTION: &[u8] = include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf");
+
+    pub fn register<M: Send + 'static>(ui: &mut bevel::Ui<M>) -> Vec<&'static str> {
+        for (family, bytes) in [
+            ("bevel XP Sans", XP),
+            ("bevel UI Sans", UI),
+            ("bevel Caption Sans", CAPTION),
+        ] {
+            ui.set_theme_font(
+                family,
+                Font::from_bytes(bytes).expect("the bundled strike is valid"),
+            );
+        }
+        Vec::new()
+    }
+}
 
 /// Indices in icons16.bmp.
 mod icon {
@@ -79,6 +178,7 @@ pub enum Msg {
     Refresh,
     ToggleToolbar,
     ToggleStatusBar,
+    Theme(ThemeChoice),
     Options,
     About,
     Exit,
@@ -130,6 +230,7 @@ pub struct Explorer {
     /// The sort column and whether it's descending.
     sort: (usize, bool),
     show_hidden: bool,
+    theme: ThemeChoice,
     properties: Option<Properties>,
     options: Option<Options>,
 }
@@ -273,7 +374,28 @@ fn main_menu() -> Menu<Msg> {
                         .shortcut(Shortcut::key(Key::F(5)))
                         .on_click(Msg::Refresh),
                 )
-                .item(MenuItem::new("&Options...").on_click(Msg::Options)),
+                .item(MenuItem::new("&Options...").on_click(Msg::Options))
+                .separator()
+                .submenu(
+                    "&Theme",
+                    Menu::new()
+                        .item(
+                            MenuItem::new("&Classic")
+                                .radio(true)
+                                .checked(true)
+                                .on_click(Msg::Theme(ThemeChoice::Classic)),
+                        )
+                        .item(
+                            MenuItem::new("&XP")
+                                .radio(true)
+                                .on_click(Msg::Theme(ThemeChoice::Xp)),
+                        )
+                        .item(
+                            MenuItem::new("&Vista")
+                                .radio(true)
+                                .on_click(Msg::Theme(ThemeChoice::Vista)),
+                        ),
+                ),
         )
         .submenu(
             "&Go",
@@ -297,6 +419,13 @@ impl Application for Explorer {
 
     fn init(ui: &mut Ui<Msg>) -> Self {
         ui.set_font(Font::from_bytes(FONT).expect("the bundled font is valid"));
+        let missing_fonts = theme_fonts::register(ui);
+        if !missing_fonts.is_empty() {
+            log::warn!(
+                "theme fonts not found ({}); falling back to MS Sans Serif (assets/fonts)",
+                missing_fonts.join(", ")
+            );
+        }
         let fs = Fs::demo();
         let images = icons();
         let sort_menu = Menu::new()
@@ -422,6 +551,7 @@ impl Application for Explorer {
             clipboard: None,
             sort: (0, false),
             show_hidden: false,
+            theme: ThemeChoice::Classic,
             properties: None,
             options: None,
         };
@@ -436,6 +566,9 @@ impl Application for Explorer {
             ui[tree].expand(node);
         }
         ui.focus(tree);
+        if !missing_fonts.is_empty() {
+            ui[status].set_text(1, format!("Fonts missing: {}", missing_fonts.join(", ")));
+        }
         app
     }
 
@@ -601,6 +734,7 @@ impl Application for Explorer {
                     view.items_mut()[index].set_checked(shown);
                 }
             }
+            Msg::Theme(choice) => self.apply_theme(ui, choice),
             Msg::Options => self.show_options(ui),
             Msg::OptionsApply => self.apply_options(ui),
             Msg::OptionsDone(result) => {
@@ -651,6 +785,31 @@ impl Application for Explorer {
 }
 
 impl Explorer {
+    /// Switches the whole app to a theme and reports it in the status bar, where the OS-level
+    /// tests can assert it.
+    fn apply_theme(&mut self, ui: &mut Ui<Msg>, choice: ThemeChoice) {
+        self.theme = choice;
+        ui.set_theme(choice.build());
+        if let Some(theme) = ui
+            .menu_mut(self.main)
+            .and_then(|menu| menu.items_mut()[2].submenu_mut())
+            .and_then(|view| view.items_mut()[8].submenu_mut())
+        {
+            for (index, item) in theme.items_mut().iter_mut().enumerate() {
+                item.set_checked(index == choice as usize);
+            }
+        }
+        let text = format!("Theme: {}, scheme: {}", choice.name(), ui.scheme().name);
+        log::info!(target: "explorer", "{text}");
+        if choice == ThemeChoice::Classic {
+            // Restore the ordinary object-count panels so the frame is pixel-identical to a
+            // fresh Classic window; the log line above still records the switch.
+            self.update_status(ui);
+        } else {
+            ui[self.status].set_text(0, text);
+        }
+    }
+
     /// Shows `id`'s contents, remembering where we were for Back when `record`.
     fn navigate(&mut self, ui: &mut Ui<Msg>, id: Id, record: bool) {
         if record && id != self.current {

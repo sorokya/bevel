@@ -1014,3 +1014,774 @@ mod vista_text_metrics {
         assert_eq!(file.width, 19, "the measured Segoe-role advance");
     }
 }
+
+#[cfg(feature = "theme-vista")]
+mod vista_snapshots {
+    use super::*;
+    use bevel::{
+        BorderStyle, CheckState, Font, FormId, GroupBox, Handle, KeyboardCues, Panel, Point,
+        RadioButton,
+    };
+
+    const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
+
+    const VISTA_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
+
+    fn use_vista_fonts<M: Send + 'static>(ui: &mut Ui<M>) {
+        ui.set_theme_font(
+            "bevel UI Sans",
+            Font::from_bytes(VISTA_FONT).expect("the Vista UI strike is valid"),
+        );
+    }
+
+    struct Controls {
+        hot: Handle<Button<()>>,
+        pressed: Handle<Button<()>>,
+        focused: Handle<Button<()>>,
+        edit: Handle<Edit<()>>,
+        check_hot: Handle<CheckBox<()>>,
+        radio_hot: Handle<RadioButton<()>>,
+    }
+
+    impl Application for Controls {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_font(Font::from_bytes(FONT).expect("valid font"));
+            use_vista_fonts(ui);
+            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            let mut form = ui
+                .form()
+                .caption("Vista controls")
+                .position(8, 8)
+                .size(360, 330);
+            form.add(Button::new("Normal").bounds(8, 8, 75, 21));
+            let hot = form.add(Button::new("Hot").bounds(88, 8, 75, 21));
+            let pressed = form.add(Button::new("Pressed").bounds(168, 8, 75, 21));
+            form.add(Button::new("Default").bounds(8, 34, 75, 21).default(true));
+            form.add(
+                Button::new("Disabled")
+                    .bounds(88, 34, 75, 21)
+                    .enabled(false),
+            );
+            let focused = form.add(Button::new("Focused").bounds(168, 34, 75, 21).on_click(()));
+            form.add(CheckBox::new("Unchecked").bounds(8, 62, 80, 17));
+            let check_hot = form.add(
+                CheckBox::new("Checked")
+                    .bounds(96, 62, 80, 17)
+                    .checked(true),
+            );
+            form.add(
+                CheckBox::new("Disabled")
+                    .bounds(8, 84, 80, 17)
+                    .enabled(false),
+            );
+            form.add(
+                CheckBox::new("Checked disabled")
+                    .bounds(96, 84, 120, 17)
+                    .checked(true)
+                    .enabled(false),
+            );
+            form.add(
+                CheckBox::new("Grayed")
+                    .bounds(8, 106, 80, 17)
+                    .state(CheckState::Grayed),
+            );
+            let radio_hot = form.add(RadioButton::new("Radio").bounds(8, 128, 80, 17));
+            form.add(
+                RadioButton::new("Selected")
+                    .bounds(96, 128, 90, 17)
+                    .checked(true),
+            );
+            form.add(
+                RadioButton::new("Radio disabled")
+                    .bounds(196, 128, 120, 17)
+                    .enabled(false),
+            );
+            form.add(Edit::new("Edit text").bounds(8, 152, 150, 23));
+            form.add(
+                Edit::new("Read only")
+                    .bounds(176, 152, 150, 23)
+                    .read_only(true),
+            );
+            let edit = form.add(Edit::new("Selected text").bounds(8, 178, 150, 23));
+            form.add(
+                Edit::new("Disabled")
+                    .bounds(176, 178, 150, 23)
+                    .enabled(false),
+            );
+            form.add(Label::new("Label").bounds(8, 206, 150, 17));
+            form.add(
+                Label::new("Disabled label")
+                    .bounds(176, 206, 150, 17)
+                    .enabled(false),
+            );
+            form.add(GroupBox::new("Group").bounds(8, 226, 160, 56));
+            form.add(Panel::new().caption("Panel").bounds(180, 226, 160, 56));
+            ui.focus(edit);
+            ui.set_keyboard_cues(KeyboardCues::Always);
+            Controls {
+                hot,
+                pressed,
+                focused,
+                edit,
+                check_hot,
+                radio_hot,
+            }
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    struct Frames {
+        plus: FormId,
+    }
+
+    impl Application for Frames {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_font(Font::from_bytes(FONT).expect("valid font"));
+            use_vista_fonts(ui);
+            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            ui.set_keyboard_cues(KeyboardCues::Always);
+            ui.form()
+                .caption("Inactive window")
+                .position(260, 12)
+                .size(180, 130);
+            let mut front = ui
+                .form()
+                .caption("Active window")
+                .position(10, 40)
+                .size(380, 240);
+            front.add(Button::new("Maximize me").bounds(8, 8, 90, 21));
+            Frames { plus: front.id() }
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    struct Dialog;
+
+    impl Application for Dialog {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_font(Font::from_bytes(FONT).expect("valid font"));
+            use_vista_fonts(ui);
+            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            ui.set_keyboard_cues(KeyboardCues::Always);
+            let mut form = ui
+                .form()
+                .caption("Fixed dialog")
+                .position(10, 10)
+                .size(300, 180)
+                .border(BorderStyle::Dialog);
+            form.add(Button::new("OK").bounds(112, 118, 75, 21).default(true));
+            form.add(Button::new("Cancel").bounds(196, 118, 75, 21));
+            Dialog
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    fn controls(scale: u32) -> Harness<Controls> {
+        Harness::with_scale(440, 400, scale).expect("a GPU adapter")
+    }
+
+    fn frames(scale: u32) -> Harness<Frames> {
+        Harness::with_scale(640, 420, scale).expect("a GPU adapter")
+    }
+
+    #[test]
+    fn vista_control_states() {
+        let mut h = controls(1);
+        h.assert_snapshot("vista_controls");
+    }
+
+    #[test]
+    fn vista_controls_at_two_times() {
+        let mut h = controls(2);
+        h.assert_snapshot("vista_controls_2x");
+    }
+
+    #[test]
+    fn vista_button_and_checkbox_hot_and_pressed() {
+        let mut h = controls(1);
+        let hot = h.app().hot;
+        let rect = h.widget_rect(hot).unwrap();
+        h.pointer_move(Point::new(
+            rect.x + rect.width / 2,
+            rect.y + rect.height / 2,
+        ));
+        h.assert_snapshot("vista_controls_hot_button");
+
+        let mut h = controls(1);
+        let check = h.app().check_hot;
+        let rect = h.widget_rect(check).unwrap();
+        h.pointer_move(Point::new(rect.x + 6, rect.y + rect.height / 2));
+        h.assert_snapshot("vista_controls_hot_check");
+
+        let mut h = controls(1);
+        let pressed = h.app().pressed;
+        let rect = h.widget_rect(pressed).unwrap();
+        h.pointer_move(Point::new(
+            rect.x + rect.width / 2,
+            rect.y + rect.height / 2,
+        ));
+        h.pointer_down();
+        h.assert_snapshot("vista_controls_pressed_button");
+        h.pointer_up();
+    }
+
+    #[test]
+    fn vista_frame_active_inactive_and_dialog() {
+        let mut h = frames(1);
+        h.assert_snapshot("vista_frames_blue");
+        let mut h = frames(2);
+        h.assert_snapshot("vista_frames_2x");
+
+        let mut h = Harness::<Dialog>::new(340, 200).expect("a GPU adapter");
+        h.assert_snapshot("vista_dialog_blue");
+    }
+
+    #[test]
+    fn vista_caption_button_hot_and_pressed() {
+        let mut h = frames(1);
+        let outer = h.form_rect(h.app().plus).unwrap();
+        let close = Point::new(outer.right() - 10 - 14, outer.y + 10 + 7);
+        h.pointer_move(close);
+        h.assert_snapshot("vista_frame_close_hot");
+
+        let mut h = frames(1);
+        let outer = h.form_rect(h.app().plus).unwrap();
+        let close = Point::new(outer.right() - 10 - 14, outer.y + 10 + 7);
+        h.pointer_move(close);
+        h.pointer_down();
+        h.assert_snapshot("vista_frame_close_pressed");
+        h.pointer_up();
+    }
+
+    #[test]
+    fn vista_focused_button() {
+        let mut h = controls(1);
+        let focused = h.app().focused;
+        h.focus_widget(focused);
+        h.assert_snapshot("vista_controls_focused_button");
+    }
+
+    #[test]
+    fn vista_radio_hot_and_pressed() {
+        let mut h = controls(1);
+        let radio = h.app().radio_hot;
+        let rect = h.widget_rect(radio).unwrap();
+        h.pointer_move(Point::new(rect.x + 6, rect.y + rect.height / 2));
+        h.assert_snapshot("vista_controls_hot_radio");
+        h.pointer_down();
+        h.assert_snapshot("vista_controls_pressed_radio");
+        h.pointer_up();
+    }
+
+    #[test]
+    fn vista_disabled_close_button() {
+        struct Boxes;
+        impl Application for Boxes {
+            type Message = ();
+            fn init(ui: &mut Ui<()>) -> Self {
+                ui.set_font(Font::from_bytes(FONT).expect("valid font"));
+                use_vista_fonts(ui);
+                ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+                ui.set_keyboard_cues(KeyboardCues::Always);
+                let owner = ui
+                    .form()
+                    .caption("Owner")
+                    .position(8, 8)
+                    .size(320, 220)
+                    .id();
+                ui.message_box(
+                    owner,
+                    "The close button is grayed.",
+                    "Message",
+                    bevel::MessageIcon::None,
+                    bevel::MessageButtons::YesNo,
+                    |_| (),
+                );
+                Boxes
+            }
+            fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+        }
+        let mut h = Harness::<Boxes>::new(400, 300).expect("a GPU adapter");
+        h.assert_snapshot("vista_message_box_disabled_close");
+    }
+
+    #[test]
+    fn vista_edit_selection_and_focus() {
+        let mut h = controls(1);
+        let edit = h.app().edit;
+        h.ui()[edit].select(0, 4);
+        h.focus_widget(edit);
+        h.assert_snapshot("vista_edit_selection");
+    }
+}
+
+#[cfg(feature = "theme-vista")]
+mod vista_widgets {
+    use super::*;
+    use bevel::{
+        Align, Canvas, Column, ComboBox, ComboStyle::*, Font, Handle, Header, Key, ListBox,
+        ListItem, ListView, Menu, MenuItem, Modifiers, PageControl, Panel, Point, ProgressBar,
+        ScrollBar, ScrollBox, Splitter, StatusBar, StatusPanel, TabSheet, TickMarks, ToolBar,
+        ToolButton, TrackBar, TreeNode, TreeView,
+    };
+
+    const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
+
+    const VISTA_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
+
+    fn use_vista_fonts<M: Send + 'static>(ui: &mut Ui<M>) {
+        ui.set_theme_font(
+            "bevel UI Sans",
+            Font::from_bytes(VISTA_FONT).expect("the Vista UI strike is valid"),
+        );
+    }
+
+    struct Widgets {
+        scroll: Handle<ScrollBar<()>>,
+        combo: Handle<ComboBox<()>>,
+        tabs: Handle<PageControl<()>>,
+        track: Handle<TrackBar<()>>,
+        header: Handle<Header<()>>,
+        toolbar: Handle<ToolBar<()>>,
+    }
+
+    impl Application for Widgets {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_font(Font::from_bytes(FONT).expect("valid font"));
+            use_vista_fonts(ui);
+            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            let mut form = ui
+                .form()
+                .caption("Vista widgets")
+                .position(8, 8)
+                .size(620, 560);
+            let toolbar = form.add(
+                ToolBar::new()
+                    .show_captions(true)
+                    .list(true)
+                    .auto_size(false)
+                    .button(ToolButton::new("New"))
+                    .button(ToolButton::new("Open"))
+                    .button(ToolButton::separator())
+                    .button(ToolButton::check("Bold").down(true))
+                    .button(ToolButton::check("Italic"))
+                    .button(ToolButton::new("Disabled").enabled(false))
+                    .button(ToolButton::drop_down("Views", Menu::new()))
+                    .align(Align::None)
+                    .bounds(0, 0, 604, 39),
+            );
+            form.add(
+                StatusBar::new()
+                    .panel(StatusPanel::new("Ready").width(140))
+                    .panel(StatusPanel::new("Line 1, Col 1"))
+                    .align(Align::None)
+                    .bounds(0, 478, 604, 48),
+            );
+            form.add(
+                ListBox::new()
+                    .items((0..20).map(|i| format!("Item {i}")))
+                    .selected(1)
+                    .bounds(8, 46, 140, 110),
+            );
+            let combo = form.add(
+                ComboBox::new()
+                    .style(DropDownList)
+                    .items((0..10).map(|i| format!("Item {i}")))
+                    .selected(1)
+                    .bounds(156, 46, 110, 22),
+            );
+            form.add(
+                ComboBox::new()
+                    .items(["Editable", "Second"])
+                    .bounds(156, 74, 110, 22),
+            );
+            form.add(
+                TreeView::new()
+                    .hide_selection(false)
+                    .root(TreeNode::new("Root").has_children(true))
+                    .bounds(276, 46, 306, 110),
+            );
+            let header = form.add(
+                Header::new()
+                    .column(Column::new("Name").width(120))
+                    .column(Column::new("Size").width(70))
+                    .sort_indicator(Some((0, true)))
+                    .align(Align::None)
+                    .auto_size(false)
+                    .bounds(8, 166, 260, 22),
+            );
+            form.add(
+                ListView::new()
+                    .column(Column::new("Name").width(130))
+                    .column(
+                        Column::new("Size")
+                            .width(70)
+                            .alignment(bevel::Alignment::Right),
+                    )
+                    .items([
+                        ListItem::new("readme.txt").subitem("4 KB"),
+                        ListItem::new("letter.doc").subitem("22 KB"),
+                        ListItem::new("budget.xls").subitem("18 KB"),
+                    ])
+                    .bounds(8, 190, 260, 80),
+            );
+            let tabs = form.add(
+                PageControl::new()
+                    .bounds(276, 166, 306, 160)
+                    .on_change(|_| ()),
+            );
+            let first = form.add_to(tabs, TabSheet::new("&General"));
+            form.add_to(first, Panel::new().bounds(8, 8, 120, 50));
+            form.add_to(tabs, TabSheet::new("&Settings"));
+            form.add_to(tabs, TabSheet::new("Ad&vanced"));
+            form.add(Splitter::new().align(Align::None).bounds(8, 282, 3, 100));
+            let scroll_box = form.add(
+                ScrollBox::new()
+                    .align(Align::None)
+                    .bounds(11, 276, 139, 110),
+            );
+            form.add_to(scroll_box, Panel::new().bounds(4, 4, 160, 120));
+            let scroll = form.add(
+                ScrollBar::vertical()
+                    .range(100, 40)
+                    .position(20)
+                    .bounds(156, 276, 16, 110),
+            );
+            form.add(
+                ScrollBar::horizontal()
+                    .range(100, 20)
+                    .position(20)
+                    .bounds(8, 394, 120, 16),
+            );
+            form.add(
+                ProgressBar::horizontal()
+                    .position(35)
+                    .bounds(276, 336, 150, 16),
+            );
+            form.add(
+                ProgressBar::horizontal()
+                    .position(65)
+                    .smooth(true)
+                    .bounds(440, 336, 142, 16),
+            );
+            let track = form.add(
+                TrackBar::horizontal()
+                    .range(0, 10)
+                    .position(4)
+                    .wide_channel(false)
+                    .tick_marks(TickMarks::BottomRight)
+                    .bounds(140, 394, 120, 29),
+            );
+            form.add(
+                Canvas::new()
+                    .bounds(276, 358, 306, 84)
+                    .color(bevel::Color::rgb(0x2f5b9d)),
+            );
+            Widgets {
+                scroll,
+                combo,
+                tabs,
+                track,
+                header,
+                toolbar,
+            }
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    fn widgets(scale: u32) -> Harness<Widgets> {
+        Harness::with_scale(620, 600, scale).expect("a GPU adapter")
+    }
+
+    #[test]
+    fn vista_widgets_sheet() {
+        let mut h = widgets(1);
+        h.assert_snapshot("vista_widgets");
+        let mut h = widgets(2);
+        h.assert_snapshot("vista_widgets_2x");
+    }
+
+    #[test]
+    fn vista_scrollbar_hot_and_pressed() {
+        let mut h = widgets(1);
+        let scroll = h.app().scroll;
+        let r = h.widget_rect(scroll).unwrap();
+        h.pointer_move(Point::new(r.x + 8, r.y + 40));
+        h.assert_snapshot("vista_scrollbar_hot");
+        h.pointer_move(Point::new(r.x + 8, r.y + 8));
+        h.pointer_down();
+        h.assert_snapshot("vista_scrollbar_pressed");
+        h.pointer_up();
+    }
+
+    #[test]
+    fn vista_tabs_hot() {
+        let mut h = widgets(1);
+        let tabs = h.app().tabs;
+        let r = h.widget_rect(tabs).unwrap();
+        h.pointer_move(Point::new(r.x + 100, r.y + 10));
+        h.assert_snapshot("vista_tabs_hot");
+    }
+
+    #[test]
+    fn vista_header_hot() {
+        let mut h = widgets(1);
+        let header = h.app().header;
+        let r = h.widget_rect(header).unwrap();
+        h.pointer_move(Point::new(r.x + 40, r.y + 8));
+        h.assert_snapshot("vista_header_hot");
+    }
+
+    #[test]
+    fn vista_toolbar_hot_and_pressed() {
+        let mut h = widgets(1);
+        let toolbar = h.app().toolbar;
+        let r = h.widget_rect(toolbar).unwrap();
+        h.pointer_move(Point::new(r.x + 75, r.y + 14));
+        h.assert_snapshot("vista_toolbar_hot");
+        h.pointer_down();
+        h.assert_snapshot("vista_toolbar_pressed");
+        h.pointer_up();
+    }
+
+    #[test]
+    fn vista_combo_open() {
+        let mut h = widgets(1);
+        let combo = h.app().combo;
+        h.focus_widget(combo);
+        h.press_key(Key::F(4), Modifiers::NONE);
+        h.assert_snapshot("vista_combo_open");
+    }
+
+    #[test]
+    fn vista_trackbar_hot_and_disabled() {
+        let mut h = widgets(1);
+        let track = h.app().track;
+        let r = h.widget_rect(track).unwrap();
+        h.pointer_move(Point::new(r.x + 60, r.y + 10));
+        h.assert_snapshot("vista_trackbar_hot");
+        h.pointer_down();
+        h.assert_snapshot("vista_trackbar_pressed");
+        h.pointer_up();
+        h.ui()[track].set_enabled(false);
+        h.assert_snapshot("vista_trackbar_disabled");
+    }
+
+    struct Menus;
+
+    fn file_menu() -> Menu<()> {
+        Menu::new()
+            .item(MenuItem::new("&New").shortcut(bevel::Shortcut::ctrl('n')))
+            .item(MenuItem::new("&Open...").shortcut(bevel::Shortcut::ctrl('o')))
+            .item(MenuItem::new("&Print...").enabled(false))
+            .separator()
+            .item(MenuItem::new("&Recent Files"))
+            .item(MenuItem::new("E&xit"))
+    }
+
+    impl Application for Menus {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_font(Font::from_bytes(FONT).expect("valid font"));
+            use_vista_fonts(ui);
+            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            let mut form = ui
+                .form()
+                .caption("Vista menus")
+                .position(8, 8)
+                .size(380, 220)
+                .menu(
+                    Menu::new()
+                        .submenu("&File", file_menu())
+                        .submenu(
+                            "&View",
+                            Menu::new()
+                                .item(MenuItem::new("&Toolbar").checked(true))
+                                .item(MenuItem::new("&Status Bar").checked(true))
+                                .separator()
+                                .item(MenuItem::new("&Large Icons").radio(true).checked(true))
+                                .item(MenuItem::new("S&mall Icons").radio(true)),
+                        )
+                        .submenu("&Help", Menu::new().item(MenuItem::new("&About"))),
+                );
+            form.add(bevel::Edit::new("text").bounds(8, 8, 150, 23));
+            Menus
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    #[test]
+    fn vista_menu_bar_and_open_menu() {
+        let mut h = Harness::<Menus>::new(420, 260).expect("a GPU adapter");
+        h.assert_snapshot("vista_menu_bar");
+        h.press_key(Key::Alt, Modifiers::NONE);
+        h.press_key(Key::Down, Modifiers::NONE);
+        h.assert_snapshot("vista_menu_open");
+    }
+
+    #[test]
+    fn vista_menu_checks_and_radios() {
+        let mut h = Harness::<Menus>::new(420, 260).expect("a GPU adapter");
+        h.press_key(Key::Alt, Modifiers::NONE);
+        h.press_key(Key::Right, Modifiers::NONE);
+        h.press_key(Key::Down, Modifiers::NONE);
+        h.assert_snapshot("vista_menu_view");
+    }
+}
+
+/// Small windows must keep their corners and caption buttons when the frame's top glow is
+/// taller than the destination. The images are written to `target/m4-review/item9b/`.
+#[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
+mod small_frames {
+    use super::*;
+    use bevel::{BorderStyle, Color, Font};
+
+    const VISTA_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
+    const XP_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf");
+    const CAPTION_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf");
+
+    fn use_fonts(ui: &mut Ui<()>) {
+        ui.set_theme_font(
+            "bevel UI Sans",
+            Font::from_bytes(VISTA_FONT).expect("the Vista UI strike is valid"),
+        );
+        ui.set_theme_font(
+            "bevel XP Sans",
+            Font::from_bytes(XP_FONT).expect("the XP UI strike is valid"),
+        );
+        ui.set_theme_font(
+            "bevel Caption Sans",
+            Font::from_bytes(CAPTION_FONT).expect("the XP caption strike is valid"),
+        );
+    }
+
+    fn use_theme(ui: &mut Ui<()>, theme: Theme) {
+        use_fonts(ui);
+        ui.set_theme(theme);
+        let mut scheme = ui.theme().expect("theme").default_scheme().clone();
+        // A colour no frame or caption uses, so a transparent rounded corner is unmistakable.
+        scheme.desktop = Color::rgb(0xff00ff);
+        ui.set_scheme(scheme);
+    }
+
+    macro_rules! app {
+        ($name:ident, $theme:expr, $w:expr, $h:expr, $border:expr) => {
+            struct $name;
+
+            impl Application for $name {
+                type Message = ();
+
+                fn init(ui: &mut Ui<()>) -> Self {
+                    use_theme(ui, $theme().expect("theme"));
+                    ui.form()
+                        .caption("Small")
+                        .position(0, 0)
+                        .size($w, $h)
+                        .border($border)
+                        .id();
+                    $name
+                }
+
+                fn update(&mut self, _: (), _: &mut Ui<()>) {}
+            }
+        };
+    }
+
+    app!(VistaFixed120, Theme::vista, 120, 80, BorderStyle::Dialog);
+    app!(VistaFixed200, Theme::vista, 200, 120, BorderStyle::Dialog);
+    app!(
+        VistaResizable160,
+        Theme::vista,
+        160,
+        100,
+        BorderStyle::Sizeable
+    );
+    app!(XpFixed120, Theme::xp, 120, 80, BorderStyle::Dialog);
+    app!(XpFixed200, Theme::xp, 200, 120, BorderStyle::Dialog);
+    app!(XpResizable160, Theme::xp, 160, 100, BorderStyle::Sizeable);
+
+    fn review_dir() -> std::path::PathBuf {
+        let root = std::env::var_os("CARGO_TARGET_DIR")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| {
+                std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target")
+            });
+        let dir = root.join("m4-review").join("item9b");
+        std::fs::create_dir_all(&dir).expect("create target/m4-review/item9b");
+        dir
+    }
+
+    macro_rules! render {
+        ($app:ty, $w:expr, $h:expr, $name:literal) => {{
+            let mut harness = Harness::<$app>::new($w, $h).expect("a GPU adapter");
+            let image = harness.render();
+            image
+                .save_png(&review_dir().join($name))
+                .expect("write the small-window review image");
+            image
+        }};
+    }
+
+    macro_rules! check {
+        ($image:expr, $close:expr, $right:expr, $bottom:expr) => {{
+            assert_eq!(
+                $image.pixel(0, 0),
+                [0xff, 0x00, 0xff, 0xff],
+                "the rounded top-left corner must show the desktop"
+            );
+            let close = $image.pixel($close.0, $close.1);
+            assert!(
+                close[0] > 140 && close[2] < 180,
+                "the close button must be intact at {:?}: {close:?}",
+                $close
+            );
+            let right = $image.pixel($right.0, $right.1);
+            assert!(
+                right[2] > 100 && !(right[0] > 190 && right[1] < 110),
+                "the right frame band must be intact at {:?}: {right:?}",
+                $right
+            );
+            let bottom = $image.pixel($bottom.0, $bottom.1);
+            assert!(
+                bottom[2] > 90,
+                "the bottom frame band must be intact at {:?}: {bottom:?}",
+                $bottom
+            );
+        }};
+    }
+
+    #[test]
+    fn small_windows_keep_their_corners_and_caption_buttons() {
+        let image = render!(VistaFixed120, 120, 80, "small-vista-fixed-120.png");
+        check!(image, (75, 9), (117, 50), (60, 78));
+
+        let image = render!(VistaFixed200, 200, 120, "small-vista-fixed-200.png");
+        check!(image, (155, 9), (197, 70), (100, 118));
+
+        let image = render!(VistaResizable160, 160, 100, "small-vista-resizable-160.png");
+        check!(image, (126, 17), (157, 50), (80, 98));
+
+        let image = render!(XpFixed120, 120, 80, "small-xp-fixed-120.png");
+        check!(image, (96, 15), (118, 50), (60, 78));
+
+        let image = render!(XpFixed200, 200, 120, "small-xp-fixed-200.png");
+        check!(image, (176, 15), (198, 70), (100, 118));
+
+        let image = render!(XpResizable160, 160, 100, "small-xp-resizable-160.png");
+        check!(image, (135, 16), (158, 50), (80, 98));
+    }
+}

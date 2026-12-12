@@ -32,6 +32,29 @@ fn opens_on_the_c_drive() {
 }
 
 #[test]
+fn switching_themes_and_back_restores_classic() {
+    use super::{Msg, ThemeChoice};
+    let mut h = harness();
+    let classic = h.render();
+    h.send(Msg::Theme(ThemeChoice::Xp));
+    let status = h.app().status;
+    assert_eq!(
+        h.ui()[status].text(0),
+        Some("Theme: XP, scheme: Luna Blue"),
+        "the status bar reports the switch"
+    );
+    h.assert_snapshot("explorer_xp");
+    h.send(Msg::Theme(ThemeChoice::Vista));
+    h.assert_snapshot("explorer_vista");
+    h.send(Msg::Theme(ThemeChoice::Classic));
+    assert_eq!(
+        classic,
+        h.render(),
+        "Classic renders exactly as it did before the switch"
+    );
+}
+
+#[test]
 fn double_click_opens_folders_and_back_returns() {
     let mut h = harness();
     // Folders first, by name: My Documents, Program Files, System.

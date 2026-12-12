@@ -82,7 +82,7 @@ export default defineConfig({
   ],
   webServer: {
     // Builds the examples for the browser and serves them: hello at /, the others at /<name>/.
-    command: `cargo xtask web --serve --port ${port}${measuring ? " --release" : " --example hello,gallery,explorer,mapper"}`,
+    command: `cargo xtask web --serve --port ${port}${measuring ? " --release" : " --example hello,gallery,explorer,mapper,appearance"}`,
     cwd: "../..",
     url: `http://127.0.0.1:${port}/`,
     timeout: 600_000,

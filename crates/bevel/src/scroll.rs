@@ -455,8 +455,16 @@ impl Scroll {
                 cx.edge(thumb, Edge::Raised);
             } else {
                 let gripper = match kind {
-                    Kind::Vertical => ("ScrollBar.GripperVert.Normal", 6, 7),
-                    Kind::Horizontal => ("ScrollBar.GripperHorz.Normal", 7, 6),
+                    Kind::Vertical => (
+                        "ScrollBar.GripperVert.Normal",
+                        cx.metrics().scrollbar_gripper_width,
+                        cx.metrics().scrollbar_gripper_height,
+                    ),
+                    Kind::Horizontal => (
+                        "ScrollBar.GripperHorz.Normal",
+                        cx.metrics().scrollbar_gripper_height,
+                        cx.metrics().scrollbar_gripper_width,
+                    ),
                 };
                 let (name, w, h) = gripper;
                 let rect = Rect::new(

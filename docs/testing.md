@@ -40,9 +40,13 @@ dialog keyboard handling as real key events. The harness has an in-memory clipbo
 Tests: `crates/bevel/tests/harness.rs` (windows and pointer), `keyboard.rs` (keyboard
 navigation, accelerators, Edit, clipboard), `widgets.rs` (every widget state in both schemes,
 Align), `hidpi.rs` (1×/2× frames, theme atlas and font strikes, and a mid-run
-`Harness::set_scale_factor` compared with a fresh harness), and the tests in `examples/hello`
-and `examples/gallery`. The XP/Vista assertions in `hidpi.rs` need their theme features:
-`cargo test -p bevel --features theme-xp,theme-vista --test hidpi`.
+`Harness::set_scale_factor` compared with a fresh harness), and the tests in `examples/hello`,
+`examples/gallery`, `examples/explorer` and `examples/appearance`. The XP/Vista assertions in
+`hidpi.rs` need their theme features:
+`cargo test -p bevel --features theme-xp,theme-vista --test hidpi`. The gallery, explorer and
+appearance examples enable the theme features themselves and load the strikes from
+`assets/fonts/` on desktop (their READMEs list the paths); their snapshots include the XP and
+Vista frames and the switch back to Classic.
 
 Snapshots are the same on every platform. Shortcuts use Command on macOS, so tests that
 press them pick the modifier per platform.
@@ -105,8 +109,8 @@ cargo xtask web-test            # `--update` to accept new screenshots
 ```
 
 Installs Playwright and its browsers on first use (`tests/web/node_modules`), builds the hello,
-gallery, explorer and mapper examples for the web, serves them (hello at `/`, the others at
-`/gallery/`, `/explorer/` and `/mapper/`), and runs
+gallery, explorer, mapper and appearance examples for the web, serves them (hello at `/`, the
+others at `/gallery/`, `/explorer/`, `/mapper/` and `/appearance/`), and runs
 `tests/web/*.spec.ts` in three projects: Chromium (WebGL2), Chromium with WebGPU enabled, and
 `chromium-2x`, which runs only `gallery-2x.spec.ts`. That project sets `deviceScaleFactor: 2`
 and captures `gallery-2x.png` at device resolution (1080×840 rather than 540×420 CSS pixels) to
@@ -121,7 +125,9 @@ decodes the committed PNG to assert every 2×2 block is uniform (±2 per channel
 `gallery.spec.ts` types, copies and pastes through the browser's Clipboard API (the test
 grants the clipboard permissions), and uses accelerators and Enter. `explorer.spec.ts` opens a
 menu and a submenu, the address box's list, a folder, and a delete confirmation (a modal
-message box). `mapper.spec.ts` checks the map the app's own wgpu pipeline renders into the
+message box). `appearance.spec.ts` switches the editor through Classic, XP and Vista and back,
+screenshots each theme, and fails on any console error (including atlas decoding).
+`mapper.spec.ts` checks the map the app's own wgpu pipeline renders into the
 Viewport's texture (the WebGL2 and WebGPU screenshots are identical, and match the harness),
 paints with the mouse, loads a map through `ui.spawn`, generates one on a timer (there are no
 threads in the browser), checks that a sideways scroll moves the map right, and checks that
@@ -131,6 +137,13 @@ depend on when the animation stopped) and the stop check waits for a quiet half-
 Each test waits for frames with the `data-bevel-frames` counter that bevel keeps on its canvas,
 clicks with real browser input, compares screenshots, and fails on any console error. The GPU
 backend each browser used is attached to the test as an annotation.
+
+The examples that show XP and Vista (`gallery`, `explorer`, `appearance`) enable the
+`theme-xp` and `theme-vista` features in their own `Cargo.toml`; bevel's default feature set
+stays Classic-only. They load the `.bvf` strikes from `assets/fonts/` on desktop (see the
+examples' READMEs) and embed them with `include_bytes!` for the browser, because the fonts are
+not part of the MIT crate. A missing desktop font falls back to MS Sans Serif and is reported
+in the status line or the log.
 
 Without a GPU (CI runners have none):
 

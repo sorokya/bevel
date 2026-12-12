@@ -1441,8 +1441,8 @@ mod xp_fidelity {
             png::ColorType::Rgba => pixels,
             png::ColorType::Rgb => {
                 let mut rgba = Vec::with_capacity(pixels.len() / 3 * 4);
-                for pixel in pixels.chunks_exact(3) {
-                    rgba.extend_from_slice(&[pixel[0], pixel[1], pixel[2], 255]);
+                for &[r, g, b] in pixels.as_chunks::<3>().0 {
+                    rgba.extend_from_slice(&[r, g, b, 255]);
                 }
                 rgba
             }
@@ -1652,7 +1652,7 @@ mod xp_fidelity {
     /// radial gradient that the atlas's linear primitives cannot represent (see the M4
     /// notes); the corner pixels are excluded from the numeric comparison.
     fn button_corners(rect: Rect) -> Vec<Rect> {
-        let (w, h) = (3.min(rect.width), 3.min(rect.height));
+        let (w, h) = (6.min(rect.width), 6.min(rect.height));
         vec![
             Rect::new(rect.x, rect.y, w, h),
             Rect::new(rect.right() - w, rect.y, w, h),
@@ -1919,9 +1919,721 @@ mod xp_fidelity {
     }
 }
 
-/// M4 item 9a visual review: renders the Vista Aero Basic atlas through the real nine-slice
-/// path and writes sheets, mock windows and reference comparisons to
-/// `target/m4-review/vista-*.png` (not committed).
+/// M4 item 9 Vista Aero Basic fidelity review: renders real bevel windows and measured control
+/// parts and compares named regions with the untracked Vista Aero Basic screenshots.
+///
+/// ```sh
+/// cargo test -p bevel --features theme-vista vista_fidelity -- --nocapture
+/// ```
+#[cfg(all(test, feature = "theme-vista", not(target_arch = "wasm32")))]
+mod vista_fidelity {
+    use std::path::PathBuf;
+
+    use super::*;
+    use crate::{
+        app::{Application, Ui},
+        frame::BorderStyle,
+        platform::headless::Image as Rendered,
+        testing::Harness,
+        widget::{Accessible, Base, Role, Widget, sealed::WidgetImpl},
+    };
+
+    #[derive(Clone)]
+    struct Item {
+        name: String,
+        dest: Rect,
+    }
+
+    struct PaintItems {
+        base: Base,
+        items: Vec<Item>,
+    }
+
+    impl PaintItems {
+        fn new(bounds: Rect, items: Vec<Item>) -> Self {
+            let mut base = Base::with_size(bounds.width, bounds.height);
+            base.bounds = bounds;
+            Self { base, items }
+        }
+    }
+
+    impl WidgetImpl<()> for PaintItems {
+        fn base(&self) -> &Base {
+            &self.base
+        }
+        fn base_mut(&mut self) -> &mut Base {
+            &mut self.base
+        }
+        fn accessible(&self) -> Accessible {
+            Accessible {
+                role: Role::Image,
+                name: String::new(),
+                value: None,
+                checked: None,
+            }
+        }
+        fn paint(&self, cx: &mut PaintCx<'_>) {
+            for item in &self.items {
+                cx.nine_slice_named(&item.name, item.dest);
+            }
+        }
+    }
+
+    impl Widget<()> for PaintItems {}
+
+    const UI_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
+
+    fn themed_scheme(theme: &Theme, surface: u8) -> crate::theme::classic::Scheme {
+        let mut scheme = theme.default_scheme().clone();
+        // The screenshots crop the window to its frame: the desktop outside the rounded
+        // caption corners is black in the Explorer capture (and a wallpaper in the About
+        // capture, whose corners are excluded from the measured regions).
+        scheme.desktop = Color::rgb(0x000000);
+        scheme.button_face = Color::rgb(surface as u32 * 0x010101);
+        scheme
+    }
+
+    fn use_vista_font(ui: &mut Ui<()>) {
+        ui.set_theme_font(
+            "bevel UI Sans",
+            crate::Font::from_bytes(UI_FONT).expect("the Vista UI strike is valid"),
+        );
+    }
+
+    /// A resizable window at the Explorer capture's own size.
+    struct ExplorerWindow;
+
+    impl Application for ExplorerWindow {
+        type Message = ();
+        fn init(ui: &mut Ui<()>) -> Self {
+            use_vista_font(ui);
+            ui.set_theme(Theme::vista().expect("Vista theme"));
+            let scheme = themed_scheme(ui.theme().expect("theme"), 0xe8);
+            ui.set_scheme(scheme);
+            ui.form().caption("").position(0, 0).size(744, 530).id();
+            ExplorerWindow
+        }
+        fn update(&mut self, _: (), _: &mut Ui<()>) {}
+    }
+
+    /// The About Windows fixed dialog at the reference's outer size.
+    struct AboutDialog;
+
+    impl Application for AboutDialog {
+        type Message = ();
+        fn init(ui: &mut Ui<()>) -> Self {
+            use_vista_font(ui);
+            ui.set_theme(Theme::vista().expect("Vista theme"));
+            let scheme = themed_scheme(ui.theme().expect("theme"), 0xf0);
+            ui.set_scheme(scheme);
+            ui.form()
+                .caption("About Windows")
+                .position(0, 0)
+                .size(429, 423)
+                .border(BorderStyle::Dialog)
+                .id();
+            AboutDialog
+        }
+        fn update(&mut self, _: (), _: &mut Ui<()>) {}
+    }
+
+    fn add(origin: Point, name: &str, rect: Rect) -> Item {
+        Item {
+            name: name.to_owned(),
+            dest: rect.translate(origin),
+        }
+    }
+
+    /// The measured message-box push buttons.
+    struct ButtonSheet;
+
+    impl Application for ButtonSheet {
+        type Message = ();
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme(Theme::vista().expect("Vista theme"));
+            let scheme = themed_scheme(ui.theme().expect("theme"), 0xf0);
+            ui.set_scheme(scheme);
+            let o = Point::new(0, 0);
+            let items = vec![
+                add(o, "Button.PushButton.Normal", Rect::new(20, 40, 141, 21)),
+                add(o, "Button.PushButton.Default", Rect::new(20, 70, 88, 21)),
+            ];
+            let mut form = ui.form().caption("").position(0, 0).size(220, 120);
+            form.add(PaintItems::new(Rect::new(0, 0, 220, 120), items));
+            ButtonSheet
+        }
+        fn update(&mut self, _: (), _: &mut Ui<()>) {}
+    }
+
+    /// The Welcome Center's checked checkbox on its white panel.
+    struct CheckSheet;
+
+    impl Application for CheckSheet {
+        type Message = ();
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme(Theme::vista().expect("Vista theme"));
+            let scheme = themed_scheme(ui.theme().expect("theme"), 0xff);
+            ui.set_scheme(scheme);
+            let items = vec![add(
+                Point::new(0, 0),
+                "Button.CheckBox.CheckedNormal",
+                Rect::new(20, 40, 13, 13),
+            )];
+            let mut form = ui.form().caption("").position(0, 0).size(80, 90);
+            form.add(PaintItems::new(Rect::new(0, 0, 80, 90), items));
+            CheckSheet
+        }
+        fn update(&mut self, _: (), _: &mut Ui<()>) {}
+    }
+
+    /// The Welcome Center scrollbar: an arrow, a full-length thumb and its gripper.
+    struct ScrollSheet;
+
+    impl Application for ScrollSheet {
+        type Message = ();
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme(Theme::vista().expect("Vista theme"));
+            let scheme = themed_scheme(ui.theme().expect("theme"), 0xfc);
+            ui.set_scheme(scheme);
+            let o = Point::new(0, 0);
+            let items = vec![
+                add(o, "ScrollBar.ArrowBtn.UpNormal", Rect::new(20, 40, 16, 16)),
+                add(o, "ScrollBar.ThumbVert.Normal", Rect::new(20, 70, 16, 260)),
+                add(o, "ScrollBar.GripperVert.Normal", Rect::new(24, 196, 7, 8)),
+            ];
+            let mut form = ui.form().caption("").position(0, 0).size(80, 360);
+            form.add(PaintItems::new(Rect::new(0, 0, 80, 360), items));
+            ScrollSheet
+        }
+        fn update(&mut self, _: (), _: &mut Ui<()>) {}
+    }
+
+    /// The Explorer navigation tree's selection and disclosure triangles plus a blank
+    /// details-header cell.
+    struct ExplorerParts;
+
+    impl Application for ExplorerParts {
+        type Message = ();
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme(Theme::vista().expect("Vista theme"));
+            let scheme = themed_scheme(ui.theme().expect("theme"), 0xfc);
+            ui.set_scheme(scheme);
+            let o = Point::new(0, 0);
+            let items = vec![
+                add(o, "TreeView.Item.Selected", Rect::new(20, 40, 81, 19)),
+                add(o, "TreeView.Glyph.Closed", Rect::new(120, 40, 9, 9)),
+                add(o, "TreeView.Glyph.Open", Rect::new(120, 60, 9, 9)),
+                add(o, "Header.Item.Normal", Rect::new(20, 90, 36, 22)),
+            ];
+            let mut form = ui.form().caption("").position(0, 0).size(220, 140);
+            form.add(PaintItems::new(Rect::new(0, 0, 220, 140), items));
+            ExplorerParts
+        }
+        fn update(&mut self, _: (), _: &mut Ui<()>) {}
+    }
+
+    fn review_root() -> PathBuf {
+        std::env::var_os("CARGO_TARGET_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target"))
+    }
+
+    fn review_dir() -> PathBuf {
+        let dir = review_root().join("m4-review").join("item9b");
+        std::fs::create_dir_all(&dir).expect("create target/m4-review/item9b");
+        dir
+    }
+
+    fn reference_dir() -> Option<PathBuf> {
+        if let Some(dir) = std::env::var_os("BEVEL_VISTA_REFERENCE") {
+            let dir = PathBuf::from(dir);
+            return dir.is_dir().then_some(dir);
+        }
+        let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        [
+            manifest.join("../../../../unnamed-gui-lib/target/reference/vista"),
+            manifest.join("../../../../../unnamed-gui-lib/target/reference/vista"),
+            manifest.join("../../target/reference/vista"),
+            PathBuf::from("/home/sorokya/Projects/EO/unnamed-gui-lib/target/reference/vista"),
+        ]
+        .into_iter()
+        .find(|dir| dir.is_dir())
+    }
+
+    fn reference(name: &str) -> Option<Rendered> {
+        let path = reference_dir()?.join(name);
+        Rendered::load_png(&path).ok()
+    }
+
+    fn crop(image: &Rendered, rect: Rect) -> Rendered {
+        let x0 = rect.x.max(0) as u32;
+        let y0 = rect.y.max(0) as u32;
+        let x1 = (rect.right().max(0) as u32).min(image.width);
+        let y1 = (rect.bottom().max(0) as u32).min(image.height);
+        let width = x1.saturating_sub(x0);
+        let height = y1.saturating_sub(y0);
+        let mut pixels = Vec::with_capacity((width * height * 4) as usize);
+        for y in y0..y1 {
+            let start = ((y * image.width + x0) * 4) as usize;
+            pixels.extend_from_slice(&image.pixels[start..start + (width * 4) as usize]);
+        }
+        Rendered {
+            width,
+            height,
+            pixels,
+        }
+    }
+
+    fn paste(canvas: &mut [u8], canvas_width: u32, image: &Rendered, ox: u32, oy: u32) {
+        for y in 0..image.height {
+            for x in 0..image.width {
+                let source = ((y * image.width + x) * 4) as usize;
+                let pixel = &image.pixels[source..source + 4];
+                let target = (((oy + y) * canvas_width) + ox + x) as usize * 4;
+                let alpha = u32::from(pixel[3]);
+                for channel in 0..3 {
+                    canvas[target + channel] =
+                        ((u32::from(pixel[channel]) * alpha + 255 * (255 - alpha) + 127) / 255)
+                            as u8;
+                }
+                canvas[target + 3] = 255;
+            }
+        }
+    }
+
+    fn zoom(image: &Rendered, factor: u32) -> Rendered {
+        let width = image.width * factor;
+        let height = image.height * factor;
+        let mut pixels = vec![0u8; (width * height * 4) as usize];
+        for y in 0..height {
+            for x in 0..width {
+                let source = (((y / factor) * image.width + x / factor) * 4) as usize;
+                let target = ((y * width + x) * 4) as usize;
+                pixels[target..target + 4].copy_from_slice(&image.pixels[source..source + 4]);
+            }
+        }
+        Rendered {
+            width,
+            height,
+            pixels,
+        }
+    }
+
+    fn comparison(name: &str, reference: &Rendered, ours: &Rendered) {
+        let (reference, ours) = (zoom(reference, 4), zoom(ours, 4));
+        let gap = 12;
+        let width = reference.width + gap + ours.width;
+        let height = reference.height.max(ours.height);
+        let mut rgba = vec![255u8; (width * height * 4) as usize];
+        paste(&mut rgba, width, &reference, 0, 0);
+        paste(&mut rgba, width, &ours, reference.width + gap, 0);
+        let image = Rendered {
+            width,
+            height,
+            pixels: rgba,
+        };
+        image
+            .save_png(&review_dir().join(format!("{name}.png")))
+            .expect("write comparison");
+    }
+
+    struct Row {
+        name: String,
+        mean: f64,
+        max: u8,
+        mean_channels: [f64; 3],
+        max_channels: [u8; 3],
+    }
+
+    fn measure_masked(
+        name: &str,
+        ref_image: &Rendered,
+        ref_rect: Rect,
+        our_image: &Rendered,
+        our_rect: Rect,
+        masks: &[Rect],
+    ) -> Row {
+        let (reference, ours) = (crop(ref_image, ref_rect), crop(our_image, our_rect));
+        assert_eq!(
+            (reference.width, reference.height),
+            (ours.width, ours.height),
+            "region {name} sizes differ"
+        );
+        let masks: Vec<Rect> = masks
+            .iter()
+            .map(|r| r.translate(Point::new(-our_rect.x, -our_rect.y)))
+            .collect();
+        let mut sum = [0u64; 3];
+        let mut max = [0u8; 3];
+        let mut count = 0u64;
+        for y in 0..reference.height {
+            for x in 0..reference.width {
+                if masks
+                    .iter()
+                    .any(|mask| mask.contains(Point::new(x as i32, y as i32)))
+                {
+                    continue;
+                }
+                let at = ((y * reference.width + x) * 4) as usize;
+                for channel in 0..3 {
+                    let error = reference.pixels[at + channel].abs_diff(ours.pixels[at + channel]);
+                    sum[channel] += u64::from(error);
+                    max[channel] = max[channel].max(error);
+                }
+                count += 1;
+            }
+        }
+        let mean_channels = sum.map(|s| s as f64 / count.max(1) as f64);
+        Row {
+            name: name.to_owned(),
+            mean: mean_channels.iter().sum::<f64>() / 3.0,
+            max: *max.iter().max().unwrap_or(&0),
+            mean_channels,
+            max_channels: max,
+        }
+    }
+
+    fn measure(
+        name: &str,
+        ref_image: &Rendered,
+        ref_rect: Rect,
+        our_image: &Rendered,
+        our_rect: Rect,
+    ) -> Row {
+        measure_masked(name, ref_image, ref_rect, our_image, our_rect, &[])
+    }
+
+    fn print_rows(rows: &[Row]) {
+        println!(
+            "\n{:<28} {:>6} {:>6}   {:>15}   {:>15}",
+            "region", "mean", "max", "mean per channel", "max per channel"
+        );
+        for row in rows {
+            println!(
+                "{:<28} {:>6.2} {:>6}   {:>15}   {:>15}",
+                row.name,
+                row.mean,
+                row.max,
+                format!(
+                    "{:.1}/{:.1}/{:.1}",
+                    row.mean_channels[0], row.mean_channels[1], row.mean_channels[2]
+                ),
+                format!(
+                    "{}/{}/{}",
+                    row.max_channels[0], row.max_channels[1], row.max_channels[2]
+                )
+            );
+        }
+        let worst = rows.iter().map(|r| r.mean).fold(0.0, f64::max);
+        println!("worst mean: {worst:.2}");
+    }
+
+    fn button_mask(rect: Rect) -> Rect {
+        Rect::new(
+            rect.x + 8,
+            rect.y + 3,
+            (rect.width - 16).max(0),
+            (rect.height - 6).max(0),
+        )
+    }
+
+    fn button_corners(rect: Rect) -> Vec<Rect> {
+        let (w, h) = (6.min(rect.width), 6.min(rect.height));
+        vec![
+            Rect::new(rect.x, rect.y, w, h),
+            Rect::new(rect.right() - w, rect.y, w, h),
+            Rect::new(rect.x, rect.bottom() - h, w, h),
+            Rect::new(rect.right() - w, rect.bottom() - h, w, h),
+        ]
+    }
+
+    #[test]
+    fn vista_fidelity_review_table() {
+        let Some(explorer) = reference("vista-explorer-aerobasic.png") else {
+            println!("no Vista references found; skipped the fidelity table");
+            return;
+        };
+        let Some(about) = reference("vista-homebasic-rtm-5.png") else {
+            println!("no About Windows reference found; skipped the fidelity table");
+            return;
+        };
+        let Some(msgbox) = reference("vista-search-online-dialog.png") else {
+            println!("no message-box reference found; skipped the fidelity table");
+            return;
+        };
+        let Some(welcome) = reference("vista-homebasic-rtm-3.png") else {
+            println!("no Welcome Center reference found; skipped the fidelity table");
+            return;
+        };
+
+        let mut rows = Vec::new();
+
+        // --- resizable window frame and caption (Explorer, 744x530) ---
+        let mut harness = Harness::<ExplorerWindow>::new(744, 530).expect("a GPU adapter");
+        let ours = harness.render();
+        ours.save_png(&review_dir().join("explorer-window.png"))
+            .expect("save render");
+        let frame_regions = [
+            // The capture is cropped one pixel inside the window's outer dark line.
+            ("frame left band", Rect::new(1, 150, 7, 350)),
+            ("frame right band", Rect::new(736, 150, 6, 350)),
+            ("frame bottom band", Rect::new(20, 522, 700, 6)),
+            ("caption column", Rect::new(300, 0, 1, 34)),
+            ("caption top-left", Rect::new(0, 0, 12, 12)),
+            ("caption top-right", Rect::new(732, 0, 10, 12)),
+            ("caption minimize", Rect::new(646, 10, 28, 15)),
+            ("caption maximize", Rect::new(676, 10, 28, 15)),
+            ("caption close", Rect::new(706, 10, 28, 15)),
+        ];
+        for (name, rect) in frame_regions {
+            comparison(name, &crop(&explorer, rect), &crop(&ours, rect));
+            let masks = if name.starts_with("caption m") || name == "caption close" {
+                button_corners(rect)
+            } else if name == "caption top-left" {
+                // The outer window corner is antialiased over the black desktop.
+                vec![Rect::new(0, 0, 4, 1), Rect::new(0, 1, 3, 1)]
+            } else if name == "caption top-right" {
+                // The capture's right edge carries Aero Basic's compositor glow.
+                vec![
+                    Rect::new(739, 0, 3, 3),
+                    Rect::new(740, 0, 2, 12),
+                    Rect::new(732, 10, 2, 2),
+                ]
+            } else {
+                Vec::new()
+            };
+            rows.push(measure_masked(name, &explorer, rect, &ours, rect, &masks));
+        }
+
+        // --- fixed dialog frame and caption (About, offset +30,+33 in the capture) ---
+        let mut harness = Harness::<AboutDialog>::new(429, 423).expect("a GPU adapter");
+        let ours = harness.render();
+        ours.save_png(&review_dir().join("about-dialog.png"))
+            .expect("save render");
+        let dialog_at = Point::new(30, 33);
+        let dialog_regions = [
+            ("dialog frame left glow", Rect::new(0, 28, 8, 100)),
+            ("dialog frame left rest", Rect::new(0, 128, 8, 260)),
+            ("dialog frame right glow", Rect::new(423, 28, 4, 100)),
+            ("dialog frame right rest", Rect::new(423, 128, 4, 260)),
+            ("dialog frame bottom band", Rect::new(20, 417, 380, 4)),
+            ("dialog caption column", Rect::new(170, 0, 1, 28)),
+            ("dialog caption top-left", Rect::new(0, 0, 12, 12)),
+            ("dialog close", Rect::new(380, 2, 42, 15)),
+        ];
+        for (name, local) in dialog_regions {
+            let reference_rect = local.translate(dialog_at);
+            comparison(name, &crop(&about, reference_rect), &crop(&ours, local));
+            let masks = if name == "dialog close" {
+                button_corners(local)
+            } else if name == "dialog caption top-left" {
+                // The About dialog sits on the wallpaper: only the pixels outside its
+                // rounded window corner are wallpaper, and the caption text is a font
+                // comparison. The corner curve, border and left glow are scored.
+                vec![
+                    Rect::new(local.x, local.y, 5, 1),
+                    Rect::new(local.x, local.y + 1, 4, 1),
+                    Rect::new(local.x, local.y + 2, 3, 1),
+                    Rect::new(local.x, local.y + 3, 2, 1),
+                    Rect::new(local.x, local.y + 4, 1, 1),
+                    Rect::new(local.x, local.y + 5, 1, 1),
+                    Rect::new(local.x + 9, local.y + 6, 3, 6),
+                ]
+            } else {
+                Vec::new()
+            };
+            rows.push(measure_masked(
+                name,
+                &about,
+                reference_rect,
+                &ours,
+                local,
+                &masks,
+            ));
+        }
+        let caption_text = Rect::new(9, 7, 110, 12);
+        comparison(
+            "dialog caption text",
+            &crop(&about, caption_text.translate(dialog_at)),
+            &crop(&ours, caption_text),
+        );
+        rows.push(measure(
+            "dialog caption text",
+            &about,
+            caption_text.translate(dialog_at),
+            &ours,
+            caption_text,
+        ));
+
+        // --- push buttons (Search online dialog, 225..461 x 135..155) ---
+        let mut harness = Harness::<ButtonSheet>::new(220, 120).expect("a GPU adapter");
+        let buttons = harness.render();
+        buttons
+            .save_png(&review_dir().join("button-sheet.png"))
+            .expect("save button sheet");
+        let push_regions = [
+            (
+                "push normal",
+                Rect::new(225, 135, 141, 21),
+                Rect::new(20, 40, 141, 21),
+            ),
+            (
+                "push default",
+                Rect::new(374, 135, 88, 21),
+                Rect::new(20, 70, 88, 21),
+            ),
+        ];
+        for (name, reference_rect, our_rect) in push_regions {
+            comparison(
+                name,
+                &crop(&msgbox, reference_rect),
+                &crop(&buttons, our_rect),
+            );
+            let mut masks = button_corners(our_rect);
+            masks.push(button_mask(our_rect));
+            rows.push(measure_masked(
+                name,
+                &msgbox,
+                reference_rect,
+                &buttons,
+                our_rect,
+                &masks,
+            ));
+        }
+
+        // --- checked checkbox (Welcome Center, box at 248,641) ---
+        let mut harness = Harness::<CheckSheet>::new(80, 90).expect("a GPU adapter");
+        let check = harness.render();
+        check
+            .save_png(&review_dir().join("check-sheet.png"))
+            .expect("save check sheet");
+        let reference_rect = Rect::new(248, 641, 13, 13);
+        let our_rect = Rect::new(20, 40, 13, 13);
+        comparison(
+            "checkbox",
+            &crop(&welcome, reference_rect),
+            &crop(&check, our_rect),
+        );
+        rows.push(measure(
+            "checkbox",
+            &welcome,
+            reference_rect,
+            &check,
+            our_rect,
+        ));
+
+        // --- scrollbar up arrow and thumb (Welcome Center, x1109, arrow y328) ---
+        let mut harness = Harness::<ScrollSheet>::new(80, 360).expect("a GPU adapter");
+        let scroll = harness.render();
+        scroll
+            .save_png(&review_dir().join("scroll-sheet.png"))
+            .expect("save scrollbar sheet");
+        let arrow_ref = Rect::new(1109, 328, 16, 16);
+        let arrow_ours = Rect::new(20, 40, 16, 16);
+        comparison(
+            "scrollbar arrow",
+            &crop(&welcome, arrow_ref),
+            &crop(&scroll, arrow_ours),
+        );
+        rows.push(measure(
+            "scrollbar arrow",
+            &welcome,
+            arrow_ref,
+            &scroll,
+            arrow_ours,
+        ));
+        let thumb_ref = Rect::new(1109, 346, 16, 260);
+        let thumb_ours = Rect::new(20, 70, 16, 260);
+        comparison(
+            "scrollbar thumb",
+            &crop(&welcome, thumb_ref),
+            &crop(&scroll, thumb_ours),
+        );
+        rows.push(measure(
+            "scrollbar thumb",
+            &welcome,
+            thumb_ref,
+            &scroll,
+            thumb_ours,
+        ));
+
+        // --- navigation-tree selection and triangles, details header ---
+        let mut harness = Harness::<ExplorerParts>::new(220, 140).expect("a GPU adapter");
+        let parts = harness.render();
+        parts
+            .save_png(&review_dir().join("explorer-parts.png"))
+            .expect("save Explorer parts sheet");
+        let selection_ref = Rect::new(36, 297, 81, 19);
+        let selection_ours = Rect::new(20, 40, 81, 19);
+        comparison(
+            "tree selection",
+            &crop(&explorer, selection_ref),
+            &crop(&parts, selection_ours),
+        );
+        rows.push(measure_masked(
+            "tree selection",
+            &explorer,
+            selection_ref,
+            &parts,
+            selection_ours,
+            // The selected "Computer" row carries its icon and label; compare the row's
+            // fill and border, not the app content drawn over them.
+            &[
+                Rect::new(selection_ours.x + 2, selection_ours.y + 2, 75, 15),
+                Rect::new(selection_ours.x, selection_ours.y + 15, 81, 4),
+                Rect::new(selection_ours.x + 1, selection_ours.y, 1, 19),
+                Rect::new(selection_ours.x + 79, selection_ours.y, 1, 19),
+            ],
+        ));
+        // Compare the 6-px-wide triangle itself, not the transparent margins of its cell.
+        let closed_ref = Rect::new(29, 265, 6, 9);
+        let closed_ours = Rect::new(123, 40, 6, 9);
+        comparison(
+            "tree glyph closed",
+            &crop(&explorer, closed_ref),
+            &crop(&parts, closed_ours),
+        );
+        rows.push(measure(
+            "tree glyph closed",
+            &explorer,
+            closed_ref,
+            &parts,
+            closed_ours,
+        ));
+        let open_ref = Rect::new(28, 304, 6, 6);
+        let open_ours = Rect::new(123, 62, 6, 6);
+        comparison(
+            "tree glyph open",
+            &crop(&explorer, open_ref),
+            &crop(&parts, open_ours),
+        );
+        rows.push(measure(
+            "tree glyph open",
+            &explorer,
+            open_ref,
+            &parts,
+            open_ours,
+        ));
+        let header_ref = Rect::new(700, 94, 36, 22);
+        let header_ours = Rect::new(20, 90, 36, 22);
+        comparison(
+            "details header",
+            &crop(&explorer, header_ref),
+            &crop(&parts, header_ours),
+        );
+        rows.push(measure(
+            "details header",
+            &explorer,
+            header_ref,
+            &parts,
+            header_ours,
+        ));
+
+        print_rows(&rows);
+        assert!(review_dir().join("frame left.png").is_file());
+    }
+}
+
 ///
 /// Run with the Vista data enabled:
 ///
@@ -2772,7 +3484,7 @@ mod vista_review {
         let width = reference.width + gap + ours.width;
         let height = reference.height.max(ours.height);
         let mut rgba = vec![255u8; (width * height * 4) as usize];
-        for pixel in rgba.chunks_exact_mut(4) {
+        for pixel in rgba.as_chunks_mut::<4>().0 {
             pixel[3] = 255;
         }
         paste(&mut rgba, width, reference, 0, 0);

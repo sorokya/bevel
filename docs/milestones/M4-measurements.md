@@ -181,6 +181,25 @@ About dialog; no centred-title measurement was possible.
 | Caption glyphs | 9 × 9 px plate; minimize 5 × 2 px white line, maximize 8 × 8 px white square, close white X ≈9 × 9 px | close white X ≈9 × 9 px | `vista-explorer`, `vista-about` | exact |
 | Caption button colours | blue face `(172,197,223)` with plate `(93,111,136)`; close red gradient `(203,93,69)` → `(178,86,73)`, plate `(83,86,102)` | same red close | `vista-explorer`, `vista-about` | exact |
 
+**Caption-button insets (item 9b correction).** The resizable close button ends at x 733 in the
+744 px Explorer capture, so its right inset is **10 px** from the window edge (the 8 px frame
+plus 2 px), not 6 px; the fixed About close ends at x 451 in the 429 px dialog, a **7 px** right
+inset. The resizable buttons sit at y 10–24 (10 px from the top) and the fixed single close at
+y 35–49 (2 px from the caption top).
+
+**Aero Basic's frame band is opaque art with a vertical glow.** The 8 px frame band is not a
+constant colour. In `vista-explorer` the resizable band starts at (185,209,234) below the
+caption, brightens to (220,232,245) over about 85 rows, and returns to (186,210,234) by row
+119; it is then constant. In `vista-about` the fixed band starts at (210,225,240) at y 61,
+brightens to (239,244,249) around y 151, drops to about (197,217,237) and then (170,195,219)
+near y 241, and slowly returns to (181,206,232); the right band is a few levels different and
+the 4 px bottom band runs from about (176,202,227) at the left to (190,212,235) at the right
+with a small dip near x 400. The theme reproduces the **common short profile** of the first
+100 rows below the caption and then a uniform band (the fixed part's top margin is 128 rows,
+the resizable 119); the long-range left/right variation and the bottom-band dip depend on the
+absolute window size/position and are deliberately **not** reproduced. The 8 px width, insets
+and short glow are opaque art; nothing shows the wallpaper through the Basic frame.
+
 **Active caption gradient (resizable):** row 2 `(152,180,208)`, row 10 `(162,188,216)`,
 row 20 `(177,201,228)`, rows 27–31 `(185,209,234)`, bottom highlight `(207,223,241)`, dark
 bottom line `(83,89,94)`. `vista-explorer`, exact.
