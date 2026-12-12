@@ -141,11 +141,22 @@ fn run() -> Result {
     Ok(())
 }
 
+/// Finds the workspace at run time: the nearest directory, from the current one upwards, that
+/// holds both `Cargo.toml` and `xtask/`. A path baked in at compile time (`CARGO_MANIFEST_DIR`)
+/// goes stale when several checkouts or worktrees share one target directory, because cargo
+/// may reuse an xtask binary built in another (possibly deleted) checkout.
 fn workspace_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("xtask lives in the workspace root")
-        .to_path_buf()
+    let cwd = env::current_dir().expect("a current directory");
+    cwd.ancestors()
+        .find(|dir| dir.join("Cargo.toml").is_file() && dir.join("xtask").is_dir())
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| {
+            eprintln!(
+                "error: run xtask inside the bevel workspace (no Cargo.toml with xtask/ above {})",
+                cwd.display()
+            );
+            process::exit(1);
+        })
 }
 
 fn target_dir() -> PathBuf {
