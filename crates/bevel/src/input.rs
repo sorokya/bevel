@@ -1,0 +1,332 @@
+//! Keyboard input (DESIGN.md §10): bevel's own key types, so winit stays out of the public API
+//! and tests can simulate keys.
+
+/// A key, as the keyboard layout names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Key {
+    /// A key that produces a character, lowercase and without modifiers applied (Shift+A is
+    /// `Char('a')` with `shift`).
+    Char(char),
+    Tab,
+    Enter,
+    Escape,
+    Space,
+    Backspace,
+    Delete,
+    Insert,
+    Left,
+    Right,
+    Up,
+    Down,
+    Home,
+    End,
+    PageUp,
+    PageDown,
+    Shift,
+    Control,
+    Alt,
+    /// The Windows, Command or Super key.
+    Super,
+    /// The context-menu key (Win32's `VK_APPS`).
+    ContextMenu,
+    /// F1 to F24.
+    F(u8),
+    /// Any other key.
+    Other,
+}
+
+/// Modifier keys held during an event.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub struct Modifiers {
+    pub shift: bool,
+    pub ctrl: bool,
+    pub alt: bool,
+    /// The Windows, Command or Super key.
+    pub logo: bool,
+}
+
+impl Modifiers {
+    pub const NONE: Modifiers = Modifiers {
+        shift: false,
+        ctrl: false,
+        alt: false,
+        logo: false,
+    };
+    pub const SHIFT: Modifiers = Modifiers {
+        shift: true,
+        ..Modifiers::NONE
+    };
+    pub const CTRL: Modifiers = Modifiers {
+        ctrl: true,
+        ..Modifiers::NONE
+    };
+    pub const ALT: Modifiers = Modifiers {
+        alt: true,
+        ..Modifiers::NONE
+    };
+
+    /// The modifier for editing shortcuts: Command on macOS, Ctrl elsewhere.
+    pub(crate) fn command(&self) -> bool {
+        if cfg!(target_os = "macos") {
+            self.logo
+        } else {
+            self.ctrl
+        }
+    }
+
+    /// The modifier that moves by words: Option on macOS, Ctrl elsewhere.
+    pub(crate) fn word(&self) -> bool {
+        if cfg!(target_os = "macos") {
+            self.alt
+        } else {
+            self.ctrl
+        }
+    }
+}
+
+/// A mouse button.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum MouseButton {
+    #[default]
+    Left,
+    Right,
+    Middle,
+}
+
+/// The mouse buttons held down.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub struct MouseButtons {
+    pub left: bool,
+    pub right: bool,
+    pub middle: bool,
+}
+
+impl MouseButtons {
+    /// Whether `button` is held.
+    pub fn contains(self, button: MouseButton) -> bool {
+        match button {
+            MouseButton::Left => self.left,
+            MouseButton::Right => self.right,
+            MouseButton::Middle => self.middle,
+        }
+    }
+
+    pub(crate) fn set(&mut self, button: MouseButton, down: bool) {
+        match button {
+            MouseButton::Left => self.left = down,
+            MouseButton::Right => self.right = down,
+            MouseButton::Middle => self.middle = down,
+        }
+    }
+
+    /// Whether no button is held.
+    pub fn is_empty(self) -> bool {
+        !(self.left || self.right || self.middle)
+    }
+}
+
+/// What happened to the mouse over a [`Canvas`](crate::Canvas) or
+/// [`Viewport`](crate::Viewport).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MouseKind {
+    /// A button went down (VCL `OnMouseDown`). The widget keeps getting the mouse's moves,
+    /// even outside it, until every button is up again.
+    Down(MouseButton),
+    /// A button went up (`OnMouseUp`).
+    Up(MouseButton),
+    /// The mouse moved over the widget, or anywhere while a button is held (`OnMouseMove`).
+    Move,
+    /// The mouse came over the widget (`OnMouseEnter`).
+    Enter,
+    /// The mouse left the widget (`OnMouseLeave`).
+    Leave,
+    /// The wheel turned by this many lines: positive away from the user (`OnMouseWheel`).
+    Wheel(i32),
+    /// The horizontal wheel (a tilt wheel or a touchpad's sideways swipe; Shift and the
+    /// wheel on macOS) turned by this many columns: positive to the right
+    /// (`WM_MOUSEHWHEEL`).
+    HorizontalWheel(i32),
+}
+
+/// Mouse input on a [`Canvas`](crate::Canvas) or [`Viewport`](crate::Viewport), in the
+/// widget's logical pixels from its top-left corner.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MouseEvent {
+    pub kind: MouseKind,
+    pub position: crate::geometry::Point,
+    /// The buttons held after the event.
+    pub buttons: MouseButtons,
+    pub modifiers: Modifiers,
+    /// For `Down`: 1 for a single click, 2 for a double click, 3 for a triple click.
+    pub clicks: u8,
+}
+
+/// A key going down or up.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeyEvent {
+    pub key: Key,
+    pub modifiers: Modifiers,
+    pub pressed: bool,
+    pub repeat: bool,
+    /// The text the key types, if it types any with these modifiers.
+    pub text: Option<String>,
+}
+
+impl KeyEvent {
+    /// A synthetic key press, as the test harness sends it.
+    pub fn press(key: Key, modifiers: Modifiers) -> Self {
+        let text = match key {
+            Key::Char(c) if !modifiers.ctrl && !modifiers.alt && !modifiers.logo => {
+                let c = if modifiers.shift {
+                    c.to_uppercase().next().unwrap_or(c)
+                } else {
+                    c
+                };
+                Some(c.to_string())
+            }
+            Key::Space if !modifiers.ctrl && !modifiers.alt => Some(" ".to_owned()),
+            _ => None,
+        };
+        Self {
+            key,
+            modifiers,
+            pressed: true,
+            repeat: false,
+            text,
+        }
+    }
+
+    pub fn release(&self) -> Self {
+        Self {
+            pressed: false,
+            text: None,
+            ..self.clone()
+        }
+    }
+}
+
+/// Whether typed text should be inserted: not while a shortcut modifier is held. Ctrl+Alt is
+/// AltGr on Windows, and Option types characters on macOS.
+pub(crate) fn types_text(modifiers: Modifiers) -> bool {
+    if modifiers.logo {
+        return false;
+    }
+    match (modifiers.ctrl, modifiers.alt) {
+        (false, false) | (true, true) => true,
+        (true, false) => false,
+        (false, true) => cfg!(target_os = "macos"),
+    }
+}
+
+/// Whether `text` is something to insert rather than a control character.
+pub(crate) fn is_printable(text: &str) -> bool {
+    !text.is_empty() && !text.chars().any(char::is_control)
+}
+
+pub(crate) fn from_winit_modifiers(state: winit::keyboard::ModifiersState) -> Modifiers {
+    Modifiers {
+        shift: state.shift_key(),
+        ctrl: state.control_key(),
+        alt: state.alt_key(),
+        logo: state.meta_key(),
+    }
+}
+
+pub(crate) fn from_winit_key(event: &winit::event::KeyEvent, modifiers: Modifiers) -> KeyEvent {
+    use winit::keyboard::{Key as WKey, NamedKey};
+
+    let key = match &event.key_without_modifiers {
+        WKey::Named(named) => match named {
+            NamedKey::Tab => Key::Tab,
+            NamedKey::Enter => Key::Enter,
+            NamedKey::Escape => Key::Escape,
+            NamedKey::Backspace => Key::Backspace,
+            NamedKey::Delete => Key::Delete,
+            NamedKey::Insert => Key::Insert,
+            NamedKey::ArrowLeft => Key::Left,
+            NamedKey::ArrowRight => Key::Right,
+            NamedKey::ArrowUp => Key::Up,
+            NamedKey::ArrowDown => Key::Down,
+            NamedKey::Home => Key::Home,
+            NamedKey::End => Key::End,
+            NamedKey::PageUp => Key::PageUp,
+            NamedKey::PageDown => Key::PageDown,
+            NamedKey::Shift => Key::Shift,
+            NamedKey::Control => Key::Control,
+            NamedKey::Alt | NamedKey::AltGraph => Key::Alt,
+            NamedKey::Meta => Key::Super,
+            NamedKey::ContextMenu => Key::ContextMenu,
+            NamedKey::F1 => Key::F(1),
+            NamedKey::F2 => Key::F(2),
+            NamedKey::F3 => Key::F(3),
+            NamedKey::F4 => Key::F(4),
+            NamedKey::F5 => Key::F(5),
+            NamedKey::F6 => Key::F(6),
+            NamedKey::F7 => Key::F(7),
+            NamedKey::F8 => Key::F(8),
+            NamedKey::F9 => Key::F(9),
+            NamedKey::F10 => Key::F(10),
+            NamedKey::F11 => Key::F(11),
+            NamedKey::F12 => Key::F(12),
+            _ => Key::Other,
+        },
+        WKey::Character(text) => {
+            let mut chars = text.chars();
+            match (chars.next(), chars.next()) {
+                // The web reports Space as a character.
+                (Some(' '), None) => Key::Space,
+                (Some(c), None) => Key::Char(c.to_lowercase().next().unwrap_or(c)),
+                _ => Key::Other,
+            }
+        }
+        _ => Key::Other,
+    };
+    let text = event
+        .text
+        .as_ref()
+        .map(|text| text.to_string())
+        .filter(|text| is_printable(text));
+    KeyEvent {
+        key,
+        modifiers,
+        pressed: event.state.is_pressed(),
+        repeat: event.repeat,
+        text,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shortcuts_dont_type() {
+        assert!(types_text(Modifiers::NONE));
+        assert!(types_text(Modifiers::SHIFT));
+        assert!(!types_text(Modifiers::CTRL));
+        // AltGr on Windows.
+        assert!(types_text(Modifiers {
+            ctrl: true,
+            alt: true,
+            ..Modifiers::NONE
+        }));
+        assert_eq!(types_text(Modifiers::ALT), cfg!(target_os = "macos"));
+    }
+
+    #[test]
+    fn synthetic_presses_type_shifted_letters() {
+        let event = KeyEvent::press(Key::Char('a'), Modifiers::SHIFT);
+        assert_eq!(event.text.as_deref(), Some("A"));
+        assert_eq!(KeyEvent::press(Key::Char('a'), Modifiers::CTRL).text, None);
+        assert_eq!(KeyEvent::press(Key::Tab, Modifiers::NONE).text, None);
+    }
+
+    #[test]
+    fn control_characters_are_not_text() {
+        assert!(is_printable("a"));
+        assert!(!is_printable("\r"));
+        assert!(!is_printable("\u{8}"));
+        assert!(!is_printable(""));
+    }
+}

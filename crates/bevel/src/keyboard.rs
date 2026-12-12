@@ -1,0 +1,415 @@
+//! Dialog keyboard handling (DESIGN.md §10), modeled on Win32's `IsDialogMessage` and VCL's
+//! `CM_DIALOGKEY`: Tab order, arrow keys among siblings, accelerators, Enter and Esc.
+
+use crate::{
+    app::{FocusReason, FormId, Ui},
+    geometry::Point,
+    input::{Key, KeyEvent, types_text},
+    widget::{Mnemonic, Role, WidgetId},
+};
+
+/// Whether Option+letter types a character on this platform (see the accelerator rule in
+/// [`Ui::key_event`]).
+const OPTION_TYPES: bool = cfg!(target_os = "macos");
+
+impl<M: Send + 'static> Ui<M> {
+    /// Handles a key going down or up in `form`.
+    pub(crate) fn key_event(&mut self, form: FormId, event: &KeyEvent) {
+        // Esc cancels a splitter drag.
+        if event.pressed && event.key == Key::Escape && self.drag_bar.is_some() {
+            self.drag_bar = None;
+            self.drag_cancelled = true;
+            self.request_redraw(form);
+            return;
+        }
+        // An open menu takes the keyboard.
+        if self.menu.is_some() && self.menu_key(event) {
+            if let Some(f) = self.forms.get_mut(form) {
+                f.alt_alone = false;
+            }
+            return;
+        }
+        let Some(f) = self.forms.get_mut(form) else {
+            return;
+        };
+        let m = event.modifiers;
+        if event.pressed && event.key == Key::Alt && !f.cues.accel {
+            f.cues.accel = true;
+            self.request_redraw(form);
+        }
+        // Alt pressed and released alone highlights the menu bar, as does F10.
+        let f = &mut self.forms[form];
+        if event.pressed {
+            f.alt_alone = event.key == Key::Alt && (f.alt_alone || !event.repeat);
+        } else if event.key == Key::Alt && std::mem::take(&mut f.alt_alone) {
+            self.toggle_menu_bar(form);
+            return;
+        }
+        if event.pressed && event.key == Key::F(10) && m == crate::input::Modifiers::NONE {
+            self.toggle_menu_bar(form);
+            return;
+        }
+        // The context-menu key and Shift+F10 ask for the focused widget's context menu.
+        if event.pressed
+            && (event.key == Key::ContextMenu
+                || (event.key == Key::F(10) && m == crate::input::Modifiers::SHIFT))
+        {
+            let point = self.forms[form]
+                .focus
+                .and_then(|id| self.widgets.get(id))
+                .map_or(Point::new(0, 0), |e| {
+                    Point::new(e.rect.x + e.rect.width / 2, e.rect.y + e.rect.height / 2)
+                });
+            self.context_menu_request(form, point);
+            return;
+        }
+        let focus = self.forms[form].focus.filter(|id| self.can_focus(*id));
+        let wants = focus
+            .and_then(|id| self.widgets.get(id))
+            .map(|entry| entry.widget.wants())
+            .unwrap_or_default();
+        // A text box: it types characters, not just picks items by letter (a list's
+        // type-ahead).
+        let typing = focus
+            .and_then(|id| self.widgets.get(id))
+            .is_some_and(|entry| entry.widget.has_caret());
+        let plain = !m.ctrl && !m.alt && !m.logo;
+
+        // Containers of the focused widget see some keys first: Ctrl+Tab for page controls.
+        if event.pressed
+            && let Some(focus) = focus
+        {
+            let ancestry: Vec<WidgetId> = std::iter::successors(Some(focus), |id| {
+                self.widgets.get(*id).and_then(|e| e.parent)
+            })
+            .collect();
+            for id in ancestry {
+                if self.is_usable(id)
+                    && self
+                        .with_widget(id, |widget, cx| widget.dialog_key(event, cx))
+                        .unwrap_or(false)
+                {
+                    self.show_focus_cues(form);
+                    return;
+                }
+            }
+        }
+
+        if event.pressed {
+            match event.key {
+                Key::Tab if plain => {
+                    let next = self.next_tab_stop(form, focus, m.shift);
+                    self.show_focus_cues(form);
+                    if next.is_some() {
+                        self.set_focus(form, next, FocusReason::Keyboard);
+                    }
+                    return;
+                }
+                Key::Left | Key::Right | Key::Up | Key::Down if plain && !m.shift => {
+                    if !wants.arrows {
+                        let back = matches!(event.key, Key::Left | Key::Up);
+                        self.show_focus_cues(form);
+                        if let Some(next) = focus.and_then(|id| self.next_sibling(id, back)) {
+                            self.set_focus(form, Some(next), FocusReason::Keyboard);
+                            if self.role(next) == Some(Role::RadioButton) {
+                                self.with_widget(next, |widget, cx| widget.activate(cx));
+                            }
+                        }
+                        return;
+                    }
+                }
+                Key::Enter if !m.ctrl && !m.alt && !wants.all_keys => {
+                    // Without a default button (a main window, not a dialog), Enter goes to
+                    // the focused widget: a list view opens its item.
+                    if let Some(button) = self.default_button(form) {
+                        self.with_widget(button, |widget, cx| widget.activate(cx));
+                        return;
+                    }
+                }
+                Key::Escape if plain && !wants.all_keys => {
+                    if let Some(button) = self.cancel_button(form) {
+                        self.with_widget(button, |widget, cx| widget.activate(cx));
+                    }
+                    return;
+                }
+                _ => {}
+            }
+        }
+
+        // Menu shortcuts (Ctrl+S) come before the focused widget's keys, except in text
+        // boxes, which keep their editing keys (Ctrl+C, Del).
+        if event.pressed && !typing && self.menu_shortcut(form, event) {
+            return;
+        }
+        let handled = focus
+            .and_then(|id| self.with_widget(id, |widget, cx| widget.key(event, cx)))
+            .unwrap_or(false);
+        // Moving through a list from the keyboard reveals the focus rectangle, as Win2000's
+        // lists do (`WM_CHANGEUISTATE`).
+        if handled
+            && event.pressed
+            && matches!(
+                event.key,
+                Key::Up
+                    | Key::Down
+                    | Key::Left
+                    | Key::Right
+                    | Key::Home
+                    | Key::End
+                    | Key::PageUp
+                    | Key::PageDown
+            )
+        {
+            self.show_focus_cues(form);
+        }
+        if handled || !event.pressed {
+            return;
+        }
+        if typing && self.menu_shortcut(form, event) {
+            return;
+        }
+
+        if let Key::Char(c) = event.key {
+            // On macOS Option+letter types characters (é, ñ, ©), so in a text box it types
+            // and is no accelerator; elsewhere (lists included) it works as Alt+letter does
+            // on Windows.
+            let alt_only = m.alt && !m.ctrl && !m.logo && !(OPTION_TYPES && typing);
+            // Tab captions first (VCL's CM_DIALOGCHAR goes to every control).
+            if alt_only || (plain && !wants.chars) {
+                for id in self.tab_sequence(form) {
+                    if self.is_usable(id)
+                        && self
+                            .with_widget(id, |widget, cx| widget.dialog_char(c, cx))
+                            .unwrap_or(false)
+                    {
+                        if alt_only && let Some(f) = self.forms.get_mut(form) {
+                            f.cues.accel = true;
+                        }
+                        return;
+                    }
+                }
+            }
+            if (alt_only || (plain && !wants.chars))
+                && let Some(target) = self.find_mnemonic(form, c, focus)
+            {
+                if alt_only && let Some(f) = self.forms.get_mut(form) {
+                    f.cues.accel = true;
+                }
+                self.mnemonic(form, target);
+                return;
+            }
+            // No control has the letter: the menu bar might (VCL asks controls first).
+            if alt_only && self.menu_bar_accelerator(form, c) {
+                return;
+            }
+        }
+
+        if wants.chars
+            && types_text(m)
+            && let (Some(id), Some(text)) = (focus, &event.text)
+        {
+            self.with_widget(id, |widget, cx| widget.text(text, cx));
+        }
+    }
+
+    /// The first widget inside `container` that Tab stops at.
+    pub(crate) fn first_tab_stop(&self, form: FormId, container: WidgetId) -> Option<WidgetId> {
+        let mut stack = self.siblings_in_tab_order(form, Some(container));
+        stack.reverse();
+        while let Some(id) = stack.pop() {
+            if self.is_tab_stop(id) {
+                return Some(id);
+            }
+            let mut children = self.siblings_in_tab_order(form, Some(id));
+            children.reverse();
+            stack.extend(children);
+        }
+        None
+    }
+
+    fn show_focus_cues(&mut self, form: FormId) {
+        if let Some(f) = self.forms.get_mut(form)
+            && !f.cues.focus
+        {
+            f.cues.focus = true;
+            self.request_redraw(form);
+        }
+    }
+
+    pub(crate) fn role(&self, id: WidgetId) -> Option<Role> {
+        self.widgets
+            .get(id)
+            .map(|entry| entry.widget.accessible().role)
+    }
+
+    /// The children of a widget's parent (or the form's top-level widgets) in tab order.
+    fn siblings_in_tab_order(&self, form: FormId, parent: Option<WidgetId>) -> Vec<WidgetId> {
+        let children = match parent {
+            Some(parent) => self.widgets.get(parent).map(|e| e.children.clone()),
+            None => self.forms.get(form).map(|f| f.children.clone()),
+        }
+        .unwrap_or_default();
+        let mut ordered: Vec<(i64, usize, WidgetId)> = children
+            .into_iter()
+            .enumerate()
+            .map(|(index, id)| {
+                let order = self.widgets[id].widget.base().tab_order;
+                (order.map_or(index as i64, i64::from), index, id)
+            })
+            .collect();
+        ordered.sort();
+        ordered.into_iter().map(|(_, _, id)| id).collect()
+    }
+
+    /// Every widget of `form`, depth first in tab order.
+    fn tab_sequence(&self, form: FormId) -> Vec<WidgetId> {
+        let mut out = Vec::new();
+        let mut stack: Vec<WidgetId> = self.siblings_in_tab_order(form, None);
+        stack.reverse();
+        while let Some(id) = stack.pop() {
+            out.push(id);
+            let mut children = self.siblings_in_tab_order(form, Some(id));
+            children.reverse();
+            stack.extend(children);
+        }
+        out
+    }
+
+    /// Whether Tab stops at the widget. Among radio buttons with the same parent only the
+    /// checked one does (or the first, if none is checked), as in VCL.
+    fn is_tab_stop(&self, id: WidgetId) -> bool {
+        let Some(entry) = self.widgets.get(id) else {
+            return false;
+        };
+        if !self.can_focus(id) {
+            return false;
+        }
+        let widget = &entry.widget;
+        if let Some(explicit) = widget.base().tab_stop {
+            return explicit;
+        }
+        match widget.radio_checked() {
+            Some(true) => true,
+            Some(false) => {
+                let siblings = self.siblings_in_tab_order(entry.form, entry.parent);
+                let radios: Vec<WidgetId> = siblings
+                    .into_iter()
+                    .filter(|s| {
+                        self.widgets[*s].widget.radio_checked().is_some() && self.can_focus(*s)
+                    })
+                    .collect();
+                let any_checked = radios
+                    .iter()
+                    .any(|s| self.widgets[*s].widget.radio_checked() == Some(true));
+                !any_checked && radios.first() == Some(&id)
+            }
+            None => widget.default_tab_stop(),
+        }
+    }
+
+    /// The next (or previous) tab stop after `from`, wrapping around.
+    pub(crate) fn next_tab_stop(
+        &self,
+        form: FormId,
+        from: Option<WidgetId>,
+        back: bool,
+    ) -> Option<WidgetId> {
+        let mut sequence = self.tab_sequence(form);
+        if back {
+            sequence.reverse();
+        }
+        let start = from
+            .and_then(|from| sequence.iter().position(|id| *id == from))
+            .map_or(0, |i| i + 1);
+        let n = sequence.len();
+        (0..n)
+            .map(|i| sequence[(start + i) % n])
+            .find(|id| self.is_tab_stop(*id))
+    }
+
+    /// The next (or previous) focusable sibling of `id`, wrapping around, for arrow keys.
+    fn next_sibling(&self, id: WidgetId, back: bool) -> Option<WidgetId> {
+        let entry = self.widgets.get(id)?;
+        let mut siblings = self.siblings_in_tab_order(entry.form, entry.parent);
+        siblings.retain(|s| *s == id || self.can_focus(*s));
+        if back {
+            siblings.reverse();
+        }
+        let i = siblings.iter().position(|s| *s == id)?;
+        let next = siblings[(i + 1) % siblings.len()];
+        (next != id).then_some(next)
+    }
+
+    /// The widget whose `&` letter is `c`, searching in tab order after `from` and wrapping,
+    /// so repeated presses cycle through widgets that share a letter.
+    fn find_mnemonic(&self, form: FormId, c: char, from: Option<WidgetId>) -> Option<WidgetId> {
+        let sequence = self.tab_sequence(form);
+        let start = from
+            .and_then(|from| sequence.iter().position(|id| *id == from))
+            .map_or(0, |i| i + 1);
+        let n = sequence.len();
+        let c = c.to_lowercase().next().unwrap_or(c);
+        (0..n).map(|i| sequence[(start + i) % n]).find(|id| {
+            self.is_usable(*id)
+                && self
+                    .widgets
+                    .get(*id)
+                    .and_then(|entry| entry.widget.mnemonic())
+                    .is_some_and(|(letter, _)| letter == c)
+        })
+    }
+
+    /// Carries out a widget's accelerator.
+    fn mnemonic(&mut self, form: FormId, target: WidgetId) {
+        let Some((_, action)) = self.widgets.get(target).and_then(|e| e.widget.mnemonic()) else {
+            return;
+        };
+        match action {
+            Mnemonic::Click => {
+                if self.can_focus(target) {
+                    self.set_focus(form, Some(target), FocusReason::Keyboard);
+                }
+                self.with_widget(target, |widget, cx| widget.activate(cx));
+            }
+            Mnemonic::FocusNext => {
+                // The next widget after the label (or group box) that can take the focus.
+                let sequence = self.tab_sequence(form);
+                let start = sequence
+                    .iter()
+                    .position(|id| *id == target)
+                    .map_or(0, |i| i + 1);
+                let next = sequence[start.min(sequence.len())..]
+                    .iter()
+                    .copied()
+                    .find(|id| self.can_focus(*id));
+                if let Some(next) = next {
+                    self.set_focus(form, Some(next), FocusReason::Keyboard);
+                    if self.role(next) == Some(Role::RadioButton) {
+                        self.with_widget(next, |widget, cx| widget.activate(cx));
+                    }
+                }
+            }
+        }
+    }
+
+    /// The button Enter clicks: the focused push button, or else the form's default button.
+    pub(crate) fn default_button(&self, form: FormId) -> Option<WidgetId> {
+        let focus = self.forms.get(form)?.focus;
+        if let Some(focus) = focus
+            && self.can_focus(focus)
+            && self.widgets[focus].widget.is_push_button()
+        {
+            return Some(focus);
+        }
+        self.tab_sequence(form)
+            .into_iter()
+            .find(|id| self.widgets[*id].widget.is_default() && self.is_usable(*id))
+    }
+
+    /// The button Esc clicks.
+    fn cancel_button(&self, form: FormId) -> Option<WidgetId> {
+        self.tab_sequence(form)
+            .into_iter()
+            .find(|id| self.widgets[*id].widget.is_cancel() && self.is_usable(*id))
+    }
+}

@@ -13,9 +13,12 @@ use winit::event_loop::EventLoopProxy;
 use crate::{
     frame::{FrameLayout, WindowState},
     geometry::{Point, Rect, Size},
+    layout,
     text::Font,
     theme::classic::Scheme,
-    widget::{Handle, Widget, WidgetId, downcast_mut, downcast_ref},
+    widget::{
+        Align, Container, EventCx, Handle, Notify, Widget, WidgetId, downcast_mut, downcast_ref,
+    },
 };
 
 /// A bevel application.
@@ -35,6 +38,40 @@ slotmap::new_key_type! {
     pub struct FormId;
 }
 
+/// When `&` underlines and focus rectangles are drawn.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum KeyboardCues {
+    /// Hidden until the keyboard is used in the form: underlines after Alt is pressed, focus
+    /// rectangles after Tab or an arrow key (Windows 2000 and later).
+    #[default]
+    WhenUsed,
+    /// Always drawn (Windows 98).
+    Always,
+}
+
+/// Where a widget goes: a form, or a container widget such as a
+/// [`Panel`](crate::widgets::Panel) or [`GroupBox`](crate::widgets::GroupBox).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Parent(pub(crate) ParentKind);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ParentKind {
+    Form(FormId),
+    Widget(WidgetId),
+}
+
+impl From<FormId> for Parent {
+    fn from(form: FormId) -> Self {
+        Parent(ParentKind::Form(form))
+    }
+}
+
+impl<W: Container> From<Handle<W>> for Parent {
+    fn from(handle: Handle<W>) -> Self {
+        Parent(ParentKind::Widget(handle.id))
+    }
+}
+
 /// Gives access to the user interface from `init` and `update`.
 pub struct Ui<M> {
     pub(crate) forms: SlotMap<FormId, Form<M>>,
@@ -50,16 +87,77 @@ pub struct Ui<M> {
     pub(crate) font: Option<Font>,
     /// Set by `set_font`; the platform layer drops its cached glyphs and clears it.
     pub(crate) font_changed: bool,
+    pub(crate) keyboard_cues: KeyboardCues,
     /// Set whenever something visible in every window changed; the platform layer repaints
     /// and clears it.
     pub(crate) dirty: bool,
     /// Forms with a changed widget, to repaint.
     pub(crate) redraw: Vec<FormId>,
+    /// Text a widget put on the clipboard; the platform layer writes it out.
+    pub(crate) clipboard_out: Option<String>,
+    /// A widget that asked for the clipboard's text.
+    pub(crate) paste_request: Option<WidgetId>,
+    /// The caret moved or the focus changed: restart the caret blink and update the IME.
+    pub(crate) caret_moved: bool,
+    /// Open popups, bottom first (`crate::popup`).
+    pub(crate) popups: Vec<crate::popup::PopupEntry>,
+    pub(crate) next_popup: u64,
+    /// The open menu, if any (`crate::menu`).
+    pub(crate) menu: Option<crate::menu::MenuMode>,
+    /// Widget timers: when each fires.
+    pub(crate) timers: Vec<(web_time::Instant, WidgetId)>,
+    /// The popup menu `popup_menu` showed, while it is open.
+    pub(crate) context_menu: Option<crate::menu::Menu<M>>,
+    /// The menu bar item under the pointer while no menu is open (hot tracking).
+    pub(crate) menu_hover: Option<(FormId, usize)>,
+    /// Where a dragged splitter would go, in its form's client coordinates.
+    pub(crate) drag_bar: Option<(FormId, Rect)>,
+    /// Esc cancelled the splitter drag in progress.
+    pub(crate) drag_cancelled: bool,
+    /// The app's timers (`set_timer`).
+    pub(crate) app_timers: SlotMap<TimerId, AppTimer<M>>,
 }
+
+slotmap::new_key_type! {
+    /// Identifies a timer started with [`Ui::set_timer`].
+    pub struct TimerId;
+}
+
+pub(crate) struct AppTimer<M> {
+    interval: web_time::Duration,
+    next: web_time::Instant,
+    message: Box<dyn Fn() -> M>,
+}
+
+/// The shortest timer interval, as in Win32 (`USER_TIMER_MINIMUM`).
+const TIMER_MINIMUM: web_time::Duration = web_time::Duration::from_millis(10);
 
 pub(crate) struct WidgetEntry<M> {
     pub form: FormId,
+    pub parent: Option<WidgetId>,
+    /// Children, in creation order.
+    pub children: Vec<WidgetId>,
     pub widget: Box<dyn Widget<M>>,
+    /// Where the layout put the widget, relative to the form's client area.
+    pub rect: Rect,
+}
+
+/// How a widget got the focus.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FocusReason {
+    /// A click.
+    Mouse,
+    /// Tab, an arrow key or an accelerator: shows the focus rectangle.
+    Keyboard,
+    /// The app, or the form opening.
+    Program,
+}
+
+/// Which keyboard cues a form shows because the keyboard was used in it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Cues {
+    pub accel: bool,
+    pub focus: bool,
 }
 
 pub(crate) struct Form<M> {
@@ -67,25 +165,83 @@ pub(crate) struct Form<M> {
     /// Outer bounds. The position is only used for virtual windows and as a placement hint for
     /// native ones.
     pub bounds: Rect,
+    /// The outer size the app asked for: widgets' bounds and anchors refer to it.
+    pub design_size: Size,
     pub positioned: bool,
     pub state: WindowState,
     pub on_close: Option<Box<dyn Fn() -> M>>,
     pub closed: bool,
-    /// Widgets, bottom to top.
+    /// Top-level widgets, in creation order.
     pub children: Vec<WidgetId>,
     /// The widget with the keyboard focus.
     pub focus: Option<WidgetId>,
+    /// The client size the widgets were last laid out for; `None` forces a layout.
+    pub laid_out: Option<Size>,
+    /// Whether the form was ever laid out (see `Ui::ensure_layout`).
+    pub was_laid_out: bool,
+    /// Whether the form got its initial focus.
+    pub focus_initialized: bool,
+    pub cues: Cues,
+    /// The menu bar.
+    pub menu: Option<crate::menu::Menu<M>>,
+    /// Alt went down with no other key since: releasing it highlights the menu bar.
+    pub alt_alone: bool,
+    /// Builds the message for a right click or the context-menu key, from the point in
+    /// client coordinates.
+    pub on_context_menu: Option<Box<dyn Fn(Point) -> M>>,
+    pub border: crate::frame::BorderStyle,
+    /// The form this one is modal to: the owner takes no input while this is open.
+    pub owner: Option<FormId>,
+    /// Opens centered on the screen (VCL's `poScreenCenter`).
+    pub centered: bool,
+    /// Sends how a modal form ended.
+    pub on_result: Option<Box<dyn Fn(crate::dialog::ModalResult) -> M>>,
+    /// What the close button gives a modal form; `None` grays it.
+    pub close_result: Option<crate::dialog::ModalResult>,
 }
 
 impl<M> Form<M> {
-    /// The client size for the form's current outer size, ignoring its window state.
-    pub fn normal_client_size(&self) -> Size {
-        FrameLayout::new(
-            Rect::from_origin_size(Point::default(), self.bounds.size()),
+    /// The client size for an outer size, ignoring the window state.
+    pub fn client_size_for(&self, outer: Size, scheme: &Scheme, font: Option<&Font>) -> Size {
+        self.frame_layout(
+            Rect::from_origin_size(Point::default(), outer),
             WindowState::Normal,
+            scheme,
+            font,
         )
         .client
         .size()
+    }
+
+    /// The frame of the form at `outer`, with its menu bar.
+    pub(crate) fn frame_layout(
+        &self,
+        outer: Rect,
+        state: WindowState,
+        scheme: &Scheme,
+        font: Option<&Font>,
+    ) -> FrameLayout {
+        let mut layout = FrameLayout::new(outer, state, &scheme.metrics, self.border);
+        layout.close_enabled = self.on_result.is_none() || self.close_result.is_some();
+        let bar = self.menu_bar(layout.client.width, scheme, font);
+        layout.with_menu_bar(bar.map_or(0, |bar| bar.height))
+    }
+
+    /// The menu bar's layout for a client area `width` wide.
+    pub(crate) fn menu_bar(
+        &self,
+        width: i32,
+        scheme: &Scheme,
+        font: Option<&Font>,
+    ) -> Option<crate::menu::BarLayout> {
+        let menu = self.menu.as_ref().filter(|m| !m.items.is_empty())?;
+        let (items, height) =
+            crate::menu::bar_layout(menu, width, scheme.metrics.menu_height, font);
+        Some(crate::menu::BarLayout {
+            width,
+            items,
+            height,
+        })
     }
 }
 
@@ -101,22 +257,49 @@ impl<M: Send + 'static> Ui<M> {
             scheme: Scheme::default(),
             font: None,
             font_changed: false,
+            keyboard_cues: KeyboardCues::default(),
             dirty: true,
             redraw: Vec::new(),
+            clipboard_out: None,
+            paste_request: None,
+            caret_moved: false,
+            popups: Vec::new(),
+            next_popup: 0,
+            menu: None,
+            context_menu: None,
+            menu_hover: None,
+            drag_bar: None,
+            drag_cancelled: false,
+            timers: Vec::new(),
+            app_timers: SlotMap::with_key(),
         }
     }
 
     /// Creates a new form. Configure it with the returned builder.
     pub fn form(&mut self) -> FormBuilder<'_, M> {
+        let size = Size::new(400, 300);
         let id = self.forms.insert(Form {
             caption: String::new(),
-            bounds: Rect::new(0, 0, 400, 300),
+            bounds: Rect::from_origin_size(Point::default(), size),
+            design_size: size,
             positioned: false,
             state: WindowState::Normal,
             on_close: None,
             closed: false,
             children: Vec::new(),
             focus: None,
+            laid_out: None,
+            was_laid_out: false,
+            focus_initialized: false,
+            cues: Cues::default(),
+            menu: None,
+            alt_alone: false,
+            on_context_menu: None,
+            border: crate::frame::BorderStyle::default(),
+            owner: None,
+            centered: false,
+            on_result: None,
+            close_result: Some(crate::dialog::ModalResult::Cancel),
         });
         self.order.push(id);
         self.dirty = true;
@@ -143,6 +326,19 @@ impl<M: Send + 'static> Ui<M> {
     pub fn set_scheme(&mut self, scheme: Scheme) {
         self.scheme = scheme;
         self.dirty = true;
+        for form in self.forms.values_mut() {
+            form.laid_out = None;
+        }
+    }
+
+    /// The size of `text` on one line in the UI font (VCL `TextWidth` and `TextHeight`),
+    /// for laying out what a [`Canvas`](crate::Canvas) draws.
+    pub fn text_size(&self, text: &str, bold: bool) -> Size {
+        let style = crate::text::TextStyle {
+            bold,
+            ..crate::text::TextStyle::default()
+        };
+        crate::text::measure(self.font.as_ref(), text, style)
     }
 
     pub fn scheme(&self) -> &Scheme {
@@ -155,40 +351,172 @@ impl<M: Send + 'static> Ui<M> {
         self.font = Some(font);
         self.font_changed = true;
         self.dirty = true;
+        for form in self.forms.values_mut() {
+            form.laid_out = None;
+        }
     }
 
     pub fn font(&self) -> Option<&Font> {
         self.font.as_ref()
     }
 
-    /// The widget behind `handle`, or `None` if it was removed. Like `ui[handle]`, this
-    /// repaints the widget's window.
-    pub fn get<W: Widget<M>>(&mut self, handle: Handle<W>) -> Option<&mut W> {
-        let entry = self.widgets.get_mut(handle.id)?;
-        if !self.redraw.contains(&entry.form) {
-            self.redraw.push(entry.form);
-        }
-        downcast_mut(&mut *entry.widget)
+    /// Chooses when `&` underlines and focus rectangles are drawn.
+    pub fn set_keyboard_cues(&mut self, cues: KeyboardCues) {
+        self.keyboard_cues = cues;
+        self.dirty = true;
     }
 
-    /// Removes a widget from its form. Its handle becomes stale.
+    /// Adds a widget to a form or a container widget. Its bounds are relative to the parent's
+    /// top-left corner (for a form, its client area).
+    ///
+    /// # Panics
+    ///
+    /// If the parent was closed or removed.
+    pub fn add<W: Widget<M>>(&mut self, parent: impl Into<Parent>, widget: W) -> Handle<W> {
+        let (form, parent) = match parent.into().0 {
+            ParentKind::Form(form) => (form, None),
+            ParentKind::Widget(id) => {
+                let entry = self.widgets.get(id).expect("the parent widget was removed");
+                (entry.form, Some(id))
+            }
+        };
+        assert!(self.forms.contains_key(form), "the form was closed");
+        let id = self.widgets.insert(WidgetEntry {
+            form,
+            parent,
+            children: Vec::new(),
+            widget: Box::new(widget),
+            rect: Rect::default(),
+        });
+        match parent {
+            Some(parent) => self.widgets[parent].children.push(id),
+            None => self.forms[form].children.push(id),
+        }
+        self.invalidate(form);
+        Handle::new(id)
+    }
+
+    /// The widget behind `handle`, or `None` if it was removed. Like `ui[handle]`, this
+    /// repaints the widget's window and lays out its form again.
+    pub fn get<W: Widget<M>>(&mut self, handle: Handle<W>) -> Option<&mut W> {
+        let form = self.widgets.get(handle.id)?.form;
+        self.invalidate(form);
+        downcast_mut(&mut *self.widgets.get_mut(handle.id)?.widget)
+    }
+
+    /// Removes a widget and its children. Their handles become stale.
     pub fn remove<W: Widget<M>>(&mut self, handle: Handle<W>) {
-        if let Some(entry) = self.widgets.remove(handle.id)
-            && let Some(form) = self.forms.get_mut(entry.form)
-        {
-            form.children.retain(|id| *id != handle.id);
-            if form.focus == Some(handle.id) {
+        let Some(entry) = self.widgets.get(handle.id) else {
+            return;
+        };
+        let (form, parent) = (entry.form, entry.parent);
+        match parent {
+            Some(parent) => self.widgets[parent].children.retain(|id| *id != handle.id),
+            None => {
+                if let Some(form) = self.forms.get_mut(form) {
+                    form.children.retain(|id| *id != handle.id);
+                }
+            }
+        }
+        let mut stack = vec![handle.id];
+        while let Some(id) = stack.pop() {
+            if let Some(entry) = self.widgets.remove(id) {
+                stack.extend(entry.children);
+            }
+            if let Some(form) = self.forms.get_mut(form)
+                && form.focus == Some(id)
+            {
                 form.focus = None;
             }
-            self.redraw.push(entry.form);
         }
+        self.invalidate(form);
+    }
+
+    /// Gives the keyboard focus to a widget (if it can take it), and makes it the widget its
+    /// form focuses when the form is activated.
+    pub fn focus<W: Widget<M>>(&mut self, handle: Handle<W>) {
+        if let Some(entry) = self.widgets.get(handle.id) {
+            let form = entry.form;
+            if self.can_focus(handle.id) {
+                self.set_focus(form, Some(handle.id), FocusReason::Program);
+            }
+        }
+    }
+
+    /// Whether the widget has its form's keyboard focus.
+    pub fn has_focus<W: Widget<M>>(&self, handle: Handle<W>) -> bool {
+        self.widgets
+            .get(handle.id)
+            .and_then(|entry| self.forms.get(entry.form))
+            .is_some_and(|form| form.focus == Some(handle.id))
+    }
+
+    /// The form a widget belongs to.
+    pub fn form_of<W: Widget<M>>(&self, handle: Handle<W>) -> Option<FormId> {
+        self.widgets.get(handle.id).map(|entry| entry.form)
     }
 
     /// Returns a sender that other threads can use to deliver messages to `update`.
     pub fn sender(&self) -> Sender<M> {
-        Sender {
-            inbox: self.inbox.clone(),
-            proxy: self.proxy.clone(),
+        Sender::new(self.inbox.clone(), self.proxy.clone())
+    }
+
+    /// Runs `future` in the background and delivers its output to `update` as a message.
+    ///
+    /// On desktop the future runs on a thread of its own, so it may block (read a file,
+    /// compute) and must be `Send`. In the browser it runs on the page's event loop and may
+    /// await JavaScript promises. Messages from tasks, [`Sender`]s and timers arrive in the
+    /// order they were sent. Running tasks don't keep the app alive once its last form has
+    /// closed.
+    ///
+    /// ```no_run
+    /// # use bevel::Ui;
+    /// # enum Msg { Loaded(usize) }
+    /// # fn f(ui: &mut Ui<Msg>) {
+    /// let task = ui.spawn(async { Msg::Loaded(std::fs::read("map.dat").map_or(0, |b| b.len())) });
+    /// // Later, to stop it: its message is never sent.
+    /// task.abort();
+    /// # }
+    /// ```
+    pub fn spawn<F>(&self, future: F) -> crate::task::Task
+    where
+        F: std::future::Future<Output = M> + crate::task::MaybeSend + 'static,
+    {
+        crate::task::spawn(future, self.sender())
+    }
+
+    /// Starts a timer that sends `message` every `interval` (Win32 `SetTimer`, VCL
+    /// `TTimer`), until [`kill_timer`](Self::kill_timer). Intervals below 10 ms count as
+    /// 10 ms. Ticks don't pile up: if the app was busy past several ticks, one message is
+    /// sent and the next tick comes a full interval later, as `WM_TIMER` does.
+    pub fn set_timer(&mut self, interval: web_time::Duration, message: M) -> TimerId
+    where
+        M: Clone + 'static,
+    {
+        let interval = interval.max(TIMER_MINIMUM);
+        self.app_timers.insert(AppTimer {
+            interval,
+            next: web_time::Instant::now() + interval,
+            message: Box::new(move || message.clone()),
+        })
+    }
+
+    /// Stops a timer. Returns false if it was already stopped.
+    pub fn kill_timer(&mut self, timer: TimerId) -> bool {
+        self.app_timers.remove(timer).is_some()
+    }
+
+    /// Repaints `form` and lays it out again.
+    pub(crate) fn invalidate(&mut self, form: FormId) {
+        if let Some(f) = self.forms.get_mut(form) {
+            f.laid_out = None;
+        }
+        self.request_redraw(form);
+    }
+
+    pub(crate) fn request_redraw(&mut self, form: FormId) {
+        if !self.redraw.contains(&form) {
+            self.redraw.push(form);
         }
     }
 
@@ -197,13 +525,47 @@ impl<M: Send + 'static> Ui<M> {
         let Some(form) = self.forms.get(id) else {
             return;
         };
-        match &form.on_close {
-            Some(message) => {
+        match (&form.on_close, form.on_result.is_some()) {
+            (Some(message), _) => {
                 let message = message();
                 self.queue.push_back(message);
             }
-            None => self.close(id),
+            // A modal form's close button gives its close result, or does nothing if grayed.
+            (None, true) => {
+                if let Some(result) = form.close_result {
+                    self.end_modal(id, result);
+                }
+            }
+            (None, false) => self.close(id),
         }
+    }
+
+    /// Closes a modal form with `result`, sending its `on_result` message (VCL's
+    /// `ModalResult`). Forms that aren't modal ignore it, as in VCL.
+    pub(crate) fn end_modal(&mut self, id: FormId, result: crate::dialog::ModalResult) {
+        let Some(form) = self.forms.get(id) else {
+            return;
+        };
+        if form.owner.is_none() || form.closed {
+            return;
+        }
+        if let Some(message) = form.on_result.as_ref().map(|make| make(result)) {
+            self.queue.push_back(message);
+        }
+        self.close(id);
+    }
+
+    /// The modal form that blocks `form`'s input: the innermost one if modal forms are
+    /// stacked.
+    pub(crate) fn modal_for(&self, form: FormId) -> Option<FormId> {
+        let modal = self.order.iter().copied().find(|id| {
+            *id != form
+                && self
+                    .forms
+                    .get(*id)
+                    .is_some_and(|f| !f.closed && f.owner == Some(form))
+        })?;
+        Some(self.modal_for(modal).unwrap_or(modal))
     }
 
     /// Takes the next pending message, UI messages first.
@@ -224,23 +586,523 @@ impl<M: Send + 'static> Ui<M> {
             .filter(|id| self.forms.get(*id).is_some_and(|form| !form.closed))
     }
 
-    /// Removes closed forms and returns their ids.
-    pub(crate) fn remove_closed(&mut self) -> Vec<FormId> {
+    /// Removes closed forms, and the modal forms of closed owners, and returns their ids and
+    /// owners.
+    pub(crate) fn remove_closed(&mut self) -> Vec<(FormId, Option<FormId>)> {
+        loop {
+            let orphans: Vec<FormId> = self
+                .forms
+                .iter()
+                .filter(|(_, f)| {
+                    !f.closed
+                        && f.owner
+                            .is_some_and(|o| self.forms.get(o).is_none_or(|o| o.closed))
+                })
+                .map(|(id, _)| id)
+                .collect();
+            if orphans.is_empty() {
+                break;
+            }
+            for id in orphans {
+                self.forms[id].closed = true;
+            }
+        }
         let closed: Vec<_> = self
             .order
             .iter()
             .copied()
             .filter(|id| self.forms.get(*id).is_some_and(|form| form.closed))
             .collect();
-        for id in &closed {
-            if let Some(form) = self.forms.remove(*id) {
-                for child in form.children {
-                    self.widgets.remove(child);
-                }
-            }
+        let closed: Vec<_> = closed
+            .into_iter()
+            .map(|id| (id, self.forms.get(id).and_then(|f| f.owner)))
+            .collect();
+        for (id, _) in &closed {
+            self.forms.remove(*id);
+            self.widgets.retain(|_, entry| entry.form != *id);
+            self.timers.retain(|(_, w)| self.widgets.contains_key(*w));
         }
         self.order.retain(|id| self.forms.contains_key(*id));
         closed
+    }
+
+    /// Lays out `form` for a client area of `client` size, if anything changed since the
+    /// last layout.
+    pub(crate) fn ensure_layout(&mut self, form: FormId, client: Size) {
+        let Some(f) = self.forms.get(form) else {
+            return;
+        };
+        if f.laid_out == Some(client) {
+            return;
+        }
+        // The first layout runs at the size the app designed the form for, so anchors refer
+        // to it even if the window opened at another size (a tiling window manager).
+        if !f.was_laid_out && f.children.iter().any(|id| self.needs_design(*id)) {
+            let design = f.client_size_for(f.design_size, &self.scheme, self.font.as_ref());
+            if design != client {
+                self.layout_at(form, design);
+            }
+        }
+        self.layout_at(form, client);
+        // Widgets that report their size (`on_resize`) hear about the new one.
+        let reporting: Vec<WidgetId> = self
+            .widgets
+            .iter()
+            .filter(|(_, entry)| entry.form == form && entry.widget.reports_size())
+            .map(|(id, _)| id)
+            .collect();
+        for id in reporting {
+            self.with_widget(id, |widget, cx| widget.after_layout(cx));
+        }
+    }
+
+    /// Whether a widget (or one of its children) hasn't recorded its parent's design size.
+    fn needs_design(&self, id: WidgetId) -> bool {
+        self.widgets.get(id).is_some_and(|entry| {
+            entry.widget.base().design_parent.is_none()
+                || entry.children.iter().any(|child| self.needs_design(*child))
+        })
+    }
+
+    /// Lays out `form` for a client area of `client` size.
+    pub(crate) fn layout_at(&mut self, form: FormId, client: Size) {
+        let Some(f) = self.forms.get_mut(form) else {
+            return;
+        };
+        f.laid_out = Some(client);
+        f.was_laid_out = true;
+        let children = f.children.clone();
+        layout::layout_children(
+            &mut self.widgets,
+            &children,
+            Point::default(),
+            client,
+            Rect::from_origin_size(Point::default(), client),
+            self.font.as_ref(),
+        );
+    }
+
+    /// Lays out `form` at its design size (tests).
+    #[cfg(test)]
+    pub(crate) fn layout(&mut self, form: FormId) {
+        let f = &self.forms[form];
+        let client = f.client_size_for(f.design_size, &self.scheme, self.font.as_ref());
+        self.layout_at(form, client);
+    }
+
+    /// The widget showing `form`'s size grip: a shown one that wants it whose bottom-right
+    /// corner is the client area's, in a form that can be resized (VCL's
+    /// `ValidateSizeGrip`).
+    pub(crate) fn size_grip_widget(
+        &self,
+        form: FormId,
+        client: Size,
+        resizable: bool,
+    ) -> Option<WidgetId> {
+        if !resizable {
+            return None;
+        }
+        self.widgets.iter().find_map(|(id, entry)| {
+            (entry.form == form
+                && entry.widget.size_grip()
+                && entry.rect.right() == client.width
+                && entry.rect.bottom() == client.height
+                && self.is_shown(id))
+            .then_some(id)
+        })
+    }
+
+    /// Whether the widget and all of its parents are visible.
+    pub(crate) fn is_shown(&self, id: WidgetId) -> bool {
+        self.ancestry(id).all(|entry| entry.widget.base().visible)
+    }
+
+    /// Whether the widget and all of its parents are visible and enabled.
+    pub(crate) fn is_usable(&self, id: WidgetId) -> bool {
+        self.ancestry(id).all(|entry| {
+            let base = entry.widget.base();
+            base.visible && base.enabled
+        })
+    }
+
+    /// Whether the widget can take the keyboard focus now.
+    pub(crate) fn can_focus(&self, id: WidgetId) -> bool {
+        self.widgets
+            .get(id)
+            .is_some_and(|entry| entry.widget.focusable())
+            && self.is_usable(id)
+    }
+
+    /// The widget and its parents, innermost first.
+    pub(crate) fn ancestry(&self, id: WidgetId) -> impl Iterator<Item = &WidgetEntry<M>> {
+        let mut next = self.widgets.get(id);
+        std::iter::from_fn(move || {
+            let entry = next?;
+            next = entry.parent.and_then(|parent| self.widgets.get(parent));
+            Some(entry)
+        })
+    }
+
+    /// The widget's rectangle clipped by its parents, relative to the form's client area.
+    pub(crate) fn visible_rect(&self, id: WidgetId) -> Rect {
+        self.ancestry(id)
+            .map(|entry| entry.rect)
+            .reduce(crate::render::intersect)
+            .unwrap_or_default()
+    }
+
+    /// Moves `form`'s focus to `id`, telling both widgets.
+    pub(crate) fn set_focus(&mut self, form: FormId, id: Option<WidgetId>, reason: FocusReason) {
+        let keyboard = reason == FocusReason::Keyboard;
+        // Edit boxes select their text unless the focus came from a click (VCL's AutoSelect).
+        let select = reason != FocusReason::Mouse;
+        let Some(f) = self.forms.get_mut(form) else {
+            return;
+        };
+        let old = f.focus;
+        if old == id {
+            // Tab or an accelerator onto the focused widget still selects an edit box's
+            // text, as the Win32 dialog manager does (DLGC_HASSETSEL).
+            if keyboard && let Some(id) = id {
+                f.cues.focus = true;
+                self.with_widget(id, |widget, cx| widget.focus(true, true, cx));
+                self.request_redraw(form);
+            }
+            return;
+        }
+        f.focus = id;
+        if keyboard {
+            f.cues.focus = true;
+        }
+        if let Some(old) = old {
+            self.with_widget(old, |widget, cx| widget.focus(false, false, cx));
+        }
+        if let Some(new) = id {
+            self.with_widget(new, |widget, cx| widget.focus(true, select, cx));
+            self.scroll_into_view(form, new);
+        }
+        self.caret_moved = true;
+        self.request_redraw(form);
+    }
+
+    /// Scrolls the widget's scroll box parents to show it (VCL's `AutoScrollInView`).
+    fn scroll_into_view(&mut self, form: FormId, id: WidgetId) {
+        let Some(mut rect) = self.widgets.get(id).map(|e| e.rect) else {
+            return;
+        };
+        let mut parent = self.widgets[id].parent;
+        while let Some(p) = parent {
+            let entry = &mut self.widgets[p];
+            let relative = rect.translate(Point::default() - entry.rect.origin());
+            let before = entry.widget.scroll_offset();
+            if entry.widget.scroll_into_view(relative) {
+                // Later scroll boxes see the widget where it will be.
+                rect = rect.translate(before - entry.widget.scroll_offset());
+                self.invalidate(form);
+            }
+            parent = self.widgets[p].parent;
+        }
+    }
+
+    /// Runs the timers due at `now` (widget timers and the menu's submenu delay). Returns
+    /// when the next one is due.
+    pub(crate) fn fire_timers(&mut self, now: web_time::Instant) -> Option<web_time::Instant> {
+        let menu = self.menu_timer(now);
+        let due: Vec<WidgetId> = self
+            .timers
+            .iter()
+            .filter(|(when, _)| *when <= now)
+            .map(|(_, id)| *id)
+            .collect();
+        self.timers.retain(|(when, _)| *when > now);
+        for id in due {
+            self.with_widget(id, |widget, cx| widget.timer(cx));
+        }
+        // The next tick is a full interval from the real time, not from `now` (the harness
+        // passes a time far ahead to fire everything once).
+        let real_now = web_time::Instant::now();
+        for timer in self.app_timers.values_mut() {
+            if timer.next <= now {
+                self.queue.push_back((timer.message)());
+                timer.next = real_now + timer.interval;
+            }
+        }
+        self.next_timer().into_iter().chain(menu).min()
+    }
+
+    /// When the next timer is due.
+    pub(crate) fn next_timer(&self) -> Option<web_time::Instant> {
+        let menu = self
+            .menu
+            .as_ref()
+            .and_then(|m| m.pending)
+            .map(|(when, ..)| when);
+        self.timers
+            .iter()
+            .map(|(when, _)| *when)
+            .chain(menu)
+            .chain(self.app_timers.values().map(|timer| timer.next))
+            .min()
+    }
+
+    /// Sends the form's context-menu message for `point` (client coordinates).
+    pub(crate) fn context_menu_request(&mut self, form: FormId, point: Point) {
+        if let Some(message) = self
+            .forms
+            .get(form)
+            .and_then(|f| f.on_context_menu.as_ref())
+            .map(|make| make(point))
+        {
+            self.queue.push_back(message);
+        }
+    }
+
+    /// Runs `f` on a widget with an event context, then carries out what it asked for.
+    pub(crate) fn with_widget<R>(
+        &mut self,
+        id: WidgetId,
+        f: impl FnOnce(&mut dyn Widget<M>, &mut EventCx<'_, M>) -> R,
+    ) -> Option<R> {
+        let entry = self.widgets.get_mut(id)?;
+        let (form, parent) = (entry.form, entry.parent);
+        let mut cx = EventCx::new(&mut self.queue);
+        cx.font = self.font.as_ref();
+        let result = f(&mut *entry.widget, &mut cx);
+        let EventCx {
+            redraw,
+            copy,
+            paste,
+            notify,
+            popup,
+            timer,
+            menu,
+            ..
+        } = cx;
+        if let Some(request) = popup {
+            self.apply_popup_request(id, request);
+        }
+        if let Some((menu, point)) = menu {
+            let origin = self.widgets[id].rect.origin();
+            self.popup_menu(form, menu, point + origin);
+        }
+        if let Some(timer) = timer {
+            self.timers.retain(|(_, widget)| *widget != id);
+            if let Some(delay) = timer {
+                self.timers.push((web_time::Instant::now() + delay, id));
+            }
+        }
+        if redraw {
+            self.request_redraw(form);
+            self.caret_moved = true;
+        }
+        if copy.is_some() {
+            self.clipboard_out = copy;
+        }
+        if paste {
+            self.paste_request = Some(id);
+        }
+        if let Some(notify) = notify {
+            self.notify(id, form, parent, notify);
+        }
+        Some(result)
+    }
+
+    fn notify(&mut self, id: WidgetId, form: FormId, parent: Option<WidgetId>, notify: Notify) {
+        match notify {
+            Notify::Split {
+                delta,
+                min,
+                snap,
+                phase,
+            } => {
+                use crate::widget::DragPhase;
+                if phase == DragPhase::Start {
+                    self.drag_cancelled = false;
+                }
+                // Esc ended the drag: ignore the rest of it.
+                if self.drag_cancelled {
+                    self.drag_bar = None;
+                    self.request_redraw(form);
+                    return;
+                }
+                match self.split(id, delta, min, snap) {
+                    Some((neighbor, size, _, horizontal)) if phase == DragPhase::End => {
+                        let bounds = &mut self.widgets[neighbor].widget.base_mut().bounds;
+                        if horizontal {
+                            bounds.height = size;
+                        } else {
+                            bounds.width = size;
+                        }
+                        self.drag_bar = None;
+                        self.invalidate(form);
+                    }
+                    Some((.., bar, _)) => {
+                        self.drag_bar = Some((form, bar));
+                        self.request_redraw(form);
+                    }
+                    None => self.drag_bar = None,
+                }
+            }
+            Notify::Layout => self.invalidate(form),
+            Notify::ModalResult(result) => self.end_modal(form, result),
+            Notify::Focus => {
+                if self.can_focus(id) {
+                    self.set_focus(form, Some(id), FocusReason::Keyboard);
+                }
+            }
+            Notify::Page | Notify::PageFocus | Notify::PageAndControl => {
+                let page = crate::layout::sync_pages(&mut self.widgets, id);
+                self.invalidate(form);
+                self.validate_focus();
+                if notify == Notify::PageAndControl && self.can_focus(id) {
+                    self.set_focus(form, Some(id), FocusReason::Keyboard);
+                } else if notify == Notify::PageFocus
+                    && let Some(page) = page
+                {
+                    // VCL's SelectFirst: the page's first tab stop, else the page control.
+                    let first = self.first_tab_stop(form, page).unwrap_or(id);
+                    self.set_focus(form, Some(first), FocusReason::Keyboard);
+                }
+            }
+            Notify::RadioChecked => {
+                let siblings = match parent {
+                    Some(parent) => self.widgets[parent].children.clone(),
+                    None => self.forms[form].children.clone(),
+                };
+                for sibling in siblings.into_iter().filter(|s| *s != id) {
+                    if let Some(entry) = self.widgets.get_mut(sibling)
+                        && entry.widget.radio_checked() == Some(true)
+                    {
+                        entry.widget.set_radio_checked(false);
+                    }
+                }
+                self.request_redraw(form);
+            }
+        }
+    }
+
+    /// For a splitter dragged `delta` pixels: the widget it resizes, that widget's new size,
+    /// where the splitter goes and whether it is horizontal (VCL's `TSplitter`: the
+    /// neighbor with the same alignment touching it, kept at least `min` or, with `snap`,
+    /// collapsed to nothing below that, leaving at least `min` to the client-aligned one).
+    fn split(
+        &self,
+        id: WidgetId,
+        delta: i32,
+        min: i32,
+        snap: bool,
+    ) -> Option<(WidgetId, i32, Rect, bool)> {
+        let entry = self.widgets.get(id)?;
+        let align = entry.widget.base().align;
+        let r = entry.rect;
+        let siblings = match entry.parent {
+            Some(parent) => &self.widgets.get(parent)?.children,
+            None => &self.forms.get(entry.form)?.children,
+        };
+        let shown = |s: &WidgetId| {
+            *s != id
+                && self
+                    .widgets
+                    .get(*s)
+                    .is_some_and(|e| e.widget.base().visible)
+        };
+        let neighbor = siblings.iter().copied().filter(shown).find(|s| {
+            let e = &self.widgets[*s];
+            e.widget.base().align == align
+                && match align {
+                    Align::Left => e.rect.right() == r.x,
+                    Align::Right => e.rect.x == r.right(),
+                    Align::Top => e.rect.bottom() == r.y,
+                    Align::Bottom => e.rect.y == r.bottom(),
+                    _ => false,
+                }
+        })?;
+        let horizontal = matches!(align, Align::Top | Align::Bottom);
+        let along = |rect: Rect| if horizontal { rect.height } else { rect.width };
+        let current = along(self.widgets[neighbor].rect);
+        let room = siblings
+            .iter()
+            .filter(|s| shown(s) && self.widgets[**s].widget.base().align == Align::Client)
+            .map(|s| along(self.widgets[*s].rect))
+            .max()
+            .unwrap_or(i32::MAX / 4);
+        let sign = if matches!(align, Align::Left | Align::Top) {
+            1
+        } else {
+            -1
+        };
+        let wanted = current + sign * delta;
+        let size = if snap && wanted < min {
+            0
+        } else {
+            wanted.clamp(min, (current + room - min).max(min))
+        };
+        let moved = sign * (size - current);
+        let bar = if horizontal {
+            r.translate(Point::new(0, moved))
+        } else {
+            r.translate(Point::new(moved, 0))
+        };
+        Some((neighbor, size, bar, horizontal))
+    }
+
+    /// Carries out what the app's changes to widgets require of related widgets, such as
+    /// unchecking the siblings of a radio button it checked.
+    pub(crate) fn process_notifies(&mut self) {
+        if self.redraw.is_empty() && !self.dirty {
+            return;
+        }
+        let ids: Vec<WidgetId> = self.widgets.keys().collect();
+        for id in ids {
+            let Some(entry) = self.widgets.get_mut(id) else {
+                continue;
+            };
+            if let Some(notify) = entry.widget.take_notify() {
+                let (form, parent) = (entry.form, entry.parent);
+                self.notify(id, form, parent, notify);
+            }
+        }
+    }
+
+    /// Focuses the first tab stop of each new form, as a Win32 dialog does when it opens.
+    pub(crate) fn initial_focus(&mut self) {
+        let new: Vec<FormId> = self
+            .forms
+            .iter()
+            .filter(|(_, form)| !form.focus_initialized)
+            .map(|(id, _)| id)
+            .collect();
+        for form in new {
+            self.forms[form].focus_initialized = true;
+            if self.forms[form].focus.is_none() {
+                let first = self.next_tab_stop(form, None, false);
+                self.set_focus(form, first, FocusReason::Program);
+            }
+        }
+    }
+
+    /// Drops the focus from widgets that can no longer take it (hidden, disabled, removed).
+    pub(crate) fn validate_focus(&mut self) {
+        let stale: Vec<FormId> = self
+            .forms
+            .iter()
+            .filter(|(_, form)| form.focus.is_some_and(|id| !self.can_focus(id)))
+            .map(|(id, _)| id)
+            .collect();
+        for form in stale {
+            self.set_focus(form, None, FocusReason::Program);
+        }
+    }
+
+    /// Whether the cues are drawn in `form`.
+    pub(crate) fn cues(&self, form: FormId) -> Cues {
+        match self.keyboard_cues {
+            KeyboardCues::Always => Cues {
+                accel: true,
+                focus: true,
+            },
+            KeyboardCues::WhenUsed => self.forms.get(form).map(|f| f.cues).unwrap_or_default(),
+        }
     }
 }
 
@@ -250,7 +1112,7 @@ pub struct FormBuilder<'a, M> {
     id: FormId,
 }
 
-impl<M: 'static> FormBuilder<'_, M> {
+impl<M: Send + 'static> FormBuilder<'_, M> {
     fn form(&mut self) -> &mut Form<M> {
         &mut self.ui.forms[self.id]
     }
@@ -265,27 +1127,42 @@ impl<M: 'static> FormBuilder<'_, M> {
     /// `Width`/`Height`). Widgets' anchors keep their distances from the edges of this size.
     pub fn size(mut self, width: i32, height: i32) -> Self {
         let size = Size::new(width, height);
-        self.form().bounds = Rect::from_origin_size(self.form().bounds.origin(), size);
-        let client = self.form().normal_client_size();
-        let ui = &mut *self.ui;
-        for id in &ui.forms[self.id].children {
-            if let Some(entry) = ui.widgets.get_mut(*id) {
-                entry.widget.base_mut().design_parent = Some(client);
+        let form = self.form();
+        form.bounds = Rect::from_origin_size(form.bounds.origin(), size);
+        form.design_size = size;
+        form.laid_out = None;
+        // The widgets were added for this size: forget the old reference.
+        for entry in self.ui.widgets.values_mut() {
+            if entry.form == self.id {
+                entry.widget.base_mut().design_parent = None;
             }
         }
         self
     }
 
     /// Adds a widget to the form. Its bounds are relative to the form's client area.
-    pub fn add<W: Widget<M>>(&mut self, mut widget: W) -> Handle<W> {
-        widget.base_mut().design_parent = Some(self.form().normal_client_size());
-        let id = self.ui.widgets.insert(WidgetEntry {
-            form: self.id,
-            widget: Box::new(widget),
-        });
-        self.form().children.push(id);
-        self.ui.dirty = true;
-        Handle::new(id)
+    pub fn add<W: Widget<M>>(&mut self, widget: W) -> Handle<W> {
+        self.ui.add(self.id, widget)
+    }
+
+    /// Adds a widget to a container widget in this form, such as a
+    /// [`Panel`](crate::widgets::Panel). Its bounds are relative to the container.
+    pub fn add_to<W: Widget<M>>(&mut self, parent: impl Into<Parent>, widget: W) -> Handle<W> {
+        self.ui.add(parent, widget)
+    }
+
+    /// Sends a message when the user asks for a context menu: a right click in the client
+    /// area, the context-menu key or Shift+F10. The point is in client coordinates (for the
+    /// keys, the middle of the focused widget). Show one with [`Ui::popup_menu`].
+    pub fn on_context_menu(self, message: impl Fn(Point) -> M + 'static) -> Self {
+        self.ui.forms[self.id].on_context_menu = Some(Box::new(message));
+        self
+    }
+
+    /// Gives the form a menu bar.
+    pub fn menu(self, menu: crate::menu::Menu<M>) -> Self {
+        self.ui.forms[self.id].menu = Some(menu);
+        self
     }
 
     /// The form's position in logical pixels. Without one, the platform places it.
@@ -304,6 +1181,51 @@ impl<M: 'static> FormBuilder<'_, M> {
     {
         self.form().on_close = Some(Box::new(move || message.clone()));
         self
+    }
+
+    /// The form's frame: resizable (the default) or a fixed dialog frame.
+    pub fn border(mut self, border: crate::frame::BorderStyle) -> Self {
+        self.form().border = border;
+        self
+    }
+
+    /// Makes the form modal to `owner` (VCL's `ShowModal`): the owner takes no input until
+    /// this form closes, and clicking it brings this one forward. Closing the owner closes
+    /// this form too. Buttons with a [`Button::modal_result`](crate::widgets::Button::modal_result)
+    /// close it; see [`FormBuilder::on_result`].
+    pub fn modal(mut self, owner: FormId) -> Self {
+        if owner != self.id {
+            // A dialog opened from the keyboard shows the cues its owner shows.
+            let cues = self.ui.forms.get(owner).map(|f| f.cues).unwrap_or_default();
+            self.form().owner = Some(owner);
+            self.form().cues = cues;
+            // The owner's menus and dropdowns close.
+            self.ui.end_menu();
+            self.ui.close_all_popups();
+        }
+        self
+    }
+
+    /// Opens the form centered on the screen (VCL's `poScreenCenter`).
+    pub fn centered(mut self) -> Self {
+        self.form().centered = true;
+        self
+    }
+
+    /// Sends `message(result)` when a modal form closes: the modal result of the button
+    /// that closed it, or [`ModalResult::Cancel`](crate::ModalResult::Cancel) for the close
+    /// button, Alt+F4 or a cancel button.
+    pub fn on_result(
+        mut self,
+        message: impl Fn(crate::dialog::ModalResult) -> M + 'static,
+    ) -> Self {
+        self.form().on_result = Some(Box::new(message));
+        self
+    }
+
+    /// The UI, for example to focus a widget while building the form.
+    pub fn ui(&mut self) -> &mut Ui<M> {
+        self.ui
     }
 
     /// The new form's id.
@@ -327,7 +1249,7 @@ impl<M: Send + 'static, W: Widget<M>> Index<Handle<W>> for Ui<M> {
 }
 
 impl<M: Send + 'static, W: Widget<M>> IndexMut<Handle<W>> for Ui<M> {
-    /// Gives mutable access to a widget and repaints its window.
+    /// Gives mutable access to a widget, and repaints and lays out its window.
     ///
     /// # Panics
     ///
@@ -353,6 +1275,10 @@ impl<M> Clone for Sender<M> {
 }
 
 impl<M> Sender<M> {
+    pub(crate) fn new(inbox: Arc<Mutex<VecDeque<M>>>, proxy: Option<EventLoopProxy>) -> Self {
+        Self { inbox, proxy }
+    }
+
     /// Queues `message` and wakes the UI thread.
     pub fn send(&self, message: M) {
         self.inbox

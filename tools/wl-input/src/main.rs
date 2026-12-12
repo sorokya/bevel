@@ -9,6 +9,10 @@
 //! move <x> <y>     absolute position in output pixels
 //! down / up        left button
 //! click            down and up
+//! right-click      the right button, down and up
+//! right-down / right-up
+//! wheel <notches>  turns the wheel: positive is away from the user (scrolls up)
+//! hwheel <notches> turns the horizontal wheel: positive is to the right
 //! ```
 
 #[cfg(target_os = "linux")]
@@ -35,15 +39,19 @@ mod linux {
     use wayland_client::{
         Connection, Dispatch, QueueHandle, delegate_noop,
         globals::{GlobalListContents, registry_queue_init},
-        protocol::{wl_pointer::ButtonState, wl_registry},
+        protocol::{
+            wl_pointer::{Axis, AxisSource, ButtonState},
+            wl_registry,
+        },
     };
     use wayland_protocols_wlr::virtual_pointer::v1::client::{
         zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1,
         zwlr_virtual_pointer_v1::ZwlrVirtualPointerV1,
     };
 
-    /// Linux's `BTN_LEFT`.
+    /// Linux's `BTN_LEFT` and `BTN_RIGHT`.
     const BTN_LEFT: u32 = 0x110;
+    const BTN_RIGHT: u32 = 0x111;
 
     struct State;
 
@@ -77,8 +85,8 @@ mod linux {
 
         let started = Instant::now();
         let time = || started.elapsed().as_millis() as u32;
-        let button = |state| {
-            pointer.button(time(), BTN_LEFT, state);
+        let button = |which, state| {
+            pointer.button(time(), which, state);
             pointer.frame();
         };
         let mut stdout = std::io::stdout();
@@ -90,11 +98,42 @@ mod linux {
                     pointer.motion_absolute(time(), x.parse()?, y.parse()?, width, height);
                     pointer.frame();
                 }
-                ["down"] => button(ButtonState::Pressed),
-                ["up"] => button(ButtonState::Released),
+                ["down"] => button(BTN_LEFT, ButtonState::Pressed),
+                ["up"] => button(BTN_LEFT, ButtonState::Released),
                 ["click"] => {
-                    button(ButtonState::Pressed);
-                    button(ButtonState::Released);
+                    button(BTN_LEFT, ButtonState::Pressed);
+                    button(BTN_LEFT, ButtonState::Released);
+                }
+                ["right-click"] => {
+                    button(BTN_RIGHT, ButtonState::Pressed);
+                    button(BTN_RIGHT, ButtonState::Released);
+                }
+                ["right-down"] => button(BTN_RIGHT, ButtonState::Pressed),
+                ["right-up"] => button(BTN_RIGHT, ButtonState::Released),
+                ["wheel", notches] => {
+                    // Wayland's axis runs the other way: positive scrolls down. One notch is
+                    // 15 units, as libinput reports a wheel's.
+                    let notches: i32 = notches.parse()?;
+                    pointer.axis_source(AxisSource::Wheel);
+                    pointer.axis_discrete(
+                        time(),
+                        Axis::VerticalScroll,
+                        f64::from(-15 * notches),
+                        -notches,
+                    );
+                    pointer.frame();
+                }
+                ["hwheel", notches] => {
+                    // Positive is to the right on Wayland's horizontal axis.
+                    let notches: i32 = notches.parse()?;
+                    pointer.axis_source(AxisSource::Wheel);
+                    pointer.axis_discrete(
+                        time(),
+                        Axis::HorizontalScroll,
+                        f64::from(15 * notches),
+                        notches,
+                    );
+                    pointer.frame();
                 }
                 [] => continue,
                 _ => return Err(format!("unknown command `{line}`").into()),

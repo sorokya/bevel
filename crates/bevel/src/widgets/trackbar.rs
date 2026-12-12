@@ -1,0 +1,637 @@
+//! A track bar (Win32's `msctls_trackbar32`, VCL's `TTrackBar`): a thumb on a groove with
+//! tick marks, for picking a value in a range.
+//!
+//! Measured on Windows 98 and 2000 screenshots (Control Panel's Keyboard, Mouse and Display
+//! dialogs, Sound Recorder, Volume Control, Media Player); see docs/milestones/M3.md.
+
+use std::time::Duration;
+
+use crate::{
+    color::Color,
+    geometry::{Point, Rect},
+    input::{Key, KeyEvent},
+    paint::PaintCx,
+    scroll::Orientation,
+    theme::classic::Edge,
+    widget::{
+        Accessible, Base, EventCx, PointerEvent, PointerKind, Role, Widget, common_widget_methods,
+        sealed::WidgetImpl,
+    },
+};
+
+/// The thumb's size along the groove: `(length / 2) | 1` for the lengths used here.
+const THUMB_WIDTH: i32 = 11;
+/// From the client edge to the groove's ends, along the bar.
+const CHANNEL_INSET: i32 = 8;
+/// From the client edge to the first and last ticks (the thumb's middle at min and max).
+const TICK_INSET: i32 = CHANNEL_INSET + THUMB_WIDTH / 2;
+/// How often a click held on the groove pages (Wine's comctl32; Windows is unmeasured).
+const REPEAT: Duration = Duration::from_millis(500);
+
+/// Where a track bar's tick marks are (VCL's `TickMarks`, and `TickStyle` `tsNone`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum TickMarks {
+    /// Below a horizontal bar, right of a vertical one; the thumb points at them.
+    #[default]
+    BottomRight,
+    /// Above a horizontal bar, left of a vertical one; the thumb points at them.
+    TopLeft,
+    /// On both sides, with a rectangular thumb.
+    Both,
+    /// No ticks, and a rectangular thumb.
+    None,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Press {
+    /// Dragging the thumb, `grab` pixels from its leading edge.
+    Thumb { grab: i32 },
+    /// Holding the groove: pages by `direction` (−1 or 1) until the thumb reaches the pointer.
+    Page { direction: i32 },
+}
+
+/// A slider with tick marks (VCL's `TTrackBar`).
+///
+/// The defaults are VCL's: 150×45, a range of 0 to 10, a tick at every value, a line of 1 and
+/// a page of 2. VCL track bars always have Win32's selection-range style, whose groove is
+/// 15 pixels tall and white inside; [`wide_channel(false)`](Self::wide_channel) gives the
+/// 4-pixel groove of Control Panel's sliders instead.
+pub struct TrackBar<M> {
+    base: Base,
+    orientation: Orientation,
+    min: i32,
+    max: i32,
+    position: i32,
+    line: i32,
+    page: i32,
+    frequency: i32,
+    ticks: TickMarks,
+    wide: bool,
+    pressed: Option<Press>,
+    /// Where the pointer is while a button is held, relative to the widget.
+    pointer: Point,
+    on_change: Option<Box<dyn Fn(i32) -> M>>,
+}
+
+impl<M> std::fmt::Debug for TrackBar<M> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TrackBar")
+            .field("base", &self.base)
+            .field("orientation", &self.orientation)
+            .field("range", &(self.min..=self.max))
+            .field("position", &self.position)
+            .field("ticks", &self.ticks)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<M: 'static> TrackBar<M> {
+    /// A horizontal track bar, 150×45: minimum at the left.
+    pub fn horizontal() -> Self {
+        Self::new(Orientation::Horizontal)
+    }
+
+    /// A vertical track bar, 45×150: minimum at the top, as on Windows.
+    pub fn vertical() -> Self {
+        Self::new(Orientation::Vertical)
+    }
+
+    fn new(orientation: Orientation) -> Self {
+        let (w, h) = match orientation {
+            Orientation::Horizontal => (150, 45),
+            Orientation::Vertical => (45, 150),
+        };
+        Self {
+            base: Base::with_size(w, h),
+            orientation,
+            min: 0,
+            max: 10,
+            position: 0,
+            line: 1,
+            page: 2,
+            frequency: 1,
+            ticks: TickMarks::default(),
+            wide: true,
+            pressed: None,
+            pointer: Point::default(),
+            on_change: None,
+        }
+    }
+
+    common_widget_methods!();
+
+    /// The range of positions, `min` to `max` inclusive.
+    pub fn range(mut self, min: i32, max: i32) -> Self {
+        self.set_range(min, max);
+        self
+    }
+
+    pub fn position(mut self, position: i32) -> Self {
+        self.set_position(position);
+        self
+    }
+
+    /// How far the arrow keys move the thumb (VCL's `LineSize`, 1 by default).
+    pub fn line_size(mut self, size: i32) -> Self {
+        self.line = size.max(1);
+        self
+    }
+
+    /// How far Page Up, Page Down and clicks on the groove move it (VCL's `PageSize`, 2).
+    pub fn page_size(mut self, size: i32) -> Self {
+        self.page = size.max(1);
+        self
+    }
+
+    /// A tick every `frequency` positions (VCL's `Frequency`, 1). The first and last
+    /// positions always have one.
+    pub fn frequency(mut self, frequency: i32) -> Self {
+        self.frequency = frequency.max(1);
+        self
+    }
+
+    pub fn tick_marks(mut self, ticks: TickMarks) -> Self {
+        self.ticks = ticks;
+        self
+    }
+
+    /// The 15-pixel white groove of VCL's track bars (`true`, the default) or the 4-pixel
+    /// one of Win32's default style (`false`), whose thumb is also a pixel longer.
+    pub fn wide_channel(mut self, wide: bool) -> Self {
+        self.wide = wide;
+        self
+    }
+
+    /// Sends `message(position)` whenever the user moves the thumb, while dragging too.
+    pub fn on_change(mut self, message: impl Fn(i32) -> M + 'static) -> Self {
+        self.on_change = Some(Box::new(message));
+        self
+    }
+
+    pub fn get_position(&self) -> i32 {
+        self.position
+    }
+
+    /// Moves the thumb without sending a message. Clamped to the range.
+    pub fn set_position(&mut self, position: i32) {
+        self.position = position.clamp(self.min, self.max);
+    }
+
+    /// Changes the range without sending a message, keeping the position inside it.
+    pub fn set_range(&mut self, min: i32, max: i32) {
+        self.min = min;
+        self.max = max.max(min);
+        self.set_position(self.position);
+    }
+
+    pub fn get_range(&self) -> (i32, i32) {
+        (self.min, self.max)
+    }
+
+    /// The thumb's length across the bar: VCL fixes it at 20; Win32's default is 21.
+    fn thumb_length(&self) -> i32 {
+        if self.wide { 20 } else { 21 }
+    }
+
+    /// The bar's length along its groove.
+    fn length(&self) -> i32 {
+        let size = self.base.size();
+        match self.orientation {
+            Orientation::Horizontal => size.width,
+            Orientation::Vertical => size.height,
+        }
+    }
+
+    fn span(&self) -> i32 {
+        self.max - self.min
+    }
+
+    /// Where along the bar `value`'s point is, from `start` over `travel` pixels; rounded
+    /// to the nearest pixel like `MulDiv` (Windows' ticks are; Wine's are floored).
+    fn place(&self, value: i32, start: i32, travel: i32) -> i32 {
+        let span = self.span();
+        if span == 0 {
+            return start;
+        }
+        let offset = i64::from(value - self.min) * i64::from(travel);
+        start + ((offset * 2 + i64::from(span)) / (2 * i64::from(span))) as i32
+    }
+
+    /// The thumb's leading edge along the bar.
+    fn thumb_along(&self) -> i32 {
+        let travel = self.length() - 2 * CHANNEL_INSET - THUMB_WIDTH;
+        self.place(self.position, CHANNEL_INSET, travel.max(0))
+    }
+
+    /// The thumb's edge across the bar, nearest the client edge.
+    fn thumb_across(&self) -> i32 {
+        match self.ticks {
+            TickMarks::BottomRight | TickMarks::None => 2,
+            TickMarks::TopLeft | TickMarks::Both => 10,
+        }
+    }
+
+    /// A rectangle given along and across the bar, as the widget's x and y.
+    fn rect(&self, along: i32, across: i32, along_len: i32, across_len: i32) -> Rect {
+        match self.orientation {
+            Orientation::Horizontal => Rect::new(along, across, along_len, across_len),
+            Orientation::Vertical => Rect::new(across, along, across_len, along_len),
+        }
+    }
+
+    fn along(&self, point: Point) -> i32 {
+        match self.orientation {
+            Orientation::Horizontal => point.x,
+            Orientation::Vertical => point.y,
+        }
+    }
+
+    fn across(&self, point: Point) -> i32 {
+        match self.orientation {
+            Orientation::Horizontal => point.y,
+            Orientation::Vertical => point.x,
+        }
+    }
+
+    fn thumb_rect(&self) -> Rect {
+        self.rect(
+            self.thumb_along(),
+            self.thumb_across(),
+            THUMB_WIDTH,
+            self.thumb_length(),
+        )
+    }
+
+    fn channel_rect(&self) -> Rect {
+        let top = self.thumb_across();
+        let (across, thickness) = if self.wide {
+            (top + (self.thumb_length() - 13) / 2 - 2, 15)
+        } else if self.ticks == TickMarks::BottomRight {
+            (top + 7, 4)
+        } else {
+            (top + 8, 4)
+        };
+        self.rect(
+            CHANNEL_INSET,
+            across,
+            self.length() - 2 * CHANNEL_INSET,
+            thickness,
+        )
+    }
+
+    /// The values that get a tick: the first, the last, and every `frequency` between.
+    fn tick_values(&self) -> Vec<i32> {
+        if self.ticks == TickMarks::None {
+            return Vec::new();
+        }
+        let mut values = vec![self.min];
+        let mut value = self.min + self.frequency;
+        while value < self.max {
+            values.push(value);
+            value += self.frequency;
+        }
+        if self.max > self.min {
+            values.push(self.max);
+        }
+        values
+    }
+
+    /// The position whose thumb starts at `along`.
+    fn position_at(&self, along: i32) -> i32 {
+        let travel = self.length() - 2 * CHANNEL_INSET - THUMB_WIDTH;
+        if travel <= 0 {
+            return self.min;
+        }
+        let offset = i64::from(along - CHANNEL_INSET) * i64::from(self.span());
+        let value = (offset * 2 + i64::from(travel)).div_euclid(2 * i64::from(travel));
+        (self.min + value as i32).clamp(self.min, self.max)
+    }
+
+    /// Moves to `position` (clamped) and reports whether it changed.
+    fn move_to(&mut self, position: i32, cx: &mut EventCx<'_, M>) -> bool {
+        let position = position.clamp(self.min, self.max);
+        if position == self.position {
+            return false;
+        }
+        self.position = position;
+        if let Some(message) = &self.on_change {
+            cx.emit(message(position));
+        }
+        cx.request_redraw();
+        true
+    }
+
+    /// One page toward the pointer, unless the thumb has reached it. Returns whether it
+    /// may page again.
+    fn page_toward(&mut self, direction: i32, cx: &mut EventCx<'_, M>) -> bool {
+        let at = self.along(self.pointer);
+        let thumb = self.thumb_along();
+        let reached = if direction < 0 {
+            at >= thumb
+        } else {
+            at < thumb + THUMB_WIDTH
+        };
+        if reached {
+            return false;
+        }
+        self.move_to(self.position + direction * self.page, cx);
+        true
+    }
+}
+
+/// The thumb's pixels, row by row across the bar from the client edge, `THUMB_WIDTH` along:
+/// `H` highlight, `L` light, `F` face, `S` shadow, `K` dark shadow, `.` nothing.
+fn thumb_rows(ticks: TickMarks, length: i32) -> Vec<&'static str> {
+    const TOP: [&str; 2] = ["HHHHHHHHHHK", "HLLLLLLLLSK"];
+    const SIDES: &str = "HLFFFFFFFSK";
+    const BOTTOM: [&str; 2] = ["HSSSSSSSSSK", "KKKKKKKKKKK"];
+    // The point, from the body to the tip (measured on Windows 98's pointed-down thumb).
+    const POINT: [&str; 5] = [
+        ".HLFFFFFSK.",
+        "..HLFFFSK..",
+        "...HLFSK...",
+        "....HSK....",
+        ".....K.....",
+    ];
+    let length = length as usize;
+    let mut rows = Vec::with_capacity(length);
+    match ticks {
+        TickMarks::BottomRight => {
+            rows.extend(TOP);
+            rows.resize(length - POINT.len(), SIDES);
+            rows.extend(POINT);
+        }
+        TickMarks::TopLeft => {
+            // Not seen on a screenshot: the pointed-down thumb turned over, keeping the
+            // light on its top and left.
+            rows.extend(POINT.iter().rev());
+            rows.resize(length - BOTTOM.len(), SIDES);
+            rows.extend(BOTTOM);
+        }
+        TickMarks::Both | TickMarks::None => {
+            rows.extend(TOP);
+            rows.resize(length - BOTTOM.len(), SIDES);
+            rows.extend(BOTTOM);
+        }
+    }
+    rows
+}
+
+impl<M: 'static> WidgetImpl<M> for TrackBar<M> {
+    fn base(&self) -> &Base {
+        &self.base
+    }
+
+    fn base_mut(&mut self) -> &mut Base {
+        &mut self.base
+    }
+
+    fn accessible(&self) -> Accessible {
+        Accessible {
+            role: Role::Slider,
+            name: String::new(),
+            value: Some(self.position.to_string()),
+            checked: None,
+        }
+    }
+
+    fn focusable(&self) -> bool {
+        true
+    }
+
+    fn wants(&self) -> crate::widget::Wants {
+        crate::widget::Wants {
+            arrows: true,
+            chars: false,
+            all_keys: false,
+        }
+    }
+
+    fn paint(&self, cx: &mut PaintCx<'_>) {
+        let origin = cx.rect.origin();
+        let s = cx.scheme.clone();
+        let client = cx.rect;
+        cx.list().push_clip(client);
+
+        // The groove: a sunken edge, white inside when wide.
+        let channel = self.channel_rect().translate(origin);
+        if self.wide {
+            cx.list().fill_rect(channel.inset(2), Color::rgb(0xffffff));
+        }
+        cx.edge(channel, Edge::Sunken);
+
+        // Ticks: 3 pixels, 4 for the first and last, a pixel's gap from the thumb. Black on
+        // Windows 2000 too, where the thumb's dark shadow is gray.
+        let thumb_across = self.thumb_across();
+        let length = self.thumb_length();
+        let values = self.tick_values();
+        let travel = self.length() - 2 * TICK_INSET - 1;
+        for (i, value) in values.iter().enumerate() {
+            let along = self.place(*value, TICK_INSET, travel);
+            let long = i == 0 || i == values.len() - 1;
+            let len = if long { 4 } else { 3 };
+            if matches!(self.ticks, TickMarks::BottomRight | TickMarks::Both) {
+                let start = thumb_across + length + 1;
+                let rect = self.rect(along, start, 1, len).translate(origin);
+                cx.list().fill_rect(rect, s.button_text);
+            }
+            if matches!(self.ticks, TickMarks::TopLeft | TickMarks::Both) {
+                let end = thumb_across - 2;
+                let rect = self.rect(along, end - len + 1, 1, len).translate(origin);
+                cx.list().fill_rect(rect, s.button_text);
+            }
+        }
+
+        // The thumb, pixel by pixel; disabled, its face is dithered with the highlight.
+        let thumb = self.thumb_rect().translate(origin);
+        let enabled = self.base.enabled;
+        for (across, row) in thumb_rows(self.ticks, length).iter().enumerate() {
+            let mut along = 0;
+            for run in row.as_bytes().chunk_by(|a, b| a == b) {
+                let color = match run[0] {
+                    b'H' => Some(s.button_highlight),
+                    b'L' => Some(s.button_light),
+                    b'F' => Some(s.button_face),
+                    b'S' => Some(s.button_shadow),
+                    b'K' => Some(s.button_dark_shadow),
+                    _ => None,
+                };
+                if let Some(color) = color {
+                    let rect = self.rect(along, across as i32, run.len() as i32, 1);
+                    let rect = rect.translate(thumb.origin());
+                    cx.list().fill_rect(rect, color);
+                    if run[0] == b'F' && !enabled {
+                        // Highlight where the thumb's own x + y is odd (Windows 98's Mouse
+                        // dialog); whether Windows anchors the dither to the thumb or the
+                        // screen is unmeasured.
+                        for i in 0..run.len() as i32 {
+                            if (along + i + across as i32) % 2 == 1 {
+                                let dot = self.rect(along + i, across as i32, 1, 1);
+                                let dot = dot.translate(thumb.origin());
+                                cx.list().fill_rect(dot, s.button_highlight);
+                            }
+                        }
+                    }
+                }
+                along += run.len() as i32;
+            }
+        }
+        cx.list().pop_clip();
+
+        // The focus rectangle goes round the whole control.
+        if cx.focused {
+            cx.focus_rect(client);
+        }
+    }
+
+    fn pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {
+        self.pointer = event.position;
+        match event.kind {
+            PointerKind::Down => {
+                let thumb = self.thumb_rect();
+                if thumb.contains(event.position) {
+                    let grab = self.along(event.position) - self.thumb_along();
+                    self.pressed = Some(Press::Thumb { grab });
+                    cx.request_redraw();
+                    return;
+                }
+                // The groove, as far across as the thumb reaches.
+                let channel = self.channel_rect();
+                let across = self.across(event.position);
+                let along = self.along(event.position);
+                let thumb_across = self.thumb_across();
+                let in_band = (thumb_across..thumb_across + self.thumb_length()).contains(&across)
+                    && (self.along(channel.origin())
+                        ..self.along(channel.origin()) + self.length() - 2 * CHANNEL_INSET)
+                        .contains(&along);
+                if in_band {
+                    let direction = if along < self.thumb_along() { -1 } else { 1 };
+                    self.pressed = Some(Press::Page { direction });
+                    self.page_toward(direction, cx);
+                    cx.set_timer(REPEAT);
+                }
+            }
+            PointerKind::Move | PointerKind::Enter | PointerKind::Leave => {
+                if let Some(Press::Thumb { grab }) = self.pressed {
+                    let position = self.position_at(self.along(event.position) - grab);
+                    self.move_to(position, cx);
+                }
+            }
+            PointerKind::Up => {
+                if self.pressed.take().is_some() {
+                    cx.stop_timer();
+                    cx.request_redraw();
+                }
+            }
+        }
+    }
+
+    fn timer(&mut self, cx: &mut EventCx<'_, M>) {
+        if let Some(Press::Page { direction }) = self.pressed
+            && self.page_toward(direction, cx)
+        {
+            cx.set_timer(REPEAT);
+        }
+    }
+
+    fn key(&mut self, event: &KeyEvent, cx: &mut EventCx<'_, M>) -> bool {
+        if !event.pressed {
+            return false;
+        }
+        let m = event.modifiers;
+        if m.alt || m.ctrl || m.logo {
+            return false;
+        }
+        let position = match event.key {
+            Key::Left | Key::Up => self.position - self.line,
+            Key::Right | Key::Down => self.position + self.line,
+            Key::PageUp => self.position - self.page,
+            Key::PageDown => self.position + self.page,
+            Key::Home => self.min,
+            Key::End => self.max,
+            _ => return false,
+        };
+        self.move_to(position, cx);
+        true
+    }
+
+    fn wheel(&mut self, event: crate::widget::WheelEvent, cx: &mut EventCx<'_, M>) -> bool {
+        // Up and right are both toward the maximum's end for the sideways wheel, as the
+        // thumb moves right; the vertical wheel moves it toward the minimum, as a
+        // scroll bar's.
+        let lines = if event.horizontal {
+            -event.lines
+        } else {
+            event.lines
+        };
+        self.move_to(self.position - lines * self.line, cx)
+    }
+
+    fn focus(&mut self, _focused: bool, _select: bool, cx: &mut EventCx<'_, M>) {
+        cx.request_redraw();
+    }
+}
+
+impl<M: 'static> Widget<M> for TrackBar<M> {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bar(width: i32, min: i32, max: i32) -> TrackBar<()> {
+        let mut bar = TrackBar::horizontal().wide_channel(false).range(min, max);
+        bar.base.bounds = Rect::new(0, 0, width, 29);
+        bar
+    }
+
+    /// Control Panel's Keyboard dialog on Windows 98: a 201-pixel bar of 4 positions, and
+    /// one of 32.
+    #[test]
+    fn geometry_matches_windows_98() {
+        let mut b = bar(201, 0, 3);
+        assert_eq!(b.channel_rect(), Rect::new(8, 9, 185, 4));
+        b.set_position(3);
+        assert_eq!(b.thumb_rect(), Rect::new(182, 2, 11, 21));
+        let travel = b.length() - 2 * TICK_INSET - 1;
+        let ticks: Vec<i32> = (0..=3).map(|v| b.place(v, TICK_INSET, travel)).collect();
+        // Screen x 139, 197, 255, 313 with the client at 126.
+        assert_eq!(ticks, [13, 71, 129, 187]);
+        let b = bar(201, 0, 31);
+        let ticks: Vec<i32> = (0..8)
+            .map(|v| 126 + b.place(v, TICK_INSET, travel))
+            .collect();
+        assert_eq!(ticks, [139, 145, 150, 156, 161, 167, 173, 178]);
+    }
+
+    #[test]
+    fn the_thumb_sits_on_its_tick() {
+        let b = bar(150, 0, 10);
+        let travel = b.length() - 2 * TICK_INSET - 1;
+        let mut b = b;
+        for v in 0..=10 {
+            b.set_position(v);
+            assert_eq!(
+                b.thumb_along() + THUMB_WIDTH / 2,
+                b.place(v, TICK_INSET, travel),
+                "position {v}"
+            );
+            assert_eq!(b.position_at(b.thumb_along()), v);
+        }
+    }
+
+    #[test]
+    fn thumbs_are_as_long_as_measured() {
+        for ticks in [
+            TickMarks::BottomRight,
+            TickMarks::TopLeft,
+            TickMarks::Both,
+            TickMarks::None,
+        ] {
+            for length in [20, 21] {
+                let rows = thumb_rows(ticks, length);
+                assert_eq!(rows.len(), length as usize);
+                assert!(rows.iter().all(|row| row.len() == THUMB_WIDTH as usize));
+            }
+        }
+    }
+}

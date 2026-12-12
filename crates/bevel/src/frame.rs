@@ -2,29 +2,18 @@
 //!
 //! The same layout, hit testing and painting serve native windows (where the frame fills the
 //! OS window) and virtual windows (drawn inside a host surface), see DESIGN.md §5.1.
-//! Metrics are the Windows 98/2000 defaults at 96 DPI.
+//! Sizes come from the scheme's [`Metrics`].
 
 use crate::{
-    color::Color,
     geometry::{Point, Rect, Size},
     paint::PaintCx,
     render::DrawList,
     text::TextStyle,
-    theme::classic::Scheme,
+    theme::classic::{Edge as BevelEdge, Metrics, Scheme, draw_edge},
 };
 
-/// `SM_CXFRAME`: border width of a resizable window.
-pub(crate) const BORDER: i32 = 4;
-/// Height of the caption bar, excluding the 1 px line below it (`SM_CYCAPTION` - 1).
-pub(crate) const CAPTION: i32 = 18;
-/// Caption button size inside the caption bar.
-const BUTTON: Size = Size::new(16, 14);
 /// How far along an edge the diagonal resize zones extend from each corner.
 const CORNER: i32 = 16;
-/// Size of a minimized virtual window.
-pub(crate) const MINIMIZED: Size = Size::new(160, 2 * BORDER + CAPTION);
-/// Smallest outer size a window can be resized to.
-pub(crate) const MIN_SIZE: Size = Size::new(120, 2 * BORDER + CAPTION + 1);
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) enum WindowState {
@@ -74,9 +63,23 @@ impl Edge {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Part {
     Client,
+    /// The menu bar, between the caption and the client area.
+    Menu,
     Caption,
     Border(Edge),
     Button(CaptionButton),
+}
+
+/// A form's frame (VCL's `BorderStyle`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum BorderStyle {
+    /// A resizable frame with minimize, maximize and close buttons (`bsSizeable`).
+    #[default]
+    Sizeable,
+    /// A fixed 3 px dialog frame with only a close button (`bsDialog`), as message boxes
+    /// and dialogs have.
+    Dialog,
 }
 
 /// The computed frame geometry of one window.
@@ -86,24 +89,31 @@ pub(crate) struct FrameLayout {
     pub border: i32,
     pub caption: Rect,
     pub client: Rect,
-    pub buttons: [(CaptionButton, Rect); 3],
+    /// The menu bar, if the form has one.
+    pub menu: Option<Rect>,
+    pub buttons: Vec<(CaptionButton, Rect)>,
     pub resizable: bool,
+    /// Whether the close button works (a message box without Cancel grays it).
+    pub close_enabled: bool,
+    pub style: BorderStyle,
 }
 
 impl FrameLayout {
-    pub fn new(outer: Rect, state: WindowState) -> Self {
+    pub fn new(outer: Rect, state: WindowState, metrics: &Metrics, style: BorderStyle) -> Self {
         // Maximized windows have no visible border, as on Win32 where it is pushed off-screen.
-        let border = if state == WindowState::Maximized {
-            0
-        } else {
-            BORDER
+        let border = match (state, style) {
+            (WindowState::Maximized, _) => 0,
+            (_, BorderStyle::Sizeable) => metrics.frame(),
+            // SM_CXDLGFRAME: the raised edge and one face-colored line.
+            (_, BorderStyle::Dialog) => 3,
         };
         let caption = Rect::new(
             outer.x + border,
             outer.y + border,
             outer.width - 2 * border,
-            CAPTION,
+            metrics.caption_height,
         );
+        let button = metrics.caption_button();
         let client_top = caption.bottom() + 1;
         let client = Rect::new(
             caption.x,
@@ -114,25 +124,26 @@ impl FrameLayout {
 
         let y = caption.y + 2;
         let close = Rect::new(
-            caption.right() - 2 - BUTTON.width,
+            caption.right() - 2 - button.width,
             y,
-            BUTTON.width,
-            BUTTON.height,
+            button.width,
+            button.height,
         );
-        let middle = close.translate(Point::new(-2 - BUTTON.width, 0));
-        let left = middle.translate(Point::new(-BUTTON.width, 0));
-        let buttons = match state {
-            WindowState::Normal => [
+        let middle = close.translate(Point::new(-2 - button.width, 0));
+        let left = middle.translate(Point::new(-button.width, 0));
+        let buttons = match (style, state) {
+            (BorderStyle::Dialog, _) => vec![(CaptionButton::Close, close)],
+            (_, WindowState::Normal) => vec![
                 (CaptionButton::Minimize, left),
                 (CaptionButton::Maximize, middle),
                 (CaptionButton::Close, close),
             ],
-            WindowState::Maximized => [
+            (_, WindowState::Maximized) => vec![
                 (CaptionButton::Minimize, left),
                 (CaptionButton::Restore, middle),
                 (CaptionButton::Close, close),
             ],
-            WindowState::Minimized => [
+            (_, WindowState::Minimized) => vec![
                 (CaptionButton::Restore, left),
                 (CaptionButton::Maximize, middle),
                 (CaptionButton::Close, close),
@@ -144,9 +155,27 @@ impl FrameLayout {
             border,
             caption,
             client,
+            menu: None,
             buttons,
-            resizable: state == WindowState::Normal,
+            resizable: state == WindowState::Normal && style == BorderStyle::Sizeable,
+            close_enabled: true,
+            style,
         }
+    }
+
+    /// Takes a `height` menu bar off the top of the client area.
+    pub fn with_menu_bar(mut self, height: i32) -> Self {
+        if height > 0 {
+            let bar = Rect::new(self.client.x, self.client.y, self.client.width, height);
+            self.client = Rect::new(
+                self.client.x,
+                self.client.y + height,
+                self.client.width,
+                (self.client.height - height).max(0),
+            );
+            self.menu = Some(bar);
+        }
+        self
     }
 
     pub fn hit_test(&self, point: Point) -> Option<Part> {
@@ -163,6 +192,9 @@ impl FrameLayout {
             && let Some(edge) = self.edge_at(point)
         {
             return Some(Part::Border(edge));
+        }
+        if self.menu.is_some_and(|menu| menu.contains(point)) {
+            return Some(Part::Menu);
         }
         Some(Part::Client)
     }
@@ -202,21 +234,21 @@ impl FrameLayout {
     }
 }
 
-/// Returns `bounds` resized by dragging `edge` by `delta`, never smaller than [`MIN_SIZE`].
-pub(crate) fn resize_rect(bounds: Rect, edge: Edge, delta: Point) -> Rect {
+/// Returns `bounds` resized by dragging `edge` by `delta`, never smaller than `min`.
+pub(crate) fn resize_rect(bounds: Rect, edge: Edge, delta: Point, min: Size) -> Rect {
     let (mut left, mut top) = (bounds.x, bounds.y);
     let (mut right, mut bottom) = (bounds.right(), bounds.bottom());
     if edge.moves_left() {
-        left = (left + delta.x).min(right - MIN_SIZE.width);
+        left = (left + delta.x).min(right - min.width);
     }
     if edge.moves_right() {
-        right = (right + delta.x).max(left + MIN_SIZE.width);
+        right = (right + delta.x).max(left + min.width);
     }
     if edge.moves_top() {
-        top = (top + delta.y).min(bottom - MIN_SIZE.height);
+        top = (top + delta.y).min(bottom - min.height);
     }
     if edge.moves_bottom() {
-        bottom = (bottom + delta.y).max(top + MIN_SIZE.height);
+        bottom = (bottom + delta.y).max(top + min.height);
     }
     Rect::new(left, top, right - left, bottom - top)
 }
@@ -241,19 +273,15 @@ pub(crate) fn paint(
     let list = cx.list();
     let outer = layout.outer;
     if layout.border > 0 {
-        let border = if look.active {
+        let border = if layout.style == BorderStyle::Dialog {
+            s.button_face
+        } else if look.active {
             s.active_border
         } else {
             s.inactive_border
         };
         list.fill_rect(outer, border);
-        // EDGE_RAISED around the window.
-        draw_edge(
-            list,
-            outer,
-            [s.button_light, s.button_dark_shadow],
-            [s.button_highlight, s.button_shadow],
-        );
+        draw_edge(list, outer, BevelEdge::Raised, s);
     }
 
     let (from, to) = if look.active {
@@ -274,7 +302,9 @@ pub(crate) fn paint(
     );
 
     for (button, rect) in &layout.buttons {
-        paint_caption_button(list, *rect, *button, look.pressed == Some(*button), s);
+        let enabled = *button != CaptionButton::Close || layout.close_enabled;
+        let pressed = enabled && look.pressed == Some(*button);
+        paint_caption_button(list, *rect, *button, pressed, enabled, s);
     }
 
     // Caption text: bold, left-aligned, clipped short of the buttons.
@@ -286,7 +316,12 @@ pub(crate) fn paint(
     let text_area = Rect::new(
         layout.caption.x + 2,
         layout.caption.y,
-        layout.buttons[0].1.x - 2 - (layout.caption.x + 2),
+        layout
+            .buttons
+            .first()
+            .map_or(layout.caption.right(), |(_, r)| r.x)
+            - 2
+            - (layout.caption.x + 2),
         layout.caption.height,
     );
     let color = if look.active {
@@ -305,46 +340,16 @@ pub(crate) fn paint(
     cx.list().pop_clip();
 }
 
-/// Draws a two-pixel 3D edge like Win32 `DrawEdge`: `outer` and `inner` are
-/// `[top-left color, bottom-right color]`. The bottom-right lines own the corners they share.
-pub(crate) fn draw_edge(list: &mut DrawList, rect: Rect, outer: [Color; 2], inner: [Color; 2]) {
-    for (rect, [top_left, bottom_right]) in [(rect, outer), (rect.inset(1), inner)] {
-        list.fill_rect(Rect::new(rect.x, rect.y, rect.width - 1, 1), top_left);
-        list.fill_rect(Rect::new(rect.x, rect.y, 1, rect.height - 1), top_left);
-        list.fill_rect(
-            Rect::new(rect.x, rect.bottom() - 1, rect.width, 1),
-            bottom_right,
-        );
-        list.fill_rect(
-            Rect::new(rect.right() - 1, rect.y, 1, rect.height),
-            bottom_right,
-        );
-    }
-}
-
 fn paint_caption_button(
     list: &mut DrawList,
     rect: Rect,
     button: CaptionButton,
     pressed: bool,
+    enabled: bool,
     s: &Scheme,
 ) {
     list.fill_rect(rect, s.button_face);
-    if pressed {
-        draw_edge(
-            list,
-            rect,
-            [s.button_dark_shadow, s.button_highlight],
-            [s.button_shadow, s.button_light],
-        );
-    } else {
-        draw_edge(
-            list,
-            rect,
-            [s.button_highlight, s.button_dark_shadow],
-            [s.button_light, s.button_shadow],
-        );
-    }
+    paint_button_edge(list, rect, pressed, s);
 
     // Glyphs, positioned as Marlett draws them in a 16×14 button.
     let (offset, rows): (Point, &[&str]) = match button {
@@ -382,7 +387,26 @@ fn paint_caption_button(
     } else {
         Point::default()
     };
-    list.pattern(rect.origin() + offset + shift, rows, s.button_text);
+    let origin = rect.origin() + offset + shift;
+    if enabled {
+        list.pattern(origin, rows, s.button_text);
+    } else {
+        // Embossed, as measured on a Win98 message box.
+        list.pattern(origin + Point::new(1, 1), rows, s.button_highlight);
+        list.pattern(origin, rows, s.button_shadow);
+    }
+}
+
+/// The 3D edge of a push button (`DFCS_BUTTONPUSH`): raised, or sunken while pressed.
+pub(crate) fn paint_button_edge(list: &mut DrawList, rect: Rect, pressed: bool, s: &Scheme) {
+    use crate::theme::classic::ring;
+    if pressed {
+        ring(list, rect, [s.button_dark_shadow, s.button_highlight]);
+        ring(list, rect.inset(1), [s.button_shadow, s.button_light]);
+    } else {
+        ring(list, rect, [s.button_highlight, s.button_dark_shadow]);
+        ring(list, rect.inset(1), [s.button_light, s.button_shadow]);
+    }
 }
 
 #[cfg(test)]
@@ -390,8 +414,15 @@ mod tests {
     use super::*;
 
     fn layout() -> FrameLayout {
-        FrameLayout::new(Rect::new(0, 0, 300, 200), WindowState::Normal)
+        FrameLayout::new(
+            Rect::new(0, 0, 300, 200),
+            WindowState::Normal,
+            &Metrics::default(),
+            BorderStyle::Sizeable,
+        )
     }
+
+    const MIN: Size = Size::new(120, 27);
 
     #[test]
     fn client_area_sits_below_caption_inside_border() {
@@ -449,15 +480,15 @@ mod tests {
     fn resize_moves_only_the_dragged_edges() {
         let bounds = Rect::new(100, 100, 300, 200);
         assert_eq!(
-            resize_rect(bounds, Edge::SouthEast, Point::new(10, 20)),
+            resize_rect(bounds, Edge::SouthEast, Point::new(10, 20), MIN),
             Rect::new(100, 100, 310, 220)
         );
         assert_eq!(
-            resize_rect(bounds, Edge::NorthWest, Point::new(10, 20)),
+            resize_rect(bounds, Edge::NorthWest, Point::new(10, 20), MIN),
             Rect::new(110, 120, 290, 180)
         );
         assert_eq!(
-            resize_rect(bounds, Edge::West, Point::new(-5, 50)),
+            resize_rect(bounds, Edge::West, Point::new(-5, 50), MIN),
             Rect::new(95, 100, 305, 200)
         );
     }
@@ -465,8 +496,9 @@ mod tests {
     #[test]
     fn resize_stops_at_minimum_size_without_moving_the_opposite_edge() {
         let bounds = Rect::new(100, 100, 300, 200);
-        let shrunk = resize_rect(bounds, Edge::NorthWest, Point::new(1000, 1000));
-        assert_eq!(shrunk.size(), MIN_SIZE);
+        let shrunk = resize_rect(bounds, Edge::NorthWest, Point::new(1000, 1000), MIN);
+        assert_eq!(shrunk.size(), MIN);
+        assert_eq!(MIN, Metrics::default().min_window_size());
         assert_eq!(
             (shrunk.right(), shrunk.bottom()),
             (bounds.right(), bounds.bottom())
@@ -475,7 +507,12 @@ mod tests {
 
     #[test]
     fn maximized_windows_have_no_border_and_cannot_be_resized() {
-        let layout = FrameLayout::new(Rect::new(0, 0, 300, 200), WindowState::Maximized);
+        let layout = FrameLayout::new(
+            Rect::new(0, 0, 300, 200),
+            WindowState::Maximized,
+            &Metrics::default(),
+            BorderStyle::Sizeable,
+        );
         assert_eq!(layout.border, 0);
         assert_eq!(layout.hit_test(Point::new(0, 100)), Some(Part::Client));
         assert!(layout.button_rect(CaptionButton::Restore).is_some());

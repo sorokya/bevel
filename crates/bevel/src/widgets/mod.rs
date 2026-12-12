@@ -1,7 +1,47 @@
-//! The standard widgets (DESIGN.md §10).
+//! The standard widgets (DESIGN.md §13).
 
 mod button;
+mod canvas;
+mod check;
+mod combo;
+mod container;
+mod edit;
+mod header;
+mod image_view;
 mod label;
+mod list;
+mod list_view;
+mod progress;
+mod scroll_box;
+mod scrollbar;
+mod splitter;
+mod statusbar;
+mod tabs;
+mod toolbar;
+mod trackbar;
+mod tree_view;
+mod viewport;
 
 pub use button::Button;
-pub use label::Label;
+pub use canvas::{Canvas, Drawing, EdgeStyle};
+pub use check::{CheckBox, CheckState, RadioButton};
+pub use combo::{ComboBox, ComboStyle};
+pub use container::{Bevel, GroupBox, Panel};
+pub use edit::Edit;
+pub use header::{Column, Header};
+pub use image_view::ImageView;
+pub use label::{Alignment, Label};
+pub use list::ListBox;
+pub use list_view::{ListItem, ListView};
+pub use progress::ProgressBar;
+pub use scroll_box::ScrollBox;
+pub use scrollbar::ScrollBar;
+pub use splitter::Splitter;
+pub(crate) use statusbar::grip_area;
+pub use statusbar::{PanelBevel, StatusBar, StatusPanel};
+pub use tabs::{PageControl, TabControl, TabSheet};
+pub use toolbar::{ToolBar, ToolButton, ToolButtonStyle};
+pub use trackbar::{TickMarks, TrackBar};
+pub use tree_view::{NodeId, TreeNode, TreeView};
+pub(crate) use viewport::ViewportSlot;
+pub use viewport::{Viewport, ViewportCx, ViewportRenderer};

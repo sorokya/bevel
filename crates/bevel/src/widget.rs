@@ -1,9 +1,13 @@
 //! The widget model (DESIGN.md §3.2, §4): retained widgets addressed by typed handles, laid
-//! out with bounds and anchors.
+//! out with bounds, anchors, align and autosize.
 
 use std::{any::Any, fmt, hash::Hash, marker::PhantomData, ops::BitOr};
 
-use crate::geometry::{Point, Rect, Size};
+use crate::{
+    geometry::{Point, Rect, Size},
+    input::KeyEvent,
+    text::Font,
+};
 
 slotmap::new_key_type! {
     pub(crate) struct WidgetId;
@@ -54,6 +58,7 @@ impl<W> fmt::Debug for Handle<W> {
 pub struct Anchors(u8);
 
 impl Anchors {
+    pub const NONE: Anchors = Anchors(0);
     pub const LEFT: Anchors = Anchors(1);
     pub const TOP: Anchors = Anchors(2);
     pub const RIGHT: Anchors = Anchors(4);
@@ -79,15 +84,70 @@ impl BitOr for Anchors {
     }
 }
 
+/// Docks a widget to an edge of its parent (VCL's `Align`).
+///
+/// Aligned widgets take their space from what is left of the parent's client area, in
+/// creation order: first every `Top` widget, then `Bottom`, `Left`, `Right`, and finally
+/// `Client`, which fills the rest. Anchors don't apply to aligned widgets.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum Align {
+    /// Positioned by its bounds and anchors.
+    #[default]
+    None,
+    /// Full width at the top; keeps its height.
+    Top,
+    /// Full width at the bottom; keeps its height.
+    Bottom,
+    /// Full height at the left; keeps its width.
+    Left,
+    /// Full height at the right; keeps its width.
+    Right,
+    /// Fills the space the other aligned widgets leave.
+    Client,
+}
+
+/// Limits on a widget's size (VCL's `Constraints`). Zero means no limit.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub struct Constraints {
+    pub min_width: i32,
+    pub min_height: i32,
+    pub max_width: i32,
+    pub max_height: i32,
+}
+
+impl Constraints {
+    pub(crate) fn apply(&self, size: Size) -> Size {
+        let clamp = |value: i32, min: i32, max: i32| {
+            let value = if max > 0 { value.min(max) } else { value };
+            value.max(min)
+        };
+        Size::new(
+            clamp(size.width, self.min_width, self.max_width),
+            clamp(size.height, self.min_height, self.max_height),
+        )
+    }
+}
+
 /// State every widget has.
 #[derive(Debug, Clone)]
 pub struct Base {
     pub(crate) bounds: Rect,
     pub(crate) anchors: Anchors,
-    /// The parent's client size when the widget was added: anchors keep distances relative to it.
+    /// The parent's client size when the bounds were set: anchors keep distances relative to
+    /// it. `None` until the next layout fills it in.
     pub(crate) design_parent: Option<Size>,
+    pub(crate) align: Align,
+    pub(crate) auto_size: bool,
+    pub(crate) constraints: Constraints,
     pub(crate) enabled: bool,
     pub(crate) visible: bool,
+    /// Position among the siblings in tab order; `None` keeps creation order.
+    pub(crate) tab_order: Option<i32>,
+    /// Whether Tab stops at the widget; `None` uses the widget's default.
+    pub(crate) tab_stop: Option<bool>,
+    /// The size of the last layout, which align, anchors and constraints may make differ
+    /// from the bounds'.
+    pub(crate) laid_out: Option<Size>,
 }
 
 impl Default for Base {
@@ -96,29 +156,49 @@ impl Default for Base {
             bounds: Rect::new(0, 0, 75, 25),
             anchors: Anchors::default(),
             design_parent: None,
+            align: Align::None,
+            auto_size: false,
+            constraints: Constraints::default(),
             enabled: true,
             visible: true,
+            tab_order: None,
+            tab_stop: None,
+            laid_out: None,
         }
     }
 }
 
 impl Base {
-    /// The widget's rectangle inside a parent client area of `parent` size.
-    pub(crate) fn layout(&self, parent: Size) -> Rect {
+    /// The widget's size: as laid out, or its bounds' before the first layout. Use it
+    /// rather than the bounds for anything the widget computes from its size.
+    pub(crate) fn size(&self) -> Size {
+        self.laid_out.unwrap_or(self.bounds.size())
+    }
+
+    pub(crate) fn with_size(width: i32, height: i32) -> Self {
+        Self {
+            bounds: Rect::new(0, 0, width, height),
+            ..Self::default()
+        }
+    }
+
+    /// The widget's rectangle inside a parent client area of `parent` size, from its bounds
+    /// (with `size` in place of the bounds' size) and anchors.
+    pub(crate) fn anchored(&self, parent: Size, size: Size) -> Rect {
         let design = self.design_parent.unwrap_or(parent);
         let (dw, dh) = (parent.width - design.width, parent.height - design.height);
         let b = self.bounds;
         let a = self.anchors;
         let (x, width) = axis(
             b.x,
-            b.width,
+            size.width,
             dw,
             a.contains(Anchors::LEFT),
             a.contains(Anchors::RIGHT),
         );
         let (y, height) = axis(
             b.y,
-            b.height,
+            size.height,
             dh,
             a.contains(Anchors::TOP),
             a.contains(Anchors::BOTTOM),
@@ -141,7 +221,7 @@ fn axis(position: i32, size: i32, delta: i32, near: bool, far: bool) -> (i32, i3
 /// Adds the builder and setter methods every widget shares.
 macro_rules! common_widget_methods {
     () => {
-        /// Position and size in logical pixels, relative to the parent's client area.
+        /// Position and size in logical pixels, relative to the parent's top-left corner.
         pub fn bounds(mut self, x: i32, y: i32, width: i32, height: i32) -> Self {
             self.base.bounds = $crate::geometry::Rect::new(x, y, width, height);
             self
@@ -150,6 +230,24 @@ macro_rules! common_widget_methods {
         /// Which parent edges the widget follows when the parent resizes.
         pub fn anchors(mut self, anchors: $crate::widget::Anchors) -> Self {
             self.base.anchors = anchors;
+            self
+        }
+
+        /// Docks the widget to an edge of its parent.
+        pub fn align(mut self, align: $crate::widget::Align) -> Self {
+            self.base.align = align;
+            self
+        }
+
+        /// Sizes the widget to its content.
+        pub fn auto_size(mut self, auto_size: bool) -> Self {
+            self.base.auto_size = auto_size;
+            self
+        }
+
+        /// Minimum and maximum size.
+        pub fn constraints(mut self, constraints: $crate::widget::Constraints) -> Self {
+            self.base.constraints = constraints;
             self
         }
 
@@ -163,8 +261,41 @@ macro_rules! common_widget_methods {
             self
         }
 
+        /// Position among its siblings when tabbing; lower comes first. Widgets without one
+        /// keep creation order.
+        pub fn tab_order(mut self, tab_order: i32) -> Self {
+            self.base.tab_order = Some(tab_order);
+            self
+        }
+
+        /// Whether the Tab key stops at the widget.
+        pub fn tab_stop(mut self, tab_stop: bool) -> Self {
+            self.base.tab_stop = Some(tab_stop);
+            self
+        }
+
+        /// Moves and resizes the widget. Anchors then keep its distances relative to the
+        /// parent's current size, as in VCL.
         pub fn set_bounds(&mut self, x: i32, y: i32, width: i32, height: i32) {
             self.base.bounds = $crate::geometry::Rect::new(x, y, width, height);
+            self.base.design_parent = None;
+        }
+
+        pub fn set_anchors(&mut self, anchors: $crate::widget::Anchors) {
+            self.base.anchors = anchors;
+            self.base.design_parent = None;
+        }
+
+        pub fn set_align(&mut self, align: $crate::widget::Align) {
+            self.base.align = align;
+        }
+
+        pub fn set_auto_size(&mut self, auto_size: bool) {
+            self.base.auto_size = auto_size;
+        }
+
+        pub fn set_constraints(&mut self, constraints: $crate::widget::Constraints) {
+            self.base.constraints = constraints;
         }
 
         pub fn set_enabled(&mut self, enabled: bool) {
@@ -181,6 +312,14 @@ macro_rules! common_widget_methods {
 
         pub fn is_visible(&self) -> bool {
             self.base.visible
+        }
+
+        pub fn set_tab_order(&mut self, tab_order: i32) {
+            self.base.tab_order = Some(tab_order);
+        }
+
+        pub fn set_tab_stop(&mut self, tab_stop: bool) {
+            self.base.tab_stop = Some(tab_stop);
         }
     };
 }
@@ -201,17 +340,70 @@ pub struct PointerEvent {
     pub kind: PointerKind,
     /// Position relative to the widget's top-left corner.
     pub position: Point,
-    /// Whether the position is inside the widget.
+    /// Whether the position is inside the widget (and not clipped away by a parent).
     pub inside: bool,
+    /// For `Down`: 1 for a single click, 2 for a double click, 3 for a triple click.
+    pub clicks: u8,
+    /// Whether Shift was held.
+    pub shift: bool,
+    /// Whether Ctrl was held.
+    pub ctrl: bool,
+    /// Whether Alt was held.
+    pub alt: bool,
+    /// For `Down` and `Up`: the button. Widgets other than Canvas and Viewport only get the
+    /// left button's.
+    pub button: crate::input::MouseButton,
 }
 
-/// Lets a widget send messages and ask for a repaint while handling an event.
+/// A turn of the mouse wheel, or a touchpad's two-finger scroll, as widgets get it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WheelEvent {
+    /// Lines (or, sideways, columns) to scroll. The vertical wheel is positive away from
+    /// the user, which scrolls up (`WM_MOUSEWHEEL`); the horizontal one is positive to the
+    /// right, which scrolls right (`WM_MOUSEHWHEEL`).
+    pub lines: i32,
+    /// Whether this is the horizontal wheel: a tilt wheel, a sideways swipe, or Shift and
+    /// the wheel on macOS, where the system turns it sideways.
+    pub horizontal: bool,
+    pub modifiers: crate::input::Modifiers,
+}
+
+/// Lets a widget send messages, ask for a repaint and use the clipboard while handling an
+/// event.
 pub struct EventCx<'a, M> {
     pub(crate) queue: &'a mut std::collections::VecDeque<M>,
     pub(crate) redraw: bool,
+    /// Text to put on the clipboard.
+    pub(crate) copy: Option<String>,
+    /// The widget asked for the clipboard's text, delivered through `WidgetImpl::paste`.
+    pub(crate) paste: bool,
+    /// Messages for other widgets in the same form (radio button groups).
+    pub(crate) notify: Option<Notify>,
+    /// The font text is drawn with, for measuring.
+    pub(crate) font: Option<&'a Font>,
+    /// What the widget asked for about its popup.
+    pub(crate) popup: Option<crate::popup::PopupRequest>,
+    /// A timer to start (`Some(None)` stops it).
+    pub(crate) timer: Option<Option<std::time::Duration>>,
+    /// A popup menu to show at a widget-relative point.
+    pub(crate) menu: Option<(crate::menu::Menu<M>, Point)>,
 }
 
-impl<M> EventCx<'_, M> {
+impl<'a, M> EventCx<'a, M> {
+    pub(crate) fn new(queue: &'a mut std::collections::VecDeque<M>) -> Self {
+        Self {
+            queue,
+            redraw: false,
+            copy: None,
+            paste: false,
+            notify: None,
+            font: None,
+            popup: None,
+            timer: None,
+            menu: None,
+        }
+    }
+
     pub fn emit(&mut self, message: M) {
         self.queue.push_back(message);
     }
@@ -219,10 +411,167 @@ impl<M> EventCx<'_, M> {
     pub fn request_redraw(&mut self) {
         self.redraw = true;
     }
+
+    pub(crate) fn copy(&mut self, text: String) {
+        self.copy = Some(text);
+    }
+
+    pub(crate) fn request_paste(&mut self) {
+        self.paste = true;
+    }
+
+    /// Opens the widget's popup below `anchor` (widget-relative), closing any other popup.
+    pub(crate) fn open_popup(&mut self, anchor: Rect, size: crate::geometry::Size) {
+        self.popup = Some(crate::popup::PopupRequest::Open {
+            anchor,
+            size,
+            placement: crate::popup::Placement::Below,
+        });
+    }
+
+    /// Shows `menu` with its top-left corner at `point` (widget-relative), like a toolbar
+    /// button's drop-down menu.
+    pub(crate) fn popup_menu(&mut self, menu: crate::menu::Menu<M>, point: Point) {
+        self.menu = Some((menu, point));
+    }
+
+    pub(crate) fn close_popup(&mut self) {
+        self.popup = Some(crate::popup::PopupRequest::Close);
+    }
+
+    /// Repaints the widget's popup.
+    pub(crate) fn redraw_popup(&mut self) {
+        if self.popup.is_none() {
+            self.popup = Some(crate::popup::PopupRequest::Redraw);
+        }
+    }
+
+    /// Calls [`timer`](sealed::WidgetImpl::timer) after `delay`, replacing an earlier timer.
+    pub(crate) fn set_timer(&mut self, delay: std::time::Duration) {
+        self.timer = Some(Some(delay));
+    }
+
+    pub(crate) fn stop_timer(&mut self) {
+        self.timer = Some(None);
+    }
+
+    /// The font text is drawn with.
+    pub(crate) fn font(&self) -> Option<&'a Font> {
+        self.font
+    }
+}
+
+/// Something a widget asks the UI to do to related widgets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Notify {
+    /// A radio button was checked: uncheck its siblings.
+    RadioChecked,
+    /// Focus the widget (an accelerator chose one of its tabs).
+    Focus,
+    /// A page control's page changed: show it.
+    Page,
+    /// ...and move the focus to the new page's first control (Ctrl+Tab).
+    PageFocus,
+    /// ...and focus the page control (a tab's accelerator).
+    PageAndControl,
+    /// A splitter is dragged `delta` pixels: show where it would go, or resize its
+    /// neighbor at the end. Neither side gets smaller than `min`; with `snap` the
+    /// neighbor collapses instead.
+    Split {
+        delta: i32,
+        min: i32,
+        snap: bool,
+        phase: DragPhase,
+    },
+    /// The widget's children moved (a scroll box scrolled): lay them out again.
+    Layout,
+    /// A button with a modal result was clicked: close its modal form with it.
+    ModalResult(crate::dialog::ModalResult),
+}
+
+/// Where a drag is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DragPhase {
+    Start,
+    Move,
+    End,
+}
+
+/// Which keys a widget handles itself, instead of the dialog navigation (Win32's
+/// `WM_GETDLGCODE`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Wants {
+    pub arrows: bool,
+    pub chars: bool,
+    /// Enter and Esc too, instead of the default and cancel buttons (`DLGC_WANTALLKEYS`:
+    /// an open combo box).
+    pub all_keys: bool,
+}
+
+/// What a widget's accelerator (`&` letter) does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mnemonic {
+    /// Focus the widget and click it (buttons, check boxes, radio buttons).
+    Click,
+    /// Focus the next widget in tab order (labels, group boxes).
+    FocusNext,
+}
+
+/// What a widget is, for accessibility (DESIGN.md §11) and for finding widgets in tests.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Role {
+    Label,
+    Button,
+    CheckBox,
+    RadioButton,
+    GroupBox,
+    Panel,
+    Edit,
+    ScrollBar,
+    Slider,
+    ProgressBar,
+    List,
+    ComboBox,
+    Tabs,
+    Splitter,
+    Image,
+    ToolBar,
+    StatusBar,
+    Header,
+    Table,
+    Tree,
+}
+
+/// The mouse pointer's shape over a widget.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Cursor {
+    #[default]
+    Arrow,
+    /// The I-beam over text (`IDC_IBEAM`).
+    Text,
+    /// Over a divider that resizes left and right (header columns, splitters).
+    ResizeHorizontal,
+    /// Over a divider that resizes up and down.
+    ResizeVertical,
+}
+
+/// How a widget presents itself to assistive technology.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Accessible {
+    pub role: Role,
+    /// The caption without its `&`, or the text of a label next to an edit box.
+    pub name: String,
+    /// An edit box's text (empty for password boxes).
+    pub value: Option<String>,
+    pub checked: Option<crate::widgets::CheckState>,
 }
 
 pub(crate) mod sealed {
-    use super::{Base, EventCx, PointerEvent};
+    use super::{
+        Accessible, Base, EventCx, Font, KeyEvent, Mnemonic, Notify, PointerEvent, Rect, Size,
+        Wants,
+    };
     use crate::paint::PaintCx;
 
     /// The widget interface. Sealed for now: it will open up for custom widgets once it
@@ -230,18 +579,169 @@ pub(crate) mod sealed {
     pub trait WidgetImpl<M>: std::any::Any {
         fn base(&self) -> &Base;
         fn base_mut(&mut self) -> &mut Base;
+        fn accessible(&self) -> Accessible;
         /// Paints the widget into `cx.rect`.
         fn paint(&self, cx: &mut PaintCx<'_>);
-        /// Whether clicking the widget gives it the keyboard focus.
+        /// Whether the widget can take the keyboard focus.
         fn focusable(&self) -> bool {
             false
         }
+        /// Whether Tab stops here unless the app says otherwise.
+        fn default_tab_stop(&self) -> bool {
+            self.focusable()
+        }
+        /// Whether the widget can hold children.
+        fn is_container(&self) -> bool {
+            false
+        }
+        /// The area aligned children share, in the widget's own coordinates.
+        fn align_rect(&self, size: Size, _font: Option<&Font>) -> Rect {
+            Rect::new(0, 0, size.width, size.height)
+        }
+        /// The size AutoSize gives the widget.
+        fn preferred_size(&self, _font: Option<&Font>) -> Option<Size> {
+            None
+        }
+        fn wants(&self) -> Wants {
+            Wants::default()
+        }
+        /// The widget's accelerator letter, lowercase.
+        fn mnemonic(&self) -> Option<(char, Mnemonic)> {
+            None
+        }
+        /// Clicks the widget: from its accelerator, Enter or Esc.
+        fn activate(&mut self, _cx: &mut EventCx<'_, M>) {}
+        /// Whether this is a push button, which takes over the default outline when focused.
+        fn is_push_button(&self) -> bool {
+            false
+        }
+        /// Whether Enter clicks this button.
+        fn is_default(&self) -> bool {
+            false
+        }
+        /// Whether Esc clicks this button.
+        fn is_cancel(&self) -> bool {
+            false
+        }
+        /// Where the children show, widget-relative: they are clipped to it, and clicks
+        /// outside it go to the widget (a scroll box's bars).
+        fn children_clip(&self, size: Size) -> Rect {
+            Rect::new(0, 0, size.width, size.height)
+        }
+        /// How far the children are scrolled.
+        fn scroll_offset(&self) -> crate::geometry::Point {
+            crate::geometry::Point::default()
+        }
+        /// After a layout at `size`: how far the children reach from the top-left of the
+        /// area they are aligned in. Returns whether that changed the area (scroll bars
+        /// came or went), so the children are laid out again.
+        fn set_content_size(&mut self, _size: Size, _content: Size) -> bool {
+            false
+        }
+        /// Scrolls so that `rect` (widget-relative, where a child is now) shows. Returns
+        /// whether it scrolled.
+        fn scroll_into_view(&mut self, _rect: Rect) -> bool {
+            false
+        }
+        /// A page's tab caption (a tab sheet).
+        fn tab_caption(&self) -> Option<String> {
+            None
+        }
+        /// Takes the tab captions of the widget's children and returns the index of the
+        /// child to show (a page control); the others are hidden.
+        fn set_tab_captions(&mut self, _captions: Vec<String>) -> Option<usize> {
+            None
+        }
+        /// A key offered to the focused widget's containers before anything else (VCL's
+        /// `CM_DIALOGKEY`): Ctrl+Tab for a page control.
+        fn dialog_key(&mut self, _event: &KeyEvent, _cx: &mut EventCx<'_, M>) -> bool {
+            false
+        }
+        /// An accelerator letter offered before the widgets' own (VCL's `CM_DIALOGCHAR`):
+        /// tab captions.
+        fn dialog_char(&mut self, _c: char, _cx: &mut EventCx<'_, M>) -> bool {
+            false
+        }
+        /// The pointer's shape at `point` (widget-relative).
+        fn cursor(&self, _point: crate::geometry::Point) -> super::Cursor {
+            super::Cursor::Arrow
+        }
+        /// Whether the widget shows the window's size grip when it sits in the client
+        /// area's bottom-right corner (a status bar).
+        fn size_grip(&self) -> bool {
+            false
+        }
+        /// A radio button that is checked.
+        fn radio_checked(&self) -> Option<bool> {
+            None
+        }
+        fn set_radio_checked(&mut self, _checked: bool) {}
+        /// Something the app's changes require of related widgets, collected after `update`.
+        /// Whether the widget gets the right and middle buttons too (Canvas, Viewport).
+        fn wants_all_buttons(&self) -> bool {
+            false
+        }
+        /// The app-rendered texture a Viewport shows.
+        fn viewport(&mut self) -> Option<&mut dyn crate::widgets::ViewportSlot> {
+            None
+        }
+        /// Whether the widget wants [`after_layout`](Self::after_layout) calls.
+        fn reports_size(&self) -> bool {
+            false
+        }
+        /// Its form was just laid out: `base().size()` may have changed.
+        fn after_layout(&mut self, _cx: &mut EventCx<'_, M>) {}
+        /// An animation frame is about to be drawn, `since` after the last one.
+        fn frame(&mut self, _since: std::time::Duration, _cx: &mut EventCx<'_, M>) {}
+        fn take_notify(&mut self) -> Option<Notify> {
+            None
+        }
         fn pointer(&mut self, _event: PointerEvent, _cx: &mut EventCx<'_, M>) {}
+        /// A key went down or up while the widget had the focus. Returns whether it used it.
+        fn key(&mut self, _event: &KeyEvent, _cx: &mut EventCx<'_, M>) -> bool {
+            false
+        }
+        /// Typed text (only for widgets that want characters).
+        fn text(&mut self, _text: &str, _cx: &mut EventCx<'_, M>) {}
+        /// IME composition text, empty when it ends.
+        fn preedit(&mut self, _text: &str, _cx: &mut EventCx<'_, M>) {}
+        /// The clipboard's text, after the widget asked for it.
+        fn paste(&mut self, _text: &str, _cx: &mut EventCx<'_, M>) {}
+        /// The widget got (`true`) or lost the focus. `select` is true unless a click gave it
+        /// the focus: edit boxes then select their text.
+        fn focus(&mut self, _focused: bool, _select: bool, _cx: &mut EventCx<'_, M>) {}
+        /// Where the widget's caret is, while focused (for the IME's candidate window).
+        fn caret(&self) -> Option<Rect> {
+            None
+        }
+        /// Whether the widget has a blinking caret and takes IME input while focused.
+        fn has_caret(&self) -> bool {
+            self.wants().chars
+        }
+        /// A timer the widget set with [`EventCx::set_timer`] fired.
+        fn timer(&mut self, _cx: &mut EventCx<'_, M>) {}
+        /// The mouse wheel turned over the widget. Returns whether the widget scrolled; if
+        /// not, its parent gets the chance.
+        fn wheel(&mut self, _event: super::WheelEvent, _cx: &mut EventCx<'_, M>) -> bool {
+            false
+        }
+        /// Paints the widget's open popup (see [`EventCx::open_popup`]) into `cx.rect`.
+        fn paint_popup(&self, _cx: &mut PaintCx<'_>) {}
+        /// A pointer event over the widget's open popup, relative to the popup. While a
+        /// popup is open its owner gets these instead of its own pointer events, from the
+        /// button press that opened it until it closes.
+        fn popup_pointer(&mut self, _event: PointerEvent, _cx: &mut EventCx<'_, M>) {}
+        /// The widget's popup closed: chosen, dismissed by an outside click, Esc, or the
+        /// window losing focus.
+        fn popup_closed(&mut self, _cx: &mut EventCx<'_, M>) {}
     }
 }
 
 /// A widget that can be added to a form with [`FormBuilder::add`](crate::FormBuilder::add).
 pub trait Widget<M>: sealed::WidgetImpl<M> {}
+
+/// A widget that can hold other widgets: pass its handle to [`Ui::add`](crate::Ui::add).
+pub trait Container {}
 
 pub(crate) fn downcast_ref<M: 'static, W: Widget<M>>(widget: &dyn Widget<M>) -> Option<&W> {
     let any: &dyn Any = widget;
@@ -266,33 +766,48 @@ mod tests {
         }
     }
 
+    fn layout(base: &Base, parent: Size) -> Rect {
+        base.anchored(parent, base.bounds.size())
+    }
+
     #[test]
     fn default_anchors_keep_position_and_size() {
-        let rect = base(Anchors::default()).layout(Size::new(400, 260));
+        let rect = layout(&base(Anchors::default()), Size::new(400, 260));
         assert_eq!(rect, Rect::new(10, 20, 100, 30));
     }
 
     #[test]
     fn right_and_bottom_anchors_follow_the_far_edges() {
-        let rect = base(Anchors::RIGHT | Anchors::BOTTOM).layout(Size::new(400, 260));
+        let rect = layout(&base(Anchors::RIGHT | Anchors::BOTTOM), Size::new(400, 260));
         assert_eq!(rect, Rect::new(110, 80, 100, 30));
     }
 
     #[test]
     fn opposite_anchors_stretch() {
-        let rect = base(Anchors::ALL).layout(Size::new(400, 260));
+        let rect = layout(&base(Anchors::ALL), Size::new(400, 260));
         assert_eq!(rect, Rect::new(10, 20, 200, 90));
     }
 
     #[test]
     fn no_anchors_keep_relative_position() {
-        let rect = base(Anchors(0)).layout(Size::new(400, 260));
+        let rect = layout(&base(Anchors::NONE), Size::new(400, 260));
         assert_eq!(rect, Rect::new(60, 50, 100, 30));
     }
 
     #[test]
     fn shrinking_never_gives_negative_sizes() {
-        let rect = base(Anchors::ALL).layout(Size::new(50, 50));
+        let rect = layout(&base(Anchors::ALL), Size::new(50, 50));
         assert_eq!(rect.size(), Size::new(0, 0));
+    }
+
+    #[test]
+    fn constraints_clamp_and_zero_means_unlimited() {
+        let c = Constraints {
+            min_width: 50,
+            max_height: 20,
+            ..Constraints::default()
+        };
+        assert_eq!(c.apply(Size::new(10, 100)), Size::new(50, 20));
+        assert_eq!(c.apply(Size::new(500, 5)), Size::new(500, 5));
     }
 }

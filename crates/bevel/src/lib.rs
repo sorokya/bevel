@@ -29,27 +29,52 @@
 
 mod app;
 mod color;
+mod dialog;
 mod error;
 mod frame;
 mod geometry;
+mod image;
+mod input;
+mod keyboard;
+mod layout;
+mod menu;
 mod paint;
 mod platform;
+mod popup;
 mod render;
+mod scroll;
+mod task;
 mod text;
 pub mod theme;
 mod widget;
 pub mod widgets;
 
-pub use app::{Application, FormBuilder, FormId, Sender, Ui};
+pub use app::{Application, FormBuilder, FormId, KeyboardCues, Parent, Sender, TimerId, Ui};
 pub use color::Color;
+pub use dialog::{MessageButtons, MessageIcon, ModalResult};
 pub use error::{Error, ErrorKind};
+pub use frame::BorderStyle;
 pub use geometry::{Point, Rect, Size};
+pub use image::{Image, ImageList};
+pub use input::{Key, KeyEvent, Modifiers, MouseButton, MouseButtons, MouseEvent, MouseKind};
+pub use menu::{Menu, MenuItem, Shortcut};
 pub use platform::run;
 #[cfg(target_arch = "wasm32")]
 pub use platform::run_in;
+pub use scroll::Orientation;
+pub use task::{MaybeSend, Task};
 pub use text::Font;
-pub use widget::{Anchors, Handle, Widget};
-pub use widgets::{Button, Label};
+pub use theme::classic::{Metrics, Scheme};
+/// The wgpu version bevel draws with, for [`ViewportRenderer`]s.
+pub use wgpu;
+pub use widget::{Accessible, Align, Anchors, Constraints, Container, Handle, Role, Widget};
+pub use widgets::{
+    Alignment, Bevel, Button, Canvas, CheckBox, CheckState, Column, ComboBox, ComboStyle, Drawing,
+    EdgeStyle, Edit, GroupBox, Header, ImageView, Label, ListBox, ListItem, ListView, NodeId,
+    PageControl, Panel, PanelBevel, ProgressBar, RadioButton, ScrollBar, ScrollBox, Splitter,
+    StatusBar, StatusPanel, TabControl, TabSheet, TickMarks, ToolBar, ToolButton, ToolButtonStyle,
+    TrackBar, TreeNode, TreeView, Viewport, ViewportCx, ViewportRenderer,
+};
 
 /// Testing apps without a display: simulated input and snapshot tests.
 #[cfg(not(target_arch = "wasm32"))]

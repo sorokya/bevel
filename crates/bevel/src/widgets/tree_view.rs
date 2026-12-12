@@ -1,0 +1,998 @@
+//! Tree views (comctl32's `SysTreeView32`, VCL's `TTreeView`).
+//!
+//! Measured on Windows 2000 Computer Management: 16 px rows, 19 px indent, 9×9 +/- boxes
+//! with a shadow-colored border, dotted lines in the shadow color, the label 3 px after the
+//! image, and in a focused tree the selected label highlighted inside a focus rectangle
+//! whose dots alternate black and the highlight's inverse.
+//!
+//! Children load on demand: a node can say it has children without having them, and the
+//! tree sends the app a message when it expands, so the app can supply them with
+//! [`set_children`](TreeView::set_children).
+
+use slotmap::SlotMap;
+
+use crate::{
+    geometry::{Point, Rect},
+    image::ImageList,
+    input::{Key, KeyEvent},
+    paint::PaintCx,
+    scroll::{Orientation, SIZE as BAR, Scroll},
+    text::{Font, TextStyle},
+    theme::classic::{Edge, frame_rect},
+    widget::{
+        Accessible, Base, EventCx, PointerEvent, PointerKind, Role, Wants, Widget,
+        common_widget_methods, sealed::WidgetImpl,
+    },
+    widgets::list::row_height,
+};
+
+slotmap::new_key_type! {
+    /// A node of a [`TreeView`]. It stays valid until the node is removed.
+    pub struct NodeId;
+}
+
+const BORDER: i32 = 2;
+/// How far each level is indented (`TVM_GETINDENT` on Windows 2000).
+const INDENT: i32 = 19;
+const BOX: i32 = 9;
+/// The label starts this far after the image's left edge.
+const IMAGE_STEP: i32 = 19;
+const LABEL_TEXT: i32 = 2;
+const H_LINE: i32 = 8;
+/// Levels deeper than this draw no ancestor lines.
+const MAX_LINE_LEVELS: usize = 64;
+
+/// What the app tells a tree about one node.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TreeNode {
+    caption: String,
+    key: String,
+    image: Option<usize>,
+    selected_image: Option<usize>,
+    has_children: bool,
+}
+
+impl TreeNode {
+    pub fn new(caption: impl Into<String>) -> Self {
+        Self {
+            caption: caption.into(),
+            ..Self::default()
+        }
+    }
+
+    /// The app's own name for the node (a path, a database key), found again with
+    /// [`TreeView::key`] and [`TreeView::find`].
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = key.into();
+        self
+    }
+
+    /// The index of its image in the tree's image list.
+    pub fn image(mut self, index: usize) -> Self {
+        self.image = Some(index);
+        self
+    }
+
+    /// The image shown while the node is selected (VCL's `SelectedIndex`).
+    pub fn selected_image(mut self, index: usize) -> Self {
+        self.selected_image = Some(index);
+        self
+    }
+
+    /// Shows a + button before the children are supplied (`cChildren = 1`): expanding the
+    /// node asks the app for them.
+    pub fn has_children(mut self, has: bool) -> Self {
+        self.has_children = has;
+        self
+    }
+}
+
+#[derive(Debug)]
+struct Node {
+    data: TreeNode,
+    parent: Option<NodeId>,
+    /// `None` until supplied.
+    children: Option<Vec<NodeId>>,
+    expanded: bool,
+}
+
+impl Node {
+    fn has_children(&self) -> bool {
+        match &self.children {
+            Some(children) => !children.is_empty(),
+            None => self.data.has_children,
+        }
+    }
+}
+
+/// A visible row: a node whose ancestors are all expanded.
+#[derive(Debug, Clone, Copy)]
+struct Row {
+    id: NodeId,
+    level: usize,
+    /// Whether the node has a sibling after it.
+    more: bool,
+    /// Bit `n`: the ancestor at level `n` has a sibling after it (its line continues).
+    continues: u64,
+}
+
+/// A hierarchy of captions with images, expanded and collapsed with +/- buttons (VCL's
+/// `TTreeView`).
+pub struct TreeView<M> {
+    base: Base,
+    nodes: SlotMap<NodeId, Node>,
+    roots: Vec<NodeId>,
+    rows: Vec<Row>,
+    selected: Option<NodeId>,
+    vscroll: Scroll,
+    hscroll: Scroll,
+    images: Option<ImageList>,
+    show_lines: bool,
+    show_buttons: bool,
+    show_root: bool,
+    hide_selection: bool,
+    focused: bool,
+    on_change: Option<Box<dyn Fn(Option<NodeId>) -> M>>,
+    on_expand: Option<Box<dyn Fn(NodeId) -> M>>,
+    on_collapse: Option<Box<dyn Fn(NodeId) -> M>>,
+}
+
+impl<M> std::fmt::Debug for TreeView<M> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TreeView")
+            .field("base", &self.base)
+            .field("nodes", &self.nodes.len())
+            .field("rows", &self.rows.len())
+            .field("selected", &self.selected)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<M: 'static> TreeView<M> {
+    /// An empty 121×97 tree with lines, buttons and lines at the root (VCL's defaults).
+    pub fn new() -> Self {
+        Self {
+            base: Base::with_size(121, 97),
+            nodes: SlotMap::with_key(),
+            roots: Vec::new(),
+            rows: Vec::new(),
+            selected: None,
+            vscroll: Scroll::new(Orientation::Vertical),
+            hscroll: Scroll::new(Orientation::Horizontal),
+            images: None,
+            show_lines: true,
+            show_buttons: true,
+            show_root: true,
+            hide_selection: true,
+            focused: false,
+            on_change: None,
+            on_expand: None,
+            on_collapse: None,
+        }
+    }
+
+    common_widget_methods!();
+
+    /// Adds a top-level node.
+    pub fn root(mut self, node: TreeNode) -> Self {
+        self.add_root(node);
+        self
+    }
+
+    pub fn images(mut self, images: ImageList) -> Self {
+        self.images = Some(images);
+        self
+    }
+
+    pub fn show_lines(mut self, show: bool) -> Self {
+        self.show_lines = show;
+        self
+    }
+
+    pub fn show_buttons(mut self, show: bool) -> Self {
+        self.show_buttons = show;
+        self
+    }
+
+    /// Lines and buttons for the top-level nodes too (VCL's `ShowRoot`, on by default).
+    pub fn show_root(mut self, show: bool) -> Self {
+        self.show_root = show;
+        self
+    }
+
+    /// Hides the selection while the tree doesn't have the focus (VCL's `HideSelection`,
+    /// on by default). Off, it shows in the face color.
+    pub fn hide_selection(mut self, hide: bool) -> Self {
+        self.hide_selection = hide;
+        self
+    }
+
+    /// Sends `message(node)` when the selection changes.
+    pub fn on_change(mut self, message: impl Fn(Option<NodeId>) -> M + 'static) -> Self {
+        self.on_change = Some(Box::new(message));
+        self
+    }
+
+    /// Sends `message(node)` when a node expands. If its children haven't been supplied
+    /// ([`children`](Self::children) is `None`), the app supplies them with
+    /// [`set_children`](Self::set_children).
+    pub fn on_expand(mut self, message: impl Fn(NodeId) -> M + 'static) -> Self {
+        self.on_expand = Some(Box::new(message));
+        self
+    }
+
+    pub fn on_collapse(mut self, message: impl Fn(NodeId) -> M + 'static) -> Self {
+        self.on_collapse = Some(Box::new(message));
+        self
+    }
+
+    fn insert(&mut self, node: TreeNode, parent: Option<NodeId>) -> NodeId {
+        self.nodes.insert(Node {
+            data: node,
+            parent,
+            children: None,
+            expanded: false,
+        })
+    }
+
+    pub fn add_root(&mut self, node: TreeNode) -> NodeId {
+        let id = self.insert(node, None);
+        self.roots.push(id);
+        self.rebuild();
+        id
+    }
+
+    /// Adds a child at the end of `parent`'s children.
+    pub fn add_child(&mut self, parent: NodeId, node: TreeNode) -> Option<NodeId> {
+        self.nodes.get(parent)?;
+        let id = self.insert(node, Some(parent));
+        self.nodes[parent]
+            .children
+            .get_or_insert_with(Vec::new)
+            .push(id);
+        self.rebuild();
+        Some(id)
+    }
+
+    /// Replaces `parent`'s children. With none, its + button goes away.
+    pub fn set_children(
+        &mut self,
+        parent: NodeId,
+        children: impl IntoIterator<Item = TreeNode>,
+    ) -> Vec<NodeId> {
+        if !self.nodes.contains_key(parent) {
+            return Vec::new();
+        }
+        for child in self.nodes[parent].children.take().unwrap_or_default() {
+            self.free(child);
+        }
+        let ids: Vec<NodeId> = children
+            .into_iter()
+            .map(|node| self.insert(node, Some(parent)))
+            .collect();
+        self.nodes[parent].children = Some(ids.clone());
+        self.rebuild();
+        ids
+    }
+
+    /// Removes a node and everything under it.
+    pub fn remove(&mut self, id: NodeId) {
+        let Some(node) = self.nodes.get(id) else {
+            return;
+        };
+        match node.parent {
+            Some(parent) => {
+                if let Some(children) = &mut self.nodes[parent].children {
+                    children.retain(|c| *c != id);
+                }
+            }
+            None => self.roots.retain(|r| *r != id),
+        }
+        self.free(id);
+        self.rebuild();
+    }
+
+    /// Removes every node.
+    pub fn clear(&mut self) {
+        self.nodes.clear();
+        self.roots.clear();
+        self.selected = None;
+        self.rebuild();
+    }
+
+    fn free(&mut self, id: NodeId) {
+        if let Some(node) = self.nodes.remove(id) {
+            if self.selected == Some(id) {
+                self.selected = node.parent;
+            }
+            for child in node.children.unwrap_or_default() {
+                self.free(child);
+            }
+        }
+    }
+
+    pub fn roots(&self) -> &[NodeId] {
+        &self.roots
+    }
+
+    /// A node's children, or `None` if they haven't been supplied.
+    pub fn children(&self, id: NodeId) -> Option<&[NodeId]> {
+        self.nodes.get(id)?.children.as_deref()
+    }
+
+    pub fn parent(&self, id: NodeId) -> Option<NodeId> {
+        self.nodes.get(id)?.parent
+    }
+
+    pub fn caption(&self, id: NodeId) -> Option<&str> {
+        Some(&self.nodes.get(id)?.data.caption)
+    }
+
+    pub fn set_caption(&mut self, id: NodeId, caption: impl Into<String>) {
+        if let Some(node) = self.nodes.get_mut(id) {
+            node.data.caption = caption.into();
+        }
+    }
+
+    pub fn key(&self, id: NodeId) -> Option<&str> {
+        Some(&self.nodes.get(id)?.data.key)
+    }
+
+    /// The first node with `key`.
+    pub fn find(&self, key: &str) -> Option<NodeId> {
+        self.nodes
+            .iter()
+            .find(|(_, node)| node.data.key == key)
+            .map(|(id, _)| id)
+    }
+
+    pub fn is_expanded(&self, id: NodeId) -> bool {
+        self.nodes.get(id).is_some_and(|n| n.expanded)
+    }
+
+    /// Expands a node without sending a message.
+    pub fn expand(&mut self, id: NodeId) {
+        if let Some(node) = self.nodes.get_mut(id) {
+            node.expanded = true;
+            self.rebuild();
+        }
+    }
+
+    /// Collapses a node without sending a message.
+    pub fn collapse(&mut self, id: NodeId) {
+        if let Some(node) = self.nodes.get_mut(id) {
+            node.expanded = false;
+            self.after_collapse(id);
+            self.rebuild();
+        }
+    }
+
+    pub fn selection(&self) -> Option<NodeId> {
+        self.selected
+    }
+
+    /// Selects a node (expanding its ancestors and scrolling to it), without sending a
+    /// message.
+    pub fn select(&mut self, id: Option<NodeId>) {
+        let id = id.filter(|id| self.nodes.contains_key(*id));
+        if let Some(id) = id {
+            let mut parent = self.nodes[id].parent;
+            while let Some(p) = parent {
+                self.nodes[p].expanded = true;
+                parent = self.nodes[p].parent;
+            }
+            self.rebuild();
+        }
+        self.selected = id;
+        self.scroll_to_selection();
+    }
+
+    /// The rows shown, top to bottom: nodes whose ancestors are all expanded.
+    pub fn visible_nodes(&self) -> Vec<NodeId> {
+        self.rows.iter().map(|r| r.id).collect()
+    }
+
+    pub fn top_row(&self) -> usize {
+        self.vscroll.pos() as usize
+    }
+
+    /// Recomputes the visible rows after the tree changed.
+    fn rebuild(&mut self) {
+        fn walk(
+            nodes: &SlotMap<NodeId, Node>,
+            ids: &[NodeId],
+            level: usize,
+            continues: u64,
+            rows: &mut Vec<Row>,
+        ) {
+            for (i, id) in ids.iter().enumerate() {
+                let more = i + 1 < ids.len();
+                rows.push(Row {
+                    id: *id,
+                    level,
+                    more,
+                    continues,
+                });
+                let node = &nodes[*id];
+                if node.expanded
+                    && let Some(children) = &node.children
+                {
+                    let bit = if more && level < MAX_LINE_LEVELS {
+                        1 << level
+                    } else {
+                        0
+                    };
+                    walk(nodes, children, level + 1, continues | bit, rows);
+                }
+            }
+        }
+        let mut rows = Vec::with_capacity(self.rows.len());
+        walk(&self.nodes, &self.roots, 0, 0, &mut rows);
+        self.rows = rows;
+        if self.selected.is_some_and(|id| !self.nodes.contains_key(id)) {
+            self.selected = None;
+        }
+    }
+
+    /// After collapsing `id`, a selection hidden under it moves to it, as in Win32.
+    fn after_collapse(&mut self, id: NodeId) -> bool {
+        let mut node = self.selected;
+        while let Some(n) = node {
+            node = self.nodes.get(n).and_then(|n| n.parent);
+            if node == Some(id) {
+                self.selected = Some(id);
+                return true;
+            }
+        }
+        false
+    }
+
+    fn row_of(&self, id: NodeId) -> Option<usize> {
+        self.rows.iter().position(|r| r.id == id)
+    }
+
+    fn row_height(&self, font: Option<&Font>) -> i32 {
+        let image = self
+            .images
+            .as_ref()
+            .map_or(0, |list| list.image_size().height);
+        (row_height(font) + 3).max(image)
+    }
+
+    /// The left edge of a row's image (or label, without images), before scrolling.
+    fn content_x(&self, level: usize) -> i32 {
+        let root = i32::from(self.show_root && (self.show_lines || self.show_buttons));
+        INDENT * (level as i32 + root)
+    }
+
+    /// A row's image and label rectangles relative to the rows' area, before scrolling.
+    fn parts(&self, row: &Row, y: i32, height: i32, font: Option<&Font>) -> (Option<Rect>, Rect) {
+        let x = self.content_x(row.level);
+        let image = self.images.as_ref().map(|list| {
+            let size = list.image_size();
+            Rect::new(x, y + (height - size.height) / 2, size.width, size.height)
+        });
+        let label_x = if image.is_some() { x + IMAGE_STEP } else { x };
+        let caption = &self.nodes[row.id].data.caption;
+        let width =
+            crate::text::measure(font, caption, TextStyle::default()).width + 2 * LABEL_TEXT;
+        (image, Rect::new(label_x, y, width, height))
+    }
+
+    /// The widest row, for the sideways scroll range.
+    fn content_width(&self, font: Option<&Font>) -> i32 {
+        self.rows
+            .iter()
+            .map(|r| self.parts(r, 0, 16, font).1.right() + 2)
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// The rows' area and the scroll bars, widget-relative.
+    fn layout(&self, font: Option<&Font>) -> (Rect, Option<Rect>, Option<Rect>) {
+        let size = self.base.size();
+        let inner = Rect::from_origin_size(Point::default(), size).inset(BORDER);
+        let row = self.row_height(font);
+        let content = self.rows.len() as i64 * i64::from(row);
+        let width = self.content_width(font);
+        let (mut vbar, mut hbar) = (false, false);
+        for _ in 0..2 {
+            let w = inner.width - if vbar { BAR } else { 0 };
+            let h = inner.height - if hbar { BAR } else { 0 };
+            hbar = width > w;
+            vbar = content > i64::from(h);
+        }
+        let w = inner.width - if vbar { BAR } else { 0 };
+        let h = inner.height - if hbar { BAR } else { 0 };
+        (
+            Rect::new(inner.x, inner.y, w, h),
+            vbar.then(|| Rect::new(inner.x + w, inner.y, BAR, h)),
+            hbar.then(|| Rect::new(inner.x, inner.y + h, w, BAR)),
+        )
+    }
+
+    fn sync(&mut self, font: Option<&Font>) -> (Rect, Option<Rect>, Option<Rect>) {
+        let layout = self.layout(font);
+        let row = self.row_height(font);
+        let total = i32::try_from(self.rows.len()).unwrap_or(i32::MAX);
+        self.vscroll
+            .set_range(total, (layout.0.height / row).max(1));
+        self.hscroll
+            .set_range(self.content_width(font), layout.0.width);
+        self.hscroll.line = H_LINE;
+        layout
+    }
+
+    fn scroll_to_selection(&mut self) {
+        let Some(index) = self.selected.and_then(|id| self.row_of(id)) else {
+            return;
+        };
+        let page = self.vscroll.page().max(1) as usize;
+        let top = self.top_row();
+        if index < top {
+            self.vscroll.set_pos(index as i32);
+        } else if index >= top + page {
+            self.vscroll.set_pos((index + 1 - page) as i32);
+        }
+    }
+
+    /// Selects `id` as the user did: reports it and scrolls to it.
+    fn choose(&mut self, id: Option<NodeId>, cx: &mut EventCx<'_, M>) {
+        if id == self.selected {
+            return;
+        }
+        self.selected = id;
+        self.scroll_to_selection();
+        if let Some(message) = &self.on_change {
+            cx.emit(message(id));
+        }
+        cx.request_redraw();
+    }
+
+    /// Expands or collapses `id` as the user did.
+    fn set_expanded(&mut self, id: NodeId, expand: bool, cx: &mut EventCx<'_, M>) {
+        let Some(node) = self.nodes.get_mut(id) else {
+            return;
+        };
+        if node.expanded == expand || (expand && !node.has_children()) {
+            return;
+        }
+        node.expanded = expand;
+        if expand {
+            if let Some(message) = &self.on_expand {
+                cx.emit(message(id));
+            }
+        } else {
+            if self.after_collapse(id)
+                && let Some(message) = &self.on_change
+            {
+                cx.emit(message(Some(id)));
+            }
+            if let Some(message) = &self.on_collapse {
+                cx.emit(message(id));
+            }
+        }
+        self.rebuild();
+        cx.request_redraw();
+    }
+
+    /// Expands `id` and everything under it that is loaded (the `*` key).
+    fn expand_all(&mut self, id: NodeId, cx: &mut EventCx<'_, M>) {
+        self.set_expanded(id, true, cx);
+        for child in self
+            .children(id)
+            .map(<[NodeId]>::to_vec)
+            .unwrap_or_default()
+        {
+            self.expand_all(child, cx);
+        }
+    }
+
+    fn paint_box(cx: &mut PaintCx<'_>, center: Point, expanded: bool) {
+        let s = cx.scheme;
+        let rect = Rect::new(center.x - 4, center.y - 4, BOX, BOX);
+        cx.list().fill_rect(rect, s.window);
+        frame_rect(cx.list(), rect, s.button_shadow);
+        cx.list()
+            .fill_rect(Rect::new(center.x - 2, center.y, 5, 1), s.window_text);
+        if !expanded {
+            cx.list()
+                .fill_rect(Rect::new(center.x, center.y - 2, 1, 5), s.window_text);
+        }
+    }
+
+    /// A dotted line in the shadow color: pixels where x + y is even, counted from the
+    /// content's origin (measured on Windows 2000).
+    fn dots(cx: &mut PaintCx<'_>, rect: Rect, origin: Point) {
+        let color = cx.scheme.button_shadow;
+        let list = cx.list();
+        for y in rect.y..rect.bottom() {
+            for x in rect.x..rect.right() {
+                if (x - origin.x + y - origin.y).rem_euclid(2) == 0 {
+                    list.fill_rect(Rect::new(x, y, 1, 1), color);
+                }
+            }
+        }
+    }
+
+    fn paint_rows(&self, cx: &mut PaintCx<'_>, area: Rect, height: i32) {
+        let s = cx.scheme;
+        let font = cx.text.font;
+        let show = self.focused || !self.hide_selection;
+        let (sel_back, sel_text) = if self.focused {
+            (s.highlight, s.highlight_text)
+        } else {
+            (s.button_face, s.button_text)
+        };
+        let top = self.top_row();
+        let visible = (area.height + height - 1) / height;
+        let x0 = area.x - self.hscroll.pos();
+        let root_lines = self.show_root;
+        let origin = Point::new(x0, area.y);
+        cx.list().push_clip(area);
+        for (i, row) in self
+            .rows
+            .iter()
+            .skip(top)
+            .take(visible.max(0) as usize)
+            .enumerate()
+        {
+            let y = area.y + i as i32 * height;
+            let node = &self.nodes[row.id];
+            let mid = y + height / 2;
+            // The button column of a level: 8 px into the indent before its content.
+            let column = |level: usize| x0 + self.content_x(level) - INDENT + 8;
+            if self.show_lines && (row.level > 0 || root_lines) {
+                let bx = column(row.level);
+                // Ancestors whose lines pass through this row.
+                for level in 0..row.level.min(MAX_LINE_LEVELS) {
+                    if row.continues & (1 << level) != 0 && (level > 0 || root_lines) {
+                        Self::dots(cx, Rect::new(column(level), y, 1, height), origin);
+                    }
+                }
+                // This node's own line: from above (unless it is the very first row), down
+                // to the middle, on down if a sibling follows, and across to the content.
+                let first = top + i == 0 && row.level == 0;
+                let from = if first { mid } else { y };
+                let to = if row.more { y + height } else { mid + 1 };
+                Self::dots(cx, Rect::new(bx, from, 1, to - from), origin);
+                let content = x0 + self.content_x(row.level);
+                Self::dots(cx, Rect::new(bx + 1, mid, content - bx - 1, 1), origin);
+            }
+            if self.show_buttons && node.has_children() && (row.level > 0 || root_lines) {
+                Self::paint_box(cx, Point::new(column(row.level), mid), node.expanded);
+            }
+            let selected = show && self.selected == Some(row.id);
+            let (image, label) = self.parts(row, y, height, font);
+            let label = label.translate(Point::new(x0, 0));
+            if let (Some(image), Some(list)) = (image, &self.images) {
+                let index = if self.selected == Some(row.id) {
+                    node.data.selected_image.or(node.data.image)
+                } else {
+                    node.data.image
+                };
+                if let Some(picture) = index.and_then(|i| list.get(i)) {
+                    cx.image(image.translate(Point::new(x0, 0)), picture);
+                }
+            }
+            if selected {
+                cx.list().fill_rect(label, sel_back);
+            }
+            let color = if selected {
+                sel_text
+            } else if self.base.enabled {
+                s.window_text
+            } else {
+                s.gray_text
+            };
+            let text_y = y + (height - row_height(font)) / 2;
+            cx.text(
+                Point::new(label.x + LABEL_TEXT, text_y),
+                &node.data.caption,
+                color,
+                TextStyle::default(),
+                None,
+            );
+            if self.focused && self.selected == Some(row.id) && cx.show_focus {
+                // Every pixel of the ring: black and the highlight's inverse, alternating
+                // (measured on Windows 2000).
+                let (odd, even) = (sel_back.inverted(), s.window.inverted());
+                let list = cx.list();
+                let mut dot = |x: i32, y: i32| {
+                    let color = if (x + y).rem_euclid(2) == 1 {
+                        odd
+                    } else {
+                        even
+                    };
+                    list.fill_rect(Rect::new(x, y, 1, 1), color);
+                };
+                for x in label.x..label.right() {
+                    dot(x, label.y);
+                    dot(x, label.bottom() - 1);
+                }
+                for y in label.y + 1..label.bottom() - 1 {
+                    dot(label.x, y);
+                    dot(label.right() - 1, y);
+                }
+            }
+        }
+        cx.list().pop_clip();
+    }
+}
+
+impl<M: 'static> Default for TreeView<M> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<M: 'static> WidgetImpl<M> for TreeView<M> {
+    fn base(&self) -> &Base {
+        &self.base
+    }
+
+    fn base_mut(&mut self) -> &mut Base {
+        &mut self.base
+    }
+
+    fn accessible(&self) -> Accessible {
+        Accessible {
+            role: Role::Tree,
+            name: String::new(),
+            value: self
+                .selected
+                .and_then(|id| self.caption(id))
+                .map(str::to_owned),
+            checked: None,
+        }
+    }
+
+    fn focusable(&self) -> bool {
+        true
+    }
+
+    fn wants(&self) -> Wants {
+        Wants {
+            arrows: true,
+            chars: true,
+            all_keys: false,
+        }
+    }
+
+    fn has_caret(&self) -> bool {
+        false
+    }
+
+    fn paint(&self, cx: &mut PaintCx<'_>) {
+        let s = cx.scheme;
+        let rect = cx.rect;
+        let font = cx.text.font;
+        cx.list().fill_rect(rect, s.window);
+        cx.edge(rect, Edge::Sunken);
+        let (area, vbar, hbar) = self.layout(font);
+        let origin = rect.origin();
+        let height = self.row_height(font);
+        self.paint_rows(cx, area.translate(origin), height);
+        if let Some(bar) = vbar {
+            let mut scroll = self.vscroll.clone();
+            let total = i32::try_from(self.rows.len()).unwrap_or(i32::MAX);
+            scroll.set_range(total, (area.height / height).max(1));
+            scroll.enabled = self.base.enabled;
+            scroll.paint(cx, bar.translate(origin));
+        }
+        if let Some(bar) = hbar {
+            let mut scroll = self.hscroll.clone();
+            scroll.set_range(self.content_width(font), area.width);
+            scroll.enabled = self.base.enabled;
+            scroll.paint(cx, bar.translate(origin));
+        }
+        if let (Some(v), Some(h)) = (vbar, hbar) {
+            let corner = Rect::new(v.x, h.y, BAR, BAR).translate(origin);
+            cx.list().fill_rect(corner, s.button_face);
+        }
+    }
+
+    fn pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {
+        let font = cx.font();
+        let (area, vbar, hbar) = self.sync(font);
+        let down = event.kind == PointerKind::Down;
+        for (bar, vertical) in [(vbar, true), (hbar, false)] {
+            let Some(bar) = bar else { continue };
+            let scroll = if vertical {
+                &mut self.vscroll
+            } else {
+                &mut self.hscroll
+            };
+            if scroll.is_pressed() || (down && bar.contains(event.position)) {
+                if scroll.pointer(bar, event, cx) {
+                    cx.request_redraw();
+                }
+                return;
+            }
+        }
+        if !down || !area.contains(event.position) {
+            return;
+        }
+        let height = self.row_height(font);
+        let index = self.top_row() + ((event.position.y - area.y) / height) as usize;
+        let Some(row) = self.rows.get(index).copied() else {
+            return;
+        };
+        let x = event.position.x - area.x + self.hscroll.pos();
+        let node = &self.nodes[row.id];
+        // The +/- box (and a little around it) toggles.
+        let bx = self.content_x(row.level) - INDENT + 8;
+        let on_box = self.show_buttons
+            && node.has_children()
+            && (row.level > 0 || self.show_root)
+            && (x - bx).abs() <= 5;
+        if on_box {
+            let expand = !node.expanded;
+            self.set_expanded(row.id, expand, cx);
+            return;
+        }
+        let y = area.y + (index - self.top_row()) as i32 * height;
+        let (image, label) = self.parts(&row, y, height, font);
+        let left = image.map_or(label.x, |r| r.x);
+        if x >= left && x < label.right() {
+            self.choose(Some(row.id), cx);
+            if event.clicks == 2 {
+                let expand = !self.nodes[row.id].expanded;
+                self.set_expanded(row.id, expand, cx);
+            }
+        }
+    }
+
+    fn timer(&mut self, cx: &mut EventCx<'_, M>) {
+        let (_, vbar, hbar) = self.sync(cx.font());
+        for (bar, vertical) in [(vbar, true), (hbar, false)] {
+            let Some(bar) = bar else { continue };
+            let scroll = if vertical {
+                &mut self.vscroll
+            } else {
+                &mut self.hscroll
+            };
+            if scroll.is_pressed() && scroll.timer(bar, cx) {
+                cx.request_redraw();
+            }
+        }
+    }
+
+    fn key(&mut self, event: &KeyEvent, cx: &mut EventCx<'_, M>) -> bool {
+        if !event.pressed || self.rows.is_empty() || event.modifiers.alt {
+            return false;
+        }
+        self.sync(cx.font());
+        let index = self.selected.and_then(|id| self.row_of(id));
+        let last = self.rows.len() - 1;
+        let page = self.vscroll.page().max(1) as usize;
+        let target = match event.key {
+            Key::Up => index.map_or(0, |i| i.saturating_sub(1)),
+            Key::Down => index.map_or(0, |i| (i + 1).min(last)),
+            Key::Home => 0,
+            Key::End => last,
+            Key::PageUp => index.map_or(0, |i| i.saturating_sub(page - 1)),
+            Key::PageDown => index.map_or(0, |i| (i + page - 1).min(last)),
+            Key::Left => {
+                let Some(id) = self.selected else { return true };
+                if self.nodes[id].expanded && self.nodes[id].has_children() {
+                    self.set_expanded(id, false, cx);
+                } else if let Some(parent) = self.nodes[id].parent {
+                    self.choose(Some(parent), cx);
+                }
+                return true;
+            }
+            Key::Right => {
+                let Some(id) = self.selected else { return true };
+                if !self.nodes[id].expanded {
+                    self.set_expanded(id, true, cx);
+                } else if let Some(first) = self.children(id).and_then(|c| c.first().copied()) {
+                    self.choose(Some(first), cx);
+                }
+                return true;
+            }
+            _ => return false,
+        };
+        let id = self.rows[target].id;
+        self.choose(Some(id), cx);
+        true
+    }
+
+    fn text(&mut self, text: &str, cx: &mut EventCx<'_, M>) {
+        let Some(c) = text.chars().next() else {
+            return;
+        };
+        self.sync(cx.font());
+        match (c, self.selected) {
+            ('+', Some(id)) => return self.set_expanded(id, true, cx),
+            ('-', Some(id)) => return self.set_expanded(id, false, cx),
+            ('*', Some(id)) => return self.expand_all(id, cx),
+            _ => {}
+        }
+        if c.is_control() || self.rows.is_empty() {
+            return;
+        }
+        // The next visible row starting with the letter, wrapping around.
+        let lower: String = c.to_lowercase().collect();
+        let start = self
+            .selected
+            .and_then(|id| self.row_of(id))
+            .map_or(0, |i| i + 1);
+        let len = self.rows.len();
+        let found = (0..len).map(|i| (start + i) % len).find(|i| {
+            self.nodes[self.rows[*i].id]
+                .data
+                .caption
+                .to_lowercase()
+                .starts_with(&lower)
+        });
+        if let Some(i) = found {
+            let id = self.rows[i].id;
+            self.choose(Some(id), cx);
+        }
+    }
+
+    fn wheel(&mut self, event: crate::widget::WheelEvent, cx: &mut EventCx<'_, M>) -> bool {
+        // No sideways scrolling: the parent gets the horizontal wheel.
+        if event.horizontal {
+            return false;
+        }
+        let lines = event.lines;
+        self.sync(cx.font());
+        let pos = self.vscroll.pos();
+        let scrolled = self.vscroll.set_pos(pos - lines);
+        if scrolled {
+            cx.request_redraw();
+        }
+        scrolled
+    }
+
+    fn focus(&mut self, focused: bool, _select: bool, cx: &mut EventCx<'_, M>) {
+        self.focused = focused;
+        cx.request_redraw();
+    }
+}
+
+impl<M: 'static> Widget<M> for TreeView<M> {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tree() -> (TreeView<u8>, NodeId, NodeId) {
+        let mut tree = TreeView::new();
+        let a = tree.add_root(TreeNode::new("a").has_children(true));
+        let b = tree.add_root(TreeNode::new("b"));
+        (tree, a, b)
+    }
+
+    #[test]
+    fn children_load_and_rows_follow() {
+        let (mut tree, a, b) = tree();
+        assert_eq!(tree.visible_nodes(), [a, b]);
+        tree.expand(a);
+        assert_eq!(tree.visible_nodes(), [a, b], "nothing supplied yet");
+        let kids = tree.set_children(a, [TreeNode::new("a1"), TreeNode::new("a2")]);
+        assert_eq!(tree.visible_nodes(), [a, kids[0], kids[1], b]);
+        assert!(tree.rows[1].continues & 1 != 0, "a's line goes on to b");
+        assert!(tree.rows[1].more && !tree.rows[2].more);
+        tree.select(Some(kids[1]));
+        tree.collapse(a);
+        assert_eq!(tree.selection(), Some(a), "the selection moves up");
+        assert!(tree.set_children(a, []).is_empty());
+        assert!(!tree.nodes[a].has_children(), "no children, no button");
+        tree.remove(a);
+        assert_eq!(tree.visible_nodes(), [b]);
+        assert_eq!(tree.find("b"), None);
+        assert_eq!(tree.caption(b), Some("b"));
+    }
+
+    #[test]
+    fn geometry_follows_the_measurements() {
+        let (tree, _, _) = tree();
+        assert_eq!(tree.content_x(0), 19, "lines at the root");
+        assert_eq!(tree.content_x(1), 38);
+        assert_eq!(tree.row_height(None), 16);
+        assert_eq!(TreeView::<u8>::new().show_root(false).content_x(0), 0);
+    }
+}

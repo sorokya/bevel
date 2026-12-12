@@ -1,4 +1,4 @@
-# Measurements (M0 item 9)
+# Measurements (M0 item 9, M1 item 9, M2 item 10, M3 item 5)
 
 How expensive is bevel's default stack (winit + wgpu) compared with the least an app can do?
 These numbers decide whether wgpu stays the default renderer (DESIGN.md §6).
@@ -6,9 +6,10 @@ These numbers decide whether wgpu stays the default renderer (DESIGN.md §6).
 ## How to measure
 
 ```sh
-cargo xtask measure          # startup, idle memory, idle CPU: hello and both baselines
+cargo xtask measure          # startup, idle memory, idle CPU: hello, explorer, mapper, both
+                             # baselines; then the mapper's animation: CPU and frame rate
 cargo xtask measure --web    # the same for hello in Chromium, with WebGL2 and with WebGPU
-cargo xtask size             # hello: native binary, WASM, JS glue (raw and gzipped)
+cargo xtask size             # hello (or --example <name>): native binary, WASM, JS glue
 ```
 
 `measure` builds release binaries and runs each app 5 times (`--runs <n>` to change). For
@@ -26,6 +27,7 @@ The apps:
 | App | What it is |
 | --- | --- |
 | `hello` | bevel's counter example: one 300×200 window with a frame, a label and a button |
+| `explorer` | the M2 example: a file-browser-style main window (since M2) |
 | `baseline-wgpu` | bare winit + wgpu: one 300×200 window cleared to a color, same device settings as bevel |
 | `baseline-softbuffer` | bare winit + softbuffer: one 300×200 window filled on the CPU |
 
@@ -160,3 +162,112 @@ is worth measuring when one is available.
 A CPU backend (softbuffer) would bring startup under 40 ms and memory under 12 MiB on Linux
 and Windows. It remains a worthwhile *optional* backend for tiny utilities, with the strongest
 case on Windows, but bevel doesn't need it to be usable.
+
+## M1: the core widgets
+
+Linux laptop, 2026-12-11, after M1 added the widget tree, layout, keyboard handling, scheme
+files (serde + RON), the clipboard (arboard) and six widgets.
+
+| | M0 | M1 |
+| --- | ---: | ---: |
+| hello, stripped x86_64 binary | 8.3 MiB (3.1 MiB gz) | 8.9 MiB (3.4 MiB gz) |
+| gallery, stripped x86_64 binary | | 9.1 MiB |
+| hello WASM, `wasm-release` + `wasm-opt -Oz` | 2023 KiB (817 KiB gz) | 2141 KiB (862 KiB gz) |
+| gallery WASM | | 2207 KiB (889 KiB gz) |
+| hello startup (median of 5) | 27 ms | 27 ms |
+| hello idle RSS | 24.1 MiB | 24.3 MiB |
+| hello idle CPU | 0.00 % | 0.00 % |
+| gallery idle CPU (no Edit focused) | | 0 ticks in 5 s |
+
+The new dependencies are arboard (with its X11 and Wayland clipboard code) on desktop, and
+serde and RON everywhere; how much each costs wasn't measured separately. The WASM build
+doesn't include arboard, so its 45 KiB (gzipped) of growth is bevel's new code plus serde
+and RON. The gallery, which uses every widget, is 0.2 MiB larger than hello.
+
+While an Edit has the focus, the caret blinks every 530 ms, which redraws the window twice
+a second.
+
+
+## M2: the app widgets
+
+2026-12-12, after M2 added popups, menus, scroll bars, images, the toolbar and status bar,
+lists, combo boxes, the list and tree views, pages, the splitter, the scroll box and
+message boxes. `measure` now runs the explorer example as well: a 640×460 main window with
+a menu bar, a toolbar with images, a tree, a list view, a splitter and a status bar.
+
+Linux laptop:
+
+| | M1 | M2 |
+| --- | ---: | ---: |
+| hello, stripped x86_64 binary | 8.9 MiB (3.4 MiB gz) | 9.0 MiB (3.4 MiB gz) |
+| gallery, stripped x86_64 binary | 9.1 MiB | 9.2 MiB (3.5 MiB gz) |
+| explorer, stripped x86_64 binary | | 9.4 MiB (3.6 MiB gz) |
+| hello WASM, `wasm-release` + `wasm-opt -Oz` | 2141 KiB (862 KiB gz) | 2201 KiB (887 KiB gz) |
+| gallery WASM | 2207 KiB (889 KiB gz) | 2269 KiB (916 KiB gz) |
+| explorer WASM | | 2252 KiB (920 KiB gz) |
+
+Startup, idle memory and idle CPU (median of 5 runs; CPU is the worst run):
+
+| Machine | hello | explorer | baseline-wgpu |
+| --- | ---: | ---: | ---: |
+| Linux laptop | 23 ms, 24.3 MiB, 0.00 % | 26 ms, 25.1 MiB, 0.00 % | 38 ms, 50.8 MiB, 0.00 % |
+| MacBook | 140 ms, 77.4 MiB, 0.16 % | 141 ms, 79.0 MiB, 0.16 % | 170 ms, 86.0 MiB, 0.14 % |
+| Windows laptop | 393 ms, 83.9 MiB, 0.00 % | 381 ms, 84.5 MiB, 0.00 % | 637 ms, 129.1 MiB, 0.00 % |
+
+A full main window costs at most 3 ms and 2 MiB more than hello's one button (on Windows
+the difference is lost in the driver's noise): the widgets,
+the icons in the atlas and the extra glyphs. M2's code adds about 0.1 MiB to every binary
+(hello uses none of it) and 25 KiB of gzipped WASM. Nothing uses CPU while idle; the explorer
+starts with its tree focused, which has no caret.
+
+
+## M3: custom rendering
+
+2026-12-12, after M3 added Canvas, Viewport, background tasks, app timers, the progress bar
+and the track bar. `measure` now runs the mapper example as well: a 640×480 window whose map
+is drawn by the app's own wgpu pipeline into a Viewport, with two Canvases, a track bar and
+a status bar. It then runs the mapper again with its water animating (`MAPPER_ANIMATE=1`)
+and reports CPU over the 5-second window and the frame rate the app logs from its `on_frame`
+messages.
+
+Linux laptop:
+
+| | M2 | M3 |
+| --- | ---: | ---: |
+| hello, stripped x86_64 binary | 9.0 MiB (3.4 MiB gz) | 9.0 MiB (3.4 MiB gz) |
+| gallery, stripped | 9.2 MiB (3.5 MiB gz) | 9.2 MiB (3.5 MiB gz) |
+| explorer, stripped | 9.4 MiB (3.6 MiB gz) | 9.4 MiB (3.6 MiB gz) |
+| mapper, stripped | | 9.2 MiB (3.5 MiB gz) |
+| hello WASM, `wasm-release` + `wasm-opt -Oz` | 2201 KiB (887 KiB gz) | 2210 KiB (892 KiB gz) |
+| gallery WASM | 2269 KiB (916 KiB gz) | 2279 KiB (920 KiB gz) |
+| explorer WASM | 2252 KiB (920 KiB gz) | 2262 KiB (925 KiB gz) |
+| mapper WASM | | 2175 KiB (885 KiB gz) |
+
+Startup, idle memory and idle CPU (median of 5 runs; CPU is the worst run):
+
+| Machine | hello | explorer | mapper | baseline-wgpu |
+| --- | ---: | ---: | ---: | ---: |
+| Linux laptop | 21 ms, 24.5 MiB, 0.00 % | 26 ms, 25.1 MiB, 0.00 % | 29 ms, 26.0 MiB, 0.00 % | 47 ms, 50.7 MiB, 0.00 % |
+| MacBook | 144 ms, 77.5 MiB, 0.12 % | 133 ms, 79.1 MiB, 0.12 % | 133 ms, 79.6 MiB, 0.12 % | 157 ms, 85.9 MiB, 0.10 % |
+| Windows laptop | 392 ms, 84.6 MiB, 0.00 % | 383 ms, 84.4 MiB, 0.00 % | 424 ms, 86.5 MiB, 0.00 % | 646 ms, 128.9 MiB, 0.00 % |
+
+The mapper animating (5 runs; CPU is the worst run, as a share of one core):
+
+| Machine | CPU | Frames a second (median) |
+| --- | ---: | ---: |
+| Linux laptop (120 Hz display) | 8.0 % | 119.9 |
+| MacBook (120 frames a second, so a 120 Hz display) | 36.9 % | 119.9 |
+| Windows laptop, desktop shown over RDP | 0.6 % | 32.0 |
+
+M3 adds about 9 KiB of WASM (5 KiB gzipped) to every app and nothing measurable to native
+binaries. The mapper's WASM came out 35 KiB smaller than hello's; why wasn't investigated
+(both link the same bevel, and `wasm-opt` keeps what each app reaches). Its idle CPU is
+zero: the map is rendered once and then only after a change. While the water animates, it renders a frame
+for every display refresh and nothing in between: 8 % of a core for 120 frames a second
+on the Linux laptop's GPU, and 37 % on the MacBook. On macOS even the softbuffer baseline
+shows 0.12 % while idle, so that is the system's share, not bevel's. Why an animating
+frame costs more than four times as much CPU on macOS wasn't investigated. The Windows
+laptop's desktop was being shown over Remote Desktop during the run, which usually limits
+it to about 30 frames a second; that probably explains its 32 frames and its low CPU, but
+a run on its own display wasn't made.
+

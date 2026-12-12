@@ -1,0 +1,659 @@
+//! Combo boxes (Win32's `COMBOBOX` class with `CBS_DROPDOWN` or `CBS_DROPDOWNLIST`, VCL's
+//! `TComboBox`). Measured on Windows 98 and 2000: 21 px tall, a 16 px drop button drawn
+//! like a scroll bar arrow, and in a focused drop-down list the text highlighted inside a
+//! focus rectangle. The open list is a popup as wide as the box, with a 1 px black border
+//! and room for 8 rows (VCL's `DropDownCount`).
+
+use crate::{
+    geometry::{Point, Rect, Size},
+    input::{Key, KeyEvent},
+    paint::PaintCx,
+    scroll::{DOWN, SIZE as BAR, arrow_button},
+    text::{Font, TextStyle},
+    theme::classic::{Edge, frame_rect},
+    widget::{
+        Accessible, Base, EventCx, PointerEvent, PointerKind, Role, Wants, Widget,
+        common_widget_methods, sealed::WidgetImpl,
+    },
+    widgets::{
+        Edit,
+        list::{ListCore, Rows, row_height},
+    },
+};
+
+/// Whether the user can type into the box.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum ComboStyle {
+    /// An edit box with a list of suggestions (`csDropDown`, VCL's default).
+    #[default]
+    DropDown,
+    /// Pick from the list only (`csDropDownList`).
+    DropDownList,
+}
+
+/// The sunken edge.
+const BORDER: i32 = 2;
+/// Where the text cell starts: measured on the Windows 98 appearance dialog.
+const TEXT: Point = Point::new(BORDER + 1, BORDER + 2);
+
+/// A box that drops down a list to pick from (VCL's `TComboBox`).
+pub struct ComboBox<M> {
+    base: Base,
+    style: ComboStyle,
+    /// The rows and the selection (also the open list's).
+    core: ListCore,
+    /// The edit box of a `DropDown` combo.
+    edit: Edit<M>,
+    /// How many rows the open list shows.
+    drop_count: usize,
+    /// The selection when the list opened, restored by Esc.
+    before: Option<usize>,
+    open: bool,
+    /// The drop button is held down (pushed look).
+    pushed: bool,
+    focused: bool,
+    on_change: Option<Box<dyn Fn(Option<usize>) -> M>>,
+    on_text: Option<Box<dyn Fn(String) -> M>>,
+}
+
+impl<M> std::fmt::Debug for ComboBox<M> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ComboBox")
+            .field("base", &self.base)
+            .field("style", &self.style)
+            .field("rows", &self.core.len())
+            .field("selected", &self.core.selection())
+            .finish_non_exhaustive()
+    }
+}
+
+impl<M: 'static> ComboBox<M> {
+    /// An empty 145×21 combo box with an edit box (VCL's defaults).
+    pub fn new() -> Self {
+        Self {
+            base: Base::with_size(145, 21),
+            style: ComboStyle::DropDown,
+            core: ListCore::new(Rows::Owned(Vec::new())),
+            edit: Edit::new("").frameless(Point::new(1, 2)),
+            drop_count: 8,
+            before: None,
+            open: false,
+            pushed: false,
+            focused: false,
+            on_change: None,
+            on_text: None,
+        }
+    }
+
+    common_widget_methods!();
+
+    pub fn style(mut self, style: ComboStyle) -> Self {
+        self.style = style;
+        self
+    }
+
+    /// The rows of the list.
+    pub fn items<S: Into<String>>(mut self, items: impl IntoIterator<Item = S>) -> Self {
+        self.set_items(items);
+        self
+    }
+
+    /// How many rows the open list shows before it scrolls (VCL's `DropDownCount`, 8).
+    pub fn drop_down_count(mut self, rows: usize) -> Self {
+        self.drop_count = rows.max(1);
+        self
+    }
+
+    /// Selects `row` without sending a message.
+    pub fn selected(mut self, row: usize) -> Self {
+        self.select(Some(row));
+        self
+    }
+
+    /// Sends `message(row)` when the user picks a row (VCL's `OnChange` for a list pick).
+    pub fn on_change(mut self, message: impl Fn(Option<usize>) -> M + 'static) -> Self {
+        self.on_change = Some(Box::new(message));
+        self
+    }
+
+    /// Sends `message(text)` when the text changes, typed or picked (`DropDown` only).
+    pub fn on_text(mut self, message: impl Fn(String) -> M + 'static) -> Self {
+        self.on_text = Some(Box::new(message));
+        self
+    }
+
+    pub fn set_items<S: Into<String>>(&mut self, items: impl IntoIterator<Item = S>) {
+        self.core.rows = Rows::Owned(items.into_iter().map(Into::into).collect());
+        self.core.clamp();
+    }
+
+    pub fn len(&self) -> usize {
+        self.core.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.core.len() == 0
+    }
+
+    /// The selected row.
+    pub fn selection(&self) -> Option<usize> {
+        self.core.selection()
+    }
+
+    /// The text shown: the edit box's, or the selected row's.
+    pub fn text(&self) -> String {
+        match self.style {
+            ComboStyle::DropDown => self.edit.text().to_owned(),
+            ComboStyle::DropDownList => self
+                .core
+                .selection()
+                .map(|row| self.core.rows.text(row).into_owned())
+                .unwrap_or_default(),
+        }
+    }
+
+    /// Sets the edit box's text (`DropDown`) without sending a message.
+    pub fn set_text(&mut self, text: impl Into<String>) {
+        self.edit.set_text(text);
+    }
+
+    /// Whether the list is open.
+    pub fn is_dropped_down(&self) -> bool {
+        self.open
+    }
+
+    /// Selects `row` (or nothing) without sending a message.
+    pub fn select(&mut self, row: Option<usize>) {
+        let row = row.filter(|r| *r < self.core.len());
+        self.core.select(row);
+        if let Some(row) = row {
+            let text = self.core.rows.text(row).into_owned();
+            self.edit.set_text(text);
+        }
+    }
+
+    fn button_rect(&self) -> Rect {
+        let size = self.base.size();
+        Rect::new(
+            size.width - BORDER - BAR,
+            BORDER,
+            BAR,
+            size.height - 2 * BORDER,
+        )
+    }
+
+    /// The edit box's area, between the border and the button.
+    fn field(&self) -> Rect {
+        let size = self.base.size();
+        Rect::new(
+            BORDER,
+            BORDER,
+            size.width - 2 * BORDER - BAR,
+            size.height - 2 * BORDER,
+        )
+    }
+
+    /// The open list's size, and the rows it shows.
+    fn list_size(&self, row: i32) -> (Size, i32) {
+        let rows = self.core.len().clamp(1, self.drop_count) as i32;
+        (Size::new(self.base.size().width, rows * row + 2), rows)
+    }
+
+    /// The open list's rows area and scroll bar, relative to the popup.
+    fn list_geometry(&self, row: i32) -> (Rect, Option<Rect>) {
+        let (size, rows) = self.list_size(row);
+        let inner = Rect::from_origin_size(Point::default(), size).inset(1);
+        if self.core.len() as i32 > rows {
+            let bar = Rect::new(inner.right() - BAR, inner.y, BAR, inner.height);
+            (
+                Rect::new(inner.x, inner.y, inner.width - BAR, inner.height),
+                Some(bar),
+            )
+        } else {
+            (inner, None)
+        }
+    }
+
+    fn drop_down(&mut self, cx: &mut EventCx<'_, M>) {
+        if self.open || !self.base.enabled {
+            return;
+        }
+        let row = row_height(cx.font());
+        let (size, rows) = self.list_size(row);
+        self.core.fit(rows * row, row);
+        // The list opens with the selection, or the row matching the typed text.
+        if self.style == ComboStyle::DropDown && self.core.selection().is_none() {
+            let text = self.edit.text().to_lowercase();
+            let found =
+                (0..self.core.len()).find(|r| self.core.rows.text(*r).to_lowercase() == text);
+            self.core.select(found);
+        }
+        if let Some(sel) = self.core.selection() {
+            // The selected row at the top of the list, as Win32 shows it.
+            self.core.scroll.set_pos(sel as i32);
+        }
+        self.before = self.core.selection();
+        self.open = true;
+        let anchor = Rect::from_origin_size(Point::default(), self.base.size());
+        cx.open_popup(anchor, size);
+        cx.request_redraw();
+    }
+
+    fn close_up(&mut self, commit: bool, cx: &mut EventCx<'_, M>) {
+        if !self.open {
+            return;
+        }
+        self.open = false;
+        self.pushed = false;
+        cx.close_popup();
+        if commit {
+            if self.core.selection() != self.before {
+                self.picked(cx);
+            }
+        } else {
+            self.core.select(self.before);
+        }
+        cx.request_redraw();
+    }
+
+    /// The user picked the selected row: update the edit box and report it.
+    fn picked(&mut self, cx: &mut EventCx<'_, M>) {
+        let row = self.core.selection();
+        if let Some(row) = row {
+            let text = self.core.rows.text(row).into_owned();
+            if self.style == ComboStyle::DropDown {
+                self.edit.set_text(text.clone());
+                self.edit.select_all();
+            }
+            if let Some(message) = &self.on_text {
+                cx.emit(message(text));
+            }
+        }
+        if let Some(message) = &self.on_change {
+            cx.emit(message(row));
+        }
+        cx.request_redraw();
+    }
+
+    /// Runs `f` on the inner edit with positions relative to the field, and reports text
+    /// changes.
+    fn with_edit(
+        &mut self,
+        cx: &mut EventCx<'_, M>,
+        f: impl FnOnce(&mut Edit<M>, &mut EventCx<'_, M>),
+    ) {
+        let before = self.edit.text().to_owned();
+        f(&mut self.edit, cx);
+        if self.edit.text() != before {
+            // Typing drops the list's selection unless the text matches a row.
+            let text = self.edit.text().to_owned();
+            let row = (0..self.core.len()).find(|r| self.core.rows.text(*r) == text);
+            self.core.select(row);
+            if let Some(message) = &self.on_text {
+                cx.emit(message(text));
+            }
+            cx.request_redraw();
+        }
+    }
+}
+
+impl<M: 'static> Default for ComboBox<M> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<M: 'static> WidgetImpl<M> for ComboBox<M> {
+    fn base(&self) -> &Base {
+        &self.base
+    }
+
+    fn base_mut(&mut self) -> &mut Base {
+        &mut self.base
+    }
+
+    fn accessible(&self) -> Accessible {
+        Accessible {
+            role: Role::ComboBox,
+            name: String::new(),
+            value: Some(self.text()),
+            checked: None,
+        }
+    }
+
+    fn focusable(&self) -> bool {
+        true
+    }
+
+    fn wants(&self) -> Wants {
+        Wants {
+            arrows: true,
+            chars: true,
+            all_keys: self.open,
+        }
+    }
+
+    fn cursor(&self, point: Point) -> crate::widget::Cursor {
+        if self.style == ComboStyle::DropDown && self.field().contains(point) {
+            crate::widget::Cursor::Text
+        } else {
+            crate::widget::Cursor::Arrow
+        }
+    }
+
+    fn has_caret(&self) -> bool {
+        self.style == ComboStyle::DropDown
+    }
+
+    fn caret(&self) -> Option<Rect> {
+        match self.style {
+            ComboStyle::DropDown => {
+                let field = self.field();
+                <Edit<M> as WidgetImpl<M>>::caret(&self.edit).map(|c| c.translate(field.origin()))
+            }
+            ComboStyle::DropDownList => None,
+        }
+    }
+
+    /// The height follows the font, as Win32 sizes combo boxes: the text cell, 2 px of
+    /// margin above and below, and the border.
+    fn preferred_size(&self, font: Option<&Font>) -> Option<Size> {
+        Some(Size::new(
+            self.base.size().width,
+            row_height(font) + 4 + 2 * BORDER,
+        ))
+    }
+
+    fn paint(&self, cx: &mut PaintCx<'_>) {
+        let s = cx.scheme;
+        let rect = cx.rect;
+        let enabled = self.base.enabled;
+        let background = if enabled { s.window } else { s.button_face };
+        cx.list().fill_rect(rect, background);
+        cx.edge(rect, Edge::Sunken);
+        let field = self.field().translate(rect.origin());
+        match self.style {
+            ComboStyle::DropDown => {
+                let focused = cx.focused;
+                cx.rect = field;
+                <Edit<M> as WidgetImpl<M>>::paint(&self.edit, cx);
+                cx.focused = focused;
+                cx.rect = rect;
+            }
+            ComboStyle::DropDownList => {
+                let row = row_height(cx.text.font);
+                // Focused and closed: the text highlighted inside a focus rectangle,
+                // inset 2 from the field.
+                let highlight = Rect::new(field.x + 2, field.y + 2, field.width - 4, row);
+                let focused = self.focused && !self.open;
+                let color = if !enabled {
+                    s.gray_text
+                } else if focused {
+                    cx.list().fill_rect(highlight, s.highlight);
+                    s.highlight_text
+                } else {
+                    s.window_text
+                };
+                if let Some(sel) = self.core.selection() {
+                    let text = self.core.rows.text(sel);
+                    cx.list().push_clip(field);
+                    cx.text(
+                        rect.origin() + TEXT,
+                        &text,
+                        color,
+                        TextStyle::default(),
+                        None,
+                    );
+                    cx.list().pop_clip();
+                }
+                if focused {
+                    // Measured on Windows 98: every pixel of the ring is set, alternating
+                    // the highlight's inverse (where x + y is odd) and black. Shown whatever
+                    // the keyboard cues say.
+                    let ring = highlight.inset(-1);
+                    let (odd, even) = (s.highlight.inverted(), s.window.inverted());
+                    let list = cx.list();
+                    let mut dot = |x: i32, y: i32| {
+                        let color = if (x + y).rem_euclid(2) == 1 {
+                            odd
+                        } else {
+                            even
+                        };
+                        list.fill_rect(Rect::new(x, y, 1, 1), color);
+                    };
+                    for x in ring.x..ring.right() {
+                        dot(x, ring.y);
+                        dot(x, ring.bottom() - 1);
+                    }
+                    for y in ring.y + 1..ring.bottom() - 1 {
+                        dot(ring.x, y);
+                        dot(ring.right() - 1, y);
+                    }
+                }
+            }
+        }
+        let button = self.button_rect().translate(rect.origin());
+        arrow_button(cx, button, &DOWN, self.pushed, enabled);
+    }
+
+    fn paint_popup(&self, cx: &mut PaintCx<'_>) {
+        let s = cx.scheme;
+        let rect = cx.rect;
+        let row = row_height(cx.text.font);
+        cx.list().fill_rect(rect, s.window);
+        frame_rect(cx.list(), rect, s.window_frame);
+        let (area, bar) = self.list_geometry(row);
+        if let Some(bar) = bar {
+            self.core.scroll.paint(cx, bar.translate(rect.origin()));
+        }
+        // The list shows the highlighted row, never a focus rectangle.
+        self.core
+            .paint(cx, area.translate(rect.origin()), row, false, true);
+    }
+
+    fn popup_pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {
+        let row = row_height(cx.font());
+        let (area, bar) = self.list_geometry(row);
+        if let Some(bar) = bar
+            && (self.core.scroll.is_pressed()
+                || (event.kind == PointerKind::Down && bar.contains(event.position)))
+        {
+            if self.core.scroll.pointer(bar, event, cx) {
+                cx.redraw_popup();
+            }
+            return;
+        }
+        // The highlight follows the pointer, with or without a button down.
+        let (changed, _) = self.core.pointer(area, row, event, true, cx);
+        if changed.redraw {
+            cx.redraw_popup();
+        }
+        if event.kind == PointerKind::Up && area.contains(event.position) {
+            self.close_up(true, cx);
+        }
+        if event.kind == PointerKind::Up {
+            self.pushed = false;
+            cx.request_redraw();
+        }
+    }
+
+    fn popup_closed(&mut self, cx: &mut EventCx<'_, M>) {
+        // Closed from outside (a click elsewhere, the window losing focus): nothing picked.
+        if self.open {
+            self.open = false;
+            self.pushed = false;
+            self.core.select(self.before);
+            cx.request_redraw();
+        }
+    }
+
+    fn pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {
+        let on_button = self.button_rect().contains(event.position);
+        let opens = match self.style {
+            ComboStyle::DropDown => on_button,
+            // A drop-down list opens from a click anywhere on it.
+            ComboStyle::DropDownList => true,
+        };
+        if event.kind == PointerKind::Down && opens {
+            self.pushed = on_button;
+            self.drop_down(cx);
+            return;
+        }
+        if self.style == ComboStyle::DropDown {
+            let field = self.field();
+            let mut local = event;
+            local.position = event.position - field.origin();
+            self.with_edit(cx, |edit, cx| {
+                <Edit<M> as WidgetImpl<M>>::pointer(edit, local, cx);
+            });
+        }
+    }
+
+    fn timer(&mut self, cx: &mut EventCx<'_, M>) {
+        let row = row_height(cx.font());
+        if self.open {
+            let (area, bar) = self.list_geometry(row);
+            if let Some(bar) = bar
+                && self.core.scroll.is_pressed()
+            {
+                if self.core.scroll.timer(bar, cx) {
+                    cx.redraw_popup();
+                }
+            } else if self.core.timer(area, cx).redraw {
+                cx.redraw_popup();
+            }
+        }
+    }
+
+    fn key(&mut self, event: &KeyEvent, cx: &mut EventCx<'_, M>) -> bool {
+        if !event.pressed {
+            return false;
+        }
+        let m = event.modifiers;
+        // F4 and Alt+Down/Up open and close the list.
+        let toggle = (event.key == Key::F(4) && !m.alt)
+            || (m.alt && matches!(event.key, Key::Down | Key::Up));
+        if toggle {
+            if self.open {
+                self.close_up(true, cx);
+            } else {
+                self.drop_down(cx);
+            }
+            return true;
+        }
+        if self.open {
+            match event.key {
+                Key::Enter => {
+                    self.close_up(true, cx);
+                    return true;
+                }
+                Key::Escape => {
+                    self.close_up(false, cx);
+                    return true;
+                }
+                _ => {}
+            }
+            if let Some(changed) = self.core.key(event) {
+                if changed.redraw {
+                    cx.redraw_popup();
+                }
+                return true;
+            }
+        } else if matches!(event.key, Key::Up | Key::Down | Key::PageUp | Key::PageDown)
+            || (self.style == ComboStyle::DropDownList && matches!(event.key, Key::Home | Key::End))
+        {
+            // Closed: the arrows step through the rows and report each one.
+            let page = self.drop_count as i32 * row_height(cx.font());
+            self.core.fit(page, row_height(cx.font()));
+            if let Some(changed) = self.core.key(event) {
+                if changed.selection {
+                    self.picked(cx);
+                }
+                return true;
+            }
+        }
+        if self.style == ComboStyle::DropDown {
+            let mut handled = false;
+            self.with_edit(cx, |edit, cx| {
+                handled = <Edit<M> as WidgetImpl<M>>::key(edit, event, cx);
+            });
+            return handled;
+        }
+        false
+    }
+
+    fn text(&mut self, text: &str, cx: &mut EventCx<'_, M>) {
+        match self.style {
+            ComboStyle::DropDown => self.with_edit(cx, |edit, cx| {
+                <Edit<M> as WidgetImpl<M>>::text(edit, text, cx);
+            }),
+            ComboStyle::DropDownList => {
+                let changed = self.core.type_letter(text);
+                if changed.selection {
+                    if self.open {
+                        cx.redraw_popup();
+                    } else {
+                        self.picked(cx);
+                    }
+                }
+            }
+        }
+    }
+
+    fn preedit(&mut self, text: &str, cx: &mut EventCx<'_, M>) {
+        if self.style == ComboStyle::DropDown {
+            <Edit<M> as WidgetImpl<M>>::preedit(&mut self.edit, text, cx);
+        }
+    }
+
+    fn paste(&mut self, text: &str, cx: &mut EventCx<'_, M>) {
+        if self.style == ComboStyle::DropDown {
+            self.with_edit(cx, |edit, cx| {
+                <Edit<M> as WidgetImpl<M>>::paste(edit, text, cx);
+            });
+        }
+    }
+
+    fn wheel(&mut self, event: crate::widget::WheelEvent, cx: &mut EventCx<'_, M>) -> bool {
+        // No sideways scrolling: the parent gets the horizontal wheel.
+        if event.horizontal {
+            return false;
+        }
+        let lines = event.lines;
+        if self.open {
+            let pos = self.core.scroll.pos();
+            if self.core.scroll.set_pos(pos - lines) {
+                cx.redraw_popup();
+            }
+            return true;
+        }
+        // Closed: the wheel steps through the rows, as Win32 does for a focused combo.
+        if !self.focused {
+            return false;
+        }
+        // One row per notch.
+        let key = if lines > 0 { Key::Up } else { Key::Down };
+        let press = KeyEvent::press(key, crate::input::Modifiers::NONE);
+        let mut changed = false;
+        for _ in 0..(lines.abs() / crate::scroll::WHEEL_LINES).max(1) {
+            changed |= self.core.key(&press).is_some_and(|c| c.selection);
+        }
+        if changed {
+            self.picked(cx);
+        }
+        true
+    }
+
+    fn focus(&mut self, focused: bool, select: bool, cx: &mut EventCx<'_, M>) {
+        self.focused = focused;
+        if !focused {
+            self.close_up(true, cx);
+        }
+        if self.style == ComboStyle::DropDown {
+            <Edit<M> as WidgetImpl<M>>::focus(&mut self.edit, focused, select, cx);
+        }
+        cx.request_redraw();
+    }
+}
+
+impl<M: 'static> Widget<M> for ComboBox<M> {}

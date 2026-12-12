@@ -6,6 +6,7 @@
 //! cargo build -p hello -p spike-popup -p desktop-drive
 //! cargo xtask gui-run -- target/debug/desktop-drive window target/debug/hello
 //! cargo xtask gui-run -- target/debug/desktop-drive popup target/debug/spike-popup
+//! cargo xtask gui-run -- target/debug/desktop-drive keys target/debug/gallery
 //! ```
 //!
 //! On macOS the first run asks for the Accessibility permission (to send input) and Screen
@@ -26,8 +27,14 @@ fn main() {
     {
         ["window", exe] => drive::window(exe),
         ["popup", exe] => drive::popup(exe),
+        ["keys", exe] => drive::keys(exe),
+        ["explorer", exe] => drive::explorer(exe),
+        ["mapper", exe] => drive::mapper(exe),
         ["list"] => drive::list(),
-        _ => Err("usage: desktop-drive (window <hello> | popup <spike-popup> | list)".into()),
+        _ => Err(
+            "usage: desktop-drive (window <hello> | popup <spike-popup> | keys <gallery> | explorer <explorer> | mapper <mapper> | list)"
+                .into(),
+        ),
     };
     match result {
         Ok(()) => println!("== passed"),
@@ -132,7 +139,7 @@ mod drive {
         time::{Duration, Instant},
     };
 
-    use enigo::{Button, Coordinate, Direction, Enigo, Mouse, Settings};
+    use enigo::{Axis, Button, Coordinate, Direction, Enigo, Key, Keyboard, Mouse, Settings};
     use xcap::{Monitor, Window};
 
     pub type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -171,7 +178,14 @@ mod drive {
     impl App {
         fn launch(exe: &str) -> Result<Self> {
             let mut child = Command::new(exe)
-                .env("RUST_LOG", "bevel::dev=debug,info")
+                // RUST_LOG adds to the default, for debugging a run.
+                .env(
+                    "RUST_LOG",
+                    match std::env::var("RUST_LOG") {
+                        Ok(extra) => format!("bevel::dev=debug,info,{extra}"),
+                        Err(_) => "bevel::dev=debug,info".into(),
+                    },
+                )
                 .stderr(Stdio::piped())
                 .spawn()
                 .map_err(|e| format!("can't start {exe}: {e}"))?;
@@ -188,6 +202,15 @@ mod drive {
                 }
             });
             Ok(Self { child, lines })
+        }
+
+        /// Whether a line of the log contains both `a` and `b`.
+        fn logged(&self, a: &str, b: &str) -> bool {
+            self.lines
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|line| line.contains(a) && line.contains(b))
         }
 
         fn count(&self, needle: &str) -> usize {
@@ -280,10 +303,18 @@ mod drive {
         }
 
         fn click(&mut self, at: (i32, i32)) -> Result {
+            self.click_with(Button::Left, at)
+        }
+
+        fn right_click(&mut self, at: (i32, i32)) -> Result {
+            self.click_with(Button::Right, at)
+        }
+
+        fn click_with(&mut self, button: Button, at: (i32, i32)) -> Result {
             self.to(at)?;
-            self.0.button(Button::Left, Direction::Press)?;
+            self.0.button(button, Direction::Press)?;
             pause(50);
-            self.0.button(Button::Left, Direction::Release)?;
+            self.0.button(button, Direction::Release)?;
             pause(150);
             Ok(())
         }
@@ -291,21 +322,60 @@ mod drive {
         /// Presses at `from`, moves to `from + by` in steps, and releases. The OS runs moves
         /// and resizes after the press, so give it time.
         fn drag(&mut self, from: (i32, i32), by: (i32, i32)) -> Result {
+            self.drag_with(Button::Left, from, by)
+        }
+
+        fn drag_with(&mut self, button: Button, from: (i32, i32), by: (i32, i32)) -> Result {
             self.to(from)?;
-            self.0.button(Button::Left, Direction::Press)?;
+            self.0.button(button, Direction::Press)?;
             pause(300);
             for step in 1..=6 {
                 self.to((from.0 + by.0 * step / 6, from.1 + by.1 * step / 6))?;
                 pause(50);
             }
             pause(200);
-            self.0.button(Button::Left, Direction::Release)?;
+            self.0.button(button, Direction::Release)?;
             pause(400);
+            Ok(())
+        }
+
+        /// Turns the wheel at `at` by `notches`; positive turns it toward the user, or to
+        /// the right on the horizontal axis.
+        fn wheel(&mut self, at: (i32, i32), notches: i32, axis: Axis) -> Result {
+            self.to(at)?;
+            self.0.scroll(notches, axis)?;
+            pause(200);
             Ok(())
         }
     }
 
     /// Maps logical pixels inside a window of known logical width to screen positions.
+    impl Pointer {
+        /// Presses and releases `key` with `modifiers` held.
+        fn key(&mut self, modifiers: &[Key], key: Key) -> Result {
+            for modifier in modifiers {
+                self.0.key(*modifier, Direction::Press)?;
+                pause(30);
+            }
+            self.0.key(key, Direction::Click)?;
+            pause(30);
+            for modifier in modifiers.iter().rev() {
+                self.0.key(*modifier, Direction::Release)?;
+                pause(30);
+            }
+            pause(150);
+            Ok(())
+        }
+
+        /// Types `text` as Unicode input (`KEYEVENTF_UNICODE` on Windows), the way IMEs and
+        /// on-screen keyboards send it.
+        fn type_text(&mut self, text: &str) -> Result {
+            self.0.text(text)?;
+            pause(200);
+            Ok(())
+        }
+    }
+
     fn at(rect: Rect, logical_width: i32, x: i32, y: i32) -> (i32, i32) {
         let scale = f64::from(rect.w) / f64::from(logical_width);
         (
@@ -530,6 +600,216 @@ mod drive {
 
     /// spike-popup: a 320×200 (logical) window with a button near the bottom that opens a
     /// popup mostly outside the window.
+    /// The gallery driven by the OS keyboard: accelerators, typing, the system clipboard,
+    /// Enter, Esc and Space. The gallery logs its status bar text (`gallery] ...`).
+    pub fn keys(exe: &str) -> Result {
+        const WIDTH: i32 = 520;
+        let mut input = permissions()?;
+        let app = App::launch(exe)?;
+        let rect = app.settled()?;
+        println!("window at {rect:?}");
+        // Activate the window with a click on its status bar, which does nothing else.
+        input.click(at(rect, WIDTH, 300, 386))?;
+        let status = |text: &str| -> Result {
+            let needle = format!("gallery] {text}");
+            wait(&format!("{text:?}"), || {
+                Ok(app
+                    .lines
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .any(|l| l.contains(&needle)))
+            })?;
+            println!("ok: keyboard -> {text:?}");
+            Ok(())
+        };
+        // The clipboard shortcuts use Command on macOS, Ctrl elsewhere.
+        let command = if cfg!(target_os = "macos") {
+            Key::Meta
+        } else {
+            Key::Control
+        };
+
+        // The focus starts on a radio button, so Alt+N is the Name label's accelerator on
+        // every platform (in a text box Option+N would type on macOS).
+        input.key(&[Key::Alt], Key::Unicode('n'))?;
+        input.type_text("Ada")?;
+        status("Name: Ada")?;
+        input.key(&[command], Key::Unicode('a'))?;
+        input.key(&[command], Key::Unicode('c'))?;
+        input.key(&[], Key::End)?;
+        input.key(&[command], Key::Unicode('v'))?;
+        status("Name: AdaAda")?;
+        input.key(&[], Key::Return)?;
+        status("Default was clicked.")?;
+        // Out of the edit box (Shift+Tab reaches the Size radio buttons) before Alt+L.
+        input.key(&[Key::Shift], Key::Tab)?;
+        input.key(&[Key::Alt], Key::Unicode('l'))?;
+        status("Scheme: Windows Classic")?;
+        input.key(&[Key::Alt], Key::Unicode('b'))?;
+        status("Bold: on")?;
+        input.key(&[], Key::Space)?;
+        status("Bold: off")?;
+        screenshot("keys", &[rect]);
+        input.key(&[], Key::Escape)?;
+        status("Cancel was clicked.")?;
+
+        // Menus, which open popup windows. Frame 4 + caption 19: the bar's "View" is at
+        // (49, 32) and its drop-down's second item, Windows Classic, at (69, 69).
+        input.key(&[Key::Alt], Key::Unicode('v'))?;
+        input.key(&[], Key::Return)?;
+        status("Scheme: Windows Standard")?;
+        input.click(at(rect, WIDTH, 49, 32))?;
+        pause(300);
+        screenshot("menu", &[rect]);
+        input.click(at(rect, WIDTH, 69, 69))?;
+        status("Scheme: Windows Classic")?;
+        input.right_click(at(rect, WIDTH, 300, 250))?;
+        status("Context menu at")?;
+        pause(300);
+        screenshot("context", &[rect]);
+        input.key(&[], Key::Escape)?;
+        input.key(&[Key::Alt], Key::Unicode('h'))?;
+        input.key(&[], Key::Return)?;
+        status("Bevel Gallery, bevel")?;
+        Ok(())
+    }
+
+    /// The explorer example: its address box's list and a context menu as popup windows
+    /// (the menu reaching below the window), and its Options dialog as a modal window.
+    pub fn explorer(exe: &str) -> Result {
+        const WIDTH: i32 = 640;
+        let mut input = permissions()?;
+        let app = App::launch(exe)?;
+        let rect = app.settled()?;
+        println!("window at {rect:?}");
+        let handled = |text: &str| -> Result {
+            let needle = format!("explorer] {text}");
+            wait(&format!("{text:?}"), || Ok(app.count(&needle) > 0))?;
+            println!("ok: explorer -> {text}");
+            Ok(())
+        };
+        // Activate the window with a click on its status bar.
+        input.click(at(rect, WIDTH, 300, 440))?;
+        pause(300);
+
+        // The address box's list: frame 4, caption 19, menu bar, toolbar and address bar
+        // put its arrow at (618, 82) and the list's first row, My Computer, at (300, 100).
+        input.click(at(rect, WIDTH, 618, 82))?;
+        let rects = app.wait_windows(2)?;
+        pause(300);
+        println!("ok: the address list is a popup window at {:?}", rects[1]);
+        screenshot("explorer-address", &[rect, rects[1]]);
+        input.click(at(rect, WIDTH, 300, 100))?;
+        handled("Address(Some(0))")?;
+        app.wait_windows(1)?;
+
+        // A context menu near the bottom of the list reaches below the window.
+        input.right_click(at(rect, WIDTH, 400, 400))?;
+        handled("ContextMenu(")?;
+        let rects = app.wait_windows(2)?;
+        pause(300);
+        let menu = rects[1];
+        screenshot("explorer-context", &[rect, menu]);
+        if menu.bottom() <= rect.bottom() {
+            return Err(format!("the menu {menu:?} doesn't extend below {rect:?}").into());
+        }
+        println!(
+            "ok: the context menu extends {} below the window",
+            menu.bottom() - rect.bottom()
+        );
+        input.key(&[], Key::Escape)?;
+        app.wait_windows(1)?;
+
+        // View, Options...: a modal dialog in its own window; clicks on the main window
+        // don't reach it while the dialog is open.
+        input.key(&[Key::Alt], Key::Unicode('v'))?;
+        input.key(&[], Key::Unicode('o'))?;
+        handled("Options")?;
+        let rects = app.wait_windows(2)?;
+        pause(500);
+        screenshot("explorer-options", &rects);
+        let before = app.count("explorer] ");
+        input.click(at(rect, WIDTH, 52, 62))?; // the toolbar's Up button
+        pause(500);
+        if app.count("explorer] ") != before {
+            return Err("a click reached the main window behind the modal dialog".into());
+        }
+        println!("ok: the main window takes no clicks while the dialog is open");
+        input.key(&[], Key::Escape)?;
+        handled("OptionsDone(Cancel)")?;
+        app.wait_windows(1)?;
+        Ok(())
+    }
+
+    /// The mapper: Canvas and Viewport input, a background thread with a progress dialog,
+    /// an animation, and exiting from the menu.
+    pub fn mapper(exe: &str) -> Result {
+        const WIDTH: i32 = 640;
+        let mut input = permissions()?;
+        let mut app = App::launch(exe)?;
+        let rect = app.settled()?;
+        println!("window at {rect:?}");
+        let logged = |app: &App, text: &str| -> Result {
+            wait(&format!("{text:?}"), || Ok(app.logged("mapper] ", text)))?;
+            println!("ok: mapper -> {text}");
+            Ok(())
+        };
+        // Activate the window with a click on its caption: Windows may open it behind
+        // others when the driver isn't the foreground app.
+        input.click(at(rect, WIDTH, 320, 10))?;
+        pause(300);
+        // Positions relative to the window: the palette's Rock row, the map view's tiles
+        // (32 pixels at 200 %, from (140, 43)) and the zoom track bar's first tick.
+        input.click(at(rect, WIDTH, 52, 180))?;
+        logged(&app, "Palette(")?;
+        let from = at(rect, WIDTH, 476, 379);
+        let to = at(rect, WIDTH, 572, 379);
+        input.drag(from, (to.0 - from.0, to.1 - from.1))?;
+        logged(&app, "Painted to (13, 10)")?;
+        screenshot("mapper-painted", &[rect]);
+        let from = at(rect, WIDTH, 400, 200);
+        let to = at(rect, WIDTH, 350, 170);
+        input.drag_with(Button::Right, from, (to.0 - from.0, to.1 - from.1))?;
+        logged(&app, "Panned to (")?;
+        input.wheel(at(rect, WIDTH, 400, 200), 1, Axis::Vertical)?;
+        logged(&app, "kind: Wheel(-")?;
+        // The horizontal wheel, to the right: positive, whatever the OS reports it as.
+        input.wheel(at(rect, WIDTH, 400, 200), 1, Axis::Horizontal)?;
+        logged(&app, "kind: HorizontalWheel(")?;
+        if app.logged("mapper] ", "HorizontalWheel(-") {
+            return Err("the horizontal wheel to the right came out negative".into());
+        }
+        input.click(at(rect, WIDTH, 21, 372))?;
+        logged(&app, "Zoom 100%")?;
+
+        input.key(&[Key::Control], Key::Unicode('g'))?;
+        logged(&app, "Generate")?;
+        pause(200);
+        screenshot("mapper-generating", &app.wait_windows(1)?);
+        logged(&app, "Generated(1, Map(96x72))")?;
+
+        input.key(&[Key::Alt], Key::Unicode('v'))?;
+        input.key(&[], Key::Unicode('a'))?;
+        logged(&app, "ToggleAnimate")?;
+        pause(1000);
+        screenshot("mapper-animating", &[rect]);
+        // Exiting with the animation running, a task just finished and its 3-second status
+        // hint timer pending: none of them may keep the app alive.
+        input.key(&[Key::Control], Key::Unicode('o'))?;
+        logged(&app, "Loaded(Ok(Map(48x32)))")?;
+        input.key(&[Key::Alt], Key::Unicode('f'))?;
+        input.key(&[], Key::Unicode('x'))?;
+        logged(&app, "Exit")?;
+        let asked = Instant::now();
+        wait("the app to exit", || Ok(app.exited()))?;
+        if asked.elapsed() > Duration::from_secs(2) {
+            return Err(format!("the app took {:?} to exit", asked.elapsed()).into());
+        }
+        println!("ok: File, Exit ended the app at once");
+        Ok(())
+    }
+
     pub fn popup(exe: &str) -> Result {
         const WIDTH: i32 = 320;
         const HEIGHT: i32 = 200;

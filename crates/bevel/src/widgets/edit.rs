@@ -1,0 +1,840 @@
+//! The single-line edit box (Win32 `EDIT`, VCL's `TEdit`).
+
+use std::cell::Cell;
+
+use crate::{
+    geometry::{Point, Rect, Size},
+    input::{Key, KeyEvent},
+    paint::PaintCx,
+    text::{Font, TextStyle, measure},
+    theme::classic::Edge,
+    widget::{
+        Accessible, Base, EventCx, PointerEvent, PointerKind, Role, Wants, Widget,
+        common_widget_methods, sealed::WidgetImpl,
+    },
+};
+
+/// The text, caret and selection of an edit box, with Win32's single-level undo. Positions
+/// are char indices.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct EditText {
+    text: String,
+    /// Where the caret is; the selection runs from `anchor` to `caret`.
+    caret: usize,
+    anchor: usize,
+    /// The state before the last edit. Undo swaps it with the current state, so a second
+    /// undo redoes, as in a Win32 edit control.
+    undo: Option<Snapshot>,
+    /// Whether typing continues the same undo step.
+    typing: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Snapshot {
+    text: String,
+    caret: usize,
+    anchor: usize,
+}
+
+/// What an editing key does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Motion {
+    Left,
+    Right,
+    WordLeft,
+    WordRight,
+    Home,
+    End,
+}
+
+fn is_space(c: char) -> bool {
+    c.is_whitespace()
+}
+
+impl EditText {
+    pub fn new(text: &str) -> Self {
+        Self {
+            text: text.to_owned(),
+            ..Self::default()
+        }
+    }
+
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    pub fn len(&self) -> usize {
+        self.text.chars().count()
+    }
+
+    pub fn caret(&self) -> usize {
+        self.caret
+    }
+
+    /// The selection as an ordered char range.
+    pub fn selection(&self) -> (usize, usize) {
+        (self.caret.min(self.anchor), self.caret.max(self.anchor))
+    }
+
+    pub fn has_selection(&self) -> bool {
+        self.caret != self.anchor
+    }
+
+    pub fn selected_text(&self) -> String {
+        let (start, end) = self.selection();
+        self.text.chars().skip(start).take(end - start).collect()
+    }
+
+    fn byte(&self, index: usize) -> usize {
+        self.text
+            .char_indices()
+            .nth(index)
+            .map_or(self.text.len(), |(i, _)| i)
+    }
+
+    /// Replaces the whole text without an undo step and puts the caret at the end.
+    pub fn set_text(&mut self, text: &str) {
+        self.text = text.to_owned();
+        self.caret = self.len();
+        self.anchor = self.caret;
+        self.undo = None;
+        self.typing = false;
+    }
+
+    /// Moves the caret to `index`; with `extend`, the selection's other end stays.
+    pub fn set_caret(&mut self, index: usize, extend: bool) {
+        self.caret = index.min(self.len());
+        if !extend {
+            self.anchor = self.caret;
+        }
+        self.typing = false;
+    }
+
+    pub fn select(&mut self, anchor: usize, caret: usize) {
+        self.anchor = anchor.min(self.len());
+        self.caret = caret.min(self.len());
+        self.typing = false;
+    }
+
+    pub fn select_all(&mut self) {
+        self.select(0, self.len());
+    }
+
+    /// Selects the word at `index` and the spaces after it, as a double-click does.
+    pub fn select_word(&mut self, index: usize) {
+        let start = self.word_start(index.min(self.len()));
+        let end = self.next_word(start);
+        self.select(start, end);
+    }
+
+    /// The start of the word containing (or just before) `index`.
+    fn word_start(&self, index: usize) -> usize {
+        let chars: Vec<char> = self.text.chars().collect();
+        let mut i = index.min(chars.len());
+        if i < chars.len() && is_space(chars[i]) {
+            // In a run of spaces: the run is its own "word".
+            while i > 0 && is_space(chars[i - 1]) {
+                i -= 1;
+            }
+            return i;
+        }
+        while i > 0 && !is_space(chars[i - 1]) {
+            i -= 1;
+        }
+        i
+    }
+
+    /// Ctrl+Right: the start of the next word, after the rest of this word and any spaces.
+    fn next_word(&self, index: usize) -> usize {
+        let chars: Vec<char> = self.text.chars().collect();
+        let mut i = index;
+        while i < chars.len() && !is_space(chars[i]) {
+            i += 1;
+        }
+        while i < chars.len() && is_space(chars[i]) {
+            i += 1;
+        }
+        i
+    }
+
+    /// Ctrl+Left: the start of this word, or of the previous one if already at a start.
+    fn previous_word(&self, index: usize) -> usize {
+        let chars: Vec<char> = self.text.chars().collect();
+        let mut i = index;
+        while i > 0 && is_space(chars[i - 1]) {
+            i -= 1;
+        }
+        while i > 0 && !is_space(chars[i - 1]) {
+            i -= 1;
+        }
+        i
+    }
+
+    fn target(&self, motion: Motion) -> usize {
+        match motion {
+            Motion::Left => self.caret.saturating_sub(1),
+            Motion::Right => (self.caret + 1).min(self.len()),
+            Motion::WordLeft => self.previous_word(self.caret),
+            Motion::WordRight => self.next_word(self.caret),
+            Motion::Home => 0,
+            Motion::End => self.len(),
+        }
+    }
+
+    /// Moves the caret. Without `extend`, Left and Right first collapse a selection to its
+    /// start or end, as Win32 does.
+    pub fn motion(&mut self, motion: Motion, extend: bool) {
+        if !extend && self.has_selection() {
+            let (start, end) = self.selection();
+            match motion {
+                Motion::Left => return self.set_caret(start, false),
+                Motion::Right => return self.set_caret(end, false),
+                _ => {}
+            }
+        }
+        let target = self.target(motion);
+        self.set_caret(target, extend);
+    }
+
+    fn checkpoint(&mut self, typing: bool) {
+        if !(typing && self.typing) {
+            self.undo = Some(Snapshot {
+                text: self.text.clone(),
+                caret: self.caret,
+                anchor: self.anchor,
+            });
+        }
+        self.typing = typing;
+    }
+
+    /// Replaces the selection with `text`, keeping the total within `max_len` chars (0: no
+    /// limit). Returns whether anything changed. `typing` groups consecutive typed characters
+    /// into one undo step.
+    pub fn insert(&mut self, text: &str, max_len: usize, typing: bool) -> bool {
+        let (start, end) = self.selection();
+        let room = if max_len == 0 {
+            usize::MAX
+        } else {
+            max_len.saturating_sub(self.len() - (end - start))
+        };
+        let text: String = text.chars().take(room).collect();
+        if text.is_empty() && start == end {
+            return false;
+        }
+        self.checkpoint(typing);
+        let (a, b) = (self.byte(start), self.byte(end));
+        self.text.replace_range(a..b, &text);
+        self.caret = start + text.chars().count();
+        self.anchor = self.caret;
+        true
+    }
+
+    /// Deletes the selection, or else from the caret to where `motion` would move it.
+    pub fn delete(&mut self, motion: Motion) -> bool {
+        if !self.has_selection() {
+            let target = self.target(motion);
+            if target == self.caret {
+                return false;
+            }
+            self.anchor = target;
+        }
+        self.insert("", 0, false)
+    }
+
+    /// Swaps the text with the state before the last edit. Returns whether there was one.
+    pub fn undo(&mut self) -> bool {
+        let Some(snapshot) = self.undo.take() else {
+            return false;
+        };
+        let current = Snapshot {
+            text: std::mem::replace(&mut self.text, snapshot.text),
+            caret: self.caret,
+            anchor: self.anchor,
+        };
+        // Win32 selects the text that came back.
+        self.caret = snapshot.caret.min(self.len());
+        self.anchor = snapshot.anchor.min(self.len());
+        self.undo = Some(current);
+        self.typing = false;
+        true
+    }
+
+    pub fn can_undo(&self) -> bool {
+        self.undo.is_some()
+    }
+
+    /// The text as drawn: password characters in place of the real ones.
+    fn display(&self, password: Option<char>) -> String {
+        match password {
+            Some(c) => std::iter::repeat_n(c, self.len()).collect(),
+            None => self.text.clone(),
+        }
+    }
+}
+
+/// A single-line edit box (VCL's `TEdit`).
+///
+/// Typing, selection with the mouse and keyboard, the clipboard (Ctrl+X/C/V, Shift+Del,
+/// Ctrl+Ins, Shift+Ins) and single-level undo (Ctrl+Z, which redoes when pressed again) work
+/// as in a Win32 edit control. Tabbing into an edit box selects its text.
+pub struct Edit<M> {
+    base: Base,
+    text: EditText,
+    max_length: usize,
+    read_only: bool,
+    password: Option<char>,
+    on_change: Option<Box<dyn Fn(String) -> M>>,
+    /// The left button is down: dragging extends the selection.
+    selecting: bool,
+    /// IME composition text shown at the caret.
+    preedit: String,
+    focused: bool,
+    /// How far the text is scrolled left, in pixels (kept by `paint`).
+    scroll: Cell<i32>,
+    /// From the last paint: where the caret is, for the IME.
+    caret_rect: Cell<Option<Rect>>,
+    /// Whether it draws its sunken border (not inside a combo box).
+    frame: bool,
+    /// Where unscrolled text starts.
+    text_origin: Point,
+}
+
+impl<M> std::fmt::Debug for Edit<M> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Edit")
+            .field("base", &self.base)
+            .field("text", &self.text.text())
+            .field("read_only", &self.read_only)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The sunken border's width.
+const BORDER: i32 = 2;
+/// Space between the border and the text, on the left and right.
+const MARGIN: i32 = 1;
+/// Where unscrolled text starts inside the widget: single-line edit text is top-aligned,
+/// one pixel inside the border.
+const TEXT_ORIGIN: Point = Point::new(BORDER + MARGIN, BORDER + 1);
+
+/// The x of each caret position in `text`, from 0 to the full width.
+fn caret_positions(text: &str, font: Option<&Font>) -> Vec<i32> {
+    let style = TextStyle::default();
+    let mut positions = Vec::with_capacity(text.len() + 1);
+    let mut prefix = String::new();
+    positions.push(0);
+    for c in text.chars() {
+        prefix.push(c);
+        positions.push(measure(font, &prefix, style).width);
+    }
+    positions
+}
+
+impl<M: 'static> Edit<M> {
+    /// A 121-pixel-wide edit box, VCL's default. It is AutoSize like VCL's: its height
+    /// follows the font (21 pixels for 8-point MS Sans Serif).
+    pub fn new(text: impl Into<String>) -> Self {
+        let text = text.into();
+        Self {
+            base: Base {
+                auto_size: true,
+                ..Base::with_size(121, 21)
+            },
+            text: EditText::new(&text),
+            max_length: 0,
+            read_only: false,
+            password: None,
+            on_change: None,
+            selecting: false,
+            preedit: String::new(),
+            focused: false,
+            scroll: Cell::new(0),
+            caret_rect: Cell::new(None),
+            frame: true,
+            text_origin: TEXT_ORIGIN,
+        }
+    }
+
+    common_widget_methods!();
+
+    /// The most characters the user can enter; 0 means no limit.
+    pub fn max_length(mut self, max_length: usize) -> Self {
+        self.max_length = max_length;
+        self
+    }
+
+    /// The user can select and copy the text but not change it.
+    pub fn read_only(mut self, read_only: bool) -> Self {
+        self.read_only = read_only;
+        self
+    }
+
+    /// Shows this character in place of each typed one, and disables copying.
+    pub fn password(mut self, c: char) -> Self {
+        self.password = Some(c);
+        self
+    }
+
+    /// Sends `message(text)` whenever the user changes the text.
+    pub fn on_change(mut self, message: impl Fn(String) -> M + 'static) -> Self {
+        self.on_change = Some(Box::new(message));
+        self
+    }
+
+    pub fn text(&self) -> &str {
+        self.text.text()
+    }
+
+    /// Replaces the text without sending a message, and clears the undo step.
+    pub fn set_text(&mut self, text: impl Into<String>) {
+        self.text.set_text(&text.into());
+    }
+
+    pub fn set_read_only(&mut self, read_only: bool) {
+        self.read_only = read_only;
+    }
+
+    pub fn is_read_only(&self) -> bool {
+        self.read_only
+    }
+
+    /// Whether Ctrl+Z has something to undo (or redo).
+    pub fn can_undo(&self) -> bool {
+        self.text.can_undo()
+    }
+
+    /// The selected text.
+    pub fn selected_text(&self) -> String {
+        self.text.selected_text()
+    }
+
+    /// Selects chars `start..end`.
+    pub fn select(&mut self, start: usize, end: usize) {
+        self.text.select(start, end);
+    }
+
+    pub fn select_all(&mut self) {
+        self.text.select_all();
+    }
+
+    /// No border, text at `origin`: the edit box inside a combo box.
+    pub(crate) fn frameless(mut self, origin: Point) -> Self {
+        self.frame = false;
+        self.text_origin = origin;
+        self
+    }
+
+    fn changed(&self, cx: &mut EventCx<'_, M>) {
+        if let Some(message) = &self.on_change {
+            cx.emit(message(self.text.text().to_owned()));
+        }
+        cx.request_redraw();
+    }
+
+    /// The caret position under a widget-relative point.
+    fn hit(&self, point: Point, font: Option<&Font>) -> usize {
+        let x = point.x - self.text_origin.x + self.scroll.get();
+        let positions = caret_positions(&self.text.display(self.password), font);
+        let mut best = 0;
+        for (i, pair) in positions.windows(2).enumerate() {
+            let middle = (pair[0] + pair[1]) / 2;
+            if x >= middle {
+                best = i + 1;
+            }
+        }
+        best.min(self.text.len())
+    }
+
+    fn copy(&self, cx: &mut EventCx<'_, M>) {
+        if self.password.is_none() && self.text.has_selection() {
+            cx.copy(self.text.selected_text());
+        }
+    }
+
+    fn cut(&mut self, cx: &mut EventCx<'_, M>) {
+        if self.read_only || self.password.is_some() || !self.text.has_selection() {
+            return;
+        }
+        cx.copy(self.text.selected_text());
+        if self.text.delete(Motion::Left) {
+            self.changed(cx);
+        }
+    }
+
+    fn edit_key(&mut self, event: &KeyEvent, cx: &mut EventCx<'_, M>) -> bool {
+        let m = event.modifiers;
+        let extend = m.shift;
+        // macOS: Command+arrows go to the ends of the line.
+        let line_end = cfg!(target_os = "macos") && m.logo;
+        let motion = |plain: Motion, word: Motion, end: Motion| {
+            if line_end {
+                end
+            } else if m.word() {
+                word
+            } else {
+                plain
+            }
+        };
+        match event.key {
+            Key::Left | Key::Up => {
+                self.text
+                    .motion(motion(Motion::Left, Motion::WordLeft, Motion::Home), extend);
+            }
+            Key::Right | Key::Down => {
+                self.text.motion(
+                    motion(Motion::Right, Motion::WordRight, Motion::End),
+                    extend,
+                );
+            }
+            Key::Home => self.text.motion(Motion::Home, extend),
+            Key::End => self.text.motion(Motion::End, extend),
+            Key::Backspace if !self.read_only => {
+                let target = motion(Motion::Left, Motion::WordLeft, Motion::Home);
+                if self.text.delete(target) {
+                    self.changed(cx);
+                }
+            }
+            Key::Delete if m.shift => self.cut(cx),
+            Key::Delete if !self.read_only => {
+                let target = motion(Motion::Right, Motion::WordRight, Motion::End);
+                if self.text.delete(target) {
+                    self.changed(cx);
+                }
+            }
+            Key::Insert if m.ctrl => self.copy(cx),
+            Key::Insert if m.shift && !self.read_only => cx.request_paste(),
+            Key::Char('a') if m.command() => self.text.select_all(),
+            Key::Char('c') if m.command() => self.copy(cx),
+            Key::Char('x') if m.command() => self.cut(cx),
+            Key::Char('v') if m.command() && !self.read_only => cx.request_paste(),
+            Key::Char('z') if m.command() && !self.read_only => {
+                if self.text.undo() {
+                    self.changed(cx);
+                }
+            }
+            Key::Backspace | Key::Delete | Key::Insert => {}
+            _ => return false,
+        }
+        cx.request_redraw();
+        true
+    }
+}
+
+impl<M: 'static> WidgetImpl<M> for Edit<M> {
+    fn cursor(&self, _point: Point) -> crate::widget::Cursor {
+        crate::widget::Cursor::Text
+    }
+
+    fn base(&self) -> &Base {
+        &self.base
+    }
+
+    fn base_mut(&mut self) -> &mut Base {
+        &mut self.base
+    }
+
+    fn accessible(&self) -> Accessible {
+        Accessible {
+            role: Role::Edit,
+            name: String::new(),
+            value: Some(if self.password.is_some() {
+                String::new()
+            } else {
+                self.text.text().to_owned()
+            }),
+            checked: None,
+        }
+    }
+
+    fn focusable(&self) -> bool {
+        true
+    }
+
+    fn wants(&self) -> Wants {
+        Wants {
+            arrows: true,
+            chars: true,
+            all_keys: false,
+        }
+    }
+
+    /// AutoSize keeps the width and fits the height to the font, as VCL does.
+    fn preferred_size(&self, font: Option<&Font>) -> Option<Size> {
+        let height = measure(font, "", TextStyle::default()).height;
+        Some(Size::new(self.base.bounds.width, height + 8))
+    }
+
+    fn caret(&self) -> Option<Rect> {
+        self.caret_rect.get()
+    }
+
+    fn paint(&self, cx: &mut PaintCx<'_>) {
+        let rect = cx.rect;
+        let s = cx.scheme;
+        let enabled = self.base.enabled;
+        // Disabled and read-only boxes get the face color (`WM_CTLCOLORSTATIC`).
+        let background = if enabled && !self.read_only {
+            s.window
+        } else {
+            s.button_face
+        };
+        cx.list().fill_rect(rect, background);
+        let inner = if self.frame {
+            cx.edge(rect, Edge::Sunken);
+            rect.inset(BORDER)
+        } else {
+            rect
+        };
+        let style = TextStyle::default();
+        let height = cx.measure("", style).height;
+
+        // Caret positions of the displayed text, with the composition text at the caret.
+        let display = self.text.display(self.password);
+        let chars: Vec<char> = display.chars().collect();
+        let positions = caret_positions(&display, cx.text.font);
+        let caret_x = positions[self.text.caret().min(chars.len())];
+        let preedit_width = cx.measure(&self.preedit, style).width;
+
+        // Scroll to keep the caret (and the composition) visible.
+        let visible = (inner.width - 2 * MARGIN).max(1);
+        let total = positions.last().copied().unwrap_or(0) + preedit_width;
+        let mut scroll = self.scroll.get().min((total + 1 - visible).max(0));
+        let caret_end = caret_x + preedit_width;
+        if caret_x < scroll {
+            scroll = caret_x;
+        } else if caret_end >= scroll + visible {
+            scroll = caret_end - visible + 1;
+        }
+        self.scroll.set(scroll.max(0));
+        let scroll = self.scroll.get();
+
+        let origin = rect.origin() + self.text_origin - Point::new(scroll, 0);
+        let caret_index = self.text.caret().min(chars.len());
+        let before: String = chars[..caret_index].iter().collect();
+        let after: String = chars[caret_index..].iter().collect();
+        let after_x = caret_x + preedit_width;
+        let text_color = if enabled { s.window_text } else { s.gray_text };
+
+        cx.list().push_clip(inner);
+        cx.text(origin, &before, text_color, style, None);
+        cx.text(
+            origin + Point::new(after_x, 0),
+            &after,
+            text_color,
+            style,
+            None,
+        );
+        // The selection, drawn in the highlight colors only while focused.
+        let (start, end) = self.text.selection();
+        if self.focused && start != end && self.preedit.is_empty() {
+            let (x0, x1) = (positions[start], positions[end.min(chars.len())]);
+            let shift = |x: i32| if x > caret_x { x + preedit_width } else { x };
+            let band = Rect::new(
+                origin.x + shift(x0),
+                origin.y,
+                shift(x1) - shift(x0),
+                height,
+            );
+            let (highlight, highlight_text) = (s.highlight, s.highlight_text);
+            cx.list().fill_rect(band, highlight);
+            let selected: String = chars[start..end.min(chars.len())].iter().collect();
+            cx.text(
+                Point::new(band.x, origin.y),
+                &selected,
+                highlight_text,
+                style,
+                None,
+            );
+        }
+        if !self.preedit.is_empty() {
+            let at = origin + Point::new(caret_x, 0);
+            cx.text(at, &self.preedit, text_color, style, None);
+            cx.list()
+                .hline(at.x, at.y + height - 1, preedit_width, text_color);
+        }
+        let caret = Rect::new(origin.x + caret_x + preedit_width, origin.y, 1, height);
+        self.caret_rect
+            .set(Some(caret.translate(Point::new(-rect.x, -rect.y))));
+        if cx.focused && cx.caret_on && enabled {
+            cx.list().fill_rect(caret, s.window_text);
+        }
+        cx.list().pop_clip();
+    }
+
+    fn pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {
+        let index = self.hit(event.position, cx.font);
+        match event.kind {
+            PointerKind::Down => {
+                self.selecting = true;
+                match event.clicks {
+                    2 => self.text.select_word(index),
+                    3.. => self.text.select_all(),
+                    _ => self.text.set_caret(index, event.shift),
+                }
+                cx.request_redraw();
+            }
+            PointerKind::Move if self.selecting => {
+                self.text.set_caret(index, true);
+                cx.request_redraw();
+            }
+            PointerKind::Up => self.selecting = false,
+            _ => {}
+        }
+    }
+
+    fn key(&mut self, event: &KeyEvent, cx: &mut EventCx<'_, M>) -> bool {
+        if !event.pressed {
+            return false;
+        }
+        self.edit_key(event, cx)
+    }
+
+    fn text(&mut self, text: &str, cx: &mut EventCx<'_, M>) {
+        if self.read_only {
+            return;
+        }
+        if self.text.insert(text, self.max_length, true) {
+            self.changed(cx);
+        }
+    }
+
+    fn preedit(&mut self, text: &str, cx: &mut EventCx<'_, M>) {
+        if self.read_only {
+            return;
+        }
+        self.preedit = text.to_owned();
+        cx.request_redraw();
+    }
+
+    fn paste(&mut self, text: &str, cx: &mut EventCx<'_, M>) {
+        if self.read_only {
+            return;
+        }
+        // A single-line edit box takes the clipboard text up to the first line break.
+        let line = text.split(['\r', '\n']).next().unwrap_or("");
+        if self.text.insert(line, self.max_length, false) {
+            self.changed(cx);
+        }
+    }
+
+    fn focus(&mut self, focused: bool, select: bool, cx: &mut EventCx<'_, M>) {
+        self.focused = focused;
+        if focused && select {
+            self.text.select_all();
+        }
+        if !focused {
+            self.selecting = false;
+            self.preedit.clear();
+        }
+        cx.request_redraw();
+    }
+}
+
+impl<M: 'static> Widget<M> for Edit<M> {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn edit(text: &str, caret: usize) -> EditText {
+        let mut e = EditText::new(text);
+        e.set_caret(caret, false);
+        e
+    }
+
+    #[test]
+    fn typing_replaces_the_selection() {
+        let mut e = edit("hello world", 0);
+        e.select(6, 11);
+        assert!(e.insert("there", 0, true));
+        assert_eq!(e.text(), "hello there");
+        assert_eq!(e.caret(), 11);
+    }
+
+    #[test]
+    fn max_length_truncates_insertions() {
+        let mut e = edit("abc", 3);
+        e.insert("defg", 5, false);
+        assert_eq!(e.text(), "abcde");
+        assert!(!e.insert("x", 5, false));
+    }
+
+    #[test]
+    fn word_motions_skip_words_and_spaces() {
+        let e = edit("one two  three", 0);
+        assert_eq!(e.next_word(0), 4);
+        assert_eq!(e.next_word(4), 9);
+        assert_eq!(e.next_word(9), 14);
+        assert_eq!(e.previous_word(14), 9);
+        assert_eq!(e.previous_word(9), 4);
+        assert_eq!(e.previous_word(6), 4);
+        assert_eq!(e.previous_word(0), 0);
+    }
+
+    #[test]
+    fn double_click_selects_the_word_and_its_trailing_spaces() {
+        let mut e = edit("one two  three", 0);
+        e.select_word(5);
+        assert_eq!(e.selection(), (4, 9));
+        assert_eq!(e.selected_text(), "two  ");
+        e.select_word(13);
+        assert_eq!(e.selected_text(), "three");
+    }
+
+    #[test]
+    fn arrows_collapse_a_selection_first() {
+        let mut e = edit("abcdef", 0);
+        e.select(1, 4);
+        e.motion(Motion::Left, false);
+        assert_eq!((e.caret(), e.has_selection()), (1, false));
+        e.select(1, 4);
+        e.motion(Motion::Right, false);
+        assert_eq!(e.caret(), 4);
+        e.motion(Motion::Home, true);
+        assert_eq!(e.selection(), (0, 4));
+    }
+
+    #[test]
+    fn backspace_and_ctrl_backspace() {
+        let mut e = edit("one two", 7);
+        assert!(e.delete(Motion::Left));
+        assert_eq!(e.text(), "one tw");
+        assert!(e.delete(Motion::WordLeft));
+        assert_eq!(e.text(), "one ");
+        let mut start = edit("abc", 0);
+        assert!(!start.delete(Motion::Left));
+    }
+
+    #[test]
+    fn undo_groups_typing_and_toggles() {
+        let mut e = edit("", 0);
+        for c in ["a", "b", "c"] {
+            e.insert(c, 0, true);
+        }
+        assert_eq!(e.text(), "abc");
+        assert!(e.undo());
+        assert_eq!(e.text(), "", "one undo removes the whole run of typing");
+        assert!(e.undo());
+        assert_eq!(e.text(), "abc", "a second undo redoes");
+        // Moving the caret ends the run.
+        e.set_caret(1, false);
+        e.insert("x", 0, true);
+        e.undo();
+        assert_eq!(e.text(), "abc");
+    }
+
+    #[test]
+    fn handles_multibyte_text() {
+        let mut e = edit("héllo", 2);
+        e.insert("ü", 0, false);
+        assert_eq!(e.text(), "héüllo");
+        e.delete(Motion::Left);
+        e.delete(Motion::Left);
+        assert_eq!(e.text(), "hllo");
+    }
+
+    #[test]
+    fn password_text_is_masked() {
+        assert_eq!(EditText::new("abc").display(Some('*')), "***");
+    }
+}

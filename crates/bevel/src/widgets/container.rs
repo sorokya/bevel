@@ -1,0 +1,301 @@
+//! Container widgets: [`GroupBox`] and [`Panel`]. Add children to them with
+//! [`Ui::add`](crate::Ui::add) or [`FormBuilder::add_to`](crate::FormBuilder::add_to); the
+//! children's bounds are relative to the container's top-left corner.
+
+use crate::{
+    geometry::{Point, Rect, Size},
+    paint::PaintCx,
+    text::{Font, TextStyle, measure, mnemonic_char, parse_mnemonic},
+    theme::classic::Edge,
+    widget::{
+        Accessible, Base, Container, Mnemonic, Role, Widget, common_widget_methods,
+        sealed::WidgetImpl,
+    },
+};
+
+/// An etched frame with a caption that groups related widgets (VCL's `TGroupBox`). Its
+/// accelerator moves the focus to the first widget inside.
+#[derive(Debug, Clone)]
+pub struct GroupBox {
+    base: Base,
+    caption: String,
+}
+
+/// Where a group box caption's text cell starts, from the left edge (measured on Windows 98:
+/// the first letter is 10 pixels in).
+const GROUP_TEXT_X: i32 = 9;
+
+impl GroupBox {
+    /// A 185×105 group box, VCL's default size.
+    pub fn new(caption: impl Into<String>) -> Self {
+        Self {
+            base: Base::with_size(185, 105),
+            caption: caption.into(),
+        }
+    }
+
+    common_widget_methods!();
+
+    pub fn caption(&self) -> &str {
+        &self.caption
+    }
+
+    pub fn set_caption(&mut self, caption: impl Into<String>) {
+        self.caption = caption.into();
+    }
+}
+
+impl Container for GroupBox {}
+
+impl<M: 'static> WidgetImpl<M> for GroupBox {
+    fn base(&self) -> &Base {
+        &self.base
+    }
+
+    fn base_mut(&mut self) -> &mut Base {
+        &mut self.base
+    }
+
+    fn accessible(&self) -> Accessible {
+        Accessible {
+            role: Role::GroupBox,
+            name: parse_mnemonic(&self.caption).0,
+            value: None,
+            checked: None,
+        }
+    }
+
+    fn is_container(&self) -> bool {
+        true
+    }
+
+    fn mnemonic(&self) -> Option<(char, Mnemonic)> {
+        mnemonic_char(&self.caption).map(|c| (c, Mnemonic::FocusNext))
+    }
+
+    /// Below the caption and inside the frame, as VCL's `AdjustClientRect`.
+    fn align_rect(&self, size: Size, font: Option<&Font>) -> Rect {
+        let text_height = measure(font, "0", TextStyle::default()).height;
+        Rect::new(
+            2,
+            text_height + 2,
+            size.width - 4,
+            size.height - text_height - 4,
+        )
+    }
+
+    fn paint(&self, cx: &mut PaintCx<'_>) {
+        let rect = cx.rect;
+        let (text, underline) = parse_mnemonic(&self.caption);
+        let size = cx.measure(&text, TextStyle::default());
+        let line_height = cx.measure("0", TextStyle::default()).height;
+        // The frame's top line runs through the middle of the caption's text cell.
+        let top = rect.y + line_height / 2;
+        cx.edge(
+            Rect::new(rect.x, top, rect.width, rect.bottom() - top),
+            Edge::Etched,
+        );
+        if !text.is_empty() {
+            // The frame stops two pixels before the caption and resumes two after it.
+            let face = cx.scheme.button_face;
+            let gap = Rect::new(
+                rect.x + GROUP_TEXT_X - 2,
+                rect.y,
+                size.width + 4,
+                line_height,
+            );
+            cx.list().fill_rect(gap, face);
+            let color = cx.scheme.button_text;
+            let origin = Point::new(rect.x + GROUP_TEXT_X, rect.y);
+            cx.caption_text(origin, &text, color, self.base.enabled, underline);
+        }
+    }
+}
+
+impl<M: 'static> Widget<M> for GroupBox {}
+
+/// A panel's bevel (VCL's `TPanelBevel`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum Bevel {
+    #[default]
+    None,
+    /// Light at the top left, dark at the bottom right.
+    Raised,
+    /// Dark at the top left, light at the bottom right.
+    Lowered,
+}
+
+/// A plain rectangular container with optional bevels and a centered caption (VCL's
+/// `TPanel`). Panels fill their background with the face color.
+#[derive(Debug, Clone)]
+pub struct Panel {
+    base: Base,
+    caption: String,
+    bevel_outer: Bevel,
+    bevel_inner: Bevel,
+    bevel_width: i32,
+    border_width: i32,
+}
+
+impl Default for Panel {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Panel {
+    /// A 185×41 panel with a raised outer bevel, VCL's defaults.
+    pub fn new() -> Self {
+        Self {
+            base: Base::with_size(185, 41),
+            caption: String::new(),
+            bevel_outer: Bevel::Raised,
+            bevel_inner: Bevel::None,
+            bevel_width: 1,
+            border_width: 0,
+        }
+    }
+
+    common_widget_methods!();
+
+    /// Text centered in the panel.
+    pub fn caption(mut self, caption: impl Into<String>) -> Self {
+        self.caption = caption.into();
+        self
+    }
+
+    pub fn bevel_outer(mut self, bevel: Bevel) -> Self {
+        self.bevel_outer = bevel;
+        self
+    }
+
+    pub fn bevel_inner(mut self, bevel: Bevel) -> Self {
+        self.bevel_inner = bevel;
+        self
+    }
+
+    /// The width of each bevel in pixels.
+    pub fn bevel_width(mut self, width: i32) -> Self {
+        self.bevel_width = width.max(1);
+        self
+    }
+
+    /// Space between the outer and inner bevels.
+    pub fn border_width(mut self, width: i32) -> Self {
+        self.border_width = width.max(0);
+        self
+    }
+
+    pub fn get_caption(&self) -> &str {
+        &self.caption
+    }
+
+    pub fn set_caption(&mut self, caption: impl Into<String>) {
+        self.caption = caption.into();
+    }
+
+    pub fn set_bevel_outer(&mut self, bevel: Bevel) {
+        self.bevel_outer = bevel;
+    }
+
+    pub fn set_bevel_inner(&mut self, bevel: Bevel) {
+        self.bevel_inner = bevel;
+    }
+
+    /// How far the bevels and border reach in from each edge.
+    fn inset(&self) -> i32 {
+        let bevels = [self.bevel_outer, self.bevel_inner]
+            .iter()
+            .filter(|b| **b != Bevel::None)
+            .count() as i32;
+        bevels * self.bevel_width + self.border_width
+    }
+}
+
+impl Container for Panel {}
+
+impl<M: 'static> WidgetImpl<M> for Panel {
+    fn base(&self) -> &Base {
+        &self.base
+    }
+
+    fn base_mut(&mut self) -> &mut Base {
+        &mut self.base
+    }
+
+    fn accessible(&self) -> Accessible {
+        Accessible {
+            role: Role::Panel,
+            name: self.caption.clone(),
+            value: None,
+            checked: None,
+        }
+    }
+
+    fn is_container(&self) -> bool {
+        true
+    }
+
+    fn align_rect(&self, size: Size, _font: Option<&Font>) -> Rect {
+        Rect::new(0, 0, size.width, size.height).inset(self.inset())
+    }
+
+    fn paint(&self, cx: &mut PaintCx<'_>) {
+        let mut rect = cx.rect;
+        let face = cx.scheme.button_face;
+        cx.list().fill_rect(rect, face);
+        for (i, bevel) in [self.bevel_outer, self.bevel_inner].into_iter().enumerate() {
+            if i == 1 {
+                rect = rect.inset(self.border_width);
+            }
+            let edge = match bevel {
+                Bevel::None => continue,
+                Bevel::Raised => Edge::RaisedThin,
+                Bevel::Lowered => Edge::SunkenThin,
+            };
+            for _ in 0..self.bevel_width {
+                cx.edge(rect, edge);
+                rect = rect.inset(1);
+            }
+        }
+        if !self.caption.is_empty() {
+            let size = cx.measure(&self.caption, TextStyle::default());
+            let origin = Point::new(
+                rect.x + (rect.width - size.width) / 2,
+                rect.y + (rect.height - size.height) / 2,
+            );
+            let color = cx.scheme.button_text;
+            cx.caption_text(origin, &self.caption, color, self.base.enabled, None);
+        }
+    }
+}
+
+impl<M: 'static> Widget<M> for Panel {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::text::tiny_font;
+
+    #[test]
+    fn panel_align_area_is_inside_the_bevels() {
+        let panel = Panel::new()
+            .bevel_inner(Bevel::Lowered)
+            .bevel_width(2)
+            .border_width(3);
+        assert_eq!(
+            WidgetImpl::<()>::align_rect(&panel, Size::new(100, 50), None),
+            Rect::new(7, 7, 86, 36)
+        );
+    }
+
+    #[test]
+    fn group_box_align_area_is_below_the_caption() {
+        let font = tiny_font();
+        // The tiny font is 4 pixels high.
+        assert_eq!(
+            WidgetImpl::<()>::align_rect(&GroupBox::new("A"), Size::new(100, 50), Some(&font)),
+            Rect::new(2, 6, 96, 42)
+        );
+    }
+}

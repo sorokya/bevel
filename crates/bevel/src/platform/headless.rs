@@ -4,13 +4,17 @@ use std::{cell::RefCell, path::PathBuf, rc::Rc};
 
 use winit::{dpi::PhysicalSize, window::WindowId};
 
-use super::{GpuState, Headless, Host, HostKind, HostWindow, Mode, Runner, layouts, widget_rect};
+use super::{
+    GpuState, Headless, Host, HostKind, HostWindow, Mode, Runner, clipboard::Clipboard,
+    form_client, layouts,
+};
 use crate::{
     Error,
     app::{Application, FormId, Ui},
     geometry::{Point, Rect},
+    input::{Key, KeyEvent, Modifiers},
     render,
-    widget::{Handle, Widget},
+    widget::{Accessible, Handle, Widget},
 };
 
 /// Runs an [`Application`] in memory: its forms are virtual windows on an in-memory desktop
@@ -75,6 +79,7 @@ impl<A: Application> Harness<A> {
         );
         runner.gpu = Some(render::init_headless()?);
         runner.gpu_state = GpuState::Ready;
+        runner.clipboard = Clipboard::Memory(String::new());
         runner.app = Some(A::init(&mut runner.ui));
         let mut harness = Self { runner, window };
         harness.settle();
@@ -83,6 +88,7 @@ impl<A: Application> Harness<A> {
 
     /// Delivers queued messages and applies changes, as the event loop does after each event.
     fn settle(&mut self) {
+        self.runner.flush_clipboard();
         self.runner.update_forms();
         self.runner.place_virtual_forms();
         self.runner.apply_changes();
@@ -121,11 +127,213 @@ impl<A: Application> Harness<A> {
         self.settle();
     }
 
-    /// Moves the pointer to `point` and clicks the left button.
+    /// Moves the pointer to `point` and clicks the left button. Clicks from separate calls
+    /// never count as a double click.
     pub fn click(&mut self, point: Point) {
+        self.forget_clicks();
         self.pointer_move(point);
         self.pointer_down();
         self.pointer_up();
+    }
+
+    /// Presses or releases `button` where the pointer is. The left button goes through
+    /// [`pointer_down`](Self::pointer_down) and [`pointer_up`](Self::pointer_up); the right
+    /// one also asks for a context menu when it is released over a form.
+    pub fn mouse_button(&mut self, button: crate::input::MouseButton, pressed: bool) {
+        match (button, pressed) {
+            (crate::input::MouseButton::Left, true) => self.runner.pointer_pressed(self.window),
+            (crate::input::MouseButton::Left, false) => self.runner.pointer_released(self.window),
+            (crate::input::MouseButton::Right, _) => self.runner.right_button(self.window, pressed),
+            (button, _) => self.runner.widget_button(self.window, button, pressed),
+        }
+        self.settle();
+    }
+
+    /// Moves the pointer to `point` and clicks the right button.
+    pub fn right_click(&mut self, point: Point) {
+        self.pointer_move(point);
+        self.runner.right_button(self.window, true);
+        self.settle();
+        self.runner.right_button(self.window, false);
+        self.settle();
+    }
+
+    /// Fires the timers that are due now, as the event loop does when it wakes for them.
+    pub fn fire_due_timers(&mut self) {
+        self.runner.ui.fire_timers(web_time::Instant::now());
+        self.settle();
+    }
+
+    /// Waits up to `timeout` for a message from a background thread or task
+    /// ([`Ui::sender`], [`Ui::spawn`]), then delivers every message that has arrived.
+    /// Returns whether one came.
+    pub fn wait_for_message(&mut self, timeout: std::time::Duration) -> bool {
+        let deadline = std::time::Instant::now() + timeout;
+        loop {
+            let arrived = !self
+                .runner
+                .ui
+                .inbox
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .is_empty();
+            if arrived {
+                self.settle();
+                return true;
+            }
+            if std::time::Instant::now() >= deadline {
+                return false;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
+
+    /// Fires every pending timer once, however far off it is: a submenu's hover delay, one
+    /// auto-repeat of a held scroll arrow, or one tick of each app timer ([`Ui::set_timer`]).
+    /// Timers they set again wait for the next call.
+    pub fn run_timers(&mut self) {
+        if self.runner.ui.next_timer().is_some() {
+            let later = web_time::Instant::now() + std::time::Duration::from_secs(3600);
+            self.runner.ui.fire_timers(later);
+            self.settle();
+        }
+    }
+
+    /// Turns the mouse wheel at `point` by `notches` (positive: away from the user, which
+    /// scrolls up).
+    pub fn wheel(&mut self, point: Point, notches: i32) {
+        self.pointer_move(point);
+        let delta = winit::event::MouseScrollDelta::LineDelta(0.0, notches as f32);
+        self.runner.wheel(self.window, delta);
+        self.settle();
+    }
+
+    /// Turns the horizontal wheel at `point` by `notches` (positive: to the right), as a
+    /// tilt wheel or a touchpad's sideways swipe does.
+    pub fn hwheel(&mut self, point: Point, notches: i32) {
+        self.pointer_move(point);
+        // winit's horizontal delta is positive where the content moves right, which is
+        // scrolling left.
+        let delta = winit::event::MouseScrollDelta::LineDelta(-notches as f32, 0.0);
+        self.runner.wheel(self.window, delta);
+        self.settle();
+    }
+
+    /// Double-clicks the left button at `point`.
+    pub fn double_click(&mut self, point: Point) {
+        self.forget_clicks();
+        self.pointer_move(point);
+        for _ in 0..2 {
+            self.pointer_down();
+            self.pointer_up();
+        }
+    }
+
+    fn forget_clicks(&mut self) {
+        if let Some(host) = self.runner.hosts.get_mut(&self.window) {
+            host.last_click = None;
+        }
+    }
+
+    /// Holds `modifiers` for the following pointer and wheel events (none releases them).
+    pub fn hold(&mut self, modifiers: Modifiers) {
+        if let Some(host) = self.runner.hosts.get_mut(&self.window) {
+            host.modifiers = modifiers;
+        }
+    }
+
+    /// Holds Shift for the following pointer events (`true`) or releases it.
+    pub fn hold_shift(&mut self, held: bool) {
+        if let Some(host) = self.runner.hosts.get_mut(&self.window) {
+            host.modifiers.shift = held;
+        }
+    }
+
+    /// Presses and releases a key with `modifiers` held, in the active form.
+    pub fn press_key(&mut self, key: Key, modifiers: Modifiers) {
+        let press = KeyEvent::press(key, modifiers);
+        self.runner.key_input(self.window, &press);
+        self.settle();
+        self.runner.key_input(self.window, &press.release());
+        self.settle();
+    }
+
+    /// Types `text` one character at a time, as key presses (Shift for capitals).
+    pub fn type_text(&mut self, text: &str) {
+        for c in text.chars() {
+            let lower = c.to_lowercase().next().unwrap_or(c);
+            let shift = lower != c;
+            let key = if c == ' ' {
+                Key::Space
+            } else {
+                Key::Char(lower)
+            };
+            let mut press = KeyEvent::press(
+                key,
+                Modifiers {
+                    shift,
+                    ..Modifiers::NONE
+                },
+            );
+            press.text = Some(c.to_string());
+            self.runner.key_input(self.window, &press);
+            self.runner.key_input(self.window, &press.release());
+            self.settle();
+        }
+    }
+
+    /// Sends IME composition text (empty to end it) to the focused widget.
+    pub fn ime_preedit(&mut self, text: &str) {
+        let ime = winit::event::Ime::Preedit(text.to_owned(), None);
+        self.runner.ime_input(self.window, ime);
+        self.settle();
+    }
+
+    /// Sends text committed by an IME to the focused widget.
+    pub fn ime_commit(&mut self, text: &str) {
+        let ime = winit::event::Ime::Commit(text.to_owned());
+        self.runner.ime_input(self.window, ime);
+        self.settle();
+    }
+
+    /// The text on the harness's clipboard (tests never touch the system clipboard).
+    pub fn clipboard(&self) -> &str {
+        match &self.runner.clipboard {
+            Clipboard::Memory(text) => text,
+            #[allow(unreachable_patterns)]
+            _ => "",
+        }
+    }
+
+    pub fn set_clipboard(&mut self, text: &str) {
+        self.runner.clipboard = Clipboard::Memory(text.to_owned());
+    }
+
+    /// Gives a widget the keyboard focus, as the app's `ui.focus(handle)` does.
+    pub fn focus_widget<W: Widget<A::Message>>(&mut self, widget: Handle<W>) {
+        self.runner.ui.focus(widget);
+        self.settle();
+    }
+
+    /// Whether the widget has the keyboard focus.
+    pub fn has_focus<W: Widget<A::Message>>(&self, widget: Handle<W>) -> bool {
+        self.runner.ui.has_focus(widget)
+    }
+
+    /// What the widget reports to assistive technology.
+    pub fn accessible<W: Widget<A::Message>>(&self, widget: Handle<W>) -> Option<Accessible> {
+        let entry = self.runner.ui.widgets.get(widget.id)?;
+        Some(entry.widget.accessible())
+    }
+
+    /// The first widget of type `W` whose accessible name is `name` (the caption without
+    /// its `&`).
+    pub fn find<W: Widget<A::Message>>(&self, name: &str) -> Option<Handle<W>> {
+        let ui = &self.runner.ui;
+        ui.widgets.iter().find_map(|(id, entry)| {
+            let any: &dyn std::any::Any = &*entry.widget;
+            (any.is::<W>() && entry.widget.accessible().name == name).then(|| Handle::new(id))
+        })
     }
 
     /// Presses at `from`, moves to `to` and releases: dragging a caption, border or widget.
@@ -149,18 +357,17 @@ impl<A: Application> Harness<A> {
         ));
     }
 
-    /// Where a widget is on the desktop, in logical pixels.
+    /// Where a widget is on the desktop, in logical pixels. `None` if it or a parent is
+    /// hidden.
     pub fn widget_rect<W: Widget<A::Message>>(&self, widget: Handle<W>) -> Option<Rect> {
-        let entry = self.runner.ui.widgets.get(widget.id)?;
-        let base = entry.widget.base();
-        if !base.visible {
+        let ui = &self.runner.ui;
+        let entry = ui.widgets.get(widget.id)?;
+        if !ui.is_shown(widget.id) {
             return None;
         }
         let host = self.runner.hosts.get(&self.window)?;
-        let (_, layout) = layouts(&self.runner.ui, host)
-            .into_iter()
-            .find(|(id, _)| *id == entry.form)?;
-        Some(widget_rect(base, layout.client))
+        let client = form_client(ui, host, entry.form);
+        Some(entry.rect.translate(client.origin()))
     }
 
     /// A form's outer rectangle on the desktop, in logical pixels.

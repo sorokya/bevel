@@ -19,11 +19,13 @@ pub(crate) struct Vertex {
     pub color: [u8; 4],
 }
 
-/// A run of indices drawn with one scissor rectangle (in device pixels).
+/// A run of indices drawn with one scissor rectangle (in device pixels) and one texture.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Batch {
     pub clip: Option<Rect>,
     pub indices: std::ops::Range<u32>,
+    /// A viewport's texture (`Viewport`), or `None` for the atlas.
+    pub texture: Option<u64>,
 }
 
 pub(crate) struct DrawList {
@@ -33,6 +35,8 @@ pub(crate) struct DrawList {
     batches: Vec<Batch>,
     /// Active clips in logical pixels, innermost last (already intersected).
     clips: Vec<Rect>,
+    /// The viewports drawn this frame and their sizes in device pixels.
+    viewports: Vec<(u64, (u32, u32))>,
 }
 
 impl DrawList {
@@ -43,6 +47,7 @@ impl DrawList {
             indices: Vec::new(),
             batches: Vec::new(),
             clips: Vec::new(),
+            viewports: Vec::new(),
         }
     }
 
@@ -53,6 +58,32 @@ impl DrawList {
         self.indices.clear();
         self.batches.clear();
         self.clips.clear();
+        self.viewports.clear();
+    }
+
+    /// The viewports drawn this frame, with their sizes in device pixels.
+    pub fn viewports(&self) -> &[(u64, (u32, u32))] {
+        &self.viewports
+    }
+
+    /// The scale from logical to device pixels.
+    pub fn scale(&self) -> i32 {
+        self.scale
+    }
+
+    /// Draws the whole of viewport `texture` over `dest`, one texel per device pixel, and
+    /// records that it needs a `dest`-sized texture.
+    pub fn viewport(&mut self, dest: Rect, texture: u64) {
+        if dest.is_empty() {
+            return;
+        }
+        let s = self.scale;
+        let size = ((dest.width * s) as u32, (dest.height * s) as u32);
+        if !self.viewports.iter().any(|(id, _)| *id == texture) {
+            self.viewports.push((texture, size));
+        }
+        let uvs = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+        self.quad_in(dest, uvs, [Color::rgb(0xffffff); 4], Some(texture));
     }
 
     /// Restricts drawing to `rect` (intersected with any enclosing clip) until `pop_clip`.
@@ -80,10 +111,6 @@ impl DrawList {
 
     pub fn hline(&mut self, x: i32, y: i32, width: i32, color: Color) {
         self.fill_rect(Rect::new(x, y, width, 1), color);
-    }
-
-    pub fn vline(&mut self, x: i32, y: i32, height: i32, color: Color) {
-        self.fill_rect(Rect::new(x, y, 1, height), color);
     }
 
     /// Fills `rect` with a left-to-right gradient, interpolated in sRGB like Win32's
@@ -131,6 +158,17 @@ impl DrawList {
     /// Adds a quad with per-corner atlas coordinates and colors: top-left, top-right,
     /// bottom-right, bottom-left.
     fn quad(&mut self, rect: Rect, uvs: [[f32; 2]; 4], colors: [Color; 4]) {
+        self.quad_in(rect, uvs, colors, None);
+    }
+
+    /// [`quad`](Self::quad) sampling `texture` (a viewport's) instead of the atlas.
+    fn quad_in(
+        &mut self,
+        rect: Rect,
+        uvs: [[f32; 2]; 4],
+        colors: [Color; 4],
+        texture: Option<u64>,
+    ) {
         if rect.is_empty() {
             return;
         }
@@ -158,12 +196,17 @@ impl DrawList {
         let device_clip =
             clip.map(|clip| Rect::new(clip.x * s, clip.y * s, clip.width * s, clip.height * s));
         match self.batches.last_mut() {
-            Some(batch) if batch.clip == device_clip && batch.indices.end == start => {
+            Some(batch)
+                if batch.clip == device_clip
+                    && batch.texture == texture
+                    && batch.indices.end == start =>
+            {
                 batch.indices.end = end;
             }
             _ => self.batches.push(Batch {
                 clip: device_clip,
                 indices: start..end,
+                texture,
             }),
         }
     }
@@ -229,19 +272,34 @@ mod tests {
             [
                 Batch {
                     clip: None,
-                    indices: 0..12
+                    indices: 0..12,
+                    texture: None,
                 },
                 Batch {
                     clip: Some(Rect::new(2, 2, 20, 20)),
-                    indices: 12..18
+                    indices: 12..18,
+                    texture: None,
                 },
                 // Nested clips intersect: (5,5)-(11,11) logical.
                 Batch {
                     clip: Some(Rect::new(10, 10, 12, 12)),
-                    indices: 18..24
+                    indices: 18..24,
+                    texture: None,
                 },
             ]
         );
+    }
+
+    #[test]
+    fn a_viewport_gets_its_own_batch_and_device_size() {
+        let mut list = DrawList::new();
+        list.reset(2);
+        list.fill_rect(Rect::new(0, 0, 4, 4), Color::rgb(0));
+        list.viewport(Rect::new(10, 10, 30, 20), 7);
+        list.fill_rect(Rect::new(0, 0, 4, 4), Color::rgb(0));
+        let textures: Vec<Option<u64>> = list.batches().iter().map(|b| b.texture).collect();
+        assert_eq!(textures, [None, Some(7), None]);
+        assert_eq!(list.viewports(), [(7, (60, 40))]);
     }
 
     #[test]

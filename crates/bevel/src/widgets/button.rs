@@ -1,22 +1,30 @@
 use crate::{
-    frame::draw_edge,
+    frame::paint_button_edge,
     geometry::{Point, Rect},
+    input::{Key, KeyEvent},
     paint::PaintCx,
-    text::{TextStyle, parse_mnemonic},
+    text::{TextStyle, mnemonic_char, parse_mnemonic},
+    theme::classic::frame_rect,
     widget::{
-        Base, EventCx, PointerEvent, PointerKind, Widget, common_widget_methods, sealed::WidgetImpl,
+        Accessible, Base, EventCx, Mnemonic, Notify, PointerEvent, PointerKind, Role, Widget,
+        common_widget_methods, sealed::WidgetImpl,
     },
 };
 
-/// A push button (VCL's `TButton`). A `&` in the caption underlines the next character.
+/// A push button (VCL's `TButton`). A `&` in the caption underlines the next character, and
+/// Alt with that letter clicks the button.
 pub struct Button<M> {
     base: Base,
     caption: String,
     default: bool,
+    cancel: bool,
     on_click: Option<Box<dyn Fn() -> M>>,
+    modal_result: Option<crate::dialog::ModalResult>,
     /// The left button went down on this button and hasn't been released.
     held: bool,
-    /// Held and the pointer is over the button: drawn pushed in.
+    /// Space is down.
+    space: bool,
+    /// Held and the pointer is over the button, or Space is down: drawn pushed in.
     pushed: bool,
 }
 
@@ -26,18 +34,23 @@ impl<M> std::fmt::Debug for Button<M> {
             .field("base", &self.base)
             .field("caption", &self.caption)
             .field("default", &self.default)
+            .field("cancel", &self.cancel)
             .finish_non_exhaustive()
     }
 }
 
 impl<M: 'static> Button<M> {
+    /// A 75×25 button, VCL's default size.
     pub fn new(caption: impl Into<String>) -> Self {
         Self {
-            base: Base::default(),
+            base: Base::with_size(75, 25),
             caption: caption.into(),
             default: false,
+            cancel: false,
             on_click: None,
+            modal_result: None,
             held: false,
+            space: false,
             pushed: false,
         }
     }
@@ -53,9 +66,23 @@ impl<M: 'static> Button<M> {
         self
     }
 
-    /// Makes this the form's default button (VCL's `Default`): it gets a dark outline.
+    /// Makes this the form's default button (VCL's `Default`): Enter clicks it, and it has a
+    /// dark outline while no other button has the focus.
     pub fn default(mut self, default: bool) -> Self {
         self.default = default;
+        self
+    }
+
+    /// Makes this the form's cancel button (VCL's `Cancel`): Esc clicks it.
+    pub fn cancel(mut self, cancel: bool) -> Self {
+        self.cancel = cancel;
+        self
+    }
+
+    /// Closes the button's modal form with `result` when clicked (VCL's `ModalResult`),
+    /// after sending its own message.
+    pub fn modal_result(mut self, result: crate::dialog::ModalResult) -> Self {
+        self.modal_result = Some(result);
         self
     }
 
@@ -70,6 +97,26 @@ impl<M: 'static> Button<M> {
     pub fn set_default(&mut self, default: bool) {
         self.default = default;
     }
+
+    pub fn set_cancel(&mut self, cancel: bool) {
+        self.cancel = cancel;
+    }
+
+    fn click(&self, cx: &mut EventCx<'_, M>) {
+        if let Some(message) = &self.on_click {
+            cx.emit(message());
+        }
+        if let Some(result) = self.modal_result {
+            cx.notify = Some(Notify::ModalResult(result));
+        }
+    }
+
+    fn set_pushed(&mut self, pushed: bool, cx: &mut EventCx<'_, M>) {
+        if pushed != self.pushed {
+            self.pushed = pushed;
+            cx.request_redraw();
+        }
+    }
 }
 
 impl<M: 'static> WidgetImpl<M> for Button<M> {
@@ -81,52 +128,69 @@ impl<M: 'static> WidgetImpl<M> for Button<M> {
         &mut self.base
     }
 
+    fn accessible(&self) -> Accessible {
+        Accessible {
+            role: Role::Button,
+            name: parse_mnemonic(&self.caption).0,
+            value: None,
+            checked: None,
+        }
+    }
+
     fn focusable(&self) -> bool {
         true
     }
 
+    fn is_push_button(&self) -> bool {
+        true
+    }
+
+    fn is_default(&self) -> bool {
+        self.default
+    }
+
+    fn is_cancel(&self) -> bool {
+        self.cancel
+    }
+
+    fn mnemonic(&self) -> Option<(char, Mnemonic)> {
+        mnemonic_char(&self.caption).map(|c| (c, Mnemonic::Click))
+    }
+
+    fn activate(&mut self, cx: &mut EventCx<'_, M>) {
+        self.click(cx);
+    }
+
     fn paint(&self, cx: &mut PaintCx<'_>) {
         let s = cx.scheme;
-        let (face, frame, dark, shadow, light, highlight) = (
-            s.button_face,
-            s.window_frame,
-            s.button_dark_shadow,
-            s.button_shadow,
-            s.button_light,
-            s.button_highlight,
-        );
+        let (face, frame, shadow) = (s.button_face, s.window_frame, s.button_shadow);
         let mut rect = cx.rect;
-        let outlined = self.default || cx.focused || self.pushed;
-        let list = cx.list();
+        let list = &mut *cx.text.list;
         list.fill_rect(rect, face);
-        if outlined {
+        if cx.is_default {
             frame_rect(list, rect, frame);
             rect = rect.inset(1);
         }
         if self.pushed {
-            // DFCS_PUSHED on a focused button: a flat shadow frame.
+            // A pushed default button: a flat shadow frame inside the outline.
             frame_rect(list, rect, shadow);
         } else {
-            draw_edge(list, rect, [highlight, dark], [light, shadow]);
+            paint_button_edge(list, rect, false, s);
         }
 
         let (text, underline) = parse_mnemonic(&self.caption);
-        let style = TextStyle::default();
-        let size = cx.measure(&text, style);
+        let size = cx.measure(&text, TextStyle::default());
         let shift = i32::from(self.pushed);
+        // Win32 centers the caption above the bottom shadow row: in a 23-pixel button the
+        // 13-pixel text cell starts 4 pixels down (measured on Windows 98).
         let origin = Point::new(
             cx.rect.x + (cx.rect.width - size.width) / 2 + shift,
-            cx.rect.y + (cx.rect.height - size.height) / 2 + shift,
+            cx.rect.y + (cx.rect.height - 1 - size.height) / 2 + shift,
         );
-        if self.base.enabled {
-            let color = cx.scheme.button_text;
-            cx.text(origin, &text, color, style, underline);
-        } else {
-            cx.embossed_text(origin, &text, style, underline);
-        }
+        let color = cx.scheme.button_text;
+        cx.caption_text(origin, &text, color, self.base.enabled, underline);
         if cx.focused {
-            let color = cx.scheme.button_text;
-            cx.focus_rect(cx.rect.inset(4), color);
+            cx.focus_rect(cx.rect.inset(4));
         }
     }
 
@@ -137,34 +201,54 @@ impl<M: 'static> WidgetImpl<M> for Button<M> {
                 true
             }
             PointerKind::Move | PointerKind::Enter | PointerKind::Leave => {
-                self.held && event.inside
+                (self.held && event.inside) || self.space
             }
             PointerKind::Up => {
-                if self.held
-                    && event.inside
-                    && let Some(message) = &self.on_click
-                {
-                    cx.emit(message());
+                if self.held && event.inside {
+                    self.click(cx);
                 }
                 self.held = false;
-                false
+                self.space
             }
         };
-        if pushed != self.pushed {
-            self.pushed = pushed;
-            cx.request_redraw();
+        self.set_pushed(pushed, cx);
+    }
+
+    fn key(&mut self, event: &KeyEvent, cx: &mut EventCx<'_, M>) -> bool {
+        if event.key != Key::Space {
+            return false;
         }
+        if event.pressed {
+            if !event.repeat {
+                self.space = true;
+                self.set_pushed(true, cx);
+            }
+        } else if self.space {
+            self.space = false;
+            self.set_pushed(self.held, cx);
+            if !self.held {
+                self.click(cx);
+            }
+        }
+        true
+    }
+
+    fn focus(&mut self, focused: bool, _select: bool, cx: &mut EventCx<'_, M>) {
+        if !focused && self.space {
+            self.space = false;
+            self.set_pushed(false, cx);
+        }
+        cx.request_redraw();
     }
 }
 
 impl<M: 'static> Widget<M> for Button<M> {}
 
-/// A one-pixel outline just inside `rect`.
-fn frame_rect(list: &mut crate::render::DrawList, rect: Rect, color: crate::color::Color) {
-    list.hline(rect.x, rect.y, rect.width, color);
-    list.hline(rect.x, rect.bottom() - 1, rect.width, color);
-    list.vline(rect.x, rect.y + 1, rect.height - 2, color);
-    list.vline(rect.right() - 1, rect.y + 1, rect.height - 2, color);
+/// Where Win32 puts the focus rectangle of a check box or radio button caption drawn at
+/// `origin`: one pixel around the text cell, and two below it (16 pixels tall for 8-point
+/// MS Sans Serif, as measured on Windows 98).
+pub(crate) fn text_focus_rect(origin: Point, size: crate::geometry::Size) -> Rect {
+    Rect::new(origin.x - 1, origin.y - 1, size.width + 2, size.height + 3)
 }
 
 #[cfg(test)]
@@ -172,21 +256,31 @@ mod tests {
     use std::collections::VecDeque;
 
     use super::*;
+    use crate::input::Modifiers;
 
     fn send(button: &mut Button<u8>, kind: PointerKind, inside: bool) -> (Vec<u8>, bool) {
         let mut queue = VecDeque::new();
-        let mut cx = EventCx {
-            queue: &mut queue,
-            redraw: false,
-        };
+        let mut cx = EventCx::new(&mut queue);
         let event = PointerEvent {
             kind,
             position: Point::default(),
             inside,
+            clicks: 1,
+            shift: false,
+            ctrl: false,
+            alt: false,
+            button: crate::input::MouseButton::Left,
         };
         button.pointer(event, &mut cx);
         let redraw = cx.redraw;
         (queue.into(), redraw)
+    }
+
+    fn key(button: &mut Button<u8>, event: &KeyEvent) -> Vec<u8> {
+        let mut queue = VecDeque::new();
+        let mut cx = EventCx::new(&mut queue);
+        button.key(event, &mut cx);
+        queue.into()
     }
 
     #[test]
@@ -217,5 +311,25 @@ mod tests {
         let mut button = Button::new("OK").on_click(1);
         assert_eq!(send(&mut button, PointerKind::Enter, true), (vec![], false));
         assert_eq!(send(&mut button, PointerKind::Move, true), (vec![], false));
+    }
+
+    #[test]
+    fn space_pushes_on_press_and_clicks_on_release() {
+        let mut button = Button::new("OK").on_click(3);
+        let press = KeyEvent::press(Key::Space, Modifiers::NONE);
+        assert_eq!(key(&mut button, &press), vec![]);
+        assert!(button.pushed);
+        assert_eq!(key(&mut button, &press.release()), vec![3]);
+        assert!(!button.pushed);
+    }
+
+    #[test]
+    fn mnemonic_is_the_underlined_letter() {
+        let button = Button::<u8>::new("E&xit");
+        assert_eq!(
+            WidgetImpl::<u8>::mnemonic(&button),
+            Some(('x', Mnemonic::Click))
+        );
+        assert_eq!(WidgetImpl::<u8>::mnemonic(&Button::<u8>::new("OK")), None);
     }
 }

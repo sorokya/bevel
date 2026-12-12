@@ -6,9 +6,16 @@ use std::collections::HashMap;
 
 pub use font::Font;
 
+/// A tiny two-glyph font for unit tests ('A' and ' ', 4 pixels high).
+#[cfg(test)]
+pub(crate) fn tiny_font() -> Font {
+    Font::from_bytes(&font::tests::tiny_font_bytes()).expect("valid test font")
+}
+
 use crate::{
     color::Color,
     geometry::{Point, Rect, Size},
+    image::Image,
     render::{Atlas, DrawList},
 };
 
@@ -31,16 +38,49 @@ impl Default for TextStyle {
     }
 }
 
-/// Glyphs already copied into the atlas, keyed by (strike, character, bold).
+/// Glyphs already copied into the atlas, keyed by (strike, character, bold), and images,
+/// keyed by their id.
 #[derive(Default)]
 pub(crate) struct GlyphCache {
     entries: HashMap<(usize, char, bool), Option<Rect>>,
+    images: HashMap<u64, Option<Rect>>,
 }
 
+/// The largest side an image keeps in the atlas; bigger ones are scaled down to fit.
+const MAX_IMAGE: u32 = crate::render::ATLAS_SIZE / 2;
+
 impl GlyphCache {
-    /// Forgets every glyph, for example after the font changed.
+    /// Forgets every glyph and image, for example after the font changed.
     pub fn clear(&mut self) {
         self.entries.clear();
+        self.images.clear();
+    }
+
+    /// The atlas region holding `image`, copying it in on first use. Images larger than
+    /// half the atlas are scaled down (nearest neighbor) to fit.
+    pub(crate) fn image(&mut self, atlas: &mut Atlas, image: &Image) -> Option<Rect> {
+        *self.images.entry(image.id()).or_insert_with(|| {
+            let (w, h) = (image.width(), image.height());
+            let scale = (f64::from(MAX_IMAGE) / f64::from(w.max(h))).min(1.0);
+            let (sw, sh) = (
+                ((f64::from(w) * scale) as u32).max(1),
+                ((f64::from(h) * scale) as u32).max(1),
+            );
+            let region = atlas.allocate(sw, sh)?;
+            if (sw, sh) == (w, h) {
+                atlas.write(region, image.rgba());
+            } else {
+                let mut rgba = Vec::with_capacity((sw * sh * 4) as usize);
+                for y in 0..sh {
+                    for x in 0..sw {
+                        let c = image.pixel(x * w / sw, y * h / sh);
+                        rgba.extend_from_slice(&[c.r, c.g, c.b, c.a]);
+                    }
+                }
+                atlas.write(region, &rgba);
+            }
+            Some(region)
+        })
     }
 
     /// The atlas region holding the glyph, rasterizing it on first use. `None` for blank
@@ -104,6 +144,13 @@ pub(crate) fn parse_mnemonic(caption: &str) -> (String, Option<usize>) {
     (text, underline)
 }
 
+/// The lowercase accelerator letter of a caption (`"E&xit"` → `'x'`).
+pub(crate) fn mnemonic_char(caption: &str) -> Option<char> {
+    let (text, underline) = parse_mnemonic(caption);
+    let c = text.chars().nth(underline?)?;
+    c.to_lowercase().next()
+}
+
 /// Draws text into a draw list using a font and the glyph cache.
 pub(crate) struct TextPainter<'a> {
     pub list: &'a mut DrawList,
@@ -158,6 +205,32 @@ impl TextPainter<'_> {
 }
 
 /// The size of `text` on one line; zero without a font.
+/// `text` cut to fit `width` with "..." at the end, as `DT_END_ELLIPSIS` does for list
+/// view cells and header items. Returns `text` itself when it fits.
+pub(crate) fn ellipsize<'t>(
+    font: Option<&Font>,
+    text: &'t str,
+    width: i32,
+    style: TextStyle,
+) -> std::borrow::Cow<'t, str> {
+    if measure(font, text, style).width <= width {
+        return std::borrow::Cow::Borrowed(text);
+    }
+    let dots = measure(font, "...", style).width;
+    let mut fitted = String::new();
+    let mut used = 0;
+    for c in text.chars() {
+        let w = measure(font, c.encode_utf8(&mut [0; 4]), style).width;
+        if used + w + dots > width {
+            break;
+        }
+        used += w;
+        fitted.push(c);
+    }
+    fitted.push_str("...");
+    std::borrow::Cow::Owned(fitted)
+}
+
 pub(crate) fn measure(font: Option<&Font>, text: &str, style: TextStyle) -> Size {
     let Some(font) = font else {
         return Size::default();
@@ -183,6 +256,9 @@ mod tests {
         assert_eq!(parse_mnemonic("Save && Exit"), ("Save & Exit".into(), None));
         assert_eq!(parse_mnemonic("a&&b&c"), ("a&bc".into(), Some(3)));
         assert_eq!(parse_mnemonic("trailing&"), ("trailing".into(), None));
+        assert_eq!(mnemonic_char("E&xit"), Some('x'));
+        assert_eq!(mnemonic_char("&Open"), Some('o'));
+        assert_eq!(mnemonic_char("Save && Exit"), None);
     }
 
     #[test]

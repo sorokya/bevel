@@ -19,17 +19,25 @@ workspace = true
 [dependencies]
 bytemuck = { version = "1", features = ["derive"] }
 log = "0.4"
+# PNG images (BMP is decoded by bevel itself).
+png = "0.18"
+# Scheme files (DESIGN.md §7).
+ron = { version = "0.12", default-features = false, features = ["std"] }
+serde = { version = "1", features = ["derive"] }
 slotmap = "1"
+# `Instant` that works in the browser too (caret blinking, double clicks).
+web-time = "1"
 # Default backends (Vulkan, Metal, DX12, GLES, WebGPU) plus WebGL2 as the browser fallback.
 wgpu = { version = "31", features = ["webgl"] }
 # No default features: bevel draws its own window decorations, so the Adwaita CSD is not needed.
 winit = { version = "=0.31.0-beta.5", default-features = false, features = ["x11", "wayland", "wayland-dlopen"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-png = "0.18"
+# The system clipboard. No default features: they add image support.
+arboard = { version = "3", default-features = false, features = ["wayland-data-control"] }
 pollster = "1"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen.workspace = true
 wasm-bindgen-futures = "0.4"
-web-sys = { workspace = true, features = ["console", "Document", "Element", "HtmlCanvasElement", "HtmlElement", "CssStyleDeclaration", "Window"] }
+web-sys = { workspace = true, features = ["Clipboard", "console", "Document", "Element", "HtmlCanvasElement", "HtmlElement", "CssStyleDeclaration", "Navigator", "Window"] }

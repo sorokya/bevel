@@ -14,6 +14,10 @@ pub enum ErrorKind {
     Mount,
     /// A font file is invalid or unsupported.
     Font,
+    /// A color scheme file is invalid.
+    Scheme,
+    /// An image file is invalid or unsupported.
+    Image,
 }
 
 /// An error from running a bevel app.

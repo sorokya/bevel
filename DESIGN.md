@@ -409,7 +409,10 @@ Text editing: caret, selection, clipboard, undo for single-line `Edit` and multi
 
 - Focus and tab order (`TabOrder`, `TabStop`), Tab and Shift+Tab, arrow keys inside groups.
 - `&` accelerators in captions, with underlines shown when Alt is pressed (Win2000+
-  behavior: hidden until Alt is used).
+  behavior: hidden until Alt is used). On macOS, Option+letter in a text box types a
+  character instead (é, ñ), so accelerators there need the focus outside text boxes.
+- Clipboard and undo shortcuts follow the platform: Ctrl+C on Windows and Linux, Cmd+C on
+  macOS. The Win32 alternatives (Shift+Del, Ctrl+Ins, Shift+Ins) work everywhere.
 - Alt or F10 activates the menu bar. Menu keyboard navigation.
 - The form's default button responds to Enter and its cancel button to Esc.
 - Dotted focus rectangle (Classic) or the theme's focus indicator.
@@ -506,10 +509,12 @@ How it is set up (M0, details in `docs/testing.md`):
    [docs/milestones/M0.md](docs/milestones/M0.md).
 2. **M1 – core**: widget arena, layout (anchors, align, autosize), input and focus, Classic
    theme and scheme files, text rendering, basic widgets (Label, Button, CheckBox, Radio,
-   GroupBox, Panel, Edit).
+   GroupBox, Panel, Edit). See [docs/milestones/M1.md](docs/milestones/M1.md).
 3. **M2 – app widgets**: menus, popups, toolbar, status bar, list, combo, ListView,
-   TreeView, PageControl, Splitter, ScrollBox, images and ImageList, MessageBox.
-4. **M3 – custom rendering**: Canvas, Viewport, background messages and async.
+   TreeView, PageControl, Splitter, ScrollBox, images and ImageList, MessageBox. See
+   [docs/milestones/M2.md](docs/milestones/M2.md).
+4. **M3 – custom rendering**: Canvas, Viewport, background messages and async. See
+   [docs/milestones/M3.md](docs/milestones/M3.md).
 5. **M4 – XP/Vista**: `atlas-gen`, recoloring, the `appearance` tool, fonts, HiDPI.
 6. **M5 – docking**: virtual and native floating windows, dock guides, layout persistence,
    Wayland work.

@@ -1,0 +1,380 @@
+//! Message boxes and modal results (Win32's `MessageBox`, VCL's `ModalResult`).
+//!
+//! Message box geometry, measured on Windows 98 and 2000: a 32×32 icon at (11, 11) in the
+//! client area, the text at x 60 (vertically centered on the icon when shorter than it, else
+//! from y 11), 75×23 buttons 6 px apart centered in the client area, 17 px below the icon or
+//! the text, whichever reaches lower, and 11 px above the bottom.
+
+use std::sync::OnceLock;
+
+use crate::{
+    app::{FormId, Ui},
+    frame::BorderStyle,
+    image::Image,
+    text::{TextStyle, measure},
+    widgets::{Button, ImageView, Label},
+};
+
+/// How a modal form ended (VCL's `ModalResult`): the button that closed it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum ModalResult {
+    Ok,
+    Cancel,
+    Abort,
+    Retry,
+    Ignore,
+    Yes,
+    No,
+}
+
+impl ModalResult {
+    /// The caption of the message box button that gives this result.
+    pub fn caption(self) -> &'static str {
+        match self {
+            Self::Ok => "OK",
+            Self::Cancel => "Cancel",
+            Self::Abort => "&Abort",
+            Self::Retry => "&Retry",
+            Self::Ignore => "&Ignore",
+            Self::Yes => "&Yes",
+            Self::No => "&No",
+        }
+    }
+}
+
+/// The icon of a message box.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum MessageIcon {
+    #[default]
+    None,
+    /// A red disc with a white cross (`MB_ICONERROR`).
+    Error,
+    /// A yellow triangle with an exclamation mark (`MB_ICONWARNING`).
+    Warning,
+    /// A speech bubble with an "i" (`MB_ICONINFORMATION`).
+    Information,
+    /// A speech bubble with a question mark (`MB_ICONQUESTION`).
+    Question,
+}
+
+impl MessageIcon {
+    /// bevel's 32×32 image of the icon.
+    pub fn image(self) -> Option<Image> {
+        static ICONS: OnceLock<[Image; 4]> = OnceLock::new();
+        let icons = ICONS.get_or_init(|| {
+            [
+                icons::error(),
+                icons::warning(),
+                icons::bubble('i'),
+                icons::bubble('?'),
+            ]
+        });
+        let index = match self {
+            Self::None => return None,
+            Self::Error => 0,
+            Self::Warning => 1,
+            Self::Information => 2,
+            Self::Question => 3,
+        };
+        Some(icons[index].clone())
+    }
+}
+
+/// The buttons of a message box, in Win32's order.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum MessageButtons {
+    #[default]
+    Ok,
+    OkCancel,
+    AbortRetryIgnore,
+    YesNoCancel,
+    YesNo,
+    RetryCancel,
+}
+
+impl MessageButtons {
+    pub fn results(self) -> &'static [ModalResult] {
+        use ModalResult::*;
+        match self {
+            Self::Ok => &[Ok],
+            Self::OkCancel => &[Ok, Cancel],
+            Self::AbortRetryIgnore => &[Abort, Retry, Ignore],
+            Self::YesNoCancel => &[Yes, No, Cancel],
+            Self::YesNo => &[Yes, No],
+            Self::RetryCancel => &[Retry, Cancel],
+        }
+    }
+
+    /// What Esc and the close button give: Cancel if there is one, OK when it is alone;
+    /// otherwise the close button is grayed and Esc does nothing, as in Win32.
+    pub fn cancel(self) -> Option<ModalResult> {
+        match self {
+            Self::Ok => Some(ModalResult::Ok),
+            Self::OkCancel | Self::YesNoCancel | Self::RetryCancel => Some(ModalResult::Cancel),
+            Self::AbortRetryIgnore | Self::YesNo => None,
+        }
+    }
+}
+
+const MARGIN: i32 = 11;
+const ICON: i32 = 32;
+/// The text's left edge after an icon: 11 + 32 + 17.
+const TEXT_X: i32 = 60;
+const RIGHT_MARGIN: i32 = 12;
+const BUTTON: (i32, i32) = (75, 23);
+const BUTTON_GAP: i32 = 6;
+const CONTENT_TO_BUTTONS: i32 = 17;
+/// Lines wrap at 4/5 of an 800 px wide screen, less the margins (the screen is unknown to
+/// bevel on some platforms, so a fixed width keeps boxes the same everywhere).
+const MAX_TEXT_WIDTH: i32 = 800 * 4 / 5 - TEXT_X - RIGHT_MARGIN;
+
+impl<M: Send + 'static> Ui<M> {
+    /// Shows a message box over `owner`, which takes no input until it closes, and sends
+    /// `on_result` with the button chosen. The box sizes itself to its text and is centered
+    /// on the screen; the first button is the default, and Esc and the close button give
+    /// [`MessageButtons::cancel`].
+    pub fn message_box(
+        &mut self,
+        owner: FormId,
+        text: &str,
+        caption: &str,
+        icon: MessageIcon,
+        buttons: MessageButtons,
+        on_result: impl Fn(ModalResult) -> M + 'static,
+    ) -> FormId {
+        let font = self.font.clone();
+        let font = font.as_ref();
+        let style = TextStyle::default();
+        let image = icon.image();
+        let label = Label::new(text).show_accel_char(false).word_wrap(true);
+        let lines = label.lines(text, font, MAX_TEXT_WIDTH);
+        let text_width = lines
+            .iter()
+            .map(|(_, line)| measure(font, line, style).width)
+            .max()
+            .unwrap_or(0);
+        let text_height = measure(font, "", style).height * lines.len() as i32;
+
+        let (text_x, text_y, content_bottom) = match image {
+            Some(_) if text_height < ICON => {
+                (TEXT_X, MARGIN + (ICON - text_height) / 2, MARGIN + ICON)
+            }
+            Some(_) => (TEXT_X, MARGIN, MARGIN + text_height),
+            None => (MARGIN, MARGIN, MARGIN + text_height),
+        };
+        let results = buttons.results();
+        let count = results.len() as i32;
+        let row = count * BUTTON.0 + (count - 1) * BUTTON_GAP;
+        let bold = TextStyle {
+            bold: true,
+            ..style
+        };
+        // Room for the caption beside the close button.
+        let metrics = &self.scheme.metrics;
+        let caption_width = measure(font, caption, bold).width + metrics.caption_button_width + 8;
+        let client_width = (text_x + text_width + RIGHT_MARGIN)
+            .max(row + 2 * MARGIN)
+            .max(caption_width);
+        let button_top = content_bottom.max(text_y + text_height) + CONTENT_TO_BUTTONS;
+        let client_height = button_top + BUTTON.1 + MARGIN;
+        let frame = 3;
+        let outer_width = client_width + 2 * frame;
+        let outer_height = client_height + 2 * frame + metrics.caption_height + 1;
+
+        let cancel = buttons.cancel();
+        let mut form = self
+            .form()
+            .caption(caption)
+            .size(outer_width, outer_height)
+            .border(BorderStyle::Dialog)
+            .modal(owner)
+            .centered()
+            .on_result(on_result);
+        if let Some(image) = image {
+            form.add(ImageView::new(image).bounds(MARGIN, MARGIN, ICON, ICON));
+        }
+        form.add(
+            label
+                .auto_size(false)
+                .bounds(text_x, text_y, text_width.max(1), text_height),
+        );
+        let mut x = (client_width - row) / 2;
+        for (i, result) in results.iter().enumerate() {
+            form.add(
+                Button::new(result.caption())
+                    .bounds(x, button_top, BUTTON.0, BUTTON.1)
+                    .modal_result(*result)
+                    .default(i == 0)
+                    .cancel(cancel == Some(*result)),
+            );
+            x += BUTTON.0 + BUTTON_GAP;
+        }
+        let id = form.id();
+        let f = &mut self.forms[id];
+        f.close_result = cancel;
+        id
+    }
+}
+
+/// bevel's own message box icons, drawn from shapes in the 16-color palette.
+mod icons {
+    use crate::image::Image;
+
+    const SIZE: usize = 32;
+    type Rgba = [u8; 4];
+    const CLEAR: Rgba = [0, 0, 0, 0];
+    const BLACK: Rgba = [0, 0, 0, 255];
+    const WHITE: Rgba = [255, 255, 255, 255];
+    const GRAY: Rgba = [128, 128, 128, 255];
+    const RED: Rgba = [255, 0, 0, 255];
+    const MAROON: Rgba = [128, 0, 0, 255];
+    const YELLOW: Rgba = [255, 255, 0, 255];
+    const BLUE: Rgba = [0, 0, 255, 255];
+
+    struct Canvas([Rgba; SIZE * SIZE]);
+
+    impl Canvas {
+        fn new() -> Self {
+            Self([CLEAR; SIZE * SIZE])
+        }
+
+        fn set(&mut self, x: i32, y: i32, color: Rgba) {
+            if (0..SIZE as i32).contains(&x) && (0..SIZE as i32).contains(&y) {
+                self.0[y as usize * SIZE + x as usize] = color;
+            }
+        }
+
+        /// Fills the pixels whose centers `inside` accepts, with a 1 px `outline` on the
+        /// ones next to the outside.
+        fn shape(&mut self, inside: impl Fn(f32, f32) -> bool, fill: Rgba, outline: Rgba) {
+            let at = |x: i32, y: i32| inside(x as f32 + 0.5, y as f32 + 0.5);
+            for y in 0..SIZE as i32 {
+                for x in 0..SIZE as i32 {
+                    if !at(x, y) {
+                        continue;
+                    }
+                    let edge = !(at(x - 1, y) && at(x + 1, y) && at(x, y - 1) && at(x, y + 1));
+                    self.set(x, y, if edge { outline } else { fill });
+                }
+            }
+        }
+
+        /// Draws rows of `#` from `origin`.
+        fn pattern(&mut self, x0: i32, y0: i32, rows: &[&str], color: Rgba) {
+            for (dy, row) in rows.iter().enumerate() {
+                for (dx, c) in row.chars().enumerate() {
+                    if c == '#' {
+                        self.set(x0 + dx as i32, y0 + dy as i32, color);
+                    }
+                }
+            }
+        }
+
+        fn image(self) -> Image {
+            let rgba = self.0.iter().flatten().copied().collect();
+            Image::from_rgba(SIZE as u32, SIZE as u32, rgba).expect("32×32 pixels")
+        }
+    }
+
+    fn disc(cx: f32, cy: f32, r: f32) -> impl Fn(f32, f32) -> bool {
+        move |x, y| (x - cx).powi(2) + (y - cy).powi(2) <= r * r
+    }
+
+    /// A red disc with a white cross and a gray shadow.
+    pub fn error() -> Image {
+        let mut c = Canvas::new();
+        c.shape(disc(17.5, 17.5, 13.3), GRAY, GRAY);
+        c.shape(disc(15.0, 15.0, 13.3), RED, MAROON);
+        for i in 0..11 {
+            for t in -1..=1 {
+                c.set(10 + i + t, 10 + i, WHITE);
+                c.set(20 - i + t, 10 + i, WHITE);
+            }
+        }
+        c.image()
+    }
+
+    /// A yellow triangle with a black outline and a black exclamation mark.
+    pub fn warning() -> Image {
+        let mut c = Canvas::new();
+        let triangle = |x: f32, y: f32| {
+            let half = (y - 1.5) * 14.5 / 27.0;
+            (1.5..29.5).contains(&y) && (x - 16.0).abs() <= half + 0.6
+        };
+        c.shape(triangle, YELLOW, BLACK);
+        c.pattern(
+            14,
+            9,
+            &[
+                "####", "####", "####", "####", "####", ".##.", ".##.", ".##.", ".##.", ".##.",
+                "....", "....", "####", "####", "####",
+            ],
+            BLACK,
+        );
+        c.image()
+    }
+
+    /// A white speech bubble with a blue "i" or "?" and a gray shadow.
+    pub fn bubble(sign: char) -> Image {
+        let mut c = Canvas::new();
+        let body = |dx: f32, dy: f32| {
+            move |x: f32, y: f32| {
+                let (x, y) = (x - dx, y - dy);
+                let ellipse = ((x - 15.5) / 13.8).powi(2) + ((y - 12.5) / 10.8).powi(2) <= 1.0;
+                // The tail, down and to the left.
+                let tail = (20.0..30.0).contains(&y)
+                    && x >= 6.0 + (y - 20.0) * 0.1
+                    && x <= 13.0 - (y - 20.0) * 0.7;
+                ellipse || tail
+            }
+        };
+        c.shape(body(2.0, 2.0), GRAY, GRAY);
+        c.shape(body(0.0, 0.0), WHITE, BLACK);
+        let rows: &[&str] = if sign == 'i' {
+            &[
+                ".###.", ".###.", ".....", "####.", ".###.", ".###.", ".###.", ".###.", ".###.",
+                ".###.", "#####",
+            ]
+        } else {
+            &[
+                ".#####.", "###.###", "###.###", "....###", "...###.", "..###..", "..###..",
+                ".......", "..###..", "..###..",
+            ]
+        };
+        let width = rows[0].len() as i32;
+        c.pattern(16 - width / 2, 7, rows, BLUE);
+        c.image()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn icons_are_32_pixels() {
+        for icon in [
+            MessageIcon::Error,
+            MessageIcon::Warning,
+            MessageIcon::Information,
+            MessageIcon::Question,
+        ] {
+            let image = icon.image().unwrap();
+            assert_eq!((image.width(), image.height()), (32, 32));
+        }
+        assert!(MessageIcon::None.image().is_none());
+    }
+
+    #[test]
+    fn cancel_follows_win32() {
+        assert_eq!(MessageButtons::Ok.cancel(), Some(ModalResult::Ok));
+        assert_eq!(MessageButtons::YesNo.cancel(), None);
+        assert_eq!(
+            MessageButtons::YesNoCancel.cancel(),
+            Some(ModalResult::Cancel)
+        );
+    }
+}

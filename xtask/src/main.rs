@@ -20,8 +20,9 @@ usage: cargo xtask <command> [options]
 commands:
   web     build an example for the browser (into target/web/<example>/)
   size    build an example natively and for the browser, and report artifact sizes
-  measure run hello and the baselines (release builds) and report startup time, idle
-          memory and idle CPU (docs/measurements.md)
+  measure run hello, explorer, mapper and the baselines (release builds) and report startup,
+          idle memory and idle CPU, and the CPU and frame rate of the mapper's animation
+          (docs/measurements.md)
 
 testing (docs/testing.md):
   linux-ui [x11|wayland|all]
@@ -30,7 +31,7 @@ testing (docs/testing.md):
           Playwright tests of the browser build in Chromium (WebGL2 and WebGPU)
   remote <host> [--fetch <path>]... -- <command...>
           copy the working tree to ~/bevel on an SSH host and run a command there
-  desktop-test [window|popup|all]
+  desktop-test [window|popup|keys|explorer|mapper|all]
           real windows with OS-level input on Windows and macOS (tools/desktop-drive); run it
           on the machine, e.g. `cargo xtask remote mac -- cargo xtask desktop-test`
   gui-run [--timeout <seconds>] [--env NAME=VALUE]... -- <command...>
@@ -38,7 +39,8 @@ testing (docs/testing.md):
           opened over SSH
 
 options:
-  --example <name>   example package to build (default: hello)
+  --example <names>  example packages to build, comma-separated (default: hello); web
+                     --serve serves the first at / and the others at /<name>/
   --release          web: optimized build (wasm-release profile + wasm-opt)
   --serve            web: serve the build on http://127.0.0.1:<port>/
   --port <port>      web: port for --serve (default: 8080)
@@ -112,10 +114,15 @@ fn run() -> Result {
     match command.as_deref() {
         Some("web") => {
             let options = Options::parse(args)?;
-            let build = build_web(&options.example, options.release)?;
-            println!("built {}", build.dir.display());
+            // `--example a,b`: the first is served at `/`, the others at `/b/`.
+            let mut dirs = Vec::new();
+            for example in options.example.split(',') {
+                let build = build_web(example, options.release)?;
+                println!("built {}", build.dir.display());
+                dirs.push(build.dir);
+            }
             if options.serve {
-                serve(&build.dir, options.port)?;
+                serve(&dirs, options.port)?;
             }
         }
         Some("size") => size(&Options::parse(args)?)?,
@@ -262,15 +269,32 @@ fn run_wasm_opt(wasm: &Path) -> Result<bool> {
 }
 
 /// A minimal static file server for local testing. Never expose it beyond localhost.
-fn serve(dir: &Path, port: u16) -> Result {
+/// Serves the first directory at `/` and the others at `/<directory name>/`.
+fn serve(dirs: &[PathBuf], port: u16) -> Result {
     let server = tiny_http::Server::http(("127.0.0.1", port))?;
     println!(
         "serving {} on http://127.0.0.1:{port}/ (Ctrl+C to stop)",
-        dir.display()
+        dirs[0].display()
     );
+    for dir in &dirs[1..] {
+        let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+        println!(
+            "serving {} on http://127.0.0.1:{port}/{name}/",
+            dir.display()
+        );
+    }
     for request in server.incoming_requests() {
         let path = request.url().split(['?', '#']).next().unwrap_or("/");
         let relative = path.trim_start_matches('/');
+        let (dir, relative) = dirs[1..]
+            .iter()
+            .find_map(|dir| {
+                let name = dir.file_name()?.to_str()?;
+                let rest = relative.strip_prefix(name)?;
+                (rest.is_empty() || rest.starts_with('/'))
+                    .then(|| (dir, rest.trim_start_matches('/')))
+            })
+            .unwrap_or((&dirs[0], relative));
         let relative = if relative.is_empty() {
             "index.html"
         } else {
@@ -361,7 +385,13 @@ fn kib(bytes: u64) -> String {
 }
 
 /// The apps `measure` runs: bevel's example and the two baselines.
-const MEASURED: &[&str] = &["hello", "baseline-wgpu", "baseline-softbuffer"];
+const MEASURED: &[&str] = &[
+    "hello",
+    "explorer",
+    "mapper",
+    "baseline-wgpu",
+    "baseline-softbuffer",
+];
 /// How long an app sits idle after its first frame before memory and CPU are sampled.
 const SETTLE: Duration = Duration::from_secs(2);
 /// How long idle CPU use is measured over.
@@ -371,6 +401,8 @@ struct Sample {
     startup: Duration,
     rss: u64,
     idle_cpu: f64,
+    /// The frame rates the app logged while it was sampled (the mapper's animation).
+    fps: Vec<f64>,
 }
 
 fn measure(options: &Options) -> Result {
@@ -394,7 +426,7 @@ fn measure(options: &Options) -> Result {
         let mut samples = Vec::new();
         for run in 1..=options.runs.max(1) {
             eprint!("\r{app}: run {run}/{}", options.runs.max(1));
-            samples.push(measure_once(&exe)?);
+            samples.push(measure_once(&exe, &[])?);
         }
         eprintln!();
         let median = |mut values: Vec<f64>| {
@@ -425,20 +457,41 @@ fn measure(options: &Options) -> Result {
         env::consts::OS,
         env::consts::ARCH
     );
+
+    // The mapper with its water animating: a frame for every display refresh.
+    let exe = target_dir()
+        .join("release")
+        .join(format!("mapper{}", env::consts::EXE_SUFFIX));
+    let mut samples = Vec::new();
+    for run in 1..=options.runs.max(1) {
+        eprint!("\rmapper, animating: run {run}/{}", options.runs.max(1));
+        samples.push(measure_once(&exe, &[("MAPPER_ANIMATE", "1")])?);
+    }
+    eprintln!();
+    let cpu = samples.iter().map(|s| s.idle_cpu).fold(0.0, f64::max);
+    let mut fps: Vec<f64> = samples.iter().flat_map(|s| s.fps.iter().copied()).collect();
+    fps.sort_by(f64::total_cmp);
+    let fps = fps.get(fps.len() / 2).copied().unwrap_or(0.0);
+    println!(
+        "\n| Mapper, animating | CPU (max) | Frames a second (median) |\n| --- | ---: | ---: |\n| mapper | {cpu:.2} % | {fps:.1} |"
+    );
     Ok(())
 }
 
-/// Starts `exe`, waits for its first frame, lets it settle, then samples memory and CPU.
-fn measure_once(exe: &Path) -> Result<Sample> {
+/// Starts `exe` with `envs`, waits for its first frame, lets it settle, then samples memory
+/// and CPU.
+fn measure_once(exe: &Path, envs: &[(&str, &str)]) -> Result<Sample> {
     let started = Instant::now();
     let mut child = Command::new(exe)
         .env("RUST_LOG", "info,wgpu=warn")
+        .envs(envs.iter().copied())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| format!("{}: {e}", exe.display()))?;
     let stderr = child.stderr.take().expect("stderr is piped");
     let (sender, receiver) = mpsc::channel();
+    let (fps_sender, fps_receiver) = mpsc::channel();
     // Keeps draining stderr until the process exits, so it never blocks on a full pipe.
     thread::spawn(move || {
         for line in BufReader::new(stderr)
@@ -448,12 +501,28 @@ fn measure_once(exe: &Path) -> Result<Sample> {
             if line.contains("first frame presented") {
                 let _ = sender.send(started.elapsed());
             }
+            // The mapper's "Animating at 60.0 frames a second".
+            if let Some(fps) = line
+                .split_once("Animating at ")
+                .and_then(|(_, rest)| rest.split_whitespace().next())
+                .and_then(|fps| fps.parse::<f64>().ok())
+            {
+                let _ = fps_sender.send((Instant::now(), fps));
+            }
         }
     });
     let result = sample(&mut child, &receiver);
     let _ = child.kill();
     let _ = child.wait();
-    result
+    let mut sample = result?;
+    // Only the rates logged during the sampling window, after the app settled.
+    let window_start = started + sample.startup + SETTLE;
+    sample.fps = fps_receiver
+        .try_iter()
+        .filter(|(at, _)| *at > window_start)
+        .map(|(_, fps)| fps)
+        .collect();
+    Ok(sample)
 }
 
 fn sample(child: &mut process::Child, first_frame: &mpsc::Receiver<Duration>) -> Result<Sample> {
@@ -485,5 +554,6 @@ fn sample(child: &mut process::Child, first_frame: &mpsc::Receiver<Duration>) ->
         startup,
         rss,
         idle_cpu: cpu_after.saturating_sub(cpu_before) as f64 / elapsed_ms * 100.0,
+        fps: Vec::new(),
     })
 }

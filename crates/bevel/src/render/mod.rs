@@ -9,9 +9,9 @@ mod draw;
 
 use std::sync::Arc;
 
-pub(crate) use atlas::Atlas;
-pub(crate) use draw::DrawList;
+pub(crate) use atlas::{ATLAS_SIZE, Atlas};
 use draw::Vertex;
+pub(crate) use draw::{DrawList, intersect};
 use winit::window::Window;
 
 use crate::{Error, color::Color};
@@ -28,9 +28,24 @@ pub(crate) struct Gpu {
     globals: wgpu::Buffer,
     atlas_texture: wgpu::Texture,
     bind_group: wgpu::BindGroup,
+    bind_group_layout: wgpu::BindGroupLayout,
+    sampler: wgpu::Sampler,
     vertex_buffer: Option<wgpu::Buffer>,
     index_buffer: Option<wgpu::Buffer>,
+    /// Each viewport's render target, by the viewport's texture id.
+    viewports: std::collections::HashMap<u64, ViewportTarget>,
 }
+
+/// The texture a viewport renders into, and the bind group bevel draws it with.
+struct ViewportTarget {
+    size: (u32, u32),
+    view: wgpu::TextureView,
+    bind_group: wgpu::BindGroup,
+}
+
+/// The format of the textures viewports render into: like bevel's own target, colors are
+/// written as they are (no sRGB conversion).
+pub(crate) const VIEWPORT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 /// A window's swap chain.
 pub(crate) struct RenderSurface {
@@ -246,9 +261,81 @@ impl Gpu {
             globals,
             atlas_texture,
             bind_group,
+            bind_group_layout,
+            sampler,
             vertex_buffer: None,
             index_buffer: None,
+            viewports: std::collections::HashMap::new(),
         }
+    }
+
+    pub fn device(&self) -> &wgpu::Device {
+        &self.device
+    }
+
+    pub fn queue(&self) -> &wgpu::Queue {
+        &self.queue
+    }
+
+    /// Viewport `id`'s render target at `size` (device pixels), made or remade as needed.
+    /// The flag says it is new: whatever it held is gone.
+    pub fn viewport_target(&mut self, id: u64, size: (u32, u32)) -> (wgpu::TextureView, bool) {
+        if let Some(target) = self.viewports.get(&id)
+            && target.size == size
+        {
+            return (target.view.clone(), false);
+        }
+        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("bevel viewport"),
+            size: wgpu::Extent3d {
+                width: size.0.max(1),
+                height: size.1.max(1),
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: VIEWPORT_FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_DST
+                | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
+        let view = texture.create_view(&Default::default());
+        let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("bevel viewport"),
+            layout: &self.bind_group_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: self.globals.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
+            ],
+        });
+        self.viewports.insert(
+            id,
+            ViewportTarget {
+                size,
+                view: view.clone(),
+                bind_group,
+            },
+        );
+        (view, true)
+    }
+
+    /// Frees the render targets of viewports for which `live` is false.
+    pub fn retain_viewports(&mut self, live: impl Fn(u64) -> bool) {
+        self.viewports.retain(|id, _| live(*id));
     }
 
     /// Creates a surface for another window.
@@ -443,6 +530,15 @@ impl Gpu {
                 pass.set_vertex_buffer(0, vertices.slice(..));
                 pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
                 for batch in list.batches() {
+                    let bind_group = match batch.texture {
+                        None => &self.bind_group,
+                        Some(id) => match self.viewports.get(&id) {
+                            Some(target) => &target.bind_group,
+                            // Not rendered yet: leave its area as it is.
+                            None => continue,
+                        },
+                    };
+                    pass.set_bind_group(0, bind_group, &[]);
                     let (x, y, w, h) = match batch.clip {
                         None => (0, 0, width, height),
                         Some(clip) => {

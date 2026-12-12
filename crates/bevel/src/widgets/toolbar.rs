@@ -1,0 +1,678 @@
+//! Toolbars (comctl32's `ToolbarWindow32`, VCL's `TToolBar` and `TToolButton`).
+//!
+//! Measured on Windows 98 WordPad and Windows 2000 Explorer, with Wine's `toolbar.c` for
+//! what no screenshot shows: 23×22 buttons with a 16×16 image, raised like push buttons
+//! (VCL's default) or flat with a thin frame under the pointer, checked buttons sunken over
+//! a dither, disabled images embossed, 8 px separators (an etched line when flat), and an
+//! 11 px drop-down arrow part.
+
+use crate::{
+    geometry::{Point, Rect, Size},
+    image::ImageList,
+    menu::Menu,
+    paint::PaintCx,
+    scroll::checker,
+    text::{Font, TextStyle},
+    theme::classic::Edge,
+    widget::{
+        Accessible, Align, Base, EventCx, PointerEvent, PointerKind, Role, Widget,
+        common_widget_methods, sealed::WidgetImpl,
+    },
+};
+
+/// The etched line along the top (VCL's `EdgeBorders = [ebTop]`).
+const BORDER: i32 = 2;
+/// Space above the buttons of a raised (not flat) toolbar.
+const MARGIN: i32 = 2;
+/// The drop-down arrow part (`DDARROW_WIDTH`).
+const ARROW_PART: i32 = 11;
+const ARROW: [&str; 3] = ["#####", ".###.", "..#.."];
+
+/// What a toolbar button is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ToolButtonStyle {
+    /// Clicks send its message (`tbsButton`).
+    Button,
+    /// Stays down when clicked, until clicked again (`tbsCheck`); with `grouped`, like a
+    /// radio button among its neighbors.
+    Check,
+    /// A button with an arrow part that drops down a menu (`tbsDropDown`).
+    DropDown,
+    /// A gap (`tbsSeparator`); an etched line on a flat toolbar.
+    Separator,
+    /// A gap with an etched line (`tbsDivider`).
+    Divider,
+}
+
+/// One button of a [`ToolBar`] (VCL's `TToolButton`).
+pub struct ToolButton<M> {
+    style: ToolButtonStyle,
+    caption: String,
+    image: Option<usize>,
+    enabled: bool,
+    down: bool,
+    grouped: bool,
+    allow_all_up: bool,
+    /// A separator's width.
+    width: i32,
+    hint: String,
+    on_click: Option<Box<dyn Fn() -> M>>,
+    menu: Option<Menu<M>>,
+}
+
+impl<M> std::fmt::Debug for ToolButton<M> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ToolButton")
+            .field("style", &self.style)
+            .field("caption", &self.caption)
+            .field("image", &self.image)
+            .field("enabled", &self.enabled)
+            .field("down", &self.down)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<M> ToolButton<M> {
+    fn with_style(style: ToolButtonStyle, caption: impl Into<String>) -> Self {
+        Self {
+            style,
+            caption: caption.into(),
+            image: None,
+            enabled: true,
+            down: false,
+            grouped: false,
+            allow_all_up: false,
+            width: 8,
+            hint: String::new(),
+            on_click: None,
+            menu: None,
+        }
+    }
+
+    /// A push button. The caption shows only on a toolbar with captions.
+    pub fn new(caption: impl Into<String>) -> Self {
+        Self::with_style(ToolButtonStyle::Button, caption)
+    }
+
+    /// A button that stays down (`tbsCheck`).
+    pub fn check(caption: impl Into<String>) -> Self {
+        Self::with_style(ToolButtonStyle::Check, caption)
+    }
+
+    /// A button with an arrow that drops `menu` down (`tbsDropDown`).
+    pub fn drop_down(caption: impl Into<String>, menu: Menu<M>) -> Self {
+        Self {
+            menu: Some(menu),
+            ..Self::with_style(ToolButtonStyle::DropDown, caption)
+        }
+    }
+
+    /// An 8 px gap.
+    pub fn separator() -> Self {
+        Self::with_style(ToolButtonStyle::Separator, "")
+    }
+
+    /// An 8 px gap with an etched line.
+    pub fn divider() -> Self {
+        Self::with_style(ToolButtonStyle::Divider, "")
+    }
+
+    /// The index of its image in the toolbar's image list.
+    pub fn image(mut self, index: usize) -> Self {
+        self.image = Some(index);
+        self
+    }
+
+    pub fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
+    }
+
+    /// Starts down (checked).
+    pub fn down(mut self, down: bool) -> Self {
+        self.down = down;
+        self
+    }
+
+    /// Makes a check button one of a group of neighboring grouped buttons, only one of
+    /// which is down (VCL's `Grouped`).
+    pub fn grouped(mut self, grouped: bool) -> Self {
+        self.grouped = grouped;
+        self
+    }
+
+    /// Lets the down button of a group be clicked up, leaving none down (`AllowAllUp`).
+    pub fn allow_all_up(mut self, allow: bool) -> Self {
+        self.allow_all_up = allow;
+        self
+    }
+
+    /// A separator's width (8 by default).
+    pub fn width(mut self, width: i32) -> Self {
+        self.width = width;
+        self
+    }
+
+    /// The tooltip text (shown from milestone 6).
+    pub fn hint(mut self, hint: impl Into<String>) -> Self {
+        self.hint = hint.into();
+        self
+    }
+
+    /// Sends `message()` on a click.
+    pub fn on_click(mut self, message: impl Fn() -> M + 'static) -> Self {
+        self.on_click = Some(Box::new(message));
+        self
+    }
+
+    fn is_gap(&self) -> bool {
+        matches!(
+            self.style,
+            ToolButtonStyle::Separator | ToolButtonStyle::Divider
+        )
+    }
+}
+
+/// Which part of a button the pointer is on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Hit {
+    index: usize,
+    /// The arrow part of a drop-down button.
+    arrow: bool,
+}
+
+/// A row of buttons with images (VCL's `TToolBar`): aligned to the top of its parent,
+/// 29 px tall, with raised 23×22 buttons, or flat ones with `flat(true)`.
+pub struct ToolBar<M> {
+    base: Base,
+    buttons: Vec<ToolButton<M>>,
+    images: Option<ImageList>,
+    flat: bool,
+    list: bool,
+    show_captions: bool,
+    button_size: Size,
+    /// The button under the pointer.
+    hot: Option<Hit>,
+    /// The button held down by the mouse.
+    pressed: Option<Hit>,
+}
+
+impl<M> std::fmt::Debug for ToolBar<M> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ToolBar")
+            .field("base", &self.base)
+            .field("buttons", &self.buttons)
+            .field("flat", &self.flat)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<M: 'static> ToolBar<M> {
+    pub fn new() -> Self {
+        let mut base = Base::with_size(150, 29);
+        base.align = Align::Top;
+        base.auto_size = true;
+        Self {
+            base,
+            buttons: Vec::new(),
+            images: None,
+            flat: false,
+            list: false,
+            show_captions: false,
+            button_size: Size::new(23, 22),
+            hot: None,
+            pressed: None,
+        }
+    }
+
+    common_widget_methods!();
+
+    /// Adds a button.
+    pub fn button(mut self, button: ToolButton<M>) -> Self {
+        self.buttons.push(button);
+        self
+    }
+
+    /// The images the buttons show (VCL's `Images`).
+    pub fn images(mut self, images: ImageList) -> Self {
+        self.images = Some(images);
+        self
+    }
+
+    /// Flat buttons, framed only under the pointer (VCL's `Flat`, IE4 and later).
+    pub fn flat(mut self, flat: bool) -> Self {
+        self.flat = flat;
+        self
+    }
+
+    /// Captions right of the images instead of below them (VCL's `List`).
+    pub fn list(mut self, list: bool) -> Self {
+        self.list = list;
+        self
+    }
+
+    /// Shows the buttons' captions (VCL's `ShowCaptions`).
+    pub fn show_captions(mut self, show: bool) -> Self {
+        self.show_captions = show;
+        self
+    }
+
+    /// The size of buttons without captions (23×22).
+    pub fn button_size(mut self, width: i32, height: i32) -> Self {
+        self.button_size = Size::new(width, height);
+        self
+    }
+
+    pub fn button_count(&self) -> usize {
+        self.buttons.len()
+    }
+
+    pub fn is_down(&self, index: usize) -> bool {
+        self.buttons.get(index).is_some_and(|b| b.down)
+    }
+
+    /// Puts a check button down or up, without sending a message. Putting a grouped button
+    /// down raises the rest of its group.
+    pub fn set_down(&mut self, index: usize, down: bool) {
+        if index >= self.buttons.len() {
+            return;
+        }
+        if down && self.buttons[index].grouped {
+            for i in self.group(index) {
+                self.buttons[i].down = false;
+            }
+        }
+        self.buttons[index].down = down;
+    }
+
+    pub fn is_button_enabled(&self, index: usize) -> bool {
+        self.buttons.get(index).is_some_and(|b| b.enabled)
+    }
+
+    pub fn set_button_enabled(&mut self, index: usize, enabled: bool) {
+        if let Some(button) = self.buttons.get_mut(index) {
+            button.enabled = enabled;
+        }
+    }
+
+    /// The tooltip text of a button.
+    pub fn hint(&self, index: usize) -> Option<&str> {
+        self.buttons.get(index).map(|b| b.hint.as_str())
+    }
+
+    /// The neighbors grouped with `index`: the run of grouped check buttons around it.
+    fn group(&self, index: usize) -> std::ops::Range<usize> {
+        let grouped = |i: usize| {
+            self.buttons
+                .get(i)
+                .is_some_and(|b| b.grouped && b.style == ToolButtonStyle::Check)
+        };
+        let mut start = index;
+        while start > 0 && grouped(start - 1) {
+            start -= 1;
+        }
+        let mut end = index + 1;
+        while grouped(end) {
+            end += 1;
+        }
+        start..end
+    }
+
+    fn text_height(font: Option<&Font>) -> i32 {
+        crate::widgets::list::row_height(font)
+    }
+
+    /// The size of every non-separator button, and each button's own width.
+    fn button_metrics(&self, font: Option<&Font>) -> (i32, Vec<i32>) {
+        let measure = |text: &str| crate::text::measure(font, text, TextStyle::default()).width;
+        let captions = self.show_captions;
+        let height = if captions && !self.list {
+            // The image 3 px down, the caption 1 px below it, 3 px under the caption.
+            (3 + 16 + 1 + Self::text_height(font) + 3).max(self.button_size.height)
+        } else {
+            self.button_size.height
+        };
+        // Buttons share one width, except in list style where each fits its caption.
+        let uniform = if captions && !self.list {
+            self.buttons
+                .iter()
+                .filter(|b| !b.is_gap())
+                .map(|b| measure(&b.caption) + 8)
+                .fold(self.button_size.width, i32::max)
+        } else {
+            self.button_size.width
+        };
+        let widths = self
+            .buttons
+            .iter()
+            .map(|b| {
+                if b.is_gap() {
+                    return b.width;
+                }
+                let mut w = uniform;
+                if captions && self.list && !b.caption.is_empty() {
+                    w = 3 + 16 + 4 + measure(&b.caption) + 5;
+                }
+                if b.style == ToolButtonStyle::DropDown {
+                    w += ARROW_PART;
+                }
+                w
+            })
+            .collect();
+        (height, widths)
+    }
+
+    /// Each button's rectangle, relative to the toolbar.
+    fn layout(&self, font: Option<&Font>) -> Vec<Rect> {
+        let (height, widths) = self.button_metrics(font);
+        let top = self.top();
+        let mut x = 0;
+        widths
+            .into_iter()
+            .map(|w| {
+                let rect = Rect::new(x, top, w, height);
+                x += w;
+                rect
+            })
+            .collect()
+    }
+
+    fn top(&self) -> i32 {
+        BORDER + if self.flat { 0 } else { MARGIN }
+    }
+
+    fn hit(&self, point: Point, font: Option<&Font>) -> Option<Hit> {
+        let rects = self.layout(font);
+        let index = rects.iter().position(|r| r.contains(point))?;
+        let button = &self.buttons[index];
+        if button.is_gap() || !button.enabled {
+            return None;
+        }
+        let arrow = button.style == ToolButtonStyle::DropDown
+            && point.x >= rects[index].right() - ARROW_PART;
+        Some(Hit { index, arrow })
+    }
+
+    fn click(&mut self, index: usize, cx: &mut EventCx<'_, M>) {
+        let button = &self.buttons[index];
+        if button.style == ToolButtonStyle::Check {
+            let down = !button.down;
+            let in_group = button.grouped && self.group(index).len() > 1;
+            // The down button of a group stays down unless the group allows all up.
+            if down || !in_group || button.allow_all_up {
+                self.set_down(index, down);
+            }
+        }
+        if let Some(message) = &self.buttons[index].on_click {
+            cx.emit(message());
+        }
+        cx.request_redraw();
+    }
+
+    /// Paints one button's frame for its state.
+    fn paint_frame(&self, cx: &mut PaintCx<'_>, rect: Rect, sunken: bool, hot: bool, down: bool) {
+        let s = cx.scheme;
+        if self.flat {
+            if sunken {
+                cx.edge(rect, Edge::SunkenThin);
+            } else if hot {
+                cx.edge(rect, Edge::RaisedThin);
+            }
+        } else {
+            crate::frame::paint_button_edge(cx.list(), rect, sunken, s);
+        }
+        // Checked and not under the pointer: the dither inside the edge.
+        if down && !hot {
+            checker(cx, rect.inset(2), s.button_highlight);
+        }
+    }
+
+    fn paint_button(&self, cx: &mut PaintCx<'_>, index: usize, rect: Rect) {
+        let s = cx.scheme;
+        let button = &self.buttons[index];
+        match button.style {
+            ToolButtonStyle::Separator | ToolButtonStyle::Divider => {
+                if self.flat || button.style == ToolButtonStyle::Divider {
+                    // An etched line 3 px in, from 2 px below the top to 2 px above the
+                    // bottom (measured on Windows 2000 Explorer).
+                    let x = rect.x + (rect.width / 2 - 1);
+                    let (y, h) = (rect.y + 2, rect.height - 4);
+                    cx.list().fill_rect(Rect::new(x, y, 1, h), s.button_shadow);
+                    cx.list()
+                        .fill_rect(Rect::new(x + 1, y, 1, h), s.button_highlight);
+                }
+                return;
+            }
+            _ => {}
+        }
+        let enabled = button.enabled && self.base.enabled;
+        let hot = enabled && self.hot.is_some_and(|h| h.index == index);
+        let held = self.pressed.filter(|p| p.index == index);
+        let held_main = held.is_some_and(|p| !p.arrow) && hot;
+        let held_arrow = held.is_some_and(|p| p.arrow) && hot;
+        let (main, arrow_rect) = if button.style == ToolButtonStyle::DropDown {
+            (
+                Rect::new(rect.x, rect.y, rect.width - ARROW_PART, rect.height),
+                Some(Rect::new(
+                    rect.right() - ARROW_PART,
+                    rect.y,
+                    ARROW_PART,
+                    rect.height,
+                )),
+            )
+        } else {
+            (rect, None)
+        };
+        let sunken = held_main || button.down;
+        if !self.flat || hot || sunken {
+            self.paint_frame(cx, main, sunken, hot, button.down);
+        }
+        if let Some(arrow_rect) = arrow_rect {
+            if !self.flat || hot || held_arrow {
+                self.paint_frame(cx, arrow_rect, held_arrow, hot, false);
+            }
+            let shift = i32::from(held_arrow);
+            let origin = Point::new(
+                arrow_rect.x + (arrow_rect.width - 5) / 2 + shift,
+                arrow_rect.y + (arrow_rect.height - 3) / 2 + shift,
+            );
+            if enabled {
+                cx.list().pattern(origin, &ARROW, s.button_text);
+            } else {
+                cx.list()
+                    .pattern(origin + Point::new(1, 1), &ARROW, s.button_highlight);
+                cx.list().pattern(origin, &ARROW, s.button_shadow);
+            }
+        }
+
+        // The content moves down-right while the button is down.
+        let shift = Point::new(i32::from(sunken), i32::from(sunken));
+        let image = button
+            .image
+            .and_then(|i| self.images.as_ref()?.get(i))
+            .cloned();
+        let size = self
+            .images
+            .as_ref()
+            .map_or(Size::new(16, 16), ImageList::image_size);
+        let captions = self.show_captions && !button.caption.is_empty();
+        let image_origin = if captions && self.list {
+            Point::new(main.x + 3, main.y + (main.height - size.height) / 2)
+        } else if captions {
+            Point::new(main.x + (main.width - size.width) / 2, main.y + 3)
+        } else {
+            Point::new(
+                main.x + (main.width - size.width) / 2,
+                main.y + (main.height - size.height) / 2,
+            )
+        } + shift;
+        if let Some(image) = &image {
+            if enabled {
+                cx.image(Rect::from_origin_size(image_origin, size), image);
+            } else {
+                cx.disabled_image(image_origin, image);
+            }
+        }
+        if captions {
+            let text = cx.measure(&button.caption, TextStyle::default());
+            let origin = if self.list {
+                Point::new(
+                    image_origin.x + size.width + 4,
+                    main.y + (main.height - text.height) / 2 + shift.y,
+                )
+            } else {
+                Point::new(
+                    main.x + (main.width - text.width) / 2 + shift.x,
+                    image_origin.y + size.height + 1,
+                )
+            };
+            let caption = button.caption.clone();
+            cx.caption_text(origin, &caption, s.button_text, enabled, None);
+        }
+    }
+}
+
+impl<M: 'static> Default for ToolBar<M> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<M: 'static> WidgetImpl<M> for ToolBar<M> {
+    fn base(&self) -> &Base {
+        &self.base
+    }
+
+    fn base_mut(&mut self) -> &mut Base {
+        &mut self.base
+    }
+
+    fn accessible(&self) -> Accessible {
+        Accessible {
+            role: Role::ToolBar,
+            name: String::new(),
+            value: None,
+            checked: None,
+        }
+    }
+
+    /// As tall as the buttons, with the border and margins (29 px for 22 px buttons).
+    fn preferred_size(&self, font: Option<&Font>) -> Option<Size> {
+        let (height, _) = self.button_metrics(font);
+        Some(Size::new(self.base.bounds.width, self.top() + height + 3))
+    }
+
+    fn paint(&self, cx: &mut PaintCx<'_>) {
+        let s = cx.scheme;
+        let rect = cx.rect;
+        cx.list().fill_rect(rect, s.button_face);
+        // The etched line along the top.
+        cx.list()
+            .fill_rect(Rect::new(rect.x, rect.y, rect.width, 1), s.button_shadow);
+        cx.list().fill_rect(
+            Rect::new(rect.x, rect.y + 1, rect.width, 1),
+            s.button_highlight,
+        );
+        cx.list().push_clip(rect);
+        for (index, r) in self.layout(cx.text.font).into_iter().enumerate() {
+            self.paint_button(cx, index, r.translate(rect.origin()));
+        }
+        cx.list().pop_clip();
+    }
+
+    fn pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {
+        let font = cx.font();
+        let hit = if event.inside {
+            self.hit(event.position, font)
+        } else {
+            None
+        };
+        let hot = hit.map(|h| Hit {
+            index: h.index,
+            arrow: false,
+        });
+        if hot != self.hot {
+            self.hot = hot;
+            cx.request_redraw();
+        }
+        match event.kind {
+            PointerKind::Down => {
+                let Some(hit) = hit else {
+                    return;
+                };
+                if hit.arrow {
+                    // The arrow part drops the menu down at once, from the button's
+                    // bottom-left corner.
+                    let rect = self.layout(font)[hit.index];
+                    if let Some(menu) = self.buttons[hit.index].menu.clone() {
+                        self.pressed = None;
+                        self.hot = None;
+                        cx.popup_menu(menu, Point::new(rect.x, rect.bottom()));
+                    }
+                } else {
+                    self.pressed = Some(hit);
+                }
+                cx.request_redraw();
+            }
+            PointerKind::Up => {
+                if let Some(pressed) = self.pressed.take() {
+                    if hot.is_some_and(|h| h.index == pressed.index) {
+                        self.click(pressed.index, cx);
+                    }
+                    cx.request_redraw();
+                }
+            }
+            PointerKind::Leave => {
+                if self.pressed.is_none() && self.hot.take().is_some() {
+                    cx.request_redraw();
+                }
+            }
+            PointerKind::Enter | PointerKind::Move => {}
+        }
+    }
+}
+
+impl<M: 'static> Widget<M> for ToolBar<M> {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bar() -> ToolBar<u8> {
+        ToolBar::new()
+            .button(ToolButton::new("New"))
+            .button(ToolButton::separator())
+            .button(ToolButton::check("Bold"))
+            .button(ToolButton::check("Left").grouped(true).down(true))
+            .button(ToolButton::check("Center").grouped(true))
+            .button(ToolButton::drop_down("Views", Menu::new()))
+    }
+
+    #[test]
+    fn buttons_line_up_with_separators_and_arrows() {
+        let rects = bar().layout(None);
+        assert_eq!(rects[0], Rect::new(0, 4, 23, 22));
+        assert_eq!(rects[1].width, 8);
+        assert_eq!(rects[2].x, 31);
+        assert_eq!(rects[5].width, 23 + 11);
+        assert_eq!(bar().flat(true).layout(None)[0].y, 2);
+        assert_eq!(
+            WidgetImpl::<u8>::preferred_size(&bar(), None),
+            Some(Size::new(150, 29))
+        );
+    }
+
+    #[test]
+    fn grouped_buttons_keep_one_down() {
+        let mut bar = bar();
+        let mut queue = std::collections::VecDeque::new();
+        let mut cx = EventCx::new(&mut queue);
+        bar.click(4, &mut cx);
+        assert!(!bar.is_down(3) && bar.is_down(4));
+        bar.click(4, &mut cx);
+        assert!(bar.is_down(4), "the down button of a group stays down");
+        bar.click(2, &mut cx);
+        bar.click(2, &mut cx);
+        assert!(!bar.is_down(2), "a lone check button toggles");
+    }
+}

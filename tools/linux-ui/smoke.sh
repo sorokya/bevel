@@ -5,18 +5,24 @@
 # For each desktop: start it, run the hello example as native windows, click Increment three
 # times and check that three messages reached `update`, drag the caption and check the window
 # moved, save a screenshot, then close the window with its close button and check the app
-# exits. Results go to target/linux-ui/ in the repository.
+# exits. Then run the gallery example and type into it with the OS keyboard: accelerators,
+# text, the clipboard, Enter and Esc; then use its menus, which open popup windows: from the
+# keyboard, with the mouse, and a right-click context menu. Results go to target/linux-ui/
+# in the repository.
 set -euo pipefail
 
 which=${1:-all}
 out=/src/target/linux-ui
 mkdir -p "$out"
-export RUST_LOG=bevel::dev=debug,bevel=info,wgpu=warn
+export RUST_LOG=${RUST_LOG:-bevel::dev=debug,bevel=info,gallery=info,explorer=info,mapper=info,wgpu=warn}
 
 echo "== building"
-cargo build --quiet --locked --package hello --package wl-input
+cargo build --quiet --locked --package hello --package gallery --package explorer --package mapper --package wl-input
 cargo test --quiet --locked --package bevel --package hello 2>&1 | grep -E "test result|FAILED|panicked" || true
 app=$CARGO_TARGET_DIR/debug/hello
+gallery=$CARGO_TARGET_DIR/debug/gallery
+explorer=$CARGO_TARGET_DIR/debug/explorer
+mapper=$CARGO_TARGET_DIR/debug/mapper
 
 fail() { echo "FAIL ($desktop): $*" >&2; exit 1; }
 
@@ -27,6 +33,137 @@ wait_for() {
 }
 
 dispatched() { grep -c "dispatched message" "$log" || true; }
+
+# Waits for the gallery to log a status line (its status bar text).
+status() { wait_for grep -qF "gallery] $1" "$log"; echo "$desktop: keyboard -> \"$1\""; }
+
+# Drives the gallery with the keyboard through `$1`, a function that sends keys: `keys
+# alt+n`, `keys type Ada`, ... It needs the window to have the keyboard focus.
+gallery_keys() {
+    local keys=$1
+    $keys alt+n                 # the Name label's accelerator focuses the Name box
+    $keys type Ada
+    status "Name: Ada"
+    $keys alt+n                 # focusing by keyboard selects everything
+    $keys ctrl+c
+    $keys End
+    $keys ctrl+v                # through the system clipboard (arboard)
+    status "Name: AdaAda"
+    $keys Return                # the default button
+    status "Default was clicked."
+    $keys alt+l                 # the Windows Classic radio button
+    status "Scheme: Windows Classic"
+    $keys alt+b                 # the Bold check box
+    status "Bold: on"
+    $keys space
+    status "Bold: off"
+    $keys Escape                # the cancel button
+    status "Cancel was clicked."
+}
+
+# Drives the gallery's menus with `$1 x y` (left click), `$2 x y` (right click), `$3` (keys,
+# as above) and `$4 name` (screenshot). Positions are relative to the window: frame 4 +
+# caption 19, so the menu bar's "View" is at (49, 32) and its drop-down's second item,
+# Windows Classic, at (69, 69).
+gallery_menus() {
+    local click=$1 right=$2 keys=$3 shot=$4
+    # One call each: on Wayland every wtype run is a new keyboard, and the focus leaving
+    # and coming back between two runs would close the menu (as switching apps does).
+    $keys alt+v Return          # opens View with its first item highlighted, picks it
+    status "Scheme: Windows Standard"
+    $click 49 32
+    sleep 0.3
+    $shot menu
+    $click 69 69
+    status "Scheme: Windows Classic"
+    $right 300 250
+    status "Context menu at"
+    sleep 0.3
+    $shot context
+    $keys Escape                # closes the context menu
+    $keys alt+h Return          # Help, then its only item
+    status "Bevel Gallery, bevel"
+}
+
+# Waits for the explorer to log a message it handled.
+handled() { wait_for grep -qF "explorer] $1" "$log"; echo "$desktop: explorer -> $1"; }
+
+# Drives the explorer's address box, a context menu and its Options dialog with `$1 x y`
+# (left click), `$2 x y` (right click), `$3` (keys) and `$4 name` (screenshot). Positions are relative to the window: the address box's
+# arrow is at (618, 82), and the first row of its list, My Computer, at (300, 100).
+explorer_popups() {
+    local click=$1 right=$2 keys=$3 shot=$4
+    $click 618 82                       # opens the address list, a popup window
+    sleep 0.3
+    $shot address
+    $click 300 100                      # My Computer
+    handled "Address(Some(0))"
+    # In one run (see gallery_menus): the Address label's accelerator focuses the box,
+    # Alt+Down opens the list, Down moves to the next row and Enter picks it.
+    $keys alt+d alt+Down Down Return
+    handled "Address(Some(1))"
+    # A context menu near the bottom of the list reaches below the window (460 high): its
+    # New Folder item, at (450, 522), works only if the menu is a window of its own there.
+    $right 400 400
+    handled "ContextMenu("
+    sleep 0.3
+    $shot context
+    $click 450 522
+    handled "NewFolder"
+    $keys alt+v o                       # View, Options...: a modal dialog, centered
+    handled "Options"
+    sleep 0.5
+    $shot options
+    $keys Escape                        # the dialog's Cancel button
+    handled "OptionsDone(Cancel)"
+}
+
+# Waits for the mapper to log a line containing `$1`.
+mapped() {
+    wait_for bash -c 'grep -F "mapper] " "$1" | grep -qF "$2"' _ "$log" "$1"
+    echo "$desktop: mapper -> $1"
+}
+
+# Drives the mapper with `$1 x y` (left click), `$2 x0 y0 x1 y1` (left drag), `$3 x0 y0 x1
+# y1` (right drag), `$4 x y notches [h]` (wheel; with `h` the horizontal one, positive to
+# the right), `$5` (keys) and `$6 name` (screenshot).
+# Positions are relative to the window: the palette's Rock row is at (52, 180), the map
+# view starts at (140, 43) with 32-pixel tiles, and the zoom track bar's first tick at
+# (21, 372).
+mapper_drive() {
+    local click=$1 drag=$2 pan=$3 wheel=$4 keys=$5 shot=$6
+    $click 52 180                       # Rock, on the palette Canvas
+    $drag 476 379 572 379               # paints tiles (10, 10) to (13, 10) on the Viewport
+    mapped "Painted to (13, 10)"
+    $shot painted
+    $pan 400 200 350 170                # the right button scrolls by the drag
+    mapped "Panned to (50, 30)"
+    $wheel 400 200 -1                   # a notch toward the user: 3 lines, 3 tiles down
+    mapped "Wheel(-3)"
+    $wheel 400 200 1 h                  # the horizontal wheel, to the right
+    mapped "HorizontalWheel(3)"
+    $click 21 372                       # the zoom track bar's groove: a page toward 100 %
+    mapped "Zoom 100%"
+    $keys ctrl+g                        # generates a map on a thread, behind a progress bar
+    mapped "Generate"
+    sleep 0.3
+    $shot generating
+    mapped "Generated(1, Map(96x72))"
+    sleep 0.5                           # the dialog's window closes; focus returns
+    $keys alt+v a                       # View, Animate Water: frames keep coming
+    mapped "ToggleAnimate"
+    sleep 1
+    $shot animating
+    # Exiting with the animation running, a task just finished and its 3-second status
+    # hint timer pending: none of them may keep the app alive.
+    $keys ctrl+o
+    mapped "Loaded(Ok(Map(48x32)))"
+    $keys alt+f x                       # File, Exit
+    mapped "Exit"
+    for _ in $(seq 1 20); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
+    ! kill -0 "$pid" 2>/dev/null || fail "the mapper was still running 2 s after File, Exit"
+    echo "$desktop: the mapper exited at once"
+}
 
 # The hello form's metrics: 4 px border, 18 px caption + 1 px line; the Increment button is
 # at (10, 40) in the client area, 75×23. Its center relative to the window:
@@ -71,6 +208,62 @@ x11() {
     xdotool mousemove --window "$wid" $((WIDTH - 4 - 2 - 8)) $((4 + 2 + 7)) click 1
     wait_for bash -c "! kill -0 $pid"
     echo "x11: close button exited the app"
+
+    log=$out/x11-gallery.log
+    "$gallery" >"$log" 2>&1 &
+    pid=$!
+    wait_for grep -q "first frame presented" "$log"
+    wid=$(xdotool search --sync --name '^Bevel Gallery$' | head -1)
+    xdotool windowactivate --sync "$wid"
+    x11_keys() {
+        if [ "$1" = type ]; then xdotool type --delay 30 "$2"; else xdotool key "$@"; fi
+        sleep 0.1
+    }
+    gallery_keys x11_keys
+    import -window root "$out/x11-gallery.png"
+    x11_click() { xdotool mousemove --window "$wid" "$1" "$2" click 1; sleep 0.1; }
+    x11_right() { xdotool mousemove --window "$wid" "$1" "$2" click 3; sleep 0.1; }
+    x11_shot() { import -window root "$out/x11-gallery-$1.png"; }
+    gallery_menus x11_click x11_right x11_keys x11_shot
+    kill "$pid"
+
+    log=$out/x11-explorer.log
+    "$explorer" >"$log" 2>&1 &
+    pid=$!
+    wait_for grep -q "first frame presented" "$log"
+    wid=$(xdotool search --sync --name '^Exploring' | head -1)
+    xdotool windowactivate --sync "$wid"
+    x11_shot() { import -window root "$out/x11-explorer-$1.png"; }
+    explorer_popups x11_click x11_right x11_keys x11_shot
+    kill "$pid"
+
+    log=$out/x11-mapper.log
+    "$mapper" >"$log" 2>&1 &
+    pid=$!
+    wait_for grep -q "first frame presented" "$log"
+    wid=$(xdotool search --sync --name '^Mapper' | head -1)
+    xdotool windowactivate --sync "$wid"
+    x11_drag() {
+        xdotool mousemove --window "$wid" "$1" "$2" mousedown "${5:-1}"
+        sleep 0.1
+        for step in 1 2 3 4; do
+            xdotool mousemove --window "$wid" $(($1 + ($3 - $1) * step / 4)) $(($2 + ($4 - $2) * step / 4))
+            sleep 0.05
+        done
+        xdotool mouseup "${5:-1}"
+        sleep 0.1
+    }
+    x11_pan() { x11_drag "$@" 3; }
+    x11_wheel() {
+        local button=4 count=$3
+        if [ "$count" -lt 0 ]; then button=5; count=$((-count)); fi
+        # Buttons 6 and 7 are the horizontal wheel, left and right.
+        if [ "${4:-}" = h ]; then button=$((button == 4 ? 7 : 6)); fi
+        xdotool mousemove --window "$wid" "$1" "$2" click --repeat "$count" "$button"
+        sleep 0.1
+    }
+    x11_shot() { import -window root "$out/x11-mapper-$1.png"; }
+    mapper_drive x11_click x11_drag x11_pan x11_wheel x11_keys x11_shot
     kill %openbox %Xvfb 2>/dev/null || true
 }
 
@@ -104,7 +297,7 @@ CONF
     "$app" >"$log" 2>&1 &
     pid=$!
     wait_for grep -q "first frame presented" "$log"
-    rect() { swaymsg -t get_tree | jq -r '.. | objects | select(.name? == "Hello") | .rect | "\(.x) \(.y) \(.width)"' | head -1; }
+    rect() { swaymsg -t get_tree | jq -r --arg name "${1:-Hello}" '.. | objects | select(.name? == $name) | .rect | "\(.x) \(.y) \(.width)"' | head -1; }
     wait_for test -n "$(rect)"
     read -r wx wy ww <<<"$(rect)"
 
@@ -135,6 +328,75 @@ CONF
     pointer click
     wait_for bash -c "! kill -0 $pid"
     echo "wayland: close button exited the app"
+
+    log=$out/wayland-gallery.log
+    "$gallery" >"$log" 2>&1 &
+    pid=$!
+    wait_for grep -q "first frame presented" "$log"
+    # wtype is a virtual keyboard (zwp_virtual_keyboard_v1); sway focuses the new window.
+    # Each run is a new keyboard with its own keymap, and the client never sees the first
+    # press after sway switches to it (sway re-enters the surface with that key already
+    # held), so every run starts with a throwaway Shift tap.
+    wayland_keys() {
+        # The pause lets sway finish switching to the new keyboard before the real keys:
+        # without it a key is now and then lost to the re-entry.
+        local args=(-k Shift_L -s 100)
+        if [ "$1" = type ]; then
+            wtype "${args[@]}" -d 30 "$2"
+        else
+            for key in "$@"; do
+                case $key in
+                    *+*) args+=(-M "${key%%+*}" "${key#*+}" -m "${key%%+*}") ;;
+                    space) args+=(" ") ;;
+                    *) args+=(-k "$key") ;;
+                esac
+            done
+            wtype "${args[@]}"
+        fi
+        sleep 0.1
+    }
+    gallery_keys wayland_keys
+    grim "$out/wayland-gallery.png"
+    read -r wx wy _ <<<"$(rect 'Bevel Gallery')"
+    wl_click() { pointer move $((wx + $1)) $((wy + $2)); pointer click; sleep 0.1; }
+    wl_right() { pointer move $((wx + $1)) $((wy + $2)); pointer right-click; sleep 0.1; }
+    wl_shot() { grim "$out/wayland-gallery-$1.png"; }
+    gallery_menus wl_click wl_right wayland_keys wl_shot
+    kill "$pid"
+
+    log=$out/wayland-explorer.log
+    "$explorer" >"$log" 2>&1 &
+    pid=$!
+    wait_for grep -q "first frame presented" "$log"
+    explorer_rect() { swaymsg -t get_tree | jq -r '.. | objects | select(.name? // "" | startswith("Exploring")) | .rect | "\(.x) \(.y)"' | head -1; }
+    wait_for test -n "$(explorer_rect)"
+    read -r wx wy <<<"$(explorer_rect)"
+    wl_shot() { grim "$out/wayland-explorer-$1.png"; }
+    explorer_popups wl_click wl_right wayland_keys wl_shot
+    kill "$pid"
+
+    log=$out/wayland-mapper.log
+    "$mapper" >"$log" 2>&1 &
+    pid=$!
+    wait_for grep -q "first frame presented" "$log"
+    mapper_rect() { swaymsg -t get_tree | jq -r '.. | objects | select(.name? // "" | startswith("Mapper")) | .rect | "\(.x) \(.y)"' | head -1; }
+    wait_for test -n "$(mapper_rect)"
+    read -r wx wy <<<"$(mapper_rect)"
+    wl_drag() {
+        local down=${5:-down} up=${6:-up}
+        pointer move $((wx + $1)) $((wy + $2))
+        pointer "$down"
+        sleep 0.1
+        for step in 1 2 3 4; do
+            pointer move $((wx + $1 + ($3 - $1) * step / 4)) $((wy + $2 + ($4 - $2) * step / 4))
+        done
+        pointer "$up"
+        sleep 0.1
+    }
+    wl_pan() { wl_drag "$@" right-down right-up; }
+    wl_wheel() { pointer move $((wx + $1)) $((wy + $2)); pointer "${4:-}wheel" "$3"; sleep 0.1; }
+    wl_shot() { grim "$out/wayland-mapper-$1.png"; }
+    mapper_drive wl_click wl_drag wl_pan wl_wheel wayland_keys wl_shot
     swaymsg exit >/dev/null 2>&1 || true
 }
 

@@ -35,6 +35,10 @@ pub fn linux_ui(args: &[String]) -> Result {
 
     let mut command = Command::new(&docker);
     command.args(["run", "--rm", "--env", "HOME=/tmp"]);
+    // RUST_LOG replaces the script's default log filter (for debugging a failure).
+    if let Ok(filter) = env::var("RUST_LOG") {
+        command.args(["--env", &format!("RUST_LOG={filter}")]);
+    }
     #[cfg(unix)]
     {
         // Run as the calling user so files written into the repository stay theirs.
@@ -278,14 +282,23 @@ fn shell_line(args: &[String], windows: bool) -> String {
         .join(" ")
 }
 
-/// `cargo xtask desktop-test [window|popup|all]`: drives hello and the popup spike with
+/// `cargo xtask desktop-test [window|popup|keys|explorer|mapper|all]`: drives the examples with
 /// OS-level input on Windows and macOS (tools/desktop-drive), inside the desktop session.
 pub fn desktop_test(args: &[String]) -> Result {
     let which = args.first().map_or("all", String::as_str);
     let modes: &[(&str, &str)] = match which {
         "window" => &[("window", "hello")],
         "popup" => &[("popup", "spike-popup")],
-        "all" => &[("window", "hello"), ("popup", "spike-popup")],
+        "keys" => &[("keys", "gallery")],
+        "explorer" => &[("explorer", "explorer")],
+        "mapper" => &[("mapper", "mapper")],
+        "all" => &[
+            ("window", "hello"),
+            ("popup", "spike-popup"),
+            ("keys", "gallery"),
+            ("explorer", "explorer"),
+            ("mapper", "mapper"),
+        ],
         other => return Err(format!("unknown desktop test `{other}`").into()),
     };
     cargo(&[
@@ -294,6 +307,12 @@ pub fn desktop_test(args: &[String]) -> Result {
         "hello",
         "-p",
         "spike-popup",
+        "-p",
+        "gallery",
+        "-p",
+        "explorer",
+        "-p",
+        "mapper",
         "-p",
         "desktop-drive",
     ])?;

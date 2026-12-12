@@ -1,0 +1,1335 @@
+//! Menus (docs/milestones/M2.md item 4): a form's menu bar and popup (context) menus.
+//!
+//! Menus are plain data the app builds ([`Menu`], [`MenuItem`]) and hands to the UI with
+//! [`FormBuilder::menu`](crate::FormBuilder::menu), [`Ui::set_menu`] or [`Ui::popup_menu`].
+//! While a menu is open the UI runs Win32's menu loop: it tracks the pointer, opens submenus
+//! after a short hover, and takes the keyboard (arrows, letters, Enter, Esc) away from the
+//! form until the menu closes. Choosing an item sends its message.
+
+use std::{fmt, rc::Rc, time::Duration};
+
+use web_time::Instant;
+
+use crate::{
+    app::{FormId, Ui},
+    color::Color,
+    geometry::{Point, Rect, Size},
+    input::{Key, KeyEvent, Modifiers},
+    paint::PaintCx,
+    popup::{Placement, PopupId, PopupOwner},
+    text::{self, Font, TextStyle, mnemonic_char, parse_mnemonic},
+    theme::classic::{Edge, Scheme},
+};
+
+/// How long the pointer rests on an item with a submenu before it opens
+/// (`SPI_GETMENUSHOWDELAY`'s default).
+pub(crate) const SUBMENU_DELAY: Duration = Duration::from_millis(400);
+
+/// A list of menu items: a form's menu bar, a submenu, or a popup menu.
+pub struct Menu<M> {
+    pub(crate) items: Vec<MenuItem<M>>,
+}
+
+impl<M> Clone for Menu<M> {
+    fn clone(&self) -> Self {
+        Self {
+            items: self.items.clone(),
+        }
+    }
+}
+
+impl<M> Clone for MenuItem<M> {
+    fn clone(&self) -> Self {
+        Self {
+            caption: self.caption.clone(),
+            shortcut: self.shortcut,
+            checked: self.checked,
+            radio: self.radio,
+            enabled: self.enabled,
+            default: self.default,
+            action: match &self.action {
+                Action::None => Action::None,
+                Action::Message(message) => Action::Message(message.clone()),
+                Action::Submenu(menu) => Action::Submenu(menu.clone()),
+                Action::Separator => Action::Separator,
+            },
+        }
+    }
+}
+
+impl<M> Default for Menu<M> {
+    fn default() -> Self {
+        Self { items: Vec::new() }
+    }
+}
+
+impl<M> Menu<M> {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Adds an item.
+    pub fn item(mut self, item: MenuItem<M>) -> Self {
+        self.items.push(item);
+        self
+    }
+
+    /// Adds a separator line.
+    pub fn separator(mut self) -> Self {
+        self.items.push(MenuItem {
+            action: Action::Separator,
+            ..MenuItem::new("")
+        });
+        self
+    }
+
+    /// Adds an item that opens `menu`.
+    pub fn submenu(mut self, caption: impl Into<String>, menu: Menu<M>) -> Self {
+        self.items.push(MenuItem {
+            action: Action::Submenu(menu),
+            ..MenuItem::new(caption)
+        });
+        self
+    }
+
+    pub fn items(&self) -> &[MenuItem<M>] {
+        &self.items
+    }
+
+    pub fn items_mut(&mut self) -> &mut [MenuItem<M>] {
+        &mut self.items
+    }
+
+    /// Finds the item with a `shortcut`, in this menu or its submenus. Disabled items and
+    /// items in disabled submenus don't count.
+    pub(crate) fn find_shortcut(&self, shortcut: Shortcut) -> Option<&MenuItem<M>> {
+        for item in self.items.iter().filter(|item| item.enabled) {
+            if item.shortcut == Some(shortcut) && matches!(item.action, Action::Message(_)) {
+                return Some(item);
+            }
+            if let Action::Submenu(menu) = &item.action
+                && let Some(found) = menu.find_shortcut(shortcut)
+            {
+                return Some(found);
+            }
+        }
+        None
+    }
+}
+
+pub(crate) enum Action<M> {
+    None,
+    Message(Rc<dyn Fn() -> M>),
+    Submenu(Menu<M>),
+    Separator,
+}
+
+/// One entry of a [`Menu`] (VCL `TMenuItem`).
+pub struct MenuItem<M> {
+    pub(crate) caption: String,
+    pub(crate) shortcut: Option<Shortcut>,
+    pub(crate) checked: bool,
+    pub(crate) radio: bool,
+    pub(crate) enabled: bool,
+    pub(crate) default: bool,
+    pub(crate) action: Action<M>,
+}
+
+impl<M> MenuItem<M> {
+    /// An item with a caption; `&` marks its accelerator letter.
+    pub fn new(caption: impl Into<String>) -> Self {
+        Self {
+            caption: caption.into(),
+            shortcut: None,
+            checked: false,
+            radio: false,
+            enabled: true,
+            default: false,
+            action: Action::None,
+        }
+    }
+
+    /// The message choosing the item sends.
+    pub fn on_click(mut self, message: M) -> Self
+    where
+        M: Clone + 'static,
+    {
+        self.action = Action::Message(Rc::new(move || message.clone()));
+        self
+    }
+
+    /// A key combination that chooses the item even while the menu is closed. It is shown
+    /// at the right of the item.
+    pub fn shortcut(mut self, shortcut: Shortcut) -> Self {
+        self.shortcut = Some(shortcut);
+        self
+    }
+
+    /// Shows a check mark.
+    pub fn checked(mut self, checked: bool) -> Self {
+        self.checked = checked;
+        self
+    }
+
+    /// Shows a bullet instead of a check mark when checked (`RadioItem`).
+    pub fn radio(mut self, radio: bool) -> Self {
+        self.radio = radio;
+        self
+    }
+
+    pub fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
+    }
+
+    /// Draws the item in bold: what double-clicking the thing the menu is for does.
+    pub fn default(mut self, default: bool) -> Self {
+        self.default = default;
+        self
+    }
+
+    pub fn caption(&self) -> &str {
+        &self.caption
+    }
+
+    pub fn is_checked(&self) -> bool {
+        self.checked
+    }
+
+    pub fn set_checked(&mut self, checked: bool) {
+        self.checked = checked;
+    }
+
+    pub fn set_enabled(&mut self, enabled: bool) {
+        self.enabled = enabled;
+    }
+
+    fn is_separator(&self) -> bool {
+        matches!(self.action, Action::Separator)
+    }
+
+    /// The item's submenu, if it opens one.
+    pub fn submenu(&self) -> Option<&Menu<M>> {
+        match &self.action {
+            Action::Submenu(menu) => Some(menu),
+            _ => None,
+        }
+    }
+
+    /// The item's submenu, to change it.
+    pub fn submenu_mut(&mut self) -> Option<&mut Menu<M>> {
+        match &mut self.action {
+            Action::Submenu(menu) => Some(menu),
+            _ => None,
+        }
+    }
+
+    /// Whether the keyboard and pointer can highlight it (Win32 highlights disabled items too).
+    fn selectable(&self) -> bool {
+        !self.is_separator()
+    }
+}
+
+/// A key combination for a menu item, such as Ctrl+S.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Shortcut {
+    pub key: Key,
+    pub modifiers: Modifiers,
+}
+
+impl Shortcut {
+    pub const fn new(key: Key, modifiers: Modifiers) -> Self {
+        Self { key, modifiers }
+    }
+
+    /// A key without modifiers, such as F5 or Del.
+    pub const fn key(key: Key) -> Self {
+        Self::new(key, Modifiers::NONE)
+    }
+
+    /// Ctrl and a letter.
+    pub fn ctrl(c: char) -> Self {
+        Self::new(Key::Char(c.to_ascii_lowercase()), Modifiers::CTRL)
+    }
+
+    /// The platform's command key and a letter: Cmd on macOS, Ctrl elsewhere.
+    pub fn command(c: char) -> Self {
+        let modifiers = if cfg!(target_os = "macos") {
+            Modifiers {
+                logo: true,
+                ..Modifiers::NONE
+            }
+        } else {
+            Modifiers::CTRL
+        };
+        Self::new(Key::Char(c.to_ascii_lowercase()), modifiers)
+    }
+
+    /// The shortcut a key press makes, if it can be one.
+    pub(crate) fn from_event(event: &KeyEvent) -> Self {
+        Self::new(event.key, event.modifiers)
+    }
+}
+
+impl fmt::Display for Shortcut {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let m = self.modifiers;
+        if m.logo {
+            f.write_str(if cfg!(target_os = "macos") {
+                "Cmd+"
+            } else {
+                "Win+"
+            })?;
+        }
+        // VCL's order (`ShortCutToText`): Shift, Ctrl, Alt.
+        if m.shift {
+            f.write_str("Shift+")?;
+        }
+        if m.ctrl {
+            f.write_str("Ctrl+")?;
+        }
+        if m.alt {
+            f.write_str("Alt+")?;
+        }
+        match self.key {
+            Key::Char(c) => write!(f, "{}", c.to_ascii_uppercase()),
+            Key::F(n) => write!(f, "F{n}"),
+            Key::Delete => f.write_str("Del"),
+            Key::Insert => f.write_str("Ins"),
+            Key::Enter => f.write_str("Enter"),
+            Key::Escape => f.write_str("Esc"),
+            Key::Tab => f.write_str("Tab"),
+            Key::Space => f.write_str("Space"),
+            Key::Backspace => f.write_str("Backspace"),
+            Key::Home => f.write_str("Home"),
+            Key::End => f.write_str("End"),
+            Key::PageUp => f.write_str("PgUp"),
+            Key::PageDown => f.write_str("PgDn"),
+            Key::Left => f.write_str("Left"),
+            Key::Right => f.write_str("Right"),
+            Key::Up => f.write_str("Up"),
+            Key::Down => f.write_str("Down"),
+            other => write!(f, "{other:?}"),
+        }
+    }
+}
+
+// --- Geometry (Classic, 8-point MS Sans Serif) ----------------------------------------------
+// Measured on Windows 98 screenshots; see docs/milestones/M2.md.
+
+/// A popup menu's frame: a raised edge and one pixel of face.
+pub(crate) const POPUP_BORDER: i32 = 3;
+/// The height of an ordinary item.
+pub(crate) const ITEM_HEIGHT: i32 = 17;
+/// The height of a separator; its etched line is in the middle.
+pub(crate) const SEPARATOR_HEIGHT: i32 = 9;
+/// Space left of the caption, where check marks go.
+const CHECK_COLUMN: i32 = 21;
+/// Where the check mark's 7×7 cell is in the item.
+const CHECK_ORIGIN: Point = Point::new(6, 5);
+/// Space right of the shortcut, where submenu arrows go.
+const ARROW_COLUMN: i32 = 21;
+/// Space between the caption and the shortcut.
+const SHORTCUT_GAP: i32 = 12;
+/// Space either side of a menu bar item's caption.
+const BAR_PADDING: i32 = 6;
+
+fn style(item_default: bool) -> TextStyle {
+    TextStyle {
+        bold: item_default,
+        ..TextStyle::default()
+    }
+}
+
+/// The item rectangles of a popup menu, relative to the popup, and its size.
+pub(crate) fn popup_layout<M>(menu: &Menu<M>, font: Option<&Font>) -> (Vec<Rect>, Size) {
+    let mut caption_width = 0;
+    let mut shortcut_width = 0;
+    for item in &menu.items {
+        if item.is_separator() {
+            continue;
+        }
+        let (text, _) = parse_mnemonic(&item.caption);
+        caption_width = caption_width.max(text::measure(font, &text, style(item.default)).width);
+        if let Some(shortcut) = item.shortcut {
+            let text = shortcut.to_string();
+            shortcut_width =
+                shortcut_width.max(text::measure(font, &text, TextStyle::default()).width);
+        }
+    }
+    let gap = if shortcut_width > 0 { SHORTCUT_GAP } else { 0 };
+    let inner = CHECK_COLUMN + caption_width + gap + shortcut_width + ARROW_COLUMN;
+    let mut y = POPUP_BORDER;
+    let rects = menu
+        .items
+        .iter()
+        .map(|item| {
+            let height = if item.is_separator() {
+                SEPARATOR_HEIGHT
+            } else {
+                ITEM_HEIGHT
+            };
+            let rect = Rect::new(POPUP_BORDER, y, inner, height);
+            y += height;
+            rect
+        })
+        .collect();
+    (rects, Size::new(inner + 2 * POPUP_BORDER, y + POPUP_BORDER))
+}
+
+/// The item rectangles of a menu bar `width` wide, relative to the bar, and the bar's
+/// height. Items wrap onto more lines when the bar is too narrow, as in Win32.
+pub(crate) fn bar_layout<M>(
+    menu: &Menu<M>,
+    width: i32,
+    line_height: i32,
+    font: Option<&Font>,
+) -> (Vec<Rect>, i32) {
+    let mut rects = Vec::with_capacity(menu.items.len());
+    let (mut x, mut y) = (0, 0);
+    for item in &menu.items {
+        let (text, _) = parse_mnemonic(&item.caption);
+        let w = text::measure(font, &text, TextStyle::default()).width + 2 * BAR_PADDING;
+        if x > 0 && x + w > width {
+            x = 0;
+            y += line_height;
+        }
+        // Items are a pixel shorter than the line, starting a pixel below its top.
+        rects.push(Rect::new(x, y + 1, w, line_height - 1));
+        x += w;
+    }
+    let lines = if menu.items.is_empty() {
+        0
+    } else {
+        y / line_height + 1
+    };
+    (rects, lines * line_height + 1)
+}
+
+// --- The menu loop ---------------------------------------------------------------------------
+
+/// Where the open menu came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Source {
+    /// The form's menu bar.
+    Bar,
+    /// `Ui::popup_menu`: the menu is in `Ui::context_menu`.
+    Context,
+}
+
+/// An open popup level of the menu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Level {
+    pub popup: PopupId,
+    /// The highlighted item.
+    pub hot: Option<usize>,
+}
+
+/// The state of the menu loop while a menu is active.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct MenuMode {
+    pub form: FormId,
+    pub source: Source,
+    /// The highlighted menu bar item, and whether its menu is open.
+    pub bar: Option<usize>,
+    pub bar_open: bool,
+    pub levels: Vec<Level>,
+    /// The menu was opened from the keyboard: underlines show, and the first item of a
+    /// newly opened menu is highlighted.
+    pub keyboard: bool,
+    /// The left button went down on the bar or in a menu and is still down: releasing it
+    /// over an item chooses the item (press, drag, release).
+    pub dragging: bool,
+    /// A submenu waiting to open: when, for which level and item.
+    pub pending: Option<(Instant, usize, usize)>,
+}
+
+/// Where the pointer is, for the menu loop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MenuHit {
+    /// Over item `item` (or no item) of popup level `level`.
+    Popup { level: usize, item: Option<usize> },
+    /// Over menu bar item `item` of the menu's form, or the bar's empty part.
+    Bar(Option<usize>),
+    /// Somewhere else.
+    Outside,
+}
+
+impl<M: Send + 'static> Ui<M> {
+    /// The menu of popup level `level` of the open menu.
+    pub(crate) fn level_menu(&self, level: usize) -> Option<&Menu<M>> {
+        let mode = self.menu.as_ref()?;
+        let mut menu = match mode.source {
+            Source::Bar => self.forms.get(mode.form)?.menu.as_ref()?.items[mode.bar?].submenu()?,
+            Source::Context => self.context_menu.as_ref()?,
+        };
+        for parent in &mode.levels[..level] {
+            menu = menu.items.get(parent.hot?)?.submenu()?;
+        }
+        Some(menu)
+    }
+
+    /// Ends the menu loop and closes its popups.
+    pub(crate) fn end_menu(&mut self) {
+        if let Some(mode) = self.menu.take() {
+            self.request_redraw(mode.form);
+            self.popups
+                .retain(|p| !matches!(p.owner, PopupOwner::Menu(_)));
+            self.context_menu = None;
+        }
+    }
+
+    /// Shows a popup menu with its top-left corner at `point` in `form`'s client area
+    /// (the right-click position, usually). Any other menu or popup closes first.
+    pub fn popup_menu(&mut self, form: FormId, menu: Menu<M>, point: Point) {
+        self.close_all_popups();
+        if !self.forms.contains_key(form) || menu.items.is_empty() {
+            return;
+        }
+        self.context_menu = Some(menu);
+        self.menu = Some(MenuMode {
+            form,
+            source: Source::Context,
+            bar: None,
+            bar_open: false,
+            levels: Vec::new(),
+            keyboard: false,
+            dragging: false,
+            pending: None,
+        });
+        self.open_level(
+            Rect::from_origin_size(point, Size::new(0, 0)),
+            Placement::At,
+        );
+    }
+
+    /// Replaces a form's menu bar (`None` removes it).
+    pub fn set_menu(&mut self, form: FormId, menu: Option<Menu<M>>) {
+        if self.menu.as_ref().is_some_and(|m| m.form == form) {
+            self.close_all_popups();
+        }
+        if let Some(f) = self.forms.get_mut(form) {
+            f.menu = menu;
+            f.laid_out = None;
+            self.dirty = true;
+        }
+    }
+
+    /// The form's menu bar, to change items in place (check marks, enabled state).
+    pub fn menu_mut(&mut self, form: FormId) -> Option<&mut Menu<M>> {
+        self.request_redraw(form);
+        self.forms.get_mut(form)?.menu.as_mut()
+    }
+
+    /// Opens the next popup level for the menu `level_menu(levels.len())`.
+    fn open_level(&mut self, anchor: Rect, placement: Placement) {
+        let level = self.menu.as_ref().map_or(0, |m| m.levels.len());
+        let Some(menu) = self.level_menu(level) else {
+            return;
+        };
+        let keyboard = self.menu.as_ref().is_some_and(|m| m.keyboard);
+        let first = keyboard
+            .then(|| menu.items.iter().position(MenuItem::selectable))
+            .flatten();
+        let (_, size) = popup_layout(menu, self.font.as_ref());
+        let form = self.menu.as_ref().expect("menu is open").form;
+        let popup = self.push_popup(form, anchor, placement, size, PopupOwner::Menu(level));
+        let mode = self.menu.as_mut().expect("menu is open");
+        mode.levels.push(Level { popup, hot: first });
+    }
+
+    /// Opens the submenu of the highlighted item of `level`, if it has one and isn't open.
+    fn open_submenu(&mut self, level: usize) {
+        let Some(mode) = &self.menu else { return };
+        if mode.levels.len() != level + 1 {
+            return;
+        }
+        let Some(hot) = mode.levels[level].hot else {
+            return;
+        };
+        let Some(menu) = self.level_menu(level) else {
+            return;
+        };
+        let Some(item) = menu.items.get(hot) else {
+            return;
+        };
+        if item.submenu().is_none_or(|m| m.items.is_empty()) || !item.enabled {
+            return;
+        }
+        let (rects, _) = popup_layout(menu, self.font.as_ref());
+        // The submenu overlaps the parent by 6 px, with its first item level with the
+        // parent's (measured on Windows 98).
+        let anchor = rects[hot].translate(Point::new(-POPUP_BORDER, -POPUP_BORDER));
+        if let Some(mode) = self.menu.as_mut() {
+            mode.pending = None;
+        }
+        self.open_level(anchor, Placement::Right);
+    }
+
+    /// Closes the popup levels above `keep`.
+    fn close_levels_above(&mut self, keep: usize) {
+        let Some(mode) = self.menu.as_mut() else {
+            return;
+        };
+        if mode.levels.len() > keep {
+            let popup = mode.levels[keep].popup;
+            mode.levels.truncate(keep);
+            self.close_popups_from(popup);
+        }
+    }
+
+    /// Opens bar item `index`'s menu (or just highlights it, `open: false`).
+    pub(crate) fn select_bar_item(
+        &mut self,
+        form: FormId,
+        index: usize,
+        open: bool,
+        keyboard: bool,
+    ) {
+        let Some(f) = self.forms.get(form) else {
+            return;
+        };
+        let Some(bar) = &f.menu else { return };
+        if index >= bar.items.len() {
+            return;
+        }
+        // Close what's open, keeping the menu loop.
+        self.popups
+            .retain(|p| !matches!(p.owner, PopupOwner::Menu(_)));
+        let mode = self.menu.get_or_insert(MenuMode {
+            form,
+            source: Source::Bar,
+            bar: None,
+            bar_open: false,
+            levels: Vec::new(),
+            keyboard,
+            dragging: false,
+            pending: None,
+        });
+        mode.levels.clear();
+        mode.bar = Some(index);
+        mode.bar_open = false;
+        mode.pending = None;
+        mode.keyboard |= keyboard;
+        self.request_redraw(form);
+        let item = &self.forms[form].menu.as_ref().expect("checked above").items[index];
+        let has_menu = item.submenu().is_some_and(|m| !m.items.is_empty());
+        if open && item.enabled {
+            if has_menu {
+                self.menu.as_mut().expect("just set").bar_open = true;
+                if let Some(rect) = self.bar_item_rect(form, index) {
+                    self.open_level(rect, Placement::Below);
+                }
+            } else if !has_menu && matches!(item.action, Action::Message(_)) {
+                // A bar item without a menu is chosen directly.
+                self.choose_bar_item(form, index);
+            }
+        }
+    }
+
+    fn choose_bar_item(&mut self, form: FormId, index: usize) {
+        let message = match &self.forms[form].menu.as_ref().expect("has a bar").items[index].action
+        {
+            Action::Message(message) => Some(message()),
+            _ => None,
+        };
+        self.close_all_popups();
+        if let Some(message) = message {
+            self.queue.push_back(message);
+        }
+    }
+
+    /// A menu bar item's rectangle in its form's client coordinates.
+    pub(crate) fn bar_item_rect(&self, form: FormId, index: usize) -> Option<Rect> {
+        let f = self.forms.get(form)?;
+        let width = f.laid_out.map_or(f.bounds.width, |size| size.width);
+        let bar = f.menu_bar(width, &self.scheme, self.font.as_ref())?;
+        let rect = *bar.items.get(index)?;
+        Some(rect.translate(Point::new(0, -bar.height)))
+    }
+
+    /// The menu bar item of `form` at `point`, relative to the bar.
+    pub(crate) fn bar_item_at(&self, form: FormId, width: i32, point: Point) -> Option<usize> {
+        let f = self.forms.get(form)?;
+        let bar = f.menu_bar(width, &self.scheme, self.font.as_ref())?;
+        bar.items.iter().position(|rect| rect.contains(point))
+    }
+
+    /// The item of popup level `level` at `point`, relative to the popup.
+    pub(crate) fn popup_item_at(&self, level: usize, point: Point) -> Option<usize> {
+        let menu = self.level_menu(level)?;
+        let (rects, _) = popup_layout(menu, self.font.as_ref());
+        rects.iter().position(|rect| rect.contains(point))
+    }
+
+    /// Chooses the highlighted item of `level`: opens its submenu, or closes the menu and
+    /// sends its message. Disabled items do nothing.
+    fn choose(&mut self, level: usize) {
+        let Some(hot) = self.menu.as_ref().and_then(|m| m.levels.get(level)?.hot) else {
+            return;
+        };
+        let Some(item) = self.level_menu(level).and_then(|m| m.items.get(hot)) else {
+            return;
+        };
+        if !item.enabled || item.is_separator() {
+            return;
+        }
+        match &item.action {
+            Action::Submenu(_) => {
+                self.close_levels_above(level + 1);
+                if let Some(mode) = self.menu.as_mut() {
+                    mode.keyboard = true;
+                }
+                self.open_submenu(level);
+            }
+            Action::Message(message) => {
+                let message = message();
+                self.close_all_popups();
+                self.queue.push_back(message);
+            }
+            Action::None | Action::Separator => self.close_all_popups(),
+        }
+    }
+
+    /// Runs a menu shortcut (Ctrl+S) of `form`'s menu bar. Returns whether one matched.
+    pub(crate) fn menu_shortcut(&mut self, form: FormId, event: &KeyEvent) -> bool {
+        let shortcut = Shortcut::from_event(event);
+        let Some(item) = self
+            .forms
+            .get(form)
+            .and_then(|f| f.menu.as_ref())
+            .and_then(|menu| menu.find_shortcut(shortcut))
+        else {
+            return false;
+        };
+        if let Action::Message(message) = &item.action {
+            let message = message();
+            self.queue.push_back(message);
+        }
+        true
+    }
+
+    /// Handles a key while the menu loop runs. Returns `false` if the key isn't for the menu.
+    pub(crate) fn menu_key(&mut self, event: &KeyEvent) -> bool {
+        let Some(mode) = self.menu.clone() else {
+            return false;
+        };
+        if !event.pressed {
+            return true;
+        }
+        let form = mode.form;
+        let m = event.modifiers;
+        if let Some(top) = mode.levels.len().checked_sub(1) {
+            let level = top;
+            let menu_len = self.level_menu(level).map_or(0, |m| m.items.len());
+            match event.key {
+                Key::Up | Key::Down => {
+                    let back = event.key == Key::Up;
+                    let next = self.next_item(level, back);
+                    self.set_hot(level, next);
+                }
+                Key::Home => {
+                    let first = self.next_from(level, None, false);
+                    self.set_hot(level, first);
+                }
+                Key::End => {
+                    let last = self.next_from(level, None, true);
+                    self.set_hot(level, last);
+                }
+                Key::Right => {
+                    let has_sub = self.hot_item(level).is_some_and(|i| {
+                        i.enabled && i.submenu().is_some_and(|m| !m.items.is_empty())
+                    });
+                    if has_sub {
+                        if let Some(mode) = self.menu.as_mut() {
+                            mode.keyboard = true;
+                        }
+                        self.open_submenu(level);
+                    } else if mode.source == Source::Bar {
+                        self.step_bar(form, 1);
+                    }
+                }
+                Key::Left => {
+                    if level > 0 {
+                        self.close_levels_above(level);
+                    } else if mode.source == Source::Bar {
+                        self.step_bar(form, -1);
+                    }
+                }
+                Key::Enter | Key::Space => self.choose(level),
+                Key::Escape => {
+                    if level > 0 {
+                        self.close_levels_above(level);
+                    } else if mode.source == Source::Bar {
+                        // Back to the highlighted bar item, as Win32 does.
+                        self.close_levels_above(0);
+                        if let Some(mode) = self.menu.as_mut() {
+                            mode.bar_open = false;
+                            mode.keyboard = true;
+                        }
+                        self.request_redraw(form);
+                    } else {
+                        self.close_all_popups();
+                    }
+                }
+                Key::Alt | Key::F(10) => self.close_all_popups(),
+                Key::Char(c) if !m.ctrl && !m.logo => {
+                    self.menu_letter(level, c, menu_len);
+                }
+                _ => {}
+            }
+            return true;
+        }
+
+        // Only the menu bar is highlighted (after Alt or F10).
+        let Some(bar) = mode.bar else {
+            self.end_menu();
+            return false;
+        };
+        match event.key {
+            Key::Left => self.step_bar(form, -1),
+            Key::Right => self.step_bar(form, 1),
+            Key::Down | Key::Up | Key::Enter | Key::Space => {
+                self.select_bar_item(form, bar, true, true);
+            }
+            Key::Escape | Key::Alt | Key::F(10) | Key::Tab => self.end_menu(),
+            Key::Char(c) if !m.ctrl && !m.logo => {
+                let found = self.forms[form].menu.as_ref().and_then(|menu| {
+                    menu.items
+                        .iter()
+                        .position(|item| mnemonic_char(&item.caption) == Some(c))
+                });
+                // Win32 beeps when nothing matches; bevel ignores the key.
+                if let Some(index) = found {
+                    self.select_bar_item(form, index, true, true);
+                }
+            }
+            _ => {}
+        }
+        true
+    }
+
+    /// A letter in an open menu: the items with that `&` letter. One match is chosen;
+    /// several are highlighted in turn.
+    fn menu_letter(&mut self, level: usize, c: char, len: usize) {
+        let Some(menu) = self.level_menu(level) else {
+            return;
+        };
+        let matches: Vec<usize> = (0..len)
+            .filter(|i| mnemonic_char(&menu.items[*i].caption) == Some(c))
+            .collect();
+        match matches.as_slice() {
+            [] => {}
+            [only] => {
+                self.set_hot(level, Some(*only));
+                self.choose(level);
+            }
+            several => {
+                let hot = self.menu.as_ref().and_then(|m| m.levels[level].hot);
+                let next = several
+                    .iter()
+                    .copied()
+                    .find(|i| hot.is_none_or(|hot| *i > hot))
+                    .unwrap_or(several[0]);
+                self.set_hot(level, Some(next));
+            }
+        }
+    }
+
+    /// Moves along the menu bar by `step`, keeping the menu open if one was.
+    fn step_bar(&mut self, form: FormId, step: i32) {
+        let Some(mode) = &self.menu else { return };
+        let Some(bar) = mode.bar else { return };
+        let open = mode.bar_open;
+        let len = self.forms[form].menu.as_ref().map_or(0, |m| m.items.len()) as i32;
+        if len == 0 {
+            return;
+        }
+        let next = (bar as i32 + step).rem_euclid(len) as usize;
+        self.select_bar_item(form, next, open, true);
+    }
+
+    fn hot_item(&self, level: usize) -> Option<&MenuItem<M>> {
+        let hot = self.menu.as_ref()?.levels.get(level)?.hot?;
+        self.level_menu(level)?.items.get(hot)
+    }
+
+    /// The next selectable item after the highlighted one, wrapping around.
+    fn next_item(&self, level: usize, back: bool) -> Option<usize> {
+        let hot = self.menu.as_ref().and_then(|m| m.levels.get(level)?.hot);
+        self.next_from(level, hot, back)
+    }
+
+    fn next_from(&self, level: usize, from: Option<usize>, back: bool) -> Option<usize> {
+        let menu = self.level_menu(level)?;
+        let len = menu.items.len();
+        if len == 0 {
+            return None;
+        }
+        let start = match (from, back) {
+            (Some(i), false) => i + 1,
+            (Some(i), true) => i + len - 1,
+            (None, false) => 0,
+            (None, true) => len - 1,
+        };
+        (0..len)
+            .map(|step| {
+                if back {
+                    (start + len - step) % len
+                } else {
+                    (start + step) % len
+                }
+            })
+            .find(|i| menu.items[*i].selectable())
+    }
+
+    /// Highlights item `hot` of `level`, closing submenus of the item that was highlighted.
+    fn set_hot(&mut self, level: usize, hot: Option<usize>) {
+        let Some(mode) = self.menu.as_mut() else {
+            return;
+        };
+        let Some(entry) = mode.levels.get_mut(level) else {
+            return;
+        };
+        if entry.hot == hot {
+            return;
+        }
+        entry.hot = hot;
+        mode.pending = None;
+        let form = mode.form;
+        self.close_levels_above(level + 1);
+        self.request_redraw(form);
+    }
+
+    /// Fires a pending submenu whose hover delay has passed. Returns the next deadline.
+    pub(crate) fn menu_timer(&mut self, now: Instant) -> Option<Instant> {
+        let (when, level, item) = self.menu.as_ref()?.pending?;
+        if now < when {
+            return Some(when);
+        }
+        if let Some(mode) = self.menu.as_mut() {
+            mode.pending = None;
+        }
+        let still_hot = self
+            .menu
+            .as_ref()
+            .and_then(|m| m.levels.get(level))
+            .is_some_and(|l| l.hot == Some(item));
+        if still_hot {
+            self.open_submenu(level);
+        }
+        None
+    }
+
+    /// The pointer moved to `hit` during the menu loop.
+    pub(crate) fn menu_pointer_move(&mut self, hit: MenuHit) {
+        let Some(mode) = self.menu.clone() else {
+            return;
+        };
+        match hit {
+            MenuHit::Popup { level, item } => {
+                let selectable = item.filter(|i| {
+                    self.level_menu(level)
+                        .and_then(|m| m.items.get(*i))
+                        .is_some_and(MenuItem::selectable)
+                });
+                if selectable != mode.levels.get(level).and_then(|l| l.hot) {
+                    self.set_hot(level, selectable);
+                    // A submenu opens after the pointer rests on its item.
+                    if let Some(i) = selectable
+                        && self
+                            .hot_item(level)
+                            .is_some_and(|it| it.submenu().is_some())
+                        && let Some(mode) = self.menu.as_mut()
+                    {
+                        mode.pending = Some((Instant::now() + SUBMENU_DELAY, level, i));
+                    }
+                }
+                if let Some(mode) = self.menu.as_mut() {
+                    mode.keyboard = false;
+                }
+            }
+            MenuHit::Bar(Some(index)) if mode.source == Source::Bar => {
+                // Moving along the bar switches menus while one is open (or the button is
+                // down on the bar).
+                if mode.bar != Some(index) && (mode.bar_open || mode.dragging) {
+                    self.select_bar_item(mode.form, index, true, false);
+                    if let Some(m) = self.menu.as_mut() {
+                        m.keyboard = false;
+                        m.dragging = mode.dragging;
+                    }
+                }
+            }
+            _ => {
+                // Off the menus: the deepest level loses its highlight (the levels below it
+                // keep theirs, since their submenus are open).
+                if let Some(top) = mode.levels.len().checked_sub(1)
+                    && !mode.keyboard
+                {
+                    self.set_hot(top, None);
+                }
+            }
+        }
+    }
+
+    /// The left button went down at `hit` during the menu loop (or on a menu bar item
+    /// with no menu open). Returns whether the press belongs to the menu.
+    pub(crate) fn menu_pointer_down(&mut self, form: FormId, hit: MenuHit) -> bool {
+        let mode = self.menu.clone();
+        match hit {
+            MenuHit::Bar(Some(index)) => {
+                let same_open = mode
+                    .as_ref()
+                    .is_some_and(|m| m.form == form && m.bar == Some(index) && m.bar_open);
+                if same_open {
+                    // Clicking the open item closes its menu.
+                    self.close_all_popups();
+                } else {
+                    self.close_all_popups();
+                    self.select_bar_item(form, index, true, false);
+                    if let Some(m) = self.menu.as_mut() {
+                        m.dragging = true;
+                    }
+                }
+                true
+            }
+            MenuHit::Bar(None) => {
+                self.close_all_popups();
+                true
+            }
+            MenuHit::Popup { .. } => {
+                if let Some(m) = self.menu.as_mut() {
+                    m.dragging = true;
+                }
+                self.menu_pointer_move(hit);
+                true
+            }
+            MenuHit::Outside => {
+                if mode.is_some() {
+                    self.close_all_popups();
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+    }
+
+    /// The left button came up at `hit` during the menu loop.
+    pub(crate) fn menu_pointer_up(&mut self, hit: MenuHit) {
+        if let Some(m) = self.menu.as_mut() {
+            m.dragging = false;
+        }
+        if let MenuHit::Popup {
+            level,
+            item: Some(item),
+        } = hit
+        {
+            let Some(it) = self.level_menu(level).and_then(|m| m.items.get(item)) else {
+                return;
+            };
+            if it.is_separator() {
+                return;
+            }
+            let has_submenu = it.submenu().is_some();
+            self.set_hot(level, Some(item));
+            if has_submenu {
+                self.open_submenu(level);
+            } else {
+                self.choose(level);
+            }
+        }
+    }
+
+    /// Alt (pressed and released alone) or F10: highlights the first menu bar item, or
+    /// leaves the menu bar.
+    pub(crate) fn toggle_menu_bar(&mut self, form: FormId) -> bool {
+        if self.menu.is_some() {
+            self.end_menu();
+            return true;
+        }
+        let has_bar = self
+            .forms
+            .get(form)
+            .and_then(|f| f.menu.as_ref())
+            .is_some_and(|m| !m.items.is_empty());
+        if has_bar {
+            self.select_bar_item(form, 0, false, true);
+        }
+        has_bar
+    }
+
+    /// Alt+letter: opens the menu bar item with that `&` letter. Returns whether one did.
+    pub(crate) fn menu_bar_accelerator(&mut self, form: FormId, c: char) -> bool {
+        let found = self
+            .forms
+            .get(form)
+            .and_then(|f| f.menu.as_ref())
+            .and_then(|menu| {
+                menu.items
+                    .iter()
+                    .position(|item| mnemonic_char(&item.caption) == Some(c))
+            });
+        match found {
+            Some(index) => {
+                self.select_bar_item(form, index, true, true);
+                true
+            }
+            None => false,
+        }
+    }
+}
+
+// --- Painting --------------------------------------------------------------------------------
+
+/// Paints popup level `level` of the open menu into `cx.rect`.
+pub(crate) fn paint_popup<M: Send + 'static>(cx: &mut PaintCx<'_>, ui: &Ui<M>, level: usize) {
+    let Some(menu) = ui.level_menu(level) else {
+        return;
+    };
+    let Some(mode) = &ui.menu else { return };
+    let hot = mode.levels.get(level).and_then(|l| l.hot);
+    let rect = cx.rect;
+    let s = cx.scheme;
+    cx.list().fill_rect(rect, s.menu);
+    cx.edge(rect, Edge::Raised);
+    let (rects, _) = popup_layout(menu, ui.font.as_ref());
+    let show_accel = cx.show_accel;
+    cx.show_accel = show_accel || mode.keyboard;
+    for (i, (item, item_rect)) in menu.items.iter().zip(rects).enumerate() {
+        let r = item_rect.translate(rect.origin());
+        paint_item(cx, item, r, hot == Some(i));
+    }
+    cx.show_accel = show_accel;
+}
+
+fn paint_item<M>(cx: &mut PaintCx<'_>, item: &MenuItem<M>, r: Rect, hot: bool) {
+    let s: &Scheme = cx.scheme;
+    if item.is_separator() {
+        let y = r.y + r.height / 2 - 1;
+        let line = Rect::new(r.x + 1, y, r.width - 2, 1);
+        cx.list().fill_rect(line, s.button_shadow);
+        cx.list()
+            .fill_rect(line.translate(Point::new(0, 1)), s.button_highlight);
+        return;
+    }
+    if hot {
+        cx.list().fill_rect(r, s.highlight);
+    }
+    let text_color = if hot { s.highlight_text } else { s.menu_text };
+    // Disabled items: embossed, or plain gray when highlighted (Win2000).
+    let embossed = !item.enabled && !hot;
+    let color = if item.enabled {
+        text_color
+    } else {
+        s.gray_text
+    };
+    let (text, underline) = parse_mnemonic(&item.caption);
+    // Measured on Windows 98: the text cell is a pixel above the middle of the item.
+    let height = text::measure(cx.text.font, "Wg", TextStyle::default()).height;
+    let y = r.y + (r.height - height) / 2 - 1;
+    let origin = Point::new(r.x + CHECK_COLUMN, y);
+    let st = style(item.default);
+    if embossed {
+        cx.embossed_text(origin, &text, st, underline);
+    } else {
+        cx.text(origin, &text, color, st, underline);
+    }
+    if let Some(shortcut) = item.shortcut {
+        let text = shortcut.to_string();
+        let w = cx.measure(&text, TextStyle::default()).width;
+        let origin = Point::new(r.right() - ARROW_COLUMN - w, y);
+        if embossed {
+            cx.embossed_text(origin, &text, TextStyle::default(), None);
+        } else {
+            cx.text(origin, &text, color, TextStyle::default(), None);
+        }
+    }
+    let mark = if embossed { None } else { Some(color) };
+    if item.checked {
+        let cell = r.origin() + CHECK_ORIGIN;
+        if item.radio {
+            paint_pattern(cx, cell + Point::new(1, 1), &BULLET, mark, embossed);
+        } else {
+            paint_pattern(cx, cell, &CHECK, mark, embossed);
+        }
+    }
+    if item.submenu().is_some() {
+        let origin = Point::new(r.right() - 10, r.y + 4);
+        paint_pattern(cx, origin, &ARROW, mark, embossed);
+    }
+}
+
+/// A 7×7 check mark, as Win32's `DFCS_MENUCHECK`.
+const CHECK: [&str; 7] = [
+    "......#", ".....##", "#...###", "##.###.", "#####..", ".###...", "..#....",
+];
+/// A round bullet, as `DFCS_MENUBULLET`.
+const BULLET: [&str; 5] = [".###.", "#####", "#####", "#####", ".###."];
+/// A submenu arrow, as `DFCS_MENUARROW`.
+const ARROW: [&str; 7] = ["#...", "##..", "###.", "####", "###.", "##..", "#..."];
+
+/// Draws a pixel pattern with its top-left corner at `origin`, in `color`, or embossed
+/// when disabled.
+fn paint_pattern(
+    cx: &mut PaintCx<'_>,
+    origin: Point,
+    rows: &[&str],
+    color: Option<Color>,
+    embossed: bool,
+) {
+    let s = cx.scheme;
+    let draw = |offset: Point, color: Color, list: &mut crate::render::DrawList| {
+        for (y, row) in rows.iter().enumerate() {
+            for (x, c) in row.bytes().enumerate() {
+                if c == b'#' {
+                    let p = origin + offset + Point::new(x as i32, y as i32);
+                    list.fill_rect(Rect::new(p.x, p.y, 1, 1), color);
+                }
+            }
+        }
+    };
+    if embossed {
+        draw(Point::new(1, 1), s.button_highlight, cx.list());
+        draw(Point::default(), s.button_shadow, cx.list());
+    } else if let Some(color) = color {
+        draw(Point::default(), color, cx.list());
+    }
+}
+
+/// Paints `form`'s menu bar into `bar` (host coordinates).
+pub(crate) fn paint_bar<M: Send + 'static>(
+    cx: &mut PaintCx<'_>,
+    ui: &Ui<M>,
+    form: FormId,
+    bar: Rect,
+) {
+    let Some(f) = ui.forms.get(form) else { return };
+    let (Some(menu), Some(layout)) = (&f.menu, f.menu_bar(bar.width, &ui.scheme, ui.font.as_ref()))
+    else {
+        return;
+    };
+    let s = cx.scheme;
+    cx.list().fill_rect(bar, s.menu);
+    let mode = ui
+        .menu
+        .as_ref()
+        .filter(|m| m.form == form && m.source == Source::Bar);
+    let show_accel = cx.show_accel;
+    cx.show_accel = show_accel || mode.is_some_and(|m| m.keyboard);
+    for (i, (item, rect)) in menu.items.iter().zip(&layout.items).enumerate() {
+        let r = rect.translate(bar.origin());
+        let selected = mode.is_some_and(|m| m.bar == Some(i));
+        let open = selected && mode.is_some_and(|m| m.bar_open);
+        let hover = !selected && ui.menu_hover == Some((form, i)) && ui.menu.is_none();
+        // Win98/2000: a thin raised frame on the hot item, sunken while its menu is open.
+        if open {
+            cx.edge(r, Edge::SunkenThin);
+        } else if selected || hover {
+            cx.edge(r, Edge::RaisedThin);
+        }
+        let (text, underline) = parse_mnemonic(&item.caption);
+        let shift = i32::from(open);
+        let origin = Point::new(r.x + BAR_PADDING + shift, r.y + 1 + shift);
+        cx.caption_text(origin, &text, s.menu_text, item.enabled, underline);
+    }
+    cx.show_accel = show_accel;
+}
+
+/// A form's menu bar layout, cached per width.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct BarLayout {
+    pub width: i32,
+    pub items: Vec<Rect>,
+    pub height: i32,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::text::tiny_font;
+
+    #[derive(Debug, Clone, PartialEq)]
+    enum Msg {
+        Open,
+        Save,
+        Exit,
+        Recent,
+    }
+
+    fn file_menu() -> Menu<Msg> {
+        Menu::new()
+            .item(
+                MenuItem::new("&Open...")
+                    .shortcut(Shortcut::ctrl('o'))
+                    .on_click(Msg::Open),
+            )
+            .item(
+                MenuItem::new("&Save")
+                    .shortcut(Shortcut::ctrl('S'))
+                    .on_click(Msg::Save),
+            )
+            .submenu(
+                "&Recent",
+                Menu::new().item(MenuItem::new("&1 a.txt").on_click(Msg::Recent)),
+            )
+            .separator()
+            .item(MenuItem::new("E&xit").on_click(Msg::Exit))
+    }
+
+    #[test]
+    fn shortcuts_are_found_in_submenus_and_print_like_windows() {
+        let menu = Menu::new().submenu("&File", file_menu());
+        let found = menu.find_shortcut(Shortcut::ctrl('s')).unwrap();
+        assert_eq!(found.caption(), "&Save");
+        assert_eq!(Shortcut::ctrl('s').to_string(), "Ctrl+S");
+        assert_eq!(Shortcut::key(Key::F(5)).to_string(), "F5");
+        assert_eq!(
+            Shortcut::new(Key::Delete, Modifiers::SHIFT).to_string(),
+            "Shift+Del"
+        );
+    }
+
+    #[test]
+    fn disabled_items_have_no_shortcut() {
+        let menu = Menu::new().item(
+            MenuItem::new("&Save")
+                .shortcut(Shortcut::ctrl('s'))
+                .enabled(false)
+                .on_click(Msg::Save),
+        );
+        assert!(menu.find_shortcut(Shortcut::ctrl('s')).is_none());
+    }
+
+    #[test]
+    fn popup_layout_stacks_items_and_separators() {
+        let font = tiny_font();
+        let (rects, size) = popup_layout(&file_menu(), Some(&font));
+        assert_eq!(rects.len(), 5);
+        assert_eq!(rects[0].y, POPUP_BORDER);
+        assert_eq!(rects[1].y, POPUP_BORDER + ITEM_HEIGHT);
+        assert_eq!(rects[3].height, SEPARATOR_HEIGHT);
+        assert_eq!(
+            size.height,
+            2 * POPUP_BORDER + 4 * ITEM_HEIGHT + SEPARATOR_HEIGHT
+        );
+        assert!(rects.iter().all(|r| r.width == rects[0].width));
+    }
+
+    #[test]
+    fn the_bar_wraps_when_narrow() {
+        let font = tiny_font();
+        let bar: Menu<Msg> = Menu::new()
+            .submenu("&File", Menu::new())
+            .submenu("&Edit", Menu::new())
+            .submenu("&View", Menu::new());
+        let (wide, h1) = bar_layout(&bar, 500, 18, Some(&font));
+        assert!(wide.iter().all(|r| r.y == 1 && r.height == 17));
+        assert_eq!(h1, 19);
+        let width = wide[0].width + wide[1].width;
+        let (narrow, h2) = bar_layout(&bar, width, 18, Some(&font));
+        assert_eq!(narrow[2].y, 19);
+        assert_eq!(narrow[2].x, 0);
+        assert_eq!(h2, 37);
+    }
+}

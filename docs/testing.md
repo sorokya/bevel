@@ -21,8 +21,14 @@ frames are rendered offscreen:
 let mut harness = Harness::<App>::new(320, 200)?;
 harness.click_widget(app_button);
 assert_eq!(harness.ui()[label].caption(), "1");
+harness.press_key(Key::Tab, Modifiers::NONE);
+harness.type_text("hello");
 harness.assert_snapshot("after_click");   // tests/snapshots/after_click.png
 ```
+
+Keyboard input (`press_key`, `type_text`, `ime_preedit`, `ime_commit`) goes through the same
+dialog keyboard handling as real key events. The harness has an in-memory clipboard
+(`clipboard`, `set_clipboard`), and finds widgets by accessible name (`find`).
 
 - A snapshot that differs (by more than ±2 per channel, which allows for GPUs interpolating
   gradients differently) fails the test and leaves `<name>.new.png` next to the snapshot.
@@ -31,7 +37,12 @@ harness.assert_snapshot("after_click");   // tests/snapshots/after_click.png
 - Without a GPU, wgpu uses a software adapter: lavapipe on Linux (`mesa-vulkan-drivers`),
   WARP on Windows. The same snapshots pass on an Intel GPU and on lavapipe.
 
-Tests: `crates/bevel/tests/harness.rs`, and the counter test in `examples/hello`.
+Tests: `crates/bevel/tests/harness.rs` (windows and pointer), `keyboard.rs` (keyboard
+navigation, accelerators, Edit, clipboard), `widgets.rs` (every widget state in both schemes,
+Align), and the tests in `examples/hello` and `examples/gallery`.
+
+Snapshots are the same on every platform. Shortcuts use Command on macOS, so tests that
+press them pick the modifier per platform.
 
 ## 2. Linux desktops in Docker
 
@@ -49,10 +60,37 @@ and:
 3. saves a screenshot;
 4. clicks the close button and checks that the app exits.
 
+Then it runs the gallery example and drives it with the OS keyboard: an accelerator, typing,
+Copy and Paste through the desktop's clipboard, Enter, Esc, Space and scheme switching. It
+checks each step through the status lines the gallery logs. It opens the gallery's menus
+with a click, a right click and the keyboard.
+
+Then it runs the explorer example, which logs every message it handles. It opens the address
+box's list (a popup window) with a click and picks a row, opens it again from the keyboard
+(the Address label's accelerator, Alt+Down, Down, Enter), and opens and cancels the modal
+Options dialog from the View menu.
+
+Last it runs the mapper example, which logs its messages and what they did. It picks a tile
+on the palette (a Canvas), paints a stroke on the map (a Viewport) with a left drag, scrolls
+with a right drag and the wheel, zooms with the track bar, generates a map on a background
+thread behind a progress dialog, starts the water animation, and loads the sample through
+`ui.spawn`. It turns the wheel both ways, checking that tilting it right arrives as a
+positive `HorizontalWheel`. Then File, Exit must end the process within 2 seconds,
+although the animation is running and a 3-second app timer is pending. `tools/wl-input`
+takes `right-down`, `right-up`, `wheel <notches>` and `hwheel <notches>` for this.
+
 | Desktop | Display | Window manager | Input | Screenshot |
 | --- | --- | --- | --- | --- |
 | X11 | Xvfb | Openbox | xdotool (XTEST) | ImageMagick `import` |
-| Wayland | sway, headless backend | sway | `tools/wl-input`: a persistent wlroots virtual pointer | grim |
+| Wayland | sway, headless backend | sway | `tools/wl-input`: a persistent wlroots virtual pointer; `wtype` for keys | grim |
+
+Each `wtype` run creates a new virtual keyboard. After sway switches to it, the app never
+sees its first key press: sway re-enters the window with that key already held, and winit
+treats it as already down. `smoke.sh` therefore starts each run with a throwaway Shift tap,
+then waits 100 ms for sway to finish switching keyboards: without the pause a real key was
+now and then lost instead. A real keyboard doesn't do this.
+
+`RUST_LOG=bevel::input=trace` logs every key event as winit delivers it.
 
 Screenshots and logs land in `target/linux-ui/`. The first run compiles everything inside the
 container; the `bevel-cargo` and `bevel-target` Docker volumes cache it after that.
@@ -63,9 +101,18 @@ container; the `bevel-cargo` and `bevel-target` Docker volumes cache it after th
 cargo xtask web-test            # `--update` to accept new screenshots
 ```
 
-Installs Playwright and its browsers on first use (`tests/web/node_modules`), builds the hello
-example for the web, serves it, and runs `tests/web/hello.spec.ts` in two projects: Chromium
-(WebGL2) and Chromium with WebGPU enabled. Each test waits for frames with
+Installs Playwright and its browsers on first use (`tests/web/node_modules`), builds the hello,
+gallery, explorer and mapper examples for the web, serves them (hello at `/`, the others at
+`/gallery/`, `/explorer/` and `/mapper/`), and runs
+`tests/web/*.spec.ts` in two projects: Chromium (WebGL2) and Chromium with WebGPU enabled.
+`gallery.spec.ts` types, copies and pastes through the browser's Clipboard API (the test
+grants the clipboard permissions), and uses accelerators and Enter. `explorer.spec.ts` opens a
+menu and a submenu, the address box's list, a folder, and a delete confirmation (a modal
+message box). `mapper.spec.ts` checks the map the app's own wgpu pipeline renders into the
+Viewport's texture (the WebGL2 and WebGPU screenshots are identical, and match the harness),
+paints with the mouse, loads a map through `ui.spawn`, generates one on a timer (there are no
+threads in the browser), and checks that frames keep coming while the water animates and
+stop when it stops, and that a sideways scroll moves the map right. Each test waits for frames with
 the `data-bevel-frames` counter that bevel keeps on its canvas, clicks with real browser
 input, compares screenshots, and fails on any console error. The GPU backend each browser
 used is attached to the test as an annotation.
@@ -107,6 +154,17 @@ while it runs (a few seconds per test):
   through the app's log and the window's position and size as the OS reports them.
 - `popup`: the popup spike. Opens the popup, checks that it hangs from the button and
   extends outside the parent, clicks inside it outside the parent, and closes it.
+- `keys`: the gallery, with the OS keyboard (the same steps as on Linux). Copy and Paste go
+  through the system clipboard: Command+C and Command+V on macOS. Text is typed as Unicode
+  input (`KEYEVENTF_UNICODE` on Windows).
+- `explorer`: the explorer example. Opens the address box's list and checks that it is a
+  separate window, picks a row, opens a context menu and checks that it extends below the
+  window, then opens the modal Options dialog from the keyboard and checks that a click on
+  the main window does nothing until Esc closes the dialog.
+- `mapper`: the mapper example, with the same steps as on Linux: Canvas and Viewport input
+  with the left and right buttons and both wheels (tilted right, the horizontal one must
+  come out positive), the zoom track bar, background generation, the animation, and a
+  prompt exit.
 
 Screenshots land in `target/desktop-drive/` (fetched into `target/remote/<host>/`).
 

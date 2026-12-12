@@ -18,6 +18,8 @@ pub(crate) struct Atlas {
     next_y: u32,
     /// The region changed since the last upload, in texels.
     dirty: Option<Rect>,
+    /// An allocation failed since the last `take_overflow`.
+    overflowed: bool,
 }
 
 impl Atlas {
@@ -27,6 +29,7 @@ impl Atlas {
             shelves: Vec::new(),
             next_y: 0,
             dirty: None,
+            overflowed: false,
         };
         let white = atlas.allocate(1, 1).expect("an empty atlas has room");
         debug_assert_eq!((white.x, white.y), (0, 0));
@@ -36,6 +39,18 @@ impl Atlas {
 
     /// Reserves a `width × height` region, or `None` if the atlas is full.
     pub fn allocate(&mut self, width: u32, height: u32) -> Option<Rect> {
+        let region = self.try_allocate(width, height);
+        self.overflowed |= region.is_none();
+        region
+    }
+
+    /// Whether an allocation failed since the last call: the frame is missing something,
+    /// and the atlas should start over.
+    pub fn take_overflow(&mut self) -> bool {
+        std::mem::take(&mut self.overflowed)
+    }
+
+    fn try_allocate(&mut self, width: u32, height: u32) -> Option<Rect> {
         if width == 0 || height == 0 || width > ATLAS_SIZE || height > ATLAS_SIZE {
             return None;
         }

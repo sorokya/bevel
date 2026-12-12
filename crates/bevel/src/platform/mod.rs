@@ -6,35 +6,53 @@
 //! - **Desktop**: one window (the browser canvas, or an OS window when `BEVEL_VIRTUAL_WINDOWS=1`
 //!   is set) holding any number of *virtual* windows that bevel manages itself.
 
+mod clipboard;
 #[cfg(not(target_arch = "wasm32"))]
 mod dev;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod headless;
+mod popups;
 #[cfg(target_arch = "wasm32")]
 mod web;
 
 use std::{cell::RefCell, collections::HashMap, rc::Rc, sync::Arc};
 
+use web_time::{Duration, Instant};
 use winit::{
     application::ApplicationHandler,
     cursor::CursorIcon,
     dpi::{PhysicalPosition, PhysicalSize},
-    event::{ElementState, MouseButton, WindowEvent},
+    event::{ElementState, Ime, MouseButton, StartCause, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
-    window::{ResizeDirection, Window, WindowAttributes, WindowId},
+    window::{
+        ImeCapabilities, ImeEnableRequest, ImeRequest, ImeRequestData, ResizeDirection, Window,
+        WindowAttributes, WindowId,
+    },
 };
+
+use clipboard::Clipboard;
 
 use crate::{
     Error,
-    app::{Application, FormId, Ui},
+    app::{FormId, Ui},
     color::Color,
     frame::{self, CaptionButton, Edge, FrameLayout, FrameLook, Part, WindowState},
     geometry::{Point, Rect, Size},
+    input::{self, KeyEvent, Modifiers},
     paint::PaintCx,
     render::{Atlas, DrawList, FrameResult, Gpu, RenderSurface},
     text::{GlyphCache, TextPainter},
-    widget::{Base, EventCx, PointerEvent, PointerKind, WidgetId},
+    widget::{Cursor, EventCx, PointerEvent, PointerKind, WidgetId},
 };
+
+use crate::app::Application;
+
+/// How long the caret stays on, then off (`GetCaretBlinkTime`).
+const CARET_BLINK: Duration = Duration::from_millis(530);
+/// The longest gap between the clicks of a double click (`GetDoubleClickTime`).
+const DOUBLE_CLICK_TIME: Duration = Duration::from_millis(500);
+/// How far apart the clicks of a double click may be (half of `SM_CXDOUBLECLK`).
+const DOUBLE_CLICK_DISTANCE: i32 = 2;
 
 /// Runs the app until its last form closes.
 ///
@@ -110,6 +128,8 @@ fn physical(size: Size, scale: i32) -> PhysicalSize<u32> {
 
 enum HostKind {
     Native(FormId),
+    /// A popup's own window (`popups.rs`).
+    Popup(crate::popup::PopupId),
     /// Virtual windows, bottom to top.
     Desktop {
         z_order: Vec<FormId>,
@@ -203,6 +223,9 @@ impl HostWindow {
 }
 
 struct Host {
+    /// Wheel movement in lines not yet delivered, horizontal and vertical (touchpads send
+    /// fractions).
+    wheel_rest: (f64, f64),
     window: HostWindow,
     surface: Option<RenderSurface>,
     kind: HostKind,
@@ -216,12 +239,23 @@ struct Host {
     hover: Option<(FormId, WidgetId)>,
     /// The widget the left button went down on: it gets every pointer event until release.
     capture: Option<(FormId, WidgetId)>,
+    /// The mouse buttons held down over this window.
+    held: input::MouseButtons,
+    /// The last frame showed an animating viewport: keep drawing frames.
+    animating: bool,
+    /// When the last animation frame was drawn.
+    last_frame: Option<Instant>,
     focused: bool,
     cursor: CursorIcon,
     title: String,
     /// macOS only: whether bevel maximized the window, and its frame before that (outer
     /// position, client size). See [`Host::is_maximized`].
     maximized: Option<(PhysicalPosition<i32>, PhysicalSize<u32>)>,
+    modifiers: Modifiers,
+    /// The last left-button press: when, where and how many clicks in a row it made.
+    last_click: Option<(Instant, Point, u8)>,
+    /// Whether IME is enabled, and the caret rectangle it was last told about.
+    ime: Option<Rect>,
 }
 
 impl Host {
@@ -237,10 +271,17 @@ impl Host {
             drag: None,
             hover: None,
             capture: None,
+            held: input::MouseButtons::default(),
+            animating: false,
+            last_frame: None,
             focused: false,
             cursor: CursorIcon::Default,
             title: String::new(),
             maximized: None,
+            modifiers: Modifiers::default(),
+            last_click: None,
+            ime: None,
+            wheel_rest: (0.0, 0.0),
         }
     }
 
@@ -271,6 +312,40 @@ impl Host {
             self.window.set_cursor(cursor);
         }
     }
+
+    /// The form that gets keyboard input: the window's form, or the topmost virtual window
+    /// that isn't minimized.
+    fn active_form<M: Send + 'static>(&self, ui: &Ui<M>) -> Option<FormId> {
+        match &self.kind {
+            // A form blocked by a modal one takes no keys.
+            HostKind::Native(id) => Some(*id).filter(|id| ui.modal_for(*id).is_none()),
+            HostKind::Popup(id) => ui.popup(*id).map(|popup| popup.form),
+            HostKind::Desktop { z_order } => z_order.last().copied().filter(|id| {
+                ui.modal_for(*id).is_none()
+                    && ui
+                        .forms
+                        .get(*id)
+                        .is_some_and(|form| form.state != WindowState::Minimized)
+            }),
+        }
+    }
+
+    /// Counts a left-button press at `point` towards a double or triple click.
+    fn count_click(&mut self, point: Point) -> u8 {
+        let now = Instant::now();
+        let clicks = match self.last_click {
+            Some((time, at, clicks))
+                if now.duration_since(time) <= DOUBLE_CLICK_TIME
+                    && (point.x - at.x).abs() <= DOUBLE_CLICK_DISTANCE
+                    && (point.y - at.y).abs() <= DOUBLE_CLICK_DISTANCE =>
+            {
+                clicks % 3 + 1
+            }
+            _ => 1,
+        };
+        self.last_click = Some((now, point, clicks));
+        clicks
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -295,6 +370,17 @@ struct Runner<A: Application> {
     draw: DrawList,
     atlas: Atlas,
     glyphs: GlyphCache,
+    clipboard: Clipboard,
+    #[cfg(target_arch = "wasm32")]
+    paste_slot: web::PasteSlot,
+    /// Whether the caret is in the visible half of its blink.
+    caret_on: bool,
+    /// The window with a blinking caret, and when it next toggles.
+    caret: Option<(WindowId, Instant)>,
+    /// The windows of open popups (`popups.rs`).
+    popup_windows: HashMap<crate::popup::PopupId, popups::PopupWindow>,
+    /// A window lost the focus: close popups unless another bevel window has it now.
+    focus_lost: bool,
     error: Rc<RefCell<Option<Error>>>,
     #[cfg(not(target_arch = "wasm32"))]
     dev: dev::DevHooks,
@@ -318,6 +404,13 @@ impl<A: Application> Runner<A> {
             draw: DrawList::new(),
             atlas: Atlas::new(),
             glyphs: GlyphCache::default(),
+            clipboard: Clipboard::system(),
+            #[cfg(target_arch = "wasm32")]
+            paste_slot: Default::default(),
+            caret_on: true,
+            caret: None,
+            popup_windows: HashMap::new(),
+            focus_lost: false,
             error,
             #[cfg(not(target_arch = "wasm32"))]
             dev: dev::DevHooks::from_env(std::time::Instant::now()),
@@ -345,6 +438,7 @@ impl<A: Application> Runner<A> {
 
     /// Runs pending messages through `update`, then brings windows in line with the forms.
     fn sync(&mut self, event_loop: &dyn ActiveEventLoop) {
+        self.flush_clipboard();
         if !self.update_forms() {
             event_loop.exit();
             return;
@@ -354,6 +448,7 @@ impl<A: Application> Runner<A> {
             self.fail(event_loop, error);
             return;
         }
+        self.sync_popups(event_loop);
 
         match self.gpu_state {
             GpuState::Uninitialized => self.start_gpu(event_loop),
@@ -362,6 +457,136 @@ impl<A: Application> Runner<A> {
         }
 
         self.apply_changes();
+        self.update_caret(event_loop);
+        self.update_ime();
+    }
+
+    /// Writes copied text to the clipboard and delivers pasted text.
+    fn flush_clipboard(&mut self) {
+        if let Some(text) = self.ui.clipboard_out.take() {
+            self.clipboard.set(text);
+        }
+        if let Some(widget) = self.ui.paste_request.take() {
+            #[cfg(target_arch = "wasm32")]
+            if let Some(proxy) = self.ui.proxy.clone() {
+                web::clipboard_read(widget, self.paste_slot.clone(), proxy);
+            }
+            if let Some(text) = self.clipboard.get() {
+                self.ui
+                    .with_widget(widget, |widget, cx| widget.paste(&text, cx));
+            }
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            let pasted = self.paste_slot.borrow_mut().take();
+            if let Some((widget, text)) = pasted {
+                self.ui
+                    .with_widget(widget, |widget, cx| widget.paste(&text, cx));
+            }
+        }
+    }
+
+    /// The window whose active form has a focused widget with a caret.
+    fn caret_window(&self) -> Option<WindowId> {
+        self.hosts.iter().find_map(|(id, host)| {
+            let form = host.active_form(&self.ui)?;
+            let focus = self.ui.forms.get(form)?.focus?;
+            let blinks = host.focused
+                && self.ui.can_focus(focus)
+                && self.ui.widgets[focus].widget.has_caret();
+            blinks.then_some(*id)
+        })
+    }
+
+    /// Restarts the caret blink after the caret moved, and schedules the next toggle.
+    fn update_caret(&mut self, event_loop: &dyn ActiveEventLoop) {
+        let window = self.caret_window();
+        let moved = std::mem::take(&mut self.ui.caret_moved);
+        if moved || window != self.caret.map(|(id, _)| id) {
+            if !self.caret_on
+                && let Some(host) = window.and_then(|id| self.hosts.get(&id))
+            {
+                host.window.request_redraw();
+            }
+            self.caret_on = true;
+            self.caret = window.map(|id| (id, Instant::now() + CARET_BLINK));
+        }
+        let next = self
+            .caret
+            .map(|(_, when)| when)
+            .into_iter()
+            .chain(self.ui.next_timer())
+            .min();
+        event_loop.set_control_flow(match next {
+            Some(when) => ControlFlow::WaitUntil(when),
+            None => ControlFlow::Wait,
+        });
+    }
+
+    /// Toggles the caret when its time comes.
+    fn blink(&mut self) {
+        let Some((window, when)) = self.caret else {
+            return;
+        };
+        if Instant::now() < when {
+            return;
+        }
+        self.caret_on = !self.caret_on;
+        let next = Instant::now() + CARET_BLINK;
+        self.caret = Some((window, next));
+        if let Some(host) = self.hosts.get(&window) {
+            host.window.request_redraw();
+        }
+    }
+
+    /// Turns IME on while a widget with a caret has the focus, and keeps its candidate window
+    /// next to the caret.
+    fn update_ime(&mut self) {
+        let caret_window = self.caret_window();
+        let Self { hosts, ui, .. } = self;
+        for (id, host) in hosts.iter_mut() {
+            let Some(window) = host.window.winit().cloned() else {
+                continue;
+            };
+            let caret = (Some(*id) == caret_window)
+                .then(|| caret_rect(ui, host))
+                .flatten();
+            match (host.ime, caret) {
+                (None, None) => {}
+                (Some(_), None) => {
+                    let _ = window.request_ime_update(ImeRequest::Disable);
+                    host.ime = None;
+                }
+                (old, Some(rect)) if old != Some(rect) => {
+                    let s = f64::from(host.scale);
+                    let position = winit::dpi::LogicalPosition::new(
+                        f64::from(rect.x) * s,
+                        f64::from(rect.y) * s,
+                    );
+                    let position = winit::dpi::PhysicalPosition::new(position.x, position.y);
+                    let size = winit::dpi::PhysicalSize::new(
+                        f64::from(rect.width) * s,
+                        f64::from(rect.height) * s,
+                    );
+                    let data =
+                        ImeRequestData::default().with_cursor_area(position.into(), size.into());
+                    let request = if old.is_some() {
+                        ImeRequest::Update(data)
+                    } else {
+                        let caps = ImeCapabilities::new().with_cursor_area();
+                        match ImeEnableRequest::new(caps, data) {
+                            Some(request) => ImeRequest::Enable(request),
+                            None => continue,
+                        }
+                    };
+                    if let Err(error) = window.request_ime_update(request) {
+                        log::debug!("IME: {error}");
+                    }
+                    host.ime = Some(rect);
+                }
+                _ => {}
+            }
+        }
     }
 
     /// Dispatches pending messages and drops closed forms. Returns false once the app's last
@@ -375,14 +600,19 @@ impl<A: Application> Runner<A> {
             }
         }
 
-        for id in self.ui.remove_closed() {
+        for (id, owner) in self.ui.remove_closed() {
             self.hosts.retain(|_, host| match &mut host.kind {
                 HostKind::Native(form) => *form != id,
+                HostKind::Popup(_) => true,
                 HostKind::Desktop { z_order } => {
                     z_order.retain(|form| *form != id);
                     true
                 }
             });
+            // A modal form gives the activation back to its owner, as in Win32.
+            if let Some(owner) = owner {
+                self.activate_form(owner);
+            }
         }
         self.app.is_none() || self.ui.open_forms().next().is_some()
     }
@@ -394,11 +624,16 @@ impl<A: Application> Runner<A> {
             self.glyphs.clear();
             self.atlas = Atlas::new();
         }
+        self.ui.process_notifies();
+        self.ui.validate_focus();
+        self.ui.initial_focus();
+        self.layout_hosts();
         let redraw = std::mem::take(&mut self.ui.redraw);
         if !self.ui.dirty {
             for host in self.hosts.values() {
                 let shows = |id: &FormId| match &host.kind {
                     HostKind::Native(form) => form == id,
+                    HostKind::Popup(popup) => self.ui.popup(*popup).is_some_and(|p| p.form == *id),
                     HostKind::Desktop { z_order } => z_order.contains(id),
                 };
                 if redraw.iter().any(shows) {
@@ -418,6 +653,57 @@ impl<A: Application> Runner<A> {
                 }
                 host.window.request_redraw();
             }
+        }
+    }
+
+    /// Brings a form to the front and gives it the keyboard: a native window is focused, a
+    /// virtual one raised. A form blocked by a modal one activates that instead.
+    fn activate_form(&mut self, form: FormId) {
+        let form = self.ui.modal_for(form).unwrap_or(form);
+        for host in self.hosts.values_mut() {
+            match &mut host.kind {
+                HostKind::Native(id) if *id == form => {
+                    if let Some(window) = host.window.winit() {
+                        window.focus_window();
+                    }
+                }
+                HostKind::Desktop { z_order } if z_order.contains(&form) => {
+                    // The owner chain stays right under the modal form.
+                    let mut chain = vec![form];
+                    while let Some(owner) = self
+                        .ui
+                        .forms
+                        .get(*chain.last().unwrap())
+                        .and_then(|f| f.owner)
+                    {
+                        if chain.contains(&owner) {
+                            break;
+                        }
+                        chain.push(owner);
+                    }
+                    for id in chain.iter().rev() {
+                        if z_order.contains(id) {
+                            z_order.retain(|f| f != id);
+                            z_order.push(*id);
+                        }
+                    }
+                    host.window.request_redraw();
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// Lays out every form whose widgets or size changed.
+    fn layout_hosts(&mut self) {
+        let mut forms = Vec::new();
+        for host in self.hosts.values() {
+            for (id, layout) in layouts(&self.ui, host) {
+                forms.push((id, layout.client.size()));
+            }
+        }
+        for (id, client) in forms {
+            self.ui.ensure_layout(id, client);
         }
     }
 
@@ -461,16 +747,22 @@ impl<A: Application> Runner<A> {
                 for id in open.iter().copied() {
                     if !z_order.contains(&id) {
                         let form = &mut self.ui.forms[id];
-                        if !form.positioned {
+                        if form.centered && !form.positioned && size.width > 0 {
+                            let bounds = form.bounds.size();
+                            let origin = Point::new(
+                                ((size.width - bounds.width) / 2).max(0),
+                                ((size.height - bounds.height) / 2).max(0),
+                            );
+                            form.bounds = Rect::from_origin_size(origin, bounds);
+                        } else if !form.positioned {
                             // Cascade new windows like MDI does.
                             let step = 24 * (z_order.len() as i32 % 8);
                             let mut bounds = form.bounds.size();
                             // In the browser the desktop can still be 0×0 here.
+                            let min = self.ui.scheme.metrics.min_window_size();
                             if size.width > 0 && size.height > 0 {
-                                bounds.width =
-                                    bounds.width.min(size.width.max(frame::MIN_SIZE.width));
-                                bounds.height =
-                                    bounds.height.min(size.height.max(frame::MIN_SIZE.height));
+                                bounds.width = bounds.width.min(size.width.max(min.width));
+                                bounds.height = bounds.height.min(size.height.max(min.height));
                             }
                             form.bounds =
                                 Rect::from_origin_size(Point::new(8 + step, 8 + step), bounds);
@@ -496,11 +788,23 @@ impl<A: Application> Runner<A> {
             .with_title(form.caption.clone())
             .with_decorations(false)
             .with_surface_size(physical(form.bounds.size(), scale))
-            .with_min_surface_size(physical(frame::MIN_SIZE, scale));
+            .with_min_surface_size(physical(self.ui.scheme.metrics.min_window_size(), scale));
         if form.positioned {
             attributes = attributes.with_position(PhysicalPosition::new(
                 form.bounds.x * scale,
                 form.bounds.y * scale,
+            ));
+        } else if form.centered
+            && let Some(monitor) = event_loop.primary_monitor()
+            && let Some(mode) = monitor.current_video_mode()
+        {
+            // Centered on the primary monitor (VCL's poScreenCenter centers on the screen).
+            let screen = mode.size();
+            let at = monitor.position().unwrap_or_default();
+            let size = physical(form.bounds.size(), scale);
+            attributes = attributes.with_position(PhysicalPosition::new(
+                at.x + (screen.width as i32 - size.width as i32) / 2,
+                at.y + (screen.height as i32 - size.height as i32) / 2,
             ));
         }
         let window: Arc<dyn Window> = Arc::from(event_loop.create_window(attributes)?);
@@ -617,8 +921,20 @@ impl<A: Application> Runner<A> {
             return;
         };
         match event {
+            WindowEvent::CloseRequested | WindowEvent::Destroyed
+                if matches!(host.kind, HostKind::Popup(_)) =>
+            {
+                // The compositor dismissed the popup (an outside click on Wayland).
+                log::debug!("the system closed a popup window ({event:?})");
+                self.ui.close_all_popups();
+            }
+            WindowEvent::Moved(_) if matches!(host.kind, HostKind::Native(_)) => {
+                // Win32 closes menus when their window moves.
+                self.ui.close_all_popups();
+            }
             WindowEvent::CloseRequested => match &host.kind {
                 HostKind::Native(id) => self.ui.request_close(*id),
+                HostKind::Popup(_) => {}
                 HostKind::Desktop { z_order } => {
                     for id in z_order.clone() {
                         self.ui.request_close(id);
@@ -669,9 +985,39 @@ impl<A: Application> Runner<A> {
                 host.window.request_redraw();
             }
             WindowEvent::Focused(focused) => {
+                log::debug!("window {window_id:?} focused: {focused}");
                 host.focused = focused;
+                if !focused {
+                    host.modifiers = Modifiers::default();
+                    host.held = input::MouseButtons::default();
+                    self.focus_lost = true;
+                }
                 host.window.request_redraw();
+                // Activating a blocked owner (the taskbar, Alt+Tab) activates its modal form.
+                if focused
+                    && let HostKind::Native(id) = host.kind
+                    && self.ui.modal_for(id).is_some()
+                {
+                    self.activate_form(id);
+                }
             }
+            WindowEvent::ModifiersChanged(modifiers) => {
+                host.modifiers = input::from_winit_modifiers(modifiers.state());
+            }
+            WindowEvent::KeyboardInput { event, .. } => {
+                log::trace!(
+                    target: "bevel::input",
+                    "key {:?} ({:?}, {:?}) {:?} text {:?}",
+                    event.key_without_modifiers,
+                    event.logical_key,
+                    event.physical_key,
+                    event.state,
+                    event.text,
+                );
+                let event = input::from_winit_key(&event, host.modifiers);
+                self.key_input(window_id, &event);
+            }
+            WindowEvent::Ime(ime) => self.ime_input(window_id, ime),
             // Entering carries a position too: a click can follow without any motion (a
             // window opening under a still pointer), so treat it as a move.
             WindowEvent::PointerMoved { position, .. }
@@ -687,23 +1033,246 @@ impl<A: Application> Runner<A> {
                 if host.capture.is_none()
                     && let Some(hover) = host.hover.take()
                 {
-                    let layouts = layouts(&self.ui, host);
-                    send_pointer(&mut self.ui, &layouts, hover, PointerKind::Leave, None);
+                    let client = form_client(&self.ui, host, hover.0);
+                    send_pointer(
+                        &mut self.ui,
+                        client,
+                        hover.1,
+                        PointerKind::Leave,
+                        None,
+                        1,
+                        Modifiers::NONE,
+                    );
                 }
                 if host.pressed.is_some() {
                     host.window.request_redraw();
                 }
             }
-            WindowEvent::PointerButton { state, button, .. } => {
-                if button.mouse_button() == Some(MouseButton::Left) {
-                    match state {
-                        ElementState::Pressed => self.pointer_pressed(window_id),
-                        ElementState::Released => self.pointer_released(window_id),
-                    }
+            WindowEvent::PointerButton { state, button, .. } => match button.mouse_button() {
+                Some(MouseButton::Left) => match state {
+                    ElementState::Pressed => self.pointer_pressed(window_id),
+                    ElementState::Released => self.pointer_released(window_id),
+                },
+                Some(MouseButton::Right) => {
+                    self.right_button(window_id, state == ElementState::Pressed);
                 }
-            }
+                Some(MouseButton::Middle) => {
+                    self.widget_button(
+                        window_id,
+                        input::MouseButton::Middle,
+                        state == ElementState::Pressed,
+                    );
+                }
+                _ => {}
+            },
+            WindowEvent::MouseWheel { delta, .. } => self.wheel(window_id, delta),
             WindowEvent::RedrawRequested => self.paint(window_id),
             _ => {}
+        }
+    }
+
+    /// The right button: it picks menu items and closes popups as the left one does, and
+    /// otherwise asks for a context menu when released over a client area (Win32 sends
+    /// `WM_CONTEXTMENU` on `WM_RBUTTONUP`).
+    fn right_button(&mut self, window_id: WindowId, pressed: bool) {
+        if self.ui.menu.is_some() || !self.ui.popups.is_empty() {
+            let kind = if pressed {
+                PointerKind::Down
+            } else {
+                PointerKind::Up
+            };
+            self.popup_pointer(window_id, kind);
+            return;
+        }
+        self.widget_button(window_id, input::MouseButton::Right, pressed);
+        if pressed {
+            return;
+        }
+        let Some(host) = self.hosts.get(&window_id) else {
+            return;
+        };
+        let Some(point) = host.pointer else { return };
+        if let Some((form, layout, Part::Client)) = hit_test(&self.ui, host, point)
+            && self.ui.modal_for(form).is_none()
+        {
+            self.ui
+                .context_menu_request(form, point - layout.client.origin());
+        }
+    }
+
+    /// The right or middle button over a widget that takes every button (Canvas, Viewport):
+    /// it gets the press and release, and the mouse is captured while any button is held.
+    fn widget_button(&mut self, window_id: WindowId, button: input::MouseButton, pressed: bool) {
+        let Some(host) = self.hosts.get_mut(&window_id) else {
+            return;
+        };
+        host.held.set(button, pressed);
+        let Some(point) = host.pointer else { return };
+        let modifiers = host.modifiers;
+        let kind = if pressed {
+            PointerKind::Down
+        } else {
+            PointerKind::Up
+        };
+        let target = match host.capture {
+            Some(captured) => Some(captured),
+            None if pressed => match hit_test(&self.ui, host, point) {
+                Some((form, layout, Part::Client)) if self.ui.modal_for(form).is_none() => {
+                    widget_at(&self.ui, form, layout.client, point).map(|widget| (form, widget))
+                }
+                _ => None,
+            },
+            None => None,
+        };
+        let Some((form, widget)) = target else { return };
+        if !self
+            .ui
+            .widgets
+            .get(widget)
+            .is_some_and(|entry| entry.widget.wants_all_buttons())
+        {
+            return;
+        }
+        if pressed && host.capture.is_none() {
+            host.capture = Some((form, widget));
+            if self.ui.can_focus(widget) {
+                self.ui
+                    .set_focus(form, Some(widget), crate::app::FocusReason::Mouse);
+            }
+        }
+        let Some(host) = self.hosts.get_mut(&window_id) else {
+            return;
+        };
+        if !pressed && host.held.is_empty() {
+            host.capture = None;
+        }
+        let client = form_client(&self.ui, host, form);
+        send_pointer_button(
+            &mut self.ui,
+            client,
+            widget,
+            kind,
+            Some(point),
+            1,
+            modifiers,
+            button,
+        );
+    }
+
+    /// The mouse wheel: the widget under the pointer scrolls, or the nearest parent that
+    /// can. While a dropdown is open, it scrolls instead; menus ignore the wheel.
+    fn wheel(&mut self, window_id: WindowId, delta: winit::event::MouseScrollDelta) {
+        let Some(host) = self.hosts.get_mut(&window_id) else {
+            return;
+        };
+        // winit's deltas are positive where the content moves right and down; Windows'
+        // wheels are positive up (away from the user) and right.
+        let (x, y) = match delta {
+            winit::event::MouseScrollDelta::LineDelta(x, y) => {
+                let lines = f64::from(crate::scroll::WHEEL_LINES);
+                (-f64::from(x) * lines, f64::from(y) * lines)
+            }
+            // A line of text is 13 px.
+            winit::event::MouseScrollDelta::PixelDelta(p) => {
+                let line = f64::from(host.scale) * 13.0;
+                (-p.x / line, p.y / line)
+            }
+            _ => return,
+        };
+        let whole = |rest: &mut f64, lines: f64| {
+            *rest += lines;
+            let whole = rest.trunc();
+            *rest -= whole;
+            whole as i32
+        };
+        let horizontal = whole(&mut host.wheel_rest.0, x);
+        let vertical = whole(&mut host.wheel_rest.1, y);
+        let modifiers = host.modifiers;
+        for (lines, horizontal) in [(vertical, false), (horizontal, true)] {
+            if lines != 0 {
+                let event = crate::widget::WheelEvent {
+                    lines,
+                    horizontal,
+                    modifiers,
+                };
+                self.deliver_wheel(window_id, event);
+            }
+        }
+    }
+
+    /// Gives a wheel turn to the open drop-down, or to the widget under the pointer and then
+    /// its parents until one scrolls.
+    fn deliver_wheel(&mut self, window_id: WindowId, event: crate::widget::WheelEvent) {
+        let Some(host) = self.hosts.get(&window_id) else {
+            return;
+        };
+        if self.ui.menu.is_some() {
+            return;
+        }
+        let dropdown = self.ui.popups.iter().rev().find_map(|p| match p.owner {
+            crate::popup::PopupOwner::Widget(widget) => Some(widget),
+            crate::popup::PopupOwner::Menu(_) => None,
+        });
+        if let Some(widget) = dropdown {
+            self.ui.with_widget(widget, |w, cx| w.wheel(event, cx));
+            return;
+        }
+        let Some(point) = host.pointer else { return };
+        let Some((form, layout, Part::Client)) = hit_test(&self.ui, host, point) else {
+            return;
+        };
+        if self.ui.modal_for(form).is_some() {
+            return;
+        }
+        let mut target = widget_at(&self.ui, form, layout.client, point);
+        while let Some(id) = target {
+            if self.ui.with_widget(id, |w, cx| w.wheel(event, cx)) == Some(true) {
+                break;
+            }
+            target = self.ui.widgets.get(id).and_then(|e| e.parent);
+        }
+    }
+
+    /// Delivers a key to the window's active form.
+    fn key_input(&mut self, window_id: WindowId, event: &KeyEvent) {
+        let Some(host) = self.hosts.get(&window_id) else {
+            return;
+        };
+        if let Some(form) = host.active_form(&self.ui) {
+            self.ui.key_event(form, event);
+        }
+    }
+
+    /// Delivers IME composition and committed text to the focused widget.
+    fn ime_input(&mut self, window_id: WindowId, ime: Ime) {
+        let Some(host) = self.hosts.get(&window_id) else {
+            return;
+        };
+        let Some(form) = host.active_form(&self.ui) else {
+            return;
+        };
+        let Some(focus) = self.ui.forms[form]
+            .focus
+            .filter(|id| self.ui.can_focus(*id))
+        else {
+            return;
+        };
+        match ime {
+            Ime::Preedit(text, _) => {
+                self.ui
+                    .with_widget(focus, |widget, cx| widget.preedit(&text, cx));
+            }
+            Ime::Commit(text) => {
+                self.ui.with_widget(focus, |widget, cx| {
+                    widget.preedit("", cx);
+                    widget.text(&text, cx);
+                });
+            }
+            Ime::Disabled => {
+                self.ui
+                    .with_widget(focus, |widget, cx| widget.preedit("", cx));
+            }
+            Ime::Enabled | Ime::DeleteSurrounding { .. } => {}
         }
     }
 
@@ -712,6 +1281,13 @@ impl<A: Application> Runner<A> {
             return;
         };
         host.pointer = Some(point);
+        if host.drag.is_none() && self.popup_pointer(window_id, PointerKind::Move) {
+            return;
+        }
+        let Some(host) = self.hosts.get_mut(&window_id) else {
+            return;
+        };
+        let metrics = self.ui.scheme.metrics;
         match &host.drag {
             Some(Drag::Move { form, grab }) => {
                 let size = host.logical_size();
@@ -719,7 +1295,9 @@ impl<A: Application> Runner<A> {
                     let mut origin = point - *grab;
                     // Keep part of the caption reachable.
                     origin.x = origin.x.clamp(40 - form.bounds.width, size.width - 40);
-                    origin.y = origin.y.clamp(0, (size.height - frame::CAPTION).max(0));
+                    origin.y = origin
+                        .y
+                        .clamp(0, (size.height - metrics.caption_height).max(0));
                     form.bounds = Rect::from_origin_size(origin, form.bounds.size());
                     host.window.request_redraw();
                 }
@@ -732,7 +1310,12 @@ impl<A: Application> Runner<A> {
                 bounds,
             }) => {
                 if let Some(form) = self.ui.forms.get_mut(*form) {
-                    form.bounds = frame::resize_rect(*bounds, *edge, point - *start);
+                    form.bounds = frame::resize_rect(
+                        *bounds,
+                        *edge,
+                        point - *start,
+                        metrics.min_window_size(),
+                    );
                     host.window.request_redraw();
                 }
                 return;
@@ -740,19 +1323,24 @@ impl<A: Application> Runner<A> {
             None => {}
         }
 
-        let hit = hit_test(&self.ui, host, point);
+        // A form blocked by a modal one shows no hover effects.
+        let hit =
+            hit_test(&self.ui, host, point).filter(|(form, ..)| self.ui.modal_for(*form).is_none());
         let cursor = match hit {
             Some((_, _, Part::Border(edge))) => resize_cursor(edge),
             _ => CursorIcon::Default,
         };
-        let layouts = layouts(&self.ui, host);
-        if let Some(capture) = host.capture {
+        let modifiers = host.modifiers;
+        if let Some((form, widget)) = host.capture {
+            let client = form_client(&self.ui, host, form);
             send_pointer(
                 &mut self.ui,
-                &layouts,
-                capture,
+                client,
+                widget,
                 PointerKind::Move,
                 Some(point),
+                1,
+                modifiers,
             );
         } else {
             let target = match hit {
@@ -762,24 +1350,66 @@ impl<A: Application> Runner<A> {
                 _ => None,
             };
             if target != host.hover {
-                if let Some(old) = host.hover {
-                    send_pointer(&mut self.ui, &layouts, old, PointerKind::Leave, Some(point));
+                if let Some((form, widget)) = host.hover {
+                    let client = form_client(&self.ui, host, form);
+                    let kind = PointerKind::Leave;
+                    send_pointer(
+                        &mut self.ui,
+                        client,
+                        widget,
+                        kind,
+                        Some(point),
+                        1,
+                        modifiers,
+                    );
                 }
-                if let Some(new) = target {
-                    send_pointer(&mut self.ui, &layouts, new, PointerKind::Enter, Some(point));
+                if let Some((form, widget)) = target {
+                    let client = form_client(&self.ui, host, form);
+                    let kind = PointerKind::Enter;
+                    send_pointer(
+                        &mut self.ui,
+                        client,
+                        widget,
+                        kind,
+                        Some(point),
+                        1,
+                        modifiers,
+                    );
                 }
                 host.hover = target;
             }
-            if let Some(target) = target {
+            if let Some((form, widget)) = target {
+                let client = form_client(&self.ui, host, form);
                 send_pointer(
                     &mut self.ui,
-                    &layouts,
-                    target,
+                    client,
+                    widget,
                     PointerKind::Move,
                     Some(point),
+                    1,
+                    modifiers,
                 );
             }
         }
+        // Over a widget (or while one holds the pointer), the widget picks the shape.
+        let cursor = match self.hosts.get(&window_id) {
+            Some(host) if cursor == CursorIcon::Default => host
+                .capture
+                .or(host.hover)
+                .and_then(|(form, widget)| {
+                    let entry = self.ui.widgets.get(widget)?;
+                    let client = form_client(&self.ui, host, form);
+                    let local = point - client.origin() - entry.rect.origin();
+                    Some(match entry.widget.cursor(local) {
+                        Cursor::Arrow => CursorIcon::Default,
+                        Cursor::Text => CursorIcon::Text,
+                        Cursor::ResizeHorizontal => CursorIcon::ColResize,
+                        Cursor::ResizeVertical => CursorIcon::RowResize,
+                    })
+                })
+                .unwrap_or(cursor),
+            _ => cursor,
+        };
         let host = self.hosts.get_mut(&window_id).expect("host exists");
         host.set_cursor(cursor);
         if host.pressed.is_some() {
@@ -788,14 +1418,23 @@ impl<A: Application> Runner<A> {
     }
 
     fn pointer_pressed(&mut self, window_id: WindowId) {
-        let Some(host) = self.hosts.get(&window_id) else {
+        if self.popup_pointer(window_id, PointerKind::Down) {
+            return;
+        }
+        let Some(host) = self.hosts.get_mut(&window_id) else {
             return;
         };
+        host.held.left = true;
         let Some(point) = host.pointer else { return };
+        let clicks = host.count_click(point);
         let Some((id, layout, part)) = hit_test(&self.ui, host, point) else {
             return;
         };
-        let host = self.hosts.get_mut(&window_id).expect("host exists");
+        // A click on a form blocked by a modal one brings the modal form forward instead.
+        if self.ui.modal_for(id).is_some() {
+            self.activate_form(id);
+            return;
+        }
         let native = matches!(host.kind, HostKind::Native(_));
         if let HostKind::Desktop { z_order } = &mut host.kind {
             // Clicking a virtual window brings it to the front.
@@ -841,48 +1480,77 @@ impl<A: Application> Runner<A> {
                 host.window.request_redraw();
             }
             Part::Client => {
+                // Another button already holds the mouse for a widget: it gets this one too.
+                if let Some((form, widget)) = host.capture {
+                    let client = form_client(&self.ui, host, form);
+                    let modifiers = host.modifiers;
+                    send_pointer(
+                        &mut self.ui,
+                        client,
+                        widget,
+                        PointerKind::Down,
+                        Some(point),
+                        clicks,
+                        modifiers,
+                    );
+                    return;
+                }
                 let Some(widget) = widget_at(&self.ui, id, layout.client, point) else {
                     return;
                 };
                 host.capture = Some((id, widget));
-                let focusable = self
-                    .ui
-                    .widgets
-                    .get(widget)
-                    .is_some_and(|entry| entry.widget.focusable());
-                if let Some(form) = self.ui.forms.get_mut(id)
-                    && focusable
-                    && form.focus != Some(widget)
-                {
-                    form.focus = Some(widget);
-                    self.ui.redraw.push(id);
+                let modifiers = host.modifiers;
+                // Clicking a widget that takes the focus gives it the focus first.
+                if self.ui.can_focus(widget) {
+                    self.ui
+                        .set_focus(id, Some(widget), crate::app::FocusReason::Mouse);
                 }
-                let layouts = layouts(&self.ui, host);
                 send_pointer(
                     &mut self.ui,
-                    &layouts,
-                    (id, widget),
+                    layout.client,
+                    widget,
                     PointerKind::Down,
                     Some(point),
+                    clicks,
+                    modifiers,
                 );
             }
-            Part::Caption => {}
+            // Menu bar clicks went to `popup_pointer` already.
+            Part::Caption | Part::Menu => {}
         }
     }
 
     fn pointer_released(&mut self, window_id: WindowId) {
+        let dragging = self
+            .hosts
+            .get(&window_id)
+            .is_some_and(|host| host.drag.is_some());
+        if !dragging && self.popup_pointer(window_id, PointerKind::Up) {
+            return;
+        }
         let Some(host) = self.hosts.get_mut(&window_id) else {
             return;
         };
         host.drag = None;
-        if let Some(capture) = host.capture.take() {
-            let layouts = layouts(&self.ui, host);
+        host.held.left = false;
+        // The capture ends when the last button is up.
+        let capture = if host.held.is_empty() {
+            host.capture.take()
+        } else {
+            host.capture
+        };
+        if let Some((form, widget)) = capture {
+            let client = form_client(&self.ui, host, form);
+            let modifiers = host.modifiers;
+            let point = host.pointer;
             send_pointer(
                 &mut self.ui,
-                &layouts,
-                capture,
+                client,
+                widget,
                 PointerKind::Up,
-                host.pointer,
+                point,
+                1,
+                modifiers,
             );
         }
         let Some((id, button)) = host.pressed.take() else {
@@ -937,23 +1605,170 @@ impl<A: Application> Runner<A> {
     }
 
     /// Fills the draw list with everything in `window_id`'s host. Returns the color to clear
-    /// to, or `None` if there is no such host.
+    /// to, or `None` if there is no such host. If the atlas filled up on the way (many
+    /// glyphs and images over time), it starts over and the frame is painted again.
     fn build_frame(&mut self, window_id: WindowId) -> Option<Color> {
+        self.animation_frame(window_id);
+        // Layout may have sent resize messages (`on_resize`): the app handles them before
+        // the frame is drawn, so what it changes shows in this frame.
+        self.layout_hosts();
+        if !self.ui.queue.is_empty() {
+            self.update_forms();
+            self.apply_changes();
+        }
+        let clear = self.paint_frame(window_id)?;
+        let clear = if self.atlas.take_overflow() {
+            log::debug!("the atlas is full: starting it over");
+            self.glyphs.clear();
+            self.atlas = Atlas::new();
+            let clear = self.paint_frame(window_id);
+            self.atlas.take_overflow();
+            clear?
+        } else {
+            clear
+        };
+        self.render_viewports(window_id);
+        Some(clear)
+    }
+
+    /// Before a frame of a window that is animating: sends each animating viewport's frame
+    /// message, and lets the app handle them.
+    fn animation_frame(&mut self, window_id: WindowId) {
+        let Some(host) = self.hosts.get_mut(&window_id) else {
+            return;
+        };
+        if !host.animating {
+            host.last_frame = None;
+            return;
+        }
+        let now = Instant::now();
+        let since = host
+            .last_frame
+            .map_or(std::time::Duration::ZERO, |last| now - last);
+        host.last_frame = Some(now);
+        let forms: Vec<FormId> = layouts(&self.ui, host).iter().map(|(id, _)| *id).collect();
+        let animating: Vec<WidgetId> = self
+            .ui
+            .widgets
+            .iter_mut()
+            .filter(|(_, entry)| forms.contains(&entry.form))
+            .filter_map(|(id, entry)| {
+                entry
+                    .widget
+                    .viewport()
+                    .is_some_and(|slot| slot.is_animating())
+                    .then_some(id)
+            })
+            .collect();
+        for id in animating {
+            self.ui
+                .with_widget(id, |widget, cx| widget.frame(since, cx));
+        }
+        self.update_forms();
+        self.apply_changes();
+    }
+
+    /// Renders the viewports the frame just built shows, where their texture is new or
+    /// they asked to render again, and frees the textures of viewports that are gone.
+    fn render_viewports(&mut self, window_id: WindowId) {
+        let Self {
+            ui,
+            gpu,
+            draw,
+            hosts,
+            ..
+        } = self;
+        let Some(gpu) = gpu.as_mut() else { return };
+        let requests = draw.viewports();
+        let mut animating = false;
+        let mut encoder: Option<wgpu::CommandEncoder> = None;
+        if !requests.is_empty() {
+            for entry in ui.widgets.values_mut() {
+                let Some(slot) = entry.widget.viewport() else {
+                    continue;
+                };
+                let Some((_, size)) = requests.iter().find(|(id, _)| *id == slot.texture_id())
+                else {
+                    continue;
+                };
+                animating |= slot.is_animating();
+                let (view, fresh) = gpu.viewport_target(slot.texture_id(), *size);
+                if !fresh && !slot.is_dirty() {
+                    continue;
+                }
+                let encoder = encoder.get_or_insert_with(|| {
+                    gpu.device()
+                        .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                            label: Some("bevel viewports"),
+                        })
+                });
+                let cx = crate::widgets::ViewportCx {
+                    device: gpu.device(),
+                    queue: gpu.queue(),
+                    format: crate::render::VIEWPORT_FORMAT,
+                    size: *size,
+                    scale: draw.scale() as u32,
+                };
+                slot.render(&cx, encoder, &view);
+            }
+        }
+        if let Some(encoder) = encoder {
+            gpu.queue().submit([encoder.finish()]);
+        }
+        let live: Vec<u64> = ui
+            .widgets
+            .values_mut()
+            .filter_map(|entry| entry.widget.viewport().map(|slot| slot.texture_id()))
+            .collect();
+        gpu.retain_viewports(|id| live.contains(&id));
+        if let Some(host) = hosts.get_mut(&window_id) {
+            host.animating = animating;
+        }
+    }
+
+    fn paint_frame(&mut self, window_id: WindowId) -> Option<Color> {
+        self.layout_hosts();
         let Self {
             ui,
             hosts,
             draw,
             atlas,
             glyphs,
+            caret_on,
+            popup_windows,
             ..
         } = self;
         let host = hosts.get(&window_id)?;
         let layouts = layouts(ui, host);
         let top = layouts.last().map(|(id, _)| *id);
         draw.reset(host.scale);
+        if let HostKind::Popup(id) = host.kind {
+            let entry = ui.popup(id)?.clone();
+            let cues = ui.cues(entry.form);
+            let mut cx = PaintCx {
+                text: TextPainter {
+                    list: draw,
+                    atlas,
+                    cache: glyphs,
+                    font: ui.font.as_ref(),
+                },
+                scheme: &ui.scheme,
+                rect: Rect::default(),
+                focused: false,
+                show_accel: cues.accel,
+                show_focus: cues.focus,
+                is_default: false,
+                caret_on: *caret_on,
+                size_grip: false,
+            };
+            let rect = Rect::from_origin_size(Point::default(), entry.size);
+            paint_popup_content(&mut cx, ui, &entry, rect);
+            return Some(ui.scheme.menu);
+        }
         for (id, layout) in &layouts {
             let active = match host.kind {
                 HostKind::Native(_) => host.focused,
+                HostKind::Popup(_) => false,
                 HostKind::Desktop { .. } => Some(*id) == top,
             };
             let pressed = host.pressed.and_then(|(form, button)| {
@@ -967,6 +1782,7 @@ impl<A: Application> Runner<A> {
             let Some(form) = ui.forms.get(*id) else {
                 continue;
             };
+            let cues = ui.cues(*id);
             let mut cx = PaintCx {
                 text: TextPainter {
                     list: draw,
@@ -977,6 +1793,11 @@ impl<A: Application> Runner<A> {
                 scheme: &ui.scheme,
                 rect: layout.outer,
                 focused: false,
+                show_accel: cues.accel,
+                show_focus: cues.focus,
+                is_default: false,
+                caret_on: *caret_on,
+                size_grip: false,
             };
             frame::paint(
                 &mut cx,
@@ -988,27 +1809,58 @@ impl<A: Application> Runner<A> {
                 },
                 &form.caption,
             );
+            if form.state == WindowState::Minimized {
+                continue;
+            }
+            if let Some(bar) = layout.menu {
+                crate::menu::paint_bar(&mut cx, ui, *id, bar);
+            }
+            let state = PaintState {
+                active,
+                focus: form.focus,
+                default: ui.default_button(*id),
+                grip: ui.size_grip_widget(*id, layout.client.size(), layout.resizable),
+            };
             cx.list().push_clip(layout.client);
-            for child in &form.children {
-                let Some(entry) = ui.widgets.get(*child) else {
-                    continue;
-                };
-                let base = entry.widget.base();
-                if !base.visible {
-                    continue;
-                }
-                let rect = widget_rect(base, layout.client);
-                cx.rect = rect;
-                cx.focused = active && form.focus == Some(*child);
-                cx.list().push_clip(rect);
-                entry.widget.paint(&mut cx);
-                cx.list().pop_clip();
+            paint_widgets(&mut cx, ui, &form.children, layout.client.origin(), &state);
+            // A dragged splitter's bar: every other pixel inverted (a halftone PATINVERT).
+            if let Some((form, bar)) = ui.drag_bar
+                && form == *id
+            {
+                let color = ui.scheme.button_face.inverted();
+                crate::scroll::checker(&mut cx, bar.translate(layout.client.origin()), color);
             }
             cx.list().pop_clip();
+        }
+        let hosted = popups::hosted_popups(ui, host, popup_windows);
+        if !hosted.is_empty() {
+            let mut cx = PaintCx {
+                text: TextPainter {
+                    list: draw,
+                    atlas,
+                    cache: glyphs,
+                    font: ui.font.as_ref(),
+                },
+                scheme: &ui.scheme,
+                rect: Rect::default(),
+                focused: false,
+                show_accel: false,
+                show_focus: false,
+                is_default: false,
+                caret_on: *caret_on,
+                size_grip: false,
+            };
+            for (entry, rect) in &hosted {
+                let cues = ui.cues(entry.form);
+                cx.show_accel = cues.accel;
+                cx.show_focus = cues.focus;
+                paint_popup_content(&mut cx, ui, entry, *rect);
+            }
         }
         Some(match host.kind {
             HostKind::Native(_) => ui.scheme.button_face,
             HostKind::Desktop { .. } => ui.scheme.desktop,
+            HostKind::Popup(_) => ui.scheme.menu,
         })
     }
 
@@ -1045,6 +1897,10 @@ impl<A: Application> Runner<A> {
             FrameResult::Retry => window.request_redraw(),
             FrameResult::Skipped => {}
             FrameResult::Presented => {
+                // An animating viewport keeps the frames coming, paced by the display.
+                if host.animating {
+                    window.request_redraw();
+                }
                 #[cfg(target_arch = "wasm32")]
                 web::frame_presented(&*window);
                 #[cfg(not(target_arch = "wasm32"))]
@@ -1060,6 +1916,7 @@ impl<A: Application> Runner<A> {
                                 .get(id)
                                 .map_or("form", |form| form.caption.as_str()),
                             HostKind::Desktop { .. } => "desktop",
+                            HostKind::Popup(_) => "popup",
                         };
                         dev.save_capture(window_id, name, size, &pixels);
                     }
@@ -1071,15 +1928,20 @@ impl<A: Application> Runner<A> {
 
 /// The frames of the forms in `host`, bottom to top.
 fn layouts<M: Send + 'static>(ui: &Ui<M>, host: &Host) -> Vec<(FormId, FrameLayout)> {
+    let metrics = &ui.scheme.metrics;
     match &host.kind {
         HostKind::Native(id) => ui
             .forms
             .get(*id)
             .map(|form| {
                 let outer = Rect::from_origin_size(Point::default(), host.logical_size());
-                vec![(*id, FrameLayout::new(outer, form.state))]
+                vec![(
+                    *id,
+                    form.frame_layout(outer, form.state, &ui.scheme, ui.font.as_ref()),
+                )]
             })
             .unwrap_or_default(),
+        HostKind::Popup(_) => Vec::new(),
         HostKind::Desktop { z_order } => {
             let desktop = Rect::from_origin_size(Point::default(), host.logical_size());
             let minimized: Vec<FormId> = ui
@@ -1092,6 +1954,7 @@ fn layouts<M: Send + 'static>(ui: &Ui<M>, host: &Host) -> Vec<(FormId, FrameLayo
                         .is_some_and(|form| form.state == WindowState::Minimized)
                 })
                 .collect();
+            let icon = metrics.minimized_size();
             z_order
                 .iter()
                 .filter_map(|id| {
@@ -1103,70 +1966,204 @@ fn layouts<M: Send + 'static>(ui: &Ui<M>, host: &Host) -> Vec<(FormId, FrameLayo
                             // Minimized windows line up along the bottom, like MDI icons.
                             let slot = minimized.iter().position(|m| m == id).unwrap_or(0) as i32;
                             Rect::new(
-                                2 + slot * (frame::MINIMIZED.width + 2),
-                                desktop.bottom() - 2 - frame::MINIMIZED.height,
-                                frame::MINIMIZED.width,
-                                frame::MINIMIZED.height,
+                                2 + slot * (icon.width + 2),
+                                desktop.bottom() - 2 - icon.height,
+                                icon.width,
+                                icon.height,
                             )
                         }
                     };
-                    Some((*id, FrameLayout::new(outer, form.state)))
+                    Some((
+                        *id,
+                        form.frame_layout(outer, form.state, &ui.scheme, ui.font.as_ref()),
+                    ))
                 })
                 .collect()
         }
     }
 }
 
-/// Where a widget is, in host logical pixels, inside a form's client area.
-fn widget_rect(base: &Base, client: Rect) -> Rect {
-    base.layout(client.size()).translate(client.origin())
+/// The client area of `form` in `host`, in host logical pixels.
+fn form_client<M: Send + 'static>(ui: &Ui<M>, host: &Host, form: FormId) -> Rect {
+    layouts(ui, host)
+        .into_iter()
+        .find(|(id, _)| *id == form)
+        .map(|(_, layout)| layout.client)
+        .unwrap_or_default()
 }
 
-/// The topmost visible, enabled widget of `form` under `point`.
+/// The caret of the active form's focused widget, in host logical pixels.
+fn caret_rect<M: Send + 'static>(ui: &Ui<M>, host: &Host) -> Option<Rect> {
+    let form = host.active_form(ui)?;
+    let focus = ui.forms.get(form)?.focus?;
+    let entry = ui.widgets.get(focus)?;
+    let caret = entry.widget.caret()?;
+    let client = form_client(ui, host, form);
+    Some(
+        caret
+            .translate(entry.rect.origin())
+            .translate(client.origin()),
+    )
+}
+
+/// Paints a popup's content into `rect` (host logical pixels).
+fn paint_popup_content<M: Send + 'static>(
+    cx: &mut PaintCx<'_>,
+    ui: &Ui<M>,
+    entry: &crate::popup::PopupEntry,
+    rect: Rect,
+) {
+    cx.rect = rect;
+    cx.focused = false;
+    cx.list().push_clip(rect);
+    match entry.owner {
+        crate::popup::PopupOwner::Widget(id) => {
+            if let Some(widget) = ui.widgets.get(id) {
+                widget.widget.paint_popup(cx);
+            }
+        }
+        crate::popup::PopupOwner::Menu(level) => crate::menu::paint_popup(cx, ui, level),
+    }
+    cx.list().pop_clip();
+}
+
+/// What the widgets of one form are painted with.
+struct PaintState {
+    active: bool,
+    focus: Option<WidgetId>,
+    default: Option<WidgetId>,
+    /// The widget showing the size grip.
+    grip: Option<WidgetId>,
+}
+
+/// Paints `ids` and their children, each clipped to itself and its parents. `origin` is the
+/// form's client origin in host logical pixels.
+fn paint_widgets<M: Send + 'static>(
+    cx: &mut PaintCx<'_>,
+    ui: &Ui<M>,
+    ids: &[WidgetId],
+    origin: Point,
+    state: &PaintState,
+) {
+    for id in ids {
+        let Some(entry) = ui.widgets.get(*id) else {
+            continue;
+        };
+        if !entry.widget.base().visible {
+            continue;
+        }
+        let rect = entry.rect.translate(origin);
+        cx.rect = rect;
+        cx.focused = state.active && state.focus == Some(*id);
+        cx.is_default = state.default == Some(*id);
+        cx.size_grip = state.grip == Some(*id);
+        cx.list().push_clip(rect);
+        entry.widget.paint(cx);
+        if !entry.children.is_empty() {
+            let clip = entry
+                .widget
+                .children_clip(rect.size())
+                .translate(rect.origin());
+            cx.list().push_clip(clip);
+            paint_widgets(cx, ui, &entry.children, origin, state);
+            cx.list().pop_clip();
+        }
+        cx.list().pop_clip();
+    }
+}
+
+/// The topmost visible widget of `form` under `point`, if it and its parents are enabled.
 fn widget_at<M: Send + 'static>(
     ui: &Ui<M>,
     form: FormId,
     client: Rect,
     point: Point,
 ) -> Option<WidgetId> {
-    let form = ui.forms.get(form)?;
-    form.children.iter().rev().copied().find(|id| {
-        ui.widgets.get(*id).is_some_and(|entry| {
+    /// `Some(None)` when a disabled widget is hit: it takes the click and does nothing.
+    fn find<M: Send + 'static>(
+        ui: &Ui<M>,
+        ids: &[WidgetId],
+        point: Point,
+    ) -> Option<Option<WidgetId>> {
+        for id in ids.iter().rev() {
+            let entry = ui.widgets.get(*id)?;
             let base = entry.widget.base();
-            base.visible && base.enabled && widget_rect(base, client).contains(point)
-        })
-    })
+            if !base.visible || !entry.rect.contains(point) {
+                continue;
+            }
+            if !base.enabled {
+                return Some(None);
+            }
+            let clip = entry
+                .widget
+                .children_clip(entry.rect.size())
+                .translate(entry.rect.origin());
+            if clip.contains(point)
+                && let Some(child) = find(ui, &entry.children, point)
+            {
+                return Some(child);
+            }
+            return Some(Some(*id));
+        }
+        None
+    }
+    let form = ui.forms.get(form)?;
+    find(ui, &form.children, point - client.origin()).flatten()
 }
 
-/// Delivers a pointer event to a widget. `point` is in host logical pixels; `None` means the
-/// pointer left the window.
+/// Delivers a pointer event to a widget of the form whose client area is `client`. `point`
+/// is in host logical pixels; `None` means the pointer left the window.
 fn send_pointer<M: Send + 'static>(
     ui: &mut Ui<M>,
-    layouts: &[(FormId, FrameLayout)],
-    (form, widget): (FormId, WidgetId),
+    client: Rect,
+    widget: WidgetId,
     kind: PointerKind,
     point: Option<Point>,
+    clicks: u8,
+    modifiers: Modifiers,
 ) {
-    let Some((_, layout)) = layouts.iter().find(|(id, _)| *id == form) else {
+    send_pointer_button(
+        ui,
+        client,
+        widget,
+        kind,
+        point,
+        clicks,
+        modifiers,
+        input::MouseButton::Left,
+    );
+}
+
+/// [`send_pointer`] for any button.
+#[allow(clippy::too_many_arguments)]
+fn send_pointer_button<M: Send + 'static>(
+    ui: &mut Ui<M>,
+    client: Rect,
+    widget: WidgetId,
+    kind: PointerKind,
+    point: Option<Point>,
+    clicks: u8,
+    modifiers: Modifiers,
+    button: input::MouseButton,
+) {
+    let Some(entry) = ui.widgets.get(widget) else {
         return;
     };
-    let Some(entry) = ui.widgets.get_mut(widget) else {
-        return;
-    };
-    let rect = widget_rect(entry.widget.base(), layout.client);
+    let rect = entry.rect.translate(client.origin());
+    let visible = ui.visible_rect(widget).translate(client.origin());
     let event = PointerEvent {
         kind,
         position: point.map_or(Point::new(-1, -1), |point| point - rect.origin()),
-        inside: point.is_some_and(|point| rect.contains(point) && layout.client.contains(point)),
+        inside: point.is_some_and(|point| visible.contains(point) && client.contains(point)),
+        clicks,
+        shift: modifiers.shift,
+        ctrl: modifiers.ctrl,
+        alt: modifiers.alt,
+        button,
     };
-    let mut cx = EventCx {
-        queue: &mut ui.queue,
-        redraw: false,
-    };
-    entry.widget.pointer(event, &mut cx);
-    if cx.redraw && !ui.redraw.contains(&form) {
-        ui.redraw.push(form);
-    }
+    ui.with_widget(widget, |widget, cx: &mut EventCx<'_, M>| {
+        widget.pointer(event, cx);
+    });
 }
 
 /// Finds the topmost form under `point` and the part of it that was hit.
@@ -1175,10 +2172,21 @@ fn hit_test<M: Send + 'static>(
     host: &Host,
     point: Point,
 ) -> Option<(FormId, FrameLayout, Part)> {
-    layouts(ui, host)
+    let (form, layout, part) = layouts(ui, host)
         .into_iter()
         .rev()
-        .find_map(|(id, layout)| layout.hit_test(point).map(|part| (id, layout, part)))
+        .find_map(|(id, layout)| layout.hit_test(point).map(|part| (id, layout, part)))?;
+    // A status bar's size grip resizes the window like its bottom-right corner.
+    if part == Part::Client
+        && let Some(id) = ui.size_grip_widget(form, layout.client.size(), layout.resizable)
+    {
+        let rect = ui.widgets[id].rect.translate(layout.client.origin());
+        let grip = crate::widgets::grip_area(rect.size()).translate(rect.origin());
+        if grip.contains(point) {
+            return Some((form, layout, Part::Border(Edge::SouthEast)));
+        }
+    }
+    Some((form, layout, part))
 }
 
 fn resize_direction(edge: Edge) -> ResizeDirection {
@@ -1204,6 +2212,33 @@ fn resize_cursor(edge: Edge) -> CursorIcon {
 }
 
 impl<A: Application> ApplicationHandler for Runner<A> {
+    fn new_events(&mut self, event_loop: &dyn ActiveEventLoop, cause: StartCause) {
+        if let StartCause::ResumeTimeReached { .. } = cause {
+            self.blink();
+            if self
+                .ui
+                .next_timer()
+                .is_some_and(|when| when <= Instant::now())
+            {
+                self.ui.fire_timers(Instant::now());
+            }
+            self.sync(event_loop);
+        }
+    }
+
+    fn about_to_wait(&mut self, event_loop: &dyn ActiveEventLoop) {
+        // The app lost the focus to another program (not just to another of its windows):
+        // menus and dropdowns close, as in Win32 (`WM_ACTIVATEAPP`).
+        if std::mem::take(&mut self.focus_lost)
+            && (!self.ui.popups.is_empty() || self.ui.menu.is_some())
+            && !self.hosts.values().any(|host| host.focused)
+        {
+            log::debug!("the app lost the focus: closing popups");
+            self.ui.close_all_popups();
+            self.sync(event_loop);
+        }
+    }
+
     fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
         event_loop.set_control_flow(ControlFlow::Wait);
         if self.app.is_none() {

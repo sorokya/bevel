@@ -104,3 +104,44 @@ pub(super) fn frame_presented(window: &dyn Window) {
 pub(super) fn report_error(error: &Error) {
     web_sys::console::error_1(&format!("bevel: {error}").into());
 }
+
+/// Copies text with the async Clipboard API. Browsers allow it during a user gesture, such
+/// as the key press that asked for it.
+pub(super) fn clipboard_write(text: &str) {
+    let Some(window) = web_sys::window() else {
+        return;
+    };
+    let promise = window.navigator().clipboard().write_text(text);
+    wasm_bindgen_futures::spawn_local(async move {
+        if let Err(error) = wasm_bindgen_futures::JsFuture::from(promise).await {
+            log::warn!("couldn't copy: {error:?}");
+        }
+    });
+}
+
+/// Where pasted text waits for the event loop, with the widget that asked for it.
+pub(super) type PasteSlot = Rc<RefCell<Option<(crate::widget::WidgetId, String)>>>;
+
+/// Reads the clipboard's text in the background (the browser may ask the user first), then
+/// wakes the event loop to deliver it.
+pub(super) fn clipboard_read(
+    widget: crate::widget::WidgetId,
+    slot: PasteSlot,
+    proxy: EventLoopProxy,
+) {
+    let Some(window) = web_sys::window() else {
+        return;
+    };
+    let promise = window.navigator().clipboard().read_text();
+    wasm_bindgen_futures::spawn_local(async move {
+        match wasm_bindgen_futures::JsFuture::from(promise).await {
+            Ok(text) => {
+                if let Some(text) = text.as_string() {
+                    *slot.borrow_mut() = Some((widget, text));
+                    proxy.wake_up();
+                }
+            }
+            Err(error) => log::warn!("couldn't paste: {error:?}"),
+        }
+    });
+}
