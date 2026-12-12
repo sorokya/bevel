@@ -98,7 +98,7 @@ jobs:
           cache-dependency-path: tests/web/package-lock.json
       - name: Install Playwright and its browsers
         working-directory: tests/web
-        run: npm ci && npx playwright install --with-deps firefox chromium
+        run: npm ci && npx playwright install --with-deps chromium
       - run: cargo xtask web-test
       - name: Upload the report
         if: failure()

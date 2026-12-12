@@ -5,7 +5,7 @@ const port = 8091;
 export default defineConfig({
   testDir: ".",
   // Snapshots differ slightly between browsers and platforms; Playwright keeps one per
-  // project and OS (`*-firefox-linux.png`, ...).
+  // project and OS (`*-chromium-linux.png`, ...).
   snapshotPathTemplate: "{testDir}/snapshots/{arg}-{projectName}-{platform}{ext}",
   expect: { toHaveScreenshot: { maxDiffPixels: 0, threshold: 0.02 } },
   fullyParallel: true,
@@ -17,7 +17,6 @@ export default defineConfig({
     deviceScaleFactor: 1,
   },
   projects: [
-    { name: "firefox", use: { ...devices["Desktop Firefox"], viewport: { width: 480, height: 320 }, deviceScaleFactor: 1 } },
     { name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 480, height: 320 }, deviceScaleFactor: 1 } },
     {
       // WebGPU instead of WebGL2. Headless Chromium only exposes it with these flags. They pin

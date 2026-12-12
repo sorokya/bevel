@@ -488,7 +488,7 @@ How it is set up (M0, details in `docs/testing.md`):
    it for their own tests.
 2. **Real windows, real OS input** on Linux: headless X11 (Xvfb, Openbox, xdotool) and Wayland
    (sway, a virtual pointer, grim) in a container (`cargo xtask linux-ui`).
-3. **Browsers**: Playwright in Firefox, Chromium with WebGL2, and Chromium with WebGPU
+3. **Browsers**: Playwright in Chromium, with WebGL2 and with WebGPU
    (`cargo xtask web-test`).
 4. **Physical Windows and macOS machines**, driven over SSH (`cargo xtask remote`), with
    `cargo xtask gui-run` to open windows in the logged-in desktop session. No VMs.

@@ -6,7 +6,7 @@ bevel is tested in four layers, from cheapest to most realistic (DESIGN.md §16)
 | --- | --- | --- | --- |
 | In-process harness | `cargo test` | anywhere with a GPU or software adapter | widgets, input routing, painting (snapshots) |
 | Linux desktops | `cargo xtask linux-ui` | Docker | real windows and OS-level input on X11 and Wayland |
-| Browsers | `cargo xtask web-test` | Node + Playwright | the WASM build in Firefox and Chromium (WebGL2, WebGPU) |
+| Browsers | `cargo xtask web-test` | Node + Playwright | the WASM build in Chromium (WebGL2, WebGPU) |
 | Physical machines | `cargo xtask remote` | your Windows and macOS machines over SSH | everything above on the real OS |
 
 CI runs the first three on every push.
@@ -64,8 +64,8 @@ cargo xtask web-test            # `--update` to accept new screenshots
 ```
 
 Installs Playwright and its browsers on first use (`tests/web/node_modules`), builds the hello
-example for the web, serves it, and runs `tests/web/hello.spec.ts` in three projects:
-Firefox, Chromium (WebGL2) and Chromium with WebGPU enabled. Each test waits for frames with
+example for the web, serves it, and runs `tests/web/hello.spec.ts` in two projects: Chromium
+(WebGL2) and Chromium with WebGPU enabled. Each test waits for frames with
 the `data-bevel-frames` counter that bevel keeps on its canvas, clicks with real browser
 input, compares screenshots, and fails on any console error. The GPU backend each browser
 used is attached to the test as an annotation.
@@ -75,8 +75,9 @@ Without a GPU (CI runners have none):
 - Chromium's WebGL2 runs on SwiftShader, its CPU implementation.
 - The WebGPU project always uses SwiftShader (see `playwright.config.ts`), so it renders the
   same with and without a GPU.
-- Firefox has no WebGL at all, so its test skips itself when `CI` is set. It still runs on
-  any machine with a GPU, including this one.
+
+Firefox isn't tested: without a GPU it has no WebGL at all. Check it by hand with
+`cargo xtask web --serve` when the web platform code changes.
 
 ## 4. Your Windows and macOS machines
 

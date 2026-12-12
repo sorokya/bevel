@@ -27,7 +27,7 @@ testing (docs/testing.md):
   linux-ui [x11|wayland|all]
           real windows with OS-level input on headless Linux desktops, in Docker
   web-test [--update] [playwright options]
-          Playwright tests of the browser build in Firefox and Chromium
+          Playwright tests of the browser build in Chromium (WebGL2 and WebGPU)
   remote <host> [--fetch <path>]... -- <command...>
           copy the working tree to ~/bevel on an SSH host and run a command there
   gui-run [--timeout <seconds>] [--env NAME=VALUE]... -- <command...>

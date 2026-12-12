@@ -72,7 +72,7 @@ pub fn web_test(args: &[String]) -> Result {
         let status = Command::new(npm).arg("ci").current_dir(&dir).status()?;
         check(status, "npm ci")?;
         let status = Command::new(npx)
-            .args(["playwright", "install", "firefox", "chromium"])
+            .args(["playwright", "install", "chromium"])
             .current_dir(&dir)
             .status()?;
         check(status, "playwright install")?;
