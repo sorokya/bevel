@@ -198,6 +198,12 @@ New or changed widgets must match the look and behaviour of real Win32 common co
 - **Snapshots**: committed PNGs are the source of truth. After an intentional visual change,
   run `BEVEL_UPDATE_SNAPSHOTS=1 cargo test` (or `cargo xtask web-test --update`) and review the
   new images before committing; CI uploads `*.new.png` on failure.
+- **Python helpers**: if a script or one-off task needs Python packages beyond the standard
+  library (e.g. `pycairo`, `Pillow`, `fonttools`), create a virtual environment and install
+  them there (`python3 -m venv .venv && .venv/bin/pip install <pkg>`, or a venv in a
+  scratch/temp directory for throwaway work). Never install into the system Python or use
+  `pip install --user`/`--break-system-packages`, and don't stall on a missing module: make
+  the venv and continue. Keep `.venv/` out of git.
 
 ## Before you finish a change
 
