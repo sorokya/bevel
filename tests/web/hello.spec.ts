@@ -10,7 +10,10 @@ async function nextFrame(page: Page, seen: number) {
   await expect.poll(() => frames(page), { timeout: 15_000 }).toBeGreaterThan(seen);
 }
 
-test("counter renders and counts clicks", async ({ page }) => {
+test("counter renders and counts clicks", async ({ page, browserName }) => {
+  // Firefox has no WebGL without a GPU, and CI runners have none.
+  test.skip(!!process.env.CI && browserName === "firefox", "Firefox needs a GPU for WebGL2");
+
   const problems: string[] = [];
   page.on("pageerror", (error) => problems.push(`page error: ${error.message}`));
   page.on("console", (message) => {

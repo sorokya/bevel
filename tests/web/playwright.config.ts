@@ -20,13 +20,24 @@ export default defineConfig({
     { name: "firefox", use: { ...devices["Desktop Firefox"], viewport: { width: 480, height: 320 }, deviceScaleFactor: 1 } },
     { name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 480, height: 320 }, deviceScaleFactor: 1 } },
     {
-      // WebGPU instead of WebGL2. Headless Chromium only exposes it with these flags.
+      // WebGPU instead of WebGL2. Headless Chromium only exposes it with these flags. They pin
+      // it to SwiftShader, Chromium's CPU implementation, so it renders the same on machines
+      // with and without a GPU (CI runners have none; hardware WebGPU matched it pixel for
+      // pixel when checked).
       name: "chromium-webgpu",
       use: {
         ...devices["Desktop Chrome"],
         viewport: { width: 480, height: 320 },
         deviceScaleFactor: 1,
-        launchOptions: { args: ["--enable-unsafe-webgpu", "--enable-features=Vulkan", "--use-angle=vulkan"] },
+        launchOptions: {
+          args: [
+            "--enable-unsafe-webgpu",
+            "--enable-features=Vulkan",
+            "--use-vulkan=swiftshader",
+            "--use-angle=swiftshader",
+            "--enable-unsafe-swiftshader",
+          ],
+        },
       },
     },
   ],

@@ -70,6 +70,14 @@ the `data-bevel-frames` counter that bevel keeps on its canvas, clicks with real
 input, compares screenshots, and fails on any console error. The GPU backend each browser
 used is attached to the test as an annotation.
 
+Without a GPU (CI runners have none):
+
+- Chromium's WebGL2 runs on SwiftShader, its CPU implementation.
+- The WebGPU project always uses SwiftShader (see `playwright.config.ts`), so it renders the
+  same with and without a GPU.
+- Firefox has no WebGL at all, so its test skips itself when `CI` is set. It still runs on
+  any machine with a GPU, including this one.
+
 ## 4. Your Windows and macOS machines
 
 `cargo xtask remote <host> -- <command>` copies the working tree (tracked and new files, not
