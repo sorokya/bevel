@@ -51,5 +51,11 @@ pub use text::Font;
 pub use widget::{Anchors, Handle, Widget};
 pub use widgets::{Button, Label};
 
+/// Testing apps without a display: simulated input and snapshot tests.
+#[cfg(not(target_arch = "wasm32"))]
+pub mod testing {
+    pub use crate::platform::headless::{Harness, Image};
+}
+
 /// The version of bevel this app was built with.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

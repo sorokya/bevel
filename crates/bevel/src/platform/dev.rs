@@ -3,6 +3,8 @@
 //! - `BEVEL_SCREENSHOT=<dir>`: render each window's first frame offscreen, save it as
 //!   `<dir>/<caption>.png` (`desktop.png` for a virtual-window desktop), then exit. Nothing is
 //!   read back from the screen.
+//! - `RUST_LOG=bevel::dev=debug`: log each message dispatched to `update` (with a running
+//!   count), so scripted end-to-end tests can tell that input reached the app.
 
 use std::{
     collections::HashSet,
@@ -19,6 +21,7 @@ pub(super) struct DevHooks {
     first_frame_reported: bool,
     screenshot_dir: Option<PathBuf>,
     captured: HashSet<WindowId>,
+    dispatched: u64,
 }
 
 impl DevHooks {
@@ -28,7 +31,14 @@ impl DevHooks {
             first_frame_reported: false,
             screenshot_dir: std::env::var_os("BEVEL_SCREENSHOT").map(PathBuf::from),
             captured: HashSet::new(),
+            dispatched: 0,
         }
+    }
+
+    /// Called before each message is handed to `update`.
+    pub fn dispatched(&mut self) {
+        self.dispatched += 1;
+        log::debug!(target: "bevel::dev", "dispatched message {}", self.dispatched);
     }
 
     /// Called after a frame was presented.
@@ -75,7 +85,7 @@ impl DevHooks {
     }
 }
 
-fn write_png(path: &Path, width: u32, height: u32, rgba: &[u8]) -> std::io::Result<()> {
+pub(super) fn write_png(path: &Path, width: u32, height: u32, rgba: &[u8]) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }

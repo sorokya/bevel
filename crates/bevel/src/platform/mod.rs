@@ -8,6 +8,8 @@
 
 #[cfg(not(target_arch = "wasm32"))]
 mod dev;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod headless;
 #[cfg(target_arch = "wasm32")]
 mod web;
 
@@ -25,6 +27,7 @@ use winit::{
 use crate::{
     Error,
     app::{Application, FormId, Ui},
+    color::Color,
     frame::{self, CaptionButton, Edge, FrameLayout, FrameLook, Part, WindowState},
     geometry::{Point, Rect, Size},
     paint::PaintCx,
@@ -58,6 +61,7 @@ pub fn run<A: Application>() -> Result<(), Error> {
 /// canvas that fills it.
 #[cfg(target_arch = "wasm32")]
 pub fn run_in<A: Application>(element: web_sys::HtmlElement) -> Result<(), Error> {
+    web::install_panic_hook();
     start::<A>(Mode::Web(element))
 }
 
@@ -68,6 +72,9 @@ enum Mode {
     Virtual,
     #[cfg(target_arch = "wasm32")]
     Web(web_sys::HtmlElement),
+    /// In-memory virtual windows for tests (`crate::testing`).
+    #[cfg(not(target_arch = "wasm32"))]
+    Headless,
 }
 
 fn start<A: Application>(mode: Mode) -> Result<(), Error> {
@@ -76,7 +83,7 @@ fn start<A: Application>(mode: Mode) -> Result<(), Error> {
     let event_loop = EventLoop::new()?;
     let error = Rc::new(RefCell::new(None));
     #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
-    let mut runner = Runner::<A>::new(event_loop.create_proxy(), mode, error.clone());
+    let mut runner = Runner::<A>::new(Some(event_loop.create_proxy()), mode, error.clone());
     #[cfg(not(target_arch = "wasm32"))]
     {
         runner.dev = dev::DevHooks::from_env(started);
@@ -122,8 +129,81 @@ enum Drag {
     },
 }
 
+/// The window a host draws into: a real winit window, or a stand-in for tests.
+#[derive(Clone)]
+enum HostWindow {
+    Winit(Arc<dyn Window>),
+    #[cfg(not(target_arch = "wasm32"))]
+    Headless(Rc<Headless>),
+}
+
+/// A window that exists only in memory (see `crate::testing`).
+#[cfg(not(target_arch = "wasm32"))]
+struct Headless {
+    id: WindowId,
+    size: PhysicalSize<u32>,
+    scale: f64,
+}
+
+impl HostWindow {
+    fn id(&self) -> WindowId {
+        match self {
+            Self::Winit(window) => window.id(),
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::Headless(headless) => headless.id,
+        }
+    }
+
+    fn winit(&self) -> Option<&Arc<dyn Window>> {
+        match self {
+            Self::Winit(window) => Some(window),
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::Headless(_) => None,
+        }
+    }
+
+    fn surface_size(&self) -> PhysicalSize<u32> {
+        match self {
+            Self::Winit(window) => window.surface_size(),
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::Headless(headless) => headless.size,
+        }
+    }
+
+    fn scale_factor(&self) -> f64 {
+        match self {
+            Self::Winit(window) => window.scale_factor(),
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::Headless(headless) => headless.scale,
+        }
+    }
+
+    /// Asks for a `RedrawRequested` event. Headless windows are painted on demand instead.
+    fn request_redraw(&self) {
+        if let Some(window) = self.winit() {
+            window.request_redraw();
+        }
+    }
+
+    fn set_title(&self, title: &str) {
+        if let Some(window) = self.winit() {
+            window.set_title(title);
+        }
+    }
+
+    fn set_cursor(&self, cursor: CursorIcon) {
+        if let Some(window) = self.winit() {
+            window.set_cursor(cursor.into());
+        }
+    }
+
+    fn is_maximized(&self) -> bool {
+        self.winit().is_some_and(|window| window.is_maximized())
+    }
+}
+
 struct Host {
-    window: Arc<dyn Window>,
+    window: HostWindow,
     surface: Option<RenderSurface>,
     kind: HostKind,
     scale: i32,
@@ -142,7 +222,7 @@ struct Host {
 }
 
 impl Host {
-    fn new(window: Arc<dyn Window>, kind: HostKind) -> Self {
+    fn new(window: HostWindow, kind: HostKind) -> Self {
         let scale = ui_scale(window.scale_factor());
         Self {
             window,
@@ -172,7 +252,7 @@ impl Host {
     fn set_cursor(&mut self, cursor: CursorIcon) {
         if self.cursor != cursor {
             self.cursor = cursor;
-            self.window.set_cursor(cursor.into());
+            self.window.set_cursor(cursor);
         }
     }
 }
@@ -206,7 +286,7 @@ struct Runner<A: Application> {
 
 impl<A: Application> Runner<A> {
     fn new(
-        proxy: winit::event_loop::EventLoopProxy,
+        proxy: Option<winit::event_loop::EventLoopProxy>,
         mode: Mode,
         error: Rc<RefCell<Option<Error>>>,
     ) -> Self {
@@ -249,22 +329,7 @@ impl<A: Application> Runner<A> {
 
     /// Runs pending messages through `update`, then brings windows in line with the forms.
     fn sync(&mut self, event_loop: &dyn ActiveEventLoop) {
-        if let Some(app) = self.app.as_mut() {
-            while let Some(message) = self.ui.next_message() {
-                app.update(message, &mut self.ui);
-            }
-        }
-
-        for id in self.ui.remove_closed() {
-            self.hosts.retain(|_, host| match &mut host.kind {
-                HostKind::Native(form) => *form != id,
-                HostKind::Desktop { z_order } => {
-                    z_order.retain(|form| *form != id);
-                    true
-                }
-            });
-        }
-        if self.app.is_some() && self.ui.open_forms().next().is_none() {
+        if !self.update_forms() {
             event_loop.exit();
             return;
         }
@@ -280,6 +345,34 @@ impl<A: Application> Runner<A> {
             GpuState::Pending | GpuState::Failed => {}
         }
 
+        self.apply_changes();
+    }
+
+    /// Dispatches pending messages and drops closed forms. Returns false once the app's last
+    /// form has closed.
+    fn update_forms(&mut self) -> bool {
+        if let Some(app) = self.app.as_mut() {
+            while let Some(message) = self.ui.next_message() {
+                #[cfg(not(target_arch = "wasm32"))]
+                self.dev.dispatched();
+                app.update(message, &mut self.ui);
+            }
+        }
+
+        for id in self.ui.remove_closed() {
+            self.hosts.retain(|_, host| match &mut host.kind {
+                HostKind::Native(form) => *form != id,
+                HostKind::Desktop { z_order } => {
+                    z_order.retain(|form| *form != id);
+                    true
+                }
+            });
+        }
+        self.app.is_none() || self.ui.open_forms().next().is_some()
+    }
+
+    /// Applies font, title and widget changes, and asks the affected windows to repaint.
+    fn apply_changes(&mut self) {
         if self.ui.font_changed {
             self.ui.font_changed = false;
             self.glyphs.clear();
@@ -332,13 +425,20 @@ impl<A: Application> Runner<A> {
             let attributes = self.desktop_attributes()?;
             let window: Arc<dyn Window> = Arc::from(event_loop.create_window(attributes)?);
             let host = Host::new(
-                window,
+                HostWindow::Winit(window),
                 HostKind::Desktop {
                     z_order: Vec::new(),
                 },
             );
             self.hosts.insert(host.window.id(), host);
         }
+        self.place_virtual_forms();
+        Ok(())
+    }
+
+    /// Adds new forms to the virtual-window desktops, cascading them.
+    fn place_virtual_forms(&mut self) {
+        let open: Vec<FormId> = self.ui.open_forms().collect();
         for host in self.hosts.values_mut() {
             let size = host.logical_size();
             if let HostKind::Desktop { z_order } = &mut host.kind {
@@ -348,21 +448,22 @@ impl<A: Application> Runner<A> {
                         if !form.positioned {
                             // Cascade new windows like MDI does.
                             let step = 24 * (z_order.len() as i32 % 8);
-                            form.bounds = Rect::new(
-                                8 + step,
-                                8 + step,
-                                form.bounds.width.min(size.width.max(frame::MIN_SIZE.width)),
-                                form.bounds
-                                    .height
-                                    .min(size.height.max(frame::MIN_SIZE.height)),
-                            );
+                            let mut bounds = form.bounds.size();
+                            // In the browser the desktop can still be 0×0 here.
+                            if size.width > 0 && size.height > 0 {
+                                bounds.width =
+                                    bounds.width.min(size.width.max(frame::MIN_SIZE.width));
+                                bounds.height =
+                                    bounds.height.min(size.height.max(frame::MIN_SIZE.height));
+                            }
+                            form.bounds =
+                                Rect::from_origin_size(Point::new(8 + step, 8 + step), bounds);
                         }
                         z_order.push(id);
                     }
                 }
             }
         }
-        Ok(())
     }
 
     fn create_native_host(
@@ -387,12 +488,10 @@ impl<A: Application> Runner<A> {
             ));
         }
         let window: Arc<dyn Window> = Arc::from(event_loop.create_window(attributes)?);
-        let mut host = Host::new(window, HostKind::Native(id));
+        let mut host = Host::new(HostWindow::Winit(window.clone()), HostKind::Native(id));
         if host.scale != scale {
             // The window opened on a monitor with a different scale than the primary one.
-            let _ = host
-                .window
-                .request_surface_size(physical(form.bounds.size(), host.scale).into());
+            let _ = window.request_surface_size(physical(form.bounds.size(), host.scale).into());
         }
         host.title.clone_from(&form.caption);
         Ok(host)
@@ -401,7 +500,7 @@ impl<A: Application> Runner<A> {
     fn desktop_attributes(&self) -> Result<WindowAttributes, Error> {
         match &self.mode {
             #[cfg(not(target_arch = "wasm32"))]
-            Mode::Native | Mode::Virtual => Ok(WindowAttributes::default()
+            Mode::Native | Mode::Virtual | Mode::Headless => Ok(WindowAttributes::default()
                 .with_title("bevel")
                 .with_surface_size(winit::dpi::LogicalSize::new(1024.0, 768.0))),
             #[cfg(target_arch = "wasm32")]
@@ -410,7 +509,11 @@ impl<A: Application> Runner<A> {
     }
 
     fn start_gpu(&mut self, event_loop: &dyn ActiveEventLoop) {
-        let Some(window) = self.hosts.values().next().map(|host| host.window.clone()) else {
+        let Some(window) = self
+            .hosts
+            .values()
+            .find_map(|host| host.window.winit().cloned())
+        else {
             return;
         };
         #[cfg(not(target_arch = "wasm32"))]
@@ -432,7 +535,12 @@ impl<A: Application> Runner<A> {
         {
             let _ = event_loop;
             self.gpu_state = GpuState::Pending;
-            web::start_gpu(window, self.gpu_result.clone(), self.ui.proxy.clone());
+            let proxy = self
+                .ui
+                .proxy
+                .clone()
+                .expect("the browser runs an event loop");
+            web::start_gpu(window, self.gpu_result.clone(), proxy);
         }
     }
 
@@ -456,8 +564,10 @@ impl<A: Application> Runner<A> {
         let Some(gpu) = &self.gpu else { return };
         let mut failure = None;
         for host in self.hosts.values_mut() {
-            if host.surface.is_none() {
-                match gpu.create_surface(host.window.clone()) {
+            if host.surface.is_none()
+                && let Some(window) = host.window.winit()
+            {
+                match gpu.create_surface(window.clone()) {
                     Ok(surface) => {
                         host.surface = Some(surface);
                         host.window.request_redraw();
@@ -489,15 +599,19 @@ impl<A: Application> Runner<A> {
                     gpu.resize(surface, size.width, size.height);
                 }
                 // Some platforms report 0×0 while minimized; keep the last real size.
+                let logical = Size::new(
+                    size.width as i32 / host.scale,
+                    size.height as i32 / host.scale,
+                );
+                // Ask about the maximized state only when the size really changed: on macOS,
+                // `is_maximized` briefly gives a borderless window a title bar, which reports
+                // another (same-sized) resize, and asking every time loops forever.
                 if let HostKind::Native(id) = host.kind
                     && size.width > 0
                     && size.height > 0
                     && let Some(form) = self.ui.forms.get_mut(id)
+                    && form.bounds.size() != logical
                 {
-                    let logical = Size::new(
-                        size.width as i32 / host.scale,
-                        size.height as i32 / host.scale,
-                    );
                     form.bounds = Rect::from_origin_size(form.bounds.origin(), logical);
                     form.state = if host.window.is_maximized() {
                         WindowState::Maximized
@@ -527,7 +641,10 @@ impl<A: Application> Runner<A> {
                 host.focused = focused;
                 host.window.request_redraw();
             }
-            WindowEvent::PointerMoved { position, .. } => {
+            // Entering carries a position too: a click can follow without any motion (a
+            // window opening under a still pointer), so treat it as a move.
+            WindowEvent::PointerMoved { position, .. }
+            | WindowEvent::PointerEntered { position, .. } => {
                 let point = Point::new(
                     (position.x / f64::from(host.scale)).floor() as i32,
                     (position.y / f64::from(host.scale)).floor() as i32,
@@ -660,7 +777,9 @@ impl<A: Application> Runner<A> {
         };
         match part {
             Part::Caption if native => {
-                if let Err(error) = host.window.drag_window() {
+                if let Some(window) = host.window.winit()
+                    && let Err(error) = window.drag_window()
+                {
                     log::debug!("drag_window: {error}");
                 }
             }
@@ -672,7 +791,9 @@ impl<A: Application> Runner<A> {
             }
             Part::Border(edge) if native => {
                 // On macOS this isn't supported, but the OS resizes frameless windows itself.
-                if let Err(error) = host.window.drag_resize_window(resize_direction(edge)) {
+                if let Some(window) = host.window.winit()
+                    && let Err(error) = window.drag_resize_window(resize_direction(edge))
+                {
                     log::debug!("drag_resize_window: {error}");
                 }
             }
@@ -753,11 +874,11 @@ impl<A: Application> Runner<A> {
             self.ui.request_close(id);
             return;
         }
-        if let HostKind::Native(_) = host.kind {
+        if let (HostKind::Native(_), Some(window)) = (&host.kind, host.window.winit()) {
             match button {
-                CaptionButton::Minimize => host.window.set_minimized(true),
-                CaptionButton::Maximize => host.window.set_maximized(true),
-                CaptionButton::Restore => host.window.set_maximized(false),
+                CaptionButton::Minimize => window.set_minimized(true),
+                CaptionButton::Maximize => window.set_maximized(true),
+                CaptionButton::Restore => window.set_maximized(false),
                 CaptionButton::Close => {}
             }
         } else if let Some(form) = self.ui.forms.get_mut(id) {
@@ -770,21 +891,18 @@ impl<A: Application> Runner<A> {
         }
     }
 
-    fn paint(&mut self, window_id: WindowId) {
+    /// Fills the draw list with everything in `window_id`'s host. Returns the color to clear
+    /// to, or `None` if there is no such host.
+    fn build_frame(&mut self, window_id: WindowId) -> Option<Color> {
         let Self {
             ui,
             hosts,
-            gpu,
             draw,
             atlas,
             glyphs,
-            #[cfg(not(target_arch = "wasm32"))]
-            dev,
             ..
         } = self;
-        let (Some(gpu), Some(host)) = (gpu.as_mut(), hosts.get_mut(&window_id)) else {
-            return;
-        };
+        let host = hosts.get(&window_id)?;
         let layouts = layouts(ui, host);
         let top = layouts.last().map(|(id, _)| *id);
         draw.reset(host.scale);
@@ -843,18 +961,47 @@ impl<A: Application> Runner<A> {
             }
             cx.list().pop_clip();
         }
-        let clear = match host.kind {
+        Some(match host.kind {
             HostKind::Native(_) => ui.scheme.button_face,
             HostKind::Desktop { .. } => ui.scheme.desktop,
-        };
-        let Some(surface) = host.surface.as_mut() else {
+        })
+    }
+
+    fn paint(&mut self, window_id: WindowId) {
+        if self.gpu.is_none() {
+            return;
+        }
+        let Some(clear) = self.build_frame(window_id) else {
             return;
         };
-        let window = host.window.clone();
+        let Self {
+            #[cfg(not(target_arch = "wasm32"))]
+            ui,
+            hosts,
+            gpu,
+            draw,
+            atlas,
+            #[cfg(not(target_arch = "wasm32"))]
+            dev,
+            ..
+        } = self;
+        let (Some(gpu), Some(host)) = (gpu.as_mut(), hosts.get_mut(&window_id)) else {
+            return;
+        };
+        let (Some(surface), Some(window)) = (host.surface.as_mut(), host.window.winit().cloned())
+        else {
+            return;
+        };
+        // The size may have changed before the GPU was ready (the browser sizes the canvas
+        // asynchronously), so catch up here.
+        let size = window.surface_size();
+        gpu.resize(surface, size.width, size.height);
         match gpu.render(surface, draw, atlas, clear, || window.pre_present_notify()) {
             FrameResult::Retry => window.request_redraw(),
             FrameResult::Skipped => {}
             FrameResult::Presented => {
+                #[cfg(target_arch = "wasm32")]
+                web::frame_presented(&*window);
                 #[cfg(not(target_arch = "wasm32"))]
                 {
                     dev.presented();

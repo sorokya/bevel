@@ -49,9 +49,39 @@ fn main() -> Result<(), bevel::Error> {
     bevel::run::<App>()
 }
 
+/// Sends `log` output to the browser console.
+#[cfg(target_arch = "wasm32")]
+struct ConsoleLogger;
+
+#[cfg(target_arch = "wasm32")]
+impl log::Log for ConsoleLogger {
+    fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
+        metadata.level() <= log::Level::Info
+    }
+
+    fn log(&self, record: &log::Record<'_>) {
+        if !self.enabled(record.metadata()) {
+            return;
+        }
+        let text = format!("{}: {}", record.target(), record.args()).into();
+        match record.level() {
+            log::Level::Error => web_sys::console::error_1(&text),
+            log::Level::Warn => web_sys::console::warn_1(&text),
+            _ => web_sys::console::log_1(&text),
+        }
+    }
+
+    fn flush(&self) {}
+}
+
 #[cfg(target_arch = "wasm32")]
 fn main() {
     use wasm_bindgen::JsCast;
+
+    static LOGGER: ConsoleLogger = ConsoleLogger;
+    if log::set_logger(&LOGGER).is_ok() {
+        log::set_max_level(log::LevelFilter::Info);
+    }
 
     let element = web_sys::window()
         .and_then(|window| window.document())
@@ -60,5 +90,27 @@ fn main() {
         .expect("the page has a #app element");
     if let Err(error) = bevel::run_in::<App>(element) {
         web_sys::console::error_1(&format!("{error}").into());
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use bevel::testing::Harness;
+
+    use super::App;
+
+    #[test]
+    fn increment_counts_clicks() {
+        let mut harness = Harness::<App>::new(320, 240).expect("a GPU adapter");
+        let label = harness.app().label;
+        // The form cascades to (8, 8); its client area starts 4 px (border) and 19 px
+        // (border + caption + line) in, and the button is at (10, 40), 75×23.
+        let center = bevel::Point::new(8 + 4 + 10 + 37, 8 + 4 + 19 + 40 + 11);
+        for _ in 0..3 {
+            harness.click(center);
+        }
+        assert_eq!(harness.app().count, 3);
+        assert_eq!(harness.ui()[label].caption(), "3");
+        harness.assert_snapshot("counter_3");
     }
 }

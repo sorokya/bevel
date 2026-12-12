@@ -480,6 +480,19 @@ Concrete budgets will be set after the prototype. Until then:
   draw list can also be snapshotted as text, which is cheaper and adapter-independent.
 - `examples/gallery` doubles as the manual visual check.
 
+How it is set up (M0, details in `docs/testing.md`):
+
+1. **In-process** (`bevel::testing::Harness`): the app runs on an in-memory virtual desktop.
+   Simulated input goes through the real hit testing, capture and dispatch, and frames are
+   compared with committed snapshots. Runs everywhere, including CI and over SSH. Apps can use
+   it for their own tests.
+2. **Real windows, real OS input** on Linux: headless X11 (Xvfb, Openbox, xdotool) and Wayland
+   (sway, a virtual pointer, grim) in a container (`cargo xtask linux-ui`).
+3. **Browsers**: Playwright in Firefox, Chromium with WebGL2, and Chromium with WebGPU
+   (`cargo xtask web-test`).
+4. **Physical Windows and macOS machines**, driven over SSH (`cargo xtask remote`), with
+   `cargo xtask gui-run` to open windows in the logged-in desktop session. No VMs.
+
 ## 17. Roadmap
 
 1. **M0 – prototype**: winit + wgpu, one frameless window with our own caption, a Classic

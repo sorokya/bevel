@@ -1,0 +1,12 @@
+{
+  "name": "bevel-web-tests",
+  "private": true,
+  "description": "Browser tests for bevel's WASM build (docs/testing.md)",
+  "scripts": {
+    "test": "playwright test",
+    "update": "playwright test --update-snapshots"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0"
+  }
+}

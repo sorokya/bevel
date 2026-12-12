@@ -38,6 +38,9 @@ pub(crate) struct RenderSurface {
     config: wgpu::SurfaceConfiguration,
     /// The non-sRGB format we render with, so colors are written unchanged.
     view_format: wgpu::TextureFormat,
+    /// False until the window has a non-zero size (in the browser the canvas can start at
+    /// 0×0); frames are skipped until then.
+    configured: bool,
 }
 
 /// What happened when a frame was requested.
@@ -79,6 +82,32 @@ pub(crate) async fn init(
     let gpu = Gpu::new(instance, adapter, device, queue);
     let surface = gpu.configure_surface(surface, size.width, size.height)?;
     Ok((gpu, surface))
+}
+
+/// Creates a GPU context with no window, for offscreen rendering in tests. Falls back to a
+/// software adapter (WARP, lavapipe, llvmpipe) when there is no usable GPU.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn init_headless() -> Result<Gpu, Error> {
+    let instance =
+        wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
+    let request = |force_fallback_adapter| {
+        pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::LowPower,
+            force_fallback_adapter,
+            compatible_surface: None,
+            ..Default::default()
+        }))
+    };
+    let adapter = request(false).or_else(|_| request(true))?;
+    log::debug!("headless: using {:?}", adapter.get_info());
+    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+        label: Some("bevel headless"),
+        required_limits:
+            wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits()),
+        memory_hints: wgpu::MemoryHints::MemoryUsage,
+        ..Default::default()
+    }))?;
+    Ok(Gpu::new(instance, adapter, device, queue))
 }
 
 impl Gpu {
@@ -217,12 +246,14 @@ impl Gpu {
         if view_format != format {
             config.view_formats = vec![view_format];
         }
+        let configured = width > 0 && height > 0;
         let surface = RenderSurface {
             surface,
             config,
             view_format,
+            configured,
         };
-        if width > 0 && height > 0 {
+        if configured {
             surface.surface.configure(&self.device, &surface.config);
         }
         Ok(surface)
@@ -232,10 +263,11 @@ impl Gpu {
         if width == 0 || height == 0 {
             return;
         }
-        if (target.config.width, target.config.height) != (width, height) {
+        if !target.configured || (target.config.width, target.config.height) != (width, height) {
             target.config.width = width;
             target.config.height = height;
             target.surface.configure(&self.device, &target.config);
+            target.configured = true;
         }
     }
 
@@ -249,6 +281,9 @@ impl Gpu {
         clear: Color,
         pre_present: impl FnOnce(),
     ) -> FrameResult {
+        if !target.configured {
+            return FrameResult::Skipped;
+        }
         let frame = match target.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(frame) => frame,
             wgpu::CurrentSurfaceTexture::Suboptimal(frame) => {
@@ -389,6 +424,9 @@ impl Gpu {
                     pass.set_scissor_rect(x, y, w, h);
                     pass.draw_indexed(batch.indices.clone(), 0, 0..1);
                 }
+                // wgpu's WebGL backend presents with a framebuffer blit that honors the last
+                // scissor rect, so leave it covering the whole target.
+                pass.set_scissor_rect(0, 0, width, height);
             }
         }
         encoder

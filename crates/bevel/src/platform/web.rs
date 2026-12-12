@@ -74,6 +74,33 @@ pub(super) fn start_gpu(window: Arc<dyn Window>, slot: GpuSlot, proxy: EventLoop
     });
 }
 
+/// Prints Rust panics to the browser console; without this a panic only shows up as
+/// "unreachable executed". Chains to any hook the app installed.
+pub(super) fn install_panic_hook() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let previous = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            web_sys::console::error_1(&format!("bevel: {info}").into());
+            previous(info);
+        }));
+    });
+}
+
+/// Counts presented frames in the canvas's `data-bevel-frames` attribute, so page scripts and
+/// browser tests can wait for the app to have drawn.
+pub(super) fn frame_presented(window: &dyn Window) {
+    use winit::platform::web::WindowExtWeb;
+
+    if let Some(canvas) = window.canvas() {
+        let frames = canvas
+            .get_attribute("data-bevel-frames")
+            .and_then(|value| value.parse::<u64>().ok())
+            .unwrap_or(0);
+        let _ = canvas.set_attribute("data-bevel-frames", &(frames + 1).to_string());
+    }
+}
+
 pub(super) fn report_error(error: &Error) {
     web_sys::console::error_1(&format!("bevel: {error}").into());
 }

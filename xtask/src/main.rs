@@ -1,5 +1,7 @@
 //! Development tasks for bevel. Run with `cargo xtask <command>`.
 
+mod testing;
+
 use std::{
     env, fs,
     io::{BufRead as _, BufReader, Write as _},
@@ -20,6 +22,17 @@ commands:
   size    build an example natively and for the browser, and report artifact sizes
   measure run hello and the baselines (release builds) and report startup time, idle
           memory and idle CPU (docs/measurements.md)
+
+testing (docs/testing.md):
+  linux-ui [x11|wayland|all]
+          real windows with OS-level input on headless Linux desktops, in Docker
+  web-test [--update] [playwright options]
+          Playwright tests of the browser build in Firefox and Chromium
+  remote <host> [--fetch <path>]... -- <command...>
+          copy the working tree to ~/bevel on an SSH host and run a command there
+  gui-run [--timeout <seconds>] [--env NAME=VALUE]... -- <command...>
+          run a command inside the logged-in desktop session (macOS, Windows), for windows
+          opened over SSH
 
 options:
   --example <name>   example package to build (default: hello)
@@ -100,6 +113,10 @@ fn run() -> Result {
         }
         Some("size") => size(&Options::parse(args)?)?,
         Some("measure") => measure(&Options::parse(args)?)?,
+        Some("linux-ui") => testing::linux_ui(&args.collect::<Vec<_>>())?,
+        Some("web-test") => testing::web_test(&args.collect::<Vec<_>>())?,
+        Some("remote") => testing::remote(&args.collect::<Vec<_>>())?,
+        Some("gui-run") => testing::gui_run(&args.collect::<Vec<_>>())?,
         Some("-h" | "--help" | "help") => println!("{USAGE}"),
         _ => {
             eprintln!("{USAGE}");
@@ -173,6 +190,9 @@ fn build_web(example: &str, release: bool) -> Result<WebBuild> {
         .input_path(&input)
         .web(true)?
         .typescript(false)
+        // The library defaults to omitting it (the CLI doesn't): without it, `init()` with no
+        // argument has no Wasm URL to fetch.
+        .omit_default_module_path(false)
         .debug(!release)
         .generate(&dir)?;
 
@@ -195,7 +215,7 @@ fn build_web(example: &str, release: bool) -> Result<WebBuild> {
   <div id="app"></div>
   <script type="module">
     import init from "./{example}.js";
-    init();
+    init({{ module_or_path: new URL("./{example}_bg.wasm", import.meta.url) }});
   </script>
 </body>
 </html>

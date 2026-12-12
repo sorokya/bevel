@@ -43,7 +43,8 @@ pub struct Ui<M> {
     /// Messages produced by the UI itself (for example close requests).
     pub(crate) queue: VecDeque<M>,
     pub(crate) inbox: Arc<Mutex<VecDeque<M>>>,
-    pub(crate) proxy: EventLoopProxy,
+    /// Wakes the event loop; `None` in tests, where there is no event loop.
+    pub(crate) proxy: Option<EventLoopProxy>,
     pub(crate) widgets: SlotMap<WidgetId, WidgetEntry<M>>,
     pub(crate) scheme: Scheme,
     pub(crate) font: Option<Font>,
@@ -89,7 +90,7 @@ impl<M> Form<M> {
 }
 
 impl<M: Send + 'static> Ui<M> {
-    pub(crate) fn new(proxy: EventLoopProxy) -> Self {
+    pub(crate) fn new(proxy: Option<EventLoopProxy>) -> Self {
         Self {
             forms: SlotMap::with_key(),
             order: Vec::new(),
@@ -339,7 +340,7 @@ impl<M: Send + 'static, W: Widget<M>> IndexMut<Handle<W>> for Ui<M> {
 /// Delivers messages to the app's `update` from any thread. Created by [`Ui::sender`].
 pub struct Sender<M> {
     inbox: Arc<Mutex<VecDeque<M>>>,
-    proxy: EventLoopProxy,
+    proxy: Option<EventLoopProxy>,
 }
 
 impl<M> Clone for Sender<M> {
@@ -358,6 +359,8 @@ impl<M> Sender<M> {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .push_back(message);
-        self.proxy.wake_up();
+        if let Some(proxy) = &self.proxy {
+            proxy.wake_up();
+        }
     }
 }

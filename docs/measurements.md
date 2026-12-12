@@ -57,20 +57,65 @@ Binary sizes (x86_64, stripped; gzip shown because that is roughly what a downlo
 Web (hello, `wasm-release` profile + `wasm-opt -Oz`): 2023 KiB WASM (817 KiB gzipped) plus
 153 KiB of JS glue (23 KiB gzipped).
 
-### Windows laptop, MacBook, browsers
+### MacBook: 2026-12-11
 
-Not measured yet. Run `cargo xtask measure` and `cargo xtask size` there and add a section
-like the one above.
+Apple M1 Pro, 16 GiB RAM, macOS 26.7.2, scale factor 2, Metal, rustc 1.99.1. Run over SSH with
+`cargo xtask remote mac -- cargo xtask gui-run -- cargo xtask measure` (docs/testing.md).
+
+| App | Startup (median) | Idle RSS (median) | Idle CPU (max) |
+| --- | ---: | ---: | ---: |
+| hello | 136 ms | 77.5 MiB | 0.16 % |
+| baseline-wgpu | 157 ms | 85.6 MiB | 0.14 % |
+| baseline-softbuffer | 163 ms | 77.4 MiB | 0.38 % |
+
+hello's release binary (aarch64, not stripped): 5.7 MiB (2.1 MiB gzipped).
+
+The first run found hello at **101 % idle CPU** and 119 MiB: on macOS, winit's
+`is_maximized` briefly gives a borderless window a title bar, which reports a resize, and
+bevel asked `is_maximized` on every resize. bevel now asks only when the size changed.
+
+### Windows laptop: 2026-12-11
+
+Intel Core i7-11800H, 64 GiB RAM, NVIDIA GeForce RTX 3070 Laptop GPU (the only GPU Windows
+exposes), Windows 10 21H2, scale factor 1, rustc 1.100.1.
+
+| App | Startup (median) | Idle RSS (median) | Idle CPU (max) |
+| --- | ---: | ---: | ---: |
+| hello | 696 ms | 130.1 MiB | 0.00 % |
+| baseline-wgpu | 660 ms | 129.1 MiB | 0.00 % |
+| baseline-softbuffer | 42 ms | 11.6 MiB | 0.00 % |
+
+With wgpu limited to one backend (`WGPU_BACKEND`, 3 runs each):
+
+| Backend | hello startup | hello RSS | baseline-wgpu startup |
+| --- | ---: | ---: | ---: |
+| all (default; picks Vulkan here) | 696 ms | 130.1 MiB | 660 ms |
+| dx12 | 420 ms | 84.5 MiB | 414 ms |
+| vulkan | 435 ms | 110.6 MiB | 421 ms |
+| gl | 239 ms | 62.1 MiB | 230 ms |
+
+hello's release binary (x86_64; debug info is in the separate `.pdb`): 5.9 MiB (2.4 MiB
+gzipped).
+
+### Browsers
+
+Not measured yet. Playwright (`cargo xtask web-test`) could time the first frame through the
+`data-bevel-frames` counter.
 
 ## Findings so far
 
-- **Idle CPU is zero** for all three apps: nothing redraws or polls without input.
-- **bevel adds little to wgpu:** about 9 ms of startup, 3.5 MiB of memory and 0.8 MiB of
-  binary over the bare wgpu window. Its frame, text, glyph atlas and widgets are cheap.
+- **Idle CPU is zero** (under 0.4 % on macOS, the same as the baselines) for all three apps:
+  nothing redraws or polls without input.
+- **bevel adds little to wgpu** on every OS: within about 35 ms of startup and 4 MiB of
+  memory of the bare wgpu window (on macOS it is even slightly below it), and 0.8 MiB of
+  binary. Its frame, text, glyph atlas and widgets are cheap.
 - **wgpu is the cost:** compared with softbuffer it adds about 32 ms of startup and 43 MiB of
   RSS. Most of that is loading and initializing the Vulkan driver (Mesa's driver and shader
   compiler are mapped into the process), so it depends on the machine and driver. It also
-  adds about 4 MiB of binary.
+  adds about 4 MiB of binary. On macOS window creation dominates and wgpu adds nothing
+  measurable. **On Windows wgpu is slow to start:** about 0.65 s more than softbuffer on
+  this machine. Initializing every backend (Vulkan, DX12 and GL) costs about 270 ms of that;
+  the rest is the NVIDIA driver itself (DX12 alone still takes 0.4 s).
 - **Binary size:** fat LTO saves about 10 %. Dropping the GLES backend on desktop saves only
   about 0.5 MiB and loses the fallback for machines without Vulkan, so we keep it. bevel does
   not set downstream apps' profiles; apps that care can enable LTO and `strip` themselves.
@@ -78,11 +123,20 @@ like the one above.
   paths and naga's WGSL front end. Options for later: pre-translate the one shader so naga's
   WGSL front end can be dropped, or offer a WebGL2-only build.
 
-## Conclusion (provisional, Linux only)
+## Conclusion (provisional)
 
-wgpu is acceptable as the default. On this machine, 48 ms to the first frame and 0 % idle CPU
-are good for a desktop tool. The 50 MiB of RSS is mostly the GPU driver, which every
-GPU-accelerated app pays and which counts for less than it looks (much of it is shared library
-pages). A CPU backend would bring startup under 10 ms and memory under 10 MiB, so it remains a
-worthwhile *optional* backend for tiny utilities. It is not needed to make bevel usable.
-Confirm this on Windows and macOS before closing M0.
+wgpu is acceptable as the default. 48 ms (Linux) and 136 ms (macOS) to the first frame with
+0 % idle CPU are good for a desktop tool. The 50–130 MiB of RSS is mostly the GPU driver,
+which every GPU-accelerated app pays and which counts for less than it looks (much of it is
+shared library pages).
+
+Windows is the weak spot: 0.7 s to the first frame on this laptop. Two follow-ups:
+
+- Pick backends per platform instead of initializing all of them (DX12 first on Windows, GL as
+  the fallback), which saves about 270 ms here. Still honor `WGPU_BACKEND`.
+- Measure a Windows machine with an integrated GPU before deciding more; a discrete NVIDIA GPU
+  is the slow case.
+
+A CPU backend would bring startup under 50 ms and memory under 12 MiB on Linux and Windows, so
+it remains a worthwhile *optional* backend for tiny utilities, and its case is stronger on
+Windows. It is not needed to make bevel usable.
