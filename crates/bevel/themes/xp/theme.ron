@@ -1,0 +1,978 @@
+// XP Luna (M4). Part names follow the uxtheme model from DESIGN.md §7.2:
+// `Class.Part.State`. The state segment is the last dot-separated piece and may be a
+// combined name such as `UncheckedHot` when one part covers two dimensions.
+//
+// M1 controls in this pass:
+//   Window.Frame.{Resizable,Fixed}
+//   Window.Caption.{Active,Inactive}, Window.CaptionFixed.{Active,Inactive}
+//   Window.{Minimize,Maximize,Restore,Close,Help}Button.{Normal,Hot,Pressed,Disabled}
+//   Window.SizeGrip.Normal
+//   Button.PushButton.{Normal,Hot,Pressed,Disabled,Default,Focused}
+//   Button.CheckBox.{Unchecked,Checked}{Normal,Hot,Pressed,Disabled}
+//   Button.RadioButton.{Unchecked,Checked}{Normal,Hot,Pressed,Disabled}
+//   Button.GroupBox.Normal
+//   Edit.Field.{Normal,Disabled,ReadOnly}
+//
+// M2/M3 controls in this pass: Menu.*, ScrollBar.*, ToolBar.*, StatusBar.*,
+// ListBox/ListView/TreeView field and selection, Header.*, TreeView.Glyph.*, ComboBox.*,
+// Tab.*, Splitter.*, Progress.* and TrackBar.*. MessageBox composes Window/Button art.
+ThemeManifest(
+    name: "XP Luna",
+    default_scheme: "Luna Blue",
+    roles: [
+        "caption_edge",
+        "caption_light",
+        "caption_bright",
+        "caption",
+        "caption_glow",
+        "caption_deep",
+        "caption_bottom",
+        "caption_second",
+        "caption_four",
+        "caption_five",
+        "caption_six",
+        "caption_base",
+        "caption_mid2",
+        "caption_lower",
+        "caption_low",
+        "caption_lower3",
+        "caption_lower4",
+        "caption_glow2",
+        "caption_glow3",
+        "caption_inactive_edge",
+        "caption_inactive_light",
+        "caption_inactive_highlight",
+        "caption_inactive_3",
+        "caption_inactive_4",
+        "caption_inactive_5",
+        "caption_inactive_6",
+        "caption_inactive",
+        "caption_inactive_mid",
+        "caption_inactive_lower",
+        "caption_inactive_25",
+        "caption_inactive_26",
+        "caption_inactive_27",
+        "caption_inactive_bottom",
+        "caption_text",
+        "caption_text_inactive",
+        "frame_outer",
+        "frame_mid",
+        "frame_light",
+        "frame_inner",
+        "frame_line",
+        "button_face_top",
+        "button_face_bottom",
+        "button_border",
+        "button_highlight",
+        "button_disabled_face",
+        "button_disabled_border",
+        "button_text",
+        "button_text_disabled",
+        "button_hot_top",
+        "button_hot_bottom",
+        "button_pressed_top",
+        "button_pressed_bottom",
+        "button_focus",
+        "checkbox_border",
+        "checkbox_face_top",
+        "checkbox_face_bottom",
+        "checkbox_hot_border",
+        "checkbox_hot_top",
+        "checkbox_hot_bottom",
+        "checkbox_pressed_top",
+        "checkbox_pressed_bottom",
+        "checkbox_disabled_face",
+        "checkbox_disabled_border",
+        "checkbox_mark",
+        "checkbox_mark_disabled",
+        "radio_border",
+        "radio_face",
+        "radio_dot",
+        "groupbox_border",
+        "groupbox_text",
+        "edit_border",
+        "edit_face",
+        "edit_disabled_face",
+        "edit_disabled_border",
+        "edit_readonly_face",
+        "caption_button_top",
+        "caption_button_bottom",
+        "caption_button_border",
+        "caption_button_hot_top",
+        "caption_button_hot_bottom",
+        "caption_button_pressed_top",
+        "caption_button_pressed_bottom",
+        "close_button_top",
+        "close_button_bottom",
+        "close_button_border",
+        "close_button_hot_top",
+        "close_button_hot_bottom",
+        "close_button_pressed_top",
+        "close_button_pressed_bottom",
+        "glyph_light",
+        "glyph_disabled",
+        "size_grip",
+        "menu_background",
+        "menu_border",
+        "menu_hot_top",
+        "menu_hot_bottom",
+        "menu_hot_border",
+        "menu_separator",
+        "menu_arrow",
+        "scrollbar_face_top",
+        "scrollbar_face_bottom",
+        "scrollbar_face_border",
+        "scrollbar_arrow",
+        "scrollbar_hot_top",
+        "scrollbar_hot_bottom",
+        "scrollbar_hot_border",
+        "scrollbar_pressed_top",
+        "scrollbar_pressed_bottom",
+        "scrollbar_pressed_border",
+        "scrollbar_disabled_face",
+        "scrollbar_disabled_border",
+        "scrollbar_disabled_text",
+        "scrollbar_gripper_light",
+        "scrollbar_gripper_shadow",
+        "toolbar_border",
+        "toolbar_hot_top",
+        "toolbar_hot_bottom",
+        "toolbar_hot_border",
+        "toolbar_pressed_top",
+        "toolbar_pressed_bottom",
+        "toolbar_pressed_border",
+        "toolbar_checked_top",
+        "toolbar_checked_bottom",
+        "toolbar_separator",
+        "toolbar_arrow",
+        "toolbar_disabled_text",
+        "status_border",
+        "status_separator",
+        "list_field_face",
+        "list_field_border",
+        "list_field_inner_shadow",
+        "list_selection_top",
+        "list_selection_bottom",
+        "list_selection_text",
+        "header_top",
+        "header_bottom",
+        "header_border",
+        "header_hot_top",
+        "header_hot_bottom",
+        "header_pressed_top",
+        "header_pressed_bottom",
+        "header_hot_line",
+        "header_sort_arrow",
+        "tree_box_border",
+        "tree_box_face",
+        "tree_box_symbol",
+        "tree_line",
+        "combo_field_face",
+        "combo_field_border",
+        "combo_button_top",
+        "combo_button_bottom",
+        "combo_button_border",
+        "combo_button_hot_top",
+        "combo_button_hot_bottom",
+        "combo_button_pressed_top",
+        "combo_button_pressed_bottom",
+        "combo_disabled_face",
+        "combo_disabled_border",
+        "combo_arrow",
+        "tab_face_top",
+        "tab_face_bottom",
+        "tab_border",
+        "tab_hot_top",
+        "tab_hot_bottom",
+        "tab_selected_top",
+        "tab_selected_mid",
+        "tab_selected_face",
+        "tab_selected_border",
+        "tab_pane_face",
+        "tab_pane_border",
+        "splitter_face",
+        "splitter_light",
+        "splitter_shadow",
+        "splitter_grip",
+        "progress_track_top",
+        "progress_track_bottom",
+        "progress_track_border",
+        "progress_chunk_highlight",
+        "progress_chunk_top",
+        "progress_chunk_mid",
+        "progress_chunk_bottom",
+        "progress_chunk_border",
+        "track_channel",
+        "track_channel_fill",
+        "track_channel_border",
+        "track_thumb_top",
+        "track_thumb_bottom",
+        "track_thumb_border",
+        "track_thumb_grip",
+        "track_thumb_hot_top",
+        "track_thumb_hot_bottom",
+        "track_thumb_pressed_top",
+        "track_thumb_pressed_bottom",
+        "track_thumb_disabled_face",
+        "track_thumb_disabled_border",
+        "track_thumb_green",
+        "track_thumb_green_dark",
+        "track_tick",
+        "checkbox_mark_dark",
+        "checkbox_mark_light",
+        "checkbox_hot_ring",
+        "radio_dot_dark",
+        "radio_dot_light",
+        "caption_button_mid",
+        "caption_button_deep",
+        "caption_button_hot_mid",
+        "caption_button_hot_deep",
+        "caption_button_pressed_mid",
+        "caption_button_pressed_deep",
+        "close_button_mid",
+        "close_button_deep",
+        "close_button_hot_mid",
+        "close_button_hot_deep",
+        "close_button_pressed_mid",
+        "close_button_pressed_deep",
+        "window",
+        "window_text",
+        "highlight",
+        "highlight_text",
+        "menu",
+        "menu_text",
+        "toolbar",
+        "status",
+        "scrollbar_track_top",
+        "scrollbar_track_bottom",
+        "desktop",
+        "active_border",
+        "inactive_border",
+        "info_background",
+        "info_text",
+        "gray_text",
+        "app_workspace",
+        "hot_light",
+        "window_frame",
+    ],
+    metrics: ThemeMetrics(
+        border_width: 2,
+        caption_height: 30,
+        caption_button_width: 21,
+        scrollbar_size: 17,
+        menu_height: 19,
+        toolbar_height: 28,
+        status_height: 20,
+        tab_height: 21,
+        row_height: 17,
+    ),
+    fonts: FontRoles(
+        ui: FontRole(family: "Tahoma", point_size: 8, bold: false),
+        menu: FontRole(family: "Tahoma", point_size: 8, bold: false),
+        caption: FontRole(family: "bevel Caption Sans", point_size: 10, bold: true),
+    ),
+    parts: {
+        // 5 px frame ring
+        "Window.Frame.Resizable": (
+            rect: (x: 424, y: 121, width: 12, height: 12),
+            margins: (left: 5, top: 5, right: 5, bottom: 5),
+        ),
+        // 3 px fixed-dialog frame
+        "Window.Frame.Fixed": (
+            rect: (x: 62, y: 139, width: 8, height: 8),
+            margins: (left: 3, top: 3, right: 3, bottom: 3),
+        ),
+        // status-bar size grip
+        "Window.SizeGrip.Normal": (
+            rect: (x: 18, y: 121, width: 16, height: 16),
+        ),
+        // resizable active caption
+        "Window.Caption.Active": (
+            rect: (x: 0, y: 0, width: 64, height: 30),
+            margins: (left: 6, top: 0, right: 6, bottom: 0),
+            content: (left: 8, top: 7, right: 8, bottom: 4),
+            text: "#ffffff",
+        ),
+        "Window.Caption.Inactive": (
+            rect: (x: 66, y: 0, width: 64, height: 30),
+            margins: (left: 6, top: 0, right: 6, bottom: 0),
+            content: (left: 8, top: 7, right: 8, bottom: 4),
+            text: "#dbe6f7",
+        ),
+        // fixed-dialog active caption
+        "Window.CaptionFixed.Active": (
+            rect: (x: 132, y: 0, width: 64, height: 29),
+            margins: (left: 6, top: 0, right: 6, bottom: 0),
+            content: (left: 8, top: 7, right: 8, bottom: 3),
+            text: "#ffffff",
+        ),
+        "Window.CaptionFixed.Inactive": (
+            rect: (x: 198, y: 0, width: 64, height: 29),
+            margins: (left: 6, top: 0, right: 6, bottom: 0),
+            content: (left: 8, top: 7, right: 8, bottom: 3),
+            text: "#dbe6f7",
+        ),
+        // MinimizeButton normal
+        "Window.MinimizeButton.Normal": (
+            rect: (x: 478, y: 56, width: 21, height: 21),
+            margins: (left: 3, top: 3, right: 3, bottom: 3),
+        ),
+        // MinimizeButton hot
+        "Window.MinimizeButton.Hot": (
+            rect: (x: 455, y: 56, width: 21, height: 21),
+            margins: (left: 3, top: 3, right: 3, bottom: 3),
+        ),
+        // MinimizeButton pressed
+        "Window.MinimizeButton.Pressed": (
+            rect: (x: 0, y: 79, width: 21, height: 21),
+            margins: (left: 3, top: 3, right: 3, bottom: 3),
+        ),
+        // MinimizeButton disabled
+        "Window.MinimizeButton.Disabled": (
+            rect: (x: 432, y: 56, width: 21, height: 21),
+            margins: (left: 3, top: 3, right: 3, bottom: 3),
+        ),
+        // MaximizeButton normal
+        "Window.MaximizeButton.Normal": (
+            rect: (x: 386, y: 56, width: 21, height: 21),
+            margins: (left: 3, top: 3, right: 3, bottom: 3),
+        ),
+        // MaximizeButton hot
+        "Window.MaximizeButton.Hot": (
+            rect: (x: 363, y: 56, width: 21, height: 21),
+            margins: (left: 3, top: 3, right: 3, bottom: 3),
+        ),
+        // MaximizeButton pressed
+        "Window.MaximizeButton.Pressed": (
+            rect: (x: 409, y: 56, width: 21, height: 21),
+            margins: (left: 3, top: 3, right: 3, bottom: 3),
+        ),
+        // MaximizeButton disabled
+        "Window.MaximizeButton.Disabled": (
+            rect: (x: 340, y: 56, width: 21, height: 21),
+            margins: (left: 3, top: 3, right: 3, bottom: 3),
+        ),
+        // RestoreButton normal
+        "Window.RestoreButton.Normal": (
+            rect: (x: 69, y: 79, width: 21, height: 21),
+            margins: (left: 3, top: 3, right: 3, bottom: 3),
+        ),
+        // RestoreButton hot
+        "Window.RestoreButton.Hot": (
+            rect: (x: 46, y: 79, width: 21, height: 21),
+            margins: (left: 3, top: 3, right: 3, bottom: 3),
+        ),
+        // RestoreButton pressed
+        "Window.RestoreButton.Pressed": (
+            rect: (x: 92, y: 79, width: 21, height: 21),
+            margins: (left: 3, top: 3, right: 3, bottom: 3),
+        ),
+        // RestoreButton disabled
+        "Window.RestoreButton.Disabled": (
+            rect: (x: 23, y: 79, width: 21, height: 21),
+            margins: (left: 3, top: 3, right: 3, bottom: 3),
+        ),
+        // CloseButton normal
+        "Window.CloseButton.Normal": (
+            rect: (x: 202, y: 56, width: 21, height: 21),
+            margins: (left: 3, top: 3, right: 3, bottom: 3),
+        ),
+        // CloseButton hot
+        "Window.CloseButton.Hot": (
+            rect: (x: 179, y: 56, width: 21, height: 21),
+            margins: (left: 3, top: 3, right: 3, bottom: 3),
+        ),
+        // CloseButton pressed
+        "Window.CloseButton.Pressed": (
+            rect: (x: 225, y: 56, width: 21, height: 21),
+            margins: (left: 3, top: 3, right: 3, bottom: 3),
+        ),
+        // CloseButton disabled
+        "Window.CloseButton.Disabled": (
+            rect: (x: 156, y: 56, width: 21, height: 21),
+            margins: (left: 3, top: 3, right: 3, bottom: 3),
+        ),
+        // HelpButton normal
+        "Window.HelpButton.Normal": (
+            rect: (x: 294, y: 56, width: 21, height: 21),
+            margins: (left: 3, top: 3, right: 3, bottom: 3),
+        ),
+        // HelpButton hot
+        "Window.HelpButton.Hot": (
+            rect: (x: 271, y: 56, width: 21, height: 21),
+            margins: (left: 3, top: 3, right: 3, bottom: 3),
+        ),
+        // HelpButton pressed
+        "Window.HelpButton.Pressed": (
+            rect: (x: 317, y: 56, width: 21, height: 21),
+            margins: (left: 3, top: 3, right: 3, bottom: 3),
+        ),
+        // HelpButton disabled
+        "Window.HelpButton.Disabled": (
+            rect: (x: 248, y: 56, width: 21, height: 21),
+            margins: (left: 3, top: 3, right: 3, bottom: 3),
+        ),
+        "Button.PushButton.Normal": (
+            rect: (x: 328, y: 32, width: 48, height: 21),
+            margins: (left: 3, top: 3, right: 3, bottom: 3),
+            content: (left: 6, top: 3, right: 6, bottom: 3),
+            text: "#000000",
+        ),
+        "Button.PushButton.Hot": (
+            rect: (x: 278, y: 32, width: 48, height: 21),
+            margins: (left: 3, top: 3, right: 3, bottom: 3),
+            content: (left: 6, top: 3, right: 6, bottom: 3),
+            text: "#000000",
+        ),
+        "Button.PushButton.Pressed": (
+            rect: (x: 378, y: 32, width: 48, height: 21),
+            margins: (left: 3, top: 3, right: 3, bottom: 3),
+            content: (left: 6, top: 3, right: 6, bottom: 3),
+            text: "#000000",
+        ),
+        "Button.PushButton.Disabled": (
+            rect: (x: 178, y: 32, width: 48, height: 21),
+            margins: (left: 3, top: 3, right: 3, bottom: 3),
+            content: (left: 6, top: 3, right: 6, bottom: 3),
+            text: "#a6a6a6",
+        ),
+        "Button.PushButton.Default": (
+            rect: (x: 128, y: 32, width: 48, height: 21),
+            margins: (left: 3, top: 3, right: 3, bottom: 3),
+            content: (left: 6, top: 3, right: 6, bottom: 3),
+            text: "#000000",
+        ),
+        "Button.PushButton.Focused": (
+            rect: (x: 228, y: 32, width: 48, height: 21),
+            margins: (left: 3, top: 3, right: 3, bottom: 3),
+            content: (left: 6, top: 3, right: 6, bottom: 3),
+            text: "#000000",
+        ),
+        "Button.CheckBox.UncheckedNormal": (
+            rect: (x: 202, y: 121, width: 13, height: 13),
+            content: (left: 17, top: 0, right: 0, bottom: 0),
+            text: "#000000",
+        ),
+        "Button.CheckBox.UncheckedHot": (
+            rect: (x: 187, y: 121, width: 13, height: 13),
+            content: (left: 17, top: 0, right: 0, bottom: 0),
+            text: "#000000",
+        ),
+        "Button.CheckBox.UncheckedPressed": (
+            rect: (x: 217, y: 121, width: 13, height: 13),
+            content: (left: 17, top: 0, right: 0, bottom: 0),
+            text: "#000000",
+        ),
+        "Button.CheckBox.UncheckedDisabled": (
+            rect: (x: 172, y: 121, width: 13, height: 13),
+            content: (left: 17, top: 0, right: 0, bottom: 0),
+            text: "#a6a6a6",
+        ),
+        "Button.CheckBox.CheckedNormal": (
+            rect: (x: 142, y: 121, width: 13, height: 13),
+            content: (left: 17, top: 0, right: 0, bottom: 0),
+            text: "#000000",
+        ),
+        "Button.CheckBox.CheckedHot": (
+            rect: (x: 127, y: 121, width: 13, height: 13),
+            content: (left: 17, top: 0, right: 0, bottom: 0),
+            text: "#000000",
+        ),
+        "Button.CheckBox.CheckedPressed": (
+            rect: (x: 157, y: 121, width: 13, height: 13),
+            content: (left: 17, top: 0, right: 0, bottom: 0),
+            text: "#000000",
+        ),
+        "Button.CheckBox.CheckedDisabled": (
+            rect: (x: 112, y: 121, width: 13, height: 13),
+            content: (left: 17, top: 0, right: 0, bottom: 0),
+            text: "#a6a6a6",
+        ),
+        "Button.RadioButton.UncheckedNormal": (
+            rect: (x: 322, y: 121, width: 13, height: 13),
+            content: (left: 17, top: 0, right: 0, bottom: 0),
+            text: "#000000",
+        ),
+        "Button.RadioButton.UncheckedHot": (
+            rect: (x: 307, y: 121, width: 13, height: 13),
+            content: (left: 17, top: 0, right: 0, bottom: 0),
+            text: "#000000",
+        ),
+        "Button.RadioButton.UncheckedPressed": (
+            rect: (x: 337, y: 121, width: 13, height: 13),
+            content: (left: 17, top: 0, right: 0, bottom: 0),
+            text: "#000000",
+        ),
+        "Button.RadioButton.UncheckedDisabled": (
+            rect: (x: 292, y: 121, width: 13, height: 13),
+            content: (left: 17, top: 0, right: 0, bottom: 0),
+            text: "#a6a6a6",
+        ),
+        "Button.RadioButton.CheckedNormal": (
+            rect: (x: 262, y: 121, width: 13, height: 13),
+            content: (left: 17, top: 0, right: 0, bottom: 0),
+            text: "#000000",
+        ),
+        "Button.RadioButton.CheckedHot": (
+            rect: (x: 247, y: 121, width: 13, height: 13),
+            content: (left: 17, top: 0, right: 0, bottom: 0),
+            text: "#000000",
+        ),
+        "Button.RadioButton.CheckedPressed": (
+            rect: (x: 277, y: 121, width: 13, height: 13),
+            content: (left: 17, top: 0, right: 0, bottom: 0),
+            text: "#000000",
+        ),
+        "Button.RadioButton.CheckedDisabled": (
+            rect: (x: 232, y: 121, width: 13, height: 13),
+            content: (left: 17, top: 0, right: 0, bottom: 0),
+            text: "#a6a6a6",
+        ),
+        "Button.GroupBox.Normal": (
+            rect: (x: 264, y: 0, width: 24, height: 24),
+            margins: (left: 3, top: 3, right: 3, bottom: 3),
+            content: (left: 6, top: 8, right: 6, bottom: 6),
+            text: "#0046d5",
+        ),
+        "Edit.Field.Normal": (
+            rect: (x: 420, y: 0, width: 24, height: 23),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            content: (left: 4, top: 3, right: 4, bottom: 3),
+            text: "#000000",
+        ),
+        "Edit.Field.Disabled": (
+            rect: (x: 394, y: 0, width: 24, height: 23),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            content: (left: 4, top: 3, right: 4, bottom: 3),
+            text: "#a6a6a6",
+        ),
+        "Edit.Field.ReadOnly": (
+            rect: (x: 446, y: 0, width: 24, height: 23),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            content: (left: 4, top: 3, right: 4, bottom: 3),
+            text: "#000000",
+        ),
+        "Menu.Bar.Normal": (
+            rect: (x: 189, y: 79, width: 16, height: 19),
+            margins: (left: 2, top: 0, right: 2, bottom: 0),
+            content: (left: 2, top: 0, right: 2, bottom: 0),
+            text: "#000000",
+        ),
+        "Menu.PopupFrame.Normal": (
+            rect: (x: 382, y: 121, width: 12, height: 12),
+            margins: (left: 3, top: 3, right: 3, bottom: 3),
+        ),
+        "Menu.PopupBackground.Normal": (
+            rect: (x: 52, y: 139, width: 8, height: 8),
+            margins: (left: 1, top: 1, right: 1, bottom: 1),
+        ),
+        "Menu.PopupItem.Normal": (
+            rect: (x: 421, y: 79, width: 16, height: 18),
+            margins: (left: 2, top: 0, right: 2, bottom: 0),
+            content: (left: 2, top: 0, right: 2, bottom: 0),
+            text: "#000000",
+        ),
+        "Menu.PopupItem.Hot": (
+            rect: (x: 403, y: 79, width: 16, height: 18),
+            margins: (left: 2, top: 0, right: 2, bottom: 0),
+            content: (left: 2, top: 0, right: 2, bottom: 0),
+            text: "#ffffff",
+        ),
+        "Menu.BarItem.Hot": (
+            rect: (x: 207, y: 79, width: 16, height: 19),
+            margins: (left: 2, top: 0, right: 2, bottom: 0),
+            content: (left: 2, top: 0, right: 2, bottom: 0),
+            text: "#ffffff",
+        ),
+        "Menu.Separator.Normal": (
+            rect: (x: 176, y: 139, width: 8, height: 2),
+        ),
+        "Menu.CheckMark.Normal": (
+            rect: (x: 352, y: 121, width: 13, height: 13),
+        ),
+        "Menu.RadioMark.Normal": (
+            rect: (x: 367, y: 121, width: 13, height: 13),
+        ),
+        "Menu.SubmenuArrow.Normal": (
+            rect: (x: 45, y: 139, width: 5, height: 9),
+        ),
+        "ScrollBar.Track.VertNormal": (
+            rect: (x: 418, y: 102, width: 17, height: 17),
+            margins: (left: 1, top: 1, right: 1, bottom: 1),
+        ),
+        "ScrollBar.Track.HorizNormal": (
+            rect: (x: 399, y: 102, width: 17, height: 17),
+            margins: (left: 1, top: 1, right: 1, bottom: 1),
+        ),
+        "ScrollBar.ArrowBtn.UpNormal": (
+            rect: (x: 209, y: 102, width: 17, height: 17),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "ScrollBar.ArrowBtn.UpHot": (
+            rect: (x: 190, y: 102, width: 17, height: 17),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "ScrollBar.ArrowBtn.UpPressed": (
+            rect: (x: 228, y: 102, width: 17, height: 17),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "ScrollBar.ArrowBtn.UpDisabled": (
+            rect: (x: 171, y: 102, width: 17, height: 17),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "ScrollBar.ArrowBtn.DownNormal": (
+            rect: (x: 477, y: 79, width: 17, height: 17),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "ScrollBar.ArrowBtn.DownHot": (
+            rect: (x: 458, y: 79, width: 17, height: 17),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "ScrollBar.ArrowBtn.DownPressed": (
+            rect: (x: 0, y: 102, width: 17, height: 17),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "ScrollBar.ArrowBtn.DownDisabled": (
+            rect: (x: 439, y: 79, width: 17, height: 17),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "ScrollBar.ArrowBtn.LeftNormal": (
+            rect: (x: 57, y: 102, width: 17, height: 17),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "ScrollBar.ArrowBtn.LeftHot": (
+            rect: (x: 38, y: 102, width: 17, height: 17),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "ScrollBar.ArrowBtn.LeftPressed": (
+            rect: (x: 76, y: 102, width: 17, height: 17),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "ScrollBar.ArrowBtn.LeftDisabled": (
+            rect: (x: 19, y: 102, width: 17, height: 17),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "ScrollBar.ArrowBtn.RightNormal": (
+            rect: (x: 133, y: 102, width: 17, height: 17),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "ScrollBar.ArrowBtn.RightHot": (
+            rect: (x: 114, y: 102, width: 17, height: 17),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "ScrollBar.ArrowBtn.RightPressed": (
+            rect: (x: 152, y: 102, width: 17, height: 17),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "ScrollBar.ArrowBtn.RightDisabled": (
+            rect: (x: 95, y: 102, width: 17, height: 17),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "ScrollBar.ThumbVert.Normal": (
+            rect: (x: 361, y: 102, width: 17, height: 17),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "ScrollBar.ThumbHorz.Normal": (
+            rect: (x: 285, y: 102, width: 17, height: 17),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "ScrollBar.ThumbVert.Hot": (
+            rect: (x: 342, y: 102, width: 17, height: 17),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "ScrollBar.ThumbHorz.Hot": (
+            rect: (x: 266, y: 102, width: 17, height: 17),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "ScrollBar.ThumbVert.Pressed": (
+            rect: (x: 380, y: 102, width: 17, height: 17),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "ScrollBar.ThumbHorz.Pressed": (
+            rect: (x: 304, y: 102, width: 17, height: 17),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "ScrollBar.ThumbVert.Disabled": (
+            rect: (x: 323, y: 102, width: 17, height: 17),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "ScrollBar.ThumbHorz.Disabled": (
+            rect: (x: 247, y: 102, width: 17, height: 17),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "ScrollBar.GripperVert.Normal": (
+            rect: (x: 75, y: 139, width: 6, height: 7),
+        ),
+        "ScrollBar.GripperHorz.Normal": (
+            rect: (x: 101, y: 139, width: 7, height: 6),
+        ),
+        "ToolBar.Background.Normal": (
+            rect: (x: 0, y: 121, width: 16, height: 16),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "ToolBar.Button.Normal": (
+            rect: (x: 363, y: 79, width: 18, height: 18),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "ToolBar.Button.Hot": (
+            rect: (x: 343, y: 79, width: 18, height: 18),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "ToolBar.Button.Pressed": (
+            rect: (x: 383, y: 79, width: 18, height: 18),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "ToolBar.Button.Checked": (
+            rect: (x: 303, y: 79, width: 18, height: 18),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "ToolBar.Button.Disabled": (
+            rect: (x: 323, y: 79, width: 18, height: 18),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "ToolBar.Separator.Normal": (
+            rect: (x: 54, y: 121, width: 2, height: 16),
+        ),
+        "ToolBar.DropdownArrow.Normal": (
+            rect: (x: 128, y: 139, width: 7, height: 4),
+        ),
+        "StatusBar.Background.Normal": (
+            rect: (x: 167, y: 79, width: 16, height: 20),
+            margins: (left: 1, top: 1, right: 1, bottom: 1),
+        ),
+        "StatusBar.PanelSeparator.Normal": (
+            rect: (x: 185, y: 79, width: 2, height: 20),
+        ),
+        "StatusBar.SizeGrip.Normal": (
+            rect: (x: 473, y: 102, width: 16, height: 16),
+        ),
+        "ListBox.Field.Normal": (
+            rect: (x: 316, y: 0, width: 24, height: 24),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "ListBox.Field.Disabled": (
+            rect: (x: 290, y: 0, width: 24, height: 24),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "ListView.Field.Normal": (
+            rect: (x: 342, y: 0, width: 24, height: 24),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "TreeView.Field.Normal": (
+            rect: (x: 368, y: 0, width: 24, height: 24),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "ListBox.Item.Selected": (
+            rect: (x: 58, y: 121, width: 16, height: 14),
+            margins: (left: 2, top: 0, right: 2, bottom: 0),
+        ),
+        "ListView.Item.Selected": (
+            rect: (x: 76, y: 121, width: 16, height: 14),
+            margins: (left: 2, top: 0, right: 2, bottom: 0),
+        ),
+        "TreeView.Item.Selected": (
+            rect: (x: 94, y: 121, width: 16, height: 14),
+            margins: (left: 2, top: 0, right: 2, bottom: 0),
+        ),
+        "TreeView.Glyph.Closed": (
+            rect: (x: 23, y: 139, width: 9, height: 9),
+        ),
+        "TreeView.Glyph.Open": (
+            rect: (x: 34, y: 139, width: 9, height: 9),
+        ),
+        "TreeView.Line.Normal": (
+            rect: (x: 72, y: 139, width: 1, height: 8),
+        ),
+        "Header.Item.Normal": (
+            rect: (x: 251, y: 79, width: 24, height: 18),
+            margins: (left: 3, top: 0, right: 3, bottom: 0),
+            content: (left: 3, top: 0, right: 3, bottom: 0),
+            text: "#000000",
+        ),
+        "Header.Item.Hot": (
+            rect: (x: 225, y: 79, width: 24, height: 18),
+            margins: (left: 3, top: 0, right: 3, bottom: 0),
+            content: (left: 3, top: 0, right: 3, bottom: 0),
+            text: "#000000",
+        ),
+        "Header.Item.Pressed": (
+            rect: (x: 277, y: 79, width: 24, height: 18),
+            margins: (left: 3, top: 0, right: 3, bottom: 0),
+            content: (left: 3, top: 0, right: 3, bottom: 0),
+            text: "#000000",
+        ),
+        "Header.SortArrow.Up": (
+            rect: (x: 119, y: 139, width: 7, height: 4),
+        ),
+        "Header.SortArrow.Down": (
+            rect: (x: 110, y: 139, width: 7, height: 4),
+        ),
+        "ComboBox.Field.Normal": (
+            rect: (x: 26, y: 32, width: 24, height: 22),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            content: (left: 4, top: 3, right: 4, bottom: 3),
+            text: "#000000",
+        ),
+        "ComboBox.Field.Hot": (
+            rect: (x: 0, y: 32, width: 24, height: 22),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            content: (left: 4, top: 3, right: 4, bottom: 3),
+            text: "#000000",
+        ),
+        "ComboBox.Field.Disabled": (
+            rect: (x: 472, y: 0, width: 24, height: 22),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            content: (left: 4, top: 3, right: 4, bottom: 3),
+            text: "#a6a6a6",
+        ),
+        "ComboBox.DropButton.Normal": (
+            rect: (x: 90, y: 32, width: 17, height: 22),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "ComboBox.DropButton.Hot": (
+            rect: (x: 71, y: 32, width: 17, height: 22),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "ComboBox.DropButton.Pressed": (
+            rect: (x: 109, y: 32, width: 17, height: 22),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "ComboBox.DropButton.Disabled": (
+            rect: (x: 52, y: 32, width: 17, height: 22),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "Tab.TabItem.Normal": (
+            rect: (x: 454, y: 32, width: 24, height: 21),
+            margins: (left: 4, top: 0, right: 4, bottom: 0),
+            content: (left: 6, top: 3, right: 6, bottom: 3),
+            text: "#000000",
+        ),
+        "Tab.TabItem.Hot": (
+            rect: (x: 428, y: 32, width: 24, height: 21),
+            margins: (left: 4, top: 0, right: 4, bottom: 0),
+            content: (left: 6, top: 3, right: 6, bottom: 3),
+            text: "#000000",
+        ),
+        "Tab.TabItem.Selected": (
+            rect: (x: 480, y: 32, width: 24, height: 21),
+            margins: (left: 4, top: 0, right: 4, bottom: 0),
+            content: (left: 6, top: 3, right: 6, bottom: 3),
+            text: "#000000",
+        ),
+        "Tab.TabItemFirst.Normal": (
+            rect: (x: 26, y: 56, width: 24, height: 21),
+            margins: (left: 4, top: 0, right: 0, bottom: 0),
+            content: (left: 6, top: 3, right: 6, bottom: 3),
+            text: "#000000",
+        ),
+        "Tab.TabItemFirst.Hot": (
+            rect: (x: 0, y: 56, width: 24, height: 21),
+            margins: (left: 4, top: 0, right: 0, bottom: 0),
+            content: (left: 6, top: 3, right: 6, bottom: 3),
+            text: "#000000",
+        ),
+        "Tab.TabItemFirst.Selected": (
+            rect: (x: 52, y: 56, width: 24, height: 21),
+            margins: (left: 4, top: 0, right: 0, bottom: 0),
+            content: (left: 6, top: 3, right: 6, bottom: 3),
+            text: "#000000",
+        ),
+        "Tab.TabItemLast.Normal": (
+            rect: (x: 104, y: 56, width: 24, height: 21),
+            margins: (left: 0, top: 0, right: 4, bottom: 0),
+            content: (left: 6, top: 3, right: 6, bottom: 3),
+            text: "#000000",
+        ),
+        "Tab.TabItemLast.Hot": (
+            rect: (x: 78, y: 56, width: 24, height: 21),
+            margins: (left: 0, top: 0, right: 4, bottom: 0),
+            content: (left: 6, top: 3, right: 6, bottom: 3),
+            text: "#000000",
+        ),
+        "Tab.TabItemLast.Selected": (
+            rect: (x: 130, y: 56, width: 24, height: 21),
+            margins: (left: 0, top: 0, right: 4, bottom: 0),
+            content: (left: 6, top: 3, right: 6, bottom: 3),
+            text: "#000000",
+        ),
+        "Tab.Pane.Normal": (
+            rect: (x: 491, y: 102, width: 16, height: 16),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "Splitter.Vert.Normal": (
+            rect: (x: 36, y: 121, width: 6, height: 16),
+        ),
+        "Splitter.Horiz.Normal": (
+            rect: (x: 83, y: 139, width: 16, height: 6),
+        ),
+        "Progress.Track.Normal": (
+            rect: (x: 437, y: 102, width: 16, height: 16),
+            margins: (left: 1, top: 1, right: 1, bottom: 1),
+        ),
+        "Progress.Track.Vertical": (
+            rect: (x: 455, y: 102, width: 16, height: 16),
+            margins: (left: 1, top: 1, right: 1, bottom: 1),
+        ),
+        "Progress.Chunk.Normal": (
+            rect: (x: 396, y: 121, width: 12, height: 12),
+        ),
+        "Progress.Chunk.Vertical": (
+            rect: (x: 410, y: 121, width: 12, height: 12),
+        ),
+        "TrackBar.Track.HorizNormal": (
+            rect: (x: 155, y: 139, width: 16, height: 3),
+            margins: (left: 2, top: 0, right: 2, bottom: 0),
+        ),
+        "TrackBar.Track.HorizDisabled": (
+            rect: (x: 137, y: 139, width: 16, height: 3),
+            margins: (left: 2, top: 0, right: 2, bottom: 0),
+        ),
+        "TrackBar.Track.VertNormal": (
+            rect: (x: 49, y: 121, width: 3, height: 16),
+            margins: (left: 0, top: 2, right: 0, bottom: 2),
+        ),
+        "TrackBar.Track.VertDisabled": (
+            rect: (x: 44, y: 121, width: 3, height: 16),
+            margins: (left: 0, top: 2, right: 0, bottom: 2),
+        ),
+        "TrackBar.Thumb.Normal": (
+            rect: (x: 141, y: 79, width: 11, height: 21),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "TrackBar.ThumbVert.Normal": (
+            rect: (x: 484, y: 121, width: 21, height: 11),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "TrackBar.Thumb.Hot": (
+            rect: (x: 128, y: 79, width: 11, height: 21),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "TrackBar.ThumbVert.Hot": (
+            rect: (x: 461, y: 121, width: 21, height: 11),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "TrackBar.Thumb.Pressed": (
+            rect: (x: 154, y: 79, width: 11, height: 21),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "TrackBar.ThumbVert.Pressed": (
+            rect: (x: 0, y: 139, width: 21, height: 11),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "TrackBar.Thumb.Disabled": (
+            rect: (x: 115, y: 79, width: 11, height: 21),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "TrackBar.ThumbVert.Disabled": (
+            rect: (x: 438, y: 121, width: 21, height: 11),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "TrackBar.Tick.Horiz": (
+            rect: (x: 173, y: 139, width: 1, height: 3),
+        ),
+        "TrackBar.Tick.Vert": (
+            rect: (x: 186, y: 139, width: 3, height: 1),
+        ),
+    },
+    schemes: ["schemes/blue.ron", "schemes/olive.ron", "schemes/silver.ron"],
+)

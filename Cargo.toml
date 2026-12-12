@@ -1,6 +1,14 @@
 [workspace]
 resolver = "3"
-members = ["crates/bevel", "examples/*", "tools/desktop-drive", "tools/fontgen", "tools/wl-input", "xtask"]
+members = [
+    "crates/bevel",
+    "examples/*",
+    "tools/atlas-gen",
+    "tools/desktop-drive",
+    "tools/fontgen",
+    "tools/wl-input",
+    "xtask",
+]
 
 [workspace.package]
 version = "0.0.1"

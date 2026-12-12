@@ -10,13 +10,15 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-# Snapshot tests embed fonts from the workspace, so they stay out of the package.
-include = ["src/**", "LICENSE", "README.md"]
+# Snapshot tests embed fonts from the workspace, so they stay out of the package. The
+# built-in XP/Vista theme data is packaged with the crate (M4 item 4).
+include = ["src/**", "themes/**", "LICENSE", "README.md"]
 
 [features]
 # Classic's drawing code is always compiled because it is the fallback; the feature selects
-# its data (DESIGN.md §7.1). XP and Vista data does not exist yet (M4 item 4), so those two
-# features are empty markers for now.
+# its data (DESIGN.md §7.1). `theme-xp` compiles the Luna atlas and its three schemes in and
+# enables `Theme::xp()`. `theme-vista` is still an empty marker until M4 item 9 adds the Vista
+# atlas; it exists now so apps can opt in early without a feature-name change.
 default = ["theme-classic"]
 theme-classic = []
 theme-xp = []

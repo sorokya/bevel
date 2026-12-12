@@ -43,6 +43,14 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+      - name: Check the committed theme atlases
+        run: cargo run -p atlas-gen -- all --check
+      - run: cargo test -p atlas-gen
+      - name: Check the theme feature combinations
+        run: |
+          cargo check -p bevel --no-default-features --locked
+          cargo check -p bevel --no-default-features --features theme-xp --locked
+          cargo check -p bevel --all-features --locked
       - name: Upload snapshot differences
         if: failure()
         uses: actions/upload-artifact@v7

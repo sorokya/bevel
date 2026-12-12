@@ -716,6 +716,25 @@ impl Theme {
     }
 }
 
+#[cfg(feature = "theme-xp")]
+impl Theme {
+    /// The built-in XP Luna theme, with the Blue, Olive Green and Silver schemes.
+    ///
+    /// The manifest, both atlases and the three schemes are compiled in by the `theme-xp`
+    /// feature. Decoding happens here rather than on the first frame; the images are a
+    /// 320×192 atlas (under 2 KB of neutral luminance) and its role map, so the explicit
+    /// `Theme::xp()` call is the only cost and a Classic-only app never includes or decodes
+    /// them. The atlas is recolored lazily per scheme by [`Theme::recolored_atlas`].
+    pub fn xp() -> Result<Self, Error> {
+        crate::include_theme!(
+            "../../themes/xp",
+            "schemes/blue.ron",
+            "schemes/olive.ron",
+            "schemes/silver.ron"
+        )
+    }
+}
+
 impl Default for Theme {
     fn default() -> Self {
         Self::classic()

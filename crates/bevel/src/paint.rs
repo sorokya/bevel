@@ -98,6 +98,21 @@ impl<'a> PaintCx<'a> {
         true
     }
 
+    /// Draws a part by its full `Class.Part.State` name. Test-only because widgets ask by
+    /// class, part and [`PartState`]; this covers the review sheet's combined state names
+    /// such as `Button.CheckBox.CheckedHot`. It uses the same nine-slice path as
+    /// [`PaintCx::nine_slice_part`].
+    #[cfg(all(test, feature = "theme-xp", not(target_arch = "wasm32")))]
+    pub(crate) fn nine_slice_named(&mut self, name: &str, dest: Rect) -> bool {
+        let Some(theme_part) = self.theme.and_then(|theme| theme.resolve(name)) else {
+            return false;
+        };
+        let (source, margins) = (theme_part.rect(), theme_part.margins());
+        self.list()
+            .nine_slice(dest, source, margins, TextureSource::Theme);
+        true
+    }
+
     /// Where content (text, glyphs) goes inside a theme part. Falls back to zero margins
     /// when the theme has no part: Classic painting uses its own measured padding.
     #[allow(dead_code)] // Items 6–9 switch widgets over.
@@ -509,5 +524,574 @@ mod tests {
         assert_eq!(third.pixel(x, y), [30, 40, 55, 255]);
         assert_eq!(harness.ui().theme_recolor_count(), 2);
         assert_eq!(harness.ui().theme_upload_count(), 3);
+    }
+}
+
+/// M4 item 4a visual review: renders the XP atlas parts through the real nine-slice path
+/// and writes sheets and mock window captions to `target/atlas-gen-review/` (not committed).
+///
+/// Run with the XP data enabled:
+///
+/// ```sh
+/// cargo test -p bevel --features theme-xp xp_atlas_review -- --nocapture
+/// ```
+#[cfg(all(test, feature = "theme-xp", not(target_arch = "wasm32")))]
+mod xp_review {
+    use std::{path::PathBuf, sync::OnceLock};
+
+    use super::*;
+    use crate::{
+        app::{Application, Ui},
+        testing::Harness,
+        widget::{Accessible, Base, Role, Widget, sealed::WidgetImpl},
+    };
+
+    #[derive(Clone)]
+    struct Item {
+        name: String,
+        dest: Rect,
+    }
+
+    struct PaintItems {
+        base: Base,
+        items: Vec<Item>,
+    }
+
+    impl PaintItems {
+        fn new(bounds: Rect, items: Vec<Item>) -> Self {
+            let mut base = Base::with_size(bounds.width, bounds.height);
+            base.bounds = bounds;
+            Self { base, items }
+        }
+    }
+
+    impl WidgetImpl<()> for PaintItems {
+        fn base(&self) -> &Base {
+            &self.base
+        }
+
+        fn base_mut(&mut self) -> &mut Base {
+            &mut self.base
+        }
+
+        fn accessible(&self) -> Accessible {
+            Accessible {
+                role: Role::Image,
+                name: String::new(),
+                value: None,
+                checked: None,
+            }
+        }
+
+        fn paint(&self, cx: &mut PaintCx<'_>) {
+            for item in &self.items {
+                cx.nine_slice_named(&item.name, item.dest);
+            }
+        }
+    }
+
+    impl Widget<()> for PaintItems {}
+
+    const SHEET_COLUMNS: i32 = 12;
+    const CELL_WIDTH: i32 = 76;
+    const CELL_HEIGHT: i32 = 38;
+    const SHEET_ORIGIN: Point = Point::new(8, 40);
+
+    fn sheet_items(theme: &Theme) -> Vec<Item> {
+        let mut parts: Vec<(String, Rect)> = theme
+            .parts()
+            .map(|part| (part.name().to_owned(), part.rect()))
+            .collect();
+        parts.sort_by(|a, b| a.0.cmp(&b.0));
+        parts
+            .into_iter()
+            .enumerate()
+            .map(|(index, (name, rect))| {
+                let column = index as i32 % SHEET_COLUMNS;
+                let row = index as i32 / SHEET_COLUMNS;
+                Item {
+                    name,
+                    dest: Rect::new(
+                        SHEET_ORIGIN.x + column * CELL_WIDTH + (CELL_WIDTH - rect.width) / 2,
+                        SHEET_ORIGIN.y + row * CELL_HEIGHT + (CELL_HEIGHT - rect.height) / 2,
+                        rect.width,
+                        rect.height,
+                    ),
+                }
+            })
+            .collect()
+    }
+
+    fn add(origin: Point, name: &str, rect: Rect) -> Item {
+        Item {
+            name: name.to_owned(),
+            dest: rect.translate(origin),
+        }
+    }
+
+    struct SheetApp;
+
+    impl Application for SheetApp {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            let theme = Theme::xp().expect("the embedded XP theme loads");
+            let items = sheet_items(&theme);
+            ui.set_theme(theme);
+            let mut form = ui
+                .form()
+                .caption("XP atlas review")
+                .position(0, 0)
+                .size(960, 600);
+            form.add(PaintItems::new(Rect::new(0, 0, 960, 600), items));
+            SheetApp
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    struct CaptionApp;
+
+    impl Application for CaptionApp {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            let origin = Point::new(8, 40);
+            let items = vec![
+                add(origin, "Window.Caption.Active", Rect::new(0, 0, 600, 30)),
+                add(
+                    origin,
+                    "Window.MinimizeButton.Normal",
+                    Rect::new(527, 6, 21, 21),
+                ),
+                add(
+                    origin,
+                    "Window.MaximizeButton.Normal",
+                    Rect::new(550, 6, 21, 21),
+                ),
+                add(
+                    origin,
+                    "Window.CloseButton.Normal",
+                    Rect::new(573, 6, 21, 21),
+                ),
+            ];
+            let mut form = ui
+                .form()
+                .caption("Caption mock")
+                .position(0, 0)
+                .size(620, 120);
+            form.add(PaintItems::new(Rect::new(0, 0, 620, 120), items));
+            CaptionApp
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    struct InactiveCaptionApp;
+
+    impl Application for InactiveCaptionApp {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            let origin = Point::new(8, 40);
+            let items = vec![add(
+                origin,
+                "Window.Caption.Inactive",
+                Rect::new(0, 0, 600, 30),
+            )];
+            let mut form = ui
+                .form()
+                .caption("Inactive caption mock")
+                .position(0, 0)
+                .size(620, 120);
+            form.add(PaintItems::new(Rect::new(0, 0, 620, 120), items));
+            InactiveCaptionApp
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    struct DialogApp;
+
+    impl Application for DialogApp {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            let origin = Point::new(8, 40);
+            let items = vec![
+                add(
+                    origin,
+                    "Window.CaptionFixed.Active",
+                    Rect::new(0, 0, 404, 29),
+                ),
+                add(
+                    origin,
+                    "Window.HelpButton.Normal",
+                    Rect::new(355, 4, 21, 21),
+                ),
+                add(
+                    origin,
+                    "Window.CloseButton.Normal",
+                    Rect::new(378, 4, 21, 21),
+                ),
+            ];
+            let mut form = ui
+                .form()
+                .caption("Dialog mock")
+                .position(0, 0)
+                .size(424, 120);
+            form.add(PaintItems::new(Rect::new(0, 0, 424, 120), items));
+            DialogApp
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    struct WindowApp;
+
+    impl Application for WindowApp {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            let origin = Point::new(8, 40);
+            let items = vec![
+                add(origin, "Window.Frame.Resizable", Rect::new(0, 0, 600, 404)),
+                add(origin, "Window.Caption.Active", Rect::new(0, 0, 600, 30)),
+                add(
+                    origin,
+                    "Window.MinimizeButton.Normal",
+                    Rect::new(527, 6, 21, 21),
+                ),
+                add(
+                    origin,
+                    "Window.MaximizeButton.Normal",
+                    Rect::new(550, 6, 21, 21),
+                ),
+                add(
+                    origin,
+                    "Window.CloseButton.Normal",
+                    Rect::new(573, 6, 21, 21),
+                ),
+            ];
+            let mut form = ui
+                .form()
+                .caption("Window mock")
+                .position(0, 0)
+                .size(620, 480);
+            form.add(PaintItems::new(Rect::new(0, 0, 620, 480), items));
+            WindowApp
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    struct ScrollBarApp;
+
+    impl Application for ScrollBarApp {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            let origin = Point::new(8, 40);
+            let items = vec![
+                add(
+                    origin,
+                    "ScrollBar.ArrowBtn.UpNormal",
+                    Rect::new(0, 0, 17, 17),
+                ),
+                add(
+                    origin,
+                    "ScrollBar.Track.VertNormal",
+                    Rect::new(0, 17, 17, 61),
+                ),
+                add(
+                    origin,
+                    "ScrollBar.ThumbVert.Normal",
+                    Rect::new(0, 20, 17, 22),
+                ),
+                add(
+                    origin,
+                    "ScrollBar.GripperVert.Normal",
+                    Rect::new(5, 27, 6, 7),
+                ),
+                add(
+                    origin,
+                    "ScrollBar.ArrowBtn.DownNormal",
+                    Rect::new(0, 78, 17, 17),
+                ),
+            ];
+            let mut form = ui
+                .form()
+                .caption("Scrollbar mock")
+                .position(0, 0)
+                .size(620, 200);
+            form.add(PaintItems::new(Rect::new(0, 0, 620, 200), items));
+            ScrollBarApp
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    struct TabsApp;
+
+    impl Application for TabsApp {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            let origin = Point::new(8, 40);
+            let items = vec![
+                add(origin, "Tab.TabItemFirst.Normal", Rect::new(0, 0, 24, 21)),
+                add(origin, "Tab.TabItem.Normal", Rect::new(26, 0, 24, 21)),
+                add(origin, "Tab.TabItem.Hot", Rect::new(52, 0, 24, 21)),
+                add(origin, "Tab.TabItem.Selected", Rect::new(78, 0, 24, 21)),
+                add(
+                    origin,
+                    "Tab.TabItemLast.Selected",
+                    Rect::new(104, 0, 24, 21),
+                ),
+                add(origin, "Tab.Pane.Normal", Rect::new(0, 21, 130, 70)),
+            ];
+            let mut form = ui.form().caption("Tabs mock").position(0, 0).size(620, 160);
+            form.add(PaintItems::new(Rect::new(0, 0, 620, 160), items));
+            TabsApp
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    struct ComboApp;
+
+    impl Application for ComboApp {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            let origin = Point::new(8, 40);
+            let items = vec![
+                add(origin, "ComboBox.Field.Normal", Rect::new(0, 0, 120, 22)),
+                add(
+                    origin,
+                    "ComboBox.DropButton.Normal",
+                    Rect::new(120, 0, 17, 22),
+                ),
+                add(origin, "ComboBox.Field.Hot", Rect::new(0, 32, 120, 22)),
+                add(
+                    origin,
+                    "ComboBox.DropButton.Pressed",
+                    Rect::new(120, 32, 17, 22),
+                ),
+                add(origin, "ComboBox.Field.Disabled", Rect::new(0, 64, 120, 22)),
+                add(
+                    origin,
+                    "ComboBox.DropButton.Disabled",
+                    Rect::new(120, 64, 17, 22),
+                ),
+            ];
+            let mut form = ui
+                .form()
+                .caption("Combo mock")
+                .position(0, 0)
+                .size(300, 160);
+            form.add(PaintItems::new(Rect::new(0, 0, 300, 160), items));
+            ComboApp
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    struct ProgressApp;
+
+    impl Application for ProgressApp {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            let origin = Point::new(8, 40);
+            let mut items = vec![add(
+                origin,
+                "Progress.Track.Normal",
+                Rect::new(0, 0, 200, 16),
+            )];
+            for i in 0..10 {
+                items.push(add(
+                    origin,
+                    "Progress.Chunk.Normal",
+                    Rect::new(2 + i * 14, 2, 12, 12),
+                ));
+            }
+            let mut form = ui
+                .form()
+                .caption("Progress mock")
+                .position(0, 0)
+                .size(300, 120);
+            form.add(PaintItems::new(Rect::new(0, 0, 300, 120), items));
+            ProgressApp
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    struct MenuApp;
+
+    impl Application for MenuApp {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            let origin = Point::new(8, 40);
+            let items = vec![
+                add(origin, "Menu.Bar.Normal", Rect::new(0, 0, 300, 19)),
+                add(origin, "Menu.PopupFrame.Normal", Rect::new(0, 21, 180, 90)),
+                add(origin, "Menu.PopupItem.Normal", Rect::new(2, 23, 176, 18)),
+                add(origin, "Menu.PopupItem.Hot", Rect::new(2, 41, 176, 18)),
+                add(origin, "Menu.CheckMark.Normal", Rect::new(4, 24, 13, 13)),
+                add(origin, "Menu.RadioMark.Normal", Rect::new(4, 42, 13, 13)),
+                add(origin, "Menu.Separator.Normal", Rect::new(2, 62, 176, 2)),
+                add(origin, "Menu.SubmenuArrow.Normal", Rect::new(167, 45, 5, 9)),
+            ];
+            let mut form = ui.form().caption("Menu mock").position(0, 0).size(360, 180);
+            form.add(PaintItems::new(Rect::new(0, 0, 360, 180), items));
+            MenuApp
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    struct HeaderApp;
+
+    impl Application for HeaderApp {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            let origin = Point::new(8, 40);
+            let items = vec![
+                add(origin, "Header.Item.Normal", Rect::new(0, 0, 80, 18)),
+                add(origin, "Header.Item.Hot", Rect::new(82, 0, 80, 18)),
+                add(origin, "Header.Item.Pressed", Rect::new(164, 0, 80, 18)),
+                add(origin, "Header.SortArrow.Up", Rect::new(64, 6, 7, 4)),
+                add(origin, "Header.SortArrow.Down", Rect::new(146, 6, 7, 4)),
+            ];
+            let mut form = ui
+                .form()
+                .caption("Header mock")
+                .position(0, 0)
+                .size(300, 100);
+            form.add(PaintItems::new(Rect::new(0, 0, 300, 100), items));
+            HeaderApp
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    struct TreeApp;
+
+    impl Application for TreeApp {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            let origin = Point::new(8, 40);
+            let items = vec![
+                add(origin, "TreeView.Field.Normal", Rect::new(0, 0, 200, 56)),
+                add(origin, "TreeView.Glyph.Closed", Rect::new(4, 4, 9, 9)),
+                add(origin, "TreeView.Glyph.Open", Rect::new(4, 22, 9, 9)),
+                add(origin, "TreeView.Line.Normal", Rect::new(8, 14, 1, 8)),
+                add(origin, "TreeView.Item.Selected", Rect::new(16, 38, 160, 14)),
+                add(origin, "ListView.Field.Normal", Rect::new(0, 60, 200, 40)),
+                add(origin, "ListBox.Item.Selected", Rect::new(4, 64, 160, 14)),
+            ];
+            let mut form = ui.form().caption("Tree mock").position(0, 0).size(260, 180);
+            form.add(PaintItems::new(Rect::new(0, 0, 260, 180), items));
+            TreeApp
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    fn review_dir() -> PathBuf {
+        let root = std::env::var_os("CARGO_TARGET_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target"));
+        let dir = root.join("atlas-gen-review");
+        std::fs::create_dir_all(&dir).expect("create target/atlas-gen-review");
+        dir
+    }
+
+    fn save(harness: &mut Harness<impl Application<Message = ()>>, name: &str) {
+        let image = harness.render();
+        let path = review_dir().join(format!("{name}.png"));
+        image.save_png(&path).expect("write the review image");
+        println!("wrote {}", path.display());
+    }
+
+    fn schemes() -> Vec<crate::theme::classic::Scheme> {
+        static SCHEMES: OnceLock<Vec<crate::theme::classic::Scheme>> = OnceLock::new();
+        SCHEMES
+            .get_or_init(|| {
+                Theme::xp()
+                    .expect("the embedded XP theme loads")
+                    .schemes()
+                    .cloned()
+                    .collect()
+            })
+            .clone()
+    }
+
+    #[test]
+    fn xp_atlas_review_writes_sheets_and_mocks() {
+        let dir = review_dir();
+        for scheme in schemes() {
+            let slug = match scheme.name.as_str() {
+                "Luna Blue" => "blue",
+                "Luna Olive Green" => "olive",
+                "Luna Silver" => "silver",
+                other => panic!("unexpected scheme {other:?}"),
+            };
+            let mut harness = Harness::<SheetApp>::new(960, 600).expect("a GPU adapter");
+            harness.ui().set_scheme(scheme);
+            save(&mut harness, &format!("xp-{slug}-sheet-1x"));
+        }
+
+        // A 2× sheet for the default scheme proves the nearest-neighbour path.
+        let mut harness = Harness::<SheetApp>::with_scale(960, 600, 2).expect("a GPU adapter");
+        save(&mut harness, "xp-blue-sheet-2x");
+
+        let mut harness = Harness::<CaptionApp>::new(620, 120).expect("a GPU adapter");
+        save(&mut harness, "xp-blue-caption-mock");
+
+        let mut harness = Harness::<CaptionApp>::with_scale(620, 120, 2).expect("a GPU adapter");
+        save(&mut harness, "xp-blue-caption-mock-2x");
+
+        let mut harness = Harness::<InactiveCaptionApp>::new(620, 120).expect("a GPU adapter");
+        save(&mut harness, "xp-blue-inactive-caption-mock");
+
+        let mut harness = Harness::<DialogApp>::new(424, 120).expect("a GPU adapter");
+        save(&mut harness, "xp-blue-dialog-mock");
+
+        let mut harness = Harness::<WindowApp>::new(620, 480).expect("a GPU adapter");
+        save(&mut harness, "xp-blue-window-mock");
+
+        let mut harness = Harness::<ScrollBarApp>::new(620, 200).expect("a GPU adapter");
+        save(&mut harness, "xp-blue-scrollbar-mock");
+        let mut harness = Harness::<TabsApp>::new(620, 160).expect("a GPU adapter");
+        save(&mut harness, "xp-blue-tabs-mock");
+        let mut harness = Harness::<ComboApp>::new(300, 160).expect("a GPU adapter");
+        save(&mut harness, "xp-blue-combo-mock");
+        let mut harness = Harness::<ProgressApp>::new(300, 120).expect("a GPU adapter");
+        save(&mut harness, "xp-blue-progress-mock");
+        let mut harness = Harness::<MenuApp>::new(360, 180).expect("a GPU adapter");
+        save(&mut harness, "xp-blue-menu-mock");
+        let mut harness = Harness::<HeaderApp>::new(300, 100).expect("a GPU adapter");
+        save(&mut harness, "xp-blue-header-mock");
+        let mut harness = Harness::<TreeApp>::new(260, 180).expect("a GPU adapter");
+        save(&mut harness, "xp-blue-tree-mock");
+
+        assert!(dir.join("xp-blue-sheet-1x.png").is_file());
     }
 }
