@@ -634,6 +634,196 @@ pub(crate) mod tests {
         assert!(Font::from_bytes(&good[..good.len() - 1]).is_err());
     }
 
+    /// The advances of `text` at 96 DPI (the same sum [`measure`](crate::text::measure)
+    /// uses), including kerning.
+    fn advance_width(strike: &Strike, text: &str) -> u16 {
+        let mut width = 0;
+        let mut previous = None;
+        for c in text.chars() {
+            if let Some(previous) = previous {
+                width += strike.logical_kerning(previous, c);
+            }
+            let glyph = strike.glyph(c).unwrap();
+            width += strike.logical_advance(glyph) as i16;
+            previous = Some(c);
+        }
+        width.max(0) as u16
+    }
+
+    /// The height of a glyph's ink box in strike pixels, for checking cap and x-height.
+    fn ink_height(strike: &Strike, c: char) -> u16 {
+        let glyph = strike.glyph(c).unwrap();
+        let mut top = u16::MAX;
+        let mut bottom = 0;
+        for y in 0..glyph.height {
+            for x in 0..glyph.width {
+                if strike.coverage(glyph, x, y) != 0 {
+                    top = top.min(y);
+                    bottom = bottom.max(y);
+                }
+            }
+        }
+        bottom - top + 1
+    }
+
+    #[test]
+    fn xp_sans_asset_matches_the_xp_measurements() {
+        // Droid Sans regular + bold, 11 px (8 pt) and 22 px at 1× and 2×, hinted and
+        // thresholded to 1 bit. See assets/fonts/README.md for the provenance.
+        let font =
+            Font::from_bytes(include_bytes!("../../../../assets/fonts/bevel-xp-sans.bvf")).unwrap();
+        assert_eq!(font.name(), "bevel XP Sans");
+        assert_eq!(
+            font.strikes().collect::<Vec<_>>(),
+            [
+                StrikeInfo {
+                    point_size: 8,
+                    weight: 400,
+                    scale: 1
+                },
+                StrikeInfo {
+                    point_size: 8,
+                    weight: 700,
+                    scale: 1
+                },
+                StrikeInfo {
+                    point_size: 8,
+                    weight: 400,
+                    scale: 2
+                },
+                StrikeInfo {
+                    point_size: 8,
+                    weight: 700,
+                    scale: 2
+                }
+            ]
+        );
+        for strike in font.strikes.iter() {
+            assert_eq!(strike.bits, 1);
+        }
+        let (regular, bold) = (&font.strikes[0], &font.strikes[1]);
+        assert_eq!((regular.height, regular.ascent), (13, 11));
+        assert_eq!((bold.height, bold.ascent), (13, 11));
+        assert_eq!(regular.glyphs.len(), 560); // WGL4 subset (90 characters missing)
+        assert_eq!(bold.glyphs.len(), 560);
+        assert_eq!(regular.logical_height(), 13);
+        assert_eq!(ink_height(regular, 'H'), 8); // XP Tahoma cap height
+        assert_eq!(ink_height(regular, 'x'), 6); // XP Tahoma x-height
+        assert_eq!(ink_height(bold, 'H'), 8);
+        for (text, width) in [
+            ("File", 15),
+            ("Edit", 18),
+            ("Format", 35),
+            ("View", 23),
+            ("Help", 22),
+        ] {
+            assert_eq!(advance_width(regular, text), width, "{text}");
+        }
+        assert_eq!(advance_width(bold, "File"), 18);
+        assert_eq!(advance_width(bold, "Format"), 39);
+        // The 2× strike is exactly double the 1× strike's metrics, not rounded 8 pt at
+        // 192 DPI (which would be 21 px).
+        let (wide, wide_bold) = (&font.strikes[2], &font.strikes[3]);
+        assert_eq!((wide.height, wide.ascent), (26, 21));
+        assert_eq!((wide_bold.height, wide_bold.ascent), (26, 21));
+        assert_eq!(wide.logical_height(), 13);
+        // The mono hinter rounds advances independently at each ppem, so only the raw ppem
+        // is exactly doubled; each 2× advance is larger than its 1× counterpart.
+        assert!(wide.glyph('F').unwrap().advance > regular.glyph('F').unwrap().advance);
+        // Every coverage byte is one of the two mono values.
+        for strike in [regular, bold] {
+            for glyph in strike.glyphs.values() {
+                for y in 0..glyph.height {
+                    for x in 0..glyph.width {
+                        assert!(matches!(strike.coverage(glyph, x, y), 0 | 255));
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn ui_sans_asset_is_eight_bit_coverage() {
+        // Selawik regular + bold, 12 px (9 pt) and 24 px at 1× and 2×.
+        let font =
+            Font::from_bytes(include_bytes!("../../../../assets/fonts/bevel-ui-sans.bvf")).unwrap();
+        assert_eq!(font.name(), "bevel UI Sans");
+        assert_eq!(font.strikes().count(), 4);
+        assert!(font.strikes().all(|strike| {
+            strike.point_size == 9
+                && strike.scale <= 2
+                && (strike.weight == 400 || strike.weight == 700)
+        }));
+        let (regular, bold) = (&font.strikes[0], &font.strikes[1]);
+        assert_eq!((regular.height, regular.ascent, regular.bits), (16, 13, 8));
+        assert_eq!((bold.height, bold.ascent), (16, 13));
+        assert_eq!(regular.glyphs.len(), 324); // WGL4 subset (326 characters missing)
+        assert_eq!(bold.glyphs.len(), 324);
+        for (text, width) in [
+            ("File", 19),
+            ("Edit", 21),
+            ("Format", 39),
+            ("View", 26),
+            ("Help", 25),
+        ] {
+            assert_eq!(advance_width(regular, text), width, "{text}");
+        }
+        let (wide, wide_bold) = (&font.strikes[2], &font.strikes[3]);
+        assert_eq!((wide.height, wide.ascent), (32, 26));
+        assert_eq!((wide_bold.height, wide_bold.ascent), (32, 26));
+        assert!(wide.glyph('F').unwrap().advance > regular.glyph('F').unwrap().advance);
+        assert!(wide_bold.glyph('F').unwrap().advance > bold.glyph('F').unwrap().advance);
+        // Vista smooths text, so the strike keeps intermediate coverage; a glyph with no
+        // antialiased edge would mean the conversion silently thresholded.
+        let glyph = regular.glyph('e').unwrap();
+        assert!((0..glyph.height).any(|y| {
+            (0..glyph.width).any(|x| matches!(regular.coverage(glyph, x, y), 1..=254))
+        }));
+    }
+
+    #[test]
+    fn caption_sans_asset_is_bold_eight_bit_coverage() {
+        // Fira Sans Bold, 13 px (10 pt) and 26 px at 1× and 2×.
+        let font = Font::from_bytes(include_bytes!(
+            "../../../../assets/fonts/bevel-caption-sans.bvf"
+        ))
+        .unwrap();
+        assert_eq!(font.name(), "bevel Caption Sans");
+        assert_eq!(
+            font.strikes().collect::<Vec<_>>(),
+            [
+                StrikeInfo {
+                    point_size: 10,
+                    weight: 700,
+                    scale: 1
+                },
+                StrikeInfo {
+                    point_size: 10,
+                    weight: 700,
+                    scale: 2
+                }
+            ]
+        );
+        let (regular, wide) = (&font.strikes[0], &font.strikes[1]);
+        assert_eq!((regular.height, regular.ascent, regular.bits), (16, 13, 8));
+        assert_eq!((wide.height, wide.ascent), (32, 25));
+        assert_eq!(regular.glyphs.len(), 556); // WGL4 subset (94 characters missing)
+        for (text, width) in [
+            ("File", 21),
+            ("Edit", 24),
+            ("Format", 42),
+            ("View", 28),
+            ("Help", 28),
+        ] {
+            assert_eq!(advance_width(regular, text), width, "{text}");
+        }
+        assert!(wide.glyph('F').unwrap().advance > regular.glyph('F').unwrap().advance);
+        let glyph = regular.glyph('e').unwrap();
+        assert!((0..glyph.height).any(|y| {
+            (0..glyph.width).any(|x| matches!(regular.coverage(glyph, x, y), 1..=254))
+        }));
+    }
+
     #[test]
     fn version_one_asset_is_unchanged() {
         // Hash of the strike sizes, glyph metrics and every coverage byte in

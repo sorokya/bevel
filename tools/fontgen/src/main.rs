@@ -21,20 +21,39 @@
 //!   --family <name>      family name stored in the strikes (default: the first face's)
 //!   --size <pt>[,<pt>]   point sizes at 96 DPI (required; decimal values are rounded)
 //!   --scales <1,2>       strike scales: 1 = 96 DPI, 2 = 192 DPI (default: 1,2)
+//!   --ppem <px>[,<px>]   pixels per em per scale, overriding the point-size calculation
+//!   --bits <1|8>         glyph coverage: 8-bit grayscale (default) or 1-bit thresholded
+//!   --mono               same as --bits 1
+//!   --charset <name>     only include `wgl4` or `latin1` characters (default: all)
+//!   --chars <file>       only include the code points listed in <file>
 //!   --kern               include the face's legacy `kern` table (format 0)
 //!   -o, --output <path>  output .bvf file (required)
 //!   -h, --help           show this help
 //! ```
 //!
-//! Example: regular and bold Tahoma stand-ins at 8 pt for 96 and 192 DPI:
+//! Example: the regular and bold XP UI face at 8 pt, 1-bit, for 96 and 192 DPI:
 //!
 //! ```text
-//! cargo run -p fontgen -- ttf --family "bevel UI Sans" --size 8 --scales 1,2 \
-//!     tahoma.ttf tahomabd.ttf -o wine-tahoma.bvf
+//! cargo run -p fontgen -- ttf --family "bevel XP Sans" --size 8 --scales 1,2 \
+//!     --ppem 11,22 --bits 1 --charset wgl4 \
+//!     DroidSans.ttf DroidSans-Bold.ttf -o bevel-xp-sans.bvf
 //! ```
+//!
+//! `--bits 1` hints with the mono target (`RasterTarget::Mono`, strong horizontal and
+//! vertical grid-fitting) and thresholds the resulting coverage at 50%, matching the 1-bit
+//! TrueType-hinted text Windows XP draws in its screenshots. `--ppem` exists so a 2× strike
+//! can be exactly twice the 1× ppem (11 and 22 px, not 11 and 21 px); it is otherwise
+//! derived from the point size as `pt × 96 × scale / 72`.
+//!
+//! `--charset wgl4` subsets the face to the Windows Glyph List 4, the ~650-character
+//! Pan-European set that Windows UI fonts of the XP era covered, which keeps the embedded
+//! strikes small. `--charset latin1` and `--chars <file>` select smaller or custom sets.
+//! Code points the source face does not have are skipped; the converter reports how many.
+//! `--chars` accepts `#` comments and whitespace- or comma-separated tokens, each either a
+//! single character or a hexadecimal code point written as `U+00E9`, `0x00e9` or `00E9`.
 
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     fs, process,
 };
 
@@ -42,6 +61,156 @@ use skrifa::{DrawMemory, Font, HintOptions, PathSink, RasterTarget, ScalerFont};
 use zeno::{Command, Mask, PathBuilder};
 
 type Result<T> = std::result::Result<T, String>;
+
+/// Windows Glyph List 4.0 (WGL4), the 650-character Pan-European set Windows UI fonts of
+/// the XP era covered. The code points are the Unicode subset of the OpenType WGL4 table as
+/// published by Markus Kuhn at <https://www.cl.cam.ac.uk/~mgk25/ucs/wgl4.txt> (generated
+/// from Adobe/Microsoft's table) and described by Microsoft at
+/// <https://learn.microsoft.com/en-us/typography/develop/wgl4>. Microsoft counts 652 glyph
+/// slots because it includes `.notdef` and the 0x0/0xD placeholders; the 650 below are the
+/// actual characters. Keep this sorted: the parser relies on `BTreeSet` for membership only,
+/// so order does not affect output.
+const WGL4: &[u32] = &[
+    0x0020, 0x0021, 0x0022, 0x0023, 0x0024, 0x0025, 0x0026, 0x0027, 0x0028, 0x0029, 0x002A, 0x002B,
+    0x002C, 0x002D, 0x002E, 0x002F, 0x0030, 0x0031, 0x0032, 0x0033, 0x0034, 0x0035, 0x0036, 0x0037,
+    0x0038, 0x0039, 0x003A, 0x003B, 0x003C, 0x003D, 0x003E, 0x003F, 0x0040, 0x0041, 0x0042, 0x0043,
+    0x0044, 0x0045, 0x0046, 0x0047, 0x0048, 0x0049, 0x004A, 0x004B, 0x004C, 0x004D, 0x004E, 0x004F,
+    0x0050, 0x0051, 0x0052, 0x0053, 0x0054, 0x0055, 0x0056, 0x0057, 0x0058, 0x0059, 0x005A, 0x005B,
+    0x005C, 0x005D, 0x005E, 0x005F, 0x0060, 0x0061, 0x0062, 0x0063, 0x0064, 0x0065, 0x0066, 0x0067,
+    0x0068, 0x0069, 0x006A, 0x006B, 0x006C, 0x006D, 0x006E, 0x006F, 0x0070, 0x0071, 0x0072, 0x0073,
+    0x0074, 0x0075, 0x0076, 0x0077, 0x0078, 0x0079, 0x007A, 0x007B, 0x007C, 0x007D, 0x007E, 0x00A0,
+    0x00A1, 0x00A2, 0x00A3, 0x00A4, 0x00A5, 0x00A6, 0x00A7, 0x00A8, 0x00A9, 0x00AA, 0x00AB, 0x00AC,
+    0x00AD, 0x00AE, 0x00AF, 0x00B0, 0x00B1, 0x00B2, 0x00B3, 0x00B4, 0x00B5, 0x00B6, 0x00B7, 0x00B8,
+    0x00B9, 0x00BA, 0x00BB, 0x00BC, 0x00BD, 0x00BE, 0x00BF, 0x00C0, 0x00C1, 0x00C2, 0x00C3, 0x00C4,
+    0x00C5, 0x00C6, 0x00C7, 0x00C8, 0x00C9, 0x00CA, 0x00CB, 0x00CC, 0x00CD, 0x00CE, 0x00CF, 0x00D0,
+    0x00D1, 0x00D2, 0x00D3, 0x00D4, 0x00D5, 0x00D6, 0x00D7, 0x00D8, 0x00D9, 0x00DA, 0x00DB, 0x00DC,
+    0x00DD, 0x00DE, 0x00DF, 0x00E0, 0x00E1, 0x00E2, 0x00E3, 0x00E4, 0x00E5, 0x00E6, 0x00E7, 0x00E8,
+    0x00E9, 0x00EA, 0x00EB, 0x00EC, 0x00ED, 0x00EE, 0x00EF, 0x00F0, 0x00F1, 0x00F2, 0x00F3, 0x00F4,
+    0x00F5, 0x00F6, 0x00F7, 0x00F8, 0x00F9, 0x00FA, 0x00FB, 0x00FC, 0x00FD, 0x00FE, 0x00FF, 0x0100,
+    0x0101, 0x0102, 0x0103, 0x0104, 0x0105, 0x0106, 0x0107, 0x0108, 0x0109, 0x010A, 0x010B, 0x010C,
+    0x010D, 0x010E, 0x010F, 0x0110, 0x0111, 0x0112, 0x0113, 0x0114, 0x0115, 0x0116, 0x0117, 0x0118,
+    0x0119, 0x011A, 0x011B, 0x011C, 0x011D, 0x011E, 0x011F, 0x0120, 0x0121, 0x0122, 0x0123, 0x0124,
+    0x0125, 0x0126, 0x0127, 0x0128, 0x0129, 0x012A, 0x012B, 0x012C, 0x012D, 0x012E, 0x012F, 0x0130,
+    0x0131, 0x0132, 0x0133, 0x0134, 0x0135, 0x0136, 0x0137, 0x0138, 0x0139, 0x013A, 0x013B, 0x013C,
+    0x013D, 0x013E, 0x013F, 0x0140, 0x0141, 0x0142, 0x0143, 0x0144, 0x0145, 0x0146, 0x0147, 0x0148,
+    0x0149, 0x014A, 0x014B, 0x014C, 0x014D, 0x014E, 0x014F, 0x0150, 0x0151, 0x0152, 0x0153, 0x0154,
+    0x0155, 0x0156, 0x0157, 0x0158, 0x0159, 0x015A, 0x015B, 0x015C, 0x015D, 0x015E, 0x015F, 0x0160,
+    0x0161, 0x0162, 0x0163, 0x0164, 0x0165, 0x0166, 0x0167, 0x0168, 0x0169, 0x016A, 0x016B, 0x016C,
+    0x016D, 0x016E, 0x016F, 0x0170, 0x0171, 0x0172, 0x0173, 0x0174, 0x0175, 0x0176, 0x0177, 0x0178,
+    0x0179, 0x017A, 0x017B, 0x017C, 0x017D, 0x017E, 0x017F, 0x0192, 0x01FA, 0x01FB, 0x01FC, 0x01FD,
+    0x01FE, 0x01FF, 0x02C6, 0x02C7, 0x02C9, 0x02D8, 0x02D9, 0x02DA, 0x02DB, 0x02DD, 0x0384, 0x0385,
+    0x0386, 0x0387, 0x0388, 0x0389, 0x038A, 0x038C, 0x038E, 0x038F, 0x0390, 0x0391, 0x0392, 0x0393,
+    0x0394, 0x0395, 0x0396, 0x0397, 0x0398, 0x0399, 0x039A, 0x039B, 0x039C, 0x039D, 0x039E, 0x039F,
+    0x03A0, 0x03A1, 0x03A3, 0x03A4, 0x03A5, 0x03A6, 0x03A7, 0x03A8, 0x03A9, 0x03AA, 0x03AB, 0x03AC,
+    0x03AD, 0x03AE, 0x03AF, 0x03B0, 0x03B1, 0x03B2, 0x03B3, 0x03B4, 0x03B5, 0x03B6, 0x03B7, 0x03B8,
+    0x03B9, 0x03BA, 0x03BB, 0x03BC, 0x03BD, 0x03BE, 0x03BF, 0x03C0, 0x03C1, 0x03C2, 0x03C3, 0x03C4,
+    0x03C5, 0x03C6, 0x03C7, 0x03C8, 0x03C9, 0x03CA, 0x03CB, 0x03CC, 0x03CD, 0x03CE, 0x0401, 0x0402,
+    0x0403, 0x0404, 0x0405, 0x0406, 0x0407, 0x0408, 0x0409, 0x040A, 0x040B, 0x040C, 0x040E, 0x040F,
+    0x0410, 0x0411, 0x0412, 0x0413, 0x0414, 0x0415, 0x0416, 0x0417, 0x0418, 0x0419, 0x041A, 0x041B,
+    0x041C, 0x041D, 0x041E, 0x041F, 0x0420, 0x0421, 0x0422, 0x0423, 0x0424, 0x0425, 0x0426, 0x0427,
+    0x0428, 0x0429, 0x042A, 0x042B, 0x042C, 0x042D, 0x042E, 0x042F, 0x0430, 0x0431, 0x0432, 0x0433,
+    0x0434, 0x0435, 0x0436, 0x0437, 0x0438, 0x0439, 0x043A, 0x043B, 0x043C, 0x043D, 0x043E, 0x043F,
+    0x0440, 0x0441, 0x0442, 0x0443, 0x0444, 0x0445, 0x0446, 0x0447, 0x0448, 0x0449, 0x044A, 0x044B,
+    0x044C, 0x044D, 0x044E, 0x044F, 0x0451, 0x0452, 0x0453, 0x0454, 0x0455, 0x0456, 0x0457, 0x0458,
+    0x0459, 0x045A, 0x045B, 0x045C, 0x045E, 0x045F, 0x0490, 0x0491, 0x1E80, 0x1E81, 0x1E82, 0x1E83,
+    0x1E84, 0x1E85, 0x1EF2, 0x1EF3, 0x2013, 0x2014, 0x2015, 0x2017, 0x2018, 0x2019, 0x201A, 0x201B,
+    0x201C, 0x201D, 0x201E, 0x2020, 0x2021, 0x2022, 0x2026, 0x2030, 0x2032, 0x2033, 0x2039, 0x203A,
+    0x203C, 0x203E, 0x2044, 0x207F, 0x20A3, 0x20A4, 0x20A7, 0x20AC, 0x2105, 0x2113, 0x2116, 0x2122,
+    0x2126, 0x212E, 0x215B, 0x215C, 0x215D, 0x215E, 0x2190, 0x2191, 0x2192, 0x2193, 0x2194, 0x2195,
+    0x21A8, 0x2202, 0x2206, 0x220F, 0x2211, 0x2212, 0x2215, 0x2219, 0x221A, 0x221E, 0x221F, 0x2229,
+    0x222B, 0x2248, 0x2260, 0x2261, 0x2264, 0x2265, 0x2302, 0x2310, 0x2320, 0x2321, 0x2500, 0x2502,
+    0x250C, 0x2510, 0x2514, 0x2518, 0x251C, 0x2524, 0x252C, 0x2534, 0x253C, 0x2550, 0x2551, 0x2552,
+    0x2553, 0x2554, 0x2555, 0x2556, 0x2557, 0x2558, 0x2559, 0x255A, 0x255B, 0x255C, 0x255D, 0x255E,
+    0x255F, 0x2560, 0x2561, 0x2562, 0x2563, 0x2564, 0x2565, 0x2566, 0x2567, 0x2568, 0x2569, 0x256A,
+    0x256B, 0x256C, 0x2580, 0x2584, 0x2588, 0x258C, 0x2590, 0x2591, 0x2592, 0x2593, 0x25A0, 0x25A1,
+    0x25AA, 0x25AB, 0x25AC, 0x25B2, 0x25BA, 0x25BC, 0x25C4, 0x25CA, 0x25CB, 0x25CF, 0x25D8, 0x25D9,
+    0x25E6, 0x263A, 0x263B, 0x263C, 0x2640, 0x2642, 0x2660, 0x2663, 0x2665, 0x2666, 0x266A, 0x266B,
+    0xFB01, 0xFB02,
+];
+
+/// The characters a conversion includes.
+struct CharSet {
+    label: String,
+    codepoints: BTreeSet<u32>,
+}
+
+impl CharSet {
+    fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "wgl4" => Some(Self {
+                label: "WGL4".into(),
+                codepoints: WGL4.iter().copied().collect(),
+            }),
+            "latin1" => Some(Self {
+                label: "Latin-1".into(),
+                codepoints: (0x20..=0x7E).chain(0xA0..=0xFF).collect(),
+            }),
+            _ => None,
+        }
+    }
+
+    fn from_file(path: &str) -> Result<Self> {
+        let text = fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+        let mut codepoints = BTreeSet::new();
+        for token in parse_chars(&text).map_err(|e| format!("{path}: {e}"))? {
+            codepoints.insert(token);
+        }
+        Ok(Self {
+            label: path.to_owned(),
+            codepoints,
+        })
+    }
+}
+
+/// Parses a `--chars` file: `#` starts a comment, tokens are separated by whitespace or
+/// commas, and each token is a single character or a hexadecimal code point (`U+00E9`,
+/// `0x00e9` or `00E9`).
+fn parse_chars(text: &str) -> Result<Vec<u32>> {
+    let mut codepoints = Vec::new();
+    for (line_number, line) in text.lines().enumerate() {
+        let line = line.split('#').next().unwrap_or("").trim();
+        for token in line
+            .split([' ', '\t', ','])
+            .filter(|token| !token.is_empty())
+        {
+            let lower = token.to_ascii_lowercase();
+            let value = if let Some(hex) = lower.strip_prefix("u+") {
+                u32::from_str_radix(hex, 16).ok()
+            } else if let Some(hex) = lower.strip_prefix("0x") {
+                u32::from_str_radix(hex, 16).ok()
+            } else if token.chars().count() == 1 {
+                Some(token.chars().next().unwrap() as u32)
+            } else if token.chars().all(|c| c.is_ascii_hexdigit()) {
+                u32::from_str_radix(token, 16).ok()
+            } else {
+                None
+            };
+            let Some(value) = value else {
+                return Err(format!(
+                    "line {}: invalid character or code point {token:?}",
+                    line_number + 1
+                ));
+            };
+            if char::from_u32(value).is_none() {
+                return Err(format!(
+                    "line {}: {value:#x} is not a Unicode scalar value",
+                    line_number + 1
+                ));
+            }
+            codepoints.push(value);
+        }
+    }
+    if codepoints.is_empty() {
+        return Err("the file lists no characters".into());
+    }
+    Ok(codepoints)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum CharsetOption {
+    Named(String),
+    File(String),
+}
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -83,13 +252,19 @@ ttf options:
   --family <name>      family name stored in the strikes (default: the first face's)
   --size <pt>[,<pt>]   point sizes at 96 DPI (required; decimal values are rounded)
   --scales <1,2>       strike scales: 1 = 96 DPI, 2 = 192 DPI (default: 1,2)
+  --ppem <px>[,<px>]   pixels per em per scale, overriding the point-size calculation
+  --bits <1|8>         glyph coverage: 8-bit grayscale (default) or 1-bit thresholded
+  --mono               same as --bits 1
+  --charset <name>     only include `wgl4` or `latin1` characters (default: all)
+  --chars <file>       only include the code points listed in <file>
   --kern               include the face's legacy `kern` table (format 0)
   -o, --output <path>  output .bvf file (required)
   -h, --help           show this help
 
 example:
-  cargo run -p fontgen -- ttf --family \"bevel UI Sans\" --size 8 --scales 1,2 \\
-      tahoma.ttf tahomabd.ttf -o wine-tahoma.bvf"
+  cargo run -p fontgen -- ttf --family \"bevel XP Sans\" --size 8 --scales 1,2 \\
+      --ppem 11,22 --bits 1 --charset wgl4 \\
+      DroidSans.ttf DroidSans-Bold.ttf -o bevel-xp-sans.bvf"
     );
 }
 
@@ -126,6 +301,9 @@ struct TtfOptions {
     family: Option<String>,
     sizes: Vec<f32>,
     scales: Vec<u8>,
+    ppem: Option<Vec<f32>>,
+    bits: u8,
+    charset: Option<CharsetOption>,
     kern: bool,
     output: Option<String>,
     inputs: Vec<String>,
@@ -163,13 +341,22 @@ fn run_ttf(args: &[String]) -> Result<()> {
             .ok_or_else(|| format!("{}: the font has no family name; use --family", faces[0].0))?,
     };
 
+    let charset = match &options.charset {
+        Some(CharsetOption::Named(name)) => CharSet::from_name(name),
+        Some(CharsetOption::File(path)) => Some(CharSet::from_file(path)?),
+        None => None,
+    };
+
     let mut strikes = Vec::new();
     for (path, font, weight) in &faces {
         for &size in &options.sizes {
             let point_size = size.round().max(1.0) as u16;
-            for &scale in &options.scales {
-                let ppem = f64::from(size) * 96.0 * f64::from(scale) / 72.0;
-                let strike = rasterize(
+            for (i, &scale) in options.scales.iter().enumerate() {
+                let ppem = match &options.ppem {
+                    Some(ppem) => f64::from(ppem[i]),
+                    None => f64::from(size) * 96.0 * f64::from(scale) / 72.0,
+                };
+                let (strike, missing) = rasterize(
                     font,
                     path,
                     &family,
@@ -177,16 +364,28 @@ fn run_ttf(args: &[String]) -> Result<()> {
                     *weight,
                     scale,
                     ppem,
+                    options.bits,
+                    charset.as_ref(),
                     options.kern,
                 )?;
+                let charset_note = match &charset {
+                    Some(charset) => format!(
+                        ", {} of {} {} characters missing",
+                        missing,
+                        charset.codepoints.len(),
+                        charset.label
+                    ),
+                    None => String::new(),
+                };
                 println!(
-                    "{} {}pt x{} {}: {} px high, {} glyphs, {} kern pairs",
+                    "{} {}pt x{} {}: {} px high, {} glyphs{}, {} kern pairs",
                     strike.name,
                     strike.point_size,
                     strike.scale,
                     weight_name(strike.weight),
                     strike.height,
                     strike.glyphs.len(),
+                    charset_note,
                     strike.kerning.len()
                 );
                 strikes.push(strike);
@@ -244,6 +443,37 @@ fn parse_ttf_options(args: &[String]) -> Result<TtfOptions> {
                     return Err("--scales accepts 1 (96 DPI) and 2 (192 DPI)".into());
                 }
             }
+            "--ppem" => {
+                options.ppem = Some(
+                    parse_list(&option_value(args, &mut at, "--ppem")?)?
+                        .into_iter()
+                        .map(|value| value.parse::<f32>())
+                        .collect::<std::result::Result<_, _>>()
+                        .map_err(|_| {
+                            "--ppem expects pixel sizes such as 11 or 11,22".to_string()
+                        })?,
+                );
+            }
+            "--bits" => {
+                options.bits = option_value(args, &mut at, "--bits")?
+                    .parse::<u8>()
+                    .map_err(|_| "--bits expects 1 or 8".to_string())?;
+                if options.bits != 1 && options.bits != 8 {
+                    return Err("--bits expects 1 or 8".into());
+                }
+            }
+            "--mono" => options.bits = 1,
+            "--charset" => {
+                let name = option_value(args, &mut at, "--charset")?;
+                if CharSet::from_name(&name).is_none() {
+                    return Err(format!("unknown charset {name:?} (use wgl4 or latin1)"));
+                }
+                options.charset = Some(CharsetOption::Named(name));
+            }
+            "--chars" => {
+                options.charset =
+                    Some(CharsetOption::File(option_value(args, &mut at, "--chars")?));
+            }
             "--kern" => options.kern = true,
             "-o" | "--output" => options.output = Some(option_value(args, &mut at, arg)?),
             "--" => {
@@ -260,6 +490,14 @@ fn parse_ttf_options(args: &[String]) -> Result<TtfOptions> {
         .any(|size| !size.is_finite() || *size <= 0.0)
     {
         return Err("--size must be a positive point size".into());
+    }
+    if let Some(ppem) = &options.ppem {
+        if ppem.len() != options.scales.len() {
+            return Err("--ppem needs one pixel size per --scales entry".into());
+        }
+        if ppem.iter().any(|value| !value.is_finite() || *value <= 0.0) {
+            return Err("--ppem must be a positive pixel size".into());
+        }
     }
     Ok(options)
 }
@@ -334,14 +572,24 @@ fn rasterize(
     weight: u16,
     scale: u8,
     ppem: f64,
+    bits: u8,
+    charset: Option<&CharSet>,
     include_kerning: bool,
-) -> Result<Strike> {
+) -> Result<(Strike, usize)> {
     // `auto_fallback` runs the font's own TrueType bytecode when it has any and the automatic
-    // hinter when it does not (Wine's Tahoma stand-ins have no glyph/fpgm/prep programs).
+    // hinter when it does not (Wine's Tahoma replacement, for example, has no glyph
+    // instructions). `Mono` rounds and grid-fits in both directions, which is what produces
+    // the crisp 1-bit advances XP's screenshots show; `Normal` keeps the grayscale shapes for
+    // the Vista and caption strikes.
+    let target = if bits == 1 {
+        RasterTarget::Mono
+    } else {
+        RasterTarget::Normal
+    };
     let scaler = ScalerFont::hinted(
         font.clone(),
         ppem as f32,
-        HintOptions::auto_fallback().with_target(RasterTarget::Normal),
+        HintOptions::auto_fallback().with_target(target),
     );
     if let Some(error) = scaler.hinting_error() {
         return Err(format!("{path}: hinting setup failed: {error:?}"));
@@ -354,14 +602,21 @@ fn rasterize(
             return Err(format!("{path}: the font has no horizontal line metrics"));
         }
     };
-    let ascent = ascender.max(0.0).round() as u16;
-    let descent = (-descender).max(0.0).round() as u16;
-    let height = ascent + descent;
+    // FreeType/Windows round the ascent up and the line height up from the unrounded
+    // ascender/descender, so a font whose win metrics sum to 12.8 px gets a 13 px cell with
+    // an 11 px ascent (not a 10 px ascent and a 13 px cell). That one pixel is the baseline.
+    let ascent = ascender.max(0.0).ceil() as u16;
+    let height = (ascender - descender).max(0.0).ceil() as u16;
     let linear = scaler.linear_glyph_metrics();
 
     let mut glyphs = Vec::new();
     let mut char_by_gid: HashMap<u32, char> = HashMap::new();
     for (codepoint, gid) in font.charmap().unicodes() {
+        if let Some(charset) = charset
+            && !charset.codepoints.contains(&codepoint)
+        {
+            continue;
+        }
         let Some(c) = char::from_u32(codepoint) else {
             continue;
         };
@@ -377,7 +632,7 @@ fn rasterize(
             .unwrap_or_else(|| linear.h_advance(gid))
             .round()
             .max(0.0) as u16;
-        let (coverage, width, height, left, top) = if outline_path.0.is_empty() {
+        let (mut coverage, width, height, left, top) = if outline_path.0.is_empty() {
             (Vec::new(), 0, 0, 0, 0)
         } else {
             let (mask, placement) = Mask::new(&outline_path.0).render();
@@ -392,6 +647,9 @@ fn rasterize(
                 top as i16,
             )
         };
+        if bits == 1 {
+            threshold_one_bit(&mut coverage);
+        }
         char_by_gid.entry(gid.to_u32()).or_insert(c);
         glyphs.push(Glyph {
             c,
@@ -410,17 +668,32 @@ fn rasterize(
     } else {
         Vec::new()
     };
-    Ok(Strike {
-        name: family.to_owned(),
-        point_size,
-        height,
-        ascent,
-        weight,
-        scale,
-        bits: 8,
-        glyphs,
-        kerning,
-    })
+    let missing = charset.map_or(0, |charset| {
+        charset.codepoints.len().saturating_sub(glyphs.len())
+    });
+    Ok((
+        Strike {
+            name: family.to_owned(),
+            point_size,
+            height,
+            ascent,
+            weight,
+            scale,
+            bits,
+            glyphs,
+            kerning,
+        },
+        missing,
+    ))
+}
+
+/// Rounds 8-bit antialiased coverage to full ink or none, the closest match to the mono
+/// scan conversion Windows uses for XP UI text. A 50% threshold keeps the grid-fitted stems
+/// and removes the gray fringe.
+fn threshold_one_bit(coverage: &mut [u8]) {
+    for byte in coverage {
+        *byte = if *byte >= 128 { 255 } else { 0 };
+    }
 }
 
 /// Reads the legacy `kern` table's format-0 pairs, mapping glyph ids back to characters.
@@ -670,7 +943,7 @@ fn write_bvf_v1(strikes: &[Strike]) -> Vec<u8> {
     out
 }
 
-/// Serializes strikes as `.bvf` version 2 with 8-bit coverage and a kerning table.
+/// Serializes strikes as `.bvf` version 2 with 1-bit or 8-bit coverage and a kerning table.
 fn write_bvf_v2(strikes: &[Strike]) -> Vec<u8> {
     let mut out = Vec::new();
     out.extend_from_slice(b"BVLF");
@@ -694,7 +967,11 @@ fn write_bvf_v2(strikes: &[Strike]) -> Vec<u8> {
                 glyph.coverage.len(),
                 usize::from(glyph.width) * usize::from(glyph.height)
             );
-            data.extend_from_slice(&glyph.coverage);
+            if strike.bits == 1 {
+                data.extend_from_slice(&pack_one_bit(glyph));
+            } else {
+                data.extend_from_slice(&glyph.coverage);
+            }
             out.extend_from_slice(&(glyph.c as u32).to_le_bytes());
             out.extend_from_slice(&glyph.advance.to_le_bytes());
             out.extend_from_slice(&glyph.left.to_le_bytes());
@@ -713,6 +990,27 @@ fn write_bvf_v2(strikes: &[Strike]) -> Vec<u8> {
         }
     }
     out
+}
+
+/// Packs one glyph's 0/255 coverage into rows padded to whole bytes, MSB first (the layout
+/// the `.bvf` reader expects for `bits = 1`).
+fn pack_one_bit(glyph: &Glyph) -> Vec<u8> {
+    let width = usize::from(glyph.width);
+    let stride = width.div_ceil(8);
+    let mut data = Vec::with_capacity(stride * usize::from(glyph.height));
+    for row in 0..usize::from(glyph.height) {
+        for chunk in (0..width).step_by(8) {
+            let mut byte = 0u8;
+            for bit in 0..8 {
+                let x = chunk + bit;
+                if x < width && glyph.coverage[row * width + x] != 0 {
+                    byte |= 0x80 >> bit;
+                }
+            }
+            data.push(byte);
+        }
+    }
+    data
 }
 
 impl Strike {
@@ -775,6 +1073,161 @@ mod tests {
     }
 
     #[test]
+    fn mono_thresholds_coverage_to_one_bit() {
+        let mut coverage = [0, 1, 127, 128, 200, 255];
+        threshold_one_bit(&mut coverage);
+        assert_eq!(coverage, [0, 0, 0, 255, 255, 255]);
+    }
+
+    #[test]
+    fn packs_one_bit_rows_msb_first() {
+        // 10 px wide, 2 rows: row 0 has pixels 0, 8; row 1 has pixel 9.
+        let mut coverage = vec![0; 20];
+        coverage[0] = 255;
+        coverage[8] = 255;
+        coverage[19] = 255;
+        let glyph = Glyph {
+            c: 'x',
+            advance: 10,
+            left: 0,
+            top: 0,
+            width: 10,
+            height: 2,
+            coverage,
+        };
+        assert_eq!(
+            pack_one_bit(&glyph),
+            [0b1000_0000, 0b1000_0000, 0, 0b0100_0000]
+        );
+    }
+
+    #[test]
+    fn parses_mono_and_ppem_options() {
+        let options = parse_ttf_options(&[
+            "--bits".into(),
+            "1".into(),
+            "--ppem".into(),
+            "11,22".into(),
+            "--size".into(),
+            "8".into(),
+            "-o".into(),
+            "out.bvf".into(),
+            "in.ttf".into(),
+        ])
+        .unwrap();
+        assert_eq!(options.bits, 1);
+        assert_eq!(options.ppem, Some(vec![11.0, 22.0]));
+
+        let options = parse_ttf_options(&[
+            "--mono".into(),
+            "--size".into(),
+            "8".into(),
+            "in.ttf".into(),
+        ])
+        .unwrap();
+        assert_eq!(options.bits, 1);
+        assert_eq!(options.ppem, None);
+
+        assert!(parse_ttf_options(&["--bits".into(), "4".into()]).is_err());
+        assert!(
+            parse_ttf_options(&[
+                "--ppem".into(),
+                "11".into(),
+                "--scales".into(),
+                "1,2".into()
+            ])
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn wgl4_is_the_windows_glyph_list() {
+        assert_eq!(WGL4.len(), 650);
+        assert!(WGL4.windows(2).all(|pair| pair[0] < pair[1]));
+        for c in ['A', 'Ω', '€', '├', '☺'] {
+            assert!(WGL4.contains(&(c as u32)), "{c:?}");
+        }
+        assert!(!WGL4.contains(&0x1F600));
+    }
+
+    #[test]
+    fn latin1_is_the_printable_range() {
+        let charset = CharSet::from_name("latin1").unwrap();
+        assert_eq!(charset.codepoints.len(), 95 + 96);
+        for c in [' ', '~', '\u{a0}', 'ÿ'] {
+            assert!(charset.codepoints.contains(&(c as u32)), "{c:?}");
+        }
+        assert!(!charset.codepoints.contains(&0x0100));
+        assert!(CharSet::from_name("wgl4").is_some());
+        assert!(CharSet::from_name("utf8").is_none());
+    }
+
+    #[test]
+    fn parses_a_chars_file() {
+        let text = "# a comment\nU+0041 0x42 0043\ne # trailing comment\nD,E\n";
+        let mut codepoints = parse_chars(text).unwrap();
+        codepoints.sort_unstable();
+        codepoints.dedup();
+        assert_eq!(codepoints, [0x41, 0x42, 0x43, 0x44, 0x45, 0x65]);
+        assert!(parse_chars("hello").is_err());
+        assert!(parse_chars("U+D800").is_err());
+        assert!(parse_chars("# only a comment\n").is_err());
+    }
+
+    #[test]
+    fn parses_charset_options() {
+        let options = parse_ttf_options(&[
+            "--charset".into(),
+            "wgl4".into(),
+            "--size".into(),
+            "8".into(),
+            "in.ttf".into(),
+        ])
+        .unwrap();
+        assert_eq!(options.charset, Some(CharsetOption::Named("wgl4".into())));
+
+        let options = parse_ttf_options(&[
+            "--chars".into(),
+            "chars.txt".into(),
+            "--size".into(),
+            "8".into(),
+            "in.ttf".into(),
+        ])
+        .unwrap();
+        assert_eq!(
+            options.charset,
+            Some(CharsetOption::File("chars.txt".into()))
+        );
+
+        assert!(
+            parse_ttf_options(&[
+                "--charset".into(),
+                "utf8".into(),
+                "--size".into(),
+                "8".into()
+            ])
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn written_version_two_one_bit_fonts_load_in_bevel() {
+        let mut strike = tiny_strike();
+        strike.bits = 1;
+        threshold_one_bit(&mut strike.glyphs[0].coverage);
+        let font = bevel::Font::from_bytes(&write_bvf_v2(&[strike])).unwrap();
+        assert_eq!(font.name(), "Test");
+        assert_eq!(
+            font.strikes().collect::<Vec<_>>(),
+            [bevel::StrikeInfo {
+                point_size: 8,
+                weight: 400,
+                scale: 1,
+            }]
+        );
+    }
+
+    #[test]
     fn written_version_one_fonts_load_in_bevel() {
         let mut strike = tiny_strike();
         strike.bits = 1;
@@ -825,11 +1278,34 @@ mod tests {
         let bold = fs::read("/usr/share/wine/fonts/tahomabd.ttf").unwrap();
         let regular = Font::new(regular, 0).unwrap();
         let bold = Font::new(bold, 0).unwrap();
-        let strike = rasterize(&regular, "tahoma.ttf", "Test", 8, 400, 1, 14.666, false).unwrap();
+        let (strike, _) = rasterize(
+            &regular,
+            "tahoma.ttf",
+            "Test",
+            8,
+            400,
+            1,
+            14.666,
+            8,
+            None,
+            false,
+        )
+        .unwrap();
         assert!(strike.glyphs.len() > 200);
         assert!(strike.height > 5);
-        let bold_strike =
-            rasterize(&bold, "tahomabd.ttf", "Test", 8, 700, 1, 14.666, false).unwrap();
+        let (bold_strike, _) = rasterize(
+            &bold,
+            "tahomabd.ttf",
+            "Test",
+            8,
+            700,
+            1,
+            14.666,
+            8,
+            None,
+            false,
+        )
+        .unwrap();
         assert_eq!(bold_strike.weight, 700);
         let font = bevel::Font::from_bytes(&write_bvf_v2(&[strike, bold_strike])).unwrap();
         assert_eq!(font.strikes().count(), 2);

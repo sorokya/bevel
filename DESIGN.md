@@ -353,9 +353,9 @@ Because UI scaling uses whole numbers only (§8), a theme needs only a few font 
 1× and 2×. So fonts are **pre-drawn offline into bitmap strikes**:
 
 - **`tools/fontgen`** converts upstream fonts into a compact bevel strike format: glyph
-  bitmaps, advances and kerning. Classic strikes are 1-bit. XP/Vista strikes store 8-bit
-  coverage for grayscale antialiasing. Bitmap fonts (`.fon`) are converted directly; outline
-  fonts (`.ttf`) are rasterized by the tool.
+  bitmaps, advances and kerning. Classic and XP UI strikes are 1-bit; the XP caption and
+  Vista strikes store 8-bit coverage for grayscale antialiasing. Bitmap fonts (`.fon`) are
+  converted directly; outline fonts (`.ttf`) are rasterized and hinted by the tool.
 - At runtime no font rasterizer is needed. Strikes are copied into the glyph atlas on first
   use. This keeps binaries small and startup fast.
 - Apps that need arbitrary sizes (for example text inside a map viewport) can later enable an
@@ -371,34 +371,55 @@ upstream source, and the source needed to rebuild it.
 | Theme | Original | Look-alike | License |
 |---|---|---|---|
 | Classic | MS Sans Serif 8pt (bitmap) | Wine's `sserife.fon` replacement | LGPL-2.1-or-later |
-| XP | Tahoma 8pt | Wine's `tahoma.ttf`/`tahomabd.ttf` | LGPL-2.1-or-later |
-| Vista | Segoe UI 9pt | Selawik (Microsoft's open Segoe UI fallback) | OFL-1.1, Reserved Font Name "Selawik" |
+| XP UI | Tahoma 8pt (1-bit) | Droid Sans 8pt → "bevel XP Sans" | Apache-2.0 |
+| XP caption | Trebuchet MS Bold 10pt | Fira Sans Bold 10pt → "bevel Caption Sans" | OFL-1.1 |
+| Vista | Segoe UI 9pt | Selawik (Microsoft's open Segoe UI fallback) → "bevel UI Sans" | OFL-1.1, Reserved Font Name "Selawik" |
 | (apps) | Arial | Liberation Sans | OFL-1.1 |
 
-"MS Sans Serif", "Tahoma", "Segoe UI" and "Arial" are Microsoft/Monotype trademarks, used
-only to describe what a face stands in for, never as branding.
+"MS Sans Serif", "Tahoma", "Trebuchet MS", "Segoe UI", "Droid", "Fira Sans", "Selawik" and
+"Arial" are trademarks of their owners, used only to describe what a face stands in for,
+never as branding.
 
-**Verified (M0 item 10):**
+**Verified (M4 item 11, 2026-12-12):**
 
-- Wine's Tahoma replacement is an outline font with no embedded bitmaps: "Copyright (c) 2004
-  Larry Snyder, based on Bitstream Vera Sans", relicensed under LGPL-2.1-or-later (from the
-  font's own `name` table). `fontgen` therefore needs a TrueType rasterizer to produce 8-bit
-  strikes; the runtime still needs none. Wine's `marlett.ttf` (caption and scroll-bar glyphs)
-  is LGPL too, but the Classic theme already draws those glyphs as pixel patterns.
+- **XP UI text is Droid Sans, 1-bit hinted.** Wine's `tahoma.ttf` is not used: its outlines
+  render 15–20% too wide (File/Edit/Format/View/Help 18/20/36/23/23 versus XP's 15/17/33/21/20
+  with hinted 8-bit coverage), and although the file contains embedded 1-bit EBDT/EBLC strikes
+  at 11 px that match Microsoft's pixels exactly, their provenance is undocumented and the
+  rules forbid copying Microsoft bitmaps. Droid Sans (Apache-2.0, no Reserved Font Name)
+  regular measures 99.6% of Tahoma's width with an exact 13/11/−3 cell, cap 8, x-height 6 and
+  1 px stems; bold is ~91.5% wide with 2 px stems. The strikes are hinted with
+  `fontgen --bits 1` at 11 px and 22 px, because the XP screenshots contain no grayscale
+  antialiasing. See `docs/milestones/M4.md` Notes for the per-word numbers.
+- Several XP dialogs (Display Properties, Mouse) use MS Sans Serif through the "MS Shell Dlg"
+  alias rather than Tahoma, so the Classic `wine-ms-sans-serif.bvf` remains the right face for
+  them. Notepad's menu is Tahoma. The theme font roles may point different dialogs at either
+  face; M4 item 12 chooses.
+- Wine's Tahoma replacement also credits Larry Snyder / Bitstream Vera for its outlines and is
+  LGPL-2.1-or-later, but none of it is shipped. Wine's `marlett.ttf` (caption and scroll-bar
+  glyphs) is LGPL too; the Classic theme already draws those glyphs as pixel patterns.
 - Selawik is OFL-1.1 with Reserved Font Name "Selawik"
   ([Microsoft](https://learn.microsoft.com/en-us/typography/font-list/selawik),
   [source](https://github.com/Microsoft/Selawik)). The OFL FAQ treats format conversion as
-  creating a Modified Version, so our converted strikes must **not** be called Selawik: ship
-  them under another name ("bevel UI Sans, derived from Selawik"), with the OFL text.
+  creating a Modified Version, so our converted strikes must **not** be called Selawik: they
+  ship as "bevel UI Sans, derived from Selawik", with the OFL text, 8-bit coverage at 12 px and
+  24 px.
+- Fira Sans Bold v4.203 (OFL-1.1, no Reserved Font Name) ships as "bevel Caption Sans, derived
+  from Fira Sans" at 13 px and 26 px, bold only, 8-bit coverage. The XP caption's glyph edges
+  are grayscale-blended in the lossless screenshot, so thresholding would be wrong. The rename
+  is a trademark caution because "Fira Sans" is a Mozilla trademark.
 - The Classic font is done: `assets/fonts/wine-ms-sans-serif.bvf` with its provenance in
   `assets/fonts/README.md`.
 
-**Licensing:** the Wine faces are LGPL, and themes get embedded in app binaries, so they
-can't simply sit inside the MIT `bevel` crate. Plan: ship them in a separate crate
-(`bevel-fonts`, LGPL-2.1-or-later), enabled by a default feature that apps can turn off and
-replace with their own font files. During M0 the font lives only in the example, not in the
-published crate. *Get a second opinion on LGPL obligations for embedded font data before the
-first release that ships them.*
+**Licensing and distribution (decided in M4):** the converted faces stay in `assets/fonts/`
+with their license texts, provenance, input and output SHA-256 hashes and exact rebuild
+commands. Shipped strikes are subset to WGL4 (`fontgen --charset wgl4`) so an app embeds only
+the ~650 characters XP-era UI fonts covered; characters a face lacks are skipped. The
+`bevel` crate stays MIT and does not package the font data; there is no `bevel-fonts` crate. An app that embeds a strike must ship that strike's license text with its
+program. The Apache-2.0 (Droid) and OFL (Selawik, Fira) faces require no source offer; the LGPL
+Wine face used by Classic additionally requires offering its corresponding source (Wine's
+`fonts/ms_sans_serif.sfd` and build rules, plus `tools/fontgen`). This replaces the earlier
+`bevel-fonts` plan and settles the legal question.
 
 ### 9.3 Editing
 
@@ -525,8 +546,6 @@ How it is set up (M0, details in `docs/testing.md`):
 
 - Whether `xdg-toplevel-drag-v1` is usable through winit or needs `smithay-client-toolkit`
   *(research; popups are settled, see §5.4)*.
-- A second opinion on LGPL obligations for font data embedded in app binaries, before the
-  first release that ships the Wine faces (§9.2).
 - HiDPI behavior at 125%.
 - `Canvas`/`Viewport` API details, to be settled with the map editor.
 - Optional data binding between app state and widgets.
