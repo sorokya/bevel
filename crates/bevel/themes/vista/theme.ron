@@ -560,6 +560,12 @@ ThemeManifest(
         "Menu.RadioMark.Normal": (
             rect: (x: 182, y: 102, width: 13, height: 13),
         ),
+        "Menu.CheckMark.Hot": (
+            rect: (x: 200, y: 120, width: 13, height: 13),
+        ),
+        "Menu.RadioMark.Hot": (
+            rect: (x: 214, y: 120, width: 13, height: 13),
+        ),
         "Menu.SubmenuArrow.Normal": (
             rect: (x: 343, y: 102, width: 5, height: 9),
         ),
@@ -932,6 +938,70 @@ ThemeManifest(
         ),
         "TrackBar.ThumbVert.Disabled": (
             rect: (x: 235, y: 102, width: 21, height: 11),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "TrackBar.ThumbUp.Normal": (
+            rect: (x: 0, y: 120, width: 11, height: 21),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "TrackBar.ThumbUp.Hot": (
+            rect: (x: 12, y: 120, width: 11, height: 21),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "TrackBar.ThumbUp.Pressed": (
+            rect: (x: 24, y: 120, width: 11, height: 21),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "TrackBar.ThumbUp.Disabled": (
+            rect: (x: 36, y: 120, width: 11, height: 21),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "TrackBar.ThumbRect.Normal": (
+            rect: (x: 48, y: 120, width: 11, height: 21),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "TrackBar.ThumbRect.Hot": (
+            rect: (x: 60, y: 120, width: 11, height: 21),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "TrackBar.ThumbRect.Pressed": (
+            rect: (x: 72, y: 120, width: 11, height: 21),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "TrackBar.ThumbRect.Disabled": (
+            rect: (x: 84, y: 120, width: 11, height: 21),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "TrackBar.ThumbRight.Normal": (
+            rect: (x: 100, y: 120, width: 21, height: 11),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "TrackBar.ThumbRight.Hot": (
+            rect: (x: 122, y: 120, width: 21, height: 11),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "TrackBar.ThumbRight.Pressed": (
+            rect: (x: 144, y: 120, width: 21, height: 11),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "TrackBar.ThumbRight.Disabled": (
+            rect: (x: 166, y: 120, width: 21, height: 11),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "TrackBar.ThumbLeft.Normal": (
+            rect: (x: 100, y: 132, width: 21, height: 11),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "TrackBar.ThumbLeft.Hot": (
+            rect: (x: 122, y: 132, width: 21, height: 11),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "TrackBar.ThumbLeft.Pressed": (
+            rect: (x: 144, y: 132, width: 21, height: 11),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+        ),
+        "TrackBar.ThumbLeft.Disabled": (
+            rect: (x: 166, y: 132, width: 21, height: 11),
             margins: (left: 2, top: 2, right: 2, bottom: 2),
         ),
         "TrackBar.Tick.Horiz": (

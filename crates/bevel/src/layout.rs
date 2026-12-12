@@ -7,6 +7,7 @@ use crate::{
     app::WidgetEntry,
     geometry::{Point, Rect, Size},
     text::Font,
+    theme::ThemeMetrics,
     widget::{Align, WidgetId},
 };
 
@@ -20,6 +21,7 @@ pub(crate) fn layout_children<M: 'static>(
     parent: Size,
     area: Rect,
     font: Option<&Font>,
+    metrics: &ThemeMetrics,
 ) {
     let mut remaining = area;
     let order = [
@@ -47,7 +49,7 @@ pub(crate) fn layout_children<M: 'static>(
             let mut size = base.bounds.size();
             let has_children = !entry.children.is_empty();
             if base.auto_size
-                && let Some(preferred) = widget.preferred_size(font)
+                && let Some(preferred) = widget.preferred_size_themed(font, metrics)
             {
                 size = preferred;
             }
@@ -104,9 +106,17 @@ pub(crate) fn layout_children<M: 'static>(
                 // A scroll box lays out its children again if its scroll bars came or went.
                 for _ in 0..2 {
                     let entry = &widgets[id];
-                    let inner = entry.widget.align_rect(rect.size(), font);
+                    let inner = entry.widget.align_rect_themed(rect.size(), font, metrics);
                     let origin = entry.rect.origin() - entry.widget.scroll_offset();
-                    layout_children(widgets, &children, origin, rect.size(), inner, font);
+                    layout_children(
+                        widgets,
+                        &children,
+                        origin,
+                        rect.size(),
+                        inner,
+                        font,
+                        metrics,
+                    );
                     let extent = children
                         .iter()
                         .filter_map(|c| widgets.get(*c))

@@ -7,6 +7,7 @@ use crate::{
     geometry::{Point, Rect, Size},
     input::KeyEvent,
     text::Font,
+    theme::ThemeMetrics,
 };
 
 slotmap::new_key_type! {
@@ -387,6 +388,8 @@ pub struct EventCx<'a, M> {
     pub(crate) timer: Option<Option<std::time::Duration>>,
     /// A popup menu to show at a widget-relative point.
     pub(crate) menu: Option<(crate::menu::Menu<M>, Point)>,
+    /// The active theme's layout metrics, or Classic's when no data theme is set.
+    pub(crate) metrics: ThemeMetrics,
 }
 
 impl<'a, M> EventCx<'a, M> {
@@ -401,6 +404,7 @@ impl<'a, M> EventCx<'a, M> {
             popup: None,
             timer: None,
             menu: None,
+            metrics: ThemeMetrics::default(),
         }
     }
 
@@ -573,6 +577,7 @@ pub(crate) mod sealed {
         Wants,
     };
     use crate::paint::PaintCx;
+    use crate::theme::ThemeMetrics;
 
     /// The widget interface. Sealed for now: it will open up for custom widgets once it
     /// settles.
@@ -598,9 +603,28 @@ pub(crate) mod sealed {
         fn align_rect(&self, size: Size, _font: Option<&Font>) -> Rect {
             Rect::new(0, 0, size.width, size.height)
         }
+        /// [`align_rect`](Self::align_rect) with the active theme's metrics. Widgets whose
+        /// content area depends on a themed size override this; Classic uses the same
+        /// geometry because its metrics are the defaults.
+        fn align_rect_themed(
+            &self,
+            size: Size,
+            font: Option<&Font>,
+            _metrics: &ThemeMetrics,
+        ) -> Rect {
+            self.align_rect(size, font)
+        }
         /// The size AutoSize gives the widget.
         fn preferred_size(&self, _font: Option<&Font>) -> Option<Size> {
             None
+        }
+        /// [`preferred_size`](Self::preferred_size) with the active theme's metrics.
+        fn preferred_size_themed(
+            &self,
+            font: Option<&Font>,
+            _metrics: &ThemeMetrics,
+        ) -> Option<Size> {
+            self.preferred_size(font)
         }
         fn wants(&self) -> Wants {
             Wants::default()

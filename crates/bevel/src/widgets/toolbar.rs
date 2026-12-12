@@ -13,18 +13,15 @@ use crate::{
     paint::PaintCx,
     scroll::checker,
     text::{Font, TextStyle},
-    theme::classic::Edge,
+    theme::{Edge, ThemeMetrics},
     widget::{
         Accessible, Align, Base, EventCx, PointerEvent, PointerKind, Role, Widget,
         common_widget_methods, sealed::WidgetImpl,
     },
 };
 
-/// The etched line along the top (VCL's `EdgeBorders = [ebTop]`).
-const BORDER: i32 = 2;
-/// Space above the buttons of a raised (not flat) toolbar.
-const MARGIN: i32 = 2;
-/// The drop-down arrow part (`DDARROW_WIDTH`).
+/// The drop-down arrow part, kept as the Classic fallback glyph width.
+#[allow(dead_code)]
 const ARROW_PART: i32 = 11;
 const ARROW: [&str; 3] = ["#####", ".###.", "..#.."];
 
@@ -323,7 +320,7 @@ impl<M: 'static> ToolBar<M> {
     }
 
     /// The size of every non-separator button, and each button's own width.
-    fn button_metrics(&self, font: Option<&Font>) -> (i32, Vec<i32>) {
+    fn button_metrics(&self, font: Option<&Font>, metrics: &ThemeMetrics) -> (i32, Vec<i32>) {
         let measure = |text: &str| crate::text::measure(font, text, TextStyle::default()).width;
         let captions = self.show_captions;
         let height = if captions && !self.list {
@@ -333,14 +330,15 @@ impl<M: 'static> ToolBar<M> {
             self.button_size.height
         };
         // Buttons share one width, except in list style where each fits its caption.
+        let base_width = self.button_size.width.max(metrics.toolbar_button_width);
         let uniform = if captions && !self.list {
             self.buttons
                 .iter()
                 .filter(|b| !b.is_gap())
                 .map(|b| measure(&b.caption) + 8)
-                .fold(self.button_size.width, i32::max)
+                .fold(base_width, i32::max)
         } else {
-            self.button_size.width
+            base_width
         };
         let widths = self
             .buttons
@@ -354,7 +352,7 @@ impl<M: 'static> ToolBar<M> {
                     w = 3 + 16 + 4 + measure(&b.caption) + 5;
                 }
                 if b.style == ToolButtonStyle::DropDown {
-                    w += ARROW_PART;
+                    w += metrics.toolbar_arrow_width;
                 }
                 w
             })
@@ -363,9 +361,9 @@ impl<M: 'static> ToolBar<M> {
     }
 
     /// Each button's rectangle, relative to the toolbar.
-    fn layout(&self, font: Option<&Font>) -> Vec<Rect> {
-        let (height, widths) = self.button_metrics(font);
-        let top = self.top();
+    fn layout(&self, font: Option<&Font>, metrics: &ThemeMetrics) -> Vec<Rect> {
+        let (height, widths) = self.button_metrics(font, metrics);
+        let top = self.top(metrics);
         let mut x = 0;
         widths
             .into_iter()
@@ -377,19 +375,19 @@ impl<M: 'static> ToolBar<M> {
             .collect()
     }
 
-    fn top(&self) -> i32 {
-        BORDER + if self.flat { 0 } else { MARGIN }
+    fn top(&self, metrics: &ThemeMetrics) -> i32 {
+        metrics.toolbar_border + if self.flat { 0 } else { metrics.toolbar_margin }
     }
 
-    fn hit(&self, point: Point, font: Option<&Font>) -> Option<Hit> {
-        let rects = self.layout(font);
+    fn hit(&self, point: Point, font: Option<&Font>, metrics: &ThemeMetrics) -> Option<Hit> {
+        let rects = self.layout(font, metrics);
         let index = rects.iter().position(|r| r.contains(point))?;
         let button = &self.buttons[index];
         if button.is_gap() || !button.enabled {
             return None;
         }
         let arrow = button.style == ToolButtonStyle::DropDown
-            && point.x >= rects[index].right() - ARROW_PART;
+            && point.x >= rects[index].right() - metrics.toolbar_arrow_width;
         Some(Hit { index, arrow })
     }
 
@@ -427,12 +425,20 @@ impl<M: 'static> ToolBar<M> {
         }
     }
 
-    fn paint_button(&self, cx: &mut PaintCx<'_>, index: usize, rect: Rect) {
+    fn paint_button(&self, cx: &mut PaintCx<'_>, index: usize, rect: Rect, metrics: &ThemeMetrics) {
         let s = cx.scheme;
         let button = &self.buttons[index];
         match button.style {
             ToolButtonStyle::Separator | ToolButtonStyle::Divider => {
-                if self.flat || button.style == ToolButtonStyle::Divider {
+                let sep = Rect::new(
+                    rect.x + (rect.width - 2).max(0) / 2,
+                    rect.y + 2,
+                    2,
+                    (rect.height - 4).max(1),
+                );
+                if !cx.nine_slice_named("ToolBar.Separator.Normal", sep)
+                    && (self.flat || button.style == ToolButtonStyle::Divider)
+                {
                     // An etched line 3 px in, from 2 px below the top to 2 px above the
                     // bottom (measured on Windows 2000 Explorer).
                     let x = rect.x + (rect.width / 2 - 1);
@@ -450,13 +456,14 @@ impl<M: 'static> ToolBar<M> {
         let held = self.pressed.filter(|p| p.index == index);
         let held_main = held.is_some_and(|p| !p.arrow) && hot;
         let held_arrow = held.is_some_and(|p| p.arrow) && hot;
+        let arrow_width = metrics.toolbar_arrow_width;
         let (main, arrow_rect) = if button.style == ToolButtonStyle::DropDown {
             (
-                Rect::new(rect.x, rect.y, rect.width - ARROW_PART, rect.height),
+                Rect::new(rect.x, rect.y, rect.width - arrow_width, rect.height),
                 Some(Rect::new(
-                    rect.right() - ARROW_PART,
+                    rect.right() - arrow_width,
                     rect.y,
-                    ARROW_PART,
+                    arrow_width,
                     rect.height,
                 )),
             )
@@ -464,24 +471,60 @@ impl<M: 'static> ToolBar<M> {
             (rect, None)
         };
         let sunken = held_main || button.down;
-        if !self.flat || hot || sunken {
+        let themed = cx.part_named("ToolBar.Button.Normal").is_some();
+        if themed {
+            let name = if !enabled {
+                "ToolBar.Button.Disabled"
+            } else if held_main {
+                "ToolBar.Button.Pressed"
+            } else if button.down {
+                "ToolBar.Button.Checked"
+            } else if hot {
+                "ToolBar.Button.Hot"
+            } else {
+                "ToolBar.Button.Normal"
+            };
+            if !self.flat || hot || sunken || button.down {
+                cx.nine_slice_named(name, main);
+            }
+        } else if !self.flat || hot || sunken {
             self.paint_frame(cx, main, sunken, hot, button.down);
         }
         if let Some(arrow_rect) = arrow_rect {
-            if !self.flat || hot || held_arrow {
-                self.paint_frame(cx, arrow_rect, held_arrow, hot, false);
-            }
-            let shift = i32::from(held_arrow);
-            let origin = Point::new(
-                arrow_rect.x + (arrow_rect.width - 5) / 2 + shift,
-                arrow_rect.y + (arrow_rect.height - 3) / 2 + shift,
-            );
-            if enabled {
-                cx.list().pattern(origin, &ARROW, s.button_text);
+            if themed {
+                let name = if !enabled {
+                    "ToolBar.Button.Disabled"
+                } else if held_arrow {
+                    "ToolBar.Button.Pressed"
+                } else if hot {
+                    "ToolBar.Button.Hot"
+                } else {
+                    "ToolBar.Button.Normal"
+                };
+                cx.nine_slice_named(name, arrow_rect);
+                let arrow = Rect::new(
+                    arrow_rect.x + (arrow_rect.width - 7) / 2,
+                    arrow_rect.y + (arrow_rect.height - 4) / 2,
+                    7,
+                    4,
+                );
+                cx.nine_slice_named("ToolBar.DropdownArrow.Normal", arrow);
             } else {
-                cx.list()
-                    .pattern(origin + Point::new(1, 1), &ARROW, s.button_highlight);
-                cx.list().pattern(origin, &ARROW, s.button_shadow);
+                if !self.flat || hot || held_arrow {
+                    self.paint_frame(cx, arrow_rect, held_arrow, hot, false);
+                }
+                let shift = i32::from(held_arrow);
+                let origin = Point::new(
+                    arrow_rect.x + (arrow_rect.width - 5) / 2 + shift,
+                    arrow_rect.y + (arrow_rect.height - 3) / 2 + shift,
+                );
+                if enabled {
+                    cx.list().pattern(origin, &ARROW, s.button_text);
+                } else {
+                    cx.list()
+                        .pattern(origin + Point::new(1, 1), &ARROW, s.button_highlight);
+                    cx.list().pattern(origin, &ARROW, s.button_shadow);
+                }
             }
         }
 
@@ -527,7 +570,16 @@ impl<M: 'static> ToolBar<M> {
                 )
             };
             let caption = button.caption.clone();
-            cx.caption_text(origin, &caption, s.button_text, enabled, None);
+            if themed {
+                let color = if enabled {
+                    cx.text_color_named("ToolBar.Button.Normal", s.button_text)
+                } else {
+                    s.gray_text
+                };
+                cx.text(origin, &caption, color, TextStyle::default(), None);
+            } else {
+                cx.caption_text(origin, &caption, s.button_text, enabled, None);
+            }
         }
     }
 }
@@ -558,39 +610,52 @@ impl<M: 'static> WidgetImpl<M> for ToolBar<M> {
 
     /// As tall as the buttons, with the border and margins (29 px for 22 px buttons).
     fn preferred_size(&self, font: Option<&Font>) -> Option<Size> {
-        let (height, _) = self.button_metrics(font);
-        Some(Size::new(self.base.bounds.width, self.top() + height + 3))
+        let metrics = ThemeMetrics::default();
+        let (height, _) = self.button_metrics(font, &metrics);
+        Some(Size::new(
+            self.base.bounds.width,
+            self.top(&metrics) + height + 3,
+        ))
+    }
+
+    fn preferred_size_themed(&self, font: Option<&Font>, metrics: &ThemeMetrics) -> Option<Size> {
+        let (height, _) = self.button_metrics(font, metrics);
+        Some(Size::new(
+            self.base.bounds.width,
+            self.top(metrics) + height + 3,
+        ))
     }
 
     fn paint(&self, cx: &mut PaintCx<'_>) {
         let s = cx.scheme;
+        let metrics = *cx.metrics();
         let rect = cx.rect;
-        cx.list().fill_rect(rect, s.button_face);
-        // The etched line along the top.
-        cx.list()
-            .fill_rect(Rect::new(rect.x, rect.y, rect.width, 1), s.button_shadow);
-        cx.list().fill_rect(
-            Rect::new(rect.x, rect.y + 1, rect.width, 1),
-            s.button_highlight,
-        );
+        if !cx.nine_slice_named("ToolBar.Background.Normal", rect) {
+            cx.list().fill_rect(rect, s.button_face);
+            // The etched line along the top.
+            cx.list()
+                .fill_rect(Rect::new(rect.x, rect.y, rect.width, 1), s.button_shadow);
+            cx.list().fill_rect(
+                Rect::new(rect.x, rect.y + 1, rect.width, 1),
+                s.button_highlight,
+            );
+        }
         cx.list().push_clip(rect);
-        for (index, r) in self.layout(cx.text.font).into_iter().enumerate() {
-            self.paint_button(cx, index, r.translate(rect.origin()));
+        for (index, r) in self.layout(cx.text.font, &metrics).into_iter().enumerate() {
+            self.paint_button(cx, index, r.translate(rect.origin()), &metrics);
         }
         cx.list().pop_clip();
     }
 
     fn pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {
         let font = cx.font();
+        let metrics = cx.metrics;
         let hit = if event.inside {
-            self.hit(event.position, font)
+            self.hit(event.position, font, &metrics)
         } else {
             None
         };
-        let hot = hit.map(|h| Hit {
-            index: h.index,
-            arrow: false,
-        });
+        let hot = hit;
         if hot != self.hot {
             self.hot = hot;
             cx.request_redraw();
@@ -603,7 +668,7 @@ impl<M: 'static> WidgetImpl<M> for ToolBar<M> {
                 if hit.arrow {
                     // The arrow part drops the menu down at once, from the button's
                     // bottom-left corner.
-                    let rect = self.layout(font)[hit.index];
+                    let rect = self.layout(font, &metrics)[hit.index];
                     if let Some(menu) = self.buttons[hit.index].menu.clone() {
                         self.pressed = None;
                         self.hot = None;
@@ -650,12 +715,15 @@ mod tests {
 
     #[test]
     fn buttons_line_up_with_separators_and_arrows() {
-        let rects = bar().layout(None);
+        let rects = bar().layout(None, &ThemeMetrics::default());
         assert_eq!(rects[0], Rect::new(0, 4, 23, 22));
         assert_eq!(rects[1].width, 8);
         assert_eq!(rects[2].x, 31);
         assert_eq!(rects[5].width, 23 + 11);
-        assert_eq!(bar().flat(true).layout(None)[0].y, 2);
+        assert_eq!(
+            bar().flat(true).layout(None, &ThemeMetrics::default())[0].y,
+            2
+        );
         assert_eq!(
             WidgetImpl::<u8>::preferred_size(&bar(), None),
             Some(Size::new(150, 29))

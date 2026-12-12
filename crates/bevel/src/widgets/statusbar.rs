@@ -8,17 +8,12 @@ use crate::{
     geometry::{Point, Rect, Size},
     paint::PaintCx,
     text::{Font, TextStyle},
-    theme::classic::Edge,
+    theme::{Edge, ThemeMetrics},
     widget::{Accessible, Align, Base, Role, Widget, common_widget_methods, sealed::WidgetImpl},
     widgets::Alignment,
 };
 
-const TOP: i32 = 2;
-const GAP: i32 = 2;
-/// Where the text starts inside a panel.
-const TEXT_X: i32 = 4;
-/// The grip's box in the bottom-right corner, and the area that resizes the window.
-const GRIP_BOX: i32 = 13;
+/// The area that resizes the window.
 const GRIP_HIT: i32 = 17;
 
 /// The 12×12 grip glyph, measured on Windows 98: `H` highlight and `S` shadow lines.
@@ -163,35 +158,50 @@ impl StatusBar {
 
     /// The panels' rectangles in a bar of `size`: each starts 2 px after the one before,
     /// and the last runs to the end.
-    fn panel_rects(&self, size: Size) -> Vec<Rect> {
-        let height = size.height - TOP;
+    fn panel_rects(&self, size: Size, metrics: &ThemeMetrics) -> Vec<Rect> {
+        let height = size.height - metrics.status_top;
         if self.simple.is_some() {
-            return vec![Rect::new(0, TOP, size.width, height)];
+            return vec![Rect::new(0, metrics.status_top, size.width, height)];
         }
         let mut rects = Vec::with_capacity(self.panels.len());
         let mut right = 0;
         for (i, panel) in self.panels.iter().enumerate() {
-            let left = if i == 0 { 0 } else { right + GAP };
+            let left = if i == 0 {
+                0
+            } else {
+                right + metrics.status_gap
+            };
             right = if i + 1 == self.panels.len() {
                 size.width
             } else {
                 right + panel.width
             };
-            rects.push(Rect::new(left, TOP, (right - left).max(0), height));
+            rects.push(Rect::new(
+                left,
+                metrics.status_top,
+                (right - left).max(0),
+                height,
+            ));
         }
         rects
     }
 
-    fn paint_text(cx: &mut PaintCx<'_>, rect: Rect, text: &str, alignment: Alignment) {
+    fn paint_text(
+        cx: &mut PaintCx<'_>,
+        rect: Rect,
+        text: &str,
+        alignment: Alignment,
+        inset: i32,
+        color: crate::color::Color,
+    ) {
         let size = cx.measure(text, TextStyle::default());
         let inner = rect.inset(1);
         let x = match alignment {
-            Alignment::Left => rect.x + TEXT_X,
+            Alignment::Left => rect.x + inset,
             Alignment::Center => rect.x + (rect.width - size.width) / 2,
-            Alignment::Right => rect.right() - TEXT_X - size.width,
+            Alignment::Right => rect.right() - inset - size.width,
         };
         let y = rect.y + (rect.height - size.height) / 2;
-        let color = cx.scheme.button_text;
         cx.list().push_clip(inner);
         cx.text(Point::new(x, y), text, color, TextStyle::default(), None);
         cx.list().pop_clip();
@@ -241,40 +251,72 @@ impl<M> WidgetImpl<M> for StatusBar {
         Some(Size::new(self.base.bounds.width, (text + 7).max(20)))
     }
 
+    fn preferred_size_themed(&self, font: Option<&Font>, metrics: &ThemeMetrics) -> Option<Size> {
+        let text = crate::widgets::list::row_height(font);
+        Some(Size::new(
+            self.base.bounds.width,
+            (text + 7).max(metrics.status_height),
+        ))
+    }
+
     fn paint(&self, cx: &mut PaintCx<'_>) {
         let s = cx.scheme;
+        let metrics = *cx.metrics();
         let rect = cx.rect;
-        cx.list().fill_rect(rect, s.button_face);
-        let rects = self.panel_rects(rect.size());
+        let themed = cx.nine_slice_named("StatusBar.Background.Normal", rect);
+        if !themed {
+            cx.list().fill_rect(rect, s.button_face);
+        }
+        let rects = self.panel_rects(rect.size(), &metrics);
+        let text_color = cx.text_color_named("StatusBar.Background.Normal", s.button_text);
+        let inset = metrics.status_text_left;
         if let Some(text) = &self.simple {
             let r = rects[0].translate(rect.origin());
-            cx.edge(r, Edge::SunkenThin);
-            Self::paint_text(cx, r, text, Alignment::Left);
+            if !themed {
+                cx.edge(r, Edge::SunkenThin);
+            }
+            Self::paint_text(cx, r, text, Alignment::Left, inset, text_color);
         } else {
-            for (panel, r) in self.panels.iter().zip(rects) {
+            for (i, (panel, r)) in self.panels.iter().zip(rects).enumerate() {
                 let r = r.translate(rect.origin());
-                match panel.bevel {
-                    PanelBevel::Lowered => cx.edge(r, Edge::SunkenThin),
-                    PanelBevel::Raised => cx.edge(r, Edge::RaisedThin),
-                    PanelBevel::None => {}
+                if themed && panel.bevel == PanelBevel::Lowered {
+                    if i > 0 {
+                        let sep = Rect::new(r.x - metrics.status_gap, r.y, 2, r.height);
+                        cx.nine_slice_named("StatusBar.PanelSeparator.Normal", sep);
+                    }
+                } else {
+                    match panel.bevel {
+                        PanelBevel::Lowered => cx.edge(r, Edge::SunkenThin),
+                        PanelBevel::Raised => cx.edge(r, Edge::RaisedThin),
+                        PanelBevel::None => {}
+                    }
                 }
-                Self::paint_text(cx, r, &panel.text, panel.alignment);
+                Self::paint_text(cx, r, &panel.text, panel.alignment, inset, text_color);
             }
         }
         if cx.size_grip {
-            // A face-colored box over the last panel's corner, the glyph in its top-left.
-            let origin = Point::new(rect.right() - GRIP_BOX, rect.bottom() - GRIP_BOX);
-            let face = Rect::new(origin.x, origin.y, GRIP_BOX, GRIP_BOX);
-            cx.list().fill_rect(face, s.button_face);
-            for (y, row) in GRIP.iter().enumerate() {
-                for (x, c) in row.bytes().enumerate() {
-                    let color = match c {
-                        b'H' => s.button_highlight,
-                        b'S' => s.button_shadow,
-                        _ => continue,
-                    };
-                    let pixel = Rect::new(origin.x + x as i32, origin.y + y as i32, 1, 1);
-                    cx.list().fill_rect(pixel, color);
+            let origin = Point::new(
+                rect.right() - metrics.status_grip_box,
+                rect.bottom() - metrics.status_grip_box,
+            );
+            let face = Rect::new(
+                origin.x,
+                origin.y,
+                metrics.status_grip_box,
+                metrics.status_grip_box,
+            );
+            if !cx.nine_slice_named("StatusBar.SizeGrip.Normal", face) {
+                cx.list().fill_rect(face, s.button_face);
+                for (y, row) in GRIP.iter().enumerate() {
+                    for (x, c) in row.bytes().enumerate() {
+                        let color = match c {
+                            b'H' => s.button_highlight,
+                            b'S' => s.button_shadow,
+                            _ => continue,
+                        };
+                        let pixel = Rect::new(origin.x + x as i32, origin.y + y as i32, 1, 1);
+                        cx.list().fill_rect(pixel, color);
+                    }
                 }
             }
         }
@@ -303,11 +345,13 @@ mod tests {
             .panel(StatusPanel::new("a").width(240))
             .panel(StatusPanel::new("b").width(80))
             .panel(StatusPanel::new("c"));
-        let rects = bar.panel_rects(Size::new(500, 20));
+        let rects = bar.panel_rects(Size::new(500, 20), &ThemeMetrics::default());
         assert_eq!(rects[0], Rect::new(0, 2, 240, 18));
         assert_eq!(rects[1], Rect::new(242, 2, 78, 18));
         assert_eq!(rects[2], Rect::new(322, 2, 178, 18));
-        let simple = bar.simple_text("Ready").panel_rects(Size::new(500, 20));
+        let simple = bar
+            .simple_text("Ready")
+            .panel_rects(Size::new(500, 20), &ThemeMetrics::default());
         assert_eq!(simple, [Rect::new(0, 2, 500, 18)]);
     }
 }

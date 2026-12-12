@@ -14,9 +14,9 @@ use crate::{
     image::ImageList,
     input::{Key, KeyEvent},
     paint::PaintCx,
-    scroll::{Orientation, SIZE as BAR, Scroll},
+    scroll::{Orientation, Scroll},
     text::{Font, TextStyle, ellipsize},
-    theme::classic::Edge,
+    theme::{Edge, ThemeMetrics},
     widget::{
         Accessible, Base, Cursor, EventCx, PointerEvent, PointerKind, Role, Wants, Widget,
         common_widget_methods, sealed::WidgetImpl,
@@ -359,11 +359,12 @@ impl<M: 'static> ListView<M> {
         (row_height(font) + 1).max(image + 1)
     }
 
-    fn layout(&self, font: Option<&Font>) -> Layout {
+    fn layout(&self, font: Option<&Font>, metrics: &ThemeMetrics) -> Layout {
         let size = self.base.size();
+        let bar = metrics.scrollbar_size;
         let inner = Rect::from_origin_size(Point::default(), size).inset(BORDER);
         let header_h = if self.show_header {
-            HeaderCore::height(font)
+            HeaderCore::height(font, metrics)
         } else {
             0
         };
@@ -373,26 +374,26 @@ impl<M: 'static> ListView<M> {
         let (mut vbar, mut hbar) = (false, false);
         // Each bar takes room from the other direction: settle in two passes.
         for _ in 0..2 {
-            let w = inner.width - if vbar { BAR } else { 0 };
-            let h = inner.height - header_h - if hbar { BAR } else { 0 };
+            let w = inner.width - if vbar { bar } else { 0 };
+            let h = inner.height - header_h - if hbar { bar } else { 0 };
             hbar = width > w;
             vbar = content > i64::from(h);
         }
-        let client_w = inner.width - if vbar { BAR } else { 0 };
-        let client_h = inner.height - if hbar { BAR } else { 0 };
+        let client_w = inner.width - if vbar { bar } else { 0 };
+        let client_h = inner.height - if hbar { bar } else { 0 };
         Layout {
             header: Rect::new(inner.x, inner.y, client_w, header_h),
             rows: Rect::new(inner.x, inner.y + header_h, client_w, client_h - header_h),
-            vbar: vbar.then(|| Rect::new(inner.x + client_w, inner.y, BAR, client_h)),
-            hbar: hbar.then(|| Rect::new(inner.x, inner.y + client_h, client_w, BAR)),
+            vbar: vbar.then(|| Rect::new(inner.x + client_w, inner.y, bar, client_h)),
+            hbar: hbar.then(|| Rect::new(inner.x, inner.y + client_h, client_w, bar)),
             corner: (vbar && hbar)
-                .then(|| Rect::new(inner.x + client_w, inner.y + client_h, BAR, BAR)),
+                .then(|| Rect::new(inner.x + client_w, inner.y + client_h, bar, bar)),
         }
     }
 
     /// Updates both scroll ranges for the current size.
-    fn sync(&mut self, font: Option<&Font>) -> Layout {
-        let layout = self.layout(font);
+    fn sync(&mut self, font: Option<&Font>, metrics: &ThemeMetrics) -> Layout {
+        let layout = self.layout(font, metrics);
         let row = self.row_height(font);
         self.core.fit(layout.rows.height, row);
         self.hscroll
@@ -475,7 +476,12 @@ impl<M: 'static> ListView<M> {
             let (image, label) = self.label_rect(&item, y, row, font);
             let label = label.translate(Point::new(x0, 0));
             let full = Rect::new(x0, y, total, row);
-            if selected {
+            if selected
+                && !cx.nine_slice_named(
+                    "ListView.Item.Selected",
+                    if self.row_select { full } else { label },
+                )
+            {
                 cx.list()
                     .fill_rect(if self.row_select { full } else { label }, sel_back);
             }
@@ -585,7 +591,7 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
     }
 
     fn cursor(&self, point: Point) -> Cursor {
-        let layout = self.layout(None);
+        let layout = self.layout(None, &ThemeMetrics::default());
         if self.show_header && (self.header_mouse || layout.header.contains(point)) {
             self.header.cursor(point - layout.header.origin())
         } else {
@@ -595,12 +601,15 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
 
     fn paint(&self, cx: &mut PaintCx<'_>) {
         let s = cx.scheme;
+        let metrics = *cx.metrics();
         let rect = cx.rect;
         let font = cx.text.font;
         let row = self.row_height(font);
-        cx.list().fill_rect(rect, s.window);
-        cx.edge(rect, Edge::Sunken);
-        let layout = self.layout(font);
+        if !cx.nine_slice_named("ListView.Field.Normal", rect) {
+            cx.list().fill_rect(rect, s.window);
+            cx.edge(rect, Edge::Sunken);
+        }
+        let layout = self.layout(font, &metrics);
         let origin = rect.origin();
         if self.show_header {
             self.header.paint(cx, layout.header.translate(origin));
@@ -628,8 +637,9 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
 
     fn pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {
         let font = cx.font();
+        let metrics = cx.metrics;
         let row = self.row_height(font);
-        let layout = self.sync(font);
+        let layout = self.sync(font, &metrics);
         let down = event.kind == PointerKind::Down;
         for (bar, vertical) in [(layout.vbar, true), (layout.hbar, false)] {
             let Some(bar) = bar else { continue };
@@ -651,7 +661,11 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
             self.header_mouse = event.kind != PointerKind::Up;
             let mut local = event;
             local.position = event.position - layout.header.origin();
+            let hovered = self.header.hovered;
             let action = self.header.pointer(local, layout.header.height);
+            if hovered != self.header.hovered {
+                cx.request_redraw();
+            }
             cx.request_redraw();
             if let Some(HeaderAction::Click(column)) = action
                 && let Some(message) = &self.on_column_click
@@ -659,7 +673,7 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
                 cx.emit(message(column));
             }
             if matches!(action, Some(HeaderAction::Resize(_))) {
-                self.sync(font);
+                self.sync(font, &metrics);
             }
             return;
         }
@@ -688,7 +702,8 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
     }
 
     fn timer(&mut self, cx: &mut EventCx<'_, M>) {
-        let layout = self.sync(cx.font());
+        let metrics = cx.metrics;
+        let layout = self.sync(cx.font(), &metrics);
         for (bar, vertical) in [(layout.vbar, true), (layout.hbar, false)] {
             let Some(bar) = bar else { continue };
             let scroll = if vertical {
@@ -713,7 +728,8 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
         if !event.pressed || event.modifiers.alt {
             return false;
         }
-        self.sync(cx.font());
+        let metrics = cx.metrics;
+        self.sync(cx.font(), &metrics);
         match event.key {
             Key::Enter => {
                 if let (Some(row), Some(message)) = (self.core.caret, &self.on_activate) {
@@ -745,7 +761,8 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
     }
 
     fn text(&mut self, text: &str, cx: &mut EventCx<'_, M>) {
-        self.sync(cx.font());
+        let metrics = cx.metrics;
+        self.sync(cx.font(), &metrics);
         let items = &self.items;
         let changed = self
             .core
@@ -754,7 +771,8 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
     }
 
     fn wheel(&mut self, event: crate::widget::WheelEvent, cx: &mut EventCx<'_, M>) -> bool {
-        self.sync(cx.font());
+        let metrics = cx.metrics;
+        self.sync(cx.font(), &metrics);
         let scrolled = if event.horizontal {
             let pos = self.hscroll.pos();
             let scrolled = self.hscroll.set_pos(pos + event.lines * self.hscroll.line);
@@ -793,12 +811,12 @@ mod tests {
     #[test]
     fn bars_appear_as_needed() {
         let v = view();
-        let layout = v.layout(None);
+        let layout = v.layout(None, &ThemeMetrics::default());
         assert_eq!(layout.header, Rect::new(2, 2, 230, 17));
         assert!(layout.vbar.is_some(), "20 rows of 14 px don't fit");
         assert!(layout.hbar.is_none(), "230 px of columns fit");
         let wide = view().column(Column::new("Type").width(100));
-        let layout = wide.layout(None);
+        let layout = wide.layout(None, &ThemeMetrics::default());
         assert!(layout.hbar.is_some() && layout.corner.is_some());
         assert_eq!(view().row_height(None), 14);
         assert_eq!(view().images(ImageList::new(16, 16)).row_height(None), 17);

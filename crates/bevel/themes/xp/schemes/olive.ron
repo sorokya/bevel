@@ -217,7 +217,7 @@ Scheme(
         "splitter_grip": "#7f7f7f",
         "progress_track_top": "#ffffff",
         "progress_track_bottom": "#ece9d8",
-        "progress_track_border": "#aca899",
+        "progress_track_border": "#a3a894",
         "progress_chunk_highlight": "#d4f5a0",
         "progress_chunk_top": "#9be64c",
         "progress_chunk_mid": "#5cc41c",

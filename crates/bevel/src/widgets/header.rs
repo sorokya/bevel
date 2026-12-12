@@ -10,6 +10,7 @@ use crate::{
     geometry::{Point, Rect, Size},
     paint::PaintCx,
     text::{Font, TextStyle, ellipsize},
+    theme::ThemeMetrics,
     widget::{
         Accessible, Base, Cursor, EventCx, PointerEvent, PointerKind, Role, Widget,
         common_widget_methods, sealed::WidgetImpl,
@@ -19,8 +20,6 @@ use crate::{
 
 /// How far either side of a divider the pointer resizes the column (Wine's `DIVIDER_WIDTH`).
 const DIVIDER: i32 = 5;
-const TEXT_LEFT: i32 = 6;
-const TEXT_RIGHT: i32 = 7;
 
 /// A column of a [`Header`] or [`ListView`](crate::ListView) (VCL's `TListColumn`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -77,6 +76,10 @@ pub(crate) struct HeaderCore {
     pressed: Option<(usize, bool)>,
     /// The column being resized: (index, pointer x at the start, width at the start).
     resizing: Option<(usize, i32, i32)>,
+    /// The column under the pointer, for the XP hot look.
+    pub(crate) hovered: Option<usize>,
+    /// The sorted column and whether it is ascending, for the XP sort arrows.
+    pub(crate) sort: Option<(usize, bool)>,
 }
 
 impl HeaderCore {
@@ -88,9 +91,9 @@ impl HeaderCore {
         }
     }
 
-    /// The header's height for the font: the text and 4 px.
-    pub fn height(font: Option<&Font>) -> i32 {
-        crate::widgets::list::row_height(font) + 4
+    /// The header's height from the theme metrics.
+    pub fn height(_font: Option<&Font>, metrics: &ThemeMetrics) -> i32 {
+        metrics.header_height
     }
 
     /// The total width of the columns.
@@ -153,6 +156,13 @@ impl HeaderCore {
                 None
             }
             PointerKind::Move | PointerKind::Enter | PointerKind::Leave => {
+                if self.pressed.is_none() && self.resizing.is_none() {
+                    self.hovered = if p.y >= 0 && p.y < height {
+                        self.column_at(p.x)
+                    } else {
+                        None
+                    };
+                }
                 if let Some((index, start, width)) = self.resizing {
                     let new = (width + p.x - start).max(0);
                     if new != self.columns[index].width {
@@ -184,6 +194,7 @@ impl HeaderCore {
     /// Paints the header into `rect` (host coordinates).
     pub fn paint(&self, cx: &mut PaintCx<'_>, rect: Rect) {
         let s = cx.scheme;
+        let metrics = *cx.metrics();
         cx.list().push_clip(rect);
         cx.list().fill_rect(rect, s.button_face);
         let style = TextStyle::default();
@@ -195,35 +206,69 @@ impl HeaderCore {
                 continue;
             }
             let pushed = self.pressed == Some((i, true));
-            if pushed {
-                crate::theme::classic::frame_rect(cx.list(), item, s.button_shadow);
+            let state = if pushed {
+                "Header.Item.Pressed"
+            } else if self.hovered == Some(i) {
+                "Header.Item.Hot"
             } else {
-                crate::frame::paint_button_edge(cx.list(), item, false, s);
+                "Header.Item.Normal"
+            };
+            if !cx.nine_slice_named(state, item) {
+                if pushed {
+                    cx.frame_rect(item, s.button_shadow);
+                } else {
+                    crate::frame::paint_button_edge(cx.list(), item, false, s);
+                }
             }
             let shift = i32::from(pushed);
-            let room = item.width - TEXT_LEFT - TEXT_RIGHT;
+            let room = item.width - metrics.header_text_left - metrics.header_text_right;
             let text = ellipsize(cx.text.font, &column.caption, room.max(0), style);
             let width = cx.measure(&text, style).width;
+            let arrow_room = if self.sort.is_some_and(|(c, _)| c == i) {
+                11
+            } else {
+                0
+            };
+            let usable =
+                (item.width - metrics.header_text_left - metrics.header_text_right - arrow_room)
+                    .max(0);
             let x = match column.alignment {
-                Alignment::Left => item.x + TEXT_LEFT,
-                Alignment::Center => item.x + (item.width - width) / 2,
-                Alignment::Right => item.right() - TEXT_RIGHT - width,
+                Alignment::Left => item.x + metrics.header_text_left,
+                Alignment::Center => item.x + metrics.header_text_left + (usable - width) / 2,
+                Alignment::Right => item.right() - metrics.header_text_right - arrow_room - width,
             };
             cx.list().push_clip(item.inset(2));
-            let color = s.button_text;
-            cx.text(
-                Point::new(x + shift, item.y + 2 + shift),
-                &text,
-                color,
-                style,
-                None,
-            );
+            let color = cx.text_color_named(state, s.button_text);
+            let y = if state == "Header.Item.Normal" && cx.part_named(state).is_none() {
+                item.y + 2
+            } else {
+                item.y + (item.height - cx.measure("Wg", style).height) / 2
+            };
+            cx.text(Point::new(x + shift, y + shift), &text, color, style, None);
             cx.list().pop_clip();
+            if let Some((sorted, ascending)) = self.sort
+                && sorted == i
+            {
+                let name = if ascending {
+                    "Header.SortArrow.Up"
+                } else {
+                    "Header.SortArrow.Down"
+                };
+                let arrow = Rect::new(
+                    item.right() - metrics.header_text_right - 7,
+                    item.y + (item.height - 4) / 2,
+                    7,
+                    4,
+                );
+                cx.nine_slice_named(name, arrow);
+            }
         }
         // The rest of the row is an empty item.
         if end < rect.right() {
             let filler = Rect::new(end, rect.y, rect.right() - end + 2, rect.height);
-            crate::frame::paint_button_edge(cx.list(), filler, false, s);
+            if !cx.nine_slice_named("Header.Item.Normal", filler) {
+                crate::frame::paint_button_edge(cx.list(), filler, false, s);
+            }
         }
         cx.list().pop_clip();
     }
@@ -295,6 +340,18 @@ impl<M: 'static> Header<M> {
             c.caption = caption.into();
         }
     }
+
+    /// Shows the XP sort arrow on `column`, pointing up when `ascending` (or hides it with
+    /// `None`).
+    pub fn sort_indicator(mut self, sort: Option<(usize, bool)>) -> Self {
+        self.core.sort = sort;
+        self
+    }
+
+    /// Changes the sort arrow without rebuilding the header.
+    pub fn set_sort_indicator(&mut self, sort: Option<(usize, bool)>) {
+        self.core.sort = sort;
+    }
 }
 
 impl<M: 'static> Default for Header<M> {
@@ -322,7 +379,17 @@ impl<M: 'static> WidgetImpl<M> for Header<M> {
     }
 
     fn preferred_size(&self, font: Option<&Font>) -> Option<Size> {
-        Some(Size::new(self.base.bounds.width, HeaderCore::height(font)))
+        Some(Size::new(
+            self.base.bounds.width,
+            HeaderCore::height(font, &ThemeMetrics::default()),
+        ))
+    }
+
+    fn preferred_size_themed(&self, font: Option<&Font>, metrics: &ThemeMetrics) -> Option<Size> {
+        Some(Size::new(
+            self.base.bounds.width,
+            HeaderCore::height(font, metrics),
+        ))
     }
 
     fn cursor(&self, point: Point) -> Cursor {
@@ -336,8 +403,9 @@ impl<M: 'static> WidgetImpl<M> for Header<M> {
 
     fn pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {
         let tracking = self.core.is_tracking();
+        let hovered = self.core.hovered;
         let action = self.core.pointer(event, self.base.size().height);
-        if tracking || self.core.is_tracking() {
+        if tracking || self.core.is_tracking() || hovered != self.core.hovered {
             cx.request_redraw();
         }
         match action {

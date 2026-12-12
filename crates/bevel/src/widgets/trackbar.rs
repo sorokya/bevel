@@ -12,7 +12,7 @@ use crate::{
     input::{Key, KeyEvent},
     paint::PaintCx,
     scroll::Orientation,
-    theme::classic::Edge,
+    theme::Edge,
     widget::{
         Accessible, Base, EventCx, PointerEvent, PointerKind, Role, Widget, common_widget_methods,
         sealed::WidgetImpl,
@@ -68,6 +68,8 @@ pub struct TrackBar<M> {
     ticks: TickMarks,
     wide: bool,
     pressed: Option<Press>,
+    /// The pointer is over the thumb, for the XP hot look.
+    hovered: bool,
     /// Where the pointer is while a button is held, relative to the widget.
     pointer: Point,
     on_change: Option<Box<dyn Fn(i32) -> M>>,
@@ -113,6 +115,7 @@ impl<M: 'static> TrackBar<M> {
             ticks: TickMarks::default(),
             wide: true,
             pressed: None,
+            hovered: false,
             pointer: Point::default(),
             on_change: None,
         }
@@ -337,77 +340,90 @@ impl<M: 'static> TrackBar<M> {
         self.move_to(self.position + direction * self.page, cx);
         true
     }
-}
+    fn paint_themed(&self, cx: &mut PaintCx<'_>) {
+        let origin = cx.rect.origin();
+        let client = cx.rect;
+        let enabled = self.base.enabled;
+        let vertical = self.orientation == Orientation::Vertical;
+        cx.list().push_clip(client);
 
-/// The thumb's pixels, row by row across the bar from the client edge, `THUMB_WIDTH` along:
-/// `H` highlight, `L` light, `F` face, `S` shadow, `K` dark shadow, `.` nothing.
-fn thumb_rows(ticks: TickMarks, length: i32) -> Vec<&'static str> {
-    const TOP: [&str; 2] = ["HHHHHHHHHHK", "HLLLLLLLLSK"];
-    const SIDES: &str = "HLFFFFFFFSK";
-    const BOTTOM: [&str; 2] = ["HSSSSSSSSSK", "KKKKKKKKKKK"];
-    // The point, from the body to the tip (measured on Windows 98's pointed-down thumb).
-    const POINT: [&str; 5] = [
-        ".HLFFFFFSK.",
-        "..HLFFFSK..",
-        "...HLFSK...",
-        "....HSK....",
-        ".....K.....",
-    ];
-    let length = length as usize;
-    let mut rows = Vec::with_capacity(length);
-    match ticks {
-        TickMarks::BottomRight => {
-            rows.extend(TOP);
-            rows.resize(length - POINT.len(), SIDES);
-            rows.extend(POINT);
+        let channel = self.channel_rect().translate(origin);
+        let track = match (self.orientation, enabled) {
+            (Orientation::Horizontal, true) => "TrackBar.Track.HorizNormal",
+            (Orientation::Horizontal, false) => "TrackBar.Track.HorizDisabled",
+            (Orientation::Vertical, true) => "TrackBar.Track.VertNormal",
+            (Orientation::Vertical, false) => "TrackBar.Track.VertDisabled",
+        };
+        let thin = if vertical {
+            Rect::new(
+                channel.x + (channel.width - 4) / 2,
+                channel.y,
+                4,
+                channel.height,
+            )
+        } else {
+            Rect::new(
+                channel.x,
+                channel.y + (channel.height - 4) / 2,
+                channel.width,
+                4,
+            )
+        };
+        cx.nine_slice_named(track, thin);
+
+        // Ticks in the theme's tick color, same positions as Classic's measured ticks.
+        let tick = if vertical {
+            "TrackBar.Tick.Vert"
+        } else {
+            "TrackBar.Tick.Horiz"
+        };
+        let thumb_across = self.thumb_across();
+        let length = self.thumb_length();
+        let values = self.tick_values();
+        let travel = self.length() - 2 * TICK_INSET - 1;
+        for value in &values {
+            let along = self.place(*value, TICK_INSET, travel);
+            let len = 3;
+            if matches!(self.ticks, TickMarks::BottomRight | TickMarks::Both) {
+                let start = thumb_across + length + 1;
+                let rect = self.rect(along, start, 1, len).translate(origin);
+                cx.nine_slice_named(tick, rect);
+            }
+            if matches!(self.ticks, TickMarks::TopLeft | TickMarks::Both) {
+                let end = thumb_across - 2;
+                let rect = self.rect(along, end - len + 1, 1, len).translate(origin);
+                cx.nine_slice_named(tick, rect);
+            }
         }
-        TickMarks::TopLeft => {
-            // Not seen on a screenshot: the pointed-down thumb turned over, keeping the
-            // light on its top and left.
-            rows.extend(POINT.iter().rev());
-            rows.resize(length - BOTTOM.len(), SIDES);
-            rows.extend(BOTTOM);
-        }
-        TickMarks::Both | TickMarks::None => {
-            rows.extend(TOP);
-            rows.resize(length - BOTTOM.len(), SIDES);
-            rows.extend(BOTTOM);
-        }
-    }
-    rows
-}
 
-impl<M: 'static> WidgetImpl<M> for TrackBar<M> {
-    fn base(&self) -> &Base {
-        &self.base
-    }
+        let thumb = self.thumb_rect().translate(origin);
+        let pressed = matches!(self.pressed, Some(Press::Thumb { .. }));
+        let shape = match (vertical, self.ticks) {
+            (false, TickMarks::Both | TickMarks::None) => Shape::Rect,
+            (false, TickMarks::BottomRight) => Shape::Down,
+            (false, TickMarks::TopLeft) => Shape::Up,
+            (true, TickMarks::Both | TickMarks::None) => Shape::Vert,
+            (true, TickMarks::BottomRight) => Shape::Right,
+            (true, TickMarks::TopLeft) => Shape::Left,
+        };
+        let state = if !enabled {
+            "Disabled"
+        } else if pressed {
+            "Pressed"
+        } else if self.hovered {
+            "Hot"
+        } else {
+            "Normal"
+        };
+        cx.nine_slice_named(shape.part(state), thumb);
+        cx.list().pop_clip();
 
-    fn base_mut(&mut self) -> &mut Base {
-        &mut self.base
-    }
-
-    fn accessible(&self) -> Accessible {
-        Accessible {
-            role: Role::Slider,
-            name: String::new(),
-            value: Some(self.position.to_string()),
-            checked: None,
+        if cx.focused {
+            cx.focus_rect(client);
         }
     }
 
-    fn focusable(&self) -> bool {
-        true
-    }
-
-    fn wants(&self) -> crate::widget::Wants {
-        crate::widget::Wants {
-            arrows: true,
-            chars: false,
-            all_keys: false,
-        }
-    }
-
-    fn paint(&self, cx: &mut PaintCx<'_>) {
+    fn paint_classic(&self, cx: &mut PaintCx<'_>) {
         let origin = cx.rect.origin();
         let s = cx.scheme.clone();
         let client = cx.rect;
@@ -483,9 +499,138 @@ impl<M: 'static> WidgetImpl<M> for TrackBar<M> {
             cx.focus_rect(client);
         }
     }
+}
+
+/// The thumb art that points at the ticks, or the rectangular one when ticks are on
+/// both sides or none.
+#[derive(Debug, Clone, Copy)]
+enum Shape {
+    Down,
+    Up,
+    Right,
+    Left,
+    Rect,
+    Vert,
+}
+
+impl Shape {
+    fn part(self, state: &str) -> &'static str {
+        match (self, state) {
+            (Self::Down, "Disabled") => "TrackBar.Thumb.Disabled",
+            (Self::Down, "Pressed") => "TrackBar.Thumb.Pressed",
+            (Self::Down, "Hot") => "TrackBar.Thumb.Hot",
+            (Self::Down, _) => "TrackBar.Thumb.Normal",
+            (Self::Up, "Disabled") => "TrackBar.ThumbUp.Disabled",
+            (Self::Up, "Pressed") => "TrackBar.ThumbUp.Pressed",
+            (Self::Up, "Hot") => "TrackBar.ThumbUp.Hot",
+            (Self::Up, _) => "TrackBar.ThumbUp.Normal",
+            (Self::Right, "Disabled") => "TrackBar.ThumbRight.Disabled",
+            (Self::Right, "Pressed") => "TrackBar.ThumbRight.Pressed",
+            (Self::Right, "Hot") => "TrackBar.ThumbRight.Hot",
+            (Self::Right, _) => "TrackBar.ThumbRight.Normal",
+            (Self::Left, "Disabled") => "TrackBar.ThumbLeft.Disabled",
+            (Self::Left, "Pressed") => "TrackBar.ThumbLeft.Pressed",
+            (Self::Left, "Hot") => "TrackBar.ThumbLeft.Hot",
+            (Self::Left, _) => "TrackBar.ThumbLeft.Normal",
+            (Self::Rect, "Disabled") => "TrackBar.ThumbRect.Disabled",
+            (Self::Rect, "Pressed") => "TrackBar.ThumbRect.Pressed",
+            (Self::Rect, "Hot") => "TrackBar.ThumbRect.Hot",
+            (Self::Rect, _) => "TrackBar.ThumbRect.Normal",
+            (Self::Vert, "Disabled") => "TrackBar.ThumbVert.Disabled",
+            (Self::Vert, "Pressed") => "TrackBar.ThumbVert.Pressed",
+            (Self::Vert, "Hot") => "TrackBar.ThumbVert.Hot",
+            (Self::Vert, _) => "TrackBar.ThumbVert.Normal",
+        }
+    }
+}
+
+/// The thumb's pixels, row by row across the bar from the client edge, `THUMB_WIDTH` along:
+/// `H` highlight, `L` light, `F` face, `S` shadow, `K` dark shadow, `.` nothing.
+fn thumb_rows(ticks: TickMarks, length: i32) -> Vec<&'static str> {
+    const TOP: [&str; 2] = ["HHHHHHHHHHK", "HLLLLLLLLSK"];
+    const SIDES: &str = "HLFFFFFFFSK";
+    const BOTTOM: [&str; 2] = ["HSSSSSSSSSK", "KKKKKKKKKKK"];
+    // The point, from the body to the tip (measured on Windows 98's pointed-down thumb).
+    const POINT: [&str; 5] = [
+        ".HLFFFFFSK.",
+        "..HLFFFSK..",
+        "...HLFSK...",
+        "....HSK....",
+        ".....K.....",
+    ];
+    let length = length as usize;
+    let mut rows = Vec::with_capacity(length);
+    match ticks {
+        TickMarks::BottomRight => {
+            rows.extend(TOP);
+            rows.resize(length - POINT.len(), SIDES);
+            rows.extend(POINT);
+        }
+        TickMarks::TopLeft => {
+            // Not seen on a screenshot: the pointed-down thumb turned over, keeping the
+            // light on its top and left.
+            rows.extend(POINT.iter().rev());
+            rows.resize(length - BOTTOM.len(), SIDES);
+            rows.extend(BOTTOM);
+        }
+        TickMarks::Both | TickMarks::None => {
+            rows.extend(TOP);
+            rows.resize(length - BOTTOM.len(), SIDES);
+            rows.extend(BOTTOM);
+        }
+    }
+    rows
+}
+
+impl<M: 'static> WidgetImpl<M> for TrackBar<M> {
+    fn base(&self) -> &Base {
+        &self.base
+    }
+
+    fn base_mut(&mut self) -> &mut Base {
+        &mut self.base
+    }
+
+    fn accessible(&self) -> Accessible {
+        Accessible {
+            role: Role::Slider,
+            name: String::new(),
+            value: Some(self.position.to_string()),
+            checked: None,
+        }
+    }
+
+    fn focusable(&self) -> bool {
+        true
+    }
+
+    fn wants(&self) -> crate::widget::Wants {
+        crate::widget::Wants {
+            arrows: true,
+            chars: false,
+            all_keys: false,
+        }
+    }
+
+    fn paint(&self, cx: &mut PaintCx<'_>) {
+        let name = match self.orientation {
+            Orientation::Horizontal => "TrackBar.Track.HorizNormal",
+            Orientation::Vertical => "TrackBar.Track.VertNormal",
+        };
+        if cx.part_named(name).is_some() {
+            self.paint_themed(cx);
+        } else {
+            self.paint_classic(cx);
+        }
+    }
 
     fn pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {
         self.pointer = event.position;
+        let hovered = event.inside && self.thumb_rect().contains(event.position);
+        if hovered != self.hovered {
+            self.hovered = hovered;
+            cx.request_redraw();
+        }
         match event.kind {
             PointerKind::Down => {
                 let thumb = self.thumb_rect();

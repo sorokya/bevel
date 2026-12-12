@@ -8,7 +8,7 @@
 // exactly what runtime recoloring understands: lerp(role A, role B, blend) * shade.
 AtlasRecipe(
     width: 512,
-    height: 152,
+    height: 176,
     parts: {
         "Window.Frame.Resizable": [
             // 5 px frame ring
@@ -1289,7 +1289,6 @@ AtlasRecipe(
         "Menu.PopupItem.Hot": [
             RoundedRect(
                 rect: (x: 0, y: 0, width: 16, height: 18),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Gradient(
                     rect: (x: 0, y: 0, width: 16, height: 18),
                     direction: Vertical,
@@ -1298,13 +1297,11 @@ AtlasRecipe(
                         (at: 1.000, role: "menu_hot_bottom"),
                     ],
                 ),
-                border: (role: "menu_hot_border", width: 1),
             ),
         ],
         "Menu.BarItem.Hot": [
             RoundedRect(
                 rect: (x: 0, y: 0, width: 16, height: 19),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Gradient(
                     rect: (x: 0, y: 0, width: 16, height: 19),
                     direction: Vertical,
@@ -1313,7 +1310,6 @@ AtlasRecipe(
                         (at: 1.000, role: "menu_hot_bottom"),
                     ],
                 ),
-                border: (role: "menu_hot_border", width: 1),
             ),
         ],
         "Menu.Separator.Normal": [
@@ -1332,21 +1328,42 @@ AtlasRecipe(
             Pattern(
                 at: (2, 2),
                 rows: ["........c", ".......cc", "......cc.", "a....cc..", "aa..cc...", ".aacc....", "..bb.....", "...b.....", "........."],
-                colors: { "a": (role: "checkbox_mark_dark"), "b": (role: "checkbox_mark"), "c": (role: "checkbox_mark_light") },
+                colors: { "a": (role: "menu_text"), "b": (role: "menu_text"), "c": (role: "menu_text") },
             ),
         ],
         "Menu.RadioMark.Normal": [
             Ellipse(
                 rect: (x: 4, y: 4, width: 5, height: 5),
-                fill: (role: "radio_dot_dark"),
+                fill: (role: "menu_text"),
             ),
             Ellipse(
                 rect: (x: 5, y: 5, width: 3, height: 3),
-                fill: (role: "radio_dot"),
+                fill: (role: "menu_text"),
             ),
             Ellipse(
                 rect: (x: 5, y: 5, width: 1, height: 1),
-                fill: (role: "radio_dot_light"),
+                fill: (role: "menu_text"),
+            ),
+        ],
+        "Menu.CheckMark.Hot": [
+            Pattern(
+                at: (2, 2),
+                rows: ["........c", ".......cc", "......cc.", "a....cc..", "aa..cc...", ".aacc....", "..bb.....", "...b.....", "........."],
+                colors: { "a": (role: "highlight_text"), "b": (role: "highlight_text"), "c": (role: "highlight_text") },
+            ),
+        ],
+        "Menu.RadioMark.Hot": [
+            Ellipse(
+                rect: (x: 4, y: 4, width: 5, height: 5),
+                fill: (role: "highlight_text"),
+            ),
+            Ellipse(
+                rect: (x: 5, y: 5, width: 3, height: 3),
+                fill: (role: "highlight_text"),
+            ),
+            Ellipse(
+                rect: (x: 5, y: 5, width: 1, height: 1),
+                fill: (role: "highlight_text"),
             ),
         ],
         "Menu.SubmenuArrow.Normal": [
@@ -2230,7 +2247,6 @@ AtlasRecipe(
                 rect: (x: 0, y: 0, width: 18, height: 18),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Solid((role: "toolbar")),
-                border: (role: "toolbar_border", width: 1),
             ),
         ],
         "ToolBar.Button.Hot": [
@@ -2283,7 +2299,6 @@ AtlasRecipe(
                 rect: (x: 0, y: 0, width: 18, height: 18),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Solid((role: "toolbar")),
-                border: (role: "toolbar_border", width: 1),
             ),
         ],
         "ToolBar.Separator.Normal": [
@@ -2637,8 +2652,10 @@ AtlasRecipe(
                     rect: (x: 0, y: 0, width: 24, height: 21),
                     direction: Vertical,
                     stops: [
-                        (at: 0.000, role: "tab_hot_top"),
-                        (at: 1.000, role: "tab_hot_bottom"),
+                        (at: 0.000, role: "tab_selected_top"),
+                        (at: 0.100, role: "tab_selected_mid"),
+                        (at: 0.160, role: "tab_face_top"),
+                        (at: 1.000, role: "tab_face_bottom"),
                     ],
                 ),
                 border: (role: "tab_border", width: 1),
@@ -2684,8 +2701,10 @@ AtlasRecipe(
                     rect: (x: 0, y: 0, width: 24, height: 21),
                     direction: Vertical,
                     stops: [
-                        (at: 0.000, role: "tab_hot_top"),
-                        (at: 1.000, role: "tab_hot_bottom"),
+                        (at: 0.000, role: "tab_selected_top"),
+                        (at: 0.100, role: "tab_selected_mid"),
+                        (at: 0.160, role: "tab_face_top"),
+                        (at: 1.000, role: "tab_face_bottom"),
                     ],
                 ),
                 border: (role: "tab_border", width: 1),
@@ -2731,8 +2750,10 @@ AtlasRecipe(
                     rect: (x: 0, y: 0, width: 24, height: 21),
                     direction: Vertical,
                     stops: [
-                        (at: 0.000, role: "tab_hot_top"),
-                        (at: 1.000, role: "tab_hot_bottom"),
+                        (at: 0.000, role: "tab_selected_top"),
+                        (at: 0.100, role: "tab_selected_mid"),
+                        (at: 0.160, role: "tab_face_top"),
+                        (at: 1.000, role: "tab_face_bottom"),
                     ],
                 ),
                 border: (role: "tab_border", width: 1),
@@ -2818,10 +2839,10 @@ AtlasRecipe(
         ],
         "Progress.Chunk.Normal": [
             RoundedRect(
-                rect: (x: 0, y: 0, width: 12, height: 12),
+                rect: (x: 0, y: 0, width: 8, height: 12),
                 radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
                 fill: Gradient(
-                    rect: (x: 0, y: 0, width: 12, height: 12),
+                    rect: (x: 0, y: 0, width: 8, height: 12),
                     direction: Vertical,
                     stops: [
                         (at: 0.000, role: "progress_chunk_highlight"),
@@ -2830,15 +2851,14 @@ AtlasRecipe(
                         (at: 1.000, role: "progress_chunk_bottom"),
                     ],
                 ),
-                border: (role: "progress_chunk_border", width: 1),
             ),
         ],
         "Progress.Chunk.Vertical": [
             RoundedRect(
-                rect: (x: 0, y: 0, width: 12, height: 12),
+                rect: (x: 0, y: 0, width: 12, height: 8),
                 radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
                 fill: Gradient(
-                    rect: (x: 0, y: 0, width: 12, height: 12),
+                    rect: (x: 0, y: 0, width: 12, height: 8),
                     direction: Horizontal,
                     stops: [
                         (at: 0.000, role: "progress_chunk_highlight"),
@@ -2847,79 +2867,41 @@ AtlasRecipe(
                         (at: 1.000, role: "progress_chunk_bottom"),
                     ],
                 ),
-                border: (role: "progress_chunk_border", width: 1),
             ),
         ],
         "TrackBar.Track.HorizNormal": [
-            RoundedRect(
-                rect: (x: 0, y: 0, width: 16, height: 3),
-                fill: Gradient(
-                    rect: (x: 0, y: 0, width: 16, height: 3),
-                    direction: Vertical,
-                    stops: [
-                        (at: 0.000, role: "track_channel_fill"),
-                        (at: 1.000, role: "track_channel"),
-                    ],
-                ),
-                border: (role: "track_channel_border", width: 1),
+            Pattern(
+                at: (0, 0),
+                rows: ["aaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbb", "bbbbbbbbbbbbbbbb", "cccccccccccccccc"],
+                colors: { "a": (role: "track_channel"), "b": (role: "track_channel_fill"), "c": (role: "window") },
             ),
         ],
         "TrackBar.Track.HorizDisabled": [
-            RoundedRect(
-                rect: (x: 0, y: 0, width: 16, height: 3),
-                fill: Solid((role: "track_channel_fill")),
-                border: (role: "track_channel_border", width: 1),
+            Pattern(
+                at: (0, 0),
+                rows: ["aaaaaaaaaaaaaaaa", "dddddddddddddddd", "dddddddddddddddd", "dddddddddddddddd"],
+                colors: { "a": (role: "track_channel_border"), "d": (role: "track_channel_fill") },
             ),
         ],
         "TrackBar.Track.VertNormal": [
-            RoundedRect(
-                rect: (x: 0, y: 0, width: 3, height: 16),
-                fill: Gradient(
-                    rect: (x: 0, y: 0, width: 3, height: 16),
-                    direction: Horizontal,
-                    stops: [
-                        (at: 0.000, role: "track_channel_fill"),
-                        (at: 1.000, role: "track_channel"),
-                    ],
-                ),
-                border: (role: "track_channel_border", width: 1),
+            Pattern(
+                at: (0, 0),
+                rows: ["abbc","abbc","abbc","abbc","abbc","abbc","abbc","abbc","abbc","abbc","abbc","abbc","abbc","abbc","abbc","abbc"],
+                colors: { "a": (role: "track_channel"), "b": (role: "track_channel_fill"), "c": (role: "window") },
             ),
         ],
         "TrackBar.Track.VertDisabled": [
-            RoundedRect(
-                rect: (x: 0, y: 0, width: 3, height: 16),
-                fill: Solid((role: "track_channel_fill")),
-                border: (role: "track_channel_border", width: 1),
+            Pattern(
+                at: (0, 0),
+                rows: ["addd","addd","addd","addd","addd","addd","addd","addd","addd","addd","addd","addd","addd","addd","addd","addd"],
+                colors: { "a": (role: "track_channel_border"), "d": (role: "track_channel_fill") },
             ),
         ],
         "TrackBar.Thumb.Normal": [
-            RoundedRect(
-                rect: (x: 0, y: 0, width: 11, height: 21),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                fill: Gradient(
-                    rect: (x: 0, y: 0, width: 11, height: 21),
-                    direction: Vertical,
-                    stops: [
-                        (at: 0.000, role: "track_thumb_top"),
-                        (at: 1.000, role: "track_thumb_bottom"),
-                    ],
-                ),
-                border: (role: "track_thumb_border", width: 1),
-            ),
             Pattern(
-                at: (2, 0),
-                rows: ["#######", "#######"],
-                colors: { "#": (role: "track_thumb_green") },
-            ),
-            Pattern(
-                at: (4, 9),
-                rows: ["...", "###", "..."],
-                colors: { "#": (role: "track_thumb_grip") },
-            ),
-            Pattern(
-                at: (2, 19),
-                rows: ["#######", "#######"],
-                colors: { "#": (role: "track_thumb_green") },
+                at: (0, 0),
+                rows: ["OGGGGGGGGGO", "OGGGGGGGGGO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTRTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OGFFFFFFFGO", ".OGFFFFFGO.", "..OGFFFGO..", "...OGFGO...", "....OGO....", ".....G....."],
+                colors: { "O": (role: "track_thumb_border"), "G": (role: "track_thumb_green"), "T": (role: "track_thumb_top"), "F": (role: "track_thumb_bottom"), "R": (role: "track_thumb_grip") },
             ),
         ],
         "TrackBar.ThumbVert.Normal": [
@@ -2953,33 +2935,10 @@ AtlasRecipe(
             ),
         ],
         "TrackBar.Thumb.Hot": [
-            RoundedRect(
-                rect: (x: 0, y: 0, width: 11, height: 21),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                fill: Gradient(
-                    rect: (x: 0, y: 0, width: 11, height: 21),
-                    direction: Vertical,
-                    stops: [
-                        (at: 0.000, role: "track_thumb_hot_top"),
-                        (at: 1.000, role: "track_thumb_hot_bottom"),
-                    ],
-                ),
-                border: (role: "track_thumb_border", width: 1),
-            ),
             Pattern(
-                at: (2, 0),
-                rows: ["#######", "#######"],
-                colors: { "#": (role: "track_thumb_green") },
-            ),
-            Pattern(
-                at: (4, 9),
-                rows: ["...", "###", "..."],
-                colors: { "#": (role: "track_thumb_grip") },
-            ),
-            Pattern(
-                at: (2, 19),
-                rows: ["#######", "#######"],
-                colors: { "#": (role: "track_thumb_green") },
+                at: (0, 0),
+                rows: ["OGGGGGGGGGO", "OGGGGGGGGGO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTRTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OGFFFFFFFGO", ".OGFFFFFGO.", "..OGFFFGO..", "...OGFGO...", "....OGO....", ".....G....."],
+                colors: { "O": (role: "track_thumb_border"), "G": (role: "track_thumb_green"), "T": (role: "track_thumb_hot_top"), "F": (role: "track_thumb_hot_bottom"), "R": (role: "track_thumb_grip") },
             ),
         ],
         "TrackBar.ThumbVert.Hot": [
@@ -3013,33 +2972,10 @@ AtlasRecipe(
             ),
         ],
         "TrackBar.Thumb.Pressed": [
-            RoundedRect(
-                rect: (x: 0, y: 0, width: 11, height: 21),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                fill: Gradient(
-                    rect: (x: 0, y: 0, width: 11, height: 21),
-                    direction: Vertical,
-                    stops: [
-                        (at: 0.000, role: "track_thumb_pressed_top"),
-                        (at: 1.000, role: "track_thumb_pressed_bottom"),
-                    ],
-                ),
-                border: (role: "track_thumb_border", width: 1),
-            ),
             Pattern(
-                at: (2, 0),
-                rows: ["#######", "#######"],
-                colors: { "#": (role: "track_thumb_green_dark") },
-            ),
-            Pattern(
-                at: (4, 9),
-                rows: ["...", "###", "..."],
-                colors: { "#": (role: "track_thumb_grip") },
-            ),
-            Pattern(
-                at: (2, 19),
-                rows: ["#######", "#######"],
-                colors: { "#": (role: "track_thumb_green_dark") },
+                at: (0, 0),
+                rows: ["OGGGGGGGGGO", "OGGGGGGGGGO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTRTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OGFFFFFFFGO", ".OGFFFFFGO.", "..OGFFFGO..", "...OGFGO...", "....OGO....", ".....G....."],
+                colors: { "O": (role: "track_thumb_border"), "G": (role: "track_thumb_green_dark"), "T": (role: "track_thumb_pressed_top"), "F": (role: "track_thumb_pressed_bottom"), "R": (role: "track_thumb_grip") },
             ),
         ],
         "TrackBar.ThumbVert.Pressed": [
@@ -3073,33 +3009,10 @@ AtlasRecipe(
             ),
         ],
         "TrackBar.Thumb.Disabled": [
-            RoundedRect(
-                rect: (x: 0, y: 0, width: 11, height: 21),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                fill: Gradient(
-                    rect: (x: 0, y: 0, width: 11, height: 21),
-                    direction: Vertical,
-                    stops: [
-                        (at: 0.000, role: "track_thumb_disabled_face"),
-                        (at: 1.000, role: "track_thumb_disabled_face"),
-                    ],
-                ),
-                border: (role: "track_thumb_disabled_border", width: 1),
-            ),
             Pattern(
-                at: (2, 0),
-                rows: ["#######", "#######"],
-                colors: { "#": (role: "checkbox_mark_disabled") },
-            ),
-            Pattern(
-                at: (4, 9),
-                rows: ["...", "###", "..."],
-                colors: { "#": (role: "track_thumb_grip") },
-            ),
-            Pattern(
-                at: (2, 19),
-                rows: ["#######", "#######"],
-                colors: { "#": (role: "checkbox_mark_disabled") },
+                at: (0, 0),
+                rows: ["OGGGGGGGGGO", "OGGGGGGGGGO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTRTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OGFFFFFFFGO", ".OGFFFFFGO.", "..OGFFFGO..", "...OGFGO...", "....OGO....", ".....G....."],
+                colors: { "O": (role: "track_thumb_disabled_border"), "G": (role: "checkbox_mark_disabled"), "T": (role: "track_thumb_disabled_face"), "F": (role: "track_thumb_disabled_face"), "R": (role: "track_thumb_grip") },
             ),
         ],
         "TrackBar.ThumbVert.Disabled": [
@@ -3130,6 +3043,210 @@ AtlasRecipe(
                 at: (19, 2),
                 rows: ["##", "##", "##", "##", "##", "##", "##"],
                 colors: { "#": (role: "checkbox_mark_disabled") },
+            ),
+        ],
+        "TrackBar.ThumbUp.Normal": [
+            Pattern(
+                at: (0, 0),
+                rows: [".....G.....", "....OGO....", "...OGFGO...", "..OGFFFGO..", ".OGFFFFFGO.", "OGFFFFFFFGO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTRTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OGGGGGGGGGO", "OGGGGGGGGGO"],
+                colors: { "O": (role: "track_thumb_border"), "G": (role: "track_thumb_green"), "T": (role: "track_thumb_top"), "F": (role: "track_thumb_bottom"), "R": (role: "track_thumb_grip") },
+            ),
+        ],
+        "TrackBar.ThumbUp.Hot": [
+            Pattern(
+                at: (0, 0),
+                rows: [".....G.....", "....OGO....", "...OGFGO...", "..OGFFFGO..", ".OGFFFFFGO.", "OGFFFFFFFGO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTRTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OGGGGGGGGGO", "OGGGGGGGGGO"],
+                colors: { "O": (role: "track_thumb_border"), "G": (role: "track_thumb_green"), "T": (role: "track_thumb_hot_top"), "F": (role: "track_thumb_hot_bottom"), "R": (role: "track_thumb_grip") },
+            ),
+        ],
+        "TrackBar.ThumbUp.Pressed": [
+            Pattern(
+                at: (0, 0),
+                rows: [".....G.....", "....OGO....", "...OGFGO...", "..OGFFFGO..", ".OGFFFFFGO.", "OGFFFFFFFGO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTRTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OGGGGGGGGGO", "OGGGGGGGGGO"],
+                colors: { "O": (role: "track_thumb_border"), "G": (role: "track_thumb_green_dark"), "T": (role: "track_thumb_pressed_top"), "F": (role: "track_thumb_pressed_bottom"), "R": (role: "track_thumb_grip") },
+            ),
+        ],
+        "TrackBar.ThumbUp.Disabled": [
+            Pattern(
+                at: (0, 0),
+                rows: [".....G.....", "....OGO....", "...OGFGO...", "..OGFFFGO..", ".OGFFFFFGO.", "OGFFFFFFFGO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTRTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OTTTTTTTTTO", "OGGGGGGGGGO", "OGGGGGGGGGO"],
+                colors: { "O": (role: "track_thumb_disabled_border"), "G": (role: "checkbox_mark_disabled"), "T": (role: "track_thumb_disabled_face"), "F": (role: "track_thumb_disabled_face"), "R": (role: "track_thumb_grip") },
+            ),
+        ],
+        "TrackBar.ThumbRect.Normal": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 11, height: 21),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Gradient(
+                    rect: (x: 0, y: 0, width: 11, height: 21),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "track_thumb_top"),
+                        (at: 1.000, role: "track_thumb_bottom"),
+                    ],
+                ),
+                border: (role: "track_thumb_border", width: 1),
+            ),
+            Pattern(
+                at: (2, 0),
+                rows: ["#######", "#######"],
+                colors: { "#": (role: "track_thumb_green") },
+            ),
+            Pattern(
+                at: (4, 9),
+                rows: ["...", "###", "..."],
+                colors: { "#": (role: "track_thumb_grip") },
+            ),
+            Pattern(
+                at: (2, 19),
+                rows: ["#######", "#######"],
+                colors: { "#": (role: "track_thumb_green") },
+            ),
+        ],
+        "TrackBar.ThumbRect.Hot": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 11, height: 21),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Gradient(
+                    rect: (x: 0, y: 0, width: 11, height: 21),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "track_thumb_hot_top"),
+                        (at: 1.000, role: "track_thumb_hot_bottom"),
+                    ],
+                ),
+                border: (role: "track_thumb_border", width: 1),
+            ),
+            Pattern(
+                at: (2, 0),
+                rows: ["#######", "#######"],
+                colors: { "#": (role: "track_thumb_green") },
+            ),
+            Pattern(
+                at: (4, 9),
+                rows: ["...", "###", "..."],
+                colors: { "#": (role: "track_thumb_grip") },
+            ),
+            Pattern(
+                at: (2, 19),
+                rows: ["#######", "#######"],
+                colors: { "#": (role: "track_thumb_green") },
+            ),
+        ],
+        "TrackBar.ThumbRect.Pressed": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 11, height: 21),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Gradient(
+                    rect: (x: 0, y: 0, width: 11, height: 21),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "track_thumb_pressed_top"),
+                        (at: 1.000, role: "track_thumb_pressed_bottom"),
+                    ],
+                ),
+                border: (role: "track_thumb_border", width: 1),
+            ),
+            Pattern(
+                at: (2, 0),
+                rows: ["#######", "#######"],
+                colors: { "#": (role: "track_thumb_green_dark") },
+            ),
+            Pattern(
+                at: (4, 9),
+                rows: ["...", "###", "..."],
+                colors: { "#": (role: "track_thumb_grip") },
+            ),
+            Pattern(
+                at: (2, 19),
+                rows: ["#######", "#######"],
+                colors: { "#": (role: "track_thumb_green_dark") },
+            ),
+        ],
+        "TrackBar.ThumbRect.Disabled": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 11, height: 21),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Gradient(
+                    rect: (x: 0, y: 0, width: 11, height: 21),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "track_thumb_disabled_face"),
+                        (at: 1.000, role: "track_thumb_disabled_face"),
+                    ],
+                ),
+                border: (role: "track_thumb_disabled_border", width: 1),
+            ),
+            Pattern(
+                at: (2, 0),
+                rows: ["#######", "#######"],
+                colors: { "#": (role: "checkbox_mark_disabled") },
+            ),
+            Pattern(
+                at: (4, 9),
+                rows: ["...", "###", "..."],
+                colors: { "#": (role: "track_thumb_grip") },
+            ),
+            Pattern(
+                at: (2, 19),
+                rows: ["#######", "#######"],
+                colors: { "#": (role: "checkbox_mark_disabled") },
+            ),
+        ],
+        "TrackBar.ThumbRight.Normal": [
+            Pattern(
+                at: (0, 0),
+                rows: [".....OOOOOOOOOOOOOOOO", "....OGTTTTTTTTTTTTTGG", "...OGFTTTTTTTTTTTTTGG", "..OGFFTTTTTTTTTTTTTGG", ".OGFFFTTTTTTTTTTTTTGG", "GGFFFFTTTTTRTTTTTTTGG", ".OGFFFTTTTTTTTTTTTTGG", "..OGFFTTTTTTTTTTTTTGG", "...OGFTTTTTTTTTTTTTGG", "....OGTTTTTTTTTTTTTGG", ".....OOOOOOOOOOOOOOOO"],
+                colors: { "O": (role: "track_thumb_border"), "G": (role: "track_thumb_green"), "T": (role: "track_thumb_top"), "F": (role: "track_thumb_bottom"), "R": (role: "track_thumb_grip") },
+            ),
+        ],
+        "TrackBar.ThumbRight.Hot": [
+            Pattern(
+                at: (0, 0),
+                rows: [".....OOOOOOOOOOOOOOOO", "....OGTTTTTTTTTTTTTGG", "...OGFTTTTTTTTTTTTTGG", "..OGFFTTTTTTTTTTTTTGG", ".OGFFFTTTTTTTTTTTTTGG", "GGFFFFTTTTTRTTTTTTTGG", ".OGFFFTTTTTTTTTTTTTGG", "..OGFFTTTTTTTTTTTTTGG", "...OGFTTTTTTTTTTTTTGG", "....OGTTTTTTTTTTTTTGG", ".....OOOOOOOOOOOOOOOO"],
+                colors: { "O": (role: "track_thumb_border"), "G": (role: "track_thumb_green"), "T": (role: "track_thumb_hot_top"), "F": (role: "track_thumb_hot_bottom"), "R": (role: "track_thumb_grip") },
+            ),
+        ],
+        "TrackBar.ThumbRight.Pressed": [
+            Pattern(
+                at: (0, 0),
+                rows: [".....OOOOOOOOOOOOOOOO", "....OGTTTTTTTTTTTTTGG", "...OGFTTTTTTTTTTTTTGG", "..OGFFTTTTTTTTTTTTTGG", ".OGFFFTTTTTTTTTTTTTGG", "GGFFFFTTTTTRTTTTTTTGG", ".OGFFFTTTTTTTTTTTTTGG", "..OGFFTTTTTTTTTTTTTGG", "...OGFTTTTTTTTTTTTTGG", "....OGTTTTTTTTTTTTTGG", ".....OOOOOOOOOOOOOOOO"],
+                colors: { "O": (role: "track_thumb_border"), "G": (role: "track_thumb_green_dark"), "T": (role: "track_thumb_pressed_top"), "F": (role: "track_thumb_pressed_bottom"), "R": (role: "track_thumb_grip") },
+            ),
+        ],
+        "TrackBar.ThumbRight.Disabled": [
+            Pattern(
+                at: (0, 0),
+                rows: [".....OOOOOOOOOOOOOOOO", "....OGTTTTTTTTTTTTTGG", "...OGFTTTTTTTTTTTTTGG", "..OGFFTTTTTTTTTTTTTGG", ".OGFFFTTTTTTTTTTTTTGG", "GGFFFFTTTTTRTTTTTTTGG", ".OGFFFTTTTTTTTTTTTTGG", "..OGFFTTTTTTTTTTTTTGG", "...OGFTTTTTTTTTTTTTGG", "....OGTTTTTTTTTTTTTGG", ".....OOOOOOOOOOOOOOOO"],
+                colors: { "O": (role: "track_thumb_disabled_border"), "G": (role: "checkbox_mark_disabled"), "T": (role: "track_thumb_disabled_face"), "F": (role: "track_thumb_disabled_face"), "R": (role: "track_thumb_grip") },
+            ),
+        ],
+        "TrackBar.ThumbLeft.Normal": [
+            Pattern(
+                at: (0, 0),
+                rows: ["OOOOOOOOOOOOOOOO.....", "GGTTTTTTTTTTTTTGO....", "GGTTTTTTTTTTTTTFGO...", "GGTTTTTTTTTTTTTFFGO..", "GGTTTTTTTTTTTTTFFFGO.", "GGTTTTTTTRTTTTTFFFFGG", "GGTTTTTTTTTTTTTFFFGO.", "GGTTTTTTTTTTTTTFFGO..", "GGTTTTTTTTTTTTTFGO...", "GGTTTTTTTTTTTTTGO....", "OOOOOOOOOOOOOOOO....."],
+                colors: { "O": (role: "track_thumb_border"), "G": (role: "track_thumb_green"), "T": (role: "track_thumb_top"), "F": (role: "track_thumb_bottom"), "R": (role: "track_thumb_grip") },
+            ),
+        ],
+        "TrackBar.ThumbLeft.Hot": [
+            Pattern(
+                at: (0, 0),
+                rows: ["OOOOOOOOOOOOOOOO.....", "GGTTTTTTTTTTTTTGO....", "GGTTTTTTTTTTTTTFGO...", "GGTTTTTTTTTTTTTFFGO..", "GGTTTTTTTTTTTTTFFFGO.", "GGTTTTTTTRTTTTTFFFFGG", "GGTTTTTTTTTTTTTFFFGO.", "GGTTTTTTTTTTTTTFFGO..", "GGTTTTTTTTTTTTTFGO...", "GGTTTTTTTTTTTTTGO....", "OOOOOOOOOOOOOOOO....."],
+                colors: { "O": (role: "track_thumb_border"), "G": (role: "track_thumb_green"), "T": (role: "track_thumb_hot_top"), "F": (role: "track_thumb_hot_bottom"), "R": (role: "track_thumb_grip") },
+            ),
+        ],
+        "TrackBar.ThumbLeft.Pressed": [
+            Pattern(
+                at: (0, 0),
+                rows: ["OOOOOOOOOOOOOOOO.....", "GGTTTTTTTTTTTTTGO....", "GGTTTTTTTTTTTTTFGO...", "GGTTTTTTTTTTTTTFFGO..", "GGTTTTTTTTTTTTTFFFGO.", "GGTTTTTTTRTTTTTFFFFGG", "GGTTTTTTTTTTTTTFFFGO.", "GGTTTTTTTTTTTTTFFGO..", "GGTTTTTTTTTTTTTFGO...", "GGTTTTTTTTTTTTTGO....", "OOOOOOOOOOOOOOOO....."],
+                colors: { "O": (role: "track_thumb_border"), "G": (role: "track_thumb_green_dark"), "T": (role: "track_thumb_pressed_top"), "F": (role: "track_thumb_pressed_bottom"), "R": (role: "track_thumb_grip") },
+            ),
+        ],
+        "TrackBar.ThumbLeft.Disabled": [
+            Pattern(
+                at: (0, 0),
+                rows: ["OOOOOOOOOOOOOOOO.....", "GGTTTTTTTTTTTTTGO....", "GGTTTTTTTTTTTTTFGO...", "GGTTTTTTTTTTTTTFFGO..", "GGTTTTTTTTTTTTTFFFGO.", "GGTTTTTTTRTTTTTFFFFGG", "GGTTTTTTTTTTTTTFFFGO.", "GGTTTTTTTTTTTTTFFGO..", "GGTTTTTTTTTTTTTFGO...", "GGTTTTTTTTTTTTTGO....", "OOOOOOOOOOOOOOOO....."],
+                colors: { "O": (role: "track_thumb_disabled_border"), "G": (role: "checkbox_mark_disabled"), "T": (role: "track_thumb_disabled_face"), "F": (role: "track_thumb_disabled_face"), "R": (role: "track_thumb_grip") },
             ),
         ],
         "TrackBar.Tick.Horiz": [

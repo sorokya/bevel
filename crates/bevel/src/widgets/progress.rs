@@ -10,6 +10,8 @@ use crate::{
 
 /// The space between two blocks.
 const GAP: i32 = 2;
+/// The length of one XP-style progress block.
+const XP_BLOCK: i32 = 8;
 
 /// A bar that fills as work goes on (VCL's `TProgressBar`).
 ///
@@ -146,21 +148,55 @@ impl<M: 'static> WidgetImpl<M> for ProgressBar {
 
     fn paint(&self, cx: &mut PaintCx<'_>) {
         let rect = cx.rect;
-        let (face, bar) = (cx.scheme.button_face, cx.scheme.highlight);
-        cx.list().fill_rect(rect, face);
-        cx.edge(rect, Edge::SunkenThin);
+        let vertical = self.orientation == Orientation::Vertical;
+        let (track, chunk) = if vertical {
+            ("Progress.Track.Vertical", "Progress.Chunk.Vertical")
+        } else {
+            ("Progress.Track.Normal", "Progress.Chunk.Normal")
+        };
+        let themed = cx.nine_slice_named(track, rect);
+        if !themed {
+            let (face, bar) = (cx.scheme.button_face, cx.scheme.highlight);
+            cx.list().fill_rect(rect, face);
+            cx.edge(rect, Edge::SunkenThin);
+            let inner = rect.inset(2);
+            if inner.is_empty() {
+                return;
+            }
+            let (length, thickness) = if vertical {
+                (inner.height, inner.width)
+            } else {
+                (inner.width, inner.height)
+            };
+            let filled = self.filled(length);
+            let span = |start: i32, len: i32| {
+                if vertical {
+                    Rect::new(inner.x, inner.bottom() - start - len, inner.width, len)
+                } else {
+                    Rect::new(inner.x + start, inner.y, len, inner.height)
+                }
+            };
+            let list = cx.list();
+            if self.smooth {
+                list.fill_rect(span(0, filled), bar);
+                return;
+            }
+            let block = ((thickness * 2 + 1) / 3).max(1);
+            let mut start = 0;
+            while start < filled {
+                list.fill_rect(span(start, block.min(length - start)), bar);
+                start += block + GAP;
+            }
+            return;
+        }
+
         let inner = rect.inset(2);
         if inner.is_empty() {
             return;
         }
-        let vertical = self.orientation == Orientation::Vertical;
-        let (length, thickness) = if vertical {
-            (inner.height, inner.width)
-        } else {
-            (inner.width, inner.height)
-        };
+        let length = if vertical { inner.height } else { inner.width };
         let filled = self.filled(length);
-        // Along the bar from its start: the left, or the bottom of a vertical one.
+        let gap = cx.metrics().progress_gap;
         let span = |start: i32, len: i32| {
             if vertical {
                 Rect::new(inner.x, inner.bottom() - start - len, inner.width, len)
@@ -168,16 +204,17 @@ impl<M: 'static> WidgetImpl<M> for ProgressBar {
                 Rect::new(inner.x + start, inner.y, len, inner.height)
             }
         };
-        let list = cx.list();
         if self.smooth {
-            list.fill_rect(span(0, filled), bar);
+            cx.nine_slice_named(chunk, span(0, filled));
             return;
         }
-        let block = ((thickness * 2 + 1) / 3).max(1);
+        // XP's chunked bar repeats a 12 px gradient block with 2 px gaps. Stretch the
+        // block across the bar's thickness so it fits any height.
+        let block = XP_BLOCK.min(length.max(1));
         let mut start = 0;
         while start < filled {
-            list.fill_rect(span(start, block.min(length - start)), bar);
-            start += block + GAP;
+            cx.nine_slice_named(chunk, span(start, block.min(length - start)));
+            start += block + gap;
         }
     }
 }

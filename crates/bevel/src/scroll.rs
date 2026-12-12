@@ -81,6 +81,8 @@ pub(crate) struct Scroll {
     pub step: Option<i32>,
     pub enabled: bool,
     pressed: Option<Pressed>,
+    /// The part under the pointer, for the XP hot look.
+    hovered: Option<Part>,
 }
 
 impl Scroll {
@@ -94,6 +96,7 @@ impl Scroll {
             step: None,
             enabled: true,
             pressed: None,
+            hovered: None,
         }
     }
 
@@ -299,6 +302,17 @@ impl Scroll {
                 }
             }
             PointerKind::Move | PointerKind::Enter | PointerKind::Leave => {
+                // The hot look follows the element under the pointer, painted only when it
+                // changes (idle stays at 0% CPU).
+                let hovered = if event.inside {
+                    self.hit(bar, event.position)
+                } else {
+                    None
+                };
+                if hovered != self.hovered {
+                    self.hovered = hovered;
+                    cx.request_redraw();
+                }
                 let Some(mut pressed) = self.pressed else {
                     return false;
                 };
@@ -380,53 +394,142 @@ impl Scroll {
             (self.hit(local_bar, p.point) == Some(p.part) || p.part == Part::Thumb)
                 .then_some(p.part)
         });
+        let kind = match self.orientation {
+            Orientation::Vertical => Kind::Vertical,
+            Orientation::Horizontal => Kind::Horizontal,
+        };
+        let track_name = match kind {
+            Kind::Vertical => "ScrollBar.Track.VertNormal",
+            Kind::Horizontal => "ScrollBar.Track.HorizNormal",
+        };
+        let themed = cx.part_named(track_name).is_some();
 
-        // The track: a checkerboard of face and highlight, aligned to the screen. A held
-        // track part is drawn darker (Win32 inverts it).
-        cx.list().fill_rect(g.track, s.button_face);
-        checker(cx, g.track, s.button_highlight);
-        if let Some(thumb) = g.thumb
-            && let Some(part @ (Part::PageLess | Part::PageMore)) = held
-        {
-            let rect = match (part, self.orientation) {
-                (Part::PageLess, Orientation::Vertical) => {
-                    Rect::new(g.track.x, g.track.y, g.track.width, thumb.y - g.track.y)
-                }
-                (Part::PageLess, Orientation::Horizontal) => {
-                    Rect::new(g.track.x, g.track.y, thumb.x - g.track.x, g.track.height)
-                }
-                (_, Orientation::Vertical) => Rect::new(
-                    g.track.x,
-                    thumb.bottom(),
-                    g.track.width,
-                    g.track.bottom() - thumb.bottom(),
-                ),
-                (_, Orientation::Horizontal) => Rect::new(
-                    thumb.right(),
-                    g.track.y,
-                    g.track.right() - thumb.right(),
-                    g.track.height,
-                ),
-            };
-            cx.list().fill_rect(rect, s.button_shadow);
-            checker(cx, rect, s.button_dark_shadow);
+        if themed {
+            cx.nine_slice_named(track_name, g.track);
+            // A held track part darkens in the theme's thumb-pressed family; there is no
+            // measured XP track-pressed art, so the held region keeps the normal track.
+        } else {
+            // The track: a checkerboard of face and highlight, aligned to the screen. A held
+            // track part is drawn darker (Win32 inverts it).
+            cx.list().fill_rect(g.track, s.button_face);
+            checker(cx, g.track, s.button_highlight);
+            if let Some(thumb) = g.thumb
+                && let Some(part @ (Part::PageLess | Part::PageMore)) = held
+            {
+                let rect = match (part, self.orientation) {
+                    (Part::PageLess, Orientation::Vertical) => {
+                        Rect::new(g.track.x, g.track.y, g.track.width, thumb.y - g.track.y)
+                    }
+                    (Part::PageLess, Orientation::Horizontal) => {
+                        Rect::new(g.track.x, g.track.y, thumb.x - g.track.x, g.track.height)
+                    }
+                    (_, Orientation::Vertical) => Rect::new(
+                        g.track.x,
+                        thumb.bottom(),
+                        g.track.width,
+                        g.track.bottom() - thumb.bottom(),
+                    ),
+                    (_, Orientation::Horizontal) => Rect::new(
+                        thumb.right(),
+                        g.track.y,
+                        g.track.right() - thumb.right(),
+                        g.track.height,
+                    ),
+                };
+                cx.list().fill_rect(rect, s.button_shadow);
+                checker(cx, rect, s.button_dark_shadow);
+            }
         }
 
         if let Some(thumb) = g.thumb {
-            cx.list().fill_rect(thumb, s.button_face);
-            cx.edge(thumb, Edge::Raised);
+            let name = match (kind, held == Some(Part::Thumb), self.hovered) {
+                (Kind::Vertical, true, _) => "ScrollBar.ThumbVert.Pressed",
+                (Kind::Horizontal, true, _) => "ScrollBar.ThumbHorz.Pressed",
+                (Kind::Vertical, false, Some(Part::Thumb)) => "ScrollBar.ThumbVert.Hot",
+                (Kind::Horizontal, false, Some(Part::Thumb)) => "ScrollBar.ThumbHorz.Hot",
+                (Kind::Vertical, false, _) => "ScrollBar.ThumbVert.Normal",
+                (Kind::Horizontal, false, _) => "ScrollBar.ThumbHorz.Normal",
+            };
+            if !cx.nine_slice_named(name, thumb) {
+                cx.list().fill_rect(thumb, s.button_face);
+                cx.edge(thumb, Edge::Raised);
+            } else {
+                let gripper = match kind {
+                    Kind::Vertical => ("ScrollBar.GripperVert.Normal", 6, 7),
+                    Kind::Horizontal => ("ScrollBar.GripperHorz.Normal", 7, 6),
+                };
+                let (name, w, h) = gripper;
+                let rect = Rect::new(
+                    thumb.x + (thumb.width - w) / 2,
+                    thumb.y + (thumb.height - h) / 2,
+                    w,
+                    h,
+                );
+                cx.nine_slice_named(name, rect);
+            }
         }
 
-        let (less_glyph, more_glyph): (&[&str], &[&str]) = match self.orientation {
-            Orientation::Vertical => (&UP, &DOWN),
-            Orientation::Horizontal => (&LEFT, &RIGHT),
-        };
-        for (rect, glyph, part) in [
-            (g.less, less_glyph, Part::Less),
-            (g.more, more_glyph, Part::More),
-        ] {
-            arrow_button(cx, rect, glyph, held == Some(part), active);
+        for (rect, part) in [(g.less, Part::Less), (g.more, Part::More)] {
+            let (name, glyph) = arrow_names(kind, part);
+            let pressed = held == Some(part);
+            let hot = self.hovered == Some(part);
+            let name = if !active {
+                disabled_name(name, kind, part)
+            } else if pressed {
+                pressed_name(name, kind, part)
+            } else if hot {
+                hot_name(name, kind, part)
+            } else {
+                name
+            };
+            if !cx.nine_slice_named(name, rect) {
+                arrow_button(cx, rect, glyph, pressed, active);
+            }
         }
+    }
+}
+
+/// Which way a scroll bar runs, for choosing theme part names.
+#[derive(Debug, Clone, Copy)]
+enum Kind {
+    Vertical,
+    Horizontal,
+}
+
+/// The normal part name and Classic glyph of the less or more arrow.
+fn arrow_names(kind: Kind, part: Part) -> (&'static str, &'static [&'static str]) {
+    match (kind, part) {
+        (Kind::Vertical, Part::Less) => ("ScrollBar.ArrowBtn.UpNormal", &UP),
+        (Kind::Vertical, _) => ("ScrollBar.ArrowBtn.DownNormal", &DOWN),
+        (Kind::Horizontal, Part::Less) => ("ScrollBar.ArrowBtn.LeftNormal", &LEFT),
+        (Kind::Horizontal, _) => ("ScrollBar.ArrowBtn.RightNormal", &RIGHT),
+    }
+}
+
+fn disabled_name(name: &'static str, _kind: Kind, _part: Part) -> &'static str {
+    match name {
+        "ScrollBar.ArrowBtn.UpNormal" => "ScrollBar.ArrowBtn.UpDisabled",
+        "ScrollBar.ArrowBtn.DownNormal" => "ScrollBar.ArrowBtn.DownDisabled",
+        "ScrollBar.ArrowBtn.LeftNormal" => "ScrollBar.ArrowBtn.LeftDisabled",
+        _ => "ScrollBar.ArrowBtn.RightDisabled",
+    }
+}
+
+fn hot_name(name: &'static str, _kind: Kind, _part: Part) -> &'static str {
+    match name {
+        "ScrollBar.ArrowBtn.UpNormal" => "ScrollBar.ArrowBtn.UpHot",
+        "ScrollBar.ArrowBtn.DownNormal" => "ScrollBar.ArrowBtn.DownHot",
+        "ScrollBar.ArrowBtn.LeftNormal" => "ScrollBar.ArrowBtn.LeftHot",
+        _ => "ScrollBar.ArrowBtn.RightHot",
+    }
+}
+
+fn pressed_name(name: &'static str, _kind: Kind, _part: Part) -> &'static str {
+    match name {
+        "ScrollBar.ArrowBtn.UpNormal" => "ScrollBar.ArrowBtn.UpPressed",
+        "ScrollBar.ArrowBtn.DownNormal" => "ScrollBar.ArrowBtn.DownPressed",
+        "ScrollBar.ArrowBtn.LeftNormal" => "ScrollBar.ArrowBtn.LeftPressed",
+        _ => "ScrollBar.ArrowBtn.RightPressed",
     }
 }
 

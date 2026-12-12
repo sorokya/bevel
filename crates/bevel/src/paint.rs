@@ -7,7 +7,7 @@ use crate::{
     render::{DrawList, TextureSource},
     text::{TextPainter, TextStyle},
     theme::{
-        PartMargins, PartState, Theme, ThemePart,
+        PartMargins, PartState, Theme, ThemeMetrics, ThemePart,
         classic::{Edge, Scheme, draw_edge},
     },
 };
@@ -19,6 +19,8 @@ pub struct PaintCx<'a> {
     /// The active data theme; `None` when the app never called [`Ui::set_theme`](crate::Ui::set_theme)
     /// and everything is drawn Classic.
     pub(crate) theme: Option<&'a Theme>,
+    /// The active theme's layout metrics, or Classic's when no data theme is set.
+    pub(crate) metrics: ThemeMetrics,
     /// Where the widget is, in host logical pixels.
     pub(crate) rect: Rect,
     /// Whether the widget has the keyboard focus in the active form.
@@ -48,6 +50,11 @@ impl<'a> PaintCx<'a> {
     #[allow(dead_code)] // Items 6–9 switch widgets over.
     pub(crate) fn theme(&self) -> Option<&'a Theme> {
         self.theme
+    }
+
+    /// The active theme's layout metrics, or Classic's when no data theme is set.
+    pub(crate) fn metrics(&self) -> &ThemeMetrics {
+        &self.metrics
     }
 
     /// Looks up a theme part by class, part and state (DESIGN.md §7.2), falling back to the

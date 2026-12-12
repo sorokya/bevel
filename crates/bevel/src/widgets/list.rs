@@ -8,21 +8,27 @@ use crate::{
     geometry::{Point, Rect},
     input::{Key, KeyEvent},
     paint::PaintCx,
-    scroll::{Orientation, SIZE as BAR, Scroll},
+    scroll::{Orientation, Scroll},
     text::{Font, TextStyle, measure},
-    theme::classic::Edge,
+    theme::{Edge, ThemeMetrics},
     widget::{
         Accessible, Base, EventCx, PointerEvent, PointerKind, Role, Wants, Widget,
         common_widget_methods, sealed::WidgetImpl,
     },
 };
 
-/// The height of a row: the font's line height (13 px for 8-point MS Sans Serif).
+/// The height of a row: the font's line height (13 px for 8-point MS Sans Serif) plus the
+/// theme's extra row height (0 in Classic).
 pub(crate) fn row_height(font: Option<&Font>) -> i32 {
     match measure(font, "Ag", TextStyle::default()).height {
         0 => 13,
         h => h,
     }
+}
+
+/// [`row_height`] with the active theme's extra height.
+pub(crate) fn themed_row_height(font: Option<&Font>, metrics: &ThemeMetrics) -> i32 {
+    (row_height(font) + metrics.list_row_extra).max(1)
 }
 
 /// Where a list's rows come from: a vector the list owns, or the app's function.
@@ -369,9 +375,20 @@ impl ListCore {
         }
     }
 
-    /// Paints the rows into `area` (host coordinates).
-    pub fn paint(&self, cx: &mut PaintCx<'_>, area: Rect, row: i32, focused: bool, enabled: bool) {
+    /// Paints the rows into `area` (host coordinates). `selected_part` is the theme part over
+    /// a selected row (`ListBox.Item.Selected`, or a view's own), if the theme has one.
+    pub fn paint(
+        &self,
+        cx: &mut PaintCx<'_>,
+        area: Rect,
+        row: i32,
+        focused: bool,
+        enabled: bool,
+        selected_part: &str,
+    ) {
         let s = cx.scheme;
+        let text_left = cx.metrics().list_text_left;
+        let selected_color = cx.text_color_named(selected_part, s.highlight_text);
         cx.list().push_clip(area);
         let page = (area.height + row - 1) / row;
         for i in 0..page.max(0) as usize {
@@ -381,17 +398,20 @@ impl ListCore {
             }
             let rect = Rect::new(area.x, area.y + i as i32 * row, area.width, row);
             let selected = self.selected.contains(&index);
-            let (background, color) = if selected {
-                (s.highlight, s.highlight_text)
-            } else {
-                (s.window, if enabled { s.window_text } else { s.gray_text })
-            };
-            if selected {
+            let background = if selected { s.highlight } else { s.window };
+            if selected && !cx.nine_slice_named(selected_part, rect) {
                 cx.list().fill_rect(rect, background);
             }
+            let color = if selected {
+                selected_color
+            } else if enabled {
+                s.window_text
+            } else {
+                s.gray_text
+            };
             let text = self.rows.text(index);
             cx.text(
-                Point::new(rect.x + 2, rect.y),
+                Point::new(rect.x + text_left, rect.y),
                 &text,
                 color,
                 TextStyle::default(),
@@ -539,21 +559,21 @@ impl<M: 'static> ListBox<M> {
     }
 
     /// The rows' area and the scroll bar, in widget coordinates.
-    fn geometry(&self, row: i32) -> (Rect, Option<Rect>) {
+    fn geometry(&self, row: i32, bar_size: i32) -> (Rect, Option<Rect>) {
         let size = self.base.size();
         let inner = Rect::from_origin_size(Point::default(), size).inset(BORDER);
         let fits = self.core.len() as i64 * i64::from(row) <= i64::from(inner.height);
         if fits {
             (inner, None)
         } else {
-            let bar = Rect::new(inner.right() - BAR, inner.y, BAR, inner.height);
-            let area = Rect::new(inner.x, inner.y, inner.width - BAR, inner.height);
+            let bar = Rect::new(inner.right() - bar_size, inner.y, bar_size, inner.height);
+            let area = Rect::new(inner.x, inner.y, inner.width - bar_size, inner.height);
             (area, Some(bar))
         }
     }
 
-    fn sync(&mut self, row: i32) -> (Rect, Option<Rect>) {
-        let (area, bar) = self.geometry(row);
+    fn sync(&mut self, row: i32, bar_size: i32) -> (Rect, Option<Rect>) {
+        let (area, bar) = self.geometry(row, bar_size);
         self.core.fit(area.height, row);
         (area, bar)
     }
@@ -612,11 +632,19 @@ impl<M: 'static> WidgetImpl<M> for ListBox<M> {
 
     fn paint(&self, cx: &mut PaintCx<'_>) {
         let s = cx.scheme;
+        let metrics = *cx.metrics();
         let rect = cx.rect;
-        let row = row_height(cx.text.font);
-        cx.list().fill_rect(rect, s.window);
-        cx.edge(rect, Edge::Sunken);
-        let (area, bar) = self.geometry(row);
+        let row = themed_row_height(cx.text.font, &metrics);
+        let field = if self.base.enabled {
+            "ListBox.Field.Normal"
+        } else {
+            "ListBox.Field.Disabled"
+        };
+        if !cx.nine_slice_named(field, rect) {
+            cx.list().fill_rect(rect, s.window);
+            cx.edge(rect, Edge::Sunken);
+        }
+        let (area, bar) = self.geometry(row, metrics.scrollbar_size);
         let origin = rect.origin();
         // Paint from a copy synced to the current size: the range may be stale until the
         // next event.
@@ -635,12 +663,14 @@ impl<M: 'static> WidgetImpl<M> for ListBox<M> {
             row,
             self.focused,
             self.base.enabled,
+            "ListBox.Item.Selected",
         );
     }
 
     fn pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {
-        let row = row_height(cx.font());
-        let (area, bar) = self.sync(row);
+        let metrics = cx.metrics;
+        let row = themed_row_height(cx.font(), &metrics);
+        let (area, bar) = self.sync(row, metrics.scrollbar_size);
         if let Some(bar) = bar
             && (self.core.scroll.is_pressed()
                 || (event.kind == PointerKind::Down && bar.contains(event.position)))
@@ -658,8 +688,9 @@ impl<M: 'static> WidgetImpl<M> for ListBox<M> {
     }
 
     fn timer(&mut self, cx: &mut EventCx<'_, M>) {
-        let row = row_height(cx.font());
-        let (area, bar) = self.sync(row);
+        let metrics = cx.metrics;
+        let row = themed_row_height(cx.font(), &metrics);
+        let (area, bar) = self.sync(row, metrics.scrollbar_size);
         if let Some(bar) = bar
             && self.core.scroll.is_pressed()
         {
@@ -677,8 +708,9 @@ impl<M: 'static> WidgetImpl<M> for ListBox<M> {
         if event.modifiers.alt {
             return false;
         }
-        let row = row_height(cx.font());
-        self.sync(row);
+        let metrics = cx.metrics;
+        let row = themed_row_height(cx.font(), &metrics);
+        self.sync(row, metrics.scrollbar_size);
         match self.core.key(event) {
             Some(changed) => {
                 self.report(changed, cx);
@@ -689,8 +721,9 @@ impl<M: 'static> WidgetImpl<M> for ListBox<M> {
     }
 
     fn text(&mut self, text: &str, cx: &mut EventCx<'_, M>) {
-        let row = row_height(cx.font());
-        self.sync(row);
+        let metrics = cx.metrics;
+        let row = themed_row_height(cx.font(), &metrics);
+        self.sync(row, metrics.scrollbar_size);
         let changed = self.core.type_letter(text);
         self.report(changed, cx);
     }
@@ -701,8 +734,9 @@ impl<M: 'static> WidgetImpl<M> for ListBox<M> {
             return false;
         }
         let lines = event.lines;
-        let row = row_height(cx.font());
-        self.sync(row);
+        let metrics = cx.metrics;
+        let row = themed_row_height(cx.font(), &metrics);
+        self.sync(row, metrics.scrollbar_size);
         let pos = self.core.scroll.pos();
         let scrolled = self.core.scroll.set_pos(pos - lines);
         if scrolled {

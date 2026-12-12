@@ -157,19 +157,127 @@ pub struct ThemeMetrics {
     pub scrollbar_size: i32,
     /// One menu bar line's height.
     pub menu_height: i32,
+    /// Space either side of a menu bar item's caption.
+    #[serde(default = "default_menu_bar_padding")]
+    pub menu_bar_padding: i32,
+    /// The height of an ordinary popup menu item.
+    #[serde(default = "default_menu_item_height")]
+    pub menu_item_height: i32,
+    /// The height of a popup menu separator.
+    #[serde(default = "default_menu_separator_height")]
+    pub menu_separator_height: i32,
+    /// A popup menu's frame width.
+    #[serde(default = "default_menu_popup_border")]
+    pub menu_popup_border: i32,
+    /// Space left of a popup caption where check marks go.
+    #[serde(default = "default_menu_check_column")]
+    pub menu_check_column: i32,
+    /// Space right of a shortcut where submenu arrows go.
+    #[serde(default = "default_menu_arrow_column")]
+    pub menu_arrow_column: i32,
+    /// Space between a popup caption and its shortcut.
+    #[serde(default = "default_menu_shortcut_gap")]
+    pub menu_shortcut_gap: i32,
     /// A toolbar's height.
     pub toolbar_height: i32,
+    /// The etched line a toolbar draws above its buttons.
+    #[serde(default = "default_toolbar_border")]
+    pub toolbar_border: i32,
+    /// Space above the buttons of a raised (not flat) toolbar.
+    #[serde(default = "default_toolbar_margin")]
+    pub toolbar_margin: i32,
+    /// The width of a toolbar button without a caption.
+    #[serde(default = "default_toolbar_button_width")]
+    pub toolbar_button_width: i32,
+    /// The height of a toolbar button without a caption.
+    #[serde(default = "default_toolbar_button_height")]
+    pub toolbar_button_height: i32,
+    /// The drop-down arrow part of a toolbar button.
+    #[serde(default = "default_toolbar_arrow_width")]
+    pub toolbar_arrow_width: i32,
     /// A status bar's height.
     pub status_height: i32,
-    /// One tab's height.
+    /// The status bar's border above the panels.
+    #[serde(default = "default_status_top")]
+    pub status_top: i32,
+    /// The gap between status panels.
+    #[serde(default = "default_status_gap")]
+    pub status_gap: i32,
+    /// Where panel text starts.
+    #[serde(default = "default_status_text_left")]
+    pub status_text_left: i32,
+    /// The size-grip box in a status bar's corner.
+    #[serde(default = "default_status_grip_box")]
+    pub status_grip_box: i32,
+    /// The part of a status bar that resizes the window.
+    #[serde(default = "default_status_grip_hit")]
+    pub status_grip_hit: i32,
+    /// One header's height.
+    #[serde(default = "default_header_height")]
+    pub header_height: i32,
+    /// Where header text starts inside its column.
+    #[serde(default = "default_header_text_left")]
+    pub header_text_left: i32,
+    /// Space before a right-aligned header caption's right edge.
+    #[serde(default = "default_header_text_right")]
+    pub header_text_right: i32,
+    /// Where list text starts inside its row.
+    #[serde(default = "default_list_text_left")]
+    pub list_text_left: i32,
+    /// Extra height added to the font's line height for a list row.
+    #[serde(default)]
+    pub list_row_extra: i32,
+    /// Extra height added to the font's line height for a list-view row.
+    #[serde(default = "default_list_view_row_extra")]
+    pub list_view_row_extra: i32,
+    /// A tree row's height; 0 uses the font's line height plus 3.
+    #[serde(default)]
+    pub tree_row_height: i32,
+    /// How far each tree level is indented.
+    #[serde(default = "default_tree_indent")]
+    pub tree_indent: i32,
+    /// The size of a tree's +/- box.
+    #[serde(default = "default_tree_box")]
+    pub tree_box: i32,
+    /// How far unselected tabs start below the control's top edge.
+    #[serde(default = "default_tab_top")]
+    pub tab_top: i32,
+    /// An unselected tab's height.
     pub tab_height: i32,
+    /// Space either side of a tab's caption.
+    #[serde(default = "default_tab_pad")]
+    pub tab_pad: i32,
+    /// The width of one tab-scrolling arrow.
+    #[serde(default = "default_tab_scroll_arrow")]
+    pub tab_scroll_arrow: i32,
+    /// The inset from the page frame to its content.
+    #[serde(default = "default_tab_page_inset")]
+    pub tab_page_inset: i32,
+    /// A combo box's height; 0 sizes it from the font.
+    #[serde(default)]
+    pub combo_height: i32,
+    /// Where combo text starts inside its field.
+    #[serde(default = "default_combo_text_left")]
+    pub combo_text_left: i32,
+    /// How far below the field's top combo text starts.
+    #[serde(default = "default_combo_text_top")]
+    pub combo_text_top: i32,
+    /// The width of a combo box's drop button.
+    #[serde(default = "default_combo_button_width")]
+    pub combo_button_width: i32,
+    /// A splitter's thickness.
+    #[serde(default = "default_splitter_size")]
+    pub splitter_size: i32,
+    /// Space between two progress-bar blocks.
+    #[serde(default = "default_progress_gap")]
+    pub progress_gap: i32,
     /// One list, tree or combo row's height.
     pub row_height: i32,
 }
 
 impl Default for ThemeMetrics {
-    /// The Classic sizes. The toolbar, status, tab and row sizes are provisional Classic
-    /// defaults; M4 item 12 moves the widgets' hardcoded sizes here.
+    /// The Classic sizes: every widget size defaults to the Classic constant, so a
+    /// synthetic theme or a manifest that omits a field keeps Classic layout.
     fn default() -> Self {
         Self::from(Metrics::default())
     }
@@ -185,7 +293,7 @@ impl From<Metrics> for ThemeMetrics {
             menu_height: metrics.menu_height,
             toolbar_height: 29,
             status_height: 20,
-            tab_height: 20,
+            tab_height: 18,
             row_height: 17,
             fixed_border_width: 3,
             fixed_caption_height: 0,
@@ -194,6 +302,42 @@ impl From<Metrics> for ThemeMetrics {
             fixed_caption_button_top: 0,
             caption_button_right: 2,
             caption_button_gap: 2,
+            menu_bar_padding: default_menu_bar_padding(),
+            menu_item_height: default_menu_item_height(),
+            menu_separator_height: default_menu_separator_height(),
+            menu_popup_border: default_menu_popup_border(),
+            menu_check_column: default_menu_check_column(),
+            menu_arrow_column: default_menu_arrow_column(),
+            menu_shortcut_gap: default_menu_shortcut_gap(),
+            toolbar_border: default_toolbar_border(),
+            toolbar_margin: default_toolbar_margin(),
+            toolbar_button_width: default_toolbar_button_width(),
+            toolbar_button_height: default_toolbar_button_height(),
+            toolbar_arrow_width: default_toolbar_arrow_width(),
+            status_top: default_status_top(),
+            status_gap: default_status_gap(),
+            status_text_left: default_status_text_left(),
+            status_grip_box: default_status_grip_box(),
+            status_grip_hit: default_status_grip_hit(),
+            header_height: default_header_height(),
+            header_text_left: default_header_text_left(),
+            header_text_right: default_header_text_right(),
+            list_text_left: default_list_text_left(),
+            list_row_extra: 0,
+            list_view_row_extra: default_list_view_row_extra(),
+            tree_row_height: 0,
+            tree_indent: default_tree_indent(),
+            tree_box: default_tree_box(),
+            tab_top: default_tab_top(),
+            tab_pad: default_tab_pad(),
+            tab_scroll_arrow: default_tab_scroll_arrow(),
+            tab_page_inset: default_tab_page_inset(),
+            combo_height: 0,
+            combo_text_left: default_combo_text_left(),
+            combo_text_top: default_combo_text_top(),
+            combo_button_width: default_combo_button_width(),
+            splitter_size: default_splitter_size(),
+            progress_gap: default_progress_gap(),
         }
     }
 }
@@ -201,12 +345,109 @@ impl From<Metrics> for ThemeMetrics {
 const fn default_fixed_border_width() -> i32 {
     3
 }
-
 const fn default_caption_button_height() -> i32 {
     14
 }
-
 const fn default_caption_button_margin() -> i32 {
+    2
+}
+const fn default_menu_bar_padding() -> i32 {
+    6
+}
+const fn default_menu_item_height() -> i32 {
+    17
+}
+const fn default_menu_separator_height() -> i32 {
+    9
+}
+const fn default_menu_popup_border() -> i32 {
+    3
+}
+const fn default_menu_check_column() -> i32 {
+    21
+}
+const fn default_menu_arrow_column() -> i32 {
+    21
+}
+const fn default_menu_shortcut_gap() -> i32 {
+    12
+}
+const fn default_toolbar_border() -> i32 {
+    2
+}
+const fn default_toolbar_margin() -> i32 {
+    2
+}
+const fn default_toolbar_button_width() -> i32 {
+    23
+}
+const fn default_toolbar_button_height() -> i32 {
+    22
+}
+const fn default_toolbar_arrow_width() -> i32 {
+    11
+}
+const fn default_status_top() -> i32 {
+    2
+}
+const fn default_status_gap() -> i32 {
+    2
+}
+const fn default_status_text_left() -> i32 {
+    4
+}
+const fn default_status_grip_box() -> i32 {
+    13
+}
+const fn default_status_grip_hit() -> i32 {
+    17
+}
+const fn default_header_height() -> i32 {
+    17
+}
+const fn default_header_text_left() -> i32 {
+    6
+}
+const fn default_header_text_right() -> i32 {
+    7
+}
+const fn default_list_text_left() -> i32 {
+    2
+}
+const fn default_list_view_row_extra() -> i32 {
+    1
+}
+const fn default_tree_indent() -> i32 {
+    19
+}
+const fn default_tree_box() -> i32 {
+    9
+}
+const fn default_tab_top() -> i32 {
+    2
+}
+const fn default_tab_pad() -> i32 {
+    6
+}
+const fn default_tab_scroll_arrow() -> i32 {
+    16
+}
+const fn default_tab_page_inset() -> i32 {
+    4
+}
+const fn default_combo_text_left() -> i32 {
+    3
+}
+const fn default_combo_text_top() -> i32 {
+    4
+}
+const fn default_combo_button_width() -> i32 {
+    16
+}
+const fn default_splitter_size() -> i32 {
+    3
+}
+const fn default_progress_gap() -> i32 {
     2
 }
 
@@ -878,9 +1119,45 @@ fn validate_metrics(file: &str, metrics: &ThemeMetrics) -> Result<(), Error> {
         ("caption_button_gap", metrics.caption_button_gap),
         ("scrollbar_size", metrics.scrollbar_size),
         ("menu_height", metrics.menu_height),
+        ("menu_bar_padding", metrics.menu_bar_padding),
+        ("menu_item_height", metrics.menu_item_height),
+        ("menu_separator_height", metrics.menu_separator_height),
+        ("menu_popup_border", metrics.menu_popup_border),
+        ("menu_check_column", metrics.menu_check_column),
+        ("menu_arrow_column", metrics.menu_arrow_column),
+        ("menu_shortcut_gap", metrics.menu_shortcut_gap),
         ("toolbar_height", metrics.toolbar_height),
+        ("toolbar_border", metrics.toolbar_border),
+        ("toolbar_margin", metrics.toolbar_margin),
+        ("toolbar_button_width", metrics.toolbar_button_width),
+        ("toolbar_button_height", metrics.toolbar_button_height),
+        ("toolbar_arrow_width", metrics.toolbar_arrow_width),
         ("status_height", metrics.status_height),
+        ("status_top", metrics.status_top),
+        ("status_gap", metrics.status_gap),
+        ("status_text_left", metrics.status_text_left),
+        ("status_grip_box", metrics.status_grip_box),
+        ("status_grip_hit", metrics.status_grip_hit),
+        ("header_height", metrics.header_height),
+        ("header_text_left", metrics.header_text_left),
+        ("header_text_right", metrics.header_text_right),
+        ("list_text_left", metrics.list_text_left),
+        ("list_row_extra", metrics.list_row_extra),
+        ("list_view_row_extra", metrics.list_view_row_extra),
+        ("tree_row_height", metrics.tree_row_height),
+        ("tree_indent", metrics.tree_indent),
+        ("tree_box", metrics.tree_box),
+        ("tab_top", metrics.tab_top),
         ("tab_height", metrics.tab_height),
+        ("tab_pad", metrics.tab_pad),
+        ("tab_scroll_arrow", metrics.tab_scroll_arrow),
+        ("tab_page_inset", metrics.tab_page_inset),
+        ("combo_height", metrics.combo_height),
+        ("combo_text_left", metrics.combo_text_left),
+        ("combo_text_top", metrics.combo_text_top),
+        ("combo_button_width", metrics.combo_button_width),
+        ("splitter_size", metrics.splitter_size),
+        ("progress_gap", metrics.progress_gap),
         ("row_height", metrics.row_height),
     ] {
         if value < 0 {

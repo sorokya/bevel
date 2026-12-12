@@ -8,16 +8,16 @@ use crate::{
     geometry::{Point, Rect, Size},
     input::{Key, KeyEvent},
     paint::PaintCx,
-    scroll::{DOWN, SIZE as BAR, arrow_button},
+    scroll::{DOWN, arrow_button},
     text::{Font, TextStyle},
-    theme::classic::{Edge, frame_rect},
+    theme::{Edge, ThemeMetrics},
     widget::{
         Accessible, Base, EventCx, PointerEvent, PointerKind, Role, Wants, Widget,
         common_widget_methods, sealed::WidgetImpl,
     },
     widgets::{
         Edit,
-        list::{ListCore, Rows, row_height},
+        list::{ListCore, Rows, row_height, themed_row_height},
     },
 };
 
@@ -33,8 +33,6 @@ pub enum ComboStyle {
 
 /// The sunken edge.
 const BORDER: i32 = 2;
-/// Where the text cell starts: measured on the Windows 98 appearance dialog.
-const TEXT: Point = Point::new(BORDER + 1, BORDER + 2);
 
 /// A box that drops down a list to pick from (VCL's `TComboBox`).
 pub struct ComboBox<M> {
@@ -52,6 +50,9 @@ pub struct ComboBox<M> {
     /// The drop button is held down (pushed look).
     pushed: bool,
     focused: bool,
+    /// The pointer is over the drop button or the field, for the XP hot look.
+    hover_button: bool,
+    hover_field: bool,
     on_change: Option<Box<dyn Fn(Option<usize>) -> M>>,
     on_text: Option<Box<dyn Fn(String) -> M>>,
 }
@@ -80,6 +81,8 @@ impl<M: 'static> ComboBox<M> {
             open: false,
             pushed: false,
             focused: false,
+            hover_button: false,
+            hover_field: false,
             on_change: None,
             on_text: None,
         }
@@ -172,23 +175,23 @@ impl<M: 'static> ComboBox<M> {
         }
     }
 
-    fn button_rect(&self) -> Rect {
+    fn button_rect(&self, width: i32) -> Rect {
         let size = self.base.size();
         Rect::new(
-            size.width - BORDER - BAR,
+            size.width - BORDER - width,
             BORDER,
-            BAR,
+            width,
             size.height - 2 * BORDER,
         )
     }
 
     /// The edit box's area, between the border and the button.
-    fn field(&self) -> Rect {
+    fn field(&self, button_width: i32) -> Rect {
         let size = self.base.size();
         Rect::new(
             BORDER,
             BORDER,
-            size.width - 2 * BORDER - BAR,
+            size.width - 2 * BORDER - button_width,
             size.height - 2 * BORDER,
         )
     }
@@ -200,13 +203,13 @@ impl<M: 'static> ComboBox<M> {
     }
 
     /// The open list's rows area and scroll bar, relative to the popup.
-    fn list_geometry(&self, row: i32) -> (Rect, Option<Rect>) {
+    fn list_geometry(&self, row: i32, bar_size: i32) -> (Rect, Option<Rect>) {
         let (size, rows) = self.list_size(row);
         let inner = Rect::from_origin_size(Point::default(), size).inset(1);
         if self.core.len() as i32 > rows {
-            let bar = Rect::new(inner.right() - BAR, inner.y, BAR, inner.height);
+            let bar = Rect::new(inner.right() - bar_size, inner.y, bar_size, inner.height);
             (
-                Rect::new(inner.x, inner.y, inner.width - BAR, inner.height),
+                Rect::new(inner.x, inner.y, inner.width - bar_size, inner.height),
                 Some(bar),
             )
         } else {
@@ -218,7 +221,8 @@ impl<M: 'static> ComboBox<M> {
         if self.open || !self.base.enabled {
             return;
         }
-        let row = row_height(cx.font());
+        let metrics = cx.metrics;
+        let row = themed_row_height(cx.font(), &metrics);
         let (size, rows) = self.list_size(row);
         self.core.fit(rows * row, row);
         // The list opens with the selection, or the row matching the typed text.
@@ -334,7 +338,8 @@ impl<M: 'static> WidgetImpl<M> for ComboBox<M> {
     }
 
     fn cursor(&self, point: Point) -> crate::widget::Cursor {
-        if self.style == ComboStyle::DropDown && self.field().contains(point) {
+        let field = self.field(ThemeMetrics::default().combo_button_width);
+        if self.style == ComboStyle::DropDown && field.contains(point) {
             crate::widget::Cursor::Text
         } else {
             crate::widget::Cursor::Arrow
@@ -348,7 +353,7 @@ impl<M: 'static> WidgetImpl<M> for ComboBox<M> {
     fn caret(&self) -> Option<Rect> {
         match self.style {
             ComboStyle::DropDown => {
-                let field = self.field();
+                let field = self.field(ThemeMetrics::default().combo_button_width);
                 <Edit<M> as WidgetImpl<M>>::caret(&self.edit).map(|c| c.translate(field.origin()))
             }
             ComboStyle::DropDownList => None,
@@ -364,14 +369,36 @@ impl<M: 'static> WidgetImpl<M> for ComboBox<M> {
         ))
     }
 
+    fn preferred_size_themed(&self, font: Option<&Font>, metrics: &ThemeMetrics) -> Option<Size> {
+        let height = if metrics.combo_height > 0 {
+            metrics.combo_height
+        } else {
+            row_height(font) + 4 + 2 * BORDER
+        };
+        Some(Size::new(self.base.size().width, height))
+    }
+
     fn paint(&self, cx: &mut PaintCx<'_>) {
         let s = cx.scheme;
+        let metrics = *cx.metrics();
         let rect = cx.rect;
         let enabled = self.base.enabled;
-        let background = if enabled { s.window } else { s.button_face };
-        cx.list().fill_rect(rect, background);
-        cx.edge(rect, Edge::Sunken);
-        let field = self.field().translate(rect.origin());
+        let button_width = metrics.combo_button_width;
+        let field = self.field(button_width).translate(rect.origin());
+        let field_name = if !enabled {
+            "ComboBox.Field.Disabled"
+        } else if self.hover_field && !self.open {
+            "ComboBox.Field.Hot"
+        } else {
+            "ComboBox.Field.Normal"
+        };
+        let themed = cx.nine_slice_named(field_name, rect);
+        if !themed {
+            let background = if enabled { s.window } else { s.button_face };
+            cx.list().fill_rect(rect, background);
+            cx.edge(rect, Edge::Sunken);
+        }
+        let field_text = cx.text_color_named(field_name, s.window_text);
         match self.style {
             ComboStyle::DropDown => {
                 let focused = cx.focused;
@@ -389,16 +416,26 @@ impl<M: 'static> WidgetImpl<M> for ComboBox<M> {
                 let color = if !enabled {
                     s.gray_text
                 } else if focused {
-                    cx.list().fill_rect(highlight, s.highlight);
-                    s.highlight_text
+                    if !cx.nine_slice_named("ListBox.Item.Selected", highlight) {
+                        cx.list().fill_rect(highlight, s.highlight);
+                    }
+                    cx.text_color_named("ListBox.Item.Selected", s.highlight_text)
                 } else {
-                    s.window_text
+                    field_text
                 };
                 if let Some(sel) = self.core.selection() {
                     let text = self.core.rows.text(sel);
+                    let (text_x, text_y) = if themed {
+                        (
+                            rect.x + metrics.combo_text_left,
+                            rect.y + metrics.combo_text_top,
+                        )
+                    } else {
+                        (rect.x + 3, rect.y + 4)
+                    };
                     cx.list().push_clip(field);
                     cx.text(
-                        rect.origin() + TEXT,
+                        Point::new(text_x, text_y),
                         &text,
                         color,
                         TextStyle::default(),
@@ -406,7 +443,7 @@ impl<M: 'static> WidgetImpl<M> for ComboBox<M> {
                     );
                     cx.list().pop_clip();
                 }
-                if focused {
+                if focused && !themed {
                     // Measured on Windows 98: every pixel of the ring is set, alternating
                     // the highlight's inverse (where x + y is odd) and black. Shown whatever
                     // the keyboard cues say.
@@ -432,28 +469,49 @@ impl<M: 'static> WidgetImpl<M> for ComboBox<M> {
                 }
             }
         }
-        let button = self.button_rect().translate(rect.origin());
-        arrow_button(cx, button, &DOWN, self.pushed, enabled);
+        let button = self.button_rect(button_width).translate(rect.origin());
+        let name = if !enabled {
+            "ComboBox.DropButton.Disabled"
+        } else if self.pushed {
+            "ComboBox.DropButton.Pressed"
+        } else if self.hover_button {
+            "ComboBox.DropButton.Hot"
+        } else {
+            "ComboBox.DropButton.Normal"
+        };
+        if !cx.nine_slice_named(name, button) {
+            arrow_button(cx, button, &DOWN, self.pushed, enabled);
+        }
     }
 
     fn paint_popup(&self, cx: &mut PaintCx<'_>) {
         let s = cx.scheme;
         let rect = cx.rect;
-        let row = row_height(cx.text.font);
-        cx.list().fill_rect(rect, s.window);
-        frame_rect(cx.list(), rect, s.window_frame);
-        let (area, bar) = self.list_geometry(row);
+        let metrics = *cx.metrics();
+        let row = themed_row_height(cx.text.font, &metrics);
+        if !cx.nine_slice_named("ListBox.Field.Normal", rect) {
+            cx.list().fill_rect(rect, s.window);
+            cx.frame_rect(rect, s.window_frame);
+        }
+        let (area, bar) = self.list_geometry(row, metrics.scrollbar_size);
         if let Some(bar) = bar {
             self.core.scroll.paint(cx, bar.translate(rect.origin()));
         }
         // The list shows the highlighted row, never a focus rectangle.
-        self.core
-            .paint(cx, area.translate(rect.origin()), row, false, true);
+        self.core.paint(
+            cx,
+            area.translate(rect.origin()),
+            row,
+            false,
+            true,
+            "ListBox.Item.Selected",
+        );
     }
 
     fn popup_pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {
-        let row = row_height(cx.font());
-        let (area, bar) = self.list_geometry(row);
+        let metrics = cx.metrics;
+        let row = themed_row_height(cx.font(), &metrics);
+        let (area, bar) = self.list_geometry(row, metrics.scrollbar_size);
         if let Some(bar) = bar
             && (self.core.scroll.is_pressed()
                 || (event.kind == PointerKind::Down && bar.contains(event.position)))
@@ -488,7 +546,24 @@ impl<M: 'static> WidgetImpl<M> for ComboBox<M> {
     }
 
     fn pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {
-        let on_button = self.button_rect().contains(event.position);
+        let metrics = cx.metrics;
+        let button = self.button_rect(metrics.combo_button_width);
+        let field = self.field(metrics.combo_button_width);
+        // Hot tracking repaints once per enter/leave of each area, not per move.
+        let (hover_button, hover_field) = if event.inside {
+            (
+                button.contains(event.position),
+                field.contains(event.position),
+            )
+        } else {
+            (false, false)
+        };
+        if hover_button != self.hover_button || hover_field != self.hover_field {
+            self.hover_button = hover_button;
+            self.hover_field = hover_field;
+            cx.request_redraw();
+        }
+        let on_button = button.contains(event.position);
         let opens = match self.style {
             ComboStyle::DropDown => on_button,
             // A drop-down list opens from a click anywhere on it.
@@ -500,7 +575,6 @@ impl<M: 'static> WidgetImpl<M> for ComboBox<M> {
             return;
         }
         if self.style == ComboStyle::DropDown {
-            let field = self.field();
             let mut local = event;
             local.position = event.position - field.origin();
             self.with_edit(cx, |edit, cx| {
@@ -510,9 +584,10 @@ impl<M: 'static> WidgetImpl<M> for ComboBox<M> {
     }
 
     fn timer(&mut self, cx: &mut EventCx<'_, M>) {
-        let row = row_height(cx.font());
+        let metrics = cx.metrics;
+        let row = themed_row_height(cx.font(), &metrics);
         if self.open {
-            let (area, bar) = self.list_geometry(row);
+            let (area, bar) = self.list_geometry(row, metrics.scrollbar_size);
             if let Some(bar) = bar
                 && self.core.scroll.is_pressed()
             {
@@ -563,8 +638,10 @@ impl<M: 'static> WidgetImpl<M> for ComboBox<M> {
             || (self.style == ComboStyle::DropDownList && matches!(event.key, Key::Home | Key::End))
         {
             // Closed: the arrows step through the rows and report each one.
-            let page = self.drop_count as i32 * row_height(cx.font());
-            self.core.fit(page, row_height(cx.font()));
+            let metrics = cx.metrics;
+            let row = themed_row_height(cx.font(), &metrics);
+            let page = self.drop_count as i32 * row;
+            self.core.fit(page, row);
             if let Some(changed) = self.core.key(event) {
                 if changed.selection {
                     self.picked(cx);

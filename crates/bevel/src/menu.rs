@@ -18,6 +18,7 @@ use crate::{
     paint::PaintCx,
     popup::{Placement, PopupId, PopupOwner},
     text::{self, Font, TextStyle, mnemonic_char, parse_mnemonic},
+    theme::ThemeMetrics,
     theme::classic::{Edge, Scheme},
 };
 
@@ -319,20 +320,10 @@ impl fmt::Display for Shortcut {
 
 /// A popup menu's frame: a raised edge and one pixel of face.
 pub(crate) const POPUP_BORDER: i32 = 3;
-/// The height of an ordinary item.
-pub(crate) const ITEM_HEIGHT: i32 = 17;
-/// The height of a separator; its etched line is in the middle.
-pub(crate) const SEPARATOR_HEIGHT: i32 = 9;
-/// Space left of the caption, where check marks go.
-const CHECK_COLUMN: i32 = 21;
 /// Where the check mark's 7×7 cell is in the item.
 const CHECK_ORIGIN: Point = Point::new(6, 5);
 /// Space right of the shortcut, where submenu arrows go.
 const ARROW_COLUMN: i32 = 21;
-/// Space between the caption and the shortcut.
-const SHORTCUT_GAP: i32 = 12;
-/// Space either side of a menu bar item's caption.
-const BAR_PADDING: i32 = 6;
 
 fn style(item_default: bool) -> TextStyle {
     TextStyle {
@@ -342,7 +333,16 @@ fn style(item_default: bool) -> TextStyle {
 }
 
 /// The item rectangles of a popup menu, relative to the popup, and its size.
-pub(crate) fn popup_layout<M>(menu: &Menu<M>, font: Option<&Font>) -> (Vec<Rect>, Size) {
+pub(crate) fn popup_layout<M>(
+    menu: &Menu<M>,
+    font: Option<&Font>,
+    metrics: &ThemeMetrics,
+) -> (Vec<Rect>, Size) {
+    let border = metrics.menu_popup_border;
+    let check_column = metrics.menu_check_column;
+    let arrow_column = metrics.menu_arrow_column;
+    let item_height = metrics.menu_item_height;
+    let separator_height = metrics.menu_separator_height;
     let mut caption_width = 0;
     let mut shortcut_width = 0;
     for item in &menu.items {
@@ -357,24 +357,28 @@ pub(crate) fn popup_layout<M>(menu: &Menu<M>, font: Option<&Font>) -> (Vec<Rect>
                 shortcut_width.max(text::measure(font, &text, TextStyle::default()).width);
         }
     }
-    let gap = if shortcut_width > 0 { SHORTCUT_GAP } else { 0 };
-    let inner = CHECK_COLUMN + caption_width + gap + shortcut_width + ARROW_COLUMN;
-    let mut y = POPUP_BORDER;
+    let gap = if shortcut_width > 0 {
+        metrics.menu_shortcut_gap
+    } else {
+        0
+    };
+    let inner = check_column + caption_width + gap + shortcut_width + arrow_column;
+    let mut y = border;
     let rects = menu
         .items
         .iter()
         .map(|item| {
             let height = if item.is_separator() {
-                SEPARATOR_HEIGHT
+                separator_height
             } else {
-                ITEM_HEIGHT
+                item_height
             };
-            let rect = Rect::new(POPUP_BORDER, y, inner, height);
+            let rect = Rect::new(border, y, inner, height);
             y += height;
             rect
         })
         .collect();
-    (rects, Size::new(inner + 2 * POPUP_BORDER, y + POPUP_BORDER))
+    (rects, Size::new(inner + 2 * border, y + border))
 }
 
 /// The item rectangles of a menu bar `width` wide, relative to the bar, and the bar's
@@ -384,12 +388,14 @@ pub(crate) fn bar_layout<M>(
     width: i32,
     line_height: i32,
     font: Option<&Font>,
+    metrics: &ThemeMetrics,
 ) -> (Vec<Rect>, i32) {
     let mut rects = Vec::with_capacity(menu.items.len());
     let (mut x, mut y) = (0, 0);
+    let padding = metrics.menu_bar_padding;
     for item in &menu.items {
         let (text, _) = parse_mnemonic(&item.caption);
-        let w = text::measure(font, &text, TextStyle::default()).width + 2 * BAR_PADDING;
+        let w = text::measure(font, &text, TextStyle::default()).width + 2 * padding;
         if x > 0 && x + w > width {
             x = 0;
             y += line_height;
@@ -531,7 +537,7 @@ impl<M: Send + 'static> Ui<M> {
         let first = keyboard
             .then(|| menu.items.iter().position(MenuItem::selectable))
             .flatten();
-        let (_, size) = popup_layout(menu, self.font.as_ref());
+        let (_, size) = popup_layout(menu, self.font.as_ref(), &self.metrics());
         let form = self.menu.as_ref().expect("menu is open").form;
         let popup = self.push_popup(form, anchor, placement, size, PopupOwner::Menu(level));
         let mode = self.menu.as_mut().expect("menu is open");
@@ -556,7 +562,7 @@ impl<M: Send + 'static> Ui<M> {
         if item.submenu().is_none_or(|m| m.items.is_empty()) || !item.enabled {
             return;
         }
-        let (rects, _) = popup_layout(menu, self.font.as_ref());
+        let (rects, _) = popup_layout(menu, self.font.as_ref(), &self.metrics());
         // The submenu overlaps the parent by 6 px, with its first item level with the
         // parent's (measured on Windows 98).
         let anchor = rects[hot].translate(Point::new(-POPUP_BORDER, -POPUP_BORDER));
@@ -643,7 +649,7 @@ impl<M: Send + 'static> Ui<M> {
     pub(crate) fn bar_item_rect(&self, form: FormId, index: usize) -> Option<Rect> {
         let f = self.forms.get(form)?;
         let width = f.laid_out.map_or(f.bounds.width, |size| size.width);
-        let bar = f.menu_bar(width, &self.scheme, self.font.as_ref())?;
+        let bar = f.menu_bar(width, &self.metrics(), self.font.as_ref())?;
         let rect = *bar.items.get(index)?;
         Some(rect.translate(Point::new(0, -bar.height)))
     }
@@ -651,14 +657,14 @@ impl<M: Send + 'static> Ui<M> {
     /// The menu bar item of `form` at `point`, relative to the bar.
     pub(crate) fn bar_item_at(&self, form: FormId, width: i32, point: Point) -> Option<usize> {
         let f = self.forms.get(form)?;
-        let bar = f.menu_bar(width, &self.scheme, self.font.as_ref())?;
+        let bar = f.menu_bar(width, &self.metrics(), self.font.as_ref())?;
         bar.items.iter().position(|rect| rect.contains(point))
     }
 
     /// The item of popup level `level` at `point`, relative to the popup.
     pub(crate) fn popup_item_at(&self, level: usize, point: Point) -> Option<usize> {
         let menu = self.level_menu(level)?;
-        let (rects, _) = popup_layout(menu, self.font.as_ref());
+        let (rects, _) = popup_layout(menu, self.font.as_ref(), &self.metrics());
         rects.iter().position(|rect| rect.contains(point))
     }
 
@@ -1091,9 +1097,11 @@ pub(crate) fn paint_popup<M: Send + 'static>(cx: &mut PaintCx<'_>, ui: &Ui<M>, l
     let hot = mode.levels.get(level).and_then(|l| l.hot);
     let rect = cx.rect;
     let s = cx.scheme;
-    cx.list().fill_rect(rect, s.menu);
-    cx.edge(rect, Edge::Raised);
-    let (rects, _) = popup_layout(menu, ui.font.as_ref());
+    if !cx.nine_slice_named("Menu.PopupFrame.Normal", rect) {
+        cx.list().fill_rect(rect, s.menu);
+        cx.edge(rect, Edge::Raised);
+    }
+    let (rects, _) = popup_layout(menu, ui.font.as_ref(), &ui.metrics());
     let show_accel = cx.show_accel;
     cx.show_accel = show_accel || mode.keyboard;
     for (i, (item, item_rect)) in menu.items.iter().zip(rects).enumerate() {
@@ -1105,30 +1113,50 @@ pub(crate) fn paint_popup<M: Send + 'static>(cx: &mut PaintCx<'_>, ui: &Ui<M>, l
 
 fn paint_item<M>(cx: &mut PaintCx<'_>, item: &MenuItem<M>, r: Rect, hot: bool) {
     let s: &Scheme = cx.scheme;
+    let metrics = *cx.metrics();
+    let themed = cx.part_named("Menu.PopupItem.Normal").is_some();
     if item.is_separator() {
         let y = r.y + r.height / 2 - 1;
-        let line = Rect::new(r.x + 1, y, r.width - 2, 1);
-        cx.list().fill_rect(line, s.button_shadow);
-        cx.list()
-            .fill_rect(line.translate(Point::new(0, 1)), s.button_highlight);
+        if !cx.nine_slice_named(
+            "Menu.Separator.Normal",
+            Rect::new(r.x + 1, y, r.width - 2, 2),
+        ) {
+            let line = Rect::new(r.x + 1, y, r.width - 2, 1);
+            cx.list().fill_rect(line, s.button_shadow);
+            cx.list()
+                .fill_rect(line.translate(Point::new(0, 1)), s.button_highlight);
+        }
         return;
     }
     if hot {
-        cx.list().fill_rect(r, s.highlight);
+        if !cx.nine_slice_named("Menu.PopupItem.Hot", r) {
+            cx.list().fill_rect(r, s.highlight);
+        }
+    } else if themed {
+        cx.nine_slice_named("Menu.PopupItem.Normal", r);
     }
-    let text_color = if hot { s.highlight_text } else { s.menu_text };
-    // Disabled items: embossed, or plain gray when highlighted (Win2000).
-    let embossed = !item.enabled && !hot;
+    let text_color = if hot {
+        cx.text_color_named("Menu.PopupItem.Hot", s.highlight_text)
+    } else {
+        cx.text_color_named("Menu.PopupItem.Normal", s.menu_text)
+    };
+    // Disabled items: embossed on Classic, flat gray in the XP look.
+    let embossed = !item.enabled && !hot && !themed;
     let color = if item.enabled {
         text_color
     } else {
         s.gray_text
     };
     let (text, underline) = parse_mnemonic(&item.caption);
-    // Measured on Windows 98: the text cell is a pixel above the middle of the item.
     let height = text::measure(cx.text.font, "Wg", TextStyle::default()).height;
-    let y = r.y + (r.height - height) / 2 - 1;
-    let origin = Point::new(r.x + CHECK_COLUMN, y);
+    // Measured on Windows 98: the text cell is a pixel above the middle of the item. XP's
+    // taller items center it.
+    let y = if themed {
+        r.y + (r.height - height) / 2
+    } else {
+        r.y + (r.height - height) / 2 - 1
+    };
+    let origin = Point::new(r.x + metrics.menu_check_column, y);
     let st = style(item.default);
     if embossed {
         cx.embossed_text(origin, &text, st, underline);
@@ -1138,25 +1166,50 @@ fn paint_item<M>(cx: &mut PaintCx<'_>, item: &MenuItem<M>, r: Rect, hot: bool) {
     if let Some(shortcut) = item.shortcut {
         let text = shortcut.to_string();
         let w = cx.measure(&text, TextStyle::default()).width;
-        let origin = Point::new(r.right() - ARROW_COLUMN - w, y);
+        let origin = Point::new(r.right() - metrics.menu_arrow_column - w, y);
         if embossed {
             cx.embossed_text(origin, &text, TextStyle::default(), None);
         } else {
             cx.text(origin, &text, color, TextStyle::default(), None);
         }
     }
-    let mark = if embossed { None } else { Some(color) };
     if item.checked {
-        let cell = r.origin() + CHECK_ORIGIN;
-        if item.radio {
-            paint_pattern(cx, cell + Point::new(1, 1), &BULLET, mark, embossed);
+        let mark = if embossed { None } else { Some(color) };
+        if themed {
+            let cell = Rect::new(
+                r.x + (metrics.menu_check_column - 13).max(0) / 2,
+                r.y + (r.height - 13).max(0) / 2,
+                13,
+                13,
+            );
+            let name = match (item.radio, hot) {
+                (true, true) => "Menu.RadioMark.Hot",
+                (true, false) => "Menu.RadioMark.Normal",
+                (false, true) => "Menu.CheckMark.Hot",
+                (false, false) => "Menu.CheckMark.Normal",
+            };
+            cx.nine_slice_named(name, cell);
         } else {
-            paint_pattern(cx, cell, &CHECK, mark, embossed);
+            let cell = r.origin() + CHECK_ORIGIN;
+            if item.radio {
+                paint_pattern(cx, cell + Point::new(1, 1), &BULLET, mark, embossed);
+            } else {
+                paint_pattern(cx, cell, &CHECK, mark, embossed);
+            }
         }
     }
     if item.submenu().is_some() {
-        let origin = Point::new(r.right() - 10, r.y + 4);
-        paint_pattern(cx, origin, &ARROW, mark, embossed);
+        let arrow = Rect::new(
+            r.right() - metrics.menu_arrow_column + (metrics.menu_arrow_column - 5).max(0) / 2,
+            r.y + (r.height - 9).max(0) / 2,
+            5,
+            9,
+        );
+        if !cx.nine_slice_named("Menu.SubmenuArrow.Normal", arrow) {
+            let origin = Point::new(r.right() - ARROW_COLUMN + 11, r.y + 4);
+            let mark = if embossed { None } else { Some(color) };
+            paint_pattern(cx, origin, &ARROW, mark, embossed);
+        }
     }
 }
 
@@ -1205,12 +1258,19 @@ pub(crate) fn paint_bar<M: Send + 'static>(
     bar: Rect,
 ) {
     let Some(f) = ui.forms.get(form) else { return };
-    let (Some(menu), Some(layout)) = (&f.menu, f.menu_bar(bar.width, &ui.scheme, ui.font.as_ref()))
-    else {
+    let (Some(menu), Some(layout)) = (
+        &f.menu,
+        f.menu_bar(bar.width, &ui.metrics(), ui.font.as_ref()),
+    ) else {
         return;
     };
     let s = cx.scheme;
-    cx.list().fill_rect(bar, s.menu);
+    let themed_bar = cx.nine_slice_named("Menu.Bar.Normal", bar);
+    if !themed_bar {
+        cx.list().fill_rect(bar, s.menu);
+    }
+    let bar_text = cx.text_color_named("Menu.Bar.Normal", s.menu_text);
+    let metrics = *cx.metrics();
     let mode = ui
         .menu
         .as_ref()
@@ -1222,16 +1282,29 @@ pub(crate) fn paint_bar<M: Send + 'static>(
         let selected = mode.is_some_and(|m| m.bar == Some(i));
         let open = selected && mode.is_some_and(|m| m.bar_open);
         let hover = !selected && ui.menu_hover == Some((form, i)) && ui.menu.is_none();
+        let hot = selected || hover;
         // Win98/2000: a thin raised frame on the hot item, sunken while its menu is open.
-        if open {
-            cx.edge(r, Edge::SunkenThin);
-        } else if selected || hover {
-            cx.edge(r, Edge::RaisedThin);
+        // XP paints the measured hot gradient over the item.
+        if hot && !cx.nine_slice_named("Menu.BarItem.Hot", r) {
+            if open {
+                cx.edge(r, Edge::SunkenThin);
+            } else {
+                cx.edge(r, Edge::RaisedThin);
+            }
         }
         let (text, underline) = parse_mnemonic(&item.caption);
-        let shift = i32::from(open);
-        let origin = Point::new(r.x + BAR_PADDING + shift, r.y + 1 + shift);
-        cx.caption_text(origin, &text, s.menu_text, item.enabled, underline);
+        let shift = i32::from(open && !themed_bar);
+        let origin = Point::new(r.x + metrics.menu_bar_padding + shift, r.y + 1 + shift);
+        let color = if hot && themed_bar {
+            cx.text_color_named("Menu.BarItem.Hot", bar_text)
+        } else {
+            bar_text
+        };
+        if themed_bar && hot {
+            cx.text(origin, &text, color, TextStyle::default(), underline);
+        } else {
+            cx.caption_text(origin, &text, color, item.enabled, underline);
+        }
     }
     cx.show_accel = show_accel;
 }
@@ -1304,14 +1377,15 @@ mod tests {
     #[test]
     fn popup_layout_stacks_items_and_separators() {
         let font = tiny_font();
-        let (rects, size) = popup_layout(&file_menu(), Some(&font));
+        let (rects, size) = popup_layout(&file_menu(), Some(&font), &ThemeMetrics::default());
         assert_eq!(rects.len(), 5);
         assert_eq!(rects[0].y, POPUP_BORDER);
-        assert_eq!(rects[1].y, POPUP_BORDER + ITEM_HEIGHT);
-        assert_eq!(rects[3].height, SEPARATOR_HEIGHT);
+        let m = ThemeMetrics::default();
+        assert_eq!(rects[1].y, POPUP_BORDER + m.menu_item_height);
+        assert_eq!(rects[3].height, m.menu_separator_height);
         assert_eq!(
             size.height,
-            2 * POPUP_BORDER + 4 * ITEM_HEIGHT + SEPARATOR_HEIGHT
+            2 * POPUP_BORDER + 4 * m.menu_item_height + m.menu_separator_height
         );
         assert!(rects.iter().all(|r| r.width == rects[0].width));
     }
@@ -1323,11 +1397,11 @@ mod tests {
             .submenu("&File", Menu::new())
             .submenu("&Edit", Menu::new())
             .submenu("&View", Menu::new());
-        let (wide, h1) = bar_layout(&bar, 500, 18, Some(&font));
+        let (wide, h1) = bar_layout(&bar, 500, 18, Some(&font), &ThemeMetrics::default());
         assert!(wide.iter().all(|r| r.y == 1 && r.height == 17));
         assert_eq!(h1, 19);
         let width = wide[0].width + wide[1].width;
-        let (narrow, h2) = bar_layout(&bar, width, 18, Some(&font));
+        let (narrow, h2) = bar_layout(&bar, width, 18, Some(&font), &ThemeMetrics::default());
         assert_eq!(narrow[2].y, 19);
         assert_eq!(narrow[2].x, 0);
         assert_eq!(h2, 37);

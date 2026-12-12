@@ -16,9 +16,9 @@ use crate::{
     image::ImageList,
     input::{Key, KeyEvent},
     paint::PaintCx,
-    scroll::{Orientation, SIZE as BAR, Scroll},
+    scroll::{Orientation, Scroll},
     text::{Font, TextStyle},
-    theme::classic::{Edge, frame_rect},
+    theme::{Edge, ThemeMetrics},
     widget::{
         Accessible, Base, EventCx, PointerEvent, PointerKind, Role, Wants, Widget,
         common_widget_methods, sealed::WidgetImpl,
@@ -34,7 +34,6 @@ slotmap::new_key_type! {
 const BORDER: i32 = 2;
 /// How far each level is indented (`TVM_GETINDENT` on Windows 2000).
 const INDENT: i32 = 19;
-const BOX: i32 = 9;
 /// The label starts this far after the image's left edge.
 const IMAGE_STEP: i32 = 19;
 const LABEL_TEXT: i32 = 2;
@@ -451,12 +450,17 @@ impl<M: 'static> TreeView<M> {
         self.rows.iter().position(|r| r.id == id)
     }
 
-    fn row_height(&self, font: Option<&Font>) -> i32 {
+    fn row_height(&self, font: Option<&Font>, metrics: &ThemeMetrics) -> i32 {
         let image = self
             .images
             .as_ref()
             .map_or(0, |list| list.image_size().height);
-        (row_height(font) + 3).max(image)
+        let text = if metrics.tree_row_height > 0 {
+            metrics.tree_row_height
+        } else {
+            row_height(font) + 3
+        };
+        text.max(image)
     }
 
     /// The left edge of a row's image (or label, without images), before scrolling.
@@ -489,31 +493,40 @@ impl<M: 'static> TreeView<M> {
     }
 
     /// The rows' area and the scroll bars, widget-relative.
-    fn layout(&self, font: Option<&Font>) -> (Rect, Option<Rect>, Option<Rect>) {
+    fn layout(
+        &self,
+        font: Option<&Font>,
+        metrics: &ThemeMetrics,
+    ) -> (Rect, Option<Rect>, Option<Rect>) {
         let size = self.base.size();
+        let bar = metrics.scrollbar_size;
         let inner = Rect::from_origin_size(Point::default(), size).inset(BORDER);
-        let row = self.row_height(font);
+        let row = self.row_height(font, metrics);
         let content = self.rows.len() as i64 * i64::from(row);
         let width = self.content_width(font);
         let (mut vbar, mut hbar) = (false, false);
         for _ in 0..2 {
-            let w = inner.width - if vbar { BAR } else { 0 };
-            let h = inner.height - if hbar { BAR } else { 0 };
+            let w = inner.width - if vbar { bar } else { 0 };
+            let h = inner.height - if hbar { bar } else { 0 };
             hbar = width > w;
             vbar = content > i64::from(h);
         }
-        let w = inner.width - if vbar { BAR } else { 0 };
-        let h = inner.height - if hbar { BAR } else { 0 };
+        let w = inner.width - if vbar { bar } else { 0 };
+        let h = inner.height - if hbar { bar } else { 0 };
         (
             Rect::new(inner.x, inner.y, w, h),
-            vbar.then(|| Rect::new(inner.x + w, inner.y, BAR, h)),
-            hbar.then(|| Rect::new(inner.x, inner.y + h, w, BAR)),
+            vbar.then(|| Rect::new(inner.x + w, inner.y, bar, h)),
+            hbar.then(|| Rect::new(inner.x, inner.y + h, w, bar)),
         )
     }
 
-    fn sync(&mut self, font: Option<&Font>) -> (Rect, Option<Rect>, Option<Rect>) {
-        let layout = self.layout(font);
-        let row = self.row_height(font);
+    fn sync(
+        &mut self,
+        font: Option<&Font>,
+        metrics: &ThemeMetrics,
+    ) -> (Rect, Option<Rect>, Option<Rect>) {
+        let layout = self.layout(font, metrics);
+        let row = self.row_height(font, metrics);
         let total = i32::try_from(self.rows.len()).unwrap_or(i32::MAX);
         self.vscroll
             .set_range(total, (layout.0.height / row).max(1));
@@ -590,14 +603,22 @@ impl<M: 'static> TreeView<M> {
 
     fn paint_box(cx: &mut PaintCx<'_>, center: Point, expanded: bool) {
         let s = cx.scheme;
-        let rect = Rect::new(center.x - 4, center.y - 4, BOX, BOX);
-        cx.list().fill_rect(rect, s.window);
-        frame_rect(cx.list(), rect, s.button_shadow);
-        cx.list()
-            .fill_rect(Rect::new(center.x - 2, center.y, 5, 1), s.window_text);
-        if !expanded {
+        let size = cx.metrics().tree_box.max(1);
+        let rect = Rect::new(center.x - size / 2, center.y - size / 2, size, size);
+        let name = if expanded {
+            "TreeView.Glyph.Open"
+        } else {
+            "TreeView.Glyph.Closed"
+        };
+        if !cx.nine_slice_named(name, rect) {
+            cx.list().fill_rect(rect, s.window);
+            cx.frame_rect(rect, s.button_shadow);
             cx.list()
-                .fill_rect(Rect::new(center.x, center.y - 2, 1, 5), s.window_text);
+                .fill_rect(Rect::new(center.x - 2, center.y, 5, 1), s.window_text);
+            if !expanded {
+                cx.list()
+                    .fill_rect(Rect::new(center.x, center.y - 2, 1, 5), s.window_text);
+            }
         }
     }
 
@@ -675,7 +696,7 @@ impl<M: 'static> TreeView<M> {
                     cx.image(image.translate(Point::new(x0, 0)), picture);
                 }
             }
-            if selected {
+            if selected && !cx.nine_slice_named("TreeView.Item.Selected", label) {
                 cx.list().fill_rect(label, sel_back);
             }
             let color = if selected {
@@ -765,13 +786,16 @@ impl<M: 'static> WidgetImpl<M> for TreeView<M> {
 
     fn paint(&self, cx: &mut PaintCx<'_>) {
         let s = cx.scheme;
+        let metrics = *cx.metrics();
         let rect = cx.rect;
         let font = cx.text.font;
-        cx.list().fill_rect(rect, s.window);
-        cx.edge(rect, Edge::Sunken);
-        let (area, vbar, hbar) = self.layout(font);
+        if !cx.nine_slice_named("TreeView.Field.Normal", rect) {
+            cx.list().fill_rect(rect, s.window);
+            cx.edge(rect, Edge::Sunken);
+        }
+        let (area, vbar, hbar) = self.layout(font, &metrics);
         let origin = rect.origin();
-        let height = self.row_height(font);
+        let height = self.row_height(font, &metrics);
         self.paint_rows(cx, area.translate(origin), height);
         if let Some(bar) = vbar {
             let mut scroll = self.vscroll.clone();
@@ -787,14 +811,16 @@ impl<M: 'static> WidgetImpl<M> for TreeView<M> {
             scroll.paint(cx, bar.translate(origin));
         }
         if let (Some(v), Some(h)) = (vbar, hbar) {
-            let corner = Rect::new(v.x, h.y, BAR, BAR).translate(origin);
+            let bar = metrics.scrollbar_size;
+            let corner = Rect::new(v.x, h.y, bar, bar).translate(origin);
             cx.list().fill_rect(corner, s.button_face);
         }
     }
 
     fn pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {
         let font = cx.font();
-        let (area, vbar, hbar) = self.sync(font);
+        let metrics = cx.metrics;
+        let (area, vbar, hbar) = self.sync(font, &metrics);
         let down = event.kind == PointerKind::Down;
         for (bar, vertical) in [(vbar, true), (hbar, false)] {
             let Some(bar) = bar else { continue };
@@ -813,7 +839,7 @@ impl<M: 'static> WidgetImpl<M> for TreeView<M> {
         if !down || !area.contains(event.position) {
             return;
         }
-        let height = self.row_height(font);
+        let height = self.row_height(font, &metrics);
         let index = self.top_row() + ((event.position.y - area.y) / height) as usize;
         let Some(row) = self.rows.get(index).copied() else {
             return;
@@ -844,7 +870,7 @@ impl<M: 'static> WidgetImpl<M> for TreeView<M> {
     }
 
     fn timer(&mut self, cx: &mut EventCx<'_, M>) {
-        let (_, vbar, hbar) = self.sync(cx.font());
+        let (_, vbar, hbar) = self.sync(cx.font(), &cx.metrics);
         for (bar, vertical) in [(vbar, true), (hbar, false)] {
             let Some(bar) = bar else { continue };
             let scroll = if vertical {
@@ -862,7 +888,7 @@ impl<M: 'static> WidgetImpl<M> for TreeView<M> {
         if !event.pressed || self.rows.is_empty() || event.modifiers.alt {
             return false;
         }
-        self.sync(cx.font());
+        self.sync(cx.font(), &cx.metrics);
         let index = self.selected.and_then(|id| self.row_of(id));
         let last = self.rows.len() - 1;
         let page = self.vscroll.page().max(1) as usize;
@@ -902,7 +928,7 @@ impl<M: 'static> WidgetImpl<M> for TreeView<M> {
         let Some(c) = text.chars().next() else {
             return;
         };
-        self.sync(cx.font());
+        self.sync(cx.font(), &cx.metrics);
         match (c, self.selected) {
             ('+', Some(id)) => return self.set_expanded(id, true, cx),
             ('-', Some(id)) => return self.set_expanded(id, false, cx),
@@ -938,7 +964,7 @@ impl<M: 'static> WidgetImpl<M> for TreeView<M> {
             return false;
         }
         let lines = event.lines;
-        self.sync(cx.font());
+        self.sync(cx.font(), &cx.metrics);
         let pos = self.vscroll.pos();
         let scrolled = self.vscroll.set_pos(pos - lines);
         if scrolled {
@@ -992,7 +1018,7 @@ mod tests {
         let (tree, _, _) = tree();
         assert_eq!(tree.content_x(0), 19, "lines at the root");
         assert_eq!(tree.content_x(1), 38);
-        assert_eq!(tree.row_height(None), 16);
+        assert_eq!(tree.row_height(None, &ThemeMetrics::default()), 16);
         assert_eq!(TreeView::<u8>::new().show_root(false).content_x(0), 0);
     }
 }

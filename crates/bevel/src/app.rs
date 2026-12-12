@@ -15,7 +15,7 @@ use crate::{
     geometry::{Point, Rect, Size},
     layout,
     text::Font,
-    theme::{Theme, classic::Scheme},
+    theme::{Theme, ThemeMetrics, classic::Scheme},
     widget::{
         Align, Container, EventCx, Handle, Notify, Widget, WidgetId, downcast_mut, downcast_ref,
     },
@@ -250,7 +250,11 @@ impl<M> Form<M> {
         if self.show_help && self.border == crate::frame::BorderStyle::Dialog {
             layout.add_help_button();
         }
-        let bar = self.menu_bar(layout.client.width, scheme, font);
+        let metrics = theme.map_or_else(
+            || ThemeMetrics::from(scheme.metrics),
+            |theme| *theme.metrics(),
+        );
+        let bar = self.menu_bar(layout.client.width, &metrics, font);
         layout.with_menu_bar(bar.map_or(0, |bar| bar.height))
     }
 
@@ -258,12 +262,12 @@ impl<M> Form<M> {
     pub(crate) fn menu_bar(
         &self,
         width: i32,
-        scheme: &Scheme,
+        metrics: &ThemeMetrics,
         font: Option<&Font>,
     ) -> Option<crate::menu::BarLayout> {
         let menu = self.menu.as_ref().filter(|m| !m.items.is_empty())?;
         let (items, height) =
-            crate::menu::bar_layout(menu, width, scheme.metrics.menu_height, font);
+            crate::menu::bar_layout(menu, width, metrics.menu_height, font, metrics);
         Some(crate::menu::BarLayout {
             width,
             items,
@@ -396,6 +400,14 @@ impl<M: Send + 'static> Ui<M> {
     /// drawing).
     pub fn theme(&self) -> Option<&Theme> {
         self.theme.as_ref()
+    }
+
+    /// The active theme's layout metrics, or Classic's when no data theme is set.
+    pub(crate) fn metrics(&self) -> ThemeMetrics {
+        self.theme.as_ref().map_or_else(
+            || ThemeMetrics::from(self.scheme.metrics),
+            |theme| *theme.metrics(),
+        )
     }
 
     /// How many times the active theme recolored its atlas (tests only).
@@ -756,6 +768,7 @@ impl<M: Send + 'static> Ui<M> {
         f.laid_out = Some(client);
         f.was_laid_out = true;
         let children = f.children.clone();
+        let metrics = self.metrics();
         layout::layout_children(
             &mut self.widgets,
             &children,
@@ -763,6 +776,7 @@ impl<M: Send + 'static> Ui<M> {
             client,
             Rect::from_origin_size(Point::default(), client),
             self.font.as_ref(),
+            &metrics,
         );
     }
 
@@ -952,10 +966,12 @@ impl<M: Send + 'static> Ui<M> {
         id: WidgetId,
         f: impl FnOnce(&mut dyn Widget<M>, &mut EventCx<'_, M>) -> R,
     ) -> Option<R> {
+        let metrics = self.metrics();
         let entry = self.widgets.get_mut(id)?;
         let (form, parent) = (entry.form, entry.parent);
         let mut cx = EventCx::new(&mut self.queue);
         cx.font = self.font.as_ref();
+        cx.metrics = metrics;
         let result = f(&mut *entry.widget, &mut cx);
         let EventCx {
             redraw,

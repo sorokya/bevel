@@ -1778,6 +1778,7 @@ impl<A: Application> Runner<A> {
         let host = hosts.get(&window_id)?;
         let layouts = layouts(ui, host);
         let top = layouts.last().map(|(id, _)| *id);
+        let metrics = ui.metrics();
         draw.reset(host.scale);
         draw.set_theme_size(
             ui.theme
@@ -1797,6 +1798,7 @@ impl<A: Application> Runner<A> {
                 },
                 scheme: &ui.scheme,
                 theme: ui.theme.as_ref(),
+                metrics,
                 rect: Rect::default(),
                 focused: false,
                 show_accel: cues.accel,
@@ -1843,6 +1845,7 @@ impl<A: Application> Runner<A> {
                 },
                 scheme: &ui.scheme,
                 theme: ui.theme.as_ref(),
+                metrics,
                 rect: layout.outer,
                 focused: false,
                 show_accel: cues.accel,
@@ -1896,6 +1899,7 @@ impl<A: Application> Runner<A> {
                 },
                 scheme: &ui.scheme,
                 theme: ui.theme.as_ref(),
+                metrics,
                 rect: Rect::default(),
                 focused: false,
                 show_accel: false,

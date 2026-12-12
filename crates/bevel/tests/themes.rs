@@ -109,6 +109,124 @@ fn a_classic_theme_value_keeps_the_classic_scheme() {
     assert_eq!(classic, harness.render());
 }
 
+/// A theme with no parts but deliberately different metrics: layout must follow them even
+/// though every widget still draws Classic, because Classic fallback is per part.
+const SYNTHETIC_MANIFEST: &str = r##"ThemeManifest(
+    name: "Synthetic metrics",
+    default_scheme: "Tiny Blue",
+    roles: ["caption", "face"],
+    metrics: ThemeMetrics(
+        border_width: 1,
+        caption_height: 18,
+        caption_button_width: 16,
+        scrollbar_size: 24,
+        menu_height: 31,
+        toolbar_height: 29,
+        status_height: 20,
+        tab_height: 26,
+        row_height: 17,
+    ),
+    fonts: FontRoles(
+        ui: FontRole(family: "MS Sans Serif", point_size: 8, bold: false),
+        menu: FontRole(family: "MS Sans Serif", point_size: 8, bold: false),
+        caption: FontRole(family: "MS Sans Serif", point_size: 8, bold: true),
+    ),
+    parts: {},
+    schemes: ["tiny.ron"],
+)"##;
+
+struct MetricsLayout {
+    label: bevel::Handle<Label>,
+    pages: bevel::Handle<bevel::PageControl<()>>,
+    sheet: bevel::Handle<bevel::TabSheet>,
+    list: bevel::Handle<bevel::ListBox<()>>,
+}
+
+impl Application for MetricsLayout {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        ui.set_font(bevel::Font::from_bytes(FONT).expect("valid font"));
+        let mut form = ui
+            .form()
+            .caption("Metrics")
+            .position(4, 4)
+            .size(320, 260)
+            .menu(bevel::Menu::new().submenu(
+                "&File",
+                bevel::Menu::new().item(bevel::MenuItem::new("&Open")),
+            ));
+        let label = form.add(Label::new("Top").bounds(8, 0, 80, 13));
+        let pages = form.add(bevel::PageControl::new().bounds(8, 40, 220, 120));
+        let sheet = form.add_to(pages, bevel::TabSheet::new("&One"));
+        let list = form.add(
+            bevel::ListBox::new()
+                .items((0..50).map(|i| format!("Row {i}")))
+                .bounds(8, 170, 120, 50),
+        );
+        MetricsLayout {
+            label,
+            pages,
+            sheet,
+            list,
+        }
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+#[test]
+fn a_synthetic_theme_changes_widget_layout() {
+    const ATLAS: &[u8] = include_bytes!("fixtures/tiny/atlas.png");
+    const ROLES: &[u8] = include_bytes!("fixtures/tiny/atlas.roles.png");
+    const SCHEME: &str = include_str!("fixtures/tiny/schemes/tiny.ron");
+    let mut h = Harness::<MetricsLayout>::new(340, 300).expect("a GPU adapter");
+    let classic_label = h.widget_rect(h.app().label).unwrap().y;
+    let classic_pages = h.widget_rect(h.app().pages).unwrap();
+    let classic_sheet = h.widget_rect(h.app().sheet).unwrap();
+    let classic_bar = h.widget_rect(h.app().list).unwrap();
+
+    let theme =
+        Theme::from_bytes(SYNTHETIC_MANIFEST, ATLAS, ROLES, &[("tiny.ron", SCHEME)]).unwrap();
+    h.ui().set_theme(theme);
+    h.render();
+
+    // The menu bar grew from 18 to 31 px: the first child moved down by 13.
+    let label = h.widget_rect(h.app().label).unwrap();
+    assert_eq!(label.y - classic_label, 31 - 18);
+    // The page area starts below a 26 px unselected tab instead of 18.
+    let pages = h.widget_rect(h.app().pages).unwrap();
+    let sheet = h.widget_rect(h.app().sheet).unwrap();
+    assert_eq!(sheet.y - pages.y, 2 + 26 + 4);
+    assert_eq!(classic_sheet.y - classic_pages.y, 2 + 18 + 4);
+    // The list box's scroll bar is 24 px wide: a pixel 20 px in from its right edge is
+    // inside the bar now, but was white window before.
+    let list = h.widget_rect(h.app().list).unwrap();
+    let image = h.render();
+    let x = (list.right() - 20) as u32;
+    let y = (list.y + 25) as u32;
+    let pixel = image.pixel(x, y);
+    let scheme = h.ui().scheme().clone();
+    assert!(
+        pixel
+            == [
+                scheme.button_face.r,
+                scheme.button_face.g,
+                scheme.button_face.b,
+                255
+            ]
+            || pixel
+                == [
+                    scheme.button_highlight.r,
+                    scheme.button_highlight.g,
+                    scheme.button_highlight.b,
+                    255
+                ],
+        "scrollbar pixel {pixel:?}"
+    );
+    let _ = classic_bar;
+}
+
 #[cfg(feature = "theme-xp")]
 mod xp_snapshots {
     use super::*;
@@ -424,5 +542,330 @@ mod xp_snapshots {
         h.ui()[edit].select(0, 4);
         h.focus_widget(edit);
         h.assert_snapshot("xp_edit_selection");
+    }
+}
+
+#[cfg(feature = "theme-xp")]
+mod xp_widgets {
+    use super::*;
+    use bevel::{
+        Align, Canvas, Column, ComboBox, ComboStyle::*, Font, Handle, Header, Key, ListBox,
+        ListItem, ListView, Menu, MenuItem, Modifiers, PageControl, Panel, Point, ProgressBar,
+        ScrollBar, ScrollBox, Splitter, StatusBar, StatusPanel, TabSheet, TickMarks, ToolBar,
+        ToolButton, TrackBar, TreeNode, TreeView,
+    };
+
+    const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
+
+    struct Widgets {
+        scroll: Handle<ScrollBar<()>>,
+        combo: Handle<ComboBox<()>>,
+        tabs: Handle<PageControl<()>>,
+        track: Handle<TrackBar<()>>,
+        header: Handle<Header<()>>,
+        toolbar: Handle<ToolBar<()>>,
+    }
+
+    impl Application for Widgets {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_font(Font::from_bytes(FONT).expect("valid font"));
+            ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            let mut form = ui
+                .form()
+                .caption("Luna widgets")
+                .position(8, 8)
+                .size(600, 470);
+            let toolbar = form.add(
+                ToolBar::new()
+                    .show_captions(true)
+                    .list(true)
+                    .auto_size(false)
+                    .button(ToolButton::new("New"))
+                    .button(ToolButton::new("Open"))
+                    .button(ToolButton::separator())
+                    .button(ToolButton::check("Bold").down(true))
+                    .button(ToolButton::check("Italic"))
+                    .button(ToolButton::new("Disabled").enabled(false))
+                    .button(ToolButton::drop_down("Views", Menu::new()))
+                    .align(Align::None)
+                    .bounds(0, 0, 590, 29),
+            );
+            form.add(
+                StatusBar::new()
+                    .panel(StatusPanel::new("Ready").width(140))
+                    .panel(StatusPanel::new("Line 1, Col 1"))
+                    .align(Align::None)
+                    .bounds(0, 415, 590, 20),
+            );
+            form.add(
+                ListBox::new()
+                    .items((0..20).map(|i| format!("Item {i}")))
+                    .selected(1)
+                    .bounds(8, 38, 140, 100),
+            );
+            let combo = form.add(
+                ComboBox::new()
+                    .style(DropDownList)
+                    .items((0..10).map(|i| format!("Item {i}")))
+                    .selected(1)
+                    .bounds(156, 38, 110, 22),
+            );
+            form.add(
+                ComboBox::new()
+                    .items(["Editable", "Second"])
+                    .bounds(156, 66, 110, 22),
+            );
+            form.add(
+                TreeView::new()
+                    .hide_selection(false)
+                    .root(TreeNode::new("Root").has_children(true))
+                    .bounds(276, 38, 306, 100),
+            );
+            let header = form.add(
+                Header::new()
+                    .column(Column::new("Name").width(120))
+                    .column(Column::new("Size").width(70))
+                    .sort_indicator(Some((0, true)))
+                    .align(Align::None)
+                    .auto_size(false)
+                    .bounds(8, 146, 260, 18),
+            );
+            form.add(
+                ListView::new()
+                    .column(Column::new("Name").width(130))
+                    .column(
+                        Column::new("Size")
+                            .width(70)
+                            .alignment(bevel::Alignment::Right),
+                    )
+                    .items([
+                        ListItem::new("readme.txt").subitem("4 KB"),
+                        ListItem::new("letter.doc").subitem("22 KB"),
+                        ListItem::new("budget.xls").subitem("18 KB"),
+                    ])
+                    .bounds(8, 166, 260, 80),
+            );
+            let tabs = form.add(
+                PageControl::new()
+                    .bounds(276, 146, 306, 150)
+                    .on_change(|_| ()),
+            );
+            let first = form.add_to(tabs, TabSheet::new("&General"));
+            form.add_to(first, Panel::new().bounds(8, 8, 120, 50));
+            form.add_to(tabs, TabSheet::new("&Settings"));
+            form.add_to(tabs, TabSheet::new("Ad&vanced"));
+            form.add(Splitter::new().align(Align::None).bounds(8, 260, 3, 100));
+            let scroll_box = form.add(
+                ScrollBox::new()
+                    .align(Align::None)
+                    .bounds(11, 254, 139, 110),
+            );
+            form.add_to(scroll_box, Panel::new().bounds(4, 4, 160, 120));
+            let scroll = form.add(
+                ScrollBar::vertical()
+                    .range(100, 40)
+                    .position(20)
+                    .bounds(156, 254, 17, 110),
+            );
+            form.add(
+                ScrollBar::horizontal()
+                    .range(100, 20)
+                    .position(20)
+                    .bounds(8, 370, 120, 17),
+            );
+            form.add(
+                ProgressBar::horizontal()
+                    .position(35)
+                    .bounds(276, 304, 150, 16),
+            );
+            form.add(
+                ProgressBar::horizontal()
+                    .position(65)
+                    .smooth(true)
+                    .bounds(440, 304, 142, 16),
+            );
+            let track = form.add(
+                TrackBar::horizontal()
+                    .range(0, 10)
+                    .position(4)
+                    .wide_channel(false)
+                    .tick_marks(TickMarks::BottomRight)
+                    .bounds(140, 370, 120, 29),
+            );
+            form.add(
+                Canvas::new()
+                    .bounds(276, 326, 306, 84)
+                    .color(bevel::Color::rgb(0x2f5b9d)),
+            );
+            Widgets {
+                scroll,
+                combo,
+                tabs,
+                track,
+                header,
+                toolbar,
+            }
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    fn widgets(scale: u32) -> Harness<Widgets> {
+        Harness::with_scale(620, 510, scale).expect("a GPU adapter")
+    }
+
+    fn use_scheme<A: Application>(h: &mut Harness<A>, name: &str) {
+        let scheme = h
+            .ui()
+            .theme()
+            .expect("a theme")
+            .scheme(name)
+            .unwrap_or_else(|| panic!("scheme {name}"))
+            .clone();
+        h.ui().set_scheme(scheme);
+    }
+
+    #[test]
+    fn xp_widgets_blue_olive_silver() {
+        let mut h = widgets(1);
+        h.assert_snapshot("xp_widgets_blue");
+        let mut h = widgets(1);
+        use_scheme(&mut h, "Luna Olive Green");
+        h.assert_snapshot("xp_widgets_olive");
+        let mut h = widgets(1);
+        use_scheme(&mut h, "Luna Silver");
+        h.assert_snapshot("xp_widgets_silver");
+        let mut h = widgets(2);
+        h.assert_snapshot("xp_widgets_2x");
+    }
+
+    #[test]
+    fn xp_scrollbar_hot_and_pressed() {
+        let mut h = widgets(1);
+        let scroll = h.app().scroll;
+        let r = h.widget_rect(scroll).unwrap();
+        h.pointer_move(Point::new(r.x + 8, r.y + 40));
+        h.assert_snapshot("xp_scrollbar_hot");
+        h.pointer_move(Point::new(r.x + 8, r.y + 8));
+        h.pointer_down();
+        h.assert_snapshot("xp_scrollbar_pressed");
+        h.pointer_up();
+    }
+
+    #[test]
+    fn xp_tabs_hot() {
+        let mut h = widgets(1);
+        let tabs = h.app().tabs;
+        let r = h.widget_rect(tabs).unwrap();
+        h.pointer_move(Point::new(r.x + 100, r.y + 10));
+        h.assert_snapshot("xp_tabs_hot");
+    }
+
+    #[test]
+    fn xp_header_hot() {
+        let mut h = widgets(1);
+        let header = h.app().header;
+        let r = h.widget_rect(header).unwrap();
+        h.pointer_move(Point::new(r.x + 40, r.y + 8));
+        h.assert_snapshot("xp_header_hot");
+    }
+
+    #[test]
+    fn xp_toolbar_hot_and_pressed() {
+        let mut h = widgets(1);
+        let toolbar = h.app().toolbar;
+        let r = h.widget_rect(toolbar).unwrap();
+        h.pointer_move(Point::new(r.x + 75, r.y + 14));
+        h.assert_snapshot("xp_toolbar_hot");
+        h.pointer_down();
+        h.assert_snapshot("xp_toolbar_pressed");
+        h.pointer_up();
+    }
+
+    #[test]
+    fn xp_combo_open() {
+        let mut h = widgets(1);
+        let combo = h.app().combo;
+        h.focus_widget(combo);
+        h.press_key(Key::F(4), Modifiers::NONE);
+        h.assert_snapshot("xp_combo_open");
+    }
+
+    #[test]
+    fn xp_trackbar_hot_and_disabled() {
+        let mut h = widgets(1);
+        let track = h.app().track;
+        let r = h.widget_rect(track).unwrap();
+        h.pointer_move(Point::new(r.x + 60, r.y + 10));
+        h.assert_snapshot("xp_trackbar_hot");
+        h.pointer_down();
+        h.assert_snapshot("xp_trackbar_pressed");
+        h.pointer_up();
+        h.ui()[track].set_enabled(false);
+        h.assert_snapshot("xp_trackbar_disabled");
+    }
+
+    struct Menus;
+
+    fn file_menu() -> Menu<()> {
+        Menu::new()
+            .item(MenuItem::new("&New").shortcut(bevel::Shortcut::ctrl('n')))
+            .item(MenuItem::new("&Open...").shortcut(bevel::Shortcut::ctrl('o')))
+            .item(MenuItem::new("&Print...").enabled(false))
+            .separator()
+            .item(MenuItem::new("&Recent Files"))
+            .item(MenuItem::new("E&xit"))
+    }
+
+    impl Application for Menus {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_font(Font::from_bytes(FONT).expect("valid font"));
+            ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            let mut form = ui
+                .form()
+                .caption("Luna menus")
+                .position(8, 8)
+                .size(380, 220)
+                .menu(
+                    Menu::new()
+                        .submenu("&File", file_menu())
+                        .submenu(
+                            "&View",
+                            Menu::new()
+                                .item(MenuItem::new("&Toolbar").checked(true))
+                                .item(MenuItem::new("&Status Bar").checked(true))
+                                .separator()
+                                .item(MenuItem::new("&Large Icons").radio(true).checked(true))
+                                .item(MenuItem::new("S&mall Icons").radio(true)),
+                        )
+                        .submenu("&Help", Menu::new().item(MenuItem::new("&About"))),
+                );
+            form.add(bevel::Edit::new("text").bounds(8, 8, 150, 23));
+            Menus
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    #[test]
+    fn xp_menu_bar_and_open_menu() {
+        let mut h = Harness::<Menus>::new(420, 260).expect("a GPU adapter");
+        h.assert_snapshot("xp_menu_bar");
+        h.press_key(Key::Alt, Modifiers::NONE);
+        h.press_key(Key::Down, Modifiers::NONE);
+        h.assert_snapshot("xp_menu_open");
+    }
+
+    #[test]
+    fn xp_menu_checks_and_radios() {
+        let mut h = Harness::<Menus>::new(420, 260).expect("a GPU adapter");
+        h.press_key(Key::Alt, Modifiers::NONE);
+        h.press_key(Key::Right, Modifiers::NONE);
+        h.press_key(Key::Down, Modifiers::NONE);
+        h.assert_snapshot("xp_menu_view");
     }
 }

@@ -87,9 +87,16 @@ impl<M> WidgetImpl<M> for Splitter {
     }
 
     fn paint(&self, cx: &mut PaintCx<'_>) {
-        let face = cx.scheme.button_face;
         let rect = cx.rect;
-        cx.list().fill_rect(rect, face);
+        let name = if self.horizontal() {
+            "Splitter.Horiz.Normal"
+        } else {
+            "Splitter.Vert.Normal"
+        };
+        if !cx.nine_slice_named(name, rect) {
+            let face = cx.scheme.button_face;
+            cx.list().fill_rect(rect, face);
+        }
     }
 
     fn pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {

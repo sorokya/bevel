@@ -7,7 +7,7 @@
 // bright bottom highlight, never transparency (Decisions: "Vista look").
 AtlasRecipe(
     width: 768,
-    height: 120,
+    height: 144,
     parts: {
         "Window.Frame.Resizable": [
             Gradient(
@@ -1993,9 +1993,9 @@ AtlasRecipe(
                                     ".........",
                                 ],
                                 colors: {
-                                    "a": (role: "check_mark_dark"),
-                                    "b": (role: "check_mark"),
-                                    "c": (role: "check_mark_light"),
+                                    "a": (role: "menu_text"),
+                                    "b": (role: "menu_text"),
+                                    "c": (role: "menu_text"),
                                 },
                             )
             ,
@@ -2003,17 +2003,56 @@ AtlasRecipe(
         "Menu.RadioMark.Normal": [
             Ellipse(
                                 rect: (x: 4, y: 4, width: 5, height: 5),
-                                fill: (role: "check_mark_dark"),
+                                fill: (role: "menu_text"),
                             )
             ,
             Ellipse(
                                 rect: (x: 5, y: 5, width: 3, height: 3),
-                                fill: (role: "check_mark"),
+                                fill: (role: "menu_text"),
                             )
             ,
             Ellipse(
                                 rect: (x: 5, y: 5, width: 1, height: 1),
-                                fill: (role: "check_mark_light"),
+                                fill: (role: "menu_text"),
+                            )
+            ,
+        ],
+        "Menu.RadioMark.Hot": [
+            Ellipse(
+                                rect: (x: 4, y: 4, width: 5, height: 5),
+                                fill: (role: "menu_text"),
+                            )
+            ,
+            Ellipse(
+                                rect: (x: 5, y: 5, width: 3, height: 3),
+                                fill: (role: "menu_text"),
+                            )
+            ,
+            Ellipse(
+                                rect: (x: 5, y: 5, width: 1, height: 1),
+                                fill: (role: "menu_text"),
+                            )
+            ,
+        ],
+        "Menu.CheckMark.Hot": [
+            Pattern(
+                                at: (2, 2),
+                                rows: [
+                                    "........c",
+                                    ".......cc",
+                                    "......cc.",
+                                    "a....cc..",
+                                    "aa..cc...",
+                                    ".aacc....",
+                                    "..bb.....",
+                                    "...b.....",
+                                    ".........",
+                                ],
+                                colors: {
+                                    "a": (role: "menu_text"),
+                                    "b": (role: "menu_text"),
+                                    "c": (role: "menu_text"),
+                                },
                             )
             ,
         ],
@@ -3575,29 +3614,44 @@ AtlasRecipe(
             ,
         ],
         "TrackBar.Thumb.Normal": [
-            RoundedRect(
-                                rect: (x: 0, y: 0, width: 11, height: 21),
-                                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
-                                fill: Gradient(
-                                                    rect: (x: 0, y: 0, width: 11, height: 21),
-                                                    direction: Vertical,
-                                                    stops: [
-                                                        (at: 0.0000, role: "thumb_top", shade: 255),
-                                                        (at: 1.0000, role: "thumb_bottom", shade: 255),
-                                                    ],
-                                                ),
-                                border: (role: "thumb_border", width: 1),
+            Gradient(
+                                rect: (x: 1, y: 1, width: 9, height: 15),
+                                direction: Vertical,
+                                stops: [
+                                    (at: 0.0000, role: "thumb_top", shade: 255),
+                                    (at: 1.0000, role: "thumb_bottom", shade: 255),
+                                ],
                             )
             ,
             Pattern(
-                                at: (4, 9),
+                                at: (0, 0),
                                 rows: [
-                                    "...",
-                                    "###",
-                                    "...",
+                                    "..OOOOOOO..",
+                                    ".O.......O.",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O...RRR...O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    ".OFFFFFFFO.",
+                                    "..OFFFFFO..",
+                                    "...OFFFO...",
+                                    "....OFO....",
+                                    ".....O.....",
                                 ],
                                 colors: {
-                                    "#": (role: "thumb_grip"),
+                                    "O": (role: "thumb_border"),
+                                    "F": (role: "thumb_bottom"),
+                                    "R": (role: "thumb_grip"),
                                 },
                             )
             ,
@@ -3631,29 +3685,44 @@ AtlasRecipe(
             ,
         ],
         "TrackBar.Thumb.Hot": [
-            RoundedRect(
-                                rect: (x: 0, y: 0, width: 11, height: 21),
-                                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
-                                fill: Gradient(
-                                                    rect: (x: 0, y: 0, width: 11, height: 21),
-                                                    direction: Vertical,
-                                                    stops: [
-                                                        (at: 0.0000, role: "thumb_hot_top", shade: 255),
-                                                        (at: 1.0000, role: "thumb_hot_bottom", shade: 255),
-                                                    ],
-                                                ),
-                                border: (role: "thumb_border", width: 1),
+            Gradient(
+                                rect: (x: 1, y: 1, width: 9, height: 15),
+                                direction: Vertical,
+                                stops: [
+                                    (at: 0.0000, role: "thumb_hot_top", shade: 255),
+                                    (at: 1.0000, role: "thumb_hot_bottom", shade: 255),
+                                ],
                             )
             ,
             Pattern(
-                                at: (4, 9),
+                                at: (0, 0),
                                 rows: [
-                                    "...",
-                                    "###",
-                                    "...",
+                                    "..OOOOOOO..",
+                                    ".O.......O.",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O...RRR...O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    ".OFFFFFFFO.",
+                                    "..OFFFFFO..",
+                                    "...OFFFO...",
+                                    "....OFO....",
+                                    ".....O.....",
                                 ],
                                 colors: {
-                                    "#": (role: "thumb_grip"),
+                                    "O": (role: "thumb_border"),
+                                    "F": (role: "thumb_hot_bottom"),
+                                    "R": (role: "thumb_grip"),
                                 },
                             )
             ,
@@ -3687,29 +3756,44 @@ AtlasRecipe(
             ,
         ],
         "TrackBar.Thumb.Pressed": [
-            RoundedRect(
-                                rect: (x: 0, y: 0, width: 11, height: 21),
-                                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
-                                fill: Gradient(
-                                                    rect: (x: 0, y: 0, width: 11, height: 21),
-                                                    direction: Vertical,
-                                                    stops: [
-                                                        (at: 0.0000, role: "thumb_pressed_top", shade: 255),
-                                                        (at: 1.0000, role: "thumb_pressed_bottom", shade: 255),
-                                                    ],
-                                                ),
-                                border: (role: "thumb_border", width: 1),
+            Gradient(
+                                rect: (x: 1, y: 1, width: 9, height: 15),
+                                direction: Vertical,
+                                stops: [
+                                    (at: 0.0000, role: "thumb_pressed_top", shade: 255),
+                                    (at: 1.0000, role: "thumb_pressed_bottom", shade: 255),
+                                ],
                             )
             ,
             Pattern(
-                                at: (4, 9),
+                                at: (0, 0),
                                 rows: [
-                                    "...",
-                                    "###",
-                                    "...",
+                                    "..OOOOOOO..",
+                                    ".O.......O.",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O...RRR...O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    ".OFFFFFFFO.",
+                                    "..OFFFFFO..",
+                                    "...OFFFO...",
+                                    "....OFO....",
+                                    ".....O.....",
                                 ],
                                 colors: {
-                                    "#": (role: "thumb_grip"),
+                                    "O": (role: "thumb_border"),
+                                    "F": (role: "thumb_pressed_bottom"),
+                                    "R": (role: "thumb_grip"),
                                 },
                             )
             ,
@@ -3743,29 +3827,44 @@ AtlasRecipe(
             ,
         ],
         "TrackBar.Thumb.Disabled": [
-            RoundedRect(
-                                rect: (x: 0, y: 0, width: 11, height: 21),
-                                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
-                                fill: Gradient(
-                                                    rect: (x: 0, y: 0, width: 11, height: 21),
-                                                    direction: Vertical,
-                                                    stops: [
-                                                        (at: 0.0000, role: "thumb_disabled_face", shade: 255),
-                                                        (at: 1.0000, role: "thumb_disabled_face", shade: 255),
-                                                    ],
-                                                ),
-                                border: (role: "thumb_disabled_border", width: 1),
+            Gradient(
+                                rect: (x: 1, y: 1, width: 9, height: 15),
+                                direction: Vertical,
+                                stops: [
+                                    (at: 0.0000, role: "thumb_disabled_face", shade: 255),
+                                    (at: 1.0000, role: "thumb_disabled_face", shade: 255),
+                                ],
                             )
             ,
             Pattern(
-                                at: (4, 9),
+                                at: (0, 0),
                                 rows: [
-                                    "...",
-                                    "###",
-                                    "...",
+                                    "..OOOOOOO..",
+                                    ".O.......O.",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O...RRR...O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    ".OFFFFFFFO.",
+                                    "..OFFFFFO..",
+                                    "...OFFFO...",
+                                    "....OFO....",
+                                    ".....O.....",
                                 ],
                                 colors: {
-                                    "#": (role: "thumb_grip"),
+                                    "O": (role: "thumb_disabled_border"),
+                                    "F": (role: "thumb_disabled_face"),
+                                    "R": (role: "thumb_grip"),
                                 },
                             )
             ,
@@ -3794,6 +3893,554 @@ AtlasRecipe(
                                 ],
                                 colors: {
                                     "#": (role: "thumb_grip"),
+                                },
+                            )
+            ,
+        ],
+        "TrackBar.ThumbUp.Normal": [
+            Gradient(
+                                rect: (x: 1, y: 5, width: 9, height: 15),
+                                direction: Vertical,
+                                stops: [
+                                    (at: 0.0000, role: "thumb_top", shade: 255),
+                                    (at: 1.0000, role: "thumb_bottom", shade: 255),
+                                ],
+                            )
+            ,
+            Pattern(
+                                at: (0, 0),
+                                rows: [
+                                    ".....O.....",
+                                    "....OTO....",
+                                    "...OTTTO...",
+                                    "..OTTTTTO..",
+                                    ".OTTTTTTTO.",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O...RRR...O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    ".O.......O.",
+                                    "..OOOOOOO..",
+                                ],
+                                colors: {
+                                    "O": (role: "thumb_border"),
+                                    "T": (role: "thumb_top"),
+                                    "R": (role: "thumb_grip"),
+                                },
+                            )
+            ,
+        ],
+        "TrackBar.ThumbUp.Hot": [
+            Gradient(
+                                rect: (x: 1, y: 5, width: 9, height: 15),
+                                direction: Vertical,
+                                stops: [
+                                    (at: 0.0000, role: "thumb_hot_top", shade: 255),
+                                    (at: 1.0000, role: "thumb_hot_bottom", shade: 255),
+                                ],
+                            )
+            ,
+            Pattern(
+                                at: (0, 0),
+                                rows: [
+                                    ".....O.....",
+                                    "....OTO....",
+                                    "...OTTTO...",
+                                    "..OTTTTTO..",
+                                    ".OTTTTTTTO.",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O...RRR...O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    ".O.......O.",
+                                    "..OOOOOOO..",
+                                ],
+                                colors: {
+                                    "O": (role: "thumb_border"),
+                                    "T": (role: "thumb_hot_top"),
+                                    "R": (role: "thumb_grip"),
+                                },
+                            )
+            ,
+        ],
+        "TrackBar.ThumbUp.Pressed": [
+            Gradient(
+                                rect: (x: 1, y: 5, width: 9, height: 15),
+                                direction: Vertical,
+                                stops: [
+                                    (at: 0.0000, role: "thumb_pressed_top", shade: 255),
+                                    (at: 1.0000, role: "thumb_pressed_bottom", shade: 255),
+                                ],
+                            )
+            ,
+            Pattern(
+                                at: (0, 0),
+                                rows: [
+                                    ".....O.....",
+                                    "....OTO....",
+                                    "...OTTTO...",
+                                    "..OTTTTTO..",
+                                    ".OTTTTTTTO.",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O...RRR...O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    ".O.......O.",
+                                    "..OOOOOOO..",
+                                ],
+                                colors: {
+                                    "O": (role: "thumb_border"),
+                                    "T": (role: "thumb_pressed_top"),
+                                    "R": (role: "thumb_grip"),
+                                },
+                            )
+            ,
+        ],
+        "TrackBar.ThumbUp.Disabled": [
+            Gradient(
+                                rect: (x: 1, y: 5, width: 9, height: 15),
+                                direction: Vertical,
+                                stops: [
+                                    (at: 0.0000, role: "thumb_disabled_face", shade: 255),
+                                    (at: 1.0000, role: "thumb_disabled_face", shade: 255),
+                                ],
+                            )
+            ,
+            Pattern(
+                                at: (0, 0),
+                                rows: [
+                                    ".....O.....",
+                                    "....OTO....",
+                                    "...OTTTO...",
+                                    "..OTTTTTO..",
+                                    ".OTTTTTTTO.",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O...RRR...O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    "O.........O",
+                                    ".O.......O.",
+                                    "..OOOOOOO..",
+                                ],
+                                colors: {
+                                    "O": (role: "thumb_disabled_border"),
+                                    "T": (role: "thumb_disabled_face"),
+                                    "R": (role: "thumb_grip"),
+                                },
+                            )
+            ,
+        ],
+        "TrackBar.ThumbRect.Normal": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 11, height: 21),
+                                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 11, height: 21),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "thumb_top", shade: 255),
+                                                        (at: 1.0000, role: "thumb_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "thumb_border", width: 1),
+                            )
+            ,
+            Pattern(
+                                at: (4, 9),
+                                rows: [
+                                    "...",
+                                    "###",
+                                    "...",
+                                ],
+                                colors: {
+                                    "#": (role: "thumb_grip"),
+                                },
+                            )
+            ,
+        ],
+        "TrackBar.ThumbRect.Hot": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 11, height: 21),
+                                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 11, height: 21),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "thumb_hot_top", shade: 255),
+                                                        (at: 1.0000, role: "thumb_hot_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "thumb_border", width: 1),
+                            )
+            ,
+            Pattern(
+                                at: (4, 9),
+                                rows: [
+                                    "...",
+                                    "###",
+                                    "...",
+                                ],
+                                colors: {
+                                    "#": (role: "thumb_grip"),
+                                },
+                            )
+            ,
+        ],
+        "TrackBar.ThumbRect.Pressed": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 11, height: 21),
+                                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 11, height: 21),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "thumb_pressed_top", shade: 255),
+                                                        (at: 1.0000, role: "thumb_pressed_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "thumb_border", width: 1),
+                            )
+            ,
+            Pattern(
+                                at: (4, 9),
+                                rows: [
+                                    "...",
+                                    "###",
+                                    "...",
+                                ],
+                                colors: {
+                                    "#": (role: "thumb_grip"),
+                                },
+                            )
+            ,
+        ],
+        "TrackBar.ThumbRect.Disabled": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 11, height: 21),
+                                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 11, height: 21),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "thumb_disabled_face", shade: 255),
+                                                        (at: 1.0000, role: "thumb_disabled_face", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "thumb_disabled_border", width: 1),
+                            )
+            ,
+            Pattern(
+                                at: (4, 9),
+                                rows: [
+                                    "...",
+                                    "###",
+                                    "...",
+                                ],
+                                colors: {
+                                    "#": (role: "thumb_grip"),
+                                },
+                            )
+            ,
+        ],
+        "TrackBar.ThumbRight.Normal": [
+            Gradient(
+                                rect: (x: 1, y: 1, width: 15, height: 9),
+                                direction: Horizontal,
+                                stops: [
+                                    (at: 0.0000, role: "thumb_top", shade: 255),
+                                    (at: 1.0000, role: "thumb_bottom", shade: 255),
+                                ],
+                            )
+            ,
+            Pattern(
+                                at: (0, 0),
+                                rows: [
+                                    "..OOOOOOOOOOOOOO.....",
+                                    ".O..............O....",
+                                    "O...............FO...",
+                                    "O...............FFO..",
+                                    "O...............FFFO.",
+                                    "O........RRR....FFFFO",
+                                    "O...............FFFO.",
+                                    "O...............FFO..",
+                                    "O...............FO...",
+                                    ".O..............O....",
+                                    "..OOOOOOOOOOOOOO.....",
+                                ],
+                                colors: {
+                                    "O": (role: "thumb_border"),
+                                    "F": (role: "thumb_bottom"),
+                                    "R": (role: "thumb_grip"),
+                                },
+                            )
+            ,
+        ],
+        "TrackBar.ThumbRight.Hot": [
+            Gradient(
+                                rect: (x: 1, y: 1, width: 15, height: 9),
+                                direction: Horizontal,
+                                stops: [
+                                    (at: 0.0000, role: "thumb_hot_top", shade: 255),
+                                    (at: 1.0000, role: "thumb_hot_bottom", shade: 255),
+                                ],
+                            )
+            ,
+            Pattern(
+                                at: (0, 0),
+                                rows: [
+                                    "..OOOOOOOOOOOOOO.....",
+                                    ".O..............O....",
+                                    "O...............FO...",
+                                    "O...............FFO..",
+                                    "O...............FFFO.",
+                                    "O........RRR....FFFFO",
+                                    "O...............FFFO.",
+                                    "O...............FFO..",
+                                    "O...............FO...",
+                                    ".O..............O....",
+                                    "..OOOOOOOOOOOOOO.....",
+                                ],
+                                colors: {
+                                    "O": (role: "thumb_border"),
+                                    "F": (role: "thumb_hot_bottom"),
+                                    "R": (role: "thumb_grip"),
+                                },
+                            )
+            ,
+        ],
+        "TrackBar.ThumbRight.Pressed": [
+            Gradient(
+                                rect: (x: 1, y: 1, width: 15, height: 9),
+                                direction: Horizontal,
+                                stops: [
+                                    (at: 0.0000, role: "thumb_pressed_top", shade: 255),
+                                    (at: 1.0000, role: "thumb_pressed_bottom", shade: 255),
+                                ],
+                            )
+            ,
+            Pattern(
+                                at: (0, 0),
+                                rows: [
+                                    "..OOOOOOOOOOOOOO.....",
+                                    ".O..............O....",
+                                    "O...............FO...",
+                                    "O...............FFO..",
+                                    "O...............FFFO.",
+                                    "O........RRR....FFFFO",
+                                    "O...............FFFO.",
+                                    "O...............FFO..",
+                                    "O...............FO...",
+                                    ".O..............O....",
+                                    "..OOOOOOOOOOOOOO.....",
+                                ],
+                                colors: {
+                                    "O": (role: "thumb_border"),
+                                    "F": (role: "thumb_pressed_bottom"),
+                                    "R": (role: "thumb_grip"),
+                                },
+                            )
+            ,
+        ],
+        "TrackBar.ThumbRight.Disabled": [
+            Gradient(
+                                rect: (x: 1, y: 1, width: 15, height: 9),
+                                direction: Horizontal,
+                                stops: [
+                                    (at: 0.0000, role: "thumb_disabled_face", shade: 255),
+                                    (at: 1.0000, role: "thumb_disabled_face", shade: 255),
+                                ],
+                            )
+            ,
+            Pattern(
+                                at: (0, 0),
+                                rows: [
+                                    "..OOOOOOOOOOOOOO.....",
+                                    ".O..............O....",
+                                    "O...............FO...",
+                                    "O...............FFO..",
+                                    "O...............FFFO.",
+                                    "O........RRR....FFFFO",
+                                    "O...............FFFO.",
+                                    "O...............FFO..",
+                                    "O...............FO...",
+                                    ".O..............O....",
+                                    "..OOOOOOOOOOOOOO.....",
+                                ],
+                                colors: {
+                                    "O": (role: "thumb_disabled_border"),
+                                    "F": (role: "thumb_disabled_face"),
+                                    "R": (role: "thumb_grip"),
+                                },
+                            )
+            ,
+        ],
+        "TrackBar.ThumbLeft.Normal": [
+            Gradient(
+                                rect: (x: 5, y: 1, width: 15, height: 9),
+                                direction: Horizontal,
+                                stops: [
+                                    (at: 0.0000, role: "thumb_top", shade: 255),
+                                    (at: 1.0000, role: "thumb_bottom", shade: 255),
+                                ],
+                            )
+            ,
+            Pattern(
+                                at: (0, 0),
+                                rows: [
+                                    ".....OOOOOOOOOOOOOO..",
+                                    "....O..............O.",
+                                    "...OT...............O",
+                                    "..OTT...............O",
+                                    ".OTTT...............O",
+                                    "OTTTT....RRR........O",
+                                    ".OTTT...............O",
+                                    "..OTT...............O",
+                                    "...OT...............O",
+                                    "....O..............O.",
+                                    ".....OOOOOOOOOOOOOO..",
+                                ],
+                                colors: {
+                                    "O": (role: "thumb_border"),
+                                    "T": (role: "thumb_top"),
+                                    "R": (role: "thumb_grip"),
+                                },
+                            )
+            ,
+        ],
+        "TrackBar.ThumbLeft.Hot": [
+            Gradient(
+                                rect: (x: 5, y: 1, width: 15, height: 9),
+                                direction: Horizontal,
+                                stops: [
+                                    (at: 0.0000, role: "thumb_hot_top", shade: 255),
+                                    (at: 1.0000, role: "thumb_hot_bottom", shade: 255),
+                                ],
+                            )
+            ,
+            Pattern(
+                                at: (0, 0),
+                                rows: [
+                                    ".....OOOOOOOOOOOOOO..",
+                                    "....O..............O.",
+                                    "...OT...............O",
+                                    "..OTT...............O",
+                                    ".OTTT...............O",
+                                    "OTTTT....RRR........O",
+                                    ".OTTT...............O",
+                                    "..OTT...............O",
+                                    "...OT...............O",
+                                    "....O..............O.",
+                                    ".....OOOOOOOOOOOOOO..",
+                                ],
+                                colors: {
+                                    "O": (role: "thumb_border"),
+                                    "T": (role: "thumb_hot_top"),
+                                    "R": (role: "thumb_grip"),
+                                },
+                            )
+            ,
+        ],
+        "TrackBar.ThumbLeft.Pressed": [
+            Gradient(
+                                rect: (x: 5, y: 1, width: 15, height: 9),
+                                direction: Horizontal,
+                                stops: [
+                                    (at: 0.0000, role: "thumb_pressed_top", shade: 255),
+                                    (at: 1.0000, role: "thumb_pressed_bottom", shade: 255),
+                                ],
+                            )
+            ,
+            Pattern(
+                                at: (0, 0),
+                                rows: [
+                                    ".....OOOOOOOOOOOOOO..",
+                                    "....O..............O.",
+                                    "...OT...............O",
+                                    "..OTT...............O",
+                                    ".OTTT...............O",
+                                    "OTTTT....RRR........O",
+                                    ".OTTT...............O",
+                                    "..OTT...............O",
+                                    "...OT...............O",
+                                    "....O..............O.",
+                                    ".....OOOOOOOOOOOOOO..",
+                                ],
+                                colors: {
+                                    "O": (role: "thumb_border"),
+                                    "T": (role: "thumb_pressed_top"),
+                                    "R": (role: "thumb_grip"),
+                                },
+                            )
+            ,
+        ],
+        "TrackBar.ThumbLeft.Disabled": [
+            Gradient(
+                                rect: (x: 5, y: 1, width: 15, height: 9),
+                                direction: Horizontal,
+                                stops: [
+                                    (at: 0.0000, role: "thumb_disabled_face", shade: 255),
+                                    (at: 1.0000, role: "thumb_disabled_face", shade: 255),
+                                ],
+                            )
+            ,
+            Pattern(
+                                at: (0, 0),
+                                rows: [
+                                    ".....OOOOOOOOOOOOOO..",
+                                    "....O..............O.",
+                                    "...OT...............O",
+                                    "..OTT...............O",
+                                    ".OTTT...............O",
+                                    "OTTTT....RRR........O",
+                                    ".OTTT...............O",
+                                    "..OTT...............O",
+                                    "...OT...............O",
+                                    "....O..............O.",
+                                    ".....OOOOOOOOOOOOOO..",
+                                ],
+                                colors: {
+                                    "O": (role: "thumb_disabled_border"),
+                                    "T": (role: "thumb_disabled_face"),
+                                    "R": (role: "thumb_grip"),
                                 },
                             )
             ,

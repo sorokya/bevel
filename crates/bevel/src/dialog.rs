@@ -173,16 +173,34 @@ impl<M: Send + 'static> Ui<M> {
             ..style
         };
         // Room for the caption beside the close button.
-        let metrics = &self.scheme.metrics;
-        let caption_width = measure(font, caption, bold).width + metrics.caption_button_width + 8;
+        let themed = self.theme.as_ref().is_some_and(|theme| {
+            theme.resolve("Window.Frame.Fixed").is_some()
+                || theme.resolve("Window.Frame.Resizable").is_some()
+        });
+        let metrics = self.metrics();
+        let caption_button = if themed {
+            metrics.caption_button_width
+        } else {
+            self.scheme.metrics.caption_button_width
+        };
+        let caption_width = measure(font, caption, bold).width + caption_button + 8;
         let client_width = (text_x + text_width + RIGHT_MARGIN)
             .max(row + 2 * MARGIN)
             .max(caption_width);
         let button_top = content_bottom.max(text_y + text_height) + CONTENT_TO_BUTTONS;
         let client_height = button_top + BUTTON.1 + MARGIN;
-        let frame = 3;
+        let (frame, caption_height) = if themed {
+            let caption = if metrics.fixed_caption_height > 0 {
+                metrics.fixed_caption_height
+            } else {
+                metrics.caption_height
+            };
+            (metrics.fixed_border_width.max(1), caption)
+        } else {
+            (3, metrics.caption_height + 1)
+        };
         let outer_width = client_width + 2 * frame;
-        let outer_height = client_height + 2 * frame + metrics.caption_height + 1;
+        let outer_height = client_height + 2 * frame + caption_height;
 
         let cancel = buttons.cancel();
         let mut form = self
