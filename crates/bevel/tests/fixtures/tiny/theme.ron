@@ -1,0 +1,33 @@
+ThemeManifest(
+    name: "Tiny",
+    default_scheme: "Tiny Blue",
+    roles: ["caption", "face"],
+    metrics: ThemeMetrics(
+        border_width: 1,
+        caption_height: 18,
+        caption_button_width: 16,
+        scrollbar_size: 16,
+        menu_height: 18,
+        toolbar_height: 22,
+        status_height: 20,
+        tab_height: 20,
+        row_height: 17,
+    ),
+    fonts: FontRoles(
+        ui: FontRole(family: "MS Sans Serif", point_size: 8, bold: false),
+        menu: FontRole(family: "MS Sans Serif", point_size: 8, bold: false),
+        caption: FontRole(family: "MS Sans Serif", point_size: 8, bold: true),
+    ),
+    parts: {
+        "Button.PushButton.Normal": (
+            rect: (x: 0, y: 0, width: 2, height: 2),
+            margins: (left: 0, top: 0, right: 0, bottom: 0),
+            content: (left: 1, top: 1, right: 1, bottom: 1),
+            text: "#000000",
+        ),
+        "Button.PushButton.Hot": (
+            rect: (x: 2, y: 0, width: 2, height: 2),
+        ),
+    },
+    schemes: ["schemes/tiny.ron"],
+)

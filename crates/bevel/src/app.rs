@@ -15,7 +15,7 @@ use crate::{
     geometry::{Point, Rect, Size},
     layout,
     text::Font,
-    theme::classic::Scheme,
+    theme::{Theme, classic::Scheme},
     widget::{
         Align, Container, EventCx, Handle, Notify, Widget, WidgetId, downcast_mut, downcast_ref,
     },
@@ -84,6 +84,8 @@ pub struct Ui<M> {
     pub(crate) proxy: Option<EventLoopProxy>,
     pub(crate) widgets: SlotMap<WidgetId, WidgetEntry<M>>,
     pub(crate) scheme: Scheme,
+    /// The active data theme; `None` means Classic drawing (the default).
+    pub(crate) theme: Option<Theme>,
     pub(crate) font: Option<Font>,
     /// Set by `set_font`; the platform layer drops its cached glyphs and clears it.
     pub(crate) font_changed: bool,
@@ -255,6 +257,7 @@ impl<M: Send + 'static> Ui<M> {
             proxy,
             widgets: SlotMap::with_key(),
             scheme: Scheme::default(),
+            theme: None,
             font: None,
             font_changed: false,
             keyboard_cues: KeyboardCues::default(),
@@ -329,6 +332,27 @@ impl<M: Send + 'static> Ui<M> {
         for form in self.forms.values_mut() {
             form.laid_out = None;
         }
+    }
+
+    /// Switches the whole app to a data-driven theme and applies its default scheme.
+    ///
+    /// The theme's metrics, fonts and parts become available through [`Ui::theme`]; this
+    /// relayouts and repaints because a theme may change sizes. Classic stays the default:
+    /// [`Theme::classic`] is a data-less theme whose missing parts fall back to Classic
+    /// drawing, and an app that never calls this method is unaffected.
+    pub fn set_theme(&mut self, theme: Theme) {
+        self.scheme = theme.default_scheme().clone();
+        self.theme = Some(theme);
+        self.dirty = true;
+        for form in self.forms.values_mut() {
+            form.laid_out = None;
+        }
+    }
+
+    /// The active theme, or `None` when the app has never called [`Ui::set_theme`] (Classic
+    /// drawing).
+    pub fn theme(&self) -> Option<&Theme> {
+        self.theme.as_ref()
     }
 
     /// The size of `text` on one line in the UI font (VCL `TextWidth` and `TextHeight`),

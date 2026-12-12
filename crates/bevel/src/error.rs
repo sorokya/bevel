@@ -16,6 +16,8 @@ pub enum ErrorKind {
     Font,
     /// A color scheme file is invalid.
     Scheme,
+    /// A theme manifest or one of its assets is invalid.
+    Theme,
     /// An image file is invalid or unsupported.
     Image,
 }

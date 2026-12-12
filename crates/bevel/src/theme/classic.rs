@@ -4,6 +4,8 @@
 //! built-in schemes are defined here in Rust; others load from RON files
 //! ([`Scheme::from_ron`]), such as those in the repository's `assets/schemes/`.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -55,6 +57,11 @@ pub struct Scheme {
     /// `COLOR_INFOBK`: tooltips.
     pub info_background: Color,
     pub info_text: Color,
+    /// Named colors a data-driven theme's atlas is recolored from (DESIGN.md §7.3). Classic
+    /// schemes leave this empty; XP and Vista schemes fill in names the theme declares in its
+    /// manifest. The name is the role's name, not an index.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub roles: BTreeMap<String, Color>,
     pub metrics: Metrics,
 }
 
@@ -145,6 +152,7 @@ impl Scheme {
             scrollbar: Color::rgb(0xc0c0c0),
             info_background: Color::rgb(0xffffe1),
             info_text: Color::rgb(0x000000),
+            roles: BTreeMap::new(),
             metrics: Metrics::default(),
         }
     }
@@ -182,6 +190,7 @@ impl Scheme {
             scrollbar: Color::rgb(0xd4d0c8),
             info_background: Color::rgb(0xffffe1),
             info_text: Color::rgb(0x000000),
+            roles: BTreeMap::new(),
             metrics: Metrics::default(),
         }
     }
@@ -299,6 +308,21 @@ mod tests {
             assert!(text.contains("button_face: \"#"), "{text}");
             assert_eq!(Scheme::from_ron(&text).unwrap(), scheme);
         }
+    }
+
+    #[test]
+    fn role_schemes_round_trip_through_ron() {
+        let mut scheme = Scheme::windows_standard();
+        scheme.name = "Luna Blue".to_owned();
+        scheme
+            .roles
+            .insert("caption".to_owned(), Color::rgb(0x0054e3));
+        scheme
+            .roles
+            .insert("caption_highlight".to_owned(), Color::rgb(0x3d95ff));
+        let text = scheme.to_ron();
+        assert!(text.contains("roles: {"), "{text}");
+        assert_eq!(Scheme::from_ron(&text).unwrap(), scheme);
     }
 
     #[test]

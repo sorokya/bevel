@@ -1,0 +1,1202 @@
+//! The data-driven theme: a `theme.ron` manifest, a neutral atlas, a role map and schemes.
+//!
+//! Classic is not data: it is drawn in code by [`classic`](super::classic). A [`Theme`] built
+//! by [`Theme::classic`] therefore has no parts and every lookup falls back to Classic drawing.
+
+use std::{
+    collections::{HashMap, HashSet},
+    fmt,
+    path::Path,
+};
+
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+
+use super::roles::RoleMap;
+use crate::{
+    Error,
+    color::Color,
+    error::ErrorKind,
+    geometry::Rect,
+    image::Image,
+    theme::classic::{Metrics, Scheme},
+};
+
+/// The manifest file name inside a theme directory.
+const MANIFEST_FILE: &str = "theme.ron";
+/// The neutral atlas file name inside a theme directory.
+const ATLAS_FILE: &str = "atlas.png";
+/// The role-map file name inside a theme directory.
+const ROLES_FILE: &str = "atlas.roles.png";
+
+/// A part state from the uxtheme model (DESIGN.md §7.2).
+///
+/// Widgets ask for a part by class, part and state. A theme's parts use the state name as the
+/// last dot-separated segment, for example the `Hot` in `Button.PushButton.Hot`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum PartState {
+    /// The part's resting look; the fallback for every other state.
+    Normal,
+    /// The pointer is over the part.
+    Hot,
+    /// The part is being pressed.
+    Pressed,
+    /// The part cannot be used.
+    Disabled,
+    /// The part is a window's default button.
+    Default,
+    /// A window is active.
+    Active,
+    /// A window is inactive.
+    Inactive,
+    /// The part has the keyboard focus.
+    Focused,
+    /// A check box or menu item is checked.
+    Checked,
+    /// A list or tree item is selected.
+    Selected,
+    /// An edit field is read-only.
+    ReadOnly,
+}
+
+impl PartState {
+    /// The state name used in part names and `theme.ron`.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Normal => "Normal",
+            Self::Hot => "Hot",
+            Self::Pressed => "Pressed",
+            Self::Disabled => "Disabled",
+            Self::Default => "Default",
+            Self::Active => "Active",
+            Self::Inactive => "Inactive",
+            Self::Focused => "Focused",
+            Self::Checked => "Checked",
+            Self::Selected => "Selected",
+            Self::ReadOnly => "ReadOnly",
+        }
+    }
+
+    /// Parses a state name as written in a part name.
+    pub fn from_name(name: &str) -> Option<Self> {
+        [
+            Self::Normal,
+            Self::Hot,
+            Self::Pressed,
+            Self::Disabled,
+            Self::Default,
+            Self::Active,
+            Self::Inactive,
+            Self::Focused,
+            Self::Checked,
+            Self::Selected,
+            Self::ReadOnly,
+        ]
+        .into_iter()
+        .find(|state| state.as_str() == name)
+    }
+}
+
+/// The four sides of a part's 9-slice or content margins, in logical pixels at 96 DPI.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PartMargins {
+    pub left: i32,
+    pub top: i32,
+    pub right: i32,
+    pub bottom: i32,
+}
+
+impl PartMargins {
+    /// The same margin on every side.
+    pub const fn all(value: i32) -> Self {
+        Self {
+            left: value,
+            top: value,
+            right: value,
+            bottom: value,
+        }
+    }
+}
+
+/// A theme's layout metrics. Classic's [`Metrics`] are the default set; XP and Vista can make
+/// each of these larger or smaller.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThemeMetrics {
+    /// A resizable window's active border width (`Metrics::border_width`).
+    pub border_width: i32,
+    /// A window caption's height.
+    pub caption_height: i32,
+    /// The width of a caption button.
+    pub caption_button_width: i32,
+    /// A scroll bar's width.
+    pub scrollbar_size: i32,
+    /// One menu bar line's height.
+    pub menu_height: i32,
+    /// A toolbar's height.
+    pub toolbar_height: i32,
+    /// A status bar's height.
+    pub status_height: i32,
+    /// One tab's height.
+    pub tab_height: i32,
+    /// One list, tree or combo row's height.
+    pub row_height: i32,
+}
+
+impl Default for ThemeMetrics {
+    /// The Classic sizes. The toolbar, status, tab and row sizes are provisional Classic
+    /// defaults; M4 item 12 moves the widgets' hardcoded sizes here.
+    fn default() -> Self {
+        Self::from(Metrics::default())
+    }
+}
+
+impl From<Metrics> for ThemeMetrics {
+    fn from(metrics: Metrics) -> Self {
+        Self {
+            border_width: metrics.border_width,
+            caption_height: metrics.caption_height,
+            caption_button_width: metrics.caption_button_width,
+            scrollbar_size: metrics.scrollbar_size,
+            menu_height: metrics.menu_height,
+            toolbar_height: 29,
+            status_height: 20,
+            tab_height: 20,
+            row_height: 17,
+        }
+    }
+}
+
+/// One text face a theme uses: a family name and a point size at 96 DPI.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FontRole {
+    /// The family name the app must supply a strike for, for example `"Tahoma"`.
+    pub family: String,
+    /// The point size at 96 DPI.
+    pub point_size: i32,
+    /// Whether the face is bold.
+    pub bold: bool,
+}
+
+impl Default for FontRole {
+    fn default() -> Self {
+        Self {
+            family: "MS Sans Serif".to_owned(),
+            point_size: 8,
+            bold: false,
+        }
+    }
+}
+
+/// The text faces a theme uses: UI, menu and caption text (DESIGN.md §7.1, §9).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FontRoles {
+    pub ui: FontRole,
+    pub menu: FontRole,
+    pub caption: FontRole,
+}
+
+impl Default for FontRoles {
+    fn default() -> Self {
+        Self {
+            ui: FontRole::default(),
+            menu: FontRole::default(),
+            caption: FontRole {
+                bold: true,
+                ..FontRole::default()
+            },
+        }
+    }
+}
+
+/// One themed part: where its artwork is in the atlas and how it is sliced.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ThemePart {
+    name: String,
+    rect: Rect,
+    margins: PartMargins,
+    content: PartMargins,
+    text: Option<Color>,
+}
+
+impl ThemePart {
+    /// The part's full uxtheme-style name, for example `Button.PushButton.Hot`.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// The part's rectangle in the atlas, in atlas pixels.
+    pub fn rect(&self) -> Rect {
+        self.rect
+    }
+
+    /// The 9-slice margins: corners keep their size, edges and the center stretch.
+    pub fn margins(&self) -> PartMargins {
+        self.margins
+    }
+
+    /// The margins inside the part where content (text, glyphs) goes.
+    pub fn content_margins(&self) -> PartMargins {
+        self.content
+    }
+
+    /// The text color for this state, if the theme overrides the scheme's default.
+    pub fn text_color(&self) -> Option<Color> {
+        self.text
+    }
+}
+
+/// A data-driven theme: parts, metrics, fonts, color roles and schemes.
+///
+/// Build one with [`Theme::from_bytes`], [`Theme::from_static`] (usually through
+/// [`include_theme!`](crate::include_theme)), or [`Theme::load`]. [`Theme::classic`] is the
+/// data-less default that draws everything with Classic code.
+#[derive(Debug, Clone)]
+pub struct Theme {
+    name: String,
+    metrics: ThemeMetrics,
+    fonts: FontRoles,
+    roles: Vec<String>,
+    /// class → part → state name → part.
+    parts: HashMap<String, HashMap<String, HashMap<String, ThemePart>>>,
+    schemes: Vec<Scheme>,
+    default_scheme: usize,
+    atlas: Option<Image>,
+    /// Validated role map, kept for recoloring (M4 item 5).
+    #[allow(dead_code)]
+    role_map: Option<RoleMap>,
+}
+
+impl Theme {
+    /// Classic as a theme value: no atlas, parts or roles, so every lookup falls back to
+    /// Classic drawing. It carries the two built-in Classic schemes.
+    pub fn classic() -> Self {
+        Self {
+            name: "Classic".to_owned(),
+            metrics: ThemeMetrics::default(),
+            fonts: FontRoles::default(),
+            roles: Vec::new(),
+            parts: HashMap::new(),
+            schemes: vec![Scheme::windows_standard(), Scheme::windows_classic()],
+            default_scheme: 0,
+            atlas: None,
+            role_map: None,
+        }
+    }
+
+    /// Reads a theme from an in-memory manifest and assets.
+    ///
+    /// `schemes` holds each scheme's text with a name used in error messages, in the same
+    /// order as the manifest's `schemes` list. Errors name the manifest (or the scheme's
+    /// name), the line and column for RON syntax errors, and the field for validation errors.
+    pub fn from_bytes(
+        manifest: &str,
+        atlas_png: &[u8],
+        roles_png: &[u8],
+        schemes: &[(&str, &str)],
+    ) -> Result<Self, Error> {
+        let manifest = parse_manifest(MANIFEST_FILE, manifest)?;
+        Self::build(MANIFEST_FILE, manifest, atlas_png, roles_png, schemes)
+    }
+
+    /// [`Theme::from_bytes`] for data embedded in the binary, as [`include_theme!`] uses.
+    ///
+    /// The images are decoded now; only the input slices stay static.
+    ///
+    /// [`include_theme!`]: crate::include_theme
+    pub fn from_static(
+        manifest: &'static str,
+        atlas_png: &'static [u8],
+        roles_png: &'static [u8],
+        schemes: &[(&'static str, &'static str)],
+    ) -> Result<Self, Error> {
+        Self::from_bytes(manifest, atlas_png, roles_png, schemes)
+    }
+
+    /// Reads a theme from a directory holding `theme.ron`, `atlas.png`, `atlas.roles.png` and
+    /// the scheme files the manifest lists.
+    pub fn load(path: impl AsRef<Path>) -> Result<Self, Error> {
+        let dir = path.as_ref();
+        let manifest_path = dir.join(MANIFEST_FILE);
+        let manifest_name = manifest_path.display().to_string();
+        let text = read_text(&manifest_path)?;
+        let manifest = parse_manifest(&manifest_name, &text)?;
+
+        let atlas_path = dir.join(ATLAS_FILE);
+        let atlas = read_bytes(&atlas_path)?;
+        let roles_path = dir.join(ROLES_FILE);
+        let roles = read_bytes(&roles_path)?;
+
+        let mut scheme_texts = Vec::with_capacity(manifest.schemes.len());
+        for file in &manifest.schemes {
+            let path = dir.join(file);
+            scheme_texts.push((path.display().to_string(), read_text(&path)?));
+        }
+        let sources: Vec<(&str, &str)> = scheme_texts
+            .iter()
+            .map(|(name, text)| (name.as_str(), text.as_str()))
+            .collect();
+
+        Self::build(&manifest_name, manifest, &atlas, &roles, &sources)
+    }
+
+    /// The theme's name from its manifest.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// The theme's layout metrics.
+    pub fn metrics(&self) -> &ThemeMetrics {
+        &self.metrics
+    }
+
+    /// The theme's text faces.
+    pub fn fonts(&self) -> &FontRoles {
+        &self.fonts
+    }
+
+    /// The scheme [`Ui::set_theme`](crate::Ui::set_theme) applies.
+    pub fn default_scheme(&self) -> &Scheme {
+        &self.schemes[self.default_scheme]
+    }
+
+    /// A scheme by its `name`, as written in the scheme file.
+    pub fn scheme(&self, name: &str) -> Option<&Scheme> {
+        self.schemes.iter().find(|scheme| scheme.name == name)
+    }
+
+    /// Every scheme, in manifest order.
+    pub fn schemes(&self) -> impl Iterator<Item = &Scheme> {
+        self.schemes.iter()
+    }
+
+    /// The color role names the atlas is recolored with, in index order. Role indices in the
+    /// role map are one-based positions in this list.
+    pub fn role_names(&self) -> impl Iterator<Item = &str> {
+        self.roles.iter().map(String::as_str)
+    }
+
+    /// The one-based index of a color role, for a role-map pixel.
+    pub fn role_index(&self, name: &str) -> Option<u8> {
+        self.roles
+            .iter()
+            .position(|role| role == name)
+            .map(|index| (index + 1) as u8)
+    }
+
+    /// The name of a one-based color role index, or `None` for index 0 (no role).
+    pub fn role_name(&self, index: u8) -> Option<&str> {
+        if index == 0 {
+            return None;
+        }
+        self.roles.get(index as usize - 1).map(String::as_str)
+    }
+
+    /// Every part, across all classes and states.
+    pub fn parts(&self) -> impl Iterator<Item = &ThemePart> {
+        self.parts
+            .values()
+            .flat_map(|parts| parts.values())
+            .flat_map(|states| states.values())
+    }
+
+    /// The part for a full name such as `Button.PushButton.Hot`, falling back to the part's
+    /// `Normal` state. `None` means the theme deliberately has no such part, so the caller
+    /// draws it with Classic code.
+    pub fn resolve(&self, name: &str) -> Option<&ThemePart> {
+        let (group, state) = name.rsplit_once('.')?;
+        let (class, part) = group.split_once('.')?;
+        let states = self.parts.get(class)?.get(part)?;
+        states
+            .get(state)
+            .or_else(|| states.get(PartState::Normal.as_str()))
+    }
+
+    /// The part for a class, part and state, with the same fallback as [`Theme::resolve`].
+    pub fn part(&self, class: &str, part: &str, state: PartState) -> Option<&ThemePart> {
+        let states = self.parts.get(class)?.get(part)?;
+        states
+            .get(state.as_str())
+            .or_else(|| states.get(PartState::Normal.as_str()))
+    }
+
+    /// The neutral atlas, or `None` for Classic.
+    pub fn atlas(&self) -> Option<&Image> {
+        self.atlas.as_ref()
+    }
+
+    /// The decoded role map, for recoloring (item 5).
+    #[allow(dead_code)]
+    pub(crate) fn role_map(&self) -> Option<&RoleMap> {
+        self.role_map.as_ref()
+    }
+
+    fn build(
+        manifest_file: &str,
+        manifest: ThemeManifest,
+        atlas_png: &[u8],
+        roles_png: &[u8],
+        schemes: &[(&str, &str)],
+    ) -> Result<Self, Error> {
+        let ThemeManifest {
+            name,
+            default_scheme,
+            roles,
+            metrics,
+            fonts,
+            parts,
+            schemes: scheme_files,
+        } = manifest;
+
+        validate_metrics(manifest_file, &metrics)?;
+        validate_fonts(manifest_file, &fonts)?;
+
+        if roles.len() > u8::MAX as usize {
+            return Err(error(
+                manifest_file,
+                format!(
+                    "roles: {} roles won't fit in a role map (at most {})",
+                    roles.len(),
+                    u8::MAX
+                ),
+            ));
+        }
+        let mut seen_roles = HashSet::new();
+        for role in &roles {
+            if role.is_empty() {
+                return Err(error(manifest_file, "roles: a role name is empty"));
+            }
+            if !seen_roles.insert(role.as_str()) {
+                return Err(error(
+                    manifest_file,
+                    format!("roles: duplicate role name {role:?}"),
+                ));
+            }
+        }
+
+        let atlas = decode_png(ATLAS_FILE, atlas_png)?;
+        let role_image = decode_png(ROLES_FILE, roles_png)?;
+        if atlas.width() != role_image.width() || atlas.height() != role_image.height() {
+            return Err(error(
+                ROLES_FILE,
+                format!(
+                    "role map is {}×{}, but {ATLAS_FILE} is {}×{}",
+                    role_image.width(),
+                    role_image.height(),
+                    atlas.width(),
+                    atlas.height()
+                ),
+            ));
+        }
+        let role_map = RoleMap::from_image(role_image);
+
+        let mut by_class: HashMap<String, HashMap<String, HashMap<String, ThemePart>>> =
+            HashMap::new();
+        for (full_name, def) in parts.0 {
+            let (class, part_name, state) = split_part_name(&full_name).ok_or_else(|| {
+                error(
+                    manifest_file,
+                    format!("parts: {full_name:?} is not a class.part.state name"),
+                )
+            })?;
+            if state.is_empty() {
+                return Err(error(
+                    manifest_file,
+                    format!("parts: {full_name:?} has an empty state"),
+                ));
+            }
+            let rect = Rect::new(def.rect.x, def.rect.y, def.rect.width, def.rect.height);
+            if rect.width <= 0 || rect.height <= 0 {
+                return Err(error(
+                    manifest_file,
+                    format!("part {full_name:?}: rect: width and height must be positive"),
+                ));
+            }
+            if rect.x < 0
+                || rect.y < 0
+                || rect.right() > atlas.width() as i32
+                || rect.bottom() > atlas.height() as i32
+            {
+                return Err(error(
+                    manifest_file,
+                    format!(
+                        "part {full_name:?}: rect: {}×{} at {},{} is outside the {}×{} atlas",
+                        rect.width,
+                        rect.height,
+                        rect.x,
+                        rect.y,
+                        atlas.width(),
+                        atlas.height()
+                    ),
+                ));
+            }
+            validate_margins(
+                manifest_file,
+                &full_name,
+                "margins",
+                def.margins,
+                Some(rect),
+            )?;
+            validate_margins(manifest_file, &full_name, "content", def.content, None)?;
+            let part = ThemePart {
+                name: full_name.clone(),
+                rect,
+                margins: def.margins,
+                content: def.content,
+                text: def.text,
+            };
+            by_class
+                .entry(class.to_owned())
+                .or_default()
+                .entry(part_name.to_owned())
+                .or_default()
+                .insert(state.to_owned(), part);
+        }
+        validate_role_map(ROLES_FILE, &roles, &role_map)?;
+
+        if schemes.len() != scheme_files.len() {
+            return Err(error(
+                manifest_file,
+                format!(
+                    "schemes: the manifest lists {}, but {} scheme sources were provided",
+                    scheme_files.len(),
+                    schemes.len()
+                ),
+            ));
+        }
+        let mut parsed = Vec::with_capacity(schemes.len());
+        for (file, text) in schemes {
+            let scheme = Scheme::from_ron(text).map_err(|e| error(file, e))?;
+            for role in scheme.roles.keys() {
+                if !seen_roles.contains(role.as_str()) {
+                    return Err(error(
+                        file,
+                        format!("roles: {role:?} is not in the theme's role list"),
+                    ));
+                }
+            }
+            parsed.push(scheme);
+        }
+        let mut seen_schemes = HashSet::new();
+        for scheme in &parsed {
+            if !seen_schemes.insert(scheme.name.as_str()) {
+                return Err(error(
+                    manifest_file,
+                    format!("schemes: duplicate scheme name {:?}", scheme.name),
+                ));
+            }
+        }
+        let default_scheme = parsed
+            .iter()
+            .position(|scheme| scheme.name == default_scheme)
+            .ok_or_else(|| {
+                error(
+                    manifest_file,
+                    format!("default_scheme: {default_scheme:?} is not in the scheme list"),
+                )
+            })?;
+
+        Ok(Self {
+            name,
+            metrics,
+            fonts,
+            roles,
+            parts: by_class,
+            schemes: parsed,
+            default_scheme,
+            atlas: Some(atlas),
+            role_map: Some(role_map),
+        })
+    }
+}
+
+impl Default for Theme {
+    fn default() -> Self {
+        Self::classic()
+    }
+}
+
+/// Splits `class.part.state` into its three pieces. Class and part names have no dots.
+fn split_part_name(name: &str) -> Option<(&str, &str, &str)> {
+    let (group, state) = name.rsplit_once('.')?;
+    let (class, part) = group.split_once('.')?;
+    (!class.is_empty() && !part.is_empty()).then_some((class, part, state))
+}
+
+fn validate_metrics(file: &str, metrics: &ThemeMetrics) -> Result<(), Error> {
+    for (field, value) in [
+        ("border_width", metrics.border_width),
+        ("caption_height", metrics.caption_height),
+        ("caption_button_width", metrics.caption_button_width),
+        ("scrollbar_size", metrics.scrollbar_size),
+        ("menu_height", metrics.menu_height),
+        ("toolbar_height", metrics.toolbar_height),
+        ("status_height", metrics.status_height),
+        ("tab_height", metrics.tab_height),
+        ("row_height", metrics.row_height),
+    ] {
+        if value < 0 {
+            return Err(error(
+                file,
+                format!("metrics: {field}: {value} must not be negative"),
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn validate_fonts(file: &str, fonts: &FontRoles) -> Result<(), Error> {
+    for (field, font) in [
+        ("ui", &fonts.ui),
+        ("menu", &fonts.menu),
+        ("caption", &fonts.caption),
+    ] {
+        if font.family.is_empty() {
+            return Err(error(
+                file,
+                format!("fonts: {field}: family must not be empty"),
+            ));
+        }
+        if font.point_size <= 0 {
+            return Err(error(
+                file,
+                format!(
+                    "fonts: {field}: point_size {} must be positive",
+                    font.point_size
+                ),
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn validate_margins(
+    file: &str,
+    part: &str,
+    field: &str,
+    margins: PartMargins,
+    rect: Option<Rect>,
+) -> Result<(), Error> {
+    if margins.left < 0 || margins.top < 0 || margins.right < 0 || margins.bottom < 0 {
+        return Err(error(
+            file,
+            format!("part {part:?}: {field}: margins must not be negative"),
+        ));
+    }
+    if let Some(rect) = rect
+        && (margins.left.saturating_add(margins.right) > rect.width
+            || margins.top.saturating_add(margins.bottom) > rect.height)
+    {
+        return Err(error(
+            file,
+            format!(
+                "part {part:?}: {field}: margins {}×{} do not fit the {}×{} rect",
+                margins.left.saturating_add(margins.right),
+                margins.top.saturating_add(margins.bottom),
+                rect.width,
+                rect.height
+            ),
+        ));
+    }
+    Ok(())
+}
+
+fn validate_role_map(file: &str, roles: &[String], role_map: &RoleMap) -> Result<(), Error> {
+    for y in 0..role_map.height() {
+        for x in 0..role_map.width() {
+            let pixel = role_map.pixel(x, y);
+            for role in [pixel.first, pixel.second].into_iter().flatten() {
+                if role as usize > roles.len() {
+                    return Err(error(
+                        file,
+                        format!(
+                            "role {} at {},{} does not exist (the theme has {} roles)",
+                            role,
+                            x,
+                            y,
+                            roles.len()
+                        ),
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn decode_png(file: &str, bytes: &[u8]) -> Result<Image, Error> {
+    Image::from_png(bytes).map_err(|e| error(file, e))
+}
+
+fn read_text(path: &Path) -> Result<String, Error> {
+    std::fs::read_to_string(path).map_err(|e| {
+        Error::with_source(
+            ErrorKind::Theme,
+            format!("couldn't read {}", path.display()),
+            e,
+        )
+    })
+}
+
+fn read_bytes(path: &Path) -> Result<Vec<u8>, Error> {
+    std::fs::read(path).map_err(|e| {
+        Error::with_source(
+            ErrorKind::Theme,
+            format!("couldn't read {}", path.display()),
+            e,
+        )
+    })
+}
+
+fn error(file: &str, message: impl fmt::Display) -> Error {
+    Error::new(ErrorKind::Theme, format!("{file}: {message}"))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ThemeManifest {
+    name: String,
+    default_scheme: String,
+    #[serde(default)]
+    roles: Vec<String>,
+    metrics: ThemeMetrics,
+    fonts: FontRoles,
+    parts: PartTable,
+    schemes: Vec<String>,
+}
+
+/// The parts map, deserialized by hand so duplicate keys are an error instead of silently
+/// replacing one another.
+#[derive(Debug)]
+struct PartTable(Vec<(String, PartDef)>);
+
+impl<'de> Deserialize<'de> for PartTable {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Visitor;
+
+        impl<'de> serde::de::Visitor<'de> for Visitor {
+            type Value = PartTable;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str("a map of part names to part definitions")
+            }
+
+            fn visit_map<A: serde::de::MapAccess<'de>>(
+                self,
+                mut map: A,
+            ) -> Result<Self::Value, A::Error> {
+                let mut parts: Vec<(String, PartDef)> = Vec::new();
+                while let Some((name, def)) = map.next_entry::<String, PartDef>()? {
+                    if parts.iter().any(|(seen, _)| seen == &name) {
+                        return Err(serde::de::Error::custom(format!(
+                            "duplicate part name {name:?}"
+                        )));
+                    }
+                    parts.push((name, def));
+                }
+                Ok(PartTable(parts))
+            }
+        }
+
+        deserializer.deserialize_map(Visitor)
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PartDef {
+    rect: RectDef,
+    #[serde(default)]
+    margins: PartMargins,
+    #[serde(default)]
+    content: PartMargins,
+    #[serde(default, deserialize_with = "optional_color")]
+    text: Option<Color>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RectDef {
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+}
+
+/// A part's `text` field is either absent or a plain `"#rrggbb"`, not RON's `Some(...)`.
+fn optional_color<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Color>, D::Error> {
+    Color::deserialize(deserializer).map(Some)
+}
+
+fn parse_manifest(file: &str, text: &str) -> Result<ThemeManifest, Error> {
+    parse_ron(file, text)
+}
+
+fn parse_ron<T: DeserializeOwned>(file: &str, text: &str) -> Result<T, Error> {
+    ron::from_str(text).map_err(|e| {
+        error(
+            file,
+            format!(
+                "line {}, column {}: {}",
+                e.span.start.line, e.span.start.col, e.code
+            ),
+        )
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ATLAS_SIZE: u32 = 4;
+
+    fn encode_png(width: u32, height: u32, color: png::ColorType, data: &[u8]) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        {
+            let mut encoder = png::Encoder::new(&mut bytes, width, height);
+            encoder.set_color(color);
+            encoder.set_depth(png::BitDepth::Eight);
+            let mut writer = encoder.write_header().unwrap();
+            writer.write_image_data(data).unwrap();
+        }
+        bytes
+    }
+
+    /// A 4×4 RGBA atlas with a few shades and one translucent pixel.
+    fn atlas() -> Vec<u8> {
+        let mut pixels = Vec::new();
+        for y in 0..ATLAS_SIZE {
+            for x in 0..ATLAS_SIZE {
+                let shade = (0x40 + y * 0x30 + x * 0x08) as u8;
+                let alpha = if (x, y) == (3, 3) { 0x80 } else { 0xff };
+                pixels.extend_from_slice(&[shade, shade, shade, alpha]);
+            }
+        }
+        encode_png(ATLAS_SIZE, ATLAS_SIZE, png::ColorType::Rgba, &pixels)
+    }
+
+    /// A 4×4 RGB role map: left half captions blended into faces, right half faces.
+    fn roles() -> Vec<u8> {
+        let mut pixels = Vec::new();
+        for _y in 0..ATLAS_SIZE {
+            for x in 0..ATLAS_SIZE {
+                if x < 2 {
+                    pixels.extend_from_slice(&[1, 2, 0x80]);
+                } else {
+                    pixels.extend_from_slice(&[2, 0, 0x00]);
+                }
+            }
+        }
+        encode_png(ATLAS_SIZE, ATLAS_SIZE, png::ColorType::Rgb, &pixels)
+    }
+
+    fn scheme_text() -> String {
+        let mut scheme = Scheme::windows_standard();
+        scheme.name = "Tiny Blue".to_owned();
+        scheme
+            .roles
+            .insert("caption".to_owned(), Color::rgb(0x0054e3));
+        scheme.roles.insert("face".to_owned(), Color::rgb(0xece9d8));
+        scheme.to_ron()
+    }
+
+    fn manifest() -> String {
+        r##"ThemeManifest(
+            name: "Tiny",
+            default_scheme: "Tiny Blue",
+            roles: ["caption", "face"],
+            metrics: ThemeMetrics(
+                border_width: 1,
+                caption_height: 18,
+                caption_button_width: 16,
+                scrollbar_size: 16,
+                menu_height: 18,
+                toolbar_height: 22,
+                status_height: 20,
+                tab_height: 20,
+                row_height: 17,
+            ),
+            fonts: FontRoles(
+                ui: FontRole(family: "MS Sans Serif", point_size: 8, bold: false),
+                menu: FontRole(family: "MS Sans Serif", point_size: 8, bold: false),
+                caption: FontRole(family: "MS Sans Serif", point_size: 8, bold: true),
+            ),
+            parts: {
+                "Button.PushButton.Normal": (
+                    rect: (x: 0, y: 0, width: 2, height: 2),
+                    margins: (left: 0, top: 0, right: 0, bottom: 0),
+                    content: (left: 1, top: 1, right: 1, bottom: 1),
+                    text: "#000000",
+                ),
+                "Button.PushButton.Hot": (
+                    rect: (x: 2, y: 0, width: 2, height: 2),
+                ),
+            },
+            schemes: ["schemes/tiny-blue.ron"],
+        )"##
+        .to_owned()
+    }
+
+    fn theme() -> Result<Theme, Error> {
+        let scheme = scheme_text();
+        Theme::from_bytes(
+            &manifest(),
+            &atlas(),
+            &roles(),
+            &[("schemes/tiny-blue.ron", &scheme)],
+        )
+    }
+
+    #[test]
+    fn loads_a_tiny_theme() {
+        let theme = theme().unwrap();
+        assert_eq!(theme.name(), "Tiny");
+        assert_eq!(theme.default_scheme().name, "Tiny Blue");
+        assert_eq!(theme.schemes().count(), 1);
+        assert_eq!(theme.atlas().unwrap().width(), ATLAS_SIZE);
+        assert_eq!(theme.parts().count(), 2);
+        assert_eq!(theme.metrics().caption_height, 18);
+        assert!(theme.fonts().caption.bold);
+
+        let normal = theme.resolve("Button.PushButton.Normal").unwrap();
+        assert_eq!(normal.rect(), Rect::new(0, 0, 2, 2));
+        assert_eq!(normal.margins(), PartMargins::all(0));
+        assert_eq!(
+            normal.content_margins(),
+            PartMargins {
+                left: 1,
+                top: 1,
+                right: 1,
+                bottom: 1
+            }
+        );
+        assert_eq!(normal.text_color(), Some(Color::rgb(0x000000)));
+        assert_eq!(
+            theme.resolve("Button.PushButton.Hot").unwrap().text_color(),
+            None
+        );
+
+        assert_eq!(theme.role_index("caption"), Some(1));
+        assert_eq!(theme.role_index("face"), Some(2));
+        assert_eq!(theme.role_index("missing"), None);
+        assert_eq!(theme.role_name(1), Some("caption"));
+        assert_eq!(theme.role_name(0), None);
+        assert_eq!(theme.role_names().collect::<Vec<_>>(), ["caption", "face"]);
+    }
+
+    #[test]
+    fn fallback_is_state_then_normal_then_none() {
+        let theme = theme().unwrap();
+        assert_eq!(
+            theme
+                .part("Button", "PushButton", PartState::Hot)
+                .unwrap()
+                .name(),
+            "Button.PushButton.Hot"
+        );
+        // `Pressed` is missing, so the part's Normal state answers.
+        assert_eq!(
+            theme.resolve("Button.PushButton.Pressed").unwrap().name(),
+            "Button.PushButton.Normal"
+        );
+        // There is no Normal part for a class the theme never mentions.
+        assert!(theme.resolve("CheckBox.CheckBox.Normal").is_none());
+        assert!(
+            theme
+                .part("CheckBox", "CheckBox", PartState::Normal)
+                .is_none()
+        );
+        // Malformed names aren't guesses.
+        assert!(theme.resolve("Button").is_none());
+        assert!(theme.resolve("Button.PushButton").is_none());
+    }
+
+    #[test]
+    fn classic_theme_has_no_parts() {
+        let theme = Theme::classic();
+        assert!(theme.resolve("Button.PushButton.Normal").is_none());
+        assert!(theme.atlas().is_none());
+        assert_eq!(theme.default_scheme().name, "Windows Standard");
+        assert!(theme.scheme("Windows Classic").is_some());
+        assert!(theme.scheme("Nope").is_none());
+        assert_eq!(theme.role_names().count(), 0);
+        assert_eq!(Theme::default().name(), "Classic");
+    }
+
+    #[test]
+    fn atlas_and_role_map_dimensions_must_match() {
+        let scheme = scheme_text();
+        let error = Theme::from_bytes(
+            &manifest(),
+            &atlas(),
+            &encode_png(2, 2, png::ColorType::Rgb, &[0; 2 * 2 * 3]),
+            &[("schemes/tiny-blue.ron", &scheme)],
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains(ROLES_FILE), "{error}");
+        assert!(error.contains("4×4"), "{error}");
+        assert!(error.contains("2×2"), "{error}");
+    }
+
+    #[test]
+    fn part_rect_must_fit_the_atlas() {
+        let text = manifest().replace(
+            "rect: (x: 0, y: 0, width: 2, height: 2)",
+            "rect: (x: 0, y: 0, width: 9, height: 2)",
+        );
+        let error = theme_from(&text).unwrap_err().to_string();
+        assert!(error.contains("Button.PushButton.Normal"), "{error}");
+        assert!(error.contains("rect"), "{error}");
+        assert!(error.contains("outside"), "{error}");
+    }
+
+    #[test]
+    fn nine_slice_margins_must_fit_the_rect() {
+        let text = manifest().replace(
+            "margins: (left: 0, top: 0, right: 0, bottom: 0)",
+            "margins: (left: 2, top: 0, right: 2, bottom: 0)",
+        );
+        let error = theme_from(&text).unwrap_err().to_string();
+        assert!(error.contains("Button.PushButton.Normal"), "{error}");
+        assert!(error.contains("margins"), "{error}");
+        assert!(error.contains("do not fit"), "{error}");
+    }
+
+    #[test]
+    fn duplicate_part_names_are_rejected() {
+        let text = manifest().replace(
+            "\"Button.PushButton.Hot\": (",
+            "\"Button.PushButton.Normal\": (rect: (x: 2, y: 0, width: 2, height: 2)),\n                \"Button.PushButton.Hot\": (",
+        );
+        let error = theme_from(&text).unwrap_err().to_string();
+        assert!(error.contains(MANIFEST_FILE), "{error}");
+        assert!(error.contains("duplicate part name"), "{error}");
+        assert!(error.contains("Button.PushButton.Normal"), "{error}");
+    }
+
+    #[test]
+    fn role_map_may_not_reference_unknown_roles() {
+        // Every pixel asks for role 3, but the theme only declares two.
+        let role_bytes = encode_png(
+            ATLAS_SIZE,
+            ATLAS_SIZE,
+            png::ColorType::Rgb,
+            &[3u8, 0, 0].repeat(16),
+        );
+        let scheme = scheme_text();
+        let error = Theme::from_bytes(
+            &manifest(),
+            &atlas(),
+            &role_bytes,
+            &[("schemes/tiny-blue.ron", &scheme)],
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains(ROLES_FILE), "{error}");
+        assert!(error.contains("role 3"), "{error}");
+        assert!(error.contains("does not exist"), "{error}");
+    }
+
+    #[test]
+    fn scheme_files_must_parse() {
+        let scheme = scheme_text().replace("\"#c0c0c0\"", "\"grey\"");
+        let error = Theme::from_bytes(
+            &manifest(),
+            &atlas(),
+            &roles(),
+            &[("schemes/tiny-blue.ron", &scheme)],
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("schemes/tiny-blue.ron"), "{error}");
+        assert!(error.contains("line"), "{error}");
+    }
+
+    #[test]
+    fn manifest_errors_name_file_line_and_field() {
+        let text = manifest().replace("name: \"Tiny\",", "name: \"Tiny\",\n            bogus: 1,");
+        let error = theme_from(&text).unwrap_err().to_string();
+        assert!(error.contains(MANIFEST_FILE), "{error}");
+        assert!(error.contains("line 3"), "{error}");
+        assert!(error.contains("bogus"), "{error}");
+    }
+
+    #[test]
+    fn unknown_scheme_roles_are_rejected() {
+        let mut scheme = Scheme::windows_standard();
+        scheme.name = "Tiny Blue".to_owned();
+        scheme
+            .roles
+            .insert("not_a_role".to_owned(), Color::rgb(0x123456));
+        let text = scheme.to_ron();
+        let error = Theme::from_bytes(
+            &manifest(),
+            &atlas(),
+            &roles(),
+            &[("schemes/tiny-blue.ron", &text)],
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("schemes/tiny-blue.ron"), "{error}");
+        assert!(error.contains("not_a_role"), "{error}");
+    }
+
+    #[test]
+    fn default_scheme_must_exist() {
+        let text = manifest().replace("default_scheme: \"Tiny Blue\"", "default_scheme: \"Nope\"");
+        let error = theme_from(&text).unwrap_err().to_string();
+        assert!(error.contains("default_scheme"), "{error}");
+        assert!(error.contains("Nope"), "{error}");
+    }
+
+    #[test]
+    fn scheme_count_must_match_the_manifest() {
+        let error = Theme::from_bytes(&manifest(), &atlas(), &roles(), &[])
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("schemes"), "{error}");
+        assert!(error.contains("lists 1"), "{error}");
+    }
+
+    #[test]
+    fn bad_part_names_are_rejected() {
+        let text = manifest().replace("\"Button.PushButton.Normal\": (", "\"Button\": (");
+        let error = theme_from(&text).unwrap_err().to_string();
+        assert!(error.contains("class.part.state"), "{error}");
+    }
+
+    #[test]
+    fn negative_metrics_are_rejected() {
+        let text = manifest().replace("caption_height: 18", "caption_height: -1");
+        let error = theme_from(&text).unwrap_err().to_string();
+        assert!(error.contains("metrics"), "{error}");
+        assert!(error.contains("caption_height"), "{error}");
+    }
+
+    fn theme_from(manifest: &str) -> Result<Theme, Error> {
+        let scheme = scheme_text();
+        Theme::from_bytes(
+            manifest,
+            &atlas(),
+            &roles(),
+            &[("schemes/tiny-blue.ron", &scheme)],
+        )
+    }
+
+    #[test]
+    fn ron_parser_matches_the_test_manifest() {
+        // `parse_ron` isn't used by the manifest parser, but keep it honest: it is the
+        // helper scheme-like fixtures use and must name the file and line.
+        let error = parse_ron::<ThemeMetrics>("bad.ron", "( border_width: - )")
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("bad.ron"), "{error}");
+        assert!(error.contains("line"), "{error}");
+    }
+}

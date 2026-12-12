@@ -1,5 +1,7 @@
 //! Background work: messages from threads, tasks and timers reach `update` (DESIGN.md §3.4).
 
+#![cfg(not(target_arch = "wasm32"))]
+
 use std::{sync::mpsc, time::Duration};
 
 use bevel::{Application, Label, Task, Ui, testing::Harness};
