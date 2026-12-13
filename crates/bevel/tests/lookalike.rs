@@ -24,8 +24,8 @@ use std::sync::Mutex;
 use bevel::testing::{Harness, Image};
 use bevel::{
     Align, Alignment, Anchors, Application, BorderStyle, Button, Canvas, CheckBox, Color, Column,
-    ComboBox, Drawing, EdgeStyle, Edit, Font, FormId, GroupBox, Key, Label, ListBox, ListItem,
-    ListView, Memo, Menu, MenuItem, Modifiers, Panel, PanelBevel, Point, Rect, ScrollBar,
+    ComboBox, ComboStyle, Drawing, EdgeStyle, Edit, Font, FormId, GroupBox, Key, Label, ListBox,
+    ListItem, ListView, Memo, Menu, MenuItem, Modifiers, Panel, PanelBevel, Point, Rect, ScrollBar,
     ScrollBars, Shortcut, StatusBar, StatusPanel, TabControl, TickMarks, ToolBar, ToolButton,
     TrackBar, TreeNode, TreeView, Ui,
 };
@@ -2237,6 +2237,7 @@ fn appearance_body(
     form.add(Label::new("Windows and buttons:").bounds(21, 242, 160, 17));
     let style_combo = form.add(
         ComboBox::<()>::new()
+            .style(ComboStyle::DropDownList)
             .items([style])
             .selected(0)
             .bounds(21, 258, 197, 21),
@@ -2245,6 +2246,7 @@ fn appearance_body(
     form.add(Label::new("Color scheme:").bounds(21, 287, 120, 17));
     form.add(
         ComboBox::<()>::new()
+            .style(ComboStyle::DropDownList)
             .items([scheme])
             .selected(0)
             .bounds(21, 304, 197, 21),
@@ -2252,6 +2254,7 @@ fn appearance_body(
     form.add(Label::new("Font size:").bounds(21, 327, 100, 17));
     form.add(
         ComboBox::<()>::new()
+            .style(ComboStyle::DropDownList)
             .items(["Normal"])
             .selected(0)
             .bounds(21, 351, 197, 21),
@@ -2463,7 +2466,7 @@ impl Application for XpMessageBoxVm {
 
 // --- XP Date and Time -----------------------------------------------------------
 
-fn draw_calendar(drawing: &mut Drawing) {
+fn draw_calendar(drawing: &mut Drawing, selected_day: u32) {
     drawing.fill_rect(Rect::new(0, 0, 159, 128), Color::rgb(0xffffff));
     drawing.frame_rect(Rect::new(0, 0, 159, 128), Color::rgb(0x7f9db9));
     drawing.fill_rect(Rect::new(1, 1, 157, 18), Color::rgb(0xc8d6ea));
@@ -2487,9 +2490,9 @@ fn draw_calendar(drawing: &mut Drawing) {
             }
             let x = 8 + col * 22;
             let y = 24 + row * 22;
-            if day == 12 {
+            if day == selected_day {
                 drawing.fill_rect(Rect::new(x - 3, y - 2, 17, 17), Color::rgb(0x0a246a));
-                drawing.text(Point::new(x, y + 1), "12", Color::rgb(0xffffff));
+                drawing.text(Point::new(x, y + 1), day.to_string(), Color::rgb(0xffffff));
             } else {
                 drawing.text(Point::new(x, y + 1), day.to_string(), Color::rgb(0x000000));
             }
@@ -2498,7 +2501,7 @@ fn draw_calendar(drawing: &mut Drawing) {
     }
 }
 
-fn draw_clock(drawing: &mut Drawing, size: i32) {
+fn draw_clock(drawing: &mut Drawing, size: i32, hour: f64, minute: f64, second: f64) {
     let c = size / 2;
     circle(drawing, c, c, c - 4, Color::rgb(0x808080));
     circle(drawing, c, c, c - 6, Color::rgb(0xd0d0d0));
@@ -2530,10 +2533,10 @@ fn draw_clock(drawing: &mut Drawing, size: i32) {
             color,
         );
     };
-    // 10:04:01 PM.
-    let hour = (10.0 + 4.0 / 60.0) / 12.0 * std::f64::consts::TAU;
-    let minute = 4.0 / 60.0 * std::f64::consts::TAU;
-    let second = 1.0 / 60.0 * std::f64::consts::TAU;
+    // The capture's hands.
+    let hour = (hour + minute / 60.0) / 12.0 * std::f64::consts::TAU;
+    let minute = minute / 60.0 * std::f64::consts::TAU;
+    let second = second / 60.0 * std::f64::consts::TAU;
     hand(drawing, hour, (c - 34) as f64, Color::rgb(0x008080));
     hand(drawing, minute, (c - 22) as f64, Color::rgb(0x008080));
     hand(drawing, second, (c - 18) as f64, Color::rgb(0x000000));
@@ -2598,9 +2601,37 @@ fn draw_clock_vista(drawing: &mut Drawing, size: i32) {
     drawing.fill_rect(Rect::new(c - 2, c - 2, 4, 4), Color::rgb(0x404040));
 }
 
+/// The capture's calendar selection and clock hands. The XP Luna capture shows 10:04:01 PM
+/// on the 12th; the classic-style capture 4:12:08 AM on the 14th.
+#[derive(Clone, Copy)]
+struct DateTimePose {
+    selected_day: u32,
+    time: &'static str,
+    hour: f64,
+    minute: f64,
+    second: f64,
+}
+
+const XP_DATE_TIME: DateTimePose = DateTimePose {
+    selected_day: 12,
+    time: "10:04:01 PM",
+    hour: 10.0,
+    minute: 4.0,
+    second: 1.0,
+};
+
+const CLASSIC_DATE_TIME: DateTimePose = DateTimePose {
+    selected_day: 14,
+    time: "4:12:08 AM",
+    hour: 4.0,
+    minute: 12.0,
+    second: 8.0,
+};
+
 /// The Date & Time tab's client layout, shared by Luna and the classic style (both have a
-/// 398×316 client).
-fn date_time_body(form: &mut bevel::FormBuilder<'_, ()>, buttons: Buttons) {
+/// 398×316 client). `pose` carries the capture's selected day and clock time, which differ
+/// between the Luna and classic-style references.
+fn date_time_body(form: &mut bevel::FormBuilder<'_, ()>, buttons: Buttons, pose: DateTimePose) {
     form.add(
         TabControl::<()>::new()
             .tabs(["Date & Time", "Time Zone", "Internet Time"])
@@ -2610,6 +2641,7 @@ fn date_time_body(form: &mut bevel::FormBuilder<'_, ()>, buttons: Buttons) {
     form.add(GroupBox::new("Time").bounds(213, 38, 173, 204));
     form.add(
         ComboBox::<()>::new()
+            .style(ComboStyle::DropDownList)
             .items(["December"])
             .selected(0)
             .bounds(27, 57, 75, 21),
@@ -2624,12 +2656,14 @@ fn date_time_body(form: &mut bevel::FormBuilder<'_, ()>, buttons: Buttons) {
     });
     form.add(year_spin);
     let mut calendar = Canvas::new().bounds(28, 82, 159, 128);
-    calendar.draw(draw_calendar);
+    calendar.draw(move |drawing: &mut Drawing| draw_calendar(drawing, pose.selected_day));
     form.add(calendar);
     let mut clock = Canvas::new().bounds(238, 46, 124, 132);
-    clock.draw(|drawing: &mut Drawing| draw_clock(drawing, 124));
+    clock.draw(move |drawing: &mut Drawing| {
+        draw_clock(drawing, 124, pose.hour, pose.minute, pose.second)
+    });
     form.add(clock);
-    form.add(Edit::new("10:04:01 PM").bounds(249, 200, 86, 20));
+    form.add(Edit::new(pose.time).bounds(249, 200, 86, 20));
     let mut time_spin = Canvas::new().bounds(335, 200, 18, 20);
     time_spin.draw(|drawing: &mut Drawing| {
         drawing.fill_rect(Rect::new(0, 0, 17, 21), Color::rgb(0xf5f4f0));
@@ -2671,7 +2705,7 @@ impl Application for XpDateTimeVm {
             .size(404, 348)
             .border(BorderStyle::Dialog)
             .help(true);
-        date_time_body(&mut form, Buttons::Luna);
+        date_time_body(&mut form, Buttons::Luna, XP_DATE_TIME);
         XpDateTimeVm
     }
 
@@ -2692,7 +2726,7 @@ impl Application for ClassicDateTimeVm {
             .size(404, 341)
             .border(BorderStyle::Dialog)
             .help(true);
-        date_time_body(&mut form, Buttons::Classic);
+        date_time_body(&mut form, Buttons::Classic, CLASSIC_DATE_TIME);
         ClassicDateTimeVm
     }
 
@@ -3637,38 +3671,38 @@ impl Application for ClassicRegeditVm {
                     .submenu("&Favorites", Menu::new())
                     .submenu("&Help", Menu::new().item(MenuItem::new("&Help Topics"))),
             );
-        // Client origin (4, 23); a 19 px menu bar, then the tree and value panes, a sunken
-        // splitter at client x 220 and a 20 px status bar at client y 355.
+        // Client origin (4, 23); the 19 px menu bar takes the top of the client, so the panes
+        // start at client y 0. A sunken splitter at client x 220 and a 20 px status bar.
         let tree = form.add(
             TreeView::<()>::new()
                 .show_buttons(true)
                 .show_lines(true)
                 .show_root(true)
-                .bounds(0, 19, 220, 336)
-                .root(TreeNode::new("My Computer").has_children(true)),
+                .bounds(0, 0, 220, 336)
+                .root(TreeNode::new("HKEY_CLASSES_ROOT").has_children(true)),
         );
         let root = form.ui()[tree].roots()[0];
-        for hive in [
-            "HKEY_CLASSES_ROOT",
-            "HKEY_CURRENT_USER",
-            "HKEY_LOCAL_MACHINE",
-            "HKEY_USERS",
-            "HKEY_CURRENT_CONFIG",
+        // The capture shows HKEY_CLASSES_ROOT selected and expanded, scrolled so its
+        // subkeys fill the pane. Only the visible names are reproduced; the folder icons
+        // and the rest of the tree are outside this measurement.
+        for key in [
+            "*", ".323", ".386", ".aca", ".acf", ".acs", ".acw", ".ai", ".aif", ".aifc", ".aiff",
+            ".ani", ".apk", ".aps", ".asa", ".asc", ".ascx", ".asf", ".asm", ".asmx", ".asp",
+            ".aspx", ".asx",
         ] {
-            let _ = form.ui()[tree].add_child(root, TreeNode::new(hive));
+            let _ = form.ui()[tree].add_child(root, TreeNode::new(key).has_children(true));
         }
         form.ui()[tree].expand(root);
+        form.ui()[tree].select(Some(root));
         form.add(
             ListView::<()>::new()
-                .column(Column::new("Name").width(170))
-                .column(Column::new("Type").width(110))
-                .column(Column::new("Data").width(292))
-                .items([
-                    ListItem::new("(Default)"),
-                    ListItem::new("Content Type"),
-                    ListItem::new("PerceivedType"),
-                ])
-                .bounds(220, 19, 372, 336),
+                .column(Column::new("Name").width(120))
+                .column(Column::new("Type").width(120))
+                .column(Column::new("Data").width(132))
+                .items([ListItem::new("(Default)")
+                    .subitem("REG_SZ")
+                    .subitem("(value not set)")])
+                .bounds(220, 0, 372, 336),
         );
         form.add(
             StatusBar::new()
