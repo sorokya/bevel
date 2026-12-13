@@ -488,13 +488,33 @@ impl<'a, M> EventCx<'a, M> {
         self.paste = true;
     }
 
-    /// Opens the widget's popup below `anchor` (widget-relative), closing any other popup.
+    /// Opens the widget's popup below `anchor` (widget-relative), replacing the widget's
+    /// earlier popup and dismissing any tooltip.
     pub(crate) fn open_popup(&mut self, anchor: Rect, size: crate::geometry::Size) {
         self.popup = Some(crate::popup::PopupRequest::Open {
             anchor,
             size,
             placement: crate::popup::Placement::Below,
         });
+    }
+
+    /// Opens the widget's annotation popup (a parameter hint) under `anchor`
+    /// (widget-relative), flipping above near the bottom of the window.
+    pub(crate) fn open_hint(&mut self, anchor: Rect, size: crate::geometry::Size) {
+        self.popup = Some(crate::popup::PopupRequest::OpenHint { anchor, size });
+    }
+
+    /// Closes the widget's annotation popup.
+    pub(crate) fn close_hint(&mut self) {
+        if self.popup.is_none() {
+            self.popup = Some(crate::popup::PopupRequest::CloseHint);
+        }
+    }
+
+    /// Closes every open popup: the widget lost the focus, so its own list or hint may be
+    /// under another popup.
+    pub(crate) fn close_popups(&mut self) {
+        self.popup = Some(crate::popup::PopupRequest::CloseAll);
     }
 
     /// Shows `menu` with its top-left corner at `point` (widget-relative), like a toolbar
@@ -913,6 +933,9 @@ pub(crate) mod sealed {
         }
         /// Paints the widget's open popup (see [`EventCx::open_popup`]) into `cx.rect`.
         fn paint_popup(&self, _cx: &mut PaintCx<'_>) {}
+        /// Paints the widget's annotation popup (a parameter hint) into `cx.rect`. The popup
+        /// takes no pointer input; it is anchored under the widget's caret.
+        fn paint_hint(&self, _cx: &mut PaintCx<'_>) {}
         /// A pointer event over the widget's open popup, relative to the popup. While a
         /// popup is open its owner gets these instead of its own pointer events, from the
         /// button press that opened it until it closes.
@@ -920,6 +943,9 @@ pub(crate) mod sealed {
         /// The widget's popup closed: chosen, dismissed by an outside click, Esc, or the
         /// window losing focus.
         fn popup_closed(&mut self, _cx: &mut EventCx<'_, M>) {}
+        /// The widget's annotation popup closed: the caret left the call, `)` was typed,
+        /// Esc, or another popup replaced it.
+        fn hint_closed(&mut self, _cx: &mut EventCx<'_, M>) {}
     }
 }
 

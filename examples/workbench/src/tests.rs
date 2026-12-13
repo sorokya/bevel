@@ -522,3 +522,33 @@ fn the_form_back_color_is_control_and_follows_the_theme() {
     let surface = h.app().surface;
     assert_eq!(h.ui()[surface].form_color_value(), Some(custom));
 }
+
+#[test]
+fn code_completion_lists_csharp_members_and_parameter_info() {
+    let mut h = harness();
+    let (doc, code) = (h.app().code_doc, h.app().code);
+    h.ui().activate_panel(doc);
+    h.render();
+    h.ui()[code].set_text("this.button1.");
+    h.ui()[code].set_caret(13);
+    h.focus_widget(code);
+    h.press_key(Key::Char(' '), Modifiers::CTRL);
+    assert!(
+        h.ui()[code].completion_open(),
+        "Ctrl+Space lists the members"
+    );
+    assert_eq!(h.ui()[code].completion_selected(), Some("Text"));
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert_eq!(h.ui()[code].text(), "this.button1.Text");
+
+    h.ui()[code].set_text("");
+    h.ui()[code].set_caret(0);
+    h.focus_widget(code);
+    h.type_text("MessageBox.Show(");
+    assert!(h.ui()[code].hint_open(), "`(` shows the parameter info");
+    assert_eq!(
+        h.ui()[code].hint_overload(),
+        Some((0, 3)),
+        "three overloads"
+    );
+}

@@ -43,7 +43,9 @@ View to reopen a closed pane, and Window → Reset Layout to restore the default
   stack.
 - **Form1.cs** is a live [`Memo`] with a line-number gutter, 10 pt bevel Mono (Courier New
   metrics), and a C# token pass: keywords blue, comments green, strings dark red (VS2002's
-  defaults, marked **Derived** below).
+  defaults, marked **Derived** below). Member lists on `.` use the VS.NET-style 16×16 kind
+  glyphs and grey type column, `(` shows parameter info (three `MessageBox.Show` overloads),
+  and `Memo::on_caret` keeps the Ln/Col/Ch status in step with the keyboard and mouse.
 - **Solution Explorer** is a `TreeView` with a small toolbar; selecting `Form1.cs` opens the
   designer and shows the form's properties, `AssemblyInfo.cs` opens the code page.
   **Class View** is a second tree. The two are bottom tabs in the top-right group.

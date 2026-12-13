@@ -21,12 +21,13 @@ use std::time::Duration;
 
 use bevel::{
     Align, Anchors, Application, Bevel, Button, Canvas, CheckBox, Color, Column, ComboBox,
-    ComboStyle, CommandBarStyle, DesignEvent, DesignId, DesignItem, DesignKeyboard, DesignSurface,
-    DockHost, DockLayout, DockPanel, DockPanelState, DockSide, DockSizes, EdgeStyle, Edit, Font,
-    FormId, Handle, Key, Label, ListItem, ListView, Memo, Menu, MenuItem, Modifiers, MouseButton,
-    MouseEvent, MouseKind, NodeId, Panel, Point, PropertyGrid, PropertyId, PropertyRow, Rect,
-    ScrollBars, ScrollBox, Shortcut, Size, Span, StatusBar, StatusPanel, Theme, TimerId, ToolBar,
-    ToolButton, TreeNode, TreeView, Ui, Value,
+    ComboStyle, CommandBarStyle, CompletionContext, CompletionItem, CompletionKind,
+    CompletionStyle, CompletionTrigger, DesignEvent, DesignId, DesignItem, DesignKeyboard,
+    DesignSurface, DockHost, DockLayout, DockPanel, DockPanelState, DockSide, DockSizes, EdgeStyle,
+    Edit, Font, FormId, Handle, Key, Label, ListItem, ListView, Memo, Menu, MenuItem, Modifiers,
+    MouseButton, MouseEvent, MouseKind, NodeId, Panel, Point, PropertyGrid, PropertyId,
+    PropertyRow, Rect, ScrollBars, ScrollBox, Shortcut, Signature, SignatureContext, Size, Span,
+    StatusBar, StatusPanel, Theme, TimerId, ToolBar, ToolButton, TreeNode, TreeView, Ui, Value,
 };
 
 use glyphs::icon;
@@ -339,6 +340,8 @@ pub enum Msg {
     CodeChanged,
     /// The code editor scrolled.
     CodeScrolled,
+    /// A user action moved the code editor's caret.
+    CodeCaret(usize),
 }
 
 pub struct Workbench {
@@ -1108,6 +1111,180 @@ fn cs_highlighter(line: &str, spans: &mut Vec<Span>) {
             continue;
         }
         i += 1;
+    }
+}
+
+/// A member of the example's fake .NET symbol table.
+struct CsMember {
+    name: &'static str,
+    kind: CompletionKind,
+    detail: &'static str,
+}
+
+const fn cs_member(name: &'static str, kind: CompletionKind, detail: &'static str) -> CsMember {
+    CsMember { name, kind, detail }
+}
+
+const CS_FORM_MEMBERS: &[CsMember] = &[
+    cs_member("button1", CompletionKind::Field, "Button"),
+    cs_member("label1", CompletionKind::Field, "Label"),
+    cs_member("textBox1", CompletionKind::Field, "TextBox"),
+    cs_member("checkBox1", CompletionKind::Field, "CheckBox"),
+    cs_member("components", CompletionKind::Field, "IContainer"),
+    cs_member("ClientSize", CompletionKind::Property, "Size"),
+    cs_member("Controls", CompletionKind::Property, "ControlCollection"),
+    cs_member("Text", CompletionKind::Property, "string"),
+    cs_member("Name", CompletionKind::Property, "string"),
+    cs_member("InitializeComponent", CompletionKind::Method, "void"),
+    cs_member("SuspendLayout", CompletionKind::Method, "void"),
+    cs_member("ResumeLayout", CompletionKind::Method, "void"),
+    cs_member("Show", CompletionKind::Method, "void"),
+    cs_member("Hide", CompletionKind::Method, "void"),
+];
+
+const CS_BUTTON_MEMBERS: &[CsMember] = &[
+    cs_member("Text", CompletionKind::Property, "string"),
+    cs_member("Name", CompletionKind::Property, "string"),
+    cs_member("Location", CompletionKind::Property, "Point"),
+    cs_member("Size", CompletionKind::Property, "Size"),
+    cs_member("Enabled", CompletionKind::Property, "bool"),
+    cs_member("Visible", CompletionKind::Property, "bool"),
+    cs_member("Click", CompletionKind::Property, "EventHandler"),
+    cs_member("Focus", CompletionKind::Method, "void"),
+    cs_member("PerformClick", CompletionKind::Method, "void"),
+];
+
+const CS_LABEL_MEMBERS: &[CsMember] = &[
+    cs_member("Text", CompletionKind::Property, "string"),
+    cs_member("Name", CompletionKind::Property, "string"),
+    cs_member("AutoSize", CompletionKind::Property, "bool"),
+    cs_member("Location", CompletionKind::Property, "Point"),
+    cs_member("Visible", CompletionKind::Property, "bool"),
+];
+
+const CS_TEXTBOX_MEMBERS: &[CsMember] = &[
+    cs_member("Text", CompletionKind::Property, "string"),
+    cs_member("ReadOnly", CompletionKind::Property, "bool"),
+    cs_member("MaxLength", CompletionKind::Property, "int"),
+    cs_member("Location", CompletionKind::Property, "Point"),
+    cs_member("Size", CompletionKind::Property, "Size"),
+    cs_member("Clear", CompletionKind::Method, "void"),
+    cs_member("SelectAll", CompletionKind::Method, "void"),
+];
+
+const CS_CHECKBOX_MEMBERS: &[CsMember] = &[
+    cs_member("Text", CompletionKind::Property, "string"),
+    cs_member("Checked", CompletionKind::Property, "bool"),
+    cs_member("ThreeState", CompletionKind::Property, "bool"),
+    cs_member("Click", CompletionKind::Property, "EventHandler"),
+];
+
+const CS_MESSAGEBOX_MEMBERS: &[CsMember] = &[
+    cs_member("Show", CompletionKind::Method, "DialogResult"),
+    cs_member("ShowError", CompletionKind::Method, "void"),
+];
+
+const CS_CONSOLE_MEMBERS: &[CsMember] = &[
+    cs_member("WriteLine", CompletionKind::Method, "void"),
+    cs_member("Write", CompletionKind::Method, "void"),
+    cs_member("ReadLine", CompletionKind::Method, "string"),
+];
+
+/// The members of a known receiver, if the table has it.
+fn cs_members(receiver: &str) -> Option<&'static [CsMember]> {
+    match receiver {
+        "this" | "Form1" | "base" => Some(CS_FORM_MEMBERS),
+        "button1" => Some(CS_BUTTON_MEMBERS),
+        "label1" => Some(CS_LABEL_MEMBERS),
+        "textBox1" => Some(CS_TEXTBOX_MEMBERS),
+        "checkBox1" => Some(CS_CHECKBOX_MEMBERS),
+        "MessageBox" => Some(CS_MESSAGEBOX_MEMBERS),
+        "Console" => Some(CS_CONSOLE_MEMBERS),
+        _ => None,
+    }
+}
+
+/// The C# member list: VS.NET's icon-and-type style. A bare Ctrl+Space offers the types
+/// and keywords the sample uses.
+fn cs_completion(context: &CompletionContext<'_>) -> Vec<CompletionItem> {
+    if context.trigger == CompletionTrigger::Template {
+        return Vec::new();
+    }
+    if let Some(receiver) = context.receiver {
+        return cs_members(receiver)
+            .map(|members| {
+                members
+                    .iter()
+                    .map(|member| {
+                        CompletionItem::new(member.name, member.kind).detail(member.detail)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+    }
+    let mut items = Vec::new();
+    for (name, detail) in [
+        ("button1", "Button"),
+        ("label1", "Label"),
+        ("textBox1", "TextBox"),
+        ("checkBox1", "CheckBox"),
+    ] {
+        items.push(CompletionItem::new(name, CompletionKind::Field).detail(detail));
+    }
+    for name in [
+        "System",
+        "String",
+        "Int32",
+        "Boolean",
+        "Point",
+        "Size",
+        "EventArgs",
+        "EventHandler",
+    ] {
+        items.push(CompletionItem::new(name, CompletionKind::Type));
+    }
+    for name in [
+        "public", "private", "class", "void", "int", "bool", "string", "if", "else", "for",
+        "foreach", "while", "return", "new", "true", "false", "null", "this",
+    ] {
+        items.push(CompletionItem::new(name, CompletionKind::Keyword));
+    }
+    items
+}
+
+/// The parameter info for the example's calls: `MessageBox.Show` has three overloads and
+/// `Console.WriteLine` two, so the counter and Up/Down cycling are exercised.
+fn cs_signatures(context: &SignatureContext<'_>) -> Vec<Signature> {
+    let name = context
+        .name
+        .rsplit([':', '.', '>', '~'])
+        .next()
+        .unwrap_or(context.name);
+    match name {
+        "Show" => vec![
+            Signature::new("MessageBox.Show").parameter("string text"),
+            Signature::new("MessageBox.Show")
+                .parameter("string text")
+                .parameter("string caption"),
+            Signature::new("MessageBox.Show")
+                .parameter("string text")
+                .parameter("string caption")
+                .parameter("MessageBoxButtons buttons"),
+        ],
+        "WriteLine" => vec![
+            Signature::new("Console.WriteLine").parameter("string value"),
+            Signature::new("Console.WriteLine").parameter("int value"),
+        ],
+        "ResumeLayout" => {
+            vec![Signature::new("ResumeLayout").parameter("bool performLayout")]
+        }
+        "AddRange" => vec![Signature::new("AddRange").parameter("Control[] controls")],
+        "Select" => vec![
+            Signature::new("Select")
+                .parameter("int start")
+                .parameter("int length"),
+        ],
+        _ => Vec::new(),
     }
 }
 
@@ -2346,7 +2523,11 @@ impl Application for Workbench {
             .want_tab(true)
             .on_scroll(|| Msg::CodeScrolled)
             .on_change(|_| Msg::CodeChanged)
-            .highlighter(cs_highlighter);
+            .on_caret(Msg::CodeCaret)
+            .highlighter(cs_highlighter)
+            .completion_style(CompletionStyle::IntelliSense)
+            .completion_source(cs_completion)
+            .signature_source(cs_signatures);
         if let Some(font) = &mono {
             editor = editor.font(font.clone()).font_size(10);
         }
@@ -3113,6 +3294,7 @@ impl Application for Workbench {
                 self.redraw_gutter(ui);
             }
             Msg::CodeScrolled => self.redraw_gutter(ui),
+            Msg::CodeCaret(_) => self.update_position(ui),
         }
     }
 }

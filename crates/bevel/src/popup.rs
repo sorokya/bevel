@@ -35,6 +35,9 @@ pub(crate) enum Placement {
 pub(crate) enum PopupOwner {
     /// A widget's dropdown: the widget paints it and gets its pointer events.
     Widget(WidgetId),
+    /// A widget's annotation popup (an editor's parameter hint): the widget paints it, but it
+    /// takes no pointer input and never steals the keyboard.
+    Hint(WidgetId),
     /// A level of the form's open menu (`crate::menu`).
     Menu(usize),
     /// The app's tooltip (`crate::tooltip`).
@@ -135,6 +138,16 @@ impl<M: Send + 'static> Ui<M> {
         }
     }
 
+    /// Removes one popup from the stack without telling its owner. A widget that is
+    /// replacing its own popup uses this: it has already set up the replacement's state, and
+    /// the close callback would clear it.
+    pub(crate) fn remove_popup(&mut self, id: PopupId) {
+        if let Some(index) = self.popups.iter().position(|p| p.id == id) {
+            let entry = self.popups.remove(index);
+            self.request_redraw(entry.form);
+        }
+    }
+
     /// Closes every popup (and with them any open menu).
     pub(crate) fn close_all_popups(&mut self) {
         self.tooltip = None;
@@ -147,8 +160,14 @@ impl<M: Send + 'static> Ui<M> {
         while self.popups.len() > len {
             let popup = self.popups.pop().expect("longer than len");
             self.request_redraw(popup.form);
-            if let PopupOwner::Widget(widget) = popup.owner {
-                self.with_widget(widget, |widget, cx| widget.popup_closed(cx));
+            match popup.owner {
+                PopupOwner::Widget(widget) => {
+                    self.with_widget(widget, |widget, cx| widget.popup_closed(cx));
+                }
+                PopupOwner::Hint(widget) => {
+                    self.with_widget(widget, |widget, cx| widget.hint_closed(cx));
+                }
+                PopupOwner::Menu(_) | PopupOwner::Tooltip => {}
             }
             if matches!(popup.owner, PopupOwner::Tooltip)
                 && let Some(tooltip) = &mut self.tooltip
@@ -168,6 +187,53 @@ impl<M: Send + 'static> Ui<M> {
             .iter()
             .find(|p| p.owner == PopupOwner::Widget(widget))
             .map(|p| p.id)
+    }
+
+    /// The annotation popup a widget has open, if any.
+    pub(crate) fn widget_hint(&self, widget: WidgetId) -> Option<PopupId> {
+        self.popups
+            .iter()
+            .find(|p| p.owner == PopupOwner::Hint(widget))
+            .map(|p| p.id)
+    }
+
+    /// The placed rectangle of the open popup at `index` (the bottom popup is 0), in its
+    /// form's client coordinates, using the form's window size as the flip bound (as the
+    /// in-window drawing path does). `None` when `index` is not an open popup.
+    ///
+    /// The platform's native popup windows are placed by the window system with the same
+    /// placement and flip rules; this is the rectangle the generated frame uses.
+    pub fn popup_rect(&self, index: usize) -> Option<Rect> {
+        let entry = self.popups.get(index)?;
+        let form = self.forms.get(entry.form)?;
+        let bounds = Rect::from_origin_size(Point::default(), form.bounds.size());
+        let base = match entry.parent {
+            None => Point::default(),
+            Some(parent) => {
+                let parent = self.popups.iter().position(|p| p.id == parent)?;
+                self.popup_rect(parent)?.origin()
+            }
+        };
+        Some(place(
+            entry.anchor.translate(base),
+            entry.size,
+            entry.placement,
+            bounds,
+        ))
+    }
+
+    /// The anchor rectangle of the open popup at `index`, in its form's client coordinates:
+    /// where the popup hangs from before placement (for a completion list, the caret's line).
+    pub fn popup_anchor(&self, index: usize) -> Option<Rect> {
+        let entry = self.popups.get(index)?;
+        let base = match entry.parent {
+            None => Point::default(),
+            Some(parent) => {
+                let parent = self.popups.iter().position(|p| p.id == parent)?;
+                self.popup_anchor(parent)?.origin()
+            }
+        };
+        Some(entry.anchor.translate(base))
     }
 
     /// Whether any popup is open.
@@ -194,10 +260,44 @@ impl<M: Send + 'static> Ui<M> {
                 else {
                     return;
                 };
-                // A widget's dropdown replaces whatever else is open.
-                self.close_all_popups();
+                // A widget's dropdown replaces its own earlier one and dismisses any
+                // tooltip; another widget's annotation popup (a parameter hint) can stay.
+                self.dismiss_tooltip();
+                if let Some(id) = self.widget_popup(widget) {
+                    self.remove_popup(id);
+                }
                 let anchor = anchor.translate(origin);
                 self.push_popup(form, anchor, placement, size, PopupOwner::Widget(widget));
+            }
+            PopupRequest::OpenHint { anchor, size } => {
+                let Some((form, origin)) =
+                    self.widgets.get(widget).map(|e| (e.form, e.rect.origin()))
+                else {
+                    return;
+                };
+                // A hint replaces the widget's list and any earlier hint, but not a menu.
+                if let Some(id) = self.widget_popup(widget) {
+                    self.close_popups_from(id);
+                }
+                if let Some(id) = self.widget_hint(widget) {
+                    self.remove_popup(id);
+                }
+                let anchor = anchor.translate(origin);
+                self.push_popup(
+                    form,
+                    anchor,
+                    Placement::Below,
+                    size,
+                    PopupOwner::Hint(widget),
+                );
+            }
+            PopupRequest::CloseHint => {
+                if let Some(id) = self.widget_hint(widget) {
+                    self.close_popups_from(id);
+                }
+            }
+            PopupRequest::CloseAll => {
+                self.close_all_popups();
             }
             PopupRequest::Redraw => {
                 if let Some(form) = self.widgets.get(widget).map(|e| e.form) {
@@ -222,6 +322,16 @@ pub(crate) enum PopupRequest {
         size: Size,
         placement: Placement,
     },
+    /// Open the widget's annotation popup (a parameter hint) below `anchor`
+    /// (widget-relative), flipping above when there is no room.
+    OpenHint {
+        anchor: Rect,
+        size: Size,
+    },
+    /// Close the widget's annotation popup.
+    CloseHint,
+    /// Close every popup (the widget lost the focus and its own may not be the top one).
+    CloseAll,
     /// Repaint the popup.
     Redraw,
     Close,

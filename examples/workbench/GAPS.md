@@ -175,12 +175,17 @@ arms a click/drag tool instead), z-order commands, and the designers' alignment 
 status that follows the caret, and a modified marker.
 
 **Now.** Form1.cs is a real `Memo` with a line gutter that follows `on_scroll`, a C# token
-highlighter, and a caret jump from the Task List. `Memo` has no selection/caret-change message,
-so Ln/Col/Ch is updated on text changes, scrolls and programmatic jumps, not on every arrow
-key. There is no completion, outlining, find/replace in the editor, or tab modified marker.
+highlighter, and a caret jump from the Task List. `Memo` now has `on_caret`, so the Ln/Col/Ch
+status follows every user caret move (typing, arrows, clicks) as well as text changes, scrolls
+and programmatic jumps. `.` opens a VS.NET-style member list for `this`, `button1`, `label1`,
+`textBox1`, `checkBox1`, `MessageBox` and `Console` (16×16 kind glyphs and a grey type column
+from `CompletionStyle::IntelliSense`), and `(` shows parameter info with three
+`MessageBox.Show` overloads, the current argument bold and a `1 of n` counter. Ctrl+Space
+offers the file's types and keywords. The symbol table is a small fake table in the example.
+There is still no outlining, find/replace in the editor, or tab modified marker.
 
-**Still wanted.** `Memo::on_select` (or `on_caret`) for the status bar, an outline/fold model,
-find/replace, and a modified flag the document tab can draw.
+**Still wanted.** A real semantic model (Roslyn/LSP), an outline/fold model, find/replace, a
+navigation bar, and a modified flag the document tab can draw.
 
 ## Lists, trees and the start page
 

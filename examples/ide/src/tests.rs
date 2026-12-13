@@ -525,3 +525,35 @@ fn the_form_color_is_clbtnface_and_follows_the_theme() {
     let surface = h.app().surface;
     assert_eq!(h.ui()[surface].form_color_value(), Some(custom));
 }
+
+#[test]
+fn code_completion_lists_members_and_commits_them() {
+    let mut h = harness();
+    let doc = h.app().cpp_doc;
+    h.ui().activate_panel(doc);
+    h.render();
+    let memo = h.app().code_cpp;
+    h.ui()[memo].set_text("Button1->");
+    h.ui()[memo].set_caret(9);
+    h.focus_widget(memo);
+    h.press_key(Key::Char(' '), Modifiers::CTRL);
+    assert!(h.ui()[memo].completion_open(), "Ctrl+Space lists members");
+    assert_eq!(h.ui()[memo].completion_selected(), Some("Caption"));
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert_eq!(h.ui()[memo].text(), "Button1->Caption");
+}
+
+#[test]
+fn typed_arguments_open_code_parameters() {
+    let mut h = harness();
+    let doc = h.app().cpp_doc;
+    h.ui().activate_panel(doc);
+    h.render();
+    let memo = h.app().code_cpp;
+    h.ui()[memo].set_text("");
+    h.ui()[memo].set_caret(0);
+    h.focus_widget(memo);
+    h.type_text("SetBounds(");
+    assert!(h.ui()[memo].hint_open(), "`(` shows the parameter hint");
+    assert_eq!(h.ui()[memo].hint_argument(), Some(0));
+}

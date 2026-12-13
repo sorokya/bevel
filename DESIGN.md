@@ -671,7 +671,8 @@ eight space widths (eight cells in a fixed-width face). `Memo::line_pitch` can r
 face's cell height when a document's captured leading is tighter (Notepad's 13 px line in
 bevel Mono's 15 px cell); the IDE keeps the face's line. User scroll actions send `on_scroll()`
 after the position is updated, and `first_visible_line`/`line_height`/`visible_lines` let a
-gutter follow it; programmatic setters send nothing.
+gutter follow it; user caret moves send `on_caret(caret)` (programmatic setters send
+nothing), and `caret_rect_at` gives an app the caret's line rectangle.
 
 `Memo::highlighter(|line, spans| …)` is the minimal syntax-colouring hook: the app fills
 `Span`s (character ranges with an optional colour and a bold flag) for one logical line. The
@@ -679,6 +680,36 @@ results are cached per logical line, computed lazily only when a line is painted
 by any edit, so steady-state painting does no highlighting work and allocates nothing for it.
 The API is language-agnostic; Bevel Studio's C++ token pass is app code. See the "After M4"
 notes in [M4.md](docs/milestones/M4.md).
+
+### 9.4 Code insight
+
+`Memo` carries the editor-side of code completion and parameter hints; the languages and
+symbols stay in the app. The app gives the memo a completion source
+(`Memo::completion_source`) and a signature source (`Memo::signature_source`), and the memo
+calls them only for user actions: Ctrl+Space, Ctrl+J or typing `.`/`->` for the completion
+source, and `(` for the signature source. A source returns `CompletionItem`s (name, `CompletionKind`, optional detail column and
+optional template insert text with a caret offset) or `Signature` overloads; an empty list
+leaves the popup closed. Programmatic setters send nothing.
+
+The completion list is one of the memo's popups: it keeps the keyboard focus in the memo and
+is anchored at the caret's line rectangle (`Memo::caret_rect_at`, widget-relative; popups
+add the widget's position), flips above near the window/monitor bottom, filters the candidates
+case-insensitively by the word at the caret, keeps an exact-or-shortest match selected, and
+navigates with Up/Down/PageUp/PageDown/Home/End. Enter, Tab or a click replaces the typed
+word with the item (or a template's body) and sends `on_completion`; Esc, a click outside, a
+non-identifier character, Backspace before the word's start or losing the focus closes it.
+`CompletionStyle::CodeInsight` is the 2002 Borland look (bold names, a coloured kind word on
+the right); `CompletionStyle::IntelliSense` is the VS.NET look (an original 16×16 kind glyph
+and a grey type column). Row heights and paddings are listed in
+[M6.md](docs/milestones/M6.md).
+
+The parameter hint is a non-interactive annotation popup (`PopupOwner::Hint`) in the tooltip's
+box: the signature with the current argument bold, commas at the call's own nesting level
+tracking the caret, a `1 of n` overload counter, Up/Down to cycle overloads, and close on
+`)`, Esc or the caret's leaving the call. It does not take pointer input and can show
+alongside a completion list; the app-wide hover tooltip stays suppressed while either is
+open. `on_caret` reports user caret moves (typing, navigation, clicks, paste/undo), not
+programmatic setters, so a status bar can follow the caret.
 
 ## 10. Input and keyboard
 

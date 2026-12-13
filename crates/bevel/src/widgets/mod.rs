@@ -4,6 +4,7 @@ mod button;
 mod canvas;
 mod check;
 mod combo;
+mod completion;
 mod container;
 mod design_surface;
 pub(crate) mod dock;
@@ -30,6 +31,10 @@ pub use button::Button;
 pub use canvas::{Canvas, Drawing, EdgeStyle};
 pub use check::{CheckBox, CheckState, RadioButton};
 pub use combo::{ComboBox, ComboStyle};
+pub use completion::{
+    CompletionContext, CompletionItem, CompletionKind, CompletionStyle, CompletionTrigger,
+    Signature, SignatureContext,
+};
 pub use container::{Bevel, GroupBox, Panel};
 pub use design_surface::{
     DesignChange, DesignCreate, DesignEvent, DesignId, DesignItem, DesignKeyboard, DesignSurface,

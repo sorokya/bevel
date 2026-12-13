@@ -177,12 +177,29 @@ state, and theme roles for the token colours.
 
 ### 12. Code completion, parameter hints and code templates
 
-**Real behaviour.** Typing `.` or `(` opens a completion list, shows parameter hints, and
-templates expand abbreviations. All are popups anchored to the caret.
+**Real behaviour.** Typing `.` or `->` opens a member list; `Ctrl+Space` opens it anywhere,
+`(` shows the parameter list, and `Ctrl+J` inserts a template. All are popups anchored to the
+caret, filtered as you type, navigated from the keyboard and committed with Enter/Tab.
 
-**Needed API.** `CodeEditor::show_completion(items, anchor)`, `on_accept`, and a generic
-`ui.popup_at(widget, rect, content)` for editor-relative popups. The current popup API only
-supports menus and combo dropdowns.
+**Now.** Bevel Studio's two code pages are live code-insight editors. `Memo::completion_source`
+gets the text, caret, typed prefix, receiver and trigger and returns `CompletionItem`s;
+`Memo::signature_source` gets the callee and argument index and returns `Signature` overloads.
+The memo filters by prefix (the exact match, else the shortest, stays selected), navigates with
+Up/Down/PageUp/PageDown/Home/End, commits with Enter/Tab or a click, and closes on Esc, a click
+outside, Backspace past the typed word, or a non-identifier character. The list is anchored
+under the caret and flips above near the window's bottom, in the two measured 2002 looks:
+CB5's plain list with the coloured kind word (`CompletionStyle::CodeInsight`, used here) or
+VS.NET's 16×16 kind glyph and grey detail column (`IntelliSense`). Ctrl+Space offers the unit's
+globals, `.`/`->` the receiver's members, `Ctrl+J` the for/if/try templates, and `(` the
+parameter hint: the current argument bold, a `1 of n` counter, Up/Down to cycle overloads,
+closing on `)` or Esc. The demo's symbol table is fake and app-side: Button1, Edit1, Label1,
+CheckBox1, Timer1 and Form1 with VCL-ish original names. `Msg::EditorCaret` (from
+`Memo::on_caret`) now updates the Ln/Col status panel on every user caret move.
+
+**Still wanted.** A real symbol table or an LSP/compiler bridge, automatic include/namespace
+completion, parentheses inserted with a method commit, sorting/scope options on the list, and
+the symbol-insight tooltip (hover over an identifier). The list does not truncate a name that
+is wider than its column; it clips it under the kind word.
 
 ### 13. Monospace and mixed-font text
 

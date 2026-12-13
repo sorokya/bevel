@@ -16,6 +16,10 @@ use crate::{
     },
 };
 
+use super::completion::{
+    self, CompletionContext, CompletionItem, CompletionState, CompletionStyle, CompletionTrigger,
+    DEFAULT_ROWS, HintState, Signature, SignatureContext,
+};
 use super::edit::{EditText, Motion};
 
 /// Which scroll bars a memo asks for (VCL's `TMemo.ScrollBars`).
@@ -52,6 +56,167 @@ const TAB_STOPS: i32 = 8;
 /// Makes input text use `\n` line breaks: `\r\n` and a lone `\r` become `\n`.
 fn normalize(text: &str) -> String {
     text.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+/// Whether `c` continues an identifier for completion (the typed prefix and the receiver).
+fn word_char(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
+}
+
+/// The byte offset of a character index.
+fn byte_at(text: &str, index: usize) -> usize {
+    text.char_indices()
+        .nth(index)
+        .map_or(text.len(), |(byte, _)| byte)
+}
+
+/// The character index where the identifier word containing (or ending at) `caret` starts.
+fn word_start_at(text: &str, caret: usize) -> usize {
+    let chars: Vec<char> = text.chars().collect();
+    let mut index = caret.min(chars.len());
+    while index > 0 && word_char(chars[index - 1]) {
+        index -= 1;
+    }
+    index
+}
+
+/// The expression before a `.` or `->` just before character `at`: `Button1` for
+/// `Button1->Cap|` (`at` is where `Cap` starts).
+fn receiver_before(text: &str, at: usize) -> Option<String> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut index = at.min(chars.len());
+    while index > 0 && matches!(chars[index - 1], ' ' | '\t') {
+        index -= 1;
+    }
+    if index >= 2 && chars[index - 1] == '>' && chars[index - 2] == '-' {
+        index -= 2;
+    } else if index >= 1 && chars[index - 1] == '.' {
+        index -= 1;
+    } else {
+        return None;
+    }
+    let end = index;
+    while index > 0 && word_char(chars[index - 1]) {
+        index -= 1;
+    }
+    (index < end).then(|| chars[index..end].iter().collect())
+}
+
+/// The callee name before the open parenthesis at `open`, including `::`, `.`, `->` and `~`.
+fn call_name(text: &str, open: usize) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut index = open.min(chars.len());
+    while index > 0 {
+        let c = chars[index - 1];
+        if word_char(c) || matches!(c, ':' | '.' | '>' | '~' | '-') {
+            index -= 1;
+        } else {
+            break;
+        }
+    }
+    chars[index..open.min(chars.len())].iter().collect()
+}
+
+/// The argument index at `caret` in the call opened at `open`: commas at the call's own
+/// nesting level, ignoring parentheses, brackets and braces inside arguments, and text in
+/// strings or comments.
+fn argument_index_at(text: &str, open: usize, caret: usize) -> usize {
+    let chars: Vec<char> = text.chars().collect();
+    let end = caret.min(chars.len());
+    let mut index = open + 1;
+    let mut depth = 0i32;
+    let mut argument = 0usize;
+    let mut quote: Option<char> = None;
+    while index < end {
+        let c = chars[index];
+        if let Some(q) = quote {
+            if c == '\\' {
+                index += 2;
+                continue;
+            }
+            if c == q {
+                quote = None;
+            }
+            index += 1;
+            continue;
+        }
+        if c == '/' && chars.get(index + 1) == Some(&'/') {
+            while index < end && chars[index] != '\n' {
+                index += 1;
+            }
+            continue;
+        }
+        if c == '/' && chars.get(index + 1) == Some(&'*') {
+            index += 2;
+            while index + 1 < end && !(chars[index] == '*' && chars[index + 1] == '/') {
+                index += 1;
+            }
+            index = (index + 2).min(end);
+            continue;
+        }
+        match c {
+            '"' | '\'' => quote = Some(c),
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth = (depth - 1).max(0),
+            ',' if depth == 0 => argument += 1,
+            _ => {}
+        }
+        index += 1;
+    }
+    argument
+}
+
+/// The index of the `)` that closes the call opened at `open`, ignoring nested parentheses
+/// and text in strings or comments. `None` while the call is unclosed.
+fn matching_close(text: &str, open: usize) -> Option<usize> {
+    let chars: Vec<char> = text.chars().collect();
+    if chars.get(open) != Some(&'(') {
+        return None;
+    }
+    let mut index = open;
+    let mut depth = 0i32;
+    let mut quote: Option<char> = None;
+    while index < chars.len() {
+        let c = chars[index];
+        if let Some(q) = quote {
+            if c == '\\' {
+                index += 2;
+                continue;
+            }
+            if c == q {
+                quote = None;
+            }
+            index += 1;
+            continue;
+        }
+        if c == '/' && chars.get(index + 1) == Some(&'/') {
+            while index < chars.len() && chars[index] != '\n' {
+                index += 1;
+            }
+            continue;
+        }
+        if c == '/' && chars.get(index + 1) == Some(&'*') {
+            index += 2;
+            while index + 1 < chars.len() && !(chars[index] == '*' && chars[index + 1] == '/') {
+                index += 1;
+            }
+            index = (index + 2).min(chars.len());
+            continue;
+        }
+        match c {
+            '"' | '\'' => quote = Some(c),
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(index);
+                }
+            }
+            _ => {}
+        }
+        index += 1;
+    }
+    None
 }
 
 /// A styled range of a line from a [`Memo`]'s highlighter, in character offsets within the
@@ -94,6 +259,12 @@ impl Span {
 /// [`Memo::highlighter`](crate::Memo::highlighter) and
 /// [`Memo::set_highlighter`](crate::Memo::set_highlighter).
 pub type Highlighter = Box<dyn Fn(&str, &mut Vec<Span>) + Send + Sync>;
+
+/// The memo's app-supplied candidate list for one completion request.
+type CompletionSource = Box<dyn Fn(&CompletionContext<'_>) -> Vec<CompletionItem> + Send + Sync>;
+
+/// The memo's app-supplied overloads for one parameter hint.
+type SignatureSource = Box<dyn Fn(&SignatureContext<'_>) -> Vec<Signature> + Send + Sync>;
 
 /// The highlighter's cached spans, one entry per logical line. Cleared when the text changes;
 /// lines that have scrolled into view are computed lazily and kept until the next edit.
@@ -570,6 +741,25 @@ pub struct Memo<M> {
     /// painted after an edit.
     highlighter: Option<Highlighter>,
     highlight: RefCell<HighlightCache>,
+    /// The app's candidates for the word at the caret; `None` turns code completion off.
+    completion_source: Option<CompletionSource>,
+    completion_style: CompletionStyle,
+    completion_rows: usize,
+    /// The open completion list, when there is one.
+    completion: Option<CompletionState>,
+    /// Sent with the committed text after the user accepts a completion item.
+    on_completion: Option<Box<dyn Fn(String) -> M>>,
+    /// The app's overloads for the function before an open parenthesis; `None` turns
+    /// parameter hints off.
+    signature_source: Option<SignatureSource>,
+    /// The open parameter hint, when there is one.
+    hint: Option<HintState>,
+    /// Sent with the caret's character index after a user action moves the caret.
+    on_caret: Option<Box<dyn Fn(usize) -> M>>,
+    /// The face and style of the last paint, so the public caret geometry works before the
+    /// next event (the memo does not otherwise hold the app/theme UI face).
+    paint_font: RefCell<Option<Font>>,
+    paint_style: Cell<TextStyle>,
 }
 
 impl<M> std::fmt::Debug for Memo<M> {
@@ -620,6 +810,16 @@ impl<M: 'static> Memo<M> {
             line_pitch: None,
             highlighter: None,
             highlight: RefCell::new(HighlightCache::default()),
+            completion_source: None,
+            completion_style: CompletionStyle::default(),
+            completion_rows: DEFAULT_ROWS,
+            completion: None,
+            on_completion: None,
+            signature_source: None,
+            hint: None,
+            on_caret: None,
+            paint_font: RefCell::new(None),
+            paint_style: Cell::new(TextStyle::default()),
         }
     }
 
@@ -694,6 +894,115 @@ impl<M: 'static> Memo<M> {
         self
     }
 
+    /// Sends `message(caret)` after a user action moves the caret: typing, an arrow or
+    /// navigation key, Backspace/Delete, paste, undo or a click. Programmatic
+    /// [`set_caret`](Self::set_caret), [`select`](Self::select) and [`set_text`](Self::set_text)
+    /// send nothing.
+    pub fn on_caret(mut self, message: impl Fn(usize) -> M + 'static) -> Self {
+        self.on_caret = Some(Box::new(message));
+        self
+    }
+
+    /// Supplies the candidates for a code-completion list. The source is called only for a
+    /// user action: Ctrl+Space, Ctrl+J, or typing `.` or `->`. It gets the text, the caret,
+    /// the word being typed and the receiver before a `.`/`->`, and returns the candidates;
+    /// return an empty list to leave the list closed. The memo filters the candidates by the
+    /// typed prefix, navigates and commits them.
+    pub fn completion_source(
+        mut self,
+        source: impl Fn(&CompletionContext<'_>) -> Vec<CompletionItem> + Send + Sync + 'static,
+    ) -> Self {
+        self.completion_source = Some(Box::new(source));
+        self
+    }
+
+    /// Removes the completion source and closes any open list.
+    pub fn clear_completion_source(&mut self) {
+        self.completion_source = None;
+        self.completion = None;
+    }
+
+    /// The list's look: C++Builder's kind-word column or VS.NET's glyph and detail column.
+    pub fn completion_style(mut self, style: CompletionStyle) -> Self {
+        self.completion_style = style;
+        self
+    }
+
+    pub fn set_completion_style(&mut self, style: CompletionStyle) {
+        self.completion_style = style;
+    }
+
+    /// How many rows the list shows before it scrolls (VCL's `DropDownCount`, 10 here).
+    pub fn completion_rows(mut self, rows: usize) -> Self {
+        self.completion_rows = rows.max(1);
+        self
+    }
+
+    pub fn set_completion_rows(&mut self, rows: usize) {
+        self.completion_rows = rows.max(1);
+    }
+
+    /// Sends `message(text)` after the user accepts a completion item with Enter, Tab or a
+    /// click. The text is what was inserted, template body included.
+    pub fn on_completion(mut self, message: impl Fn(String) -> M + 'static) -> Self {
+        self.on_completion = Some(Box::new(message));
+        self
+    }
+
+    /// Supplies the overloads for a parameter hint. The source is called when the user types
+    /// `(` after an identifier, and gets the callee's name and the argument the caret is in;
+    /// return an empty list for no hint. The hint tracks the caret across commas, cycles
+    /// overloads with Up/Down, and closes on `)`, Esc or when the caret leaves the call.
+    pub fn signature_source(
+        mut self,
+        source: impl Fn(&SignatureContext<'_>) -> Vec<Signature> + Send + Sync + 'static,
+    ) -> Self {
+        self.signature_source = Some(Box::new(source));
+        self
+    }
+
+    /// Removes the signature source and closes any open hint.
+    pub fn clear_signature_source(&mut self) {
+        self.signature_source = None;
+        self.hint = None;
+    }
+
+    /// Whether a completion list is open.
+    pub fn completion_open(&self) -> bool {
+        self.completion.is_some()
+    }
+
+    /// The name of the selected completion item, if the list is open with a selection.
+    pub fn completion_selected(&self) -> Option<&str> {
+        let state = self.completion.as_ref()?;
+        let selected = state.selected?;
+        state.items.get(selected).map(|item| item.text.as_str())
+    }
+
+    /// The number of items the open list shows after filtering by the typed prefix.
+    pub fn completion_visible_rows(&self) -> usize {
+        self.completion
+            .as_ref()
+            .map_or(0, |state| state.filtered.len())
+    }
+
+    /// Whether a parameter hint is showing.
+    pub fn hint_open(&self) -> bool {
+        self.hint.is_some()
+    }
+
+    /// The argument the open hint marks bold, zero-based.
+    pub fn hint_argument(&self) -> Option<usize> {
+        self.hint.as_ref().map(|hint| hint.argument)
+    }
+
+    /// The shown overload and the overload count, zero-based, when a hint is open.
+    pub fn hint_overload(&self) -> Option<(usize, usize)> {
+        self.hint
+            .as_ref()
+            .map(|hint| (hint.selected, hint.signatures.len()))
+    }
+
     /// Colours the text line by line. `highlight` is called with one logical line (without
     /// its `\n`) and fills `spans` with the styled character ranges it wants; one colour or
     /// weight per range. The result is cached per line and recomputed only for lines that
@@ -762,6 +1071,8 @@ impl<M: 'static> Memo<M> {
         self.preedit.clear();
         self.caret_dirty.set(true);
         self.highlight.get_mut().lines.clear();
+        self.completion = None;
+        self.hint = None;
     }
 
     pub fn set_read_only(&mut self, read_only: bool) {
@@ -817,11 +1128,14 @@ impl<M: 'static> Memo<M> {
         self.text.caret()
     }
 
-    /// Moves the caret to `index` without sending a message.
+    /// Moves the caret to `index` without sending a message. A programmatic move also
+    /// dismisses the editor's completion list and parameter hint.
     pub fn set_caret(&mut self, index: usize) {
         self.text.set_caret(index, false);
         self.sticky = None;
         self.caret_dirty.set(true);
+        self.completion = None;
+        self.hint = None;
     }
 
     /// The selection as an ordered char range.
@@ -839,6 +1153,8 @@ impl<M: 'static> Memo<M> {
         self.text.select(start, end);
         self.sticky = None;
         self.caret_dirty.set(true);
+        self.completion = None;
+        self.hint = None;
     }
 
     pub fn select_all(&mut self) {
@@ -881,6 +1197,55 @@ impl<M: 'static> Memo<M> {
         (self.frame.get().text.height / self.line_height()).max(1)
     }
 
+    /// The caret's rectangle for character `index`, in the memo window's coordinates: the
+    /// caret's x, the top of its display line, 1 px wide and one line high. The scroll
+    /// position and the widget's laid-out size are used as they are now, so a caller that
+    /// wants the caret on screen should first move it (or paint) and then ask.
+    ///
+    /// An app anchors a popup at this rectangle: the popup API adds the widget's position
+    /// itself, so a widget-relative anchor is what it wants. `None` only when the index is
+    /// past the end of the text.
+    pub fn caret_rect_at(&self, index: usize) -> Option<Rect> {
+        if index > self.text.len() {
+            return None;
+        }
+        let style = self.base.text_style(self.paint_style.get());
+        let font = self
+            .base
+            .font
+            .clone()
+            .or_else(|| self.paint_font.borrow().clone());
+        Some(self.caret_rect_with(index, font.as_ref(), style))
+    }
+
+    /// The top-left point of [`caret_rect_at`](Self::caret_rect_at), for callers that want a
+    /// point rather than a rectangle.
+    pub fn caret_point_at(&self, index: usize) -> Option<Point> {
+        self.caret_rect_at(index).map(|rect| rect.origin())
+    }
+
+    /// [`caret_rect_at`](Self::caret_rect_at) with the event's font and text style, which
+    /// carry the active theme's UI size before the first paint.
+    fn caret_rect_with(&self, index: usize, font: Option<&Font>, style: TextStyle) -> Rect {
+        self.refresh_frame();
+        let frame = self.frame.get();
+        let width = if self.word_wrap {
+            frame.text.width.max(1)
+        } else {
+            i32::MAX
+        };
+        let layout = self.layout_for(width, font, style);
+        let (line, x) = layout.position(index.min(self.text.len()));
+        let pos = self.vscroll.get().pos();
+        let scroll_x = self.hscroll.get().pos();
+        Rect::new(
+            frame.text.x - scroll_x + x,
+            frame.text.y + (line as i32 - pos) * layout.line_height,
+            1,
+            layout.line_height,
+        )
+    }
+
     fn changed(&self, cx: &mut EventCx<'_, M>) {
         if let Some(message) = &self.on_change {
             cx.emit(message(self.text.text().to_owned()));
@@ -894,6 +1259,236 @@ impl<M: 'static> Memo<M> {
         if let Some(message) = &self.on_scroll {
             cx.emit(message());
         }
+    }
+
+    fn notify_caret(&self, cx: &mut EventCx<'_, M>) {
+        if let Some(message) = &self.on_caret {
+            cx.emit(message(self.text.caret()));
+        }
+    }
+
+    /// Opens the completion list at the caret, asking the app for the candidates around the
+    /// word being typed. `receiver` is the word before a `.`/`->` just before it.
+    fn open_completion(&mut self, trigger: CompletionTrigger, cx: &mut EventCx<'_, M>) {
+        let Some(source) = &self.completion_source else {
+            return;
+        };
+        let text = self.text.text();
+        let caret = self.text.caret();
+        let start = word_start_at(text, caret);
+        let prefix = &text[byte_at(text, start)..byte_at(text, caret)];
+        let receiver = receiver_before(text, start);
+        let items = source(&CompletionContext {
+            text,
+            caret,
+            prefix,
+            receiver: receiver.as_deref(),
+            trigger,
+        });
+        if items.is_empty() {
+            self.close_completion(cx);
+            return;
+        }
+        let (size, row_height, rows) = completion::popup_size(
+            &items,
+            self.completion_style,
+            self.completion_rows,
+            cx.font,
+            cx.style,
+            &cx.metrics,
+        );
+        let anchor = self.caret_rect_with(caret, cx.font, cx.style);
+        let any_detail = items.iter().any(|item| item.detail.is_some());
+        let mut state = CompletionState {
+            items,
+            filtered: Vec::new(),
+            base: start,
+            selected: None,
+            scroll: Scroll::new(Orientation::Vertical),
+            rows,
+            row_height,
+            style: self.completion_style,
+            any_detail,
+            width: size.width,
+        };
+        state.retune(prefix);
+        self.completion = Some(state);
+        cx.open_popup(anchor, size);
+        cx.request_redraw();
+    }
+
+    /// Closes the completion list, discarding its selection.
+    fn close_completion(&mut self, cx: &mut EventCx<'_, M>) {
+        if self.completion.take().is_some() {
+            cx.close_popup();
+        }
+    }
+
+    /// Filters the open list by the word now at the caret, closing it if the caret left the
+    /// typed prefix (Backspace past its start).
+    fn update_completion(&mut self, cx: &mut EventCx<'_, M>) {
+        let Some(base) = self.completion.as_ref().map(|state| state.base) else {
+            return;
+        };
+        let caret = self.text.caret();
+        if caret < base {
+            self.close_completion(cx);
+            return;
+        }
+        let text = self.text.text();
+        let prefix = &text[byte_at(text, base)..byte_at(text, caret)];
+        if let Some(state) = &mut self.completion {
+            state.retune(prefix);
+        }
+        cx.request_redraw();
+    }
+
+    /// Moves the completion selection by `delta` rows (clamped at the ends, as a list does).
+    fn move_completion(&mut self, delta: i32, cx: &mut EventCx<'_, M>) {
+        if let Some(state) = &mut self.completion
+            && state.move_selection(delta)
+        {
+            cx.request_redraw();
+        }
+    }
+
+    fn edge_completion(&mut self, last: bool, cx: &mut EventCx<'_, M>) {
+        if let Some(state) = &mut self.completion
+            && state.select_edge(last)
+        {
+            cx.request_redraw();
+        }
+    }
+
+    /// Replaces the typed prefix with the selected item's text (or a template's body) and
+    /// puts the caret where the item asks. A user action, so it reports the change and the
+    /// accepted text.
+    fn commit_completion(&mut self, cx: &mut EventCx<'_, M>) {
+        let Some(state) = self.completion.take() else {
+            return;
+        };
+        let Some(selected) = state.selected else {
+            cx.close_popup();
+            return;
+        };
+        let Some(item) = state.items.get(selected) else {
+            cx.close_popup();
+            return;
+        };
+        let inserted = item.insert.clone().unwrap_or_else(|| item.text.clone());
+        let caret = self.text.caret();
+        if caret < state.base {
+            cx.close_popup();
+            return;
+        }
+        self.text.select(state.base, caret);
+        if self.text.insert(&inserted, self.max_length, false) {
+            let inside = item
+                .caret
+                .unwrap_or_else(|| inserted.chars().count())
+                .min(inserted.chars().count());
+            self.text.set_caret(state.base + inside, false);
+            self.sticky = None;
+            self.changed(cx);
+            self.reveal_now(cx.font, cx.style, cx);
+            self.notify_caret(cx);
+            if let Some(message) = &self.on_completion {
+                cx.emit(message(inserted.clone()));
+            }
+        }
+        cx.close_popup();
+        cx.request_redraw();
+    }
+
+    /// Opens the parameter hint for the call whose `(` is at `open`, asking the app for the
+    /// callee's overloads.
+    fn open_hint(&mut self, open: usize, cx: &mut EventCx<'_, M>) {
+        let Some(source) = &self.signature_source else {
+            return;
+        };
+        let text = self.text.text();
+        let caret = self.text.caret();
+        let name = call_name(text, open);
+        if name.is_empty() {
+            return;
+        }
+        let argument = argument_index_at(text, open, caret);
+        let signatures = source(&SignatureContext {
+            text,
+            caret,
+            name: &name,
+            argument,
+        });
+        if signatures.is_empty() {
+            return;
+        }
+        let anchor = self.caret_rect_with(open, cx.font, cx.style);
+        let mut hint = HintState {
+            open,
+            signatures,
+            selected: 0,
+            argument,
+            counter: String::new(),
+        };
+        hint.update_counter();
+        let (size, _) = completion::hint_size(&hint.signatures, cx.font, cx.style, &hint.counter);
+        self.hint = Some(hint);
+        cx.open_hint(anchor, size);
+        cx.request_redraw();
+    }
+
+    fn close_hint(&mut self, cx: &mut EventCx<'_, M>) {
+        if self.hint.take().is_some() {
+            cx.close_hint();
+        }
+    }
+
+    /// Keeps the hint's argument in step with the caret and closes it once the caret leaves
+    /// the call or a `)` closes it.
+    fn sync_hint(&mut self, cx: &mut EventCx<'_, M>) {
+        let Some(open) = self.hint.as_ref().map(|hint| hint.open) else {
+            return;
+        };
+        let text = self.text.text();
+        let caret = self.text.caret();
+        if caret <= open || open >= text.chars().count() {
+            self.close_hint(cx);
+            return;
+        }
+        let at_open = text.chars().nth(open);
+        if at_open != Some('(') {
+            self.close_hint(cx);
+            return;
+        }
+        if matching_close(text, open).is_some_and(|close| caret > close) {
+            self.close_hint(cx);
+            return;
+        }
+        let argument = argument_index_at(text, open, caret);
+        if let Some(hint) = &mut self.hint
+            && hint.argument != argument
+        {
+            hint.argument = argument;
+            cx.request_redraw();
+        }
+    }
+
+    /// Cycles the open hint through the overloads. A single-overload hint stays put.
+    fn cycle_hint(&mut self, forward: bool, cx: &mut EventCx<'_, M>) {
+        let Some(hint) = &mut self.hint else {
+            return;
+        };
+        let count = hint.signatures.len();
+        if count < 2 {
+            return;
+        }
+        hint.selected = if forward {
+            (hint.selected + 1) % count
+        } else {
+            (hint.selected + count - 1) % count
+        };
+        hint.update_counter();
+        cx.request_redraw();
     }
 
     /// Scrolls the caret into view now, after a user action, and tells the app if the scroll
@@ -1038,14 +1633,17 @@ impl<M: 'static> Memo<M> {
         }
     }
 
-    fn insert_user(&mut self, text: &str, typing: bool, cx: &mut EventCx<'_, M>) {
+    fn insert_user(&mut self, text: &str, typing: bool, cx: &mut EventCx<'_, M>) -> bool {
         if self.read_only {
-            return;
+            return false;
         }
         if self.text.insert(text, self.max_length, typing) {
             self.sticky = None;
             self.changed(cx);
             self.reveal_now(cx.font, cx.style, cx);
+            true
+        } else {
+            false
         }
     }
 
@@ -1064,6 +1662,71 @@ impl<M: 'static> Memo<M> {
         let extend = m.shift;
         let mac_line = cfg!(target_os = "macos") && m.logo;
         let before = (self.text.caret(), self.text.selection());
+        // Code insight gets its own keys first while its popup is open.
+        if event.key == Key::Escape {
+            if self.completion.is_some() {
+                self.close_completion(cx);
+                return true;
+            }
+            if self.hint.is_some() {
+                self.close_hint(cx);
+                return true;
+            }
+        }
+        let plain = !m.ctrl && !m.alt && !m.logo;
+        if self.completion.is_some() {
+            match event.key {
+                Key::Enter | Key::Tab if !m.shift => {
+                    self.commit_completion(cx);
+                    return true;
+                }
+                Key::Up if plain => {
+                    self.move_completion(-1, cx);
+                    return true;
+                }
+                Key::Down if plain => {
+                    self.move_completion(1, cx);
+                    return true;
+                }
+                Key::PageUp if plain => {
+                    let rows = self
+                        .completion
+                        .as_ref()
+                        .map_or(1, |state| state.rows as i32);
+                    self.move_completion(-rows, cx);
+                    return true;
+                }
+                Key::PageDown if plain => {
+                    let rows = self
+                        .completion
+                        .as_ref()
+                        .map_or(1, |state| state.rows as i32);
+                    self.move_completion(rows, cx);
+                    return true;
+                }
+                Key::Home if plain => {
+                    self.edge_completion(false, cx);
+                    return true;
+                }
+                Key::End if plain => {
+                    self.edge_completion(true, cx);
+                    return true;
+                }
+                _ => {}
+            }
+        } else if self.hint.is_some() && plain && matches!(event.key, Key::Up | Key::Down) {
+            self.cycle_hint(event.key == Key::Down, cx);
+            return true;
+        }
+        if m.ctrl && event.key == Key::Char(' ') {
+            self.open_completion(CompletionTrigger::Explicit, cx);
+            return true;
+        }
+        if m.ctrl && event.key == Key::Char('j') && self.completion_source.is_some() {
+            self.open_completion(CompletionTrigger::Template, cx);
+            return true;
+        }
+        let completion_was_open = self.completion.is_some();
         let layout = self.sync_scrolls(cx.font, cx.style);
         let page = (self.frame.get().text.height / layout.line_height).max(1);
         match event.key {
@@ -1212,12 +1875,28 @@ impl<M: 'static> Memo<M> {
         if !select_all && (navigation || (self.text.caret(), self.text.selection()) != before) {
             self.reveal_now(cx.font, cx.style, cx);
         }
+        // A Backspace/Delete keeps the list filtering on the shortened or retyped prefix;
+        // any other editing key takes the caret off it and closes the list.
+        if completion_was_open {
+            match event.key {
+                Key::Backspace | Key::Delete if !self.read_only => self.update_completion(cx),
+                _ => self.close_completion(cx),
+            }
+        }
+        if self.hint.is_some() {
+            self.sync_hint(cx);
+        }
+        if self.text.caret() != before.0 {
+            self.notify_caret(cx);
+        }
         cx.request_redraw();
         true
     }
 
     /// Paints the text, its selection and the composition text, then the bars and caret.
     fn paint_text(&self, cx: &mut PaintCx<'_>, layout: &Layout) {
+        self.paint_font.replace(cx.text.font.cloned());
+        self.paint_style.set(cx.ui_style());
         let frame = self.frame.get();
         let origin = cx.rect.origin();
         let style = cx.ui_style();
@@ -1392,12 +2071,13 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
     }
 
     fn wants(&self) -> Wants {
+        let insight = self.completion.is_some() || self.hint.is_some();
         Wants {
             arrows: true,
             chars: true,
-            all_keys: false,
+            all_keys: insight,
             enter: self.want_return && !self.read_only,
-            tabs: self.want_tab && !self.read_only,
+            tabs: (self.want_tab && !self.read_only) || self.completion.is_some(),
         }
     }
 
@@ -1478,6 +2158,74 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
         }
     }
 
+    fn paint_popup(&self, cx: &mut PaintCx<'_>) {
+        if let Some(state) = &self.completion {
+            completion::paint_completion(state, cx);
+        }
+    }
+
+    fn paint_hint(&self, cx: &mut PaintCx<'_>) {
+        if let Some(hint) = &self.hint {
+            completion::paint_hint(
+                cx,
+                &hint.signatures,
+                hint.selected,
+                hint.argument,
+                &hint.counter,
+            );
+        }
+    }
+
+    fn popup_pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {
+        let Some(state) = &mut self.completion else {
+            return;
+        };
+        let bar = state.scroll_bar();
+        if let Some(bar) = bar
+            && (state.scroll.is_pressed()
+                || (event.kind == PointerKind::Down && bar.contains(event.position)))
+        {
+            if state.scroll.pointer(bar, event, cx) {
+                cx.redraw_popup();
+            }
+            return;
+        }
+        match event.kind {
+            PointerKind::Down => {
+                if let Some((item, _)) = state.hit(event.position, bar) {
+                    let changed = state.selected != Some(item);
+                    state.selected = Some(item);
+                    state.sync_scroll();
+                    if changed {
+                        cx.redraw_popup();
+                    }
+                }
+            }
+            PointerKind::Up => {
+                let hit = state.hit(event.position, bar).map(|(item, _)| item);
+                if let Some(item) = hit {
+                    if let Some(state) = &mut self.completion {
+                        state.selected = Some(item);
+                    }
+                    self.commit_completion(cx);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn popup_closed(&mut self, cx: &mut EventCx<'_, M>) {
+        if self.completion.take().is_some() {
+            cx.request_redraw();
+        }
+    }
+
+    fn hint_closed(&mut self, cx: &mut EventCx<'_, M>) {
+        if self.hint.take().is_some() {
+            cx.request_redraw();
+        }
+    }
+
     fn pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {
         let frame = self.frame.get();
         if frame.rect.is_empty() {
@@ -1544,20 +2292,35 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
             PointerKind::Down => {
                 self.selecting = true;
                 self.sticky = None;
+                let caret = self.text.caret();
                 let index = self.hit(point, cx.font, cx.style);
                 match event.clicks {
                     2 => self.text.select_word_on_line(index),
                     3.. => self.text.select_all(),
                     _ => self.text.set_caret(index, event.shift),
                 }
+                self.close_completion(cx);
                 self.reveal_now(cx.font, cx.style, cx);
+                if self.hint.is_some() {
+                    self.sync_hint(cx);
+                }
+                if self.text.caret() != caret {
+                    self.notify_caret(cx);
+                }
                 cx.request_redraw();
             }
             PointerKind::Move if self.selecting => {
+                let caret = self.text.caret();
                 let index = self.hit(point, cx.font, cx.style);
                 self.text.set_caret(index, true);
                 self.sticky = None;
                 self.reveal_now(cx.font, cx.style, cx);
+                if self.hint.is_some() {
+                    self.sync_hint(cx);
+                }
+                if self.text.caret() != caret {
+                    self.notify_caret(cx);
+                }
                 cx.request_redraw();
             }
             PointerKind::Up => self.selecting = false,
@@ -1577,8 +2340,37 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
             return;
         }
         let text = normalize(text);
-        if !text.is_empty() {
-            self.insert_user(&text, true, cx);
+        if text.is_empty() {
+            return;
+        }
+        let caret_before = self.text.caret();
+        let typed = self.insert_user(&text, true, cx);
+        // A typed `.`, `->` or `(` asks for code insight; other characters filter an open
+        // list by the word now at the caret.
+        let last = text.chars().last();
+        if typed && last == Some('(') {
+            let open = self.text.caret().saturating_sub(1);
+            self.open_hint(open, cx);
+        } else if typed
+            && (last == Some('.')
+                || (last == Some('>') && {
+                    let text = self.text.text();
+                    let cut = byte_at(text, self.text.caret());
+                    text[..cut].ends_with("->")
+                }))
+        {
+            self.open_completion(CompletionTrigger::Dot, cx);
+        } else if typed && last.is_some_and(|c| !(c.is_alphanumeric() || c == '_')) {
+            // A non-identifier character ends the word: the list goes away, as CB5's does.
+            self.close_completion(cx);
+        } else {
+            self.update_completion(cx);
+        }
+        if self.hint.is_some() {
+            self.sync_hint(cx);
+        }
+        if self.text.caret() != caret_before {
+            self.notify_caret(cx);
         }
     }
 
@@ -1594,10 +2386,28 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
         if self.read_only {
             return;
         }
+        let caret = self.text.caret();
         self.insert_user(&normalize(text), false, cx);
+        self.close_completion(cx);
+        self.sync_hint(cx);
+        if self.text.caret() != caret {
+            self.notify_caret(cx);
+        }
     }
 
     fn wheel(&mut self, event: crate::widget::WheelEvent, cx: &mut EventCx<'_, M>) -> bool {
+        // While the completion list is open the wheel scrolls it, as a combo's open list
+        // does.
+        if let Some(state) = &mut self.completion {
+            if event.horizontal {
+                return true;
+            }
+            let lines = event.lines * crate::scroll::WHEEL_LINES;
+            if state.scroll.set_pos(state.scroll.pos() - lines) {
+                cx.request_redraw();
+            }
+            return true;
+        }
         let frame = self.frame.get();
         if frame.rect.is_empty() || !self.base.enabled {
             return false;
@@ -1624,6 +2434,13 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
     }
 
     fn timer(&mut self, cx: &mut EventCx<'_, M>) {
+        if let Some(state) = &mut self.completion
+            && let Some(bar) = state.scroll_bar()
+            && state.scroll.is_pressed()
+            && state.scroll.timer(bar, cx)
+        {
+            cx.request_redraw();
+        }
         let frame = self.frame.get();
         let mut changed = false;
         if let Some(bar) = frame.vbar {
@@ -1651,6 +2468,9 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
         if !focused {
             self.selecting = false;
             self.preedit.clear();
+            if self.completion.take().is_some() || self.hint.take().is_some() {
+                cx.close_popups();
+            }
         }
         self.caret_dirty.set(true);
         cx.request_redraw();

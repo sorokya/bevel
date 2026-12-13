@@ -49,7 +49,11 @@ writing it to disk, including floating rectangles and auto-hide state.
   gutter that follows their scroll position through the Memo's user-action `on_scroll`
   message. They edit, select, scroll and undo like a Win32 multiline edit, use 10 pt bevel
   Mono (a fixed-width strike with Courier New metrics), and colour C++ keywords, comments
-  and strings through `Memo::highlighter`. Find/replace is still missing.
+  and strings through `Memo::highlighter`. They also have 2002 Code Insight: `.`/`->` and
+  Ctrl+Space list members from a fake symbol table (with CB5's coloured kind column), Ctrl+J
+  inserts for/if/try templates, `(` shows the parameter list with the current argument bold,
+  and the Ln/Col status follows the caret through `Memo::on_caret`. Find/replace is still
+  missing.
 
 `GAPS.md` lists everything the real tools do that this demo cannot, with an API suggestion
 for each: document tab reordering, property grouping and sorting, modal font/colour pickers, a

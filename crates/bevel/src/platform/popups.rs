@@ -298,7 +298,7 @@ impl<A: Application> Runner<A> {
         // A widget's dropdown: its owner gets the pointer until it closes.
         let Some((popup, widget, size)) = self.ui.popups.iter().rev().find_map(|p| match p.owner {
             PopupOwner::Widget(widget) => Some((p.id, widget, p.size)),
-            PopupOwner::Menu(_) | PopupOwner::Tooltip => None,
+            PopupOwner::Hint(_) | PopupOwner::Menu(_) | PopupOwner::Tooltip => None,
         }) else {
             return false;
         };

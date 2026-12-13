@@ -1473,7 +1473,9 @@ impl<A: Application> Runner<A> {
         }
         let dropdown = self.ui.popups.iter().rev().find_map(|p| match p.owner {
             crate::popup::PopupOwner::Widget(widget) => Some(widget),
-            crate::popup::PopupOwner::Menu(_) | crate::popup::PopupOwner::Tooltip => None,
+            crate::popup::PopupOwner::Hint(_)
+            | crate::popup::PopupOwner::Menu(_)
+            | crate::popup::PopupOwner::Tooltip => None,
         });
         if let Some(widget) = dropdown {
             self.ui.with_widget(widget, |w, cx| w.wheel(event, cx));
@@ -2581,7 +2583,9 @@ fn paint_popup_content<M: Send + 'static>(
             crate::command_bar::SHADOW
         }
         crate::popup::PopupOwner::Menu(_) => ui.metrics().menu_shadow.max(0),
-        crate::popup::PopupOwner::Tooltip => ui.metrics().tooltip_shadow.max(0),
+        crate::popup::PopupOwner::Tooltip | crate::popup::PopupOwner::Hint(_) => {
+            ui.metrics().tooltip_shadow.max(0)
+        }
         crate::popup::PopupOwner::Widget(_) => 0,
     };
     cx.list().push_clip(if shadow > 0 {
@@ -2591,8 +2595,19 @@ fn paint_popup_content<M: Send + 'static>(
     });
     match entry.owner {
         crate::popup::PopupOwner::Widget(id) => {
-            if let Some(widget) = ui.widgets.get(id) {
-                widget.widget.paint_popup(cx);
+            if let Some(entry) = ui.widgets.get(id) {
+                let base = entry.widget.base();
+                cx.with_widget_font(base.font.as_ref(), base.font_size, |cx| {
+                    entry.widget.paint_popup(cx);
+                });
+            }
+        }
+        crate::popup::PopupOwner::Hint(id) => {
+            if let Some(entry) = ui.widgets.get(id) {
+                let base = entry.widget.base();
+                cx.with_widget_font(base.font.as_ref(), base.font_size, |cx| {
+                    entry.widget.paint_hint(cx);
+                });
             }
         }
         crate::popup::PopupOwner::Menu(level) => crate::menu::paint_popup(cx, ui, level),

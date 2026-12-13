@@ -19,11 +19,13 @@ mod glyphs;
 
 use bevel::{
     Align, Anchors, Application, Bevel, Button, Canvas, CheckBox, Color, Column, ComboBox,
-    ComboStyle, DesignEvent, DesignId, DesignItem, DesignKeyboard, DesignSurface, DockHost,
+    ComboStyle, CompletionContext, CompletionItem, CompletionKind, CompletionStyle,
+    CompletionTrigger, DesignEvent, DesignId, DesignItem, DesignKeyboard, DesignSurface, DockHost,
     DockPanel, DockPanelState, DockSide, DockSizes, Edit, Font, FormId, Handle, Key, Label,
     ListItem, ListView, Memo, Menu, MenuItem, Modifiers, NodeId, PageControl, Panel, Point,
-    PropertyGrid, PropertyId, PropertyRow, Rect, ScrollBars, ScrollBox, Shortcut, Size, Span,
-    StatusBar, StatusPanel, TabSheet, Theme, ToolBar, ToolButton, TreeNode, TreeView, Ui, Value,
+    PropertyGrid, PropertyId, PropertyRow, Rect, ScrollBars, ScrollBox, Shortcut, Signature,
+    SignatureContext, Size, Span, StatusBar, StatusPanel, TabSheet, Theme, ToolBar, ToolButton,
+    TreeNode, TreeView, Ui, Value,
 };
 
 use glyphs::icon;
@@ -282,6 +284,8 @@ pub enum Msg {
     Project(Option<NodeId>),
     /// A code pane scrolled from a key, the wheel or its scroll bars.
     EditorScrolled,
+    /// A user action moved a code pane's caret: which pane (0 `.cpp`, 1 `.h`) and where.
+    EditorCaret(u8, usize),
     /// A component palette button.
     PaletteClick(&'static str),
     /// Edit → Undo.
@@ -963,6 +967,202 @@ fn cpp_highlighter(line: &str, spans: &mut Vec<Span>) {
             continue;
         }
         i += 1;
+    }
+}
+
+/// A member of the example's fake VCL-ish symbol table: the kind and the type the
+/// VS-style detail column shows.
+struct CppMember {
+    name: &'static str,
+    kind: CompletionKind,
+    detail: &'static str,
+}
+
+const fn member(name: &'static str, kind: CompletionKind, detail: &'static str) -> CppMember {
+    CppMember { name, kind, detail }
+}
+
+/// The members of `Button1`.
+const BUTTON_MEMBERS: &[CppMember] = &[
+    member("Caption", CompletionKind::Property, "String"),
+    member("Enabled", CompletionKind::Property, "bool"),
+    member("Visible", CompletionKind::Property, "bool"),
+    member("Left", CompletionKind::Property, "int"),
+    member("Top", CompletionKind::Property, "int"),
+    member("Width", CompletionKind::Property, "int"),
+    member("Height", CompletionKind::Property, "int"),
+    member("Parent", CompletionKind::Property, "Widget*"),
+    member("OnClick", CompletionKind::Property, "TNotifyEvent"),
+    member("Click", CompletionKind::Method, "void"),
+    member("SetFocus", CompletionKind::Method, "void"),
+];
+
+const EDIT_MEMBERS: &[CppMember] = &[
+    member("Text", CompletionKind::Property, "String"),
+    member("ReadOnly", CompletionKind::Property, "bool"),
+    member("MaxLength", CompletionKind::Property, "int"),
+    member("SelStart", CompletionKind::Property, "int"),
+    member("SelLength", CompletionKind::Property, "int"),
+    member("OnChange", CompletionKind::Property, "TNotifyEvent"),
+    member("Clear", CompletionKind::Method, "void"),
+    member("SelectAll", CompletionKind::Method, "void"),
+    member("SetFocus", CompletionKind::Method, "void"),
+];
+
+const LABEL_MEMBERS: &[CppMember] = &[
+    member("Caption", CompletionKind::Property, "String"),
+    member("AutoSize", CompletionKind::Property, "bool"),
+    member("Alignment", CompletionKind::Property, "TAlignment"),
+    member("Font", CompletionKind::Property, "TFont*"),
+];
+
+const CHECK_BOX_MEMBERS: &[CppMember] = &[
+    member("Caption", CompletionKind::Property, "String"),
+    member("Checked", CompletionKind::Property, "bool"),
+    member("State", CompletionKind::Property, "TCheckBoxState"),
+    member("OnClick", CompletionKind::Property, "TNotifyEvent"),
+    member("Toggle", CompletionKind::Method, "void"),
+];
+
+const TIMER_MEMBERS: &[CppMember] = &[
+    member("Enabled", CompletionKind::Property, "bool"),
+    member("Interval", CompletionKind::Property, "int"),
+    member("OnTimer", CompletionKind::Property, "TNotifyEvent"),
+];
+
+/// The members of the example's `Form1` (and `this`).
+const FORM_MEMBERS: &[CppMember] = &[
+    member("Caption", CompletionKind::Property, "String"),
+    member("ClientWidth", CompletionKind::Property, "int"),
+    member("ClientHeight", CompletionKind::Property, "int"),
+    member("ActiveControl", CompletionKind::Property, "Widget*"),
+    member("OnCreate", CompletionKind::Property, "TNotifyEvent"),
+    member("OnResize", CompletionKind::Property, "TNotifyEvent"),
+    member("Repaint", CompletionKind::Method, "void"),
+    member("Refresh", CompletionKind::Method, "void"),
+    member("Close", CompletionKind::Method, "void"),
+    member("SetFocus", CompletionKind::Method, "void"),
+    member("Button1Click", CompletionKind::Method, "void"),
+    member("FormCreate", CompletionKind::Method, "void"),
+    member("Edit1Change", CompletionKind::Method, "void"),
+    member("CheckBox1Click", CompletionKind::Method, "void"),
+    member("Label1Click", CompletionKind::Method, "void"),
+    member("FormResize", CompletionKind::Method, "void"),
+];
+
+/// The members of a known receiver, if the table has it.
+fn cpp_members(receiver: &str) -> Option<&'static [CppMember]> {
+    match receiver {
+        "Button1" => Some(BUTTON_MEMBERS),
+        "Edit1" => Some(EDIT_MEMBERS),
+        "Label1" => Some(LABEL_MEMBERS),
+        "CheckBox1" => Some(CHECK_BOX_MEMBERS),
+        "Timer1" => Some(TIMER_MEMBERS),
+        "Form1" | "this" => Some(FORM_MEMBERS),
+        _ => None,
+    }
+}
+
+/// The symbols a bare Ctrl+Space offers: the unit's components, its types and the language
+/// keywords, as the 2002 editor's list mixes them.
+fn cpp_globals() -> Vec<CompletionItem> {
+    let mut items = Vec::new();
+    for (name, detail) in [
+        ("Form1", "Form1*"),
+        ("Button1", "Button*"),
+        ("Edit1", "Edit*"),
+        ("Label1", "Label*"),
+        ("CheckBox1", "CheckBox*"),
+        ("Timer1", "Timer*"),
+    ] {
+        items.push(CompletionItem::new(name, CompletionKind::Field).detail(detail));
+    }
+    for name in [
+        "Form", "Button", "Edit", "Label", "CheckBox", "Timer", "Point", "Rect", "String",
+    ] {
+        items.push(CompletionItem::new(name, CompletionKind::Type));
+    }
+    for name in ["Message", "Repaint", "SetBounds", "TextOut"] {
+        items.push(CompletionItem::new(name, CompletionKind::Method).detail("void"));
+    }
+    for name in [
+        "class", "void", "int", "bool", "if", "else", "for", "while", "return", "new", "delete",
+        "public", "private", "true", "false",
+    ] {
+        items.push(CompletionItem::new(name, CompletionKind::Keyword));
+    }
+    items
+}
+
+/// Ctrl+J's templates. The `insert` text is the whole block; `caret` puts the caret at the
+/// first empty body line.
+fn cpp_templates() -> Vec<CompletionItem> {
+    vec![
+        CompletionItem::new("for", CompletionKind::Template)
+            .detail("for loop")
+            .insert("for (int i = 0; i < count; i++) {\n    \n}")
+            .caret(38),
+        CompletionItem::new("if", CompletionKind::Template)
+            .detail("if block")
+            .insert("if (condition) {\n    \n}")
+            .caret(21),
+        CompletionItem::new("try", CompletionKind::Template)
+            .detail("try/catch")
+            .insert("try {\n    \n}\ncatch (...) {\n    \n}")
+            .caret(10),
+    ]
+}
+
+/// The code pane's completion source: the members after `.`/`->`, the unit's globals for
+/// Ctrl+Space, and the templates for Ctrl+J. An unknown receiver gets nothing, as the real
+/// Code Insight does in a comment or on a non-object.
+fn cpp_completion(context: &CompletionContext<'_>) -> Vec<CompletionItem> {
+    if context.trigger == CompletionTrigger::Template {
+        return cpp_templates();
+    }
+    match context.receiver {
+        Some(receiver) => cpp_members(receiver)
+            .map(|members| {
+                members
+                    .iter()
+                    .map(|member| {
+                        CompletionItem::new(member.name, member.kind).detail(member.detail)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+        None => cpp_globals(),
+    }
+}
+
+/// The last segment of a qualified name: `Form1::SetBounds` and `Button1->SetBounds` both
+/// become `SetBounds`.
+fn last_segment(name: &str) -> &str {
+    name.rsplit([':', '.', '>', '~']).next().unwrap_or(name)
+}
+
+/// The fake overload table for Code Parameters.
+fn cpp_signatures(context: &SignatureContext<'_>) -> Vec<Signature> {
+    match last_segment(context.name) {
+        "Message" => vec![Signature::new("Message").parameter("const char* text")],
+        "SetBounds" => vec![
+            Signature::new("SetBounds")
+                .parameter("int left")
+                .parameter("int top")
+                .parameter("int width")
+                .parameter("int height"),
+        ],
+        "TextOut" => vec![
+            Signature::new("TextOut")
+                .parameter("int x")
+                .parameter("int y")
+                .parameter("const char* text"),
+            Signature::new("TextOut")
+                .parameter("const Point& point")
+                .parameter("const char* text"),
+        ],
+        "Repaint" | "Refresh" => vec![Signature::new(last_segment(context.name))],
+        _ => Vec::new(),
     }
 }
 
@@ -1997,7 +2197,11 @@ impl Application for Ide {
             .scroll_bars(ScrollBars::Both)
             .want_tab(true)
             .on_scroll(|| Msg::EditorScrolled)
-            .highlighter(cpp_highlighter);
+            .on_caret(|caret| Msg::EditorCaret(0, caret))
+            .highlighter(cpp_highlighter)
+            .completion_style(CompletionStyle::CodeInsight)
+            .completion_source(cpp_completion)
+            .signature_source(cpp_signatures);
         if let Some(font) = &mono {
             editor = editor.font(font.clone()).font_size(10);
         }
@@ -2023,7 +2227,11 @@ impl Application for Ide {
             .scroll_bars(ScrollBars::Both)
             .want_tab(true)
             .on_scroll(|| Msg::EditorScrolled)
-            .highlighter(cpp_highlighter);
+            .on_caret(|caret| Msg::EditorCaret(1, caret))
+            .highlighter(cpp_highlighter)
+            .completion_style(CompletionStyle::CodeInsight)
+            .completion_source(cpp_completion)
+            .signature_source(cpp_signatures);
         if let Some(font) = &mono {
             editor = editor.font(font.clone()).font_size(10);
         }
@@ -2320,6 +2528,22 @@ impl Application for Ide {
                         _ => ui[self.status].set_text(3, "Project Manager"),
                     }
                 }
+            }
+            Msg::EditorCaret(header, _) => {
+                let memo = if header == 1 {
+                    self.code_h
+                } else {
+                    self.code_cpp
+                };
+                let caret = ui[memo].caret();
+                let prefix: String = ui[memo].text().chars().take(caret).collect();
+                let line = prefix.matches('\n').count() + 1;
+                let column = prefix
+                    .rsplit('\n')
+                    .next()
+                    .map_or(0, |line| line.chars().count())
+                    + 1;
+                ui[self.status].set_text(0, format!("Ln {line}, Col {column}"));
             }
             Msg::EditorScrolled => self.redraw_gutters(ui),
             Msg::PaletteClick(name) => {

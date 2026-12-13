@@ -1219,6 +1219,8 @@ impl<M: Send + 'static> Ui<M> {
             .and_then(|f| f.menu.as_ref())
             .is_some_and(|m| !m.items.is_empty());
         if has_bar {
+            // An editor's completion list or hint must not stay under the menu loop.
+            self.close_all_popups();
             self.select_bar_item(form, 0, false, true);
         }
         has_bar
@@ -1237,6 +1239,7 @@ impl<M: Send + 'static> Ui<M> {
             });
         match found {
             Some(index) => {
+                self.close_all_popups();
                 self.select_bar_item(form, index, true, true);
                 true
             }
