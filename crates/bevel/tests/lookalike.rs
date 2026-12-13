@@ -24,9 +24,10 @@ use std::sync::Mutex;
 use bevel::testing::{Harness, Image};
 use bevel::{
     Align, Alignment, Anchors, Application, BorderStyle, Button, Canvas, CheckBox, Color, Column,
-    ComboBox, Drawing, Edit, Font, FormId, GroupBox, Label, ListItem, ListView, Menu, MenuItem,
-    Panel, PanelBevel, Point, Rect, ScrollBar, StatusBar, StatusPanel, TabControl, TickMarks,
-    ToolBar, ToolButton, TrackBar, TreeNode, TreeView, Ui,
+    ComboBox, Drawing, EdgeStyle, Edit, Font, FormId, GroupBox, Key, Label, ListBox, ListItem,
+    ListView, Menu, MenuItem, Modifiers, Panel, PanelBevel, Point, Rect, ScrollBar, Shortcut,
+    StatusBar, StatusPanel, TabControl, TickMarks, ToolBar, ToolButton, TrackBar, TreeNode,
+    TreeView, Ui,
 };
 
 const UI_FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -1142,6 +1143,1876 @@ impl Application for VistaAbout {
 }
 
 // ---------------------------------------------------------------------------
+// VM reference captures: lossless XP SP3 / Vista SP2 800x600, 96 DPI
+//
+// The `.crop.png` files are the reviewer's left-hand images; every recreation is
+// placed at the window rectangle measured in the full capture, rendered on an
+// 800x600 desktop, and cropped with the same rectangle the capture used.
+// Reference images stay measurement-only and are never written to the repository.
+// ---------------------------------------------------------------------------
+
+const VM_WIDTH: u32 = 800;
+const VM_HEIGHT: u32 = 600;
+
+/// Untracked VM reference directory; override with `BEVEL_VM_REFERENCE`.
+fn vm_reference_dir() -> Option<PathBuf> {
+    let dir = std::env::var_os("BEVEL_VM_REFERENCE")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/reference/vm")
+        });
+    dir.is_dir().then_some(dir)
+}
+
+fn vm_out_dir() -> PathBuf {
+    let dir = review_dir().join("vm");
+    std::fs::create_dir_all(&dir).expect("create target/m4-review/lookalike/vm");
+    dir
+}
+
+fn xp_theme(ui: &mut Ui<()>) {
+    ui.set_font(Font::from_bytes(UI_FONT).expect("valid font"));
+    ui.set_theme_font(
+        "bevel XP Sans",
+        Font::from_bytes(XP_FONT).expect("the XP UI strike is valid"),
+    );
+    ui.set_theme_font(
+        "bevel Caption Sans",
+        Font::from_bytes(CAPTION_FONT).expect("the XP caption strike is valid"),
+    );
+    ui.set_theme(bevel::Theme::xp().expect("the embedded XP theme loads"));
+}
+
+fn setup_xp_vm(ui: &mut Ui<()>, scheme_name: &str, desktop: u32) {
+    xp_theme(ui);
+    let mut scheme = ui
+        .theme()
+        .expect("the theme was set first")
+        .scheme(scheme_name)
+        .unwrap_or_else(|| panic!("the XP scheme {scheme_name} exists"))
+        .clone();
+    scheme.desktop = Color::rgb(desktop);
+    ui.set_scheme(scheme);
+}
+
+fn setup_vista_vm(ui: &mut Ui<()>, desktop: u32) {
+    ui.set_font(Font::from_bytes(UI_FONT).expect("valid font"));
+    ui.set_theme_font(
+        "bevel UI Sans",
+        Font::from_bytes(VISTA_FONT).expect("the Vista UI strike is valid"),
+    );
+    ui.set_theme(bevel::Theme::vista().expect("the embedded Vista theme loads"));
+    let mut scheme = ui
+        .theme()
+        .expect("the theme was set first")
+        .default_scheme()
+        .clone();
+    scheme.desktop = Color::rgb(desktop);
+    ui.set_scheme(scheme);
+}
+
+// --- small Canvas glyphs used as icon stand-ins ---------------------------------
+
+fn warning_triangle(drawing: &mut Drawing, x: i32, y: i32, w: i32, h: i32) {
+    for row in 0..h {
+        let half = row * w / (2 * h);
+        drawing.fill_rect(
+            Rect::new(x + w / 2 - half, y + row, half * 2 + 1, 1),
+            Color::rgb(0xffd400),
+        );
+    }
+    drawing.fill_rect(
+        Rect::new(x + w / 2 - 2, y + h * 2 / 5, 4, h * 2 / 5),
+        Color::rgb(0),
+    );
+    drawing.fill_rect(Rect::new(x + w / 2 - 2, y + h - 7, 4, 4), Color::rgb(0));
+}
+
+fn run_icon(drawing: &mut Drawing, x: i32, y: i32) {
+    drawing.fill_rect(Rect::new(x, y + 4, 34, 24), Color::rgb(0xd8d8e8));
+    drawing.frame_rect(Rect::new(x, y + 4, 34, 24), Color::rgb(0x606078));
+    drawing.fill_rect(Rect::new(x + 3, y + 8, 28, 16), Color::rgb(0x2c5aa0));
+    drawing.fill_rect(Rect::new(x + 4, y + 9, 26, 14), Color::rgb(0x7fa8e0));
+    drawing.fill_rect(Rect::new(x + 14, y + 18, 8, 6), Color::rgb(0xffffff));
+    drawing.fill_rect(Rect::new(x + 8, y + 28, 18, 2), Color::rgb(0x606078));
+}
+
+fn shield_icon(drawing: &mut Drawing, x: i32, y: i32) {
+    for row in 0..16 {
+        let inset = (row / 5).min(4);
+        drawing.fill_rect(
+            Rect::new(x + inset, y + row, 16 - 2 * inset, 1),
+            if row < 11 {
+                Color::rgb(0x2f6da8)
+            } else {
+                Color::rgb(0x4f8a3f)
+            },
+        );
+    }
+    drawing.fill_rect(Rect::new(x + 4, y + 3, 3, 6), Color::rgb(0xffffff));
+    drawing.fill_rect(Rect::new(x + 9, y + 3, 3, 6), Color::rgb(0xffffff));
+    drawing.fill_rect(Rect::new(x + 4, y + 11, 8, 3), Color::rgb(0xffffff));
+}
+
+fn circle(drawing: &mut Drawing, cx: i32, cy: i32, radius: i32, color: Color) {
+    let (mut x, mut y, mut err) = (radius, 0, 1 - radius);
+    while x >= y {
+        for (dx, dy) in [
+            (x, y),
+            (y, x),
+            (-x, y),
+            (-y, x),
+            (x, -y),
+            (y, -x),
+            (-x, -y),
+            (-y, -x),
+        ] {
+            drawing.pixel(Point::new(cx + dx, cy + dy), color);
+        }
+        y += 1;
+        if err < 0 {
+            err += 2 * y + 1;
+        } else {
+            x -= 1;
+            err += 2 * (y - x) + 1;
+        }
+    }
+}
+
+fn line_of(drawing: &mut Drawing, from: Point, to: Point, color: Color) {
+    drawing.line(from, to, color);
+}
+
+// --- shared menus ---------------------------------------------------------------
+
+/// Notepad's menu bar with the shortcuts the captures show.
+fn vm_notepad_menu() -> Menu<()> {
+    Menu::new()
+        .submenu(
+            "&File",
+            Menu::new()
+                .item(MenuItem::new("&New").shortcut(Shortcut::ctrl('N')))
+                .item(MenuItem::new("&Open...").shortcut(Shortcut::ctrl('O')))
+                .item(MenuItem::new("&Save").shortcut(Shortcut::ctrl('S')))
+                .item(MenuItem::new("Save &As..."))
+                .separator()
+                .item(MenuItem::new("Page Set&up..."))
+                .item(MenuItem::new("&Print...").shortcut(Shortcut::ctrl('P')))
+                .separator()
+                .item(MenuItem::new("E&xit")),
+        )
+        .submenu(
+            "&Edit",
+            Menu::new()
+                .item(MenuItem::new("&Undo").shortcut(Shortcut::ctrl('Z')))
+                .separator()
+                .item(MenuItem::new("Cu&t").shortcut(Shortcut::ctrl('X')))
+                .item(MenuItem::new("&Copy").shortcut(Shortcut::ctrl('C')))
+                .item(MenuItem::new("&Paste").shortcut(Shortcut::ctrl('V')))
+                .item(MenuItem::new("De&lete").shortcut(Shortcut::key(Key::Delete)))
+                .separator()
+                .item(MenuItem::new("Select &All").shortcut(Shortcut::ctrl('A')))
+                .item(MenuItem::new("Time/&Date").shortcut(Shortcut::key(Key::F(5)))),
+        )
+        .submenu(
+            "F&ormat",
+            Menu::new()
+                .item(MenuItem::new("&Word Wrap"))
+                .item(MenuItem::new("&Font...")),
+        )
+        .submenu("&View", Menu::new().item(MenuItem::new("&Status Bar")))
+        .submenu(
+            "&Help",
+            Menu::new()
+                .item(MenuItem::new("&Help Topics"))
+                .separator()
+                .item(MenuItem::new("&About Notepad")),
+        )
+}
+
+/// The three document lines in each guest's Notepad capture and their x offsets.
+const VM_XP_NOTEPAD: &[(i32, &str)] = &[
+    (3, "Reference text for bevel XP theme measurements."),
+    (3, "Line two: 0123456789 ABCDEFG."),
+    (
+        3,
+        "Line three: The quick brown fox jumps over the lazy dog.",
+    ),
+];
+const VM_VISTA_NOTEPAD: &[(i32, &str)] = &[
+    (3, "Vista reference capture for bevel."),
+    (3, "The quick brown fox jumps over the lazy dog."),
+    (3, "0123456789 ABC abc"),
+];
+
+fn add_notepad_edit(
+    form: &mut bevel::FormBuilder<'_, ()>,
+    lines: &'static [(i32, &'static str)],
+    width: i32,
+    height: i32,
+) {
+    let mut edit = Canvas::new()
+        .color(Color::rgb(0xffffff))
+        .bounds(0, 0, width, height);
+    edit.draw(move |drawing: &mut Drawing| {
+        for (line, (x, text)) in lines.iter().enumerate() {
+            drawing.text(
+                Point::new(*x, 2 + line as i32 * 13),
+                *text,
+                Color::rgb(0x000000),
+            );
+        }
+    });
+    form.add(edit);
+    form.add(
+        ScrollBar::<()>::vertical()
+            .range(0, 20)
+            .position(0)
+            .bounds(width, 0, 17, height),
+    );
+    form.add(
+        ScrollBar::<()>::horizontal()
+            .range(0, 40)
+            .position(0)
+            .bounds(0, height, width, 17),
+    );
+    let mut corner = Canvas::new().bounds(width, height, 17, 17);
+    corner.draw(|drawing: &mut Drawing| {
+        drawing.fill_rect(Rect::new(0, 0, 17, 17), Color::rgb(0xf5f4f0));
+        for (x, y) in [(9, 9), (11, 9), (13, 9), (9, 11), (11, 11), (9, 13)] {
+            drawing.fill_rect(Rect::new(x, y, 2, 2), Color::rgb(0xd8d5c8));
+        }
+    });
+    form.add(corner);
+}
+
+// --- XP Notepad -----------------------------------------------------------------
+
+struct XpNotepadVm;
+
+impl Application for XpNotepadVm {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        setup_xp_vm(ui, "Luna Blue", 0x4f7be9);
+        let mut form = ui
+            .form()
+            .caption("Untitled - Notepad")
+            .position(44, 58)
+            .size(600, 404)
+            .menu(vm_notepad_menu());
+        add_notepad_edit(&mut form, VM_XP_NOTEPAD, 575, 333);
+        XpNotepadVm
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+// --- XP Mouse Properties, Buttons tab (blue / olive / silver) -------------------
+
+fn build_xp_mouse(ui: &mut Ui<()>, scheme: &str, desktop: u32, x: i32, y: i32) {
+    setup_xp_vm(ui, scheme, desktop);
+    let mut form = ui
+        .form()
+        .caption("Mouse Properties")
+        .position(x, y)
+        .size(404, 455)
+        .border(BorderStyle::Dialog)
+        .help(true);
+    form.add(
+        TabControl::<()>::new()
+            .tabs([
+                "Buttons",
+                "Pointers",
+                "Pointer Options",
+                "Wheel",
+                "Hardware",
+            ])
+            .bounds(6, 7, 384, 380),
+    );
+
+    form.add(GroupBox::new("Button configuration").bounds(21, 41, 357, 113));
+    form.add(CheckBox::new("Switch primary and secondary buttons").bounds(30, 60, 240, 17));
+    form.add(
+        Label::new(
+            "Select this check box to make the button on the\n\
+             right the one you use for primary functions such\n\
+             as selecting and dragging.",
+        )
+        .bounds(31, 82, 240, 45),
+    );
+    let mut mouse_picture = Canvas::new().bounds(303, 50, 74, 97);
+    mouse_picture.draw(|drawing: &mut Drawing| {
+        drawing.fill_rect(Rect::new(0, 0, 74, 97), Color::rgb(0xf5f4f0));
+        drawing.edge(Rect::new(0, 0, 74, 97), EdgeStyle::Sunken);
+    });
+    form.add(mouse_picture);
+
+    form.add(GroupBox::new("Double-click speed").bounds(21, 158, 357, 105));
+    form.add(
+        Label::new(
+            "Double-click the folder to test your setting. If the\n\
+             folder does not open or close, try using a slower\n\
+             setting.",
+        )
+        .bounds(31, 175, 240, 45),
+    );
+    form.add(Label::new("Speed:").bounds(31, 219, 45, 17));
+    form.add(Label::new("Slow").bounds(79, 219, 35, 17));
+    form.add(
+        TrackBar::<()>::horizontal()
+            .range(0, 10)
+            .position(6)
+            .frequency(1)
+            .wide_channel(false)
+            .tick_marks(TickMarks::BottomRight)
+            .bounds(105, 224, 115, 30),
+    );
+    form.add(Label::new("Fast").bounds(223, 219, 40, 17));
+    let mut folder = Canvas::new().bounds(307, 204, 60, 59);
+    folder.draw(|drawing: &mut Drawing| {
+        drawing.fill_rect(Rect::new(0, 0, 60, 59), Color::rgb(0xf5f4f0));
+        drawing.edge(Rect::new(0, 0, 60, 59), EdgeStyle::Sunken);
+    });
+    form.add(folder);
+
+    form.add(GroupBox::new("ClickLock").bounds(21, 267, 357, 104));
+    form.add(CheckBox::new("Turn on ClickLock").bounds(30, 287, 140, 17));
+    form.add(
+        Button::new("Settings...")
+            .bounds(272, 284, 93, 21)
+            .enabled(false),
+    );
+    form.add(
+        Label::new(
+            "Enables you to highlight or drag without holding down the mouse\n\
+             button. To set, briefly press the mouse button. To release, click the\n\
+             mouse button again.",
+        )
+        .bounds(31, 311, 330, 45),
+    );
+
+    form.add(Button::new("OK").bounds(156, 394, 73, 21).default(true));
+    form.add(Button::new("Cancel").bounds(237, 394, 73, 21));
+    form.add(Button::new("Apply").bounds(318, 394, 73, 21).enabled(false));
+}
+
+struct XpMouseBlue;
+
+impl Application for XpMouseBlue {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        build_xp_mouse(ui, "Luna Blue", 0x487aeb, 66, 87);
+        XpMouseBlue
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+struct XpMouseOlive;
+
+impl Application for XpMouseOlive {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        build_xp_mouse(ui, "Luna Olive Green", 0x487aeb, 66, 87);
+        XpMouseOlive
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+struct XpMouseSilver;
+
+impl Application for XpMouseSilver {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        build_xp_mouse(ui, "Luna Silver", 0x4d7eec, 44, 58);
+        XpMouseSilver
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+// --- XP Mouse Properties, Pointer Options tab -----------------------------------
+
+struct XpPointerOptionsVm;
+
+impl Application for XpPointerOptionsVm {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        setup_xp_vm(ui, "Luna Blue", 0x4e7fef);
+        let mut form = ui
+            .form()
+            .caption("Mouse Properties")
+            .position(88, 111)
+            .size(404, 455)
+            .border(BorderStyle::Dialog)
+            .help(true);
+        form.add(
+            TabControl::<()>::new()
+                .tabs([
+                    "Buttons",
+                    "Pointers",
+                    "Pointer Options",
+                    "Wheel",
+                    "Hardware",
+                ])
+                .bounds(6, 7, 384, 380),
+        );
+
+        form.add(GroupBox::new("Motion").bounds(21, 41, 355, 87));
+        let mut pointer = Canvas::new().bounds(30, 56, 52, 40);
+        pointer.draw(|drawing: &mut Drawing| {
+            for i in 0..4 {
+                line_of(
+                    drawing,
+                    Point::new(20 - i * 3, 6 + i * 2),
+                    Point::new(6, 18 + i * 2),
+                    Color::rgb(0xc00000),
+                );
+            }
+            drawing.fill_rect(Rect::new(24, 12, 5, 18), Color::rgb(0xffffff));
+            drawing.frame_rect(Rect::new(24, 12, 5, 18), Color::rgb(0x000000));
+        });
+        form.add(pointer);
+        form.add(Label::new("Select a pointer speed:").bounds(77, 48, 160, 17));
+        form.add(Label::new("Slow").bounds(77, 80, 35, 17));
+        form.add(
+            TrackBar::<()>::horizontal()
+                .range(0, 10)
+                .position(6)
+                .frequency(1)
+                .wide_channel(false)
+                .tick_marks(TickMarks::BottomRight)
+                .bounds(103, 77, 122, 30),
+        );
+        form.add(Label::new("Fast").bounds(233, 80, 40, 17));
+        form.add(
+            CheckBox::new("Enhance pointer precision")
+                .checked(true)
+                .bounds(77, 106, 190, 17),
+        );
+
+        form.add(GroupBox::new("Snap To").bounds(21, 145, 355, 69));
+        let mut snap = Canvas::new().bounds(29, 153, 38, 42);
+        snap.draw(|drawing: &mut Drawing| {
+            drawing.fill_rect(Rect::new(0, 0, 20, 20), Color::rgb(0xc8c8c8));
+            drawing.frame_rect(Rect::new(0, 0, 20, 20), Color::rgb(0x808080));
+            drawing.fill_rect(Rect::new(20, 20, 10, 14), Color::rgb(0xffffff));
+            drawing.frame_rect(Rect::new(20, 20, 10, 14), Color::rgb(0));
+        });
+        form.add(snap);
+        form.add(
+            CheckBox::new("Automatically move pointer to the default button in a")
+                .bounds(77, 167, 320, 17),
+        );
+        form.add(Label::new("dialog box").bounds(97, 183, 100, 17));
+
+        form.add(GroupBox::new("Visibility").bounds(21, 246, 355, 124));
+        let mut trails = Canvas::new().bounds(29, 258, 40, 38);
+        trails.draw(|drawing: &mut Drawing| {
+            for i in 0..3 {
+                drawing.fill_rect(Rect::new(6 + i * 7, 4, 4, 18), Color::rgb(0x404040));
+            }
+            drawing.fill_rect(Rect::new(2, 26, 30, 4), Color::rgb(0x808080));
+        });
+        form.add(trails);
+        form.add(CheckBox::new("Display pointer trails").bounds(77, 258, 170, 17));
+        form.add(Label::new("Short").bounds(77, 275, 35, 17));
+        form.add(
+            TrackBar::<()>::horizontal()
+                .range(0, 10)
+                .position(0)
+                .frequency(1)
+                .wide_channel(false)
+                .tick_marks(TickMarks::BottomRight)
+                .enabled(false)
+                .bounds(111, 279, 100, 30),
+        );
+        form.add(Label::new("Long").bounds(227, 275, 35, 17));
+        let mut hide = Canvas::new().bounds(29, 296, 40, 34);
+        hide.draw(|drawing: &mut Drawing| {
+            drawing.fill_rect(Rect::new(6, 2, 4, 24), Color::rgb(0x404040));
+            drawing.fill_rect(Rect::new(10, 22, 12, 4), Color::rgb(0x808080));
+        });
+        form.add(hide);
+        form.add(
+            CheckBox::new("Hide pointer while typing")
+                .checked(true)
+                .bounds(77, 302, 190, 17),
+        );
+        let mut locate = Canvas::new().bounds(29, 322, 40, 40);
+        locate.draw(|drawing: &mut Drawing| {
+            circle(drawing, 20, 20, 15, Color::rgb(0x008000));
+            circle(drawing, 20, 20, 10, Color::rgb(0x008000));
+            drawing.fill_rect(Rect::new(18, 8, 4, 24), Color::rgb(0x008000));
+        });
+        form.add(locate);
+        form.add(
+            CheckBox::new("Show location of pointer when I press the CTRL key")
+                .bounds(77, 328, 320, 17),
+        );
+
+        form.add(Button::new("OK").bounds(156, 394, 73, 21).default(true));
+        form.add(Button::new("Cancel").bounds(237, 394, 73, 21));
+        form.add(Button::new("Apply").bounds(318, 394, 73, 21).enabled(false));
+        XpPointerOptionsVm
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+// --- XP Display Properties, Appearance tab --------------------------------------
+
+fn draw_xp_appearance_preview(drawing: &mut Drawing) {
+    drawing.fill_rect(Rect::new(0, 0, 342, 189), Color::rgb(0x0a246a));
+    // Inactive window behind.
+    drawing.fill_rect(Rect::new(12, 10, 300, 120), Color::rgb(0x7a96c2));
+    drawing.fill_rect(Rect::new(16, 16, 292, 16), Color::rgb(0xa6bce0));
+    drawing.fill_rect(Rect::new(16, 32, 292, 90), Color::rgb(0xf5f4f0));
+    for (x, c) in [(236, 0xd8d8d8), (252, 0xd8d8d8), (268, 0xe05050)] {
+        drawing.fill_rect(Rect::new(x, 18, 12, 12), Color::rgb(c));
+        drawing.frame_rect(Rect::new(x, 18, 12, 12), Color::rgb(0xffffff));
+    }
+    drawing.text(Point::new(24, 20), "Inactive Window", Color::rgb(0xffffff));
+    // Active window in front.
+    drawing.fill_rect(Rect::new(24, 40, 300, 130), Color::rgb(0x0054e3));
+    drawing.fill_rect(Rect::new(28, 46, 292, 18), Color::rgb(0x0a6bea));
+    drawing.fill_rect(Rect::new(28, 64, 292, 100), Color::rgb(0xffffff));
+    drawing.text(Point::new(38, 50), "Active Window", Color::rgb(0xffffff));
+    for (x, c) in [(240, 0x3f8bf0), (256, 0x3f8bf0), (272, 0xe05050)] {
+        drawing.fill_rect(Rect::new(x, 48, 12, 12), Color::rgb(c));
+        drawing.frame_rect(Rect::new(x, 48, 12, 12), Color::rgb(0xffffff));
+    }
+    drawing.text(Point::new(38, 74), "Window Text", Color::rgb(0x000000));
+    // Message box sample.
+    drawing.fill_rect(Rect::new(120, 70, 170, 90), Color::rgb(0x0054e3));
+    drawing.fill_rect(Rect::new(123, 73, 164, 18), Color::rgb(0x0a6bea));
+    drawing.fill_rect(Rect::new(123, 91, 164, 66), Color::rgb(0xf5f4f0));
+    drawing.text(Point::new(132, 77), "Message Box", Color::rgb(0xffffff));
+    drawing.fill_rect(Rect::new(262, 75, 12, 12), Color::rgb(0xe05050));
+    drawing.frame_rect(Rect::new(262, 75, 12, 12), Color::rgb(0xffffff));
+    drawing.fill_rect(Rect::new(160, 116, 90, 22), Color::rgb(0xd4d0c8));
+    drawing.frame_rect(Rect::new(160, 116, 90, 22), Color::rgb(0x404040));
+    drawing.text(Point::new(197, 121), "OK", Color::rgb(0x000000));
+    // Scroll bar at the right.
+    drawing.fill_rect(Rect::new(326, 64, 16, 100), Color::rgb(0xeef2f7));
+    for (y, glyph) in [(68, '^'), (146, 'v')] {
+        drawing.text(Point::new(329, y), glyph.to_string(), Color::rgb(0x404040));
+    }
+    drawing.fill_rect(Rect::new(329, 90, 10, 30), Color::rgb(0x7a96c2));
+}
+
+struct XpDisplayAppearanceVm;
+
+impl Application for XpDisplayAppearanceVm {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        setup_xp_vm(ui, "Luna Blue", 0x5d8ced);
+        let mut form = ui
+            .form()
+            .caption("Display Properties")
+            .position(22, 29)
+            .size(404, 455)
+            .border(BorderStyle::Dialog)
+            .help(true);
+        form.add(
+            TabControl::<()>::new()
+                .tabs([
+                    "Themes",
+                    "Desktop",
+                    "Screen Saver",
+                    "Appearance",
+                    "Settings",
+                ])
+                .bounds(6, 7, 384, 380),
+        );
+        let mut preview = Canvas::new().bounds(26, 37, 342, 189);
+        preview.draw(draw_xp_appearance_preview);
+        form.add(preview);
+
+        form.add(Label::new("Windows and buttons:").bounds(28, 264, 160, 17));
+        let style = form.add(
+            ComboBox::<()>::new()
+                .items(["Windows XP style"])
+                .selected(0)
+                .bounds(28, 276, 202, 21),
+        );
+        form.ui().focus(style);
+        form.add(Label::new("Color scheme:").bounds(28, 303, 120, 17));
+        form.add(
+            ComboBox::<()>::new()
+                .items(["Default (blue)"])
+                .selected(0)
+                .bounds(28, 315, 202, 21),
+        );
+        form.add(Label::new("Font size:").bounds(28, 342, 100, 17));
+        form.add(
+            ComboBox::<()>::new()
+                .items(["Normal"])
+                .selected(0)
+                .bounds(28, 354, 202, 21),
+        );
+        form.add(Button::new("Effects...").bounds(298, 315, 79, 21));
+        form.add(Button::new("Advanced").bounds(298, 343, 79, 21));
+
+        form.add(Button::new("OK").bounds(156, 394, 73, 21).default(true));
+        form.add(Button::new("Cancel").bounds(237, 394, 73, 21));
+        form.add(Button::new("Apply").bounds(318, 394, 73, 21).enabled(false));
+        XpDisplayAppearanceVm
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+// --- XP / Vista message boxes ---------------------------------------------------
+
+fn message_box_form<'a>(
+    ui: &'a mut Ui<()>,
+    caption: &str,
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+) -> bevel::FormBuilder<'a, ()> {
+    ui.form()
+        .caption(caption)
+        .position(x, y)
+        .size(w, h)
+        .border(BorderStyle::Dialog)
+}
+
+fn add_warning_message(
+    form: &mut bevel::FormBuilder<'_, ()>,
+    icon: Rect,
+    text_x: i32,
+    text_y: i32,
+    button: Rect,
+) {
+    let mut warning = Canvas::new().bounds(icon.x, icon.y, icon.width, icon.height);
+    warning.draw(move |drawing: &mut Drawing| {
+        warning_triangle(drawing, 0, 0, icon.width, icon.height);
+    });
+    form.add(warning);
+    form.add(
+        Label::new("Reference message box")
+            .bounds(text_x, text_y, icon.width + 120, 17)
+            .show_accel_char(false),
+    );
+    form.add(
+        Button::new("OK")
+            .bounds(button.x, button.y, button.width, button.height)
+            .default(true),
+    );
+}
+
+struct XpMessageBoxVm;
+
+impl Application for XpMessageBoxVm {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        setup_xp_vm(ui, "Luna Blue", 0x6f99eb);
+        let mut form = message_box_form(ui, "HTML Application", 308, 250, 191, 126);
+        add_warning_message(
+            &mut form,
+            Rect::new(10, 9, 41, 37),
+            64,
+            21,
+            Rect::new(59, 62, 73, 21),
+        );
+        XpMessageBoxVm
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+// --- XP Date and Time -----------------------------------------------------------
+
+fn draw_calendar(drawing: &mut Drawing) {
+    drawing.fill_rect(Rect::new(0, 0, 159, 128), Color::rgb(0xffffff));
+    drawing.frame_rect(Rect::new(0, 0, 159, 128), Color::rgb(0x7f9db9));
+    drawing.fill_rect(Rect::new(1, 1, 157, 18), Color::rgb(0xc8d6ea));
+    let names = ["S", "M", "T", "W", "T", "F", "S"];
+    for (i, name) in names.iter().enumerate() {
+        drawing.text(
+            Point::new(10 + i as i32 * 22, 4),
+            *name,
+            Color::rgb(0x303030),
+        );
+    }
+    // December 2026 starts on a Tuesday.
+    let mut day = 1;
+    for row in 0..5 {
+        for col in 0..7 {
+            if row == 0 && col < 2 {
+                continue;
+            }
+            if day > 31 {
+                break;
+            }
+            let x = 8 + col * 22;
+            let y = 24 + row * 22;
+            if day == 12 {
+                drawing.fill_rect(Rect::new(x - 3, y - 2, 17, 17), Color::rgb(0x0a246a));
+                drawing.text(Point::new(x, y + 1), "12", Color::rgb(0xffffff));
+            } else {
+                drawing.text(Point::new(x, y + 1), day.to_string(), Color::rgb(0x000000));
+            }
+            day += 1;
+        }
+    }
+}
+
+fn draw_clock(drawing: &mut Drawing, size: i32) {
+    let c = size / 2;
+    circle(drawing, c, c, c - 4, Color::rgb(0x808080));
+    circle(drawing, c, c, c - 6, Color::rgb(0xd0d0d0));
+    for tick in 0..60 {
+        let angle = tick as f64 * std::f64::consts::TAU / 60.0;
+        let (sin, cos) = angle.sin_cos();
+        let outer = (c - 8) as f64;
+        let inner = if tick % 5 == 0 {
+            (c - 16) as f64
+        } else {
+            (c - 11) as f64
+        };
+        let color = if tick % 5 == 0 {
+            Color::rgb(0x606060)
+        } else {
+            Color::rgb(0xa0a0a0)
+        };
+        drawing.line(
+            Point::new(c + (sin * inner) as i32, c - (cos * inner) as i32),
+            Point::new(c + (sin * outer) as i32, c - (cos * outer) as i32),
+            color,
+        );
+    }
+    let hand = |drawing: &mut Drawing, angle: f64, length: f64, color: Color| {
+        let (sin, cos) = angle.sin_cos();
+        drawing.line(
+            Point::new(c, c),
+            Point::new(c + (sin * length) as i32, c - (cos * length) as i32),
+            color,
+        );
+    };
+    // 10:04:01 PM.
+    let hour = (10.0 + 4.0 / 60.0) / 12.0 * std::f64::consts::TAU;
+    let minute = 4.0 / 60.0 * std::f64::consts::TAU;
+    let second = 1.0 / 60.0 * std::f64::consts::TAU;
+    hand(drawing, hour, (c - 34) as f64, Color::rgb(0x008080));
+    hand(drawing, minute, (c - 22) as f64, Color::rgb(0x008080));
+    hand(drawing, second, (c - 18) as f64, Color::rgb(0x000000));
+    drawing.fill_rect(Rect::new(c - 2, c - 2, 4, 4), Color::rgb(0x404040));
+}
+
+struct XpDateTimeVm;
+
+impl Application for XpDateTimeVm {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        setup_xp_vm(ui, "Luna Blue", 0x4c7bee);
+        let mut form = ui
+            .form()
+            .caption("Date and Time Properties")
+            .position(88, 116)
+            .size(404, 348)
+            .border(BorderStyle::Dialog)
+            .help(true);
+        form.add(
+            TabControl::<()>::new()
+                .tabs(["Date & Time", "Time Zone", "Internet Time"])
+                .bounds(6, 7, 384, 273),
+        );
+        form.add(GroupBox::new("Date").bounds(20, 38, 183, 204));
+        form.add(GroupBox::new("Time").bounds(213, 38, 173, 204));
+        form.add(
+            ComboBox::<()>::new()
+                .items(["December"])
+                .selected(0)
+                .bounds(26, 50, 70, 21),
+        );
+        form.add(Edit::new("2026").bounds(123, 50, 45, 21));
+        let mut year_spin = Canvas::new().bounds(168, 50, 17, 21);
+        year_spin.draw(|drawing: &mut Drawing| {
+            drawing.fill_rect(Rect::new(0, 0, 17, 21), Color::rgb(0xf5f4f0));
+            drawing.edge(Rect::new(0, 0, 17, 21), EdgeStyle::Raised);
+            drawing.fill_rect(Rect::new(6, 5, 5, 4), Color::rgb(0x404040));
+            drawing.fill_rect(Rect::new(6, 12, 5, 4), Color::rgb(0x404040));
+        });
+        form.add(year_spin);
+        let mut calendar = Canvas::new().bounds(28, 82, 159, 128);
+        calendar.draw(draw_calendar);
+        form.add(calendar);
+        let mut clock = Canvas::new().bounds(238, 46, 124, 132);
+        clock.draw(|drawing: &mut Drawing| draw_clock(drawing, 124));
+        form.add(clock);
+        form.add(Edit::new("10:04:01 PM").bounds(248, 204, 70, 21));
+        let mut time_spin = Canvas::new().bounds(318, 204, 17, 21);
+        time_spin.draw(|drawing: &mut Drawing| {
+            drawing.fill_rect(Rect::new(0, 0, 17, 21), Color::rgb(0xf5f4f0));
+            drawing.edge(Rect::new(0, 0, 17, 21), EdgeStyle::Raised);
+            drawing.fill_rect(Rect::new(6, 5, 5, 4), Color::rgb(0x404040));
+            drawing.fill_rect(Rect::new(6, 12, 5, 4), Color::rgb(0x404040));
+        });
+        form.add(time_spin);
+        form.add(Label::new("Current time zone:  Eastern Standard Time").bounds(12, 245, 340, 17));
+        form.add(Button::new("OK").bounds(156, 287, 73, 21).default(true));
+        form.add(Button::new("Cancel").bounds(237, 287, 73, 21));
+        form.add(Button::new("Apply").bounds(318, 287, 73, 21).enabled(false));
+        XpDateTimeVm
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+// --- XP Run ---------------------------------------------------------------------
+
+struct XpRunVm;
+
+impl Application for XpRunVm {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        setup_xp_vm(ui, "Luna Blue", 0x6f931a);
+        let mut form = ui
+            .form()
+            .caption("Run")
+            .position(3, 380)
+            .size(347, 186)
+            .border(BorderStyle::Dialog)
+            .help(true);
+        let mut icon = Canvas::new().bounds(9, 27, 38, 36);
+        icon.draw(|drawing: &mut Drawing| run_icon(drawing, 2, 2));
+        form.add(icon);
+        form.add(
+            Label::new(
+                "Type the name of a program, folder, document, or\n\
+                 Internet resource, and Windows will open it for you.",
+            )
+            .bounds(54, 24, 285, 34),
+        );
+        form.add(Label::new("Open:").bounds(9, 64, 40, 17));
+        form.add(
+            ComboBox::<()>::new()
+                .items(["notepad"])
+                .selected(0)
+                .bounds(54, 62, 270, 21),
+        );
+        form.add(Button::new("OK").bounds(93, 122, 73, 21).default(true));
+        form.add(Button::new("Cancel").bounds(176, 122, 73, 21));
+        form.add(Button::new("&Browse...").bounds(259, 122, 73, 21));
+        XpRunVm
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+// --- Vista Notepad --------------------------------------------------------------
+
+struct VistaNotepadVm;
+
+impl Application for VistaNotepadVm {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        setup_vista_vm(ui, 0x3a876c);
+        let mut form = ui
+            .form()
+            .caption("Untitled - Notepad")
+            .position(115, 115)
+            .size(600, 409)
+            .menu(vm_notepad_menu());
+        add_notepad_edit(&mut form, VM_VISTA_NOTEPAD, 567, 328);
+        VistaNotepadVm
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+// --- Vista Mouse Properties, Buttons tab ----------------------------------------
+
+struct VistaMouseButtonsVm;
+
+impl Application for VistaMouseButtonsVm {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        setup_vista_vm(ui, 0x1c7d76);
+        let mut form = ui
+            .form()
+            .caption("Mouse Properties")
+            .position(46, 46)
+            .size(414, 459)
+            .border(BorderStyle::Dialog);
+        // The client area is the same 398x423 as the XP dialog, so the measured
+        // client layout is shared.
+        form.add(
+            TabControl::<()>::new()
+                .tabs([
+                    "Buttons",
+                    "Pointers",
+                    "Pointer Options",
+                    "Wheel",
+                    "Hardware",
+                ])
+                .bounds(6, 7, 384, 380),
+        );
+        form.add(GroupBox::new("Button configuration").bounds(21, 41, 357, 113));
+        form.add(CheckBox::new("Switch primary and secondary buttons").bounds(30, 60, 240, 17));
+        form.add(
+            Label::new(
+                "Select this check box to make the button on the\n\
+                 right the one you use for primary functions such\n\
+                 as selecting and dragging.",
+            )
+            .bounds(31, 82, 240, 45),
+        );
+        let mut mouse_picture = Canvas::new().bounds(303, 50, 74, 97);
+        mouse_picture.draw(|drawing: &mut Drawing| {
+            drawing.fill_rect(Rect::new(0, 0, 74, 97), Color::rgb(0xf5f4f0));
+            drawing.edge(Rect::new(0, 0, 74, 97), EdgeStyle::Sunken);
+        });
+        form.add(mouse_picture);
+        form.add(GroupBox::new("Double-click speed").bounds(21, 158, 357, 105));
+        form.add(
+            Label::new(
+                "Double-click the folder to test your setting. If the\n\
+                 folder does not open or close, try using a slower\n\
+                 setting.",
+            )
+            .bounds(31, 175, 240, 45),
+        );
+        form.add(Label::new("Speed:").bounds(31, 219, 45, 17));
+        form.add(Label::new("Slow").bounds(79, 219, 35, 17));
+        form.add(
+            TrackBar::<()>::horizontal()
+                .range(0, 10)
+                .position(6)
+                .frequency(1)
+                .wide_channel(false)
+                .tick_marks(TickMarks::BottomRight)
+                .bounds(105, 224, 115, 30),
+        );
+        form.add(Label::new("Fast").bounds(223, 219, 40, 17));
+        let mut folder = Canvas::new().bounds(307, 204, 60, 59);
+        folder.draw(|drawing: &mut Drawing| {
+            drawing.fill_rect(Rect::new(0, 0, 60, 59), Color::rgb(0xf5f4f0));
+            drawing.edge(Rect::new(0, 0, 60, 59), EdgeStyle::Sunken);
+        });
+        form.add(folder);
+        form.add(GroupBox::new("ClickLock").bounds(21, 267, 357, 104));
+        form.add(CheckBox::new("Turn on ClickLock").bounds(30, 287, 140, 17));
+        form.add(
+            Button::new("Settings...")
+                .bounds(272, 284, 93, 23)
+                .enabled(false),
+        );
+        form.add(
+            Label::new(
+                "Enables you to highlight or drag without holding down the mouse\n\
+                 button. To set, briefly press the mouse button. To release, click the\n\
+                 mouse button again.",
+            )
+            .bounds(31, 311, 330, 45),
+        );
+        form.add(Button::new("OK").bounds(152, 392, 75, 23).default(true));
+        form.add(Button::new("Cancel").bounds(234, 392, 75, 23));
+        form.add(Button::new("Apply").bounds(316, 392, 75, 23).enabled(false));
+        VistaMouseButtonsVm
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+// --- Vista Mouse Properties, Pointer Options tab --------------------------------
+
+struct VistaPointerOptionsVm;
+
+impl Application for VistaPointerOptionsVm {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        setup_vista_vm(ui, 0x1c7d76);
+        let mut form = ui
+            .form()
+            .caption("Mouse Properties")
+            .position(46, 46)
+            .size(414, 459)
+            .border(BorderStyle::Dialog);
+        form.add(
+            TabControl::<()>::new()
+                .tabs([
+                    "Buttons",
+                    "Pointers",
+                    "Pointer Options",
+                    "Wheel",
+                    "Hardware",
+                ])
+                .bounds(6, 7, 384, 380),
+        );
+        form.add(GroupBox::new("Motion").bounds(21, 41, 355, 87));
+        let mut pointer = Canvas::new().bounds(30, 56, 52, 40);
+        pointer.draw(|drawing: &mut Drawing| {
+            for i in 0..4 {
+                line_of(
+                    drawing,
+                    Point::new(20 - i * 3, 6 + i * 2),
+                    Point::new(6, 18 + i * 2),
+                    Color::rgb(0xc00000),
+                );
+            }
+            drawing.fill_rect(Rect::new(24, 12, 5, 18), Color::rgb(0xffffff));
+            drawing.frame_rect(Rect::new(24, 12, 5, 18), Color::rgb(0x000000));
+        });
+        form.add(pointer);
+        form.add(Label::new("Select a pointer speed:").bounds(77, 48, 160, 17));
+        form.add(Label::new("Slow").bounds(77, 80, 35, 17));
+        form.add(
+            TrackBar::<()>::horizontal()
+                .range(0, 10)
+                .position(6)
+                .frequency(1)
+                .wide_channel(false)
+                .tick_marks(TickMarks::BottomRight)
+                .bounds(103, 77, 122, 30),
+        );
+        form.add(Label::new("Fast").bounds(233, 80, 40, 17));
+        form.add(
+            CheckBox::new("Enhance pointer precision")
+                .checked(true)
+                .bounds(77, 106, 190, 17),
+        );
+        form.add(GroupBox::new("Snap To").bounds(21, 145, 355, 69));
+        let mut snap = Canvas::new().bounds(29, 153, 38, 42);
+        snap.draw(|drawing: &mut Drawing| {
+            drawing.fill_rect(Rect::new(0, 0, 20, 20), Color::rgb(0xc8c8c8));
+            drawing.frame_rect(Rect::new(0, 0, 20, 20), Color::rgb(0x808080));
+            drawing.fill_rect(Rect::new(20, 20, 10, 14), Color::rgb(0xffffff));
+            drawing.frame_rect(Rect::new(20, 20, 10, 14), Color::rgb(0));
+        });
+        form.add(snap);
+        form.add(
+            CheckBox::new("Automatically move pointer to the default button in a")
+                .bounds(77, 167, 320, 17),
+        );
+        form.add(Label::new("dialog box").bounds(97, 183, 100, 17));
+        form.add(GroupBox::new("Visibility").bounds(21, 246, 355, 124));
+        let mut trails = Canvas::new().bounds(29, 258, 40, 38);
+        trails.draw(|drawing: &mut Drawing| {
+            for i in 0..3 {
+                drawing.fill_rect(Rect::new(6 + i * 7, 4, 4, 18), Color::rgb(0x404040));
+            }
+            drawing.fill_rect(Rect::new(2, 26, 30, 4), Color::rgb(0x808080));
+        });
+        form.add(trails);
+        form.add(CheckBox::new("Display pointer trails").bounds(77, 258, 170, 17));
+        form.add(Label::new("Short").bounds(77, 275, 35, 17));
+        form.add(
+            TrackBar::<()>::horizontal()
+                .range(0, 10)
+                .position(0)
+                .frequency(1)
+                .wide_channel(false)
+                .tick_marks(TickMarks::BottomRight)
+                .enabled(false)
+                .bounds(111, 279, 100, 30),
+        );
+        form.add(Label::new("Long").bounds(227, 275, 35, 17));
+        let mut hide = Canvas::new().bounds(29, 296, 40, 34);
+        hide.draw(|drawing: &mut Drawing| {
+            drawing.fill_rect(Rect::new(6, 2, 4, 24), Color::rgb(0x404040));
+            drawing.fill_rect(Rect::new(10, 22, 12, 4), Color::rgb(0x808080));
+        });
+        form.add(hide);
+        form.add(
+            CheckBox::new("Hide pointer while typing")
+                .checked(true)
+                .bounds(77, 302, 190, 17),
+        );
+        let mut locate = Canvas::new().bounds(29, 322, 40, 40);
+        locate.draw(|drawing: &mut Drawing| {
+            circle(drawing, 20, 20, 15, Color::rgb(0x008000));
+            circle(drawing, 20, 20, 10, Color::rgb(0x008000));
+            drawing.fill_rect(Rect::new(18, 8, 4, 24), Color::rgb(0x008000));
+        });
+        form.add(locate);
+        form.add(
+            CheckBox::new("Show location of pointer when I press the CTRL key")
+                .bounds(77, 328, 320, 17),
+        );
+        form.add(Button::new("OK").bounds(152, 392, 75, 23).default(true));
+        form.add(Button::new("Cancel").bounds(234, 392, 75, 23));
+        form.add(Button::new("Apply").bounds(316, 392, 75, 23).enabled(false));
+        VistaPointerOptionsVm
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+// --- Vista Appearance Settings --------------------------------------------------
+
+fn draw_vista_appearance_preview(drawing: &mut Drawing) {
+    drawing.fill_rect(Rect::new(0, 0, 352, 190), Color::rgb(0x000000));
+    drawing.fill_rect(Rect::new(6, 6, 340, 178), Color::rgb(0x7a96c2));
+    // Inactive window.
+    drawing.fill_rect(Rect::new(20, 14, 300, 110), Color::rgb(0xa6bce0));
+    drawing.fill_rect(Rect::new(24, 20, 292, 16), Color::rgb(0xc8d6ea));
+    drawing.fill_rect(Rect::new(24, 36, 292, 84), Color::rgb(0xf5f4f0));
+    drawing.text(Point::new(32, 24), "Inactive Window", Color::rgb(0x606060));
+    // Active window.
+    drawing.fill_rect(Rect::new(34, 44, 300, 120), Color::rgb(0xb9d1ea));
+    drawing.fill_rect(Rect::new(38, 50, 292, 18), Color::rgb(0xdfeafa));
+    drawing.text(Point::new(46, 54), "Active Window", Color::rgb(0x1e1e1e));
+    drawing.fill_rect(Rect::new(38, 68, 292, 92), Color::rgb(0xffffff));
+    drawing.text(Point::new(46, 78), "Window Text", Color::rgb(0x000000));
+    for (x, c) in [(258, 0xdfeafa), (276, 0xdfeafa), (294, 0xe05050)] {
+        drawing.fill_rect(Rect::new(x, 52, 12, 12), Color::rgb(c));
+        drawing.frame_rect(Rect::new(x, 52, 12, 12), Color::rgb(0x808080));
+    }
+    // Message box.
+    drawing.fill_rect(Rect::new(120, 80, 170, 76), Color::rgb(0xb9d1ea));
+    drawing.fill_rect(Rect::new(124, 84, 162, 16), Color::rgb(0xdfeafa));
+    drawing.fill_rect(Rect::new(124, 100, 162, 52), Color::rgb(0xf0f0f0));
+    drawing.text(Point::new(132, 88), "Message Box", Color::rgb(0x1e1e1e));
+    drawing.fill_rect(Rect::new(150, 112, 90, 24), Color::rgb(0xe8f2fb));
+    drawing.frame_rect(Rect::new(150, 112, 90, 24), Color::rgb(0x60a0d0));
+    drawing.text(Point::new(188, 118), "OK", Color::rgb(0x000000));
+    // Scroll bar.
+    drawing.fill_rect(Rect::new(334, 68, 16, 92), Color::rgb(0xf0f0f0));
+    drawing.fill_rect(Rect::new(337, 92, 10, 30), Color::rgb(0xc8d6ea));
+}
+
+const VISTA_SCHEMES: [&str; 7] = [
+    "Windows Vista Basic",
+    "Windows Standard",
+    "Windows Classic",
+    "High Contrast White",
+    "High Contrast Black",
+    "High Contrast #2",
+    "High Contrast #1",
+];
+
+struct VistaAppearanceVm;
+
+impl Application for VistaAppearanceVm {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        setup_vista_vm(ui, 0xb9d1ea);
+        let mut form = ui
+            .form()
+            .caption("Appearance Settings")
+            .position(115, 107)
+            .size(414, 459)
+            .border(BorderStyle::Dialog);
+        form.add(
+            TabControl::<()>::new()
+                .tabs(["Appearance"])
+                .bounds(6, 7, 384, 380),
+        );
+        let mut preview = Canvas::new().bounds(26, 31, 352, 190);
+        preview.draw(draw_vista_appearance_preview);
+        form.add(preview);
+        form.add(Label::new("Color scheme:").bounds(13, 259, 150, 17));
+        let schemes = form.add(
+            ListBox::<()>::new()
+                .items(VISTA_SCHEMES)
+                .selected(0)
+                .bounds(13, 272, 207, 112),
+        );
+        form.ui().focus(schemes);
+        form.add(Button::new("Effects...").bounds(288, 311, 90, 23));
+        form.add(Button::new("Advanced...").bounds(288, 349, 90, 23));
+        form.add(Button::new("OK").bounds(152, 392, 75, 23).default(true));
+        form.add(Button::new("Cancel").bounds(234, 392, 75, 23));
+        form.add(Button::new("Apply").bounds(316, 392, 75, 23).enabled(false));
+        VistaAppearanceVm
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+// --- Vista Computer (Explorer) --------------------------------------------------
+
+struct VistaComputerVm;
+
+impl Application for VistaComputerVm {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        setup_vista_vm(ui, 0x1c7d76);
+        let mut form = ui.form().caption("Computer").position(0, 0).size(800, 575);
+        // Client origin: (8, 34). Address bar (28 px), command bar (31 px), content,
+        // then the status area. The capture is a maximized window: bevel draws a
+        // normal 8 px side frame, so the client is a little narrower (see summary).
+        form.add(
+            Canvas::new()
+                .color(Color::rgb(0xb9d1ea))
+                .bounds(0, 0, 784, 28),
+        );
+        form.add(Button::new("<").bounds(4, 1, 28, 26));
+        form.add(Button::new(">").bounds(34, 1, 28, 26));
+        form.add(
+            ComboBox::<()>::new()
+                .items(["Computer"])
+                .selected(0)
+                .bounds(135, 4, 340, 21),
+        );
+        form.add(Edit::new("Search").bounds(520, 4, 250, 21));
+
+        form.add(
+            ToolBar::<()>::new()
+                .align(Align::None)
+                .show_captions(true)
+                .button_size(92, 26)
+                .flat(true)
+                .bounds(0, 28, 784, 31)
+                .button(ToolButton::new("Organize"))
+                .button(ToolButton::new("Views"))
+                .button(ToolButton::divider())
+                .button(ToolButton::new("System properties"))
+                .button(ToolButton::new("Uninstall or change a program"))
+                .button(ToolButton::new("Map network drive")),
+        );
+
+        form.add(
+            Canvas::new()
+                .color(Color::rgb(0xffffff))
+                .bounds(0, 59, 158, 387),
+        );
+        form.add(
+            TreeView::<()>::new()
+                .show_buttons(false)
+                .show_lines(false)
+                .show_root(true)
+                .bounds(0, 87, 158, 112)
+                .root(TreeNode::new("Documents"))
+                .root(TreeNode::new("Pictures"))
+                .root(TreeNode::new("Music"))
+                .root(TreeNode::new("More")),
+        );
+        form.add(
+            TreeView::<()>::new()
+                .show_buttons(true)
+                .show_lines(true)
+                .show_root(true)
+                .bounds(0, 260, 158, 170)
+                .root(TreeNode::new("Desktop"))
+                .root(TreeNode::new("John"))
+                .root(TreeNode::new("Public"))
+                .root(TreeNode::new("Computer").has_children(true).key("computer"))
+                .root(TreeNode::new("Floppy Disk Drive (A:)"))
+                .root(TreeNode::new("Local Disk (C:)"))
+                .root(TreeNode::new("CD Drive (D:) FRTM"))
+                .root(TreeNode::new("Network"))
+                .root(TreeNode::new("Control Panel"))
+                .root(TreeNode::new("Recycle Bin")),
+        );
+        let mut headings = Canvas::new().bounds(0, 59, 158, 387);
+        headings.draw(|drawing: &mut Drawing| {
+            drawing.text(Point::new(11, 9), "Favorite Links", Color::rgb(0x6a6a6a));
+            drawing.text(Point::new(11, 126), "Folders", Color::rgb(0x6a6a6a));
+        });
+        form.add(headings);
+
+        form.add(
+            ListView::<()>::new()
+                .column(Column::new("Name").width(92))
+                .column(Column::new("Type").width(72))
+                .column(Column::new("Total Size").width(78))
+                .column(Column::new("Free Space").width(86))
+                .column(Column::new("").width(200))
+                .items((0..12).map(|_| ListItem::new("")))
+                .bounds(159, 59, 625, 387),
+        );
+        let mut details = Canvas::new().bounds(159, 59, 625, 387);
+        details.draw(|drawing: &mut Drawing| {
+            for y in [111, 171] {
+                drawing.fill_rect(Rect::new(14, y, 611, 1), Color::rgb(0x96d9f9));
+            }
+        });
+        form.add(details);
+        for (x, y, text) in [
+            (172, 85, "Hard Disk Drives (1)"),
+            (172, 107, "Local Disk (C:)"),
+            (172, 139, "27.3 GB free of 39.9 GB"),
+            (172, 163, "Devices with Removable Storage (2)"),
+            (172, 191, "Floppy Disk Drive (A:)"),
+            (172, 212, "CD Drive (D:)  FRTMCFRE_EN_DVD"),
+            (172, 234, "0 bytes free of 3.46 GB"),
+        ] {
+            form.add(
+                Label::new(text)
+                    .bounds(x, y, 600, 17)
+                    .show_accel_char(false),
+            );
+        }
+
+        let mut status = Canvas::new().bounds(0, 446, 784, 87);
+        status.draw(|drawing: &mut Drawing| {
+            drawing.fill_rect(Rect::new(0, 0, 784, 87), Color::rgb(0xe8f6fc));
+            drawing.fill_rect(Rect::new(0, 0, 784, 1), Color::rgb(0xb9d1ea));
+            drawing.text(
+                Point::new(70, 20),
+                "John-PC   Workgroup:  WORKGROUP",
+                Color::rgb(0x1e1e1e),
+            );
+            drawing.text(
+                Point::new(90, 38),
+                "Processor:  Intel(R) Core(TM)2 Duo   2.00 GB",
+                Color::rgb(0x1e1e1e),
+            );
+            drawing.text(Point::new(90, 54), "Memory:  2.00 GB", Color::rgb(0x1e1e1e));
+        });
+        form.add(status);
+        VistaComputerVm
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+// --- Vista message box ----------------------------------------------------------
+
+struct VistaMessageBoxVm;
+
+impl Application for VistaMessageBoxVm {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        setup_vista_vm(ui, 0x11807b);
+        let mut form = message_box_form(ui, "HTML Application", 287, 229, 242, 169);
+        add_warning_message(
+            &mut form,
+            Rect::new(21, 24, 38, 37),
+            79,
+            37,
+            Rect::new(75, 104, 75, 23),
+        );
+        VistaMessageBoxVm
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+// --- Vista Date and Time --------------------------------------------------------
+
+struct VistaDateTimeVm;
+
+impl Application for VistaDateTimeVm {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        setup_vista_vm(ui, 0x1b786c);
+        let mut form = ui
+            .form()
+            .caption("Date and Time")
+            .position(23, 23)
+            .size(463, 461)
+            .border(BorderStyle::Dialog);
+        form.add(
+            TabControl::<()>::new()
+                .tabs(["Date and Time", "Additional Clocks", "Internet Time"])
+                .bounds(6, 7, 435, 380),
+        );
+        let mut clock = Canvas::new().bounds(30, 38, 130, 130);
+        clock.draw(|drawing: &mut Drawing| draw_clock(drawing, 130));
+        form.add(clock);
+        form.add(Label::new("Date:").bounds(173, 36, 60, 17));
+        form.add(
+            Label::new("Saturday, December 12, 2026")
+                .bounds(173, 54, 250, 17)
+                .show_accel_char(false),
+        );
+        form.add(Label::new("Time:").bounds(173, 88, 60, 17));
+        form.add(
+            Label::new("10:58:22 PM")
+                .bounds(173, 106, 150, 17)
+                .show_accel_char(false),
+        );
+        form.add(Button::new("Change date and time...").bounds(255, 121, 178, 23));
+        form.add(GroupBox::new("Time zone").bounds(12, 150, 423, 90));
+        form.add(
+            Label::new("(GMT-05:00) Eastern Time (US & Canada)")
+                .bounds(20, 170, 340, 17)
+                .show_accel_char(false),
+        );
+        form.add(Button::new("Change time zone...").bounds(258, 193, 178, 23));
+        form.add(
+            Label::new(
+                "Daylight Saving Time begins on Sunday, March 14, 2027 at 2:00 AM. The\n\
+                 clock is set to go forward 1 hour at this time.",
+            )
+            .bounds(12, 231, 430, 34),
+        );
+        form.add(
+            CheckBox::new("Remind me one week before this change occurs")
+                .checked(true)
+                .bounds(12, 267, 330, 17),
+        );
+        let mut link = Canvas::new().bounds(12, 288, 300, 17);
+        link.draw(|drawing: &mut Drawing| {
+            drawing.text(
+                Point::new(0, 1),
+                "How do I set the clock and time zone?",
+                Color::rgb(0x0000c8),
+            );
+        });
+        form.add(link);
+        form.add(Button::new("OK").bounds(204, 396, 73, 21).default(true));
+        form.add(Button::new("Cancel").bounds(285, 396, 73, 21));
+        form.add(Button::new("Apply").bounds(366, 396, 73, 21).enabled(false));
+        VistaDateTimeVm
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+// --- Vista Run ------------------------------------------------------------------
+
+struct VistaRunVm;
+
+impl Application for VistaRunVm {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        setup_vista_vm(ui, 0x419176);
+        let mut form = ui
+            .form()
+            .caption("Run")
+            .position(8, 333)
+            .size(427, 233)
+            .border(BorderStyle::Dialog);
+        let mut icon = Canvas::new().bounds(10, 8, 38, 36);
+        icon.draw(|drawing: &mut Drawing| run_icon(drawing, 2, 2));
+        form.add(icon);
+        form.add(
+            Label::new(
+                "Type the name of a program, folder, document, or Internet\n\
+                 resource, and Windows will open it for you.",
+            )
+            .bounds(58, 13, 350, 34),
+        );
+        form.add(Label::new("Open:").bounds(6, 53, 40, 17));
+        form.add(
+            ComboBox::<()>::new()
+                .items(["notepad"])
+                .selected(0)
+                .bounds(62, 50, 343, 23),
+        );
+        let mut shield = Canvas::new().bounds(58, 78, 20, 20);
+        shield.draw(|drawing: &mut Drawing| shield_icon(drawing, 2, 2));
+        form.add(shield);
+        form.add(
+            Label::new("This task will be created with administrative privileges.")
+                .bounds(84, 80, 320, 17),
+        );
+        let mut separator = Canvas::new().bounds(8, 133, 403, 1);
+        separator.draw(|drawing: &mut Drawing| {
+            drawing.fill_rect(Rect::new(0, 0, 403, 1), Color::rgb(0xc8c8c8));
+        });
+        form.add(separator);
+        form.add(Button::new("OK").bounds(103, 155, 75, 23).default(true));
+        form.add(Button::new("Cancel").bounds(187, 155, 75, 23));
+        form.add(Button::new("&Browse...").bounds(271, 155, 85, 23));
+        VistaRunVm
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+// --- the VM comparison driver ---------------------------------------------------
+
+struct VmRow {
+    case: String,
+    window: Rect,
+    crop: Rect,
+    mean_error: f64,
+    differing: usize,
+    standins: String,
+    deltas: String,
+}
+
+fn mean_abs_error(reference: &Image, ours: &Image) -> (f64, usize) {
+    let mut sum = 0u64;
+    let mut pixels = 0u64;
+    let mut differing = 0usize;
+    for (a, b) in reference
+        .pixels
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(ours.pixels.as_chunks::<4>().0)
+    {
+        let mut differs = false;
+        for channel in 0..3 {
+            let error = a[channel].abs_diff(b[channel]);
+            sum += u64::from(error);
+            differs |= error > 2;
+        }
+        differing += usize::from(differs);
+        pixels += 1;
+    }
+    (sum as f64 / (pixels.max(1) as f64 * 3.0), differing)
+}
+
+fn render_on_desktop<A: Application>(after: impl FnOnce(&mut Harness<A>)) -> Image {
+    let mut harness =
+        Harness::<A>::new(VM_WIDTH, VM_HEIGHT).expect("a GPU adapter for the VM desktop");
+    after(&mut harness);
+    harness.render()
+}
+
+fn open_file_menu<A: Application>(harness: &mut Harness<A>) {
+    harness.press_key(Key::Alt, Modifiers::NONE);
+    harness.press_key(Key::Down, Modifiers::NONE);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn compare_vm<A: Application>(
+    rows: &mut Vec<VmRow>,
+    guest: &str,
+    name: &str,
+    window: Rect,
+    crop_rect: Rect,
+    after: impl FnOnce(&mut Harness<A>),
+    standins: &str,
+    deltas: &str,
+) {
+    let reference_dir = vm_reference_dir().expect("the VM references exist");
+    let reference = load_reference(
+        &reference_dir.join(guest).join(format!("{name}.crop.png")),
+        [255, 255, 255],
+    )
+    .unwrap_or_else(|| panic!("{guest}/{name}.crop.png"));
+    let desktop = render_on_desktop::<A>(after);
+    let ours = crop(&desktop, crop_rect);
+    assert_eq!(
+        (reference.width, reference.height),
+        (ours.width, ours.height),
+        "{guest}-{name}: the reference crop and the bevel crop must be the same size"
+    );
+
+    let case = format!("{guest}-{name}");
+    let out = vm_out_dir();
+    let blink = out.join(format!("{case}-blink"));
+    std::fs::create_dir_all(&blink).expect("create VM blink directory");
+    reference
+        .save_png(&blink.join("reference.png"))
+        .expect("write VM reference.png");
+    ours.save_png(&blink.join("bevel.png"))
+        .expect("write VM bevel.png");
+
+    let title = format!("reference: {guest}/{name}.crop.png");
+    let gap = 12;
+    let side = side_by_side(&reference, &ours, gap, &title, "bevel");
+    side.save_png(&out.join(format!("{case}-side.png")))
+        .expect("write VM side image");
+
+    let zoom_rect = Rect::new(
+        0,
+        0,
+        200.min(reference.width as i32),
+        150.min(reference.height as i32),
+    );
+    let zoomed = side_by_side(
+        &zoom(&crop(&reference, zoom_rect), 3),
+        &zoom(&crop(&ours, zoom_rect), 3),
+        gap,
+        &title,
+        "bevel",
+    );
+    zoomed
+        .save_png(&out.join(format!("{case}-zoom.png")))
+        .expect("write VM zoom image");
+
+    let (mean_error, differing) = mean_abs_error(&reference, &ours);
+    rows.push(VmRow {
+        case,
+        window,
+        crop: crop_rect,
+        mean_error,
+        differing,
+        standins: standins.to_owned(),
+        deltas: deltas.to_owned(),
+    });
+}
+
+fn vm_review() {
+    let Some(_dir) = vm_reference_dir() else {
+        println!("no VM references found; skipped the VM lookalike cases");
+        return;
+    };
+    println!(
+        "writing VM lookalike comparisons to {}",
+        vm_out_dir().display()
+    );
+    let mut rows = Vec::new();
+
+    // ----- Windows XP SP3, Luna -------------------------------------------------
+    let xp_note = Rect::new(44, 58, 600, 404);
+    let xp_note_crop = Rect::new(43, 56, 602, 408);
+    compare_vm::<XpNotepadVm>(
+        &mut rows,
+        "xp",
+        "01-notepad",
+        xp_note,
+        xp_note_crop,
+        |_| {},
+        "The document text is painted on a white Canvas (bevel's Edit is single-line); the system UI font stands in for Notepad's fixed font.",
+        "None measured: the window rectangle and client origin match; the caption/menu/edit geometry is the same as the earlier XP case.",
+    );
+    compare_vm::<XpNotepadVm>(
+        &mut rows,
+        "xp",
+        "02-notepad-file-menu",
+        xp_note,
+        Rect::new(43, 56, 602, 192),
+        open_file_menu::<XpNotepadVm>,
+        "The document text is painted on a white Canvas; the File menu is opened with Alt+Down and uses bevel menu art.",
+        "None measured: the menu bar and File menu items/shortcuts are drawn at the capture's positions.",
+    );
+
+    compare_vm::<XpMouseBlue>(
+        &mut rows,
+        "xp",
+        "04-mouse-buttons",
+        Rect::new(66, 87, 404, 455),
+        Rect::new(67, 90, 399, 455),
+        |_| {},
+        "The mouse picture and folder preview are blank sunken Canvas boxes; buttons, tabs, group boxes, slider and check boxes are real bevel widgets.",
+        "The capture crop is 1 px inside the left border and cuts the right border, as measured; the bevel crop uses the same rectangle.",
+    );
+    compare_vm::<XpPointerOptionsVm>(
+        &mut rows,
+        "xp",
+        "06-mouse-pointer-options",
+        Rect::new(88, 111, 404, 455),
+        Rect::new(90, 109, 400, 456),
+        |_| {},
+        "Pointer, Snap To and Visibility icons are simple Canvas glyphs; sliders and check boxes are real widgets.",
+        "The capture crop starts 2 px inside the window on the left and 2 px above on top.",
+    );
+    compare_vm::<XpDisplayAppearanceVm>(
+        &mut rows,
+        "xp",
+        "08-display-appearance",
+        Rect::new(22, 29, 404, 455),
+        Rect::new(23, 29, 402, 456),
+        |_| {},
+        "The appearance preview (inactive/active windows, message box, scroll bar) is drawn with Canvas primitives; the three combo boxes, buttons and tabs are real widgets.",
+        "The preview is an original primitive drawing, not the capture's pixels.",
+    );
+    compare_vm::<XpMessageBoxVm>(
+        &mut rows,
+        "xp",
+        "23-message-box",
+        Rect::new(308, 250, 191, 126),
+        Rect::new(307, 248, 186, 127),
+        |_| {},
+        "The warning icon is a Canvas triangle with an exclamation mark; the text and OK button are real widgets.",
+        "The capture crop is 6 px narrower than the window (the right border is outside it); the same crop is used for bevel.",
+    );
+    compare_vm::<XpDateTimeVm>(
+        &mut rows,
+        "xp",
+        "24-date-and-time",
+        Rect::new(88, 116, 404, 348),
+        Rect::new(89, 117, 401, 348),
+        |_| {},
+        "The month calendar and analog clock are Canvas stand-ins; the year/time spin buttons are Canvas glyphs; combos, edit fields, labels and buttons are real widgets.",
+        "Calendar day layout and clock hands are approximate primitive drawings.",
+    );
+    compare_vm::<XpRunVm>(
+        &mut rows,
+        "xp",
+        "25-run-dialog",
+        Rect::new(3, 380, 347, 186),
+        Rect::new(5, 381, 345, 184),
+        |_| {},
+        "The Run icon is a simple Canvas glyph; the text, Open combo and buttons are real widgets.",
+        "The capture crop starts 2 px inside the left border and 1 px below the top.",
+    );
+    compare_vm::<XpMouseOlive>(
+        &mut rows,
+        "xp",
+        "13-mouse-buttons-olive",
+        Rect::new(66, 87, 404, 455),
+        Rect::new(66, 89, 400, 455),
+        |_| {},
+        "Same as 04: blank mouse/folder Canvas boxes, real widgets elsewhere.",
+        "Luna Olive Green scheme; the wallpaper stays the blue desktop, so the flat background is the blue sample.",
+    );
+    compare_vm::<XpMouseSilver>(
+        &mut rows,
+        "xp",
+        "19-mouse-buttons-silver",
+        Rect::new(44, 58, 404, 455),
+        Rect::new(45, 57, 400, 455),
+        |_| {},
+        "Same as 04: blank mouse/folder Canvas boxes, real widgets elsewhere.",
+        "Luna Silver scheme; the wallpaper stays the blue desktop.",
+    );
+
+    // ----- Windows Vista SP2, Vista Basic ---------------------------------------
+    let vista_note = Rect::new(115, 115, 600, 409);
+    let vista_note_crop = Rect::new(110, 110, 606, 417);
+    compare_vm::<VistaNotepadVm>(
+        &mut rows,
+        "vista",
+        "01-notepad",
+        vista_note,
+        vista_note_crop,
+        |_| {},
+        "The document text is painted on a white Canvas; the system UI font stands in for Notepad's fixed font.",
+        "Vista resizable caption: the capture is 28 px, bevel draws its 34 px themed caption, so the menu and text sit 6 px lower.",
+    );
+    compare_vm::<VistaNotepadVm>(
+        &mut rows,
+        "vista",
+        "02-notepad-file-menu",
+        vista_note,
+        vista_note_crop,
+        open_file_menu::<VistaNotepadVm>,
+        "The document text is painted on a white Canvas; the File menu is opened with Alt+Down.",
+        "As 01: the bevel resizable caption is 6 px taller than the capture's.",
+    );
+    compare_vm::<VistaMouseButtonsVm>(
+        &mut rows,
+        "vista",
+        "04-mouse-buttons",
+        Rect::new(46, 46, 414, 459),
+        Rect::new(46, 46, 418, 463),
+        |_| {},
+        "Mouse picture and folder preview are blank sunken Canvas boxes; all other controls are real widgets.",
+        "The client area is 398x423, the same as the XP dialog, so the measured client layout is shared. Vista push buttons are 23 px tall in bevel versus 21 px in the capture.",
+    );
+    compare_vm::<VistaPointerOptionsVm>(
+        &mut rows,
+        "vista",
+        "06-mouse-pointer-options",
+        Rect::new(46, 46, 414, 459),
+        Rect::new(46, 46, 418, 463),
+        |_| {},
+        "Pointer, Snap To and Visibility icons are Canvas glyphs; sliders and check boxes are real widgets.",
+        "Vista push buttons are 23 px tall in bevel versus 21 px in the capture.",
+    );
+    compare_vm::<VistaAppearanceVm>(
+        &mut rows,
+        "vista",
+        "09-window-color-appearance",
+        Rect::new(115, 107, 414, 459),
+        Rect::new(111, 106, 422, 458),
+        |_| {},
+        "The window preview is a Canvas primitive drawing; the color-scheme list is a ListBox; buttons and tabs are real widgets.",
+        "The capture's crop includes 4 px of the parent page on the left and 1 px above; the flat background uses the parent's light blue.",
+    );
+    compare_vm::<VistaComputerVm>(
+        &mut rows,
+        "vista",
+        "10-explorer-computer",
+        Rect::new(0, 0, 800, 575),
+        Rect::new(0, 0, 800, 575),
+        |_| {},
+        "Explorer icons are omitted or blank Canvas stand-ins; the details rows are labels over a ListView; the status pane is a Canvas drawing.",
+        "The capture is a maximized window (28 px caption, ~3 px frame). Bevel has no public maximize state in the harness, so this is an 800x575 resizable form: its 34 px caption and 8 px frame make the client 784x533 instead of the maximized client.",
+    );
+    compare_vm::<VistaMessageBoxVm>(
+        &mut rows,
+        "vista",
+        "11-message-box",
+        Rect::new(287, 229, 242, 169),
+        Rect::new(286, 226, 247, 176),
+        |_| {},
+        "The warning icon is a Canvas triangle; text and OK are real widgets.",
+        "None measured: the window is a fixed dialog with bevel's 8 px border and 28 px caption, which matches the capture.",
+    );
+    compare_vm::<VistaDateTimeVm>(
+        &mut rows,
+        "vista",
+        "12-date-and-time",
+        Rect::new(23, 23, 463, 461),
+        Rect::new(19, 19, 471, 465),
+        |_| {},
+        "The analog clock is a Canvas stand-in; the date/time text, buttons, group box and check box are real widgets; the blue help link is Canvas text.",
+        "The clock face and hands are approximate primitive drawings.",
+    );
+    compare_vm::<VistaRunVm>(
+        &mut rows,
+        "vista",
+        "14-run-dialog",
+        Rect::new(8, 333, 427, 233),
+        Rect::new(6, 329, 433, 235),
+        |_| {},
+        "The Run icon and UAC shield are Canvas glyphs; text, combo and buttons are real widgets.",
+        "The capture's crop includes 2 px of wallpaper left of the frame and 4 px above.",
+    );
+
+    write_vm_summary(&rows);
+    println!("VM lookalike comparisons: {} cases", rows.len());
+}
+
+fn write_vm_summary(rows: &[VmRow]) {
+    let mut text = String::new();
+    text.push_str("# VM reference lookalike comparisons\n\n");
+    text.push_str(
+        "Generated by `cargo test -p bevel --features theme-xp,theme-vista --test lookalike -- --ignored --nocapture`.\n\
+         Left column of each `-side.png` is the untracked lossless VM capture crop; right column is bevel.\n\
+         References are measurement-only and never copied into the repository.\n\n",
+    );
+    text.push_str(&format!(
+        "References: `{}` (override with `BEVEL_VM_REFERENCE`).\n\n",
+        vm_reference_dir()
+            .map(|p| p.display().to_string())
+            .unwrap_or_default()
+    ));
+    text.push_str(
+        "| case | window (x,y w×h) | crop (x,y w×h) | mean abs err (0-255) | pixels >2 |\n\
+         |------|------------------|----------------|---------------------:|----------:|\n",
+    );
+    for row in rows {
+        text.push_str(&format!(
+            "| {} | {},{} {}×{} | {},{} {}×{} | {:.2} | {} |\n",
+            row.case,
+            row.window.x,
+            row.window.y,
+            row.window.width,
+            row.window.height,
+            row.crop.x,
+            row.crop.y,
+            row.crop.width,
+            row.crop.height,
+            row.mean_error,
+            row.differing
+        ));
+    }
+    text.push_str(
+        "\n`mean abs err` and `pixels >2` compare the two crops numerically as guidance only; \
+         the request is a review render, not an art acceptance gate.\n\n",
+    );
+    text.push_str(
+        "Each bevel form is positioned at the window rectangle measured in the full 800×600 capture, \
+         so the window origin/size itself has no delta; the crop rectangle below is the capture's \
+         own crop and is applied to both images. Client coordinates of controls are measured from \
+         the capture's client origin. Where bevel's frame metrics differ (notably the Vista \
+         resizable caption), the following notes record it.\n\n",
+    );
+    text.push_str("## Stand-ins and measured deltas\n\n");
+    for row in rows {
+        text.push_str(&format!("### {}\n\n", row.case));
+        text.push_str(&format!("- Stand-ins: {}\n", row.standins));
+        text.push_str(&format!("- Deltas: {}\n\n", row.deltas));
+    }
+    std::fs::write(vm_out_dir().join("summary.md"), text).expect("write VM summary.md");
+}
+
+// ---------------------------------------------------------------------------
 // The review itself
 // ---------------------------------------------------------------------------
 
@@ -1247,6 +3118,9 @@ fn lookalike_review() {
     } else {
         println!("no Vista references found; skipped the Vista windows");
     }
+
+    // Comparison renders against the lossless XP SP3 / Vista SP2 VM captures.
+    vm_review();
 
     println!("done");
 }
