@@ -165,6 +165,12 @@ pub struct ThemeMetrics {
     /// The gap between caption buttons.
     #[serde(default = "default_caption_button_margin")]
     pub caption_button_gap: i32,
+    /// Whether a group box's top frame line runs through the vertical middle of its
+    /// caption and is broken around the caption, as XP draws it. When false, the part's
+    /// top edge is the frame line and the caption is painted over a face-colored gap
+    /// (Classic and Vista).
+    #[serde(default)]
+    pub group_box_caption_in_frame: bool,
     /// A scroll bar's width.
     pub scrollbar_size: i32,
     /// The width of a scroll bar's gripper.
@@ -289,6 +295,10 @@ pub struct ThemeMetrics {
     /// Space between two progress-bar blocks.
     #[serde(default = "default_progress_gap")]
     pub progress_gap: i32,
+    /// A track bar tick mark's length along the thumb's axis, in pixels. XP draws one-pixel
+    /// dots; Classic and Vista draw the measured three-pixel marks.
+    #[serde(default = "default_track_tick_length")]
+    pub track_tick_length: i32,
     /// One list, tree or combo row's height.
     pub row_height: i32,
     /// A message box's button width.
@@ -349,6 +359,7 @@ impl From<Metrics> for ThemeMetrics {
             caption_button_right: 2,
             fixed_caption_button_right: 0,
             caption_button_gap: 2,
+            group_box_caption_in_frame: false,
             menu_bar_padding: default_menu_bar_padding(),
             menu_item_height: default_menu_item_height(),
             menu_separator_height: default_menu_separator_height(),
@@ -385,6 +396,7 @@ impl From<Metrics> for ThemeMetrics {
             combo_button_width: default_combo_button_width(),
             splitter_size: default_splitter_size(),
             progress_gap: default_progress_gap(),
+            track_tick_length: default_track_tick_length(),
             dialog_button_width: default_dialog_button_width(),
             dialog_button_height: default_dialog_button_height(),
             dialog_margin: default_dialog_margin(),
@@ -510,6 +522,9 @@ const fn default_splitter_size() -> i32 {
 }
 const fn default_progress_gap() -> i32 {
     2
+}
+const fn default_track_tick_length() -> i32 {
+    3
 }
 const fn default_dialog_button_width() -> i32 {
     75
@@ -1449,6 +1464,7 @@ fn validate_metrics(file: &str, metrics: &ThemeMetrics) -> Result<(), Error> {
         ("combo_button_width", metrics.combo_button_width),
         ("splitter_size", metrics.splitter_size),
         ("progress_gap", metrics.progress_gap),
+        ("track_tick_length", metrics.track_tick_length),
         ("row_height", metrics.row_height),
         ("dialog_button_width", metrics.dialog_button_width),
         ("dialog_button_height", metrics.dialog_button_height),

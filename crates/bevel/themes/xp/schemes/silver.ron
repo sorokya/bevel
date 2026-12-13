@@ -211,6 +211,13 @@ Scheme(
         "track_thumb_bottom": "#e5e3d6",
         "track_thumb_border": "#7f7d75",
         "track_thumb_grip": "#7f7d75",
+        // Derived, not seen: Silver tints the measured thumb face and bevel toward the
+        // silver scheme (the lossless set has no Silver track bar).
+        "track_thumb_face": "#f5f5f5",
+        "track_thumb_edge": "#c3c5c9",
+        "track_thumb_shadow": "#7d8085",
+        "track_thumb_bevel_light": "#e1e1e1",
+        "track_thumb_bevel_dark": "#c9c9cb",
         "track_thumb_hot_top": "#fff9ea",
         "track_thumb_hot_bottom": "#ffe8b6",
         "track_thumb_pressed_top": "#e6c98e",

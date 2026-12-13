@@ -211,6 +211,13 @@ Scheme(
         "track_thumb_bottom": "#e5e3d6",
         "track_thumb_border": "#7f7d75",
         "track_thumb_grip": "#7f7d75",
+        // Derived, not seen: Olive tints the measured thumb face and bevel toward the
+        // olive scheme (the lossless set has no Olive track bar).
+        "track_thumb_face": "#f4f3e7",
+        "track_thumb_edge": "#bdbd9f",
+        "track_thumb_shadow": "#7a7c64",
+        "track_thumb_bevel_light": "#dedcd0",
+        "track_thumb_bevel_dark": "#c6c5b0",
         "track_thumb_hot_top": "#fff9ea",
         "track_thumb_hot_bottom": "#ffe8b6",
         "track_thumb_pressed_top": "#e6c98e",

@@ -381,9 +381,10 @@ impl<M: 'static> TrackBar<M> {
         let length = self.thumb_length();
         let values = self.tick_values();
         let travel = self.length() - 2 * TICK_INSET - 1;
+        // XP's theme metric makes each tick a single dot; Classic falls back to 3 px marks.
+        let len = cx.metrics().track_tick_length.max(1);
         for value in &values {
             let along = self.place(*value, TICK_INSET, travel);
-            let len = 3;
             if matches!(self.ticks, TickMarks::BottomRight | TickMarks::Both) {
                 let start = thumb_across + length + 1;
                 let rect = self.rect(along, start, 1, len).translate(origin);

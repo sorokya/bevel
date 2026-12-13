@@ -1458,9 +1458,11 @@ RoundedRect(
             ),
         ],
         "Button.GroupBox.Normal": [
+            // A one-pixel Luna frame with 3 px rounded corners; the widget moves it down to
+            // the caption's middle and clips the line around the caption (xp-cpl-mouse).
             RoundedRect(
                 rect: (x: 0, y: 0, width: 24, height: 24),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
                 border: (role: "groupbox_border", width: 1),
             ),
         ],
@@ -3331,584 +3333,982 @@ Gradient(
                 ),
         ],
         "TrackBar.Thumb.Normal": [
-Polygon(
-                points: [(1.0, 0.0), (10.0, 0.0), (11.0, 1.0), (11.0, 16.0), (6.0, 21.0), (5.0, 21.0), (0.0, 16.0), (0.0, 1.0)],
+            Polygon(
+                points: [(1.0, 0.0), (10.0, 0.0), (11.0, 1.0), (11.0, 14.0), (6.0, 20.0), (5.0, 20.0), (0.0, 14.0), (0.0, 1.0)],
                 fill: Gradient(
-                    rect: (x: 0, y: 0, width: 11, height: 21),
                     direction: Vertical,
                     stops: [
-                        (at: 0.000000, role: "track_thumb_green"),
-                        (at: 0.150000, role: "track_thumb_top"),
-                        (at: 0.760000, role: "track_thumb_bottom"),
+                        (at: 0.000, role: "track_thumb_face"),
+                        (at: 1.000, role: "track_thumb_face"),
                     ],
                 ),
-                border: (role: "track_thumb_border", width: 1),
+                border: (role: "track_thumb_green_dark", width: 1),
             ),
-RoundedRect(
-                rect: (x: 4, y: 9, width: 3, height: 1),
-                fill: Solid((role: "track_thumb_grip")),
-            ),
-        ],
-        "TrackBar.ThumbVert.Normal": [
-RoundedRect(
-                rect: (x: 0, y: 0, width: 21, height: 11),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                fill: Gradient(
-                    rect: (x: 0, y: 0, width: 21, height: 11),
-                    direction: Horizontal,
-                    stops: [
-                        (at: 0.0000, role: "track_thumb_top"),
-                        (at: 1.0000, role: "track_thumb_bottom"),
-                    ],
-                ),
-                border: (role: "track_thumb_border", width: 1),
-            ),
-RoundedRect(
-                rect: (x: 0, y: 2, width: 2, height: 7),
-                fill: Solid((role: "track_thumb_green")),
-            ),
-Pattern(
-                at: (9, 4),
-                rows: [
-                    "...",
-                    "###",
-                    "...",
+            Gradient(
+                rect: (x: 1, y: 1, width: 9, height: 3),
+                direction: Vertical,
+                stops: [
+                    (at: 0.000, role: "checkbox_mark_light"),
+                    (at: 1.000, role: "track_thumb_green"),
                 ],
-                colors: {
-                    "#": (role: "track_thumb_grip"),
-                },
             ),
-RoundedRect(
-                rect: (x: 19, y: 2, width: 2, height: 7),
-                fill: Solid((role: "track_thumb_green")),
+            RoundedRect(
+                rect: (x: 1, y: 0, width: 9, height: 1),
+                fill: Solid((role: "track_thumb_edge")),
             ),
-        ],
-        "TrackBar.Thumb.Hot": [
-Polygon(
-                points: [(1.0, 0.0), (10.0, 0.0), (11.0, 1.0), (11.0, 16.0), (6.0, 21.0), (5.0, 21.0), (0.0, 16.0), (0.0, 1.0)],
-                fill: Gradient(
-                    rect: (x: 0, y: 0, width: 11, height: 21),
-                    direction: Vertical,
-                    stops: [
-                        (at: 0.000000, role: "track_thumb_green"),
-                        (at: 0.150000, role: "track_thumb_hot_top"),
-                        (at: 0.760000, role: "track_thumb_hot_bottom"),
-                    ],
-                ),
-                border: (role: "track_thumb_border", width: 1),
+            RoundedRect(
+                rect: (x: 0, y: 1, width: 1, height: 13),
+                fill: Solid((role: "track_thumb_edge")),
             ),
-RoundedRect(
-                rect: (x: 4, y: 9, width: 3, height: 1),
-                fill: Solid((role: "track_thumb_grip")),
+            RoundedRect(
+                rect: (x: 8, y: 1, width: 1, height: 13),
+                fill: Solid((role: "track_thumb_bevel_light")),
             ),
-        ],
-        "TrackBar.ThumbVert.Hot": [
-RoundedRect(
-                rect: (x: 0, y: 0, width: 21, height: 11),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                fill: Gradient(
-                    rect: (x: 0, y: 0, width: 21, height: 11),
-                    direction: Horizontal,
-                    stops: [
-                        (at: 0.0000, role: "track_thumb_hot_top"),
-                        (at: 1.0000, role: "track_thumb_hot_bottom"),
-                    ],
-                ),
-                border: (role: "track_thumb_border", width: 1),
+            RoundedRect(
+                rect: (x: 9, y: 1, width: 1, height: 13),
+                fill: Solid((role: "track_thumb_bevel_dark")),
             ),
-RoundedRect(
-                rect: (x: 0, y: 2, width: 2, height: 7),
-                fill: Solid((role: "track_thumb_green")),
-            ),
-Pattern(
-                at: (9, 4),
-                rows: [
-                    "...",
-                    "###",
-                    "...",
-                ],
-                colors: {
-                    "#": (role: "track_thumb_grip"),
-                },
-            ),
-RoundedRect(
-                rect: (x: 19, y: 2, width: 2, height: 7),
-                fill: Solid((role: "track_thumb_green")),
-            ),
-        ],
-        "TrackBar.Thumb.Pressed": [
-Polygon(
-                points: [(1.0, 0.0), (10.0, 0.0), (11.0, 1.0), (11.0, 16.0), (6.0, 21.0), (5.0, 21.0), (0.0, 16.0), (0.0, 1.0)],
-                fill: Gradient(
-                    rect: (x: 0, y: 0, width: 11, height: 21),
-                    direction: Vertical,
-                    stops: [
-                        (at: 0.000000, role: "track_thumb_green_dark"),
-                        (at: 0.150000, role: "track_thumb_pressed_top"),
-                        (at: 0.760000, role: "track_thumb_pressed_bottom"),
-                    ],
-                ),
-                border: (role: "track_thumb_border", width: 1),
-            ),
-RoundedRect(
-                rect: (x: 4, y: 9, width: 3, height: 1),
-                fill: Solid((role: "track_thumb_grip")),
-            ),
-        ],
-        "TrackBar.ThumbVert.Pressed": [
-RoundedRect(
-                rect: (x: 0, y: 0, width: 21, height: 11),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                fill: Gradient(
-                    rect: (x: 0, y: 0, width: 21, height: 11),
-                    direction: Horizontal,
-                    stops: [
-                        (at: 0.0000, role: "track_thumb_pressed_top"),
-                        (at: 1.0000, role: "track_thumb_pressed_bottom"),
-                    ],
-                ),
-                border: (role: "track_thumb_border", width: 1),
-            ),
-RoundedRect(
-                rect: (x: 0, y: 2, width: 2, height: 7),
-                fill: Solid((role: "track_thumb_green_dark")),
-            ),
-Pattern(
-                at: (9, 4),
-                rows: [
-                    "...",
-                    "###",
-                    "...",
-                ],
-                colors: {
-                    "#": (role: "track_thumb_grip"),
-                },
-            ),
-RoundedRect(
-                rect: (x: 19, y: 2, width: 2, height: 7),
-                fill: Solid((role: "track_thumb_green_dark")),
-            ),
-        ],
-        "TrackBar.Thumb.Disabled": [
-Polygon(
-                points: [(1.0, 0.0), (10.0, 0.0), (11.0, 1.0), (11.0, 16.0), (6.0, 21.0), (5.0, 21.0), (0.0, 16.0), (0.0, 1.0)],
-                fill: Gradient(
-                    rect: (x: 0, y: 0, width: 11, height: 21),
-                    direction: Vertical,
-                    stops: [
-                        (at: 0.000000, role: "checkbox_mark_disabled"),
-                        (at: 0.150000, role: "track_thumb_disabled_face"),
-                    ],
-                ),
-                border: (role: "track_thumb_disabled_border", width: 1),
-            ),
-RoundedRect(
-                rect: (x: 4, y: 9, width: 3, height: 1),
-                fill: Solid((role: "track_thumb_grip")),
-            ),
-        ],
-        "TrackBar.ThumbVert.Disabled": [
-RoundedRect(
-                rect: (x: 0, y: 0, width: 21, height: 11),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                fill: Gradient(
-                    rect: (x: 0, y: 0, width: 21, height: 11),
-                    direction: Horizontal,
-                    stops: [
-                        (at: 0.000000, role: "track_thumb_disabled_face"),
-                    ],
-                ),
-                border: (role: "track_thumb_disabled_border", width: 1),
-            ),
-RoundedRect(
-                rect: (x: 0, y: 2, width: 2, height: 7),
-                fill: Solid((role: "checkbox_mark_disabled")),
-            ),
-Pattern(
-                at: (9, 4),
-                rows: [
-                    "...",
-                    "###",
-                    "...",
-                ],
-                colors: {
-                    "#": (role: "track_thumb_grip"),
-                },
-            ),
-RoundedRect(
-                rect: (x: 19, y: 2, width: 2, height: 7),
-                fill: Solid((role: "checkbox_mark_disabled")),
+            RoundedRect(
+                rect: (x: 10, y: 1, width: 1, height: 13),
+                fill: Solid((role: "track_thumb_shadow")),
             ),
         ],
         "TrackBar.ThumbUp.Normal": [
-Polygon(
-                points: [(1.0, 0.0), (10.0, 0.0), (11.0, 1.0), (11.0, 16.0), (6.0, 21.0), (5.0, 21.0), (0.0, 16.0), (0.0, 1.0)],
+            Polygon(
+                points: [(1.0, 20.0), (10.0, 20.0), (11.0, 19.0), (11.0, 6.0), (6.0, 0.0), (5.0, 0.0), (0.0, 6.0), (0.0, 19.0)],
                 fill: Gradient(
-                    rect: (x: 0, y: 0, width: 11, height: 21),
                     direction: Vertical,
                     stops: [
-                        (at: 0.000000, role: "track_thumb_green"),
-                        (at: 0.150000, role: "track_thumb_top"),
-                        (at: 0.760000, role: "track_thumb_bottom"),
+                        (at: 0.000, role: "track_thumb_face"),
+                        (at: 1.000, role: "track_thumb_face"),
                     ],
                 ),
-                border: (role: "track_thumb_border", width: 1),
+                border: (role: "track_thumb_green_dark", width: 1),
             ),
-RoundedRect(
-                rect: (x: 4, y: 9, width: 3, height: 1),
-                fill: Solid((role: "track_thumb_grip")),
-            ),
-        ],
-        "TrackBar.ThumbUp.Hot": [
-Polygon(
-                points: [(1.0, 0.0), (10.0, 0.0), (11.0, 1.0), (11.0, 16.0), (6.0, 21.0), (5.0, 21.0), (0.0, 16.0), (0.0, 1.0)],
-                fill: Gradient(
-                    rect: (x: 0, y: 0, width: 11, height: 21),
-                    direction: Vertical,
-                    stops: [
-                        (at: 0.000000, role: "track_thumb_green"),
-                        (at: 0.150000, role: "track_thumb_hot_top"),
-                        (at: 0.760000, role: "track_thumb_hot_bottom"),
-                    ],
-                ),
-                border: (role: "track_thumb_border", width: 1),
-            ),
-RoundedRect(
-                rect: (x: 4, y: 9, width: 3, height: 1),
-                fill: Solid((role: "track_thumb_grip")),
-            ),
-        ],
-        "TrackBar.ThumbUp.Pressed": [
-Polygon(
-                points: [(1.0, 0.0), (10.0, 0.0), (11.0, 1.0), (11.0, 16.0), (6.0, 21.0), (5.0, 21.0), (0.0, 16.0), (0.0, 1.0)],
-                fill: Gradient(
-                    rect: (x: 0, y: 0, width: 11, height: 21),
-                    direction: Vertical,
-                    stops: [
-                        (at: 0.000000, role: "track_thumb_green_dark"),
-                        (at: 0.150000, role: "track_thumb_pressed_top"),
-                        (at: 0.760000, role: "track_thumb_pressed_bottom"),
-                    ],
-                ),
-                border: (role: "track_thumb_border", width: 1),
-            ),
-RoundedRect(
-                rect: (x: 4, y: 9, width: 3, height: 1),
-                fill: Solid((role: "track_thumb_grip")),
-            ),
-        ],
-        "TrackBar.ThumbUp.Disabled": [
-Polygon(
-                points: [(1.0, 0.0), (10.0, 0.0), (11.0, 1.0), (11.0, 16.0), (6.0, 21.0), (5.0, 21.0), (0.0, 16.0), (0.0, 1.0)],
-                fill: Gradient(
-                    rect: (x: 0, y: 0, width: 11, height: 21),
-                    direction: Vertical,
-                    stops: [
-                        (at: 0.000000, role: "checkbox_mark_disabled"),
-                        (at: 0.150000, role: "track_thumb_disabled_face"),
-                    ],
-                ),
-                border: (role: "track_thumb_disabled_border", width: 1),
-            ),
-RoundedRect(
-                rect: (x: 4, y: 9, width: 3, height: 1),
-                fill: Solid((role: "track_thumb_grip")),
-            ),
-        ],
-        "TrackBar.ThumbRect.Normal": [
-RoundedRect(
-                rect: (x: 0, y: 0, width: 11, height: 21),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                fill: Gradient(
-                    rect: (x: 0, y: 0, width: 11, height: 21),
-                    direction: Vertical,
-                    stops: [
-                        (at: 0.0000, role: "track_thumb_top"),
-                        (at: 1.0000, role: "track_thumb_bottom"),
-                    ],
-                ),
-                border: (role: "track_thumb_border", width: 1),
-            ),
-RoundedRect(
-                rect: (x: 2, y: 0, width: 7, height: 2),
-                fill: Solid((role: "track_thumb_green")),
-            ),
-Pattern(
-                at: (4, 9),
-                rows: [
-                    "...",
-                    "###",
-                    "...",
+            Gradient(
+                rect: (x: 1, y: 17, width: 9, height: 3),
+                direction: Vertical,
+                stops: [
+                    (at: 0.000, role: "track_thumb_green"),
+                    (at: 1.000, role: "checkbox_mark_light"),
                 ],
-                colors: {
-                    "#": (role: "track_thumb_grip"),
-                },
             ),
-RoundedRect(
-                rect: (x: 2, y: 19, width: 7, height: 2),
-                fill: Solid((role: "track_thumb_green")),
+            RoundedRect(
+                rect: (x: 1, y: 20, width: 9, height: 1),
+                fill: Solid((role: "track_thumb_edge")),
             ),
-        ],
-        "TrackBar.ThumbRect.Hot": [
-RoundedRect(
-                rect: (x: 0, y: 0, width: 11, height: 21),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                fill: Gradient(
-                    rect: (x: 0, y: 0, width: 11, height: 21),
-                    direction: Vertical,
-                    stops: [
-                        (at: 0.0000, role: "track_thumb_hot_top"),
-                        (at: 1.0000, role: "track_thumb_hot_bottom"),
-                    ],
-                ),
-                border: (role: "track_thumb_border", width: 1),
+            RoundedRect(
+                rect: (x: 0, y: 7, width: 1, height: 13),
+                fill: Solid((role: "track_thumb_edge")),
             ),
-RoundedRect(
-                rect: (x: 2, y: 0, width: 7, height: 2),
-                fill: Solid((role: "track_thumb_green")),
+            RoundedRect(
+                rect: (x: 8, y: 7, width: 1, height: 13),
+                fill: Solid((role: "track_thumb_bevel_light")),
             ),
-Pattern(
-                at: (4, 9),
-                rows: [
-                    "...",
-                    "###",
-                    "...",
-                ],
-                colors: {
-                    "#": (role: "track_thumb_grip"),
-                },
+            RoundedRect(
+                rect: (x: 9, y: 7, width: 1, height: 13),
+                fill: Solid((role: "track_thumb_bevel_dark")),
             ),
-RoundedRect(
-                rect: (x: 2, y: 19, width: 7, height: 2),
-                fill: Solid((role: "track_thumb_green")),
-            ),
-        ],
-        "TrackBar.ThumbRect.Pressed": [
-RoundedRect(
-                rect: (x: 0, y: 0, width: 11, height: 21),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                fill: Gradient(
-                    rect: (x: 0, y: 0, width: 11, height: 21),
-                    direction: Vertical,
-                    stops: [
-                        (at: 0.0000, role: "track_thumb_pressed_top"),
-                        (at: 1.0000, role: "track_thumb_pressed_bottom"),
-                    ],
-                ),
-                border: (role: "track_thumb_border", width: 1),
-            ),
-RoundedRect(
-                rect: (x: 2, y: 0, width: 7, height: 2),
-                fill: Solid((role: "track_thumb_green_dark")),
-            ),
-Pattern(
-                at: (4, 9),
-                rows: [
-                    "...",
-                    "###",
-                    "...",
-                ],
-                colors: {
-                    "#": (role: "track_thumb_grip"),
-                },
-            ),
-RoundedRect(
-                rect: (x: 2, y: 19, width: 7, height: 2),
-                fill: Solid((role: "track_thumb_green_dark")),
-            ),
-        ],
-        "TrackBar.ThumbRect.Disabled": [
-RoundedRect(
-                rect: (x: 0, y: 0, width: 11, height: 21),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                fill: Gradient(
-                    rect: (x: 0, y: 0, width: 11, height: 21),
-                    direction: Vertical,
-                    stops: [
-                        (at: 0.000000, role: "track_thumb_disabled_face"),
-                    ],
-                ),
-                border: (role: "track_thumb_disabled_border", width: 1),
-            ),
-RoundedRect(
-                rect: (x: 2, y: 0, width: 7, height: 2),
-                fill: Solid((role: "checkbox_mark_disabled")),
-            ),
-Pattern(
-                at: (4, 9),
-                rows: [
-                    "...",
-                    "###",
-                    "...",
-                ],
-                colors: {
-                    "#": (role: "track_thumb_grip"),
-                },
-            ),
-RoundedRect(
-                rect: (x: 2, y: 19, width: 7, height: 2),
-                fill: Solid((role: "checkbox_mark_disabled")),
+            RoundedRect(
+                rect: (x: 10, y: 7, width: 1, height: 13),
+                fill: Solid((role: "track_thumb_shadow")),
             ),
         ],
         "TrackBar.ThumbRight.Normal": [
-Polygon(
-                points: [(5.0, 0.0), (21.0, 0.0), (21.0, 11.0), (5.0, 11.0), (0.0, 5.5)],
+            Polygon(
+                points: [(1.0, 0.0), (14.0, 0.0), (20.0, 4.0), (20.0, 6.0), (14.0, 10.0), (1.0, 10.0), (0.0, 9.0), (0.0, 1.0)],
                 fill: Gradient(
-                    rect: (x: 0, y: 0, width: 21, height: 11),
-                    direction: Horizontal,
+                    direction: Vertical,
                     stops: [
-                        (at: 0.000000, role: "track_thumb_bottom"),
-                        (at: 0.180000, role: "track_thumb_top"),
-                        (at: 0.900000, role: "track_thumb_green"),
+                        (at: 0.000, role: "track_thumb_face"),
+                        (at: 1.000, role: "track_thumb_face"),
                     ],
                 ),
-                border: (role: "track_thumb_border", width: 1),
+                border: (role: "track_thumb_green_dark", width: 1),
             ),
-RoundedRect(
-                rect: (x: 11, y: 5, width: 3, height: 1),
-                fill: Solid((role: "track_thumb_grip")),
+            Gradient(
+                rect: (x: 1, y: 1, width: 3, height: 9),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "checkbox_mark_light"),
+                    (at: 1.000, role: "track_thumb_green"),
+                ],
             ),
-        ],
-        "TrackBar.ThumbRight.Hot": [
-Polygon(
-                points: [(5.0, 0.0), (21.0, 0.0), (21.0, 11.0), (5.0, 11.0), (0.0, 5.5)],
-                fill: Gradient(
-                    rect: (x: 0, y: 0, width: 21, height: 11),
-                    direction: Horizontal,
-                    stops: [
-                        (at: 0.000000, role: "track_thumb_hot_bottom"),
-                        (at: 0.180000, role: "track_thumb_hot_top"),
-                        (at: 0.900000, role: "track_thumb_green"),
-                    ],
-                ),
-                border: (role: "track_thumb_border", width: 1),
+            RoundedRect(
+                rect: (x: 0, y: 1, width: 1, height: 9),
+                fill: Solid((role: "track_thumb_edge")),
             ),
-RoundedRect(
-                rect: (x: 11, y: 5, width: 3, height: 1),
-                fill: Solid((role: "track_thumb_grip")),
+            RoundedRect(
+                rect: (x: 1, y: 0, width: 13, height: 1),
+                fill: Solid((role: "track_thumb_edge")),
             ),
-        ],
-        "TrackBar.ThumbRight.Pressed": [
-Polygon(
-                points: [(5.0, 0.0), (21.0, 0.0), (21.0, 11.0), (5.0, 11.0), (0.0, 5.5)],
-                fill: Gradient(
-                    rect: (x: 0, y: 0, width: 21, height: 11),
-                    direction: Horizontal,
-                    stops: [
-                        (at: 0.000000, role: "track_thumb_pressed_bottom"),
-                        (at: 0.180000, role: "track_thumb_pressed_top"),
-                        (at: 0.900000, role: "track_thumb_green_dark"),
-                    ],
-                ),
-                border: (role: "track_thumb_border", width: 1),
+            RoundedRect(
+                rect: (x: 1, y: 8, width: 13, height: 1),
+                fill: Solid((role: "track_thumb_bevel_light")),
             ),
-RoundedRect(
-                rect: (x: 11, y: 5, width: 3, height: 1),
-                fill: Solid((role: "track_thumb_grip")),
+            RoundedRect(
+                rect: (x: 1, y: 9, width: 13, height: 1),
+                fill: Solid((role: "track_thumb_bevel_dark")),
             ),
-        ],
-        "TrackBar.ThumbRight.Disabled": [
-Polygon(
-                points: [(5.0, 0.0), (21.0, 0.0), (21.0, 11.0), (5.0, 11.0), (0.0, 5.5)],
-                fill: Gradient(
-                    rect: (x: 0, y: 0, width: 21, height: 11),
-                    direction: Horizontal,
-                    stops: [
-                        (at: 0.000000, role: "track_thumb_disabled_face"),
-                        (at: 0.900000, role: "checkbox_mark_disabled"),
-                    ],
-                ),
-                border: (role: "track_thumb_disabled_border", width: 1),
-            ),
-RoundedRect(
-                rect: (x: 11, y: 5, width: 3, height: 1),
-                fill: Solid((role: "track_thumb_grip")),
+            RoundedRect(
+                rect: (x: 1, y: 10, width: 13, height: 1),
+                fill: Solid((role: "track_thumb_shadow")),
             ),
         ],
         "TrackBar.ThumbLeft.Normal": [
-Polygon(
-                points: [(0.0, 0.0), (16.0, 0.0), (21.0, 5.5), (16.0, 11.0), (0.0, 11.0)],
+            Polygon(
+                points: [(19.0, 0.0), (6.0, 0.0), (0.0, 4.0), (0.0, 6.0), (6.0, 10.0), (19.0, 10.0), (20.0, 9.0), (20.0, 1.0)],
                 fill: Gradient(
-                    rect: (x: 0, y: 0, width: 21, height: 11),
-                    direction: Horizontal,
+                    direction: Vertical,
                     stops: [
-                        (at: 0.000000, role: "track_thumb_green"),
-                        (at: 0.220000, role: "track_thumb_top"),
-                        (at: 1.000000, role: "track_thumb_bottom"),
+                        (at: 0.000, role: "track_thumb_face"),
+                        (at: 1.000, role: "track_thumb_face"),
                     ],
                 ),
-                border: (role: "track_thumb_border", width: 1),
+                border: (role: "track_thumb_green_dark", width: 1),
             ),
-RoundedRect(
-                rect: (x: 7, y: 5, width: 3, height: 1),
-                fill: Solid((role: "track_thumb_grip")),
+            Gradient(
+                rect: (x: 17, y: 1, width: 3, height: 9),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "track_thumb_green"),
+                    (at: 1.000, role: "checkbox_mark_light"),
+                ],
+            ),
+            RoundedRect(
+                rect: (x: 20, y: 1, width: 1, height: 9),
+                fill: Solid((role: "track_thumb_edge")),
+            ),
+            RoundedRect(
+                rect: (x: 7, y: 0, width: 13, height: 1),
+                fill: Solid((role: "track_thumb_edge")),
+            ),
+            RoundedRect(
+                rect: (x: 7, y: 8, width: 13, height: 1),
+                fill: Solid((role: "track_thumb_bevel_light")),
+            ),
+            RoundedRect(
+                rect: (x: 7, y: 9, width: 13, height: 1),
+                fill: Solid((role: "track_thumb_bevel_dark")),
+            ),
+            RoundedRect(
+                rect: (x: 7, y: 10, width: 13, height: 1),
+                fill: Solid((role: "track_thumb_shadow")),
+            ),
+        ],
+        "TrackBar.Thumb.Hot": [
+            Polygon(
+                points: [(1.0, 0.0), (10.0, 0.0), (11.0, 1.0), (11.0, 14.0), (6.0, 20.0), (5.0, 20.0), (0.0, 14.0), (0.0, 1.0)],
+                fill: Gradient(
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "track_thumb_hot_top"),
+                        (at: 1.000, role: "track_thumb_hot_bottom"),
+                    ],
+                ),
+                border: (role: "track_thumb_green_dark", width: 1),
+            ),
+            Gradient(
+                rect: (x: 1, y: 1, width: 9, height: 3),
+                direction: Vertical,
+                stops: [
+                    (at: 0.000, role: "checkbox_mark_light"),
+                    (at: 1.000, role: "track_thumb_green"),
+                ],
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 0, width: 9, height: 1),
+                fill: Solid((role: "track_thumb_edge")),
+            ),
+            RoundedRect(
+                rect: (x: 0, y: 1, width: 1, height: 13),
+                fill: Solid((role: "track_thumb_edge")),
+            ),
+            RoundedRect(
+                rect: (x: 8, y: 1, width: 1, height: 13),
+                fill: Solid((role: "track_thumb_bevel_light")),
+            ),
+            RoundedRect(
+                rect: (x: 9, y: 1, width: 1, height: 13),
+                fill: Solid((role: "track_thumb_bevel_dark")),
+            ),
+            RoundedRect(
+                rect: (x: 10, y: 1, width: 1, height: 13),
+                fill: Solid((role: "track_thumb_shadow")),
+            ),
+        ],
+        "TrackBar.ThumbUp.Hot": [
+            Polygon(
+                points: [(1.0, 20.0), (10.0, 20.0), (11.0, 19.0), (11.0, 6.0), (6.0, 0.0), (5.0, 0.0), (0.0, 6.0), (0.0, 19.0)],
+                fill: Gradient(
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "track_thumb_hot_top"),
+                        (at: 1.000, role: "track_thumb_hot_bottom"),
+                    ],
+                ),
+                border: (role: "track_thumb_green_dark", width: 1),
+            ),
+            Gradient(
+                rect: (x: 1, y: 17, width: 9, height: 3),
+                direction: Vertical,
+                stops: [
+                    (at: 0.000, role: "track_thumb_green"),
+                    (at: 1.000, role: "checkbox_mark_light"),
+                ],
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 20, width: 9, height: 1),
+                fill: Solid((role: "track_thumb_edge")),
+            ),
+            RoundedRect(
+                rect: (x: 0, y: 7, width: 1, height: 13),
+                fill: Solid((role: "track_thumb_edge")),
+            ),
+            RoundedRect(
+                rect: (x: 8, y: 7, width: 1, height: 13),
+                fill: Solid((role: "track_thumb_bevel_light")),
+            ),
+            RoundedRect(
+                rect: (x: 9, y: 7, width: 1, height: 13),
+                fill: Solid((role: "track_thumb_bevel_dark")),
+            ),
+            RoundedRect(
+                rect: (x: 10, y: 7, width: 1, height: 13),
+                fill: Solid((role: "track_thumb_shadow")),
+            ),
+        ],
+        "TrackBar.ThumbRight.Hot": [
+            Polygon(
+                points: [(1.0, 0.0), (14.0, 0.0), (20.0, 4.0), (20.0, 6.0), (14.0, 10.0), (1.0, 10.0), (0.0, 9.0), (0.0, 1.0)],
+                fill: Gradient(
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "track_thumb_hot_top"),
+                        (at: 1.000, role: "track_thumb_hot_bottom"),
+                    ],
+                ),
+                border: (role: "track_thumb_green_dark", width: 1),
+            ),
+            Gradient(
+                rect: (x: 1, y: 1, width: 3, height: 9),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "checkbox_mark_light"),
+                    (at: 1.000, role: "track_thumb_green"),
+                ],
+            ),
+            RoundedRect(
+                rect: (x: 0, y: 1, width: 1, height: 9),
+                fill: Solid((role: "track_thumb_edge")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 0, width: 13, height: 1),
+                fill: Solid((role: "track_thumb_edge")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 8, width: 13, height: 1),
+                fill: Solid((role: "track_thumb_bevel_light")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 9, width: 13, height: 1),
+                fill: Solid((role: "track_thumb_bevel_dark")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 10, width: 13, height: 1),
+                fill: Solid((role: "track_thumb_shadow")),
             ),
         ],
         "TrackBar.ThumbLeft.Hot": [
-Polygon(
-                points: [(0.0, 0.0), (16.0, 0.0), (21.0, 5.5), (16.0, 11.0), (0.0, 11.0)],
+            Polygon(
+                points: [(19.0, 0.0), (6.0, 0.0), (0.0, 4.0), (0.0, 6.0), (6.0, 10.0), (19.0, 10.0), (20.0, 9.0), (20.0, 1.0)],
                 fill: Gradient(
-                    rect: (x: 0, y: 0, width: 21, height: 11),
-                    direction: Horizontal,
+                    direction: Vertical,
                     stops: [
-                        (at: 0.000000, role: "track_thumb_green"),
-                        (at: 0.220000, role: "track_thumb_hot_top"),
-                        (at: 1.000000, role: "track_thumb_hot_bottom"),
+                        (at: 0.000, role: "track_thumb_hot_top"),
+                        (at: 1.000, role: "track_thumb_hot_bottom"),
                     ],
                 ),
-                border: (role: "track_thumb_border", width: 1),
+                border: (role: "track_thumb_green_dark", width: 1),
             ),
-RoundedRect(
-                rect: (x: 7, y: 5, width: 3, height: 1),
-                fill: Solid((role: "track_thumb_grip")),
+            Gradient(
+                rect: (x: 17, y: 1, width: 3, height: 9),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "track_thumb_green"),
+                    (at: 1.000, role: "checkbox_mark_light"),
+                ],
+            ),
+            RoundedRect(
+                rect: (x: 20, y: 1, width: 1, height: 9),
+                fill: Solid((role: "track_thumb_edge")),
+            ),
+            RoundedRect(
+                rect: (x: 7, y: 0, width: 13, height: 1),
+                fill: Solid((role: "track_thumb_edge")),
+            ),
+            RoundedRect(
+                rect: (x: 7, y: 8, width: 13, height: 1),
+                fill: Solid((role: "track_thumb_bevel_light")),
+            ),
+            RoundedRect(
+                rect: (x: 7, y: 9, width: 13, height: 1),
+                fill: Solid((role: "track_thumb_bevel_dark")),
+            ),
+            RoundedRect(
+                rect: (x: 7, y: 10, width: 13, height: 1),
+                fill: Solid((role: "track_thumb_shadow")),
+            ),
+        ],
+        "TrackBar.Thumb.Pressed": [
+            Polygon(
+                points: [(1.0, 0.0), (10.0, 0.0), (11.0, 1.0), (11.0, 14.0), (6.0, 20.0), (5.0, 20.0), (0.0, 14.0), (0.0, 1.0)],
+                fill: Gradient(
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "track_thumb_pressed_top"),
+                        (at: 1.000, role: "track_thumb_pressed_bottom"),
+                    ],
+                ),
+                border: (role: "track_thumb_green_dark", width: 1),
+            ),
+            Gradient(
+                rect: (x: 1, y: 1, width: 9, height: 3),
+                direction: Vertical,
+                stops: [
+                    (at: 0.000, role: "track_thumb_green"),
+                    (at: 1.000, role: "track_thumb_green_dark"),
+                ],
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 0, width: 9, height: 1),
+                fill: Solid((role: "track_thumb_edge")),
+            ),
+            RoundedRect(
+                rect: (x: 0, y: 1, width: 1, height: 13),
+                fill: Solid((role: "track_thumb_edge")),
+            ),
+            RoundedRect(
+                rect: (x: 8, y: 1, width: 1, height: 13),
+                fill: Solid((role: "track_thumb_bevel_light")),
+            ),
+            RoundedRect(
+                rect: (x: 9, y: 1, width: 1, height: 13),
+                fill: Solid((role: "track_thumb_bevel_dark")),
+            ),
+            RoundedRect(
+                rect: (x: 10, y: 1, width: 1, height: 13),
+                fill: Solid((role: "track_thumb_shadow")),
+            ),
+        ],
+        "TrackBar.ThumbUp.Pressed": [
+            Polygon(
+                points: [(1.0, 20.0), (10.0, 20.0), (11.0, 19.0), (11.0, 6.0), (6.0, 0.0), (5.0, 0.0), (0.0, 6.0), (0.0, 19.0)],
+                fill: Gradient(
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "track_thumb_pressed_top"),
+                        (at: 1.000, role: "track_thumb_pressed_bottom"),
+                    ],
+                ),
+                border: (role: "track_thumb_green_dark", width: 1),
+            ),
+            Gradient(
+                rect: (x: 1, y: 17, width: 9, height: 3),
+                direction: Vertical,
+                stops: [
+                    (at: 0.000, role: "track_thumb_green_dark"),
+                    (at: 1.000, role: "track_thumb_green"),
+                ],
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 20, width: 9, height: 1),
+                fill: Solid((role: "track_thumb_edge")),
+            ),
+            RoundedRect(
+                rect: (x: 0, y: 7, width: 1, height: 13),
+                fill: Solid((role: "track_thumb_edge")),
+            ),
+            RoundedRect(
+                rect: (x: 8, y: 7, width: 1, height: 13),
+                fill: Solid((role: "track_thumb_bevel_light")),
+            ),
+            RoundedRect(
+                rect: (x: 9, y: 7, width: 1, height: 13),
+                fill: Solid((role: "track_thumb_bevel_dark")),
+            ),
+            RoundedRect(
+                rect: (x: 10, y: 7, width: 1, height: 13),
+                fill: Solid((role: "track_thumb_shadow")),
+            ),
+        ],
+        "TrackBar.ThumbRight.Pressed": [
+            Polygon(
+                points: [(1.0, 0.0), (14.0, 0.0), (20.0, 4.0), (20.0, 6.0), (14.0, 10.0), (1.0, 10.0), (0.0, 9.0), (0.0, 1.0)],
+                fill: Gradient(
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "track_thumb_pressed_top"),
+                        (at: 1.000, role: "track_thumb_pressed_bottom"),
+                    ],
+                ),
+                border: (role: "track_thumb_green_dark", width: 1),
+            ),
+            Gradient(
+                rect: (x: 1, y: 1, width: 3, height: 9),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "track_thumb_green"),
+                    (at: 1.000, role: "track_thumb_green_dark"),
+                ],
+            ),
+            RoundedRect(
+                rect: (x: 0, y: 1, width: 1, height: 9),
+                fill: Solid((role: "track_thumb_edge")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 0, width: 13, height: 1),
+                fill: Solid((role: "track_thumb_edge")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 8, width: 13, height: 1),
+                fill: Solid((role: "track_thumb_bevel_light")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 9, width: 13, height: 1),
+                fill: Solid((role: "track_thumb_bevel_dark")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 10, width: 13, height: 1),
+                fill: Solid((role: "track_thumb_shadow")),
             ),
         ],
         "TrackBar.ThumbLeft.Pressed": [
-Polygon(
-                points: [(0.0, 0.0), (16.0, 0.0), (21.0, 5.5), (16.0, 11.0), (0.0, 11.0)],
+            Polygon(
+                points: [(19.0, 0.0), (6.0, 0.0), (0.0, 4.0), (0.0, 6.0), (6.0, 10.0), (19.0, 10.0), (20.0, 9.0), (20.0, 1.0)],
                 fill: Gradient(
-                    rect: (x: 0, y: 0, width: 21, height: 11),
-                    direction: Horizontal,
+                    direction: Vertical,
                     stops: [
-                        (at: 0.000000, role: "track_thumb_green_dark"),
-                        (at: 0.220000, role: "track_thumb_pressed_top"),
-                        (at: 1.000000, role: "track_thumb_pressed_bottom"),
+                        (at: 0.000, role: "track_thumb_pressed_top"),
+                        (at: 1.000, role: "track_thumb_pressed_bottom"),
                     ],
                 ),
-                border: (role: "track_thumb_border", width: 1),
+                border: (role: "track_thumb_green_dark", width: 1),
             ),
-RoundedRect(
-                rect: (x: 7, y: 5, width: 3, height: 1),
-                fill: Solid((role: "track_thumb_grip")),
+            Gradient(
+                rect: (x: 17, y: 1, width: 3, height: 9),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "track_thumb_green_dark"),
+                    (at: 1.000, role: "track_thumb_green"),
+                ],
+            ),
+            RoundedRect(
+                rect: (x: 20, y: 1, width: 1, height: 9),
+                fill: Solid((role: "track_thumb_edge")),
+            ),
+            RoundedRect(
+                rect: (x: 7, y: 0, width: 13, height: 1),
+                fill: Solid((role: "track_thumb_edge")),
+            ),
+            RoundedRect(
+                rect: (x: 7, y: 8, width: 13, height: 1),
+                fill: Solid((role: "track_thumb_bevel_light")),
+            ),
+            RoundedRect(
+                rect: (x: 7, y: 9, width: 13, height: 1),
+                fill: Solid((role: "track_thumb_bevel_dark")),
+            ),
+            RoundedRect(
+                rect: (x: 7, y: 10, width: 13, height: 1),
+                fill: Solid((role: "track_thumb_shadow")),
             ),
         ],
-        "TrackBar.ThumbLeft.Disabled": [
-Polygon(
-                points: [(0.0, 0.0), (16.0, 0.0), (21.0, 5.5), (16.0, 11.0), (0.0, 11.0)],
+        "TrackBar.Thumb.Disabled": [
+            Polygon(
+                points: [(1.0, 0.0), (10.0, 0.0), (11.0, 1.0), (11.0, 14.0), (6.0, 20.0), (5.0, 20.0), (0.0, 14.0), (0.0, 1.0)],
                 fill: Gradient(
-                    rect: (x: 0, y: 0, width: 21, height: 11),
-                    direction: Horizontal,
+                    direction: Vertical,
                     stops: [
-                        (at: 0.000000, role: "checkbox_mark_disabled"),
-                        (at: 0.220000, role: "track_thumb_disabled_face"),
+                        (at: 0.000, role: "track_thumb_disabled_face"),
+                        (at: 1.000, role: "track_thumb_disabled_face"),
                     ],
                 ),
                 border: (role: "track_thumb_disabled_border", width: 1),
             ),
-RoundedRect(
-                rect: (x: 7, y: 5, width: 3, height: 1),
-                fill: Solid((role: "track_thumb_grip")),
+            Gradient(
+                rect: (x: 1, y: 1, width: 9, height: 3),
+                direction: Vertical,
+                stops: [
+                    (at: 0.000, role: "track_thumb_disabled_border"),
+                    (at: 1.000, role: "track_thumb_disabled_border"),
+                ],
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 0, width: 9, height: 1),
+                fill: Solid((role: "track_thumb_disabled_border")),
+            ),
+            RoundedRect(
+                rect: (x: 0, y: 1, width: 1, height: 13),
+                fill: Solid((role: "track_thumb_disabled_border")),
+            ),
+            RoundedRect(
+                rect: (x: 8, y: 1, width: 1, height: 13),
+                fill: Solid((role: "track_thumb_disabled_border")),
+            ),
+            RoundedRect(
+                rect: (x: 9, y: 1, width: 1, height: 13),
+                fill: Solid((role: "track_thumb_disabled_face")),
+            ),
+            RoundedRect(
+                rect: (x: 10, y: 1, width: 1, height: 13),
+                fill: Solid((role: "track_thumb_disabled_border")),
+            ),
+        ],
+        "TrackBar.ThumbUp.Disabled": [
+            Polygon(
+                points: [(1.0, 20.0), (10.0, 20.0), (11.0, 19.0), (11.0, 6.0), (6.0, 0.0), (5.0, 0.0), (0.0, 6.0), (0.0, 19.0)],
+                fill: Gradient(
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "track_thumb_disabled_face"),
+                        (at: 1.000, role: "track_thumb_disabled_face"),
+                    ],
+                ),
+                border: (role: "track_thumb_disabled_border", width: 1),
+            ),
+            Gradient(
+                rect: (x: 1, y: 17, width: 9, height: 3),
+                direction: Vertical,
+                stops: [
+                    (at: 0.000, role: "track_thumb_disabled_border"),
+                    (at: 1.000, role: "track_thumb_disabled_border"),
+                ],
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 20, width: 9, height: 1),
+                fill: Solid((role: "track_thumb_disabled_border")),
+            ),
+            RoundedRect(
+                rect: (x: 0, y: 7, width: 1, height: 13),
+                fill: Solid((role: "track_thumb_disabled_border")),
+            ),
+            RoundedRect(
+                rect: (x: 8, y: 7, width: 1, height: 13),
+                fill: Solid((role: "track_thumb_disabled_border")),
+            ),
+            RoundedRect(
+                rect: (x: 9, y: 7, width: 1, height: 13),
+                fill: Solid((role: "track_thumb_disabled_face")),
+            ),
+            RoundedRect(
+                rect: (x: 10, y: 7, width: 1, height: 13),
+                fill: Solid((role: "track_thumb_disabled_border")),
+            ),
+        ],
+        "TrackBar.ThumbRight.Disabled": [
+            Polygon(
+                points: [(1.0, 0.0), (14.0, 0.0), (20.0, 4.0), (20.0, 6.0), (14.0, 10.0), (1.0, 10.0), (0.0, 9.0), (0.0, 1.0)],
+                fill: Gradient(
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "track_thumb_disabled_face"),
+                        (at: 1.000, role: "track_thumb_disabled_face"),
+                    ],
+                ),
+                border: (role: "track_thumb_disabled_border", width: 1),
+            ),
+            Gradient(
+                rect: (x: 1, y: 1, width: 3, height: 9),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "track_thumb_disabled_border"),
+                    (at: 1.000, role: "track_thumb_disabled_border"),
+                ],
+            ),
+            RoundedRect(
+                rect: (x: 0, y: 1, width: 1, height: 9),
+                fill: Solid((role: "track_thumb_disabled_border")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 0, width: 13, height: 1),
+                fill: Solid((role: "track_thumb_disabled_border")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 8, width: 13, height: 1),
+                fill: Solid((role: "track_thumb_disabled_border")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 9, width: 13, height: 1),
+                fill: Solid((role: "track_thumb_disabled_face")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 10, width: 13, height: 1),
+                fill: Solid((role: "track_thumb_disabled_border")),
+            ),
+        ],
+        "TrackBar.ThumbLeft.Disabled": [
+            Polygon(
+                points: [(19.0, 0.0), (6.0, 0.0), (0.0, 4.0), (0.0, 6.0), (6.0, 10.0), (19.0, 10.0), (20.0, 9.0), (20.0, 1.0)],
+                fill: Gradient(
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "track_thumb_disabled_face"),
+                        (at: 1.000, role: "track_thumb_disabled_face"),
+                    ],
+                ),
+                border: (role: "track_thumb_disabled_border", width: 1),
+            ),
+            Gradient(
+                rect: (x: 17, y: 1, width: 3, height: 9),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "track_thumb_disabled_border"),
+                    (at: 1.000, role: "track_thumb_disabled_border"),
+                ],
+            ),
+            RoundedRect(
+                rect: (x: 20, y: 1, width: 1, height: 9),
+                fill: Solid((role: "track_thumb_disabled_border")),
+            ),
+            RoundedRect(
+                rect: (x: 7, y: 0, width: 13, height: 1),
+                fill: Solid((role: "track_thumb_disabled_border")),
+            ),
+            RoundedRect(
+                rect: (x: 7, y: 8, width: 13, height: 1),
+                fill: Solid((role: "track_thumb_disabled_border")),
+            ),
+            RoundedRect(
+                rect: (x: 7, y: 9, width: 13, height: 1),
+                fill: Solid((role: "track_thumb_disabled_face")),
+            ),
+            RoundedRect(
+                rect: (x: 7, y: 10, width: 13, height: 1),
+                fill: Solid((role: "track_thumb_disabled_border")),
+            ),
+        ],
+        "TrackBar.ThumbRect.Normal": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 11, height: 21),
+                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                fill: Gradient(
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.000, role: "track_thumb_face"),
+                        (at: 0.660, role: "track_thumb_face"),
+                        (at: 0.750, role: "track_thumb_bevel_light"),
+                        (at: 0.860, role: "track_thumb_bevel_dark"),
+                        (at: 0.960, role: "track_thumb_shadow"),
+                    ],
+                ),
+                border: (role: "track_thumb_green_dark", width: 1),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 9, height: 3),
+                radius: (top_left: 2, top_right: 2),
+                fill: Gradient(
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "checkbox_mark_light"),
+                        (at: 1.000, role: "track_thumb_green"),
+                    ],
+                ),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 17, width: 9, height: 3),
+                radius: (bottom_right: 2, bottom_left: 2),
+                fill: Gradient(
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "track_thumb_green"),
+                        (at: 1.000, role: "checkbox_mark_light"),
+                    ],
+                ),
+            ),
+        ],
+        "TrackBar.ThumbVert.Normal": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 21, height: 11),
+                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                fill: Gradient(
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "track_thumb_face"),
+                        (at: 0.600, role: "track_thumb_face"),
+                        (at: 0.750, role: "track_thumb_bevel_light"),
+                        (at: 0.870, role: "track_thumb_bevel_dark"),
+                        (at: 1.000, role: "track_thumb_shadow"),
+                    ],
+                ),
+                border: (role: "track_thumb_green_dark", width: 1),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 3, height: 9),
+                radius: (top_left: 2, bottom_left: 2),
+                fill: Gradient(
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.000, role: "checkbox_mark_light"),
+                        (at: 1.000, role: "track_thumb_green"),
+                    ],
+                ),
+            ),
+            RoundedRect(
+                rect: (x: 17, y: 1, width: 3, height: 9),
+                radius: (top_right: 2, bottom_right: 2),
+                fill: Gradient(
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.000, role: "track_thumb_green"),
+                        (at: 1.000, role: "checkbox_mark_light"),
+                    ],
+                ),
+            ),
+        ],
+        "TrackBar.ThumbRect.Hot": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 11, height: 21),
+                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                fill: Gradient(
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.000, role: "track_thumb_hot_top"),
+                        (at: 0.660, role: "track_thumb_hot_bottom"),
+                        (at: 0.750, role: "track_thumb_bevel_light"),
+                        (at: 0.860, role: "track_thumb_bevel_dark"),
+                        (at: 0.960, role: "track_thumb_shadow"),
+                    ],
+                ),
+                border: (role: "track_thumb_green_dark", width: 1),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 9, height: 3),
+                radius: (top_left: 2, top_right: 2),
+                fill: Gradient(
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "checkbox_mark_light"),
+                        (at: 1.000, role: "track_thumb_green"),
+                    ],
+                ),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 17, width: 9, height: 3),
+                radius: (bottom_right: 2, bottom_left: 2),
+                fill: Gradient(
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "track_thumb_green"),
+                        (at: 1.000, role: "checkbox_mark_light"),
+                    ],
+                ),
+            ),
+        ],
+        "TrackBar.ThumbVert.Hot": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 21, height: 11),
+                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                fill: Gradient(
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "track_thumb_hot_top"),
+                        (at: 0.600, role: "track_thumb_hot_bottom"),
+                        (at: 0.750, role: "track_thumb_bevel_light"),
+                        (at: 0.870, role: "track_thumb_bevel_dark"),
+                        (at: 1.000, role: "track_thumb_shadow"),
+                    ],
+                ),
+                border: (role: "track_thumb_green_dark", width: 1),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 3, height: 9),
+                radius: (top_left: 2, bottom_left: 2),
+                fill: Gradient(
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.000, role: "checkbox_mark_light"),
+                        (at: 1.000, role: "track_thumb_green"),
+                    ],
+                ),
+            ),
+            RoundedRect(
+                rect: (x: 17, y: 1, width: 3, height: 9),
+                radius: (top_right: 2, bottom_right: 2),
+                fill: Gradient(
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.000, role: "track_thumb_green"),
+                        (at: 1.000, role: "checkbox_mark_light"),
+                    ],
+                ),
+            ),
+        ],
+        "TrackBar.ThumbRect.Pressed": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 11, height: 21),
+                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                fill: Gradient(
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.000, role: "track_thumb_pressed_top"),
+                        (at: 0.660, role: "track_thumb_pressed_bottom"),
+                        (at: 0.750, role: "track_thumb_bevel_light"),
+                        (at: 0.860, role: "track_thumb_bevel_dark"),
+                        (at: 0.960, role: "track_thumb_shadow"),
+                    ],
+                ),
+                border: (role: "track_thumb_green_dark", width: 1),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 9, height: 3),
+                radius: (top_left: 2, top_right: 2),
+                fill: Gradient(
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "track_thumb_green"),
+                        (at: 1.000, role: "track_thumb_green_dark"),
+                    ],
+                ),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 17, width: 9, height: 3),
+                radius: (bottom_right: 2, bottom_left: 2),
+                fill: Gradient(
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "track_thumb_green_dark"),
+                        (at: 1.000, role: "track_thumb_green"),
+                    ],
+                ),
+            ),
+        ],
+        "TrackBar.ThumbVert.Pressed": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 21, height: 11),
+                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                fill: Gradient(
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "track_thumb_pressed_top"),
+                        (at: 0.600, role: "track_thumb_pressed_bottom"),
+                        (at: 0.750, role: "track_thumb_bevel_light"),
+                        (at: 0.870, role: "track_thumb_bevel_dark"),
+                        (at: 1.000, role: "track_thumb_shadow"),
+                    ],
+                ),
+                border: (role: "track_thumb_green_dark", width: 1),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 3, height: 9),
+                radius: (top_left: 2, bottom_left: 2),
+                fill: Gradient(
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.000, role: "track_thumb_green"),
+                        (at: 1.000, role: "track_thumb_green_dark"),
+                    ],
+                ),
+            ),
+            RoundedRect(
+                rect: (x: 17, y: 1, width: 3, height: 9),
+                radius: (top_right: 2, bottom_right: 2),
+                fill: Gradient(
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.000, role: "track_thumb_green_dark"),
+                        (at: 1.000, role: "track_thumb_green"),
+                    ],
+                ),
+            ),
+        ],
+        "TrackBar.ThumbRect.Disabled": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 11, height: 21),
+                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                fill: Gradient(
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.000, role: "track_thumb_disabled_face"),
+                        (at: 0.660, role: "track_thumb_disabled_face"),
+                        (at: 0.750, role: "track_thumb_disabled_border"),
+                        (at: 0.860, role: "track_thumb_disabled_face"),
+                        (at: 0.960, role: "track_thumb_disabled_border"),
+                    ],
+                ),
+                border: (role: "track_thumb_disabled_border", width: 1),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 9, height: 3),
+                radius: (top_left: 2, top_right: 2),
+                fill: Gradient(
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "track_thumb_disabled_border"),
+                        (at: 1.000, role: "track_thumb_disabled_border"),
+                    ],
+                ),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 17, width: 9, height: 3),
+                radius: (bottom_right: 2, bottom_left: 2),
+                fill: Gradient(
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "track_thumb_disabled_border"),
+                        (at: 1.000, role: "track_thumb_disabled_border"),
+                    ],
+                ),
+            ),
+        ],
+        "TrackBar.ThumbVert.Disabled": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 21, height: 11),
+                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                fill: Gradient(
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "track_thumb_disabled_face"),
+                        (at: 0.600, role: "track_thumb_disabled_face"),
+                        (at: 0.750, role: "track_thumb_disabled_border"),
+                        (at: 0.870, role: "track_thumb_disabled_face"),
+                        (at: 1.000, role: "track_thumb_disabled_border"),
+                    ],
+                ),
+                border: (role: "track_thumb_disabled_border", width: 1),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 3, height: 9),
+                radius: (top_left: 2, bottom_left: 2),
+                fill: Gradient(
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.000, role: "track_thumb_disabled_border"),
+                        (at: 1.000, role: "track_thumb_disabled_border"),
+                    ],
+                ),
+            ),
+            RoundedRect(
+                rect: (x: 17, y: 1, width: 3, height: 9),
+                radius: (top_right: 2, bottom_right: 2),
+                fill: Gradient(
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.000, role: "track_thumb_disabled_border"),
+                        (at: 1.000, role: "track_thumb_disabled_border"),
+                    ],
+                ),
             ),
         ],
         "TrackBar.Tick.Horiz": [
             RoundedRect(
-                rect: (x: 0, y: 0, width: 1, height: 3),
+                rect: (x: 0, y: 0, width: 1, height: 1),
                 fill: Solid((role: "track_tick")),
             ),
         ],
         "TrackBar.Tick.Vert": [
             RoundedRect(
-                rect: (x: 0, y: 0, width: 3, height: 1),
+                rect: (x: 0, y: 0, width: 1, height: 1),
                 fill: Solid((role: "track_tick")),
             ),
         ],

@@ -89,8 +89,41 @@ impl<M: 'static> WidgetImpl<M> for GroupBox {
         let (text, underline) = parse_mnemonic(&self.caption);
         let size = cx.measure(&text, cx.ui_style());
         let line_height = cx.measure("0", cx.ui_style()).height;
-        let themed = cx.nine_slice_named("Button.GroupBox.Normal", rect);
-        if !themed {
+        const PART: &str = "Button.GroupBox.Normal";
+        let themed = cx.part_named(PART).is_some();
+        let caption_in_frame = themed && cx.metrics().group_box_caption_in_frame;
+        let text_x = if themed {
+            rect.x + cx.content_margins_named(PART).left
+        } else {
+            rect.x + GROUP_TEXT_X
+        };
+        if caption_in_frame {
+            // XP: a one-pixel rounded frame whose top line passes through the middle of the
+            // caption. The line stops just before the caption and resumes just after it, so
+            // no fill is painted over the parent (a tab page's gradient shows through).
+            let line = line_height / 2;
+            let frame = Rect::new(rect.x, rect.y + line, rect.width, rect.height - line);
+            if text.is_empty() {
+                cx.nine_slice_named(PART, frame);
+            } else {
+                // The top band holds the top corners and the split top line; the body
+                // starts below the corner radius, so it has no line under the caption.
+                let gap_start = text_x - 2;
+                let gap_end = text_x + size.width + 1;
+                let band = 3.min(frame.height.max(0));
+                for clip in [
+                    Rect::new(frame.x, frame.y, gap_start - frame.x, band),
+                    Rect::new(gap_end, frame.y, frame.right() - gap_end, band),
+                    Rect::new(frame.x, frame.y + band, frame.width, frame.height - band),
+                ] {
+                    if clip.width > 0 && clip.height > 0 {
+                        cx.list().push_clip(clip);
+                        cx.nine_slice_named(PART, frame);
+                        cx.list().pop_clip();
+                    }
+                }
+            }
+        } else if !cx.nine_slice_named(PART, rect) {
             // The frame's top line runs through the middle of the caption's text cell.
             let top = rect.y + line_height / 2;
             cx.edge(
@@ -99,19 +132,17 @@ impl<M: 'static> WidgetImpl<M> for GroupBox {
             );
         }
         if !text.is_empty() {
-            let text_x = if themed {
-                rect.x + cx.content_margins_named("Button.GroupBox.Normal").left
-            } else {
-                rect.x + GROUP_TEXT_X
-            };
-            // The frame stops two pixels before the caption and resumes two after it.
-            let face = cx.scheme.button_face;
-            let gap = Rect::new(text_x - 2, rect.y, size.width + 4, line_height);
-            cx.list().fill_rect(gap, face);
+            if !caption_in_frame {
+                // Classic and Vista: the part's top edge is the line, so the caption is
+                // painted over a face-colored gap. XP's caption already splits the line.
+                let face = cx.scheme.button_face;
+                let gap = Rect::new(text_x - 2, rect.y, size.width + 4, line_height);
+                cx.list().fill_rect(gap, face);
+            }
             let color = if themed && !self.base.enabled {
                 cx.scheme.gray_text
             } else {
-                cx.text_color_named("Button.GroupBox.Normal", cx.scheme.button_text)
+                cx.text_color_named(PART, cx.scheme.button_text)
             };
             let origin = Point::new(text_x, rect.y);
             if themed {
