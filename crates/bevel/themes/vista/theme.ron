@@ -618,8 +618,11 @@ ThemeManifest(
         ),
         "Edit.Field.Normal": (
             rect: (x: 198, y: 40, width: 24, height: 22),
+            // The capture's text pen sits 3 px inside the field, not 4: the border art keeps
+            // its 2 px slice, but the content inset drops so the hinting cell starts at the
+            // measured x (Notepad's document text was 1 px right).
             margins: (left: 2, top: 2, right: 2, bottom: 2),
-            content: (left: 4, top: 3, right: 4, bottom: 3),
+            content: (left: 3, top: 3, right: 3, bottom: 3),
             text: "#1e1e1e",
         ),
         "Edit.Field.Disabled": (

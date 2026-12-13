@@ -493,12 +493,16 @@ Because UI scaling uses whole numbers only (§8), a theme needs only a few font 
   1/weight 400, so the Classic asset and older files are unchanged. A strike's advances,
   bearings and bitmaps are in its own pixels and the runtime divides by its scale for logical
   layout. Classic and XP UI strikes are 1-bit; the XP caption and Vista strikes store 8-bit
-  coverage for grayscale antialiasing. Bitmap fonts (`.fon`) are converted directly; outline
-  fonts (`.ttf`/`.otf`) are rasterized and TrueType-hinted by the tool (`skrifa` reads the
-  font and runs the hinting bytecode, `zeno` rasterizes), with a mono path that thresholds
-  the 8-bit mask for 1-bit strikes. Both are dependencies of the tool only. Shipped strikes
-  are subset to WGL4 (`--charset wgl4`, the ~650 characters XP-era UI fonts covered) and
-  characters a face lacks are skipped and reported.
+  coverage for grayscale antialiasing. Vista's strikes are unhinted and pass through a fitted
+  gamma/contrast curve: ClearType hints to a 3× horizontal grid, so whole-pixel hinted stems
+  sit at the wrong phase, and the curve approximates the capture's six-level per-channel ramp
+  without modelling the horizontal filter. Bitmap fonts (`.fon`) are converted directly;
+  outline fonts (`.ttf`/`.otf`) are rasterized and optionally hinted by the tool (`skrifa`
+  reads the font and runs the hinting bytecode or its automatic hinter, `zeno` rasterizes),
+  with `--hint none|light|normal` and a mono path that thresholds the 8-bit mask for 1-bit
+  strikes. Both are dependencies of the tool only. Shipped strikes are subset to WGL4
+  (`--charset wgl4`, the ~650 characters XP-era UI fonts covered) and characters a face lacks
+  are skipped and reported.
 - At runtime no font rasterizer is needed. Strikes are copied into the glyph atlas on first
   use. This keeps binaries small and startup fast.
 - Each theme's `fonts` roles name the family, point size, weight, colour role and (for XP
@@ -572,8 +576,9 @@ only to describe what a face stands in for, never as branding.
   10. The IDE keeps the face's 15 px line; the Notepad lookalikes set `Memo::line_pitch(13)`
   to the captured pitch, so the documents align. The 2 px cap height delta is accepted and
   recorded in `assets/fonts/README.md`. The 1-bit
-  strike serves XP and Classic; the 8-bit "bevel Mono Smooth" strike measurably lowers the
-  Vista Notepad error because that capture is ClearType text.
+  strike serves XP and Classic; the 8-bit "bevel Mono Smooth" strike lowers the Vista Notepad
+  error because that capture is ClearType text, and it uses the same unhinted outlines and
+  fitted curve as the other Vista faces.
 - The Classic font is done: `assets/fonts/wine-ms-sans-serif.bvf` with its provenance in
   `assets/fonts/README.md`.
 

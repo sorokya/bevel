@@ -260,6 +260,13 @@ ttf options:
                        in size-major order (8 pt x1, 8 pt x2, 10 pt x1, 10 pt x2)
   --bits <1|8>         glyph coverage: 8-bit grayscale (default) or 1-bit thresholded
   --mono               same as --bits 1
+  --hint <mode>        none (unhinted), light (vertical-only automatic hinting), or normal
+                       (the default: the face's own hints or the normal auto hinter)
+  --metrics <mode>     same (the outline's own advances) or hinted (keep the fully hinted
+                       advances and line cell while drawing unhinted or lightly hinted shapes)
+  --gamma <value>      bend the grayscale coverage curve, alpha^gamma (default 1.0)
+  --darken <value>     scale coverage after the gamma bend (default 1.0; 1.1 is a mild
+                       stem darkening)
   --charset <name>     only include `wgl4` or `latin1` characters (default: all)
   --chars <file>       only include the code points listed in <file>
   --kern               include the face's legacy `kern` table (format 0)
@@ -301,6 +308,27 @@ fn run_fon(args: &[String]) -> Result<()> {
 // `.ttf`/`.otf` input (version 2 output, 8-bit coverage)
 // ---------------------------------------------------------------------------------------
 
+/// How TrueType outlines are fitted to the pixel grid before rasterization.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum HintMode {
+    /// No grid fitting: the outline's own subpixel positions survive.
+    None,
+    /// Grayscale antialiasing with vertical-only grid fitting (skrifa's `Light` target).
+    Light,
+    /// Full grid fitting in both directions (the original strikes).
+    #[default]
+    Normal,
+}
+
+/// Which scaler supplies line metrics and advances. `Same` uses the hinting mode's own
+/// scaler; `Hinted` keeps the full-hinted advances and cell while drawing unhinted shapes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum MetricsMode {
+    #[default]
+    Same,
+    Hinted,
+}
+
 #[derive(Default)]
 struct TtfOptions {
     family: Option<String>,
@@ -308,6 +336,10 @@ struct TtfOptions {
     scales: Vec<u8>,
     ppem: Option<Vec<f32>>,
     bits: u8,
+    hint: HintMode,
+    metrics_mode: MetricsMode,
+    gamma: f32,
+    darken: f32,
     charset: Option<CharsetOption>,
     kern: bool,
     output: Option<String>,
@@ -371,6 +403,10 @@ fn run_ttf(args: &[String]) -> Result<()> {
                     scale,
                     ppem,
                     options.bits,
+                    options.hint,
+                    options.metrics_mode,
+                    options.gamma,
+                    options.darken,
                     charset.as_ref(),
                     options.kern,
                 )?;
@@ -420,6 +456,10 @@ fn run_ttf(args: &[String]) -> Result<()> {
 fn parse_ttf_options(args: &[String]) -> Result<TtfOptions> {
     let mut options = TtfOptions {
         scales: vec![1, 2],
+        bits: 8,
+        metrics_mode: MetricsMode::Same,
+        gamma: 1.0,
+        darken: 1.0,
         ..TtfOptions::default()
     };
     let mut at = 0;
@@ -469,6 +509,39 @@ fn parse_ttf_options(args: &[String]) -> Result<TtfOptions> {
                 }
             }
             "--mono" => options.bits = 1,
+            "--hint" => {
+                let value = option_value(args, &mut at, "--hint")?;
+                options.hint = match value.as_str() {
+                    "none" => HintMode::None,
+                    "light" => HintMode::Light,
+                    "normal" => HintMode::Normal,
+                    _ => return Err("--hint expects none, light or normal".into()),
+                };
+            }
+            "--metrics" => {
+                let value = option_value(args, &mut at, "--metrics")?;
+                options.metrics_mode = match value.as_str() {
+                    "same" => MetricsMode::Same,
+                    "hinted" => MetricsMode::Hinted,
+                    _ => return Err("--metrics expects same or hinted".into()),
+                };
+            }
+            "--gamma" => {
+                options.gamma = option_value(args, &mut at, "--gamma")?
+                    .parse::<f32>()
+                    .map_err(|_| "--gamma expects a number".to_string())?;
+                if !options.gamma.is_finite() || options.gamma <= 0.0 {
+                    return Err("--gamma must be a positive finite number".into());
+                }
+            }
+            "--darken" => {
+                options.darken = option_value(args, &mut at, "--darken")?
+                    .parse::<f32>()
+                    .map_err(|_| "--darken expects a number".to_string())?;
+                if !options.darken.is_finite() || options.darken < 0.0 {
+                    return Err("--darken must be a non-negative number".into());
+                }
+            }
             "--charset" => {
                 let name = option_value(args, &mut at, "--charset")?;
                 if CharSet::from_name(&name).is_none() {
@@ -588,6 +661,10 @@ fn rasterize(
     scale: u8,
     ppem: f64,
     bits: u8,
+    hint: HintMode,
+    metrics_mode: MetricsMode,
+    gamma: f32,
+    darken: f32,
     charset: Option<&CharSet>,
     include_kerning: bool,
 ) -> Result<(Strike, usize)> {
@@ -595,21 +672,46 @@ fn rasterize(
     // hinter when it does not (Wine's Tahoma replacement, for example, has no glyph
     // instructions). `Mono` rounds and grid-fits in both directions, which is what produces
     // the crisp 1-bit advances XP's screenshots show; `Normal` keeps the grayscale shapes for
-    // the Vista and caption strikes.
+    // the Vista and caption strikes. `Light` is the automatic hinter's vertical-only mode,
+    // and `HintMode::None` skips grid fitting entirely so the outlines keep their subpixel
+    // positions in both directions.
     let target = if bits == 1 {
         RasterTarget::Mono
     } else {
         RasterTarget::Normal
     };
-    let scaler = ScalerFont::hinted(
-        font.clone(),
-        ppem as f32,
-        HintOptions::auto_fallback().with_target(target),
-    );
+    let scaler = match hint {
+        HintMode::None => ScalerFont::force_unhinted(font.clone(), Some(ppem as f32)),
+        HintMode::Light => ScalerFont::hinted(
+            font.clone(),
+            ppem as f32,
+            HintOptions::auto_fallback().with_target(if bits == 1 {
+                RasterTarget::Mono
+            } else {
+                RasterTarget::Light
+            }),
+        ),
+        HintMode::Normal => ScalerFont::hinted(
+            font.clone(),
+            ppem as f32,
+            HintOptions::auto_fallback().with_target(target),
+        ),
+    };
     if let Some(error) = scaler.hinting_error() {
         return Err(format!("{path}: hinting setup failed: {error:?}"));
     }
-    let metrics = scaler.metrics();
+    // A hinted metrics scaler can supply the original advances and cell while the drawing
+    // scaler stays unhinted.
+    let metrics_scaler =
+        (hint == HintMode::None && metrics_mode == MetricsMode::Hinted).then(|| {
+            ScalerFont::hinted(
+                font.clone(),
+                ppem as f32,
+                HintOptions::auto_fallback().with_target(target),
+            )
+        });
+    let metrics_source = metrics_scaler.as_ref().unwrap_or(&scaler);
+    let metrics = metrics_source.metrics();
     let (ascender, descender) = match (metrics.win_line(), metrics.h_line()) {
         (Some(line), _) => (line.ascender, line.descender),
         (None, Some(line)) => (line.ascender, line.descender),
@@ -622,7 +724,7 @@ fn rasterize(
     // an 11 px ascent (not a 10 px ascent and a 13 px cell). That one pixel is the baseline.
     let ascent = ascender.max(0.0).ceil() as u16;
     let height = (ascender - descender).max(0.0).ceil() as u16;
-    let linear = scaler.linear_glyph_metrics();
+    let linear = metrics_source.linear_glyph_metrics();
 
     let mut glyphs = Vec::new();
     let mut char_by_gid: HashMap<u32, char> = HashMap::new();
@@ -642,11 +744,26 @@ fn rasterize(
         let drawn = outline
             .draw(DrawMemory::Scratch, &mut outline_path)
             .map_err(|error| format!("{path}: drawing {c:?} failed: {error:?}"))?;
-        let advance = drawn
-            .h_advance
-            .unwrap_or_else(|| linear.h_advance(gid))
-            .round()
-            .max(0.0) as u16;
+        let advance = if let Some(metrics_scaler) = &metrics_scaler {
+            let Some(outline) = metrics_scaler.outline(gid) else {
+                continue;
+            };
+            let mut metrics_path = Path::default();
+            let drawn = outline
+                .draw(DrawMemory::Scratch, &mut metrics_path)
+                .map_err(|error| format!("{path}: drawing {c:?} failed: {error:?}"))?;
+            drawn
+                .h_advance
+                .unwrap_or_else(|| linear.h_advance(gid))
+                .round()
+                .max(0.0) as u16
+        } else {
+            drawn
+                .h_advance
+                .unwrap_or_else(|| linear.h_advance(gid))
+                .round()
+                .max(0.0) as u16
+        };
         let (mut coverage, width, height, left, top) = if outline_path.0.is_empty() {
             (Vec::new(), 0, 0, 0, 0)
         } else {
@@ -676,6 +793,8 @@ fn rasterize(
         };
         if bits == 1 {
             threshold_one_bit(&mut coverage);
+        } else if bits == 8 {
+            apply_curve(&mut coverage, gamma, darken);
         }
         char_by_gid.entry(gid.to_u32()).or_insert(c);
         glyphs.push(Glyph {
@@ -712,6 +831,20 @@ fn rasterize(
         },
         missing,
     ))
+}
+
+/// Applies the grayscale gamma/contrast curve the ClearType captures imply. `gamma` bends
+/// the coverage curve (`alpha^gamma`), and `darken` scales it after the bend; both are 1.0
+/// for the original strikes. Quantized to the 8-bit mask the strike stores.
+fn apply_curve(coverage: &mut [u8], gamma: f32, darken: f32) {
+    if gamma == 1.0 && darken == 1.0 {
+        return;
+    }
+    for byte in coverage {
+        let alpha = f32::from(*byte) / 255.0;
+        let shaped = alpha.powf(gamma) * darken;
+        *byte = (shaped.clamp(0.0, 1.0) * 255.0).round() as u8;
+    }
 }
 
 /// Rounds 8-bit antialiased coverage to full ink or none, the closest match to the mono
@@ -1190,6 +1323,84 @@ mod tests {
     }
 
     #[test]
+    fn parses_hint_metrics_and_curve_options() {
+        let options = parse_ttf_options(&[
+            "--size".into(),
+            "8".into(),
+            "--hint".into(),
+            "none".into(),
+            "--metrics".into(),
+            "hinted".into(),
+            "--gamma".into(),
+            "0.783".into(),
+            "--darken".into(),
+            "0.86".into(),
+            "in.ttf".into(),
+        ])
+        .unwrap();
+        assert_eq!(options.hint, HintMode::None);
+        assert_eq!(options.metrics_mode, MetricsMode::Hinted);
+        assert!((options.gamma - 0.783).abs() < 1e-6);
+        assert!((options.darken - 0.86).abs() < 1e-6);
+        assert_eq!(options.bits, 8, "the default is 8-bit coverage");
+
+        for value in ["light", "normal"] {
+            let options = parse_ttf_options(&[
+                "--size".into(),
+                "8".into(),
+                "--hint".into(),
+                value.into(),
+                "in.ttf".into(),
+            ])
+            .unwrap();
+            assert_eq!(
+                options.hint,
+                if value == "light" {
+                    HintMode::Light
+                } else {
+                    HintMode::Normal
+                }
+            );
+        }
+        assert!(
+            parse_ttf_options(&["--size".into(), "8".into(), "--hint".into(), "sharp".into()])
+                .is_err()
+        );
+        assert!(
+            parse_ttf_options(&[
+                "--size".into(),
+                "8".into(),
+                "--metrics".into(),
+                "other".into()
+            ])
+            .is_err()
+        );
+        assert!(
+            parse_ttf_options(&["--size".into(), "8".into(), "--gamma".into(), "0".into()])
+                .is_err()
+        );
+        assert!(
+            parse_ttf_options(&["--size".into(), "8".into(), "--darken".into(), "-1".into()])
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn applies_the_grayscale_curve() {
+        let mut coverage = [0, 64, 128, 191, 255];
+        apply_curve(&mut coverage, 1.0, 1.0);
+        assert_eq!(coverage, [0, 64, 128, 191, 255]);
+
+        let mut coverage = [128];
+        apply_curve(&mut coverage, 2.0, 1.0);
+        assert_eq!(coverage, [64], "gamma bends the coverage curve");
+
+        let mut coverage = [128, 255];
+        apply_curve(&mut coverage, 1.0, 1.08);
+        assert_eq!(coverage, [138, 255], "darken scales but clips at full ink");
+    }
+
+    #[test]
     fn wgl4_is_the_windows_glyph_list() {
         assert_eq!(WGL4.len(), 650);
         assert!(WGL4.windows(2).all(|pair| pair[0] < pair[1]));
@@ -1336,6 +1547,10 @@ mod tests {
             1,
             14.666,
             8,
+            HintMode::Normal,
+            MetricsMode::Same,
+            1.0,
+            1.0,
             None,
             false,
         )
@@ -1351,6 +1566,10 @@ mod tests {
             1,
             14.666,
             8,
+            HintMode::Normal,
+            MetricsMode::Same,
+            1.0,
+            1.0,
             None,
             false,
         )

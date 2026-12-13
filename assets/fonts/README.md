@@ -35,6 +35,17 @@ and vertical grid-fitting) and thresholds the grayscale mask at 50%, which is ho
 1-bit TrueType-hinted UI text behaves. `--bits 8` is the default grayscale coverage used by
 the Vista and caption strikes.
 
+`--hint none|light|normal` chooses the grid fitting: `normal` (the default) uses the font's
+own TrueType bytecode or the normal automatic hinter, `light` uses the automatic hinter's
+vertical-only mode, and `none` draws the outlines unhinted so their subpixel positions
+survive. `--metrics hinted` keeps the fully hinted advances and cell while still drawing the
+chosen hint mode's shapes; `--metrics same` (the default) uses the drawing scaler's metrics.
+`--gamma <value>` maps each 8-bit coverage byte through `alpha^gamma` and `--darken <value>`
+scales it afterwards, both before the strike is stored; `1.0`/`1.0` is the identity and keeps
+the original hinted output byte-for-byte. The Vista faces use `--hint none --gamma 0.783
+--darken 0.86`; the rationale and the fitted values are in their sections below and in
+`docs/milestones/M4.md`.
+
 `--ppem 11,22` overrides the `pt × 96 × scale / 72` pixels-per-em calculation, one value per
 `--scales` entry. It exists so a 2× strike can be exactly twice the 1× ppem: 8 pt at 96 DPI is
 11.3 px (rounded to 11), while 8 pt at 192 DPI is 22.7 px and would otherwise round to 21.
@@ -129,10 +140,12 @@ trademark/attribution choice, not a license condition.
 ## bevel-vista-sans.bvf
 
 The Vista dialog/control face: a stand-in for Tahoma 8 pt at 96 DPI (11 px), regular and bold,
-at 1× (11 px) and 2× (22 px). Vista draws this text with ClearType-style smoothing, so the
-strikes are 8-bit grayscale coverage (the horizontal subpixel filter itself is not modelled).
-Captions and menus do not use this face: Vista draws them in Segoe UI 9 pt, which
-`bevel-ui-sans.bvf` supplies.
+at 1× (11 px) and 2× (22 px). Vista draws this text with ClearType, so the strikes approximate
+the capture's six-level per-channel ramp in grayscale: unhinted outlines (ClearType hints to a
+3× horizontal grid, which keeps stems at fractional positions) with a fitted gamma/contrast
+curve. The horizontal subpixel filter itself is not modelled; the grayscale curve is described
+below and in `docs/milestones/M4.md`. Captions and menus do not use this face: Vista draws
+them in Segoe UI 9 pt, which `bevel-ui-sans.bvf` supplies.
 
 - **License:** Apache License 2.0. See
   [LICENSE-Apache-2.0-DroidSans.txt](LICENSE-Apache-2.0-DroidSans.txt).
@@ -143,30 +156,42 @@ Captions and menus do not use this face: Vista draws them in Segoe UI 9 pt, whic
   `f51b88945f4c1b236f44b8d55a2d304316869127e95248c435c23f1e4142a7db` and
   `DroidSans-Bold.ttf` `2f529a3e60c007979d95d29794c3660694217fb882429fb33919d2245fe969e9`.
 - **Modifications (2026-12-13):** subset to WGL4, rasterized by `tools/fontgen` at ppem 11
-  and 22 with the hinted 8-bit grayscale path, and the family name changed from "Droid Sans"
-  to "bevel Vista UI Sans". The outlines are not retained. This is the statement of changes
-  required by Apache-2.0 §4(b). The rename also avoids suggesting that the file is the
-  upstream Droid Sans or that Google endorses bevel.
+  and 22 with the unhinted 8-bit grayscale path and the fitted Vista curve, and the family
+  name changed from "Droid Sans" to "bevel Vista UI Sans". The outlines are not retained.
+  This is the statement of changes required by Apache-2.0 §4(b). The rename also avoids
+  suggesting that the file is the upstream Droid Sans or that Google endorses bevel.
 - **Rebuild:**
   ```sh
   cargo run -p fontgen -- ttf --family "bevel Vista UI Sans" --size 8 --scales 1,2 \
-      --ppem 11,22 --bits 8 --charset wgl4 \
-      DroidSans.ttf DroidSans-Bold.ttf -o bevel-vista-sans.bvf
+      --ppem 11,22 --bits 8 --hint none --gamma 0.783 --darken 0.86 \
+      --charset wgl4 DroidSans.ttf DroidSans-Bold.ttf -o bevel-vista-sans.bvf
   ```
-  Output SHA-256 `29af6f99df0b687c2acae0efd767286f555db23f9e9a44ca80a9ee91e34ca405`
-  (307,882 bytes). Each 1× and 2× strike has 560 glyphs; Droid Sans lacks 90 of WGL4's 650
+  Output SHA-256 `6c06b0d70495f8c18ef365d3501dd8760c2e098c0ad6a4a2f5eeb06ee37553bd`
+  (319,022 bytes). Each 1× and 2× strike has 560 glyphs; Droid Sans lacks 90 of WGL4's 650
   characters (arrows, U+221F/U+2229/U+2261, box drawing, blocks and geometric symbols).
 - **Measured 1× regular:** 13 px cell, 11 px ascent, cap height 8 px, x-height 6 px, 1 px
-  stems. Advances are File 17, Edit 19, Format 35, View 23, Help 23 px (the grayscale hinter
-  rounds 1–2 px wider than the 1-bit XP strike's 15/18/35/23/22). The Vista mouse-properties
-  label line "Select this check box to make the button on the" measures 216 px in the
-  reference and 213 px with this strike, and the checkbox caption 181 vs 184 px. The 2×
-  strikes are exactly double.
+  stems. Regular advances are File 17, Edit 19, Format 35, View 23, Help 23 px; bold is
+  18/21/39/25/24. The Vista mouse-properties label line "Select this check box to make the
+  button on the" measures 216 px in the reference and 213 px with this strike, and the
+  checkbox caption 181 vs 184 px. The 2× strikes use the same unhinted outlines and curve;
+  their advances are not exactly double because the outline is rasterized at 22 px and not
+  hinted.
+- **Vista curve.** `--hint none` removes whole-pixel grid fitting. `--gamma 0.783
+  --darken 0.86` is the grayscale equivalent of the capture's six-level ClearType ramp:
+  binned log-log regression of the capture's text luminance against the strike's coverage
+  over the ten Vista lookalike cases gives `alpha^0.7828 × 0.8595`. It lifts the low and mid
+  edge coverage and scales full ink to 86%, matching the capture's average text luminance.
+  The mean lookalike error over `vista-*` is 10.017 with this curve, 10.148 unhinted without
+  it, and 10.225 with the old hinted strikes (0–255 scale, after the Edit-inset fix below).
+  Stronger `--gamma`/`--darken` values score lower only by thinning the text against the
+  capture's wider ClearType stems; they were rejected as overfitting. Stem darkening
+  (`--darken 1.08`) was measured too and raised the mean to 10.286.
 
 ## bevel-ui-sans.bvf
 
 The Vista UI face: a stand-in for Segoe UI 9 pt at 96 DPI (12 px), regular and bold, at 1×
-(12 px) and 2× (24 px). Vista uses smoothed text, so the strikes keep 8-bit grayscale coverage.
+(12 px) and 2× (24 px). Vista uses ClearType; like `bevel-vista-sans.bvf` the strikes are
+unhinted 8-bit grayscale with the fitted gamma/contrast curve.
 
 - **License:** SIL Open Font License 1.1, with Reserved Font Name "Selawik". See
   [LICENSE-OFL-1.1-Selawik.txt](LICENSE-OFL-1.1-Selawik.txt).
@@ -179,23 +204,24 @@ The Vista UI face: a stand-in for Segoe UI 9 pt at 96 DPI (12 px), regular and b
   `selawk.ttf` has SHA-256
   `e9d98518d8ac2817782a9a382430463a2e0793ea68350b695bb727d9a830ee1c` and `selawkb.ttf`
   `f0db5e174a90e0956ad7d2844bdca1d5e6da92ec65b2c04e57ba9b180668c904`.
-- **Modifications (2026-12-12):** subset to WGL4, rasterized by `tools/fontgen` at ppem 12
-  and 24 with hinted 8-bit coverage, and the family name changed from "Selawik" to "bevel UI
-  Sans". OFL FAQ 2.2 treats format conversion as creating a Modified Version, and OFL-1.1 §3
-  forbids a Modified Version from using the Reserved Font Name, hence "bevel UI Sans, derived
-  from Selawik" rather than "Selawik".
+- **Modifications (2026-12-13):** subset to WGL4, rasterized by `tools/fontgen` at ppem 12
+  and 24 with unhinted 8-bit coverage and the fitted Vista curve, and the family name changed
+  from "Selawik" to "bevel UI Sans". OFL FAQ 2.2 treats format conversion as creating a
+  Modified Version, and OFL-1.1 §3 forbids a Modified Version from using the Reserved Font
+  Name, hence "bevel UI Sans, derived from Selawik" rather than "Selawik".
 - **Rebuild:**
   ```sh
   cargo run -p fontgen -- ttf --family "bevel UI Sans" --size 9 --scales 1,2 \
-      --ppem 12,24 --bits 8 --charset wgl4 \
-      selawk.ttf selawkb.ttf -o bevel-ui-sans.bvf
+      --ppem 12,24 --bits 8 --hint none --gamma 0.783 --darken 0.86 \
+      --charset wgl4 selawk.ttf selawkb.ttf -o bevel-ui-sans.bvf
   ```
-  Output SHA-256 `7d6412c7a4a2e19494c6482c174f12cb1dd75ac7bca0538e58c71b55deecf296`
-  (195,902 bytes). Each strike has 324 glyphs: Selawik 1.01 covers only 324 of WGL4's 650
+  Output SHA-256 `6537881046a0e42d580bf9696d5155aa6e1947a01d0410af0fdfe6bea416eead`
+  (207,450 bytes). Each strike has 324 glyphs: Selawik 1.01 covers only 324 of WGL4's 650
   characters, so 326 (including Greek and Cyrillic) are missing and skipped. That is the
   upstream face's coverage, not a conversion error.
-- **Measured 1×:** 16 px cell, 13 px ascent in both weights. Regular advances are File 19,
-  Edit 21, Format 39, View 26, Help 25 px; bold 22/25/45/29/28. The 2× strikes are 32 px/26 px.
+- **Measured 1×:** 16 px cell, 13 px ascent in both weights. Regular advances are File 18,
+  Edit 20, Format 37, View 25, Help 25 px; bold 19/21/40/28/26. The 2× strikes are 32 px/26 px
+  and use the same unhinted outlines and curve.
 
 ## bevel-caption-sans.bvf
 
@@ -284,22 +310,24 @@ hinted with the mono target and thresholded to 1-bit coverage for the XP and cla
 
 ## bevel-mono-smooth.bvf
 
-The same Cousine strikes with hinted 8-bit grayscale coverage, for Vista's smoothed
-document text. The Vista Notepad capture is ClearType subpixel text (54 colours in the
-document area) while the XP and classic captures are pure 1-bit; measured against the Vista
-capture this variant lowers the mean error of the three Notepad cases (5.66/6.17/5.35 vs
-5.78/6.20/5.42 for the 1-bit strike, 0–255 scale). The subpixel filter itself is not
-modelled. Rebuild it with the same inputs and `--bits 8`, and the family name
-"bevel Mono Smooth":
+The same Cousine strikes with unhinted 8-bit grayscale coverage and the fitted Vista curve,
+for Vista's ClearType document text. The Vista Notepad capture is ClearType subpixel text
+(54 colours in the document area) while the XP and classic captures are pure 1-bit; measured
+against the Vista capture, the unhinted curve lowers the mean error of the three Notepad
+cases from 5.66/6.17/5.35 to 4.96/5.83/5.04 (0–255 scale, after the Edit-inset fix). The
+horizontal subpixel filter itself is not modelled. Rebuild it with the same inputs, the
+family name "bevel Mono Smooth", `--hint none --gamma 0.783 --darken 0.86`:
 
 ```sh
 cargo run -p fontgen -- ttf --family "bevel Mono Smooth" --size 8,10 --scales 1,2 \
-    --ppem 11,22,13,26 --bits 8 --charset wgl4 \
-    Cousine-Regular.ttf Cousine-Bold.ttf -o bevel-mono-smooth.bvf
+    --ppem 11,22,13,26 --bits 8 --hint none --gamma 0.783 --darken 0.86 \
+    --charset wgl4 Cousine-Regular.ttf Cousine-Bold.ttf -o bevel-mono-smooth.bvf
 ```
 
-Output SHA-256 `7742d57d72454f24366a680213af3e054761b8780324c6e6e839147f5b569c6f`
-(778,376 bytes). Metrics are identical to `bevel-mono.bvf`; only the coverage differs.
+Output SHA-256 `a1b1c33098f76759cd331b134c1a60c04767592e18c3436c9452287e1d7b59d4`
+(804,140 bytes). The 10 pt 1× advances stay 8 px and the 15 px cell/11 px ascent; unhinted
+ink is one pixel shorter than the hinted face (cap 8 vs 9, x-height 6 vs 7), which matches
+the capture's thinner Lucida-style strokes better. The 2× strikes use the same settings.
 
 ## wine-ms-sans-serif.bvf
 

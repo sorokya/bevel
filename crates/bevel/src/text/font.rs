@@ -771,10 +771,10 @@ pub(crate) mod tests {
         assert_eq!(regular.glyphs.len(), 324); // WGL4 subset (326 characters missing)
         assert_eq!(bold.glyphs.len(), 324);
         for (text, width) in [
-            ("File", 19),
-            ("Edit", 21),
-            ("Format", 39),
-            ("View", 26),
+            ("File", 18),
+            ("Edit", 20),
+            ("Format", 37),
+            ("View", 25),
             ("Help", 25),
         ] {
             assert_eq!(advance_width(regular, text), width, "{text}");
