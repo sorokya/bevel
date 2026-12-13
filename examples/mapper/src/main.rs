@@ -62,6 +62,48 @@ enum Msg {
     VScroll(i32),
 }
 
+/// Test seam: holds the generating thread at its start until the test opens it, so a snapshot
+/// of the progress dialog cannot race with the first progress message.
+#[cfg(all(test, not(target_arch = "wasm32")))]
+#[derive(Default)]
+struct GenerationGate {
+    open: std::sync::Mutex<bool>,
+    released: std::sync::Condvar,
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+impl GenerationGate {
+    /// Blocks until [`open`](Self::open).
+    fn wait(&self) {
+        let mut open = self
+            .open
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        while !*open {
+            open = self
+                .released
+                .wait(open)
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+        }
+    }
+
+    /// Lets the generating thread go.
+    fn open(&self) {
+        *self
+            .open
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = true;
+        self.released.notify_all();
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+std::thread_local! {
+    /// The gate the next generation started by this test thread waits on.
+    static GENERATION_GATE: std::cell::RefCell<Option<std::sync::Arc<GenerationGate>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
 /// A map being generated behind the progress dialog.
 struct Generation {
     id: u32,
@@ -736,7 +778,14 @@ impl Mapper {
             let cancel = Arc::new(AtomicBool::new(false));
             let stop = cancel.clone();
             let sender = ui.sender();
+            #[cfg(test)]
+            let gate = GENERATION_GATE.with(|cell| cell.borrow_mut().take());
             std::thread::spawn(move || {
+                // In tests, hold the thread here until the test has taken its snapshot.
+                #[cfg(test)]
+                if let Some(gate) = gate {
+                    gate.wait();
+                }
                 let mut generator = generator;
                 while !generator.is_done() {
                     if stop.load(Ordering::Relaxed) {

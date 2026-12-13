@@ -11,6 +11,13 @@ fn harness() -> Harness<Mapper> {
     Harness::<Mapper>::new(660, 500).unwrap()
 }
 
+/// Holds the next background generation at its start until the returned gate is opened.
+fn generation_gate() -> std::sync::Arc<GenerationGate> {
+    let gate = std::sync::Arc::new(GenerationGate::default());
+    GENERATION_GATE.with(|cell| *cell.borrow_mut() = Some(gate.clone()));
+    gate
+}
+
 /// The middle of tile (x, y) of the map view, on the desktop.
 fn tile_point(h: &mut Harness<Mapper>, x: i32, y: i32) -> Point {
     let view = h.widget_rect(h.app().view).unwrap();
@@ -96,9 +103,12 @@ fn zoom_keeps_the_middle() {
 #[test]
 fn generating_in_the_background() {
     let mut h = harness();
+    let gate = generation_gate();
     h.press_key(Key::Char('g'), Modifiers::CTRL);
     assert!(h.app().generation.is_some());
+    // The thread is still waiting at the gate, so the bar shows its initial progress.
     h.assert_snapshot("mapper_generating");
+    gate.open();
     // Progress messages, then the map.
     for _ in 0..500 {
         if h.app().generation.is_none() {
@@ -114,9 +124,12 @@ fn generating_in_the_background() {
 #[test]
 fn cancelling_generation() {
     let mut h = harness();
+    let gate = generation_gate();
     h.press_key(Key::Char('g'), Modifiers::CTRL);
     h.press_key(Key::Escape, Modifiers::NONE);
     assert!(h.app().generation.is_none());
+    // Release the thread so it can see the cancel and stop.
+    gate.open();
     // Late messages from the stopped thread change nothing.
     while h.wait_for_message(Duration::from_millis(100)) {}
     assert_eq!(h.app().name, "sample.map");
