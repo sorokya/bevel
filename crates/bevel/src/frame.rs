@@ -8,6 +8,7 @@
 use crate::{
     color::Color,
     geometry::{Point, Rect, Size},
+    image::Image,
     paint::PaintCx,
     render::DrawList,
     theme::{Edge as BevelEdge, Metrics, PartState, Scheme, ThemeMetrics, draw_edge},
@@ -15,6 +16,14 @@ use crate::{
 
 /// How far along an edge the diagonal resize zones extend from each corner.
 const CORNER: i32 = 16;
+
+/// A caption icon's cell: 16×16, inset 2 pixels from the caption's left edge and centered
+/// vertically. Measured on XP's classic style: Notepad's icon art fills x 7–20 and the title
+/// text starts at x 24 with the caption at x 4 (the cell is x 6–21 and the text cell x 23).
+const ICON_SIZE: i32 = 16;
+const ICON_INSET: i32 = 2;
+/// Where the title text starts after the icon cell's right edge (one pixel gap).
+const ICON_TEXT_GAP: i32 = 1;
 
 /// The frame sizes a window lays out with: Classic's [`Metrics`] or a data theme's
 /// [`ThemeMetrics`]. Keeping both in one value lets the frame use a theme's measured caption
@@ -257,6 +266,8 @@ pub(crate) enum Part {
     /// The menu bar, between the caption and the client area.
     Menu,
     Caption,
+    /// The system-menu icon at the caption's left edge.
+    Icon,
     Border(Edge),
     Button(CaptionButton),
 }
@@ -287,6 +298,8 @@ pub(crate) struct FrameLayout {
     /// The menu bar, if the form has one.
     pub menu: Option<Rect>,
     pub buttons: Vec<(CaptionButton, Rect)>,
+    /// Whether the form has a caption icon (the system-menu click area).
+    pub icon: bool,
     pub resizable: bool,
     /// Whether the close button works (a message box without Cancel grays it).
     pub close_enabled: bool,
@@ -399,6 +412,7 @@ impl FrameLayout {
             client,
             menu: None,
             buttons,
+            icon: false,
             resizable: state == WindowState::Normal
                 && matches!(style, BorderStyle::Sizeable | BorderStyle::ToolWindow),
             close_enabled: true,
@@ -411,6 +425,20 @@ impl FrameLayout {
     /// Whether a one-pixel face-colored line separates the caption from the client.
     pub(crate) fn client_separator(&self) -> bool {
         self.client_separator
+    }
+
+    /// The caption icon's cell, when the form has an icon: 16×16, inset from the caption's
+    /// left edge and vertically centered (Windows' system-menu click area). Tool windows
+    /// have no system-menu icon.
+    pub(crate) fn icon_rect(&self) -> Option<Rect> {
+        (self.icon && self.style != BorderStyle::ToolWindow).then(|| {
+            Rect::new(
+                self.caption.x + ICON_INSET,
+                self.caption.y + (self.caption.height - ICON_SIZE).max(0) / 2,
+                ICON_SIZE,
+                ICON_SIZE,
+            )
+        })
     }
 
     /// Takes a `height` menu bar off the top of the client area.
@@ -434,6 +462,9 @@ impl FrameLayout {
         }
         if let Some((button, _)) = self.buttons.iter().find(|(_, rect)| rect.contains(point)) {
             return Some(Part::Button(*button));
+        }
+        if self.icon_rect().is_some_and(|rect| rect.contains(point)) {
+            return Some(Part::Icon);
         }
         if self.caption.contains(point) {
             return Some(Part::Caption);
@@ -529,6 +560,8 @@ pub(crate) struct FrameLook<'a> {
     pub pressed: Option<CaptionButton>,
     /// A caption button the pointer is over.
     pub hot: Option<CaptionButton>,
+    /// The window's caption icon, drawn in the system-menu cell.
+    pub icon: Option<&'a Image>,
     pub scheme: &'a Scheme,
 }
 
@@ -588,7 +621,26 @@ pub(crate) fn paint(
         } else {
             (s.inactive_caption, s.gradient_inactive_caption)
         };
-        list.fill_gradient_h(layout.caption, from, to);
+        // Windows ends the ramp where the leftmost caption button starts and fills the rest
+        // flat, measured on Notepad (600 px: the end colour starts at x 542, the minimize
+        // button's left edge) and the mouse dialog (404 px: x 365, the help button's edge).
+        let ramp_end = layout
+            .buttons
+            .iter()
+            .map(|(_, rect)| rect.x)
+            .min()
+            .unwrap_or(layout.caption.right())
+            .clamp(layout.caption.x, layout.caption.right());
+        list.fill_rect(layout.caption, to);
+        let ramp = Rect::new(
+            layout.caption.x,
+            layout.caption.y,
+            ramp_end - layout.caption.x,
+            layout.caption.height,
+        );
+        if !ramp.is_empty() {
+            list.fill_gradient_h(ramp, from, to);
+        }
     }
     // The client area, and (Classic only) the one-pixel line under the caption.
     cx.list().fill_rect(
@@ -627,7 +679,11 @@ pub(crate) fn paint(
         paint_caption_button(cx, *rect, *button, part, pressed, hot, enabled);
     }
 
-    // Caption text, left-aligned and clipped short of the buttons.
+    // The caption icon in the system-menu cell, then the title text, left-aligned and
+    // clipped short of the buttons. Tool windows have no icon (`icon_rect` is None).
+    if let (Some(image), Some(rect)) = (look.icon, layout.icon_rect()) {
+        cx.image(rect, image);
+    }
     let style = if layout.style == BorderStyle::ToolWindow {
         let mut style = cx.ui_style();
         style.bold = layout.tool_caption_bold;
@@ -637,7 +693,9 @@ pub(crate) fn paint(
     };
     let height = cx.measure(caption, style).height;
     let content = cx.content_margins("Window", caption_part, caption_state);
-    let x = if themed_caption {
+    let x = if let Some(icon) = layout.icon_rect() {
+        icon.right() + ICON_TEXT_GAP
+    } else if themed_caption {
         outer.x + content.left
     } else {
         layout.caption.x + 2
@@ -662,8 +720,13 @@ pub(crate) fn paint(
     let color = cx.text_color("Window", caption_part, caption_state, classic_color);
     let y = if themed_caption {
         layout.caption.y + content.top
-    } else {
+    } else if layout.style == BorderStyle::ToolWindow {
+        // The small caption keeps its measured geometry.
         text_area.y + (text_area.height - height) / 2
+    } else {
+        // Windows rounds the 18 px caption's 2.5 px lead up: the 13 px text cell starts
+        // 3 px below the caption's top (ink top y 9 with the caption at y 4).
+        text_area.y + (text_area.height - height + 1) / 2
     };
     cx.list().push_clip(text_area);
     if themed_caption && cx.theme().is_some_and(|theme| theme.caption_shadow()) {
@@ -814,6 +877,17 @@ mod tests {
     }
 
     #[test]
+    fn a_caption_icon_has_its_own_hit_area() {
+        let mut layout = layout();
+        layout.icon = true;
+        // 16×16, 2 px in from the caption's left edge (x 4), centered in its 18 px height.
+        assert_eq!(layout.icon_rect(), Some(Rect::new(6, 5, 16, 16)));
+        assert_eq!(layout.hit_test(Point::new(10, 10)), Some(Part::Icon));
+        // Right of the cell is still the caption.
+        assert_eq!(layout.hit_test(Point::new(25, 10)), Some(Part::Caption));
+    }
+
+    #[test]
     fn hit_test_finds_parts() {
         let layout = layout();
         assert_eq!(layout.hit_test(Point::new(50, 10)), Some(Part::Caption));
@@ -898,6 +972,11 @@ mod tests {
         let close = layout.button_rect(CaptionButton::Close).unwrap();
         assert_eq!(close, Rect::new(286, 2, 12, 12));
         assert_eq!(layout.buttons.len(), 1, "no minimize or maximize");
+        // No system-menu icon, even when the form supplies one: the title starts at the
+        // caption's left inset and the ramp ends at the small close button.
+        let mut with_icon = layout.clone();
+        with_icon.icon = true;
+        assert_eq!(with_icon.icon_rect(), None);
     }
 
     #[test]

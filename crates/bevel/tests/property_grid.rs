@@ -316,7 +316,7 @@ fn the_selected_row_keeps_a_white_editor_without_focus() {
     );
     assert_eq!(
         image.pixel(x as u32, other_y as u32),
-        [0xc0, 0xc0, 0xc0, 0xff],
+        [0xd4, 0xd0, 0xc8, 0xff],
         "an unselected row's value cell is the button-face background"
     );
 }

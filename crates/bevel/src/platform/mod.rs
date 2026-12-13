@@ -1860,7 +1860,7 @@ impl<A: Application> Runner<A> {
                 );
             }
             // Menu bar clicks went to `popup_pointer` already.
-            Part::Caption | Part::Menu => {}
+            Part::Caption | Part::Icon | Part::Menu => {}
         }
     }
 
@@ -2246,6 +2246,7 @@ impl<A: Application> Runner<A> {
                     active,
                     pressed,
                     hot,
+                    icon: form.icon.as_ref(),
                     scheme: &ui.scheme,
                 },
                 &form.caption,

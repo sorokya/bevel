@@ -89,13 +89,20 @@ impl Application for FallbackSample {
 #[test]
 fn a_theme_with_missing_parts_still_draws_like_classic() {
     let mut harness = Harness::<FallbackSample>::new(240, 140).unwrap();
+    let theme = include_theme!("fixtures/tiny", "schemes/tiny.ron").unwrap();
+    // Classic draws with the same scheme the theme will apply, so only the theme's missing
+    // parts are under test.
+    let scheme = theme
+        .scheme("Tiny Blue")
+        .expect("the fixture's scheme")
+        .clone();
+    harness.ui().set_scheme(scheme);
     let classic = harness.render();
 
-    let theme = include_theme!("fixtures/tiny", "schemes/tiny.ron").unwrap();
     harness.ui().set_theme(theme);
     assert!(harness.ui().theme().is_some());
-    // `set_theme` applies the theme's default scheme. The fixture's scheme has the same
-    // Classic colors as Windows Standard, and it has no parts for these widgets.
+    // `set_theme` applies the theme's default scheme, which has the same Classic colors as
+    // the theme and no parts for these widgets.
     assert_eq!(harness.ui().scheme().name, "Tiny Blue");
     assert_eq!(classic, harness.render());
 }

@@ -129,8 +129,10 @@ impl<M: 'static> WidgetImpl<M> for GroupBox {
                 }
             }
         } else if !cx.nine_slice_named(PART, rect) {
-            // The frame's top line runs through the middle of the caption's text cell.
-            let top = rect.y + line_height / 2;
+            // The frame's top line runs one pixel above the middle of the caption's text
+            // cell: the measured classic group box has a 13 px cell at y 63 and the line at
+            // y 68, while bevel drew it at 69.
+            let top = rect.y + (line_height / 2 - 1).max(0);
             cx.edge(
                 Rect::new(rect.x, top, rect.width, rect.bottom() - top),
                 Edge::Etched,

@@ -2118,7 +2118,7 @@ mod tests {
 
     #[test]
     fn scheme_files_must_parse() {
-        let scheme = scheme_text().replace("\"#c0c0c0\"", "\"grey\"");
+        let scheme = scheme_text().replace("\"#d4d0c8\"", "\"grey\"");
         let error = Theme::from_bytes(
             &manifest(),
             &atlas(),

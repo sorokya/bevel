@@ -109,50 +109,13 @@ impl Metrics {
 }
 
 impl Scheme {
-    /// "Windows Standard" as shipped with Windows 98: gray faces, navy-to-blue captions and a
-    /// teal desktop.
+    /// "Windows Standard": the default color scheme of Windows 2000 and of XP's classic
+    /// style. Warm gray faces, a dark-blue to light-blue caption gradient and a #404040 dark
+    /// shadow over the teal desktop.
     pub fn windows_standard() -> Self {
         Self {
             name: "Windows Standard".to_owned(),
             desktop: Color::rgb(0x008080),
-            app_workspace: Color::rgb(0x808080),
-            active_border: Color::rgb(0xc0c0c0),
-            inactive_border: Color::rgb(0xc0c0c0),
-            active_caption: Color::rgb(0x000080),
-            gradient_active_caption: Color::rgb(0x1084d0),
-            inactive_caption: Color::rgb(0x808080),
-            gradient_inactive_caption: Color::rgb(0xb5b5b5),
-            caption_text: Color::rgb(0xffffff),
-            inactive_caption_text: Color::rgb(0xc0c0c0),
-            button_face: Color::rgb(0xc0c0c0),
-            button_highlight: Color::rgb(0xffffff),
-            button_light: Color::rgb(0xdfdfdf),
-            button_shadow: Color::rgb(0x808080),
-            button_dark_shadow: Color::rgb(0x000000),
-            button_text: Color::rgb(0x000000),
-            window: Color::rgb(0xffffff),
-            window_text: Color::rgb(0x000000),
-            window_frame: Color::rgb(0x000000),
-            gray_text: Color::rgb(0x808080),
-            highlight: Color::rgb(0x000080),
-            highlight_text: Color::rgb(0xffffff),
-            hot_light: Color::rgb(0x000080),
-            menu: Color::rgb(0xc0c0c0),
-            menu_text: Color::rgb(0x000000),
-            scrollbar: Color::rgb(0xc0c0c0),
-            info_background: Color::rgb(0xffffe1),
-            info_text: Color::rgb(0x000000),
-            roles: BTreeMap::new(),
-            metrics: Metrics::default(),
-        }
-    }
-
-    /// "Windows Classic" as shipped with Windows 2000 and XP: warmer gray faces and a
-    /// dark-blue caption gradient.
-    pub fn windows_classic() -> Self {
-        Self {
-            name: "Windows Classic".to_owned(),
-            desktop: Color::rgb(0x3a6ea5),
             app_workspace: Color::rgb(0x808080),
             active_border: Color::rgb(0xd4d0c8),
             inactive_border: Color::rgb(0xd4d0c8),
@@ -178,6 +141,44 @@ impl Scheme {
             menu: Color::rgb(0xd4d0c8),
             menu_text: Color::rgb(0x000000),
             scrollbar: Color::rgb(0xd4d0c8),
+            info_background: Color::rgb(0xffffe1),
+            info_text: Color::rgb(0x000000),
+            roles: BTreeMap::new(),
+            metrics: Metrics::default(),
+        }
+    }
+
+    /// "Windows Classic": the older Windows 95/98 gray scheme. Silver-gray faces, a
+    /// navy-to-blue caption gradient and a black dark shadow over the blue desktop.
+    pub fn windows_classic() -> Self {
+        Self {
+            name: "Windows Classic".to_owned(),
+            desktop: Color::rgb(0x3a6ea5),
+            app_workspace: Color::rgb(0x808080),
+            active_border: Color::rgb(0xc0c0c0),
+            inactive_border: Color::rgb(0xc0c0c0),
+            active_caption: Color::rgb(0x000080),
+            gradient_active_caption: Color::rgb(0x1084d0),
+            inactive_caption: Color::rgb(0x808080),
+            gradient_inactive_caption: Color::rgb(0xb5b5b5),
+            caption_text: Color::rgb(0xffffff),
+            inactive_caption_text: Color::rgb(0xc0c0c0),
+            button_face: Color::rgb(0xc0c0c0),
+            button_highlight: Color::rgb(0xffffff),
+            button_light: Color::rgb(0xdfdfdf),
+            button_shadow: Color::rgb(0x808080),
+            button_dark_shadow: Color::rgb(0x000000),
+            button_text: Color::rgb(0x000000),
+            window: Color::rgb(0xffffff),
+            window_text: Color::rgb(0x000000),
+            window_frame: Color::rgb(0x000000),
+            gray_text: Color::rgb(0x808080),
+            highlight: Color::rgb(0x000080),
+            highlight_text: Color::rgb(0xffffff),
+            hot_light: Color::rgb(0x000080),
+            menu: Color::rgb(0xc0c0c0),
+            menu_text: Color::rgb(0x000000),
+            scrollbar: Color::rgb(0xc0c0c0),
             info_background: Color::rgb(0xffffe1),
             info_text: Color::rgb(0x000000),
             roles: BTreeMap::new(),
@@ -212,6 +213,7 @@ impl Scheme {
 }
 
 impl Default for Scheme {
+    /// Windows 2000's and XP's classic-style default: **Windows Standard** (d4d0c8).
     fn default() -> Self {
         Self::windows_standard()
     }
@@ -360,7 +362,7 @@ mod tests {
     fn errors_name_the_problem() {
         let text = Scheme::windows_standard()
             .to_ron()
-            .replace("\"#c0c0c0\"", "\"grey\"");
+            .replace("\"#d4d0c8\"", "\"grey\"");
         let error = Scheme::from_ron(&text).unwrap_err().to_string();
         assert!(error.contains("#rrggbb"), "{error}");
         assert!(error.contains("line"), "{error}");

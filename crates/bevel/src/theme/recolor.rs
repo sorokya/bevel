@@ -413,13 +413,13 @@ mod tests {
                 ("Olive", scheme("Olive", None, None)),
             ],
         );
-        // `Scheme::windows_standard`'s active caption is #000080; its button face is #c0c0c0.
+        // `Scheme::windows_standard`'s active caption is #0a246a; its button face is #d4d0c8.
         let olive = theme.scheme("Olive").unwrap().clone();
         let out = theme.recolored_atlas(&olive).unwrap().clone();
         // Caption blended into face at pixel (0, 0), luminance 64.
-        assert_eq!(out.pixel(0, 0), Color::new(24, 24, 40, 255));
+        assert_eq!(out.pixel(0, 0), Color::new(28, 31, 38, 255));
         // Face alone at pixel (2, 0), luminance 80.
-        assert_eq!(out.pixel(2, 0), Color::rgb(0x3c3c3c));
+        assert_eq!(out.pixel(2, 0), Color::rgb(0x43413f));
         // Two roles were missing, so two warnings, not one per pixel or per frame.
         assert_eq!(theme.missing_role_warning_count(), 2);
     }

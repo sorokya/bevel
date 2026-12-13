@@ -14,6 +14,7 @@ use crate::{
     color::Color,
     frame::{FrameLayout, FrameSizes, WindowState},
     geometry::{Point, Rect, Size},
+    image::Image,
     layout,
     text::Font,
     theme::{Theme, ThemeMetrics, classic::Scheme},
@@ -187,6 +188,8 @@ pub(crate) struct Cues {
 
 pub(crate) struct Form<M> {
     pub caption: String,
+    /// The caption icon, drawn in the system-menu cell.
+    pub icon: Option<Image>,
     /// Outer bounds. The position is only used for virtual windows and as a placement hint for
     /// native ones.
     pub bounds: Rect,
@@ -271,6 +274,7 @@ impl<M> Form<M> {
     ) -> FrameLayout {
         let sizes = FrameSizes::resolve(scheme, theme);
         let mut layout = FrameLayout::new(outer, state, &sizes, self.border);
+        layout.icon = self.icon.is_some();
         layout.close_enabled = self.on_result.is_none() || self.close_result.is_some();
         if self.show_help && self.border == crate::frame::BorderStyle::Dialog {
             layout.add_help_button();
@@ -347,6 +351,7 @@ impl<M: Send + 'static> Ui<M> {
         let size = Size::new(400, 300);
         let id = self.forms.insert(Form {
             caption: String::new(),
+            icon: None,
             bounds: Rect::from_origin_size(Point::default(), size),
             design_size: size,
             positioned: false,
@@ -2028,6 +2033,14 @@ impl<M: Send + 'static> FormBuilder<'_, M> {
     /// The text in the form's caption bar.
     pub fn caption(mut self, caption: impl Into<String>) -> Self {
         self.form().caption = caption.into();
+        self
+    }
+
+    /// The form's caption icon, drawn into the system-menu cell at the caption's left edge
+    /// (16×16). bevel ships no application icons, so the app supplies original art. Clicking
+    /// the cell is its own hit area; no system menu opens yet.
+    pub fn icon(mut self, icon: Image) -> Self {
+        self.form().icon = Some(icon);
         self
     }
 

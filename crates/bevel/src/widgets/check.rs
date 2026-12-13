@@ -558,7 +558,15 @@ fn paint_caption(cx: &mut PaintCx<'_>, caption: &str, enabled: bool, part_name: 
         rect.x + TEXT_X
     };
     let size = cx.measure(&text, cx.ui_style());
-    let origin = Point::new(text_x, rect.y + (rect.height - size.height) / 2);
+    // Classic Windows places a 17 px check box's 13 px text cell one pixel above the box's
+    // centre: measured on XP's classic style, the box top is y 84 and the glyph cells start
+    // at y 83 (the ink's first row is 85). Themed parts keep their measured content offsets.
+    let y = if themed {
+        rect.y + (rect.height - size.height) / 2
+    } else {
+        rect.y + (rect.height - size.height - 1).max(0) / 2
+    };
+    let origin = Point::new(text_x, y);
     let color = cx.text_color_named(part_name, cx.scheme.button_text);
     if themed {
         cx.text(origin, &text, color, cx.ui_style(), underline);

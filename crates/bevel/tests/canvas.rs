@@ -161,8 +161,8 @@ fn the_drawing_stays_until_replaced() {
     });
     assert_eq!(h.render().pixel(at.0, at.1), [0, 0xff, 0, 0xff]);
     h.ui()[canvas].clear();
-    // Transparent: the form's face shows.
-    assert_eq!(h.render().pixel(at.0, at.1), [0xc0, 0xc0, 0xc0, 0xff]);
+    // Transparent: the form's face (Windows Standard's #d4d0c8) shows.
+    assert_eq!(h.render().pixel(at.0, at.1), [0xd4, 0xd0, 0xc8, 0xff]);
 }
 
 #[test]

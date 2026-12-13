@@ -540,8 +540,9 @@ taken with Appearance → Windows and buttons → **Windows Classic style** and 
 Standard** color scheme (d4d0c8 face, 0a246a→a6caf0 caption), and 33–35 with the **Windows
 Classic** color scheme (c0c0c0, 000080→1084d0). They were made exactly like the Luna set
 (`vm shot`, 800×600, 32-bit QXL) and are measurement-only, untracked and never committed; the
-set's `INDEX.md` records the window rectangles and the scheme-name swap against bevel's
-`assets/schemes/` files. The `lookalike` test's `classic-NN-*` cases read them.
+set's `INDEX.md` records the window rectangles. bevel's scheme files use the same names and
+colors, so `setup_classic_vm` takes the capture's scheme name directly. The `lookalike` test's
+`classic-NN-*` cases read them.
 
 ### Screenshots and scripted input
 

@@ -159,6 +159,11 @@ Every `Form` is backed by one of the following:
 The app normally doesn't choose. Each platform backend decides, and the app can override.
 Virtual windows give us WASM, MDI and fallbacks for platform limits with one code path.
 
+A form may supply a 16×16 caption icon (`FormBuilder::icon(Image)`). The frame draws it in
+the caption's system-menu cell (the title text starts after it, as on Windows) and the cell is
+its own hit area; bevel ships no application icons and the system menu itself is not
+implemented yet.
+
 ### 5.2 Popups
 
 This means menus, combo dropdowns, tooltips and autocomplete lists.
