@@ -87,6 +87,23 @@ jobs:
       - name: Clippy for wasm with every theme
         run: cargo clippy -p bevel --all-targets --all-features --locked --target wasm32-unknown-unknown -- -D warnings
 
+  release-warnings:
+    name: Release build warnings
+    runs-on: ubuntu-latest
+    env:
+      RUSTFLAGS: "-D warnings"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      # Debug builds keep code that release drops, so items used only by debug_assertions
+      # checks warn only in release. Build native and wasm with warnings denied.
+      - run: cargo build --workspace --release --locked
+      - run: cargo build -p bevel --release --all-features --locked
+      - run: cargo build --workspace --exclude xtask --release --locked --target wasm32-unknown-unknown
+
   linux-desktop:
     name: Linux desktops (X11, Wayland)
     runs-on: ubuntu-latest

@@ -104,6 +104,17 @@ with more than eight stops. CI runs both, plus clippy and the tests for bevel wi
 (Classic-only) features and with `--all-features`, on native and for
 `wasm32-unknown-unknown`.
 
+Release builds must also be warning-free. Code used only by `debug_assertions` checks (the
+theme-atlas stretch guard, for one) disappears in release, which turns it into dead code
+there while debug builds stay quiet. CI's `release-warnings` job builds with `-D warnings`:
+
+```sh
+RUSTFLAGS="-D warnings" cargo build --workspace --release --locked
+RUSTFLAGS="-D warnings" cargo build -p bevel --release --all-features --locked
+RUSTFLAGS="-D warnings" cargo build --workspace --exclude xtask --release --locked \
+    --target wasm32-unknown-unknown
+```
+
 A release-mode timing test measures the one-off theme costs (decode, first recolored upload,
 and an edited scheme's recolor/upload); it is ignored by default:
 
@@ -139,8 +150,15 @@ gallery's menus with a click, a right click and the keyboard.
 
 Then it runs the explorer example, which logs every message it handles. It opens the address
 box's list (a popup window) with a click and picks a row, opens it again from the keyboard
-(the Address label's accelerator, Alt+Down, Down, Enter), and opens and cancels the modal
-Options dialog from the View menu.
+(the Address label's accelerator, Alt+Down, Down, Enter), opens the context menu near the
+window's bottom (the menu reaches below the window) and picks New Folder, and opens and
+cancels the modal Options dialog from the View menu. It waits until bevel logs the popup as
+shown (and for the dialog's window) before sending input: a fixed sleep raced the window's
+mapping on a loaded machine, and on X11 the New Folder point is clicked in the popup's own
+coordinates because a window-relative point misses when the window is placed low enough for
+the menu to flip up. On Wayland, where the popup has no window of its own to point at, the
+smoke moves the floating explorer window to the top-left first, so the menu always opens
+downward under the window-relative point.
 
 Then the ide example (`Bevel Studio`): View → Float Active Pane (Ctrl+Shift+F on X11; the
 menu on Wayland) opens a native floating tool window. On X11 the smoke drags its title bar

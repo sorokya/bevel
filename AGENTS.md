@@ -292,6 +292,11 @@ Reference captures come from the QEMU guests in [docs/testing.md](docs/testing.m
 
 - [ ] `cargo fmt --all --check`
 - [ ] `cargo clippy --workspace --all-targets --locked -- -D warnings`
+- [ ] Release builds are warning-free (debug-only code disappears in release, so
+      `debug_assertions`-only helpers warn there): `RUSTFLAGS="-D warnings" cargo build
+      --workspace --release --locked`, the same with `-p bevel --release --all-features`, and
+      `--target wasm32-unknown-unknown` with `--workspace --exclude xtask` (CI's
+      `release-warnings` job)
 - [ ] Wasm-sensitive code also passes `cargo clippy --workspace --exclude xtask --all-targets --locked --target wasm32-unknown-unknown -- -D warnings`
 - [ ] `cargo test --workspace --locked` (snapshots unchanged, or intentionally updated and reviewed)
 - [ ] `cargo test -p bevel --all-features --locked` and, when art changes, `cargo test -p atlas-gen`

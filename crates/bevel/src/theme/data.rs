@@ -725,6 +725,7 @@ pub struct ThemePart {
     content: PartMargins,
     text: Option<Color>,
     sizing: PartSizing,
+    #[cfg(debug_assertions)]
     uniformity: PartUniformity,
 }
 
@@ -760,6 +761,8 @@ impl ThemePart {
     }
 
     /// Whether each region's texels are constant along an axis, computed from the atlas.
+    /// Only the debug build's stretch guard reads it.
+    #[cfg(debug_assertions)]
     pub(crate) fn uniformity(&self) -> PartUniformity {
         self.uniformity
     }
@@ -777,7 +780,9 @@ pub(crate) enum PartSizing {
 }
 
 /// Which part regions are constant along an axis, so non-integer stretching there cannot
-/// change a pixel. Computed once from the atlas when the theme loads.
+/// change a pixel. Computed once from the atlas when the theme loads, and only in debug
+/// builds, where the stretch guard reads it.
+#[cfg(debug_assertions)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct PartUniformity {
     whole_x: bool,
@@ -790,6 +795,7 @@ pub(crate) struct PartUniformity {
     right_y: bool,
 }
 
+#[cfg(debug_assertions)]
 impl PartUniformity {
     fn compute(atlas: &Image, roles: &RoleMap, rect: Rect, margins: PartMargins) -> Self {
         let center_w = (rect.width - margins.left - margins.right).max(0);
@@ -852,6 +858,7 @@ impl PartUniformity {
     }
 }
 
+#[cfg(debug_assertions)]
 fn uniform_x(atlas: &Image, roles: &RoleMap, rect: Rect) -> bool {
     if rect.width <= 1 || rect.height <= 0 {
         return true;
@@ -870,6 +877,7 @@ fn uniform_x(atlas: &Image, roles: &RoleMap, rect: Rect) -> bool {
     })
 }
 
+#[cfg(debug_assertions)]
 fn uniform_y(atlas: &Image, roles: &RoleMap, rect: Rect) -> bool {
     if rect.height <= 1 || rect.width <= 0 {
         return true;
@@ -1338,6 +1346,7 @@ impl Theme {
                 content: def.content,
                 text: def.text,
                 sizing: def.sizing,
+                #[cfg(debug_assertions)]
                 uniformity: PartUniformity::compute(&atlas, &role_map, rect, def.margins),
             };
             by_class

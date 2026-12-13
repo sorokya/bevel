@@ -498,7 +498,8 @@ impl<'a> PaintCx<'a> {
 }
 
 /// Shrinks margins that do not fit `dest`, as the 9-slice draw path does, so the guard
-/// checks the region actually drawn.
+/// checks the region actually drawn. Debug-only, like its caller.
+#[cfg(debug_assertions)]
 fn fit_margins(near: i32, far: i32, dest: i32, source: i32) -> (i32, i32) {
     let limit = dest.min(source).max(0);
     let far = far.clamp(0, limit);
@@ -508,7 +509,8 @@ fn fit_margins(near: i32, far: i32, dest: i32, source: i32) -> (i32, i32) {
 
 /// Whether a region of `source` texels can stretch to `dest` logical pixels at `scale`
 /// without moving a texel: an integer device multiple is always safe, and otherwise the
-/// region must be constant along this axis.
+/// region must be constant along this axis. Debug-only, like its caller.
+#[cfg(debug_assertions)]
 fn stretch_axis_ok(source: i32, dest: i32, scale: i32, uniform: bool) -> bool {
     if source <= 1 || dest <= 0 {
         return true;

@@ -14,7 +14,7 @@ set -euo pipefail
 which=${1:-all}
 out=/src/target/linux-ui
 mkdir -p "$out"
-export RUST_LOG=${RUST_LOG:-bevel::dev=debug,bevel=info,gallery=info,explorer=info,mapper=info,ide=info,workbench=info,wgpu=warn}
+export RUST_LOG=${RUST_LOG:-bevel::dev=debug,bevel::platform::popups=debug,bevel=info,gallery=info,explorer=info,mapper=info,ide=info,workbench=info,wgpu=warn}
 
 echo "== building"
 cargo build --quiet --locked --package hello --package gallery --package explorer --package mapper --package ide --package workbench --package wl-input
@@ -27,6 +27,31 @@ ide=$CARGO_TARGET_DIR/debug/ide
 workbench=$CARGO_TARGET_DIR/debug/workbench
 
 fail() { echo "FAIL ($desktop): $*" >&2; exit 1; }
+
+# Finds a window by title. xdotool walks the window tree and an X window another client
+# destroys at that moment (the previous app's frame, say) makes the walk fail with
+# BadWindow, so retry rather than aborting the run.
+find_window() {
+    local name=$1 all wid
+    for _ in $(seq 1 100); do
+        if all=$(xdotool search --sync --onlyvisible --name "$name" 2>/dev/null); then
+            wid=${all%%$'\n'*}
+            if [ -n "$wid" ]; then
+                echo "$wid"
+                return 0
+            fi
+        fi
+        sleep 0.1
+    done
+    fail "no window matching $name appeared"
+}
+
+# Ends the current app and reaps it, so its windows are gone before the next app's are
+# looked up.
+stop_app() {
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+}
 
 # Waits up to 20 s for a command to succeed.
 wait_for() {
@@ -126,13 +151,27 @@ gallery_themes() {
 # Waits for the explorer to log a message it handled.
 handled() { wait_for grep -qF "explorer] $1" "$log"; echo "$desktop: explorer -> $1"; }
 
+# Counts the popup windows bevel reports as shown. The line is written once the popup's own
+# window exists, so waiting for one more is a readiness signal rather than a fixed sleep.
+shown_popups() { grep -c "shown for " "$log" || true; }
+shown_menus() { grep -c "shown for Menu(" "$log" || true; }
+
+# Waits until the number of log lines matching `$1` exceeds `$2` (the count before the
+# action that should show the popup).
+more_shown() {
+    wait_for bash -c 'test "$(grep -c "$1" "$2" || true)" -gt "$3"' _ "$1" "$log" "$2"
+}
+
 # Drives the explorer's address box, a context menu and its Options dialog with `$1 x y`
 # (left click), `$2 x y` (right click), `$3` (keys) and `$4 name` (screenshot). Positions are relative to the window: the address box's
 # arrow is at (618, 82), and the first row of its list, My Computer, at (300, 100).
+# It also uses the desktop's `menu_new_folder` action and `dialog_ready` wait.
 explorer_popups() {
     local click=$1 right=$2 keys=$3 shot=$4
+    local shown
+    shown=$(shown_popups)
     $click 618 82                       # opens the address list, a popup window
-    sleep 0.3
+    more_shown "shown for " "$shown"
     $shot address
     $click 300 100                      # My Computer
     handled "Address(Some(0))"
@@ -141,16 +180,18 @@ explorer_popups() {
     $keys alt+d alt+Down Down Return
     handled "Address(Some(1))"
     # A context menu near the bottom of the list reaches below the window (460 high): its
-    # New Folder item, at (450, 522), works only if the menu is a window of its own there.
+    # New Folder item works only if the menu is a window of its own there. Wait for that
+    # window to be shown before clicking, and click it in its own coordinates.
+    shown=$(shown_menus)
     $right 400 400
     handled "ContextMenu("
-    sleep 0.3
+    more_shown "shown for Menu(" "$shown"
     $shot context
-    $click 450 522
+    menu_new_folder
     handled "NewFolder"
     $keys alt+v o                       # View, Options...: a modal dialog, centered
     handled "Options"
-    sleep 0.5
+    dialog_ready Options
     $shot options
     $keys Escape                        # the dialog's Cancel button
     handled "OptionsDone(Cancel)"
@@ -219,7 +260,7 @@ x11() {
     "$app" >"$log" 2>&1 &
     pid=$!
     wait_for grep -q "first frame presented" "$log"
-    wid=$(xdotool search --sync --name '^Hello$' | head -1)
+    wid=$(find_window '^Hello$')
 
     for _ in 1 2 3; do
         xdotool mousemove --window "$wid" $button_x $button_y click 1
@@ -251,7 +292,7 @@ x11() {
     "$gallery" >"$log" 2>&1 &
     pid=$!
     wait_for grep -q "first frame presented" "$log"
-    wid=$(xdotool search --sync --name '^Bevel Gallery$' | head -1)
+    wid=$(find_window '^Bevel Gallery$')
     xdotool windowactivate --sync "$wid"
     x11_keys() {
         if [ "$1" = type ]; then xdotool type --delay 30 "$2"; else xdotool key "$@"; fi
@@ -264,13 +305,13 @@ x11() {
     x11_shot() { import -window root "$out/x11-gallery-$1.png"; }
     gallery_themes x11_keys x11_shot
     gallery_menus x11_click x11_right x11_keys x11_shot
-    kill "$pid"
+    stop_app
 
     log=$out/x11-ide.log
     BEVEL_DOCK_PIN=1 "$ide" >"$log" 2>&1 &
     pid=$!
     wait_for grep -q "first frame presented" "$log"
-    wid=$(xdotool search --sync --name '^Bevel Studio' | head -1)
+    wid=$(find_window '^Bevel Studio')
     xdotool windowactivate --sync "$wid"
     eval "$(xdotool getwindowgeometry --shell "$wid")"
     main_x=$X
@@ -279,8 +320,7 @@ x11() {
     xdotool mousemove --window "$wid" 600 749 click 1
     sleep 0.2
     x11_keys ctrl+shift+f
-    wait_for bash -c "xdotool search --name '^Object Inspector$' | grep -q ."
-    float=$(xdotool search --name '^Object Inspector$' | head -1)
+    float=$(find_window '^Object Inspector$')
     echo "x11: floating a dock pane opened a native tool window"
     import -window root "$out/x11-ide-floating.png"
     # Drag its title bar over the main window's centre: the caption drag maps across
@@ -312,35 +352,50 @@ x11() {
     sleep 0.8
     import -window root "$out/x11-ide-flyout.png"
     echo "x11: the pin auto-hid the pane and its tab opened a flyout"
-    kill "$pid"
+    stop_app
 
     log=$out/x11-workbench.log
     "$workbench" >"$log" 2>&1 &
     pid=$!
     wait_for grep -q "first frame presented" "$log"
-    wid=$(xdotool search --sync --name '^Bevel Workbench' | head -1)
+    wid=$(find_window '^Bevel Workbench')
     xdotool windowactivate --sync "$wid"
     x11_keys alt+b Return
     wait_for grep -q "Build succeeded" "$log"
     echo "x11: the workbench built from its Build menu"
     import -window root "$out/x11-workbench.png"
-    kill "$pid"
+    stop_app
 
     log=$out/x11-explorer.log
     "$explorer" >"$log" 2>&1 &
     pid=$!
     wait_for grep -q "first frame presented" "$log"
-    wid=$(xdotool search --sync --name '^Exploring' | head -1)
+    wid=$(find_window '^Exploring')
     xdotool windowactivate --sync "$wid"
     x11_shot() { import -window root "$out/x11-explorer-$1.png"; }
+    # Popup windows are titled "popup" and override-redirect. Click New Folder in the
+    # popup's own coordinates (50 px in, 122 px down): a window-relative point misses when
+    # the window is placed low enough that the menu has to flip up.
+    menu_new_folder() {
+        local popup
+        popup=$(find_window '^popup$')
+        xdotool mousemove --window "$popup" 50 122 click 1
+        sleep 0.1
+    }
+    # Modal dialogs are their own windows; wait until the explorer's is mapped and focused.
+    dialog_ready() {
+        local dialog
+        dialog=$(find_window "^$1\$")
+        xdotool windowactivate --sync "$dialog"
+    }
     explorer_popups x11_click x11_right x11_keys x11_shot
-    kill "$pid"
+    stop_app
 
     log=$out/x11-mapper.log
     "$mapper" >"$log" 2>&1 &
     pid=$!
     wait_for grep -q "first frame presented" "$log"
-    wid=$(xdotool search --sync --name '^Mapper' | head -1)
+    wid=$(find_window '^Mapper')
     xdotool windowactivate --sync "$wid"
     x11_drag() {
         xdotool mousemove --window "$wid" "$1" "$2" mousedown "${5:-1}"
@@ -462,7 +517,7 @@ CONF
     wl_shot() { grim "$out/wayland-gallery-$1.png"; }
     gallery_themes wayland_keys wl_shot
     gallery_menus wl_click wl_right wayland_keys wl_shot
-    kill "$pid"
+    stop_app
 
     log=$out/wayland-ide.log
     BEVEL_DOCK_PIN=1 "$ide" >"$log" 2>&1 &
@@ -504,7 +559,7 @@ CONF
     sleep 0.8
     grim "$out/wayland-ide-flyout.png"
     echo "wayland: the pin auto-hid the pane and its tab opened a flyout"
-    kill "$pid"
+    stop_app
 
     log=$out/wayland-workbench.log
     "$workbench" >"$log" 2>&1 &
@@ -517,7 +572,7 @@ CONF
     wait_for grep -q "Build succeeded" "$log"
     grim "$out/wayland-workbench.png"
     echo "wayland: the workbench built from its Build menu"
-    kill "$pid"
+    stop_app
 
     log=$out/wayland-explorer.log
     "$explorer" >"$log" 2>&1 &
@@ -526,9 +581,20 @@ CONF
     explorer_rect() { swaymsg -t get_tree | jq -r '.. | objects | select(.name? // "" | startswith("Exploring")) | .rect | "\(.x) \(.y)"' | head -1; }
     wait_for test -n "$(explorer_rect)"
     read -r wx wy <<<"$(explorer_rect)"
+    # Move the floating window to the top-left so the context menu, anchored at the window
+    # point (400, 400), has room to open downwards; New Folder is then the window-relative
+    # point (450, 522), below the 460 px window. sway's own placement could otherwise put
+    # the window low enough for the menu to flip up.
+    swaymsg '[title="^Exploring"] move position 0 0' >/dev/null
+    sleep 0.2
+    read -r wx wy <<<"$(explorer_rect)"
     wl_shot() { grim "$out/wayland-explorer-$1.png"; }
+    menu_new_folder() { wl_click 450 522; }
+    dialog_ready() {
+        wait_for bash -c 'swaymsg -t get_tree | jq -e ".. | objects | select(.name? == \"$1\")" >/dev/null' _ "$1"
+    }
     explorer_popups wl_click wl_right wayland_keys wl_shot
-    kill "$pid"
+    stop_app
 
     log=$out/wayland-mapper.log
     "$mapper" >"$log" 2>&1 &

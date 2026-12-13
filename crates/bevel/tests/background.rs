@@ -61,12 +61,16 @@ impl Application for App {
     }
 }
 
+/// Waits for `count` messages from real threads, with a long overall deadline: a loaded
+/// machine can delay a thread, but it cannot turn a slow message into a failure.
 fn wait_for(h: &mut Harness<App>, count: usize) {
+    let deadline = std::time::Instant::now() + Duration::from_secs(60);
     while h.app().log.len() < count {
         assert!(
-            h.wait_for_message(Duration::from_secs(5)),
-            "no message came"
+            std::time::Instant::now() < deadline,
+            "no message came within 60 s"
         );
+        h.wait_for_message(Duration::from_millis(40));
     }
 }
 
@@ -111,10 +115,12 @@ fn an_aborted_task_sends_nothing() {
     if let Some(release) = &h.app().release {
         release.send(()).unwrap();
     }
-    for _ in 0..500 {
-        if task.is_finished() {
-            break;
-        }
+    let deadline = std::time::Instant::now() + Duration::from_secs(60);
+    while !task.is_finished() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the aborted task did not finish within 60 s"
+        );
         std::thread::sleep(Duration::from_millis(2));
     }
     assert!(task.is_finished());

@@ -107,7 +107,11 @@ impl<A: Application> Runner<A> {
                         }
                         None => PopupWindow::InHost,
                     };
-                    log::debug!("popup {:?} shown: {shown:?}", entry.id);
+                    log::debug!(
+                        "popup {:?} shown for {:?}: {shown:?}",
+                        entry.id,
+                        entry.owner
+                    );
                     self.popup_windows.insert(entry.id, shown);
                 }
             }

@@ -26,6 +26,21 @@ fn tile_point(h: &mut Harness<Mapper>, x: i32, y: i32) -> Point {
     view.origin() + Point::new(x * size + size / 2, y * size + size / 2) - app.scroll
 }
 
+/// Waits for background work to reach the state `done` describes, with a long overall
+/// deadline. Background work runs on real threads and tasks, so it cannot be stepped by the
+/// harness; polling until the condition holds keeps a loaded machine from turning a slow
+/// message into a failed test.
+fn wait_until(h: &mut Harness<Mapper>, done: impl Fn(&Harness<Mapper>) -> bool) {
+    let deadline = std::time::Instant::now() + Duration::from_secs(60);
+    while !done(h) {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "timed out after 60 s waiting for the background work"
+        );
+        h.wait_for_message(Duration::from_millis(40));
+    }
+}
+
 #[test]
 fn the_sample_map() {
     let mut h = harness();
@@ -110,13 +125,7 @@ fn generating_in_the_background() {
     h.assert_snapshot("mapper_generating");
     gate.open();
     // Progress messages, then the map.
-    for _ in 0..500 {
-        if h.app().generation.is_none() {
-            break;
-        }
-        h.wait_for_message(Duration::from_secs(5));
-    }
-    assert!(h.app().generation.is_none());
+    wait_until(&mut h, |h| h.app().generation.is_none());
     assert_eq!((h.app().map.width, h.app().map.height), GENERATED);
     assert_eq!(h.app().name, "Generated #1");
 }
@@ -141,7 +150,7 @@ fn opening_the_sample_with_a_task() {
     h.press_key(Key::Char('n'), Modifiers::CTRL);
     assert_eq!(h.app().name, "Untitled");
     h.press_key(Key::Char('o'), Modifiers::CTRL);
-    assert!(h.wait_for_message(Duration::from_secs(5)));
+    wait_until(&mut h, |h| h.app().name == "sample.map");
     assert_eq!(h.app().name, "sample.map");
 }
 
