@@ -364,15 +364,59 @@ mod drive {
                 .collect())
         }
 
+        /// What `Window::all` reports for the app's pid, for a failed window count. xcap only
+        /// enumerates visible, non-cloaked **top-level** windows: an owned window is listed,
+        /// but a `WS_CHILD` window (or an empty-title `WS_EX_TOOLWINDOW` window) is not.
+        fn describe_windows(&self) -> String {
+            let pid = self.child.id();
+            match Window::all() {
+                Ok(windows) => {
+                    let found: Vec<String> = windows
+                        .iter()
+                        .filter(|window| window.pid().ok() == Some(pid))
+                        .map(|window| {
+                            let title = window.title().unwrap_or_else(|_| "<no title>".into());
+                            let rect = Rect::of(window)
+                                .map(|rect| format!("{rect:?}"))
+                                .unwrap_or_else(|error| format!("<no rect: {error}>"));
+                            format!(
+                                "id={} {title:?} {rect} minimized={}",
+                                window.id().unwrap_or(0),
+                                window.is_minimized().unwrap_or(false)
+                            )
+                        })
+                        .collect();
+                    if found.is_empty() {
+                        format!("no windows for pid {pid}")
+                    } else {
+                        found.join("; ")
+                    }
+                }
+                Err(error) => format!("couldn't enumerate windows: {error}"),
+            }
+        }
+
         /// The app's windows, largest first, once there are `n`.
         fn wait_windows(&self, n: usize) -> Result<Vec<Rect>> {
             let mut rects = Vec::new();
-            wait(&format!("{n} window(s)"), || {
+            let result = wait(&format!("{n} window(s)"), || {
                 let windows = self.windows()?;
                 rects = windows.iter().map(Rect::of).collect::<Result<Vec<_>>>()?;
                 rects.sort_by_key(|r| -(r.w * r.h));
                 Ok(rects.len() == n)
-            })?;
+            });
+            if result.is_err() {
+                return Err(format!(
+                    "found {} of {n} windows for the app (pid {}): {}. Window enumeration \
+                     lists visible, non-cloaked top-level windows only; a WS_CHILD window (or \
+                     an empty-title WS_EX_TOOLWINDOW window) is not listed. A floating dock \
+                     pane has to be an owned top-level window",
+                    rects.len(),
+                    self.child.id(),
+                    self.describe_windows()
+                )
+                .into());
+            }
             Ok(rects)
         }
 

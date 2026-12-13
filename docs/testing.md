@@ -298,7 +298,11 @@ while it runs (a few seconds per test):
   its caption rather than the status bar: a 1040×760 IDE window on a 1396×799 screen has its
   bottom below the display, so a status-bar click would land off-screen. Every click and
   hover the case computes is checked against the monitor, and an off-screen point fails with
-  the point and monitor instead of timing out.
+  the point and monitor instead of timing out. The floating pane is a native **owned
+  top-level** window (on Windows `with_owner_window`, not a `WS_CHILD` window, which would be
+  clipped to the main window and invisible to top-level enumeration). If the second window
+  is not found, the error lists the app's windows that enumeration did see (title, rect,
+  minimized) and names the child/tool-window cases it cannot see.
 
 Screenshots land in `target/desktop-drive/` (fetched into `target/remote/<host>/`). Run one
 mode with its name, for example `cargo xtask remote mac --fetch target/desktop-drive -- cargo

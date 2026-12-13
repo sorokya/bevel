@@ -346,6 +346,16 @@ fn the_project_manager_floats_and_auto_hides() {
         Some(bevel::DockPanelState::Floating)
     );
     assert!(h.ui().floating_form(project).is_some());
+    let form = h.ui().floating_form(project).expect("a floating form");
+    let rect = h
+        .ui()
+        .form_rect(form)
+        .expect("the floating form has an outer rect");
+    assert_eq!(
+        (rect.width, rect.height),
+        (260, 280),
+        "the floating window keeps the requested size"
+    );
     h.ui().redock(project);
     assert_eq!(
         h.ui()[dock].panel_state("project"),

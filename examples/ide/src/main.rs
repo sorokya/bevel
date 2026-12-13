@@ -1950,6 +1950,18 @@ impl Application for Ide {
                     ui.float(panel, bevel::Rect::new(160, 70, 260, 280));
                     ui[self.status].set_text(3, "Pane floated");
                     log::info!(target: "ide", "Pane floated");
+                    if let Some(form) = ui.form_of(panel)
+                        && let Some(rect) = ui.form_rect(form)
+                    {
+                        log::info!(
+                            target: "ide",
+                            "Pane floated at {},{} {}x{} (outer window rect)",
+                            rect.x,
+                            rect.y,
+                            rect.width,
+                            rect.height
+                        );
+                    }
                 }
             }
             Msg::DockActive => {

@@ -252,10 +252,14 @@ less smooth than on other platforms.
 
 - **Windows**: frameless windows lose Aero Snap. Accepted for now.
 - **Floating dock windows**: they are forms with a tool-window frame, owned by their main
-  window. The platform layer uses winit's raw parent handle for the owner (`unsafe` in the
-  same narrowly scoped way as Wayland popups), propagates minimize/restore to owned windows,
-  and closes them when the owner closes. On the web and in tests they are virtual windows and
-  the virtual desktop keeps them above their owner.
+  window. On macOS, X11 and Wayland the platform layer uses winit's raw parent handle
+  (`unsafe` in the same narrowly scoped way as Wayland popups); **on Windows**
+  `with_parent_window` on a `WindowType::Window` creates a `WS_CHILD` window, which is
+  clipped to the main window and hidden from top-level enumeration. The Windows path instead
+  sets an owner through `WindowAttributesWindows::with_owner_window`, which is a safe call
+  and produces an owned top-level window. Minimize/restore propagates to owned windows and
+  they close when the owner closes. On the web and in tests they are virtual windows and the
+  virtual desktop keeps them above their owner.
 - **macOS**: the menu bar is in the window, not the global menu bar. The traffic-light
   buttons are hidden; we draw our own caption buttons. `drag_resize_window` is not supported,
   but winit's frameless windows stay resizable from their edges by the OS.

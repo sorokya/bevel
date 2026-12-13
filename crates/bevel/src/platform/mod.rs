@@ -961,9 +961,32 @@ impl<A: Application> Runner<A> {
                     window.window_handle().ok().map(|handle| handle.as_raw())
                 })
         {
-            // SAFETY: `handle` is the owner's live window handle. The owner form outlives
-            // its floating dock windows (`Ui::close` closes them with the owner).
-            attributes = unsafe { attributes.with_parent_window(Some(handle)) };
+            // On Windows, `with_parent_window` on a `WindowType::Window` makes a WS_CHILD
+            // window: it is clipped to the main window's client area and top-level window
+            // enumeration never sees it (xcap/desktop-test included). Ask for an *owned*
+            // top-level window instead; it keeps the z-order and minimize/destroy
+            // relationship and can sit anywhere on the desktop.
+            #[cfg(windows)]
+            {
+                use winit::{
+                    platform::windows::{HWND, WindowAttributesWindows},
+                    raw_window_handle::RawWindowHandle,
+                };
+                if let RawWindowHandle::Win32(handle) = handle {
+                    attributes = attributes.with_platform_attributes(Box::new(
+                        WindowAttributesWindows::default()
+                            .with_owner_window(handle.hwnd.get() as HWND),
+                    ));
+                }
+            }
+            // macOS and X11 make a child/transient window that can still be moved over the
+            // desktop, and the Wayland path uses the compositor's parent hints.
+            #[cfg(not(windows))]
+            {
+                // SAFETY: `handle` is the owner's live window handle. The owner form outlives
+                // its floating dock windows (`Ui::close` closes them with the owner).
+                attributes = unsafe { attributes.with_parent_window(Some(handle)) };
+            }
         }
         let window: Arc<dyn Window> = Arc::from(event_loop.create_window(attributes)?);
         let mut host = Host::new(HostWindow::Winit(window.clone()), HostKind::Native(id));

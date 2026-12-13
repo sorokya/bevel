@@ -939,6 +939,13 @@ impl<M: Send + 'static> Ui<M> {
         })
     }
 
+    /// A form's last placed outer rectangle on the desktop, in logical pixels. On Wayland,
+    /// which does not report window positions, it is the placement hint the window was
+    /// created with.
+    pub fn form_rect(&self, form: FormId) -> Option<Rect> {
+        self.forms.get(form).map(|form| form.bounds)
+    }
+
     /// A widget's rectangle inside its form's window, in logical pixels: the origin is the
     /// window's outer top-left corner (the units `desktop-drive` clicks in, docs/testing.md).
     /// `None` if the widget or a parent is hidden.
