@@ -104,34 +104,39 @@ typing, Enter/Escape, Tab/Shift+Tab, Alt+Down, Ctrl+Enter and `+`/`-`/Left/Right
 grid is accessible as `Role::PropertyGrid`. `on_change(id, Value)`, `on_select(id)` and
 `on_activate(id)` report user actions; `set_value`/`set_rows`/`select` are silent. The demo's
 Properties and Events pages are both grids; the Font row has nested Name/Size/Style rows and
-its ellipsis is wired to a "would open the font dialog" status message.
+its ellipsis opens the new modal `FontDialog`, while the Color row's `…` opens `ColorDialog`.
+Both write back into the component model and the inspector. The grid also supports an
+optional inline spin (`PropertyRow::integer(..).spin()`, with arrow keys and buttons) and an
+app-supplied 16×16 value image; this demo does not use either, because the real CB5
+inspector gives Left/Top a plain edit and no value images. Grid-wide sorting and category
+metadata (item 6) are library features the CB5 flat inspector leaves off.
 
-**Still wanted.** A numeric spin button (integers use a plain edit), a real modal
-font/colour dialog, category headers/sorting (item 6), a generalized `PropertyEditor` trait
-(item 7), images in a value cell, value copy/paste, undo and a right-click menu. The Event
-grid also needs the real handler-stub generation of item 8. `Value` is a plain enum, so an
-app that needs a custom value type still has to map it to text or a set.
+**Still wanted.** A generalized `PropertyEditor` trait (item 7), value copy/paste, undo and a
+right-click menu. The Event grid also needs the real handler-stub generation of item 8.
+`Value` is a plain enum, so an app that needs a custom value type still has to map it to text
+or a set.
 
 ### 6. Grouped, categorised properties
 
 **Real behaviour.** Properties can be grouped by category (Visual, Layout, Events) with
 collapsible headers, sorted alphabetically or by category.
 
-**Partly.** `PropertyGrid` has nested rows and expanders, so a manually built "category"
-row can hold its properties as children. There is no `group("Layout", rows)` helper, no
-category header style and no `sort(PropertySort::{Name, Category})`; the demo lists
-properties in the order the real inspector uses.
+**Now (library).** `PropertyGrid` has nested rows and expanders, per-row `category_of`
+metadata and `sort(PropertySort::{Name, Category})` with stable alphabetical grouping. A
+manually built category row still works for an app that wants fixed bands. The CB5 Object
+Inspector itself has no category headers, so this demo keeps the real inspector's flat
+order and leaves the sort off.
 
 ### 7. Drop-down and modal value editors
 
 **Real behaviour.** Caption colours, fonts, image lists and event handlers pick from a modal
 dialog or a combo box embedded in the cell.
 
-**Partly.** `PropertyGrid` opens a list popup anchored under the value cell for booleans,
-enums and named colours, and an ellipsis row sends `on_activate` so the app can open its own
-modal dialog. There is no built-in colour/font chooser (`ui.choose_color`/`ui.choose_font`),
-no image-list editor, and no `PropertyEditor` trait for an app-defined cell editor; the
-demo's font ellipsis only reports that it would open a dialog.
+**Now.** `PropertyGrid` opens a list popup anchored under the value cell for booleans, enums
+and named colours, and an ellipsis (Font) or colour-dialog `…` sends `on_activate` so the app
+can open a modal dialog. `Ui::font_dialog` and `Ui::color_dialog` are the standard choosers,
+and both write back to the demo's component model and inspector. Image-list editors and a
+general `PropertyEditor` trait for an app-defined cell editor are still wanted.
 
 ### 8. Component box with component hierarchy and event generation
 

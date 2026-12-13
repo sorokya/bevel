@@ -208,7 +208,7 @@ fn sorting_regroups_the_properties_and_keeps_the_selection() {
     h.send(Msg::Sort(true));
     assert_eq!(
         h.ui()[properties].rows().first().map(|row| row.name()),
-        Some("Design")
+        Some("Appearance")
     );
     assert!(matches!(
         h.ui()[properties].rows()[0].kind(),
@@ -221,7 +221,12 @@ fn sorting_regroups_the_properties_and_keeps_the_selection() {
 fn a_category_collapses_and_expands_its_rows() {
     let mut h = harness();
     let properties = h.app().properties;
-    let design = bevel::PropertyId::new(100);
+    let design = h.ui()[properties]
+        .rows()
+        .iter()
+        .find(|row| row.name() == "Design")
+        .map(|row| row.property_id())
+        .expect("the Design category row");
     assert_eq!(h.ui()[properties].is_expanded(design), Some(true));
     h.ui()[properties].expand(design, false);
     assert_eq!(h.ui()[properties].is_expanded(design), Some(false));
@@ -574,5 +579,46 @@ fn typing_marks_the_code_document_dirty_and_save_clears_it() {
     assert_eq!(
         h.ui()[dock].document_caption("code").as_deref(),
         Some("Form1.cs")
+    );
+}
+
+#[test]
+fn the_font_and_colour_dialogs_write_the_model_and_the_grid() {
+    let mut h = harness();
+    show_designer(&mut h);
+    let point = design_point(&mut h, 1);
+    h.click(point);
+    let properties = h.app().properties;
+    h.send(Msg::PropertyActivated(super::prop::FONT));
+    h.render();
+    assert!(h.find::<bevel::FontDialog<Msg>>("Font").is_some());
+    let mut choice = bevel::FontChoice::new("Bevel UI Sans", 12);
+    choice.bold = true;
+    choice.underline = true;
+    choice.color = bevel::Color::rgb(0x000080);
+    h.send(Msg::FontPicked(choice));
+    h.render();
+    let c = &h.app().components[1];
+    assert_eq!(c.font_name, "Bevel UI Sans");
+    assert_eq!(c.font_size, 12);
+    assert_eq!(c.font_style, ["Bold", "Underline"]);
+    assert_eq!(c.fore_color, bevel::Color::rgb(0x000080));
+    assert_eq!(
+        h.ui()[properties].value(super::prop::FONT),
+        Some(&bevel::Value::Text("Bevel UI Sans, 12pt".to_owned()))
+    );
+
+    h.send(Msg::PropertyActivated(super::prop::BACK_COLOR));
+    h.render();
+    assert!(h.find::<bevel::ColorDialog<Msg>>("Color").is_some());
+    h.send(Msg::ColorPicked(bevel::Color::rgb(0x112233)));
+    h.render();
+    assert_eq!(
+        h.app().components[1].back_color,
+        bevel::Color::rgb(0x112233)
+    );
+    assert_eq!(
+        h.ui()[properties].value(super::prop::BACK_COLOR),
+        Some(&bevel::Value::Color(bevel::Color::rgb(0x112233)))
     );
 }

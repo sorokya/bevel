@@ -751,15 +751,20 @@ All drawn in the theme:
   File System Access API (`showOpenFilePicker` / `showSaveFilePicker`). Those APIs are
   **Chromium-only**, so other browsers fall back to `<input type=file>` and downloads.
   Results arrive as messages, since the web APIs are async.
-- Later: color, font and folder-browse dialogs.
+- `FontDialog` and `ColorDialog` are custom content widgets inside ordinary modal forms:
+  `Ui::font_dialog`/`Ui::color_dialog` build the fixed dialog frame and the content returns
+  typed `FontChoice`/`Color` messages. The Font dialog lists exactly the `.bvf` strikes the
+  app registered (so no unsupported italic face), and the Color dialog computes its
+  hue/saturation spectrum and luminosity bar in paint code (no copied pixels).
+- Later: folder-browse dialogs.
 
 ## 13. Widget set (v1)
 
 Form, Label, Button (with image), CheckBox, RadioButton, GroupBox, Panel, Edit, Memo,
 ComboBox, ListBox, **ListView** (report mode, virtual data, image list), **TreeView**
 (virtual children, image list), PageControl/TabControl, MainMenu, PopupMenu, ToolBar,
-StatusBar, Splitter, ScrollBox, ProgressBar, TrackBar, **PropertyGrid** (Object Inspector
-style), Image, Canvas, Viewport, plus docking (DockHost, DockPanel, document tabs).
+StatusBar, Splitter, ScrollBox, ProgressBar, TrackBar, SpinEdit, **PropertyGrid** (Object
+Inspector style), Image, Canvas, Viewport, plus docking (DockHost, DockPanel, document tabs).
 
 Large data sets are **virtual**: the widget asks the app for rows or children on demand and
 never stores them all.
@@ -803,6 +808,19 @@ changes (`set_items`, like `PropertyGrid::set_rows`, sends no message).
   and tray (`auto_size`), so a `ScrollBox` provides scrolling and correct hit testing. Put it
   in a scroll box with `fill_viewport(true)` so a form smaller than the pane still paints the
   workspace over the whole viewport and workspace clicks reach the surface.
+
+### 13.2 Property editing
+
+`PropertyGrid` is the shared CB5/VS2002 inspector grid. An app supplies a flat list of
+`PropertyRow`s; each row may carry a kind/value, children, an expansion flag, a description,
+a category (`category_of`), a default (`default_value`), a 16×16 value image, an opt-in
+inline spin, and a colour-dialog ellipsis. `PropertyGrid::sort(PropertySort::{Name,
+Category})` is a stable order: Name sorts alphabetically, Category groups rows into
+synthetic bands (categories and rows alphabetically, ties keeping the app's order). A row
+whose value differs from its default draws its name bold, as VS2002 does. The grid itself
+sends only user actions (`on_change`, `on_select`, `on_activate`); `set_rows`, `set_value`,
+`select`, `expand` and `set_sort` are silent. The Font and Color rows' activation messages
+open the dialogs above; the app writes the typed result back into its model and designer.
 
 ## 14. Crate layout
 

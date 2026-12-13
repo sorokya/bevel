@@ -657,6 +657,8 @@ pub enum Role {
     GroupBox,
     Panel,
     Edit,
+    /// A number edit with an up-down buddy.
+    SpinButton,
     /// A multiline text input (Win32 `ES_MULTILINE`, VCL's `TMemo`).
     Memo,
     ScrollBar,

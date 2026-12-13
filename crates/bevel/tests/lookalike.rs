@@ -4533,3 +4533,86 @@ fn lookalike_review() {
 // Keep the imports that only some layouts use from tripping `-D warnings`.
 #[allow(dead_code)]
 fn _unused(_: Alignment, _: Anchors, _: FormId, _: Panel, _: PanelBevel, _: StatusPanel) {}
+
+// ---------------------------------------------------------------------------
+// Font dialog lookalike (M6 property editing)
+// ---------------------------------------------------------------------------
+
+struct FontLookalike;
+
+impl Application for FontLookalike {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        setup_xp(ui);
+        let families = ui.font_families();
+        let mut form = ui.form().caption("Font").position(0, 0).size(430, 300);
+        form.add(
+            bevel::FontDialog::new(families, bevel::FontChoice::new("MS Sans Serif", 8))
+                .bounds(0, 0, 424, 272),
+        );
+        Self
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+/// The XP Notepad Font dialog capture (untracked) versus bevel's dialog. This is a
+/// measurement case, not a regression test: the capture is the partial ChooseFont (no
+/// Effects/Color), so the shared 424×272 client area is compared from its first label.
+#[test]
+#[ignore]
+fn font_dialog_lookalike() {
+    let Some(dir) = reference_dir("xp") else {
+        eprintln!("no XP reference directory; skipping the Font dialog lookalike");
+        return;
+    };
+    let path = dir.join("xp-font-dialog.png");
+    if !path.is_file() {
+        eprintln!(
+            "missing {}; skipping the Font dialog lookalike",
+            path.display()
+        );
+        return;
+    }
+    let Some(reference) = load_reference(&path, [255, 255, 255]) else {
+        eprintln!("could not read {}; skipping", path.display());
+        return;
+    };
+    let mut h = Harness::<FontLookalike>::new(430, 300).expect("a GPU adapter");
+    let rendered = h.render();
+    let dialog = h
+        .find::<bevel::FontDialog<()>>("Font")
+        .expect("the font dialog is up");
+    let rect = h.widget_rect(dialog).expect("the dialog is laid out");
+    let bevel_image = crop(&rendered, rect);
+    let reference = crop(
+        &reference,
+        Rect::new(72, 227, bevel_image.width as i32, bevel_image.height as i32),
+    );
+    let count = (bevel_image.pixels.len()).min(reference.pixels.len());
+    let mut total = 0u64;
+    let mut channels = 0u64;
+    for (a, b) in bevel_image
+        .pixels
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(reference.pixels.as_chunks::<4>().0)
+        .take(count / 4)
+    {
+        for channel in 0..3 {
+            total += u64::from(a[channel].abs_diff(b[channel]));
+            channels += 1;
+        }
+    }
+    let mean = total as f64 / channels.max(1) as f64;
+    println!("font dialog lookalike mean error: {mean:.2}/255");
+    write_comparisons(
+        "font-dialog",
+        &reference,
+        &bevel_image,
+        "XP Notepad ChooseFont",
+        Rect::new(0, 0, 200, 140),
+    );
+}

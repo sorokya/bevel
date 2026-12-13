@@ -29,9 +29,11 @@
 
 mod app;
 mod color;
+mod color_dialog;
 mod command_bar;
 mod dialog;
 mod error;
+mod font_dialog;
 mod frame;
 mod geometry;
 mod image;
@@ -53,9 +55,12 @@ pub mod widgets;
 
 pub use app::{Application, FormBuilder, FormId, KeyboardCues, Parent, Sender, TimerId, Ui};
 pub use color::Color;
+pub use color::{color_to_hsl, hsl_to_color};
+pub use color_dialog::ColorDialog;
 pub use command_bar::CommandBarStyle;
 pub use dialog::{MessageButtons, MessageIcon, ModalResult};
 pub use error::{Error, ErrorKind};
+pub use font_dialog::{FontChoice, FontDialog, FontFamily};
 pub use frame::BorderStyle;
 pub use geometry::{Point, Rect, Size};
 pub use image::{Image, ImageList};
@@ -80,10 +85,10 @@ pub use widgets::{
     DirtyMarker, DockGroupLayout, DockHost, DockLayout, DockPanel, DockPanelLayout, DockPanelState,
     DockRect, DockSide, DockSizes, Drawing, EdgeStyle, Edit, GroupBox, HandleStyle, Header,
     Highlighter, ImageView, Label, ListBox, ListItem, ListView, Memo, NodeId, PageControl, Panel,
-    PanelBevel, ProgressBar, PropertyGrid, PropertyId, PropertyKind, PropertyRow, RadioButton,
-    ScrollBar, ScrollBars, ScrollBox, Signature, SignatureContext, Span, Splitter, StatusBar,
-    StatusPanel, TabControl, TabSheet, TickMarks, ToolBar, ToolButton, ToolButtonStyle, TrackBar,
-    TreeNode, TreeView, Value, Viewport, ViewportCx, ViewportRenderer,
+    PanelBevel, ProgressBar, PropertyGrid, PropertyId, PropertyKind, PropertyRow, PropertySort,
+    RadioButton, ScrollBar, ScrollBars, ScrollBox, Signature, SignatureContext, Span, SpinEdit,
+    Splitter, StatusBar, StatusPanel, TabControl, TabSheet, TickMarks, ToolBar, ToolButton,
+    ToolButtonStyle, TrackBar, TreeNode, TreeView, Value, Viewport, ViewportCx, ViewportRenderer,
 };
 
 /// Testing apps without a display: simulated input and snapshot tests.

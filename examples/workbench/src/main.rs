@@ -24,11 +24,11 @@ use bevel::{
     ComboStyle, CommandBarStyle, CompletionContext, CompletionItem, CompletionKind,
     CompletionStyle, CompletionTrigger, DesignEvent, DesignId, DesignItem, DesignKeyboard,
     DesignSurface, DirtyMarker, DockHost, DockLayout, DockPanel, DockPanelState, DockSide,
-    DockSizes, EdgeStyle, Edit, Font, FormId, Handle, Key, Label, ListItem, ListView, Memo, Menu,
-    MenuItem, Modifiers, MouseButton, MouseEvent, MouseKind, NodeId, Panel, Point, PropertyGrid,
-    PropertyId, PropertyRow, Rect, ScrollBars, ScrollBox, Shortcut, Signature, SignatureContext,
-    Size, Span, StatusBar, StatusPanel, Theme, TimerId, ToolBar, ToolButton, TreeNode, TreeView,
-    Ui, Value,
+    DockSizes, EdgeStyle, Edit, Font, FontChoice, FormId, Handle, Key, Label, ListItem, ListView,
+    Memo, Menu, MenuItem, Modifiers, MouseButton, MouseEvent, MouseKind, NodeId, Panel, Point,
+    PropertyGrid, PropertyId, PropertyRow, Rect, ScrollBars, ScrollBox, Shortcut, Signature,
+    SignatureContext, Size, Span, StatusBar, StatusPanel, Theme, TimerId, ToolBar, ToolButton,
+    TreeNode, TreeView, Ui, Value,
 };
 
 use glyphs::icon;
@@ -309,6 +309,10 @@ pub enum Msg {
     PropertySelected(PropertyId),
     /// An ellipsis row activated in the Properties grid.
     PropertyActivated(PropertyId),
+    /// The font dialog picked a face.
+    FontPicked(FontChoice),
+    /// The colour dialog picked a colour for the row stored in `color_target`.
+    ColorPicked(Color),
     /// The Categorized/Alphabetic toolbar chose a sort order.
     Sort(bool),
     /// A user action on the design surface.
@@ -387,7 +391,11 @@ pub struct Workbench {
     sort_bar: Handle<ToolBar<Msg>>,
     status: Handle<StatusBar>,
     components: Vec<Component>,
+    /// The component model as created, for the "changed" bold attributes.
+    defaults: Vec<Component>,
     selected: usize,
+    /// The row whose colour dialog is open.
+    color_target: Option<PropertyId>,
     categorized: bool,
     output_lines: Vec<String>,
     tasks: Vec<Task>,
@@ -1316,136 +1324,139 @@ impl Workbench {
     }
 
     fn property_rows(&self) -> Vec<PropertyRow> {
-        let categories = self.categorized_rows();
-        if self.categorized {
-            categories
-        } else {
-            let mut rows: Vec<PropertyRow> = categories
-                .into_iter()
-                .flat_map(|category| category.children_rows().to_vec())
-                .collect();
-            rows.sort_by_key(|a| a.name().to_lowercase());
-            rows
-        }
-    }
-
-    fn categorized_rows(&self) -> Vec<PropertyRow> {
         let c = &self.components[self.selected];
-        vec![
-            PropertyRow::category(
-                "Design",
-                vec![
-                    PropertyRow::text("(Name)", c.name.clone())
-                        .id(prop::NAME)
-                        .description("The name used in code to refer to the object."),
-                    PropertyRow::bool("Locked", c.locked)
-                        .id(prop::LOCKED)
-                        .description("Determines whether the object can be moved or resized in the designer."),
-                    PropertyRow::read_only("GenerateMember", "True")
-                        .id(prop::GENERATE_MEMBER)
-                        .description("Determines whether a member variable is generated for this object."),
-                ],
-            )
-            .id(100),
-            PropertyRow::category(
-                "Layout",
-                vec![
-                    PropertyRow::ellipsis("Location", format!("{}, {}", c.left, c.top))
-                        .id(prop::LOCATION)
-                        .description("The upper-left corner of the object, in pixels, relative to its container.")
-                        .child(
-                            PropertyRow::integer("X", c.left, 0, 4000)
-                                .id(prop::X)
-                                .description("The horizontal position of the object's left edge."),
-                        )
-                        .child(
-                            PropertyRow::integer("Y", c.top, 0, 4000)
-                                .id(prop::Y)
-                                .description("The vertical position of the object's top edge."),
-                        ),
-                    PropertyRow::ellipsis("Size", format!("{}, {}", c.width, c.height))
-                        .id(prop::SIZE)
-                        .description("The width and height of the object, in pixels.")
-                        .child(
-                            PropertyRow::integer("Width", c.width, 8, 4000)
-                                .id(prop::WIDTH)
-                                .description("The width of the object, in pixels."),
-                        )
-                        .child(
-                            PropertyRow::integer("Height", c.height, 8, 4000)
-                                .id(prop::HEIGHT)
-                                .description("The height of the object, in pixels."),
-                        ),
-                    PropertyRow::choice("Dock", DOCKS, c.dock)
-                        .id(prop::DOCK)
-                        .description("The edges of the container the object is docked to."),
-                    PropertyRow::integer("TabIndex", c.tab_index, 0, 999)
-                        .id(prop::TAB_INDEX)
-                        .description("The position of the object in the container's tab order."),
-                ],
-            )
-            .id(101),
-            PropertyRow::category(
-                "Appearance",
-                vec![
-                    PropertyRow::color("BackColor", c.back_color)
-                        .id(prop::BACK_COLOR)
-                        .description("The background colour of the object."),
-                    PropertyRow::choice("BorderStyle", BORDERS, c.border)
-                        .id(prop::BORDER)
-                        .description("The border style of the object."),
-                    PropertyRow::ellipsis("Font", format!("{}, {}pt", c.font_name, c.font_size))
-                        .id(prop::FONT)
-                        .description("The font used to display text in the object.")
-                        .child(
-                            PropertyRow::text("Name", c.font_name.clone())
-                                .id(prop::FONT_NAME)
-                                .description("The typeface name."),
-                        )
-                        .child(
-                            PropertyRow::integer("Size", c.font_size, 1, 1638)
-                                .id(prop::FONT_SIZE)
-                                .description("The size of the face, in points."),
-                        )
-                        .child(
-                            PropertyRow::set("Style", c.font_style.clone())
-                                .id(prop::FONT_STYLE)
-                                .description("The style of the face, such as Bold or Italic."),
-                        ),
-                    PropertyRow::color("ForeColor", c.fore_color)
-                        .id(prop::FORE_COLOR)
-                        .description("The foreground colour of the object's text."),
-                    PropertyRow::text("Text", c.text.clone())
-                        .id(prop::TEXT)
-                        .description("The text associated with the object."),
-                ],
-            )
-            .id(102),
-            PropertyRow::category(
-                "Behavior",
-                vec![
-                    PropertyRow::bool("Enabled", c.enabled)
-                        .id(prop::ENABLED)
-                        .description("Determines whether the object can respond to user input."),
-                    PropertyRow::bool("Visible", c.visible)
-                        .id(prop::VISIBLE)
-                        .description("Determines whether the object is displayed."),
-                ],
-            )
-            .id(103),
-            PropertyRow::category(
-                "Misc",
-                vec![
-                    PropertyRow::read_only("(DataBindings)", "(none)")
-                        .id(prop::DATA_BINDINGS)
-                        .description("The data bindings for the object."),
-                    PropertyRow::text("Tag", c.tag.clone())
-                        .id(prop::TAG)
-                        .description("A user-defined value associated with the object."),
-                ],
-            )
-            .id(104),
-        ]
+        let d = self.defaults.get(self.selected).unwrap_or(c);
+        let mut rows = vec![
+            PropertyRow::text("(Name)", c.name.clone())
+                .id(prop::NAME)
+                .category_of("Design")
+                .default_value(Value::Text(d.name.clone()))
+                .description("The name used in code to refer to the object."),
+            PropertyRow::bool("Locked", c.locked)
+                .id(prop::LOCKED)
+                .category_of("Design")
+                .default_value(Value::Bool(d.locked))
+                .description(
+                    "Determines whether the object can be moved or resized in the designer.",
+                ),
+            PropertyRow::read_only("GenerateMember", "True")
+                .id(prop::GENERATE_MEMBER)
+                .category_of("Design")
+                .description("Determines whether a member variable is generated for this object."),
+            PropertyRow::ellipsis("Location", format!("{}, {}", c.left, c.top))
+                .id(prop::LOCATION)
+                .category_of("Layout")
+                .default_value(Value::Text(format!("{}, {}", d.left, d.top)))
+                .description(
+                    "The upper-left corner of the object, in pixels, relative to its container.",
+                )
+                .child(
+                    PropertyRow::integer("X", c.left, 0, 4000)
+                        .id(prop::X)
+                        .default_value(Value::Integer(d.left))
+                        .description("The horizontal position of the object's left edge."),
+                )
+                .child(
+                    PropertyRow::integer("Y", c.top, 0, 4000)
+                        .id(prop::Y)
+                        .default_value(Value::Integer(d.top))
+                        .description("The vertical position of the object's top edge."),
+                ),
+            PropertyRow::ellipsis("Size", format!("{}, {}", c.width, c.height))
+                .id(prop::SIZE)
+                .category_of("Layout")
+                .default_value(Value::Text(format!("{}, {}", d.width, d.height)))
+                .description("The width and height of the object, in pixels.")
+                .child(
+                    PropertyRow::integer("Width", c.width, 8, 4000)
+                        .id(prop::WIDTH)
+                        .default_value(Value::Integer(d.width))
+                        .description("The width of the object, in pixels."),
+                )
+                .child(
+                    PropertyRow::integer("Height", c.height, 8, 4000)
+                        .id(prop::HEIGHT)
+                        .default_value(Value::Integer(d.height))
+                        .description("The height of the object, in pixels."),
+                ),
+            PropertyRow::choice("Dock", DOCKS, c.dock)
+                .id(prop::DOCK)
+                .category_of("Layout")
+                .default_value(Value::Enum(d.dock))
+                .description("The edges of the container the object is docked to."),
+            PropertyRow::integer("TabIndex", c.tab_index, 0, 999)
+                .id(prop::TAB_INDEX)
+                .category_of("Layout")
+                .default_value(Value::Integer(d.tab_index))
+                .description("The position of the object in the container's tab order."),
+            PropertyRow::color("BackColor", c.back_color)
+                .id(prop::BACK_COLOR)
+                .category_of("Appearance")
+                .dialog()
+                .default_value(Value::Color(d.back_color))
+                .description("The background colour of the object."),
+            PropertyRow::choice("BorderStyle", BORDERS, c.border)
+                .id(prop::BORDER)
+                .category_of("Appearance")
+                .default_value(Value::Enum(d.border))
+                .description("The border style of the object."),
+            PropertyRow::ellipsis("Font", format!("{}, {}pt", c.font_name, c.font_size))
+                .id(prop::FONT)
+                .category_of("Appearance")
+                .default_value(Value::Text(format!("{}, {}pt", d.font_name, d.font_size)))
+                .description("The font used to display text in the object.")
+                .child(
+                    PropertyRow::text("Name", c.font_name.clone())
+                        .id(prop::FONT_NAME)
+                        .default_value(Value::Text(d.font_name.clone()))
+                        .description("The typeface name."),
+                )
+                .child(
+                    PropertyRow::integer("Size", c.font_size, 1, 1638)
+                        .id(prop::FONT_SIZE)
+                        .default_value(Value::Integer(d.font_size))
+                        .description("The size of the face, in points."),
+                )
+                .child(
+                    PropertyRow::set("Style", c.font_style.clone())
+                        .id(prop::FONT_STYLE)
+                        .default_value(Value::Set(d.font_style.clone()))
+                        .description("The style of the face, such as Bold or Italic."),
+                ),
+            PropertyRow::color("ForeColor", c.fore_color)
+                .id(prop::FORE_COLOR)
+                .category_of("Appearance")
+                .dialog()
+                .default_value(Value::Color(d.fore_color))
+                .description("The foreground colour of the object's text."),
+            PropertyRow::text("Text", c.text.clone())
+                .id(prop::TEXT)
+                .category_of("Appearance")
+                .default_value(Value::Text(d.text.clone()))
+                .description("The text associated with the object."),
+            PropertyRow::bool("Enabled", c.enabled)
+                .id(prop::ENABLED)
+                .category_of("Behavior")
+                .default_value(Value::Bool(d.enabled))
+                .description("Determines whether the object can respond to user input."),
+            PropertyRow::bool("Visible", c.visible)
+                .id(prop::VISIBLE)
+                .category_of("Behavior")
+                .default_value(Value::Bool(d.visible))
+                .description("Determines whether the object is displayed."),
+            PropertyRow::read_only("(DataBindings)", "(none)")
+                .id(prop::DATA_BINDINGS)
+                .category_of("Misc")
+                .description("The data bindings for the object."),
+            PropertyRow::text("Tag", c.tag.clone())
+                .id(prop::TAG)
+                .category_of("Misc")
+                .default_value(Value::Text(d.tag.clone()))
+                .description("A user-defined value associated with the object."),
+        ];
+        // The grid owns the order: category metadata groups and sorts these rows.
+        rows.shrink_to_fit();
+        rows
     }
 
     /// Rewrites the object box and the Properties grid, keeping the selected row by id.
@@ -1453,6 +1464,11 @@ impl Workbench {
         let names = self.component_names();
         ui[self.object_box].set_items(names);
         ui[self.object_box].select(Some(self.selected));
+        ui[self.properties].set_sort(if self.categorized {
+            bevel::PropertySort::Category
+        } else {
+            bevel::PropertySort::Name
+        });
         ui[self.properties].set_rows(self.property_rows());
     }
 
@@ -1590,6 +1606,61 @@ impl Workbench {
         ui[self.status].set_text(0, format!("{name}.{}", property_label(id)));
     }
 
+    fn open_font_dialog(&mut self, ui: &mut Ui<Msg>) {
+        let c = &self.components[self.selected];
+        let mut choice = FontChoice::new(c.font_name.clone(), c.font_size.clamp(1, 1638) as u16);
+        choice.bold = c.font_style.iter().any(|style| style == "Bold");
+        choice.underline = c.font_style.iter().any(|style| style == "Underline");
+        choice.strikeout = c.font_style.iter().any(|style| style == "Strikeout");
+        choice.color = c.fore_color;
+        ui.font_dialog(self.form, choice, Msg::FontPicked);
+    }
+
+    fn apply_font(&mut self, ui: &mut Ui<Msg>, choice: FontChoice) {
+        self.push_undo(ui);
+        let c = &mut self.components[self.selected];
+        c.font_name = choice.family;
+        c.font_size = i32::from(choice.point_size);
+        c.font_style.clear();
+        if choice.bold {
+            c.font_style.push("Bold".to_owned());
+        }
+        if choice.underline {
+            c.font_style.push("Underline".to_owned());
+        }
+        if choice.strikeout {
+            c.font_style.push("Strikeout".to_owned());
+        }
+        c.fore_color = choice.color;
+        let detail = format!("{}, {}pt", c.font_name, c.font_size);
+        let name = c.name.clone();
+        self.refresh_inspector(ui);
+        self.sync_design(ui);
+        self.refresh_edit_menu(ui);
+        ui[self.status].set_text(0, format!("{name}.Font = {detail}"));
+    }
+
+    fn apply_color(&mut self, ui: &mut Ui<Msg>, color: Color) {
+        let Some(target) = self.color_target.take() else {
+            return;
+        };
+        self.push_undo(ui);
+        let c = &mut self.components[self.selected];
+        match target {
+            prop::BACK_COLOR => c.back_color = color,
+            prop::FORE_COLOR => c.fore_color = color,
+            _ => return,
+        }
+        self.refresh_inspector(ui);
+        self.sync_design(ui);
+        self.refresh_edit_menu(ui);
+        let name = self.components[self.selected].name.clone();
+        ui[self.status].set_text(
+            0,
+            format!("{name}.{} = {}", property_label(target), color.to_hex()),
+        );
+    }
+
     /// Repaints the Start Page's original illustration and its links.
     fn redraw_start(&self, ui: &mut Ui<Msg>) {
         let scheme = ui.scheme().clone();
@@ -1685,6 +1756,7 @@ impl Workbench {
             return;
         };
         let origin = ui[self.surface].form_client_origin();
+        let families = ui.font_families();
         let mut items = Vec::new();
         for component in self.components.iter().skip(1) {
             if component.kind == Kind::Timer {
@@ -1700,28 +1772,53 @@ impl Workbench {
                 component.rect().size(),
             );
             let text = component.display_text();
+            let font = families
+                .iter()
+                .find(|family| family.name == component.font_name)
+                .map(|family| family.font.clone());
+            let size = u16::try_from(component.font_size.clamp(1, 1638)).ok();
             let item = match component.kind {
                 Kind::Form | Kind::Timer => continue,
-                Kind::Button => DesignItem::control(
-                    component.id,
-                    rect,
-                    Button::new(text).enabled(component.enabled),
-                ),
-                Kind::Label => DesignItem::control(
-                    component.id,
-                    rect,
-                    Label::new(text).enabled(component.enabled),
-                ),
-                Kind::TextBox => DesignItem::control(
-                    component.id,
-                    rect,
-                    Edit::new(text).enabled(component.enabled),
-                ),
-                Kind::CheckBox => DesignItem::control(
-                    component.id,
-                    rect,
-                    CheckBox::new(text).enabled(component.enabled),
-                ),
+                Kind::Button => {
+                    let mut widget = Button::new(text).enabled(component.enabled);
+                    if let Some(font) = &font {
+                        widget = widget.font(font.clone());
+                    }
+                    if let Some(size) = size {
+                        widget = widget.font_size(size);
+                    }
+                    DesignItem::control(component.id, rect, widget)
+                }
+                Kind::Label => {
+                    let mut widget = Label::new(text).enabled(component.enabled);
+                    if let Some(font) = &font {
+                        widget = widget.font(font.clone());
+                    }
+                    if let Some(size) = size {
+                        widget = widget.font_size(size);
+                    }
+                    DesignItem::control(component.id, rect, widget)
+                }
+                Kind::TextBox => {
+                    let mut widget = Edit::new(text).enabled(component.enabled);
+                    if let Some(font) = &font {
+                        widget = widget.font(font.clone());
+                    }
+                    if let Some(size) = size {
+                        widget = widget.font_size(size);
+                    }
+                    DesignItem::control(component.id, rect, widget)
+                }
+                Kind::CheckBox => {
+                    let mut widget = CheckBox::new(text).enabled(component.enabled);
+                    if let Some(font) = &font {
+                        widget = widget.font(font.clone());
+                    }
+                    if let Some(size) = size {
+                        widget = widget.font_size(size);
+                    }
+                    DesignItem::control(component.id, rect, widget)
+                }
             }
             .locked(component.locked);
             items.push(item);
@@ -1844,6 +1941,8 @@ impl Workbench {
             .collect();
         self.components
             .retain(|component| component.kind == Kind::Form || !ids.contains(&component.id));
+        self.defaults
+            .retain(|component| component.kind == Kind::Form || !ids.contains(&component.id));
         self.selection.clear();
         self.selected = 0;
         self.sync_design(ui);
@@ -1894,6 +1993,7 @@ impl Workbench {
         component.id = self.next_id;
         self.next_id += 1;
         let id = component.id;
+        self.defaults.push(component.clone());
         self.components.push(component);
         self.selection = vec![id];
         self.selected = self.components.len() - 1;
@@ -1906,6 +2006,18 @@ impl Workbench {
 
     fn restore(&mut self, ui: &mut Ui<Msg>, snapshot: Snapshot) {
         self.components = snapshot.components;
+        let ids: Vec<u32> = self
+            .components
+            .iter()
+            .map(|component| component.id)
+            .collect();
+        self.defaults
+            .retain(|component| ids.contains(&component.id));
+        for component in &self.components {
+            if !self.defaults.iter().any(|d| d.id == component.id) {
+                self.defaults.push(component.clone());
+            }
+        }
         self.selected = self
             .components
             .iter()
@@ -2758,6 +2870,7 @@ impl Application for Workbench {
         ];
 
         let form_id = form.id();
+        let defaults = components.clone();
         let mut app = Workbench {
             form: form_id,
             theme: ThemeChoice::Classic,
@@ -2796,7 +2909,9 @@ impl Application for Workbench {
             sort_bar,
             status,
             components,
+            defaults,
             selected: 0,
+            color_target: None,
             categorized: true,
             output_lines: Vec::new(),
             tasks,
@@ -3179,9 +3294,21 @@ impl Application for Workbench {
             }
             Msg::PropertyChanged(id, value) => self.apply_property(ui, id, &value),
             Msg::PropertySelected(id) => self.show_property(ui, id),
+            Msg::PropertyActivated(prop::FONT) => self.open_font_dialog(ui),
+            Msg::PropertyActivated(id @ (prop::BACK_COLOR | prop::FORE_COLOR)) => {
+                self.color_target = Some(id);
+                let color = if id == prop::BACK_COLOR {
+                    self.components[self.selected].back_color
+                } else {
+                    self.components[self.selected].fore_color
+                };
+                ui.color_dialog(self.form, color, Msg::ColorPicked);
+            }
             Msg::PropertyActivated(id) => {
                 ui[self.status].set_text(0, format!("{}: would open a dialog", property_label(id)));
             }
+            Msg::FontPicked(choice) => self.apply_font(ui, choice),
+            Msg::ColorPicked(color) => self.apply_color(ui, color),
             Msg::Sort(categorized) => self.set_sort(ui, categorized),
             Msg::Design(event) => match event {
                 DesignEvent::Select(ids) => self.select_from_surface(ui, &ids),

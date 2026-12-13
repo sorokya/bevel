@@ -21,8 +21,8 @@ use bevel::{
     ComboStyle::*,
     Font, GroupBox, Handle, Header, Key, ListBox, ListItem, ListView, Menu, MenuItem, Modifiers,
     PageControl, Panel, Point, ProgressBar, PropertyGrid, PropertyId, PropertyRow, RadioButton,
-    Rect, ScrollBar, ScrollBox, Splitter, StatusBar, StatusPanel, TabSheet, Theme, TickMarks,
-    ToolBar, ToolButton, TrackBar, TreeNode, TreeView, Ui, Widget,
+    Rect, ScrollBar, ScrollBox, SpinEdit, Splitter, StatusBar, StatusPanel, TabSheet, Theme,
+    TickMarks, ToolBar, ToolButton, TrackBar, TreeNode, TreeView, Ui, Widget,
     testing::{Harness, record_requests},
 };
 
@@ -74,6 +74,7 @@ struct Widgets {
     vertical_scroll: Handle<ScrollBar<()>>,
     horizontal_scroll: Handle<ScrollBar<()>>,
     trackbars: [Handle<TrackBar<()>>; 6],
+    spin: Handle<SpinEdit<()>>,
     toolbar: Handle<ToolBar<()>>,
     grid: Handle<PropertyGrid<()>>,
     form: bevel::FormId,
@@ -343,6 +344,12 @@ impl Application for Widgets {
                 .anchors(Anchors::RIGHT | Anchors::BOTTOM)
                 .bounds(700, 480, 60, 17),
         );
+        let spin = form.add(
+            SpinEdit::new()
+                .range(0, 10)
+                .value(3)
+                .bounds(560, 480, 121, 21),
+        );
 
         // A property grid: the field, the inline editor, the drop buttons, an ellipsis button,
         // an expander and a read-only row.
@@ -383,6 +390,7 @@ impl Application for Widgets {
             vertical_scroll,
             horizontal_scroll,
             trackbars,
+            spin,
             toolbar,
             grid,
             form: form.id(),
@@ -445,6 +453,7 @@ fn capture_widgets(h: &mut Harness<Widgets>) {
     let vertical_scroll = h.app().vertical_scroll;
     let horizontal_scroll = h.app().horizontal_scroll;
     let trackbars = h.app().trackbars;
+    let spin = h.app().spin;
     let grid = h.app().grid;
     let form = h.app().form;
 
@@ -452,6 +461,26 @@ fn capture_widgets(h: &mut Harness<Widgets>) {
     hover(h, hot_button);
     press(h, pressed_button);
     h.focus_widget(focused_button);
+    h.render();
+
+    // The spin edit's field and both buddy states.
+    h.focus_widget(spin);
+    h.render();
+    let spin_rect = h.widget_rect(spin).expect("the spin is shown");
+    let buddy_x = spin_rect.right() - 2 - 16 + 8;
+    h.pointer_move(Point::new(buddy_x, spin_rect.y + 5));
+    h.render();
+    h.pointer_down();
+    h.render();
+    h.pointer_up();
+    h.pointer_move(Point::new(buddy_x, spin_rect.y + 15));
+    h.render();
+    h.pointer_down();
+    h.render();
+    h.pointer_up();
+    h.ui()[spin].set_enabled(false);
+    h.render();
+    h.ui()[spin].set_enabled(true);
     h.render();
 
     // Check boxes and radios in every combination: normal, hot, pressed and disabled.

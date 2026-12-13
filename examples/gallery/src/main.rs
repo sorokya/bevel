@@ -10,7 +10,7 @@
 use bevel::{
     Align, Anchors, Application, Bevel, Button, CheckBox, CheckState, ComboBox, Constraints, Edit,
     Font, FormId, GroupBox, Handle, KeyboardCues, Label, Memo, Menu, MenuItem, Panel, Point,
-    RadioButton, Scheme, ScrollBars, Theme, Ui,
+    RadioButton, Scheme, ScrollBars, SpinEdit, Theme, Ui,
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -69,6 +69,7 @@ pub enum Msg {
     Size(&'static str),
     Name(String),
     Password(String),
+    Spin(i32),
     Cues(bool),
     ContextMenu(Point),
     About,
@@ -96,6 +97,9 @@ pub struct Gallery {
     idle_status: String,
     status: Handle<Label>,
     echo: Handle<Edit<Msg>>,
+    /// Kept for the harness test that steps it; the widget itself needs no message plumbing.
+    #[allow(dead_code)]
+    spin: Handle<SpinEdit<Msg>>,
     /// The scheme from the RON file, or why it didn't load.
     file_scheme: Result<Scheme, String>,
 }
@@ -547,7 +551,7 @@ impl Application for Gallery {
             client,
             GroupBox::new("Edit boxes")
                 .anchors(stretch)
-                .bounds(196, 4, 308, 128),
+                .bounds(196, 4, 308, 150),
         );
         let rows = [
             ("&Name:", 0),
@@ -578,12 +582,22 @@ impl Application for Gallery {
                 echo = Some(handle);
             }
         }
+        form.add_to(edits, Label::new("Number:").bounds(12, 127, 64, 13));
+        let spin = form.add_to(
+            edits,
+            SpinEdit::new()
+                .range(0, 100)
+                .value(42)
+                .anchors(stretch)
+                .bounds(80, 124, 216, 21)
+                .on_change(Msg::Spin),
+        );
 
         let panels = form.add_to(
             client,
             GroupBox::new("Panels and labels")
                 .anchors(Anchors::ALL)
-                .bounds(196, 138, 308, 132),
+                .bounds(196, 158, 308, 112),
         );
         form.add_to(
             panels,
@@ -613,7 +627,7 @@ impl Application for Gallery {
             Label::new("Labels wrap at word boundaries when WordWrap is on.")
                 .word_wrap(true)
                 .anchors(Anchors::LEFT | Anchors::TOP | Anchors::RIGHT)
-                .bounds(12, 60, 130, 64),
+                .bounds(12, 60, 130, 48),
         );
         form.add_to(
             panels,
@@ -622,7 +636,7 @@ impl Application for Gallery {
                  all work.",
             )
             .scroll_bars(ScrollBars::Vertical)
-            .bounds(150, 60, 138, 64),
+            .bounds(150, 60, 138, 48),
         );
 
         form.add_to(
@@ -648,6 +662,7 @@ impl Application for Gallery {
             idle_status: status_text.clone(),
             status,
             echo: echo.expect("the echo row"),
+            spin,
             file_scheme,
         };
         // Measurement hook (docs/measurements.md): let `cargo xtask measure` start with XP or
@@ -705,6 +720,7 @@ impl Application for Gallery {
                 format!("Name: {name}")
             }
             Msg::Password(password) => format!("Password: {} characters", password.chars().count()),
+            Msg::Spin(value) => format!("Spin: {value}"),
             Msg::Cues(always) => {
                 ui.set_keyboard_cues(if *always {
                     KeyboardCues::Always
@@ -897,6 +913,21 @@ mod tests {
         h.assert_snapshot("gallery_classic");
         h.press_key(Key::Char('s'), Modifiers::ALT);
         h.assert_snapshot("gallery_sandstone");
+    }
+
+    #[test]
+    fn the_spin_edit_steps() {
+        let mut h = harness();
+        let spin = h.app().spin;
+        let rect = h.widget_rect(spin).expect("the spin is laid out");
+        assert!(
+            rect.y + rect.height < 420,
+            "the spin is on screen: {rect:?}"
+        );
+        h.focus_widget(spin);
+        h.press_key(Key::Up, Modifiers::NONE);
+        h.render();
+        assert_eq!(h.ui()[spin].get_value(), 43);
     }
 
     #[test]

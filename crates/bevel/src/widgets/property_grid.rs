@@ -20,6 +20,7 @@ use std::cell::Cell;
 use crate::{
     color::Color,
     geometry::{Point, Rect, Size},
+    image::Image,
     input::{Key, KeyEvent},
     paint::PaintCx,
     scroll::Scroll,
@@ -60,6 +61,21 @@ const DROP_ROWS: usize = 8;
 const DESCRIPTION_HEIGHT: i32 = 58;
 /// The navy the Object Inspector draws set values in (`clNavy`).
 const NAVY: Color = Color::rgb(0x000080);
+/// The up-down buddy inside a `.spin()` row's value editor.
+const SPIN_WIDTH: i32 = 16;
+
+/// How a grid with per-row category metadata orders its rows.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum PropertySort {
+    /// The app's order (the default).
+    #[default]
+    None,
+    /// A stable alphabetical sort by name, as VS2002's Alphabetic button gives.
+    Name,
+    /// Group rows by their category metadata, categories alphabetically and properties by
+    /// name, as VS2002's Categorized button gives.
+    Category,
+}
 
 /// The identity of a property row, chosen by the app.
 ///
@@ -175,7 +191,7 @@ pub enum PropertyKind {
 }
 
 /// One row of a [`PropertyGrid`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct PropertyRow {
     id: PropertyId,
     name: String,
@@ -187,6 +203,16 @@ pub struct PropertyRow {
     description: Option<String>,
     /// The text the grid paints; kept current by the grid so painting formats nothing.
     display: String,
+    /// VS2002's category band this property belongs to when the grid sorts by category.
+    category_name: Option<String>,
+    /// The value a property started with; a different value is drawn bold.
+    default: Option<Value>,
+    /// An optional image drawn before the value (16×16 logical pixels).
+    image: Option<Image>,
+    /// An integer row edited with the inline up-down buddy.
+    spin: bool,
+    /// A colour row also shows an ellipsis button that opens a colour dialog.
+    dialog: bool,
 }
 
 impl PropertyRow {
@@ -200,6 +226,11 @@ impl PropertyRow {
             expanded: false,
             description: None,
             display: String::new(),
+            category_name: None,
+            default: None,
+            image: None,
+            spin: false,
+            dialog: false,
         };
         row.refresh_display();
         row
@@ -275,6 +306,61 @@ impl PropertyRow {
     pub fn description(mut self, text: impl Into<String>) -> Self {
         self.description = Some(text.into());
         self
+    }
+
+    /// VS2002 category-band metadata: a grid sorted by [`PropertySort::Category`] groups the
+    /// row under this heading, and a grid sorted by name ignores it.
+    pub fn category_of(mut self, category: impl Into<String>) -> Self {
+        self.category_name = Some(category.into());
+        self
+    }
+
+    /// The value the property started with. A row whose current value differs is drawn bold,
+    /// as VS2002 draws a changed property.
+    pub fn default_value(mut self, value: Value) -> Self {
+        self.default = Some(value);
+        self
+    }
+
+    /// An image drawn before the value, at 16×16 logical pixels.
+    pub fn image(mut self, image: Image) -> Self {
+        self.image = Some(image);
+        self
+    }
+
+    /// Edits an integer row with the inline up-down buddy (off by default; neither the CB5
+    /// inspector nor VS2002 shows a spin for plain coordinates).
+    pub fn spin(mut self) -> Self {
+        self.spin = true;
+        self
+    }
+
+    /// Gives a colour row an ellipsis button that opens the app's colour dialog.
+    pub fn dialog(mut self) -> Self {
+        self.dialog = true;
+        self
+    }
+
+    /// The row's category metadata, if any.
+    pub fn category_label(&self) -> Option<&str> {
+        self.category_name.as_deref()
+    }
+
+    /// Whether the row's current value differs from its [`default_value`](Self::default_value).
+    pub fn is_changed(&self) -> bool {
+        self.default
+            .as_ref()
+            .is_some_and(|default| *default != self.value)
+    }
+
+    pub fn has_spin(&self) -> bool {
+        self.spin && matches!(self.kind, PropertyKind::Integer { .. })
+    }
+
+    /// Whether the row opens an app dialog from its `…` button or Ctrl+Enter.
+    pub fn has_dialog(&self) -> bool {
+        matches!(self.kind, PropertyKind::Ellipsis)
+            || (matches!(self.kind, PropertyKind::Color) && self.dialog)
     }
 
     /// The row's app-chosen identity (or its automatic depth-first position once it is in a
@@ -419,6 +505,8 @@ pub struct PropertyGrid<M> {
     last_page: Cell<i32>,
     /// Whether the grid shows the description pane under its rows.
     description_pane: bool,
+    /// The row order: the app's, alphabetical or categorized.
+    sort: PropertySort,
     accessible_name: String,
     on_change: Option<Box<dyn Fn(PropertyId, Value) -> M>>,
     on_activate: Option<Box<dyn Fn(PropertyId) -> M>>,
@@ -497,6 +585,7 @@ impl<M: 'static> PropertyGrid<M> {
             last_name_width: Cell::new(0),
             last_page: Cell::new(1),
             description_pane: false,
+            sort: PropertySort::None,
             accessible_name: "Properties".to_owned(),
             on_change: None,
             on_activate: None,
@@ -510,6 +599,7 @@ impl<M: 'static> PropertyGrid<M> {
     pub fn row(mut self, row: PropertyRow) -> Self {
         self.rows.push(row);
         self.number_ids();
+        self.apply_sort();
         self.rebuild_visible();
         if self.selected.is_none() && !self.visible.is_empty() {
             self.selected = Some(0);
@@ -526,6 +616,7 @@ impl<M: 'static> PropertyGrid<M> {
         let editing = self.editing;
         self.rows = rows.into_iter().collect();
         self.number_ids();
+        self.apply_sort();
         apply_expanded(&mut self.rows, &expanded);
         self.rebuild_visible();
         self.selected = selected.and_then(|id| self.visible_index(id));
@@ -643,6 +734,35 @@ impl<M: 'static> PropertyGrid<M> {
         self
     }
 
+    /// Orders the rows: the app's order (the default), a stable alphabetical sort, or
+    /// VS2002's category bands built from [`PropertyRow::category_of`] metadata.
+    pub fn sort(mut self, sort: PropertySort) -> Self {
+        self.sort = sort;
+        self.set_sort(sort);
+        self
+    }
+
+    /// Changes the row order without sending a message.
+    pub fn set_sort(&mut self, sort: PropertySort) {
+        let selected = self.selected_id();
+        let expanded = self.expanded_ids();
+        self.sort = sort;
+        self.apply_sort();
+        apply_expanded(&mut self.rows, &expanded);
+        self.rebuild_visible();
+        self.selected = selected.and_then(|id| self.visible_index(id));
+        if self.selected.is_none() {
+            self.selected = (!self.visible.is_empty()).then_some(0);
+        }
+        self.ensure_selected_visible();
+        self.sync_editor_text();
+    }
+
+    /// The current row order.
+    pub fn sort_order(&self) -> PropertySort {
+        self.sort
+    }
+
     /// Shows the description pane under the rows, as VS2002's Properties window does. The
     /// pane shows the selected row's [`PropertyRow::description`] and name.
     pub fn description(mut self, show: bool) -> Self {
@@ -746,6 +866,25 @@ impl<M: 'static> PropertyGrid<M> {
         }
         let mut next = 0;
         number(&mut self.rows, &mut next);
+    }
+
+    /// Rewrites the top-level order for the current [`PropertySort`]. The sort is stable:
+    /// names that compare equal, and categories first seen together, keep their app order.
+    fn apply_sort(&mut self) {
+        let has_meta = self.rows.iter().any(|row| row.category_name.is_some());
+        match self.sort {
+            PropertySort::None => {}
+            PropertySort::Name => {
+                flatten_categories(&mut self.rows);
+                self.rows.sort_by_key(|a| a.name.to_lowercase());
+            }
+            PropertySort::Category if has_meta => {
+                flatten_categories(&mut self.rows);
+                group_categories(&mut self.rows);
+            }
+            // Hand-built category rows are already in the app's chosen order.
+            PropertySort::Category => {}
+        }
     }
 
     fn expanded_ids(&self) -> Vec<PropertyId> {
@@ -900,6 +1039,39 @@ impl<M: 'static> PropertyGrid<M> {
         self.report_select(index, cx);
         self.sync_editor_text();
         cx.request_redraw();
+    }
+
+    /// The range of the spin row being edited, if the inline edit is one.
+    fn editing_spin(&self) -> Option<(PropertyId, i32, i32)> {
+        let id = self.editing?;
+        let row = row_ref(&self.rows, id)?;
+        if row.has_spin()
+            && let PropertyKind::Integer { min, max } = row.kind
+        {
+            Some((id, min, max))
+        } else {
+            None
+        }
+    }
+
+    /// Steps an inline spin row, clamped, and leaves the edit text selected.
+    fn step_editing_spin(&mut self, delta: i32, cx: &mut EventCx<'_, M>) -> bool {
+        let Some((_id, min, max)) = self.editing_spin() else {
+            return false;
+        };
+        let current = self
+            .edit
+            .text()
+            .trim()
+            .parse::<i32>()
+            .ok()
+            .or_else(|| self.editing.and_then(|id| self.value(id)?.as_integer()))
+            .unwrap_or(min);
+        let next = current.saturating_add(delta).clamp(min, max);
+        self.edit.set_text(next.to_string());
+        self.edit.select_all();
+        cx.request_redraw();
+        true
     }
 
     /// Starts editing the value of the visible row `index`.
@@ -1306,6 +1478,50 @@ impl<M: 'static> PropertyGrid<M> {
         )
     }
 
+    /// The colour row's `…` button, left of its drop button.
+    fn color_dialog_button(cell: Rect, metrics: &ThemeMetrics) -> Rect {
+        let drop = Self::drop_button_static(cell, metrics);
+        let width = 16.min((drop.x - cell.x).max(1));
+        Rect::new(drop.x - width, cell.y + 1, width, (cell.height - 2).max(1))
+    }
+
+    fn drop_button_static(cell: Rect, metrics: &ThemeMetrics) -> Rect {
+        let width = (metrics.combo_button_width + 4).min(cell.width).max(1);
+        Rect::new(cell.right() - width, cell.y, width, cell.height)
+    }
+
+    /// An inline spin row's two buttons.
+    fn spin_buttons(cell: Rect) -> (Rect, Rect) {
+        let width = SPIN_WIDTH.min(cell.width).max(1);
+        let x = cell.right() - width;
+        let top = (cell.height - 2).max(2);
+        let half = top / 2;
+        (
+            Rect::new(x, cell.y + 1, width, half),
+            Rect::new(x, cell.y + 1 + half, width, top - half),
+        )
+    }
+
+    fn paint_spin_buttons(cx: &mut PaintCx<'_>, cell: Rect, enabled: bool) {
+        let (up, down) = Self::spin_buttons(cell);
+        for (name, rect, glyph) in [
+            ("Spin.Up.Normal", up, &crate::scroll::UP),
+            ("Spin.Down.Normal", down, &crate::scroll::DOWN),
+        ] {
+            let name = if enabled {
+                name
+            } else {
+                match name {
+                    "Spin.Up.Normal" => "Spin.Up.Disabled",
+                    _ => "Spin.Down.Disabled",
+                }
+            };
+            if !cx.nine_slice_named(name, rect) {
+                crate::scroll::arrow_button(cx, rect, glyph, false, enabled);
+            }
+        }
+    }
+
     fn expander_box(&self, layout: &Layout, index: usize, metrics: &ThemeMetrics) -> Option<Rect> {
         let visible = self.visible_row_ref(index)?;
         let row = self.visible_row(index)?;
@@ -1391,7 +1607,9 @@ impl<M: 'static> PropertyGrid<M> {
         let metrics = *cx.metrics();
         let font = cx.text.font;
         let style = cx.ui_style();
-        let part = if matches!(row.kind, PropertyKind::Ellipsis) {
+        let part = if matches!(row.kind, PropertyKind::Ellipsis)
+            || (matches!(row.kind, PropertyKind::Integer { .. }) && row.has_spin())
+        {
             "Edit.Field.Normal"
         } else {
             "ComboBox.Field.Normal"
@@ -1416,10 +1634,26 @@ impl<M: 'static> PropertyGrid<M> {
         let color = if enabled { s.window_text } else { s.gray_text };
         let mut text_left = inner.x + pad;
         let mut text_width = (inner.right() - text_left).max(0);
-        match row.kind {
+        if let Some(image) = &row.image {
+            let rect = Rect::new(inner.x + pad, inner.y + (inner.height - 16) / 2, 16, 16);
+            cx.image(rect, image);
+            text_left = rect.right() + 4;
+            text_width = (inner.right() - text_left - TEXT_PAD).max(0);
+        }
+        match &row.kind {
             PropertyKind::Bool | PropertyKind::Enum(_) | PropertyKind::Color => {
-                let width = metrics.combo_button_width.min(inner.width).max(1);
-                let button = Rect::new(inner.right() - width, inner.y, width, inner.height);
+                let mut right = inner.right();
+                if matches!(row.kind, PropertyKind::Color) && row.dialog {
+                    let width = 16.min(inner.width).max(1);
+                    let button = Rect::new(right - width, inner.y, width, inner.height);
+                    right = button.x;
+                    self.paint_ellipsis_button(cx, button, enabled);
+                }
+                let width = metrics
+                    .combo_button_width
+                    .min((right - inner.x).max(1))
+                    .max(1);
+                let button = Rect::new(right - width, inner.y, width, inner.height);
                 text_width = (button.x - text_left - TEXT_PAD).max(0);
                 if let Some(swatch) = row.value.as_color() {
                     let rect = Rect::new(inner.x + pad, inner.y + (inner.height - 9) / 2, 13, 9);
@@ -1435,6 +1669,11 @@ impl<M: 'static> PropertyGrid<M> {
                 let button = Rect::new(inner.right() - width, inner.y, width, inner.height);
                 text_width = (button.x - text_left - 1).max(0);
                 self.paint_ellipsis_button(cx, button, enabled);
+            }
+            PropertyKind::Integer { .. } if row.has_spin() => {
+                let (up, _down) = Self::spin_buttons(cell);
+                text_width = (up.x - text_left - pad).max(0);
+                Self::paint_spin_buttons(cx, cell, enabled);
             }
             _ => {}
         }
@@ -1475,6 +1714,11 @@ impl<M: 'static> PropertyGrid<M> {
             NAVY
         };
         let mut text_left = cell.x + TEXT_PAD;
+        if let Some(image) = &row.image {
+            let rect = Rect::new(cell.x + TEXT_PAD, cell.y + (cell.height - 16) / 2, 16, 16);
+            cx.image(rect, image);
+            text_left = rect.right() + 4;
+        }
         if let Some(swatch) = row.value.as_color() {
             let rect = Rect::new(cell.x + TEXT_PAD, cell.y + (cell.height - 9) / 2, 13, 9);
             cx.list().fill_rect(rect, swatch);
@@ -1663,16 +1907,25 @@ impl<M: 'static> PropertyGrid<M> {
             } else {
                 name.x + TEXT_PAD + indent
             };
+            // VS2002 draws a changed property's name bold in the categorized view.
+            let name_style = if categorized && row.is_changed() {
+                TextStyle {
+                    bold: true,
+                    ..style
+                }
+            } else {
+                style
+            };
             let name_text = ellipsize(
                 cx.text.font,
                 &row.name,
                 (name.right() - name_x - TEXT_PAD).max(0),
-                style,
+                name_style,
             );
             let name_origin = Point::new(name_x, y + (layout.row_height - line_height) / 2);
             cx.list()
                 .push_clip(Rect::new(name.x, y, name.width, layout.row_height));
-            cx.text(name_origin, &name_text, name_color, style, None);
+            cx.text(name_origin, &name_text, name_color, name_style, None);
             cx.list().pop_clip();
 
             if category {
@@ -1689,16 +1942,25 @@ impl<M: 'static> PropertyGrid<M> {
                     | PropertyKind::Ellipsis
             );
             if selected && enabled && editable_text {
-                self.editor_rect.set(value);
+                let editor = if row.has_spin() {
+                    let (up, _down) = Self::spin_buttons(value);
+                    Rect::new(value.x, value.y, (up.x - value.x).max(1), value.height)
+                } else {
+                    value
+                };
+                self.editor_rect.set(editor);
                 let old_rect = cx.rect;
                 let old_focused = cx.focused;
-                cx.rect = value;
+                cx.rect = editor;
                 // The editor's caret only while it has an edit session; a selected row
                 // still shows the white editor, just without a caret.
                 cx.focused = old_focused && editing_index == Some(index);
                 <Edit<M> as WidgetImpl<M>>::paint(&self.edit, cx);
                 cx.focused = old_focused;
                 cx.rect = old_rect;
+                if row.has_spin() {
+                    Self::paint_spin_buttons(cx, value, enabled);
+                }
             } else if selected && enabled && has_editor_button {
                 self.paint_value_editor(cx, row, value, enabled);
             } else {
@@ -1908,14 +2170,45 @@ impl<M: 'static> WidgetImpl<M> for PropertyGrid<M> {
         }
         self.move_selection(index, cx);
         if self.editing == Some(id) {
+            let row_has_spin = self.visible_row(index).is_some_and(PropertyRow::has_spin);
+            if row_has_spin {
+                let (up, down) = Self::spin_buttons(value_cell);
+                if up.contains(event.position) {
+                    self.step_editing_spin(1, cx);
+                    return;
+                }
+                if down.contains(event.position) {
+                    self.step_editing_spin(-1, cx);
+                    return;
+                }
+            }
             let mut local = event;
-            local.position = event.position - value_cell.origin();
+            let editor = if row_has_spin {
+                let (up, _down) = Self::spin_buttons(value_cell);
+                Rect::new(
+                    value_cell.x,
+                    value_cell.y,
+                    (up.x - value_cell.x).max(1),
+                    value_cell.height,
+                )
+            } else {
+                value_cell
+            };
+            local.position = event.position - editor.origin();
             <Edit<M> as WidgetImpl<M>>::pointer(&mut self.edit, local, cx);
             cx.request_redraw();
             return;
         }
         match kind {
             PropertyKind::Bool | PropertyKind::Enum(_) | PropertyKind::Color => {
+                let wants_dialog = self.visible_row(index).is_some_and(|row| row.has_dialog());
+                if matches!(kind, PropertyKind::Color) && wants_dialog {
+                    let ellipsis = Self::color_dialog_button(value_cell, &metrics);
+                    if was_selected && ellipsis.contains(event.position) {
+                        self.activate(id, cx);
+                        return;
+                    }
+                }
                 let button = self.drop_button(value_cell, &metrics);
                 if was_selected && button.contains(event.position) {
                     self.open_drop(index, cx);
@@ -1985,6 +2278,20 @@ impl<M: 'static> WidgetImpl<M> for PropertyGrid<M> {
             if event.key == Key::Escape {
                 self.cancel_edit(cx);
                 return true;
+            }
+            if self.editing_spin().is_some() {
+                let step = match event.key {
+                    Key::Up => Some(1),
+                    Key::Down => Some(-1),
+                    Key::PageUp => Some(10),
+                    Key::PageDown => Some(-10),
+                    _ => None,
+                };
+                if let Some(step) = step
+                    && !m.alt
+                {
+                    return self.step_editing_spin(step, cx);
+                }
             }
             let page = self.page_rows() as usize;
             match event.key {
@@ -2127,10 +2434,10 @@ impl<M: 'static> WidgetImpl<M> for PropertyGrid<M> {
                 }
             }
             Key::Enter if m.command() => {
-                let ellipsis = self
+                let dialog = self
                     .visible_row(index)
-                    .and_then(|row| matches!(row.kind, PropertyKind::Ellipsis).then_some(row.id));
-                if let Some(id) = ellipsis {
+                    .and_then(|row| row.has_dialog().then_some(row.id));
+                if let Some(id) = dialog {
                     self.activate(id, cx);
                     true
                 } else {
@@ -2407,6 +2714,55 @@ fn apply_expanded(rows: &mut [PropertyRow], ids: &[PropertyId]) {
         }
         apply_expanded(&mut row.children, ids);
     }
+}
+
+/// Replaces every top-level category band by its children, in place.
+fn flatten_categories(rows: &mut Vec<PropertyRow>) {
+    if !rows
+        .iter()
+        .any(|row| matches!(row.kind, PropertyKind::Category))
+    {
+        return;
+    }
+    let mut flat = Vec::with_capacity(rows.len());
+    for row in rows.drain(..) {
+        if matches!(row.kind, PropertyKind::Category) {
+            flat.extend(row.children);
+        } else {
+            flat.push(row);
+        }
+    }
+    *rows = flat;
+}
+
+/// Groups top-level rows by their category metadata. Categories sort alphabetically and the
+/// rows inside them by name; the sort is stable for equal keys.
+fn group_categories(rows: &mut Vec<PropertyRow>) {
+    let mut categories: Vec<(String, Vec<PropertyRow>)> = Vec::new();
+    for row in rows.drain(..) {
+        let name = row
+            .category_name
+            .clone()
+            .unwrap_or_else(|| "Misc".to_owned());
+        match categories
+            .iter_mut()
+            .find(|(existing, _)| *existing == name)
+        {
+            Some((_, group)) => group.push(row),
+            None => categories.push((name, vec![row])),
+        }
+    }
+    categories.sort_by_key(|a| a.0.to_lowercase());
+    let mut next_id = u32::MAX - 1;
+    let mut grouped = Vec::with_capacity(categories.len());
+    for (name, mut group) in categories {
+        group.sort_by_key(|a| a.name.to_lowercase());
+        let mut band = PropertyRow::category(name, group);
+        band.id = PropertyId(next_id);
+        next_id = next_id.saturating_sub(1);
+        grouped.push(band);
+    }
+    *rows = grouped;
 }
 
 fn row_ref(rows: &[PropertyRow], id: PropertyId) -> Option<&PropertyRow> {

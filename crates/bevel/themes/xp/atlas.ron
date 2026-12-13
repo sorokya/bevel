@@ -8,7 +8,7 @@
 // exactly what runtime recoloring understands: lerp(role A, role B, blend) * shade.
 AtlasRecipe(
     width: 512,
-    height: 242,
+    height: 268,
     parts: {
         "Window.Frame.Resizable": [
             // 4 px resizable-window frame. The top slices stay transparent so the
@@ -5123,6 +5123,230 @@ Gradient(
                     (at: 0.2500, role: "caption_edge_light"),
                     (at: 0.7500, role: "caption_bevel_x"),
                 ],
+            ),
+        ],
+        "Spin.Up.Normal": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 16, height: 10),
+                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
+                fill: Solid((role: "button_border")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 14, height: 8),
+                fill: Gradient(
+                    rect: (x: 1, y: 1, width: 14, height: 8),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "button_face_top"),
+                        (at: 1.000, role: "button_face_bottom"),
+                    ],
+                ),
+            ),
+            Pattern(
+                at: (4, 3),
+                rows: [
+                    "...#...",
+                    "..###..",
+                    ".#####.",
+                    "#######"
+                ],
+                colors: { "#": (role: "combo_arrow") },
+            ),
+        ],
+        "Spin.Down.Normal": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 16, height: 10),
+                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
+                fill: Solid((role: "button_border")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 14, height: 8),
+                fill: Gradient(
+                    rect: (x: 1, y: 1, width: 14, height: 8),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "button_face_top"),
+                        (at: 1.000, role: "button_face_bottom"),
+                    ],
+                ),
+            ),
+            Pattern(
+                at: (4, 3),
+                rows: [
+                    "#######",
+                    ".#####.",
+                    "..###..",
+                    "...#..."
+                ],
+                colors: { "#": (role: "combo_arrow") },
+            ),
+        ],
+        "Spin.Up.Hot": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 16, height: 10),
+                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
+                fill: Solid((role: "button_border")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 14, height: 8),
+                fill: Gradient(
+                    rect: (x: 1, y: 1, width: 14, height: 8),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "button_hot_top"),
+                        (at: 1.000, role: "button_hot_bottom"),
+                    ],
+                ),
+            ),
+            Pattern(
+                at: (4, 3),
+                rows: [
+                    "...#...",
+                    "..###..",
+                    ".#####.",
+                    "#######"
+                ],
+                colors: { "#": (role: "combo_arrow") },
+            ),
+        ],
+        "Spin.Down.Hot": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 16, height: 10),
+                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
+                fill: Solid((role: "button_border")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 14, height: 8),
+                fill: Gradient(
+                    rect: (x: 1, y: 1, width: 14, height: 8),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "button_hot_top"),
+                        (at: 1.000, role: "button_hot_bottom"),
+                    ],
+                ),
+            ),
+            Pattern(
+                at: (4, 3),
+                rows: [
+                    "#######",
+                    ".#####.",
+                    "..###..",
+                    "...#..."
+                ],
+                colors: { "#": (role: "combo_arrow") },
+            ),
+        ],
+        "Spin.Up.Pressed": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 16, height: 10),
+                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
+                fill: Solid((role: "button_border")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 14, height: 8),
+                fill: Gradient(
+                    rect: (x: 1, y: 1, width: 14, height: 8),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "button_pressed_top"),
+                        (at: 1.000, role: "button_pressed_bottom"),
+                    ],
+                ),
+            ),
+            Pattern(
+                at: (4, 3),
+                rows: [
+                    "...#...",
+                    "..###..",
+                    ".#####.",
+                    "#######"
+                ],
+                colors: { "#": (role: "combo_arrow") },
+            ),
+        ],
+        "Spin.Down.Pressed": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 16, height: 10),
+                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
+                fill: Solid((role: "button_border")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 14, height: 8),
+                fill: Gradient(
+                    rect: (x: 1, y: 1, width: 14, height: 8),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "button_pressed_top"),
+                        (at: 1.000, role: "button_pressed_bottom"),
+                    ],
+                ),
+            ),
+            Pattern(
+                at: (4, 3),
+                rows: [
+                    "#######",
+                    ".#####.",
+                    "..###..",
+                    "...#..."
+                ],
+                colors: { "#": (role: "combo_arrow") },
+            ),
+        ],
+        "Spin.Up.Disabled": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 16, height: 10),
+                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
+                fill: Solid((role: "button_disabled_border")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 14, height: 8),
+                fill: Gradient(
+                    rect: (x: 1, y: 1, width: 14, height: 8),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "button_disabled_face"),
+                        (at: 1.000, role: "button_disabled_face"),
+                    ],
+                ),
+            ),
+            Pattern(
+                at: (4, 3),
+                rows: [
+                    "...#...",
+                    "..###..",
+                    ".#####.",
+                    "#######"
+                ],
+                colors: { "#": (role: "combo_arrow", shade: 170) },
+            ),
+        ],
+        "Spin.Down.Disabled": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 16, height: 10),
+                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
+                fill: Solid((role: "button_disabled_border")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 14, height: 8),
+                fill: Gradient(
+                    rect: (x: 1, y: 1, width: 14, height: 8),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "button_disabled_face"),
+                        (at: 1.000, role: "button_disabled_face"),
+                    ],
+                ),
+            ),
+            Pattern(
+                at: (4, 3),
+                rows: [
+                    "#######",
+                    ".#####.",
+                    "..###..",
+                    "...#..."
+                ],
+                colors: { "#": (role: "combo_arrow", shade: 170) },
             ),
         ],
     },

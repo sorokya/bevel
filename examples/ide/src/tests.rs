@@ -581,3 +581,38 @@ fn typed_arguments_open_code_parameters() {
     assert!(h.ui()[memo].hint_open(), "`(` shows the parameter hint");
     assert_eq!(h.ui()[memo].hint_argument(), Some(0));
 }
+
+#[test]
+fn the_font_and_colour_dialogs_write_the_inspector() {
+    let mut h = harness();
+    let form_doc = h.app().form_doc;
+    h.ui().activate_panel(form_doc);
+    h.render();
+    let point = design_point(&mut h, 1);
+    h.click(point);
+    let properties = h.app().properties;
+    h.send(Msg::PropertyActivated(super::prop::FONT));
+    h.render();
+    assert!(h.find::<bevel::FontDialog<Msg>>("Font").is_some());
+    let mut choice = bevel::FontChoice::new("bevel XP Sans", 11);
+    choice.bold = true;
+    h.send(Msg::FontPicked(choice));
+    h.render();
+    let c = &h.app().components[1];
+    assert_eq!(c.font_name, "bevel XP Sans");
+    assert_eq!(c.font_size, 11);
+    assert_eq!(c.font_style, ["fsBold"]);
+    assert!(matches!(
+        h.ui()[properties]
+            .value(super::prop::FONT)
+            .and_then(bevel::Value::as_text),
+        Some("bevel XP Sans")
+    ));
+
+    h.send(Msg::PropertyActivated(super::prop::COLOR));
+    h.render();
+    assert!(h.find::<bevel::ColorDialog<Msg>>("Color").is_some());
+    h.send(Msg::ColorPicked(bevel::Color::rgb(0x445566)));
+    h.render();
+    assert_eq!(h.app().components[1].color, bevel::Color::rgb(0x445566));
+}

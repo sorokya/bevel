@@ -664,6 +664,37 @@ impl<M: Send + 'static> Ui<M> {
         self.font.as_ref()
     }
 
+    /// The faces the app supplied, for a font chooser: the default face and every theme
+    /// font, with the point sizes their `.bvf` strikes contain. bevel ships no fonts, so this
+    /// is exactly what the app registered.
+    pub fn font_families(&self) -> Vec<crate::font_dialog::FontFamily> {
+        let mut out: Vec<crate::font_dialog::FontFamily> = Vec::new();
+        let mut add = |name: &str, font: &Font| {
+            let sizes: Vec<u16> = font.sizes().collect();
+            let bold = font.strikes().any(|strike| strike.weight >= 700);
+            if let Some(existing) = out.iter_mut().find(|family| family.name == name) {
+                existing.sizes.extend(sizes);
+                existing.sizes.sort_unstable();
+                existing.sizes.dedup();
+                existing.bold |= bold;
+            } else {
+                out.push(crate::font_dialog::FontFamily::new(
+                    name,
+                    font.clone(),
+                    sizes,
+                    bold,
+                ));
+            }
+        };
+        if let Some(font) = &self.font {
+            add(font.name(), font);
+        }
+        for (name, font) in &self.theme_fonts {
+            add(name, font);
+        }
+        out
+    }
+
     /// Chooses when `&` underlines and focus rectangles are drawn.
     pub fn set_keyboard_cues(&mut self, cues: KeyboardCues) {
         self.keyboard_cues = cues;

@@ -21,8 +21,8 @@ use bevel::{
     Align, Anchors, Application, Bevel, Button, Canvas, CheckBox, Color, Column, ComboBox,
     ComboStyle, CompletionContext, CompletionItem, CompletionKind, CompletionStyle,
     CompletionTrigger, DesignEvent, DesignId, DesignItem, DesignKeyboard, DesignSurface, DockHost,
-    DockPanel, DockPanelState, DockSide, DockSizes, Edit, Font, FormId, Handle, Key, Label,
-    ListItem, ListView, Memo, Menu, MenuItem, Modifiers, NodeId, PageControl, Panel, Point,
+    DockPanel, DockPanelState, DockSide, DockSizes, Edit, Font, FontChoice, FormId, Handle, Key,
+    Label, ListItem, ListView, Memo, Menu, MenuItem, Modifiers, NodeId, PageControl, Panel, Point,
     PropertyGrid, PropertyId, PropertyRow, Rect, ScrollBars, ScrollBox, Shortcut, Signature,
     SignatureContext, Size, Span, StatusBar, StatusPanel, TabSheet, Theme, ToolBar, ToolButton,
     TreeNode, TreeView, Ui, Value,
@@ -276,6 +276,10 @@ pub enum Msg {
     PropertySelected(PropertyId),
     /// An ellipsis row activated in the Properties grid.
     PropertyActivated(PropertyId),
+    /// The font dialog picked a face.
+    FontPicked(FontChoice),
+    /// The colour dialog picked a colour for the row stored in `color_target`.
+    ColorPicked(Color),
     /// An event row activated (double-clicked, or Ctrl+Enter).
     EventActivated(PropertyId),
     /// A user action on the design surface.
@@ -317,6 +321,8 @@ pub struct Ide {
     inspector_pages: Handle<PageControl<Msg>>,
     properties: Handle<PropertyGrid<Msg>>,
     events: Handle<PropertyGrid<Msg>>,
+    /// The row whose colour dialog is open.
+    color_target: Option<PropertyId>,
     surface: Handle<DesignSurface<Msg>>,
     /// The selected components' ids, in selection order (the last is the primary).
     selection: Vec<u32>,
@@ -1184,7 +1190,9 @@ impl Ide {
             PropertyRow::integer("Height", c.height, 8, 4000).id(prop::HEIGHT),
             PropertyRow::bool("Enabled", c.enabled).id(prop::ENABLED),
             PropertyRow::bool("Visible", c.visible).id(prop::VISIBLE),
-            PropertyRow::color("Color", c.color).id(prop::COLOR),
+            PropertyRow::color("Color", c.color)
+                .id(prop::COLOR)
+                .dialog(),
             PropertyRow::ellipsis("Font", c.font_name.clone())
                 .id(prop::FONT)
                 .child(PropertyRow::text("Name", c.font_name.clone()).id(prop::FONT_NAME))
@@ -1341,6 +1349,51 @@ impl Ide {
         ui[self.status].set_text(3, format!("{name}.{} = {display}", property_label(id)));
     }
 
+    fn open_font_dialog(&mut self, ui: &mut Ui<Msg>) {
+        let c = &self.components[self.selected];
+        let mut choice = FontChoice::new(c.font_name.clone(), c.font_size.clamp(1, 1638) as u16);
+        choice.bold = c.font_style.iter().any(|style| style == "fsBold");
+        choice.color = c.color;
+        ui.font_dialog(self.form, choice, Msg::FontPicked);
+    }
+
+    fn apply_font(&mut self, ui: &mut Ui<Msg>, choice: FontChoice) {
+        let c = &mut self.components[self.selected];
+        c.font_name = choice.family;
+        c.font_size = i32::from(choice.point_size);
+        c.font_style.clear();
+        if choice.bold {
+            c.font_style.push("fsBold".to_owned());
+        }
+        if choice.underline {
+            c.font_style.push("fsUnderline".to_owned());
+        }
+        if choice.strikeout {
+            c.font_style.push("fsStrikeOut".to_owned());
+        }
+        // The CB5 model's one colour is the control's background; the font dialog's colour is
+        // kept out of it. Text colour has no DesignItem override yet.
+        let name = c.name.clone();
+        let detail = format!("{}, {}pt", c.font_name, c.font_size);
+        self.refresh_inspector(ui);
+        self.sync_design(ui);
+        ui[self.status].set_text(3, format!("{name}.Font = {detail}"));
+    }
+
+    fn apply_color(&mut self, ui: &mut Ui<Msg>, color: Color) {
+        let Some(target) = self.color_target.take() else {
+            return;
+        };
+        let c = &mut self.components[self.selected];
+        if target == prop::COLOR {
+            c.color = color;
+        }
+        let name = c.name.clone();
+        self.refresh_inspector(ui);
+        self.sync_design(ui);
+        ui[self.status].set_text(3, format!("{name}.Color = {}", color.to_hex()));
+    }
+
     fn show_property(&mut self, ui: &mut Ui<Msg>, id: PropertyId) {
         let name = self.components[self.selected].name.clone();
         ui[self.status].set_text(3, format!("{name}.{}", property_label(id)));
@@ -1378,6 +1431,7 @@ impl Ide {
             return;
         };
         let origin = ui[self.surface].form_client_origin();
+        let families = ui.font_families();
         let mut items = Vec::new();
         for component in self.components.iter().skip(1) {
             let rect = Rect::from_origin_size(
@@ -1385,28 +1439,53 @@ impl Ide {
                 component.rect().size(),
             );
             let caption = component.display_caption();
+            let font = families
+                .iter()
+                .find(|family| family.name == component.font_name)
+                .map(|family| family.font.clone());
+            let size = u16::try_from(component.font_size.clamp(1, 1638)).ok();
             let item = match component.kind {
                 Kind::Form => continue,
-                Kind::Button => DesignItem::control(
-                    component.id,
-                    rect,
-                    Button::new(caption).enabled(component.enabled),
-                ),
-                Kind::Edit => DesignItem::control(
-                    component.id,
-                    rect,
-                    Edit::new(caption).enabled(component.enabled),
-                ),
-                Kind::Label => DesignItem::control(
-                    component.id,
-                    rect,
-                    Label::new(caption).enabled(component.enabled),
-                ),
-                Kind::CheckBox => DesignItem::control(
-                    component.id,
-                    rect,
-                    CheckBox::new(caption).enabled(component.enabled),
-                ),
+                Kind::Button => {
+                    let mut widget = Button::new(caption).enabled(component.enabled);
+                    if let Some(font) = &font {
+                        widget = widget.font(font.clone());
+                    }
+                    if let Some(size) = size {
+                        widget = widget.font_size(size);
+                    }
+                    DesignItem::control(component.id, rect, widget)
+                }
+                Kind::Edit => {
+                    let mut widget = Edit::new(caption).enabled(component.enabled);
+                    if let Some(font) = &font {
+                        widget = widget.font(font.clone());
+                    }
+                    if let Some(size) = size {
+                        widget = widget.font_size(size);
+                    }
+                    DesignItem::control(component.id, rect, widget)
+                }
+                Kind::Label => {
+                    let mut widget = Label::new(caption).enabled(component.enabled);
+                    if let Some(font) = &font {
+                        widget = widget.font(font.clone());
+                    }
+                    if let Some(size) = size {
+                        widget = widget.font_size(size);
+                    }
+                    DesignItem::control(component.id, rect, widget)
+                }
+                Kind::CheckBox => {
+                    let mut widget = CheckBox::new(caption).enabled(component.enabled);
+                    if let Some(font) = &font {
+                        widget = widget.font(font.clone());
+                    }
+                    if let Some(size) = size {
+                        widget = widget.font_size(size);
+                    }
+                    DesignItem::control(component.id, rect, widget)
+                }
                 Kind::Timer => {
                     let mut item =
                         DesignItem::component(component.id, rect, component.name.clone());
@@ -2298,6 +2377,7 @@ impl Application for Ide {
             inspector_pages,
             properties,
             events,
+            color_target: None,
             surface,
             selection: Vec::new(),
             pending: None,
@@ -2493,14 +2573,20 @@ impl Application for Ide {
             }
             Msg::PropertyChanged(id, value) => self.apply_property(ui, id, &value),
             Msg::PropertySelected(id) => self.show_property(ui, id),
-            Msg::PropertyActivated(id) => {
-                let what = if id == prop::FONT {
-                    "would open the font dialog"
-                } else {
-                    "would open a dialog"
-                };
-                ui[self.status].set_text(3, what);
+            Msg::PropertyActivated(prop::FONT) => self.open_font_dialog(ui),
+            Msg::PropertyActivated(prop::COLOR) => {
+                self.color_target = Some(prop::COLOR);
+                ui.color_dialog(
+                    self.form,
+                    self.components[self.selected].color,
+                    Msg::ColorPicked,
+                );
             }
+            Msg::PropertyActivated(_) => {
+                ui[self.status].set_text(3, "would open a dialog");
+            }
+            Msg::FontPicked(choice) => self.apply_font(ui, choice),
+            Msg::ColorPicked(color) => self.apply_color(ui, color),
             Msg::EventActivated(id) => self.activate_event(ui, id),
             Msg::Design(event) => match event {
                 DesignEvent::Select(ids) => self.select_from_surface(ui, &ids),

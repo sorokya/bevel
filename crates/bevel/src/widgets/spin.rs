@@ -1,0 +1,507 @@
+//! A number edit with an up-down buddy (Win32's `EDIT` with `UPDOWN_CLASS`, VCL's
+//! `TSpinEdit`).
+//!
+//! Measured on Windows 2000/XP: the edit keeps its sunken field and the buddy is a 16 px
+//! column of two stacked arrow buttons flush with the field's right edge. The arrows repeat
+//! after a 200 ms delay, then every 50 ms (the scroll bar timings Wine documents); a held
+//! arrow steps once on the press. Up/Down step by [`SpinEdit::step`] and PgUp/PgDn by
+//! [`SpinEdit::page`]. The XP/Vista art is the `Spin.Up`/`Spin.Down` parts in the theme
+//! atlases; Classic draws the same raised buttons and triangles as a scroll bar arrow.
+
+use std::time::Duration;
+
+use crate::{
+    geometry::{Point, Rect, Size},
+    input::{Key, KeyEvent},
+    paint::PaintCx,
+    text::{Font, TextStyle, measure},
+    theme::Edge,
+    widget::{
+        Accessible, Base, EventCx, PointerEvent, PointerKind, Role, Wants, Widget,
+        common_widget_methods, sealed::WidgetImpl,
+    },
+    widgets::Edit,
+};
+
+/// The sunken border around the whole control (the edit field and the buddy sit inside it).
+const BORDER: i32 = 2;
+/// The buddy's width at 96 DPI (`SM_CXVSCROLL`).
+pub(crate) const BUDDY: i32 = 16;
+/// How long a held arrow waits before repeating, then how often it repeats.
+const REPEAT_DELAY: Duration = Duration::from_millis(200);
+const REPEAT_INTERVAL: Duration = Duration::from_millis(50);
+
+/// Which arrow is held or under the pointer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Arrow {
+    Up,
+    Down,
+}
+
+/// A whole-number edit with a Win32 up-down buddy.
+///
+/// The text is typed into an [`Edit`]; the arrows, Up/Down, PgUp/PgDn and Enter all clamp to
+/// the range. Like every bevel setter, [`set_value`](Self::set_value) is silent; only user
+/// actions send [`on_change`](Self::on_change).
+pub struct SpinEdit<M> {
+    base: Base,
+    edit: Edit<M>,
+    value: i32,
+    min: i32,
+    max: i32,
+    step: i32,
+    page: i32,
+    /// The arrow held down, while the repeat timer runs.
+    pressed: Option<Arrow>,
+    /// The arrow under the pointer, for the XP hot look.
+    hovered: Option<Arrow>,
+    /// The last pointer position while an arrow is held; a held arrow pauses off its button.
+    pressed_at: Point,
+    on_change: Option<Box<dyn Fn(i32) -> M>>,
+}
+
+impl<M> std::fmt::Debug for SpinEdit<M> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SpinEdit")
+            .field("base", &self.base)
+            .field("value", &self.value)
+            .field("range", &(self.min, self.max))
+            .finish_non_exhaustive()
+    }
+}
+
+impl<M: 'static> SpinEdit<M> {
+    /// An empty 121×21 spin edit with the range `0..=100`.
+    pub fn new() -> Self {
+        let mut edit = Edit::new("0").frameless(Point::new(1, 2));
+        edit.set_text("0");
+        Self {
+            base: Base::with_size(121, 21),
+            edit,
+            value: 0,
+            min: 0,
+            max: 100,
+            step: 1,
+            page: 10,
+            pressed: None,
+            hovered: None,
+            pressed_at: Point::default(),
+            on_change: None,
+        }
+    }
+
+    common_widget_methods!();
+
+    /// The allowed range; the value is clamped into it.
+    pub fn range(mut self, min: i32, max: i32) -> Self {
+        self.set_range(min, max);
+        self
+    }
+
+    /// The starting value, clamped to the range. Silent.
+    pub fn value(mut self, value: i32) -> Self {
+        self.set_value(value);
+        self
+    }
+
+    /// How far one arrow click or Up/Down moves (1 by default).
+    pub fn step(mut self, step: i32) -> Self {
+        self.step = step.unsigned_abs().max(1) as i32;
+        self
+    }
+
+    /// How far PgUp/PgDn moves (10 by default).
+    pub fn page(mut self, page: i32) -> Self {
+        self.page = page.unsigned_abs().max(1) as i32;
+        self
+    }
+
+    /// Sends `message(value)` when the user changes the value.
+    pub fn on_change(mut self, message: impl Fn(i32) -> M + 'static) -> Self {
+        self.on_change = Some(Box::new(message));
+        self
+    }
+
+    pub fn get_value(&self) -> i32 {
+        self.value
+    }
+
+    pub fn min(&self) -> i32 {
+        self.min
+    }
+
+    pub fn max(&self) -> i32 {
+        self.max
+    }
+
+    /// Sets the range and clamps the value, silently.
+    pub fn set_range(&mut self, min: i32, max: i32) {
+        self.min = min.min(max);
+        self.max = max.max(min);
+        self.set_value(self.value);
+    }
+
+    /// Sets the value, clamped, without sending a message. The edit text follows.
+    pub fn set_value(&mut self, value: i32) {
+        self.value = value.clamp(self.min, self.max);
+        if self.pressed.is_none() {
+            self.edit.set_text(self.value.to_string());
+        }
+    }
+
+    /// The edit field's area, in widget coordinates.
+    fn field(&self) -> Rect {
+        Rect::new(
+            BORDER,
+            BORDER,
+            (self.base.size().width - 2 * BORDER - BUDDY).max(1),
+            (self.base.size().height - 2 * BORDER).max(1),
+        )
+    }
+
+    /// The buddy's column.
+    fn buddy(&self) -> Rect {
+        Rect::new(
+            self.base.size().width - BORDER - BUDDY,
+            BORDER,
+            BUDDY,
+            (self.base.size().height - 2 * BORDER).max(1),
+        )
+    }
+
+    /// The two arrow buttons, in widget coordinates.
+    fn arrows(&self) -> (Rect, Rect) {
+        let buddy = self.buddy();
+        let top = buddy.height / 2;
+        (
+            Rect::new(buddy.x, buddy.y, buddy.width, top),
+            Rect::new(buddy.x, buddy.y + top, buddy.width, buddy.height - top),
+        )
+    }
+
+    fn arrow_at(&self, point: Point) -> Option<Arrow> {
+        let (up, down) = self.arrows();
+        if up.contains(point) {
+            Some(Arrow::Up)
+        } else if down.contains(point) {
+            Some(Arrow::Down)
+        } else {
+            None
+        }
+    }
+
+    /// Parses the edit text, clamps it, and returns whether the value changed.
+    fn take_text(&mut self) -> bool {
+        let Ok(value) = self.edit.text().trim().parse::<i32>() else {
+            return false;
+        };
+        let value = value.clamp(self.min, self.max);
+        if value == self.value {
+            return false;
+        }
+        self.value = value;
+        true
+    }
+
+    /// Commits the typed text before stepping, so `12` then Up gives `13`.
+    fn commit_text(&mut self) -> bool {
+        let changed = self.take_text();
+        self.edit.set_text(self.value.to_string());
+        self.edit.select_all();
+        changed
+    }
+
+    /// Steps by `delta`, clamped, and reports the new value when it changed.
+    fn step_by(&mut self, delta: i32, cx: &mut EventCx<'_, M>) -> bool {
+        let typed = self.commit_text();
+        let target = self.value.saturating_add(delta).clamp(self.min, self.max);
+        if target == self.value {
+            if typed {
+                self.report(cx);
+            }
+            return typed;
+        }
+        self.value = target;
+        self.edit.set_text(self.value.to_string());
+        self.edit.select_all();
+        self.report(cx);
+        true
+    }
+
+    fn report(&mut self, cx: &mut EventCx<'_, M>) {
+        if let Some(message) = &self.on_change {
+            cx.emit(message(self.value));
+        }
+        cx.request_redraw();
+    }
+
+    fn set_hover(&mut self, hovered: Option<Arrow>, cx: &mut EventCx<'_, M>) {
+        if hovered != self.hovered {
+            self.hovered = hovered;
+            cx.request_redraw();
+        }
+    }
+}
+
+impl<M: 'static> Default for SpinEdit<M> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<M: 'static> WidgetImpl<M> for SpinEdit<M> {
+    fn base(&self) -> &Base {
+        &self.base
+    }
+
+    fn base_mut(&mut self) -> &mut Base {
+        &mut self.base
+    }
+
+    fn accessible(&self) -> Accessible {
+        Accessible {
+            role: Role::SpinButton,
+            name: String::new(),
+            value: Some(self.value.to_string()),
+            checked: None,
+            description: None,
+        }
+    }
+
+    fn focusable(&self) -> bool {
+        true
+    }
+
+    fn wants(&self) -> Wants {
+        Wants {
+            arrows: true,
+            chars: true,
+            all_keys: false,
+            enter: true,
+            tabs: false,
+        }
+    }
+
+    fn has_caret(&self) -> bool {
+        true
+    }
+
+    fn caret(&self) -> Option<Rect> {
+        <Edit<M> as WidgetImpl<M>>::caret(&self.edit)
+            .map(|caret| caret.translate(self.field().origin()))
+    }
+
+    fn cursor(&self, point: Point) -> crate::widget::Cursor {
+        if self.arrow_at(point).is_some() {
+            crate::widget::Cursor::Arrow
+        } else {
+            crate::widget::Cursor::Text
+        }
+    }
+
+    /// The height follows the font, as an edit box's does.
+    fn preferred_size(&self, font: Option<&Font>, style: TextStyle) -> Option<Size> {
+        Some(Size::new(
+            self.base.size().width,
+            measure(font, "", style).height + 8,
+        ))
+    }
+
+    fn preferred_size_themed(
+        &self,
+        font: Option<&Font>,
+        style: TextStyle,
+        metrics: &crate::theme::ThemeMetrics,
+    ) -> Option<Size> {
+        if metrics.edit_height > 0 {
+            return Some(Size::new(self.base.size().width, metrics.edit_height));
+        }
+        self.preferred_size(font, style)
+    }
+
+    fn paint(&self, cx: &mut PaintCx<'_>) {
+        let rect = cx.rect;
+        let s = cx.scheme;
+        let enabled = self.base.enabled;
+        let part = if enabled {
+            "Edit.Field.Normal"
+        } else {
+            "Edit.Field.Disabled"
+        };
+        // The field may be themed, but the buddy sits inside the same sunken border in the
+        // real control. Draw the whole box as the field, then the edit inside its left part.
+        let themed = cx.nine_slice_named(part, rect);
+        if !themed {
+            cx.list()
+                .fill_rect(rect, if enabled { s.window } else { s.button_face });
+            cx.edge(rect, Edge::Sunken);
+        }
+        let field = self.field().translate(rect.origin());
+        let old = cx.rect;
+        cx.rect = field;
+        <Edit<M> as WidgetImpl<M>>::paint(&self.edit, cx);
+        cx.rect = old;
+        let (up, down) = self.arrows();
+        for (arrow, box_rect) in [(Arrow::Up, up), (Arrow::Down, down)] {
+            let box_rect = box_rect.translate(rect.origin());
+            let pressed = self.pressed == Some(arrow);
+            let hot = self.hovered == Some(arrow);
+            let state = if !enabled {
+                "Disabled"
+            } else if pressed {
+                "Pressed"
+            } else if hot {
+                "Hot"
+            } else {
+                "Normal"
+            };
+            let name = match (arrow, state) {
+                (Arrow::Up, "Disabled") => "Spin.Up.Disabled",
+                (Arrow::Up, "Pressed") => "Spin.Up.Pressed",
+                (Arrow::Up, "Hot") => "Spin.Up.Hot",
+                (Arrow::Up, _) => "Spin.Up.Normal",
+                (Arrow::Down, "Disabled") => "Spin.Down.Disabled",
+                (Arrow::Down, "Pressed") => "Spin.Down.Pressed",
+                (Arrow::Down, "Hot") => "Spin.Down.Hot",
+                (Arrow::Down, _) => "Spin.Down.Normal",
+            };
+            if !cx.nine_slice_named(name, box_rect) {
+                let glyph = match arrow {
+                    Arrow::Up => &crate::scroll::UP,
+                    Arrow::Down => &crate::scroll::DOWN,
+                };
+                crate::scroll::arrow_button(cx, box_rect, glyph, pressed, enabled);
+            }
+        }
+    }
+
+    fn pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {
+        let arrow = event
+            .inside
+            .then(|| self.arrow_at(event.position))
+            .flatten();
+        self.set_hover(arrow, cx);
+        match event.kind {
+            PointerKind::Down => {
+                if let Some(arrow) = arrow {
+                    self.pressed = Some(arrow);
+                    self.pressed_at = event.position;
+                    self.step_by(
+                        match arrow {
+                            Arrow::Up => self.step,
+                            Arrow::Down => -self.step,
+                        },
+                        cx,
+                    );
+                    cx.set_timer(REPEAT_DELAY);
+                    cx.request_redraw();
+                    return;
+                }
+                let mut local = event;
+                local.position = event.position - self.field().origin();
+                let before = self.edit.text().to_owned();
+                <Edit<M> as WidgetImpl<M>>::pointer(&mut self.edit, local, cx);
+                if self.edit.text() != before {
+                    cx.request_redraw();
+                }
+                cx.request_redraw();
+            }
+            PointerKind::Move => {
+                if self.pressed.is_some() {
+                    self.pressed_at = event.position;
+                }
+            }
+            PointerKind::Up => {
+                if self.pressed.take().is_some() {
+                    cx.stop_timer();
+                    cx.request_redraw();
+                }
+            }
+            PointerKind::Enter | PointerKind::Leave => {}
+        }
+    }
+
+    fn timer(&mut self, cx: &mut EventCx<'_, M>) {
+        let Some(arrow) = self.pressed else {
+            return;
+        };
+        cx.set_timer(REPEAT_INTERVAL);
+        // A held arrow pauses while the pointer is off it, as a scroll bar's does.
+        if self.arrow_at(self.pressed_at) == Some(arrow) {
+            let delta = match arrow {
+                Arrow::Up => self.step,
+                Arrow::Down => -self.step,
+            };
+            self.step_by(delta, cx);
+        }
+    }
+
+    fn text(&mut self, text: &str, cx: &mut EventCx<'_, M>) {
+        <Edit<M> as WidgetImpl<M>>::text(&mut self.edit, text, cx);
+        cx.request_redraw();
+    }
+
+    fn preedit(&mut self, text: &str, cx: &mut EventCx<'_, M>) {
+        <Edit<M> as WidgetImpl<M>>::preedit(&mut self.edit, text, cx);
+        cx.request_redraw();
+    }
+
+    fn paste(&mut self, text: &str, cx: &mut EventCx<'_, M>) {
+        <Edit<M> as WidgetImpl<M>>::paste(&mut self.edit, text, cx);
+        cx.request_redraw();
+    }
+
+    fn key(&mut self, event: &KeyEvent, cx: &mut EventCx<'_, M>) -> bool {
+        if !event.pressed {
+            return false;
+        }
+        let m = event.modifiers;
+        if m.alt {
+            return false;
+        }
+        match event.key {
+            Key::Up => self.step_by(self.step, cx),
+            Key::Down => self.step_by(-self.step, cx),
+            Key::PageUp => self.step_by(self.page, cx),
+            Key::PageDown => self.step_by(-self.page, cx),
+            Key::Enter => {
+                let changed = self.commit_text();
+                if changed {
+                    self.report(cx);
+                }
+                true
+            }
+            Key::Escape => {
+                self.edit.set_text(self.value.to_string());
+                cx.request_redraw();
+                true
+            }
+            _ => {
+                let before = self.edit.text().to_owned();
+                let handled = <Edit<M> as WidgetImpl<M>>::key(&mut self.edit, event, cx);
+                if self.edit.text() != before {
+                    cx.request_redraw();
+                }
+                handled
+            }
+        }
+    }
+
+    fn focus(&mut self, focused: bool, select: bool, cx: &mut EventCx<'_, M>) {
+        if focused {
+            <Edit<M> as WidgetImpl<M>>::focus(&mut self.edit, true, select, cx);
+        } else {
+            // Leaving the control commits and clamps the typed text, as Win32's spin edit
+            // does, and the field shows the committed value again.
+            let changed = self.take_text();
+            self.edit.set_text(self.value.to_string());
+            <Edit<M> as WidgetImpl<M>>::focus(&mut self.edit, false, false, cx);
+            if changed {
+                self.report(cx);
+            }
+        }
+        cx.request_redraw();
+    }
+}
+
+impl<M: 'static> Widget<M> for SpinEdit<M> {}

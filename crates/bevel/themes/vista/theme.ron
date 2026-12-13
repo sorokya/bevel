@@ -1241,6 +1241,39 @@ ThemeManifest(
             rect: (x: 82, y: 200, width: 12, height: 18),
             margins: (left: 0, top: 7, right: 0, bottom: 7),
         ),
+
+        "Spin.Up.Normal": (
+            rect: (x: 0, y: 250, width: 16, height: 10),
+            sizing: TrueSize,
+        ),
+        "Spin.Down.Normal": (
+            rect: (x: 0, y: 262, width: 16, height: 10),
+            sizing: TrueSize,
+        ),
+        "Spin.Up.Hot": (
+            rect: (x: 20, y: 250, width: 16, height: 10),
+            sizing: TrueSize,
+        ),
+        "Spin.Down.Hot": (
+            rect: (x: 20, y: 262, width: 16, height: 10),
+            sizing: TrueSize,
+        ),
+        "Spin.Up.Pressed": (
+            rect: (x: 40, y: 250, width: 16, height: 10),
+            sizing: TrueSize,
+        ),
+        "Spin.Down.Pressed": (
+            rect: (x: 40, y: 262, width: 16, height: 10),
+            sizing: TrueSize,
+        ),
+        "Spin.Up.Disabled": (
+            rect: (x: 60, y: 250, width: 16, height: 10),
+            sizing: TrueSize,
+        ),
+        "Spin.Down.Disabled": (
+            rect: (x: 60, y: 262, width: 16, height: 10),
+            sizing: TrueSize,
+        ),
     },
     schemes: ["schemes/aero-basic.ron"],
 )

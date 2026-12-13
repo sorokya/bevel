@@ -2,9 +2,10 @@
 
 The workbench recreates Visual Studio .NET 2002's *shape* with bevel's widgets. This file lists
 the features the real environment has that the demo cannot express, with the behaviour and a
-suggested API. It also records the five gaps that the example closed in bevel (categorized
-property rows, the description pane, the flat command bars with the icon gutter, toolbar
-tooltips and the design surface) so the next widget can start from them.
+suggested API. It also records the gaps the example closed or narrowed in bevel (categorized
+property rows with sorting and category metadata, the description pane, the flat command bars
+with the icon gutter, toolbar tooltips, the design surface, and the standard Font/Color
+editors) so the next widget can start from them.
 
 The suggestions keep the design rules in `DESIGN.md`: retained widgets, `Handle<W>`, messages
 from user actions only, no `Rc<RefCell<…>>` in app code, no new dependencies, and no per-frame
@@ -25,9 +26,13 @@ VS2002 way (white field, black values); a flat grid keeps the CB5 Object Inspect
 field and navy values. The app still chooses the order and the membership; there is no
 `sort` option on the grid.
 
-**Still wanted.** `PropertyGrid::sort(PropertySort::{Name, Category})` with a stable sort of
-app-supplied attributes, per-property category metadata instead of hand-built category rows,
-bold values for modified properties, and a category header part in the XP/Vista atlases.
+**Now (closed 2026-12-13).** `PropertyGrid::sort(PropertySort::{Name, Category})` with a
+stable sort, per-row `PropertyRow::category_of` metadata that builds the bands, and
+`PropertyRow::default_value` (a changed property's name is drawn bold, as VS2002 does). The
+workbench now supplies one flat row list and lets the grid group it; the Categorized and
+Alphabetic toolbar buttons switch the sort. This example still paints the category band from
+the Classic/theme face colours; a dedicated XP/Vista category-header part remains optional
+polish.
 
 ### 2. Property description pane
 
@@ -136,14 +141,17 @@ pushpin/close buttons on the strip tab, and Alt+- for the window menu.
 and editor, and the grid sorts, bolds changed values and opens modal font/colour editors.
 Events are a separate tab with a handler gutter.
 
-**Now.** `PropertyRow` has a kind, id, children, expansion and description. The workbench's
-grid edits text/integers, booleans, enums and colours, nests Location/Size/Font rows and uses
-an ellipsis to report that a dialog would open. The app maps each row by hand.
+**Now.** `PropertyRow` has a kind, id, children, expansion, description, category metadata, a
+default value, an optional 16×16 image and per-row spin/dialog flags. The workbench's grid
+edits text/integers, booleans, enums and colours, nests Location/Size/Font rows, bolds
+changed properties and opens the real `FontDialog` for Font and `ColorDialog` for
+BackColor/ForeColor. Font results are applied to the designed control's face and size (the
+designer paints it), and colour results to the app model and the designed form's BackColor
+where the surface supports it.
 
-**Still wanted.** A `Property`/`PropertySource` trait (get/set/attributes), a default value
-(so changed rows can be bold), `PropertyGrid::sort`, `PropertyRow::image`, value copy/paste,
-undo, and real font/colour dialogs. The Events tab (and the lightning toolbar button) is only
-a status message here.
+**Still wanted.** A `Property`/`PropertySource` trait (get/set/attributes), value copy/paste,
+undo, and the Events tab with real handler stubs (the lightning toolbar button is still a
+status message here).
 
 ### 9. A designer surface
 
