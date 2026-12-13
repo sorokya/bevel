@@ -44,15 +44,19 @@ reference VMs (docs/testing.md; Linux only):
   vm create <xp|vista> --iso <path>
           create target/vm/<guest>/disk.qcow2 and record the installer ISO
   vm start <xp|vista> [--install] [--headless] [--cdrom <iso>] [--share <dir>] [--net]
-          [--vga <qxl|cirrus|std|vmware>]
-          boot with KVM and a QMP socket; the owner installs the guest OS
+          [--vga <qxl|cirrus|std|vmware>] [--fresh]
+          boot with KVM and a QMP socket; the owner installs the guest OS; resumes a
+          suspended guest unless --fresh
   vm shot <xp|vista> <out.png>
           lossless screenshot of the guest framebuffer
   vm input <xp|vista> (move <x> <y> | click [left|right|middle] | key <names...> |
           type <text>)...
           script absolute pointer and keyboard input
   vm stop <xp|vista> [--timeout <seconds>]
-          ACPI power button, then quit after the timeout
+          ACPI power button, then quit after the timeout; discards a saved state
+  vm suspend <xp|vista>
+          save the running guest's state into disk.qcow2 and quit QEMU, so it uses no
+          CPU or RAM and resumes with its desktop intact
   vm driver <xp|vista> [--out <dir>] [--force]
           download and verify the pinned QXL XPDM driver for the guest
 
@@ -69,7 +73,8 @@ options:
 environment:
   WASM_OPT           path to wasm-opt (default: wasm-opt on PATH; skipped if missing)
   GITHUB_STEP_SUMMARY  size: the report is also appended to this file
-  BEVEL_VM_DIR       VM directory (default: target/vm)
+  BEVEL_VM_DIR       VM directory (default: target/vm); set it when the VMs live elsewhere,
+                     e.g. BEVEL_VM_DIR=~/VMs/bevel
   BEVEL_VM_DISPLAY   display backend for `vm start` (default: gtk; sdl or none also work)";
 
 /// wasm-opt flags for the WebAssembly features rustc enables by default on wasm32.

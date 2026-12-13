@@ -35,13 +35,16 @@ commands:
           create target/vm/<guest>/disk.qcow2 (XP 16 GB, Vista 40 GB) and record the
           installer ISO path. The owner supplies the ISO; nothing is downloaded.
   start <xp|vista> [--install] [--headless] [--cdrom <iso>] [--share <dir>] [--net]
-          [--vga <qxl|cirrus|std|vmware>]
+          [--vga <qxl|cirrus|std|vmware>] [--fresh]
           boot with KVM (2 vCPUs, XP 1 GB / Vista 2 GB), a QMP socket at
           target/vm/<guest>/qmp.sock, IDE disk, QXL display and a USB tablet.
           --install boots from the recorded ISO; --cdrom attaches a driver CD;
           --share exposes a host directory as a FAT disk (for the driver files);
           --net adds user-mode networking (off by default). --vga cirrus is the
           no-driver fallback for XP (24-bit, 1024x768); QXL is the default.
+          If the guest was suspended, it resumes with `-loadvm bevel-suspend`
+          and the device model recorded at suspend (pass --fresh to ignore and
+          discard the saved state and boot normally).
   shot <xp|vista> <out.png>
           lossless QMP screendump of the guest framebuffer
   input <xp|vista> <action>...
@@ -51,14 +54,29 @@ commands:
             key <qcode>...          e.g. `key alt f4`; qcode names or one character
             type <text>             US keyboard layout; quote text with spaces
   stop <xp|vista> [--timeout <seconds>]
-          ACPI power button, then QMP quit if the guest has not stopped
+          ACPI power button, then QMP quit if the guest has not stopped; on a
+          suspended guest this discards the saved state
+  suspend <xp|vista>
+          pause the guest, save its full state into disk.qcow2 as the internal
+          snapshot `bevel-suspend` (replacing the previous one), then quit QEMU
+          so it uses no CPU or RAM; removable media (CD-ROM/floppy) is ejected
+          first and the guest is left running if saving fails. Writes a
+          `suspended` marker in the VM directory; `vm start` resumes from it.
   driver <xp|vista> [--out <dir>] [--force]
           download the pinned official QXL 0.1-21 XPDM package (SHA-256 checked)
           and extract its XP/Vista x86 driver into target/vm/drivers/<guest>/
 
 environment:
-  BEVEL_VM_DIR     VM directory (default: <target>/vm)
-  BEVEL_VM_DISPLAY display backend for `start` (default: gtk; `sdl` or `none` also work)";
+  BEVEL_VM_DIR     VM directory (default: <target>/vm); set it when the VMs live
+                   elsewhere, e.g. BEVEL_VM_DIR=~/VMs/bevel
+  BEVEL_VM_DISPLAY display backend for `start` (default: gtk; `sdl` or `none` also work)
+
+a suspended guest keeps its open desktop, so captures can continue after a resume.";
+
+    /// The internal qcow2 snapshot that `vm suspend` writes and `vm start` loads. The same tag
+    /// is overwritten on every suspend (and deleted after a successful resume), so repeated
+    /// suspend/resume cycles do not accumulate snapshots in the disk image.
+    const SUSPEND_TAG: &str = "bevel-suspend";
 
     /// The last official QXL archive that ships `qxl_xp_x86.zip`. Its INF has both
     /// `[q.NTx86]` (XP) and `[q.NTx86.6.0]` (Vista) sections, so one package covers both.
@@ -81,6 +99,7 @@ environment:
             Some(("shot", rest)) => shot(rest),
             Some(("input", rest)) => input(rest),
             Some(("stop", rest)) => stop(rest),
+            Some(("suspend", rest)) => suspend(rest),
             Some(("driver", rest)) => driver(rest),
             Some(("-h" | "--help" | "help", _)) => {
                 println!("{USAGE}");
@@ -173,6 +192,12 @@ environment:
 
         fn log(&self) -> PathBuf {
             self.dir.join("qemu.log")
+        }
+
+        /// Written by `vm suspend` once QEMU has exited; its presence means a resumable state
+        /// is in the `bevel-suspend` qcow2 snapshot. `vm start` removes it.
+        fn marker(&self) -> PathBuf {
+            self.dir.join("suspended")
         }
     }
 
@@ -271,7 +296,7 @@ environment:
         }
 
         let config = fs::read_to_string(vm.config())?;
-        let iso = if options.install {
+        let install = if options.install {
             let iso = config_value(&config, "iso").ok_or_else(|| {
                 format!(
                     "{} has no iso= line; run `cargo xtask vm create` again",
@@ -313,6 +338,40 @@ environment:
             )
             .into());
         }
+
+        let suspended = vm.marker().is_file();
+        if options.fresh && suspended {
+            let deleted = discard_saved_state(&vm)?;
+            println!(
+                "--fresh: discarded the saved state{}",
+                if deleted {
+                    " and its qcow2 snapshot"
+                } else {
+                    ""
+                }
+            );
+        }
+        let resume = suspended && !options.fresh;
+        let mut model = DeviceModel {
+            vga: options.vga.clone(),
+            install,
+            cdrom: options.cdrom.clone(),
+            share: options.share.clone(),
+            net: options.net,
+        };
+        // A VM state only loads into the device model it was saved with, so a resume reuses
+        // the model recorded by `vm suspend` instead of this command's defaults.
+        if resume && let Some(saved) = read_marker(&vm)? {
+            if saved != model {
+                println!(
+                    "note: resuming with the device model recorded at suspend (vga {}, net {}); \
+                     pass --fresh to boot with the options given",
+                    saved.vga,
+                    if saved.net { "on" } else { "off" }
+                );
+            }
+            model = saved;
+        }
         // A leftover socket from a killed QEMU makes QEMU refuse to start.
         let _ = fs::remove_file(&qmp);
         let _ = fs::remove_file(vm.pid());
@@ -333,84 +392,11 @@ environment:
             }
         };
 
+        let argv = qemu_args(vm.guest, &model, &display, resume.then_some(SUSPEND_TAG))?;
         let mut command = Command::new("qemu-system-i386");
         command
             .current_dir(&vm.dir)
-            .arg("-name")
-            .arg(format!("bevel-{}", vm.guest.name()))
-            .args([
-                "-machine",
-                "pc",
-                "-enable-kvm",
-                "-cpu",
-                "host",
-                "-smp",
-                "2",
-                "-m",
-            ])
-            .arg(vm.guest.ram_mb().to_string())
-            .args(["-rtc", "base=localtime"])
-            .arg("-drive")
-            // IDE and pc: XP has no AHCI or virtio drivers in the box.
-            .arg("file=disk.qcow2,format=qcow2,if=ide,index=0,media=disk");
-
-        if let Some(iso) = &iso {
-            command.arg("-cdrom").arg(iso);
-        }
-        if let Some(cdrom) = &options.cdrom {
-            let cdrom = cdrom
-                .canonicalize()
-                .map_err(|error| format!("--cdrom {}: {error}", cdrom.display()))?;
-            if cdrom.to_string_lossy().contains(',') {
-                return Err(
-                    format!("--cdrom path must not contain a comma: {}", cdrom.display()).into(),
-                );
-            }
-            command.arg("-drive").arg(format!(
-                "file={},format=raw,if=ide,index=3,media=cdrom,readonly=on",
-                cdrom.display()
-            ));
-        }
-        if let Some(share) = &options.share {
-            let share = share
-                .canonicalize()
-                .map_err(|error| format!("--share {}: {error}", share.display()))?;
-            // QEMU's vvfat option separates its own fields with `,`.
-            if share.to_string_lossy().contains(',') {
-                return Err(
-                    format!("--share path must not contain a comma: {}", share.display()).into(),
-                );
-            }
-            command.arg("-drive").arg(format!(
-                "file=fat:rw:{},format=raw,if=ide,index=1,media=disk",
-                share.display()
-            ));
-        }
-
-        command
-            .args([
-                "-boot",
-                if options.install {
-                    "order=d"
-                } else {
-                    "order=c"
-                },
-            ])
-            .args(["-vga", &options.vga, "-usb", "-device", "usb-tablet"])
-            .args([
-                "-nic",
-                if options.net {
-                    "user,model=rtl8139"
-                } else {
-                    "none"
-                },
-            ])
-            .args(["-display", &display])
-            .arg("-qmp")
-            .arg("unix:qmp.sock,server=on,wait=off")
-            .args([
-                "-monitor", "none", "-serial", "none", "-pidfile", "qemu.pid",
-            ])
+            .args(&argv)
             .stdin(Stdio::null());
 
         let log = fs::File::create(vm.log())?;
@@ -425,23 +411,44 @@ environment:
 
         let mut qmp_client = wait_for_qmp(&vm, &mut child)?;
         let status = qmp_client.command("query-status", None)?;
-        drop(qmp_client);
         if !status.contains("\"running\": true") {
-            return Err(format!("QEMU started but is not running: {status}").into());
+            if !resume {
+                return Err(format!("QEMU started but is not running: {status}").into());
+            }
+            // `-loadvm` restores the paused state that `vm suspend` saved, so run the guest.
+            qmp_client.command("cont", None)?;
+            let status = qmp_client.command("query-status", None)?;
+            if !status.contains("\"running\": true") {
+                return Err(format!("resumed but the guest is not running: {status}").into());
+            }
         }
+        if resume {
+            // The saved state is live now; drop both it and the marker so a later `vm start`
+            // boots normally, and so the snapshot's old disk clusters are freed.
+            let _ = hmp(&mut qmp_client, &format!("delvm {SUSPEND_TAG}"));
+            let _ = fs::remove_file(vm.marker());
+        }
+        drop(qmp_client);
 
         println!(
-            "started {} (pid {}, {} MB, {}, QMP {}, display {display})",
+            "{} {} (pid {}, {} MB, vga {}, QMP {}, display {display})",
+            if resume { "resumed" } else { "started" },
             vm.guest.name(),
             read_pid(&vm).unwrap_or(child.id()),
             vm.guest.ram_mb(),
-            options.vga,
+            model.vga,
             vm.qmp().display()
         );
-        if options.install {
-            let iso = iso
-                .as_ref()
-                .map_or_else(String::new, |iso| iso.display().to_string());
+        if resume {
+            // The guest was paused for the snapshot and has to repaint after `cont`; give it a
+            // moment so a `vm shot` or `vm input` immediately after a resume sees a settled
+            // desktop.
+            thread::sleep(Duration::from_millis(1000));
+        }
+        if let Some(iso) = &model.install
+            && !resume
+        {
+            let iso = iso.display().to_string();
             if options.headless {
                 println!(
                     "booting from {iso}; send a key with `cargo xtask vm input {} key space`",
@@ -451,17 +458,233 @@ environment:
                 println!("booting from {iso}: press a key in the QEMU window at the CD prompt");
             }
         }
-        if let Some(share) = &options.share {
+        if let Some(share) = &model.share {
             println!("shared {} as a FAT disk in the guest", share.display());
+        }
+        if resume {
+            println!("the saved state (snapshot `{SUSPEND_TAG}`) has been cleared");
         }
         println!("log: {}", vm.log().display());
         Ok(())
+    }
+
+    /// The parts of the QEMU command line that define the machine's devices. A saved VM state
+    /// only loads into the device model it was saved with, so `vm suspend` records this model
+    /// and `vm start` reuses it for a resume.
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    struct DeviceModel {
+        vga: String,
+        /// `--install`: the recorded installer ISO, attached with `-cdrom`.
+        install: Option<PathBuf>,
+        /// `--cdrom`: a driver CD attached as the second IDE CD-ROM.
+        cdrom: Option<PathBuf>,
+        share: Option<PathBuf>,
+        net: bool,
+    }
+
+    impl DeviceModel {
+        fn to_config(&self) -> String {
+            format!(
+                "vga={}\ninstall={}\ncdrom={}\nshare={}\nnet={}\n",
+                self.vga,
+                self.install
+                    .as_ref()
+                    .map_or_else(String::new, |path| path.display().to_string()),
+                self.cdrom
+                    .as_ref()
+                    .map_or_else(String::new, |path| path.display().to_string()),
+                self.share
+                    .as_ref()
+                    .map_or_else(String::new, |path| path.display().to_string()),
+                u8::from(self.net)
+            )
+        }
+
+        fn from_config(config: &str) -> Self {
+            let path = |key| {
+                config_value(config, key)
+                    .filter(|value| !value.is_empty())
+                    .map(PathBuf::from)
+            };
+            Self {
+                vga: config_value(config, "vga").unwrap_or_else(|| "qxl".into()),
+                install: path("install"),
+                cdrom: path("cdrom"),
+                share: path("share"),
+                net: config_value(config, "net").as_deref() == Some("1"),
+            }
+        }
+
+        /// Rebuilds the model from the QEMU command line that is actually running, read from
+        /// `/proc/<pid>/cmdline`. This also works for a QEMU that was started by an older
+        /// xtask, which wrote no record of its own.
+        fn from_qemu_argv(argv: &[String]) -> Self {
+            let value = |flag: &str| {
+                argv.iter()
+                    .position(|argument| argument == flag)
+                    .and_then(|index| argv.get(index + 1))
+            };
+            let mut cdrom = None;
+            let mut share = None;
+            for (index, argument) in argv.iter().enumerate() {
+                if argument != "-drive" {
+                    continue;
+                }
+                let Some(spec) = argv.get(index + 1) else {
+                    continue;
+                };
+                let file = spec
+                    .split(',')
+                    .find_map(|field| field.strip_prefix("file="));
+                if spec.contains("media=cdrom") {
+                    cdrom = file.map(PathBuf::from);
+                } else if let Some(dir) = spec
+                    .strip_prefix("file=fat:rw:")
+                    .and_then(|rest| rest.split(',').next())
+                {
+                    share = Some(PathBuf::from(dir));
+                }
+            }
+            Self {
+                vga: value("-vga").cloned().unwrap_or_else(|| "qxl".into()),
+                install: value("-cdrom").map(PathBuf::from),
+                cdrom,
+                share,
+                net: value("-nic").is_some_and(|nic| nic != "none"),
+            }
+        }
+    }
+
+    /// Builds the whole QEMU command line except the binary and the process setup (cwd, log,
+    /// stdin). `loadvm` adds `-loadvm <tag>` for a resume; everything else must then match the
+    /// command line the state was saved from.
+    fn qemu_args(
+        guest: Guest,
+        model: &DeviceModel,
+        display: &str,
+        loadvm: Option<&str>,
+    ) -> Result<Vec<String>> {
+        let mut args: Vec<String> = vec![
+            "-name".into(),
+            format!("bevel-{}", guest.name()),
+            "-machine".into(),
+            "pc".into(),
+            "-enable-kvm".into(),
+            "-cpu".into(),
+            "host".into(),
+            "-smp".into(),
+            "2".into(),
+            "-m".into(),
+            guest.ram_mb().to_string(),
+            "-rtc".into(),
+            "base=localtime".into(),
+            "-drive".into(),
+            // IDE and pc: XP has no AHCI or virtio drivers in the box.
+            "file=disk.qcow2,format=qcow2,if=ide,index=0,media=disk".into(),
+        ];
+
+        if let Some(iso) = &model.install {
+            if iso.is_file() {
+                args.push("-cdrom".into());
+                args.push(iso.display().to_string());
+            } else {
+                // An empty tray at the same IDE slot still matches the saved device model
+                // (suspend ejects removable media before saving).
+                args.push("-drive".into());
+                args.push("if=ide,index=2,media=cdrom".into());
+            }
+        }
+        if let Some(cdrom) = &model.cdrom {
+            if let Some(path) = existing_media(cdrom, "--cdrom", loadvm.is_some())? {
+                args.push("-drive".into());
+                args.push(format!(
+                    "file={},format=raw,if=ide,index=3,media=cdrom,readonly=on",
+                    path.display()
+                ));
+            } else {
+                args.push("-drive".into());
+                args.push("if=ide,index=3,media=cdrom".into());
+            }
+        }
+        if let Some(share) = &model.share {
+            if let Some(path) = existing_media(share, "--share", loadvm.is_some())? {
+                // QEMU's vvfat option separates its own fields with `,`.
+                args.push("-drive".into());
+                args.push(format!(
+                    "file=fat:rw:{},format=raw,if=ide,index=1,media=disk",
+                    path.display()
+                ));
+            } else {
+                args.push("-drive".into());
+                args.push("if=ide,index=1,media=disk".into());
+            }
+        }
+        if let Some(tag) = loadvm {
+            args.push("-loadvm".into());
+            args.push(tag.into());
+        }
+
+        args.extend([
+            "-boot".into(),
+            if model.install.is_some() {
+                "order=d".into()
+            } else {
+                "order=c".into()
+            },
+            "-vga".into(),
+            model.vga.clone(),
+            "-usb".into(),
+            "-device".into(),
+            "usb-tablet".into(),
+            "-nic".into(),
+            if model.net {
+                "user,model=rtl8139".into()
+            } else {
+                "none".into()
+            },
+            "-display".into(),
+            display.into(),
+            "-qmp".into(),
+            "unix:qmp.sock,server=on,wait=off".into(),
+            "-monitor".into(),
+            "none".into(),
+            "-serial".into(),
+            "none".into(),
+            "-pidfile".into(),
+            "qemu.pid".into(),
+        ]);
+        Ok(args)
+    }
+
+    /// Canonicalizes a piece of removable/attached media, or returns `None` when it is gone. A
+    /// resume then leaves the device slot empty instead of failing to start; a fresh start
+    /// reports the missing path as before.
+    fn existing_media(
+        path: &Path,
+        option: &str,
+        tolerate_missing: bool,
+    ) -> Result<Option<PathBuf>> {
+        match path.canonicalize() {
+            Ok(path) => {
+                if path.to_string_lossy().contains(',') {
+                    return Err(format!(
+                        "{option} path must not contain a comma: {}",
+                        path.display()
+                    )
+                    .into());
+                }
+                Ok(Some(path))
+            }
+            Err(_) if tolerate_missing => Ok(None),
+            Err(error) => Err(format!("{option} {}: {error}", path.display()).into()),
+        }
     }
 
     struct StartOptions {
         install: bool,
         headless: bool,
         net: bool,
+        fresh: bool,
         vga: String,
         cdrom: Option<PathBuf>,
         share: Option<PathBuf>,
@@ -469,11 +692,20 @@ environment:
 
     impl StartOptions {
         fn parse(args: &[String]) -> Result<(Vm, Self)> {
-            let mut vm = None;
+            let (name, options) = Self::parse_fields(args)?;
+            let vm = name.ok_or("usage: cargo xtask vm start <xp|vista> [options]")?;
+            Ok((Vm::load(&vm)?, options))
+        }
+
+        /// Parses the guest name and options without touching the VM directory, so it can be
+        /// unit-tested without `BEVEL_VM_DIR` or an existing guest.
+        fn parse_fields(args: &[String]) -> Result<(Option<String>, Self)> {
+            let mut name = None;
             let mut options = Self {
                 install: false,
                 headless: false,
                 net: false,
+                fresh: false,
                 vga: "qxl".into(),
                 cdrom: None,
                 share: None,
@@ -484,6 +716,7 @@ environment:
                     "--install" => options.install = true,
                     "--headless" => options.headless = true,
                     "--net" => options.net = true,
+                    "--fresh" => options.fresh = true,
                     "--vga" => {
                         let vga = rest
                             .next()
@@ -509,12 +742,11 @@ environment:
                     other if other.starts_with('-') => {
                         return Err(format!("unknown option `{other}`\n\n{USAGE}").into());
                     }
-                    name if vm.is_none() => vm = Some(Vm::load(name)?),
+                    other if name.is_none() => name = Some(other.to_owned()),
                     other => return Err(format!("unexpected `{other}`\n\n{USAGE}").into()),
                 }
             }
-            let vm = vm.ok_or("usage: cargo xtask vm start <xp|vista> [options]")?;
-            Ok((vm, options))
+            Ok((name, options))
         }
     }
 
@@ -1188,7 +1420,16 @@ environment:
         if !running(&vm) {
             let _ = fs::remove_file(vm.pid());
             let _ = fs::remove_file(vm.qmp());
-            println!("{} is not running", vm.guest.name());
+            if vm.marker().is_file() {
+                let deleted = discard_saved_state(&vm)?;
+                println!(
+                    "{} is not running; discarded its saved state{}",
+                    vm.guest.name(),
+                    if deleted { " and qcow2 snapshot" } else { "" }
+                );
+            } else {
+                println!("{} is not running", vm.guest.name());
+            }
             return Ok(());
         }
 
@@ -1237,6 +1478,286 @@ environment:
     fn cleanup(vm: &Vm) {
         let _ = fs::remove_file(vm.pid());
         let _ = fs::remove_file(vm.qmp());
+    }
+
+    fn suspend(args: &[String]) -> Result {
+        let mut rest = args.iter();
+        let name = rest
+            .next()
+            .ok_or("usage: cargo xtask vm suspend <xp|vista>")?;
+        if let Some(other) = rest.next() {
+            return Err(format!("unexpected `{other}`\n\n{USAGE}").into());
+        }
+        let vm = Vm::load(name)?;
+        if !running(&vm) {
+            cleanup(&vm);
+            if vm.marker().is_file() {
+                println!(
+                    "{} is already suspended (no QEMU running; saved state in {})",
+                    vm.guest.name(),
+                    vm.disk().display()
+                );
+            } else {
+                println!("{} is not running; nothing to suspend", vm.guest.name());
+            }
+            return Ok(());
+        }
+
+        let argv = proc_cmdline(&vm);
+        if argv.is_empty() {
+            eprintln!(
+                "warning: cannot read QEMU's command line from /proc; recording the default \
+                 device model (vga qxl, no CD-ROM, no share, no network)"
+            );
+        }
+        let model = DeviceModel::from_qemu_argv(&argv);
+        let mut qmp = connect(&vm)?;
+        // Pause first so the saved state is a consistent moment; every failure below resumes
+        // the guest, because it belongs to the owner and must not be left frozen.
+        qmp.command("stop", None)?;
+        let ejected = eject_removable(&mut qmp);
+        if let Err(error) = ejected.as_ref() {
+            let _ = qmp.command("cont", None);
+            return Err(format!(
+                "could not eject removable media for {}: {error}; the guest was left running",
+                vm.guest.name()
+            )
+            .into());
+        }
+        let ejected = ejected.unwrap_or_default();
+        if !ejected.is_empty() {
+            println!(
+                "ejected {} (savevm cannot include writable removable drives)",
+                ejected.join(", ")
+            );
+        }
+        if let Err(error) = save_state(&mut qmp) {
+            let _ = qmp.command("cont", None);
+            return Err(format!(
+                "could not save the {} state: {error}\nthe guest was left running",
+                vm.guest.name()
+            )
+            .into());
+        }
+
+        let _ = qmp.command("quit", None);
+        drop(qmp);
+        if let Err(error) = wait_for_exit(&vm, Duration::from_secs(30)) {
+            return Err(format!(
+                "saved the {} state but QEMU did not exit: {error}",
+                vm.guest.name()
+            )
+            .into());
+        }
+        // Only after QEMU is gone is the marker safe: its presence means a resumable state.
+        fs::write(vm.marker(), suspend_config(&model))?;
+        cleanup(&vm);
+        println!(
+            "suspended {} (snapshot `{SUSPEND_TAG}` in {}, pid gone)",
+            vm.guest.name(),
+            vm.disk().display()
+        );
+        println!("resume with `cargo xtask vm start {}`", vm.guest.name());
+        Ok(())
+    }
+
+    /// Pauses nothing itself: the guest must already be stopped (`stop` QMP command) so that
+    /// the state is a single consistent moment.
+    fn save_state(qmp: &mut Qmp) -> Result {
+        // Replace the previous suspend point so the qcow2 does not accumulate VM states.
+        let _ = hmp(qmp, &format!("delvm {SUSPEND_TAG}"));
+        let output = hmp(qmp, &format!("savevm {SUSPEND_TAG}"))?;
+        if let Some(error) = snapshot_error(&output) {
+            let hint = if error.contains("does not support") {
+                "\n(a writable raw/vvfat drive, e.g. from --share, cannot be part of a saved \
+                 state; do not use `--share` for a session you want to suspend)"
+            } else {
+                ""
+            };
+            return Err(format!("{error}{hint}").into());
+        }
+        let listing = hmp(qmp, "info snapshots")?;
+        if !listing.contains(SUSPEND_TAG) {
+            return Err(format!(
+                "savevm reported no error but `info snapshots` has no `{SUSPEND_TAG}`:\n{listing}"
+            )
+            .into());
+        }
+        Ok(())
+    }
+
+    /// HMP prints failures as text instead of a QMP error, so look for an `Error` line.
+    fn snapshot_error(output: &str) -> Option<String> {
+        let trimmed = output.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        let lower = trimmed.to_ascii_lowercase();
+        lower.contains("error").then(|| trimmed.to_owned())
+    }
+
+    fn hmp(qmp: &mut Qmp, command: &str) -> Result<String> {
+        let line = qmp.command(
+            "human-monitor-command",
+            Some(&format!("{{\"command-line\":{}}}", json(command))),
+        )?;
+        Ok(json_string(&line, "return").unwrap_or_default())
+    }
+
+    fn suspend_config(model: &DeviceModel) -> String {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_secs());
+        format!(
+            "# bevel suspended guest (docs/testing.md). Delete this file to forget the saved\n\
+             # state; `cargo xtask vm start` resumes it and removes the file.\n\
+             tag={SUSPEND_TAG}\nsuspended={now}\n{}",
+            model.to_config()
+        )
+    }
+
+    fn read_marker(vm: &Vm) -> Result<Option<DeviceModel>> {
+        let path = vm.marker();
+        if !path.is_file() {
+            return Ok(None);
+        }
+        let config = fs::read_to_string(&path)?;
+        if !config.contains("tag=") {
+            return Err(format!(
+                "{} is not a bevel suspend marker; delete it to boot normally",
+                path.display()
+            )
+            .into());
+        }
+        Ok(Some(DeviceModel::from_config(&config)))
+    }
+
+    fn discard_saved_state(vm: &Vm) -> Result<bool> {
+        if vm.marker().is_file() {
+            fs::remove_file(vm.marker())?;
+        }
+        delete_snapshot(vm)
+    }
+
+    /// Deletes the `bevel-suspend` snapshot with `qemu-img` (QEMU is not running when this is
+    /// called). Returns whether a snapshot was actually deleted.
+    fn delete_snapshot(vm: &Vm) -> Result<bool> {
+        if running(vm) {
+            return Err("cannot delete the suspend snapshot while QEMU is running".into());
+        }
+        let listing = Command::new("qemu-img")
+            .args(["snapshot", "-l"])
+            .arg(vm.disk())
+            .output();
+        let Ok(listing) = listing else {
+            return Ok(false);
+        };
+        if !listing.status.success()
+            || !String::from_utf8_lossy(&listing.stdout).contains(SUSPEND_TAG)
+        {
+            return Ok(false);
+        }
+        let status = Command::new("qemu-img")
+            .args(["snapshot", "-d", SUSPEND_TAG])
+            .arg(vm.disk())
+            .status()
+            .map_err(|error| format!("qemu-img: {error}"))?;
+        if !status.success() {
+            return Err(format!("qemu-img snapshot -d {SUSPEND_TAG} failed with {status}").into());
+        }
+        Ok(true)
+    }
+
+    fn wait_for_exit(vm: &Vm, timeout: Duration) -> Result {
+        let started = Instant::now();
+        while started.elapsed() < timeout {
+            if !running(vm) {
+                return Ok(());
+            }
+            thread::sleep(Duration::from_millis(200));
+        }
+        Err(format!(
+            "QEMU (pid {}) is still running after {} s",
+            read_pid(vm).map_or_else(|| "?".into(), |pid| pid.to_string()),
+            timeout.as_secs()
+        )
+        .into())
+    }
+
+    fn proc_cmdline(vm: &Vm) -> Vec<String> {
+        read_pid(vm)
+            .and_then(|pid| fs::read(format!("/proc/{pid}/cmdline")).ok())
+            .map(|bytes| {
+                bytes
+                    .split(|byte| *byte == 0)
+                    .filter(|argument| !argument.is_empty())
+                    .map(|argument| String::from_utf8_lossy(argument).into_owned())
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// Ejects the medium from every removable drive (CD-ROM, floppy). `savevm` refuses to save
+    /// when a writable drive cannot hold a snapshot, and an empty tray has no such drive.
+    fn eject_removable(qmp: &mut Qmp) -> Result<Vec<String>> {
+        let devices = qmp
+            .command("query-block", None)
+            .map(|line| removable_devices(&line))?;
+        for device in &devices {
+            // An empty tray answers with an error; there is nothing to eject then.
+            let _ = qmp.command("eject", Some(&format!("{{\"device\":{}}}", json(device))));
+        }
+        Ok(devices)
+    }
+
+    /// The `device` names of the removable entries in a `query-block` reply.
+    fn removable_devices(line: &str) -> Vec<String> {
+        let mut devices = Vec::new();
+        let mut rest = line;
+        while let Some((_, after)) = rest.split_once("\"device\":") {
+            let after = after.trim_start();
+            let Some(after) = after.strip_prefix('"') else {
+                rest = after;
+                continue;
+            };
+            let Some((name, after)) = after.split_once('"') else {
+                break;
+            };
+            rest = after;
+            let entry = rest.split("\"device\":").next().unwrap_or(rest);
+            if entry.contains("\"removable\": true") {
+                devices.push(name.to_owned());
+            }
+        }
+        devices
+    }
+
+    /// Extracts and unescapes one JSON string field from a QMP reply line. Enough for
+    /// `human-monitor-command`, whose `return` value is a single JSON string.
+    fn json_string(line: &str, key: &str) -> Option<String> {
+        let rest = line
+            .split_once(&format!("\"{key}\":"))
+            .map(|(_, rest)| rest)?;
+        let mut chars = rest.trim_start().strip_prefix('"')?.chars();
+        let mut out = String::new();
+        while let Some(character) = chars.next() {
+            match character {
+                '"' => return Some(out),
+                '\\' => match chars.next()? {
+                    'n' => out.push('\n'),
+                    'r' => out.push('\r'),
+                    't' => out.push('\t'),
+                    'u' => {
+                        let hex: String = chars.by_ref().take(4).collect();
+                        let code = u32::from_str_radix(&hex, 16).ok()?;
+                        out.push(char::from_u32(code)?);
+                    }
+                    other => out.push(other),
+                },
+                character => out.push(character),
+            }
+        }
+        None
     }
 
     fn driver(args: &[String]) -> Result {
@@ -1638,6 +2159,278 @@ environment:
                 )),
                 "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
             );
+        }
+
+        #[test]
+        fn start_options_parse_fresh_and_defaults() {
+            let args = ["xp", "--fresh"].map(String::from);
+            let (name, options) = StartOptions::parse_fields(&args).expect("parse");
+            assert_eq!(name.as_deref(), Some("xp"));
+            assert!(options.fresh);
+            assert!(!options.headless && !options.net && !options.install);
+            assert_eq!(options.vga, "qxl");
+            assert_eq!(options.cdrom, None);
+            assert_eq!(options.share, None);
+
+            let args = [
+                "vista",
+                "--vga",
+                "cirrus",
+                "--net",
+                "--headless",
+                "--share",
+                "/tmp/share",
+            ]
+            .map(String::from);
+            let (_, options) = StartOptions::parse_fields(&args).expect("parse");
+            assert_eq!(options.vga, "cirrus");
+            assert!(options.net && options.headless && !options.fresh);
+            assert_eq!(options.share.as_deref(), Some(Path::new("/tmp/share")));
+
+            assert!(
+                StartOptions::parse_fields(&["xp", "--vga", "voodoo"].map(String::from)).is_err()
+            );
+            assert!(
+                StartOptions::parse_fields(&["xp", "--fresh", "--bogus"].map(String::from))
+                    .is_err()
+            );
+            assert!(
+                StartOptions::parse_fields(&["--fresh"].map(String::from))
+                    .expect("no guest")
+                    .0
+                    .is_none()
+            );
+            assert!(StartOptions::parse_fields(&["xp", "vista"].map(String::from)).is_err());
+        }
+
+        fn plain_model() -> DeviceModel {
+            DeviceModel {
+                vga: "qxl".into(),
+                install: None,
+                cdrom: None,
+                share: None,
+                net: false,
+            }
+        }
+
+        fn drive_specs(args: &[String]) -> Vec<&str> {
+            args.iter()
+                .enumerate()
+                .filter(|(_, argument)| *argument == "-drive")
+                .filter_map(|(index, _)| args.get(index + 1).map(String::as_str))
+                .collect()
+        }
+
+        #[test]
+        fn resume_command_line_only_adds_loadvm() {
+            let model = plain_model();
+            let fresh = qemu_args(Guest::Xp, &model, "none", None).expect("args");
+            let resume = qemu_args(Guest::Xp, &model, "none", Some(SUSPEND_TAG)).expect("args");
+
+            assert!(!fresh.iter().any(|argument| argument == "-loadvm"));
+            let index = resume
+                .iter()
+                .position(|argument| argument == "-loadvm")
+                .expect("-loadvm");
+            assert_eq!(resume[index + 1], SUSPEND_TAG);
+            assert_eq!(resume.len(), fresh.len() + 2);
+            let mut without_loadvm = resume.clone();
+            without_loadvm.drain(index..index + 2);
+            assert_eq!(
+                without_loadvm, fresh,
+                "the rest of the command line is identical"
+            );
+
+            assert!(resume.windows(2).any(|pair| pair == ["-vga", "qxl"]));
+            assert!(resume.windows(2).any(|pair| pair == ["-nic", "none"]));
+            assert!(resume.windows(2).any(|pair| pair == ["-m", "1024"]));
+            assert!(resume.windows(2).any(|pair| pair == ["-smp", "2"]));
+            assert!(resume.windows(2).any(|pair| pair == ["-boot", "order=c"]));
+            assert_eq!(
+                drive_specs(&resume),
+                ["file=disk.qcow2,format=qcow2,if=ide,index=0,media=disk"]
+            );
+        }
+
+        #[test]
+        fn resume_keeps_device_slots_when_media_is_gone() {
+            let model = DeviceModel {
+                vga: "cirrus".into(),
+                install: Some(PathBuf::from("/nonexistent-bevel/installer.iso")),
+                cdrom: Some(PathBuf::from("/nonexistent-bevel/driver.iso")),
+                share: Some(PathBuf::from("/nonexistent-bevel/share")),
+                net: true,
+            };
+            let args = qemu_args(Guest::Vista, &model, "none", Some(SUSPEND_TAG)).expect("args");
+            assert_eq!(
+                drive_specs(&args),
+                [
+                    "file=disk.qcow2,format=qcow2,if=ide,index=0,media=disk",
+                    "if=ide,index=2,media=cdrom",
+                    "if=ide,index=3,media=cdrom",
+                    "if=ide,index=1,media=disk",
+                ]
+            );
+            assert!(args.windows(2).any(|pair| pair == ["-vga", "cirrus"]));
+            assert!(
+                args.windows(2)
+                    .any(|pair| pair == ["-nic", "user,model=rtl8139"])
+            );
+            assert!(args.windows(2).any(|pair| pair == ["-boot", "order=d"]));
+            assert!(args.windows(2).any(|pair| pair == ["-m", "2048"]));
+        }
+
+        #[test]
+        fn attached_media_is_canonicalized() {
+            let dir = test_dir("media");
+            let iso = dir.join("driver.iso");
+            fs::write(&iso, b"iso").expect("iso");
+            let model = DeviceModel {
+                cdrom: Some(iso.clone()),
+                share: Some(dir.clone()),
+                ..plain_model()
+            };
+            let args = qemu_args(Guest::Xp, &model, "none", None).expect("args");
+            let canonical = iso.canonicalize().expect("canonical iso");
+            assert!(
+                drive_specs(&args).contains(
+                    &format!(
+                        "file={},format=raw,if=ide,index=3,media=cdrom,readonly=on",
+                        canonical.display()
+                    )
+                    .as_str()
+                )
+            );
+            assert!(
+                drive_specs(&args).contains(
+                    &format!(
+                        "file=fat:rw:{},format=raw,if=ide,index=1,media=disk",
+                        dir.canonicalize().expect("canonical dir").display()
+                    )
+                    .as_str()
+                )
+            );
+
+            let comma = dir.join("a,b.iso");
+            fs::write(&comma, b"iso").expect("comma iso");
+            let model = DeviceModel {
+                cdrom: Some(comma),
+                ..plain_model()
+            };
+            assert!(qemu_args(Guest::Xp, &model, "none", None).is_err());
+
+            let missing = DeviceModel {
+                share: Some(dir.join("gone")),
+                ..plain_model()
+            };
+            assert!(
+                qemu_args(Guest::Xp, &missing, "none", None).is_err(),
+                "a fresh start still reports missing media"
+            );
+            assert!(
+                qemu_args(Guest::Xp, &missing, "none", Some(SUSPEND_TAG)).is_ok(),
+                "a resume leaves the slot empty"
+            );
+            let _ = fs::remove_dir_all(dir);
+        }
+
+        #[test]
+        fn device_model_round_trips_through_the_marker() {
+            let dir = test_dir("marker");
+            let vm = Vm {
+                guest: Guest::Xp,
+                dir: dir.clone(),
+            };
+            assert_eq!(read_marker(&vm).expect("absent"), None);
+
+            let model = DeviceModel {
+                vga: "cirrus".into(),
+                install: Some(PathBuf::from("/isos/xp sp3.iso")),
+                cdrom: None,
+                share: Some(PathBuf::from("/drivers/xp")),
+                net: true,
+            };
+            fs::write(vm.marker(), suspend_config(&model)).expect("marker");
+            let config = fs::read_to_string(vm.marker()).expect("read marker");
+            assert!(config.contains(&format!("tag={SUSPEND_TAG}")));
+            assert!(config.contains("suspended="));
+            assert_eq!(read_marker(&vm).expect("read"), Some(model));
+
+            fs::write(vm.marker(), "not a marker\n").expect("bad marker");
+            assert!(read_marker(&vm).is_err());
+            let _ = fs::remove_dir_all(dir);
+        }
+
+        #[test]
+        fn device_model_is_rebuilt_from_the_running_command_line() {
+            let argv = [
+                "-name",
+                "bevel-xp",
+                "-drive",
+                "file=disk.qcow2,format=qcow2,if=ide,index=0,media=disk",
+                "-cdrom",
+                "/isos/xp.iso",
+                "-drive",
+                "file=/drivers/driver.iso,format=raw,if=ide,index=3,media=cdrom,readonly=on",
+                "-drive",
+                "file=fat:rw:/drivers,format=raw,if=ide,index=1,media=disk",
+                "-vga",
+                "cirrus",
+                "-nic",
+                "user,model=rtl8139",
+            ]
+            .map(String::from);
+            assert_eq!(
+                DeviceModel::from_qemu_argv(&argv),
+                DeviceModel {
+                    vga: "cirrus".into(),
+                    install: Some(PathBuf::from("/isos/xp.iso")),
+                    cdrom: Some(PathBuf::from("/drivers/driver.iso")),
+                    share: Some(PathBuf::from("/drivers")),
+                    net: true,
+                }
+            );
+
+            let plain = qemu_args(Guest::Xp, &plain_model(), "none", None).expect("args");
+            assert_eq!(DeviceModel::from_qemu_argv(&plain), plain_model());
+            assert_eq!(
+                DeviceModel::from_qemu_argv(&[]),
+                plain_model(),
+                "an unreadable /proc falls back to the defaults"
+            );
+        }
+
+        #[test]
+        fn hmp_output_is_detected_and_unescaped() {
+            let line = "{\"return\": \"Error: \\\"ide1-cd0\\\" is writable\\nsecond line\"}";
+            assert_eq!(
+                json_string(line, "return").as_deref(),
+                Some("Error: \"ide1-cd0\" is writable\nsecond line")
+            );
+            assert_eq!(
+                json_string("{\"return\": \"\"}", "return").as_deref(),
+                Some("")
+            );
+            assert_eq!(json_string("{\"return\": 1}", "return"), None);
+
+            assert_eq!(snapshot_error(""), None);
+            assert_eq!(snapshot_error("\n"), None);
+            assert_eq!(
+                snapshot_error(
+                    "Error: Device 'ide1-cd0' is writable but does not support snapshots\n"
+                )
+                .as_deref(),
+                Some("Error: Device 'ide1-cd0' is writable but does not support snapshots")
+            );
+        }
+
+        #[test]
+        fn removable_devices_are_read_from_query_block() {
+            let line = "{\"return\": [{\"device\": \"ide0-hd0\", \"removable\": false, \
+                        \"locked\": false}, {\"device\": \"ide1-cd0\", \"removable\": true, \
+                        \"locked\": false, \"inserted\": {\"file\": \"/isos/xp.iso\", \"ro\": true}}]}";
+            assert_eq!(removable_devices(line), vec!["ide1-cd0".to_owned()]);
+            assert!(removable_devices("{\"return\": []}").is_empty());
         }
 
         #[test]

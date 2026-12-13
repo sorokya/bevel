@@ -470,7 +470,8 @@ Microsoft's pixels, and M4's Original art decision allows them for measurement o
 Requirements: Linux with KVM (`/dev/kvm`), `qemu-desktop` (`qemu-system-i386`, `qemu-img`), and
 your own **Windows XP SP3** and/or **Windows Vista SP2 32-bit** ISO. `vm driver` also needs
 `unzip` (or `bsdtar`) and `curl`. The VM directory defaults to `target/vm/`; `BEVEL_VM_DIR`
-overrides it (useful for a scratch run).
+overrides it (useful for a scratch run, or for VMs kept outside the repository, e.g.
+`BEVEL_VM_DIR=~/VMs/bevel`).
 
 ### Creating and installing
 
@@ -649,3 +650,50 @@ Keep an untracked `target/reference/INDEX.md` beside the images saying what each
 (Start menu, Display Properties, Explorer, Notepad, a message box, …), as M4 does with its
 archived references. Then compare the theme's output with those images side by side; the images
 themselves stay out of git.
+
+### Suspend and resume
+
+A reference session leaves the guest's desktop open, so the VMs are suspended instead of shut
+down. `vm suspend` saves the whole machine — CPU, RAM and devices — into an internal qcow2
+snapshot and quits QEMU: the guest then uses no CPU or RAM, and `vm start` restores the exact
+desktop instead of a fresh boot.
+
+```sh
+cargo xtask vm start xp       # resumes a suspended guest, otherwise boots normally
+cargo xtask vm shot xp target/reference/xp/start-menu.png
+cargo xtask vm input xp key esc
+cargo xtask vm suspend xp     # save the desktop and exit QEMU
+```
+
+`vm suspend` pauses the guest (QMP `stop`), ejects removable media (the CD-ROM and floppy;
+`savevm` cannot include a writable removable drive), deletes the previous `bevel-suspend`
+snapshot, writes the new one (QMP `savevm bevel-suspend` into `disk.qcow2`), quits QEMU and
+waits for its pid to exit. It then writes `suspended` into the VM directory. A failed save
+resumes the guest before returning the QEMU error, so a failed suspend never leaves the guest
+paused; a `--share` vvfat disk is a writable raw drive and cannot be part of a saved state, so
+suspend without `--share`. Suspending a guest that is not running prints that it is already
+suspended (marker present) or not running, and succeeds either way.
+
+`vm start` detects the marker and adds `-loadvm bevel-suspend` to the same command line. It
+also reuses the device model recorded at suspend time — VGA adapter, installer/driver CD slots,
+`--share` and `--net` — because a saved state only loads into the device model it was saved
+with; rather than trusting its own defaults, `vm suspend` records that model from the running
+QEMU's command line, so it also works for a guest started by an earlier `vm start`. `--fresh`
+ignores and discards the state and boots normally, and `vm stop` on a suspended guest does the
+same (with a message). After a successful resume the marker and the snapshot are deleted, so
+the next `vm start` boots normally and the qcow2 does not grow per cycle; the same tag is
+overwritten on every suspend, so repeated suspensions never accumulate snapshots. Media that
+no longer exists at resume time (a deleted ISO or share directory) becomes an empty device of
+the same kind instead of failing to start.
+
+The state is a KVM/device-model state, not a portable image: it loads on the same host with the
+same QEMU version. If a resume fails after a QEMU upgrade, `cargo xtask vm start <vm> --fresh`
+boots normally from the disk as the suspended guest left it. `vm start` waits about a second
+after a resume, so `vm shot` and `vm input` immediately afterwards see the repainted desktop.
+
+Agents capturing references must follow the whole session workflow: `cargo xtask vm start
+<vm>` → capture with `vm shot`/`vm input` → restore the guest to how they found it (close every
+window they opened, put the scheme back to the default Luna Blue / Vista Basic) → `cargo xtask
+vm suspend <vm>`. Never leave a guest running or modified. When the VMs live outside the
+repository, set `BEVEL_VM_DIR`, e.g. `BEVEL_VM_DIR=~/VMs/bevel cargo xtask vm suspend xp`;
+`cargo xtask vm …` works the same way with it set.
