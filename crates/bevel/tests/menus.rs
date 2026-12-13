@@ -233,7 +233,17 @@ fn alt_alone_selects_the_bar_and_arrows_move_through_it() {
 #[test]
 fn alt_and_a_letter_opens_that_menu_and_letters_choose_items() {
     let mut h = harness();
-    h.press_key(Key::Char('f'), alt());
+    if cfg!(target_os = "macos") {
+        // Option+letter types in a focused text box on macOS (é, ñ, ©), so it is not an
+        // accelerator there (DESIGN.md §10). Alt alone still selects the bar, and the
+        // letter then opens the menu.
+        h.press_key(Key::Char('f'), alt());
+        assert!(!h.ui().has_popup());
+        h.press_key(Key::Alt, Modifiers::NONE);
+        h.press_key(Key::Char('f'), Modifiers::NONE);
+    } else {
+        h.press_key(Key::Char('f'), alt());
+    }
     assert!(h.ui().has_popup());
     h.assert_snapshot("menu_file_keyboard");
     // R opens Recent Files, 2 runs its second item.
