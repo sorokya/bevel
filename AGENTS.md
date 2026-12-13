@@ -37,10 +37,10 @@ exactly to `=0.31.0-beta.5`.
 - `examples/` — workspace members: `hello` (counter), `gallery` (M1 widgets and the theme
   switcher), `explorer` (M2 app widgets, fake file system), `mapper` (M3 Canvas/Viewport),
   `appearance` (M4 scheme editor), `ide` (the 2002-era IDE shell and widget-gap driver),
-  `workbench` (the .NET-style IDE shell and property-grid driver), `spike-popup` (M0
-  research), and the measurement baselines
-  `baseline-wgpu` / `baseline-softbuffer`. `gallery`, `explorer`, `appearance`, `ide` and
-  `workbench` enable `theme-xp`/`theme-vista` in their own `Cargo.toml`.
+  `workbench` (the .NET-style IDE shell and property-grid driver), `datadesk` (the data-grid
+  table browser and SQL page), `spike-popup` (M0 research), and the measurement baselines
+  `baseline-wgpu` / `baseline-softbuffer`. `gallery`, `explorer`, `appearance`, `ide`,
+  `workbench` and `datadesk` enable `theme-xp`/`theme-vista` in their own `Cargo.toml`.
 - `tools/` — workspace members `atlas-gen` (theme recipes → `atlas.png` + `atlas.roles.png`),
   `desktop-drive` (OS-level input on Windows/macOS), `fontgen` (`.fon`/TrueType → `.bvf`
   strikes), `wl-input` (Wayland virtual pointer); plus `tools/linux-ui/` (Dockerfile +
@@ -86,7 +86,9 @@ untracked in `target/reference/`.
   are the fallback. See [docs/milestones/M5.md](docs/milestones/M5.md).
 - **M6 – polish (open)**: the opt-in 2001–2002 flat command-bar style
   (`CommandBarStyle::Flat`) with a menu icon gutter, attached open titles, flat toolbars and
-  dotted grippers, used by the workbench; the rest of M6 is still open. See
+  dotted grippers, used by the workbench; tooltips; the design surface; code insight; document
+  tabs; property editing and the standard dialogs; and the `Grid` data grid with
+  `examples/datadesk`. The rest of M6 is still open. See
   [docs/milestones/M6.md](docs/milestones/M6.md).
 - **Next on the roadmap**: the rest of M6 polish.
 

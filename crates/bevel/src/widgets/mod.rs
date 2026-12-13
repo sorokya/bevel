@@ -9,6 +9,7 @@ mod container;
 mod design_surface;
 pub(crate) mod dock;
 mod edit;
+mod grid;
 mod header;
 mod image_view;
 mod label;
@@ -46,6 +47,7 @@ pub use dock::{
     DockRect, DockSide, DockSizes,
 };
 pub use edit::Edit;
+pub use grid::{Grid, GridColumn, GridEdit};
 pub use header::{Column, Header};
 pub use image_view::ImageView;
 pub use label::{Alignment, Label};

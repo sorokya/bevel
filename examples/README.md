@@ -1,0 +1,28 @@
+# bevel examples
+
+Each example is a workspace member exercising one slice of the library. Run one with
+`cargo run -p <name>`; the all-theme examples load the theme faces from `assets/fonts/` (see
+each README) and can be built for the browser with `cargo xtask web --example <name> --serve`.
+
+| Example | What it shows |
+|---|---|
+| `hello` | The smallest app: one form and a counter. |
+| `gallery` | The M1 widgets page by page, with the Classic/XP/Vista theme switcher. |
+| `explorer` | M2 app widgets: menus, toolbar, tree, report list view (100 000 virtual rows), splitter, status bar, dialogs. |
+| `mapper` | M3 Canvas and Viewport custom rendering, background tasks and timers. |
+| `appearance` | M4 colour-scheme editor over the XP/Vista theme data. |
+| `ide` | The 2002 C++Builder-style IDE shell: docking, design surface, palette and code editor. |
+| `workbench` | The VS.NET-2002-style IDE shell: flat command bars, docking, design surface and inspector. |
+| `datadesk` | M6 data grid: an alias/table tree, DB-style grid with indicator column, navigator, field properties, SQL page and theme switcher. |
+| `spike-popup` | M0 research: popup and font spikes. |
+| `baseline-wgpu`, `baseline-softbuffer` | Measurement baselines, not demos. |
+
+The theme examples (`gallery`, `explorer`, `appearance`, `ide`, `workbench`, `datadesk`)
+enable `theme-xp`/`theme-vista` in their own `Cargo.toml` and switch themes at run time;
+Classic is always the default so the first frame and the Classic snapshots do not move.
+
+## Tests
+
+Every example with behaviour worth asserting has tests beside it (`src/tests.rs`) driven by
+`bevel::testing::Harness`, plus committed snapshots under `tests/snapshots/`. The browser specs
+live in `tests/web/<example>.spec.ts` and run with `cargo xtask web-test`.

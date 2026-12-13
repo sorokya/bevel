@@ -777,7 +777,8 @@ Form, Label, Button (with image), CheckBox, RadioButton, GroupBox, Panel, Edit, 
 ComboBox, ListBox, **ListView** (report mode, virtual data, image list), **TreeView**
 (virtual children, image list), PageControl/TabControl, MainMenu, PopupMenu, ToolBar,
 StatusBar, Splitter, ScrollBox, ProgressBar, TrackBar, SpinEdit, **PropertyGrid** (Object
-Inspector style), Image, Canvas, Viewport, plus docking (DockHost, DockPanel, document tabs).
+Inspector style), **Grid** (string-grid and DB-grid style, virtual data), Image, Canvas,
+Viewport, plus docking (DockHost, DockPanel, document tabs).
 
 Large data sets are **virtual**: the widget asks the app for rows or children on demand and
 never stores them all.
@@ -834,6 +835,28 @@ whose value differs from its default draws its name bold, as VS2002 does. The gr
 sends only user actions (`on_change`, `on_select`, `on_activate`); `set_rows`, `set_value`,
 `select`, `expand` and `set_sort` are silent. The Font and Color rows' activation messages
 open the dialogs above; the app writes the typed result back into its model and designer.
+
+### 13.3 Data grids
+
+`Grid` is the VCL data grid: a fixed header row, an optional fixed indicator column, 1 px
+silver cell lines, a sunken field, and both scroll bars with the fixed cells staying put.
+Columns are `GridColumn`s (caption, width, alignment, `GridEdit`), and cells come from either
+`set_cells(Vec<Vec<String>>)` or `virtual_cells(count, cell)`. Only visible rows are asked
+for, so 100 000 rows cost nothing; a virtual grid's edits reach the app through `on_edit`, and
+the app replaces the source to change a value. The default metrics are VCL's 24 px row height
+and 64 px column width, both settable; rows and columns resize by dragging the fixed dividers.
+
+Selection is a focused cell with a dotted focus rectangle plus a Shift range; `row_select`
+highlights whole rows and the indicator column shows the DB markers (`▶` current, `I` edited,
+`*` insert). Keyboard: arrows, Tab/Shift+Tab (leaving at the grid's edges), Home/End,
+Ctrl+Home/Ctrl+End, PgUp/PgDn; F2, Enter or typing starts the editor, Enter commits, Escape
+cancels, and up/down or Tab commit and move. The editor is an embedded `Edit` (reusing the
+measured edit control), a check cell (Space/Enter toggles) or a combo column whose list is a
+menu popup. `on_select`, `on_edit`, `on_header_click` and `on_column_resized` are the user
+actions; every setter is silent. The header shows an ascending/descending sort arrow (themed
+parts in XP/Vista, a drawn triangle in Classic). `examples/datadesk` exercises all of it,
+including the common Find dialog: it searches the visible cells row by row and selects the
+matching cell, wrapping at the end.
 
 ## 14. Crate layout
 

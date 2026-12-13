@@ -238,3 +238,61 @@ fn the_size_grip_resizes_the_window() {
     assert_eq!(after.width, before.width - 40);
     assert_eq!(after.height, before.height - 30);
 }
+
+/// A toolbar with one dark-navy glyph button that is disabled.
+struct DisabledImage {
+    bar: Handle<ToolBar<()>>,
+}
+
+impl Application for DisabledImage {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        ui.set_font(bevel::Font::from_bytes(FONT).expect("the bundled font is valid"));
+        let mut images = ImageList::new(16, 16);
+        let mut rgba = vec![0u8; 16 * 16 * 4];
+        for pixel in rgba.chunks_mut(4) {
+            pixel.copy_from_slice(&[0x00, 0x00, 0x80, 0xff]);
+        }
+        images.add(&Image::from_rgba(16, 16, rgba).expect("a 16×16 image"));
+        let mut form = ui.form().caption("Disabled").position(4, 4).size(120, 60);
+        let bar = form.add(
+            ToolBar::new()
+                .images(images)
+                .button(ToolButton::new("One").image(0).enabled(false)),
+        );
+        DisabledImage { bar }
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+/// A disabled image button is embossed in the scheme's highlight and shadow, not drawn in its
+/// own colour (comctl32's `TOOLBAR_DrawMasked`, as Win2000 draws it).
+#[test]
+fn disabled_images_emboss_in_classic() {
+    let mut h = Harness::<DisabledImage>::new(140, 90).expect("a GPU adapter");
+    h.ui().set_scheme(Scheme::windows_classic());
+    let image = h.render();
+    let rect = h.widget_rect(h.app().bar).unwrap();
+    let (mut glyph, mut highlight, mut shadow) = (0, 0, 0);
+    for y in rect.y..rect.bottom() {
+        for x in rect.x..rect.right() {
+            let [r, g, b, _] = image.pixel(x as u32, y as u32);
+            match (r, g, b) {
+                (0x00, 0x00, 0x80) => glyph += 1,
+                (0xff, 0xff, 0xff) => highlight += 1,
+                (0x80, 0x80, 0x80) => shadow += 1,
+                _ => {}
+            }
+        }
+    }
+    assert_eq!(
+        glyph, 0,
+        "the disabled glyph is not drawn in its own colour"
+    );
+    assert!(
+        highlight > 100 && shadow > 100,
+        "the emboss uses the highlight ({highlight}) and shadow ({shadow})"
+    );
+}

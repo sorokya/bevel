@@ -471,3 +471,23 @@ one during `xtask measure`, so no separate RSS figure is claimed. Startup is unc
 docking (30 ms is within the noise of the IDE before phase 2), and an open auto-hide flyout
 or a floating window still shows 0.00 % idle CPU because nothing animates and no periodic
 timer runs unless the pointer is on an auto-hide tab.
+
+## M6: data grid and Data Desk
+
+`cargo xtask size --no-web` for `hello` is unchanged by the grid: `hello` never constructs one,
+so the linker drops the widget (13 225.8 KiB native, 4053.7 KiB gzipped; the same binary as
+before the change). The new example and the closest all-theme example measure:
+
+| Artifact | `datadesk` | `explorer` | Difference |
+| --- | ---: | ---: | ---: |
+| native binary (linux-x86_64, release) | 14 444.6 KiB | 14 440.3 KiB | +4.3 KiB |
+| native, gzipped | 4496.9 KiB | 4465.6 KiB | +31.3 KiB |
+| wasm (`wasm-release` + `wasm-opt -Oz`) | 3569.6 KiB | 3544.4 KiB | +25.2 KiB |
+| wasm, gzipped | 1426.6 KiB | 1414.1 KiB | +12.5 KiB |
+| wasm-bindgen JS glue | 154.5 KiB | 154.5 KiB | — |
+
+The grid plus the Data Desk's own tree, dataset generator, SQL parser, navigator glyphs and
+second page cost about 25 KiB of WASM over the explorer, so the widget does not move bevel's
+size budget noticeably. (The absolute WASM figures are larger than the M4 table above because
+that table predates later theme/atlas growth and the current `wasm-release` profile; the
+comparison here is between two builds of the same tree, which is what the change affects.)

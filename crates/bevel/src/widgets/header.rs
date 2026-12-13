@@ -56,6 +56,10 @@ impl Column {
     pub fn get_width(&self) -> i32 {
         self.width
     }
+
+    pub fn get_alignment(&self) -> Alignment {
+        self.alignment
+    }
 }
 
 /// What the user did to a header.

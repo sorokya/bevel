@@ -1,0 +1,1794 @@
+//! Data grids (VCL's `TStringGrid`/`TDrawGrid`, with the row selection and indicator column of
+//! a `TDBGrid`).
+//!
+//! A grid has a fixed header row of column captions and an optional indicator column, both
+//! drawn as raised buttons in Classic and as header parts in XP/Vista. The data area is white
+//! with 1 px silver lines; VCL's defaults are `DefaultRowHeight = 24` and
+//! `DefaultColWidth = 64`. The app supplies the cells directly ([`set_cells`](Grid::set_cells))
+//! or through a callback ([`virtual_cells`](Grid::virtual_cells)), so only the visible rows
+//! are ever asked for and 100 000 rows cost nothing.
+//!
+//! Measured against archived C++Builder 5 / Delphi 5 captures of `TStringGrid`, `TDBGrid` and
+//! `TDBNavigator` (see docs/milestones/M6.md): 24 px rows, a 1 px silver line between cells,
+//! the focused cell's dotted rectangle, and the DB grid's whole-row highlight.
+
+use std::borrow::Cow;
+
+use crate::{
+    color::Color,
+    geometry::{Point, Rect},
+    input::{Key, KeyEvent},
+    menu::{Menu, MenuItem},
+    paint::PaintCx,
+    popup::Placement,
+    scroll::{Orientation, Scroll},
+    text::{Font, TextStyle, ellipsize, measure},
+    theme::{Edge, ThemeMetrics},
+    widget::{
+        Accessible, Base, Cursor, EventCx, PointerEvent, PointerKind, Role, Wants, Widget,
+        common_widget_methods, sealed::WidgetImpl,
+    },
+    widgets::{
+        Alignment, Edit,
+        header::{Column, HeaderAction, HeaderCore},
+    },
+};
+
+/// The sunken field's border width (the same 2 px a list view uses).
+const BORDER: i32 = 2;
+/// Padding inside a cell before the text.
+const CELL_PADDING: i32 = 4;
+/// How near a row divider the pointer resizes the row.
+const DIVIDER: i32 = 4;
+/// Pixels an arrow click or Left/Right scrolls sideways.
+const H_LINE: i32 = 8;
+/// The indicator column's default width.
+const INDICATOR_WIDTH: i32 = 22;
+/// VCL's `DefaultRowHeight`.
+const DEFAULT_ROW_HEIGHT: i32 = 24;
+/// VCL's `DefaultColWidth`.
+const DEFAULT_COL_WIDTH: i32 = 64;
+
+/// The check drawn inside a check cell (an original 7×7 mark).
+const CHECK: [&str; 7] = [
+    "......#", ".....##", "....##.", "#..##..", "##.##..", ".####..", "..###..",
+];
+
+/// What starts the cell editor (VCL's `TStringGrid` editor, a `TDBGrid`'s pick list or check
+/// box).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum GridEdit {
+    /// A plain text editor.
+    #[default]
+    Text,
+    /// Cells are read-only.
+    None,
+    /// A checked/unchecked cell: Space, Enter or a double click toggles it.
+    Check,
+    /// A text editor with a drop-down list of these values.
+    Combo(Vec<String>),
+}
+
+/// A column of a [`Grid`]: its caption, width, alignment and editor.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GridColumn {
+    caption: String,
+    width: i32,
+    alignment: Alignment,
+    edit: GridEdit,
+}
+
+impl GridColumn {
+    /// A 64 px left-aligned column with the text editor (VCL's `DefaultColWidth`).
+    pub fn new(caption: impl Into<String>) -> Self {
+        Self {
+            caption: caption.into(),
+            width: DEFAULT_COL_WIDTH,
+            alignment: Alignment::Left,
+            edit: GridEdit::Text,
+        }
+    }
+
+    pub fn width(mut self, width: i32) -> Self {
+        self.width = width.max(0);
+        self
+    }
+
+    pub fn alignment(mut self, alignment: Alignment) -> Self {
+        self.alignment = alignment;
+        self
+    }
+
+    pub fn edit(mut self, edit: GridEdit) -> Self {
+        self.edit = edit;
+        self
+    }
+
+    /// A read-only column.
+    pub fn read_only(mut self) -> Self {
+        self.edit = GridEdit::None;
+        self
+    }
+
+    /// A column of check boxes.
+    pub fn check(mut self) -> Self {
+        self.edit = GridEdit::Check;
+        self
+    }
+
+    /// A column whose editor lists `values`.
+    pub fn combo<S: Into<String>>(mut self, values: impl IntoIterator<Item = S>) -> Self {
+        self.edit = GridEdit::Combo(values.into_iter().map(Into::into).collect());
+        self
+    }
+
+    pub fn caption(&self) -> &str {
+        &self.caption
+    }
+
+    pub fn get_width(&self) -> i32 {
+        self.width
+    }
+
+    pub fn get_alignment(&self) -> Alignment {
+        self.alignment
+    }
+
+    pub fn get_edit(&self) -> &GridEdit {
+        &self.edit
+    }
+
+    fn to_column(&self) -> Column {
+        Column::new(self.caption.clone())
+            .width(self.width)
+            .alignment(self.alignment)
+    }
+}
+
+/// Where the cells come from: a matrix the grid owns, or the app's callback.
+enum Cells {
+    Owned(Vec<Vec<String>>),
+    Virtual {
+        rows: usize,
+        cell: Box<dyn Fn(usize, usize) -> String>,
+    },
+}
+
+impl Cells {
+    fn rows(&self) -> usize {
+        match self {
+            Cells::Owned(rows) => rows.len(),
+            Cells::Virtual { rows, .. } => *rows,
+        }
+    }
+
+    fn text(&self, row: usize, col: usize) -> Cow<'_, str> {
+        match self {
+            Cells::Owned(rows) => rows
+                .get(row)
+                .and_then(|cells| cells.get(col))
+                .map_or(Cow::Borrowed(""), |text| Cow::Borrowed(text.as_str())),
+            Cells::Virtual { rows, cell } if row < *rows => Cow::Owned(cell(row, col)),
+            Cells::Virtual { .. } => Cow::Borrowed(""),
+        }
+    }
+}
+
+/// Where the parts of a grid are, in widget coordinates.
+struct Layout {
+    header: Rect,
+    corner: Rect,
+    indicator: Rect,
+    cells: Rect,
+    vbar: Option<Rect>,
+    hbar: Option<Rect>,
+    corner_bar: Option<Rect>,
+}
+
+/// The `on_edit` callback's type.
+type EditCallback<M> = Box<dyn Fn(usize, usize, String) -> M>;
+
+/// The cell being edited and the text it started with.
+struct Editing {
+    row: usize,
+    col: usize,
+    original: String,
+    /// The choices of a combo editor, for the menu commands.
+    choices: Vec<String>,
+}
+
+/// A data grid with fixed header and indicator cells, virtual rows, range selection, inline
+/// editing and scroll bars.
+///
+/// Cells are set with [`set_cells`](Self::set_cells) or produced on demand with
+/// [`virtual_cells`](Self::virtual_cells). Only user actions send messages; `set_cells`,
+/// `select`, `set_column_width`, `set_sort_indicator` and the other setters never do.
+pub struct Grid<M> {
+    base: Base,
+    cells: Cells,
+    columns: Vec<GridColumn>,
+    /// The header's columns, kept in step with `columns` for painting and hit testing.
+    header: HeaderCore,
+    /// Whether the fixed header row shows.
+    show_header: bool,
+    /// Whether the fixed indicator column shows.
+    show_indicator: bool,
+    indicator_width: i32,
+    row_height: i32,
+    /// Rows whose height the user dragged, as (row, extra height).
+    row_extra: Vec<(usize, i32)>,
+    /// The cell with the focus rectangle, and where a Shift selection started.
+    caret: Option<(usize, usize)>,
+    anchor: Option<(usize, usize)>,
+    row_select: bool,
+    hide_selection: bool,
+    focused: bool,
+    scroll: Scroll,
+    hscroll: Scroll,
+    /// The header has the mouse (a press or divider drag started there).
+    header_mouse: bool,
+    /// The row divider is being dragged: (row, pointer y at the start, height at the start).
+    row_resize: Option<(usize, i32, i32)>,
+    /// Whether the fixed column's dividers resize rows.
+    rows_resizable: bool,
+    /// The button is down in the cells, extending the selection.
+    dragging: bool,
+    editing: Option<Editing>,
+    editor: Edit<M>,
+    /// From the last paint: where the inline editor is, for the caret and hit testing.
+    editor_rect: std::cell::Cell<Rect>,
+    /// The row drawn with the insertion marker, when the app is inserting (DBGrid's `*`).
+    insert_row: Option<usize>,
+    sort: Option<(usize, bool)>,
+    on_select: Option<Box<dyn Fn(usize, usize) -> M>>,
+    on_edit: Option<EditCallback<M>>,
+    on_header_click: Option<Box<dyn Fn(usize) -> M>>,
+    on_column_resized: Option<Box<dyn Fn(usize, i32) -> M>>,
+}
+
+impl<M> std::fmt::Debug for Grid<M> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Grid")
+            .field("base", &self.base)
+            .field("columns", &self.columns)
+            .field("rows", &self.cells.rows())
+            .field("caret", &self.caret)
+            .field("editing", &self.editing.as_ref().map(|e| (e.row, e.col)))
+            .finish_non_exhaustive()
+    }
+}
+
+impl<M: 'static> Grid<M> {
+    /// An empty grid with five empty 24 px rows, a header row and an indicator column. Add
+    /// columns with [`column`](Self::column).
+    pub fn new() -> Self {
+        let mut grid = Self {
+            base: Base::with_size(250, 150),
+            cells: Cells::Owned(vec![Vec::new(); 5]),
+            columns: Vec::new(),
+            header: HeaderCore::default(),
+            show_header: true,
+            show_indicator: true,
+            indicator_width: INDICATOR_WIDTH,
+            row_height: DEFAULT_ROW_HEIGHT,
+            row_extra: Vec::new(),
+            caret: None,
+            anchor: None,
+            row_select: false,
+            hide_selection: true,
+            focused: false,
+            scroll: Scroll::new(Orientation::Vertical),
+            hscroll: Scroll::new(Orientation::Horizontal),
+            header_mouse: false,
+            row_resize: None,
+            rows_resizable: true,
+            dragging: false,
+            editing: None,
+            editor: Edit::new(""),
+            editor_rect: std::cell::Cell::new(Rect::default()),
+            insert_row: None,
+            sort: None,
+            on_select: None,
+            on_edit: None,
+            on_header_click: None,
+            on_column_resized: None,
+        };
+        grid.hscroll.line = H_LINE;
+        grid
+    }
+
+    common_widget_methods!();
+
+    fn push_column(&mut self, column: GridColumn) {
+        self.header.columns.push(column.to_column());
+        self.columns.push(column);
+        self.grow_rows();
+        self.clamp_caret();
+        self.hscroll.line = H_LINE;
+    }
+
+    /// Makes every row as wide as the columns.
+    fn grow_rows(&mut self) {
+        let cols = self.columns.len();
+        if let Cells::Owned(rows) = &mut self.cells {
+            for row in rows {
+                row.resize(cols, String::new());
+            }
+        }
+    }
+
+    /// Adds a column.
+    pub fn column(mut self, column: GridColumn) -> Self {
+        self.push_column(column);
+        self
+    }
+
+    /// Replaces the columns; the existing cell text stays in its columns.
+    pub fn set_columns(&mut self, columns: impl IntoIterator<Item = GridColumn>) {
+        self.columns.clear();
+        self.header.columns.clear();
+        for column in columns {
+            self.push_column(column);
+        }
+        self.grow_rows();
+        self.clamp_caret();
+    }
+
+    pub fn columns(&self) -> &[GridColumn] {
+        &self.columns
+    }
+
+    /// Shows or hides the fixed header row.
+    pub fn header(mut self, show: bool) -> Self {
+        self.show_header = show;
+        self
+    }
+
+    /// Shows or hides the fixed indicator column.
+    pub fn indicator(mut self, show: bool) -> Self {
+        self.show_indicator = show;
+        self
+    }
+
+    pub fn indicator_width(mut self, width: i32) -> Self {
+        self.indicator_width = width.max(0);
+        self
+    }
+
+    /// VCL's `DefaultRowHeight`; every row without its own height uses it.
+    pub fn row_height(mut self, height: i32) -> Self {
+        self.row_height = height.max(1);
+        self
+    }
+
+    /// Selects whole rows (a DB grid's row selection) instead of one cell.
+    pub fn row_select(mut self, row_select: bool) -> Self {
+        self.row_select = row_select;
+        self
+    }
+
+    pub fn set_row_select(&mut self, row_select: bool) {
+        self.row_select = row_select;
+    }
+
+    /// Hides the selection while the grid doesn't have the focus.
+    pub fn hide_selection(mut self, hide: bool) -> Self {
+        self.hide_selection = hide;
+        self
+    }
+
+    /// Lets the user drag the dividers in the fixed column to change row heights (on by
+    /// default). Turn it off to keep the rows at their set heights.
+    pub fn row_resize(mut self, resize: bool) -> Self {
+        self.rows_resizable = resize;
+        self
+    }
+
+    /// Sends `message(row, col)` when the user moves the focused cell.
+    pub fn on_select(mut self, message: impl Fn(usize, usize) -> M + 'static) -> Self {
+        self.on_select = Some(Box::new(message));
+        self
+    }
+
+    /// Sends `message(row, col, text)` when the user commits a cell edit (including a check
+    /// cell toggled from the keyboard).
+    pub fn on_edit(mut self, message: impl Fn(usize, usize, String) -> M + 'static) -> Self {
+        self.on_edit = Some(Box::new(message));
+        self
+    }
+
+    /// Sends `message(col)` when a column header is clicked.
+    pub fn on_header_click(mut self, message: impl Fn(usize) -> M + 'static) -> Self {
+        self.on_header_click = Some(Box::new(message));
+        self
+    }
+
+    /// Sends `message(col, width)` while a column divider is dragged.
+    pub fn on_column_resized(mut self, message: impl Fn(usize, i32) -> M + 'static) -> Self {
+        self.on_column_resized = Some(Box::new(message));
+        self
+    }
+
+    /// Replaces the cells: row `r` has column `c` in `cells[r][c]`. No message.
+    pub fn set_cells(&mut self, cells: impl IntoIterator<Item = Vec<String>>) {
+        self.cells = Cells::Owned(cells.into_iter().collect());
+        self.grow_rows();
+        self.clamp_caret();
+    }
+
+    /// Rows `count` tall, with `cell(row, col)` asked only for the visible cells. No message.
+    pub fn set_virtual_cells(
+        &mut self,
+        count: usize,
+        cell: impl Fn(usize, usize) -> String + 'static,
+    ) {
+        self.cells = Cells::Virtual {
+            rows: count,
+            cell: Box::new(cell),
+        };
+        self.clamp_caret();
+    }
+
+    /// [`set_virtual_cells`](Self::set_virtual_cells) as a builder.
+    pub fn virtual_cells(
+        mut self,
+        count: usize,
+        cell: impl Fn(usize, usize) -> String + 'static,
+    ) -> Self {
+        self.set_virtual_cells(count, cell);
+        self
+    }
+
+    /// Changes a cell in an owned grid. A virtual grid's cells belong to the app; no message.
+    pub fn set_text(&mut self, row: usize, col: usize, text: impl Into<String>) {
+        if let Cells::Owned(rows) = &mut self.cells
+            && let Some(cells) = rows.get_mut(row)
+        {
+            if cells.len() <= col {
+                cells.resize(col + 1, String::new());
+            }
+            cells[col] = text.into();
+        }
+    }
+
+    /// Adds an empty row of the right width (for an insert), without a message.
+    pub fn insert_cells(&mut self, row: usize) {
+        if let Cells::Owned(rows) = &mut self.cells {
+            let width = self.columns.len();
+            let row = row.min(rows.len());
+            rows.insert(row, vec![String::new(); width]);
+            self.clamp_caret();
+        }
+    }
+
+    /// Removes a row from an owned grid, without a message.
+    pub fn remove_cells(&mut self, row: usize) {
+        if let Cells::Owned(rows) = &mut self.cells
+            && row < rows.len()
+        {
+            rows.remove(row);
+            self.clamp_caret();
+        }
+    }
+
+    pub fn rows(&self) -> usize {
+        self.cells.rows()
+    }
+
+    pub fn cols(&self) -> usize {
+        self.columns.len()
+    }
+
+    /// The text the grid shows for a cell.
+    pub fn cell(&self, row: usize, col: usize) -> String {
+        self.cells.text(row, col).into_owned()
+    }
+
+    pub fn caret(&self) -> Option<(usize, usize)> {
+        self.caret
+    }
+
+    /// The selected block as ((first row, first col), (last row, last col)).
+    pub fn selection(&self) -> Option<((usize, usize), (usize, usize))> {
+        let (caret, anchor) = (self.caret?, self.anchor.unwrap_or(self.caret?));
+        Some((
+            (caret.0.min(anchor.0), caret.1.min(anchor.1)),
+            (caret.0.max(anchor.0), caret.1.max(anchor.1)),
+        ))
+    }
+
+    /// The row with the insertion marker (`*`), if the app is inserting.
+    pub fn insert_row(&self) -> Option<usize> {
+        self.insert_row
+    }
+
+    pub fn set_insert_row(&mut self, row: Option<usize>) {
+        self.insert_row = row.filter(|row| *row < self.rows());
+    }
+
+    pub fn editing(&self) -> Option<(usize, usize)> {
+        self.editing.as_ref().map(|edit| (edit.row, edit.col))
+    }
+
+    /// Selects a cell (or `None`), scrolling it into view. A cell past the last row or column
+    /// is clamped to the last one. No message.
+    pub fn select(&mut self, cell: Option<(usize, usize)>) {
+        let (rows, cols) = (self.rows(), self.cols());
+        let cell = match cell {
+            Some(_) if rows == 0 || cols == 0 => None,
+            Some((row, col)) => Some((row.min(rows - 1), col.min(cols - 1))),
+            None => None,
+        };
+        self.caret = cell;
+        self.anchor = cell;
+    }
+
+    pub fn set_column_width(&mut self, col: usize, width: i32) {
+        if let (Some(column), Some(header)) =
+            (self.columns.get_mut(col), self.header.columns.get_mut(col))
+        {
+            column.width = width.max(0);
+            header.width = width.max(0);
+        }
+    }
+
+    pub fn set_column_caption(&mut self, col: usize, caption: impl Into<String>) {
+        if let (Some(column), Some(header)) =
+            (self.columns.get_mut(col), self.header.columns.get_mut(col))
+        {
+            column.caption = caption.into();
+            header.caption = column.caption.clone();
+        }
+    }
+
+    /// Sets row `row`'s height. No message.
+    pub fn set_row_height(&mut self, row: usize, height: i32) {
+        let height = height.max(1);
+        match self.row_extra.iter_mut().find(|(r, _)| *r == row) {
+            Some((_, extra)) => *extra = height - self.row_height,
+            None => self.row_extra.push((row, height - self.row_height)),
+        }
+    }
+
+    /// Row `row`'s height, after any drag or [`set_row_height`](Self::set_row_height).
+    pub fn get_row_height(&self, row: usize) -> i32 {
+        self.row_height_at(row)
+    }
+
+    /// Shows the sort arrow on `col`, pointing up when ascending, or hides it.
+    pub fn sort_indicator(mut self, sort: Option<(usize, bool)>) -> Self {
+        self.header.sort = sort;
+        self.sort = sort;
+        self
+    }
+
+    pub fn set_sort_indicator(&mut self, sort: Option<(usize, bool)>) {
+        self.header.sort = sort;
+        self.sort = sort;
+    }
+
+    pub fn sort(&self) -> Option<(usize, bool)> {
+        self.sort
+    }
+
+    /// The row's top, in cells-content coordinates.
+    fn row_top(&self, row: usize) -> i32 {
+        if self.row_extra.is_empty() {
+            return (row.min(i32::MAX as usize) as i32).saturating_mul(self.row_height);
+        }
+        let mut top = (row.min(i32::MAX as usize) as i32).saturating_mul(self.row_height);
+        for (index, extra) in &self.row_extra {
+            if *index < row {
+                top = top.saturating_add(*extra);
+            }
+        }
+        top
+    }
+
+    fn row_height_at(&self, row: usize) -> i32 {
+        let extra = self
+            .row_extra
+            .iter()
+            .find(|(index, _)| *index == row)
+            .map_or(0, |(_, extra)| *extra);
+        (self.row_height + extra).max(1)
+    }
+
+    /// The sum of every row's height.
+    fn height_of_all_rows(&self) -> i32 {
+        let base = self
+            .rows()
+            .min(i32::MAX as usize)
+            .try_into()
+            .unwrap_or(i32::MAX)
+            .saturating_mul(self.row_height);
+        base.saturating_add(self.row_extra.iter().map(|(_, extra)| *extra).sum::<i32>())
+    }
+
+    /// The row whose cells cover `y`, given the scroll position; clamped to the rows.
+    fn row_at(&self, y: i32) -> Option<usize> {
+        let rows = self.rows();
+        if rows == 0 || y < 0 {
+            return None;
+        }
+        if self.row_extra.is_empty() {
+            return Some(((y / self.row_height) as usize).min(rows - 1));
+        }
+        let mut top = 0;
+        for row in 0..rows {
+            let bottom = top + self.row_height_at(row);
+            if y < bottom {
+                return Some(row);
+            }
+            top = bottom;
+        }
+        Some(rows - 1)
+    }
+
+    /// The column whose cells cover `x` in cells-content coordinates.
+    fn column_at(&self, x: i32) -> Option<usize> {
+        let mut left = 0;
+        for (index, column) in self.columns.iter().enumerate() {
+            let right = left + column.width;
+            if x < right {
+                return Some(index);
+            }
+            left = right;
+        }
+        self.cols().checked_sub(1)
+    }
+
+    fn page_rows(&self, height: i32) -> usize {
+        ((height / self.row_height).max(1)) as usize
+    }
+
+    /// Where a cell is, in widget coordinates, for the current scroll position.
+    fn cell_rect(&self, cells: Rect, row: usize, col: usize) -> Rect {
+        let mut left = 0;
+        for column in self.columns.iter().take(col) {
+            left += column.width;
+        }
+        let width = self.columns.get(col).map_or(0, |column| column.width);
+        Rect::new(
+            cells.x + left - self.hscroll.pos(),
+            cells.y + self.row_top(row) - self.scroll.pos(),
+            width,
+            self.row_height_at(row),
+        )
+    }
+
+    fn clamp_caret(&mut self) {
+        let rows = self.rows();
+        let cols = self.cols();
+        self.caret = self.caret.filter(|(row, col)| *row < rows && *col < cols);
+        self.anchor = self.anchor.filter(|(row, col)| *row < rows && *col < cols);
+        if self.caret.is_none() {
+            self.caret = self.anchor;
+        }
+        // A grid's current cell is always a cell: start in the top-left one.
+        if self.caret.is_none() && rows > 0 && cols > 0 {
+            self.caret = Some((0, 0));
+            self.anchor = Some((0, 0));
+        }
+    }
+
+    fn layout(&self, font: Option<&Font>, metrics: &ThemeMetrics) -> Layout {
+        let size = self.base.size();
+        let bar = metrics.scrollbar_size;
+        let inner = Rect::from_origin_size(Point::default(), size).inset(BORDER);
+        let header_h = if self.show_header {
+            self.row_height_at(0)
+                .max(measure(font, "Ag", TextStyle::default()).height)
+        } else {
+            0
+        };
+        let indicator_w = if self.show_indicator {
+            self.indicator_width.min(inner.width)
+        } else {
+            0
+        };
+        let width = self.header.width();
+        let height = self.height_of_all_rows();
+        let (mut vbar, mut hbar) = (false, false);
+        for _ in 0..2 {
+            let w = inner.width - indicator_w - if vbar { bar } else { 0 };
+            let h = inner.height - header_h - if hbar { bar } else { 0 };
+            hbar = width > w;
+            vbar = height > h;
+        }
+        let client_w = inner.width - if vbar { bar } else { 0 };
+        let client_h = inner.height - if hbar { bar } else { 0 };
+        Layout {
+            header: Rect::new(
+                inner.x + indicator_w,
+                inner.y,
+                client_w - indicator_w,
+                header_h,
+            ),
+            corner: Rect::new(inner.x, inner.y, indicator_w, header_h),
+            indicator: Rect::new(
+                inner.x,
+                inner.y + header_h,
+                indicator_w,
+                client_h - header_h,
+            ),
+            cells: Rect::new(
+                inner.x + indicator_w,
+                inner.y + header_h,
+                client_w - indicator_w,
+                client_h - header_h,
+            ),
+            vbar: vbar.then(|| {
+                Rect::new(
+                    inner.x + client_w,
+                    inner.y + header_h,
+                    bar,
+                    client_h - header_h,
+                )
+            }),
+            hbar: hbar.then(|| {
+                Rect::new(
+                    inner.x + indicator_w,
+                    inner.y + client_h,
+                    client_w - indicator_w,
+                    bar,
+                )
+            }),
+            corner_bar: (vbar && hbar)
+                .then(|| Rect::new(inner.x + client_w, inner.y + client_h, bar, bar)),
+        }
+    }
+
+    /// Updates both scroll ranges for the widget's size.
+    fn sync(&mut self, font: Option<&Font>, metrics: &ThemeMetrics) -> Layout {
+        let layout = self.layout(font, metrics);
+        self.scroll
+            .set_range(self.height_of_all_rows(), layout.cells.height);
+        self.scroll.line = self.row_height;
+        self.hscroll
+            .set_range(self.header.width(), layout.cells.width);
+        self.hscroll.line = H_LINE;
+        self.header.offset = self.hscroll.pos();
+        layout
+    }
+
+    fn ensure_visible(&mut self, row: usize, col: usize, view: Rect) {
+        let top = self.row_top(row);
+        let bottom = top + self.row_height_at(row);
+        if top < self.scroll.pos() {
+            self.scroll.set_pos(top);
+        } else if bottom > self.scroll.pos() + view.height {
+            self.scroll.set_pos(bottom - view.height);
+        }
+        let mut left = 0;
+        for (index, column) in self.columns.iter().enumerate() {
+            if index == col {
+                let right = left + column.width;
+                if left < self.hscroll.pos() {
+                    self.hscroll.set_pos(left);
+                } else if right > self.hscroll.pos() + view.width {
+                    self.hscroll.set_pos(right - view.width);
+                }
+                break;
+            }
+            left += column.width;
+        }
+    }
+
+    fn report_select(&self, cx: &mut EventCx<'_, M>) {
+        if let (Some((row, col)), Some(message)) = (self.caret, &self.on_select) {
+            cx.emit(message(row, col));
+        }
+    }
+
+    /// Moves the focused cell, extending the selection when `extend`; sends `on_select`.
+    fn move_caret(&mut self, row: usize, col: usize, extend: bool, cx: &mut EventCx<'_, M>) {
+        let row = row.min(self.rows().saturating_sub(1));
+        let col = col.min(self.cols().saturating_sub(1));
+        if self.rows() == 0 || self.cols() == 0 {
+            return;
+        }
+        let before = (self.caret, self.anchor);
+        if !extend {
+            self.anchor = Some((row, col));
+        } else if self.anchor.is_none() {
+            self.anchor = self.caret;
+        }
+        self.caret = Some((row, col));
+        let layout = self.sync(cx.font(), &cx.metrics);
+        self.ensure_visible(row, col, layout.cells);
+        if before != (self.caret, self.anchor) {
+            self.report_select(cx);
+            cx.request_redraw();
+        }
+    }
+
+    fn toggle_check(&mut self, row: usize, col: usize, cx: &mut EventCx<'_, M>) {
+        let current = self.cells.text(row, col);
+        let checked = parse_check(&current);
+        let text = if checked { "False" } else { "True" }.to_owned();
+        self.set_text(row, col, text.clone());
+        if let Some(message) = &self.on_edit {
+            cx.emit(message(row, col, text));
+        }
+        cx.request_redraw();
+    }
+
+    fn begin_edit(
+        &mut self,
+        row: usize,
+        col: usize,
+        initial: Option<&str>,
+        cx: &mut EventCx<'_, M>,
+    ) {
+        let kind = self
+            .columns
+            .get(col)
+            .map_or(GridEdit::None, |c| c.edit.clone());
+        match kind {
+            GridEdit::None => {}
+            GridEdit::Check => {
+                if initial.is_none() {
+                    self.toggle_check(row, col, cx);
+                }
+            }
+            GridEdit::Text | GridEdit::Combo(_) => {
+                if self.editing.is_some() {
+                    return;
+                }
+                let original = self.cells.text(row, col).into_owned();
+                let choices = match kind {
+                    GridEdit::Combo(choices) => choices,
+                    _ => Vec::new(),
+                };
+                self.caret = Some((row, col));
+                self.anchor = Some((row, col));
+                self.editing = Some(Editing {
+                    row,
+                    col,
+                    original: original.clone(),
+                    choices,
+                });
+                self.editor.set_text(initial.unwrap_or(&original));
+                let select_all = initial.is_none();
+                <Edit<M> as WidgetImpl<M>>::focus(&mut self.editor, true, select_all, cx);
+                cx.request_redraw();
+                self.report_select(cx);
+            }
+        }
+    }
+
+    /// Commits the inline edit, sending `on_edit` when the text changed.
+    fn commit(&mut self, cx: &mut EventCx<'_, M>) {
+        let Some(editing) = self.editing.take() else {
+            return;
+        };
+        <Edit<M> as WidgetImpl<M>>::focus(&mut self.editor, false, false, cx);
+        let text = self.editor.text().to_owned();
+        if text != editing.original {
+            if let Cells::Owned(rows) = &mut self.cells
+                && let Some(cells) = rows.get_mut(editing.row)
+            {
+                if cells.len() <= editing.col {
+                    cells.resize(editing.col + 1, String::new());
+                }
+                cells[editing.col] = text.clone();
+            }
+            if let Some(message) = &self.on_edit {
+                cx.emit(message(editing.row, editing.col, text));
+            }
+        }
+        cx.request_redraw();
+    }
+
+    /// Cancels the inline edit.
+    fn cancel_edit(&mut self, cx: &mut EventCx<'_, M>) {
+        if self.editing.take().is_some() {
+            <Edit<M> as WidgetImpl<M>>::focus(&mut self.editor, false, false, cx);
+            cx.request_redraw();
+        }
+    }
+
+    /// Opens a combo column's list under the editor.
+    fn open_choices(&mut self, cx: &mut EventCx<'_, M>) {
+        let Some(editing) = &self.editing else {
+            return;
+        };
+        if editing.choices.is_empty() {
+            return;
+        }
+        let mut menu = Menu::new();
+        for (index, choice) in editing.choices.iter().enumerate() {
+            menu = menu.item(MenuItem::new(choice.clone()).command(index as u64));
+        }
+        let rect = self.editor_rect.get();
+        cx.popup_widget_menu(menu, rect, Placement::Below);
+    }
+
+    /// The marker in an indicator cell, if any.
+    fn row_marker(&self, row: usize) -> Option<Marker> {
+        if self.editing.as_ref().is_some_and(|e| e.row == row) {
+            Some(Marker::Editing)
+        } else if self.insert_row == Some(row) {
+            Some(Marker::Insert)
+        } else if self.caret.is_some_and(|(r, _)| r == row) {
+            Some(Marker::Current)
+        } else {
+            None
+        }
+    }
+}
+
+impl<M: 'static> Default for Grid<M> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Whether a check cell's text counts as checked.
+fn parse_check(text: &str) -> bool {
+    matches!(
+        text.trim().to_ascii_lowercase().as_str(),
+        "true" | "yes" | "y" | "1" | "on" | "checked"
+    )
+}
+
+impl<M: 'static> WidgetImpl<M> for Grid<M> {
+    fn base(&self) -> &Base {
+        &self.base
+    }
+
+    fn base_mut(&mut self) -> &mut Base {
+        &mut self.base
+    }
+
+    fn accessible(&self) -> Accessible {
+        Accessible {
+            role: Role::Table,
+            name: String::new(),
+            value: self
+                .caret
+                .map(|(row, col)| self.cells.text(row, col).into_owned()),
+            checked: None,
+            description: None,
+        }
+    }
+
+    fn focusable(&self) -> bool {
+        true
+    }
+
+    fn wants(&self) -> Wants {
+        Wants {
+            arrows: true,
+            chars: true,
+            all_keys: self.editing.is_some(),
+            enter: false,
+            tabs: false,
+        }
+    }
+
+    /// Tab walks the cells; at the first/last cell it lets the form's tab order take it.
+    fn dialog_key(&mut self, event: &KeyEvent, cx: &mut EventCx<'_, M>) -> bool {
+        let m = event.modifiers;
+        if !event.pressed || event.key != Key::Tab || m.ctrl || m.alt {
+            return false;
+        }
+        let Some((row, col)) = self.caret else {
+            return false;
+        };
+        let last_row = self.rows().saturating_sub(1);
+        let last_col = self.cols().saturating_sub(1);
+        let (row, col) = if m.shift {
+            if col == 0 {
+                if row == 0 {
+                    return false;
+                }
+                (row - 1, last_col)
+            } else {
+                (row, col - 1)
+            }
+        } else if col >= last_col {
+            if row >= last_row {
+                return false;
+            }
+            (row + 1, 0)
+        } else {
+            (row, col + 1)
+        };
+        self.commit(cx);
+        self.move_caret(row, col, false, cx);
+        true
+    }
+
+    fn has_caret(&self) -> bool {
+        self.editing.is_some()
+    }
+
+    fn caret(&self) -> Option<Rect> {
+        self.editing.as_ref()?;
+        let cell = self.editor_rect.get();
+        <Edit<M> as WidgetImpl<M>>::caret(&self.editor).map(|caret| caret.translate(cell.origin()))
+    }
+
+    fn cursor(&self, point: Point) -> Cursor {
+        let layout = self.layout(None, &ThemeMetrics::default());
+        if self.show_header && (self.header_mouse || layout.header.contains(point)) {
+            let local = point - layout.header.origin();
+            return self.header.cursor(local);
+        }
+        if self.show_indicator
+            && self.rows_resizable
+            && point.x >= layout.indicator.x
+            && point.x <= layout.indicator.right()
+        {
+            let y = self.scroll.pos() + point.y - layout.indicator.y;
+            if let Some(row) = self.row_at(y) {
+                let top = self.row_top(row);
+                let bottom = top + self.row_height_at(row);
+                if (y - top).abs() <= DIVIDER || (y - bottom).abs() <= DIVIDER {
+                    return Cursor::ResizeVertical;
+                }
+            }
+        }
+        Cursor::Arrow
+    }
+
+    fn paint(&self, cx: &mut PaintCx<'_>) {
+        let s = cx.scheme;
+        let metrics = *cx.metrics();
+        let font = cx.text.font;
+        let style = cx.ui_style();
+        let rect = cx.rect;
+        let line_height = measure(font, "Ag", style).height.max(1);
+        if !cx.nine_slice_named("ListView.Field.Normal", rect) {
+            cx.list().fill_rect(rect, s.window);
+            cx.edge(rect, Edge::Sunken);
+        }
+        let layout = self.layout(font, &metrics);
+        let origin = rect.origin();
+        let cells = layout.cells.translate(origin);
+        let indicator = layout.indicator.translate(origin);
+        let header = layout.header.translate(origin);
+        let corner = layout.corner.translate(origin);
+        let show_selection = self.focused || !self.hide_selection;
+        let (sel_back, sel_text) = if self.focused {
+            (s.highlight, s.highlight_text)
+        } else {
+            (s.button_face, s.button_text)
+        };
+        let sel_text = cx.text_color_named("ListView.Item.Selected", sel_text);
+        let selection = self.selection();
+        let in_selection = |row: usize, col: usize| {
+            show_selection
+                && selection.is_some_and(|((r1, c1), (r2, c2))| {
+                    if self.row_select {
+                        row >= r1 && row <= r2
+                    } else {
+                        row >= r1 && row <= r2 && col >= c1 && col <= c2
+                    }
+                })
+        };
+        let text_color = if self.base.enabled {
+            s.window_text
+        } else {
+            s.gray_text
+        };
+
+        // The cells.
+        cx.list().push_clip(cells);
+        cx.list().fill_rect(cells, s.window);
+        let top_row = self.row_at(self.scroll.pos());
+        let mut y = top_row.map_or(0, |row| self.row_top(row)) - self.scroll.pos() + cells.y;
+        let first = top_row.unwrap_or(0);
+        let x0 = cells.x - self.hscroll.pos();
+        let mut left = 0;
+        let mut indices = Vec::with_capacity(self.cols());
+        for column in &self.columns {
+            indices.push((left, column.width));
+            left += column.width;
+        }
+        for row in first..self.rows() {
+            let row_h = self.row_height_at(row);
+            if y >= cells.bottom() {
+                break;
+            }
+            if y + row_h > cells.y {
+                for (col, (left, width)) in indices.iter().enumerate() {
+                    let cell = Rect::new(x0 + left, y, *width, row_h);
+                    if cell.right() <= cells.x || cell.x >= cells.right() {
+                        continue;
+                    }
+                    if in_selection(row, col) {
+                        cx.list().fill_rect(
+                            Rect::new(
+                                cell.x.max(cells.x),
+                                cell.y,
+                                (cell.right().min(cells.right()) - cell.x.max(cells.x)).max(0),
+                                cell.height,
+                            ),
+                            sel_back,
+                        );
+                    }
+                    let edit = &self.columns[col].edit;
+                    let bounds = Rect::new(
+                        cell.x + CELL_PADDING,
+                        cell.y,
+                        (cell.width - 2 * CELL_PADDING).max(0),
+                        row_h,
+                    );
+                    let color = if in_selection(row, col) {
+                        sel_text
+                    } else {
+                        text_color
+                    };
+                    let text = self.cells.text(row, col);
+                    let text = ellipsize(font, &text, bounds.width, style);
+                    let width = cx.measure(&text, style).width;
+                    if matches!(edit, GridEdit::Check) {
+                        let checked = parse_check(&text);
+                        let box_rect =
+                            Rect::new(cell.x + CELL_PADDING, cell.y + (row_h - 13) / 2, 13, 13);
+                        if cells.contains(box_rect.origin()) {
+                            paint_check(cx, box_rect, checked, color, s.window);
+                        }
+                        continue;
+                    }
+                    let x = match self.columns[col].alignment {
+                        Alignment::Left => bounds.x,
+                        Alignment::Center => bounds.x + (bounds.width - width) / 2,
+                        Alignment::Right => bounds.right() - width,
+                    };
+                    cx.list().push_clip(cell);
+                    cx.text(
+                        Point::new(x, cell.y + (row_h - line_height) / 2),
+                        &text,
+                        color,
+                        style,
+                        None,
+                    );
+                    cx.list().pop_clip();
+                }
+            }
+            y += row_h;
+        }
+        // The 1 px silver lines, over the selection as VCL draws them.
+        let mut x = x0;
+        for column in &self.columns {
+            x += column.width;
+            if x > cells.x && x < cells.right() {
+                cx.list()
+                    .fill_rect(Rect::new(x - 1, cells.y, 1, cells.height), s.button_face);
+            }
+        }
+        let mut line_y =
+            top_row.map_or(cells.y, |row| self.row_top(row)) - self.scroll.pos() + cells.y;
+        for row in first..self.rows() {
+            if line_y >= cells.bottom() {
+                break;
+            }
+            if line_y >= cells.y {
+                cx.list()
+                    .fill_rect(Rect::new(cells.x, line_y, cells.width, 1), s.button_face);
+            }
+            line_y += self.row_height_at(row);
+        }
+        cx.list().pop_clip();
+
+        // The fixed header row (the data columns) and the top-left corner.
+        if self.show_header {
+            cx.list().fill_rect(corner, s.button_face);
+            if !cx.nine_slice_named("Header.Item.Normal", corner) {
+                crate::frame::paint_button_edge(cx.list(), corner, false, s);
+            }
+            self.header.paint(cx, header);
+            // The themed sort arrows are header parts; Classic has no parts, so draw the
+            // measured 7×4 triangle itself.
+            if let Some((col, ascending)) = self.header.sort {
+                let part = if ascending {
+                    "Header.SortArrow.Up"
+                } else {
+                    "Header.SortArrow.Down"
+                };
+                if cx.part_named(part).is_none() {
+                    let mut left = header.x - self.header.offset;
+                    for (index, column) in self.columns.iter().enumerate() {
+                        if index == col {
+                            let right = left + column.width;
+                            let glyph = if ascending {
+                                crate::scroll::UP
+                            } else {
+                                crate::scroll::DOWN
+                            };
+                            let point = Point::new(
+                                right - metrics.header_text_right - 7,
+                                header.y + (header.height - 4) / 2,
+                            );
+                            cx.list().push_clip(header);
+                            cx.list().pattern(point, &glyph, s.button_text);
+                            cx.list().pop_clip();
+                            break;
+                        }
+                        left += column.width;
+                    }
+                }
+            }
+        }
+        // The fixed indicator column: raised cells with the DB markers.
+        if self.show_indicator {
+            let mut row_y = indicator.y + self.row_top(first) - self.scroll.pos();
+            for row in first..self.rows() {
+                let row_h = self.row_height_at(row);
+                let cell = Rect::new(indicator.x, row_y, indicator.width, row_h);
+                if cell.y >= indicator.bottom() {
+                    break;
+                }
+                if cell.bottom() > indicator.y {
+                    paint_fixed_cell(cx, cell);
+                    if let Some(marker) = self.row_marker(row) {
+                        paint_marker(cx, cell, marker, s.button_text);
+                    }
+                }
+                row_y += row_h;
+            }
+        }
+
+        // The inline editor, over the cell.
+        let saved_rect = cx.rect;
+        if let Some(editing) = &self.editing {
+            let cell = self.cell_rect(layout.cells.translate(origin), editing.row, editing.col);
+            self.editor_rect.set(cell);
+            let choices_empty = match self.columns.get(editing.col).map(|c| &c.edit) {
+                Some(GridEdit::Combo(choices)) => choices.is_empty(),
+                _ => true,
+            };
+            cx.list().push_clip(cells);
+            cx.list().fill_rect(cell, s.window);
+            cx.rect = cell;
+            <Edit<M> as WidgetImpl<M>>::paint(&self.editor, cx);
+            if !choices_empty {
+                let button = Rect::new(cell.right() - 17, cell.y, 17, cell.height);
+                cx.list().fill_rect(button, s.button_face);
+                cx.edge(button, Edge::Raised);
+                let glyph = crate::scroll::DOWN;
+                let x = button.x + (button.width - 7) / 2;
+                let y = button.y + (button.height - 4) / 2;
+                cx.list().pattern(Point::new(x, y), &glyph, s.button_text);
+            }
+            cx.list().pop_clip();
+        }
+        cx.rect = saved_rect;
+
+        // The scroll bars and their corner.
+        if let Some(bar) = layout.vbar {
+            let mut scroll = self.scroll;
+            scroll.set_range(self.height_of_all_rows(), layout.cells.height);
+            scroll.enabled = self.base.enabled;
+            scroll.paint(cx, bar.translate(origin));
+        }
+        if let Some(bar) = layout.hbar {
+            let mut scroll = self.hscroll;
+            scroll.set_range(self.header.width(), layout.cells.width);
+            scroll.enabled = self.base.enabled;
+            scroll.paint(cx, bar.translate(origin));
+        }
+        if let Some(corner_bar) = layout.corner_bar {
+            cx.list()
+                .fill_rect(corner_bar.translate(origin), s.button_face);
+        }
+
+        // The focused cell's dotted rectangle.
+        if self.focused
+            && self.editing.is_none()
+            && let Some((row, col)) = self.caret
+            && self.rows() > 0
+        {
+            let y = self.row_top(row) - self.scroll.pos() + cells.y;
+            let left = indices.get(col).map_or(0, |(left, _)| *left);
+            let width = indices.get(col).map_or(0, |(_, width)| *width);
+            let cell = Rect::new(
+                cells.x + left - self.hscroll.pos(),
+                y,
+                width,
+                self.row_height_at(row),
+            );
+            let visible = Rect::new(
+                cell.x.max(cells.x + 1),
+                cell.y.max(cells.y + 1),
+                (cell.right().min(cells.right() - 1) - cell.x.max(cells.x + 1)).max(0),
+                (cell.bottom().min(cells.bottom() - 1) - cell.y.max(cells.y + 1)).max(0),
+            );
+            let background = if in_selection(row, col) {
+                sel_back
+            } else {
+                s.window
+            };
+            cx.focus_rect_over(visible, background);
+        }
+    }
+
+    fn pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {
+        let font = cx.font();
+        let metrics = cx.metrics;
+        let layout = self.sync(font, &metrics);
+        let down = event.kind == PointerKind::Down;
+
+        for (bar, vertical) in [(layout.vbar, true), (layout.hbar, false)] {
+            let Some(bar) = bar else { continue };
+            let scroll = if vertical {
+                &mut self.scroll
+            } else {
+                &mut self.hscroll
+            };
+            if scroll.is_pressed() || (down && bar.contains(event.position)) {
+                if scroll.pointer(bar, event, cx) {
+                    self.header.offset = self.hscroll.pos();
+                    cx.request_redraw();
+                }
+                return;
+            }
+        }
+
+        // The inline editor takes the pointer: clicking inside moves its caret, and a combo
+        // column's drop button opens the list.
+        if let Some((row, col)) = self.editing() {
+            let cell = self.cell_rect(layout.cells, row, col);
+            self.editor_rect.set(cell);
+            let combo = matches!(
+                self.columns.get(col).map(|column| &column.edit),
+                Some(GridEdit::Combo(choices)) if !choices.is_empty()
+            );
+            if down
+                && combo
+                && cell.contains(event.position)
+                && event.position.x >= cell.right() - 17
+            {
+                self.open_choices(cx);
+                return;
+            }
+            if cell.contains(event.position) || !down {
+                let mut local = event;
+                local.position = event.position - cell.origin();
+                <Edit<M> as WidgetImpl<M>>::pointer(&mut self.editor, local, cx);
+                if cell.contains(event.position) {
+                    cx.request_redraw();
+                    return;
+                }
+            }
+        }
+
+        // The fixed header row: clicks sort, divider drags resize columns.
+        if self.show_header
+            && (self.header_mouse || (down && layout.header.contains(event.position)))
+        {
+            if down {
+                self.commit(cx);
+            }
+            self.header_mouse = event.kind != PointerKind::Up;
+            let mut local = event;
+            local.position = event.position - layout.header.origin();
+            let hovered = self.header.hovered;
+            let action = self.header.pointer(local, layout.header.height);
+            if hovered != self.header.hovered {
+                cx.request_redraw();
+            }
+            cx.request_redraw();
+            if let Some(HeaderAction::Click(col)) = action
+                && let Some(message) = &self.on_header_click
+            {
+                cx.emit(message(col));
+            }
+            if let Some(HeaderAction::Resize(col)) = action {
+                let width = self.header.columns[col].width;
+                if let Some(column) = self.columns.get_mut(col) {
+                    column.width = width;
+                }
+                if let Some(message) = &self.on_column_resized {
+                    cx.emit(message(col, width));
+                }
+                self.sync(font, &metrics);
+            }
+            return;
+        }
+
+        // Dragging the divider after a row resizes the row above it.
+        if let Some((row, start_y, start_height)) = self.row_resize {
+            match event.kind {
+                PointerKind::Move => {
+                    let local = event.position.y - layout.indicator.y;
+                    let height = (start_height + local - start_y).max(8);
+                    self.set_row_height(row, height);
+                    self.sync(font, &metrics);
+                    cx.request_redraw();
+                }
+                PointerKind::Up => {
+                    self.row_resize = None;
+                }
+                _ => {}
+            }
+            return;
+        }
+
+        if down && self.show_indicator && layout.indicator.contains(event.position) {
+            // Near a divider, start a row resize; on a cell, select the row.
+            let y = self.scroll.pos() + event.position.y - layout.indicator.y;
+            let row = self.row_at(y);
+            if let Some(row) = row {
+                let top = self.row_top(row);
+                let bottom = top + self.row_height_at(row);
+                if self.rows_resizable
+                    && ((y - bottom).abs() <= DIVIDER || (y - top).abs() <= DIVIDER)
+                {
+                    let (index, at) = if (y - bottom).abs() <= DIVIDER {
+                        (row, bottom)
+                    } else {
+                        (row.saturating_sub(1), top)
+                    };
+                    if index < self.rows() {
+                        self.row_resize =
+                            Some((index, at - self.scroll.pos(), self.row_height_at(index)));
+                        return;
+                    }
+                }
+                if self.editing.is_some() {
+                    self.commit(cx);
+                }
+                let col = self.caret.map_or(0, |(_, col)| col);
+                self.move_caret(row, col, event.shift, cx);
+            }
+            return;
+        }
+
+        if down && layout.cells.contains(event.position) {
+            if self.editing.is_some() {
+                self.commit(cx);
+            }
+            let y = self.scroll.pos() + event.position.y - layout.cells.y;
+            let x = self.hscroll.pos() + event.position.x - layout.cells.x;
+            if let (Some(row), Some(col)) = (self.row_at(y), self.column_at(x)) {
+                if event.clicks == 2 {
+                    self.move_caret(row, col, event.shift, cx);
+                    self.begin_edit(row, col, None, cx);
+                } else {
+                    self.move_caret(row, col, event.shift, cx);
+                }
+                self.dragging = true;
+                self.anchor = Some((row, col));
+            }
+            cx.request_redraw();
+            return;
+        }
+
+        match event.kind {
+            PointerKind::Move if self.dragging => {
+                let y = (self.scroll.pos() + event.position.y - layout.cells.y).max(0);
+                let x = (self.hscroll.pos() + event.position.x - layout.cells.x).max(0);
+                if let (Some(row), Some(col)) = (self.row_at(y), self.column_at(x))
+                    && self.caret != Some((row, col))
+                {
+                    self.caret = Some((row, col));
+                    let view = self.layout(font, &metrics).cells;
+                    self.ensure_visible(row, col, view);
+                    self.report_select(cx);
+                    cx.request_redraw();
+                }
+            }
+            PointerKind::Up => self.dragging = false,
+            _ => {}
+        }
+    }
+
+    fn key(&mut self, event: &KeyEvent, cx: &mut EventCx<'_, M>) -> bool {
+        if !event.pressed || event.modifiers.alt && event.key != Key::Down {
+            return false;
+        }
+        let metrics = cx.metrics;
+        let font = cx.font();
+        let layout = self.sync(font, &metrics);
+        let m = event.modifiers;
+        let page = self.page_rows(layout.cells.height);
+        let last_row = self.rows().saturating_sub(1);
+        let last_col = self.cols().saturating_sub(1);
+        let (row, col) = self.caret.unwrap_or((0, 0));
+
+        if self.editing.is_some() {
+            if m.alt && event.key == Key::Down {
+                self.open_choices(cx);
+                return true;
+            }
+            match event.key {
+                Key::Enter => {
+                    self.commit(cx);
+                    return true;
+                }
+                Key::Escape => {
+                    self.cancel_edit(cx);
+                    return true;
+                }
+                Key::Tab => {
+                    self.commit(cx);
+                    let (row, col) = if m.shift {
+                        if col == 0 {
+                            (row.saturating_sub(1), last_col)
+                        } else {
+                            (row, col - 1)
+                        }
+                    } else if col >= last_col {
+                        ((row + 1).min(last_row), 0)
+                    } else {
+                        (row, col + 1)
+                    };
+                    self.move_caret(row, col, false, cx);
+                    return true;
+                }
+                Key::Up | Key::Down | Key::PageUp | Key::PageDown if !m.alt => {
+                    self.commit(cx);
+                    let target = match event.key {
+                        Key::Up => row.saturating_sub(1),
+                        Key::Down => (row + 1).min(last_row),
+                        Key::PageUp => row.saturating_sub(page),
+                        _ => (row + page).min(last_row),
+                    };
+                    self.move_caret(target, col, m.shift, cx);
+                    return true;
+                }
+                _ => {}
+            }
+            let handled = <Edit<M> as WidgetImpl<M>>::key(&mut self.editor, event, cx);
+            if handled {
+                cx.request_redraw();
+            }
+            return handled;
+        }
+
+        if self.rows() == 0 || self.cols() == 0 {
+            return false;
+        }
+        let target = match event.key {
+            Key::Left if !m.alt => Some((row, col.saturating_sub(1))),
+            Key::Right if !m.alt => Some((row, (col + 1).min(last_col))),
+            Key::Up if !m.alt => Some((row.saturating_sub(1), col)),
+            Key::Down if !m.alt => Some(((row + 1).min(last_row), col)),
+            Key::Home if m.ctrl => Some((0, 0)),
+            Key::Home => Some((row, 0)),
+            Key::End if m.ctrl => Some((last_row, last_col)),
+            Key::End => Some((row, last_col)),
+            Key::PageUp => Some((row.saturating_sub(page), col)),
+            Key::PageDown => Some(((row + page).min(last_row), col)),
+            Key::Tab => Some(if m.shift {
+                if col == 0 {
+                    (row.saturating_sub(1), last_col)
+                } else {
+                    (row, col - 1)
+                }
+            } else if col >= last_col {
+                ((row + 1).min(last_row), 0)
+            } else {
+                (row, col + 1)
+            }),
+            Key::Enter | Key::F(2) => {
+                let kind = self.columns.get(col).map(|c| c.edit.clone());
+                if matches!(kind, Some(GridEdit::Check)) {
+                    self.toggle_check(row, col, cx);
+                } else {
+                    self.begin_edit(row, col, None, cx);
+                }
+                return true;
+            }
+            Key::Space
+                if matches!(
+                    self.columns.get(col).map(|c| &c.edit),
+                    Some(GridEdit::Check)
+                ) =>
+            {
+                self.toggle_check(row, col, cx);
+                return true;
+            }
+            _ => None,
+        };
+        match target {
+            Some((row, col)) => {
+                self.move_caret(row, col, event.modifiers.shift, cx);
+                true
+            }
+            None => false,
+        }
+    }
+
+    fn text(&mut self, text: &str, cx: &mut EventCx<'_, M>) {
+        if self.editing.is_some() {
+            <Edit<M> as WidgetImpl<M>>::text(&mut self.editor, text, cx);
+            cx.request_redraw();
+            return;
+        }
+        let Some((row, col)) = self.caret else {
+            return;
+        };
+        if self.rows() == 0 || self.cols() == 0 {
+            return;
+        }
+        self.begin_edit(row, col, Some(text), cx);
+    }
+
+    fn preedit(&mut self, text: &str, cx: &mut EventCx<'_, M>) {
+        if self.editing.is_some() {
+            <Edit<M> as WidgetImpl<M>>::preedit(&mut self.editor, text, cx);
+            cx.request_redraw();
+        }
+    }
+
+    fn paste(&mut self, text: &str, cx: &mut EventCx<'_, M>) {
+        if self.editing.is_some() {
+            <Edit<M> as WidgetImpl<M>>::paste(&mut self.editor, text, cx);
+            cx.request_redraw();
+        }
+    }
+
+    fn menu_command(&mut self, command: u64, cx: &mut EventCx<'_, M>) {
+        let Some(editing) = &self.editing else {
+            return;
+        };
+        if let Some(choice) = editing.choices.get(command as usize) {
+            self.editor.set_text(choice);
+            cx.request_redraw();
+        }
+    }
+
+    fn focus(&mut self, focused: bool, select: bool, cx: &mut EventCx<'_, M>) {
+        self.focused = focused;
+        if !focused {
+            self.commit(cx);
+        } else if select && let Some((row, col)) = self.caret {
+            let layout = self.sync(cx.font(), &cx.metrics);
+            self.ensure_visible(row, col, layout.cells);
+        }
+        cx.request_redraw();
+    }
+
+    fn timer(&mut self, cx: &mut EventCx<'_, M>) {
+        let metrics = cx.metrics;
+        let layout = self.sync(cx.font(), &metrics);
+        for (bar, vertical) in [(layout.vbar, true), (layout.hbar, false)] {
+            let Some(bar) = bar else { continue };
+            let scroll = if vertical {
+                &mut self.scroll
+            } else {
+                &mut self.hscroll
+            };
+            if scroll.is_pressed() {
+                if scroll.timer(bar, cx) {
+                    self.header.offset = self.hscroll.pos();
+                    cx.request_redraw();
+                }
+                return;
+            }
+        }
+    }
+
+    fn wheel(&mut self, event: crate::widget::WheelEvent, cx: &mut EventCx<'_, M>) -> bool {
+        let metrics = cx.metrics;
+        self.sync(cx.font(), &metrics);
+        let scrolled = if event.horizontal {
+            self.hscroll
+                .set_pos(self.hscroll.pos() + event.lines * self.hscroll.line)
+        } else {
+            let pos = self.scroll.pos();
+            let step = self.row_height * event.lines;
+            self.scroll.set_pos(pos - step)
+        };
+        self.header.offset = self.hscroll.pos();
+        if scrolled {
+            cx.request_redraw();
+        }
+        scrolled
+    }
+}
+
+impl<M: 'static> Widget<M> for Grid<M> {}
+
+/// The marker in the indicator column.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Marker {
+    /// The focused row (DBGrid's `▶`).
+    Current,
+    /// The row being edited (`I`).
+    Editing,
+    /// The row an insert will add (`*`).
+    Insert,
+}
+
+/// A fixed cell's raised button (a header part in XP/Vista).
+fn paint_fixed_cell(cx: &mut PaintCx<'_>, rect: Rect) {
+    let s = cx.scheme;
+    if !cx.nine_slice_named("Header.Item.Normal", rect) {
+        cx.list().fill_rect(rect, s.button_face);
+        crate::frame::paint_button_edge(cx.list(), rect, false, s);
+    }
+}
+
+/// The DB marker in an indicator cell.
+fn paint_marker(cx: &mut PaintCx<'_>, cell: Rect, marker: Marker, color: Color) {
+    let style = cx.ui_style();
+    let font_height = measure(cx.text.font, "Ag", style).height.max(1);
+    let text = match marker {
+        Marker::Current => None,
+        Marker::Editing => Some("I"),
+        Marker::Insert => Some("*"),
+    };
+    match text {
+        None => {
+            let glyph = crate::scroll::RIGHT;
+            let point = Point::new(
+                cell.x + (cell.width - 4) / 2,
+                cell.y + (cell.height - 7) / 2,
+            );
+            cx.list().pattern(point, &glyph, color);
+        }
+        Some(text) => {
+            let width = cx.measure(text, style).width;
+            cx.text(
+                Point::new(
+                    cell.x + (cell.width - width) / 2,
+                    cell.y + (cell.height - font_height) / 2,
+                ),
+                text,
+                color,
+                style,
+                None,
+            );
+        }
+    }
+}
+
+/// A 13×13 sunken check box with an original check mark.
+fn paint_check(cx: &mut PaintCx<'_>, rect: Rect, checked: bool, color: Color, background: Color) {
+    cx.list().fill_rect(rect, background);
+    cx.edge(rect, Edge::Sunken);
+    if checked {
+        let x = rect.x + (rect.width - 7) / 2;
+        let y = rect.y + (rect.height - 7) / 2;
+        cx.list().pattern(Point::new(x, y), &CHECK, color);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn columns_and_rows_use_vcl_defaults() {
+        let grid = Grid::<u8>::new()
+            .column(GridColumn::new("Name"))
+            .column(GridColumn::new("Size"));
+        assert_eq!(grid.rows(), 5);
+        assert_eq!(grid.cols(), 2);
+        assert_eq!(grid.columns()[0].get_width(), 64);
+        assert_eq!(grid.row_height, 24);
+        assert_eq!(grid.get_row_height(0), 24);
+    }
+
+    #[test]
+    fn check_cells_parse_their_text() {
+        assert!(parse_check("True"));
+        assert!(parse_check(" yes "));
+        assert!(!parse_check("False"));
+        assert!(!parse_check(""));
+    }
+
+    #[test]
+    fn cell_text_and_selection() {
+        let mut grid = Grid::<u8>::new()
+            .column(GridColumn::new("A"))
+            .column(GridColumn::new("B"));
+        grid.set_cells(vec![
+            vec!["a".into(), "b".into()],
+            vec!["c".into(), "d".into()],
+        ]);
+        assert_eq!(grid.cell(1, 1), "d");
+        assert_eq!(grid.cell(9, 9), "");
+        grid.select(Some((1, 1)));
+        assert_eq!(grid.caret(), Some((1, 1)));
+        grid.select(Some((9, 9)));
+        assert_eq!(grid.caret(), Some((1, 1)), "out of range keeps the caret");
+    }
+}
