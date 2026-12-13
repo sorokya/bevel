@@ -375,6 +375,20 @@ ThemeManifest(
             content: (left: 8, top: 8, right: 8, bottom: 7),
             text: "#dbe6f7",
         ),
+        // A maximized window has no off-screen border, so its caption runs square to the
+        // window's top corners (measured on the XP VM's maximized Notepad).
+        "Window.CaptionMaximized.Active": (
+            rect: (x: 0, y: 212, width: 64, height: 30),
+            margins: (left: 4, top: 0, right: 5, bottom: 0),
+            content: (left: 8, top: 8, right: 8, bottom: 7),
+            text: "#ffffff",
+        ),
+        "Window.CaptionMaximized.Inactive": (
+            rect: (x: 66, y: 212, width: 64, height: 30),
+            margins: (left: 4, top: 0, right: 5, bottom: 0),
+            content: (left: 8, top: 8, right: 8, bottom: 7),
+            text: "#dbe6f7",
+        ),
         // fixed-dialog active caption
         "Window.CaptionFixed.Active": (
             rect: (x: 132, y: 0, width: 64, height: 29),

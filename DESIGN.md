@@ -152,7 +152,10 @@ Every `Form` is backed by one of the following:
 
 - **Native window**: a real OS window with OS decorations turned off. The library draws the
   caption, frame and buttons. Moving and resizing use the OS's interactive move and resize
-  (`drag_window`, `drag_resize_window`).
+  (`drag_window`, `drag_resize_window`). The window is transparent so the texels outside the
+  XP/Vista rounded frame show the desktop or the window behind; the surface prefers a
+  premultiplied then postmultiplied alpha mode, and an opaque surface falls back to the
+  active/inactive border colour in those corner pixels.
 - **Virtual window**: drawn inside a *host surface* (another window or the WASM canvas). The
   library does the window management: z-order, activation, move, resize, minimize, maximize.
 
@@ -449,7 +452,8 @@ theme lacks, so a new widget cannot silently look Classic in a themed app.
 ### 7.5 Vista
 
 Aero Basic is faked with gradients, a highlight sheen and opaque pixels only: no DWM glass,
-transparency, blur, live thumbnails or window animation. The theme ships one scheme (Aero
+blur, live thumbnails or window animation. The only alpha is coverage outside the rounded
+frame, so the compositor can show what is behind the window's top corners. The theme ships one scheme (Aero
 Basic); alternates need reference screenshots before they are invented, and an app can still
 supply its own. The measured Vista frame bands, captions and caption buttons are
 size-independent art with short top glows; position-dependent sheen is not reproduced (§18).

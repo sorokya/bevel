@@ -925,6 +925,10 @@ impl<A: Application> Runner<A> {
         let mut attributes = WindowAttributes::default()
             .with_title(form.caption.clone())
             .with_decorations(false)
+            // XP and Vista frames round their top corners, so outside the frame the window has
+            // to be transparent (or the OS gives us no alpha-capable surface). Classic fills
+            // every pixel, so this changes nothing for it.
+            .with_transparent(true)
             .with_surface_size(physical(form.bounds.size(), scale))
             .with_min_surface_size(physical(
                 FrameSizes::resolve(&self.ui.scheme, self.ui.theme.as_ref()).min_window_size(),
@@ -1010,11 +1014,12 @@ impl<A: Application> Runner<A> {
     }
 
     fn start_gpu(&mut self, event_loop: &dyn ActiveEventLoop) {
-        let Some(window) = self
-            .hosts
-            .values()
-            .find_map(|host| host.window.winit().cloned())
-        else {
+        let Some((window, transparent)) = self.hosts.values().find_map(|host| {
+            host.window
+                .winit()
+                .cloned()
+                .map(|window| (window, matches!(host.kind, HostKind::Native(_))))
+        }) else {
             return;
         };
         #[cfg(not(target_arch = "wasm32"))]
@@ -1029,6 +1034,7 @@ impl<A: Application> Runner<A> {
                 let attempt = pollster::block_on(crate::render::init(
                     wgpu::Instance::new(descriptor),
                     window.clone(),
+                    transparent,
                 ));
                 if let Err(error) = &attempt {
                     log::info!("no GPU with {backends:?}: {error}");
@@ -1050,6 +1056,7 @@ impl<A: Application> Runner<A> {
         #[cfg(target_arch = "wasm32")]
         {
             let _ = event_loop;
+            let _ = transparent;
             self.gpu_state = GpuState::Pending;
             let proxy = self
                 .ui
@@ -1083,7 +1090,8 @@ impl<A: Application> Runner<A> {
             if host.surface.is_none()
                 && let Some(window) = host.window.winit()
             {
-                match gpu.create_surface(window.clone()) {
+                let transparent = matches!(host.kind, HostKind::Native(_));
+                match gpu.create_surface(window.clone(), transparent) {
                     Ok(mut surface) => {
                         // The browser's canvas has a backing store bigger than winit reports;
                         // resize before the first frame (see `web_surface_size`).
@@ -2330,11 +2338,20 @@ impl<A: Application> Runner<A> {
             }
         }
         Some(match host.kind {
-            // Native surfaces are opaque (no `with_transparent` and alpha is cleared to 1),
-            // so the XP frame's rounded corner pixels show this color. See the M4 item 6
-            // notes; virtual windows show the desktop through the atlas alpha.
+            // A native framed window asks its compositor for an alpha-capable surface; the
+            // pixels outside XP/Vista's rounded frame stay transparent so the desktop or the
+            // window behind shows through. Platforms that only offer an opaque surface (or a
+            // compositor without alpha support) fall back to the border colour, which keeps
+            // the corners as square as they were before transparency. Virtual windows already
+            // show the desktop through the atlas alpha.
             HostKind::Native(_) => {
-                if host.focused {
+                if host
+                    .surface
+                    .as_ref()
+                    .is_some_and(RenderSurface::transparent)
+                {
+                    Color::new(0, 0, 0, 0)
+                } else if host.focused {
                     ui.scheme.active_border
                 } else {
                     ui.scheme.inactive_border

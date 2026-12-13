@@ -7,7 +7,7 @@
 // bright bottom highlight, never transparency (Decisions: "Vista look").
 AtlasRecipe(
     width: 768,
-    height: 220,
+    height: 248,
     parts: {
         "Window.Frame.Resizable": [
             RoundedRect(
@@ -445,34 +445,15 @@ RoundedRect(
             ),
         ],
         "Window.MinimizeButton.Normal": [
-RoundedRect(
-                rect: (x: 0, y: 0, width: 28, height: 15),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                fill: Solid((role: "cb_border")),
-            ),
-RoundedRect(
-                rect: (x: 1, y: 1, width: 26, height: 13),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                fill: Gradient(
-                    rect: (x: 1, y: 1, width: 26, height: 13),
-                    direction: Vertical,
-                    stops: [
-                        (at: 0.0000, role: "cb_top"),
-                        (at: 0.1150, role: "cb_face_top"),
-                        (at: 0.1900, role: "cb_face_flat"),
-                        (at: 0.5000, role: "cb_face_shadow"),
-                        (at: 0.8850, role: "cb_face_bottom"),
-                        (at: 0.9620, role: "cb_bottom"),
-                    ],
-                ),
-            ),
-RoundedRect(
+            // Normal Aero Basic min/max/restore/help buttons are the small 3D glyph plate on
+            // the caption; only the hot and pressed states add the 28x15 button face.
+            RoundedRect(
                 rect: (x: 8, y: 7, width: 11, height: 5),
                 radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
                 fill: Solid((role: "cb_top")),
                 border: (role: "sb_border", width: 1),
             ),
-Pattern(
+            Pattern(
                 at: (10, 7),
                 rows: [
                     "ooooooo",
@@ -486,33 +467,12 @@ Pattern(
             ),
         ],
         "Window.MaximizeButton.Normal": [
-RoundedRect(
-                rect: (x: 0, y: 0, width: 28, height: 15),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                fill: Solid((role: "cb_border")),
-            ),
-RoundedRect(
-                rect: (x: 1, y: 1, width: 26, height: 13),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                fill: Gradient(
-                    rect: (x: 1, y: 1, width: 26, height: 13),
-                    direction: Vertical,
-                    stops: [
-                        (at: 0.0000, role: "cb_top"),
-                        (at: 0.1150, role: "cb_face_top"),
-                        (at: 0.1900, role: "cb_face_flat"),
-                        (at: 0.5000, role: "cb_face_shadow"),
-                        (at: 0.8850, role: "cb_face_bottom"),
-                        (at: 0.9620, role: "cb_bottom"),
-                    ],
-                ),
-            ),
-RoundedRect(
+            RoundedRect(
                 rect: (x: 8, y: 3, width: 11, height: 9),
                 radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
                 fill: Solid((role: "cb_top")),
             ),
-Pattern(
+            Pattern(
                 at: (9, 3),
                 rows: [
                     ".........",
@@ -532,33 +492,12 @@ Pattern(
             ),
         ],
         "Window.RestoreButton.Normal": [
-RoundedRect(
-                rect: (x: 0, y: 0, width: 28, height: 15),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                fill: Solid((role: "cb_border")),
-            ),
-RoundedRect(
-                rect: (x: 1, y: 1, width: 26, height: 13),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                fill: Gradient(
-                    rect: (x: 1, y: 1, width: 26, height: 13),
-                    direction: Vertical,
-                    stops: [
-                        (at: 0.0000, role: "cb_top"),
-                        (at: 0.1150, role: "cb_face_top"),
-                        (at: 0.1900, role: "cb_face_flat"),
-                        (at: 0.5000, role: "cb_face_shadow"),
-                        (at: 0.8850, role: "cb_face_bottom"),
-                        (at: 0.9620, role: "cb_bottom"),
-                    ],
-                ),
-            ),
-RoundedRect(
+            RoundedRect(
                 rect: (x: 8, y: 3, width: 11, height: 9),
                 radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
                 fill: Solid((role: "cb_top")),
             ),
-Pattern(
+            Pattern(
                 at: (9, 3),
                 rows: [
                     "oooooo...",
@@ -578,16 +517,16 @@ Pattern(
             ),
         ],
         "Window.CloseButton.Normal": [
-RoundedRect(
+            RoundedRect(
                 rect: (x: 0, y: 0, width: 28, height: 15),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Solid((role: "close_border")),
             ),
-RoundedRect(
-                rect: (x: 1, y: 1, width: 26, height: 13),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 26, height: 12),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Gradient(
-                    rect: (x: 1, y: 1, width: 26, height: 13),
+                    rect: (x: 1, y: 1, width: 26, height: 12),
                     direction: Vertical,
                     stops: [
                         (at: 0.0000, role: "close_top"),
@@ -599,7 +538,7 @@ RoundedRect(
                     ],
                 ),
             ),
-Pattern(
+            Pattern(
                 at: (9, 3),
                 rows: [
                     "oo.....##",
@@ -619,34 +558,13 @@ Pattern(
             ),
         ],
         "Window.HelpButton.Normal": [
-RoundedRect(
-                rect: (x: 0, y: 0, width: 28, height: 15),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                fill: Solid((role: "cb_border")),
-            ),
-RoundedRect(
-                rect: (x: 1, y: 1, width: 26, height: 13),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                fill: Gradient(
-                    rect: (x: 1, y: 1, width: 26, height: 13),
-                    direction: Vertical,
-                    stops: [
-                        (at: 0.0000, role: "cb_top"),
-                        (at: 0.1150, role: "cb_face_top"),
-                        (at: 0.1900, role: "cb_face_flat"),
-                        (at: 0.5000, role: "cb_face_shadow"),
-                        (at: 0.8850, role: "cb_face_bottom"),
-                        (at: 0.9620, role: "cb_bottom"),
-                    ],
-                ),
-            ),
-RoundedRect(
+            RoundedRect(
                 rect: (x: 10, y: 3, width: 9, height: 9),
                 radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
                 fill: Solid((role: "cb_top")),
                 border: (role: "sb_border", width: 1),
             ),
-Pattern(
+            Pattern(
                 at: (10, 3),
                 rows: [
                     "..#####..",
@@ -4357,6 +4275,46 @@ RoundedRect(
                 at: (4, 4),
                 rows: ["#.....#", ".#...#.", "..#.#..", "...#...", "..#.#..", ".#...#.", "#.....#"],
                 colors: { "#": (role: "cb_disabled_glyph") },
+            ),
+        ],
+        // Maximized captions: the Aero Basic caption ramp without rounded corners or side
+        // borders, because Win32 pushes the border off-screen and squares the top corners.
+        "Window.CaptionMaximized.Active": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 96, height: 28),
+                fill: Gradient(
+                    rect: (x: 0, y: 0, width: 96, height: 28),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.0540, role: "cap_line_white"),
+                        (at: 0.0890, role: "cap_grad_top"),
+                        (at: 0.5180, role: "cap_grad_mid"),
+                        (at: 0.9820, role: "cap_grad_bottom"),
+                    ],
+                ),
+            ),
+            RoundedRect(
+                rect: (x: 0, y: 27, width: 96, height: 1),
+                fill: Solid((role: "frame_band_inner")),
+            ),
+        ],
+        "Window.CaptionMaximized.Inactive": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 96, height: 28),
+                fill: Gradient(
+                    rect: (x: 0, y: 0, width: 96, height: 28),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.0540, role: "cap_line_white"),
+                        (at: 0.0890, role: "cap_inactive_top"),
+                        (at: 0.5180, role: "cap_inactive_mid"),
+                        (at: 0.9820, role: "cap_inactive_bottom"),
+                    ],
+                ),
+            ),
+            RoundedRect(
+                rect: (x: 0, y: 27, width: 96, height: 1),
+                fill: Solid((role: "frame_band_inner")),
             ),
         ],
     },

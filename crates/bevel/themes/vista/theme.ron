@@ -353,6 +353,20 @@ ThemeManifest(
             content: (left: 31, top: 9, right: 10, bottom: 4),
             text: "#4a4a4a",
         ),
+        // A maximized window has no border, so its caption runs square to the window's top
+        // corners (measured on the Vista VM's maximized Notepad).
+        "Window.CaptionMaximized.Active": (
+            rect: (x: 0, y: 220, width: 96, height: 28),
+            margins: (left: 2, top: 0, right: 2, bottom: 0),
+            content: (left: 31, top: 9, right: 10, bottom: 4),
+            text: "#1e1e1e",
+        ),
+        "Window.CaptionMaximized.Inactive": (
+            rect: (x: 100, y: 220, width: 96, height: 28),
+            margins: (left: 2, top: 0, right: 2, bottom: 0),
+            content: (left: 31, top: 9, right: 10, bottom: 4),
+            text: "#4a4a4a",
+        ),
         // M5: the small Aero Basic tool-window caption and close button (Derived, not seen).
         "Window.SmallCaption.Active": (
             rect: (x: 100, y: 180, width: 96, height: 18),

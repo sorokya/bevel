@@ -2267,3 +2267,454 @@ mod small_frames {
         check!(image, (135, 16), (158, 50), (80, 98));
     }
 }
+
+/// Whole-window frame geometry: rounded transparent top corners, continuous side/bottom
+/// joins, square borderless maximized windows and the Vista caption buttons' normal/hot/
+/// pressed art. These are the regressions for the live X11/Wayland/Windows/macOS frames.
+#[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
+mod frame_geometry {
+    use super::*;
+    use bevel::{BorderStyle, Color, Font, Rect, ThemeMetrics};
+
+    const VISTA_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
+    const VISTA_UI_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf");
+    const XP_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf");
+    const CAPTION_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf");
+    const DESKTOP: [u8; 4] = [0xff, 0x00, 0xff, 0xff];
+
+    fn use_fonts(ui: &mut Ui<()>) {
+        ui.set_theme_font(
+            "bevel UI Sans",
+            Font::from_bytes(VISTA_FONT).expect("the Vista UI strike is valid"),
+        );
+        ui.set_theme_font(
+            "bevel Vista UI Sans",
+            Font::from_bytes(VISTA_UI_FONT).expect("the Vista UI strike is valid"),
+        );
+        ui.set_theme_font(
+            "bevel XP Sans",
+            Font::from_bytes(XP_FONT).expect("the XP UI strike is valid"),
+        );
+        ui.set_theme_font(
+            "bevel Caption Sans",
+            Font::from_bytes(CAPTION_FONT).expect("the XP caption strike is valid"),
+        );
+    }
+
+    fn use_theme(ui: &mut Ui<()>, theme: Theme) {
+        use_fonts(ui);
+        ui.set_theme(theme);
+        let mut scheme = ui.theme().expect("theme").default_scheme().clone();
+        // A colour no frame or caption uses, so a transparent pixel is unmistakable.
+        scheme.desktop = Color::rgb(0xff00ff);
+        ui.set_scheme(scheme);
+    }
+
+    macro_rules! app {
+        ($name:ident, $theme:expr, $w:expr, $h:expr, $border:expr) => {
+            struct $name {
+                form: bevel::FormId,
+            }
+
+            impl Application for $name {
+                type Message = ();
+
+                fn init(ui: &mut Ui<()>) -> Self {
+                    use_theme(ui, $theme().expect("theme"));
+                    let form = ui
+                        .form()
+                        .caption("Frame")
+                        .position(0, 0)
+                        .size($w, $h)
+                        .border($border)
+                        .id();
+                    $name { form }
+                }
+
+                fn update(&mut self, _: (), _: &mut Ui<()>) {}
+            }
+        };
+    }
+
+    app!(XpFrame, Theme::xp, 300, 200, BorderStyle::Sizeable);
+    app!(XpDialog, Theme::xp, 300, 200, BorderStyle::Dialog);
+    app!(VistaFrame, Theme::vista, 300, 200, BorderStyle::Sizeable);
+
+    fn frames<A: Application<Message = ()> + AppWithForm>(
+        scale: u32,
+    ) -> (Harness<A>, bevel::FormId) {
+        let harness = Harness::<A>::with_scale(320, 200, scale).expect("a GPU adapter");
+        let form = harness.app().form_id();
+        (harness, form)
+    }
+
+    trait AppWithForm {
+        fn form_id(&self) -> bevel::FormId;
+    }
+
+    impl AppWithForm for XpFrame {
+        fn form_id(&self) -> bevel::FormId {
+            self.form
+        }
+    }
+    impl AppWithForm for XpDialog {
+        fn form_id(&self) -> bevel::FormId {
+            self.form
+        }
+    }
+    impl AppWithForm for VistaFrame {
+        fn form_id(&self) -> bevel::FormId {
+            self.form
+        }
+    }
+
+    fn center(rect: Rect) -> Point {
+        Point::new(rect.x + rect.width / 2, rect.y + rect.height / 2)
+    }
+
+    fn caption_button_cell(outer: Rect, metrics: &ThemeMetrics, index: usize) -> Rect {
+        // 0 = minimize, 1 = maximize, 2 = close.
+        let close = Rect::new(
+            outer.right() - metrics.caption_button_right - metrics.caption_button_width,
+            outer.y + metrics.caption_button_top,
+            metrics.caption_button_width,
+            metrics.caption_button_height,
+        );
+        let step = metrics.caption_button_gap + metrics.caption_button_width;
+        close.translate(Point::new(-step * (2 - index) as i32, 0))
+    }
+
+    fn maximize<A: Application>(h: &mut Harness<A>, form: bevel::FormId) {
+        let outer = h.form_rect(form).expect("the form's outer rect");
+        let metrics = *h.ui().theme().expect("theme").metrics();
+        let maximize = caption_button_cell(outer, &metrics, 1);
+        h.click(center(maximize));
+    }
+
+    #[test]
+    fn xp_resizable_corners_are_transparent_and_borders_join() {
+        for scale in [1, 2] {
+            let (mut h, form) = frames::<XpFrame>(scale);
+            let outer = h.form_rect(form).expect("the form's outer rect");
+            let image = h.render();
+            let s = scale as i32;
+            // Top corners are outside the rounded caption: the desktop shows through.
+            for (x, y) in [(0, 0), (outer.width * s - s, 0)] {
+                for dx in 0..s {
+                    for dy in 0..s {
+                        assert_eq!(
+                            image.pixel((x + dx) as u32, (y + dy) as u32),
+                            DESKTOP,
+                            "scale {scale}: top corner ({x},{y}) must be transparent"
+                        );
+                    }
+                }
+            }
+            // Bottom corners are square, so the frame reaches them.
+            assert_ne!(
+                image.pixel(0, (outer.height * s - 1) as u32),
+                DESKTOP,
+                "scale {scale}: the bottom-left corner is square"
+            );
+            assert_ne!(
+                image.pixel((outer.width * s - 1) as u32, (outer.height * s - 1) as u32),
+                DESKTOP,
+                "scale {scale}: the bottom-right corner is square"
+            );
+            // The side bands continue into the bottom corner: the first bottom row's last
+            // four columns still carry the side colours instead of a bottom line running to
+            // the window's edge.
+            let side_y = (outer.height - 6) * s;
+            let corner_y = (outer.height - 5) * s;
+            for column in 0..4 {
+                for dx in 0..s {
+                    let x = (column * s + dx) as u32;
+                    assert_eq!(
+                        image.pixel(x, corner_y as u32),
+                        image.pixel(x, side_y as u32),
+                        "scale {scale}: left border must continue through its bottom corner"
+                    );
+                    let x = ((outer.width - 4 + column) * s + dx) as u32;
+                    assert_eq!(
+                        image.pixel(x, corner_y as u32),
+                        image.pixel(x, side_y as u32),
+                        "scale {scale}: right border must continue through its bottom corner"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn vista_resizable_corners_are_transparent_and_borders_join() {
+        for scale in [1, 2] {
+            let (mut h, form) = frames::<VistaFrame>(scale);
+            let outer = h.form_rect(form).expect("the form's outer rect");
+            let image = h.render();
+            let s = scale as i32;
+            for (x, y) in [(0, 0), (outer.width * s - s, 0)] {
+                for dx in 0..s {
+                    for dy in 0..s {
+                        assert_eq!(
+                            image.pixel((x + dx) as u32, (y + dy) as u32),
+                            DESKTOP,
+                            "scale {scale}: top corner ({x},{y}) must be transparent"
+                        );
+                    }
+                }
+            }
+            assert_ne!(
+                image.pixel(0, (outer.height * s - 1) as u32),
+                DESKTOP,
+                "scale {scale}: the bottom-left corner is square"
+            );
+            assert_ne!(
+                image.pixel((outer.width * s - 1) as u32, (outer.height * s - 1) as u32),
+                DESKTOP,
+                "scale {scale}: the bottom-right corner is square"
+            );
+            // The Vista frame's 8 px bottom band starts below the side bands, which must
+            // continue into their corners rather than stopping at the first bottom row.
+            let side_y = (outer.height - 9) * s;
+            let corner_y = (outer.height - 8) * s;
+            // Compare the band fills, not the outer glow lines, which the bottom band owns.
+            for column in 2..4 {
+                for dx in 0..s {
+                    let x = (column * s + dx) as u32;
+                    let (a, b) = (
+                        image.pixel(x, corner_y as u32),
+                        image.pixel(x, side_y as u32),
+                    );
+                    assert!(
+                        a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 2),
+                        "scale {scale}: left border must continue through its bottom corner: {a:?} vs {b:?}"
+                    );
+                    let x = ((outer.width - 4 + column - 2) * s + dx) as u32;
+                    let (a, b) = (
+                        image.pixel(x, corner_y as u32),
+                        image.pixel(x, side_y as u32),
+                    );
+                    assert!(
+                        a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 2),
+                        "scale {scale}: right border must continue through its bottom corner: {a:?} vs {b:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn xp_maximized_window_has_square_corners_and_no_border() {
+        for scale in [1, 2] {
+            let (mut h, form) = frames::<XpFrame>(scale);
+            maximize(&mut h, form);
+            let outer = h.form_rect(form).expect("the maximized form");
+            assert_eq!(
+                (outer.width, outer.height),
+                (320, 200),
+                "scale {scale}: the window fills the desktop"
+            );
+            let image = h.render();
+            let face = h.ui().scheme().button_face;
+            let face = [face.r, face.g, face.b, 255];
+            let s = scale;
+            for (x, y) in [(0, 0), (320 * s - 1, 0)] {
+                assert_ne!(
+                    image.pixel(x, y),
+                    DESKTOP,
+                    "scale {scale}: maximized corner ({x},{y}) is square"
+                );
+            }
+            // The frame's side and bottom bands are gone: the client reaches the edges.
+            assert_eq!(
+                image.pixel(0, 100 * s),
+                face,
+                "scale {scale}: no left border"
+            );
+            assert_eq!(
+                image.pixel(320 * s - 1, 100 * s),
+                face,
+                "scale {scale}: no right border"
+            );
+            assert_eq!(
+                image.pixel(160 * s, 200 * s - 1),
+                face,
+                "scale {scale}: no bottom border"
+            );
+        }
+    }
+
+    #[test]
+    fn vista_maximized_window_has_square_corners_and_no_border() {
+        for scale in [1, 2] {
+            let (mut h, form) = frames::<VistaFrame>(scale);
+            maximize(&mut h, form);
+            let outer = h.form_rect(form).expect("the maximized form");
+            assert_eq!((outer.width, outer.height), (320, 200));
+            let image = h.render();
+            let face = h.ui().scheme().button_face;
+            let face = [face.r, face.g, face.b, 255];
+            let s = scale;
+            for (x, y) in [(0, 0), (320 * s - 1, 0)] {
+                assert_ne!(
+                    image.pixel(x, y),
+                    DESKTOP,
+                    "scale {scale}: maximized corner ({x},{y}) is square"
+                );
+            }
+            assert_eq!(
+                image.pixel(0, 100 * s),
+                face,
+                "scale {scale}: no left border"
+            );
+            assert_eq!(
+                image.pixel(320 * s - 1, 100 * s),
+                face,
+                "scale {scale}: no right border"
+            );
+            assert_eq!(
+                image.pixel(160 * s, 200 * s - 1),
+                face,
+                "scale {scale}: no bottom border"
+            );
+        }
+    }
+
+    /// The normal Aero Basic minimize/maximize/restore/help buttons are just their small
+    /// glyph on the caption; hot and pressed add the button face. The close button's red face
+    /// is inset one pixel horizontally and its normal state is 26×12 inside a 28×15 cell.
+    #[test]
+    fn vista_caption_buttons_are_glyphs_when_normal() {
+        let (mut h, form) = frames::<VistaFrame>(1);
+        let outer = h.form_rect(form).expect("the form's outer rect");
+        let metrics = *h.ui().theme().expect("theme").metrics();
+        let min = caption_button_cell(outer, &metrics, 0);
+        let close = caption_button_cell(outer, &metrics, 2);
+        let image = h.render();
+        let caption_at = |y: i32| image.pixel((min.x - 2) as u32, y as u32);
+        // The cell's corner is caption, not a 28×15 button face.
+        assert_eq!(image.pixel(min.x as u32, min.y as u32), caption_at(min.y));
+        assert_eq!(
+            image.pixel((min.x + 2) as u32, (min.y + 2) as u32),
+            caption_at(min.y + 2)
+        );
+        // The glyph itself is present.
+        let glyph = (min.x + 14) as u32;
+        assert_ne!(
+            image.pixel(glyph, (min.y + 9) as u32),
+            caption_at(min.y + 9)
+        );
+
+        // The close face is 26×12 inside its 28×15 cell: one border pixel either side and a
+        // two-pixel border below.
+        let mut left = None;
+        let mut right = None;
+        for x in close.x..close.right() {
+            let p = image.pixel(x as u32, (close.y + 5) as u32);
+            if p[0] > 150 && p[0] > p[1].saturating_add(20) {
+                left.get_or_insert(x);
+                right = Some(x);
+            }
+        }
+        assert_eq!(left, Some(close.x + 1), "the close face is inset one pixel");
+        assert_eq!(
+            right,
+            Some(close.x + 26),
+            "the close face is 26 pixels wide"
+        );
+        let mut top = None;
+        let mut bottom = None;
+        for y in close.y..close.bottom() {
+            let p = image.pixel((close.x + 14) as u32, y as u32);
+            if p[0] > 150 && p[0] > p[1].saturating_add(20) {
+                top.get_or_insert(y);
+                bottom = Some(y);
+            }
+        }
+        assert_eq!(
+            top,
+            Some(close.y + 1),
+            "the close face starts one pixel down"
+        );
+        assert_eq!(
+            bottom,
+            Some(close.y + 12),
+            "the close face is 12 pixels tall"
+        );
+
+        // Hot draws the full cell face; pressed deepens it.
+        h.pointer_move(center(min));
+        let hot = h.render();
+        let hot_caption = hot.pixel((min.x - 2) as u32, (min.y + 2) as u32);
+        assert_ne!(
+            hot.pixel((min.x + 2) as u32, (min.y + 2) as u32),
+            hot_caption,
+            "the hot minimize button has a face"
+        );
+        h.pointer_down();
+        let pressed = h.render();
+        assert_ne!(
+            pressed.pixel((min.x + 2) as u32, (min.y + 2) as u32),
+            hot.pixel((min.x + 2) as u32, (min.y + 2) as u32),
+            "the pressed minimize button is darker than hot"
+        );
+        h.pointer_up();
+    }
+
+    fn glyph_bounds(image: &bevel::testing::Image, cell: Rect, background_x: i32) -> Rect {
+        let mut min_x = i32::MAX;
+        let mut min_y = i32::MAX;
+        let mut max_x = i32::MIN;
+        let mut max_y = i32::MIN;
+        for y in cell.y..cell.bottom() {
+            let background = image.pixel(background_x as u32, y as u32);
+            for x in cell.x..cell.right() {
+                if image.pixel(x as u32, y as u32) != background {
+                    min_x = min_x.min(x);
+                    min_y = min_y.min(y);
+                    max_x = max_x.max(x);
+                    max_y = max_y.max(y);
+                }
+            }
+        }
+        Rect::new(
+            min_x - cell.x,
+            min_y - cell.y,
+            max_x - min_x + 1,
+            max_y - min_y + 1,
+        )
+    }
+
+    #[test]
+    fn vista_caption_glyphs_scale_by_whole_pixels() {
+        let (mut one, form) = frames::<VistaFrame>(1);
+        let outer = one.form_rect(form).expect("the form's outer rect");
+        let metrics = *one.ui().theme().expect("theme").metrics();
+        let min = caption_button_cell(outer, &metrics, 0);
+        let one = glyph_bounds(&one.render(), min, 100);
+
+        let (mut two, form) = frames::<VistaFrame>(2);
+        let outer = two.form_rect(form).expect("the form's outer rect");
+        let min = caption_button_cell(outer, &metrics, 0);
+        let min = Rect::new(min.x * 2, min.y * 2, min.width * 2, min.height * 2);
+        let two = glyph_bounds(&two.render(), min, 200);
+        assert_eq!(
+            two,
+            Rect::new(one.x * 2, one.y * 2, one.width * 2, one.height * 2)
+        );
+    }
+
+    #[test]
+    fn xp_dialog_frame_joins_its_corners() {
+        let (mut h, form) = frames::<XpDialog>(1);
+        let outer = h.form_rect(form).expect("the form's outer rect");
+        let image = h.render();
+        // The fixed frame's 3 px side bands also continue into the bottom corners: the
+        // outermost column is still the side border on the first bottom row.
+        let side_y = (outer.height - 4) as u32;
+        let corner_y = (outer.height - 3) as u32;
+        assert_eq!(image.pixel(0, corner_y), image.pixel(0, side_y));
+        let x = (outer.width - 1) as u32;
+        assert_eq!(image.pixel(x, corner_y), image.pixel(x, side_y));
+    }
+}

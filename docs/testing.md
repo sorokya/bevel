@@ -42,9 +42,11 @@ Tests: `crates/bevel/tests/harness.rs` (windows and pointer), `keyboard.rs` (key
 navigation, accelerators, Edit, clipboard), `widgets.rs` (every widget state in both schemes,
 Align), `hidpi.rs` (1×/2× frames, theme atlas and font strikes, and a mid-run
 `Harness::set_scale_factor` compared with a fresh harness), `themes.rs` (the XP/Vista widget,
-frame and menu snapshots for every scheme at 1× plus a 2× set, and the theme-switch tests:
-Classic → XP → Vista → XP → Classic compared with a fresh harness, scheme changes, a scheme
-loaded from RON, and missing parts/roles), `part_coverage.rs` (records every part name the
+frame and menu snapshots for every scheme at 1× plus a 2× set, the frame-geometry regressions:
+transparent rounded top corners at 1×/2×, continuous XP bottom miter joins, square borderless
+maximized XP/Vista windows, the Vista caption glyph/close-face states, and the theme-switch
+tests: Classic → XP → Vista → XP → Classic compared with a fresh harness, scheme changes, a
+scheme loaded from RON, and missing parts/roles), `part_coverage.rs` (records every part name the
 widgets request through `testing::record_requests` and fails if XP or Vista lacks one),
 `property_grid.rs` (the Object Inspector's grid: navigation, inline editing and integer
 validation, drop-down lists, nested rows, the divider, scrolling, silent setters,

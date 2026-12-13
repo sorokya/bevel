@@ -72,7 +72,7 @@ pub(super) fn start_gpu(window: Arc<dyn Window>, slot: GpuSlot, proxy: EventLoop
         )
         .await;
         let id = window.id();
-        let result = render::init(instance, window).await;
+        let result = render::init(instance, window, false).await;
         *slot.borrow_mut() = Some((id, result));
         proxy.wake_up();
     });

@@ -61,6 +61,10 @@ pub(crate) struct RenderSurface {
     /// False until the window has a non-zero size (in the browser the canvas can start at
     /// 0×0); frames are skipped until then.
     configured: bool,
+    /// Whether the surface can show pixels outside a frame's rounded corners (the surface's
+    /// composite alpha mode is not `Opaque`). Native framed windows ask for this; virtual
+    /// desktops, popups and the browser stay opaque.
+    transparent: bool,
 }
 
 impl RenderSurface {
@@ -68,6 +72,12 @@ impl RenderSurface {
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     pub(crate) fn is_configured(&self) -> bool {
         self.configured
+    }
+
+    /// Whether outside-frame pixels are transparent. The frame clear uses alpha 0 only then;
+    /// otherwise it fills them with the window's border colour.
+    pub(crate) fn transparent(&self) -> bool {
+        self.transparent
     }
 }
 
@@ -105,9 +115,13 @@ pub(crate) fn backend_attempts() -> Vec<wgpu::Backends> {
 
 /// Creates the GPU context using the first window's surface, so the adapter is guaranteed to be
 /// able to present to it (required for WebGL).
+///
+/// `transparent` asks for an alpha-capable surface (native framed windows; see
+/// [`Gpu::configure_surface`]).
 pub(crate) async fn init(
     instance: wgpu::Instance,
     window: Arc<dyn Window>,
+    transparent: bool,
 ) -> Result<(Gpu, RenderSurface), Error> {
     let size = {
         #[cfg(target_arch = "wasm32")]
@@ -139,7 +153,7 @@ pub(crate) async fn init(
         })
         .await?;
     let gpu = Gpu::new(instance, adapter, device, queue);
-    let surface = gpu.configure_surface(surface, size.width, size.height)?;
+    let surface = gpu.configure_surface(surface, size.width, size.height, transparent)?;
     Ok((gpu, surface))
 }
 
@@ -435,17 +449,26 @@ impl Gpu {
     }
 
     /// Creates a surface for another window.
-    pub fn create_surface(&self, window: Arc<dyn Window>) -> Result<RenderSurface, Error> {
+    pub fn create_surface(
+        &self,
+        window: Arc<dyn Window>,
+        transparent: bool,
+    ) -> Result<RenderSurface, Error> {
         let size = window.surface_size();
         let surface = self.instance.create_surface(window)?;
-        self.configure_surface(surface, size.width, size.height)
+        self.configure_surface(surface, size.width, size.height, transparent)
     }
 
+    /// Configures a surface. `transparent` prefers premultiplied alpha (then postmultiplied)
+    /// when the compositor offers it, so pixels outside a rounded frame stay transparent;
+    /// platforms without an alpha mode fall back to opaque and the frame clear fills those
+    /// pixels with the border colour.
     fn configure_surface(
         &self,
         surface: wgpu::Surface<'static>,
         width: u32,
         height: u32,
+        transparent: bool,
     ) -> Result<RenderSurface, Error> {
         let caps = surface.get_capabilities(&self.adapter);
         let format = caps
@@ -461,6 +484,12 @@ impl Gpu {
             .ok_or_else(Error::incompatible_surface)?;
         config.format = format;
         config.present_mode = wgpu::PresentMode::AutoVsync;
+        let alpha_mode = if transparent {
+            alpha_mode(&caps.alpha_modes)
+        } else {
+            wgpu::CompositeAlphaMode::Opaque
+        };
+        config.alpha_mode = alpha_mode;
         if view_format != format {
             config.view_formats = vec![view_format];
         }
@@ -470,6 +499,7 @@ impl Gpu {
             config,
             view_format,
             configured,
+            transparent: alpha_mode != wgpu::CompositeAlphaMode::Opaque,
         };
         if configured {
             surface.surface.configure(&self.device, &surface.config);
@@ -611,7 +641,7 @@ impl Gpu {
                             r: f64::from(clear.r) / 255.0,
                             g: f64::from(clear.g) / 255.0,
                             b: f64::from(clear.b) / 255.0,
-                            a: 1.0,
+                            a: f64::from(clear.a) / 255.0,
                         }),
                         store: wgpu::StoreOp::Store,
                     },
@@ -788,6 +818,20 @@ impl Gpu {
     }
 }
 
+/// Picks a compositor alpha mode for a transparent window: premultiplied alpha is what the
+/// shader's source-over blending produces, postmultiplied is the next best, and opaque is the
+/// fallback when the platform offers neither.
+fn alpha_mode(modes: &[wgpu::CompositeAlphaMode]) -> wgpu::CompositeAlphaMode {
+    use wgpu::CompositeAlphaMode;
+    if modes.contains(&CompositeAlphaMode::PreMultiplied) {
+        CompositeAlphaMode::PreMultiplied
+    } else if modes.contains(&CompositeAlphaMode::PostMultiplied) {
+        CompositeAlphaMode::PostMultiplied
+    } else {
+        CompositeAlphaMode::Opaque
+    }
+}
+
 /// Uploads `data` into `buffer`, replacing it with a larger one (next power of two) if needed.
 fn write_growing(
     device: &wgpu::Device,
@@ -807,5 +851,34 @@ fn write_growing(
     }
     if let Some(buffer) = buffer {
         queue.write_buffer(buffer, 0, data);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::alpha_mode;
+    use wgpu::CompositeAlphaMode;
+
+    #[test]
+    fn transparent_surfaces_prefer_premultiplied_alpha() {
+        assert_eq!(
+            alpha_mode(&[
+                CompositeAlphaMode::Opaque,
+                CompositeAlphaMode::PreMultiplied,
+                CompositeAlphaMode::PostMultiplied,
+            ]),
+            CompositeAlphaMode::PreMultiplied
+        );
+        assert_eq!(
+            alpha_mode(&[
+                CompositeAlphaMode::Opaque,
+                CompositeAlphaMode::PostMultiplied
+            ]),
+            CompositeAlphaMode::PostMultiplied
+        );
+        assert_eq!(
+            alpha_mode(&[CompositeAlphaMode::Opaque]),
+            CompositeAlphaMode::Opaque
+        );
     }
 }

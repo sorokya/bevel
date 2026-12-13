@@ -306,6 +306,9 @@ pub(crate) struct FrameLayout {
     pub style: BorderStyle,
     /// Whether a one-pixel face-colored line separates the caption from the client.
     client_separator: bool,
+    /// Whether the window is maximized: the frame art is skipped and the caption's top corners
+    /// are square, as Win32 does when the border is pushed off-screen.
+    maximized: bool,
     /// Whether a tool window's title uses the bold strike.
     tool_caption_bold: bool,
 }
@@ -418,8 +421,14 @@ impl FrameLayout {
             close_enabled: true,
             style,
             client_separator: sizes.client_separator,
+            maximized: state == WindowState::Maximized,
             tool_caption_bold: sizes.tool_caption_bold,
         }
+    }
+
+    /// Whether the window is maximized: no frame art and a square-cornered caption.
+    pub(crate) fn maximized(&self) -> bool {
+        self.maximized
     }
 
     /// Whether a one-pixel face-colored line separates the caption from the client.
@@ -585,10 +594,11 @@ pub(crate) fn paint(
 ) {
     let s = look.scheme;
     let outer = layout.outer;
-    let caption_part = match layout.style {
-        BorderStyle::Sizeable => "Caption",
-        BorderStyle::Dialog => "CaptionFixed",
-        BorderStyle::ToolWindow => "SmallCaption",
+    let caption_part = match (layout.style, layout.maximized()) {
+        (BorderStyle::Sizeable, true) => "CaptionMaximized",
+        (BorderStyle::Sizeable, false) => "Caption",
+        (BorderStyle::Dialog, _) => "CaptionFixed",
+        (BorderStyle::ToolWindow, _) => "SmallCaption",
     };
     let caption_state = if look.active {
         PartState::Active
@@ -599,7 +609,9 @@ pub(crate) fn paint(
         BorderStyle::Sizeable => "Window.Frame.Resizable",
         BorderStyle::Dialog | BorderStyle::ToolWindow => "Window.Frame.Fixed",
     };
-    let themed_frame = cx.nine_slice_named(frame_name, outer);
+    // A maximized window's border is off-screen on Win32, so the frame art is not drawn at all
+    // (otherwise its side and bottom bands would show) and the caption's top corners are square.
+    let themed_frame = !layout.maximized() && cx.nine_slice_named(frame_name, outer);
     let themed_caption = cx.nine_slice_part("Window", caption_part, caption_state, layout.caption);
 
     if !themed_frame && layout.border > 0 {
