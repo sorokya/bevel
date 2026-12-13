@@ -515,6 +515,16 @@ using it.
 - Use the default Aero Basic colour scheme: M4 ships only that scheme and Vista Basic has no
   alternates.
 
+### Windows Classic style references
+
+The XP guest also produced a `target/reference/vm/xp-classic/` set: captures 01–32 there were
+taken with Appearance → Windows and buttons → **Windows Classic style** and the XP **Windows
+Standard** color scheme (d4d0c8 face, 0a246a→a6caf0 caption), and 33–35 with the **Windows
+Classic** color scheme (c0c0c0, 000080→1084d0). They were made exactly like the Luna set
+(`vm shot`, 800×600, 32-bit QXL) and are measurement-only, untracked and never committed; the
+set's `INDEX.md` records the window rectangles and the scheme-name swap against bevel's
+`assets/schemes/` files. The `lookalike` test's `classic-NN-*` cases read them.
+
 ### Screenshots and scripted input
 
 `vm shot` uses QMP `screendump` with `format: png`, which is a lossless 8-bit-per-channel

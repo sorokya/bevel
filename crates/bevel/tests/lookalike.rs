@@ -670,6 +670,124 @@ impl Application for XpNotepad {
 // 4. XP WordPad (600 x 404, resizable)
 // ---------------------------------------------------------------------------
 
+/// WordPad's document body (menu bar supplied by the form), shared by Luna and the classic
+/// style.
+fn wordpad_body(form: &mut bevel::FormBuilder<'_, ()>) {
+    // Client width 592, then the 19 px menu bar takes the top of the client, so children
+    // start at client y 0 (the window client begins at (4, 49) on Luna, (4, 42) on classic).
+    form.add(
+        ToolBar::<()>::new()
+            .align(Align::None)
+            .show_captions(false)
+            .button_size(48, 28)
+            .bounds(0, 0, 592, 33)
+            .button(ToolButton::new("New"))
+            .button(ToolButton::new("Open"))
+            .button(ToolButton::new("Save"))
+            .button(ToolButton::new("Print"))
+            .button(ToolButton::new("Preview"))
+            .button(ToolButton::new("Find"))
+            .button(ToolButton::divider())
+            .button(ToolButton::new("Cut"))
+            .button(ToolButton::new("Copy"))
+            .button(ToolButton::new("Paste"))
+            .button(ToolButton::new("Undo"))
+            .button(ToolButton::new("Redo")),
+    );
+
+    form.add(
+        ToolBar::<()>::new()
+            .align(Align::None)
+            .show_captions(true)
+            .button_size(26, 24)
+            .bounds(0, 33, 592, 32),
+    );
+    let mut format_glyphs = Canvas::new().bounds(0, 33, 592, 32);
+    format_glyphs.draw(|drawing: &mut Drawing| {
+        for (x, text) in [
+            (369, "B"),
+            (396, "I"),
+            (421, "U"),
+            (456, "A"),
+            (483, "L"),
+            (511, "C"),
+            (539, "R"),
+            (567, "*"),
+        ] {
+            drawing.text(Point::new(x, 9), text, Color::rgb(0x000000));
+        }
+    });
+    form.add(format_glyphs);
+    form.add(
+        ComboBox::<()>::new()
+            .items(["Arial"])
+            .selected(0)
+            .bounds(10, 36, 180, 21),
+    );
+    form.add(
+        ComboBox::<()>::new()
+            .items(["10"])
+            .selected(0)
+            .bounds(198, 36, 54, 21),
+    );
+    form.add(
+        ComboBox::<()>::new()
+            .items(["Western"])
+            .selected(0)
+            .bounds(260, 36, 120, 21),
+    );
+
+    // The ruler stand-in: tick marks and 1-5 numerals.
+    let mut ruler = Canvas::new().bounds(0, 65, 592, 16);
+    ruler.draw(|drawing: &mut Drawing| {
+        drawing.fill_rect(Rect::new(0, 0, 592, 16), Color::rgb(0xffffff));
+        drawing.fill_rect(Rect::new(0, 0, 592, 1), Color::rgb(0xaca899));
+        drawing.fill_rect(Rect::new(0, 1, 592, 1), Color::rgb(0x000000));
+        for i in 0..120 {
+            let x = 6 + i * 5;
+            let h = if i % 10 == 0 {
+                5
+            } else if i % 5 == 0 {
+                3
+            } else {
+                1
+            };
+            drawing.fill_rect(Rect::new(x, 2, 1, h), Color::rgb(0x777777));
+        }
+        for (i, label) in ["1", "2", "3", "4", "5"].iter().enumerate() {
+            drawing.text(
+                Point::new(48 + i as i32 * 96, 7),
+                *label,
+                Color::rgb(0x000000),
+            );
+        }
+        drawing.fill_rect(Rect::new(0, 15, 592, 1), Color::rgb(0xaca899));
+    });
+    form.add(ruler);
+
+    form.add(
+        Canvas::new()
+            .color(Color::rgb(0xffffff))
+            .bounds(0, 81, 580, 250),
+    );
+    form.add(
+        Label::new("This is a text editor test.")
+            .bounds(18, 94, 400, 17)
+            .show_accel_char(false),
+    );
+    form.add(
+        ScrollBar::<()>::vertical()
+            .range(0, 60)
+            .position(0)
+            .bounds(580, 81, 12, 250),
+    );
+    form.add(
+        StatusBar::new()
+            .simple_text("For Help, press F1")
+            .bounds(0, 350, 592, 20),
+    );
+}
+
 struct XpWordPad;
 
 impl Application for XpWordPad {
@@ -683,120 +801,30 @@ impl Application for XpWordPad {
             .position(0, 0)
             .size(600, 404)
             .menu(wordpad_menu());
-        // Client origin: (4, 30), then the 19 px menu bar takes the top of the client, so
-        // children start at client y 0 (the window client begins at (4, 49)).
-        form.add(
-            ToolBar::<()>::new()
-                .align(Align::None)
-                .show_captions(false)
-                .button_size(48, 28)
-                .bounds(0, 0, 592, 33)
-                .button(ToolButton::new("New"))
-                .button(ToolButton::new("Open"))
-                .button(ToolButton::new("Save"))
-                .button(ToolButton::new("Print"))
-                .button(ToolButton::new("Preview"))
-                .button(ToolButton::new("Find"))
-                .button(ToolButton::divider())
-                .button(ToolButton::new("Cut"))
-                .button(ToolButton::new("Copy"))
-                .button(ToolButton::new("Paste"))
-                .button(ToolButton::new("Undo"))
-                .button(ToolButton::new("Redo")),
-        );
-
-        form.add(
-            ToolBar::<()>::new()
-                .align(Align::None)
-                .show_captions(true)
-                .button_size(26, 24)
-                .bounds(0, 33, 592, 32),
-        );
-        let mut format_glyphs = Canvas::new().bounds(0, 33, 592, 32);
-        format_glyphs.draw(|drawing: &mut Drawing| {
-            for (x, text) in [
-                (369, "B"),
-                (396, "I"),
-                (421, "U"),
-                (456, "A"),
-                (483, "L"),
-                (511, "C"),
-                (539, "R"),
-                (567, "*"),
-            ] {
-                drawing.text(Point::new(x, 9), text, Color::rgb(0x000000));
-            }
-        });
-        form.add(format_glyphs);
-        form.add(
-            ComboBox::<()>::new()
-                .items(["Arial"])
-                .selected(0)
-                .bounds(10, 36, 180, 21),
-        );
-        form.add(
-            ComboBox::<()>::new()
-                .items(["10"])
-                .selected(0)
-                .bounds(198, 36, 54, 21),
-        );
-        form.add(
-            ComboBox::<()>::new()
-                .items(["Western"])
-                .selected(0)
-                .bounds(260, 36, 120, 21),
-        );
-
-        // The ruler stand-in: tick marks and 1-5 numerals.
-        let mut ruler = Canvas::new().bounds(0, 65, 592, 16);
-        ruler.draw(|drawing: &mut Drawing| {
-            drawing.fill_rect(Rect::new(0, 0, 592, 16), Color::rgb(0xffffff));
-            drawing.fill_rect(Rect::new(0, 0, 592, 1), Color::rgb(0xaca899));
-            drawing.fill_rect(Rect::new(0, 1, 592, 1), Color::rgb(0x000000));
-            for i in 0..120 {
-                let x = 6 + i * 5;
-                let h = if i % 10 == 0 {
-                    5
-                } else if i % 5 == 0 {
-                    3
-                } else {
-                    1
-                };
-                drawing.fill_rect(Rect::new(x, 2, 1, h), Color::rgb(0x777777));
-            }
-            for (i, label) in ["1", "2", "3", "4", "5"].iter().enumerate() {
-                drawing.text(
-                    Point::new(48 + i as i32 * 96, 7),
-                    *label,
-                    Color::rgb(0x000000),
-                );
-            }
-            drawing.fill_rect(Rect::new(0, 15, 592, 1), Color::rgb(0xaca899));
-        });
-        form.add(ruler);
-
-        form.add(
-            Canvas::new()
-                .color(Color::rgb(0xffffff))
-                .bounds(0, 81, 580, 250),
-        );
-        form.add(
-            Label::new("This is a text editor test.")
-                .bounds(18, 94, 400, 17)
-                .show_accel_char(false),
-        );
-        form.add(
-            ScrollBar::<()>::vertical()
-                .range(0, 60)
-                .position(0)
-                .bounds(580, 81, 12, 250),
-        );
-        form.add(
-            StatusBar::new()
-                .simple_text("For Help, press F1")
-                .bounds(0, 350, 592, 20),
-        );
+        wordpad_body(&mut form);
         XpWordPad
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+/// WordPad in the classic style: the same 600×404 window and client width, seated at the
+/// capture's (22,29).
+struct ClassicWordPadVm;
+
+impl Application for ClassicWordPadVm {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        setup_classic_vm(ui, "Windows Classic");
+        let mut form = ui
+            .form()
+            .caption("Document - WordPad")
+            .position(22, 29)
+            .size(600, 404)
+            .menu(wordpad_menu());
+        wordpad_body(&mut form);
+        ClassicWordPadVm
     }
 
     fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
@@ -1171,6 +1199,24 @@ fn setup_xp_vm(ui: &mut Ui<()>, scheme_name: &str, desktop: u32) {
     ui.set_scheme(scheme);
 }
 
+/// Renders bevel's built-in Classic theme (no atlas) with one of its two schemes.
+///
+/// XP's Appearance dialog and bevel's scheme files give the two names to different
+/// colours. XP's **Windows Standard** (d4d0c8 face, 0a246a→a6caf0 caption, 404040 dark
+/// shadow) is bevel's **Windows Classic** scheme, and XP's **Windows Classic** (c0c0c0
+/// face, 000080→1084d0 caption, black dark shadow) is bevel's **Windows Standard** scheme.
+fn setup_classic_vm(ui: &mut Ui<()>, scheme_name: &str) {
+    ui.set_font(Font::from_bytes(UI_FONT).expect("valid font"));
+    ui.set_theme(bevel::Theme::classic());
+    let scheme = ui
+        .theme()
+        .expect("the theme was set first")
+        .scheme(scheme_name)
+        .unwrap_or_else(|| panic!("the Classic scheme {scheme_name} exists"))
+        .clone();
+    ui.set_scheme(scheme);
+}
+
 fn setup_vista_vm(ui: &mut Ui<()>, desktop: u32) {
     ui.set_font(Font::from_bytes(UI_FONT).expect("valid font"));
     ui.set_theme_font(
@@ -1437,16 +1483,35 @@ fn add_notepad_edit(
 
 // --- XP Notepad -----------------------------------------------------------------
 
+/// The Notepad document shared by the XP and classic lookalikes: the menu bar is 19 px
+/// in both Luna and the classic style, so only the Memo's height differs.
+fn add_notepad_document(form: &mut bevel::FormBuilder<'_, ()>, memo_height: i32) {
+    let space = form.ui().text_size(" ", false).width.max(1);
+    add_notepad_edit(form, VM_XP_NOTEPAD, space, 575, memo_height);
+}
+
 fn build_xp_notepad(ui: &mut Ui<()>, scheme: &str, desktop: u32) {
     setup_xp_vm(ui, scheme, desktop);
-    let space = ui.text_size(" ", false).width.max(1);
     let mut form = ui
         .form()
         .caption("Untitled - Notepad")
         .position(44, 58)
         .size(600, 404)
         .menu(vm_notepad_menu());
-    add_notepad_edit(&mut form, VM_XP_NOTEPAD, space, 575, 333);
+    add_notepad_document(&mut form, 333);
+}
+
+/// XP's classic style keeps the same 600×404 Notepad window (and its 19 px menu bar) but
+/// has a 4 px frame and an 18 px caption, so the client is 6 px taller and the Memo fills it.
+fn build_classic_notepad(ui: &mut Ui<()>, scheme: &str) {
+    setup_classic_vm(ui, scheme);
+    let mut form = ui
+        .form()
+        .caption("Untitled - Notepad")
+        .position(44, 58)
+        .size(600, 404)
+        .menu(vm_notepad_menu());
+    add_notepad_document(&mut form, 341);
 }
 
 struct XpNotepadVm;
@@ -1490,15 +1555,9 @@ impl Application for XpNotepadSilverVm {
 
 // --- XP Mouse Properties, Buttons tab (blue / olive / silver) -------------------
 
-fn build_xp_mouse(ui: &mut Ui<()>, scheme: &str, desktop: u32, x: i32, y: i32) {
-    setup_xp_vm(ui, scheme, desktop);
-    let mut form = ui
-        .form()
-        .caption("Mouse Properties")
-        .position(x, y)
-        .size(404, 455)
-        .border(BorderStyle::Dialog)
-        .help(true);
+/// The Buttons tab's client layout, shared by Luna and the classic style (both have a
+/// 398×423 client).
+fn mouse_buttons_body(form: &mut bevel::FormBuilder<'_, ()>) {
     form.add(
         TabControl::<()>::new()
             .tabs([
@@ -1585,6 +1644,32 @@ fn build_xp_mouse(ui: &mut Ui<()>, scheme: &str, desktop: u32, x: i32, y: i32) {
     form.add(Button::new("Apply").bounds(318, 394, 73, 21).enabled(false));
 }
 
+fn build_xp_mouse(ui: &mut Ui<()>, scheme: &str, desktop: u32, x: i32, y: i32) {
+    setup_xp_vm(ui, scheme, desktop);
+    let mut form = ui
+        .form()
+        .caption("Mouse Properties")
+        .position(x, y)
+        .size(404, 455)
+        .border(BorderStyle::Dialog)
+        .help(true);
+    mouse_buttons_body(&mut form);
+}
+
+/// The classic-style property sheet: same client, a 3 px dialog frame and an 18 px caption,
+/// so the window is 404×448 instead of Luna's 404×455.
+fn build_classic_mouse(ui: &mut Ui<()>, scheme: &str, x: i32, y: i32) {
+    setup_classic_vm(ui, scheme);
+    let mut form = ui
+        .form()
+        .caption("Mouse Properties")
+        .position(x, y)
+        .size(404, 448)
+        .border(BorderStyle::Dialog)
+        .help(true);
+    mouse_buttons_body(&mut form);
+}
+
 struct XpMouseBlue;
 
 impl Application for XpMouseBlue {
@@ -1626,15 +1711,8 @@ impl Application for XpMouseSilver {
 
 // --- XP Mouse Properties, Pointer Options tab -----------------------------------
 
-fn build_xp_pointer_options(ui: &mut Ui<()>, scheme: &str, desktop: u32, x: i32, y: i32) {
-    setup_xp_vm(ui, scheme, desktop);
-    let mut form = ui
-        .form()
-        .caption("Mouse Properties")
-        .position(x, y)
-        .size(404, 455)
-        .border(BorderStyle::Dialog)
-        .help(true);
+/// The Pointer Options tab's client layout, shared by Luna and the classic style.
+fn pointer_options_body(form: &mut bevel::FormBuilder<'_, ()>) {
     let tabs = form.add(
         TabControl::<()>::new()
             .tabs([
@@ -1746,6 +1824,30 @@ fn build_xp_pointer_options(ui: &mut Ui<()>, scheme: &str, desktop: u32, x: i32,
     form.add(Button::new("Apply").bounds(318, 394, 73, 21).enabled(false));
 }
 
+fn build_xp_pointer_options(ui: &mut Ui<()>, scheme: &str, desktop: u32, x: i32, y: i32) {
+    setup_xp_vm(ui, scheme, desktop);
+    let mut form = ui
+        .form()
+        .caption("Mouse Properties")
+        .position(x, y)
+        .size(404, 455)
+        .border(BorderStyle::Dialog)
+        .help(true);
+    pointer_options_body(&mut form);
+}
+
+fn build_classic_pointer_options(ui: &mut Ui<()>, scheme: &str, x: i32, y: i32) {
+    setup_classic_vm(ui, scheme);
+    let mut form = ui
+        .form()
+        .caption("Mouse Properties")
+        .position(x, y)
+        .size(404, 448)
+        .border(BorderStyle::Dialog)
+        .help(true);
+    pointer_options_body(&mut form);
+}
+
 struct XpPointerOptionsVm;
 
 impl Application for XpPointerOptionsVm {
@@ -1855,6 +1957,119 @@ fn draw_xp_appearance_preview(drawing: &mut Drawing) {
     }
 }
 
+/// The Appearance tab's client layout. Only the preview art and the two combo texts differ
+/// between Luna and the classic style (the client is 398×423 in both).
+fn appearance_body(
+    form: &mut bevel::FormBuilder<'_, ()>,
+    preview: fn(&mut Drawing),
+    style: &str,
+    scheme: &str,
+) {
+    let tabs = form.add(
+        TabControl::<()>::new()
+            .tabs([
+                "Themes",
+                "Desktop",
+                "Screen Saver",
+                "Appearance",
+                "Settings",
+            ])
+            .bounds(6, 7, 384, 380),
+    );
+    form.ui()[tabs].set_tab_index(3);
+    let mut sample = Canvas::new().bounds(23, 39, 354, 189);
+    sample.draw(preview);
+    form.add(sample);
+
+    form.add(Label::new("Windows and buttons:").bounds(21, 242, 160, 17));
+    let style_combo = form.add(
+        ComboBox::<()>::new()
+            .items([style])
+            .selected(0)
+            .bounds(21, 258, 197, 21),
+    );
+    form.ui().focus(style_combo);
+    form.add(Label::new("Color scheme:").bounds(21, 287, 120, 17));
+    form.add(
+        ComboBox::<()>::new()
+            .items([scheme])
+            .selected(0)
+            .bounds(21, 304, 197, 21),
+    );
+    form.add(Label::new("Font size:").bounds(21, 327, 100, 17));
+    form.add(
+        ComboBox::<()>::new()
+            .items(["Normal"])
+            .selected(0)
+            .bounds(21, 351, 197, 21),
+    );
+    form.add(Button::new("Effects...").bounds(296, 323, 81, 21));
+    form.add(Button::new("Advanced").bounds(296, 352, 81, 21));
+
+    form.add(Button::new("OK").bounds(156, 394, 73, 21).default(true));
+    form.add(Button::new("Cancel").bounds(237, 394, 73, 21));
+    form.add(Button::new("Apply").bounds(318, 394, 73, 21).enabled(false));
+}
+
+/// A classic-style appearance sample: the same sunken preview with grey sample windows and
+/// the Windows Standard scheme's navy caption (0a246a→a6caf0) over a #3a6ea5 desktop.
+/// Rectangles are measured from `08-display-appearance.crop.png`; the glyphs are bevel's.
+fn draw_classic_appearance_preview(drawing: &mut Drawing) {
+    drawing.fill_rect(Rect::new(0, 0, 354, 189), Color::rgb(0xd4d0c8));
+    drawing.frame_rect(Rect::new(1, 1, 352, 187), Color::rgb(0x404040));
+    drawing.fill_rect(Rect::new(2, 2, 350, 185), Color::rgb(0x3a6ea5));
+    // Inactive window behind (14,10): grey 3-D frame and an 80→c0 caption gradient.
+    drawing.fill_rect(Rect::new(14, 10, 306, 130), Color::rgb(0xd4d0c8));
+    for i in 0..6 {
+        let t = i as f32 / 5.0;
+        let mix = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * t) as u32;
+        let color = Color::rgb(mix(0x80, 0xc0) << 16 | mix(0x80, 0xc0) << 8 | mix(0x80, 0xc0));
+        drawing.fill_rect(Rect::new(16 + i * 50, 12, 51, 17), color);
+    }
+    drawing.fill_rect(Rect::new(16, 29, 302, 109), Color::rgb(0xffffff));
+    drawing.text(Point::new(24, 16), "Inactive Window", Color::rgb(0xc0c0c0));
+    for x in [262, 280, 298] {
+        drawing.fill_rect(Rect::new(x, 14, 15, 13), Color::rgb(0xd4d0c8));
+        drawing.frame_rect(Rect::new(x, 14, 15, 13), Color::rgb(0x000000));
+    }
+    // Active window (26,33): navy gradient caption, face frame, white client, menu bar.
+    drawing.fill_rect(Rect::new(26, 33, 318, 140), Color::rgb(0xd4d0c8));
+    for i in 0..6 {
+        let t = i as f32 / 5.0;
+        let mix = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * t) as u32;
+        let color = Color::rgb(mix(0x0a, 0xa6) << 16 | mix(0x24, 0xca) << 8 | mix(0x6a, 0xf0));
+        drawing.fill_rect(Rect::new(29 + i * 52, 36, 53, 17), color);
+    }
+    drawing.text(Point::new(34, 40), "Active Window", Color::rgb(0xffffff));
+    for x in [296, 314, 332] {
+        drawing.fill_rect(Rect::new(x, 39, 15, 13), Color::rgb(0xd4d0c8));
+        drawing.frame_rect(Rect::new(x, 39, 15, 13), Color::rgb(0x000000));
+    }
+    drawing.fill_rect(Rect::new(29, 53, 312, 19), Color::rgb(0xd4d0c8));
+    drawing.fill_rect(Rect::new(29, 73, 300, 84), Color::rgb(0xffffff));
+    drawing.text(Point::new(34, 76), "Window Text", Color::rgb(0x000000));
+    // Message box sample (104,72): navy caption over a face body and a default OK.
+    drawing.fill_rect(Rect::new(104, 72, 144, 78), Color::rgb(0xd4d0c8));
+    for i in 0..4 {
+        let t = i as f32 / 3.0;
+        let mix = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * t) as u32;
+        let color = Color::rgb(mix(0x0a, 0xa6) << 16 | mix(0x24, 0xca) << 8 | mix(0x6a, 0xf0));
+        drawing.fill_rect(Rect::new(107 + i * 36, 75, 36, 17), color);
+    }
+    drawing.text(Point::new(112, 79), "Message Box", Color::rgb(0xffffff));
+    drawing.fill_rect(Rect::new(139, 112, 76, 21), Color::rgb(0xd4d0c8));
+    drawing.frame_rect(Rect::new(139, 112, 76, 21), Color::rgb(0x000000));
+    drawing.text(Point::new(168, 116), "OK", Color::rgb(0x000000));
+    // The active window's scroll bar on its right edge, classic grey track and thumb.
+    drawing.fill_rect(Rect::new(321, 69, 21, 98), Color::rgb(0xd4d0c8));
+    for y in [69, 148] {
+        drawing.fill_rect(Rect::new(322, y, 19, 19), Color::rgb(0xd4d0c8));
+        drawing.frame_rect(Rect::new(322, y, 19, 19), Color::rgb(0x808080));
+    }
+    drawing.fill_rect(Rect::new(323, 92, 17, 50), Color::rgb(0xd4d0c8));
+    drawing.frame_rect(Rect::new(323, 92, 17, 50), Color::rgb(0x000000));
+}
+
 struct XpDisplayAppearanceVm;
 
 impl Application for XpDisplayAppearanceVm {
@@ -1869,51 +2084,39 @@ impl Application for XpDisplayAppearanceVm {
             .size(404, 455)
             .border(BorderStyle::Dialog)
             .help(true);
-        let tabs = form.add(
-            TabControl::<()>::new()
-                .tabs([
-                    "Themes",
-                    "Desktop",
-                    "Screen Saver",
-                    "Appearance",
-                    "Settings",
-                ])
-                .bounds(6, 7, 384, 380),
+        appearance_body(
+            &mut form,
+            draw_xp_appearance_preview,
+            "Windows XP style",
+            "Default (blue)",
         );
-        form.ui()[tabs].set_tab_index(3);
-        let mut preview = Canvas::new().bounds(23, 39, 354, 189);
-        preview.draw(draw_xp_appearance_preview);
-        form.add(preview);
-
-        form.add(Label::new("Windows and buttons:").bounds(21, 242, 160, 17));
-        let style = form.add(
-            ComboBox::<()>::new()
-                .items(["Windows XP style"])
-                .selected(0)
-                .bounds(21, 258, 197, 21),
-        );
-        form.ui().focus(style);
-        form.add(Label::new("Color scheme:").bounds(21, 287, 120, 17));
-        form.add(
-            ComboBox::<()>::new()
-                .items(["Default (blue)"])
-                .selected(0)
-                .bounds(21, 304, 197, 21),
-        );
-        form.add(Label::new("Font size:").bounds(21, 327, 100, 17));
-        form.add(
-            ComboBox::<()>::new()
-                .items(["Normal"])
-                .selected(0)
-                .bounds(21, 351, 197, 21),
-        );
-        form.add(Button::new("Effects...").bounds(296, 323, 81, 21));
-        form.add(Button::new("Advanced").bounds(296, 352, 81, 21));
-
-        form.add(Button::new("OK").bounds(156, 394, 73, 21).default(true));
-        form.add(Button::new("Cancel").bounds(237, 394, 73, 21));
-        form.add(Button::new("Apply").bounds(318, 394, 73, 21).enabled(false));
         XpDisplayAppearanceVm
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+struct ClassicDisplayAppearanceVm;
+
+impl Application for ClassicDisplayAppearanceVm {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        setup_classic_vm(ui, "Windows Classic");
+        let mut form = ui
+            .form()
+            .caption("Display Properties")
+            .position(22, 29)
+            .size(404, 448)
+            .border(BorderStyle::Dialog)
+            .help(true);
+        appearance_body(
+            &mut form,
+            draw_classic_appearance_preview,
+            "Windows Classic style",
+            "Windows Standard",
+        );
+        ClassicDisplayAppearanceVm
     }
 
     fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
@@ -2118,6 +2321,52 @@ fn draw_clock_vista(drawing: &mut Drawing, size: i32) {
     drawing.fill_rect(Rect::new(c - 2, c - 2, 4, 4), Color::rgb(0x404040));
 }
 
+/// The Date & Time tab's client layout, shared by Luna and the classic style (both have a
+/// 398×316 client).
+fn date_time_body(form: &mut bevel::FormBuilder<'_, ()>) {
+    form.add(
+        TabControl::<()>::new()
+            .tabs(["Date & Time", "Time Zone", "Internet Time"])
+            .bounds(6, 7, 384, 273),
+    );
+    form.add(GroupBox::new("Date").bounds(20, 38, 183, 204));
+    form.add(GroupBox::new("Time").bounds(213, 38, 173, 204));
+    form.add(
+        ComboBox::<()>::new()
+            .items(["December"])
+            .selected(0)
+            .bounds(27, 57, 75, 21),
+    );
+    form.add(Edit::new("2026").bounds(112, 57, 63, 21));
+    let mut year_spin = Canvas::new().bounds(175, 57, 18, 21);
+    year_spin.draw(|drawing: &mut Drawing| {
+        drawing.fill_rect(Rect::new(0, 0, 17, 21), Color::rgb(0xf5f4f0));
+        drawing.edge(Rect::new(0, 0, 17, 21), EdgeStyle::Raised);
+        drawing.fill_rect(Rect::new(6, 5, 5, 4), Color::rgb(0x404040));
+        drawing.fill_rect(Rect::new(6, 12, 5, 4), Color::rgb(0x404040));
+    });
+    form.add(year_spin);
+    let mut calendar = Canvas::new().bounds(28, 82, 159, 128);
+    calendar.draw(draw_calendar);
+    form.add(calendar);
+    let mut clock = Canvas::new().bounds(238, 46, 124, 132);
+    clock.draw(|drawing: &mut Drawing| draw_clock(drawing, 124));
+    form.add(clock);
+    form.add(Edit::new("10:04:01 PM").bounds(249, 200, 86, 20));
+    let mut time_spin = Canvas::new().bounds(335, 200, 18, 20);
+    time_spin.draw(|drawing: &mut Drawing| {
+        drawing.fill_rect(Rect::new(0, 0, 17, 21), Color::rgb(0xf5f4f0));
+        drawing.edge(Rect::new(0, 0, 17, 21), EdgeStyle::Raised);
+        drawing.fill_rect(Rect::new(6, 5, 5, 4), Color::rgb(0x404040));
+        drawing.fill_rect(Rect::new(6, 12, 5, 4), Color::rgb(0x404040));
+    });
+    form.add(time_spin);
+    form.add(Label::new("Current time zone:  Eastern Standard Time").bounds(16, 250, 340, 17));
+    form.add(Button::new("OK").bounds(156, 287, 73, 21).default(true));
+    form.add(Button::new("Cancel").bounds(237, 287, 73, 21));
+    form.add(Button::new("Apply").bounds(318, 287, 73, 21).enabled(false));
+}
+
 struct XpDateTimeVm;
 
 impl Application for XpDateTimeVm {
@@ -2132,54 +2381,60 @@ impl Application for XpDateTimeVm {
             .size(404, 348)
             .border(BorderStyle::Dialog)
             .help(true);
-        form.add(
-            TabControl::<()>::new()
-                .tabs(["Date & Time", "Time Zone", "Internet Time"])
-                .bounds(6, 7, 384, 273),
-        );
-        form.add(GroupBox::new("Date").bounds(20, 38, 183, 204));
-        form.add(GroupBox::new("Time").bounds(213, 38, 173, 204));
-        form.add(
-            ComboBox::<()>::new()
-                .items(["December"])
-                .selected(0)
-                .bounds(27, 57, 75, 21),
-        );
-        form.add(Edit::new("2026").bounds(112, 57, 63, 21));
-        let mut year_spin = Canvas::new().bounds(175, 57, 18, 21);
-        year_spin.draw(|drawing: &mut Drawing| {
-            drawing.fill_rect(Rect::new(0, 0, 17, 21), Color::rgb(0xf5f4f0));
-            drawing.edge(Rect::new(0, 0, 17, 21), EdgeStyle::Raised);
-            drawing.fill_rect(Rect::new(6, 5, 5, 4), Color::rgb(0x404040));
-            drawing.fill_rect(Rect::new(6, 12, 5, 4), Color::rgb(0x404040));
-        });
-        form.add(year_spin);
-        let mut calendar = Canvas::new().bounds(28, 82, 159, 128);
-        calendar.draw(draw_calendar);
-        form.add(calendar);
-        let mut clock = Canvas::new().bounds(238, 46, 124, 132);
-        clock.draw(|drawing: &mut Drawing| draw_clock(drawing, 124));
-        form.add(clock);
-        form.add(Edit::new("10:04:01 PM").bounds(249, 200, 86, 20));
-        let mut time_spin = Canvas::new().bounds(335, 200, 18, 20);
-        time_spin.draw(|drawing: &mut Drawing| {
-            drawing.fill_rect(Rect::new(0, 0, 17, 21), Color::rgb(0xf5f4f0));
-            drawing.edge(Rect::new(0, 0, 17, 21), EdgeStyle::Raised);
-            drawing.fill_rect(Rect::new(6, 5, 5, 4), Color::rgb(0x404040));
-            drawing.fill_rect(Rect::new(6, 12, 5, 4), Color::rgb(0x404040));
-        });
-        form.add(time_spin);
-        form.add(Label::new("Current time zone:  Eastern Standard Time").bounds(16, 250, 340, 17));
-        form.add(Button::new("OK").bounds(156, 287, 73, 21).default(true));
-        form.add(Button::new("Cancel").bounds(237, 287, 73, 21));
-        form.add(Button::new("Apply").bounds(318, 287, 73, 21).enabled(false));
+        date_time_body(&mut form);
         XpDateTimeVm
     }
 
     fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
 }
 
+struct ClassicDateTimeVm;
+
+impl Application for ClassicDateTimeVm {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        setup_classic_vm(ui, "Windows Classic");
+        let mut form = ui
+            .form()
+            .caption("Date and Time Properties")
+            .position(110, 110)
+            .size(404, 341)
+            .border(BorderStyle::Dialog)
+            .help(true);
+        date_time_body(&mut form);
+        ClassicDateTimeVm
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
 // --- XP Run ---------------------------------------------------------------------
+
+/// The Run dialog's client layout, shared by Luna and the classic style (both have a
+/// 341×154 client).
+fn run_body(form: &mut bevel::FormBuilder<'_, ()>) {
+    let mut icon = Canvas::new().bounds(7, 14, 34, 32);
+    icon.draw(|drawing: &mut Drawing| run_icon(drawing, 2, 2));
+    form.add(icon);
+    form.add(
+        Label::new(
+            "Type the name of a program, folder, document, or\n\
+             Internet resource, and Windows will open it for you.",
+        )
+        .bounds(54, 18, 285, 34),
+    );
+    form.add(Label::new("Open:").bounds(9, 64, 40, 17));
+    form.add(
+        ComboBox::<()>::new()
+            .items(["notepad"])
+            .selected(0)
+            .bounds(54, 60, 275, 21),
+    );
+    form.add(Button::new("OK").bounds(94, 115, 73, 21).default(true));
+    form.add(Button::new("Cancel").bounds(177, 115, 73, 21));
+    form.add(Button::new("&Browse...").bounds(260, 115, 73, 21));
+}
 
 struct XpRunVm;
 
@@ -2195,27 +2450,29 @@ impl Application for XpRunVm {
             .size(347, 186)
             .border(BorderStyle::Dialog)
             .help(true);
-        let mut icon = Canvas::new().bounds(7, 14, 34, 32);
-        icon.draw(|drawing: &mut Drawing| run_icon(drawing, 2, 2));
-        form.add(icon);
-        form.add(
-            Label::new(
-                "Type the name of a program, folder, document, or\n\
-                 Internet resource, and Windows will open it for you.",
-            )
-            .bounds(54, 18, 285, 34),
-        );
-        form.add(Label::new("Open:").bounds(9, 64, 40, 17));
-        form.add(
-            ComboBox::<()>::new()
-                .items(["notepad"])
-                .selected(0)
-                .bounds(54, 60, 275, 21),
-        );
-        form.add(Button::new("OK").bounds(94, 115, 73, 21).default(true));
-        form.add(Button::new("Cancel").bounds(177, 115, 73, 21));
-        form.add(Button::new("&Browse...").bounds(260, 115, 73, 21));
+        run_body(&mut form);
         XpRunVm
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+struct ClassicRunVm;
+
+impl Application for ClassicRunVm {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        setup_classic_vm(ui, "Windows Classic");
+        let mut form = ui
+            .form()
+            .caption("Run")
+            .position(5, 389)
+            .size(347, 179)
+            .border(BorderStyle::Dialog)
+            .help(true);
+        run_body(&mut form);
+        ClassicRunVm
     }
 
     fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
@@ -2889,7 +3146,247 @@ impl Application for VistaRunVm {
     fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
 }
 
-// --- the VM comparison driver ---------------------------------------------------
+// --- Windows XP SP3, Windows Classic style --------------------------------------
+//
+// Captures 01–32 in the xp-classic set use XP's "Windows Standard" scheme (d4d0c8 face,
+// 0a246a→a6caf0 caption), which is bevel's `Windows Classic` scheme; 33–35 use XP's
+// "Windows Classic" scheme (c0c0c0, 000080→1084d0), bevel's `Windows Standard`.
+
+const CLASSIC_STANDARD: &str = "Windows Classic";
+const CLASSIC_OLD: &str = "Windows Standard";
+
+struct ClassicNotepadVm;
+
+impl Application for ClassicNotepadVm {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        build_classic_notepad(ui, CLASSIC_STANDARD);
+        ClassicNotepadVm
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+struct ClassicNotepadFileMenuVm;
+
+impl Application for ClassicNotepadFileMenuVm {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        build_classic_notepad(ui, CLASSIC_STANDARD);
+        ClassicNotepadFileMenuVm
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+struct ClassicNotepadFormatMenuVm;
+
+impl Application for ClassicNotepadFormatMenuVm {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        build_classic_notepad(ui, CLASSIC_STANDARD);
+        ClassicNotepadFormatMenuVm
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+struct ClassicNotepadEditMenuVm;
+
+impl Application for ClassicNotepadEditMenuVm {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        build_classic_notepad(ui, CLASSIC_STANDARD);
+        ClassicNotepadEditMenuVm
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+struct ClassicNotepadOldVm;
+
+impl Application for ClassicNotepadOldVm {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        build_classic_notepad(ui, CLASSIC_OLD);
+        ClassicNotepadOldVm
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+struct ClassicNotepadFileMenuOldVm;
+
+impl Application for ClassicNotepadFileMenuOldVm {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        build_classic_notepad(ui, CLASSIC_OLD);
+        ClassicNotepadFileMenuOldVm
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+struct ClassicMouseButtonsVm;
+
+impl Application for ClassicMouseButtonsVm {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        build_classic_mouse(ui, CLASSIC_STANDARD, 44, 44);
+        ClassicMouseButtonsVm
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+struct ClassicPointerOptionsVm;
+
+impl Application for ClassicPointerOptionsVm {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        build_classic_pointer_options(ui, CLASSIC_STANDARD, 44, 44);
+        ClassicPointerOptionsVm
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+struct ClassicMouseOldVm;
+
+impl Application for ClassicMouseOldVm {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        build_classic_mouse(ui, CLASSIC_OLD, 44, 44);
+        ClassicMouseOldVm
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+struct ClassicMessageBoxVm;
+
+impl Application for ClassicMessageBoxVm {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        setup_classic_vm(ui, CLASSIC_STANDARD);
+        // Luna's message box and this one have the same 185×94 client; only the caption is
+        // shorter in the classic style (119 rather than 126 window rows).
+        let mut form = message_box_form(ui, "HTML Application", 308, 249, 191, 119);
+        let _ = add_warning_message(
+            &mut form,
+            Rect::new(11, 12, 28, 29),
+            61,
+            20,
+            Rect::new(57, 61, 73, 21),
+        );
+        ClassicMessageBoxVm
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+/// A simple Registry Editor: menu bar, key tree, value list and status bar. The capture's
+/// hives are shown as children of "My Computer"; icons and the real registry content are
+/// out of scope for this measurement render.
+struct ClassicRegeditVm;
+
+impl Application for ClassicRegeditVm {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        setup_classic_vm(ui, CLASSIC_STANDARD);
+        let mut form = ui
+            .form()
+            .caption("Registry Editor")
+            .position(132, 132)
+            .size(600, 406)
+            .menu(
+                Menu::new()
+                    .submenu(
+                        "&File",
+                        Menu::new()
+                            .item(MenuItem::new("&Import..."))
+                            .item(MenuItem::new("&Export..."))
+                            .separator()
+                            .item(MenuItem::new("&Print"))
+                            .separator()
+                            .item(MenuItem::new("E&xit")),
+                    )
+                    .submenu(
+                        "&Edit",
+                        Menu::new()
+                            .item(MenuItem::new("&New"))
+                            .separator()
+                            .item(MenuItem::new("&Modify"))
+                            .item(MenuItem::new("&Delete"))
+                            .item(MenuItem::new("Rena&me")),
+                    )
+                    .submenu(
+                        "&View",
+                        Menu::new()
+                            .item(MenuItem::new("&Status Bar"))
+                            .item(MenuItem::new("&Refresh")),
+                    )
+                    .submenu("&Favorites", Menu::new())
+                    .submenu("&Help", Menu::new().item(MenuItem::new("&Help Topics"))),
+            );
+        // Client origin (4, 23); a 19 px menu bar, then the tree and value panes, a sunken
+        // splitter at client x 220 and a 20 px status bar at client y 355.
+        let tree = form.add(
+            TreeView::<()>::new()
+                .show_buttons(true)
+                .show_lines(true)
+                .show_root(true)
+                .bounds(0, 19, 220, 336)
+                .root(TreeNode::new("My Computer").has_children(true)),
+        );
+        let root = form.ui()[tree].roots()[0];
+        for hive in [
+            "HKEY_CLASSES_ROOT",
+            "HKEY_CURRENT_USER",
+            "HKEY_LOCAL_MACHINE",
+            "HKEY_USERS",
+            "HKEY_CURRENT_CONFIG",
+        ] {
+            let _ = form.ui()[tree].add_child(root, TreeNode::new(hive));
+        }
+        form.ui()[tree].expand(root);
+        form.add(
+            ListView::<()>::new()
+                .column(Column::new("Name").width(170))
+                .column(Column::new("Type").width(110))
+                .column(Column::new("Data").width(292))
+                .items([
+                    ListItem::new("(Default)"),
+                    ListItem::new("Content Type"),
+                    ListItem::new("PerceivedType"),
+                ])
+                .bounds(220, 19, 372, 336),
+        );
+        form.add(
+            StatusBar::new()
+                .simple_text("My Computer")
+                .bounds(0, 355, 592, 20),
+        );
+        ClassicRegeditVm
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+// ---------------------------------------------------------------------------
+// The VM comparison driver
+// ---------------------------------------------------------------------------
 
 struct VmRow {
     case: String,
@@ -2943,9 +3440,34 @@ fn open_format_menu<A: Application>(harness: &mut Harness<A>) {
     harness.press_key(Key::Char('o'), Modifiers::NONE);
 }
 
+/// Alt, then Edit's `&e` mnemonic: opens the Edit menu as the classic capture does.
+fn open_edit_menu<A: Application>(harness: &mut Harness<A>) {
+    harness.press_key(Key::Alt, Modifiers::NONE);
+    harness.press_key(Key::Char('e'), Modifiers::NONE);
+}
+
 #[allow(clippy::too_many_arguments)]
 fn compare_vm<A: Application>(
     rows: &mut Vec<VmRow>,
+    guest: &str,
+    name: &str,
+    window: Rect,
+    crop_rect: Rect,
+    after: impl FnOnce(&mut Harness<A>),
+    standins: &str,
+    deltas: &str,
+) {
+    compare_vm_as(
+        rows, guest, guest, name, window, crop_rect, after, standins, deltas,
+    );
+}
+
+/// [`compare_vm`] with a separate output case prefix, so the `xp-classic` reference
+/// directory produces `classic-NN-…` case names.
+#[allow(clippy::too_many_arguments)]
+fn compare_vm_as<A: Application>(
+    rows: &mut Vec<VmRow>,
+    case_prefix: &str,
     guest: &str,
     name: &str,
     window: Rect,
@@ -2968,7 +3490,7 @@ fn compare_vm<A: Application>(
         "{guest}-{name}: the reference crop and the bevel crop must be the same size"
     );
 
-    let case = format!("{guest}-{name}");
+    let case = format!("{case_prefix}-{name}");
     let out = vm_out_dir();
     let blink = out.join(format!("{case}-blink"));
     std::fs::create_dir_all(&blink).expect("create VM blink directory");
@@ -3217,6 +3739,190 @@ fn vm_review() {
         |_| {},
         "Same as 06, with the Luna Silver scheme.",
         "Pointer, Snap To and Visibility icons are simple Canvas glyphs.",
+    );
+
+    // ----- Windows XP SP3, Windows Classic style --------------------------------
+    //
+    // The crops are the measured window rectangles only, so no desktop margin is compared.
+    // XP's "Windows Standard" scheme (captures 01–32) is bevel's `Windows Classic` scheme
+    // and XP's "Windows Classic" (33–35) is bevel's `Windows Standard`; setup_classic_vm
+    // documents the swap.
+    let classic_note = Rect::new(44, 58, 600, 404);
+    compare_vm_as::<ClassicNotepadVm>(
+        &mut rows,
+        "classic",
+        "xp-classic",
+        "01-notepad",
+        classic_note,
+        classic_note,
+        |_| {},
+        "The document is a Memo; the system UI font stands in for Notepad's fixed font.",
+        "Same 600×404 window as Luna 01: a 4 px frame and 18 px caption give a 6 px taller client, so the Memo is 341 (outer 358) rather than Luna's 333.",
+    );
+    compare_vm_as::<ClassicNotepadFileMenuVm>(
+        &mut rows,
+        "classic",
+        "xp-classic",
+        "02-notepad-file-menu",
+        classic_note,
+        classic_note,
+        open_file_menu::<ClassicNotepadFileMenuVm>,
+        "The document is a Memo; the File menu is opened with Alt+Down and uses bevel menu art.",
+        "The crop is the full window rectangle (the classic menu popup sits inside it); the menu bar is the measured 19 px.",
+    );
+    compare_vm_as::<ClassicNotepadFormatMenuVm>(
+        &mut rows,
+        "classic",
+        "xp-classic",
+        "03-notepad-format-menu",
+        classic_note,
+        classic_note,
+        open_format_menu::<ClassicNotepadFormatMenuVm>,
+        "The Format menu is opened with Alt and the `&o` mnemonic.",
+        "The crop is the full window rectangle; the classic menu bar and popup are bevel menu art.",
+    );
+    compare_vm_as::<ClassicMouseButtonsVm>(
+        &mut rows,
+        "classic",
+        "xp-classic",
+        "04-mouse-buttons",
+        Rect::new(44, 44, 404, 448),
+        Rect::new(44, 44, 404, 448),
+        |_| {},
+        "The mouse picture and folder preview are blank sunken Canvas boxes; buttons, tabs, group boxes, slider and check boxes are real bevel widgets.",
+        "The client is the same 398×423 as Luna 04; the window is 404×448 with the classic 3 px dialog frame and 18 px caption, seated at (44,44).",
+    );
+    compare_vm_as::<ClassicMouseButtonsVm>(
+        &mut rows,
+        "classic",
+        "xp-classic",
+        "05-mouse-buttons-hover-apply",
+        Rect::new(44, 44, 404, 448),
+        Rect::new(44, 44, 404, 448),
+        |_| {},
+        "Same as 04; the OS pointer is not drawn and Apply is disabled in the capture.",
+        "The only pixel differences from 04 are outside the window, so this case reuses the 04 render.",
+    );
+    compare_vm_as::<ClassicPointerOptionsVm>(
+        &mut rows,
+        "classic",
+        "xp-classic",
+        "06-mouse-pointer-options",
+        Rect::new(44, 44, 404, 448),
+        Rect::new(44, 44, 404, 448),
+        |_| {},
+        "Pointer, Snap To and Visibility icons are simple Canvas glyphs; sliders and check boxes are real widgets.",
+        "Same 398×423 client as Luna 06, re-seated to (44,44); the window is 404×448.",
+    );
+    compare_vm_as::<ClassicDisplayAppearanceVm>(
+        &mut rows,
+        "classic",
+        "xp-classic",
+        "08-display-appearance",
+        Rect::new(22, 29, 404, 448),
+        Rect::new(22, 29, 404, 448),
+        |_| {},
+        "The appearance preview is an original Canvas drawing of the classic sample (grey frames, navy caption, face message box); the combo boxes, buttons and tabs are real widgets.",
+        "Same origin as Luna 08 and the same 398×423 client; the window is 7 px shorter. The preview layout reuses the XP sample rectangles with the Windows Standard colours, so its pixels are a stand-in, not a measured copy.",
+    );
+    compare_vm_as::<ClassicMessageBoxVm>(
+        &mut rows,
+        "classic",
+        "xp-classic",
+        "23-message-box",
+        Rect::new(308, 249, 191, 119),
+        Rect::new(308, 249, 191, 119),
+        |_| {},
+        "The warning icon is a Canvas triangle with an exclamation mark; the text and OK button are real widgets.",
+        "Same 185×94 client as Luna 23 (1 px higher, 7 px shorter window); the icon, text and 73×21 OK sit at the same client coordinates.",
+    );
+    compare_vm_as::<ClassicDateTimeVm>(
+        &mut rows,
+        "classic",
+        "xp-classic",
+        "24-date-and-time",
+        Rect::new(110, 110, 404, 341),
+        Rect::new(110, 110, 404, 341),
+        |_| {},
+        "The month calendar and analog clock are Canvas stand-ins; the year/time spin buttons are Canvas glyphs; combos, edit fields, labels and buttons are real widgets.",
+        "Same 398×316 client as Luna 24, re-seated to (110,110); the window is 404×341.",
+    );
+    compare_vm_as::<ClassicRunVm>(
+        &mut rows,
+        "classic",
+        "xp-classic",
+        "25-run-dialog",
+        Rect::new(5, 389, 347, 179),
+        Rect::new(5, 389, 347, 179),
+        |_| {},
+        "The Run icon is a simple Canvas glyph; the text, Open combo and buttons are real widgets.",
+        "Same 341×154 client as Luna 25, re-seated to (5,389); the window is 347×179.",
+    );
+    compare_vm_as::<ClassicNotepadEditMenuVm>(
+        &mut rows,
+        "classic",
+        "xp-classic",
+        "30-notepad-edit-menu",
+        classic_note,
+        classic_note,
+        open_edit_menu::<ClassicNotepadEditMenuVm>,
+        "The document is a Memo; the Edit menu is opened with Alt and the `&e` mnemonic.",
+        "The crop is the full 600×404 window; the measured 19 px menu bar and the Edit popup are bevel menu art.",
+    );
+    compare_vm_as::<ClassicRegeditVm>(
+        &mut rows,
+        "classic",
+        "xp-classic",
+        "31-regedit-tree",
+        Rect::new(132, 132, 600, 406),
+        Rect::new(132, 132, 600, 406),
+        |_| {},
+        "A simple Registry Editor: menu bar, TreeView of the five hives under My Computer, a ListView value pane and a status bar. No icons or real registry content.",
+        "The measured panes are a 220 px tree, a sunken splitter at client x 220 and a 20 px status bar at client y 355. The tree's hive rows are added programmatically; regedit's own toolbar/state is not reproduced.",
+    );
+    compare_vm_as::<ClassicWordPadVm>(
+        &mut rows,
+        "classic",
+        "xp-classic",
+        "32-wordpad-toolbar",
+        Rect::new(22, 29, 600, 404),
+        Rect::new(22, 29, 600, 404),
+        |_| {},
+        "Menu bar, two ToolBars, three ComboBoxes, a Canvas ruler, a white document Canvas, a scroll bar and a status bar; the glyphs are Canvas text.",
+        "Seated at (22,29) with the same 600×404 window and 592 px client width as the Luna WordPad builder; the classic client is 6 px taller.",
+    );
+    compare_vm_as::<ClassicNotepadOldVm>(
+        &mut rows,
+        "classic",
+        "xp-classic",
+        "33-notepad-windows-classic-scheme",
+        classic_note,
+        classic_note,
+        |_| {},
+        "Same Notepad builder as 01, with bevel's Windows Standard scheme (XP's Windows Classic).",
+        "The c0c0c0 face, 000080→1084d0 caption and black 3-D dark shadow are the measured scheme colours.",
+    );
+    compare_vm_as::<ClassicNotepadFileMenuOldVm>(
+        &mut rows,
+        "classic",
+        "xp-classic",
+        "34-notepad-file-menu-windows-classic-scheme",
+        classic_note,
+        classic_note,
+        open_file_menu::<ClassicNotepadFileMenuOldVm>,
+        "Same as 02 with bevel's Windows Standard scheme (XP's Windows Classic).",
+        "The menu highlight and popup border take the c0c0c0/000080 scheme colours.",
+    );
+    compare_vm_as::<ClassicMouseOldVm>(
+        &mut rows,
+        "classic",
+        "xp-classic",
+        "35-mouse-buttons-windows-classic-scheme",
+        Rect::new(44, 44, 404, 448),
+        Rect::new(44, 44, 404, 448),
+        |_| {},
+        "Same as 04 with bevel's Windows Standard scheme (XP's Windows Classic).",
+        "The c0c0c0 face, 000080→1084d0 caption and black dark shadow are the measured scheme colours.",
     );
 
     // ----- Windows Vista SP2, Vista Basic ---------------------------------------
