@@ -17,23 +17,29 @@ the harness test checks.
 ## What is real and what is a stand-in
 
 The toolbar, menus, palette, Object Inspector, project tree, message list, status bar,
-splitters and the two code pages are real bevel widgets. Only the form designer and the
-inspector's value cell are [`Canvas`] drawings:
+splitters and the two code pages are real bevel widgets. Only the form designer is a
+[`Canvas`] drawing:
 
 - **Form1**: a dotted design grid with a Button, Edit, Label and CheckBox. Clicking a control
   selects it (eight resize handles); clicking the form background selects the form. The
-  Object Inspector's component box follows, and its Properties page lists Name, Caption,
-  Left, Top, Width, Height, Visible and Enabled. The selected value cell is painted as a
-  read-only edit field; pick a property, edit the value in the edit under the list, and the
-  designer repaints.
+  Object Inspector's component box follows, and its Properties page is a real `PropertyGrid`
+  with no column header: the selected row's value cell is a white editor and the others are
+  plain values. Click a value to edit text and numbers in place, use the drop-down for
+  booleans, `Align`/`Cursor` enums and colours (it appears on the selected row), double-click
+  a boolean or enum to toggle/cycle, drag the divider, and expand the Font row for its nested
+  Name/Size/Style rows. Values commit on Enter and revert on Escape; the designer repaints
+  from the committed values. The Font row's ellipsis reports that it would open a font
+  dialog. The Events page is a second grid; double-clicking a handler row reports that it
+  would create the handler.
 - **Unit1.cpp / Unit1.h**: live [`Memo`] widgets with the sample source and a line-number
   gutter that follows their scroll position through the Memo's user-action `on_scroll`
   message. They edit, select, scroll and undo like a Win32 multiline edit; syntax colouring
   and find/replace are still missing, and the UI face stands in for a monospace strike.
 
 `GAPS.md` lists everything the real tools do that this demo cannot, with an API suggestion
-for each: docking, tool-window captions, a property grid with inline editors, a real code
-editor, toolbar customization, palette scrolling, designer drag/resize, and so on.
+for each: docking, tool-window captions, property grouping and sorting, modal font/colour
+pickers, a real code editor, toolbar customization, palette scrolling, designer drag/resize,
+and so on.
 
 ## Theme fonts
 
@@ -55,8 +61,10 @@ and Vista UI faces and OFL-1.1 for the Vista menu/caption faces. See
 - `ide`, `ide_xp` and `ide_vista` snapshots, and a check that switching back to Classic is
   pixel-identical to the first frame;
 - clicking Button1 in the designer selects it, fills the component box and shows its
-  properties and caption;
-- editing the Caption value in the Object Inspector updates the component and the list;
+  properties and caption in the Properties grid;
+- editing the Caption value through the grid's inline editor updates the component and the
+  grid;
+- double-clicking the Events grid's OnClick row reports that it would create a handler;
 - the project tree switches the code pages and selects the form;
 - the line-number gutter follows a scroll to the end of the code (`ide_scrolled`);
 - the View menu's Theme submenu switches to XP (asserted through the status bar);

@@ -555,6 +555,8 @@ pub enum Role {
     Header,
     Table,
     Tree,
+    /// A two-column name/value property grid (the Object Inspector's grid).
+    PropertyGrid,
 }
 
 /// The mouse pointer's shape over a widget.

@@ -446,6 +446,14 @@ impl<M: 'static> Edit<M> {
         self.text.set_text(&text.into());
     }
 
+    /// Drops the focus without an event context, for a grid that paints a passive editor for
+    /// its selected row (no caret or selection band).
+    pub(crate) fn clear_focus(&mut self) {
+        self.focused = false;
+        self.selecting = false;
+        self.preedit.clear();
+    }
+
     pub fn set_read_only(&mut self, read_only: bool) {
         self.read_only = read_only;
     }

@@ -661,8 +661,9 @@ seen" details but are not acceptance gates (the original-art rule in §7.4).
    2026-12-12; see [docs/milestones/M4.md](docs/milestones/M4.md).
 6. **M5 – docking**: virtual and native floating windows, dock guides, layout persistence,
    Wayland work.
-7. **M6 – polish**: PropertyGrid, file dialogs, AccessKit, documentation, crates.io
-   release. (`Memo` shipped after M4, ahead of the milestone; see the M4 "After M4" notes.)
+7. **M6 – polish**: file dialogs, AccessKit, documentation, crates.io release.
+   (`PropertyGrid` and `Memo` shipped after M4, ahead of the milestone; see the M4 "After M4"
+   notes.)
 
 ## 18. Open questions
 

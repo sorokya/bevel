@@ -3,10 +3,10 @@
 Phase 1 builds the *layout* from existing widgets. Everything below is a feature the
 reference IDEs have that bevel does not, with the real behaviour and a suggested API. Several
 items are visible in the demo as deliberate stand-ins: the form designer is a `Canvas`
-drawing, the inspector edits values in one `Edit` below the grid rather than in the grid, and
-every pane is a plain `Panel` with a centred caption instead of a docked tool window. The two
-code pages are live `Memo` widgets with a line-number gutter; syntax colouring is still
-missing.
+drawing and every pane is a plain `Panel` with a centred caption instead of a docked tool
+window. The two code pages are live `Memo` widgets with a line-number gutter; syntax
+colouring is still missing. The Object Inspector is now a real two-column `PropertyGrid`
+with inline editors, drop-down lists and nested rows (item 5).
 
 The suggestions keep the design rules in `DESIGN.md`: retained widgets, `Handle<W>`,
 messages from user actions only, no `Rc<RefCell<…>>` in app code, no new dependencies, and
@@ -65,27 +65,45 @@ enums, a colour picker for colours, a modal font dialog for fonts, and a small e
 button for nested editors. Pressing Escape cancels, Enter commits, and Tab moves to the next
 row.
 
-**Needed API.** `PropertyGrid` with typed `Property` rows (`Text`, `Integer { min, max }`,
-`Bool`, `Enum(&[…])`, `Color`, `Font`, `ReadOnly`), `get`/`set` closures or a `PropertySource`
-trait, `on_edit`, and `invalidate`. Until it exists, the demo uses a report `ListView` plus an
-`Edit` under it; the gap is called out in the README.
+**Now.** `bevel::PropertyGrid` (done 2026-12-13) is the CB5/VS2002 grid: a draggable divider,
+16 px rows with dotted Classic/solid themed lines, a Classic `clBtnFace` background and white
+selected-row editor (XP/Vista keep the window-coloured field), an inline `Edit` for text and
+integers (digits only, clamped on commit), drop-down lists for booleans and enums, a
+named-colour list with swatches, a `+`/`−` expander with indented child rows and an ellipsis
+button that sends `on_activate` for an app dialog. Only the selected row shows its white value
+editor and its drop/ellipsis button; the others are plain values. Up/Down/PgUp/PgDn/Home/End,
+typing, Enter/Escape, Tab/Shift+Tab, Alt+Down, Ctrl+Enter and `+`/`-`/Left/Right all work; the
+grid is accessible as `Role::PropertyGrid`. `on_change(id, Value)`, `on_select(id)` and
+`on_activate(id)` report user actions; `set_value`/`set_rows`/`select` are silent. The demo's
+Properties and Events pages are both grids; the Font row has nested Name/Size/Style rows and
+its ellipsis is wired to a "would open the font dialog" status message.
+
+**Still wanted.** A numeric spin button (integers use a plain edit), a real modal
+font/colour dialog, category headers/sorting (item 6), a generalized `PropertyEditor` trait
+(item 7), images in a value cell, value copy/paste, undo and a right-click menu. The Event
+grid also needs the real handler-stub generation of item 8. `Value` is a plain enum, so an
+app that needs a custom value type still has to map it to text or a set.
 
 ### 6. Grouped, categorised properties
 
 **Real behaviour.** Properties can be grouped by category (Visual, Layout, Events) with
 collapsible headers, sorted alphabetically or by category.
 
-**Needed API.** `PropertyGrid::group("Layout", rows)` and `sort(PropertySort::{Name,
-Category})`.
+**Partly.** `PropertyGrid` has nested rows and expanders, so a manually built "category"
+row can hold its properties as children. There is no `group("Layout", rows)` helper, no
+category header style and no `sort(PropertySort::{Name, Category})`; the demo lists
+properties in the order the real inspector uses.
 
 ### 7. Drop-down and modal value editors
 
 **Real behaviour.** Caption colours, fonts, image lists and event handlers pick from a modal
 dialog or a combo box embedded in the cell.
 
-**Needed API.** `PropertyEditor` trait with `paint`, `edit`, `commit` and modal hooks;
-`ui.choose_color`, `ui.choose_font` helpers. A `PropertyGrid` should be able to open a
-message-box style modal editor anchored to a cell.
+**Partly.** `PropertyGrid` opens a list popup anchored under the value cell for booleans,
+enums and named colours, and an ellipsis row sends `on_activate` so the app can open its own
+modal dialog. There is no built-in colour/font chooser (`ui.choose_color`/`ui.choose_font`),
+no image-list editor, and no `PropertyEditor` trait for an app-defined cell editor; the
+demo's font ellipsis only reports that it would open a dialog.
 
 ### 8. Component box with component hierarchy and event generation
 
@@ -93,9 +111,10 @@ message-box style modal editor anchored to a cell.
 menu, timer, data source) in a tree-like order. Double-clicking an event creates a stub in the
 source and jumps to it.
 
-**Needed API.** A `ComboBox` item model that can express hierarchy (indented items or a
-`ComboItem { text, level, image }`), plus `PropertyGrid::on_event_activate` for the app to
-generate handlers. The demo's flat combo is enough for five controls.
+**Partly.** The Events page is now a second `PropertyGrid`: its rows show the current handler
+and double-clicking one sends `on_activate`, which the demo answers with "would create
+handler for …". The component box is still a flat `ComboBox`, no source is edited, and the
+grid cannot show a hierarchy in the box itself.
 
 ## Code editor
 
@@ -311,6 +330,8 @@ built-in drawing only.
 **Real behaviour.** The IDE is fully usable by keyboard, including the designer (arrow keys
 move controls, Tab cycles), and exposes roles and names to screen readers.
 
-**Needed API.** AccessKit wiring (`DESIGN.md` §11) and keyboard navigation in the new
-`DesignSurface`/`PropertyGrid`. The demo's Canvas designer takes mouse clicks only and has no
-Accessible name beyond its role.
+**Needed API.** AccessKit wiring (`DESIGN.md` §11) and keyboard navigation in the
+`DesignSurface`. The `PropertyGrid` is already fully keyboard-navigable (arrows, pages,
+Home/End, typing, Enter/Escape, Tab, Alt+Down, Ctrl+Enter and the tree keys) and exposes
+its role, name, value and a boolean row's checked state; the designer still takes mouse
+clicks only.

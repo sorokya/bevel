@@ -72,9 +72,10 @@ pub use widget::{Accessible, Align, Anchors, Constraints, Container, Handle, Rol
 pub use widgets::{
     Alignment, Bevel, Button, Canvas, CheckBox, CheckState, Column, ComboBox, ComboStyle, Drawing,
     EdgeStyle, Edit, GroupBox, Header, ImageView, Label, ListBox, ListItem, ListView, Memo, NodeId,
-    PageControl, Panel, PanelBevel, ProgressBar, RadioButton, ScrollBar, ScrollBars, ScrollBox,
-    Splitter, StatusBar, StatusPanel, TabControl, TabSheet, TickMarks, ToolBar, ToolButton,
-    ToolButtonStyle, TrackBar, TreeNode, TreeView, Viewport, ViewportCx, ViewportRenderer,
+    PageControl, Panel, PanelBevel, ProgressBar, PropertyGrid, PropertyId, PropertyKind,
+    PropertyRow, RadioButton, ScrollBar, ScrollBars, ScrollBox, Splitter, StatusBar, StatusPanel,
+    TabControl, TabSheet, TickMarks, ToolBar, ToolButton, ToolButtonStyle, TrackBar, TreeNode,
+    TreeView, Value, Viewport, ViewportCx, ViewportRenderer,
 };
 
 /// Testing apps without a display: simulated input and snapshot tests.

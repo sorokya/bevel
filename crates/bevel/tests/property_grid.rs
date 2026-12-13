@@ -1,0 +1,610 @@
+//! The property grid (the Object Inspector's two-column grid): keyboard and mouse
+//! navigation, inline editing and validation, drop-down lists, nested rows, the divider,
+//! scrolling, silent setters, accessibility and snapshots in every theme.
+
+#![cfg(not(target_arch = "wasm32"))]
+
+#[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
+use bevel::Theme;
+use bevel::{
+    Application, Button, CheckState, Color, Font, Handle, Key, Modifiers, Point, Rect, Scheme, Ui,
+    Value, testing::Harness,
+};
+use bevel::{PropertyGrid, PropertyId, PropertyRow};
+
+const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
+#[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
+const XP_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf");
+#[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
+const CAPTION_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf");
+#[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
+const VISTA_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
+#[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
+const VISTA_UI_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf");
+
+// Row ids used by the app and the tests.
+const NAME: PropertyId = PropertyId::new(0);
+const CAPTION: PropertyId = PropertyId::new(1);
+const LEFT: PropertyId = PropertyId::new(2);
+const TOP: PropertyId = PropertyId::new(3);
+const ENABLED: PropertyId = PropertyId::new(4);
+const VISIBLE: PropertyId = PropertyId::new(5);
+const ALIGN: PropertyId = PropertyId::new(6);
+const COLOR: PropertyId = PropertyId::new(7);
+const FONT_ROW: PropertyId = PropertyId::new(8);
+const FONT_NAME: PropertyId = PropertyId::new(9);
+const FONT_SIZE: PropertyId = PropertyId::new(10);
+const FONT_STYLE: PropertyId = PropertyId::new(11);
+const COMPONENT: PropertyId = PropertyId::new(12);
+
+const ALIGNMENTS: [&str; 6] = [
+    "alNone", "alTop", "alBottom", "alLeft", "alRight", "alClient",
+];
+
+#[derive(Debug, Clone, PartialEq)]
+enum Msg {
+    Change(PropertyId, Value),
+    Activate(PropertyId),
+    Select(PropertyId),
+}
+
+struct GridApp {
+    grid: Handle<PropertyGrid<Msg>>,
+    after: Handle<Button<Msg>>,
+    log: Vec<Msg>,
+}
+
+fn sample_rows() -> Vec<PropertyRow> {
+    vec![
+        PropertyRow::text("Name", "Button1").id(NAME),
+        PropertyRow::text("Caption", "&OK").id(CAPTION),
+        PropertyRow::integer("Left", 16, 0, 1000).id(LEFT),
+        PropertyRow::integer("Top", 18, 0, 1000).id(TOP),
+        PropertyRow::bool("Enabled", true).id(ENABLED),
+        PropertyRow::bool("Visible", false).id(VISIBLE),
+        PropertyRow::choice("Align", ALIGNMENTS, 0).id(ALIGN),
+        PropertyRow::color("Color", Color::rgb(0xff0000)).id(COLOR),
+        PropertyRow::ellipsis("Font", "Tahoma")
+            .id(FONT_ROW)
+            .expanded(true)
+            .child(PropertyRow::text("Name", "Tahoma").id(FONT_NAME))
+            .child(PropertyRow::integer("Size", 8, 1, 1638).id(FONT_SIZE))
+            .child(PropertyRow::set("Style", ["fsBold"]).id(FONT_STYLE)),
+        PropertyRow::read_only("Component", "TButton").id(COMPONENT),
+    ]
+}
+
+impl Application for GridApp {
+    type Message = Msg;
+
+    fn init(ui: &mut Ui<Msg>) -> Self {
+        ui.set_font(Font::from_bytes(FONT).expect("valid font"));
+        #[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
+        {
+            ui.set_theme_font(
+                "bevel XP Sans",
+                Font::from_bytes(XP_FONT).expect("the XP strike"),
+            );
+            ui.set_theme_font(
+                "bevel Caption Sans",
+                Font::from_bytes(CAPTION_FONT).expect("the caption strike"),
+            );
+            ui.set_theme_font(
+                "bevel UI Sans",
+                Font::from_bytes(VISTA_FONT).expect("the Vista strike"),
+            );
+            ui.set_theme_font(
+                "bevel Vista UI Sans",
+                Font::from_bytes(VISTA_UI_FONT).expect("the Vista UI strike"),
+            );
+        }
+        let mut form = ui
+            .form()
+            .caption("Property grid")
+            .position(8, 8)
+            .size(360, 320);
+        let mut widget = PropertyGrid::new()
+            .name("Properties")
+            .bounds(10, 10, 320, 280);
+        for row in sample_rows() {
+            widget = widget.row(row);
+        }
+        let grid = form.add(
+            widget
+                .on_change(Msg::Change)
+                .on_activate(Msg::Activate)
+                .on_select(Msg::Select),
+        );
+        let after = form.add(Button::new("After").bounds(10, 296, 75, 23));
+        GridApp {
+            grid,
+            after,
+            log: Vec::new(),
+        }
+    }
+
+    fn update(&mut self, message: Msg, _ui: &mut Ui<Msg>) {
+        self.log.push(message);
+    }
+}
+
+fn harness() -> Harness<GridApp> {
+    Harness::new(400, 360).expect("a GPU adapter")
+}
+
+fn row_height(h: &mut Harness<GridApp>) -> i32 {
+    h.ui().text_size("Ag", false).height + 3
+}
+
+fn row_y(h: &mut Harness<GridApp>, rect: Rect, index: i32) -> i32 {
+    rect.y + 2 + index * row_height(h) + row_height(h) / 2
+}
+
+fn value_x(h: &mut Harness<GridApp>, grid: Handle<PropertyGrid<Msg>>) -> i32 {
+    let rect = h.widget_rect(grid).expect("laid out");
+    rect.x + 2 + h.ui()[grid].name_width() + 2
+}
+
+fn click_row_name(h: &mut Harness<GridApp>, index: i32) {
+    let grid = h.app().grid;
+    let rect = h.widget_rect(grid).unwrap();
+    let width = h.ui()[grid].name_width();
+    let y = row_y(h, rect, index);
+    h.click(Point::new(rect.x + 2 + width / 2, y));
+}
+
+fn click_row_value(h: &mut Harness<GridApp>, index: i32) {
+    let grid = h.app().grid;
+    let rect = h.widget_rect(grid).unwrap();
+    let x = value_x(h, grid) + 5;
+    let y = row_y(h, rect, index);
+    h.click(Point::new(x, y));
+}
+
+fn click_drop_button(h: &mut Harness<GridApp>, index: i32) {
+    let grid = h.app().grid;
+    let rect = h.widget_rect(grid).unwrap();
+    let y = row_y(h, rect, index);
+    h.click(Point::new(rect.right() - 2 - 8, y));
+}
+
+/// Clicks item `item` in an open drop-down anchored under row `index`.
+fn click_drop_item(h: &mut Harness<GridApp>, index: i32, item: i32) {
+    let grid = h.app().grid;
+    let rect = h.widget_rect(grid).unwrap();
+    let row = row_height(h);
+    let x = value_x(h, grid) + 20;
+    let y = rect.y + 2 + index * row + row + 1 + item * row + row / 2;
+    h.click(Point::new(x, y));
+}
+
+/// The modifiers of Ctrl+Enter, Command+Enter on macOS.
+fn command_enter() -> Modifiers {
+    if cfg!(target_os = "macos") {
+        Modifiers {
+            logo: true,
+            ..Modifiers::NONE
+        }
+    } else {
+        Modifiers::CTRL
+    }
+}
+
+#[test]
+fn renders_classic_in_both_schemes() {
+    let mut h = harness();
+    h.assert_snapshot("property_grid_classic");
+    h.ui().set_scheme(Scheme::windows_classic());
+    h.assert_snapshot("property_grid_windows_classic");
+}
+
+#[test]
+fn renders_the_selected_rows_inline_editor() {
+    let mut h = harness();
+    let grid = h.app().grid;
+    h.ui()[grid].select(COLOR);
+    h.assert_snapshot("property_grid_selected_color");
+}
+
+#[test]
+fn renders_at_two_times() {
+    let mut h = Harness::<GridApp>::with_scale(400, 360, 2).expect("a GPU adapter");
+    h.assert_snapshot("property_grid_2x");
+}
+
+#[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
+#[test]
+fn renders_the_selected_rows_editor_in_xp_and_vista() {
+    let mut h = harness();
+    let grid = h.app().grid;
+    h.ui()[grid].select(COLOR);
+    h.ui()
+        .set_theme(Theme::xp().expect("the XP theme is embedded"));
+    h.assert_snapshot("property_grid_selected_color_xp");
+    h.ui()
+        .set_theme(Theme::vista().expect("the Vista theme is embedded"));
+    h.assert_snapshot("property_grid_selected_color_vista");
+}
+
+#[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
+#[test]
+fn renders_in_xp_and_vista() {
+    let mut h = harness();
+    h.ui()
+        .set_theme(Theme::xp().expect("the XP theme is embedded"));
+    h.assert_snapshot("property_grid_xp");
+    h.ui()
+        .set_theme(Theme::vista().expect("the Vista theme is embedded"));
+    h.assert_snapshot("property_grid_vista");
+}
+
+#[test]
+fn arrows_home_end_and_pages_move_the_selection() {
+    let mut h = harness();
+    let grid = h.app().grid;
+    h.focus_widget(grid);
+    let selected = |h: &mut Harness<GridApp>| h.ui()[grid].selected();
+    assert_eq!(selected(&mut h), Some(NAME));
+
+    h.press_key(Key::Down, Modifiers::NONE);
+    assert_eq!(selected(&mut h), Some(CAPTION));
+    assert_eq!(
+        h.ui()[grid].top_row(),
+        0,
+        "moving to a row that is already visible does not scroll"
+    );
+    h.press_key(Key::End, Modifiers::NONE);
+    assert_eq!(selected(&mut h), Some(COMPONENT));
+    h.press_key(Key::Up, Modifiers::NONE);
+    assert_eq!(selected(&mut h), Some(FONT_STYLE));
+    h.press_key(Key::Home, Modifiers::NONE);
+    assert_eq!(selected(&mut h), Some(NAME));
+    h.press_key(Key::PageDown, Modifiers::NONE);
+    assert_eq!(selected(&mut h), Some(COMPONENT), "a page reaches the end");
+    h.press_key(Key::PageUp, Modifiers::NONE);
+    assert_eq!(selected(&mut h), Some(NAME), "page keys stay in range");
+
+    // Only real changes are reported.
+    let selects = h
+        .app()
+        .log
+        .iter()
+        .filter(|message| matches!(message, Msg::Select(_)))
+        .count();
+    assert_eq!(selects, 6);
+}
+
+#[test]
+fn clicking_the_name_and_value_cells_selects_rows() {
+    let mut h = harness();
+    let grid = h.app().grid;
+    h.render();
+    click_row_name(&mut h, 2);
+    assert_eq!(h.ui()[grid].selected(), Some(LEFT));
+    click_row_name(&mut h, 3);
+    assert_eq!(h.ui()[grid].selected(), Some(TOP));
+    // A click on the value of a text row starts its inline edit without a change yet.
+    click_row_value(&mut h, 1);
+    assert_eq!(h.ui()[grid].selected(), Some(CAPTION));
+    h.type_text("X");
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert_eq!(
+        h.ui()[grid].value(CAPTION),
+        Some(&Value::Text("X".to_owned()))
+    );
+}
+
+#[test]
+fn the_selected_row_keeps_a_white_editor_without_focus() {
+    let mut h = harness();
+    let grid = h.app().grid;
+    let after = h.app().after;
+    h.focus_widget(grid);
+    h.ui()[grid].select(CAPTION);
+    // Focus elsewhere: the selection stays, the editor stays visible, but no caret is drawn.
+    h.focus_widget(after);
+    let image = h.render();
+    let rect = h.widget_rect(grid).unwrap();
+    let x = value_x(&mut h, grid) + 80;
+    let selected_y = row_y(&mut h, rect, 1);
+    let other_y = row_y(&mut h, rect, 0);
+    assert_eq!(h.ui()[grid].selected(), Some(CAPTION));
+    assert_eq!(
+        image.pixel(x as u32, selected_y as u32),
+        [0xff, 0xff, 0xff, 0xff],
+        "the selected row's value cell is a white editor"
+    );
+    assert_eq!(
+        image.pixel(x as u32, other_y as u32),
+        [0xc0, 0xc0, 0xc0, 0xff],
+        "an unselected row's value cell is the button-face background"
+    );
+}
+
+#[test]
+fn typing_commits_and_escape_reverts() {
+    let mut h = harness();
+    let grid = h.app().grid;
+    h.focus_widget(grid);
+    h.press_key(Key::Down, Modifiers::NONE); // Caption
+    // Enter enters the editor with the text selected; typing replaces it.
+    h.press_key(Key::Enter, Modifiers::NONE);
+    h.type_text("Hi");
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert_eq!(
+        h.ui()[grid].value(CAPTION),
+        Some(&Value::Text("Hi".to_owned()))
+    );
+    assert_eq!(
+        h.app().log.last(),
+        Some(&Msg::Change(CAPTION, Value::Text("Hi".to_owned())))
+    );
+
+    // Escape puts the old value back and reports nothing.
+    h.press_key(Key::Enter, Modifiers::NONE);
+    h.type_text("Z");
+    h.press_key(Key::Escape, Modifiers::NONE);
+    assert_eq!(
+        h.ui()[grid].value(CAPTION),
+        Some(&Value::Text("Hi".to_owned()))
+    );
+    let changes = h
+        .app()
+        .log
+        .iter()
+        .filter(|message| matches!(message, Msg::Change(..)))
+        .count();
+    assert_eq!(changes, 1);
+}
+
+#[test]
+fn integer_rows_reject_letters_and_clamp_on_commit() {
+    let mut h = harness();
+    let grid = h.app().grid;
+    h.focus_widget(grid);
+    h.ui()[grid].select(LEFT);
+    h.press_key(Key::Enter, Modifiers::NONE);
+    h.type_text("99999");
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert_eq!(
+        h.ui()[grid].value(LEFT),
+        Some(&Value::Integer(1000)),
+        "clamped to the row's maximum"
+    );
+
+    // A letter in the middle of an integer edit is rejected as if never typed.
+    h.press_key(Key::Enter, Modifiers::NONE);
+    h.type_text("1");
+    h.type_text("a");
+    h.type_text("2");
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert_eq!(h.ui()[grid].value(LEFT), Some(&Value::Integer(12)));
+
+    // Typing a letter on a closed integer row does not start an editor.
+    h.type_text("x");
+    assert!(!h.ui()[grid].is_drop_down());
+    h.type_text("7");
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert_eq!(h.ui()[grid].value(LEFT), Some(&Value::Integer(7)));
+}
+
+#[test]
+fn boolean_rows_show_their_list_only_when_selected() {
+    let mut h = harness();
+    let grid = h.app().grid;
+    h.render();
+    // Clicking the right end of an unselected value cell selects the row but does not open
+    // the list: the button only exists on the selected row's editor.
+    click_drop_button(&mut h, 4);
+    assert_eq!(h.ui()[grid].selected(), Some(ENABLED));
+    assert!(!h.ui()[grid].is_drop_down());
+    h.render();
+    click_drop_button(&mut h, 4);
+    assert!(h.ui()[grid].is_drop_down());
+    click_drop_item(&mut h, 4, 1); // False
+    assert!(!h.ui()[grid].is_drop_down());
+    assert_eq!(h.ui()[grid].value(ENABLED), Some(&Value::Bool(false)));
+    assert_eq!(h.ui()[grid].value(VISIBLE), Some(&Value::Bool(false)));
+    assert_eq!(
+        h.app().log.last(),
+        Some(&Msg::Change(ENABLED, Value::Bool(false)))
+    );
+
+    // A double-click on the value toggles it back without opening the list.
+    let rect = h.widget_rect(grid).unwrap();
+    let x = value_x(&mut h, grid) + 5;
+    let y = row_y(&mut h, rect, 4);
+    h.double_click(Point::new(x, y));
+    assert_eq!(h.ui()[grid].value(ENABLED), Some(&Value::Bool(true)));
+    assert!(!h.ui()[grid].is_drop_down());
+}
+
+#[test]
+fn enum_rows_open_a_list_and_double_click_cycles() {
+    let mut h = harness();
+    let grid = h.app().grid;
+    h.render();
+    let rect = h.widget_rect(grid).unwrap();
+    let x = value_x(&mut h, grid) + 5;
+    let y = row_y(&mut h, rect, 6);
+    h.double_click(Point::new(x, y));
+    assert_eq!(h.ui()[grid].value(ALIGN), Some(&Value::Enum(1)));
+    h.double_click(Point::new(x, y));
+    assert_eq!(h.ui()[grid].value(ALIGN), Some(&Value::Enum(2)));
+
+    // Alt+Down opens the list; arrows move inside it and Enter picks.
+    h.focus_widget(grid);
+    h.ui()[grid].select(ALIGN);
+    h.press_key(Key::Down, Modifiers::ALT);
+    assert!(h.ui()[grid].is_drop_down());
+    h.press_key(Key::Down, Modifiers::NONE);
+    h.press_key(Key::Down, Modifiers::NONE);
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert!(!h.ui()[grid].is_drop_down());
+    assert_eq!(h.ui()[grid].value(ALIGN), Some(&Value::Enum(4)));
+}
+
+#[test]
+fn colour_rows_pick_from_named_colours() {
+    let mut h = harness();
+    let grid = h.app().grid;
+    h.render();
+    click_row_name(&mut h, 7);
+    h.render();
+    click_drop_button(&mut h, 7);
+    assert!(h.ui()[grid].is_drop_down());
+    // The list opens scrolled to show the current colour (Red, tenth of sixteen), so the
+    // fifth visible row is Blue.
+    click_drop_item(&mut h, 7, 4); // Blue
+    assert_eq!(
+        h.ui()[grid].value(COLOR),
+        Some(&Value::Color(Color::rgb(0x0000ff)))
+    );
+    assert_eq!(
+        h.ui()[grid].row_by_id(COLOR).unwrap().display_text(),
+        "Blue"
+    );
+}
+
+#[test]
+fn nested_rows_expand_and_collapse() {
+    let mut h = harness();
+    let grid = h.app().grid;
+    h.focus_widget(grid);
+    h.ui()[grid].select(FONT_ROW);
+    assert_eq!(h.ui()[grid].visible_rows(), 13);
+    assert_eq!(h.ui()[grid].is_expanded(FONT_ROW), Some(true));
+
+    h.press_key(Key::Left, Modifiers::NONE);
+    assert_eq!(h.ui()[grid].is_expanded(FONT_ROW), Some(false));
+    assert_eq!(h.ui()[grid].visible_rows(), 10);
+    h.press_key(Key::Right, Modifiers::NONE);
+    assert_eq!(h.ui()[grid].is_expanded(FONT_ROW), Some(true));
+    // Right again steps into the first child.
+    h.press_key(Key::Right, Modifiers::NONE);
+    assert_eq!(h.ui()[grid].selected(), Some(FONT_NAME));
+    // Left on a child goes back to its parent.
+    h.press_key(Key::Left, Modifiers::NONE);
+    assert_eq!(h.ui()[grid].selected(), Some(FONT_ROW));
+
+    // The plus and minus keys work too.
+    h.press_key(Key::Char('-'), Modifiers::NONE);
+    assert_eq!(h.ui()[grid].is_expanded(FONT_ROW), Some(false));
+    h.press_key(Key::Char('+'), Modifiers::NONE);
+    assert_eq!(h.ui()[grid].is_expanded(FONT_ROW), Some(true));
+}
+
+#[test]
+fn ellipsis_rows_activate_from_the_keyboard_button_and_double_click() {
+    let mut h = harness();
+    let grid = h.app().grid;
+    h.focus_widget(grid);
+    h.ui()[grid].select(FONT_ROW);
+    h.press_key(Key::Enter, command_enter());
+    assert_eq!(h.app().log.last(), Some(&Msg::Activate(FONT_ROW)));
+
+    let rect = h.widget_rect(grid).unwrap();
+    let value = value_x(&mut h, grid);
+    let y = row_y(&mut h, rect, 8);
+    let button = Point::new(rect.right() - 2 - 10, y);
+    h.click(button);
+    assert_eq!(h.app().log.last(), Some(&Msg::Activate(FONT_ROW)));
+
+    h.double_click(Point::new(value + 5, y));
+    assert_eq!(h.app().log.last(), Some(&Msg::Activate(FONT_ROW)));
+}
+
+#[test]
+fn the_divider_drags_to_resize_the_name_column() {
+    let mut h = harness();
+    let grid = h.app().grid;
+    h.render();
+    let rect = h.widget_rect(grid).unwrap();
+    let before = h.ui()[grid].name_width();
+    let divider = rect.x + 2 + before;
+    let y = row_y(&mut h, rect, 3);
+    h.drag(Point::new(divider, y), Point::new(divider + 34, y));
+    let after = h.ui()[grid].name_width();
+    assert_eq!(after, before + 34);
+    // The value cells moved with it: clicking one still selects the row.
+    click_row_value(&mut h, 1);
+    assert_eq!(h.ui()[grid].selected(), Some(CAPTION));
+}
+
+#[test]
+fn the_wheel_and_scroll_bar_scroll_the_rows() {
+    let mut h = harness();
+    let grid = h.app().grid;
+    // A short grid shows five rows, so there is a scroll bar.
+    h.ui()[grid].set_bounds(10, 10, 320, 90);
+    h.render();
+    let rect = h.widget_rect(grid).unwrap();
+    assert_eq!(h.ui()[grid].top_row(), 0);
+    h.wheel(Point::new(rect.x + 40, rect.y + 20), -1);
+    assert_eq!(h.ui()[grid].top_row(), 3);
+    // The down arrow scrolls one more row.
+    h.click(Point::new(rect.right() - 2 - 8, rect.bottom() - 2 - 8));
+    assert_eq!(h.ui()[grid].top_row(), 4);
+    // A click on a row selects the row that is there after scrolling.
+    click_row_name(&mut h, 0);
+    assert!(h.ui()[grid].selected().is_some());
+}
+
+#[test]
+fn programmatic_setters_are_silent() {
+    let mut h = harness();
+    let grid = h.app().grid;
+    h.focus_widget(grid);
+    let before = h.app().log.len();
+    h.ui()[grid].set_value(CAPTION, Value::Text("Changed".to_owned()));
+    h.ui()[grid].select(FONT_ROW);
+    h.ui()[grid].set_rows(sample_rows());
+    h.ui()[grid].expand(FONT_ROW, false);
+    h.ui()[grid].set_name_width(100);
+    h.render();
+    assert_eq!(h.app().log.len(), before, "no user action, no message");
+    assert_eq!(
+        h.ui()[grid].value(CAPTION),
+        Some(&Value::Text("&OK".to_owned())),
+        "set_rows replaced the programmatic value"
+    );
+    assert_eq!(h.ui()[grid].is_expanded(FONT_ROW), Some(false));
+}
+
+#[test]
+fn accessibility_reports_role_name_value_and_state() {
+    let h = harness();
+    let grid = h.app().grid;
+    let info = h.accessible(grid).expect("an accessible widget");
+    assert_eq!(info.role, bevel::Role::PropertyGrid);
+    assert_eq!(info.name, "Properties");
+    assert_eq!(info.value.as_deref(), Some("Name = Button1"));
+    assert_eq!(h.find::<PropertyGrid<Msg>>("Properties"), Some(grid));
+    // A selected boolean row exposes its state.
+    let mut h = h;
+    h.ui()[grid].select(ENABLED);
+    let info = h.accessible(grid).unwrap();
+    assert_eq!(info.checked, Some(CheckState::Checked));
+    assert_eq!(info.value.as_deref(), Some("Enabled = True"));
+}
+
+#[test]
+fn tab_walks_the_rows_and_leaves_at_the_ends() {
+    let mut h = harness();
+    let grid = h.app().grid;
+    let after = h.app().after;
+    h.focus_widget(grid);
+    h.press_key(Key::Tab, Modifiers::NONE);
+    assert!(h.has_focus(grid));
+    assert_eq!(h.ui()[grid].selected(), Some(CAPTION));
+    h.press_key(Key::Tab, Modifiers::SHIFT);
+    assert_eq!(h.ui()[grid].selected(), Some(NAME));
+    // Shift+Tab at the first row lets the form's tab order take the key.
+    h.press_key(Key::Tab, Modifiers::SHIFT);
+    assert!(h.has_focus(after), "focus left the grid at its first row");
+    // Tab at the last row leaves forward.
+    h.focus_widget(grid);
+    h.ui()[grid].select(COMPONENT);
+    h.press_key(Key::Tab, Modifiers::NONE);
+    assert!(h.has_focus(after), "focus left the grid at its last row");
+}

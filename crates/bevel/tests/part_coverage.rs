@@ -20,9 +20,9 @@ use bevel::{
     Align, Anchors, Application, Button, CheckBox, Column, ComboBox,
     ComboStyle::*,
     Font, GroupBox, Handle, Header, Key, ListBox, ListItem, ListView, Menu, MenuItem, Modifiers,
-    PageControl, Panel, Point, ProgressBar, RadioButton, Rect, ScrollBar, ScrollBox, Splitter,
-    StatusBar, StatusPanel, TabSheet, Theme, TickMarks, ToolBar, ToolButton, TrackBar, TreeNode,
-    TreeView, Ui, Widget,
+    PageControl, Panel, Point, ProgressBar, PropertyGrid, PropertyId, PropertyRow, RadioButton,
+    Rect, ScrollBar, ScrollBox, Splitter, StatusBar, StatusPanel, TabSheet, Theme, TickMarks,
+    ToolBar, ToolButton, TrackBar, TreeNode, TreeView, Ui, Widget,
     testing::{Harness, record_requests},
 };
 
@@ -75,6 +75,7 @@ struct Widgets {
     horizontal_scroll: Handle<ScrollBar<()>>,
     trackbars: [Handle<TrackBar<()>>; 6],
     toolbar: Handle<ToolBar<()>>,
+    grid: Handle<PropertyGrid<()>>,
     form: bevel::FormId,
 }
 
@@ -343,6 +344,25 @@ impl Application for Widgets {
                 .bounds(700, 480, 60, 17),
         );
 
+        // A property grid: the field, the inline editor, the drop buttons, an ellipsis button,
+        // an expander and a read-only row.
+        let grid = form.add(
+            PropertyGrid::new()
+                .bounds(280, 350, 220, 110)
+                .row(PropertyRow::text("Name", "Button1").id(0))
+                .row(PropertyRow::text("Caption", "OK").id(1))
+                .row(PropertyRow::bool("Enabled", true).id(2))
+                .row(PropertyRow::choice("Align", ["alNone", "alTop"], 0).id(3))
+                .row(PropertyRow::color("Color", bevel::Color::rgb(0xff0000)).id(4))
+                .row(
+                    PropertyRow::ellipsis("Font", "Tahoma")
+                        .id(5)
+                        .expanded(true)
+                        .child(PropertyRow::text("Name", "Tahoma").id(6)),
+                )
+                .row(PropertyRow::read_only("Component", "TButton").id(7)),
+        );
+
         Widgets {
             hot_button,
             pressed_button,
@@ -364,6 +384,7 @@ impl Application for Widgets {
             horizontal_scroll,
             trackbars,
             toolbar,
+            grid,
             form: form.id(),
         }
     }
@@ -424,6 +445,7 @@ fn capture_widgets(h: &mut Harness<Widgets>) {
     let vertical_scroll = h.app().vertical_scroll;
     let horizontal_scroll = h.app().horizontal_scroll;
     let trackbars = h.app().trackbars;
+    let grid = h.app().grid;
     let form = h.app().form;
 
     h.render();
@@ -543,6 +565,25 @@ fn capture_widgets(h: &mut Harness<Widgets>) {
     for track in trackbars {
         drive_trackbar(h, track);
     }
+
+    // Property grid: the normal painting (drop buttons and the ellipsis button), the inline
+    // text editor's field and an open drop-down's list.
+    h.render();
+    h.focus_widget(grid);
+    h.ui()[grid].select(PropertyId::new(0));
+    h.press_key(Key::Enter, Modifiers::NONE);
+    h.render();
+    h.press_key(Key::Escape, Modifiers::NONE);
+    h.ui()[grid].select(PropertyId::new(2));
+    h.press_key(Key::Down, Modifiers::ALT);
+    h.render();
+    h.press_key(Key::Escape, Modifiers::NONE);
+    h.render();
+    h.ui()[grid].select(PropertyId::new(4));
+    h.press_key(Key::Down, Modifiers::ALT);
+    h.render();
+    h.press_key(Key::Escape, Modifiers::NONE);
+    h.render();
 
     // Combo box field and drop button: normal, hot, pressed and disabled.
     let combo = h.widget_rect(combo).expect("the combo is shown");

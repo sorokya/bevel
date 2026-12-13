@@ -54,40 +54,69 @@ fn clicking_a_control_selects_it_and_fills_the_inspector() {
     let point = design_point(&h, 1);
     h.click(point);
 
-    let (box_handle, properties, value, value_cell) = (
-        h.app().inspector_box,
-        h.app().properties,
-        h.app().value,
-        h.app().value_cell,
-    );
+    let (box_handle, properties, events) =
+        (h.app().inspector_box, h.app().properties, h.app().events);
     assert_eq!(h.app().selected, 1);
     assert_eq!(h.ui()[box_handle].selection(), Some(1));
-    assert_eq!(h.ui()[properties].selection(), Some(0));
-    assert_eq!(h.ui()[value].text(), "Button1");
-    assert_eq!(h.ui()[value_cell].text(), "Button1");
-    assert!(h.ui()[value_cell].is_visible());
-    assert_eq!(h.ui()[properties].item(0).text(1), "Button1");
-    assert_eq!(h.ui()[properties].item(1).text(1), "&OK");
+    assert_eq!(h.ui()[properties].selected(), Some(super::prop::NAME));
+    assert_eq!(
+        h.ui()[properties].value(super::prop::NAME),
+        Some(&bevel::Value::Text("Button1".to_owned()))
+    );
+    assert_eq!(
+        h.ui()[properties]
+            .row_by_id(super::prop::CAPTION)
+            .unwrap()
+            .display_text(),
+        "&OK"
+    );
+    assert_eq!(
+        h.ui()[events].value(bevel::PropertyId::new(0)),
+        Some(&bevel::Value::Text("Button1Click".to_owned()))
+    );
     h.assert_snapshot("ide_selected");
 }
 
 #[test]
-fn editing_a_property_updates_the_control_and_the_list() {
+fn editing_a_property_updates_the_control_and_the_grid() {
     let mut h = harness();
     h.click(design_point(&h, 1));
-    // Select the Caption row, clear the edit under the list and type a new value. Clearing
-    // through the widget rather than select-all keeps this independent of font metrics and
-    // of the keyboard layout's select-all shortcut.
-    h.send(Msg::SelectProperty(Some(1)));
-    let value = h.app().value;
-    h.focus_widget(value);
-    h.ui()[value].set_text("");
+    let properties = h.app().properties;
+    // Down selects Caption, Enter opens its inline editor, typing replaces the selected
+    // text and Enter commits, as in the Object Inspector.
+    h.focus_widget(properties);
+    h.press_key(Key::Down, Modifiers::NONE);
+    h.press_key(Key::Enter, Modifiers::NONE);
     h.type_text("&Start");
+    h.press_key(Key::Enter, Modifiers::NONE);
     assert_eq!(h.app().components[1].caption, "&Start");
-    let (properties, value_cell, status) = (h.app().properties, h.app().value_cell, h.app().status);
-    assert_eq!(h.ui()[properties].item(1).text(1), "&Start");
-    assert_eq!(h.ui()[value_cell].text(), "&Start");
+    let status = h.app().status;
+    assert_eq!(
+        h.ui()[properties].value(super::prop::CAPTION),
+        Some(&bevel::Value::Text("&Start".to_owned()))
+    );
     assert_eq!(h.ui()[status].text(3), Some("Button1.Caption = &Start"));
+}
+
+#[test]
+fn the_events_grid_creates_a_handler_placeholder() {
+    let mut h = harness();
+    h.click(design_point(&h, 1));
+    let events = h.app().events;
+    let status = h.app().status;
+    let pages = h.app().inspector_pages;
+    h.ui()[pages].set_active_page(1);
+    h.render();
+    h.focus_widget(events);
+    // OnClick is the first row; a double-click asks the app to create a handler.
+    let rect = h.widget_rect(events).expect("the events grid is laid out");
+    let x = rect.x + 2 + h.ui()[events].name_width() + 2 + 5;
+    let row = h.ui().text_size("Ag", false).height + 3;
+    h.double_click(Point::new(x, rect.y + 2 + row / 2));
+    assert_eq!(
+        h.ui()[status].text(3),
+        Some("would create handler for OnClick")
+    );
 }
 
 #[test]

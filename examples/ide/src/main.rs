@@ -17,10 +17,10 @@ mod glyphs;
 
 use bevel::{
     Align, Application, Bevel, Canvas, Color, Column, ComboBox, ComboStyle, Drawing, EdgeStyle,
-    Edit, Font, FormId, Handle, Key, Label, ListItem, ListView, Memo, Menu, MenuItem, Modifiers,
-    MouseButton, MouseEvent, MouseKind, NodeId, PageControl, Panel, Point, ScrollBars, Shortcut,
-    Size, Splitter, StatusBar, StatusPanel, TabSheet, Theme, ToolBar, ToolButton, TreeNode,
-    TreeView, Ui,
+    Font, FormId, Handle, Key, Label, ListItem, ListView, Memo, Menu, MenuItem, Modifiers,
+    MouseButton, MouseEvent, MouseKind, NodeId, PageControl, Panel, Point, PropertyGrid,
+    PropertyId, PropertyRow, ScrollBars, Shortcut, Size, Splitter, StatusBar, StatusPanel,
+    TabSheet, Theme, ToolBar, ToolButton, TreeNode, TreeView, Ui, Value,
 };
 
 use glyphs::icon;
@@ -40,9 +40,51 @@ const FORM_CAPTION: i32 = 18;
 const GUTTER_WIDTH: i32 = 38;
 const GUTTER_TEXT_TOP: i32 = 3;
 
-/// The property names in the Object Inspector, in row order.
-const PROPERTIES: [&str; 8] = [
-    "Name", "Caption", "Left", "Top", "Width", "Height", "Visible", "Enabled",
+/// The property rows the Object Inspector's Properties page shows, by id.
+mod prop {
+    use bevel::PropertyId;
+
+    pub const NAME: PropertyId = PropertyId::new(0);
+    pub const CAPTION: PropertyId = PropertyId::new(1);
+    pub const LEFT: PropertyId = PropertyId::new(2);
+    pub const TOP: PropertyId = PropertyId::new(3);
+    pub const WIDTH: PropertyId = PropertyId::new(4);
+    pub const HEIGHT: PropertyId = PropertyId::new(5);
+    pub const ENABLED: PropertyId = PropertyId::new(6);
+    pub const VISIBLE: PropertyId = PropertyId::new(7);
+    pub const COLOR: PropertyId = PropertyId::new(8);
+    pub const FONT: PropertyId = PropertyId::new(9);
+    pub const FONT_NAME: PropertyId = PropertyId::new(10);
+    pub const FONT_SIZE: PropertyId = PropertyId::new(11);
+    pub const FONT_STYLE: PropertyId = PropertyId::new(12);
+    pub const ALIGN: PropertyId = PropertyId::new(13);
+    pub const CURSOR: PropertyId = PropertyId::new(14);
+}
+
+/// The Events page's rows, in order.
+const EVENTS: [&str; 7] = [
+    "OnClick",
+    "OnChange",
+    "OnCreate",
+    "OnKeyDown",
+    "OnMouseDown",
+    "OnEnter",
+    "OnExit",
+];
+
+/// The `Align` property's options, in VCL order.
+const ALIGNMENTS: [&str; 6] = [
+    "alNone", "alTop", "alBottom", "alLeft", "alRight", "alClient",
+];
+
+/// The `Cursor` property's options.
+const CURSORS: [&str; 6] = [
+    "crDefault",
+    "crArrow",
+    "crHandPoint",
+    "crIBeam",
+    "crSizeNS",
+    "crSizeWE",
 ];
 
 /// View menu item indices, for keeping check marks and themes in step.
@@ -103,6 +145,12 @@ pub struct Component {
     pub height: i32,
     pub visible: bool,
     pub enabled: bool,
+    pub color: Color,
+    pub font_name: String,
+    pub font_size: i32,
+    pub font_style: Vec<String>,
+    pub align: usize,
+    pub cursor: usize,
 }
 
 impl Component {
@@ -117,6 +165,12 @@ impl Component {
             height: h,
             visible: true,
             enabled: true,
+            color: Color::rgb(0x000000),
+            font_name: "MS Sans Serif".to_owned(),
+            font_size: 8,
+            font_style: Vec::new(),
+            align: 0,
+            cursor: 0,
         }
     }
 
@@ -156,10 +210,14 @@ pub enum Msg {
     ToggleMessages,
     /// The Object Inspector's component box.
     SelectComponent(Option<usize>),
-    /// A row of the Properties list.
-    SelectProperty(Option<usize>),
-    /// The value edit under the Properties list.
-    PropertyValue(String),
+    /// A property edit committed in the Properties grid.
+    PropertyChanged(PropertyId, Value),
+    /// A new row selected in the Properties grid.
+    PropertySelected(PropertyId),
+    /// An ellipsis row activated in the Properties grid.
+    PropertyActivated(PropertyId),
+    /// An event row activated (double-clicked, or Ctrl+Enter).
+    EventActivated(PropertyId),
     /// A click on the design surface.
     DesignClick(Point),
     /// A project tree selection.
@@ -185,12 +243,9 @@ pub struct Ide {
     message_splitter: Handle<Splitter>,
     status: Handle<StatusBar>,
     inspector_box: Handle<ComboBox<Msg>>,
-    properties: Handle<ListView<Msg>>,
-    events: Handle<ListView<Msg>>,
-    value: Handle<Edit<Msg>>,
-    /// The white edit-style cell painted over the selected property's value.
-    value_cell: Handle<Edit<Msg>>,
-    property: Option<usize>,
+    inspector_pages: Handle<PageControl<Msg>>,
+    properties: Handle<PropertyGrid<Msg>>,
+    events: Handle<PropertyGrid<Msg>>,
     surface: Handle<Canvas<Msg>>,
     code_pages: Handle<PageControl<Msg>>,
     code_gutter_cpp: Handle<Canvas<Msg>>,
@@ -648,140 +703,169 @@ impl Ide {
         self.components.iter().map(|c| c.name.clone()).collect()
     }
 
-    fn property_value(&self, property: usize) -> String {
+    fn property_rows(&self) -> Vec<PropertyRow> {
         let c = &self.components[self.selected];
-        match property {
-            0 => c.name.clone(),
-            1 => c.caption.clone(),
-            2 => c.left.to_string(),
-            3 => c.top.to_string(),
-            4 => c.width.to_string(),
-            5 => c.height.to_string(),
-            6 => yes_no(c.visible),
-            7 => yes_no(c.enabled),
-            _ => String::new(),
-        }
-    }
-
-    fn property_rows(&self) -> Vec<ListItem> {
-        PROPERTIES
-            .iter()
-            .enumerate()
-            .map(|(index, name)| ListItem::new(*name).subitem(self.property_value(index)))
-            .collect()
-    }
-
-    fn event_rows(&self) -> Vec<ListItem> {
-        let (click, change) = match self.components[self.selected].kind {
-            Kind::Form => ("FormCreate", "(none)"),
-            Kind::Button => ("Button1Click", "(none)"),
-            Kind::Edit => ("(none)", "Edit1Change"),
-            Kind::Label => ("Label1Click", "(none)"),
-            Kind::CheckBox => ("CheckBox1Click", "CheckBox1Change"),
-        };
         vec![
-            ListItem::new("OnClick").subitem(click),
-            ListItem::new("OnChange").subitem(change),
-            ListItem::new("OnKeyDown").subitem("(none)"),
-            ListItem::new("OnMouseDown").subitem("(none)"),
-            ListItem::new("OnEnter").subitem("(none)"),
-            ListItem::new("OnExit").subitem("(none)"),
+            PropertyRow::text("Name", c.name.clone()).id(prop::NAME),
+            PropertyRow::text("Caption", c.caption.clone()).id(prop::CAPTION),
+            PropertyRow::integer("Left", c.left, 0, 4000).id(prop::LEFT),
+            PropertyRow::integer("Top", c.top, 0, 4000).id(prop::TOP),
+            PropertyRow::integer("Width", c.width, 8, 4000).id(prop::WIDTH),
+            PropertyRow::integer("Height", c.height, 8, 4000).id(prop::HEIGHT),
+            PropertyRow::bool("Enabled", c.enabled).id(prop::ENABLED),
+            PropertyRow::bool("Visible", c.visible).id(prop::VISIBLE),
+            PropertyRow::color("Color", c.color).id(prop::COLOR),
+            PropertyRow::ellipsis("Font", c.font_name.clone())
+                .id(prop::FONT)
+                .child(PropertyRow::text("Name", c.font_name.clone()).id(prop::FONT_NAME))
+                .child(PropertyRow::integer("Size", c.font_size, 1, 1638).id(prop::FONT_SIZE))
+                .child(PropertyRow::set("Style", c.font_style.clone()).id(prop::FONT_STYLE)),
+            PropertyRow::choice("Align", ALIGNMENTS, c.align).id(prop::ALIGN),
+            PropertyRow::choice("Cursor", CURSORS, c.cursor).id(prop::CURSOR),
         ]
     }
 
-    /// Rewrites the component box, both inspector pages and (unless the user is typing in it)
-    /// the value edit.
-    fn refresh_inspector(&mut self, ui: &mut Ui<Msg>, keep_value: bool) {
+    fn event_rows(&self) -> Vec<PropertyRow> {
+        let (click, change, create) = match self.components[self.selected].kind {
+            Kind::Form => ("(none)", "(none)", "FormCreate"),
+            Kind::Button => ("Button1Click", "(none)", "(none)"),
+            Kind::Edit => ("(none)", "Edit1Change", "(none)"),
+            Kind::Label => ("Label1Click", "(none)", "(none)"),
+            Kind::CheckBox => ("CheckBox1Click", "CheckBox1Change", "(none)"),
+        };
+        let values = [
+            click, change, create, "(none)", "(none)", "(none)", "(none)",
+        ];
+        EVENTS
+            .iter()
+            .zip(values)
+            .enumerate()
+            .map(|(index, (name, value))| {
+                PropertyRow::ellipsis(*name, value).id(PropertyId::new(index as u32))
+            })
+            .collect()
+    }
+
+    /// Rewrites the component box and both inspector pages. The grids keep their selected
+    /// row by id and send no message for the programmatic change.
+    fn refresh_inspector(&mut self, ui: &mut Ui<Msg>) {
         let names = self.component_names();
         ui[self.inspector_box].set_items(names);
         ui[self.inspector_box].select(Some(self.selected));
-        ui[self.properties].set_items(self.property_rows());
-        let row = self.property.unwrap_or(0);
-        ui[self.properties].select(Some(row));
-        ui[self.events].set_items(self.event_rows());
-        let value = self
-            .property
-            .map(|property| self.property_value(property))
-            .unwrap_or_default();
-        if !keep_value {
-            ui[self.value].set_text(&value);
-        }
-        ui[self.value].set_enabled(self.property.is_some());
-        self.sync_value_cell(ui, &value);
-    }
-
-    /// Paints the selected property's value cell as a white edit field over the list.
-    fn sync_value_cell(&self, ui: &mut Ui<Msg>, value: &str) {
-        let Some(property) = self.property else {
-            ui[self.value_cell].set_visible(false);
-            return;
-        };
-        let row = (ui.text_size("Ag", false).height + 1).max(13);
-        let header = ui
-            .theme()
-            .map(|theme| theme.metrics().header_height)
-            .unwrap_or(17);
-        ui[self.value_cell].set_bounds(
-            4 + 2 + 92,
-            4 + 2 + header + property as i32 * row,
-            148,
-            row,
-        );
-        ui[self.value_cell].set_text(value);
-        ui[self.value_cell].set_visible(true);
+        ui[self.properties].set_rows(self.property_rows());
+        ui[self.events].set_rows(self.event_rows());
     }
 
     fn select_component(&mut self, ui: &mut Ui<Msg>, index: usize) {
         if index < self.components.len() && index != self.selected {
             self.selected = index;
-            self.property = Some(0);
+            // A new component shows its properties; the Events page is one tab away.
+            ui[self.inspector_pages].set_active_page(0);
         }
-        self.refresh_inspector(ui, false);
+        self.refresh_inspector(ui);
+        ui[self.properties].select(prop::NAME);
         self.redraw_design(ui);
         let name = self.components[self.selected].name.clone();
         ui[self.status].set_text(3, format!("Selected: {name}"));
     }
 
-    fn select_property(&mut self, ui: &mut Ui<Msg>, index: Option<usize>) {
-        self.property = index.filter(|index| *index < PROPERTIES.len());
-        if let Some(property) = self.property {
-            let value = self.property_value(property);
-            ui[self.value].set_text(&value);
-        } else {
-            ui[self.value].set_text("");
-        }
-        ui[self.value].set_enabled(self.property.is_some());
-        let value = self
-            .property
-            .map(|property| self.property_value(property))
-            .unwrap_or_default();
-        self.sync_value_cell(ui, &value);
-    }
-
-    fn apply_property(&mut self, ui: &mut Ui<Msg>, text: &str) {
-        let Some(property) = self.property else {
+    /// Applies a value committed in the Properties grid to the selected component.
+    fn apply_property(&mut self, ui: &mut Ui<Msg>, id: PropertyId, value: &Value) {
+        if self.selected >= self.components.len() {
             return;
-        };
-        let property_name = PROPERTIES[property];
-        let selected = self.selected;
-        {
-            let c = &mut self.components[selected];
-            match property {
-                0 => c.name = text.trim().to_owned(),
-                1 => c.caption = text.to_owned(),
-                2 => c.left = text.trim().parse().unwrap_or(c.left).max(0),
-                3 => c.top = text.trim().parse().unwrap_or(c.top).max(0),
-                4 => c.width = text.trim().parse().unwrap_or(c.width).max(8),
-                5 => c.height = text.trim().parse().unwrap_or(c.height).max(8),
-                6 => c.visible = parse_bool(text, c.visible),
-                7 => c.enabled = parse_bool(text, c.enabled),
-                _ => {}
-            }
         }
-        self.refresh_inspector(ui, true);
+        let selected = self.selected;
+        let c = &mut self.components[selected];
+        match id {
+            prop::NAME => {
+                if let Some(text) = value.as_text() {
+                    c.name = text.trim().to_owned();
+                }
+            }
+            prop::CAPTION => {
+                if let Some(text) = value.as_text() {
+                    c.caption = text.to_owned();
+                }
+            }
+            prop::LEFT => {
+                if let Some(value) = value.as_integer() {
+                    c.left = value.max(0);
+                }
+            }
+            prop::TOP => {
+                if let Some(value) = value.as_integer() {
+                    c.top = value.max(0);
+                }
+            }
+            prop::WIDTH => {
+                if let Some(value) = value.as_integer() {
+                    c.width = value.max(8);
+                }
+            }
+            prop::HEIGHT => {
+                if let Some(value) = value.as_integer() {
+                    c.height = value.max(8);
+                }
+            }
+            prop::ENABLED => {
+                if let Some(value) = value.as_bool() {
+                    c.enabled = value;
+                }
+            }
+            prop::VISIBLE => {
+                if let Some(value) = value.as_bool() {
+                    c.visible = value;
+                }
+            }
+            prop::COLOR => {
+                if let Some(value) = value.as_color() {
+                    c.color = value;
+                }
+            }
+            prop::FONT_NAME => {
+                if let Some(text) = value.as_text() {
+                    c.font_name = text.to_owned();
+                }
+            }
+            prop::FONT_SIZE => {
+                if let Some(value) = value.as_integer() {
+                    c.font_size = value;
+                }
+            }
+            prop::FONT_STYLE => {
+                if let Some(items) = value.as_set() {
+                    c.font_style = items.to_vec();
+                }
+            }
+            prop::ALIGN => {
+                if let Some(value) = value.as_index() {
+                    c.align = value;
+                }
+            }
+            prop::CURSOR => {
+                if let Some(value) = value.as_index() {
+                    c.cursor = value;
+                }
+            }
+            _ => {}
+        }
+        self.refresh_inspector(ui);
         self.redraw_design(ui);
         let name = self.components[selected].name.clone();
-        ui[self.status].set_text(3, format!("{name}.{property_name} = {text}"));
+        let display = ui[self.properties]
+            .row_by_id(id)
+            .map(|row| row.display_text().to_owned())
+            .unwrap_or_default();
+        ui[self.status].set_text(3, format!("{name}.{} = {display}", property_label(id)));
+    }
+
+    fn show_property(&mut self, ui: &mut Ui<Msg>, id: PropertyId) {
+        let name = self.components[self.selected].name.clone();
+        ui[self.status].set_text(3, format!("{name}.{}", property_label(id)));
+    }
+
+    fn activate_event(&mut self, ui: &mut Ui<Msg>, id: PropertyId) {
+        ui[self.status].set_text(3, format!("would create handler for {}", event_name(id)));
     }
 
     fn log_message(&mut self, ui: &mut Ui<Msg>, kind: &str, text: &str, file: &str, line: &str) {
@@ -861,7 +945,7 @@ impl Ide {
                 let text = captions[index].clone();
                 let size = sizes[index];
                 let text_color = if component.enabled {
-                    scheme.window_text
+                    component.color
                 } else {
                     scheme.gray_text
                 };
@@ -971,7 +1055,7 @@ impl Ide {
         ui[self.surface].set_color(Some(scheme.app_workspace));
         ui[self.code_gutter_cpp].set_color(Some(scheme.window));
         ui[self.code_gutter_h].set_color(Some(scheme.window));
-        self.refresh_inspector(ui, true);
+        self.refresh_inspector(ui);
         self.redraw_design(ui);
         self.redraw_gutters(ui);
         self.refresh_theme_menu(ui);
@@ -1272,40 +1356,23 @@ impl Application for Ide {
         );
         let inspector_pages = form.add_to(inspector, PageControl::new().bounds(6, 64, 256, 260));
         let properties_sheet = form.add_to(inspector_pages, TabSheet::new("Properties"));
-        let mut properties_view = ListView::new()
-            .bounds(4, 4, 246, 176)
-            .on_change(Msg::SelectProperty)
-            .row_select(true);
-        properties_view = properties_view
-            .column(Column::new("Name").width(92))
-            .column(Column::new("Value").width(148));
-        let properties = form.add_to(properties_sheet, properties_view);
-        // The selected value cell looks like an inline editor; the Edit below stays the
-        // editing path until PropertyGrid exists (GAPS.md item 5).
-        let value_cell = form.add_to(
+        let properties = form.add_to(
             properties_sheet,
-            Edit::new("")
-                .read_only(true)
-                .auto_size(false)
-                .tab_stop(false)
-                .bounds(98, 21, 148, 14),
-        );
-        form.add_to(
-            properties_sheet,
-            Label::new("Value:").bounds(4, 186, 60, 13),
-        );
-        let value = form.add_to(
-            properties_sheet,
-            Edit::new("")
-                .bounds(4, 200, 246, 21)
-                .on_change(Msg::PropertyValue),
+            PropertyGrid::new()
+                .name("Properties")
+                .bounds(4, 4, 246, 224)
+                .on_change(Msg::PropertyChanged)
+                .on_select(Msg::PropertySelected)
+                .on_activate(Msg::PropertyActivated),
         );
         let events_sheet = form.add_to(inspector_pages, TabSheet::new("Events"));
-        let mut events_view = ListView::new().bounds(4, 4, 246, 220).row_select(true);
-        events_view = events_view
-            .column(Column::new("Event").width(92))
-            .column(Column::new("Value").width(148));
-        let events = form.add_to(events_sheet, events_view);
+        let events = form.add_to(
+            events_sheet,
+            PropertyGrid::new()
+                .name("Events")
+                .bounds(4, 4, 246, 224)
+                .on_activate(Msg::EventActivated),
+        );
 
         let left_pane_splitter = form.add_to(
             left_pane,
@@ -1457,11 +1524,9 @@ impl Application for Ide {
             message_splitter,
             status,
             inspector_box,
+            inspector_pages,
             properties,
             events,
-            value,
-            value_cell,
-            property: Some(0),
             surface,
             code_pages,
             code_gutter_cpp,
@@ -1516,7 +1581,7 @@ impl Application for Ide {
             ui[project].expand(units);
         }
 
-        ide.refresh_inspector(ui, false);
+        ide.refresh_inspector(ui);
         let messages = ide.output.clone();
         ide.output.clear();
         for [kind, text, file, line] in messages {
@@ -1591,8 +1656,17 @@ impl Application for Ide {
                     self.select_component(ui, index);
                 }
             }
-            Msg::SelectProperty(index) => self.select_property(ui, index),
-            Msg::PropertyValue(text) => self.apply_property(ui, &text),
+            Msg::PropertyChanged(id, value) => self.apply_property(ui, id, &value),
+            Msg::PropertySelected(id) => self.show_property(ui, id),
+            Msg::PropertyActivated(id) => {
+                let what = if id == prop::FONT {
+                    "would open the font dialog"
+                } else {
+                    "would open a dialog"
+                };
+                ui[self.status].set_text(3, what);
+            }
+            Msg::EventActivated(id) => self.activate_event(ui, id),
             Msg::DesignClick(point) => {
                 // Topmost first, as the designer would.
                 let hit = self
@@ -1637,16 +1711,29 @@ impl Application for Ide {
     }
 }
 
-fn yes_no(value: bool) -> String {
-    if value { "True" } else { "False" }.to_owned()
+fn property_label(id: PropertyId) -> &'static str {
+    match id {
+        prop::NAME => "Name",
+        prop::CAPTION => "Caption",
+        prop::LEFT => "Left",
+        prop::TOP => "Top",
+        prop::WIDTH => "Width",
+        prop::HEIGHT => "Height",
+        prop::ENABLED => "Enabled",
+        prop::VISIBLE => "Visible",
+        prop::COLOR => "Color",
+        prop::FONT => "Font",
+        prop::FONT_NAME => "Font.Name",
+        prop::FONT_SIZE => "Font.Size",
+        prop::FONT_STYLE => "Font.Style",
+        prop::ALIGN => "Align",
+        prop::CURSOR => "Cursor",
+        _ => "Property",
+    }
 }
 
-fn parse_bool(text: &str, fallback: bool) -> bool {
-    match text.trim().to_ascii_lowercase().as_str() {
-        "true" | "yes" | "1" => true,
-        "false" | "no" | "0" => false,
-        _ => fallback,
-    }
+fn event_name(id: PropertyId) -> &'static str {
+    EVENTS.get(id.get() as usize).copied().unwrap_or("Event")
 }
 
 /// Eight small solid black sizing handles: four corners and four edge midpoints, never the

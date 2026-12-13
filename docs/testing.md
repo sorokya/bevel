@@ -45,7 +45,10 @@ Align), `hidpi.rs` (1×/2× frames, theme atlas and font strikes, and a mid-run
 frame and menu snapshots for every scheme at 1× plus a 2× set, and the theme-switch tests:
 Classic → XP → Vista → XP → Classic compared with a fresh harness, scheme changes, a scheme
 loaded from RON, and missing parts/roles), `part_coverage.rs` (records every part name the
-widgets request through `testing::record_requests` and fails if XP or Vista lacks one), and the
+widgets request through `testing::record_requests` and fails if XP or Vista lacks one),
+`property_grid.rs` (the Object Inspector's grid: navigation, inline editing and integer
+validation, drop-down lists, nested rows, the divider, scrolling, silent setters,
+accessibility and the Classic/XP/Vista/2× snapshots), and the
 tests in `examples/hello`, `examples/gallery`, `examples/explorer`, `examples/appearance`
 and `examples/ide`.
 The XP/Vista assertions in `hidpi.rs`, `themes.rs` and `part_coverage.rs` need their theme
