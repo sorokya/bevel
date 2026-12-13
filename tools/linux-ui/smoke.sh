@@ -34,7 +34,9 @@ fail() { echo "FAIL ($desktop): $*" >&2; exit 1; }
 find_window() {
     local name=$1 all wid
     for _ in $(seq 1 100); do
-        if all=$(xdotool search --sync --onlyvisible --name "$name" 2>/dev/null); then
+        # No --sync here: it would block forever if the window never appears. Each poll is
+        # bounded, and the loop itself is the deadline (10 s at 0.1 s per attempt).
+        if all=$(timeout 2 xdotool search --onlyvisible --name "$name" 2>/dev/null); then
             wid=${all%%$'\n'*}
             if [ -n "$wid" ]; then
                 echo "$wid"
@@ -293,7 +295,7 @@ x11() {
     pid=$!
     wait_for grep -q "first frame presented" "$log"
     wid=$(find_window '^Bevel Gallery$')
-    xdotool windowactivate --sync "$wid"
+    timeout 10 xdotool windowactivate --sync "$wid"
     x11_keys() {
         if [ "$1" = type ]; then xdotool type --delay 30 "$2"; else xdotool key "$@"; fi
         sleep 0.1
@@ -312,7 +314,7 @@ x11() {
     pid=$!
     wait_for grep -q "first frame presented" "$log"
     wid=$(find_window '^Bevel Studio')
-    xdotool windowactivate --sync "$wid"
+    timeout 10 xdotool windowactivate --sync "$wid"
     eval "$(xdotool getwindowgeometry --shell "$wid")"
     main_x=$X
     main_y=$Y
@@ -359,7 +361,7 @@ x11() {
     pid=$!
     wait_for grep -q "first frame presented" "$log"
     wid=$(find_window '^Bevel Workbench')
-    xdotool windowactivate --sync "$wid"
+    timeout 10 xdotool windowactivate --sync "$wid"
     x11_keys alt+b Return
     wait_for grep -q "Build succeeded" "$log"
     echo "x11: the workbench built from its Build menu"
@@ -371,7 +373,7 @@ x11() {
     pid=$!
     wait_for grep -q "first frame presented" "$log"
     wid=$(find_window '^Exploring')
-    xdotool windowactivate --sync "$wid"
+    timeout 10 xdotool windowactivate --sync "$wid"
     x11_shot() { import -window root "$out/x11-explorer-$1.png"; }
     # Popup windows are titled "popup" and override-redirect. Click New Folder in the
     # popup's own coordinates (50 px in, 122 px down): a window-relative point misses when
@@ -386,7 +388,7 @@ x11() {
     dialog_ready() {
         local dialog
         dialog=$(find_window "^$1\$")
-        xdotool windowactivate --sync "$dialog"
+        timeout 10 xdotool windowactivate --sync "$dialog"
     }
     explorer_popups x11_click x11_right x11_keys x11_shot
     stop_app
@@ -396,7 +398,7 @@ x11() {
     pid=$!
     wait_for grep -q "first frame presented" "$log"
     wid=$(find_window '^Mapper')
-    xdotool windowactivate --sync "$wid"
+    timeout 10 xdotool windowactivate --sync "$wid"
     x11_drag() {
         xdotool mousemove --window "$wid" "$1" "$2" mousedown "${5:-1}"
         sleep 0.1

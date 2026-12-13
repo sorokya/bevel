@@ -74,6 +74,8 @@ pub(crate) struct ListCore {
     pub caret: Option<usize>,
     /// Where a Shift selection starts.
     anchor: Option<usize>,
+    /// Per-row text indent in pixels (a combo box's tree rows).
+    pub indents: Vec<i32>,
     /// Ctrl and Shift extend the selection (VCL's `MultiSelect` with `ExtendedSelect`).
     pub multi: bool,
     /// The button is down over the rows.
@@ -97,6 +99,7 @@ impl ListCore {
             rows,
             scroll: Scroll::new(Orientation::Vertical),
             selected: BTreeSet::new(),
+            indents: Vec::new(),
             caret: None,
             anchor: None,
             multi: false,
@@ -410,8 +413,9 @@ impl ListCore {
                 s.gray_text
             };
             let text = self.rows.text(index);
+            let indent = self.indents.get(index).copied().unwrap_or(0);
             cx.text(
-                Point::new(rect.x + text_left, rect.y),
+                Point::new(rect.x + text_left + indent, rect.y),
                 &text,
                 color,
                 cx.ui_style(),

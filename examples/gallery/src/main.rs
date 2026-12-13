@@ -9,8 +9,9 @@
 
 use bevel::{
     Align, Anchors, Application, Bevel, Button, CheckBox, CheckState, ComboBox, Constraints, Edit,
-    Font, FormId, GroupBox, Handle, KeyboardCues, Label, Memo, Menu, MenuItem, Panel, Point,
-    RadioButton, Scheme, ScrollBars, SpinEdit, Theme, Ui,
+    FileDialog, FileDialogAction, FileDialogOptions, FileDialogResult, FileFilter, FileSystem,
+    FileView, Font, FormId, GroupBox, Handle, KeyboardCues, Label, Memo, MemoryFileSystem, Menu,
+    MenuItem, Panel, Point, RadioButton, Scheme, ScrollBars, Shortcut, SpinEdit, Theme, Ui,
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -73,6 +74,10 @@ pub enum Msg {
     Cues(bool),
     ContextMenu(Point),
     About,
+    ShowOpen,
+    ShowSaveAs,
+    FileDialog(FileDialogAction),
+    FileResult(FileDialogResult),
     Exit,
 }
 
@@ -102,6 +107,8 @@ pub struct Gallery {
     spin: Handle<SpinEdit<Msg>>,
     /// The scheme from the RON file, or why it didn't load.
     file_scheme: Result<Scheme, String>,
+    file: Option<FileDialog<Msg>>,
+    files: MemoryFileSystem,
 }
 
 /// One widget of the Classic scheme row, so the row can be hidden and shown as a unit.
@@ -346,6 +353,69 @@ impl Gallery {
                 text
             }
             Err(error) => error.clone(),
+        }
+    }
+}
+
+impl Gallery {
+    fn show_file_dialog(&mut self, save: bool, ui: &mut Ui<Msg>) {
+        if self.file.is_some() {
+            return;
+        }
+        let options = FileDialogOptions::new()
+            .title(if save { "Save As" } else { "Open" })
+            .initial_dir("/Documents")
+            .initial_name("readme.txt")
+            .view(FileView::List)
+            .filters([
+                FileFilter::new("Text Documents (*.txt)", ["*.txt"]),
+                FileFilter::new("All Files (*.*)", ["*.*"]),
+            ]);
+        let files = Box::new(self.files.clone());
+        self.file = Some(if save {
+            FileDialog::save(
+                ui,
+                self.form,
+                options,
+                files,
+                Msg::FileDialog,
+                Msg::FileResult,
+            )
+        } else {
+            FileDialog::open(
+                ui,
+                self.form,
+                options,
+                files,
+                Msg::FileDialog,
+                Msg::FileResult,
+            )
+        });
+    }
+
+    fn file_result(&mut self, result: FileDialogResult, ui: &mut Ui<Msg>) {
+        match result {
+            FileDialogResult::Open { path, .. } => match self.files.read(&path) {
+                Ok(text) => {
+                    ui[self.echo].set_text(text);
+                    ui[self.status].set_caption(format!("Opened {path}"));
+                }
+                Err(error) => {
+                    ui[self.status].set_caption(format!("Cannot read {path}: {error}"));
+                }
+            },
+            FileDialogResult::Save { path, .. } => {
+                let text = ui[self.echo].text().to_owned();
+                match self.files.write(&path, &text) {
+                    Ok(()) => ui[self.status].set_caption(format!("Saved {path}")),
+                    Err(error) => {
+                        ui[self.status].set_caption(format!("Cannot save {path}: {error}"));
+                    }
+                }
+            }
+            FileDialogResult::Cancelled => {
+                ui[self.status].set_caption("File dialog cancelled");
+            }
         }
     }
 }
@@ -664,6 +734,8 @@ impl Application for Gallery {
             echo: echo.expect("the echo row"),
             spin,
             file_scheme,
+            file: None,
+            files: MemoryFileSystem::demo(),
         };
         // Measurement hook (docs/measurements.md): let `cargo xtask measure` start with XP or
         // Vista active so idle memory and CPU can be sampled with a theme uploaded. Ignored
@@ -681,6 +753,20 @@ impl Application for Gallery {
     }
 
     fn update(&mut self, msg: Msg, ui: &mut Ui<Msg>) {
+        match msg.clone() {
+            Msg::ShowOpen => self.show_file_dialog(false, ui),
+            Msg::ShowSaveAs => self.show_file_dialog(true, ui),
+            Msg::FileDialog(action) => {
+                if let Some(dialog) = &mut self.file {
+                    dialog.handle(action, ui);
+                }
+            }
+            Msg::FileResult(result) => {
+                self.file = None;
+                self.file_result(result, ui);
+            }
+            _ => {}
+        }
         let status = match &msg {
             Msg::Scheme(which) => {
                 let scheme = match which {
@@ -743,6 +829,9 @@ impl Application for Gallery {
                 format!("Context menu at {}, {}", point.x, point.y)
             }
             Msg::About => format!("Bevel Gallery, bevel {}", bevel::VERSION),
+            Msg::ShowOpen => "Open".into(),
+            Msg::ShowSaveAs => "Save As".into(),
+            Msg::FileDialog(_) | Msg::FileResult(_) => self.idle_status.clone(),
             Msg::Exit => {
                 ui.close(self.form);
                 "Exit".into()
@@ -822,7 +911,19 @@ fn menu_bar(
     Menu::new()
         .submenu(
             "&File",
-            Menu::new().item(MenuItem::new("E&xit").on_click(Msg::Exit)),
+            Menu::new()
+                .item(
+                    MenuItem::new("&Open...")
+                        .shortcut(Shortcut::ctrl('o'))
+                        .on_click(Msg::ShowOpen),
+                )
+                .item(
+                    MenuItem::new("Save &As...")
+                        .shortcut(Shortcut::ctrl('s'))
+                        .on_click(Msg::ShowSaveAs),
+                )
+                .separator()
+                .item(MenuItem::new("E&xit").on_click(Msg::Exit)),
         )
         .submenu(
             "&View",

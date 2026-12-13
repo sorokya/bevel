@@ -31,6 +31,7 @@ mod app;
 mod color;
 mod color_dialog;
 mod command_bar;
+mod commdlg;
 mod dialog;
 mod error;
 mod font_dialog;
@@ -58,6 +59,13 @@ pub use color::Color;
 pub use color::{color_to_hsl, hsl_to_color};
 pub use color_dialog::ColorDialog;
 pub use command_bar::CommandBarStyle;
+#[cfg(not(target_arch = "wasm32"))]
+pub use commdlg::StdFileSystem;
+pub use commdlg::{
+    FileDialog, FileDialogAction, FileDialogMode, FileDialogOptions, FileDialogResult, FileEntry,
+    FileFilter, FileSystem, FileView, FindAction, FindDialog, FindDialogOptions, FindDirection,
+    FindMatch, FindRequest, MemoryFileSystem, Place, PlacesBar, find_next, replace_all,
+};
 pub use dialog::{MessageButtons, MessageIcon, ModalResult};
 pub use error::{Error, ErrorKind};
 pub use font_dialog::{FontChoice, FontDialog, FontFamily};

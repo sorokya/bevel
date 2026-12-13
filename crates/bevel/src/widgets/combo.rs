@@ -6,6 +6,7 @@
 
 use crate::{
     geometry::{Point, Rect, Size},
+    image::Image,
     input::{Key, KeyEvent},
     paint::PaintCx,
     scroll::{DOWN, arrow_button},
@@ -55,6 +56,8 @@ pub struct ComboBox<M> {
     hover_field: bool,
     on_change: Option<Box<dyn Fn(Option<usize>) -> M>>,
     on_text: Option<Box<dyn Fn(String) -> M>>,
+    /// A small picture before the closed field's text (the Look in folder glyph).
+    leading_image: Option<Image>,
 }
 
 impl<M> std::fmt::Debug for ComboBox<M> {
@@ -85,6 +88,7 @@ impl<M: 'static> ComboBox<M> {
             hover_field: false,
             on_change: None,
             on_text: None,
+            leading_image: None,
         }
     }
 
@@ -127,7 +131,24 @@ impl<M: 'static> ComboBox<M> {
 
     pub fn set_items<S: Into<String>>(&mut self, items: impl IntoIterator<Item = S>) {
         self.core.rows = Rows::Owned(items.into_iter().map(Into::into).collect());
+        self.core.indents.clear();
         self.core.clamp();
+    }
+
+    /// Sets each row's text indent in pixels, for tree-shaped lists (no padding spaces).
+    pub fn set_item_indents(&mut self, indents: impl IntoIterator<Item = i32>) {
+        self.core.indents = indents.into_iter().collect();
+    }
+
+    /// Sets a small picture drawn at the closed field's left, with the text moved right to
+    /// clear it (the Look in folder glyph at x+2, text at x+20).
+    pub fn set_leading_image(&mut self, image: Option<Image>) {
+        self.leading_image = image;
+        self.edit.set_text_origin(if self.leading_image.is_some() {
+            Point::new(18, 2)
+        } else {
+            Point::new(1, 2)
+        });
     }
 
     pub fn len(&self) -> usize {
@@ -418,6 +439,16 @@ impl<M: 'static> WidgetImpl<M> for ComboBox<M> {
                 <Edit<M> as WidgetImpl<M>>::paint(&self.edit, cx);
                 cx.focused = focused;
                 cx.rect = rect;
+                if let Some(image) = &self.leading_image {
+                    let x = rect.x + 2;
+                    let y = rect.y + (rect.height - image.height() as i32) / 2;
+                    cx.list().push_clip(field);
+                    cx.image(
+                        Rect::new(x, y, image.width() as i32, image.height() as i32),
+                        image,
+                    );
+                    cx.list().pop_clip();
+                }
             }
             ComboStyle::DropDownList => {
                 let row = row_height(cx.text.font);

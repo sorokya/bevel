@@ -747,15 +747,28 @@ All drawn in the theme:
 
 - `MessageBox` (icon, buttons, default button) as a helper that returns its result as a
   message.
-- Open/Save file dialogs. Desktop: our own dialog that browses the file system. WASM: the
-  File System Access API (`showOpenFilePicker` / `showSaveFilePicker`). Those APIs are
-  **Chromium-only**, so other browsers fall back to `<input type=file>` and downloads.
-  Results arrive as messages, since the web APIs are async.
+- Open and Save As (`commdlg`): one XP-style common dialog with a places bar, a Look in
+  ComboBox whose items carry a real icon/text indent (glyph at x+2, text at x+20, 10 px per
+  folder-tree level), Back/Up/New Folder/Views, a List/Details report list, File name and
+  Files of type combos, an optional read-only Open and overwrite confirmation. Browsing goes
+  through a small app-supplied `FileSystem` trait: `StdFileSystem` wraps `std::fs` on
+  desktop, `MemoryFileSystem` serves tests, examples and the browser, and any app may supply
+  its own provider. Results arrive as a typed `FileDialogResult` message, so no async shell
+  API is needed and the same dialog works in WASM. It uses the general
+  `BorderStyle::ResizableDialog`: a thick resize border and size grip with the dialog caption
+  and Help/Close buttons only, and a caption double-click that never maximizes.
+- Find and Replace (`commdlg`): modeless forms matching Win32's `FindText`/`ReplaceText`.
+  They send typed `FindAction` messages and the app reads its own document through
+  `FindRequest`/`find_next`/`replace_all` (case, whole word, Up/Down, wrap-around, Replace
+  All count). Find Next is disabled while Find what is empty; Enter, Esc and the `&`
+  accelerators follow Win32.
 - `FontDialog` and `ColorDialog` are custom content widgets inside ordinary modal forms:
   `Ui::font_dialog`/`Ui::color_dialog` build the fixed dialog frame and the content returns
   typed `FontChoice`/`Color` messages. The Font dialog lists exactly the `.bvf` strikes the
   app registered (so no unsupported italic face), and the Color dialog computes its
   hue/saturation spectrum and luminosity bar in paint code (no copied pixels).
+- Vista's Notepad uses the newer shell file dialog; bevel keeps the XP layout with Vista art
+  (recorded as Derived in the M6 notes).
 - Later: folder-browse dialogs.
 
 ## 13. Widget set (v1)

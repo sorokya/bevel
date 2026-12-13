@@ -17,6 +17,12 @@
 
 mod glyphs;
 
+use bevel::{
+    FileDialog, FileDialogAction, FileDialogOptions, FileDialogResult, FileFilter, FileSystem,
+    FileView, FindAction, FindDialog, FindDialogOptions, FindDirection, FindRequest,
+    MemoryFileSystem, MessageButtons, MessageIcon, find_next, replace_all,
+};
+
 use std::time::Duration;
 
 use bevel::{
@@ -283,6 +289,14 @@ pub enum Msg {
     NewFile,
     OpenProject,
     Save,
+    ShowFind,
+    ShowReplace,
+    Find(FindAction),
+    Replace(FindAction),
+    ShowOpen,
+    ShowSaveAs,
+    FileDialog(FileDialogAction),
+    FileResult(FileDialogResult),
     SaveAll,
     TogglePane(&'static str),
     ToggleStandard,
@@ -409,6 +423,10 @@ pub struct Workbench {
     gutter_rows: usize,
     /// The code editor's fixed-width face, when the app found it.
     mono_font: Option<Font>,
+    find: Option<FindDialog<Msg>>,
+    replace: Option<FindDialog<Msg>>,
+    file: Option<FileDialog<Msg>>,
+    files: MemoryFileSystem,
 }
 
 /// The theme faces are not part of the MIT `bevel` crate. Native builds read the strikes
@@ -548,7 +566,7 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
                                 )),
                         )
                         .item(
-                            item("&File...", Msg::Status("Open File"))
+                            item("&File...", Msg::ShowOpen)
                                 .image(icon::OPEN)
                                 .shortcut(Shortcut::ctrl('o')),
                         ),
@@ -574,6 +592,8 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
                             },
                         )),
                 )
+                .separator()
+                .item(item("Save Form1.cs &As...", Msg::ShowSaveAs))
                 .separator()
                 .item(item("E&xit", Msg::Exit)),
         )
@@ -617,7 +637,7 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
                 .item(item("Select &All", Msg::Status("Select All")).shortcut(Shortcut::ctrl('a')))
                 .separator()
                 .item(
-                    item("&Find...", Msg::Status("Find"))
+                    item("&Find...", Msg::ShowFind)
                         .image(icon::FIND)
                         .shortcut(Shortcut::ctrl('f')),
                 )
@@ -625,7 +645,7 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
                     item("Find in &Files...", Msg::Status("Find in Files"))
                         .shortcut(Shortcut::new(Key::F(12), Modifiers::NONE)),
                 )
-                .item(item("&Replace...", Msg::Status("Replace")).shortcut(Shortcut::ctrl('h')))
+                .item(item("&Replace...", Msg::ShowReplace).shortcut(Shortcut::ctrl('h')))
                 .item(item("&Go To...", Msg::Status("Go To")).shortcut(Shortcut::ctrl('g'))),
         )
         .submenu(
@@ -2401,6 +2421,145 @@ fn property_label(id: PropertyId) -> &'static str {
     }
 }
 
+impl Workbench {
+    fn find_request(&mut self, request: FindRequest, ui: &mut Ui<Msg>) {
+        let text = ui[self.code].text().to_owned();
+        let (start, end) = ui[self.code].selection();
+        let from = match request.direction {
+            FindDirection::Down => end.max(start),
+            FindDirection::Up => start,
+        };
+        match find_next(&text, from, &request) {
+            Some(found) => {
+                ui[self.code].select(found.start, found.end);
+                ui.focus(self.code);
+                let message = if found.wrapped {
+                    "Find: search wrapped"
+                } else {
+                    "Find: match selected"
+                };
+                self.output_lines.push(message.to_owned());
+                ui[self.status].set_text(2, message);
+            }
+            None => {
+                ui.message_box(
+                    self.form,
+                    &format!("Cannot find \"{}\"", request.what),
+                    "Find",
+                    MessageIcon::Information,
+                    MessageButtons::Ok,
+                    |_| Msg::Status("Find"),
+                );
+            }
+        }
+    }
+
+    fn replace_request(&mut self, request: FindRequest, action: FindAction, ui: &mut Ui<Msg>) {
+        if request.what.is_empty() {
+            return;
+        }
+        if action == FindAction::ReplaceAll {
+            let text = ui[self.code].text().to_owned();
+            let (replaced, count) = replace_all(&text, &request);
+            ui[self.code].set_text(replaced);
+            let message = format!("Replace All: {count} occurrence(s) replaced");
+            self.output_lines.push(message.clone());
+            ui[self.status].set_text(2, &message);
+            return;
+        }
+        let text = ui[self.code].text().to_owned();
+        let (start, end) = ui[self.code].selection();
+        let selected_match = find_next(&text, start, &request)
+            .is_some_and(|found| found.start == start && found.end == end);
+        if selected_match {
+            let mut replaced = String::with_capacity(text.len());
+            replaced.push_str(&text[..start]);
+            replaced.push_str(&request.replace);
+            replaced.push_str(&text[end..]);
+            ui[self.code].set_text(replaced);
+            let caret = start + request.replace.len();
+            ui[self.code].select(caret, caret);
+            self.replace_request(request, FindAction::FindNext, ui);
+            return;
+        }
+        self.find_request(request, ui);
+    }
+
+    fn show_file_dialog(&mut self, save: bool, ui: &mut Ui<Msg>) {
+        if self.file.is_some() {
+            return;
+        }
+        let filters = [
+            FileFilter::new("C# Source (*.cs)", ["*.cs"]),
+            FileFilter::new("Text Documents (*.txt)", ["*.txt"]),
+            FileFilter::new("All Files (*.*)", ["*.*"]),
+        ];
+        let options = if save {
+            FileDialogOptions::new()
+                .title("Save As")
+                .initial_dir("/Documents/Projects")
+                .initial_name("Form1.cs")
+                .view(FileView::Details)
+                .filters(filters)
+        } else {
+            FileDialogOptions::new()
+                .title("Open")
+                .initial_dir("/Documents/Projects")
+                .filters(filters)
+        };
+        let files = Box::new(self.files.clone());
+        self.file = Some(if save {
+            FileDialog::save(
+                ui,
+                self.form,
+                options,
+                files,
+                Msg::FileDialog,
+                Msg::FileResult,
+            )
+        } else {
+            FileDialog::open(
+                ui,
+                self.form,
+                options,
+                files,
+                Msg::FileDialog,
+                Msg::FileResult,
+            )
+        });
+    }
+
+    fn file_result(&mut self, result: FileDialogResult, ui: &mut Ui<Msg>) {
+        match result {
+            FileDialogResult::Open { path, .. } => match self.files.read(&path) {
+                Ok(text) => {
+                    ui[self.code].set_text(text);
+                    self.output_lines.push(format!("Opened {path}"));
+                    ui[self.status].set_text(2, format!("Opened {path}"));
+                }
+                Err(error) => {
+                    ui[self.status].set_text(2, format!("Cannot read {path}: {error}"));
+                }
+            },
+            FileDialogResult::Save { path, .. } => {
+                let text = ui[self.code].text().to_owned();
+                match self.files.write(&path, &text) {
+                    Ok(()) => {
+                        self.output_lines.push(format!("Saved {path}"));
+                        ui[self.status].set_text(2, format!("Saved {path}"));
+                    }
+                    Err(error) => {
+                        ui[self.status].set_text(2, format!("Cannot save {path}: {error}"));
+                    }
+                }
+            }
+            FileDialogResult::Cancelled => {
+                ui[self.status].set_text(2, "File dialog cancelled");
+            }
+        }
+    }
+}
+
 impl Application for Workbench {
     type Message = Msg;
 
@@ -2922,6 +3081,10 @@ impl Application for Workbench {
             gutter_first: 0,
             gutter_rows: 0,
             mono_font: mono,
+            find: None,
+            replace: None,
+            file: None,
+            files: MemoryFileSystem::demo(),
         };
 
         let root = ui[toolbox].add_root(
@@ -3170,6 +3333,81 @@ impl Application for Workbench {
             }
             Msg::OpenProject => {
                 ui[self.status].set_text(0, "Open Project: the demo has one solution");
+            }
+            Msg::ShowFind => {
+                if self
+                    .find
+                    .as_ref()
+                    .is_some_and(|dialog| ui.form_rect(dialog.form()).is_none())
+                {
+                    self.find = None;
+                }
+                if self.find.is_none() {
+                    let selected = ui[self.code].selected_text();
+                    self.find = Some(
+                        ui.find_dialog(
+                            self.form,
+                            FindDialogOptions::new()
+                                .find_what(selected)
+                                .show_whole_word(true)
+                                .direction(FindDirection::Down),
+                            Msg::Find,
+                        ),
+                    );
+                } else if let Some(dialog) = &self.find {
+                    dialog.focus_find(ui);
+                }
+            }
+            Msg::ShowReplace => {
+                if self
+                    .replace
+                    .as_ref()
+                    .is_some_and(|dialog| ui.form_rect(dialog.form()).is_none())
+                {
+                    self.replace = None;
+                }
+                if self.replace.is_none() {
+                    let selected = ui[self.code].selected_text();
+                    self.replace = Some(
+                        ui.replace_dialog(
+                            self.form,
+                            FindDialogOptions::new()
+                                .find_what(selected)
+                                .show_whole_word(true)
+                                .direction(FindDirection::Down),
+                            Msg::Replace,
+                        ),
+                    );
+                } else if let Some(dialog) = &self.replace {
+                    dialog.focus_find(ui);
+                }
+            }
+            Msg::Find(action) => {
+                let mut dialog = self.find.take();
+                let request = dialog.as_mut().and_then(|d| d.handle(action, ui));
+                self.find = (action != FindAction::Close).then_some(dialog).flatten();
+                if let Some(request) = request {
+                    self.find_request(request, ui);
+                }
+            }
+            Msg::Replace(action) => {
+                let mut dialog = self.replace.take();
+                let request = dialog.as_mut().and_then(|d| d.handle(action, ui));
+                self.replace = (action != FindAction::Close).then_some(dialog).flatten();
+                if let Some(request) = request {
+                    self.replace_request(request, action, ui);
+                }
+            }
+            Msg::ShowOpen => self.show_file_dialog(false, ui),
+            Msg::ShowSaveAs => self.show_file_dialog(true, ui),
+            Msg::FileDialog(action) => {
+                if let Some(dialog) = &mut self.file {
+                    dialog.handle(action, ui);
+                }
+            }
+            Msg::FileResult(result) => {
+                self.file = None;
+                self.file_result(result, ui);
             }
             Msg::Save => {
                 ui.set_panel_dirty(self.code_doc, false);

@@ -306,6 +306,10 @@ pub enum BorderStyle {
     /// A fixed 3 px dialog frame with only a close button (`bsDialog`), as message boxes
     /// and dialogs have.
     Dialog,
+    /// A resizable dialog frame (`WS_THICKFRAME | DS_MODALFRAME`): the dialog's caption
+    /// height and Help/Close buttons, but a thick drag border and a size grip. Common file
+    /// dialogs use it; the caption cannot maximize.
+    ResizableDialog,
     /// A small resizable tool-window frame with a title and one close button: the frame a
     /// floating [`DockPanel`](crate::DockPanel) gets (VS2002's floating tool window). The
     /// caption is the height of a tool caption, not a full title bar.
@@ -344,7 +348,9 @@ impl FrameLayout {
         // Maximized windows have no visible border, as on Win32 where it is pushed off-screen.
         let border = match (state, style) {
             (WindowState::Maximized, _) => 0,
-            (_, BorderStyle::Sizeable | BorderStyle::ToolWindow) => sizes.resizable_border,
+            (_, BorderStyle::Sizeable | BorderStyle::ToolWindow | BorderStyle::ResizableDialog) => {
+                sizes.resizable_border
+            }
             (_, BorderStyle::Dialog) => sizes.fixed_border,
         };
         // A maximized framed window sits at (-frame, -frame): the frame hangs off-screen
@@ -357,7 +363,7 @@ impl FrameLayout {
                 (sizes.caption_height - sizes.resizable_border).max(0)
             }
             BorderStyle::Sizeable => sizes.caption_height,
-            BorderStyle::Dialog => sizes.fixed_caption_height,
+            BorderStyle::Dialog | BorderStyle::ResizableDialog => sizes.fixed_caption_height,
             BorderStyle::ToolWindow => sizes.tool_caption_height(),
         };
         let caption = if sizes.caption_full_width {
@@ -374,7 +380,7 @@ impl FrameLayout {
         };
         let button = match style {
             BorderStyle::Sizeable => sizes.button,
-            BorderStyle::Dialog => sizes.fixed_button,
+            BorderStyle::Dialog | BorderStyle::ResizableDialog => sizes.fixed_button,
             BorderStyle::ToolWindow => sizes.tool_button,
         };
         let client_top = caption.bottom() + i32::from(sizes.client_separator);
@@ -392,7 +398,7 @@ impl FrameLayout {
                 sizes.close_gap,
                 sizes.button_gap,
             ),
-            BorderStyle::Dialog => (
+            BorderStyle::Dialog | BorderStyle::ResizableDialog => (
                 sizes.fixed_button_top,
                 sizes.fixed_button_right,
                 sizes.close_gap,
@@ -431,7 +437,7 @@ impl FrameLayout {
         let middle = close.translate(Point::new(-(close_gap + button.width), 0));
         let left = middle.translate(Point::new(-(button_gap + button.width), 0));
         let buttons = match (style, state) {
-            (BorderStyle::Dialog | BorderStyle::ToolWindow, _) => {
+            (BorderStyle::Dialog | BorderStyle::ResizableDialog | BorderStyle::ToolWindow, _) => {
                 vec![(CaptionButton::Close, close)]
             }
             (_, WindowState::Normal) => vec![
@@ -460,7 +466,10 @@ impl FrameLayout {
             buttons,
             icon: false,
             resizable: state == WindowState::Normal
-                && matches!(style, BorderStyle::Sizeable | BorderStyle::ToolWindow),
+                && matches!(
+                    style,
+                    BorderStyle::Sizeable | BorderStyle::ToolWindow | BorderStyle::ResizableDialog
+                ),
             close_enabled: true,
             style,
             client_separator: sizes.client_separator,
@@ -656,7 +665,7 @@ pub(crate) fn paint(
     let caption_part = match (layout.style, layout.maximized()) {
         (BorderStyle::Sizeable, true) => "CaptionMaximized",
         (BorderStyle::Sizeable, false) => "Caption",
-        (BorderStyle::Dialog, _) => "CaptionFixed",
+        (BorderStyle::Dialog | BorderStyle::ResizableDialog, _) => "CaptionFixed",
         (BorderStyle::ToolWindow, _) => "SmallCaption",
     };
     let caption_state = if look.active {
@@ -665,7 +674,7 @@ pub(crate) fn paint(
         PartState::Inactive
     };
     let frame_name = match layout.style {
-        BorderStyle::Sizeable => "Window.Frame.Resizable",
+        BorderStyle::Sizeable | BorderStyle::ResizableDialog => "Window.Frame.Resizable",
         BorderStyle::Dialog | BorderStyle::ToolWindow => "Window.Frame.Fixed",
     };
     // A maximized window's border is off-screen on Win32, so the frame art is not drawn at all
@@ -956,6 +965,36 @@ mod tests {
         assert_eq!(layout.hit_test(Point::new(10, 10)), Some(Part::Icon));
         // Right of the cell is still the caption.
         assert_eq!(layout.hit_test(Point::new(25, 10)), Some(Part::Caption));
+    }
+
+    #[test]
+    fn resizable_dialog_has_a_thick_border_and_dialog_buttons() {
+        let mut layout = FrameLayout::new(
+            Rect::new(0, 0, 300, 200),
+            WindowState::Normal,
+            &FrameSizes::classic(&Metrics::default()),
+            BorderStyle::ResizableDialog,
+        );
+        assert!(layout.resizable);
+        assert_eq!(layout.border, 4);
+        assert_eq!(
+            layout.buttons,
+            [(CaptionButton::Close, layout.buttons[0].1)]
+        );
+        layout.add_help_button();
+        assert_eq!(
+            layout
+                .buttons
+                .iter()
+                .map(|(button, _)| *button)
+                .collect::<Vec<_>>(),
+            [CaptionButton::Help, CaptionButton::Close]
+        );
+        assert!(matches!(
+            layout.hit_test(Point::new(1, 100)),
+            Some(Part::Border(_))
+        ));
+        assert_eq!(layout.hit_test(Point::new(150, 10)), Some(Part::Caption));
     }
 
     #[test]

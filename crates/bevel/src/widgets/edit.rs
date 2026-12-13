@@ -475,6 +475,12 @@ impl<M: 'static> Edit<M> {
     }
 
     /// No border, text at `origin`: the edit box inside a combo box.
+    /// Moves the text origin after construction (a combo box's leading icon).
+    pub(crate) fn set_text_origin(&mut self, origin: Point) {
+        self.text_origin = origin;
+        self.painted_origin.set(origin);
+    }
+
     pub(crate) fn frameless(mut self, origin: Point) -> Self {
         self.frame = false;
         self.text_origin = origin;

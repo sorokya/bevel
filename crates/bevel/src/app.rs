@@ -285,7 +285,12 @@ impl<M> Form<M> {
         let mut layout = FrameLayout::new(outer, state, &sizes, self.border);
         layout.icon = self.icon.is_some();
         layout.close_enabled = self.on_result.is_none() || self.close_result.is_some();
-        if self.show_help && self.border == crate::frame::BorderStyle::Dialog {
+        if self.show_help
+            && matches!(
+                self.border,
+                crate::frame::BorderStyle::Dialog | crate::frame::BorderStyle::ResizableDialog
+            )
+        {
             layout.add_help_button();
         }
         let metrics = theme.map_or_else(

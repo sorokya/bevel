@@ -1837,6 +1837,13 @@ impl<A: Application> Runner<A> {
                     managed: true,
                 });
             }
+            Part::Caption
+                if native
+                    && form.border == crate::frame::BorderStyle::ResizableDialog
+                    && clicks >= 2 =>
+            {
+                // A resizable dialog's caption drags but never maximizes.
+            }
             Part::Caption if native => {
                 if let Some(window) = host.window.winit()
                     && let Err(error) = window.drag_window()

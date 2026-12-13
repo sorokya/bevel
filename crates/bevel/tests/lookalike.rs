@@ -3866,6 +3866,95 @@ fn compare_vm_as<A: Application>(
     });
 }
 
+// ---------------------------------------------------------------------------
+// Common dialogs: Find, Replace and Open (XP Luna and Windows Classic)
+// ---------------------------------------------------------------------------
+
+macro_rules! find_dialog_vm {
+    ($name:ident, $setup:ident, $replace:expr) => {
+        struct $name;
+
+        impl Application for $name {
+            type Message = ();
+
+            fn init(ui: &mut Ui<()>) -> Self {
+                $setup(ui);
+                let owner = ui
+                    .form()
+                    .caption("Owner")
+                    .position(0, 0)
+                    .size(800, 600)
+                    .id();
+                let options = bevel::FindDialogOptions::new().show_whole_word(false);
+                if $replace {
+                    ui.replace_dialog(owner, options, |_| ());
+                } else {
+                    ui.find_dialog(owner, options, |_| ());
+                }
+                $name
+            }
+
+            fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+        }
+    };
+}
+
+find_dialog_vm!(XpFindVm, xp_look_setup, false);
+find_dialog_vm!(ClassicFindVm, classic_look_setup, false);
+find_dialog_vm!(XpReplaceVm, xp_look_setup, true);
+find_dialog_vm!(ClassicReplaceVm, classic_look_setup, true);
+
+fn xp_look_setup(ui: &mut Ui<()>) {
+    setup_xp_vm(ui, "Luna Blue", 0x6f99eb);
+}
+
+fn classic_look_setup(ui: &mut Ui<()>) {
+    setup_classic_vm(ui, "Windows Standard");
+}
+
+macro_rules! open_dialog_vm {
+    ($name:ident, $setup:ident) => {
+        struct $name;
+
+        impl Application for $name {
+            type Message = ();
+
+            fn init(ui: &mut Ui<()>) -> Self {
+                $setup(ui);
+                let owner = ui
+                    .form()
+                    .caption("Owner")
+                    .position(0, 0)
+                    .size(800, 600)
+                    .id();
+                let options = bevel::FileDialogOptions::new()
+                    .title("Open")
+                    .initial_dir("/Documents")
+                    .view(bevel::FileView::List)
+                    .filters([
+                        bevel::FileFilter::new("Text Documents (*.txt)", ["*.txt"]),
+                        bevel::FileFilter::new("All Files (*.*)", ["*.*"]),
+                    ]);
+                // The Open dialog is modal to the owner and centred on the desktop.
+                let _ = bevel::FileDialog::open(
+                    ui,
+                    owner,
+                    options,
+                    Box::new(bevel::MemoryFileSystem::demo()),
+                    |_| (),
+                    |_: bevel::FileDialogResult| (),
+                );
+                $name
+            }
+
+            fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+        }
+    };
+}
+
+open_dialog_vm!(XpOpenVm, xp_look_setup);
+open_dialog_vm!(ClassicOpenVm, classic_look_setup);
+
 fn vm_review() {
     let Some(_dir) = vm_reference_dir() else {
         println!("no VM references found; skipped the VM lookalike cases");
@@ -3876,6 +3965,74 @@ fn vm_review() {
         vm_out_dir().display()
     );
     let mut rows = Vec::new();
+
+    // ----- Common dialogs -------------------------------------------------------
+    compare_vm_as::<XpFindVm>(
+        &mut rows,
+        "xp",
+        "xp",
+        "50-notepad-find",
+        Rect::new(94, 227, 360, 135),
+        Rect::new(50, 150, 360, 135),
+        |_| {},
+        "Find is real bevel widgets; Notepad has no whole-word row and the capture is the XP Luna fixed dialog.",
+        "Unmeasured: whole-word row (hidden here, WordPad's option) and the places/toolbar layout use measured XP sizes.",
+    );
+    compare_vm_as::<ClassicFindVm>(
+        &mut rows,
+        "xp-classic",
+        "xp",
+        "60-notepad-find-classic",
+        Rect::new(94, 220, 360, 125),
+        Rect::new(50, 150, 360, 125),
+        |_| {},
+        "The same Find layout in the Windows Standard Classic scheme.",
+        "Classic's caption is drawn in code with the scheme's measured colours.",
+    );
+    compare_vm_as::<XpReplaceVm>(
+        &mut rows,
+        "xp",
+        "xp",
+        "51-notepad-replace",
+        Rect::new(103, 180, 351, 186),
+        Rect::new(50, 150, 351, 186),
+        |_| {},
+        "Replace is real bevel widgets; the four buttons and two fields are at the capture's positions.",
+        "Unmeasured: the empty band below Match case is the template's WordPad reserve.",
+    );
+    compare_vm_as::<ClassicReplaceVm>(
+        &mut rows,
+        "xp-classic",
+        "xp",
+        "61-notepad-replace-classic",
+        Rect::new(102, 173, 351, 177),
+        Rect::new(50, 150, 351, 177),
+        |_| {},
+        "The same Replace layout in Windows Classic.",
+        "Classic's caption and button bevels are drawn in code.",
+    );
+    compare_vm_as::<XpOpenVm>(
+        &mut rows,
+        "xp",
+        "xp",
+        "53-notepad-open",
+        Rect::new(49, 100, 562, 450),
+        Rect::new(119, 75, 562, 450),
+        |_| {},
+        "The places bar, folder combo, Up/New Folder/Views toolbar, file list, file name and filter combos and buttons are real bevel widgets; glyphs are original.",
+        "Derived: the fake folder tree is a flat demo tree, not the guest's shell folders; places labels are generic.",
+    );
+    compare_vm_as::<ClassicOpenVm>(
+        &mut rows,
+        "xp-classic",
+        "xp",
+        "62-notepad-open-classic",
+        Rect::new(50, 100, 562, 450),
+        Rect::new(119, 75, 562, 450),
+        |_| {},
+        "The XP common-dialog layout in Windows Classic, with Classic widget drawing.",
+        "Classic's places bar selection and list selection use the scheme colours.",
+    );
 
     // ----- Windows XP SP3, Luna -------------------------------------------------
     let xp_note = Rect::new(44, 58, 600, 404);

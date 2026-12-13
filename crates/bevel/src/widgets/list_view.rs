@@ -224,6 +224,11 @@ impl<M: 'static> ListView<M> {
         self
     }
 
+    /// Shows or hides the column headers (List view versus Details view).
+    pub fn set_show_header(&mut self, show: bool) {
+        self.show_header = show;
+    }
+
     pub fn multi_select(mut self, multi: bool) -> Self {
         self.core.multi = multi;
         self

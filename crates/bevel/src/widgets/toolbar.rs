@@ -194,6 +194,7 @@ pub struct ToolBar<M> {
     buttons: Vec<ToolButton<M>>,
     images: Option<ImageList>,
     flat: bool,
+    transparent: bool,
     list: bool,
     show_captions: bool,
     button_size: Size,
@@ -223,6 +224,7 @@ impl<M: 'static> ToolBar<M> {
             buttons: Vec::new(),
             images: None,
             flat: false,
+            transparent: false,
             list: false,
             show_captions: false,
             button_size: Size::new(23, 22),
@@ -232,6 +234,13 @@ impl<M: 'static> ToolBar<M> {
     }
 
     common_widget_methods!();
+
+    /// Leaves the parent's background showing through between the buttons (the common
+    /// dialog toolbars sit directly on the dialog face).
+    pub fn transparent(mut self, transparent: bool) -> Self {
+        self.transparent = transparent;
+        self
+    }
 
     /// Adds a button.
     pub fn button(mut self, button: ToolButton<M>) -> Self {
@@ -840,7 +849,9 @@ impl<M: 'static> WidgetImpl<M> for ToolBar<M> {
         let metrics = *cx.metrics();
         let rect = cx.rect;
         let command_bar = cx.command_bar_style;
-        if command_bar.is_flat() {
+        if self.transparent {
+            // Nothing: the dialog face behind the buttons is the background.
+        } else if command_bar.is_flat() {
             let colors = flat_colors(s);
             cx.list().fill_rect(rect, colors.bar);
             cx.list().fill_rect(

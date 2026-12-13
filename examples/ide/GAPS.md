@@ -232,8 +232,19 @@ There is still no mixed-face run inside one widget and no explicit family/size o
 **Real behaviour.** Find, replace, find-in-files and a results pane; jumping to a result opens
 the file at the line.
 
-**Needed API.** `CodeEditor::find` / `replace` and a `SearchResults` model shared with the
-message pane. The demo only shows the menu items.
+**Now.** Search → Find and Search → Replace open bevel's modeless common dialogs (Classic, XP
+and Vista) over the active code page. The dialogs send `FindAction` messages and the demo
+reads its `Memo` with `bevel::FindRequest`, `find_next` and `replace_all`, so Find Next selects
+the match (wrapping to the other end and saying so), Replace replaces the selection when it is
+the match and then finds the next one, and Replace All reports the count on the status line
+and in the Messages pane. Match case, whole word and Up/Down are live; a miss shows the
+standard "Cannot find …" box. Find Next is disabled while Find what is empty, as in Notepad.
+File → Open/Save As use the same Open and Save As dialogs over the demo's in-memory file
+system, so the actions work in the browser too.
+
+**Still wanted.** Find in Files and a persistent SearchResults model shared with the Messages
+pane; jumping from a result to the line; the common dialogs do not yet edit a live selection
+in the Replace field's history.
 
 ## Form designer
 
