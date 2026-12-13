@@ -177,12 +177,14 @@ AtlasRecipe(
             ),
         ],
         "Window.Caption.Active": [
-RoundedRect(
-                rect: (x: 0, y: 0, width: 64, height: 30),
-                radius: (top_left: 8, top_right: 8, bottom_right: 0, bottom_left: 0),
+            // The caption body: a hard-edged radius-7 top corner (the reference's
+            // transparent run is 5,3,2,1,1) filled with the measured row gradient.
+            RoundedRect(
+                rect: (x: 0, y: 1, width: 64, height: 29),
+                radius: (top_left: 7, top_right: 7, bottom_right: 0, bottom_left: 0),
                 hard: true,
                 fill: Gradient(
-                    rect: (x: 0, y: 0, width: 64, height: 30),
+                    rect: (x: 0, y: 1, width: 64, height: 29),
                     direction: Vertical,
                     stops: [
                         (at: 0.000000, role: "caption_row_00"),
@@ -191,115 +193,525 @@ RoundedRect(
                     ],
                 ),
             ),
-Gradient(
-                    rect: (x: 8, y: 0, width: 48, height: 8),
-                    direction: Vertical,
-                    stops: [
-                        (at: 0.06250, role: "caption_row_00"),
-                        (at: 0.18750, role: "caption_row_01"),
-                        (at: 0.31250, role: "caption_row_02"),
-                        (at: 0.43750, role: "caption_row_03"),
-                        (at: 0.56250, role: "caption_row_04"),
-                        (at: 0.68750, role: "caption_row_05"),
-                        (at: 0.81250, role: "caption_row_06"),
-                        (at: 0.93750, role: "caption_row_07"),
-                    ],
-                ),
-Gradient(
-                    rect: (x: 0, y: 8, width: 64, height: 8),
-                    direction: Vertical,
-                    stops: [
-                        (at: 0.06250, role: "caption_row_08"),
-                        (at: 0.18750, role: "caption_row_09"),
-                        (at: 0.31250, role: "caption_row_10"),
-                        (at: 0.43750, role: "caption_row_11"),
-                        (at: 0.56250, role: "caption_row_12"),
-                        (at: 0.68750, role: "caption_row_13"),
-                        (at: 0.81250, role: "caption_row_14"),
-                        (at: 0.93750, role: "caption_row_15"),
-                    ],
-                ),
-Gradient(
-                    rect: (x: 0, y: 16, width: 64, height: 8),
-                    direction: Vertical,
-                    stops: [
-                        (at: 0.06250, role: "caption_row_16"),
-                        (at: 0.18750, role: "caption_row_17"),
-                        (at: 0.31250, role: "caption_row_18"),
-                        (at: 0.43750, role: "caption_row_19"),
-                        (at: 0.56250, role: "caption_row_20"),
-                        (at: 0.68750, role: "caption_row_21"),
-                        (at: 0.81250, role: "caption_row_22"),
-                        (at: 0.93750, role: "caption_row_23"),
-                    ],
-                ),
-Gradient(
-                    rect: (x: 0, y: 24, width: 64, height: 6),
-                    direction: Vertical,
-                    stops: [
-                        (at: 0.08333, role: "caption_row_24"),
-                        (at: 0.25000, role: "caption_row_25"),
-                        (at: 0.41667, role: "caption_row_26"),
-                        (at: 0.58333, role: "caption_row_27"),
-                        (at: 0.75000, role: "caption_row_28"),
-                        (at: 0.91667, role: "caption_row_29"),
-                    ],
-                ),
-Arc(
-                rect: (x: 0, y: 0, width: 16, height: 16),
-                start: 180.0, end: 270.0, width: 1.0, paint: (role: "caption_edge_dark"),
+            Gradient(
+                rect: (x: 8, y: 0, width: 48, height: 8),
+                direction: Vertical,
+                stops: [
+                    (at: 0.06250, role: "caption_row_00"),
+                    (at: 0.18750, role: "caption_row_01"),
+                    (at: 0.31250, role: "caption_row_02"),
+                    (at: 0.43750, role: "caption_row_03"),
+                    (at: 0.56250, role: "caption_row_04"),
+                    (at: 0.68750, role: "caption_row_05"),
+                    (at: 0.81250, role: "caption_row_06"),
+                    (at: 0.93750, role: "caption_row_07"),
+                ],
             ),
-Arc(
-                rect: (x: 48, y: 0, width: 16, height: 16),
-                start: 270.0, end: 360.0, width: 1.0, paint: (role: "caption_edge_dark"),
+            Gradient(
+                rect: (x: 0, y: 8, width: 64, height: 8),
+                direction: Vertical,
+                stops: [
+                    (at: 0.06250, role: "caption_row_08"),
+                    (at: 0.18750, role: "caption_row_09"),
+                    (at: 0.31250, role: "caption_row_10"),
+                    (at: 0.43750, role: "caption_row_11"),
+                    (at: 0.56250, role: "caption_row_12"),
+                    (at: 0.68750, role: "caption_row_13"),
+                    (at: 0.81250, role: "caption_row_14"),
+                    (at: 0.93750, role: "caption_row_15"),
+                ],
             ),
-Gradient(
-                    rect: (x: 0, y: 8, width: 4, height: 22),
-                    direction: Horizontal,
-                    stops: [
-                        (at: 0.1250, role: "caption_edge_dark"),
-                        (at: 0.3750, role: "caption_edge_mid"),
-                        (at: 0.6250, role: "caption_edge_light"),
-                        (at: 0.8750, role: "caption_edge_inner"),
-                    ],
-                ),
-Gradient(
-                    rect: (x: 59, y: 8, width: 5, height: 22),
-                    direction: Horizontal,
-                    stops: [
-                        (at: 0.100000, role: "caption_bevel_o"),
-                        (at: 0.500000, role: "caption_bevel_e"),
-                        (at: 0.900000, role: "frame_edge"),
-                    ],
-                ),
-Gradient(
-                    rect: (x: 0, y: 20, width: 4, height: 9),
-                    direction: Horizontal,
-                    stops: [
-                        (at: 0.1250, role: "frame_outer"),
-                        (at: 0.3750, role: "caption_edge_light"),
-                        (at: 0.6250, role: "caption_bevel_x"),
-                        (at: 0.8750, role: "caption_edge"),
-                    ],
-                ),
-Gradient(
-                    rect: (x: 59, y: 20, width: 5, height: 9),
-                    direction: Horizontal,
-                    stops: [
-                        (at: 0.100000, role: "caption_bevel_x"),
-                        (at: 0.300000, role: "frame_right_mid"),
-                        (at: 0.700000, role: "caption_edge_mid"),
-                        (at: 0.900000, role: "frame_edge"),
-                    ],
-                ),
-Gradient(
-                    rect: (x: 2, y: 27, width: 2, height: 2),
-                    direction: Horizontal,
-                    stops: [
-                        (at: 0.2500, role: "caption_edge_light"),
-                        (at: 0.7500, role: "caption_bevel_x"),
-                    ],
-                ),
+            Gradient(
+                rect: (x: 0, y: 16, width: 64, height: 8),
+                direction: Vertical,
+                stops: [
+                    (at: 0.06250, role: "caption_row_16"),
+                    (at: 0.18750, role: "caption_row_17"),
+                    (at: 0.31250, role: "caption_row_18"),
+                    (at: 0.43750, role: "caption_row_19"),
+                    (at: 0.56250, role: "caption_row_20"),
+                    (at: 0.68750, role: "caption_row_21"),
+                    (at: 0.81250, role: "caption_row_22"),
+                    (at: 0.93750, role: "caption_row_23"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 24, width: 64, height: 6),
+                direction: Vertical,
+                stops: [
+                    (at: 0.08333, role: "caption_row_24"),
+                    (at: 0.25000, role: "caption_row_25"),
+                    (at: 0.41667, role: "caption_row_26"),
+                    (at: 0.58333, role: "caption_row_27"),
+                    (at: 0.75000, role: "caption_row_28"),
+                    (at: 0.91667, role: "caption_row_29"),
+                ],
+            ),
+            // The left edge follows the caption's vertical gradient: each row is a
+            // horizontal ramp from that row's edge role into its body role.
+            Gradient(
+                rect: (x: 0, y: 5, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.071400, role: "caption_edge_mid"),
+                    (at: 0.500000, role: "caption_row_05"),
+                    (at: 0.928600, role: "caption_row_05"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 6, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.071400, role: "caption_edge_mid"),
+                    (at: 0.500000, role: "caption_row_06"),
+                    (at: 0.928600, role: "caption_row_06"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 7, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.071400, role: "edge_out_1"),
+                    (at: 0.500000, role: "caption_row_07"),
+                    (at: 0.928600, role: "caption_row_07"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 8, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.071400, role: "caption_edge_dark"),
+                    (at: 0.500000, role: "caption_row_08"),
+                    (at: 0.928600, role: "caption_row_08"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 9, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.071400, role: "caption_edge_dark"),
+                    (at: 0.500000, role: "caption_row_09"),
+                    (at: 0.928600, role: "caption_row_09"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 10, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.071400, role: "caption_edge_dark"),
+                    (at: 0.500000, role: "caption_row_10"),
+                    (at: 0.928600, role: "caption_row_10"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 11, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.071400, role: "caption_edge_dark"),
+                    (at: 0.500000, role: "caption_row_11"),
+                    (at: 0.928600, role: "caption_row_11"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 12, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.071400, role: "edge_out_2"),
+                    (at: 0.500000, role: "caption_row_12"),
+                    (at: 0.928600, role: "caption_row_12"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 13, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.071400, role: "edge_out_2"),
+                    (at: 0.500000, role: "caption_row_13"),
+                    (at: 0.928600, role: "caption_row_13"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 14, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.071400, role: "edge_out_2"),
+                    (at: 0.500000, role: "caption_row_14"),
+                    (at: 0.928600, role: "caption_row_14"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 15, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.071400, role: "edge_out_2"),
+                    (at: 0.500000, role: "caption_row_15"),
+                    (at: 0.928600, role: "caption_row_15"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 16, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.071400, role: "edge_out_3"),
+                    (at: 0.500000, role: "caption_row_16"),
+                    (at: 0.928600, role: "caption_row_16"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 17, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.071400, role: "edge_out_3"),
+                    (at: 0.500000, role: "caption_row_17"),
+                    (at: 0.928600, role: "caption_row_17"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 18, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.071400, role: "edge_out_4"),
+                    (at: 0.500000, role: "caption_row_18"),
+                    (at: 0.928600, role: "caption_row_18"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 19, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.071400, role: "edge_out_4"),
+                    (at: 0.500000, role: "caption_row_19"),
+                    (at: 0.928600, role: "caption_row_19"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 20, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.071400, role: "edge_out_5"),
+                    (at: 0.500000, role: "caption_row_20"),
+                    (at: 0.928600, role: "caption_row_20"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 21, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.071400, role: "edge_out_5"),
+                    (at: 0.500000, role: "caption_row_21"),
+                    (at: 0.928600, role: "caption_row_21"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 22, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.071400, role: "edge_out_4"),
+                    (at: 0.500000, role: "caption_row_22"),
+                    (at: 0.928600, role: "caption_row_22"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 23, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.071400, role: "edge_out_6"),
+                    (at: 0.500000, role: "caption_row_23"),
+                    (at: 0.928600, role: "caption_row_23"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 24, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.071400, role: "edge_out_6"),
+                    (at: 0.500000, role: "caption_row_24"),
+                    (at: 0.928600, role: "caption_row_24"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 25, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.071400, role: "edge_out_6"),
+                    (at: 0.500000, role: "caption_row_25"),
+                    (at: 0.928600, role: "caption_row_25"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 26, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.071400, role: "edge_out_6"),
+                    (at: 0.500000, role: "caption_row_26"),
+                    (at: 0.928600, role: "caption_row_26"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 27, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.071400, role: "edge_out_6"),
+                    (at: 0.500000, role: "caption_row_27"),
+                    (at: 0.928600, role: "caption_row_27"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 28, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.071400, role: "edge_out_6"),
+                    (at: 0.500000, role: "caption_row_28"),
+                    (at: 0.928600, role: "caption_row_28"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 29, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.071400, role: "edge_out_6"),
+                    (at: 0.500000, role: "caption_row_29"),
+                    (at: 0.928600, role: "caption_row_29"),
+                ],
+            ),
+            // The right edge mirrors it from the body out to the window edge.
+            Gradient(
+                rect: (x: 57, y: 5, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000000, role: "caption_row_05"),
+                    (at: 0.500000, role: "caption_row_05"),
+                    (at: 0.928600, role: "edge_right_1"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 57, y: 6, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000000, role: "caption_row_06"),
+                    (at: 0.500000, role: "caption_row_06"),
+                    (at: 0.928600, role: "edge_right_1"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 57, y: 7, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000000, role: "caption_row_07"),
+                    (at: 0.500000, role: "caption_row_07"),
+                    (at: 0.928600, role: "edge_right_2"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 57, y: 8, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000000, role: "caption_row_08"),
+                    (at: 0.500000, role: "caption_row_08"),
+                    (at: 0.928600, role: "edge_right_2"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 57, y: 9, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000000, role: "caption_row_09"),
+                    (at: 0.500000, role: "caption_row_09"),
+                    (at: 0.928600, role: "edge_right_2"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 57, y: 10, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000000, role: "caption_row_10"),
+                    (at: 0.500000, role: "caption_row_10"),
+                    (at: 0.928600, role: "edge_right_2"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 57, y: 11, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000000, role: "caption_row_11"),
+                    (at: 0.500000, role: "caption_row_11"),
+                    (at: 0.928600, role: "edge_right_2"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 57, y: 12, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000000, role: "caption_row_12"),
+                    (at: 0.500000, role: "caption_row_12"),
+                    (at: 0.928600, role: "edge_right_2"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 57, y: 13, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000000, role: "caption_row_13"),
+                    (at: 0.500000, role: "caption_row_13"),
+                    (at: 0.928600, role: "edge_right_2"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 57, y: 14, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000000, role: "caption_row_14"),
+                    (at: 0.500000, role: "caption_row_14"),
+                    (at: 0.928600, role: "edge_right_2"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 57, y: 15, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000000, role: "caption_row_15"),
+                    (at: 0.500000, role: "caption_row_15"),
+                    (at: 0.928600, role: "edge_right_2"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 57, y: 16, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000000, role: "caption_row_16"),
+                    (at: 0.500000, role: "caption_row_16"),
+                    (at: 0.928600, role: "edge_right_3"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 57, y: 17, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000000, role: "caption_row_17"),
+                    (at: 0.500000, role: "caption_row_17"),
+                    (at: 0.928600, role: "edge_right_3"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 57, y: 18, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000000, role: "caption_row_18"),
+                    (at: 0.500000, role: "caption_row_18"),
+                    (at: 0.928600, role: "edge_right_4"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 57, y: 19, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000000, role: "caption_row_19"),
+                    (at: 0.500000, role: "caption_row_19"),
+                    (at: 0.928600, role: "edge_right_4"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 57, y: 20, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000000, role: "caption_row_20"),
+                    (at: 0.500000, role: "caption_row_20"),
+                    (at: 0.928600, role: "edge_right_4"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 57, y: 21, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000000, role: "caption_row_21"),
+                    (at: 0.500000, role: "caption_row_21"),
+                    (at: 0.928600, role: "edge_right_4"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 57, y: 22, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000000, role: "caption_row_22"),
+                    (at: 0.500000, role: "caption_row_22"),
+                    (at: 0.928600, role: "edge_right_4"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 57, y: 23, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000000, role: "caption_row_23"),
+                    (at: 0.500000, role: "caption_row_23"),
+                    (at: 0.928600, role: "edge_right_4"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 57, y: 24, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000000, role: "caption_row_24"),
+                    (at: 0.500000, role: "caption_row_24"),
+                    (at: 0.928600, role: "edge_right_3"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 57, y: 25, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000000, role: "caption_row_25"),
+                    (at: 0.500000, role: "caption_row_25"),
+                    (at: 0.928600, role: "edge_right_3"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 57, y: 26, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000000, role: "caption_row_26"),
+                    (at: 0.500000, role: "caption_row_26"),
+                    (at: 0.928600, role: "edge_right_3"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 57, y: 27, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000000, role: "caption_row_27"),
+                    (at: 0.500000, role: "caption_row_27"),
+                    (at: 0.928600, role: "edge_right_3"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 57, y: 28, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000000, role: "caption_row_28"),
+                    (at: 0.500000, role: "caption_row_28"),
+                    (at: 0.928600, role: "edge_right_3"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 57, y: 29, width: 7, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000000, role: "caption_row_29"),
+                    (at: 0.500000, role: "caption_row_29"),
+                    (at: 0.928600, role: "edge_right_4"),
+                ],
+            ),
+            // The hard corner outline and its first inner highlight, drawn per pixel
+            // like XP's 1-bit window region, not anti-aliased.
+            Pattern(
+                at: (0, 0),
+                rows: [".....abbbb", "...aaccccc", "..adcccccc", ".adddddddd", ".aaddddddd"],
+                colors: { "a": (role: "caption_edge_light"), "b": (role: "caption_edge_inner"), "c": (role: "caption_row_03"), "d": (role: "caption_row_04") },
+            ),
+            Pattern(
+                at: (54, 0),
+                rows: ["bbbba.....", "cccccaa...", "ccccccda..", "dddddddda.", "dddddddaa."],
+                colors: { "a": (role: "caption_edge_light"), "b": (role: "caption_edge_inner"), "c": (role: "caption_row_03"), "d": (role: "caption_row_04") },
+            ),
         ],
         "Window.Caption.Inactive": [
 RoundedRect(
@@ -851,7 +1263,7 @@ Gradient(
             ),
             Pattern(
                 at: (5, 5),
-                rows: ["..######...", "..#....#...", "..#....#...", "###....#...", "#.#....#...", "#.#....#...", "#.######...", "#..........", "#..........", "#..........", "###........"],
+                rows: ["...#######", "...#######", ".........#", "#######..#", "#######..#", "#.....#..#", "#.....#.##", "#.....#...", "#.....#...", "#######..."],
                 colors: { "#": (role: "glyph_light") },
             ),
         ],
@@ -879,7 +1291,7 @@ Gradient(
             ),
             Pattern(
                 at: (5, 5),
-                rows: ["..######...", "..#....#...", "..#....#...", "###....#...", "#.#....#...", "#.#....#...", "#.######...", "#..........", "#..........", "#..........", "###........"],
+                rows: ["...#######", "...#######", ".........#", "#######..#", "#######..#", "#.....#..#", "#.....#.##", "#.....#...", "#.....#...", "#######..."],
                 colors: { "#": (role: "glyph_light") },
             ),
         ],
@@ -907,7 +1319,7 @@ Gradient(
             ),
             Pattern(
                 at: (5, 5),
-                rows: ["..######...", "..#....#...", "..#....#...", "###....#...", "#.#....#...", "#.#....#...", "#.######...", "#..........", "#..........", "#..........", "###........"],
+                rows: ["...#######", "...#######", ".........#", "#######..#", "#######..#", "#.....#..#", "#.....#.##", "#.....#...", "#.....#...", "#######..."],
                 colors: { "#": (role: "glyph_light") },
             ),
         ],
@@ -926,7 +1338,7 @@ Gradient(
             ),
             Pattern(
                 at: (5, 5),
-                rows: ["..######...", "..#....#...", "..#....#...", "###....#...", "#.#....#...", "#.#....#...", "#.######...", "#..........", "#..........", "#..........", "###........"],
+                rows: ["...#######", "...#######", ".........#", "#######..#", "#######..#", "#.....#..#", "#.....#.##", "#.....#...", "#.....#...", "#######..."],
                 colors: { "#": (role: "glyph_disabled") },
             ),
         ],
@@ -1283,7 +1695,7 @@ RoundedRect(
                     rect: (x: 0, y: 0, width: 48, height: 21),
                     direction: Vertical,
                     stops: [
-                        (at: 0.0000, role: "button_face_top"),
+                        (at: 0.000000, role: "button_face_top"),
                         (at: 1.0000, role: "button_face_bottom"),
                     ],
                 ),
@@ -1296,7 +1708,7 @@ RoundedRect(
                     rect: (x: 1, y: 1, width: 46, height: 19),
                     direction: Vertical,
                     stops: [
-                        (at: 0.0000, role: "button_default_ring_top"),
+                        (at: 0.000000, role: "button_default_ring_top"),
                         (at: 1.0000, role: "button_default_inner_bottom"),
                     ],
                 ),
@@ -1308,7 +1720,7 @@ RoundedRect(
                     rect: (x: 2, y: 2, width: 44, height: 17),
                     direction: Vertical,
                     stops: [
-                        (at: 0.0000, role: "button_default_inner_top"),
+                        (at: 0.000000, role: "button_default_inner_top"),
                         (at: 1.0000, role: "button_default_ring_bottom"),
                     ],
                 ),
@@ -1320,7 +1732,7 @@ RoundedRect(
                     rect: (x: 3, y: 3, width: 42, height: 15),
                     direction: Vertical,
                     stops: [
-                        (at: 0.0000, role: "button_face_top"),
+                        (at: 0.000000, role: "button_face_top"),
                         (at: 0.2330, role: "button_face_top", shade: 249),
                         (at: 0.9000, role: "button_face_bottom"),
                         (at: 0.9670, role: "tab_face_bottom"),
@@ -3008,7 +3420,7 @@ RoundedRect(
             RoundedRect(
                 rect: (x: 0, y: 0, width: 24, height: 22),
                 fill: Solid((role: "combo_field_face")),
-                border: (role: "button_border", width: 1),
+                border: (role: "combo_field_border", width: 1),
             ),
         ],
         "ComboBox.Field.Disabled": [
@@ -4716,28 +5128,28 @@ Gradient(
         "ComboBox.Arrow.Normal": [
             Pattern(
                 at: (0, 0),
-                rows: [".#.....#.", "###...###", ".###.###.", "..#####..", "...###...", "....#...."],
+                rows: [".#.....#.", "###...###", ".###.###.", "..#####.."],
                 colors: { "#": (role: "combo_arrow") },
             ),
         ],
         "ComboBox.Arrow.Hot": [
             Pattern(
                 at: (0, 0),
-                rows: ["#####", ".###.", "..#.."],
+                rows: [".#.....#.", "###...###", ".###.###.", "..#####.."],
                 colors: { "#": (role: "combo_arrow") },
             ),
         ],
         "ComboBox.Arrow.Pressed": [
             Pattern(
                 at: (0, 0),
-                rows: ["#####", ".###.", "..#.."],
+                rows: [".#.....#.", "###...###", ".###.###.", "..#####.."],
                 colors: { "#": (role: "combo_arrow") },
             ),
         ],
         "ComboBox.Arrow.Disabled": [
             Pattern(
                 at: (0, 0),
-                rows: ["#####", ".###.", "..#.."],
+                rows: [".#.....#.", "###...###", ".###.###.", "..#####.."],
                 colors: { "#": (role: "combo_arrow") },
             ),
         ],
@@ -4947,182 +5359,278 @@ Gradient(
         // Maximized captions: the same Luna ramp without the rounded top corners, so the
         // caption runs square to the window edges (the frame art is not drawn when maximized).
         "Window.CaptionMaximized.Active": [
+            // The visible 26 rows of a maximized Luna caption (the 4 px frame is at
+            // -4,-4 off-screen). Measured rows from xp/44-notepad-maximized.png.
+            Gradient(
+                rect: (x: 0, y: 0, width: 64, height: 26),
+                direction: Vertical,
+                stops: [
+                    (at: 0.01923, role: "caption_row_01"),
+                    (at: 0.05769, role: "caption_row_02"),
+                    (at: 0.09615, role: "caption_row_03"),
+                    (at: 0.13462, role: "caption_row_04"),
+                    (at: 0.25000, role: "caption_row_07"),
+                    (at: 0.48077, role: "caption_row_15"),
+                    (at: 0.71154, role: "caption_row_22"),
+                    (at: 0.98077, role: "caption_row_29"),
+                ],
+            ),
+            // The left caption edge follows the visible rows.
+            Gradient(
+                rect: (x: 0, y: 0, width: 4, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.0000, role: "caption_edge_light"),
+                    (at: 1.0000, role: "caption_row_01"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 1, width: 4, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.0000, role: "caption_edge_light"),
+                    (at: 1.0000, role: "caption_row_02"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 2, width: 4, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.0000, role: "caption_edge_light"),
+                    (at: 1.0000, role: "caption_row_03"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 3, width: 4, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.0000, role: "caption_edge_mid"),
+                    (at: 1.0000, role: "caption_row_04"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 4, width: 4, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.0000, role: "edge_out_1"),
+                    (at: 1.0000, role: "caption_row_05"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 5, width: 4, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.0000, role: "edge_out_1"),
+                    (at: 1.0000, role: "caption_row_05"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 6, width: 4, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.0000, role: "edge_out_1"),
+                    (at: 1.0000, role: "caption_row_07"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 7, width: 4, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.0000, role: "edge_out_1"),
+                    (at: 1.0000, role: "caption_row_07"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 8, width: 4, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.0000, role: "edge_out_2"),
+                    (at: 1.0000, role: "caption_row_07"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 9, width: 4, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.0000, role: "edge_out_2"),
+                    (at: 1.0000, role: "caption_row_10"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 10, width: 4, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.0000, role: "edge_out_2"),
+                    (at: 1.0000, role: "caption_row_10"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 11, width: 4, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.0000, role: "edge_out_2"),
+                    (at: 1.0000, role: "caption_row_11"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 12, width: 4, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.0000, role: "edge_out_2"),
+                    (at: 1.0000, role: "caption_row_15"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 13, width: 4, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.0000, role: "edge_out_2"),
+                    (at: 1.0000, role: "caption_row_17"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 14, width: 4, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.0000, role: "edge_out_3"),
+                    (at: 1.0000, role: "caption_row_19"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 15, width: 4, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.0000, role: "edge_out_3"),
+                    (at: 1.0000, role: "caption_row_20"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 16, width: 4, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.0000, role: "edge_out_3"),
+                    (at: 1.0000, role: "caption_row_20"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 17, width: 4, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.0000, role: "edge_out_3"),
+                    (at: 1.0000, role: "caption_row_21"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 18, width: 4, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.0000, role: "edge_out_2"),
+                    (at: 1.0000, role: "caption_row_22"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 19, width: 4, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.0000, role: "edge_out_2"),
+                    (at: 1.0000, role: "caption_row_22"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 20, width: 4, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.0000, role: "edge_out_2"),
+                    (at: 1.0000, role: "caption_row_22"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 21, width: 4, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.0000, role: "edge_out_2"),
+                    (at: 1.0000, role: "caption_row_22"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 22, width: 4, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.0000, role: "edge_out_2"),
+                    (at: 1.0000, role: "caption_row_22"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 23, width: 4, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.0000, role: "edge_out_2"),
+                    (at: 1.0000, role: "caption_row_22"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 24, width: 4, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.0000, role: "edge_out_2"),
+                    (at: 1.0000, role: "caption_row_28"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 25, width: 4, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.0000, role: "edge_out_2"),
+                    (at: 1.0000, role: "caption_row_29"),
+                ],
+            ),
+            // The right screen edge shows the frame's white/blue/dark 3 px border.
             RoundedRect(
-                rect: (x: 0, y: 0, width: 64, height: 30),
-                fill: Gradient(
-                    rect: (x: 0, y: 0, width: 64, height: 30),
-                    direction: Vertical,
-                    stops: [
-                        (at: 0.000000, role: "caption_row_00"),
-                        (at: 0.500000, role: "caption_row_15"),
-                        (at: 0.983000, role: "caption_row_28"),
-                    ],
-                ),
+                rect: (x: 61, y: 0, width: 1, height: 26),
+                fill: Solid((role: "glyph_light")),
             ),
-            Gradient(
-                rect: (x: 0, y: 0, width: 64, height: 8),
-                direction: Vertical,
-                stops: [
-                    (at: 0.06250, role: "caption_row_00"),
-                    (at: 0.18750, role: "caption_row_01"),
-                    (at: 0.31250, role: "caption_row_02"),
-                    (at: 0.43750, role: "caption_row_03"),
-                    (at: 0.56250, role: "caption_row_04"),
-                    (at: 0.68750, role: "caption_row_05"),
-                    (at: 0.81250, role: "caption_row_06"),
-                    (at: 0.93750, role: "caption_row_07"),
-                ],
+            RoundedRect(
+                rect: (x: 62, y: 0, width: 1, height: 26),
+                fill: Solid((role: "caption_bevel_o")),
             ),
-            Gradient(
-                rect: (x: 0, y: 8, width: 64, height: 8),
-                direction: Vertical,
-                stops: [
-                    (at: 0.06250, role: "caption_row_08"),
-                    (at: 0.18750, role: "caption_row_09"),
-                    (at: 0.31250, role: "caption_row_10"),
-                    (at: 0.43750, role: "caption_row_11"),
-                    (at: 0.56250, role: "caption_row_12"),
-                    (at: 0.68750, role: "caption_row_13"),
-                    (at: 0.81250, role: "caption_row_14"),
-                    (at: 0.93750, role: "caption_row_15"),
-                ],
-            ),
-            Gradient(
-                rect: (x: 0, y: 16, width: 64, height: 8),
-                direction: Vertical,
-                stops: [
-                    (at: 0.06250, role: "caption_row_16"),
-                    (at: 0.18750, role: "caption_row_17"),
-                    (at: 0.31250, role: "caption_row_18"),
-                    (at: 0.43750, role: "caption_row_19"),
-                    (at: 0.56250, role: "caption_row_20"),
-                    (at: 0.68750, role: "caption_row_21"),
-                    (at: 0.81250, role: "caption_row_22"),
-                    (at: 0.93750, role: "caption_row_23"),
-                ],
-            ),
-            Gradient(
-                rect: (x: 0, y: 24, width: 64, height: 6),
-                direction: Vertical,
-                stops: [
-                    (at: 0.08333, role: "caption_row_24"),
-                    (at: 0.25000, role: "caption_row_25"),
-                    (at: 0.41667, role: "caption_row_26"),
-                    (at: 0.58333, role: "caption_row_27"),
-                    (at: 0.75000, role: "caption_row_28"),
-                    (at: 0.91667, role: "caption_row_29"),
-                ],
-            ),
-            Gradient(
-                rect: (x: 0, y: 0, width: 4, height: 30),
-                direction: Horizontal,
-                stops: [
-                    (at: 0.1250, role: "caption_edge_dark"),
-                    (at: 0.3750, role: "caption_edge_mid"),
-                    (at: 0.6250, role: "caption_edge_light"),
-                    (at: 0.8750, role: "caption_edge_inner"),
-                ],
-            ),
-            Gradient(
-                rect: (x: 59, y: 0, width: 5, height: 30),
-                direction: Horizontal,
-                stops: [
-                    (at: 0.100000, role: "caption_bevel_o"),
-                    (at: 0.500000, role: "caption_bevel_e"),
-                    (at: 0.900000, role: "frame_edge"),
-                ],
-            ),
-            Gradient(
-                rect: (x: 0, y: 20, width: 4, height: 10),
-                direction: Horizontal,
-                stops: [
-                    (at: 0.1250, role: "frame_outer"),
-                    (at: 0.3750, role: "caption_edge_light"),
-                    (at: 0.6250, role: "caption_bevel_x"),
-                    (at: 0.8750, role: "caption_edge"),
-                ],
-            ),
-            Gradient(
-                rect: (x: 59, y: 20, width: 5, height: 10),
-                direction: Horizontal,
-                stops: [
-                    (at: 0.100000, role: "caption_bevel_x"),
-                    (at: 0.300000, role: "frame_right_mid"),
-                    (at: 0.700000, role: "caption_edge_mid"),
-                    (at: 0.900000, role: "frame_edge"),
-                ],
-            ),
-            Gradient(
-                rect: (x: 2, y: 27, width: 2, height: 2),
-                direction: Horizontal,
-                stops: [
-                    (at: 0.2500, role: "caption_edge_light"),
-                    (at: 0.7500, role: "caption_bevel_x"),
-                ],
+            RoundedRect(
+                rect: (x: 63, y: 0, width: 1, height: 26),
+                fill: Solid((role: "frame_edge")),
             ),
         ],
         "Window.CaptionMaximized.Inactive": [
+            Gradient(
+                rect: (x: 0, y: 0, width: 64, height: 26),
+                direction: Vertical,
+                stops: [
+                    (at: 0.0200, role: "caption_inactive_light"),
+                    (at: 0.2000, role: "caption_inactive_3"),
+                    (at: 0.5000, role: "caption_inactive"),
+                    (at: 0.8000, role: "caption_inactive_lower"),
+                    (at: 0.9800, role: "caption_inactive_bottom"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 0, width: 4, height: 26),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.1250, role: "caption_inactive_edge"),
+                    (at: 0.3750, role: "caption_inactive_3"),
+                    (at: 0.6250, role: "caption_inactive"),
+                    (at: 0.8750, role: "caption_inactive_lower"),
+                ],
+            ),
             RoundedRect(
-                rect: (x: 0, y: 0, width: 64, height: 30),
-                fill: Gradient(
-                    rect: (x: 0, y: 0, width: 64, height: 30),
-                    direction: Vertical,
-                    stops: [
-                        (at: 0.0170, role: "caption_inactive_light"),
-                        (at: 0.1500, role: "caption_inactive_3"),
-                        (at: 0.3500, role: "caption_inactive"),
-                        (at: 0.6500, role: "caption_inactive_mid"),
-                        (at: 0.8500, role: "caption_inactive_lower"),
-                        (at: 0.9830, role: "caption_inactive_bottom"),
-                    ],
-                ),
+                rect: (x: 61, y: 0, width: 1, height: 26),
+                fill: Solid((role: "glyph_light")),
             ),
-            Gradient(
-                rect: (x: 0, y: 0, width: 4, height: 30),
-                direction: Horizontal,
-                stops: [
-                    (at: 0.1250, role: "caption_edge_dark"),
-                    (at: 0.3750, role: "caption_edge_mid"),
-                    (at: 0.6250, role: "caption_edge_light"),
-                    (at: 0.8750, role: "caption_edge_inner"),
-                ],
+            RoundedRect(
+                rect: (x: 62, y: 0, width: 1, height: 26),
+                fill: Solid((role: "caption_bevel_o")),
             ),
-            Gradient(
-                rect: (x: 59, y: 0, width: 5, height: 30),
-                direction: Horizontal,
-                stops: [
-                    (at: 0.100000, role: "caption_bevel_o"),
-                    (at: 0.500000, role: "caption_bevel_e"),
-                    (at: 0.900000, role: "frame_edge"),
-                ],
-            ),
-            Gradient(
-                rect: (x: 0, y: 20, width: 4, height: 10),
-                direction: Horizontal,
-                stops: [
-                    (at: 0.1250, role: "frame_outer"),
-                    (at: 0.3750, role: "caption_edge_light"),
-                    (at: 0.6250, role: "caption_bevel_x"),
-                    (at: 0.8750, role: "caption_edge"),
-                ],
-            ),
-            Gradient(
-                rect: (x: 59, y: 20, width: 5, height: 10),
-                direction: Horizontal,
-                stops: [
-                    (at: 0.100000, role: "caption_bevel_x"),
-                    (at: 0.300000, role: "frame_right_mid"),
-                    (at: 0.700000, role: "caption_edge_mid"),
-                    (at: 0.900000, role: "frame_edge"),
-                ],
-            ),
-            Gradient(
-                rect: (x: 2, y: 27, width: 2, height: 2),
-                direction: Horizontal,
-                stops: [
-                    (at: 0.2500, role: "caption_edge_light"),
-                    (at: 0.7500, role: "caption_bevel_x"),
-                ],
+            RoundedRect(
+                rect: (x: 63, y: 0, width: 1, height: 26),
+                fill: Solid((role: "frame_edge")),
             ),
         ],
         "Spin.Up.Normal": [

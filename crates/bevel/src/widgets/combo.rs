@@ -395,6 +395,10 @@ impl<M: 'static> WidgetImpl<M> for ComboBox<M> {
         let field = self.field(button_width).translate(rect.origin());
         let field_name = if !enabled {
             "ComboBox.Field.Disabled"
+        } else if self.focused && cx.part_named("ComboBox.Field.Focused").is_some() {
+            // Vista Basic gives a focused field a blue top line; themes without a focused
+            // part (XP) keep the normal art.
+            "ComboBox.Field.Focused"
         } else if self.hover_field && !self.open {
             "ComboBox.Field.Hot"
         } else {
@@ -486,7 +490,13 @@ impl<M: 'static> WidgetImpl<M> for ComboBox<M> {
         } else if self.pushed {
             ("ComboBox.DropButton.Pressed", "ComboBox.Arrow.Pressed")
         } else if self.open {
-            ("ComboBox.DropButton.Normal", "ComboBox.Arrow.Normal")
+            // Vista Basic keeps a sunken button while the list is down; XP keeps the
+            // normal art, so it has no Open part and falls back here.
+            if cx.part_named("ComboBox.DropButton.Open").is_some() {
+                ("ComboBox.DropButton.Open", "ComboBox.Arrow.Normal")
+            } else {
+                ("ComboBox.DropButton.Normal", "ComboBox.Arrow.Normal")
+            }
         } else if self.hover_button {
             ("ComboBox.DropButton.Hot", "ComboBox.Arrow.Hot")
         } else {

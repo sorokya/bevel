@@ -2051,11 +2051,11 @@ mod switching {
         assert_eq!(h.render(), blue, "the RON scheme is the built-in Luna Blue");
 
         // Editing a role under the same scheme name recolors; the cache is keyed by the
-        // resolved palette, not the name. (`caption_edge` still paints the caption's left
-        // and right bevels; the fill itself is the measured per-row `caption_row_*` roles.)
+        // resolved palette, not the name. (`caption_row_15` paints the caption body and
+        // the edge ramps.)
         let mut red = loaded.clone();
         red.roles
-            .insert("caption_edge".to_owned(), Color::rgb(0xff0000));
+            .insert("caption_row_15".to_owned(), Color::rgb(0xff0000));
         h.ui().set_scheme(red);
         let edited = h.render();
         assert_ne!(edited, blue, "a changed role must paint different pixels");
@@ -2063,7 +2063,7 @@ mod switching {
         // A missing role falls back to the theme's default scheme, so dropping one restores
         // exactly the built-in colors rather than panicking or drawing a black caption.
         let mut missing = loaded.clone();
-        missing.roles.remove("caption_edge");
+        missing.roles.remove("caption_row_15");
         h.ui().set_scheme(missing);
         assert_eq!(
             h.render(),
@@ -2504,6 +2504,13 @@ mod frame_geometry {
     }
 
     #[test]
+    fn xp_maximized_frame_snapshot() {
+        let (mut h, form) = frames::<XpFrame>(1);
+        maximize(&mut h, form);
+        h.assert_snapshot("xp_frame_maximized");
+    }
+
+    #[test]
     fn xp_maximized_window_has_square_corners_and_no_border() {
         for scale in [1, 2] {
             let (mut h, form) = frames::<XpFrame>(scale);
@@ -2542,6 +2549,13 @@ mod frame_geometry {
                 "scale {scale}: no bottom border"
             );
         }
+    }
+
+    #[test]
+    fn vista_maximized_frame_snapshot() {
+        let (mut h, form) = frames::<VistaFrame>(1);
+        maximize(&mut h, form);
+        h.assert_snapshot("vista_frame_maximized");
     }
 
     #[test]

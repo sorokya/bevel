@@ -61,6 +61,10 @@ pub(crate) struct FrameSizes {
     /// Whether the caption spans the whole window width (XP/Vista) instead of sitting
     /// between the side borders (Classic).
     caption_full_width: bool,
+    /// How far the diagonal resize zones reach in from a top corner. Win32 sizes the
+    /// top-corner zones from the caption-button width (SM_CXSIZE), so they extend along the
+    /// top edge and down the side past a Classic 16 px border.
+    resize_corner: i32,
 }
 
 impl FrameSizes {
@@ -89,6 +93,7 @@ impl FrameSizes {
             tool_button_top: 2,
             tool_button_right: 2,
             tool_caption_bold: false,
+            resize_corner: CORNER,
         }
     }
 
@@ -157,6 +162,7 @@ impl FrameSizes {
             tool_button_top: metrics.tool_caption_button_top.max(0),
             tool_button_right: metrics.tool_caption_button_right.max(0),
             tool_caption_bold: metrics.tool_caption_bold,
+            resize_corner: CORNER.max(metrics.caption_button_width.max(1)),
         }
     }
 
@@ -329,6 +335,8 @@ pub(crate) struct FrameLayout {
     maximized: bool,
     /// Whether a tool window's title uses the bold strike.
     tool_caption_bold: bool,
+    /// The top-corner resize reach, from the caption-button size.
+    resize_corner: i32,
 }
 
 impl FrameLayout {
@@ -339,7 +347,15 @@ impl FrameLayout {
             (_, BorderStyle::Sizeable | BorderStyle::ToolWindow) => sizes.resizable_border,
             (_, BorderStyle::Dialog) => sizes.fixed_border,
         };
+        // A maximized framed window sits at (-frame, -frame): the frame hangs off-screen
+        // and the visible caption is the caption height minus that frame thickness.
+        let hidden_frame = state == WindowState::Maximized
+            && style == BorderStyle::Sizeable
+            && !sizes.from_classic;
         let caption_height = match style {
+            BorderStyle::Sizeable if hidden_frame => {
+                (sizes.caption_height - sizes.resizable_border).max(0)
+            }
             BorderStyle::Sizeable => sizes.caption_height,
             BorderStyle::Dialog => sizes.fixed_caption_height,
             BorderStyle::ToolWindow => sizes.tool_caption_height(),
@@ -392,7 +408,16 @@ impl FrameLayout {
         // Classic measures the inset from the caption's edge (the border), so a maximized
         // window keeps its 2 px margin; XP's measured offsets are from the window's edge.
         // A tool window's insets are always from its window edge.
-        let (top, right) = if sizes.from_classic && style != BorderStyle::ToolWindow {
+        let (top, right) = if hidden_frame {
+            // The visible frame is the inner part of the off-screen border: the buttons
+            // move up by the full frame and in by all but the 1 px outer outline.
+            (
+                sizes.button_top.saturating_sub(sizes.resizable_border),
+                sizes
+                    .button_right
+                    .saturating_sub(sizes.resizable_border.saturating_sub(1)),
+            )
+        } else if sizes.from_classic && style != BorderStyle::ToolWindow {
             (border + top, border + right)
         } else {
             (top, right)
@@ -441,6 +466,7 @@ impl FrameLayout {
             client_separator: sizes.client_separator,
             maximized: state == WindowState::Maximized,
             tool_caption_bold: sizes.tool_caption_bold,
+            resize_corner: sizes.resize_corner,
         }
     }
 
@@ -492,6 +518,21 @@ impl FrameLayout {
         }
         if self.icon_rect().is_some_and(|rect| rect.contains(point)) {
             return Some(Part::Icon);
+        }
+        // Win32's top corners resize diagonally over a caption-button-sized square; the
+        // caption buttons above already won inside it. This lets the OS show the NW/NE
+        // cursor and the drag handle at the very corners of a frameless themed window.
+        if self.resizable
+            && point.y < self.outer.y + self.resize_corner
+            && point.x < self.outer.x + self.resize_corner
+        {
+            return Some(Part::Border(Edge::NorthWest));
+        }
+        if self.resizable
+            && point.y < self.outer.y + self.resize_corner
+            && point.x >= self.outer.right() - self.resize_corner
+        {
+            return Some(Part::Border(Edge::NorthEast));
         }
         if self.caption.contains(point) {
             return Some(Part::Caption);
@@ -948,6 +989,26 @@ mod tests {
         assert_eq!(
             layout.hit_test(Point::new(290, 198)),
             Some(Part::Border(Edge::SouthEast))
+        );
+    }
+
+    #[test]
+    fn top_corners_resize_inside_the_caption_but_buttons_still_win() {
+        let layout = layout();
+        // A point well inside the caption's top-left corner is the NW resize zone.
+        assert_eq!(
+            layout.hit_test(Point::new(10, 10)),
+            Some(Part::Border(Edge::NorthWest))
+        );
+        // The top-right corner too, clear of the caption buttons.
+        assert_eq!(
+            layout.hit_test(Point::new(292, 2)),
+            Some(Part::Border(Edge::NorthEast))
+        );
+        // The close button's own area still reports the button.
+        assert_eq!(
+            layout.hit_test(Point::new(285, 12)),
+            Some(Part::Button(CaptionButton::Close))
         );
     }
 
