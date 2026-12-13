@@ -4,6 +4,7 @@
 use std::{any::Any, fmt, hash::Hash, marker::PhantomData, ops::BitOr};
 
 use crate::{
+    command_bar::CommandBarStyle,
     geometry::{Point, Rect, Size},
     input::KeyEvent,
     text::Font,
@@ -430,6 +431,8 @@ pub struct EventCx<'a, M> {
     pub(crate) menu: Option<(crate::menu::Menu<M>, Point)>,
     /// The active theme's layout metrics, or Classic's when no data theme is set.
     pub(crate) metrics: ThemeMetrics,
+    /// Flat command bars, or the theme's native menus and toolbars.
+    pub(crate) command_bar_style: CommandBarStyle,
 }
 
 impl<'a, M> EventCx<'a, M> {
@@ -446,6 +449,7 @@ impl<'a, M> EventCx<'a, M> {
             timer: None,
             menu: None,
             metrics: ThemeMetrics::default(),
+            command_bar_style: CommandBarStyle::Native,
         }
     }
 

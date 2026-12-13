@@ -48,7 +48,9 @@ loaded from RON, and missing parts/roles), `part_coverage.rs` (records every par
 widgets request through `testing::record_requests` and fails if XP or Vista lacks one),
 `property_grid.rs` (the Object Inspector's grid: navigation, inline editing and integer
 validation, drop-down lists, nested rows, the divider, scrolling, silent setters,
-accessibility and the Classic/XP/Vista/2× snapshots), and the
+accessibility and the Classic/XP/Vista/2× snapshots), `command_bars.rs` (the opt-in flat
+command-bar style: an open menu with icons, checks, radios and disabled items in Classic,
+Luna and Vista, at 1× and 2×, plus a flat toolbar's hot, pressed and checked buttons), and the
 tests in `examples/hello`, `examples/gallery`, `examples/explorer`, `examples/appearance`,
 `examples/ide` and `examples/workbench`.
 The XP/Vista assertions in `hidpi.rs`, `themes.rs` and `part_coverage.rs` need their theme

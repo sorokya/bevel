@@ -12,9 +12,10 @@ use winit::event_loop::EventLoopProxy;
 
 use crate::{
     color::Color,
+    command_bar::CommandBarStyle,
     frame::{FrameLayout, FrameSizes, WindowState},
     geometry::{Point, Rect, Size},
-    image::Image,
+    image::{Image, ImageList},
     layout,
     text::Font,
     theme::{Theme, ThemeMetrics, classic::Scheme},
@@ -105,6 +106,10 @@ pub struct Ui<M> {
     /// Theme textures uploaded (or cleared) so far; tests prove frames do no upload work.
     pub(crate) theme_uploads: u64,
     pub(crate) keyboard_cues: KeyboardCues,
+    /// Flat command bars, or the theme's native menus and toolbars (the default).
+    pub(crate) command_bar_style: CommandBarStyle,
+    /// The images menu items address with [`MenuItem::image`](crate::MenuItem::image).
+    pub(crate) menu_images: Option<ImageList>,
     /// Set whenever something visible in every window changed; the platform layer repaints
     /// and clears it.
     pub(crate) dirty: bool,
@@ -326,6 +331,8 @@ impl<M: Send + 'static> Ui<M> {
             theme_changed: false,
             theme_uploads: 0,
             keyboard_cues: KeyboardCues::default(),
+            command_bar_style: CommandBarStyle::Native,
+            menu_images: None,
             dirty: true,
             redraw: Vec::new(),
             clipboard_out: None,
@@ -654,6 +661,51 @@ impl<M: Send + 'static> Ui<M> {
     pub fn set_keyboard_cues(&mut self, cues: KeyboardCues) {
         self.keyboard_cues = cues;
         self.dirty = true;
+    }
+
+    /// Chooses how the app's menus and toolbars are drawn.
+    ///
+    /// The default is [`CommandBarStyle::Native`], the active theme's own drawing. The
+    /// opt-in [`CommandBarStyle::Flat`] gives the 2001–2002 flat command-bar look to every
+    /// form's menu bar, every popup menu and every [`ToolBar`](crate::ToolBar): a flat menu
+    /// bar with an attached open title, a near-white popup with an icon gutter and a hot
+    /// highlight, flat toolbar buttons and a dotted gripper. Colours are derived from the
+    /// active [`Scheme`], so it follows Classic schemes and the XP/Vista themes.
+    ///
+    /// Menu items show their icon when the app also supplies a shared image list with
+    /// [`Ui::set_menu_images`] and the item calls
+    /// [`MenuItem::image`](crate::MenuItem::image).
+    pub fn set_command_bar_style(&mut self, style: CommandBarStyle) {
+        if self.command_bar_style == style {
+            return;
+        }
+        self.command_bar_style = style;
+        self.dirty = true;
+        // A toolbar's gripper is part of its layout; relayout every form.
+        for form in self.forms.values_mut() {
+            form.laid_out = None;
+        }
+    }
+
+    /// The active command-bar style.
+    pub fn command_bar_style(&self) -> CommandBarStyle {
+        self.command_bar_style
+    }
+
+    /// The image list menu items address by index (`MenuItem::image`). Cloning shares the
+    /// pictures.
+    pub fn set_menu_images(&mut self, images: ImageList) {
+        self.menu_images = Some(images);
+        self.dirty = true;
+        let forms: Vec<FormId> = self.order.clone();
+        for form in forms {
+            self.request_redraw(form);
+        }
+    }
+
+    /// The menu image at `index`, if the app supplied a list.
+    pub(crate) fn menu_image(&self, index: usize) -> Option<&Image> {
+        self.menu_images.as_ref()?.get(index)
     }
 
     /// Adds a widget to a form or a container widget. Its bounds are relative to the parent's
@@ -1797,6 +1849,7 @@ impl<M: Send + 'static> Ui<M> {
         cx.font = font.as_ref();
         cx.style = style;
         cx.metrics = metrics;
+        cx.command_bar_style = self.command_bar_style;
         let result = f(&mut *entry.widget, &mut cx);
         let EventCx {
             redraw,

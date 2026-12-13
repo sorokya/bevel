@@ -2212,6 +2212,7 @@ impl<A: Application> Runner<A> {
                 is_default: false,
                 caret_on: *caret_on,
                 size_grip: false,
+                command_bar_style: ui.command_bar_style,
             };
             let rect = Rect::from_origin_size(Point::default(), entry.size);
             paint_popup_content(&mut cx, ui, &entry, rect);
@@ -2261,6 +2262,7 @@ impl<A: Application> Runner<A> {
                 is_default: false,
                 caret_on: *caret_on,
                 size_grip: false,
+                command_bar_style: ui.command_bar_style,
             };
             frame::paint(
                 &mut cx,
@@ -2318,6 +2320,7 @@ impl<A: Application> Runner<A> {
                 is_default: false,
                 caret_on: *caret_on,
                 size_grip: false,
+                command_bar_style: ui.command_bar_style,
             };
             for (entry, rect) in &hosted {
                 let cues = ui.cues(entry.form);
@@ -2542,6 +2545,9 @@ fn paint_popup_content<M: Send + 'static>(
     // A menu's soft shadow is drawn outside its frame; let it through, but not any other
     // popup's (widget dropdowns keep their measured chrome).
     let shadow = match entry.owner {
+        crate::popup::PopupOwner::Menu(_) if ui.command_bar_style.is_flat() => {
+            crate::command_bar::SHADOW
+        }
         crate::popup::PopupOwner::Menu(_) => ui.metrics().menu_shadow.max(0),
         crate::popup::PopupOwner::Widget(_) => 0,
     };

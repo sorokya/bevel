@@ -84,7 +84,11 @@ untracked in `target/reference/`.
   Linux/`desktop-test dock` matrix. The Wayland
   `xdg-toplevel-drag-v1` path is documented as not used; the in-client tab/title-bar gestures
   are the fallback. See [docs/milestones/M5.md](docs/milestones/M5.md).
-- **Next on the roadmap**: M6 polish.
+- **M6 – polish (open)**: the opt-in 2001–2002 flat command-bar style
+  (`CommandBarStyle::Flat`) with a menu icon gutter, attached open titles, flat toolbars and
+  dotted grippers, used by the workbench; the rest of M6 is still open. See
+  [docs/milestones/M6.md](docs/milestones/M6.md).
+- **Next on the roadmap**: the rest of M6 polish.
 
 A new milestone gets a `docs/milestones/Mn.md` following the existing files: a `**Goal:**` line,
 `## Done when`, `## Decisions`, numbered work sections with checkboxes under `## Work items`,

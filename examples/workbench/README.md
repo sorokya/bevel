@@ -56,6 +56,25 @@ View to reopen a closed pane, and Window → Reset Layout to restore the default
 suggestion for each, and separates the gaps this example closed in bevel from the ones it only
 documents.
 
+## Flat command bars
+
+The workbench opts into bevel's 2001–2002 flat command-bar style with
+`ui.set_command_bar_style(CommandBarStyle::Flat)`; Bevel Studio stays on the default native
+style. Every menu bar and toolbar in the window shares it, so the standard, build, Solution
+Explorer and Properties bars all get the flat face, bare buttons and left gripper, and every
+popup gets the icon gutter and pale hot row. Menu icons come from one shared `ImageList`
+(`ui.set_menu_images`) and `MenuItem::image`: the File/Open/Save, edit, find, view-pane,
+build, debug and help items reuse the example's original 16×16 glyphs. No product icons or
+names are used.
+
+The look is original drawing derived from the active colour scheme, not copied pixels. The
+main VS.NET 2002 reference is a 1:1 File-menu capture on a Classic desktop; the Excel 2002
+(Office XP) capture shows the same flat bars and dotted grips on Luna. Measurements and the
+exact colour formulas are in `docs/milestones/M6.md`; the short version is a 1 px dark frame,
+near-white body, 24 px gutter, 32 px caption column, 22 px items, 3 px separators, 9 px
+gripper and `lerp(highlight, window, 0.70)` for the hot fill. Because the colours are blends
+of the scheme, View → Theme keeps the style recognizable in Classic, XP and Vista.
+
 ## Measurements
 
 The layout was checked against archived 2002/2003 screenshots at 96 DPI: Code Magazine's
@@ -77,6 +96,14 @@ measurements and colours were taken; no pixels or artwork were copied.
 | Description pane | ~58 px, name + 2 wrapped lines | 58 px |
 | Categorized header band | ~`#D0D0D0` on white rows | `Scheme::button_face` on `window` |
 | Selected property name cell | dark fill, white value cell | sunken name frame, white editor (**Derived**) |
+| Flat popup frame | 1 px dark grey | 1 px, `lerp(button_shadow, button_text, 0.30)` |
+| Flat popup gutter | 24 px | 24 px |
+| Flat popup caption column | 32 px | 32 px |
+| Flat popup item | 22 px | 22 px |
+| Flat separator | 3 px, starts at the caption column | 3 px, 32 px in |
+| Flat hot fill | `#b6bed2` on Classic `#0a246a` | `lerp(highlight, window, 0.70)` |
+| Toolbar gripper | ~9 px, two dotted columns | 9 px, 1 px dots every 2 px |
+| Flat toolbar background | slightly lighter than the face | `lerp(button_face, window, 0.10)` |
 
 Derived, not seen in the references:
 
@@ -89,6 +116,11 @@ Derived, not seen in the references:
   available. Comments are not italic: bevel has no italic strike.
 - The Start Page's banner, link column and project table are an original design; VS2002's
   Start Page art is deliberately not reproduced.
+- The flat popup's 5 px soft shadow is **Derived**: the Classic VS.NET capture is clipped at
+  the popup edge, so the ramp reuses bevel's XP/Vista five-step shadow.
+- The checked box and pressed/checked toolbar tints are **Derived** from the Office XP colour
+  rules; the references have no checked item with an icon and are too compressed to separate
+  the pressed tints exactly.
 - The right column's two groups use the new per-zone group support: the group tab strip and a
   3 px splitter separate Solution Explorer from Properties, as VS2002 does.
 
@@ -111,7 +143,8 @@ and Vista UI faces and OFL-1.1 for the Vista menu/caption faces and bevel Mono. 
 `cargo test -p workbench` drives the app through the harness:
 
 - `workbench`, `workbench_xp` and `workbench_vista` snapshots, and a check that switching back
-  to Classic is pixel-identical to the first frame;
+  to Classic is pixel-identical to the first frame; the frames use the flat command-bar style
+  and its menu icons/grippers, so they are the style's integration check;
 - selecting button1 fills the object box and Properties grid, and the description pane follows
   the selected `Text` row (`workbench_selected`);
 - editing `Text` through the grid's inline editor updates the component and the status line;

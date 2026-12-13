@@ -7,12 +7,14 @@
 //! 11 px drop-down arrow part.
 
 use crate::{
+    command_bar::{self, CommandBarStyle, flat_colors},
     geometry::{Point, Rect, Size},
     image::ImageList,
     menu::Menu,
     paint::PaintCx,
     scroll::checker,
     text::{Font, TextStyle},
+    theme::classic::frame_rect,
     theme::{Edge, ThemeMetrics},
     widget::{
         Accessible, Align, Base, EventCx, PointerEvent, PointerKind, Role, Widget,
@@ -366,10 +368,20 @@ impl<M: 'static> ToolBar<M> {
     }
 
     /// Each button's rectangle, relative to the toolbar.
-    fn layout(&self, font: Option<&Font>, style: TextStyle, metrics: &ThemeMetrics) -> Vec<Rect> {
+    fn layout(
+        &self,
+        font: Option<&Font>,
+        style: TextStyle,
+        metrics: &ThemeMetrics,
+        command_bar: CommandBarStyle,
+    ) -> Vec<Rect> {
         let (height, widths) = self.button_metrics(font, style, metrics);
         let top = self.top(metrics);
-        let mut x = 0;
+        let mut x = if command_bar.is_flat() {
+            command_bar::GRIP_WIDTH
+        } else {
+            0
+        };
         widths
             .into_iter()
             .map(|w| {
@@ -390,8 +402,9 @@ impl<M: 'static> ToolBar<M> {
         font: Option<&Font>,
         style: TextStyle,
         metrics: &ThemeMetrics,
+        command_bar: CommandBarStyle,
     ) -> Option<Hit> {
-        let rects = self.layout(font, style, metrics);
+        let rects = self.layout(font, style, metrics, command_bar);
         let index = rects.iter().position(|r| r.contains(point))?;
         let button = &self.buttons[index];
         if button.is_gap() || !button.enabled {
@@ -436,8 +449,158 @@ impl<M: 'static> ToolBar<M> {
         }
     }
 
-    fn paint_button(&self, cx: &mut PaintCx<'_>, index: usize, rect: Rect, metrics: &ThemeMetrics) {
+    /// Draws the dotted gripper at the left of a flat toolbar.
+    fn paint_grip(&self, cx: &mut PaintCx<'_>, rect: Rect, colors: &command_bar::FlatColors) {
+        let x = rect.x + 3;
+        let bottom = rect.bottom() - 4;
+        let mut y = rect.y + 4;
+        let mut row = 0;
+        while y < bottom {
+            let dx = row % 2;
+            cx.list().fill_rect(Rect::new(x + dx, y, 1, 1), colors.grip);
+            cx.list()
+                .fill_rect(Rect::new(x + dx + 2, y, 1, 1), colors.grip);
+            y += 2;
+            row += 1;
+        }
+    }
+
+    /// An Office XP-era toolbar button: bare at rest, the pale highlight in a 1 px
+    /// selection border when hot, the deeper highlight while pressed and a pale box when
+    /// checked.
+    fn paint_flat_button(
+        &self,
+        cx: &mut PaintCx<'_>,
+        index: usize,
+        rect: Rect,
+        metrics: &ThemeMetrics,
+    ) {
         let s = cx.scheme;
+        let colors = flat_colors(s);
+        let button = &self.buttons[index];
+        if button.is_gap() {
+            let x = rect.x + (rect.width / 2).max(0);
+            let y = rect.y + 3;
+            let height = (rect.height - 6).max(1);
+            cx.list()
+                .fill_rect(Rect::new(x, y, 1, height), colors.separator);
+            return;
+        }
+        let enabled = button.enabled && self.base.enabled;
+        let hot = enabled && self.hot.is_some_and(|hit| hit.index == index);
+        let held = self.pressed.filter(|pressed| pressed.index == index);
+        let held_main = held.is_some_and(|pressed| !pressed.arrow) && hot;
+        let held_arrow = held.is_some_and(|pressed| pressed.arrow) && hot;
+        let pressed = held_main || held_arrow;
+        let arrow_width = metrics.toolbar_arrow_width;
+        let (main, arrow_rect) = if button.style == ToolButtonStyle::DropDown {
+            (
+                Rect::new(rect.x, rect.y, rect.width - arrow_width, rect.height),
+                Some(Rect::new(
+                    rect.right() - arrow_width,
+                    rect.y,
+                    arrow_width,
+                    rect.height,
+                )),
+            )
+        } else {
+            (rect, None)
+        };
+        let face = if !enabled {
+            None
+        } else if pressed || (button.down && hot) {
+            Some(colors.pressed)
+        } else if button.down {
+            Some(colors.checked)
+        } else if hot {
+            Some(colors.hot)
+        } else {
+            None
+        };
+        if let Some(fill) = face {
+            let face = rect.inset(1);
+            cx.list().fill_rect(face, fill);
+            frame_rect(cx.list(), face, colors.hot_border);
+        }
+        if let Some(arrow_rect) = arrow_rect {
+            let shift = i32::from(pressed);
+            let origin = Point::new(
+                arrow_rect.x + (arrow_rect.width - 5) / 2 + shift,
+                arrow_rect.y + (arrow_rect.height - 3) / 2 + shift,
+            );
+            if enabled {
+                cx.list().pattern(origin, &ARROW, colors.text);
+            } else {
+                cx.list()
+                    .pattern(origin + Point::new(1, 1), &ARROW, s.button_highlight);
+                cx.list().pattern(origin, &ARROW, s.button_shadow);
+            }
+        }
+
+        // The content moves down-right while the button is held down; a checked button
+        // does not move.
+        let shift = Point::new(i32::from(pressed), i32::from(pressed));
+        let image = button
+            .image
+            .and_then(|i| self.images.as_ref()?.get(i))
+            .cloned();
+        let size = self
+            .images
+            .as_ref()
+            .map_or(Size::new(16, 16), ImageList::image_size);
+        let captions = self.show_captions && !button.caption.is_empty();
+        let image_origin = if captions && self.list {
+            Point::new(main.x + 3, main.y + (main.height - size.height) / 2)
+        } else if captions {
+            Point::new(main.x + (main.width - size.width) / 2, main.y + 3)
+        } else {
+            Point::new(
+                main.x + (main.width - size.width) / 2,
+                main.y + (main.height - size.height) / 2,
+            )
+        } + shift;
+        if let Some(image) = &image {
+            if enabled {
+                cx.image(Rect::from_origin_size(image_origin, size), image);
+            } else {
+                cx.disabled_image(image_origin, image);
+            }
+        }
+        if captions {
+            let text = cx.measure(&button.caption, cx.ui_style());
+            let origin = if self.list {
+                Point::new(
+                    image_origin.x + size.width + 4,
+                    main.y + (main.height - text.height) / 2 + shift.y,
+                )
+            } else {
+                Point::new(
+                    main.x + (main.width - text.width) / 2 + shift.x,
+                    image_origin.y + size.height + 1,
+                )
+            };
+            let color = if enabled {
+                colors.text
+            } else {
+                colors.disabled
+            };
+            cx.text(origin, &button.caption, color, cx.ui_style(), None);
+        }
+    }
+
+    fn paint_button(
+        &self,
+        cx: &mut PaintCx<'_>,
+        index: usize,
+        rect: Rect,
+        metrics: &ThemeMetrics,
+        command_bar: CommandBarStyle,
+    ) {
+        let s = cx.scheme;
+        if command_bar.is_flat() {
+            self.paint_flat_button(cx, index, rect, metrics);
+            return;
+        }
         let button = &self.buttons[index];
         match button.style {
             ToolButtonStyle::Separator | ToolButtonStyle::Divider => {
@@ -646,7 +809,16 @@ impl<M: 'static> WidgetImpl<M> for ToolBar<M> {
         let s = cx.scheme;
         let metrics = *cx.metrics();
         let rect = cx.rect;
-        if !cx.nine_slice_named("ToolBar.Background.Normal", rect) {
+        let command_bar = cx.command_bar_style;
+        if command_bar.is_flat() {
+            let colors = flat_colors(s);
+            cx.list().fill_rect(rect, colors.bar);
+            cx.list().fill_rect(
+                Rect::new(rect.x, rect.bottom() - 1, rect.width, 1),
+                colors.separator,
+            );
+            self.paint_grip(cx, rect, &colors);
+        } else if !cx.nine_slice_named("ToolBar.Background.Normal", rect) {
             cx.list().fill_rect(rect, s.button_face);
             // The etched line along the top.
             cx.list()
@@ -658,11 +830,11 @@ impl<M: 'static> WidgetImpl<M> for ToolBar<M> {
         }
         cx.list().push_clip(rect);
         for (index, r) in self
-            .layout(cx.text.font, cx.ui_style(), &metrics)
+            .layout(cx.text.font, cx.ui_style(), &metrics, command_bar)
             .into_iter()
             .enumerate()
         {
-            self.paint_button(cx, index, r.translate(rect.origin()), &metrics);
+            self.paint_button(cx, index, r.translate(rect.origin()), &metrics, command_bar);
         }
         cx.list().pop_clip();
     }
@@ -670,8 +842,9 @@ impl<M: 'static> WidgetImpl<M> for ToolBar<M> {
     fn pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {
         let font = cx.font();
         let metrics = cx.metrics;
+        let command_bar = cx.command_bar_style;
         let hit = if event.inside {
-            self.hit(event.position, font, cx.style, &metrics)
+            self.hit(event.position, font, cx.style, &metrics, command_bar)
         } else {
             None
         };
@@ -688,7 +861,7 @@ impl<M: 'static> WidgetImpl<M> for ToolBar<M> {
                 if hit.arrow {
                     // The arrow part drops the menu down at once, from the button's
                     // bottom-left corner.
-                    let rect = self.layout(font, cx.style, &metrics)[hit.index];
+                    let rect = self.layout(font, cx.style, &metrics, command_bar)[hit.index];
                     if let Some(menu) = self.buttons[hit.index].menu.clone() {
                         self.pressed = None;
                         self.hot = None;
@@ -735,21 +908,40 @@ mod tests {
 
     #[test]
     fn buttons_line_up_with_separators_and_arrows() {
-        let rects = bar().layout(None, TextStyle::default(), &ThemeMetrics::default());
+        let rects = bar().layout(
+            None,
+            TextStyle::default(),
+            &ThemeMetrics::default(),
+            CommandBarStyle::Native,
+        );
         assert_eq!(rects[0], Rect::new(0, 4, 23, 22));
         assert_eq!(rects[1].width, 8);
         assert_eq!(rects[2].x, 31);
         assert_eq!(rects[5].width, 23 + 11);
         assert_eq!(
-            bar()
-                .flat(true)
-                .layout(None, TextStyle::default(), &ThemeMetrics::default())[0]
-                .y,
+            bar().flat(true).layout(
+                None,
+                TextStyle::default(),
+                &ThemeMetrics::default(),
+                CommandBarStyle::Native,
+            )[0]
+            .y,
             2
         );
         assert_eq!(
             WidgetImpl::<u8>::preferred_size(&bar(), None, TextStyle::default()),
             Some(Size::new(150, 29))
+        );
+        // A flat command bar reserves the gripper at the left.
+        assert_eq!(
+            bar().layout(
+                None,
+                TextStyle::default(),
+                &ThemeMetrics::default(),
+                CommandBarStyle::Flat,
+            )[0]
+            .x,
+            command_bar::GRIP_WIDTH
         );
     }
 

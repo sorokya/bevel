@@ -29,6 +29,7 @@
 
 mod app;
 mod color;
+mod command_bar;
 mod dialog;
 mod error;
 mod frame;
@@ -51,6 +52,7 @@ pub mod widgets;
 
 pub use app::{Application, FormBuilder, FormId, KeyboardCues, Parent, Sender, TimerId, Ui};
 pub use color::Color;
+pub use command_bar::CommandBarStyle;
 pub use dialog::{MessageButtons, MessageIcon, ModalResult};
 pub use error::{Error, ErrorKind};
 pub use frame::BorderStyle;

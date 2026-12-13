@@ -2,6 +2,7 @@
 
 use crate::{
     color::Color,
+    command_bar::CommandBarStyle,
     geometry::{Point, Rect, Size},
     image::Image,
     render::{DrawList, TextureSource},
@@ -37,6 +38,8 @@ pub struct PaintCx<'a> {
     pub(crate) caret_on: bool,
     /// Whether the widget shows the window's size grip (a status bar in the corner).
     pub(crate) size_grip: bool,
+    /// Flat command bars, or the theme's native menus and toolbars.
+    pub(crate) command_bar_style: CommandBarStyle,
 }
 
 impl<'a> PaintCx<'a> {
@@ -85,6 +88,7 @@ impl<'a> PaintCx<'a> {
             is_default: self.is_default,
             caret_on: self.caret_on,
             size_grip: self.size_grip,
+            command_bar_style: self.command_bar_style,
         };
         f(&mut nested)
     }

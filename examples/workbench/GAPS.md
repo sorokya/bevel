@@ -2,8 +2,9 @@
 
 The workbench recreates Visual Studio .NET 2002's *shape* with bevel's widgets. This file lists
 the features the real environment has that the demo cannot express, with the behaviour and a
-suggested API. It also records the two gaps that the example closed in bevel (categorized
-property rows and the description pane) so the next widget can start from them.
+suggested API. It also records the three gaps that the example closed in bevel (categorized
+property rows, the description pane, and the flat command bars with the icon gutter) so the
+next widget can start from them.
 
 The suggestions keep the design rules in `DESIGN.md`: retained widgets, `Handle<W>`, messages
 from user actions only, no `Rc<RefCell<…>>` in app code, no new dependencies, and no per-frame
@@ -70,19 +71,25 @@ floating title bar toggles the pane.
 **Still wanted.** The M5 gaps remain: tab drag-to-reorder, a second document group (tile), a
 modified `*` marker, a close button on every tab, and the overflow dropdown.
 
-### 5. Office-XP flat menus, toolbars and the icon gutter
+### 5. Office-XP flat menus, toolbars and the icon gutter (closed)
 
 **Real behaviour.** VS2002's menus and toolbars are flat Office-XP style: no 3-D menu border,
 a hover highlight, a vertical icon gutter in drop-down menus, toolbar grips and an overflow
 chevron. Menus show accelerator underlines only after Alt.
 
-**Now.** `ToolBar::flat(true)` gives flat buttons and the workbench draws original 16×16
-glyphs. `Menu` still paints the Classic raised popup with no icon gutter; accelerator
-underlines follow the theme's `KeyboardCues`.
+**Now.** `CommandBarStyle::Flat` (opt-in with `Ui::set_command_bar_style`) draws the flat menu
+bar, the attached open title, a near-white popup with a 24 px icon gutter, a pale hot row with
+a 1 px selection border, boxed checks, separators after the caption column and a soft shadow.
+`MenuItem::image` plus one app-wide `Ui::set_menu_images` `ImageList` fills the gutter;
+`ToolBar` gets the flat face, bare/hot/pressed/checked button tints and a dotted left gripper.
+The workbench turns the style on for its menu bar and all its toolbars and uses its original
+16×16 glyphs. The colours are derived from the scheme, so View → Theme keeps the style in
+Classic, XP and Vista; Bevel Studio stays native. Accelerator underlines still follow the
+theme's `KeyboardCues`. See `docs/milestones/M6.md` for the measurements and sources.
 
-**Still wanted.** A menu style (`Menu::flat(true)`, icon column width, hover hot-track) and
-toolbar grips/overflow. The icon gutter needs either `MenuItem::image` plus an `ImageList` or a
-shared app image list.
+**Still wanted.** The overflow chevron and customisation/drag-to-reorder (GAPS item 6 has the
+toolbar combo and split drop-down suggestions), and a per-item "show icons" toggle rather than
+the style's always-on gutter.
 
 ### 6. Embedded combo boxes and drop-downs in toolbars
 

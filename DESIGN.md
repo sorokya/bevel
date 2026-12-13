@@ -454,6 +454,39 @@ Basic); alternates need reference screenshots before they are invented, and an a
 supply its own. The measured Vista frame bands, captions and caption buttons are
 size-independent art with short top glows; position-dependent sheen is not reproduced (§18).
 
+### 7.6 Command-bar styles
+
+The default is `CommandBarStyle::Native`: the active theme's menu bar, popups and toolbars
+(Classic 3-D bevels, XP/Vista theme parts). An app can opt into the 2001–2002 flat
+command-bar look with `Ui::set_command_bar_style(CommandBarStyle::Flat)`. The setting is
+app-wide because menus are plain data with nested submenus; a per-menu flag would have to
+travel through every level and every toolbar.
+
+The flat style is original drawing, not theme data, and every colour is derived from the
+active `Scheme`, so Classic Standard, the three Luna schemes and Aero Basic all work:
+
+| Part | Formula |
+|---|---|
+| command bar / toolbar background | `lerp(button_face, window, 0.10)` |
+| popup body | `lerp(window, button_face, 0.06)` |
+| icon gutter and open title | `lerp(button_face, window, 0.40)` |
+| popup frame | `lerp(button_shadow, button_text, 0.30)` |
+| hot fill | `lerp(highlight, window, 0.70)`; border `highlight`; text `highlight_text` |
+| pressed toolbar button | `lerp(highlight, window, 0.50)` |
+| checked/latched button | `lerp(highlight, window, 0.87)` |
+| separator | `lerp(frame, body, 0.43)` |
+| gripper dots | `lerp(button_shadow, button_face, 0.25)` |
+
+The measured geometry is fixed: a 1 px popup frame, a near-white body, a 24 px icon gutter
+with captions 32 px in, 22 px items, 3 px separators aligned with the captions, 16×16 icons
+and a 5 px soft shadow. The menu bar's open title is framed on three sides, its fill continues
+through a gap in the popup's top border, and a hot bar item is a pale rectangle with a 1 px
+highlight border. Flat toolbars reserve 9 px for a two-column dotted gripper and draw bare
+buttons with the same pale/deep/checked tints. Details and sources are in
+[docs/milestones/M6.md](docs/milestones/M6.md); the app supplies menu icons with
+`Ui::set_menu_images` and `MenuItem::image`. No Microsoft artwork, names or icons enter the
+API or the crate.
+
 
 ## 8. HiDPI
 
