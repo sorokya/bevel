@@ -56,9 +56,10 @@ M0 decision, everything is in the single `bevel` crate until the interfaces sett
 ## Milestones and status
 
 Detail lives in [docs/milestones/](docs/milestones/); the roadmap is [DESIGN.md](DESIGN.md)
-§17. M0–M4 are marked complete in their documents; M4's native Windows/macOS measurement rows
-and a native `appearance` run there are the only pending work (the reviewer runs those
-remotely). The latest commit is `Test theme switching on every platform (M4 item 16)`.
+§17. M0–M4 are complete in their documents, with every M4 "Done when" criterion met on Linux,
+Windows, macOS and Chromium. XP/Vista fidelity work continues against lossless references
+captured from local QEMU VMs (`cargo xtask vm`, docs/testing.md); those captures stay
+untracked in `target/reference/`.
 
 - **M0 – prototype (done)**: winit + wgpu, one frameless window with a bevel-drawn Classic
   caption, the message model, measurements and popup/font spikes. See [M0.md](docs/milestones/M0.md).
