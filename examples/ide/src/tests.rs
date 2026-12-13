@@ -21,16 +21,24 @@ fn command() -> Modifiers {
     }
 }
 
-/// A point in the design canvas at the centre of component `index`.
-fn design_point(h: &Harness<Ide>, index: usize) -> Point {
-    let surface = h
-        .widget_rect(h.app().surface)
-        .expect("the designer is laid out");
+/// A point in the design surface at the centre of component `index`.
+fn design_point(h: &mut Harness<Ide>, index: usize) -> Point {
+    let handle = h.app().surface;
+    let surface = h.widget_rect(handle).expect("the designer is laid out");
+    let origin = h.ui()[handle].form_client_origin();
     let rect = h.app().components[index].rect();
     Point::new(
-        surface.x + rect.x + rect.width / 2,
-        surface.y + rect.y + rect.height / 2,
+        surface.x + origin.x + rect.x + rect.width / 2,
+        surface.y + origin.y + rect.y + rect.height / 2,
     )
+}
+
+/// A point in the designed form's client area (form-relative coordinates).
+fn form_point(h: &mut Harness<Ide>, x: i32, y: i32) -> Point {
+    let handle = h.app().surface;
+    let surface = h.widget_rect(handle).expect("the designer is laid out");
+    let origin = h.ui()[handle].form_client_origin();
+    Point::new(surface.x + origin.x + x, surface.y + origin.y + y)
 }
 
 #[test]
@@ -51,7 +59,7 @@ fn renders_in_every_theme() {
 fn clicking_a_control_selects_it_and_fills_the_inspector() {
     let mut h = harness();
     // Button1 is component 1; its design rectangle is known to the app.
-    let point = design_point(&h, 1);
+    let point = design_point(&mut h, 1);
     h.click(point);
 
     let (box_handle, properties, events) =
@@ -80,7 +88,8 @@ fn clicking_a_control_selects_it_and_fills_the_inspector() {
 #[test]
 fn editing_a_property_updates_the_control_and_the_grid() {
     let mut h = harness();
-    h.click(design_point(&h, 1));
+    let point = design_point(&mut h, 1);
+    h.click(point);
     let properties = h.app().properties;
     // Down selects Caption, Enter opens its inline editor, typing replaces the selected
     // text and Enter commits, as in the Object Inspector.
@@ -101,7 +110,8 @@ fn editing_a_property_updates_the_control_and_the_grid() {
 #[test]
 fn the_events_grid_creates_a_handler_placeholder() {
     let mut h = harness();
-    h.click(design_point(&h, 1));
+    let point = design_point(&mut h, 1);
+    h.click(point);
     let events = h.app().events;
     let status = h.app().status;
     let pages = h.app().inspector_pages;
@@ -384,4 +394,134 @@ fn the_project_manager_floats_and_auto_hides() {
         Some(bevel::DockPanelState::AutoHidden)
     );
     assert!(h.ui()[dock].auto_hide_rect("project").is_some());
+}
+
+#[test]
+fn dragging_moves_the_control_and_undo_restores_it() {
+    let mut h = harness();
+    let point = design_point(&mut h, 1);
+    h.click(point);
+    h.drag(point, Point::new(point.x + 16, point.y + 16));
+    let left = h.app().components[1].left;
+    let top = h.app().components[1].top;
+    assert_ne!((left, top), (16, 18), "the drag moved the control");
+    let properties = h.app().properties;
+    assert_eq!(
+        h.ui()[properties].value(super::prop::LEFT),
+        Some(&bevel::Value::Integer(left))
+    );
+    assert_eq!(
+        h.ui()[properties].value(super::prop::TOP),
+        Some(&bevel::Value::Integer(top))
+    );
+    let status = h.app().status;
+    assert_eq!(h.ui()[status].text(3), Some("Moved Button1"));
+
+    h.send(Msg::Undo);
+    assert_eq!(
+        (h.app().components[1].left, h.app().components[1].top),
+        (16, 18)
+    );
+    assert_eq!(
+        h.ui()[properties].value(super::prop::LEFT),
+        Some(&bevel::Value::Integer(16))
+    );
+}
+
+#[test]
+fn a_palette_click_places_a_component_and_declares_it() {
+    let mut h = harness();
+    h.send(Msg::PaletteClick("Button"));
+    let point = form_point(&mut h, 200, 150);
+    h.click(point);
+    assert_eq!(h.app().components.len(), 7, "one new component");
+    let created = h.app().components.last().unwrap();
+    assert_eq!(created.name, "Button2");
+    assert_eq!(h.app().selected, 6);
+    let properties = h.app().properties;
+    assert_eq!(
+        h.ui()[properties].value(super::prop::NAME),
+        Some(&bevel::Value::Text("Button2".to_owned()))
+    );
+    let code = h.app().code_h;
+    assert!(
+        h.ui()[code].text().contains("Button* Button2;"),
+        "the header gained a declaration"
+    );
+    let status = h.app().status;
+    assert_eq!(h.ui()[status].text(3), Some("Placed Button2 on Form1"));
+
+    // Undo removes it again, and the declaration goes with it.
+    h.send(Msg::Undo);
+    assert_eq!(h.app().components.len(), 6);
+    assert!(!h.ui()[code].text().contains("Button2;"));
+}
+
+#[test]
+fn shift_click_multi_selects_and_delete_is_undoable() {
+    let mut h = harness();
+    let button = design_point(&mut h, 1);
+    h.click(button);
+    h.hold(Modifiers::SHIFT);
+    let edit = design_point(&mut h, 2);
+    h.click(edit);
+    h.hold(Modifiers::NONE);
+    assert_eq!(h.app().selection.len(), 2);
+    assert_eq!(h.app().selected, 2, "the last clicked control is primary");
+
+    h.send(Msg::DeleteSelection);
+    assert_eq!(h.app().components.len(), 4, "the two controls were deleted");
+    assert_eq!(h.app().selected, 0, "the form is selected again");
+    h.send(Msg::Undo);
+    assert_eq!(h.app().components.len(), 6, "undo brings both back");
+}
+
+#[test]
+fn editing_left_in_the_inspector_moves_the_design_item() {
+    let mut h = harness();
+    let point = design_point(&mut h, 1);
+    h.click(point);
+    h.send(Msg::PropertyChanged(
+        super::prop::LEFT,
+        bevel::Value::Integer(64),
+    ));
+    assert_eq!(h.app().components[1].left, 64);
+    let surface = h.app().surface;
+    let origin = h.ui()[surface].form_client_origin();
+    let rect = h.ui()[surface]
+        .item_rect(bevel::DesignId::new(1))
+        .expect("the button item");
+    assert_eq!(rect.x, origin.x + 64, "the designer follows the inspector");
+    let properties = h.app().properties;
+    assert_eq!(
+        h.ui()[properties].value(super::prop::LEFT),
+        Some(&bevel::Value::Integer(64))
+    );
+}
+
+#[test]
+fn the_form_color_is_clbtnface_and_follows_the_theme() {
+    let mut h = harness();
+    let properties = h.app().properties;
+    let face = h.ui().scheme().button_face;
+    assert_eq!(
+        h.ui()[properties].value(super::prop::COLOR),
+        Some(&bevel::Value::Color(face)),
+        "a new form's Color is clBtnFace"
+    );
+    h.send(Msg::Theme(ThemeChoice::Xp));
+    let face = h.ui().scheme().button_face;
+    assert_eq!(
+        h.ui()[properties].value(super::prop::COLOR),
+        Some(&bevel::Value::Color(face)),
+        "the default form colour follows the theme"
+    );
+
+    let custom = bevel::Color::rgb(0x123456);
+    h.send(Msg::PropertyChanged(
+        super::prop::COLOR,
+        bevel::Value::Color(custom),
+    ));
+    let surface = h.app().surface;
+    assert_eq!(h.ui()[surface].form_color_value(), Some(custom));
 }

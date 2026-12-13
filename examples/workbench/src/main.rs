@@ -8,22 +8,25 @@
 //! `GAPS.md` lists what bevel still lacks, and `README.md` records the measurements behind the
 //! layout.
 //!
-//! The toolbar glyphs, Start Page and form designer are original drawings; only the code
-//! pages are live widgets (a [`Memo`] with a line-number gutter, the fixed-width bevel Mono
-//! face and C# colouring). Classic is the default theme; View → Theme switches the window to
-//! XP or Vista and back.
+//! The toolbar glyphs and Start Page are original drawings. The form designer is a real
+//! [`DesignSurface`] hosting VS.NET-style white handles, a component tray and Toolbox-armed
+//! creation; its controls are live bevel widgets painted at design size. The code pages are
+//! live widgets (a [`Memo`] with a line-number gutter, the fixed-width bevel Mono face and C#
+//! colouring). Classic is the default theme; View → Theme switches the window to XP or Vista
+//! and back.
 
 mod glyphs;
 
 use std::time::Duration;
 
 use bevel::{
-    Align, Anchors, Application, Bevel, Canvas, Color, Column, ComboBox, ComboStyle,
-    CommandBarStyle, DockHost, DockLayout, DockPanel, DockPanelState, DockSide, DockSizes, Drawing,
-    EdgeStyle, Font, FormId, Handle, Key, ListItem, ListView, Memo, Menu, MenuItem, Modifiers,
-    MouseButton, MouseEvent, MouseKind, NodeId, Panel, Point, PropertyGrid, PropertyId,
-    PropertyRow, Rect, ScrollBars, Shortcut, Size, Span, StatusBar, StatusPanel, Theme, TimerId,
-    ToolBar, ToolButton, TreeNode, TreeView, Ui, Value,
+    Align, Anchors, Application, Bevel, Button, Canvas, CheckBox, Color, Column, ComboBox,
+    ComboStyle, CommandBarStyle, DesignEvent, DesignId, DesignItem, DesignKeyboard, DesignSurface,
+    DockHost, DockLayout, DockPanel, DockPanelState, DockSide, DockSizes, EdgeStyle, Edit, Font,
+    FormId, Handle, Key, Label, ListItem, ListView, Memo, Menu, MenuItem, Modifiers, MouseButton,
+    MouseEvent, MouseKind, NodeId, Panel, Point, PropertyGrid, PropertyId, PropertyRow, Rect,
+    ScrollBars, ScrollBox, Shortcut, Size, Span, StatusBar, StatusPanel, Theme, TimerId, ToolBar,
+    ToolButton, TreeNode, TreeView, Ui, Value,
 };
 
 use glyphs::icon;
@@ -35,11 +38,6 @@ pub const WINDOW: (i32, i32) = (1120, 760);
 
 /// The right column's width (Solution Explorer above, Properties below).
 const RIGHT_WIDTH: i32 = 288;
-
-/// Where the designed form sits inside the designer canvas, and its caption's height.
-const FORM_X: i32 = 34;
-const FORM_Y: i32 = 26;
-const FORM_CAPTION: i32 = 20;
 
 /// The code editor's line-number gutter.
 const GUTTER_WIDTH: i32 = 42;
@@ -91,6 +89,14 @@ mod prop {
     pub const TAG: PropertyId = PropertyId::new(22);
 }
 
+/// Edit menu item indices (separators count), for Undo/Redo/Delete state.
+mod edit {
+    pub const MENU: usize = 1;
+    pub const UNDO: usize = 0;
+    pub const REDO: usize = 1;
+    pub const DELETE: usize = 6;
+}
+
 /// View menu item indices, for keeping check marks in step.
 mod view {
     pub const TOOLBOX: usize = 0;
@@ -107,6 +113,13 @@ mod view {
 
 const BORDERS: [&str; 3] = ["None", "FixedSingle", "Fixed3D"];
 const DOCKS: [&str; 6] = ["None", "Top", "Bottom", "Left", "Right", "Fill"];
+
+/// The component model before a change, for the demo's app-side undo stack.
+#[derive(Debug, Clone)]
+struct Snapshot {
+    components: Vec<Component>,
+    selected: u32,
+}
 
 /// The themes the workbench can wear. Classic is the default.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -142,6 +155,8 @@ pub enum Kind {
     Label,
     TextBox,
     CheckBox,
+    /// A non-visual component, shown in the VS.NET component tray.
+    Timer,
 }
 
 impl Kind {
@@ -152,6 +167,7 @@ impl Kind {
             Kind::Label => "System.Windows.Forms.Label",
             Kind::TextBox => "System.Windows.Forms.TextBox",
             Kind::CheckBox => "System.Windows.Forms.CheckBox",
+            Kind::Timer => "System.Windows.Forms.Timer",
         }
     }
 }
@@ -159,6 +175,8 @@ impl Kind {
 /// One component the designer and Properties window can edit.
 #[derive(Debug, Clone)]
 pub struct Component {
+    /// A stable id shared with the `DesignSurface`; the form is 0.
+    pub id: u32,
     pub name: String,
     pub text: String,
     pub kind: Kind,
@@ -183,6 +201,7 @@ pub struct Component {
 impl Component {
     fn new(kind: Kind, name: &str, text: &str, x: i32, y: i32, w: i32, h: i32) -> Self {
         Self {
+            id: 0,
             name: name.to_owned(),
             text: text.to_owned(),
             kind,
@@ -205,13 +224,25 @@ impl Component {
         }
     }
 
+    fn with_id(mut self, id: u32) -> Self {
+        self.id = id;
+        self
+    }
+
+    /// The rectangle in the designed form's client coordinates.
     fn rect(&self) -> Rect {
-        Rect::new(
-            FORM_X + 3 + self.left,
-            FORM_Y + FORM_CAPTION + self.top,
-            self.width,
-            self.height,
-        )
+        Rect::new(self.left, self.top, self.width, self.height)
+    }
+
+    fn default_size(kind: Kind) -> Size {
+        match kind {
+            Kind::Form => Size::new(460, 300),
+            Kind::Button => Size::new(75, 23),
+            Kind::Label => Size::new(60, 15),
+            Kind::TextBox => Size::new(121, 20),
+            Kind::CheckBox => Size::new(100, 17),
+            Kind::Timer => Size::new(16, 16),
+        }
     }
 
     /// What the designer draws (`&` marks an accelerator, as in the real designer).
@@ -278,8 +309,16 @@ pub enum Msg {
     PropertyActivated(PropertyId),
     /// The Categorized/Alphabetic toolbar chose a sort order.
     Sort(bool),
-    /// A click on the design surface.
-    DesignClick(Point),
+    /// A user action on the design surface.
+    Design(DesignEvent),
+    /// A Toolbox item was selected.
+    ToolboxPick(Option<NodeId>),
+    /// Edit → Undo.
+    Undo,
+    /// Edit → Redo.
+    Redo,
+    /// Edit → Delete.
+    DeleteSelection,
     /// A click on the Start Page.
     StartClick(Point),
     /// The Start Page was laid out (its drawing uses the canvas's size).
@@ -320,9 +359,20 @@ pub struct Workbench {
     designer_doc: Handle<DockPanel>,
     code_doc: Handle<DockPanel>,
     start: Handle<Canvas<Msg>>,
-    surface: Handle<Canvas<Msg>>,
+    surface: Handle<DesignSurface<Msg>>,
+    /// The selected components' ids, in selection order (the last is primary).
+    selection: Vec<u32>,
+    /// The component the Toolbox has armed for the next drop.
+    pending: Option<Kind>,
+    /// App-side undo/redo: a snapshot of the component model before each change.
+    undo: Vec<Snapshot>,
+    redo: Vec<Snapshot>,
+    next_id: u32,
+    /// The toolbar and tray glyph for a non-visual component.
+    timer_glyph: Option<bevel::Image>,
     gutter: Handle<Canvas<Msg>>,
     code: Handle<Memo<Msg>>,
+    toolbox: Handle<TreeView<Msg>>,
     solution: Handle<TreeView<Msg>>,
     class_view: Handle<TreeView<Msg>>,
     task_list: Handle<ListView<Msg>>,
@@ -519,14 +569,16 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
             "&Edit",
             Menu::new()
                 .item(
-                    disabled("&Undo")
+                    MenuItem::new("&Undo")
                         .image(icon::UNDO)
-                        .shortcut(Shortcut::ctrl('z')),
+                        .shortcut(Shortcut::ctrl('z'))
+                        .on_click(Msg::Undo),
                 )
                 .item(
-                    disabled("&Redo")
+                    MenuItem::new("&Redo")
                         .image(icon::REDO)
-                        .shortcut(Shortcut::ctrl('y')),
+                        .shortcut(Shortcut::ctrl('y'))
+                        .on_click(Msg::Redo),
                 )
                 .separator()
                 .item(
@@ -544,7 +596,11 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
                         .image(icon::PASTE)
                         .shortcut(Shortcut::ctrl('v')),
                 )
-                .item(item("&Delete", Msg::Status("Delete")).shortcut(Shortcut::key(Key::Delete)))
+                .item(
+                    MenuItem::new("&Delete")
+                        .shortcut(Shortcut::key(Key::Delete))
+                        .on_click(Msg::DeleteSelection),
+                )
                 .separator()
                 .item(item("Select &All", Msg::Status("Select All")).shortcut(Shortcut::ctrl('a')))
                 .separator()
@@ -1222,12 +1278,21 @@ impl Workbench {
     }
 
     fn select_component(&mut self, ui: &mut Ui<Msg>, index: usize) {
-        if index < self.components.len() && index != self.selected {
+        if index >= self.components.len() {
+            return;
+        }
+        if index != self.selected {
             self.selected = index;
         }
+        self.selection = if self.components[index].kind == Kind::Form {
+            Vec::new()
+        } else {
+            vec![self.components[index].id]
+        };
         self.refresh_inspector(ui);
         ui[self.properties].select(prop::NAME);
-        self.redraw_design(ui);
+        self.sync_selection(ui);
+        self.refresh_edit_menu(ui);
         self.redraw_start(ui);
         let name = self.components[self.selected].name.clone();
         ui[self.status].set_text(0, format!("Selected: {name}"));
@@ -1235,6 +1300,7 @@ impl Workbench {
 
     fn apply_property(&mut self, ui: &mut Ui<Msg>, id: PropertyId, value: &Value) {
         let selected = self.selected;
+        self.push_undo(ui);
         let c = &mut self.components[selected];
         match id {
             prop::NAME => {
@@ -1330,7 +1396,8 @@ impl Workbench {
             _ => {}
         }
         self.refresh_inspector(ui);
-        self.redraw_design(ui);
+        self.sync_design(ui);
+        self.refresh_edit_menu(ui);
         let name = self.components[selected].name.clone();
         let display = ui[self.properties]
             .row_by_id(id)
@@ -1432,104 +1499,267 @@ impl Workbench {
         });
     }
 
-    /// Repaints the designer's form, dotted grid, placed controls and selection handles.
-    fn redraw_design(&self, ui: &mut Ui<Msg>) {
-        let scheme = ui.scheme().clone();
-        let components = self.components.clone();
-        let selected = self.selected;
-        let captions: Vec<String> = components.iter().map(Component::display_text).collect();
-        let sizes: Vec<Size> = captions
+    /// Pushes the component model into the design surface: the form, a live widget per
+    /// control, a tray item per non-visual component, the selection and the armed tool.
+    fn sync_design(&self, ui: &mut Ui<Msg>) {
+        let Some(form) = self.components.first() else {
+            return;
+        };
+        let origin = ui[self.surface].form_client_origin();
+        let mut items = Vec::new();
+        for component in self.components.iter().skip(1) {
+            if component.kind == Kind::Timer {
+                let mut item = DesignItem::tray(component.id, component.name.clone());
+                if let Some(glyph) = &self.timer_glyph {
+                    item = item.glyph(glyph.clone());
+                }
+                items.push(item);
+                continue;
+            }
+            let rect = Rect::from_origin_size(
+                Point::new(origin.x + component.left, origin.y + component.top),
+                component.rect().size(),
+            );
+            let text = component.display_text();
+            let item = match component.kind {
+                Kind::Form | Kind::Timer => continue,
+                Kind::Button => DesignItem::control(
+                    component.id,
+                    rect,
+                    Button::new(text).enabled(component.enabled),
+                ),
+                Kind::Label => DesignItem::control(
+                    component.id,
+                    rect,
+                    Label::new(text).enabled(component.enabled),
+                ),
+                Kind::TextBox => DesignItem::control(
+                    component.id,
+                    rect,
+                    Edit::new(text).enabled(component.enabled),
+                ),
+                Kind::CheckBox => DesignItem::control(
+                    component.id,
+                    rect,
+                    CheckBox::new(text).enabled(component.enabled),
+                ),
+            }
+            .locked(component.locked);
+            items.push(item);
+        }
+        ui[self.surface].set_form_caption(form.display_text());
+        ui[self.surface].set_form_size(form.width, form.height);
+        ui[self.surface].set_form_color(Some(form.back_color));
+        ui[self.surface].set_items(items);
+        self.sync_selection(ui);
+        if let Some(kind) = self.pending {
+            let size = Component::default_size(kind);
+            ui[self.surface].set_creation_size(size.width, size.height);
+        }
+        ui[self.surface].set_creating(self.pending.is_some());
+    }
+
+    fn sync_selection(&self, ui: &mut Ui<Msg>) {
+        let ids = self.selection.iter().map(|id| DesignId::new(*id)).collect();
+        ui[self.surface].set_selection(ids);
+    }
+
+    fn snapshot(&self) -> Snapshot {
+        Snapshot {
+            components: self.components.clone(),
+            selected: self
+                .components
+                .get(self.selected)
+                .map_or(0, |component| component.id),
+        }
+    }
+
+    fn push_undo(&mut self, ui: &mut Ui<Msg>) {
+        self.undo.push(self.snapshot());
+        self.redo.clear();
+        self.refresh_edit_menu(ui);
+    }
+
+    fn refresh_edit_menu(&self, ui: &mut Ui<Msg>) {
+        if let Some(edit) = ui
+            .menu_mut(self.form)
+            .and_then(|menu| menu.items_mut().get_mut(edit::MENU))
+            .and_then(|item| item.submenu_mut())
+        {
+            let items = edit.items_mut();
+            if let Some(item) = items.get_mut(edit::UNDO) {
+                item.set_enabled(!self.undo.is_empty());
+            }
+            if let Some(item) = items.get_mut(edit::REDO) {
+                item.set_enabled(!self.redo.is_empty());
+            }
+            if let Some(item) = items.get_mut(edit::DELETE) {
+                item.set_enabled(!self.selection.is_empty());
+            }
+        }
+    }
+
+    fn apply_design_changes(
+        &mut self,
+        ui: &mut Ui<Msg>,
+        changes: Vec<bevel::DesignChange>,
+        moved: bool,
+    ) {
+        if changes.is_empty() {
+            return;
+        }
+        self.push_undo(ui);
+        let mut name = String::new();
+        for change in &changes {
+            if let Some(component) = self
+                .components
+                .iter_mut()
+                .find(|component| component.id == change.id.get() && component.kind != Kind::Form)
+            {
+                component.left = change.after.x.max(0);
+                component.top = change.after.y.max(0);
+                component.width = change.after.width.max(8);
+                component.height = change.after.height.max(8);
+                name = component.name.clone();
+            }
+        }
+        self.sync_design(ui);
+        self.refresh_inspector(ui);
+        self.refresh_edit_menu(ui);
+        let action = if moved { "Moved" } else { "Resized" };
+        ui[self.status].set_text(0, format!("{action} {name}"));
+        log::info!(target: "workbench", "{action} {name}");
+    }
+
+    fn select_from_surface(&mut self, ui: &mut Ui<Msg>, ids: &[DesignId]) {
+        self.selection = ids.iter().map(|id| id.get()).collect();
+        let primary = ids.last().map_or(0, |id| id.get());
+        self.selected = self
+            .components
             .iter()
-            .map(|caption| ui.text_size(caption, false))
+            .position(|component| component.id == primary)
+            .unwrap_or(0);
+        self.refresh_inspector(ui);
+        self.refresh_edit_menu(ui);
+        if self.selected == 0 {
+            ui[self.status].set_text(0, "Selected: Form1");
+        } else if self.selection.len() > 1 {
+            ui[self.status].set_text(0, format!("{} components selected", self.selection.len()));
+        } else {
+            let name = self.components[self.selected].name.clone();
+            ui[self.status].set_text(0, format!("Selected: {name}"));
+        }
+    }
+
+    fn delete_selection(&mut self, ui: &mut Ui<Msg>) {
+        if self.selection.is_empty() {
+            return;
+        }
+        self.push_undo(ui);
+        let ids = self.selection.clone();
+        let names: Vec<String> = self
+            .components
+            .iter()
+            .filter(|component| ids.contains(&component.id))
+            .map(|component| component.name.clone())
             .collect();
-        ui[self.surface].draw(move |d| {
-            let form = &components[0];
-            let form_rect = Rect::new(FORM_X, FORM_Y, form.width.max(160), form.height.max(120));
-            let outer = form_rect.inset(-3);
-            d.fill_rect(outer.translate(Point::new(2, 2)), scheme.button_dark_shadow);
-            d.fill_rect(outer, scheme.button_face);
-            d.edge(outer, EdgeStyle::Raised);
-            d.fill_rect(
-                Rect::new(form_rect.x, form_rect.y, form_rect.width, FORM_CAPTION),
-                scheme.active_caption,
-            );
-            d.fill_rect(
-                Rect::new(form_rect.x + 1, form_rect.y + 1, form_rect.width - 2, 1),
-                scheme.gradient_active_caption,
-            );
-            d.text(
-                Point::new(form_rect.x + 5, form_rect.y + 4),
-                captions[0].clone(),
-                scheme.caption_text,
-            );
-            let client = Rect::new(
-                form_rect.x + 3,
-                form_rect.y + FORM_CAPTION,
-                (form_rect.width - 6).max(1),
-                (form_rect.height - FORM_CAPTION - 3).max(1),
-            );
-            d.fill_rect(client, scheme.window);
-            for y in (client.y + 4..client.bottom() - 2).step_by(8) {
-                for x in (client.x + 4..client.right() - 2).step_by(8) {
-                    d.pixel(Point::new(x, y), scheme.button_shadow);
-                }
-            }
-            if selected == 0 {
-                d.frame_rect(client.inset(1), scheme.highlight);
-            }
-            for (index, component) in components.iter().enumerate().skip(1) {
-                if !component.visible {
-                    continue;
-                }
-                let rect = component.rect();
-                let text = captions[index].clone();
-                let size = sizes[index];
-                let text_color = if component.enabled {
-                    component.fore_color
-                } else {
-                    scheme.gray_text
-                };
-                match component.kind {
-                    Kind::Form => {}
-                    Kind::Button => {
-                        d.fill_rect(rect, scheme.button_face);
-                        if component.border > 0 {
-                            d.edge(rect, EdgeStyle::Raised);
-                        }
-                        let at = Point::new(
-                            rect.x + (rect.width - size.width).max(0) / 2,
-                            rect.y + (rect.height - size.height).max(0) / 2,
-                        );
-                        d.text(at, text, text_color);
-                    }
-                    Kind::TextBox => {
-                        d.fill_rect(rect, scheme.window);
-                        d.edge(rect, EdgeStyle::Sunken);
-                        let at =
-                            Point::new(rect.x + 4, rect.y + (rect.height - size.height).max(0) / 2);
-                        d.text(at, text, text_color);
-                    }
-                    Kind::Label => {
-                        d.text(Point::new(rect.x, rect.y), text, text_color);
-                    }
-                    Kind::CheckBox => {
-                        let box_y = rect.y + (rect.height - 13).max(0) / 2;
-                        let check_box = Rect::new(rect.x, box_y, 13, 13);
-                        d.fill_rect(check_box, scheme.button_face);
-                        d.edge(check_box, EdgeStyle::Raised);
-                        d.fill_rect(check_box.inset(2), scheme.window);
-                        let at = Point::new(
-                            rect.x + 18,
-                            rect.y + (rect.height - size.height).max(0) / 2,
-                        );
-                        d.text(at, text, text_color);
-                    }
-                }
-                if index == selected {
-                    draw_handles(d, rect);
-                }
-            }
-        });
+        self.components
+            .retain(|component| component.kind == Kind::Form || !ids.contains(&component.id));
+        self.selection.clear();
+        self.selected = 0;
+        self.sync_design(ui);
+        self.refresh_inspector(ui);
+        self.refresh_edit_menu(ui);
+        let what = names.join(", ");
+        ui[self.status].set_text(0, format!("Deleted {what}"));
+        log::info!(target: "workbench", "Deleted {what}");
+    }
+
+    fn next_name(&self, kind: Kind) -> String {
+        let prefix = match kind {
+            Kind::Button => "button",
+            Kind::Label => "label",
+            Kind::TextBox => "textBox",
+            Kind::CheckBox => "checkBox",
+            Kind::Timer => "timer",
+            Kind::Form => "form",
+        };
+        let count = self
+            .components
+            .iter()
+            .filter(|component| component.kind == kind)
+            .count();
+        format!("{prefix}{}", count + 1)
+    }
+
+    fn create_component(&mut self, ui: &mut Ui<Msg>, rect: Rect) {
+        let Some(kind) = self.pending.take() else {
+            return;
+        };
+        self.push_undo(ui);
+        let name = self.next_name(kind);
+        let size = if kind == Kind::Timer {
+            Component::default_size(kind)
+        } else {
+            rect.size()
+        };
+        let mut component = Component::new(
+            kind,
+            &name,
+            &name,
+            rect.x.max(0),
+            rect.y.max(0),
+            size.width.max(8),
+            size.height.max(8),
+        );
+        component.id = self.next_id;
+        self.next_id += 1;
+        let id = component.id;
+        self.components.push(component);
+        self.selection = vec![id];
+        self.selected = self.components.len() - 1;
+        self.sync_design(ui);
+        self.refresh_inspector(ui);
+        self.refresh_edit_menu(ui);
+        ui[self.status].set_text(0, format!("Placed {name} on Form1"));
+        log::info!(target: "workbench", "Placed {name}");
+    }
+
+    fn restore(&mut self, ui: &mut Ui<Msg>, snapshot: Snapshot) {
+        self.components = snapshot.components;
+        self.selected = self
+            .components
+            .iter()
+            .position(|component| component.id == snapshot.selected)
+            .unwrap_or(0);
+        self.selection = if self.components[self.selected].kind == Kind::Form {
+            Vec::new()
+        } else {
+            vec![self.components[self.selected].id]
+        };
+        self.sync_design(ui);
+        self.refresh_inspector(ui);
+        self.refresh_edit_menu(ui);
+    }
+
+    fn undo(&mut self, ui: &mut Ui<Msg>) {
+        let Some(previous) = self.undo.pop() else {
+            return;
+        };
+        let current = self.snapshot();
+        self.redo.push(current);
+        self.restore(ui, previous);
+        ui[self.status].set_text(0, "Undo");
+    }
+
+    fn redo(&mut self, ui: &mut Ui<Msg>) {
+        let Some(next) = self.redo.pop() else {
+            return;
+        };
+        let current = self.snapshot();
+        self.undo.push(current);
+        self.restore(ui, next);
+        ui[self.status].set_text(0, "Redo");
     }
 
     /// Repaints the code page's line-number gutter from the Memo's scroll position.
@@ -1572,13 +1802,20 @@ impl Workbench {
 
     fn apply_theme(&mut self, ui: &mut Ui<Msg>, choice: ThemeChoice) {
         self.theme = choice;
+        let old_face = ui.scheme().button_face;
         ui.set_theme(choice.build());
         let scheme = ui.scheme().clone();
+        if self
+            .components
+            .first()
+            .is_some_and(|form| form.back_color == old_face)
+        {
+            self.components[0].back_color = scheme.button_face;
+        }
         ui[self.start].set_color(Some(scheme.window));
-        ui[self.surface].set_color(Some(scheme.app_workspace));
         ui[self.gutter].set_color(Some(scheme.window));
         self.redraw_start(ui);
-        self.redraw_design(ui);
+        self.sync_design(ui);
         self.redraw_gutter(ui);
         self.refresh_inspector(ui);
         self.refresh_theme_menu(ui);
@@ -1873,21 +2110,6 @@ fn property_label(id: PropertyId) -> &'static str {
     }
 }
 
-/// Eight small solid black sizing handles: four corners and four edge midpoints.
-fn draw_handles(d: &mut Drawing, rect: Rect) {
-    let black = Color::rgb(0x000000);
-    let xs = [rect.x, rect.x + rect.width / 2, rect.right() - 1];
-    let ys = [rect.y, rect.y + rect.height / 2, rect.bottom() - 1];
-    for (x_index, x) in xs.into_iter().enumerate() {
-        for (y_index, y) in ys.into_iter().enumerate() {
-            if x_index == 1 && y_index == 1 {
-                continue;
-            }
-            d.fill_rect(Rect::new(x - 2, y - 2, 5, 5), black);
-        }
-    }
-}
-
 impl Application for Workbench {
     type Message = Msg;
 
@@ -2059,7 +2281,7 @@ impl Application for Workbench {
             TreeView::new()
                 .align(Align::Client)
                 .images(images.clone())
-                .on_change(|_| Msg::Status("Toolbox item")),
+                .on_change(Msg::ToolboxPick),
         );
         let (server_panel, server) = form.ui().dock_tool(
             outer,
@@ -2084,18 +2306,24 @@ impl Application for Workbench {
                     _ => None,
                 }),
         );
-        let (designer_doc, surface) = form.ui().dock_document(
+        let (designer_doc, design_view) = form.ui().dock_document(
             outer,
             DockPanel::new("Form1.cs [Design]").id("designer"),
-            Canvas::new()
-                .color(scheme.app_workspace)
-                .on_mouse(|event| match event {
-                    MouseEvent {
-                        kind: MouseKind::Down(MouseButton::Left),
-                        ..
-                    } => Some(Msg::DesignClick(event.position)),
-                    _ => None,
-                }),
+            ScrollBox::new().fill_viewport(true),
+        );
+        let surface = form.add_to(
+            design_view,
+            DesignSurface::new()
+                .auto_size(true)
+                .form_caption("Form1")
+                .form_size(460, 300)
+                .grid(Some(8))
+                .snap(true)
+                .guides(false)
+                .keyboard_style(DesignKeyboard::Windows)
+                .handle_style(bevel::HandleStyle::Outline)
+                .tray(true)
+                .on_event(Msg::Design),
         );
         let (code_doc, code_page) = form.ui().dock_document(
             outer,
@@ -2290,13 +2518,16 @@ impl Application for Workbench {
             find_view,
         );
 
-        let components = vec![
-            Component::new(Kind::Form, "Form1", "Form1", 0, 0, 460, 300),
-            Component::new(Kind::Button, "button1", "button1", 24, 24, 120, 27),
-            Component::new(Kind::Label, "label1", "label1", 24, 66, 120, 14),
-            Component::new(Kind::TextBox, "textBox1", "textBox1", 24, 90, 160, 21),
-            Component::new(Kind::CheckBox, "checkBox1", "checkBox1", 24, 122, 160, 17),
+        let mut components = vec![
+            Component::new(Kind::Form, "Form1", "Form1", 0, 0, 460, 300).with_id(0),
+            Component::new(Kind::Button, "button1", "button1", 24, 24, 120, 27).with_id(1),
+            Component::new(Kind::Label, "label1", "label1", 24, 66, 120, 14).with_id(2),
+            Component::new(Kind::TextBox, "textBox1", "textBox1", 24, 90, 160, 21).with_id(3),
+            Component::new(Kind::CheckBox, "checkBox1", "checkBox1", 24, 122, 160, 17).with_id(4),
+            Component::new(Kind::Timer, "timer1", "timer1", 0, 0, 16, 16).with_id(5),
         ];
+        // A new form's BackColor is Control (the theme face).
+        components[0].back_color = scheme.button_face;
         let tasks = vec![
             Task {
                 kind: "Comment",
@@ -2361,8 +2592,15 @@ impl Application for Workbench {
             code_doc,
             start,
             surface,
+            selection: Vec::new(),
+            pending: None,
+            undo: Vec::new(),
+            redo: Vec::new(),
+            next_id: 6,
+            timer_glyph: images.get(icon::TIMER).cloned(),
             gutter,
             code,
+            toolbox,
             solution,
             class_view,
             task_list,
@@ -2400,6 +2638,7 @@ impl Application for Workbench {
             ("combobox", "ComboBox", icon::FIND),
             ("listbox", "ListBox", icon::OUTPUT),
             ("panel", "Panel", icon::FORM),
+            ("timer", "Timer", icon::TIMER),
         ] {
             ui[toolbox].add_child(root, TreeNode::new(caption).key(key).image(image));
         }
@@ -2591,7 +2830,8 @@ impl Application for Workbench {
         app.refresh_inspector(ui);
         ui[properties].select(prop::NAME);
         app.redraw_start(ui);
-        app.redraw_design(ui);
+        app.sync_design(ui);
+        app.refresh_edit_menu(ui);
         app.redraw_gutter(ui);
         app.refresh_theme_menu(ui);
         app
@@ -2755,18 +2995,42 @@ impl Application for Workbench {
                 ui[self.status].set_text(0, format!("{}: would open a dialog", property_label(id)));
             }
             Msg::Sort(categorized) => self.set_sort(ui, categorized),
-            Msg::DesignClick(point) => {
-                let hit = self
-                    .components
-                    .iter()
-                    .enumerate()
-                    .skip(1)
-                    .rev()
-                    .find(|(_, component)| component.visible && component.rect().contains(point))
-                    .map(|(index, _)| index)
-                    .unwrap_or(0);
-                self.select_component(ui, hit);
+            Msg::Design(event) => match event {
+                DesignEvent::Select(ids) => self.select_from_surface(ui, &ids),
+                DesignEvent::Move(changes) => self.apply_design_changes(ui, changes, true),
+                DesignEvent::Resize(changes) => self.apply_design_changes(ui, changes, false),
+                DesignEvent::Delete(_) => self.delete_selection(ui),
+                DesignEvent::Create(create) => self.create_component(ui, create.rect),
+            },
+            Msg::ToolboxPick(node) => {
+                let key = node.and_then(|node| ui[self.toolbox].key(node).map(str::to_owned));
+                let kind = match key.as_deref() {
+                    Some("button") => Some(Kind::Button),
+                    Some("label") => Some(Kind::Label),
+                    Some("textbox") => Some(Kind::TextBox),
+                    Some("checkbox") => Some(Kind::CheckBox),
+                    Some("timer") => Some(Kind::Timer),
+                    _ => None,
+                };
+                self.pending = kind;
+                self.sync_design(ui);
+                let what = match key.as_deref() {
+                    Some("pointer") => "Pointer".to_owned(),
+                    Some(key) => key.to_owned(),
+                    None => "Pointer".to_owned(),
+                };
+                ui[self.status].set_text(
+                    0,
+                    if kind.is_some() {
+                        format!("Click the form to place a {what}")
+                    } else {
+                        format!("Toolbox: {what}")
+                    },
+                );
             }
+            Msg::Undo => self.undo(ui),
+            Msg::Redo => self.redo(ui),
+            Msg::DeleteSelection => self.delete_selection(ui),
             Msg::StartClick(point) => self.handle_start(ui, point),
             Msg::StartResize => self.redraw_start(ui),
             Msg::Project(node) => {

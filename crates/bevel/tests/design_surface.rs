@@ -1,0 +1,594 @@
+//! The `DesignSurface` widget: selection, dragging, resizing, rubber band, keyboard edits,
+//! palette creation, scrolling and themed snapshots.
+
+#![cfg(not(target_arch = "wasm32"))]
+
+use bevel::{
+    Application, Button, CheckBox, DesignCreate, DesignEvent, DesignId, DesignItem, DesignKeyboard,
+    DesignSurface, Modifiers, Point, Rect, ScrollBox, Theme, Ui, testing::Harness,
+};
+
+const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
+
+const FORM: (i32, i32) = (360, 250);
+
+struct Design {
+    surface: bevel::Handle<DesignSurface<DesignEvent>>,
+    events: Vec<DesignEvent>,
+}
+
+fn surface_items() -> Vec<DesignItem<DesignEvent>> {
+    // Surface coordinates on the form's grid: the form's client origin is (26, 48) and the
+    // first grid point is 4 px inside it, at (30, 52).
+    vec![
+        DesignItem::control(1, Rect::new(46, 60, 64, 40), Button::new("OK")),
+        DesignItem::control(2, Rect::new(142, 60, 64, 40), CheckBox::new("Show grid")),
+        DesignItem::component(3, Rect::new(257, 204, 32, 32), "Timer1"),
+    ]
+}
+
+impl Application for Design {
+    type Message = DesignEvent;
+
+    fn init(ui: &mut Ui<DesignEvent>) -> Self {
+        ui.set_font(bevel::Font::from_bytes(FONT).expect("a font"));
+        let mut form = ui.form().caption("Designer").position(4, 4).size(560, 460);
+        let surface = form.add(
+            DesignSurface::new()
+                .bounds(8, 8, 520, 420)
+                .form_caption("Form1")
+                .form_size(FORM.0, FORM.1)
+                .on_event(|event| event),
+        );
+        ui[surface].set_items(surface_items());
+        Design {
+            surface,
+            events: Vec::new(),
+        }
+    }
+
+    fn update(&mut self, message: DesignEvent, _ui: &mut Ui<DesignEvent>) {
+        self.events.push(message);
+    }
+}
+
+fn harness() -> Harness<Design> {
+    Harness::new(600, 500).expect("a GPU adapter")
+}
+
+fn surface_rect(h: &Harness<Design>) -> Rect {
+    h.widget_rect(h.app().surface)
+        .expect("the surface is shown")
+}
+
+fn item_point(h: &mut Harness<Design>, id: u32) -> Point {
+    let surface = h.app().surface;
+    let local = h.ui()[surface]
+        .item_rect(DesignId::new(id))
+        .expect("the item exists");
+    let origin = surface_rect(h).origin();
+    Point::new(
+        origin.x + local.x + local.width / 2,
+        origin.y + local.y + local.height / 2,
+    )
+}
+
+fn local_point(h: &Harness<Design>, local: Point) -> Point {
+    let origin = surface_rect(h).origin();
+    Point::new(origin.x + local.x, origin.y + local.y)
+}
+
+fn item_rect(h: &mut Harness<Design>, id: u32) -> Rect {
+    let surface = h.app().surface;
+    h.ui()[surface]
+        .item_rect(DesignId::new(id))
+        .expect("the item exists")
+}
+
+fn client_origin(h: &mut Harness<Design>) -> Point {
+    let surface = h.app().surface;
+    h.ui()[surface].form_client_origin()
+}
+
+fn selection(h: &mut Harness<Design>) -> Vec<DesignId> {
+    let surface = h.app().surface;
+    h.ui()[surface].selection().to_vec()
+}
+
+fn last_event(h: &Harness<Design>) -> Option<&DesignEvent> {
+    h.app().events.last()
+}
+
+#[test]
+fn click_selects_and_shift_click_toggles() {
+    let mut h = harness();
+    let point = item_point(&mut h, 1);
+    h.click(point);
+    assert_eq!(selection(&mut h), [DesignId::new(1)]);
+    assert_eq!(
+        last_event(&h),
+        Some(&DesignEvent::Select(vec![DesignId::new(1)]))
+    );
+
+    h.hold(Modifiers::SHIFT);
+    let point = item_point(&mut h, 2);
+    h.click(point);
+    h.hold(Modifiers::NONE);
+    assert_eq!(selection(&mut h), [DesignId::new(1), DesignId::new(2)]);
+
+    // Shift+click again removes it.
+    h.hold(Modifiers::SHIFT);
+    let point = item_point(&mut h, 2);
+    h.click(point);
+    h.hold(Modifiers::NONE);
+    assert_eq!(selection(&mut h), [DesignId::new(1)]);
+
+    // A click on the form's background selects the form (empty selection).
+    let origin = client_origin(&mut h);
+    let point = local_point(&h, Point::new(origin.x + 20, origin.y + 200));
+    h.click(point);
+    assert!(selection(&mut h).is_empty());
+}
+
+#[test]
+fn rubber_band_selects_touched_items() {
+    let mut h = harness();
+    let origin = client_origin(&mut h);
+    let start = local_point(&h, Point::new(origin.x + 10, origin.y + 10));
+    let end = local_point(&h, Point::new(origin.x + 220, origin.y + 100));
+    h.drag(start, end);
+    assert_eq!(selection(&mut h), [DesignId::new(1), DesignId::new(2)]);
+    assert_eq!(
+        last_event(&h),
+        Some(&DesignEvent::Select(vec![
+            DesignId::new(1),
+            DesignId::new(2)
+        ]))
+    );
+}
+
+#[test]
+fn dragging_snaps_to_the_grid_and_alt_bypasses_it() {
+    let mut h = harness();
+    let start = item_point(&mut h, 1);
+    h.drag(start, Point::new(start.x + 5, start.y + 5));
+    let event = last_event(&h).cloned().expect("a message");
+    let DesignEvent::Move(changes) = event else {
+        panic!("expected a move, got {event:?}");
+    };
+    assert_eq!(changes.len(), 1);
+    let change = changes[0];
+    assert_eq!(change.id, DesignId::new(1));
+    assert_eq!(change.before, Rect::new(20, 12, 64, 40));
+    assert_eq!(change.after, Rect::new(28, 20, 64, 40));
+
+    // Alt bypasses snapping.
+    let start = item_point(&mut h, 1);
+    h.hold(Modifiers::ALT);
+    h.drag(start, Point::new(start.x + 3, start.y + 3));
+    h.hold(Modifiers::NONE);
+    let DesignEvent::Move(changes) = last_event(&h).cloned().unwrap() else {
+        panic!("expected a move");
+    };
+    assert_eq!(changes[0].after, Rect::new(31, 23, 64, 40));
+}
+
+#[test]
+fn a_group_drag_moves_every_selected_control_by_one_delta() {
+    let mut h = harness();
+    let point = item_point(&mut h, 1);
+    h.click(point);
+    h.hold(Modifiers::SHIFT);
+    let point = item_point(&mut h, 2);
+    h.click(point);
+    h.hold(Modifiers::NONE);
+    let start = item_point(&mut h, 2);
+    h.drag(start, Point::new(start.x, start.y + 17));
+    let DesignEvent::Move(changes) = last_event(&h).cloned().unwrap() else {
+        panic!("expected a move");
+    };
+    assert_eq!(changes.len(), 2);
+    let first = changes[0].after.y - changes[0].before.y;
+    assert!(first > 0);
+    for change in changes {
+        assert_eq!(change.after.y - change.before.y, first);
+    }
+}
+
+#[test]
+fn every_handle_resizes_with_a_minimum_size() {
+    for (handle_x, handle_y, dx, dy) in [
+        (-1i32, -1, -16, -16),
+        (0, -1, 0, -16),
+        (1, -1, 16, -16),
+        (-1, 0, -16, 0),
+        (1, 0, 16, 0),
+        (-1, 1, -16, 16),
+        (0, 1, 0, 16),
+        (1, 1, 16, 16),
+    ] {
+        let mut h = harness();
+        let before = item_rect(&mut h, 1);
+        let point = item_point(&mut h, 1);
+        h.click(point);
+        let xs = [before.x, before.x + before.width / 2, before.right() - 1];
+        let ys = [before.y, before.y + before.height / 2, before.bottom() - 1];
+        let x = xs[(handle_x + 1) as usize];
+        let y = ys[(handle_y + 1) as usize];
+        let start = local_point(&h, Point::new(x, y));
+        h.drag(start, Point::new(start.x + dx, start.y + dy));
+        let DesignEvent::Resize(changes) = last_event(&h).cloned().unwrap() else {
+            panic!("expected a resize for handle {handle_x},{handle_y}");
+        };
+        let change = changes[0];
+        let before = change.before;
+        let after = change.after;
+        match handle_x {
+            -1 => assert_eq!(after.x, before.x + dx, "west edge follows the mouse"),
+            1 => assert_eq!(
+                after.width,
+                before.width + dx,
+                "east edge follows the mouse"
+            ),
+            _ => assert_eq!(
+                after.width, before.width,
+                "a north/south handle keeps the width"
+            ),
+        }
+        match handle_y {
+            -1 => assert_eq!(after.y, before.y + dy),
+            1 => assert_eq!(after.height, before.height + dy),
+            _ => assert_eq!(after.height, before.height),
+        }
+    }
+}
+
+#[test]
+fn resizing_stops_at_the_items_minimum_size() {
+    let mut h = harness();
+    let before = item_rect(&mut h, 1);
+    let point = item_point(&mut h, 1);
+    h.click(point);
+    let start = local_point(
+        &h,
+        Point::new(before.right() - 1, before.y + before.height / 2),
+    );
+    h.drag(start, Point::new(start.x - 200, start.y));
+    let DesignEvent::Resize(changes) = last_event(&h).cloned().unwrap() else {
+        panic!("expected a resize");
+    };
+    assert_eq!(changes[0].after.width, 8);
+}
+
+#[test]
+fn arrow_keys_nudge_and_shift_arrows_resize() {
+    let mut h = harness();
+    let point = item_point(&mut h, 1);
+    h.click(point);
+    let surface = h.app().surface;
+    h.focus_widget(surface);
+    h.press_key(bevel::Key::Right, Modifiers::NONE);
+    let DesignEvent::Move(changes) = last_event(&h).cloned().unwrap() else {
+        panic!("expected a move");
+    };
+    assert_eq!(changes[0].after.x, changes[0].before.x + 1);
+
+    h.press_key(bevel::Key::Right, Modifiers::SHIFT);
+    let DesignEvent::Resize(changes) = last_event(&h).cloned().unwrap() else {
+        panic!("expected a resize");
+    };
+    assert_eq!(changes[0].after.width, changes[0].before.width + 1);
+
+    // VCL's grid move.
+    h.press_key(
+        bevel::Key::Right,
+        Modifiers {
+            ctrl: true,
+            shift: true,
+            ..Modifiers::NONE
+        },
+    );
+    let DesignEvent::Move(changes) = last_event(&h).cloned().unwrap() else {
+        panic!("expected a move");
+    };
+    assert_eq!(changes[0].after.x, changes[0].before.x + 8);
+
+    // VS.NET's Ctrl+arrow moves a grid step; Ctrl+Shift+arrow resizes one pixel.
+    h.ui()[surface].set_keyboard_style(DesignKeyboard::Windows);
+    h.press_key(bevel::Key::Down, Modifiers::CTRL);
+    let DesignEvent::Move(changes) = last_event(&h).cloned().unwrap() else {
+        panic!("expected a move");
+    };
+    assert_eq!(changes[0].after.y, changes[0].before.y + 8);
+    h.press_key(
+        bevel::Key::Down,
+        Modifiers {
+            ctrl: true,
+            shift: true,
+            ..Modifiers::NONE
+        },
+    );
+    let DesignEvent::Resize(changes) = last_event(&h).cloned().unwrap() else {
+        panic!("expected a resize");
+    };
+    assert_eq!(changes[0].after.height, changes[0].before.height + 1);
+}
+
+#[test]
+fn delete_clears_the_selection_and_reports_the_ids() {
+    let mut h = harness();
+    let point = item_point(&mut h, 1);
+    h.click(point);
+    h.focus_widget(h.app().surface);
+    h.press_key(bevel::Key::Delete, Modifiers::NONE);
+    assert_eq!(
+        last_event(&h),
+        Some(&DesignEvent::Delete(vec![DesignId::new(1)]))
+    );
+    assert!(selection(&mut h).is_empty());
+}
+
+#[test]
+fn palette_creation_uses_the_default_size_for_a_click() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    h.ui()[surface].set_creation_size(60, 24);
+    h.ui()[surface].set_creating(true);
+    let origin = client_origin(&mut h);
+    let point = local_point(&h, Point::new(origin.x + 27, origin.y + 27));
+    h.click(point);
+    let Some(DesignEvent::Create(DesignCreate { rect, clicked })) = last_event(&h).cloned() else {
+        panic!("expected a create");
+    };
+    assert!(clicked);
+    assert_eq!(rect, Rect::new(28, 28, 60, 24));
+    assert!(
+        !h.ui()[surface].is_creating(),
+        "the tool disarms after a drop"
+    );
+}
+
+#[test]
+fn palette_creation_uses_a_drag_rectangle() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    h.ui()[surface].set_creating(true);
+    let origin = client_origin(&mut h);
+    let start = local_point(&h, Point::new(origin.x + 12, origin.y + 12));
+    h.drag(start, Point::new(start.x + 91, start.y + 61));
+    let Some(DesignEvent::Create(DesignCreate { rect, clicked })) = last_event(&h).cloned() else {
+        panic!("expected a create");
+    };
+    assert!(!clicked);
+    assert_eq!(rect, Rect::new(12, 12, 88, 64));
+}
+
+struct ScrollDesign {
+    surface: bevel::Handle<DesignSurface<DesignEvent>>,
+    scroll: bevel::Handle<ScrollBox>,
+    events: Vec<DesignEvent>,
+}
+
+impl Application for ScrollDesign {
+    type Message = DesignEvent;
+
+    fn init(ui: &mut Ui<DesignEvent>) -> Self {
+        ui.set_font(bevel::Font::from_bytes(FONT).expect("a font"));
+        let mut form = ui.form().caption("Scrolling").position(4, 4).size(300, 260);
+        let scroll = form.add(ScrollBox::new().bounds(8, 8, 220, 170));
+        let surface = form.add_to(
+            scroll,
+            DesignSurface::new()
+                .auto_size(true)
+                .form_size(600, 500)
+                .form_caption("BigForm")
+                .on_event(|event| event),
+        );
+        ui[surface].set_items(vec![DesignItem::control(
+            1,
+            Rect::new(46, 60, 64, 40),
+            Button::new("OK"),
+        )]);
+        ScrollDesign {
+            surface,
+            scroll,
+            events: Vec::new(),
+        }
+    }
+
+    fn update(&mut self, message: DesignEvent, _ui: &mut Ui<DesignEvent>) {
+        self.events.push(message);
+    }
+}
+
+#[test]
+fn a_large_form_scrolls_in_a_scroll_box_and_clicks_still_hit() {
+    let mut h = Harness::<ScrollDesign>::new(400, 300).expect("a GPU adapter");
+    let scroll = h.app().scroll;
+    h.render();
+    let before = h.ui()[scroll].position();
+    let rect = h.widget_rect(scroll).unwrap();
+    h.wheel(Point::new(rect.x + 50, rect.y + 50), -1);
+    let after = h.ui()[scroll].position();
+    assert!(after.y > before.y, "the wheel scrolls the form down");
+
+    let surface = h.app().surface;
+    let item = h.ui()[surface].item_rect(DesignId::new(1)).unwrap();
+    let origin = h.widget_rect(surface).unwrap().origin();
+    h.click(Point::new(origin.x + item.x + 5, origin.y + item.y + 5));
+    assert_eq!(
+        h.app().events.last(),
+        Some(&DesignEvent::Select(vec![DesignId::new(1)]))
+    );
+}
+
+#[test]
+fn tray_components_are_laid_out_and_selectable() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    h.ui()[surface].set_items(vec![
+        DesignItem::control(1, Rect::new(46, 60, 64, 40), Button::new("OK")),
+        DesignItem::tray(4, "timer1"),
+        DesignItem::tray(5, "toolTip1"),
+    ]);
+    h.ui()[surface].set_tray(true);
+    h.render();
+    let tray = h.ui()[surface].tray_rect().expect("the tray shows");
+    let first = h.ui()[surface].item_rect(DesignId::new(4)).unwrap();
+    let second = h.ui()[surface].item_rect(DesignId::new(5)).unwrap();
+    assert_eq!(first.y, tray.y + 4);
+    assert!(second.x > first.x);
+    let point = local_point(&h, Point::new(first.x + 8, first.y + 8));
+    h.click(point);
+    assert_eq!(selection(&mut h), [DesignId::new(4)]);
+}
+
+fn selected_fixture(theme: Theme) -> Harness<Design> {
+    let mut h = Harness::<Design>::new(600, 500).expect("a GPU adapter");
+    h.ui().set_theme(theme);
+    let point = item_point(&mut h, 1);
+    h.click(point);
+    h
+}
+
+#[test]
+fn classic_surface_with_a_selection() {
+    let mut h = selected_fixture(Theme::classic());
+    h.assert_snapshot("design_surface_classic");
+}
+
+#[cfg(feature = "theme-xp")]
+#[test]
+fn xp_surface_with_a_selection() {
+    let mut h = selected_fixture(Theme::xp().expect("the embedded XP theme"));
+    h.assert_snapshot("design_surface_xp");
+}
+
+#[cfg(feature = "theme-vista")]
+#[test]
+fn vista_surface_with_a_selection() {
+    let mut h = selected_fixture(Theme::vista().expect("the embedded Vista theme"));
+    h.assert_snapshot("design_surface_vista");
+}
+
+#[test]
+fn optional_guides_align_a_dragged_control_with_another() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    h.ui()[surface].set_snap(false);
+    h.ui()[surface].set_guides(true);
+    // Button 2 starts 96 px right of Button 1; drag it until its left edge is 3 px away.
+    let start = item_point(&mut h, 2);
+    h.drag(start, Point::new(start.x - 93, start.y));
+    let DesignEvent::Move(changes) = last_event(&h).cloned().unwrap() else {
+        panic!("expected a move");
+    };
+    let after = changes[0].after;
+    assert_eq!(
+        after.x, 20,
+        "the guides pull the left edge onto Button 1's left edge"
+    );
+}
+
+struct SmallScrollDesign {
+    surface: bevel::Handle<DesignSurface<DesignEvent>>,
+    scroll: bevel::Handle<ScrollBox>,
+    events: Vec<DesignEvent>,
+}
+
+impl Application for SmallScrollDesign {
+    type Message = DesignEvent;
+
+    fn init(ui: &mut Ui<DesignEvent>) -> Self {
+        ui.set_font(bevel::Font::from_bytes(FONT).expect("a font"));
+        let mut form = ui.form().caption("Small").position(4, 4).size(300, 260);
+        let scroll = form.add(ScrollBox::new().bounds(8, 8, 220, 170).fill_viewport(true));
+        let surface = form.add_to(
+            scroll,
+            DesignSurface::new()
+                .auto_size(true)
+                .form_size(80, 60)
+                .form_caption("SmallForm")
+                .on_event(|event| event),
+        );
+        ui[surface].set_items(vec![DesignItem::control(
+            1,
+            Rect::new(46, 60, 40, 24),
+            Button::new("OK"),
+        )]);
+        SmallScrollDesign {
+            surface,
+            scroll,
+            events: Vec::new(),
+        }
+    }
+
+    fn update(&mut self, message: DesignEvent, _ui: &mut Ui<DesignEvent>) {
+        self.events.push(message);
+    }
+}
+
+#[test]
+fn a_filled_scroll_box_keeps_the_surface_at_least_viewport_sized() {
+    let mut h = Harness::<SmallScrollDesign>::new(340, 300).expect("a GPU adapter");
+    h.render();
+    let scroll = h.app().scroll;
+    let surface = h.app().surface;
+    let view = h.widget_rect(scroll).unwrap();
+    let designed = h.widget_rect(surface).expect("the surface is shown");
+    assert!(
+        designed.width >= view.width - 4,
+        "the surface fills the width"
+    );
+    assert!(
+        designed.height >= view.height - 4,
+        "the surface fills the height"
+    );
+
+    // Select the control, then click the workspace below and right of the small form. The
+    // click only clears the selection if the surface covers the whole viewport.
+    let id = DesignId::new(1);
+    let item = h.ui()[surface].item_rect(id).unwrap();
+    let origin = designed.origin();
+    h.click(Point::new(origin.x + item.x + 5, origin.y + item.y + 5));
+    assert_eq!(h.app().events.last(), Some(&DesignEvent::Select(vec![id])));
+    h.click(Point::new(view.x + 180, view.y + 140));
+    assert_eq!(
+        h.app().events.last(),
+        Some(&DesignEvent::Select(Vec::new()))
+    );
+}
+
+fn pixel_at(h: &mut Harness<Design>, surface_local: Point) -> (u8, u8, u8) {
+    let origin = surface_rect(h).origin();
+    let image = h.render();
+    let x = (origin.x + surface_local.x) as u32;
+    let y = (origin.y + surface_local.y) as u32;
+    let i = ((y * image.width + x) * 4) as usize;
+    (image.pixels[i], image.pixels[i + 1], image.pixels[i + 2])
+}
+
+#[test]
+fn the_form_client_defaults_to_the_theme_face_with_black_grid_dots() {
+    let mut h = harness();
+    let face = h.ui().scheme().button_face;
+    let dot = h.ui().scheme().button_text;
+    assert_eq!(
+        pixel_at(&mut h, Point::new(327, 249)),
+        (face.r, face.g, face.b),
+        "an unset form colour is the theme face (clBtnFace/Control)"
+    );
+    assert_eq!(
+        pixel_at(&mut h, Point::new(30, 52)),
+        (dot.r, dot.g, dot.b),
+        "the CB5 grid dot is black (button_text)"
+    );
+
+    let surface = h.app().surface;
+    h.ui()[surface].set_form_color(Some(bevel::Color::rgb(0x123456)));
+    assert_eq!(
+        pixel_at(&mut h, Point::new(327, 249)),
+        (0x12, 0x34, 0x56),
+        "the app's form colour wins"
+    );
+}

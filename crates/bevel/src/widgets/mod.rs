@@ -5,6 +5,7 @@ mod canvas;
 mod check;
 mod combo;
 mod container;
+mod design_surface;
 pub(crate) mod dock;
 mod edit;
 mod header;
@@ -30,6 +31,10 @@ pub use canvas::{Canvas, Drawing, EdgeStyle};
 pub use check::{CheckBox, CheckState, RadioButton};
 pub use combo::{ComboBox, ComboStyle};
 pub use container::{Bevel, GroupBox, Panel};
+pub use design_surface::{
+    DesignChange, DesignCreate, DesignEvent, DesignId, DesignItem, DesignKeyboard, DesignSurface,
+    HandleStyle,
+};
 pub use dock::{
     DockGroupLayout, DockHost, DockLayout, DockPanel, DockPanelLayout, DockPanelState, DockRect,
     DockSide, DockSizes,

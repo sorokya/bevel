@@ -5,8 +5,9 @@ auto-hidden Toolbox and Server Explorer, Start Page, form designer and C# code e
 Solution Explorer and Class View, categorized Properties window, Output/Task List/Find Results
 tabs and status bar of a Visual Studio .NET 2002-era environment, under the original name
 **Bevel Workbench**. No product names, logos, icons or splash art are used; every glyph is an
-original 16×16 drawing in `src/glyphs.rs`, and the Start Page and designer are original
-`Canvas` illustrations.
+original 16×16 drawing in `src/glyphs.rs`, and the Start Page is an original `Canvas`
+illustration. The form designer's form chrome, grid and handles are original drawings; its
+controls are live bevel widgets painted at design size.
 
 ```sh
 cargo run -p workbench
@@ -31,10 +32,15 @@ View to reopen a closed pane, and Window → Reset Layout to restore the default
 - **Start Page** is a [`Canvas`] drawing with an original banner, link column and recent
   project list. Clicking the first project row opens the designer; the other rows and links
   report in the status bar.
-- **Form1.cs [Design]** is a designer stand-in, drawn like `examples/ide`: an original white
-  form with a dotted grid, a Button, Label, TextBox and CheckBox. Clicking a control selects
-  it (eight handles); the object box and Properties window follow the selection. Edits in the
-  grid move/resize/retext the stand-in and repaint the designer.
+- **Form1.cs [Design]** is a real `bevel::DesignSurface` with VS.NET's white-outline
+  handles and keyboard conventions: a form with a dotted 8 px grid, a Button, Label, TextBox,
+  CheckBox and a non-visual `timer1` in the component tray below the form. Designed controls
+  are live bevel widgets painted at design size. Click, Shift/Ctrl+click or marquee to select,
+  drag to move (grid snap, Alt bypasses), resize from the eight handles, and use arrows,
+  Ctrl+arrows, Shift+arrows or Delete. Selecting a Toolbox item arms a creation tool; the next
+  click or drag on the form places a component. The object box and Properties window follow
+  the primary selection in both directions, and Edit → Undo/Redo uses an app-side snapshot
+  stack.
 - **Form1.cs** is a live [`Memo`] with a line-number gutter, 10 pt bevel Mono (Courier New
   metrics), and a C# token pass: keywords blue, comments green, strings dark red (VS2002's
   defaults, marked **Derived** below).
@@ -148,6 +154,8 @@ and Vista UI faces and OFL-1.1 for the Vista menu/caption faces and bevel Mono. 
 - selecting button1 fills the object box and Properties grid, and the description pane follows
   the selected `Text` row (`workbench_selected`);
 - editing `Text` through the grid's inline editor updates the component and the status line;
+- dragging a control updates X/Y and the grid follows, undo restores it; selecting Toolbox
+  items places a control and a tray Timer, and undo/redo round-trip them;
 - the Start Page's recent-project row opens the designer, the Solution Explorer switches
   documents, and the Task List jumps the code caret;
 - Build → Build Solution appends to Output on the timer and reaches the success line

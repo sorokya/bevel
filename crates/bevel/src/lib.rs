@@ -75,13 +75,14 @@ pub use wgpu;
 pub use widget::{Accessible, Align, Anchors, Constraints, Container, Handle, Role, Widget};
 pub use widgets::{
     Alignment, Bevel, Button, Canvas, CheckBox, CheckState, Column, ComboBox, ComboStyle,
+    DesignChange, DesignCreate, DesignEvent, DesignId, DesignItem, DesignKeyboard, DesignSurface,
     DockGroupLayout, DockHost, DockLayout, DockPanel, DockPanelLayout, DockPanelState, DockRect,
-    DockSide, DockSizes, Drawing, EdgeStyle, Edit, GroupBox, Header, Highlighter, ImageView, Label,
-    ListBox, ListItem, ListView, Memo, NodeId, PageControl, Panel, PanelBevel, ProgressBar,
-    PropertyGrid, PropertyId, PropertyKind, PropertyRow, RadioButton, ScrollBar, ScrollBars,
-    ScrollBox, Span, Splitter, StatusBar, StatusPanel, TabControl, TabSheet, TickMarks, ToolBar,
-    ToolButton, ToolButtonStyle, TrackBar, TreeNode, TreeView, Value, Viewport, ViewportCx,
-    ViewportRenderer,
+    DockSide, DockSizes, Drawing, EdgeStyle, Edit, GroupBox, HandleStyle, Header, Highlighter,
+    ImageView, Label, ListBox, ListItem, ListView, Memo, NodeId, PageControl, Panel, PanelBevel,
+    ProgressBar, PropertyGrid, PropertyId, PropertyKind, PropertyRow, RadioButton, ScrollBar,
+    ScrollBars, ScrollBox, Span, Splitter, StatusBar, StatusPanel, TabControl, TabSheet, TickMarks,
+    ToolBar, ToolButton, ToolButtonStyle, TrackBar, TreeNode, TreeView, Value, Viewport,
+    ViewportCx, ViewportRenderer,
 };
 
 /// Testing apps without a display: simulated input and snapshot tests.

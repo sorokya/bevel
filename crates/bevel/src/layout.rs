@@ -13,7 +13,9 @@ use crate::{
 
 /// Lays out `children` of a parent whose top-left corner is at `origin` (form client
 /// coordinates). `parent` is the parent's size, which anchors refer to, and `area` the part of
-/// it aligned widgets share (in the parent's coordinates).
+/// it aligned widgets share (in the parent's coordinates). `min_child` is the parent's minimum
+/// for `Align::None` children (a filled scroll box's viewport).
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn layout_children<M: 'static>(
     widgets: &mut SlotMap<WidgetId, WidgetEntry<M>>,
     children: &[WidgetId],
@@ -22,6 +24,7 @@ pub(crate) fn layout_children<M: 'static>(
     area: Rect,
     text: TextLayout<'_>,
     metrics: &ThemeMetrics,
+    min_child: Option<Size>,
 ) {
     let mut remaining = area;
     let order = [
@@ -56,7 +59,12 @@ pub(crate) fn layout_children<M: 'static>(
                 size = preferred;
             }
             let constraints = base.constraints;
-            let size = constraints.apply(size);
+            let mut size = constraints.apply(size);
+            if align == Align::None
+                && let Some(min) = min_child
+            {
+                size = Size::new(size.width.max(min.width), size.height.max(min.height));
+            }
             let r = remaining;
             let rect = match align {
                 Align::Top => {
@@ -165,6 +173,7 @@ fn layout_content<M: 'static>(
             .widget
             .align_rect_themed(rect.size(), font, style, metrics);
         let origin = entry.rect.origin() - entry.widget.scroll_offset();
+        let min_child = entry.widget.min_child_size(rect.size());
         layout_children(
             widgets,
             &children,
@@ -173,6 +182,7 @@ fn layout_content<M: 'static>(
             inner,
             text,
             metrics,
+            min_child,
         );
         let extent = children
             .iter()

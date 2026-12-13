@@ -185,6 +185,24 @@ impl FrameSizes {
         self.tool_caption_height.clamp(14, 24)
     }
 
+    /// The outer rectangle that gives `client` as a resizable window's client area.
+    ///
+    /// The design surface keeps its design-time form's client area at a fixed place, so the
+    /// outer frame grows with the current theme's border and caption (XP's caption is 30 px,
+    /// Classic's 18). `FrameLayout::new(outer, WindowState::Normal, self, BorderStyle::Sizeable).client`
+    /// is then `client`.
+    pub(crate) fn outer_for_client(&self, client: Rect) -> Rect {
+        let border = self.resizable_border;
+        let cap_offset = if self.caption_at_top { 0 } else { border };
+        let top = self.caption_height + i32::from(self.client_separator) + cap_offset;
+        Rect::new(
+            client.x - border,
+            client.y - top,
+            client.width + 2 * border,
+            client.height + top + border,
+        )
+    }
+
     /// The smallest outer size a window can be resized to.
     pub(crate) fn min_window_size(&self) -> Size {
         Size::new(

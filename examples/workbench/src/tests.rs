@@ -23,15 +23,23 @@ fn command() -> Modifiers {
 }
 
 /// A point in the designer at the centre of component `index`.
-fn design_point(h: &Harness<Workbench>, index: usize) -> Point {
-    let surface = h
-        .widget_rect(h.app().surface)
-        .expect("the designer is laid out");
+fn design_point(h: &mut Harness<Workbench>, index: usize) -> Point {
+    let handle = h.app().surface;
+    let surface = h.widget_rect(handle).expect("the designer is laid out");
+    let origin = h.ui()[handle].form_client_origin();
     let rect = h.app().components[index].rect();
     Point::new(
-        surface.x + rect.x + rect.width / 2,
-        surface.y + rect.y + rect.height / 2,
+        surface.x + origin.x + rect.x + rect.width / 2,
+        surface.y + origin.y + rect.y + rect.height / 2,
     )
+}
+
+/// A point in the designed form's client area (form-relative coordinates).
+fn form_point(h: &mut Harness<Workbench>, x: i32, y: i32) -> Point {
+    let handle = h.app().surface;
+    let surface = h.widget_rect(handle).expect("the designer is laid out");
+    let origin = h.ui()[handle].form_client_origin();
+    Point::new(surface.x + origin.x + x, surface.y + origin.y + y)
 }
 
 #[test]
@@ -59,7 +67,8 @@ fn show_designer(h: &mut Harness<Workbench>) {
 fn clicking_a_control_selects_it_and_fills_the_properties_window() {
     let mut h = harness();
     show_designer(&mut h);
-    h.click(design_point(&h, 1));
+    let point = design_point(&mut h, 1);
+    h.click(point);
 
     let (box_handle, properties) = (h.app().object_box, h.app().properties);
     assert_eq!(h.app().selected, 1);
@@ -89,7 +98,8 @@ fn clicking_a_control_selects_it_and_fills_the_properties_window() {
 fn editing_a_property_updates_the_control_and_the_grid() {
     let mut h = harness();
     show_designer(&mut h);
-    h.click(design_point(&h, 1));
+    let point = design_point(&mut h, 1);
+    h.click(point);
     let properties = h.app().properties;
     h.ui()[properties].select(super::prop::TEXT);
     h.focus_widget(properties);
@@ -313,6 +323,9 @@ fn the_auto_hidden_strips_leave_the_designer_room() {
     let surface = h
         .widget_rect(h.app().surface)
         .expect("the designer is laid out");
+    let document = h
+        .widget_rect(h.app().designer_doc)
+        .expect("the designer document is laid out");
     // Both left panes are auto-hidden, so the document area starts at the left strip.
     let outer = h.app().outer;
     let left_strip = h.widget_rect(outer).and_then(|host| {
@@ -323,7 +336,8 @@ fn the_auto_hidden_strips_leave_the_designer_room() {
     if let Some(strip) = left_strip {
         assert!(surface.x > strip, "the designer starts right of the strip");
     }
-    assert!(surface.width > 600, "the designer gets the centre");
+    assert!(surface.width > 400, "the form itself is laid out");
+    assert!(document.width > 600, "the designer gets the centre");
 }
 
 #[test]
@@ -377,4 +391,134 @@ fn the_status_panels_fit_every_theme() {
             );
         }
     }
+}
+
+#[test]
+fn dragging_moves_the_control_and_undo_restores_it() {
+    let mut h = harness();
+    show_designer(&mut h);
+    let point = design_point(&mut h, 1);
+    h.click(point);
+    h.drag(point, Point::new(point.x + 16, point.y + 16));
+    let left = h.app().components[1].left;
+    let top = h.app().components[1].top;
+    assert_ne!((left, top), (24, 24), "the drag moved the control");
+    let properties = h.app().properties;
+    assert_eq!(
+        h.ui()[properties].value(super::prop::X),
+        Some(&bevel::Value::Integer(left))
+    );
+    assert_eq!(
+        h.ui()[properties].value(super::prop::Y),
+        Some(&bevel::Value::Integer(top))
+    );
+    let status = h.app().status;
+    assert_eq!(h.ui()[status].text(0), Some("Moved button1"));
+
+    h.send(Msg::Undo);
+    assert_eq!(
+        (h.app().components[1].left, h.app().components[1].top),
+        (24, 24)
+    );
+    assert_eq!(
+        h.ui()[properties].value(super::prop::X),
+        Some(&bevel::Value::Integer(24))
+    );
+}
+
+#[test]
+fn the_toolbox_places_a_component_and_a_timer_lands_in_the_tray() {
+    let mut h = harness();
+    show_designer(&mut h);
+    let toolbox = h.app().toolbox;
+    let button = h.ui()[toolbox].find("button").expect("the Button node");
+    h.send(Msg::ToolboxPick(Some(button)));
+    let point = form_point(&mut h, 220, 190);
+    h.click(point);
+    assert_eq!(h.app().components.len(), 7);
+    assert_eq!(h.app().components.last().unwrap().name, "button2");
+    let properties = h.app().properties;
+    assert_eq!(
+        h.ui()[properties].value(super::prop::NAME),
+        Some(&bevel::Value::Text("button2".to_owned()))
+    );
+
+    // The Timer is a non-visual component, so it goes to the component tray.
+    let timer = h.ui()[toolbox].find("timer").expect("the Timer node");
+    h.send(Msg::ToolboxPick(Some(timer)));
+    let point = form_point(&mut h, 260, 150);
+    h.click(point);
+    assert_eq!(h.app().components.len(), 8);
+    let created = h.app().components.last().unwrap();
+    assert_eq!(created.kind, super::Kind::Timer);
+    assert_eq!(created.name, "timer2");
+    let id = created.id;
+    let surface = h.app().surface;
+    let tray = h.ui()[surface].tray_rect().expect("the tray is shown");
+    let rect = h.ui()[surface]
+        .item_rect(bevel::DesignId::new(id))
+        .expect("the timer is in the tray");
+    assert!(rect.y >= tray.y && rect.bottom() <= tray.bottom());
+    assert_eq!(h.app().selected, 7);
+
+    h.send(Msg::Undo);
+    assert_eq!(h.app().components.len(), 7);
+    h.send(Msg::Redo);
+    assert_eq!(h.app().components.len(), 8);
+}
+
+#[test]
+fn editing_x_in_the_properties_window_moves_the_design_item() {
+    let mut h = harness();
+    show_designer(&mut h);
+    let point = design_point(&mut h, 1);
+    h.click(point);
+    h.send(Msg::PropertyChanged(
+        super::prop::X,
+        bevel::Value::Integer(80),
+    ));
+    assert_eq!(h.app().components[1].left, 80);
+    let surface = h.app().surface;
+    let origin = h.ui()[surface].form_client_origin();
+    let rect = h.ui()[surface]
+        .item_rect(bevel::DesignId::new(1))
+        .expect("the button item");
+    assert_eq!(
+        rect.x,
+        origin.x + 80,
+        "the designer follows the Properties window"
+    );
+    let properties = h.app().properties;
+    assert_eq!(
+        h.ui()[properties].value(super::prop::X),
+        Some(&bevel::Value::Integer(80))
+    );
+}
+
+#[test]
+fn the_form_back_color_is_control_and_follows_the_theme() {
+    let mut h = harness();
+    show_designer(&mut h);
+    let properties = h.app().properties;
+    let face = h.ui().scheme().button_face;
+    assert_eq!(
+        h.ui()[properties].value(super::prop::BACK_COLOR),
+        Some(&bevel::Value::Color(face)),
+        "a new form's BackColor is Control"
+    );
+    h.send(Msg::Theme(ThemeChoice::Xp));
+    let face = h.ui().scheme().button_face;
+    assert_eq!(
+        h.ui()[properties].value(super::prop::BACK_COLOR),
+        Some(&bevel::Value::Color(face)),
+        "the default form colour follows the theme"
+    );
+
+    let custom = bevel::Color::rgb(0x123456);
+    h.send(Msg::PropertyChanged(
+        super::prop::BACK_COLOR,
+        bevel::Value::Color(custom),
+    ));
+    let surface = h.app().surface;
+    assert_eq!(h.ui()[surface].form_color_value(), Some(custom));
 }

@@ -20,8 +20,9 @@ Win32/VCL applications**, the kind built with Borland C++ Builder 5 or Visual St
 
 ### Non-goals (for now)
 
-- A visual form designer or RAD IDE. The API stays code-first, but we avoid decisions that
-  would make a designer impossible later.
+- A full RAD IDE. The API stays code-first; `DesignSurface` gives apps the form-designer
+  building block, but bevel does not own projects, source generation or a property
+  inspector application. We still avoid decisions that would make an IDE impossible later.
 - Complex text scripts (shaping, bidirectional text). Basic Unicode only.
 - Native OS widgets. Everything is drawn by the library.
 - Pixel-exact reproduction of Microsoft artwork. All theme assets are original.
@@ -137,6 +138,9 @@ All positions are in **logical pixels at 96 DPI** (see §8).
 - **AutoSize**: the widget sizes itself to its content (label text, button caption plus
   padding, image size).
 - **Constraints**: optional min/max width and height.
+- **Fill viewport**: a `ScrollBox` can keep its `Align::None` children at least as large as
+  its client area (`fill_viewport`), so a small design surface paints its workspace over the
+  whole pane.
 - Layout runs only when something that affects it changes. It is never done per frame.
 
 Later: `FlowPanel`, `GridPanel`, and `Margins`/`Padding` as in later VCL versions.
@@ -717,6 +721,46 @@ style), Image, Canvas, Viewport, plus docking (DockHost, DockPanel, document tab
 
 Large data sets are **virtual**: the widget asks the app for rows or children on demand and
 never stores them all.
+
+### 13.1 Form-design surfaces
+
+`DesignSurface` is the general 2002 RAD designer, used by Bevel Studio (C++Builder 5 style)
+and Bevel Workbench (VS.NET 2002 style); it is not tied to either example. An app owns its
+component model and pushes a fresh `Vec<DesignItem>` into the surface whenever the model
+changes (`set_items`, like `PropertyGrid::set_rows`, sends no message).
+
+- A visual item (`DesignItem::control`) carries a real bevel widget. The surface paints it
+  through the normal widget paint path (`PaintCx`), clipped to its item rectangle and the
+  designed form's client area, with no focus and no input. Designed controls therefore look
+  exactly like their run-time selves in every theme, while every pointer and key event goes
+  to the surface. The controls are not in the retained tree: the surface is not a container,
+  and the app does not need typed handles to design-time copies.
+- The designed form's frame, caption and caption buttons are painted by the normal window
+  frame code (`frame::paint`) in the active theme, so the design-time form looks like a real
+  window (Classic's gradient, XP's Luna caption and buttons, Vista's frame art). The client
+  area stays at a fixed place so the app's Left/Top values do not move when the theme's frame
+  thickness changes; the frame grows around it. A form's client defaults to the theme's face
+  (`clBtnFace`/`Control`, not white); `DesignSurface::form_color` lets the app set it, and the
+  grid's black dots stay visible on it.
+- Non-visual components are `DesignItem::component` (CB5's 32×32 glyph with its name on the
+  form) or `DesignItem::tray` (VS.NET's strip under the form). Both are selectable; the
+  former moves, neither resizes.
+- `DesignEvent::{Select, Move, Resize, Delete, Create}` are user actions only. Geometry
+  events carry before/after rectangles in the designed form's client coordinates and are
+  sent after mouse-up (or a key press); the live drag/size rectangle during a drag is painted
+  by the surface, so no message is sent per mouse move. Undo is app-side.
+- Geometry is app-owned: the surface applies its own preview when the button comes up so its
+  handles are correct immediately, then the app's `set_items` reasserts the model. A drag
+  snaps the primary item's edges to the dotted 8 px grid; Alt bypasses snapping. The
+  C++Builder handle style is eight solid black squares (four gray corner marks and no group
+  resize on a multi-selection); the VS.NET style is eight 5×5 white squares with a 1 px black
+  border, the primary selection white and the rest black.
+- Keyboard conventions are per style (`DesignKeyboard::Vcl` / `Windows`); see the widget
+  docs for the exact Ctrl/Shift combinations. Optional alignment guides are off by default
+  because snaplines arrived with VS2005. The surface sizes itself to the form plus margins
+  and tray (`auto_size`), so a `ScrollBox` provides scrolling and correct hit testing. Put it
+  in a scroll box with `fill_viewport(true)` so a form smaller than the pane still paints the
+  workspace over the whole viewport and workspace clicks reach the surface.
 
 ## 14. Crate layout
 

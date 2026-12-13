@@ -50,6 +50,7 @@ pub mod icon {
     pub const CPP: usize = 38;
     pub const HEADER: usize = 39;
     pub const CLASS: usize = 40;
+    pub const TIMER: usize = 41;
 }
 
 const CLEAR: Color = Color::new(0, 0, 0, 0);
@@ -149,7 +150,7 @@ pub fn images() -> ImageList {
 }
 
 fn glyphs() -> Vec<Image> {
-    let builders: [fn() -> Glyph; 41] = [
+    let builders: [fn() -> Glyph; 42] = [
         glyph_new,
         glyph_open,
         glyph_save,
@@ -191,6 +192,7 @@ fn glyphs() -> Vec<Image> {
         glyph_cpp,
         glyph_header,
         glyph_class,
+        glyph_timer,
     ];
     builders.into_iter().map(|build| build().image()).collect()
 }
@@ -377,6 +379,38 @@ fn glyph_object() -> Glyph {
     g.fill(8, 11, 1, 5, GRAY);
     g.fill(0, 8, 5, 1, GRAY);
     g.fill(11, 8, 5, 1, GRAY);
+    g
+}
+
+/// An original 16×16 stopwatch: a stem, a round face and two hands. Used for a non-visual
+/// timer component so it reads as a clock rather than a help or question mark.
+fn glyph_timer() -> Glyph {
+    let mut g = Glyph::new();
+    // Stem.
+    g.fill(6, 0, 4, 1, BLACK);
+    g.fill(7, 0, 2, 1, SILVER);
+    g.fill(7, 1, 2, 1, BLACK);
+    g.fill(7, 2, 2, 1, SILVER);
+    // Bezel.
+    g.fill(5, 3, 6, 1, BLACK);
+    g.fill(4, 4, 8, 1, BLACK);
+    g.fill(3, 5, 1, 6, BLACK);
+    g.fill(12, 5, 1, 6, BLACK);
+    g.fill(4, 11, 8, 1, BLACK);
+    g.fill(5, 12, 6, 1, BLACK);
+    // Face.
+    g.fill(5, 4, 6, 1, WHITE);
+    g.fill(4, 5, 8, 6, WHITE);
+    g.fill(5, 11, 6, 1, WHITE);
+    // Hands: minute to 12, hour to 3.
+    g.fill(8, 5, 1, 4, NAVY);
+    g.fill(8, 9, 3, 1, NAVY);
+    g.set(8, 9, RED);
+    // Pushers.
+    g.fill(1, 6, 2, 2, SILVER);
+    g.frame(1, 6, 2, 2, BLACK);
+    g.fill(13, 6, 2, 2, SILVER);
+    g.frame(13, 6, 2, 2, BLACK);
     g
 }
 

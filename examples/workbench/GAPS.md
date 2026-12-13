@@ -2,9 +2,9 @@
 
 The workbench recreates Visual Studio .NET 2002's *shape* with bevel's widgets. This file lists
 the features the real environment has that the demo cannot express, with the behaviour and a
-suggested API. It also records the four gaps that the example closed in bevel (categorized
-property rows, the description pane, the flat command bars with the icon gutter, and toolbar
-tooltips) so the next widget can start from them.
+suggested API. It also records the five gaps that the example closed in bevel (categorized
+property rows, the description pane, the flat command bars with the icon gutter, toolbar
+tooltips and the design surface) so the next widget can start from them.
 
 The suggestions keep the design rules in `DESIGN.md`: retained widgets, `Handle<W>`, messages
 from user actions only, no `Rc<RefCell<…>>` in app code, no new dependencies, and no per-frame
@@ -147,13 +147,27 @@ a status message here.
 selection/marquee/resize handles, alignment lines and a component tray, and writes
 `InitializeComponent`.
 
-**Now.** Form1.cs [Design] is a `Canvas` stand-in. Clicking a control selects it and the
-Properties grid edits the model; the designer repaints the values. There is no drag, resize,
-snap, z-order, component tray or code generation.
+**Now.** Form1.cs [Design] uses `bevel::DesignSurface` (done 2026-12-13). The designed
+controls are real bevel widgets painted through the normal paint path at design size, so the
+form faces look exactly as they will at run time. The designed form is painted by the real
+window frame code in the active theme (its gradient/themed caption and caption buttons), not
+a mock title bar, around a fixed client area. The client shows the form's BackColor (default
+`Control`, the theme face, not white) and the grid's black dots stay visible on it. The surface draws the 8 px dotted grid,
+VS.NET-style white-outline handles on the primary selection (black handles on the others), a
+marquee, drag/size ghost outlines and a component tray. The document's scroll box fills the
+surface to the viewport, so the workspace covers the whole pane rather than only the scrolled
+content. Click/Shift/Ctrl
+select, dragging and resizing snap to the grid (Alt bypasses), the keyboard uses the VS
+conventions (plain arrows nudge, Ctrl+arrows move a grid step, Shift+arrows resize), and
+Delete removes. `DesignEvent::{Select, Move, Resize, Delete, Create}` carry selections and
+before/after rectangles; the app owns the model and an undo/redo stack. Selecting a Toolbox
+item arms the surface; a click or drag on the form places a control. `timer1` is non-visual
+and appears in the tray with an original stopwatch glyph, and selecting it fills the
+Properties window as any other component.
+The Properties grid and the surface stay in sync in both directions.
 
-**Still wanted.** A design-surface widget (or a documented pattern on `Canvas`) with hit
-testing, a snap grid, marquee selection and a component tray. That is explicitly out of scope
-for bevel (DESIGN §1), so the example keeps the stand-in.
+**Still wanted.** Writing `InitializeComponent`, drag-to-form from the Toolbox (the demo
+arms a click/drag tool instead), z-order commands, and the designers' alignment dialogs.
 
 ### 10. Live code intelligence
 
@@ -177,11 +191,13 @@ tiles with 16×16 icons and captions, a pointer tool, scroll arrows, and drag-to
 categories are context-sensitive.
 
 **Now.** The workbench's Toolbox is a `TreeView` with category roots and item nodes; the
-flyout shows it. There is no tile layout, pointer state, scroll arrow pair or drag-to-form.
+flyout shows it. Picking Button, Label, TextBox, CheckBox or Timer arms the `DesignSurface`
+and the next click/drag on the form creates the component; Timer goes to the tray. There is
+no tile layout, pointer state, scroll arrow pair or drag from the toolbox itself.
 
 **Still wanted.** A `Toolbox` widget (or a `ListBox` tile mode plus collapsible section
-headers). A categorized `PropertyGrid` could grow a section-list mode, but the tile layout is
-list-specific.
+headers) with drag-to-form. A categorized `PropertyGrid` could grow a section-list mode, but
+the tile layout is list-specific.
 
 ### 12. Start Page hyperlinks and the task list's inline editor
 
@@ -199,7 +215,8 @@ cell/list header. These are small but general; neither is required for the shell
 
 ### 13. What the example tests
 
-The harness covers the first frame in all themes, designer selection, property edits,
+The harness covers the first frame in all themes, designer selection and dragging, the
+Properties grid in both directions, undo/redo, Toolbox creation (a control and a tray Timer),
 Start Page navigation, Solution Explorer switching, Task List jumps, the build timer, sorting,
 category expansion, View toggles, Reset Layout, the stacked right groups and the gutter. The
 browser spec covers the first frame, the designer, selection, the XP theme and a build.

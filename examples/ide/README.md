@@ -24,12 +24,17 @@ a pane's caption or tab to re-dock it; drop it outside the host to float it as i
 window, double-click a caption or a floating title bar to toggle, pin a pane to collapse it to
 an edge tab (hover for the flyout), and use View → Float/Dock Active Pane or View → Reset
 Layout. F6 / Shift+F6 cycle panes. Set `BEVEL_DUMP_LAYOUT=1` to log the RON layout instead of
-writing it to disk, including floating rectangles and auto-hide state. Only the form designer
-is a [`Canvas`] drawing:
+writing it to disk, including floating rectangles and auto-hide state.
 
-- **Form1**: a dotted design grid with a Button, Edit, Label and CheckBox. Clicking a control
-  selects it (eight resize handles); clicking the form background selects the form. The
-  Object Inspector's component box follows, and its Properties page is a real `PropertyGrid`
+- **Form1** is a real `bevel::DesignSurface`: a designed form with a dotted 8 px grid, a
+  Button, Edit, Label, CheckBox and a non-visual Timer shown as a CB5 component glyph. The
+  controls are the live bevel widgets painted at design size. Click a control to select it,
+  Shift/Ctrl+click to add or remove, drag on the empty grid for a marquee, drag a control to
+  move it (snap to the grid; Alt bypasses), drag one of its eight black handles to resize,
+  and press Delete, the arrow keys or Ctrl+arrows to edit from the keyboard. Escape cancels a
+  drag. The object inspector tracks the primary selection, and an app-side undo/redo stack
+  covers moves, resizes, creation, deletion and property edits. The Object Inspector's
+  component box follows, and its Properties page is a real `PropertyGrid`
   with no column header: the selected row's value cell is a white editor and the others are
   plain values. Click a value to edit text and numbers in place, use the drop-down for
   booleans, `Align`/`Cursor` enums and colours (it appears on the selected row), double-click
@@ -37,7 +42,9 @@ is a [`Canvas`] drawing:
   Name/Size/Style rows. Values commit on Enter and revert on Escape; the designer repaints
   from the committed values. The Font row's ellipsis reports that it would open a font
   dialog. The Events page is a second grid; double-clicking a handler row reports that it
-  would create the handler.
+  would create the handler. Picking Button, Label, Edit, CheckBox or Timer on the palette
+  arms the designer; the next click or drag on the form places a component and adds its
+  declaration to Unit1.h.
 - **Unit1.cpp / Unit1.h**: live [`Memo`] widgets with the sample source and a line-number
   gutter that follows their scroll position through the Memo's user-action `on_scroll`
   message. They edit, select, scroll and undo like a Win32 multiline edit, use 10 pt bevel
@@ -46,7 +53,7 @@ is a [`Canvas`] drawing:
 
 `GAPS.md` lists everything the real tools do that this demo cannot, with an API suggestion
 for each: document tab reordering, property grouping and sorting, modal font/colour pickers, a
-real code editor, toolbar customization, palette scrolling, designer drag/resize, and so on.
+real code editor, toolbar customization, palette scrolling, designer zoom/rulers, and so on.
 
 ## Theme fonts
 
@@ -74,6 +81,10 @@ and Vista UI faces and OFL-1.1 for the Vista menu/caption faces and bevel Mono. 
 - editing the Caption value through the grid's inline editor updates the component and the
   grid;
 - double-clicking the Events grid's OnClick row reports that it would create a handler;
+- dragging a control updates Left/Top and the grid follows, and Edit → Undo restores it;
+- a palette tool places a Button, selects it, fills the inspector and adds its header
+  declaration; Shift+click multi-selects, Delete removes both controls, and Undo restores
+  them;
 - the project tree switches the code pages and selects the form;
 - the line-number gutter follows a scroll to the end of the code (`ide_scrolled`);
 - the View menu's Theme submenu switches to XP (asserted through the status bar);

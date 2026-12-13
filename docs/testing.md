@@ -50,11 +50,16 @@ scheme loaded from RON, and missing parts/roles), `part_coverage.rs` (records ev
 widgets request through `testing::record_requests` and fails if XP or Vista lacks one),
 `property_grid.rs` (the Object Inspector's grid: navigation, inline editing and integer
 validation, drop-down lists, nested rows, the divider, scrolling, silent setters,
-accessibility and the Classic/XP/Vista/2× snapshots), `command_bars.rs` (the opt-in flat
+accessibility and the Classic/XP/Vista/2× snapshots), `design_surface.rs` (the form-design
+surface: click/Shift+click/marquee selection, grid snap and Alt bypass, every resize handle
+with its minimum size, keyboard nudges, delete, palette creation, tray layout, filled
+scrolling, the face-coloured client and black dots, and Classic/XP/Vista snapshots), `command_bars.rs` (the opt-in flat
 command-bar style: an open menu with icons, checks, radios and disabled items in Classic,
 Luna and Vista, at 1× and 2×, plus a flat toolbar's hot, pressed and checked buttons), and the
 tests in `examples/hello`, `examples/gallery`, `examples/explorer`, `examples/appearance`,
-`examples/ide` and `examples/workbench`.
+`examples/ide` (including designer drag/undo, palette creation and inspector sync) and
+`examples/workbench` (including designer drag/undo and Toolbox/tray creation).
+
 The XP/Vista assertions in `hidpi.rs`, `themes.rs` and `part_coverage.rs` need their theme
 features; the theme suite runs with both:
 

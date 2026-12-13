@@ -28,6 +28,8 @@ pub struct ScrollBox {
     content: Size,
     /// The size it was laid out at.
     size: Size,
+    /// Whether `Align::None` children are kept at least as large as the viewport.
+    fill_viewport: bool,
 }
 
 impl ScrollBox {
@@ -43,10 +45,23 @@ impl ScrollBox {
             hscroll,
             content: Size::default(),
             size: Size::new(185, 41),
+            fill_viewport: false,
         }
     }
 
     common_widget_methods!();
+
+    /// Keeps `Align::None` children at least as large as the scroll box's viewport. A design
+    /// surface in a filled scroll box paints its workspace over the whole pane even when the
+    /// designed form is smaller; without this the bare scroll-box face shows around it.
+    pub fn fill_viewport(mut self, fill: bool) -> Self {
+        self.fill_viewport = fill;
+        self
+    }
+
+    pub fn set_fill_viewport(&mut self, fill: bool) {
+        self.fill_viewport = fill;
+    }
 
     /// How far the content is scrolled.
     pub fn position(&self) -> Point {
@@ -131,6 +146,10 @@ impl<M> WidgetImpl<M> for ScrollBox {
     /// Children are placed in client coordinates, inside the border (as in VCL).
     fn align_rect(&self, size: Size, _font: Option<&Font>, _style: TextStyle) -> Rect {
         Rect::from_origin_size(Point::default(), self.client(size).size())
+    }
+
+    fn min_child_size(&self, size: Size) -> Option<Size> {
+        self.fill_viewport.then(|| self.client(size).size())
     }
 
     fn children_clip(&self, size: Size) -> Rect {

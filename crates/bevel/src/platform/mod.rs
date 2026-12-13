@@ -1743,6 +1743,8 @@ impl<A: Application> Runner<A> {
                         Cursor::Text => CursorIcon::Text,
                         Cursor::ResizeHorizontal => CursorIcon::ColResize,
                         Cursor::ResizeVertical => CursorIcon::RowResize,
+                        Cursor::ResizeNorthWestSouthEast => CursorIcon::NwseResize,
+                        Cursor::ResizeNorthEastSouthWest => CursorIcon::NeswResize,
                     })
                 })
                 .unwrap_or(cursor),

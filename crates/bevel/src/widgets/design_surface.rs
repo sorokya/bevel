@@ -1,0 +1,1670 @@
+//! A form-design surface (C++Builder 5's Form Designer / VS.NET 2002's Windows Forms
+//! designer): a designed form drawn with live bevel widget painting, a dotted 8 px grid,
+//! selection handles, dragging, resizing, rubber-band selection, keyboard nudges, snapping
+//! and an optional component tray.
+//!
+//! The surface does not put the designed controls into the widget tree: the app owns its
+//! component model and hands the surface a fresh list of [`DesignItem`]s whenever the model
+//! changes. Each visual item carries a real widget instance ([`DesignItem::control`]), which
+//! the surface paints through the normal widget paint path with
+//! [`PaintCx`](crate::paint::PaintCx), at the item's rectangle, without focus and without
+//! input. A designed button therefore looks exactly like a live button in the active theme,
+//! but cannot be clicked, focused or tabbed to; the surface itself gets every pointer and key
+//! event. This is the "non-interactive design-time children" model without adding a second
+//! geometry model to the retained tree.
+//!
+//! ```no_run
+//! # use bevel::{Button, DesignEvent, DesignItem, DesignSurface, Rect, Ui};
+//! # struct App;
+//! # impl bevel::Application for App {
+//! #     type Message = DesignEvent;
+//! #     fn init(ui: &mut Ui<DesignEvent>) -> Self {
+//! let surface = ui.form().add(
+//!     DesignSurface::new()
+//!         .align(bevel::Align::Client)
+//!         .form_caption("Form1")
+//!         .form_size(320, 200)
+//!         .on_event(|event| event),
+//! );
+//! ui[surface].set_items(vec![
+//!     DesignItem::control(1, Rect::new(36, 72, 75, 25), Button::new("OK")),
+//! ]);
+//! # App
+//! #     }
+//! #     fn update(&mut self, _: DesignEvent, _: &mut Ui<DesignEvent>) {}
+//! # };
+//! ```
+//!
+//! Measurements (archived 2002-era screenshots, used as guidance only; the drawing itself is
+//! original):
+//!
+//! - **Grid**: 8 px in both tools (C++Builder 5's `Designer | Grid size`, Delphi/C++Builder
+//!   documentation and the VS.NET 2002 designer's default). C++Builder's screenshots show a
+//!   single black pixel at every grid point, the first about 4 px inside the form client (the
+//!   archived GIF quantises it to a near-black `#1a0837`); the dots here use the scheme's
+//!   black `button_text` at 8 px intervals from a 4 px inset, so they stay visible on the
+//!   face-coloured client.
+//! - **Client colour**: a new form is `clBtnFace` in C++Builder and `Control` in VS.NET, not
+//!   white. The surface therefore fills the client with the theme's `button_face` unless the
+//!   app sets [`DesignSurface::form_color`] (the Object Inspector's `Color`/`BackColor`).
+//! - **Handles**: C++Builder 5 draws eight small solid black squares around the selected
+//!   control (Delphi 4/5 documentation: "eight black sizing handles"; multi-selection uses
+//!   four gray squares instead and cannot be resized by dragging). VS.NET 2002 draws eight
+//!   5×5 white squares with a 1 px black border (measured on the archived
+//!   `mvs_0711.gif`/`winf_0903.gif` figures); in a multi-selection the primary control keeps
+//!   the white handles and the others are black (FunctionX's WinForms designer lesson).
+//! - **Rubber band**: a one-pixel broken/dotted rectangle that includes every control it
+//!   touches (Delphi/C++Builder documentation and the archived `design8.gif`).
+//! - **Component tray**: VS.NET 2002 puts non-visual components in a strip below the form;
+//!   C++Builder shows a 32×32 component glyph with its name underneath on the form itself
+//!   (Delphi documentation and `selection5.gif`). The tray strip's 24 px height is derived.
+//!
+//! The designed form is not a mock title bar: its frame, gradient/themed caption, caption
+//! buttons and border are painted by [`crate::frame`], the same code a real bevel window
+//! uses, in the active Classic/XP/Vista theme. The client area is kept at a fixed place in
+//! the surface so the app's Left/Top values do not move when the theme's frame thickness
+//! changes; the outer frame grows around it.
+//!
+//! For a form smaller than its pane, put the surface in
+//! [`ScrollBox::new().fill_viewport(true)`](crate::ScrollBox::fill_viewport) with
+//! `auto_size(true)`: the scroll box then stretches it to at least the viewport, so the
+//! workspace colour fills the pane and clicks on the empty workspace still reach the
+//! surface.
+//!
+//! Snapping is to the visible grid; Alt bypasses snapping (C++Builder and VS documentation).
+//! Alignment snaplines did not exist in 2002 (VS2005 introduced them), so [`DesignSurface::guides`]
+//! defaults to off. The keyboard mapping follows the tool's style
+//! ([`DesignKeyboard`]): VCL arrows move one pixel and Ctrl+Shift+arrows move one grid step;
+//! Windows Forms arrows move one pixel, Ctrl+arrows move one grid step and Ctrl+Shift+arrows
+//! resize one grid step.
+
+use std::fmt;
+
+use crate::{
+    color::Color,
+    frame::{self, BorderStyle, FrameLayout, FrameLook, FrameSizes, WindowState},
+    geometry::{Point, Rect, Size},
+    image::Image,
+    input::{Key, KeyEvent},
+    paint::PaintCx,
+    theme::classic::Edge,
+    widget::{
+        Accessible, Base, Cursor, EventCx, PointerEvent, PointerKind, Role, Wants, Widget,
+        common_widget_methods, sealed::WidgetImpl,
+    },
+};
+
+/// The gap between the surface's edge and the designed form's frame.
+const MARGIN: i32 = 16;
+/// Room for the widest built-in frame beside the fixed client area (Vista's frame is 8 px
+/// wide).
+const FRAME_SIDE: i32 = 10;
+/// Room above the fixed client area for the tallest built-in caption (XP's is 30 px).
+const FRAME_TOP: i32 = 32;
+/// Room below the fixed client area for the frame's bottom border.
+const FRAME_BOTTOM: i32 = 12;
+/// How far the first grid point sits inside the form's client area.
+const GRID_INSET: i32 = 4;
+/// The default grid step in pixels (C++Builder 5 and VS.NET 2002 default).
+const GRID_STEP: i32 = 8;
+/// The side of a sizing handle in pixels (C++Builder 5's small squares and VS.NET 2002's
+/// measured 5×5 boxes).
+const HANDLE: i32 = 5;
+/// How far outside a handle a press still counts as the handle.
+const HANDLE_SLOP: i32 = 2;
+/// The smallest control the surface will resize to.
+const MIN_SIZE: i32 = 8;
+/// The default VS.NET 2002 component tray's strip height (derived: a 16 px icon plus 4 px
+/// above and below).
+const TRAY_HEIGHT: i32 = 24;
+/// The space between the form's frame and the tray strip.
+const TRAY_GAP: i32 = 12;
+/// How far the VS.NET tray strip reaches past the designed form's client area on each side.
+const TRAY_SIDE: i32 = 8;
+
+/// A stable identity for a designed item, chosen by the app (its component id).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct DesignId(u32);
+
+impl DesignId {
+    pub const fn new(value: u32) -> Self {
+        Self(value)
+    }
+
+    pub const fn get(self) -> u32 {
+        self.0
+    }
+}
+
+impl From<u32> for DesignId {
+    fn from(value: u32) -> Self {
+        Self(value)
+    }
+}
+
+/// How the surface draws selection handles.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum HandleStyle {
+    /// Eight solid black squares, C++Builder 5's classic look; multiple selected controls get
+    /// four gray corner squares and cannot be resized by dragging.
+    #[default]
+    Solid,
+    /// Eight 5×5 white squares with a 1 px black border, VS.NET 2002's look; in a
+    /// multi-selection the primary (last selected) control keeps the white handles.
+    Outline,
+}
+
+/// The tools' keyboard conventions for moving and resizing a selection.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum DesignKeyboard {
+    /// C++Builder 5/Delphi: a plain arrow moves one pixel, Shift+arrow resizes one pixel,
+    /// Ctrl+Shift+arrow moves one grid step. (Delphi's own designer uses Ctrl+arrow for the
+    /// one-pixel move; plain arrows also nudge here because a general surface has no other
+    /// use for them.)
+    #[default]
+    Vcl,
+    /// VS.NET 2002/2003: a plain arrow moves one pixel, Shift+arrow resizes one pixel,
+    /// Ctrl+arrow moves one grid step (the "more precise" move is Ctrl+arrow in the real
+    /// designer because plain arrows move a grid step there; the surface keeps the one-pixel
+    /// arrow and uses Ctrl for the grid step).
+    Windows,
+}
+
+/// An edge or corner handle around a selection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Handle {
+    NorthWest,
+    North,
+    NorthEast,
+    West,
+    East,
+    SouthWest,
+    South,
+    SouthEast,
+}
+
+/// One item the app has designed. Build controls with [`DesignItem::control`], non-visual
+/// components drawn on the form with [`DesignItem::component`], and tray components with
+/// [`DesignItem::tray`].
+pub struct DesignItem<M> {
+    id: DesignId,
+    rect: Rect,
+    min: Size,
+    locked: bool,
+    movable: bool,
+    resizable: bool,
+    content: Content<M>,
+}
+
+enum Content<M> {
+    Control(Box<dyn Widget<M>>),
+    Component { name: String, glyph: Option<Image> },
+    Tray { name: String, glyph: Option<Image> },
+}
+
+impl<M: 'static> fmt::Debug for DesignItem<M> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("DesignItem")
+            .field("id", &self.id)
+            .field("rect", &self.rect)
+            .field("locked", &self.locked)
+            .field("kind", &self.kind_name())
+            .finish()
+    }
+}
+
+impl<M: 'static> DesignItem<M> {
+    /// A visual control painted with `widget` (any bevel widget) at `rect`, in surface
+    /// coordinates. Use [`DesignSurface::form_client_origin`] to turn the app's form-relative
+    /// Left/Top into the surface's coordinates.
+    pub fn control(id: impl Into<DesignId>, rect: Rect, widget: impl Widget<M> + 'static) -> Self {
+        Self {
+            id: id.into(),
+            rect,
+            min: Size::new(MIN_SIZE, MIN_SIZE),
+            locked: false,
+            movable: true,
+            resizable: true,
+            content: Content::Control(Box::new(widget)),
+        }
+    }
+
+    /// A non-visual component drawn on the form as C++Builder draws it: a 32×32 glyph with
+    /// the component's name underneath. It can be selected and moved but not resized.
+    pub fn component(id: impl Into<DesignId>, rect: Rect, name: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            rect,
+            min: Size::new(32, 32),
+            locked: false,
+            movable: true,
+            resizable: false,
+            content: Content::Component {
+                name: name.into(),
+                glyph: None,
+            },
+        }
+    }
+
+    /// A non-visual component for the VS.NET 2002 component tray. The surface lays tray
+    /// items out in its strip below the form; the rect passed here is replaced.
+    pub fn tray(id: impl Into<DesignId>, name: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            rect: Rect::default(),
+            min: Size::new(16, 16),
+            locked: false,
+            movable: false,
+            resizable: false,
+            content: Content::Tray {
+                name: name.into(),
+                glyph: None,
+            },
+        }
+    }
+
+    /// The small picture a component glyph or tray item shows.
+    pub fn glyph(mut self, image: Image) -> Self {
+        match &mut self.content {
+            Content::Control(_) => {}
+            Content::Component { glyph, .. } | Content::Tray { glyph, .. } => {
+                *glyph = Some(image);
+            }
+        }
+        self
+    }
+
+    /// The smallest size a resize may produce.
+    pub fn min_size(mut self, width: i32, height: i32) -> Self {
+        self.min = Size::new(width.max(1), height.max(1));
+        self
+    }
+
+    /// A locked item can be selected but not moved or resized.
+    pub fn locked(mut self, locked: bool) -> Self {
+        self.locked = locked;
+        self
+    }
+
+    pub fn id(&self) -> DesignId {
+        self.id
+    }
+
+    /// The item's rectangle in surface coordinates. Tray items' rectangles are filled in by
+    /// [`DesignSurface::set_items`].
+    pub fn rect(&self) -> Rect {
+        self.rect
+    }
+
+    fn is_tray(&self) -> bool {
+        matches!(self.content, Content::Tray { .. })
+    }
+
+    fn kind_name(&self) -> &'static str {
+        match self.content {
+            Content::Control(_) => "control",
+            Content::Component { .. } => "component",
+            Content::Tray { .. } => "tray",
+        }
+    }
+}
+
+/// One item's before and after rectangle for a [`DesignEvent::Move`] or
+/// [`DesignEvent::Resize`], in the designed form's client coordinates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DesignChange {
+    pub id: DesignId,
+    pub before: Rect,
+    pub after: Rect,
+}
+
+/// A component dropped on the form from the palette, in the designed form's client
+/// coordinates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DesignCreate {
+    pub rect: Rect,
+    /// True when the user clicked instead of dragging: `rect` is then the app's
+    /// [`creation_size`](DesignSurface::creation_size).
+    pub clicked: bool,
+}
+
+/// A user action on a [`DesignSurface`]. The surface sends these; programmatic setters
+/// (`set_items`, `set_selection`, …) never do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DesignEvent {
+    /// The selection changed. The ids are in selection order; the last is the primary item.
+    /// An empty list means the form itself is selected.
+    Select(Vec<DesignId>),
+    /// Selected controls moved, after the mouse button came up (or a keyboard nudge). The
+    /// live preview during the drag is painted by the surface and sends nothing.
+    Move(Vec<DesignChange>),
+    /// Selected controls were resized, after the mouse button came up (or a key press).
+    Resize(Vec<DesignChange>),
+    /// Delete was pressed for these items. The app removes them.
+    Delete(Vec<DesignId>),
+    /// A click or drag on the form with a creation tool armed.
+    Create(DesignCreate),
+}
+
+type EventHandler<M> = Box<dyn Fn(DesignEvent) -> M>;
+
+/// A form-design surface: see the module documentation.
+pub struct DesignSurface<M> {
+    base: Base,
+    form: Size,
+    caption: String,
+    form_color: Option<Color>,
+    grid: i32,
+    show_grid: bool,
+    snap: bool,
+    guides: bool,
+    handle_style: HandleStyle,
+    keyboard: DesignKeyboard,
+    tray_visible: bool,
+    creation_size: Size,
+    creating: bool,
+    items: Vec<DesignItem<M>>,
+    selection: Vec<DesignId>,
+    drag: Option<DragState>,
+    on_event: Option<EventHandler<M>>,
+}
+
+struct DragState {
+    kind: DragKind,
+    start: Point,
+    last: Point,
+    origin: Vec<(DesignId, Rect)>,
+    primary: DesignId,
+    base: Vec<DesignId>,
+    preview: Vec<(DesignId, Rect)>,
+    preview_rect: Rect,
+    guide_x: Option<i32>,
+    guide_y: Option<i32>,
+}
+
+enum DragKind {
+    Move,
+    Resize(Handle),
+    Band,
+    Create,
+}
+
+impl<M> fmt::Debug for DesignSurface<M> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("DesignSurface")
+            .field("form", &self.form)
+            .field("items", &self.items.len())
+            .field("selection", &self.selection)
+            .field("dragging", &self.drag.is_some())
+            .finish()
+    }
+}
+
+impl<M: 'static> Default for DesignSurface<M> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<M: 'static> DesignSurface<M> {
+    /// A 480 × 360 surface with a 320 × 200 form, an 8 px grid, snapping on, C++Builder's
+    /// black handles and no component tray.
+    pub fn new() -> Self {
+        Self {
+            base: Base::with_size(480, 360),
+            form: Size::new(320, 200),
+            caption: String::new(),
+            form_color: None,
+            grid: GRID_STEP,
+            show_grid: true,
+            snap: true,
+            guides: false,
+            handle_style: HandleStyle::Solid,
+            keyboard: DesignKeyboard::Vcl,
+            tray_visible: false,
+            creation_size: Size::new(75, 25),
+            creating: false,
+            items: Vec::new(),
+            selection: Vec::new(),
+            drag: None,
+            on_event: None,
+        }
+    }
+
+    common_widget_methods!();
+
+    /// The designed form's caption.
+    pub fn form_caption(mut self, caption: impl Into<String>) -> Self {
+        self.caption = caption.into();
+        self
+    }
+
+    pub fn set_form_caption(&mut self, caption: impl Into<String>) {
+        self.caption = caption.into();
+    }
+
+    /// The designed form's client size in logical pixels; the frame is drawn around it.
+    pub fn form_size(mut self, width: i32, height: i32) -> Self {
+        self.form = Size::new(width.max(16), height.max(16));
+        self
+    }
+
+    pub fn set_form_size(&mut self, width: i32, height: i32) {
+        self.form = Size::new(width.max(16), height.max(16));
+        self.reflow_tray();
+    }
+
+    /// The designed form's client colour (`TForm::Color` / `Control.BackColor`). `None`
+    /// keeps the active theme's face colour, which is what a new form uses: `clBtnFace`
+    /// (`#d4d0c8` in Classic Standard), Luna Blue's `#ece9d8`, or Vista's face.
+    pub fn form_color(mut self, color: Option<Color>) -> Self {
+        self.form_color = color;
+        self
+    }
+
+    pub fn set_form_color(&mut self, color: Option<Color>) {
+        self.form_color = color;
+    }
+
+    /// The designed form's client colour: the app's choice, or the theme's face colour.
+    pub fn form_color_value(&self) -> Option<Color> {
+        self.form_color
+    }
+
+    /// The grid step in pixels; `None` hides the dots (snapping still uses the last step).
+    pub fn grid(mut self, step: Option<i32>) -> Self {
+        match step {
+            Some(step) => {
+                self.grid = step.max(2);
+                self.show_grid = true;
+            }
+            None => self.show_grid = false,
+        }
+        self
+    }
+
+    pub fn set_grid(&mut self, step: Option<i32>) {
+        match step {
+            Some(step) => {
+                self.grid = step.max(2);
+                self.show_grid = true;
+            }
+            None => self.show_grid = false,
+        }
+    }
+
+    /// Whether dragging snaps to the grid (Alt always bypasses it).
+    pub fn snap(mut self, snap: bool) -> Self {
+        self.snap = snap;
+        self
+    }
+
+    pub fn set_snap(&mut self, snap: bool) {
+        self.snap = snap;
+    }
+
+    /// VS2005-style alignment guides against the other controls. Off by default: snaplines
+    /// did not exist in 2002.
+    pub fn guides(mut self, guides: bool) -> Self {
+        self.guides = guides;
+        self
+    }
+
+    pub fn set_guides(&mut self, guides: bool) {
+        self.guides = guides;
+    }
+
+    /// Black C++Builder handles or white-outlined VS.NET handles.
+    pub fn handle_style(mut self, style: HandleStyle) -> Self {
+        self.handle_style = style;
+        self
+    }
+
+    pub fn set_handle_style(&mut self, style: HandleStyle) {
+        self.handle_style = style;
+    }
+
+    /// The tool's keyboard conventions for nudging and resizing.
+    pub fn keyboard_style(mut self, keyboard: DesignKeyboard) -> Self {
+        self.keyboard = keyboard;
+        self
+    }
+
+    pub fn set_keyboard_style(&mut self, keyboard: DesignKeyboard) {
+        self.keyboard = keyboard;
+    }
+
+    /// Shows the VS.NET 2002 component tray strip when there are tray items.
+    pub fn tray(mut self, visible: bool) -> Self {
+        self.tray_visible = visible;
+        self
+    }
+
+    pub fn set_tray(&mut self, visible: bool) {
+        self.tray_visible = visible;
+        self.reflow_tray();
+    }
+
+    /// The size a click (rather than a drag) gives a new component.
+    pub fn creation_size(mut self, width: i32, height: i32) -> Self {
+        self.creation_size = Size::new(width.max(1), height.max(1));
+        self
+    }
+
+    pub fn set_creation_size(&mut self, width: i32, height: i32) {
+        self.creation_size = Size::new(width.max(1), height.max(1));
+    }
+
+    /// Arms the creation tool: the next click or drag on the form sends
+    /// [`DesignEvent::Create`] and disarms it. The app remembers which component the palette
+    /// chose.
+    pub fn creating(mut self, creating: bool) -> Self {
+        self.creating = creating;
+        self
+    }
+
+    pub fn set_creating(&mut self, creating: bool) {
+        self.creating = creating;
+    }
+
+    pub fn is_creating(&self) -> bool {
+        self.creating
+    }
+
+    /// Replaces the items. This is the app's model being pushed in; it sends no message.
+    pub fn set_items(&mut self, items: Vec<DesignItem<M>>) {
+        self.items = items;
+        self.reflow_tray();
+    }
+
+    /// The items as last set.
+    pub fn items(&self) -> &[DesignItem<M>] {
+        &self.items
+    }
+
+    /// The current selection, in selection order (last is primary).
+    pub fn selection(&self) -> &[DesignId] {
+        &self.selection
+    }
+
+    /// Sets the selection without sending a message.
+    pub fn set_selection(&mut self, selection: Vec<DesignId>) {
+        self.selection = selection;
+    }
+
+    /// An item's rectangle in surface coordinates (tray items get their computed strip
+    /// rectangle).
+    pub fn item_rect(&self, id: DesignId) -> Option<Rect> {
+        self.items.iter().find(|item| item.id == id).map(|i| i.rect)
+    }
+
+    /// Where the designed form's client area starts, in surface coordinates. Add a
+    /// component's Left/Top to this to get an item rectangle. It is fixed across themes so
+    /// the app's Left/Top values never move when the theme changes; the real frame is drawn
+    /// around it.
+    pub fn form_client_origin(&self) -> Point {
+        Point::new(MARGIN + FRAME_SIDE, MARGIN + FRAME_TOP)
+    }
+
+    /// The designed form's client rectangle, in surface coordinates.
+    pub fn form_client_rect(&self) -> Rect {
+        let origin = self.form_client_origin();
+        Rect::new(
+            origin.x,
+            origin.y,
+            self.form.width.max(1),
+            self.form.height.max(1),
+        )
+    }
+
+    /// The component-tray strip, when it is shown.
+    pub fn tray_rect(&self) -> Option<Rect> {
+        if !self.tray_shown() {
+            return None;
+        }
+        let client = self.form_client_rect();
+        Some(Rect::new(
+            client.x - TRAY_SIDE,
+            client.bottom() + TRAY_GAP,
+            client.width + 2 * TRAY_SIDE,
+            TRAY_HEIGHT,
+        ))
+    }
+
+    /// The size the surface wants for its form, margins and tray; `auto_size(true)` gives the
+    /// surface this size.
+    pub fn content_size(&self) -> Size {
+        let client = self.form_client_rect();
+        let tray = if self.tray_shown() {
+            TRAY_GAP + TRAY_HEIGHT
+        } else {
+            0
+        };
+        Size::new(
+            client.right() + MARGIN + FRAME_SIDE,
+            client.bottom() + MARGIN + FRAME_BOTTOM + tray,
+        )
+    }
+
+    /// Sends every user action as a [`DesignEvent`].
+    pub fn on_event(mut self, handler: impl Fn(DesignEvent) -> M + 'static) -> Self {
+        self.on_event = Some(Box::new(handler));
+        self
+    }
+
+    fn tray_shown(&self) -> bool {
+        self.tray_visible && self.items.iter().any(DesignItem::is_tray)
+    }
+
+    /// Lays tray items out in the strip in item order. Called after `set_items`.
+    fn reflow_tray(&mut self) {
+        let Some(tray) = self.tray_rect() else {
+            return;
+        };
+        let mut x = tray.x + GRID_INSET;
+        for item in self.items.iter_mut().filter(|i| i.is_tray()) {
+            item.rect = Rect::new(x, tray.y + (TRAY_HEIGHT - 16) / 2, 16, 16);
+            x += 16 + 6;
+        }
+    }
+
+    fn emit(&self, event: DesignEvent, cx: &mut EventCx<'_, M>) {
+        if let Some(handler) = &self.on_event {
+            cx.emit(handler(event));
+        }
+    }
+
+    fn grid_origin(&self) -> Point {
+        let client = self.form_client_rect();
+        Point::new(client.x + GRID_INSET, client.y + GRID_INSET)
+    }
+
+    /// The nearest grid point on one axis.
+    fn snap_value(&self, value: i32) -> i32 {
+        let origin = self.grid_origin().x;
+        origin + ((value - origin) as f64 / self.grid as f64).round() as i32 * self.grid
+    }
+
+    fn snap_value_y(&self, value: i32) -> i32 {
+        let origin = self.grid_origin().y;
+        origin + ((value - origin) as f64 / self.grid as f64).round() as i32 * self.grid
+    }
+
+    fn item_at(&self, point: Point) -> Option<&DesignItem<M>> {
+        self.items
+            .iter()
+            .rev()
+            .find(|item| item.rect.contains(point))
+    }
+
+    /// The eight handle rectangles of `rect`, in painting order.
+    fn handle_rects(rect: Rect) -> [(Handle, Rect); 8] {
+        let xs = [rect.x, rect.x + rect.width / 2, rect.right() - 1];
+        let ys = [rect.y, rect.y + rect.height / 2, rect.bottom() - 1];
+        let handles = [
+            Handle::NorthWest,
+            Handle::North,
+            Handle::NorthEast,
+            Handle::West,
+            Handle::East,
+            Handle::SouthWest,
+            Handle::South,
+            Handle::SouthEast,
+        ];
+        let mut out = [(Handle::NorthWest, Rect::default()); 8];
+        let mut i = 0;
+        for (y_index, y) in ys.into_iter().enumerate() {
+            for (x_index, x) in xs.into_iter().enumerate() {
+                if x_index == 1 && y_index == 1 {
+                    continue;
+                }
+                out[i] = (
+                    handles[i],
+                    Rect::new(x - HANDLE / 2, y - HANDLE / 2, HANDLE, HANDLE),
+                );
+                i += 1;
+            }
+        }
+        out
+    }
+
+    fn corner_rects(rect: Rect) -> [Rect; 4] {
+        [
+            Rect::new(rect.x - HANDLE / 2, rect.y - HANDLE / 2, HANDLE, HANDLE),
+            Rect::new(
+                rect.right() - 1 - HANDLE / 2,
+                rect.y - HANDLE / 2,
+                HANDLE,
+                HANDLE,
+            ),
+            Rect::new(
+                rect.x - HANDLE / 2,
+                rect.bottom() - 1 - HANDLE / 2,
+                HANDLE,
+                HANDLE,
+            ),
+            Rect::new(
+                rect.right() - 1 - HANDLE / 2,
+                rect.bottom() - 1 - HANDLE / 2,
+                HANDLE,
+                HANDLE,
+            ),
+        ]
+    }
+
+    /// A handle under `point`, when exactly one resizable item is selected.
+    fn handle_at(&self, point: Point) -> Option<(DesignId, Handle)> {
+        if self.selection.len() != 1 {
+            return None;
+        }
+        let id = self.selection[0];
+        let item = self.items.iter().find(|item| item.id == id)?;
+        if !item.resizable || item.locked || item.is_tray() {
+            return None;
+        }
+        Self::handle_rects(item.rect)
+            .into_iter()
+            .find(|(_, rect)| rect.inset(-HANDLE_SLOP).contains(point))
+            .map(|(handle, _)| (id, handle))
+    }
+
+    fn selected_items(&self) -> impl Iterator<Item = &DesignItem<M>> {
+        self.items
+            .iter()
+            .filter(|item| self.selection.contains(&item.id))
+    }
+
+    fn pointer_down(&mut self, event: &PointerEvent, cx: &mut EventCx<'_, M>) {
+        let point = event.position;
+        let client = self.form_client_rect();
+        let modifiers = event.shift || event.ctrl;
+
+        if self.creating && client.contains(point) {
+            self.drag = Some(DragState {
+                kind: DragKind::Create,
+                start: point,
+                last: point,
+                origin: Vec::new(),
+                primary: DesignId::default(),
+                base: Vec::new(),
+                preview: Vec::new(),
+                preview_rect: Rect::new(point.x, point.y, 0, 0),
+                guide_x: None,
+                guide_y: None,
+            });
+            return;
+        }
+
+        if let Some((id, handle)) = self.handle_at(point) {
+            let rect = self
+                .items
+                .iter()
+                .find(|i| i.id == id)
+                .map_or(Rect::default(), |i| i.rect);
+            self.drag = Some(DragState {
+                kind: DragKind::Resize(handle),
+                start: point,
+                last: point,
+                origin: vec![(id, rect)],
+                primary: id,
+                base: Vec::new(),
+                preview: Vec::new(),
+                preview_rect: rect,
+                guide_x: None,
+                guide_y: None,
+            });
+            return;
+        }
+
+        if let Some(id) = self.item_at(point).map(|item| item.id) {
+            let mut changed = false;
+            if modifiers {
+                if let Some(index) = self.selection.iter().position(|s| *s == id) {
+                    self.selection.remove(index);
+                    changed = true;
+                } else {
+                    self.selection.push(id);
+                    changed = true;
+                }
+            } else if !self.selection.contains(&id) {
+                self.selection = vec![id];
+                changed = true;
+            }
+            if changed {
+                let selection = self.selection.clone();
+                self.emit(DesignEvent::Select(selection), cx);
+            }
+            if self.selection.contains(&id) {
+                let origin: Vec<(DesignId, Rect)> = self
+                    .selected_items()
+                    .filter(|item| item.movable && !item.locked && !item.is_tray())
+                    .map(|item| (item.id, item.rect))
+                    .collect();
+                if !origin.is_empty() {
+                    self.drag = Some(DragState {
+                        kind: DragKind::Move,
+                        start: point,
+                        last: point,
+                        origin,
+                        primary: id,
+                        base: Vec::new(),
+                        preview: Vec::new(),
+                        preview_rect: Rect::default(),
+                        guide_x: None,
+                        guide_y: None,
+                    });
+                }
+            }
+            return;
+        }
+
+        // The workspace around the form is part of the surface too: a click there selects
+        // the form (an empty selection), and a drag from it can marquee across the form.
+        let base = if modifiers {
+            self.selection.clone()
+        } else {
+            if !self.selection.is_empty() {
+                self.selection.clear();
+                self.emit(DesignEvent::Select(Vec::new()), cx);
+            }
+            Vec::new()
+        };
+        self.drag = Some(DragState {
+            kind: DragKind::Band,
+            start: point,
+            last: point,
+            origin: Vec::new(),
+            primary: DesignId::default(),
+            base,
+            preview: Vec::new(),
+            preview_rect: Rect::new(point.x, point.y, 0, 0),
+            guide_x: None,
+            guide_y: None,
+        });
+        cx.request_redraw();
+    }
+
+    fn pointer_move(&mut self, event: &PointerEvent, cx: &mut EventCx<'_, M>) {
+        let point = event.position;
+        let Some(mut drag) = self.drag.take() else {
+            return;
+        };
+        drag.last = point;
+        match drag.kind {
+            DragKind::Create | DragKind::Band => {
+                drag.preview_rect = normalized(drag.start, point);
+            }
+            DragKind::Move => {
+                let (mut dx, mut dy) = (point.x - drag.start.x, point.y - drag.start.y);
+                let primary_rect = drag
+                    .origin
+                    .iter()
+                    .find(|(id, _)| *id == drag.primary)
+                    .map_or(Rect::default(), |(_, rect)| *rect);
+                if self.snap && !event.alt {
+                    dx = self.snap_value(primary_rect.x + dx) - primary_rect.x;
+                    dy = self.snap_value_y(primary_rect.y + dy) - primary_rect.y;
+                }
+                drag.guide_x = None;
+                drag.guide_y = None;
+                if self.guides && !event.alt {
+                    let others: Vec<Rect> = self
+                        .items
+                        .iter()
+                        .filter(|item| !self.selection.contains(&item.id) && !item.is_tray())
+                        .map(|item| item.rect)
+                        .collect();
+                    let moved = primary_rect.translate(Point::new(dx, dy));
+                    if let Some((snap, guide)) = Self::align_x(&others, moved) {
+                        dx += snap;
+                        drag.guide_x = Some(guide);
+                    }
+                    if let Some((snap, guide)) = Self::align_y(&others, moved) {
+                        dy += snap;
+                        drag.guide_y = Some(guide);
+                    }
+                }
+                let client = self.form_client_rect();
+                if primary_rect.x + dx < client.x {
+                    dx += client.x - (primary_rect.x + dx);
+                }
+                if primary_rect.y + dy < client.y {
+                    dy += client.y - (primary_rect.y + dy);
+                }
+                drag.preview = drag
+                    .origin
+                    .iter()
+                    .map(|(id, rect)| (*id, rect.translate(Point::new(dx, dy))))
+                    .collect();
+            }
+            DragKind::Resize(handle) => {
+                let (_, origin) = drag.origin[0];
+                let mut rect = origin;
+                let (dx, dy) = (point.x - drag.start.x, point.y - drag.start.y);
+                let snap = self.snap && !event.alt;
+                let min = self
+                    .items
+                    .iter()
+                    .find(|item| item.id == drag.primary)
+                    .map_or(Size::new(MIN_SIZE, MIN_SIZE), |item| item.min);
+                if matches!(handle, Handle::West | Handle::NorthWest | Handle::SouthWest) {
+                    let mut left = origin.x + dx;
+                    if snap {
+                        left = self.snap_value(left);
+                    }
+                    rect.x = left.min(origin.right() - min.width);
+                    rect.width = origin.right() - rect.x;
+                }
+                if matches!(handle, Handle::East | Handle::NorthEast | Handle::SouthEast) {
+                    let mut right = origin.right() + dx;
+                    if snap {
+                        right = self.snap_value(right);
+                    }
+                    rect.width = (right - origin.x).max(min.width);
+                }
+                if matches!(
+                    handle,
+                    Handle::North | Handle::NorthWest | Handle::NorthEast
+                ) {
+                    let mut top = origin.y + dy;
+                    if snap {
+                        top = self.snap_value_y(top);
+                    }
+                    rect.y = top.min(origin.bottom() - min.height);
+                    rect.height = origin.bottom() - rect.y;
+                }
+                if matches!(
+                    handle,
+                    Handle::South | Handle::SouthWest | Handle::SouthEast
+                ) {
+                    let mut bottom = origin.bottom() + dy;
+                    if snap {
+                        bottom = self.snap_value_y(bottom);
+                    }
+                    rect.height = (bottom - origin.y).max(min.height);
+                }
+                drag.preview_rect = rect;
+            }
+        }
+        self.drag = Some(drag);
+        cx.request_redraw();
+    }
+
+    fn pointer_up(&mut self, event: &PointerEvent, cx: &mut EventCx<'_, M>) {
+        let Some(drag) = self.drag.take() else {
+            return;
+        };
+        let client = self.form_client_rect();
+        match drag.kind {
+            DragKind::Create => {
+                let mut rect = drag.preview_rect;
+                let clicked = rect.width <= 2 && rect.height <= 2;
+                if clicked {
+                    let at = self.snap_point(event.position);
+                    rect = Rect::new(
+                        at.x,
+                        at.y,
+                        self.creation_size.width,
+                        self.creation_size.height,
+                    );
+                } else {
+                    let snapped = self.snap_rect(rect, event.alt);
+                    let size = Size::new(
+                        snapped.width.max(self.creation_size.width.min(MIN_SIZE)),
+                        snapped.height.max(self.creation_size.height.min(MIN_SIZE)),
+                    );
+                    rect = Rect::from_origin_size(snapped.origin(), size);
+                }
+                rect = clamp_to(rect, client);
+                self.creating = false;
+                self.emit(
+                    DesignEvent::Create(DesignCreate {
+                        rect: rect.translate(Point::new(-client.x, -client.y)),
+                        clicked,
+                    }),
+                    cx,
+                );
+            }
+            DragKind::Band => {
+                let band = drag.preview_rect;
+                let mut selection = drag.base;
+                for item in &self.items {
+                    if intersects(item.rect, band) && !selection.contains(&item.id) {
+                        selection.push(item.id);
+                    }
+                }
+                if selection != self.selection {
+                    self.selection = selection.clone();
+                    self.emit(DesignEvent::Select(selection), cx);
+                }
+            }
+            DragKind::Move => {
+                let changes: Vec<DesignChange> = drag
+                    .preview
+                    .iter()
+                    .filter_map(|(id, after)| {
+                        let before = drag
+                            .origin
+                            .iter()
+                            .find(|(origin, _)| origin == id)
+                            .map(|(_, rect)| *rect)?;
+                        (*after != before).then_some(DesignChange {
+                            id: *id,
+                            before: form_rect(before, client),
+                            after: form_rect(*after, client),
+                        })
+                    })
+                    .collect();
+                if !changes.is_empty() {
+                    for (id, rect) in &drag.preview {
+                        if let Some(item) = self.items.iter_mut().find(|item| item.id == *id) {
+                            item.rect = *rect;
+                        }
+                    }
+                    self.emit(DesignEvent::Move(changes), cx);
+                }
+            }
+            DragKind::Resize(_) => {
+                let after = drag.preview_rect;
+                let before = drag.origin[0].1;
+                if after != before {
+                    if let Some(item) = self.items.iter_mut().find(|item| item.id == drag.primary) {
+                        item.rect = after;
+                    }
+                    self.emit(
+                        DesignEvent::Resize(vec![DesignChange {
+                            id: drag.primary,
+                            before: form_rect(before, client),
+                            after: form_rect(after, client),
+                        }]),
+                        cx,
+                    );
+                }
+            }
+        }
+        cx.request_redraw();
+    }
+
+    fn snap_point(&self, point: Point) -> Point {
+        if self.snap {
+            Point::new(self.snap_value(point.x), self.snap_value_y(point.y))
+        } else {
+            point
+        }
+    }
+
+    fn snap_rect(&self, rect: Rect, alt: bool) -> Rect {
+        if !self.snap || alt {
+            return rect;
+        }
+        let left = self.snap_value(rect.x);
+        let top = self.snap_value_y(rect.y);
+        let right = self.snap_value(rect.right());
+        let bottom = self.snap_value_y(rect.bottom());
+        Rect::new(
+            left,
+            top,
+            (right - left).max(MIN_SIZE),
+            (bottom - top).max(MIN_SIZE),
+        )
+    }
+
+    fn align_x(others: &[Rect], moved: Rect) -> Option<(i32, i32)> {
+        let mut best: Option<(i32, i32)> = None;
+        for other in others {
+            for (mine, theirs) in [
+                (moved.x, other.x),
+                (moved.x + moved.width / 2, other.x + other.width / 2),
+                (moved.right(), other.right()),
+            ] {
+                let delta = theirs - mine;
+                if delta.abs() <= 4 && best.is_none_or(|(d, _)| delta.abs() < d.abs()) {
+                    best = Some((delta, theirs));
+                }
+            }
+        }
+        best
+    }
+
+    fn align_y(others: &[Rect], moved: Rect) -> Option<(i32, i32)> {
+        let mut best: Option<(i32, i32)> = None;
+        for other in others {
+            for (mine, theirs) in [
+                (moved.y, other.y),
+                (moved.y + moved.height / 2, other.y + other.height / 2),
+                (moved.bottom(), other.bottom()),
+            ] {
+                let delta = theirs - mine;
+                if delta.abs() <= 4 && best.is_none_or(|(d, _)| delta.abs() < d.abs()) {
+                    best = Some((delta, theirs));
+                }
+            }
+        }
+        best
+    }
+
+    fn move_selection(&mut self, dx: i32, dy: i32, cx: &mut EventCx<'_, M>) {
+        let client = self.form_client_rect();
+        let mut changes = Vec::new();
+        for item in self
+            .items
+            .iter_mut()
+            .filter(|item| self.selection.contains(&item.id))
+        {
+            if !item.movable || item.locked || item.is_tray() {
+                continue;
+            }
+            let before = item.rect;
+            let mut after = before.translate(Point::new(dx, dy));
+            if after.x < client.x {
+                after.x = client.x;
+            }
+            if after.y < client.y {
+                after.y = client.y;
+            }
+            if after != before {
+                item.rect = after;
+                changes.push(DesignChange {
+                    id: item.id,
+                    before: form_rect(before, client),
+                    after: form_rect(after, client),
+                });
+            }
+        }
+        if !changes.is_empty() {
+            self.emit(DesignEvent::Move(changes), cx);
+            cx.request_redraw();
+        }
+    }
+
+    fn resize_selection(&mut self, dx: i32, dy: i32, cx: &mut EventCx<'_, M>) {
+        let client = self.form_client_rect();
+        let mut changes = Vec::new();
+        for item in self
+            .items
+            .iter_mut()
+            .filter(|item| self.selection.contains(&item.id))
+        {
+            if !item.resizable || item.locked || item.is_tray() {
+                continue;
+            }
+            let before = item.rect;
+            let after = Rect::new(
+                before.x,
+                before.y,
+                (before.width + dx).max(item.min.width),
+                (before.height + dy).max(item.min.height),
+            );
+            if after != before {
+                item.rect = after;
+                changes.push(DesignChange {
+                    id: item.id,
+                    before: form_rect(before, client),
+                    after: form_rect(after, client),
+                });
+            }
+        }
+        if !changes.is_empty() {
+            self.emit(DesignEvent::Resize(changes), cx);
+            cx.request_redraw();
+        }
+    }
+
+    fn key_edit(&mut self, event: &KeyEvent, cx: &mut EventCx<'_, M>) -> bool {
+        if !event.pressed {
+            return true;
+        }
+        if event.key == Key::Escape {
+            if self.drag.take().is_some() {
+                cx.request_redraw();
+            }
+            return true;
+        }
+        if event.key == Key::Delete {
+            if !self.selection.is_empty() {
+                let ids = self.selection.clone();
+                self.selection.clear();
+                self.emit(DesignEvent::Delete(ids), cx);
+                cx.request_redraw();
+            }
+            return true;
+        }
+        let (dx, dy) = match event.key {
+            Key::Left => (-1, 0),
+            Key::Right => (1, 0),
+            Key::Up => (0, -1),
+            Key::Down => (0, 1),
+            _ => return false,
+        };
+        let m = event.modifiers;
+        let step = match self.keyboard {
+            DesignKeyboard::Vcl => {
+                if m.ctrl && m.shift {
+                    self.grid
+                } else {
+                    1
+                }
+            }
+            DesignKeyboard::Windows => {
+                if m.ctrl && m.shift {
+                    1
+                } else if m.ctrl {
+                    self.grid
+                } else {
+                    1
+                }
+            }
+        };
+        let resizes = if self.keyboard == DesignKeyboard::Windows {
+            m.shift
+        } else {
+            m.shift && !m.ctrl
+        };
+        if resizes {
+            self.resize_selection(dx * step, dy * step, cx);
+        } else {
+            self.move_selection(dx * step, dy * step, cx);
+        }
+        true
+    }
+
+    fn paint_form(&self, cx: &mut PaintCx<'_>, origin: Point) {
+        // The designed form is painted with the same frame as a real window in the active
+        // theme: the client stays at a fixed place, so the outer frame grows around it with
+        // Classic's 3 px/18 px frame or XP/Vista's measured caption and border.
+        let logical_client = self.form_client_rect();
+        let client = logical_client.translate(origin);
+        let sizes = FrameSizes::resolve(cx.scheme, cx.theme);
+        let outer = sizes.outer_for_client(client);
+        let layout = FrameLayout::new(outer, WindowState::Normal, &sizes, BorderStyle::Sizeable);
+        frame::paint(
+            cx,
+            &layout,
+            &FrameLook {
+                active: true,
+                pressed: None,
+                hot: None,
+                icon: None,
+                scheme: cx.scheme,
+            },
+            &self.caption,
+        );
+        let client = layout.client;
+        let face = self.form_color.unwrap_or(cx.scheme.button_face);
+        // CB5 draws the design dots black; the archived captures quantise them to a near
+        // black (see the measurement notes). `button_text` is black in every scheme, and is
+        // the theme's text colour if a scheme changes it.
+        let dot = cx.scheme.button_text;
+        let highlight = cx.scheme.highlight;
+        cx.list().fill_rect(client, face);
+        if self.show_grid && self.grid > 0 {
+            let grid_origin = self.grid_origin() + origin;
+            let mut y = grid_origin.y;
+            while y < client.bottom() {
+                let mut x = grid_origin.x;
+                while x < client.right() {
+                    cx.list().fill_rect(Rect::new(x, y, 1, 1), dot);
+                    x += self.grid;
+                }
+                y += self.grid;
+            }
+        }
+        if self.selection.is_empty() {
+            cx.frame_rect(client.inset(1), highlight);
+        }
+    }
+
+    fn paint_generic_glyph(&self, cx: &mut PaintCx<'_>, rect: Rect) {
+        let s = cx.scheme;
+        cx.list().fill_rect(rect, s.window);
+        cx.edge(rect, Edge::Raised);
+        let inset = rect.inset(4);
+        cx.list().fill_rect(inset, s.button_face);
+        cx.frame_rect(inset, s.button_shadow);
+        cx.list()
+            .fill_rect(Rect::new(inset.x + 2, inset.y + 2, 3, 3), s.highlight);
+    }
+
+    fn paint_item(&self, cx: &mut PaintCx<'_>, item: &DesignItem<M>, origin: Point) {
+        match &item.content {
+            Content::Control(widget) => {
+                let rect = item.rect.translate(origin);
+                cx.rect = rect;
+                cx.focused = false;
+                cx.is_default = false;
+                cx.size_grip = false;
+                let base = widget.base();
+                cx.list().push_clip(rect);
+                cx.with_widget_font(base.font.as_ref(), base.font_size, |cx| {
+                    widget.paint(cx);
+                });
+                cx.list().pop_clip();
+            }
+            Content::Component { name, glyph } => {
+                let base = item.rect.translate(origin);
+                let icon = Rect::new(base.x, base.y, 32, 32);
+                match glyph {
+                    Some(image) => {
+                        let source = Rect::from_origin_size(Point::default(), image.size());
+                        cx.image_part(icon, image, source, Color::rgb(0xffffff));
+                    }
+                    None => self.paint_generic_glyph(cx, icon),
+                }
+                let style = cx.ui_style();
+                let width = cx.measure(name, style).width;
+                let color = cx.scheme.window_text;
+                cx.text(
+                    Point::new(icon.x + (32 - width) / 2, icon.bottom() + 1),
+                    name,
+                    color,
+                    style,
+                    None,
+                );
+            }
+            Content::Tray { glyph, .. } => {
+                let rect = item.rect.translate(origin);
+                match glyph {
+                    Some(image) => {
+                        let source = Rect::from_origin_size(Point::default(), image.size());
+                        cx.image_part(rect, image, source, Color::rgb(0xffffff));
+                    }
+                    None => self.paint_generic_glyph(cx, rect),
+                }
+            }
+        }
+    }
+
+    fn paint_selection(&self, cx: &mut PaintCx<'_>, origin: Point) {
+        let multiple = self.selection.len() > 1;
+        let primary = self.selection.last().copied();
+        for item in self.selected_items() {
+            let is_primary = primary == Some(item.id);
+            let rect = if matches!(item.content, Content::Component { .. }) {
+                Rect::new(item.rect.x, item.rect.y, 32, 32).translate(origin)
+            } else {
+                item.rect.translate(origin)
+            };
+            dotted_rect(cx, rect.inset(-1), cx.scheme.highlight);
+            if item.is_tray() {
+                for corner in Self::corner_rects(rect) {
+                    self.paint_handle(cx, corner, is_primary, true);
+                }
+                continue;
+            }
+            if item.resizable && !item.locked {
+                if !multiple {
+                    for (_, handle) in Self::handle_rects(rect) {
+                        self.paint_handle(cx, handle, true, false);
+                    }
+                } else if self.handle_style == HandleStyle::Outline {
+                    for (_, handle) in Self::handle_rects(rect) {
+                        self.paint_handle(cx, handle, is_primary, !is_primary);
+                    }
+                } else {
+                    for corner in Self::corner_rects(rect) {
+                        self.paint_handle(cx, corner, false, true);
+                    }
+                }
+            } else {
+                for corner in Self::corner_rects(rect) {
+                    self.paint_handle(cx, corner, is_primary && !item.locked, item.locked);
+                }
+            }
+        }
+    }
+
+    fn paint_handle(&self, cx: &mut PaintCx<'_>, rect: Rect, primary: bool, gray: bool) {
+        let s = cx.scheme;
+        match self.handle_style {
+            HandleStyle::Solid => {
+                let color = if gray {
+                    s.button_shadow
+                } else {
+                    Color::rgb(0x000000)
+                };
+                cx.list().fill_rect(rect, color);
+            }
+            HandleStyle::Outline => {
+                if gray || !primary {
+                    cx.list().fill_rect(rect, Color::rgb(0x000000));
+                } else {
+                    cx.list().fill_rect(rect, Color::rgb(0xffffff));
+                    cx.frame_rect(rect, Color::rgb(0x000000));
+                }
+            }
+        }
+    }
+
+    fn paint_drag(&self, cx: &mut PaintCx<'_>, origin: Point) {
+        let Some(drag) = &self.drag else {
+            return;
+        };
+        match drag.kind {
+            DragKind::Band | DragKind::Create => {
+                dotted_rect(
+                    cx,
+                    drag.preview_rect.translate(origin),
+                    cx.scheme.window_text,
+                );
+            }
+            DragKind::Move => {
+                for (_, rect) in &drag.preview {
+                    dotted_rect(cx, rect.translate(origin), cx.scheme.window_text);
+                }
+            }
+            DragKind::Resize(_) => {
+                dotted_rect(
+                    cx,
+                    drag.preview_rect.translate(origin),
+                    cx.scheme.window_text,
+                );
+            }
+        }
+        if self.guides {
+            let client = self.form_client_rect().translate(origin);
+            if let Some(x) = drag.guide_x {
+                dotted_line(
+                    cx,
+                    Point::new(x + origin.x, client.y),
+                    Point::new(x + origin.x, client.bottom()),
+                );
+            }
+            if let Some(y) = drag.guide_y {
+                dotted_line(
+                    cx,
+                    Point::new(client.x, y + origin.y),
+                    Point::new(client.right(), y + origin.y),
+                );
+            }
+        }
+    }
+}
+
+impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
+    fn base(&self) -> &Base {
+        &self.base
+    }
+
+    fn base_mut(&mut self) -> &mut Base {
+        &mut self.base
+    }
+
+    fn accessible(&self) -> Accessible {
+        Accessible {
+            role: Role::DesignSurface,
+            name: if self.caption.is_empty() {
+                "Design surface".to_owned()
+            } else {
+                self.caption.clone()
+            },
+            value: Some(format!("{} selected", self.selection.len())),
+            checked: None,
+            description: None,
+        }
+    }
+
+    fn focusable(&self) -> bool {
+        true
+    }
+
+    fn wants(&self) -> Wants {
+        Wants {
+            arrows: true,
+            ..Wants::default()
+        }
+    }
+
+    fn hint_at(
+        &self,
+        point: Point,
+        _font: Option<&crate::text::Font>,
+        _style: crate::text::TextStyle,
+        _metrics: &crate::theme::ThemeMetrics,
+        _command_bar: crate::command_bar::CommandBarStyle,
+    ) -> Option<&str> {
+        let item = self
+            .items
+            .iter()
+            .rev()
+            .find(|item| item.rect.contains(point))?;
+        match &item.content {
+            Content::Component { name, .. } | Content::Tray { name, .. } => Some(name),
+            Content::Control(widget) => {
+                let hint = &widget.base().hint;
+                (!hint.is_empty()).then_some(hint.as_str())
+            }
+        }
+    }
+
+    fn cursor(&self, point: Point) -> Cursor {
+        match self.handle_at(point).map(|(_, handle)| handle) {
+            Some(Handle::West | Handle::East) => Cursor::ResizeHorizontal,
+            Some(Handle::North | Handle::South) => Cursor::ResizeVertical,
+            Some(Handle::NorthWest | Handle::SouthEast) => Cursor::ResizeNorthWestSouthEast,
+            Some(Handle::NorthEast | Handle::SouthWest) => Cursor::ResizeNorthEastSouthWest,
+            None => Cursor::Arrow,
+        }
+    }
+
+    fn preferred_size(
+        &self,
+        _font: Option<&crate::text::Font>,
+        _style: crate::text::TextStyle,
+    ) -> Option<Size> {
+        Some(self.content_size())
+    }
+
+    fn paint(&self, cx: &mut PaintCx<'_>) {
+        let area = cx.rect;
+        let origin = area.origin();
+        cx.list().push_clip(area);
+        let workspace = cx.scheme.app_workspace;
+        cx.list().fill_rect(area, workspace);
+        self.paint_form(cx, origin);
+        let client = self.form_client_rect().translate(origin);
+        cx.list().push_clip(client);
+        for item in &self.items {
+            if !item.is_tray() {
+                self.paint_item(cx, item, origin);
+            }
+        }
+        cx.list().pop_clip();
+        if let Some(tray) = self.tray_rect() {
+            let tray = tray.translate(origin);
+            let face = cx.scheme.button_face;
+            let shadow = cx.scheme.button_shadow;
+            let highlight = cx.scheme.button_highlight;
+            cx.list().fill_rect(tray, face);
+            cx.list()
+                .fill_rect(Rect::new(tray.x, tray.y, tray.width, 1), shadow);
+            cx.list()
+                .fill_rect(Rect::new(tray.x, tray.y + 1, tray.width, 1), highlight);
+        }
+        for item in self.items.iter().filter(|item| item.is_tray()) {
+            self.paint_item(cx, item, origin);
+        }
+        self.paint_selection(cx, origin);
+        self.paint_drag(cx, origin);
+        cx.list().pop_clip();
+    }
+
+    fn pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {
+        match event.kind {
+            PointerKind::Down => self.pointer_down(&event, cx),
+            PointerKind::Move => self.pointer_move(&event, cx),
+            PointerKind::Up => self.pointer_up(&event, cx),
+            PointerKind::Enter | PointerKind::Leave => {}
+        }
+    }
+
+    fn key(&mut self, event: &KeyEvent, cx: &mut EventCx<'_, M>) -> bool {
+        self.key_edit(event, cx)
+    }
+}
+
+impl<M: 'static> Widget<M> for DesignSurface<M> {}
+
+/// The rectangle between two points, normalized.
+fn normalized(a: Point, b: Point) -> Rect {
+    Rect::new(
+        a.x.min(b.x),
+        a.y.min(b.y),
+        (a.x - b.x).abs(),
+        (a.y - b.y).abs(),
+    )
+}
+
+fn intersects(a: Rect, b: Rect) -> bool {
+    a.x < b.right() && b.x < a.right() && a.y < b.bottom() && b.y < a.bottom()
+}
+
+fn form_rect(rect: Rect, client: Rect) -> Rect {
+    rect.translate(Point::new(-client.x, -client.y))
+}
+
+fn clamp_to(rect: Rect, area: Rect) -> Rect {
+    let x = rect.x.clamp(area.x, area.right() - 1);
+    let y = rect.y.clamp(area.y, area.bottom() - 1);
+    let width = rect.width.min(area.right() - x).max(1);
+    let height = rect.height.min(area.bottom() - y).max(1);
+    Rect::new(x, y, width, height)
+}
+
+/// A one-pixel dotted (1 on, 1 off) rectangle, like the classic designer's rubber band.
+fn dotted_rect(cx: &mut PaintCx<'_>, rect: Rect, color: Color) {
+    if rect.width <= 0 || rect.height <= 0 {
+        return;
+    }
+    let mut x = rect.x;
+    while x < rect.right() {
+        cx.list().fill_rect(Rect::new(x, rect.y, 1, 1), color);
+        cx.list()
+            .fill_rect(Rect::new(x, rect.bottom() - 1, 1, 1), color);
+        x += 2;
+    }
+    let mut y = rect.y;
+    while y < rect.bottom() {
+        cx.list().fill_rect(Rect::new(rect.x, y, 1, 1), color);
+        cx.list()
+            .fill_rect(Rect::new(rect.right() - 1, y, 1, 1), color);
+        y += 2;
+    }
+}
+
+/// A one-pixel dotted line from `from` to `to`.
+fn dotted_line(cx: &mut PaintCx<'_>, from: Point, to: Point) {
+    let color = cx.scheme.highlight;
+    if from.x == to.x {
+        let mut y = from.y;
+        while y < to.y {
+            cx.list().fill_rect(Rect::new(from.x, y, 1, 1), color);
+            y += 2;
+        }
+    } else {
+        let mut x = from.x;
+        while x < to.x {
+            cx.list().fill_rect(Rect::new(x, from.y, 1, 1), color);
+            x += 2;
+        }
+    }
+}

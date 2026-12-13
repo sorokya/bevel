@@ -641,6 +641,8 @@ pub enum Role {
     DockHost,
     /// A docked tool window or document tab.
     DockPanel,
+    /// A form-design surface.
+    DesignSurface,
 }
 
 /// The mouse pointer's shape over a widget.
@@ -654,6 +656,10 @@ pub enum Cursor {
     ResizeHorizontal,
     /// Over a divider that resizes up and down.
     ResizeVertical,
+    /// Over a corner that resizes both ways, north-west to south-east.
+    ResizeNorthWestSouthEast,
+    /// Over a corner that resizes both ways, north-east to south-west.
+    ResizeNorthEastSouthWest,
 }
 
 /// How a widget presents itself to assistive technology.
@@ -728,6 +734,12 @@ pub(crate) mod sealed {
         /// The area aligned children share, in the widget's own coordinates.
         fn align_rect(&self, size: Size, _font: Option<&Font>, _style: TextStyle) -> Rect {
             Rect::new(0, 0, size.width, size.height)
+        }
+        /// The smallest size this widget gives its `Align::None` children. A scroll box with
+        /// [`fill_viewport`](crate::ScrollBox::fill_viewport) returns its client size, so a
+        /// small design surface still paints its workspace over the whole pane.
+        fn min_child_size(&self, _size: Size) -> Option<Size> {
+            None
         }
         /// [`align_rect`](Self::align_rect) with the active theme's metrics. Widgets whose
         /// content area depends on a themed size override this; Classic uses the same

@@ -1,12 +1,14 @@
 # Bevel Studio: gaps against a 2002-era IDE
 
 Phase 1 builds the *layout* from existing widgets. Everything below is a feature the
-reference IDEs have that bevel does not, with the real behaviour and a suggested API. Several
-items are visible in the demo as deliberate stand-ins: the form designer is a `Canvas`
-drawing and every pane is a plain `Panel` with a centred caption instead of a docked tool
-window. The two code pages are live `Memo` widgets with a line-number gutter and simple C++
-syntax colouring through `Memo::highlighter`. The Object Inspector is now a real two-column
-`PropertyGrid` with inline editors, drop-down lists and nested rows (item 5).
+reference IDEs have that bevel does not, with the real behaviour and a suggested API. The
+form designer is now the general `DesignSurface` widget (items 15–17): live bevel controls
+painted at design size, a real 8 px grid, selection, dragging, resizing, snapping, keyboard
+edits and a CB5-style non-visual component glyph. The panes are real `DockHost`/`DockPanel`s
+(the remaining pane gaps are in items 1–4). The two code pages are live `Memo` widgets with a
+line-number gutter and simple C++ syntax colouring through `Memo::highlighter`. The Object
+Inspector is a real two-column `PropertyGrid` with inline editors, drop-down lists and nested
+rows (item 5).
 
 The suggestions keep the design rules in `DESIGN.md`: retained widgets, `Handle<W>`,
 messages from user actions only, no `Rc<RefCell<…>>` in app code, no new dependencies, and
@@ -212,10 +214,25 @@ message pane. The demo only shows the menu items.
 an 8 px grid, show alignment guides against other controls, and support multi-select,
 z-order, alignment tools and undo.
 
-**Needed API.** A `DesignSurface` widget (or a designer mode on `Canvas`) with
-`on_select`, `on_move { delta }`, `on_resize { edge }`, grid/snap settings, selection handles
-and guide painting. The demo hit-tests clicks itself and paints eight handles; it cannot drag
-or resize.
+**Now.** `bevel::DesignSurface` (done 2026-12-13) hosts an app-owned component model. Each
+visual item carries a real bevel widget, which the surface paints through the normal widget
+paint path at the item's rectangle, without focus or input, so a designed `Button` looks
+exactly like a live one in Classic/XP/Vista. The designed form's frame, gradient/themed
+caption and caption buttons come from the real `frame::paint`, not a mock title bar. Its
+client uses the form's `Color` (default `clBtnFace`, not white) and the 8 px grid's black
+dots stay visible on it. It draws the CB5 eight black handles (VS2002's white outline handles
+are a style option), a dotted selection outline, the rubber band and the live drag/size ghost
+outline.
+Click selects; Shift/Ctrl+click toggles; a background drag marquee-selects everything it
+touches; eight handles resize the single selected item; dragging moves the selection with
+grid snap (Alt bypasses); Delete removes; plain arrows nudge and Shift+arrows resize, with
+the tools' Ctrl conventions selected by `DesignKeyboard`; `guides(true)` adds optional
+VS2005-style alignment lines (off by default because they did not exist in 2002). The app
+gets `DesignEvent::{Select, Move, Resize, Delete, Create}`; moves and resizes are sent after
+mouse-up (or a key press) with before/after rectangles, and the demo's undo stack consumes
+them. Bevel Studio and Bevel Workbench both use it, with the Object Inspector/Properties
+grid and the surface staying in sync; the form's Color row shows `clBtnFace` and the
+surface follows it, including a theme change or an inspector edit.
 
 ### 16. Design-time component layer
 
@@ -223,17 +240,24 @@ or resize.
 below the form and component glyphs; breakpoints, tab order and hints can be shown as
 overlays.
 
-**Needed API.** `DesignSurface::component_tray(items)` and an overlay layer that paints
-without becoming a child widget. The demo only draws the four visible controls.
+**Now.** `DesignItem::tray(id, name)` puts a non-visual component in a 24 px strip under the
+form, VS.NET style, and `DesignItem::component(id, rect, name)` draws CB5's 32×32 glyph with
+the name underneath on the form itself. Both are selectable, paint a supplied `Image` glyph
+when the app has one, and are movable (the CB5 glyph) or fixed (the tray). Bevel Studio shows
+its `Timer1` as a CB5 stopwatch glyph; Bevel Workbench shows `timer1` in the tray. A component
+without a supplied picture gets a neutral generic tile, never a help/question marker.
 
 ### 17. Rulers, zoom and the scrollable design surface
 
 **Real behaviour.** The designer scrolls and zooms (50–200%), with optional rulers and
 alignment palette windows.
 
-**Needed API.** `ScrollBox`-backed design surface with `zoom: f32`, `origin`, `rulers(bool)`,
-and hit testing in logical coordinates. `Canvas` clips to its own rectangle and has no zoom
-or scroll model today.
+**Now.** `DesignSurface` sizes itself to its form plus margins (`auto_size(true)`), so putting
+it in a `ScrollBox` gives real scroll bars and coordinate-correct hit testing. Both examples
+use `ScrollBox::fill_viewport(true)`, which stretches the surface to at least the pane so the
+workspace colour covers the whole document and workspace clicks reach the surface. Grid dots,
+handles and hit tests stay in logical pixels.
+**Still wanted.** `zoom` (50–200%), optional rulers and the alignment palette window.
 
 ### 18. Component palette scrolling and multiple rows
 
@@ -251,8 +275,9 @@ buttons per page and no scrolling.
 components, install packages and choose between large/small icons. Tooltips name each
 component.
 
-**Needed API.** `ToolBar`/`Palette` item visibility and reordering APIs, and a working tooltip
-system (see item 25). The demo's `ToolButton::hint` is stored but not shown yet.
+**Needed API.** `ToolBar`/`Palette` item visibility and reordering APIs. Palette buttons do
+set hints and the app-wide tooltip system shows them (item 24), so only the customization UI
+is missing.
 
 ### 20. Toolbar customization, docking, floating and overflow
 
@@ -341,9 +366,12 @@ support. The demo has a single top-level form.
 **Real behaviour.** Every designer move, property edit and text edit is undoable with a
 description shown in the Edit menu ("Undo Move Button1").
 
-**Needed API.** An app-level `UndoStack` (bevel should not own app state) with
-`Edit`/`Memo`/designer actions recording commands; the menu should expose the action name.
-The demo leaves Undo/Redo disabled to avoid pretending.
+**Now.** Both examples have a simple app-side undo/redo stack: a snapshot of the component
+model before each designer move/resize/create/delete/property edit, restored by Edit →
+Undo/Redo (the menu items enable and disable). The `DesignSurface` messages carry before and
+after rectangles, so an app that wants command objects can build them instead of snapshots.
+**Still wanted.** A shared `UndoStack` trait/helper for `Edit`/`Memo`/designer commands with
+the action name in the menu, and merging property-edit commands.
 
 ### 29. Nested splitters and pane minimums
 
@@ -369,7 +397,8 @@ built-in drawing only.
 move controls, Tab cycles), and exposes roles and names to screen readers.
 
 **Needed API.** AccessKit wiring (`DESIGN.md` §11) and keyboard navigation in the
-`DesignSurface`. The `PropertyGrid` is already fully keyboard-navigable (arrows, pages,
-Home/End, typing, Enter/Escape, Tab, Alt+Down, Ctrl+Enter and the tree keys) and exposes
-its role, name, value and a boolean row's checked state; the designer still takes mouse
-clicks only.
+`DesignSurface`. The `PropertyGrid` is fully keyboard-navigable (arrows, pages, Home/End,
+typing, Enter/Escape, Tab, Alt+Down, Ctrl+Enter and the tree keys) and exposes its role, name,
+value and a boolean row's checked state. `DesignSurface` is focusable, exposes
+`Role::DesignSurface`, takes arrows/Delete/Escape, and lets Shift/Ctrl modify a click or a
+marquee; screen-reader wiring is still missing.
