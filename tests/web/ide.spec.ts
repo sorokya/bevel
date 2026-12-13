@@ -16,7 +16,7 @@ async function andFrame(page: Page, action: () => Promise<void>) {
 test.use({ viewport: { width: 1060, height: 780 } });
 
 /** Button1's centre in the designer, in window coordinates. */
-const BUTTON1 = { x: 378, y: 232 };
+const BUTTON1 = { x: 382, y: 232 };
 
 test("ide: designer selection and theme switching", async ({ page }) => {
   const problems: string[] = [];

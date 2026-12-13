@@ -1,7 +1,7 @@
 //! Bevel Studio through the harness: the default frame, the designer's selection and
 //! inspector, property editing, the project tree, and the View → Theme menu.
 
-use bevel::{Key, Modifiers, Point, testing::Harness};
+use bevel::{DockSide, Key, Modifiers, Point, testing::Harness};
 
 use super::{Ide, Msg, ThemeChoice, WINDOW};
 
@@ -123,17 +123,18 @@ fn the_events_grid_creates_a_handler_placeholder() {
 fn the_project_tree_switches_code_pages() {
     let mut h = harness();
     let project = h.app().project;
+    let dock = h.app().dock;
     let cpp = h.ui()[project].find("cpp").expect("the tree has Unit1.cpp");
     h.send(Msg::Project(Some(cpp)));
-    let pages = h.app().code_pages;
-    assert_eq!(h.ui()[pages].active_page(), 0);
+    assert_eq!(h.ui()[dock].active_document_id(), Some("cpp"));
     let header = h.ui()[project]
         .find("header")
         .expect("the tree has Unit1.h");
     h.send(Msg::Project(Some(header)));
-    assert_eq!(h.ui()[pages].active_page(), 1);
+    assert_eq!(h.ui()[dock].active_document_id(), Some("header"));
     let form = h.ui()[project].find("form").expect("the tree has Form1");
     h.send(Msg::Project(Some(form)));
+    assert_eq!(h.ui()[dock].active_document_id(), Some("form"));
     assert_eq!(h.app().selected, 0);
 }
 
@@ -177,6 +178,9 @@ fn assert_gutter_matches(h: &mut Harness<Ide>, memo: bevel::Handle<bevel::Memo<M
 #[test]
 fn the_gutter_matches_the_memo_at_each_scroll_position() {
     let mut h = harness();
+    let doc = h.app().cpp_doc;
+    h.ui().activate_panel(doc);
+    h.render();
     let memo = h.app().code_cpp;
     h.focus_widget(memo);
     assert_gutter_matches(&mut h, memo);
@@ -209,6 +213,61 @@ fn the_gutter_matches_the_memo_at_each_scroll_position() {
     );
     assert_gutter_matches(&mut h, memo);
     h.assert_snapshot("ide_scrolled");
+}
+
+#[test]
+fn the_grids_and_trees_fill_their_docked_panes() {
+    let mut h = harness();
+    let (project_panel, project, messages, dock, properties) = (
+        h.app().project_panel,
+        h.app().project,
+        h.app().messages,
+        h.app().dock,
+        h.app().properties,
+    );
+    h.render();
+    let grid = h
+        .widget_rect(properties)
+        .expect("the property grid is laid out");
+    assert!(grid.height > 400, "the Properties grid fills the inspector");
+    h.ui().activate_panel(project_panel);
+    h.render();
+    let tree = h
+        .widget_rect(project)
+        .expect("the project tree is laid out");
+    assert!(
+        tree.width > 200 && tree.height > 300,
+        "the project tree fills the left pane"
+    );
+    let list = h
+        .widget_rect(messages)
+        .expect("the message list is laid out");
+    assert!(
+        list.width > 700 && list.height > 100,
+        "the message list fills the bottom pane"
+    );
+    let host = h.widget_rect(dock).expect("the host is laid out");
+    assert_eq!(
+        list.bottom(),
+        host.bottom(),
+        "the list reaches the host bottom"
+    );
+}
+
+#[test]
+fn docking_a_tool_window_and_resetting_the_layout() {
+    let mut h = harness();
+    let host = h.app().dock;
+    let inspector = h.app().inspector_panel;
+    let panel = h.widget_rect(inspector).expect("the inspector is docked");
+    let body = h.widget_rect(host).expect("the host is laid out");
+    let from = Point::new(panel.x + 24, panel.y + 8);
+    let to = Point::new(body.x + body.width - 30, body.y + body.height / 2);
+    h.drag(from, to);
+    assert_eq!(h.ui()[host].panel_side("inspector"), Some(DockSide::Right));
+    h.send(Msg::ResetLayout);
+    assert_eq!(h.ui()[host].panel_side("inspector"), Some(DockSide::Left));
+    assert_eq!(h.ui()[host].active_document_id(), Some("form"));
 }
 
 #[test]

@@ -11,7 +11,8 @@ use crate::{
 };
 
 slotmap::new_key_type! {
-    pub(crate) struct WidgetId;
+    #[doc(hidden)]
+    pub struct WidgetId;
 }
 
 /// A typed reference to a widget in the [`Ui`](crate::Ui). Use it with `ui[handle]` to read or
@@ -490,6 +491,9 @@ pub enum Notify {
         snap: bool,
         phase: DragPhase,
     },
+    /// A dock panel's caption or tab is dragged. The point is widget-relative; the UI
+    /// translates it to the dock host's coordinates before the host sees it.
+    Dock(crate::widgets::dock::DockEvent),
     /// The widget's children moved (a scroll box scrolled): lay them out again.
     Layout,
     /// A button with a modal result was clicked: close its modal form with it.
@@ -502,6 +506,22 @@ pub enum DragPhase {
     Start,
     Move,
     End,
+}
+
+/// Where a container's custom layout put one child (see
+/// [`WidgetImpl::custom_layout`](sealed::WidgetImpl::custom_layout)).
+#[doc(hidden)]
+#[derive(Debug, Clone, Copy)]
+pub struct ChildPlacement {
+    /// Position and size in the parent's coordinates.
+    pub rect: Rect,
+    pub visible: bool,
+    /// Whether the child is the active one in its group (the active dock panel).
+    pub active: bool,
+    /// Whether the child is a document pane (no tool caption).
+    pub document: bool,
+    /// Whether a tool panel is pinned (the caption's pushpin points down).
+    pub pinned: bool,
 }
 
 /// Which keys a widget handles itself, instead of the dialog navigation (Win32's
@@ -557,6 +577,10 @@ pub enum Role {
     Tree,
     /// A two-column name/value property grid (the Object Inspector's grid).
     PropertyGrid,
+    /// A client-area docking container.
+    DockHost,
+    /// A docked tool window or document tab.
+    DockPanel,
 }
 
 /// The mouse pointer's shape over a widget.
@@ -585,8 +609,8 @@ pub struct Accessible {
 
 pub(crate) mod sealed {
     use super::{
-        Accessible, Base, EventCx, Font, KeyEvent, Mnemonic, Notify, PointerEvent, Rect, Size,
-        Wants,
+        Accessible, Base, ChildPlacement, EventCx, Font, KeyEvent, Mnemonic, Notify, PointerEvent,
+        Rect, Size, Wants, WidgetId,
     };
     use crate::paint::PaintCx;
     use crate::text::TextStyle;
@@ -600,6 +624,9 @@ pub(crate) mod sealed {
         fn accessible(&self) -> Accessible;
         /// Paints the widget into `cx.rect`.
         fn paint(&self, cx: &mut PaintCx<'_>);
+        /// Paints over the widget's children, still clipped to the widget. The dock host
+        /// draws its drag guides here so they show over the docked panes.
+        fn paint_overlay(&self, _cx: &mut PaintCx<'_>) {}
         /// Whether the widget can take the keyboard focus.
         fn focusable(&self) -> bool {
             false
@@ -627,6 +654,28 @@ pub(crate) mod sealed {
             _metrics: &ThemeMetrics,
         ) -> Rect {
             self.align_rect(size, font, style)
+        }
+        /// Places the widget's children itself instead of the normal align/anchors pass.
+        /// The dock host uses this for its zone rectangles; `rect` is the host's size and
+        /// `children` its children in creation order. Return one placement per child, or
+        /// `None` to use the standard layout.
+        fn custom_layout(
+            &mut self,
+            _size: Size,
+            _children: &[WidgetId],
+            _font: Option<&Font>,
+            _style: TextStyle,
+            _metrics: &ThemeMetrics,
+        ) -> Option<Vec<ChildPlacement>> {
+            None
+        }
+        /// The custom layout made `active` the child's group state (a dock panel's active
+        /// caption), `document` its pane kind and `pinned` its pushpin state; the layout also
+        /// sets the child's visibility from the placement.
+        fn set_dock_hint(&mut self, _active: bool, _document: bool, _pinned: bool) {}
+        /// Whether this widget is a dock host, for routing a panel's drag notifications.
+        fn is_dock_host(&self) -> bool {
+            false
         }
         /// The size AutoSize gives the widget.
         fn preferred_size(&self, _font: Option<&Font>, _style: TextStyle) -> Option<Size> {

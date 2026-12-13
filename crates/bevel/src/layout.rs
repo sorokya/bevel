@@ -99,44 +99,90 @@ pub(crate) fn layout_children<M: 'static>(
             if has_children {
                 sync_pages(widgets, id);
             }
-            let Some(entry) = widgets.get_mut(id) else {
+            if has_children {
+                layout_content(widgets, id, text, metrics);
+            }
+        }
+    }
+}
+
+/// Lays out the children of `id` (whose rectangle is already set), either with the widget's
+/// custom placement (the dock host) or the normal align, anchors and scroll-box pass.
+fn layout_content<M: 'static>(
+    widgets: &mut SlotMap<WidgetId, WidgetEntry<M>>,
+    id: WidgetId,
+    text: TextLayout<'_>,
+    metrics: &ThemeMetrics,
+) {
+    let Some(entry) = widgets.get(id) else {
+        return;
+    };
+    if entry.children.is_empty() {
+        return;
+    }
+    let children = entry.children.clone();
+    let rect = entry.rect;
+    let custom = {
+        let entry = widgets.get_mut(id).expect("the parent is still there");
+        entry
+            .widget
+            .custom_layout(rect.size(), &children, text.font, text.style, metrics)
+    };
+    if let Some(placements) = custom {
+        for (index, child) in children.iter().enumerate() {
+            let Some(placement) = placements.get(index) else {
                 continue;
             };
-            if has_children {
-                let children = entry.children.clone();
-                // A scroll box lays out its children again if its scroll bars came or went.
-                for _ in 0..2 {
-                    let entry = &widgets[id];
-                    let inner =
-                        entry
-                            .widget
-                            .align_rect_themed(rect.size(), text.font, text.style, metrics);
-                    let origin = entry.rect.origin() - entry.widget.scroll_offset();
-                    layout_children(
-                        widgets,
-                        &children,
-                        origin,
-                        rect.size(),
-                        inner,
-                        text,
-                        metrics,
-                    );
-                    let extent = children
-                        .iter()
-                        .filter_map(|c| widgets.get(*c))
-                        .filter(|c| c.widget.base().visible)
-                        .fold(Size::default(), |extent, c| {
-                            let r = c.rect.translate(Point::default() - origin);
-                            Size::new(
-                                extent.width.max(r.right() - inner.x),
-                                extent.height.max(r.bottom() - inner.y),
-                            )
-                        });
-                    if !widgets[id].widget.set_content_size(rect.size(), extent) {
-                        break;
-                    }
-                }
+            if let Some(entry) = widgets.get_mut(*child) {
+                entry.rect = placement.rect.translate(rect.origin());
+                entry.widget.base_mut().laid_out = Some(placement.rect.size());
+                entry.widget.base_mut().visible = placement.visible;
+                entry
+                    .widget
+                    .set_dock_hint(placement.active, placement.document, placement.pinned);
             }
+        }
+        for child in &children {
+            let has_children = widgets
+                .get(*child)
+                .is_some_and(|entry| !entry.children.is_empty());
+            if !has_children {
+                continue;
+            }
+            sync_pages(widgets, *child);
+            layout_content(widgets, *child, text, metrics);
+        }
+        return;
+    }
+    // A scroll box lays out its children again if its scroll bars came or went.
+    for _ in 0..2 {
+        let entry = &widgets[id];
+        let inner = entry
+            .widget
+            .align_rect_themed(rect.size(), text.font, text.style, metrics);
+        let origin = entry.rect.origin() - entry.widget.scroll_offset();
+        layout_children(
+            widgets,
+            &children,
+            origin,
+            rect.size(),
+            inner,
+            text,
+            metrics,
+        );
+        let extent = children
+            .iter()
+            .filter_map(|c| widgets.get(*c))
+            .filter(|c| c.widget.base().visible)
+            .fold(Size::default(), |extent, c| {
+                let r = c.rect.translate(Point::default() - origin);
+                Size::new(
+                    extent.width.max(r.right() - inner.x),
+                    extent.height.max(r.bottom() - inner.y),
+                )
+            });
+        if !widgets[id].widget.set_content_size(rect.size(), extent) {
+            break;
         }
     }
 }

@@ -16,11 +16,11 @@
 mod glyphs;
 
 use bevel::{
-    Align, Application, Bevel, Canvas, Color, Column, ComboBox, ComboStyle, Drawing, EdgeStyle,
-    Font, FormId, Handle, Key, Label, ListItem, ListView, Memo, Menu, MenuItem, Modifiers,
-    MouseButton, MouseEvent, MouseKind, NodeId, PageControl, Panel, Point, PropertyGrid,
-    PropertyId, PropertyRow, ScrollBars, Shortcut, Size, Splitter, StatusBar, StatusPanel,
-    TabSheet, Theme, ToolBar, ToolButton, TreeNode, TreeView, Ui, Value,
+    Align, Anchors, Application, Bevel, Canvas, Color, Column, ComboBox, ComboStyle, DockHost,
+    DockPanel, DockSide, DockSizes, Drawing, EdgeStyle, Font, FormId, Handle, Key, Label, ListItem,
+    ListView, Memo, Menu, MenuItem, Modifiers, MouseButton, MouseEvent, MouseKind, NodeId,
+    PageControl, Panel, Point, PropertyGrid, PropertyId, PropertyRow, ScrollBars, Shortcut, Size,
+    StatusBar, StatusPanel, TabSheet, Theme, ToolBar, ToolButton, TreeNode, TreeView, Ui, Value,
 };
 
 use glyphs::icon;
@@ -207,7 +207,15 @@ pub enum Msg {
     ToggleToolbar,
     TogglePalette,
     ToggleInspector,
+    ToggleProject,
     ToggleMessages,
+    /// A user closed a dock panel.
+    DockClose(String),
+    /// A user activated a tool panel or document tab.
+    DockActivate(String),
+    /// A user changed the dock layout.
+    DockLayoutChanged,
+    ResetLayout,
     /// The Object Inspector's component box.
     SelectComponent(Option<usize>),
     /// A property edit committed in the Properties grid.
@@ -222,8 +230,6 @@ pub enum Msg {
     DesignClick(Point),
     /// A project tree selection.
     Project(Option<NodeId>),
-    /// A code page tab change.
-    CodePage(usize),
     /// A code pane scrolled from a key, the wheel or its scroll bars.
     EditorScrolled,
     /// A component palette button.
@@ -235,19 +241,21 @@ pub struct Ide {
     theme: ThemeChoice,
     toolbar: Handle<ToolBar<Msg>>,
     palette: Handle<PageControl<Msg>>,
-    left_pane: Handle<Panel>,
-    left_pane_splitter: Handle<Splitter>,
+    dock: Handle<DockHost<Msg>>,
+    inspector_panel: Handle<DockPanel>,
+    project_panel: Handle<DockPanel>,
+    messages_panel: Handle<DockPanel>,
+    form_doc: Handle<DockPanel>,
+    cpp_doc: Handle<DockPanel>,
+    header_doc: Handle<DockPanel>,
     project: Handle<TreeView<Msg>>,
     messages: Handle<ListView<Msg>>,
-    message_header: Handle<Panel>,
-    message_splitter: Handle<Splitter>,
     status: Handle<StatusBar>,
     inspector_box: Handle<ComboBox<Msg>>,
     inspector_pages: Handle<PageControl<Msg>>,
     properties: Handle<PropertyGrid<Msg>>,
     events: Handle<PropertyGrid<Msg>>,
     surface: Handle<Canvas<Msg>>,
-    code_pages: Handle<PageControl<Msg>>,
     code_gutter_cpp: Handle<Canvas<Msg>>,
     code_gutter_h: Handle<Canvas<Msg>>,
     code_cpp: Handle<Memo<Msg>>,
@@ -534,7 +542,7 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
                     MenuItem::new("&Project Manager")
                         .shortcut(Shortcut::new(Key::F(11), Modifiers::CTRL))
                         .checked(true)
-                        .on_click(Msg::ToggleInspector),
+                        .on_click(Msg::ToggleProject),
                 )
                 .item(
                     MenuItem::new("&Component Palette")
@@ -566,6 +574,7 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
                         .item(theme_item("&Vista", ThemeChoice::Vista)),
                 )
                 .separator()
+                .item(item("&Reset Layout", Msg::ResetLayout))
                 .item(item("&Next Tab", Msg::Status("Next Tab")))
                 .item(item("&Previous Tab", Msg::Status("Previous Tab"))),
         )
@@ -674,6 +683,26 @@ const CPP_SOURCE: &[&str] = &[
     "    Edit1->Text = \"Design me\";",
     "    CheckBox1->Caption = \"Show grid\";",
     "}",
+    "",
+    "void Form1::Edit1Change() {",
+    "    Caption = Edit1->Text;",
+    "    Button1->Enabled = Edit1->Text.Length() > 0;",
+    "}",
+    "",
+    "void Form1::CheckBox1Click() {",
+    "    Repaint();",
+    "}",
+    "",
+    "void Form1::Label1Click() {",
+    "    Message(\"Label1 clicked.\");",
+    "}",
+    "",
+    "void Form1::FormResize() {",
+    "    Button1->Left = ClientWidth - Button1->Width - 8;",
+    "}",
+    "",
+    "// The designer draws the form and its controls as an original Canvas",
+    "// illustration; the two code pages are live Memo widgets.",
 ];
 
 /// The `.h` page of the editor.
@@ -1132,35 +1161,76 @@ impl Ide {
     }
 
     fn toggle_inspector(&mut self, ui: &mut Ui<Msg>) {
-        let shown = !ui[self.left_pane].is_visible();
-        ui[self.left_pane].set_visible(shown);
-        ui[self.left_pane_splitter].set_visible(shown);
-        Self::set_view_check(ui, self.form, view::INSPECTOR, shown);
-        Self::set_view_check(ui, self.form, view::PROJECT, shown);
-        ui[self.status].set_text(
-            3,
-            if shown {
-                "Object Inspector shown"
-            } else {
-                "Object Inspector hidden"
-            },
+        self.toggle_dock_panel(
+            ui,
+            self.inspector_panel,
+            "inspector",
+            view::INSPECTOR,
+            "Object Inspector",
+        );
+    }
+
+    fn toggle_project(&mut self, ui: &mut Ui<Msg>) {
+        self.toggle_dock_panel(
+            ui,
+            self.project_panel,
+            "project",
+            view::PROJECT,
+            "Project Manager",
         );
     }
 
     fn toggle_messages(&mut self, ui: &mut Ui<Msg>) {
-        let shown = !ui[self.messages].is_visible();
-        ui[self.messages].set_visible(shown);
-        ui[self.message_header].set_visible(shown);
-        ui[self.message_splitter].set_visible(shown);
-        Self::set_view_check(ui, self.form, view::MESSAGES, shown);
+        self.toggle_dock_panel(
+            ui,
+            self.messages_panel,
+            "messages",
+            view::MESSAGES,
+            "Messages",
+        );
+    }
+
+    fn toggle_dock_panel(
+        &mut self,
+        ui: &mut Ui<Msg>,
+        panel: Handle<DockPanel>,
+        id: &str,
+        item: usize,
+        name: &str,
+    ) {
+        let closed = ui[self.dock].is_panel_closed(id).unwrap_or(false);
+        if closed {
+            ui.show_panel(panel);
+            ui.activate_panel(panel);
+        } else {
+            ui.close_panel(panel);
+        }
+        Self::set_view_check(ui, self.form, item, closed);
         ui[self.status].set_text(
             3,
-            if shown {
-                "Messages shown"
+            if closed {
+                format!("{name} shown")
             } else {
-                "Messages hidden"
+                format!("{name} hidden")
             },
         );
+    }
+
+    fn refresh_view_checks(&self, ui: &mut Ui<Msg>) {
+        for (item, id) in [
+            (view::INSPECTOR, "inspector"),
+            (view::PROJECT, "project"),
+            (view::MESSAGES, "messages"),
+        ] {
+            let open = !ui[self.dock].is_panel_closed(id).unwrap_or(false);
+            Self::set_view_check(ui, self.form, item, open);
+        }
+    }
+
+    fn reset_layout(&mut self, ui: &mut Ui<Msg>) {
+        ui.reset_dock_layout(self.dock);
+        self.refresh_view_checks(ui);
+        ui[self.status].set_text(3, "Layout reset");
     }
 }
 
@@ -1295,72 +1365,51 @@ impl Application for Ide {
                 .panel(StatusPanel::new("Theme: Classic")),
         );
 
-        // Messages, the bottom pane. Alignment order: list, its caption, the splitter above.
-        let mut messages_view = ListView::new()
-            .align(Align::Bottom)
-            .bounds(0, 0, 0, 90)
-            .row_select(true);
-        for (caption, width) in [
-            ("Type", 70),
-            ("Description", 390),
-            ("File", 110),
-            ("Line", 60),
-        ] {
-            messages_view = messages_view.column(Column::new(caption).width(width));
-        }
-        let messages = form.add(messages_view);
-        let message_header = form.add(
-            Panel::new()
-                .caption("Messages")
-                .bevel_outer(Bevel::Raised)
-                .align(Align::Bottom)
-                .bounds(0, 0, 0, 18),
+        // The docking host: the Object Inspector and Project Manager share the left tool
+        // zone as bottom tabs, Messages sits at the bottom, and the designer and the two
+        // source files are document tabs in the centre.
+        let dock = form.add(
+            DockHost::new()
+                .sizes(DockSizes {
+                    left: 270,
+                    right: 220,
+                    top: 160,
+                    bottom: 150,
+                })
+                .on_close(|id| Msg::DockClose(id.to_owned()))
+                .on_activate(|id| Msg::DockActivate(id.to_owned()))
+                .on_layout_changed(|| Msg::DockLayoutChanged),
         );
-        let message_splitter = form.add(Splitter::new().align(Align::Bottom).bounds(0, 0, 0, 3));
 
-        // The body: bevel lays aligned widgets out by kind (Top, Bottom, Left, Right,
-        // Client), not creation order, so the left column and the centre each get their own
-        // container.
-        let main_body = form.add(Panel::new().bevel_outer(Bevel::None).align(Align::Client));
-
-        // The left column: Object Inspector over the Project Manager.
-        let left_pane = form.add_to(
-            main_body,
-            Panel::new()
-                .bevel_outer(Bevel::None)
-                .align(Align::Left)
-                .bounds(0, 0, 270, 100),
+        let (inspector_panel, inspector) = form.ui().dock_tool(
+            dock,
+            DockPanel::new("Object Inspector").id("inspector"),
+            DockSide::Left,
+            Panel::new().bevel_outer(Bevel::None),
         );
-        let inspector = form.add_to(
-            left_pane,
-            Panel::new()
-                .bevel_outer(Bevel::None)
-                .align(Align::Top)
-                .bounds(0, 0, 0, 330),
-        );
-        form.add_to(
+        let inspector_header = form.add_to(
             inspector,
             Panel::new()
-                .caption("Object Inspector")
-                .bevel_outer(Bevel::Raised)
+                .bevel_outer(Bevel::None)
                 .align(Align::Top)
-                .bounds(0, 0, 0, 18),
+                .bounds(0, 0, 0, 44),
         );
-        form.add_to(inspector, Label::new("Object:").bounds(8, 24, 60, 13));
+        form.add_to(inspector_header, Label::new("Object:").bounds(8, 8, 60, 13));
         let inspector_box = form.add_to(
-            inspector,
+            inspector_header,
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
-                .bounds(8, 38, 252, 21)
+                .bounds(8, 22, 252, 21)
+                .anchors(Anchors::LEFT | Anchors::RIGHT)
                 .on_change(Msg::SelectComponent),
         );
-        let inspector_pages = form.add_to(inspector, PageControl::new().bounds(6, 64, 256, 260));
+        let inspector_pages = form.add_to(inspector, PageControl::new().align(Align::Client));
         let properties_sheet = form.add_to(inspector_pages, TabSheet::new("Properties"));
         let properties = form.add_to(
             properties_sheet,
             PropertyGrid::new()
                 .name("Properties")
-                .bounds(4, 4, 246, 224)
+                .align(Align::Client)
                 .on_change(Msg::PropertyChanged)
                 .on_select(Msg::PropertySelected)
                 .on_activate(Msg::PropertyActivated),
@@ -1370,59 +1419,39 @@ impl Application for Ide {
             events_sheet,
             PropertyGrid::new()
                 .name("Events")
-                .bounds(4, 4, 246, 224)
+                .align(Align::Client)
                 .on_activate(Msg::EventActivated),
         );
 
-        let left_pane_splitter = form.add_to(
-            left_pane,
-            Splitter::new().align(Align::Top).bounds(0, 0, 0, 3),
-        );
-        let project_pane = form.add_to(
-            left_pane,
-            Panel::new().bevel_outer(Bevel::None).align(Align::Client),
-        );
-        form.add_to(
-            project_pane,
-            Panel::new()
-                .caption("Project Manager")
-                .bevel_outer(Bevel::Raised)
-                .align(Align::Top)
-                .bounds(0, 0, 0, 18),
-        );
-        let project = form.add_to(
-            project_pane,
+        let (project_panel, project) = form.ui().dock_tool(
+            dock,
+            DockPanel::new("Project Manager").id("project"),
+            DockSide::Left,
             TreeView::new()
                 .images(images.clone())
-                .align(Align::Client)
                 .on_change(Msg::Project),
         );
-        form.add_to(main_body, Splitter::new());
 
-        // The centre: the designer above, the code editor below.
-        let center = form.add_to(
-            main_body,
-            Panel::new().bevel_outer(Bevel::None).align(Align::Client),
+        let mut messages_view = ListView::new().row_select(true);
+        for (caption, width) in [
+            ("Type", 70),
+            ("Description", 390),
+            ("File", 110),
+            ("Line", 60),
+        ] {
+            messages_view = messages_view.column(Column::new(caption).width(width));
+        }
+        let (messages_panel, messages) = form.ui().dock_tool(
+            dock,
+            DockPanel::new("Messages").id("messages"),
+            DockSide::Bottom,
+            messages_view,
         );
-        let design_pane = form.add_to(
-            center,
-            Panel::new()
-                .bevel_outer(Bevel::None)
-                .align(Align::Top)
-                .bounds(0, 0, 0, 260),
-        );
-        form.add_to(
-            design_pane,
-            Panel::new()
-                .caption("Form1")
-                .bevel_outer(Bevel::Raised)
-                .align(Align::Top)
-                .bounds(0, 0, 0, 18),
-        );
-        let surface = form.add_to(
-            design_pane,
+
+        let (form_doc, surface) = form.ui().dock_document(
+            dock,
+            DockPanel::new("Form1").id("form"),
             Canvas::new()
-                .align(Align::Client)
                 .color(scheme.app_workspace)
                 .on_mouse(|event| match event {
                     MouseEvent {
@@ -1432,16 +1461,14 @@ impl Application for Ide {
                     _ => None,
                 }),
         );
-        form.add_to(center, Splitter::new().align(Align::Top).bounds(0, 0, 0, 3));
-        let code_pages = form.add_to(
-            center,
-            PageControl::new()
-                .align(Align::Client)
-                .on_change(Msg::CodePage),
+
+        let (cpp_doc, cpp_page) = form.ui().dock_document(
+            dock,
+            DockPanel::new("Unit1.cpp").id("cpp"),
+            Panel::new().bevel_outer(Bevel::None),
         );
-        let cpp_sheet = form.add_to(code_pages, TabSheet::new("Unit1.cpp"));
         let code_gutter_cpp = form.add_to(
-            cpp_sheet,
+            cpp_page,
             Canvas::new()
                 .align(Align::Left)
                 .bounds(0, 0, GUTTER_WIDTH, 0)
@@ -1449,7 +1476,7 @@ impl Application for Ide {
                 .on_resize(|_| Msg::EditorScrolled),
         );
         let code_cpp = form.add_to(
-            cpp_sheet,
+            cpp_page,
             Memo::new(CPP_SOURCE.join("\r\n"))
                 .align(Align::Client)
                 .word_wrap(false)
@@ -1457,9 +1484,14 @@ impl Application for Ide {
                 .want_tab(true)
                 .on_scroll(|| Msg::EditorScrolled),
         );
-        let header_sheet = form.add_to(code_pages, TabSheet::new("Unit1.h"));
+
+        let (header_doc, header_page) = form.ui().dock_document(
+            dock,
+            DockPanel::new("Unit1.h").id("header"),
+            Panel::new().bevel_outer(Bevel::None),
+        );
         let code_gutter_h = form.add_to(
-            header_sheet,
+            header_page,
             Canvas::new()
                 .align(Align::Left)
                 .bounds(0, 0, GUTTER_WIDTH, 0)
@@ -1467,7 +1499,7 @@ impl Application for Ide {
                 .on_resize(|_| Msg::EditorScrolled),
         );
         let code_h = form.add_to(
-            header_sheet,
+            header_page,
             Memo::new(HEADER_SOURCE.join("\r\n"))
                 .align(Align::Client)
                 .word_wrap(false)
@@ -1516,19 +1548,21 @@ impl Application for Ide {
             theme: ThemeChoice::Classic,
             toolbar,
             palette,
-            left_pane,
-            left_pane_splitter,
+            dock,
+            inspector_panel,
+            project_panel,
+            messages_panel,
+            form_doc,
+            cpp_doc,
+            header_doc,
             project,
             messages,
-            message_header,
-            message_splitter,
             status,
             inspector_box,
             inspector_pages,
             properties,
             events,
             surface,
-            code_pages,
             code_gutter_cpp,
             code_gutter_h,
             code_cpp,
@@ -1650,7 +1684,28 @@ impl Application for Ide {
             Msg::ToggleToolbar => self.toggle_toolbar(ui),
             Msg::TogglePalette => self.toggle_palette(ui),
             Msg::ToggleInspector => self.toggle_inspector(ui),
+            Msg::ToggleProject => self.toggle_project(ui),
             Msg::ToggleMessages => self.toggle_messages(ui),
+            Msg::DockClose(id) => {
+                ui[self.status].set_text(3, format!("{id} closed"));
+                self.refresh_view_checks(ui);
+            }
+            Msg::DockActivate(id) => {
+                if id == "cpp" || id == "header" {
+                    self.redraw_gutters(ui);
+                }
+                ui[self.status].set_text(3, id);
+            }
+            Msg::DockLayoutChanged => {
+                #[cfg(not(target_arch = "wasm32"))]
+                if std::env::var_os("BEVEL_DUMP_LAYOUT").is_some()
+                    && let Some(text) = ui.save_dock_layout(self.dock)
+                {
+                    log::info!(target: "ide", "dock layout:\n{text}");
+                }
+                ui[self.status].set_text(3, "Layout changed");
+            }
+            Msg::ResetLayout => self.reset_layout(ui),
             Msg::SelectComponent(index) => {
                 if let Some(index) = index {
                     self.select_component(ui, index);
@@ -1685,23 +1740,23 @@ impl Application for Ide {
                 let key = node.and_then(|node| ui[self.project].key(node).map(str::to_owned));
                 if let Some(key) = key {
                     match key.as_str() {
-                        "form" => self.select_component(ui, 0),
+                        "form" => {
+                            ui.activate_panel(self.form_doc);
+                            self.select_component(ui, 0);
+                        }
                         "cpp" => {
-                            ui[self.code_pages].set_active_page(0);
+                            ui.activate_panel(self.cpp_doc);
+                            self.redraw_gutters(ui);
                             ui[self.status].set_text(3, "Unit1.cpp");
                         }
                         "header" => {
-                            ui[self.code_pages].set_active_page(1);
+                            ui.activate_panel(self.header_doc);
+                            self.redraw_gutters(ui);
                             ui[self.status].set_text(3, "Unit1.h");
                         }
                         _ => ui[self.status].set_text(3, "Project Manager"),
                     }
                 }
-            }
-            Msg::CodePage(index) => {
-                let name = if index == 0 { "Unit1.cpp" } else { "Unit1.h" };
-                self.redraw_gutters(ui);
-                ui[self.status].set_text(3, name);
             }
             Msg::EditorScrolled => self.redraw_gutters(ui),
             Msg::PaletteClick(name) => {

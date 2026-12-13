@@ -21,11 +21,18 @@ editor groups) can be dragged by its caption and docked to an edge of the main w
 tabbed group, or floated as its own top-level window. Drop guides appear while dragging, and
 the layout is remembered per project.
 
-**Needed API.** `DockHost` for the client area and `DockPanel` for each tool window, with
-`DockSide::{Left, Right, Top, Bottom, Tabbed, Float}`, `dock_to(panel, target, side)` and
-lifecycle messages (`DockDrag`, `DockDrop { target, side }`). `DockLayout::save()` /
-`load()` for persistence, as planned in `DESIGN.md` §5.3. The demo fakes this with nested
-`Panel`s and `Splitter`s.
+**Now.** `DockHost` and `DockPanel` exist (M5 phase 1). The host fills the client area with
+left/right/top/bottom tool zones, a central document area and draggable splitters. Panes dock
+by dragging a caption or tab, with the library's target highlight, centre cross and edge
+markers; dropping on a zone centre joins its bottom-tabbed group. `Ui::dock_tool`,
+`dock_document`, `dock_to(panel, target, side)`, `close_panel`, `show_panel` and
+`activate_panel` are the API; `on_close`, `on_activate` and `on_layout_changed` report user
+actions only. The demo's Object Inspector and Project Manager share the left zone, Messages
+is at the bottom, and Form1/Unit1.cpp/Unit1.h are document tabs.
+
+**Still wanted.** Floating panes (`DockSide::Float` is accepted but does nothing yet),
+auto-hide flyouts, document tab reordering/splitting, the overflow dropdown, and native
+window management (phase 2).
 
 ### 2. Tool-window captions, close and pin buttons, auto-hide
 
@@ -33,9 +40,11 @@ lifecycle messages (`DockDrag`, `DockDrop { target, side }`). `DockLayout::save(
 collapses the pane to a tab on the window edge, and an auto-hide flyout that slides out on
 hover. Floating panes get a normal resizable frame.
 
-**Needed API.** `DockPanel::title`, `closable`, `pinnable`, `auto_hide`, plus `DockPanelState
-{ docked, floating, auto_hidden }` and messages for each. The demo uses `Panel::caption`
-(Panel paints its caption centred) as a visual stand-in.
+**Partly.** The VS2002-style caption exists: title, close `×`, pin and active/inactive
+caption colours in Classic, XP and Vista. `DockPanel::closable`/`pinnable` are real options
+and closing emits `on_close`. The pin toggles a stored flag and reports a layout change but
+does not collapse the pane yet; auto-hide and floating frames are phase 2, along with
+`DockPanelState { docked, floating, auto_hidden }`.
 
 ### 3. Tabbed document groups
 
@@ -43,17 +52,23 @@ hover. Floating panes get a normal resizable frame.
 group. Tabs can be reordered, split into a second group, and have close buttons and a
 modified marker (`*`). Overflow tabs scroll or move to a dropdown list.
 
-**Needed API.** `DocTabs` (or `TabControl` extensions): `tab(caption).closable(true)
-.modified(true).image(…)`, `on_close`, `on_reorder`, `active_group`, and tab overflow. Today
-a `PageControl` gives the tabs but no close buttons or reordering.
+**Partly.** The central document group is real: `Ui::dock_document` adds VS2002-style flat
+top tabs with a raised active tab, grey inactive labels, Ctrl+Tab / Ctrl+Shift+Tab switching,
+scroll arrows and one active-document close `×` at the strip's right end. Documents fill the
+area below the strip. There is no drag-to-reorder, no second document group, no modified
+marker and no overflow dropdown yet; overflow tabs scroll with the arrows.
 
 ### 4. Dock layout serialization and per-project restore
 
 **Real behaviour.** The IDE saves pane sizes, docks and floating positions with the project
 and restores them on open.
 
-**Needed API.** `DockLayout` (serde RON) with stable pane ids; the app chooses the file. The
-demo's fixed pane sizes are constants in `main.rs`.
+**Now.** `DockLayout::save()` and `DockLayout::load()` are RON with stable `DockPanel::id`
+keys. The layout records each pane's side, document/closed/active flags, group order and the
+four zone sizes; `Ui::save_dock_layout`/`apply_dock_layout` wrap it and `reset_dock_layout`
+restores the first arrangement. The IDE uses Reset Layout and does not write a file by
+default; setting `BEVEL_DUMP_LAYOUT` logs the RON. Floating rectangles and auto-hide state
+join the layout in phase 2.
 
 ## Object Inspector and property editing
 

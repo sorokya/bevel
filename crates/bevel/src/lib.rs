@@ -70,12 +70,13 @@ pub use theme::{FontRole, FontRoles, PartMargins, PartState, Theme, ThemeMetrics
 pub use wgpu;
 pub use widget::{Accessible, Align, Anchors, Constraints, Container, Handle, Role, Widget};
 pub use widgets::{
-    Alignment, Bevel, Button, Canvas, CheckBox, CheckState, Column, ComboBox, ComboStyle, Drawing,
-    EdgeStyle, Edit, GroupBox, Header, ImageView, Label, ListBox, ListItem, ListView, Memo, NodeId,
-    PageControl, Panel, PanelBevel, ProgressBar, PropertyGrid, PropertyId, PropertyKind,
-    PropertyRow, RadioButton, ScrollBar, ScrollBars, ScrollBox, Splitter, StatusBar, StatusPanel,
-    TabControl, TabSheet, TickMarks, ToolBar, ToolButton, ToolButtonStyle, TrackBar, TreeNode,
-    TreeView, Value, Viewport, ViewportCx, ViewportRenderer,
+    Alignment, Bevel, Button, Canvas, CheckBox, CheckState, Column, ComboBox, ComboStyle, DockHost,
+    DockLayout, DockPanel, DockPanelLayout, DockSide, DockSizes, Drawing, EdgeStyle, Edit,
+    GroupBox, Header, ImageView, Label, ListBox, ListItem, ListView, Memo, NodeId, PageControl,
+    Panel, PanelBevel, ProgressBar, PropertyGrid, PropertyId, PropertyKind, PropertyRow,
+    RadioButton, ScrollBar, ScrollBars, ScrollBox, Splitter, StatusBar, StatusPanel, TabControl,
+    TabSheet, TickMarks, ToolBar, ToolButton, ToolButtonStyle, TrackBar, TreeNode, TreeView, Value,
+    Viewport, ViewportCx, ViewportRenderer,
 };
 
 /// Testing apps without a display: simulated input and snapshot tests.

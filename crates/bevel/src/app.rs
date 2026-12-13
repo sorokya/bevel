@@ -681,6 +681,168 @@ impl<M: Send + 'static> Ui<M> {
         self.invalidate(form);
     }
 
+    /// Adds a tool window to a dock host as a child panel and makes `content` fill it. The
+    /// content widget is aligned `Client` inside the panel. Returns both handles.
+    pub fn dock_tool<W: Widget<M>>(
+        &mut self,
+        host: Handle<crate::DockHost<M>>,
+        panel: crate::DockPanel,
+        side: crate::DockSide,
+        content: W,
+    ) -> (Handle<crate::DockPanel>, Handle<W>) {
+        self.dock_add(host, panel, side, false, content)
+    }
+
+    /// Adds a document pane: a tab in the central group, without a tool caption.
+    pub fn dock_document<W: Widget<M>>(
+        &mut self,
+        host: Handle<crate::DockHost<M>>,
+        panel: crate::DockPanel,
+        content: W,
+    ) -> (Handle<crate::DockPanel>, Handle<W>) {
+        self.dock_add(host, panel, crate::DockSide::Centre, true, content)
+    }
+
+    fn dock_add<W: Widget<M>>(
+        &mut self,
+        host: Handle<crate::DockHost<M>>,
+        panel: crate::DockPanel,
+        side: crate::DockSide,
+        document: bool,
+        content: W,
+    ) -> (Handle<crate::DockPanel>, Handle<W>) {
+        let title = panel.title().to_owned();
+        let id = panel.panel_id().to_owned();
+        let closable = panel.is_closable();
+        let pinnable = panel.is_pinnable();
+        let document = document || panel.is_document();
+        let panel = self.add(host, panel);
+        let content = self.add(panel, content);
+        if let Some(entry) = self.widgets.get_mut(content.id) {
+            entry.widget.base_mut().align = Align::Client;
+        }
+        self.with_dock(host, |host| {
+            host.insert(
+                panel.id,
+                crate::widgets::dock::PanelSpec {
+                    id,
+                    title,
+                    side,
+                    document,
+                    closable,
+                    pinnable,
+                },
+            );
+        });
+        (panel, content)
+    }
+
+    /// Moves a dock panel to `target`'s group or to an edge. `DockSide::Tabbed` joins the
+    /// target panel's group; `DockSide::Centre` makes it a document. Silent.
+    pub fn dock_to(
+        &mut self,
+        panel: Handle<crate::DockPanel>,
+        target: Option<Handle<crate::DockPanel>>,
+        side: crate::DockSide,
+    ) {
+        let anchor = target.unwrap_or(panel);
+        let Some(host) = self
+            .widgets
+            .get(anchor.id)
+            .and_then(|entry| entry.parent)
+            .and_then(|parent| {
+                let entry = self.widgets.get(parent)?;
+                downcast_ref::<M, crate::DockHost<M>>(&*entry.widget).map(|_| parent)
+            })
+        else {
+            return;
+        };
+        let form = self.widgets[host].form;
+        if let Some(entry) = self.widgets.get_mut(host)
+            && let Some(host) = downcast_mut::<M, crate::DockHost<M>>(&mut *entry.widget)
+        {
+            host.dock_panel(panel.id, target.map(|target| target.id), side);
+        }
+        self.invalidate(form);
+    }
+
+    /// Closes a dock panel without sending its `on_close` message.
+    pub fn close_panel(&mut self, panel: Handle<crate::DockPanel>) {
+        if let Some(host) = self.widgets.get(panel.id).and_then(|entry| entry.parent)
+            && let Some(entry) = self.widgets.get_mut(host)
+            && let Some(host) = downcast_mut::<M, crate::DockHost<M>>(&mut *entry.widget)
+        {
+            host.close_panel(panel.id);
+            let form = entry.form;
+            self.invalidate(form);
+        }
+    }
+
+    /// Shows a panel closed with [`close_panel`](Self::close_panel). Silent.
+    pub fn show_panel(&mut self, panel: Handle<crate::DockPanel>) {
+        if let Some(host) = self.widgets.get(panel.id).and_then(|entry| entry.parent)
+            && let Some(entry) = self.widgets.get_mut(host)
+            && let Some(host) = downcast_mut::<M, crate::DockHost<M>>(&mut *entry.widget)
+        {
+            host.show_panel(panel.id);
+            let form = entry.form;
+            self.invalidate(form);
+        }
+    }
+
+    /// Makes a panel or document the active one. Silent.
+    pub fn activate_panel(&mut self, panel: Handle<crate::DockPanel>) {
+        if let Some(host) = self.widgets.get(panel.id).and_then(|entry| entry.parent)
+            && let Some(entry) = self.widgets.get_mut(host)
+            && let Some(host) = downcast_mut::<M, crate::DockHost<M>>(&mut *entry.widget)
+        {
+            host.activate_panel(panel.id);
+            let form = entry.form;
+            self.invalidate(form);
+        }
+    }
+
+    /// The host's current arrangement.
+    pub fn dock_layout(&self, host: Handle<crate::DockHost<M>>) -> Option<crate::DockLayout> {
+        let entry = self.widgets.get(host.id)?;
+        downcast_ref::<M, crate::DockHost<M>>(&*entry.widget).map(crate::DockHost::layout)
+    }
+
+    /// Applies a saved arrangement. Silent.
+    pub fn apply_dock_layout(
+        &mut self,
+        host: Handle<crate::DockHost<M>>,
+        layout: &crate::DockLayout,
+    ) {
+        self.with_dock(host, |host| {
+            host.apply_layout(layout);
+        });
+    }
+
+    /// The host's arrangement as RON (see [`DockLayout::save`](crate::DockLayout::save)).
+    pub fn save_dock_layout(&self, host: Handle<crate::DockHost<M>>) -> Option<String> {
+        self.dock_layout(host).map(|layout| layout.save())
+    }
+
+    /// Restores the arrangement at the host's first layout. Silent.
+    pub fn reset_dock_layout(&mut self, host: Handle<crate::DockHost<M>>) {
+        self.with_dock(host, |host| {
+            host.reset_layout();
+        });
+    }
+
+    fn with_dock<R>(
+        &mut self,
+        host: Handle<crate::DockHost<M>>,
+        f: impl FnOnce(&mut crate::DockHost<M>) -> R,
+    ) -> Option<R> {
+        let entry = self.widgets.get_mut(host.id)?;
+        let form = entry.form;
+        let result = downcast_mut::<M, crate::DockHost<M>>(&mut *entry.widget).map(f);
+        self.invalidate(form);
+        result
+    }
+
     /// Gives the keyboard focus to a widget (if it can take it), and makes it the widget its
     /// form focuses when the form is activated.
     pub fn focus<W: Widget<M>>(&mut self, handle: Handle<W>) {
@@ -1221,6 +1383,7 @@ impl<M: Send + 'static> Ui<M> {
                 }
             }
             Notify::Layout => self.invalidate(form),
+            Notify::Dock(event) => self.dock_notify(id, event),
             Notify::ModalResult(result) => self.end_modal(form, result),
             Notify::Focus => {
                 if self.can_focus(id) {
@@ -1256,6 +1419,43 @@ impl<M: Send + 'static> Ui<M> {
                 self.request_redraw(form);
             }
         }
+    }
+
+    /// Routes a dock panel's caption/tab drag to the nearest [`DockHost`](crate::DockHost)
+    /// ancestor, translating the pointer from the panel to the host's coordinates.
+    fn dock_notify(&mut self, panel: WidgetId, event: crate::widgets::dock::DockEvent) {
+        let mut current = Some(panel);
+        let mut host = None;
+        while let Some(id) = current {
+            let Some(entry) = self.widgets.get(id) else {
+                return;
+            };
+            if entry.widget.is_dock_host() {
+                host = Some(id);
+                break;
+            }
+            current = entry.parent;
+        }
+        let Some(host_id) = host else {
+            return;
+        };
+        let (Some(host_entry), Some(panel_entry)) =
+            (self.widgets.get(host_id), self.widgets.get(panel))
+        else {
+            return;
+        };
+        let form = host_entry.form;
+        let point = panel_entry.rect.origin() - host_entry.rect.origin() + event.point;
+        let event = crate::widgets::dock::DockEvent {
+            kind: event.kind,
+            point,
+        };
+        self.with_widget(host_id, |widget, cx| {
+            if let Some(host) = downcast_mut::<M, crate::DockHost<M>>(widget) {
+                host.dock_drag(panel, event, cx);
+            }
+        });
+        self.invalidate(form);
     }
 
     /// For a splitter dragged `delta` pixels: the widget it resizes, that widget's new size,

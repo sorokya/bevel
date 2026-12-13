@@ -74,7 +74,13 @@ untracked in `target/reference/`.
 - **M4 – XP/Vista (done 2026-12-12)**: data-driven themes, `atlas-gen`, two-role recoloring,
   XP and Vista art/fonts, HiDPI, the `appearance` editor and theme switching in the
   examples/tests. See [M4.md](docs/milestones/M4.md).
-- **Next on the roadmap**: M5 docking, then M6 polish. Neither has a milestone file yet.
+- **M5 – docking (in progress, phase 1 done)**: in-window `DockHost`/`DockPanel`, four tool
+  zones with splitters, VS2002 tool captions, bottom tool tabs, top document tabs,
+  drag-to-dock guides, `DockLayout` RON persistence, Reset Layout, the IDE conversion, and the
+  dock harness snapshots. Floating virtual/native panes, auto-hide flyouts, the Wayland
+  `xdg-toplevel-drag-v1` path and the desktop/browser dock matrix are phase 2. See
+  [docs/milestones/M5.md](docs/milestones/M5.md).
+- **Next on the roadmap**: M5 phase 2, then M6 polish.
 
 A new milestone gets a `docs/milestones/Mn.md` following the existing files: a `**Goal:**` line,
 `## Done when`, `## Decisions`, numbered work sections with checkboxes under `## Work items`,

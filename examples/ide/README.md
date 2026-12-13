@@ -1,10 +1,10 @@
 # Bevel Studio
 
-A 2002-era IDE shell built from bevel's existing widgets: the menu bar, toolbar, component
-palette, Object Inspector, form designer, code editor, project tree, message pane and status
-bar of a classic C++ development tool, under the original name **Bevel Studio**. No product
-names, logos, icons or splash art are used; every glyph is an original 16×16 drawing in
-`src/glyphs.rs`.
+A 2002-era IDE shell built from bevel's widgets: the menu bar, toolbar, component palette,
+docked Object Inspector and Project Manager, Messages pane, tabbed form designer and code
+editor, and status bar of a classic C++ development tool, under the original name **Bevel
+Studio**. No product names, logos, icons or splash art are used; every glyph is an original
+16×16 drawing in `src/glyphs.rs`.
 
 ```sh
 cargo run -p ide
@@ -16,9 +16,13 @@ the harness test checks.
 
 ## What is real and what is a stand-in
 
-The toolbar, menus, palette, Object Inspector, project tree, message list, status bar,
-splitters and the two code pages are real bevel widgets. Only the form designer is a
-[`Canvas`] drawing:
+The toolbar, menus, palette, dock host, Object Inspector, project tree, message list, status
+bar, splitters and the two code pages are real bevel widgets. The panes live in a
+`DockHost`: Object Inspector and Project Manager share the bottom-tabbed left zone, Messages
+is in the bottom zone, and Form1, Unit1.cpp and Unit1.h are document tabs in the centre. Drag
+a pane's caption or tab to re-dock it; View → Reset Layout restores the first arrangement.
+Set `BEVEL_DUMP_LAYOUT=1` to log the RON layout instead of writing it to disk. Only the form
+designer is a [`Canvas`] drawing:
 
 - **Form1**: a dotted design grid with a Button, Edit, Label and CheckBox. Clicking a control
   selects it (eight resize handles); clicking the form background selects the form. The
@@ -37,9 +41,9 @@ splitters and the two code pages are real bevel widgets. Only the form designer 
   and find/replace are still missing, and the UI face stands in for a monospace strike.
 
 `GAPS.md` lists everything the real tools do that this demo cannot, with an API suggestion
-for each: docking, tool-window captions, property grouping and sorting, modal font/colour
-pickers, a real code editor, toolbar customization, palette scrolling, designer drag/resize,
-and so on.
+for each: floating panes and auto-hide (M5 phase 2), document tab reordering, property
+grouping and sorting, modal font/colour pickers, a real code editor, toolbar customization,
+palette scrolling, designer drag/resize, and so on.
 
 ## Theme fonts
 
@@ -60,6 +64,8 @@ and Vista UI faces and OFL-1.1 for the Vista menu/caption faces. See
 
 - `ide`, `ide_xp` and `ide_vista` snapshots, and a check that switching back to Classic is
   pixel-identical to the first frame;
+- dragging the Object Inspector to the right re-docks it, and View → Reset Layout restores
+  the left group and the form document;
 - clicking Button1 in the designer selects it, fills the component box and shows its
   properties and caption in the Properties grid;
 - editing the Caption value through the grid's inline editor updates the component and the

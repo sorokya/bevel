@@ -175,6 +175,14 @@ auto-hide panes, or float as their own windows. Documents are tabbed.
 - Dock targets (guides and highlights) are drawn by the library while a panel is dragged.
 - The library serializes the dock layout (`DockLayout::save() -> String`, `load(&str)`, plus
   serde). The app decides where to store it.
+- **M5 phase 1** implements the in-window host: `DockHost` fills a client area with left,
+  right, top and bottom tool zones around a central document area, with host-drawn
+  splitters. `DockPanel`s have VS2002 tool captions (title, close, pin), share a zone as
+  bottom tabs, or open as top-tabbed documents. Dragging a caption or tab shows the library's
+  translucent target, centre cross and edge markers. `DockLayout` is RON keyed by
+  `DockPanel::id`. Floating panes (`DockSide::Float`), auto-hide flyouts and the Wayland
+  toplevel-drag path are phase 2; until then a floating request is a no-op and panes only
+  move inside the host.
 
 ### 5.4 Wayland *(research)*
 
@@ -659,8 +667,10 @@ seen" details but are not acceptance gates (the original-art rule in §7.4).
    [docs/milestones/M3.md](docs/milestones/M3.md).
 5. **M4 – XP/Vista**: `atlas-gen`, recoloring, the `appearance` tool, fonts, HiDPI. Done
    2026-12-12; see [docs/milestones/M4.md](docs/milestones/M4.md).
-6. **M5 – docking**: virtual and native floating windows, dock guides, layout persistence,
-   Wayland work.
+6. **M5 – docking**: in-window `DockHost`/`DockPanel`, tool zones, splitters, tool and
+   document tabs, drag guides and `DockLayout` persistence are done (phase 1); floating
+   virtual/native windows, auto-hide flyouts, Wayland toplevel drag and the desktop matrix
+   remain (phase 2). See [docs/milestones/M5.md](docs/milestones/M5.md).
 7. **M6 – polish**: file dialogs, AccessKit, documentation, crates.io release.
    (`PropertyGrid` and `Memo` shipped after M4, ahead of the milestone; see the M4 "After M4"
    notes.)

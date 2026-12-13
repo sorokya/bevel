@@ -2277,6 +2277,8 @@ fn paint_widgets<M: Send + 'static>(
             paint_widgets(cx, ui, &entry.children, origin, state);
             cx.list().pop_clip();
         }
+        cx.rect = rect;
+        entry.widget.paint_overlay(cx);
         cx.list().pop_clip();
     }
 }
