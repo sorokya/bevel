@@ -164,6 +164,8 @@ enum Drag {
     Move {
         form: FormId,
         grab: Point,
+        /// A floating dock window: bevel moves it and reports the drag to its host.
+        managed: bool,
     },
     Resize {
         form: FormId,
@@ -438,7 +440,7 @@ impl<A: Application> Runner<A> {
         mode: Mode,
         error: Rc<RefCell<Option<Error>>>,
     ) -> Self {
-        Self {
+        let mut runner = Self {
             app: None,
             ui: Ui::new(proxy),
             mode,
@@ -460,7 +462,16 @@ impl<A: Application> Runner<A> {
             error,
             #[cfg(not(target_arch = "wasm32"))]
             dev: dev::DevHooks::from_env(std::time::Instant::now()),
+        };
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            runner.ui.virtual_desktop = !matches!(runner.mode, Mode::Native);
         }
+        #[cfg(target_arch = "wasm32")]
+        {
+            runner.ui.virtual_desktop = true;
+        }
+        runner
     }
 
     fn fail(&mut self, event_loop: &dyn ActiveEventLoop, error: Error) {
@@ -489,6 +500,7 @@ impl<A: Application> Runner<A> {
             event_loop.exit();
             return;
         }
+        self.ui.sync_dock_windows();
 
         if let Err(error) = self.create_hosts(event_loop) {
             self.fail(event_loop, error);
@@ -503,8 +515,51 @@ impl<A: Application> Runner<A> {
         }
 
         self.apply_changes();
+        // Docking may have created or closed floating windows while messages were handled.
+        self.ui.sync_dock_windows();
+        self.apply_window_moves();
+        if let Err(error) = self.create_hosts(event_loop) {
+            self.fail(event_loop, error);
+            return;
+        }
+        self.create_surfaces(event_loop);
+        self.apply_window_moves();
         self.update_caret(event_loop);
         self.update_ime();
+    }
+
+    /// Moves and resizes native windows whose forms the app or a restored dock layout
+    /// repositioned.
+    fn apply_window_moves(&mut self) {
+        let moves = std::mem::take(&mut self.ui.window_moves);
+        for form in moves {
+            let Some(form_entry) = self.ui.forms.get(form) else {
+                continue;
+            };
+            let Some(host) = self
+                .hosts
+                .values()
+                .find(|host| matches!(host.kind, HostKind::Native(id) if id == form))
+            else {
+                continue;
+            };
+            let Some(window) = host.window.winit() else {
+                continue;
+            };
+            let scale = host.scale;
+            let bounds = form_entry.bounds;
+            let _ = window.request_surface_size(physical(bounds.size(), scale).into());
+            window.set_outer_position(
+                PhysicalPosition::new(bounds.x * scale, bounds.y * scale).into(),
+            );
+            if let Some(host) = self
+                .hosts
+                .values_mut()
+                .find(|host| matches!(host.kind, HostKind::Native(id) if id == form))
+            {
+                host.surface_size = physical(bounds.size(), scale);
+            }
+        }
     }
 
     /// Writes copied text to the clipboard and delivers pasted text.
@@ -753,6 +808,18 @@ impl<A: Application> Runner<A> {
                             z_order.push(*id);
                         }
                     }
+                    // Floating tool windows stay above the main window.
+                    let children: Vec<FormId> = self
+                        .ui
+                        .forms
+                        .iter()
+                        .filter(|(_, f)| f.dock_owner.is_some_and(|o| z_order.contains(&o)))
+                        .map(|(id, _)| id)
+                        .collect();
+                    for child in children {
+                        z_order.retain(|f| *f != child);
+                        z_order.push(child);
+                    }
                     host.window.request_redraw();
                 }
                 _ => {}
@@ -783,6 +850,9 @@ impl<A: Application> Runner<A> {
                     .any(|host| matches!(host.kind, HostKind::Native(form) if form == id));
                 if !hosted {
                     let host = self.create_native_host(event_loop, id)?;
+                    if let Some(origin) = native_origin(&host) {
+                        self.ui.set_form_origin(id, origin);
+                    }
                     self.hosts.insert(host.window.id(), host);
                 }
             }
@@ -841,6 +911,7 @@ impl<A: Application> Runner<A> {
         }
     }
 
+    #[allow(unsafe_code)] // `with_parent_window`, see below.
     fn create_native_host(
         &self,
         event_loop: &dyn ActiveEventLoop,
@@ -876,6 +947,23 @@ impl<A: Application> Runner<A> {
                 at.x + (screen.width as i32 - size.width as i32) / 2,
                 at.y + (screen.height as i32 - size.height as i32) / 2,
             ));
+        }
+        // A floating tool window is owned by its main window: the OS keeps it above and
+        // minimizes it with the owner.
+        if let Some(owner) = form.dock_owner
+            && let Some(handle) = self
+                .hosts
+                .values()
+                .find(|host| matches!(host.kind, HostKind::Native(id) if id == owner))
+                .and_then(|host| host.window.winit())
+                .and_then(|window| {
+                    use winit::raw_window_handle::HasWindowHandle;
+                    window.window_handle().ok().map(|handle| handle.as_raw())
+                })
+        {
+            // SAFETY: `handle` is the owner's live window handle. The owner form outlives
+            // its floating dock windows (`Ui::close` closes them with the owner).
+            attributes = unsafe { attributes.with_parent_window(Some(handle)) };
         }
         let window: Arc<dyn Window> = Arc::from(event_loop.create_window(attributes)?);
         let mut host = Host::new(HostWindow::Winit(window.clone()), HostKind::Native(id));
@@ -1006,6 +1094,17 @@ impl<A: Application> Runner<A> {
             WindowEvent::Moved(_) if matches!(host.kind, HostKind::Native(_)) => {
                 // Win32 closes menus when their window moves.
                 self.ui.close_all_popups();
+                let form = match &host.kind {
+                    HostKind::Native(id) => *id,
+                    _ => return,
+                };
+                if let Some(origin) = native_origin(host) {
+                    self.ui.set_form_origin(form, origin);
+                }
+                let panel = self.ui.forms.get(form).and_then(|form| form.dock_panel);
+                if let Some(panel) = panel {
+                    self.ui.sync_floating_rect(panel);
+                }
             }
             WindowEvent::CloseRequested => match &host.kind {
                 HostKind::Native(id) => self.ui.request_close(*id),
@@ -1048,6 +1147,17 @@ impl<A: Application> Runner<A> {
                     } else {
                         WindowState::Normal
                     };
+                }
+                let panel = self
+                    .ui
+                    .forms
+                    .get(match &host.kind {
+                        HostKind::Native(id) => *id,
+                        _ => return,
+                    })
+                    .and_then(|form| form.dock_panel);
+                if let Some(panel) = panel {
+                    self.ui.sync_floating_rect(panel);
                 }
                 host.window.request_redraw();
             }
@@ -1104,6 +1214,8 @@ impl<A: Application> Runner<A> {
                     host.modifiers = Modifiers::default();
                     host.held = input::MouseButtons::default();
                     self.focus_lost = true;
+                    // An auto-hide flyout closes when its window loses the focus.
+                    self.ui.close_dock_flyouts();
                 }
                 host.window.request_redraw();
                 // Activating a blocked owner (the taskbar, Alt+Tab) activates its modal form.
@@ -1405,18 +1517,80 @@ impl<A: Application> Runner<A> {
         };
         let sizes = FrameSizes::resolve(&self.ui.scheme, self.ui.theme.as_ref());
         match &host.drag {
-            Some(Drag::Move { form, grab }) => {
-                let size = host.logical_size();
-                if let Some(form) = self.ui.forms.get_mut(*form) {
-                    let mut origin = point - *grab;
-                    // Keep part of the caption reachable.
-                    origin.x = origin.x.clamp(40 - form.bounds.width, size.width - 40);
-                    origin.y = origin
-                        .y
-                        .clamp(0, (size.height - sizes.caption_height()).max(0));
-                    form.bounds = Rect::from_origin_size(origin, form.bounds.size());
-                    host.window.request_redraw();
+            Some(Drag::Move {
+                form,
+                grab,
+                managed,
+            }) => {
+                let managed = *managed;
+                let form = *form;
+                let grab = *grab;
+                let native = matches!(host.kind, HostKind::Native(_));
+                let layout = self.ui.forms.get(form).map(|f| {
+                    f.frame_layout(
+                        Rect::from_origin_size(f.bounds.origin(), f.bounds.size()),
+                        f.state,
+                        &self.ui.scheme,
+                        self.ui.theme.as_ref(),
+                        self.ui.ui_font(),
+                        self.ui.menu_text_style(),
+                    )
+                });
+                let inset = layout
+                    .map(|layout| layout.client.origin() - layout.outer.origin())
+                    .unwrap_or_default();
+                let outer = if native {
+                    match &host.kind {
+                        HostKind::Native(id) => {
+                            self.ui.form_origins.get(id).copied().unwrap_or_default()
+                        }
+                        _ => Point::default(),
+                    }
+                } else {
+                    self.ui.forms[form].bounds.origin()
+                };
+                let origin = if native {
+                    outer + inset + point - grab
+                } else {
+                    point - grab
+                };
+                if let Some(form_entry) = self.ui.forms.get_mut(form) {
+                    form_entry.bounds = Rect::from_origin_size(origin, form_entry.bounds.size());
                 }
+                if native {
+                    if let Some(window) = host.window.winit() {
+                        let scale = host.scale;
+                        window.set_outer_position(
+                            PhysicalPosition::new(origin.x * scale, origin.y * scale).into(),
+                        );
+                    }
+                    self.ui.set_form_origin(form, origin);
+                }
+                if managed {
+                    let cursor = origin + grab;
+                    if let Some(panel) = self.ui.forms.get(form).and_then(|f| f.dock_panel) {
+                        log::debug!("floating dock drag move cursor {cursor:?}");
+                        self.ui.floating_dock_drag(
+                            panel,
+                            crate::widgets::dock::DockPointerKind::Move,
+                            cursor,
+                        );
+                        self.ui.sync_floating_rect(panel);
+                    }
+                }
+                if !native {
+                    let size = host.logical_size();
+                    if let Some(form) = self.ui.forms.get_mut(form) {
+                        // Keep part of the caption reachable.
+                        let mut origin = form.bounds.origin();
+                        origin.x = origin.x.clamp(40 - form.bounds.width, size.width - 40);
+                        origin.y = origin
+                            .y
+                            .clamp(0, (size.height - sizes.caption_height()).max(0));
+                        form.bounds = Rect::from_origin_size(origin, form.bounds.size());
+                    }
+                }
+                host.window.request_redraw();
                 return;
             }
             Some(Drag::Resize {
@@ -1557,16 +1731,64 @@ impl<A: Application> Runner<A> {
             return;
         }
         let native = matches!(host.kind, HostKind::Native(_));
+        let dock_children: Vec<FormId> = self
+            .ui
+            .forms
+            .iter()
+            .filter(|(_, f)| f.dock_owner == Some(id) && !f.closed)
+            .map(|(child, _)| child)
+            .collect();
         if let HostKind::Desktop { z_order } = &mut host.kind {
             // Clicking a virtual window brings it to the front.
             z_order.retain(|form| *form != id);
             z_order.push(id);
+            // A floating dock window stays above its owner.
+            for child in dock_children {
+                z_order.retain(|form| *form != child);
+                z_order.push(child);
+            }
             host.window.request_redraw();
         }
         let Some(form) = self.ui.forms.get(id) else {
             return;
         };
+        let dock_panel = form.dock_panel;
+        let client_offset = layout.client.origin() - layout.outer.origin();
         match part {
+            Part::Caption if dock_panel.is_some() => {
+                let Some(panel) = dock_panel else { return };
+                if clicks >= 2 {
+                    self.ui.user_redock(panel);
+                    return;
+                }
+                let screen = if native {
+                    (match &host.kind {
+                        HostKind::Native(form) => {
+                            self.ui.form_origins.get(form).copied().unwrap_or_default()
+                        }
+                        _ => Point::default(),
+                    }) + client_offset
+                        + point
+                } else {
+                    point
+                };
+                let grab = if native {
+                    client_offset + point
+                } else {
+                    point - layout.outer.origin()
+                };
+                self.ui.floating_dock_drag(
+                    panel,
+                    crate::widgets::dock::DockPointerKind::Down,
+                    screen,
+                );
+                log::debug!("floating dock drag down at {screen:?}");
+                host.drag = Some(Drag::Move {
+                    form: id,
+                    grab,
+                    managed: true,
+                });
+            }
             Part::Caption if native => {
                 if let Some(window) = host.window.winit()
                     && let Err(error) = window.drag_window()
@@ -1578,6 +1800,7 @@ impl<A: Application> Runner<A> {
                 host.drag = Some(Drag::Move {
                     form: id,
                     grab: point - layout.outer.origin(),
+                    managed: false,
                 });
             }
             Part::Border(edge) if native => {
@@ -1649,6 +1872,32 @@ impl<A: Application> Runner<A> {
         if !dragging && self.popup_pointer(window_id, PointerKind::Up) {
             return;
         }
+        // Finish a managed drag of a floating dock window before the drag state goes.
+        let managed = self.hosts.get(&window_id).and_then(|host| match host.drag {
+            Some(Drag::Move {
+                form,
+                grab,
+                managed: true,
+            }) => Some((form, grab)),
+            _ => None,
+        });
+        if let Some((form, grab)) = managed {
+            let origin = self
+                .ui
+                .forms
+                .get(form)
+                .map(|form| form.bounds.origin())
+                .unwrap_or_default();
+            if let Some(panel) = self.ui.forms.get(form).and_then(|f| f.dock_panel) {
+                log::debug!("floating dock drag up at {origin:?}+{grab:?}");
+                self.ui.floating_dock_drag(
+                    panel,
+                    crate::widgets::dock::DockPointerKind::Up,
+                    origin + grab,
+                );
+                self.ui.sync_floating_rect(panel);
+            }
+        }
         let Some(host) = self.hosts.get_mut(&window_id) else {
             return;
         };
@@ -1696,7 +1945,10 @@ impl<A: Application> Runner<A> {
         }
         if let (HostKind::Native(_), Some(window)) = (&host.kind, host.window.winit().cloned()) {
             match button {
-                CaptionButton::Minimize => window.set_minimized(true),
+                CaptionButton::Minimize => {
+                    window.set_minimized(true);
+                    self.minimize_dock_children(id, true);
+                }
                 CaptionButton::Maximize => {
                     if cfg!(target_os = "macos") {
                         let position = window.outer_position().unwrap_or_default();
@@ -1704,25 +1956,62 @@ impl<A: Application> Runner<A> {
                     }
                     window.set_maximized(true);
                 }
-                CaptionButton::Restore => match host.maximized.take() {
-                    // winit won't restore a borderless window on macOS, because it doesn't
-                    // see it as maximized (`Host::is_maximized`): put the frame back directly.
-                    Some((position, size)) => {
-                        let _ = window.request_surface_size(size.into());
-                        window.set_outer_position(position.into());
+                CaptionButton::Restore => {
+                    match host.maximized.take() {
+                        // winit won't restore a borderless window on macOS, because it doesn't
+                        // see it as maximized (`Host::is_maximized`): put the frame back directly.
+                        Some((position, size)) => {
+                            let _ = window.request_surface_size(size.into());
+                            window.set_outer_position(position.into());
+                        }
+                        None => window.set_maximized(false),
                     }
-                    None => window.set_maximized(false),
-                },
+                    self.minimize_dock_children(id, false);
+                }
                 CaptionButton::Close | CaptionButton::Help => {}
             }
         } else if let Some(form) = self.ui.forms.get_mut(id) {
-            form.state = match button {
+            let state = match button {
                 CaptionButton::Minimize => WindowState::Minimized,
                 CaptionButton::Maximize => WindowState::Maximized,
                 CaptionButton::Restore | CaptionButton::Close => WindowState::Normal,
                 CaptionButton::Help => form.state,
             };
+            form.state = state;
+            let children: Vec<FormId> = self
+                .ui
+                .forms
+                .iter()
+                .filter(|(_, f)| f.dock_owner == Some(id))
+                .map(|(child, _)| child)
+                .collect();
+            for child in children {
+                if let Some(form) = self.ui.forms.get_mut(child) {
+                    form.state = state;
+                }
+            }
             self.ui.dirty = true;
+        }
+    }
+
+    /// Minimizes (or restores) every native floating window owned by `owner`.
+    fn minimize_dock_children(&mut self, owner: FormId, minimized: bool) {
+        let children: Vec<FormId> = self
+            .ui
+            .forms
+            .iter()
+            .filter(|(_, form)| form.dock_owner == Some(owner))
+            .map(|(id, _)| id)
+            .collect();
+        for child in children {
+            if let Some(host) = self
+                .hosts
+                .values()
+                .find(|host| matches!(host.kind, HostKind::Native(id) if id == child))
+                && let Some(window) = host.window.winit()
+            {
+                window.set_minimized(minimized);
+            }
         }
     }
 
@@ -2180,6 +2469,18 @@ fn layouts<M: Send + 'static>(ui: &Ui<M>, host: &Host) -> Vec<(FormId, FrameLayo
                 .collect()
         }
     }
+}
+
+/// A native host window's outer origin in logical desktop pixels.
+fn native_origin(host: &Host) -> Option<Point> {
+    let window = host.window.winit()?;
+    let outer = window.outer_position().ok()?;
+    let inset = window.surface_position();
+    let scale = host.scale;
+    Some(Point::new(
+        (outer.x + inset.x) / scale,
+        (outer.y + inset.y) / scale,
+    ))
 }
 
 /// The client area of `form` in `host`, in host logical pixels.

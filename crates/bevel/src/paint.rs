@@ -227,6 +227,18 @@ impl<'a> PaintCx<'a> {
         self.text.draw(origin, text, color, style, underline)
     }
 
+    /// Draws `text` rotated 90° clockwise from `origin` (the block's top-left); the run
+    /// reads top-to-bottom. Returns its length in logical pixels.
+    pub(crate) fn text_rotated_cw(
+        &mut self,
+        origin: Point,
+        text: &str,
+        color: Color,
+        style: TextStyle,
+    ) -> i32 {
+        self.text.draw_rotated_cw(origin, text, color, style)
+    }
+
     /// Draws a caption the way the widget's enabled state calls for: normal, or embossed
     /// when disabled.
     pub(crate) fn caption_text(

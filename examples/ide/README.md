@@ -20,9 +20,12 @@ The toolbar, menus, palette, dock host, Object Inspector, project tree, message 
 bar, splitters and the two code pages are real bevel widgets. The panes live in a
 `DockHost`: Object Inspector and Project Manager share the bottom-tabbed left zone, Messages
 is in the bottom zone, and Form1, Unit1.cpp and Unit1.h are document tabs in the centre. Drag
-a pane's caption or tab to re-dock it; View → Reset Layout restores the first arrangement.
-Set `BEVEL_DUMP_LAYOUT=1` to log the RON layout instead of writing it to disk. Only the form
-designer is a [`Canvas`] drawing:
+a pane's caption or tab to re-dock it; drop it outside the host to float it as its own tool
+window, double-click a caption or a floating title bar to toggle, pin a pane to collapse it to
+an edge tab (hover for the flyout), and use View → Float/Dock Active Pane or View → Reset
+Layout. F6 / Shift+F6 cycle panes. Set `BEVEL_DUMP_LAYOUT=1` to log the RON layout instead of
+writing it to disk, including floating rectangles and auto-hide state. Only the form designer
+is a [`Canvas`] drawing:
 
 - **Form1**: a dotted design grid with a Button, Edit, Label and CheckBox. Clicking a control
   selects it (eight resize handles); clicking the form background selects the form. The
@@ -41,9 +44,8 @@ designer is a [`Canvas`] drawing:
   and find/replace are still missing, and the UI face stands in for a monospace strike.
 
 `GAPS.md` lists everything the real tools do that this demo cannot, with an API suggestion
-for each: floating panes and auto-hide (M5 phase 2), document tab reordering, property
-grouping and sorting, modal font/colour pickers, a real code editor, toolbar customization,
-palette scrolling, designer drag/resize, and so on.
+for each: document tab reordering, property grouping and sorting, modal font/colour pickers, a
+real code editor, toolbar customization, palette scrolling, designer drag/resize, and so on.
 
 ## Theme fonts
 

@@ -21,18 +21,18 @@ editor groups) can be dragged by its caption and docked to an edge of the main w
 tabbed group, or floated as its own top-level window. Drop guides appear while dragging, and
 the layout is remembered per project.
 
-**Now.** `DockHost` and `DockPanel` exist (M5 phase 1). The host fills the client area with
+**Now.** `DockHost` and `DockPanel` exist (M5). The host fills the client area with
 left/right/top/bottom tool zones, a central document area and draggable splitters. Panes dock
 by dragging a caption or tab, with the library's target highlight, centre cross and edge
-markers; dropping on a zone centre joins its bottom-tabbed group. `Ui::dock_tool`,
-`dock_document`, `dock_to(panel, target, side)`, `close_panel`, `show_panel` and
-`activate_panel` are the API; `on_close`, `on_activate` and `on_layout_changed` report user
-actions only. The demo's Object Inspector and Project Manager share the left zone, Messages
-is at the bottom, and Form1/Unit1.cpp/Unit1.h are document tabs.
+markers; dropping on a zone centre joins its bottom-tabbed group, and dropping outside the
+host floats the pane as its own tool window. `Ui::dock_tool`, `dock_document`,
+`dock_to(panel, target, side)`, `float`, `redock`, `close_panel`, `show_panel` and
+`activate_panel` are the API; `on_close`, `on_activate`, `on_state_changed` and
+`on_layout_changed` report user actions only. The demo's Object Inspector and Project Manager
+share the left zone, Messages is at the bottom, and Form1/Unit1.cpp/Unit1.h are document tabs.
+View → Float Active Pane / Dock Active Pane (Ctrl+Shift+F / Ctrl+Shift+D) exercise the API.
 
-**Still wanted.** Floating panes (`DockSide::Float` is accepted but does nothing yet),
-auto-hide flyouts, document tab reordering/splitting, the overflow dropdown, and native
-window management (phase 2).
+**Still wanted.** Document tab reordering/splitting and the overflow dropdown.
 
 ### 2. Tool-window captions, close and pin buttons, auto-hide
 
@@ -42,9 +42,13 @@ hover. Floating panes get a normal resizable frame.
 
 **Partly.** The VS2002-style caption exists: title, close `×`, pin and active/inactive
 caption colours in Classic, XP and Vista. `DockPanel::closable`/`pinnable` are real options
-and closing emits `on_close`. The pin toggles a stored flag and reports a layout change but
-does not collapse the pane yet; auto-hide and floating frames are phase 2, along with
-`DockPanelState { docked, floating, auto_hidden }`.
+and closing emits `on_close`. The pin now collapses the pane to a tab on its edge's auto-hide
+strip; hovering the tab opens a flyout over the client area (400 ms delay), and pointer-leave
+(300 ms) or Esc hides it. Floating panes get a small resizable tool-window frame with a title
+and one close button; `DockPanelState { Docked, Floating, AutoHidden }` and
+`on_state_changed` report the state. The remaining gaps are cosmetic: the vertical strip
+labels are stacked letters because the draw list has no glyph rotation, and Alt+- (the system
+window menu) is not implemented.
 
 ### 3. Tabbed document groups
 
@@ -64,11 +68,11 @@ marker and no overflow dropdown yet; overflow tabs scroll with the arrows.
 and restores them on open.
 
 **Now.** `DockLayout::save()` and `DockLayout::load()` are RON with stable `DockPanel::id`
-keys. The layout records each pane's side, document/closed/active flags, group order and the
-four zone sizes; `Ui::save_dock_layout`/`apply_dock_layout` wrap it and `reset_dock_layout`
-restores the first arrangement. The IDE uses Reset Layout and does not write a file by
-default; setting `BEVEL_DUMP_LAYOUT` logs the RON. Floating rectangles and auto-hide state
-join the layout in phase 2.
+keys. The layout records each pane's side, document/closed/active flags, group order, the
+four zone sizes, floating rectangles and auto-hide state; phase-1 strings still load because
+the new fields default. `Ui::save_dock_layout`/`apply_dock_layout` wrap it and
+`reset_dock_layout` restores the first arrangement. The IDE uses Reset Layout and does not
+write a file by default; setting `BEVEL_DUMP_LAYOUT` logs the RON.
 
 ## Object Inspector and property editing
 

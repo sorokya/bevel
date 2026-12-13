@@ -74,13 +74,16 @@ untracked in `target/reference/`.
 - **M4 – XP/Vista (done 2026-12-12)**: data-driven themes, `atlas-gen`, two-role recoloring,
   XP and Vista art/fonts, HiDPI, the `appearance` editor and theme switching in the
   examples/tests. See [M4.md](docs/milestones/M4.md).
-- **M5 – docking (in progress, phase 1 done)**: in-window `DockHost`/`DockPanel`, four tool
-  zones with splitters, VS2002 tool captions, bottom tool tabs, top document tabs,
-  drag-to-dock guides, `DockLayout` RON persistence, Reset Layout, the IDE conversion, and the
-  dock harness snapshots. Floating virtual/native panes, auto-hide flyouts, the Wayland
-  `xdg-toplevel-drag-v1` path and the desktop/browser dock matrix are phase 2. See
-  [docs/milestones/M5.md](docs/milestones/M5.md).
-- **Next on the roadmap**: M5 phase 2, then M6 polish.
+- **M5 – docking (done)**: in-window `DockHost`/`DockPanel`, four tool zones with splitters,
+  VS2002 tool captions, bottom tool tabs, top document tabs, drag-to-dock guides, `DockLayout`
+  RON persistence, Reset Layout, the IDE conversion, and the dock harness snapshots. Phase 2
+  adds floating native/virtual tool windows with small tool-window captions, auto-hide
+  strips and flyouts with rotated vertical labels, `DockPanelState`/state messages, F6 pane
+  cycling, the persisted floating/auto-hide state, the browser snapshots and the
+  Linux/`desktop-test dock` matrix. The Wayland
+  `xdg-toplevel-drag-v1` path is documented as not used; the in-client tab/title-bar gestures
+  are the fallback. See [docs/milestones/M5.md](docs/milestones/M5.md).
+- **Next on the roadmap**: M6 polish.
 
 A new milestone gets a `docs/milestones/Mn.md` following the existing files: a `**Goal:**` line,
 `## Done when`, `## Decisions`, numbered work sections with checkboxes under `## Work items`,
@@ -153,7 +156,8 @@ cargo xtask remote win -- cargo xtask gui-run -- cargo xtask measure --example g
 `remote` copies tracked and new (not ignored) files to `~/bevel` and runs the command over
 SSH; `--fetch` copies results back. Windows/macOS windows must be opened inside the logged-in
 desktop session via `cargo xtask gui-run -- <command>`. `BEVEL_SSH` overrides the ssh command.
-`desktop-test` accepts `window`, `popup`, `keys`, `themes`, `explorer`, `mapper` or `all`.
+`desktop-test` accepts `window`, `popup`, `keys`, `themes`, `explorer`, `mapper`, `dock` or
+`all`.
 
 A change touching platform, input or window code must pass on every platform: Linux
 X11/Wayland (`cargo xtask linux-ui`), browsers (`cargo xtask web-test`), and real

@@ -40,6 +40,12 @@ pub(crate) struct FrameSizes {
     client_separator: bool,
     /// Classic button insets are measured from the border, themed ones from the window.
     from_classic: bool,
+    /// A tool window's small caption height, close button and title weight.
+    tool_caption_height: i32,
+    tool_button: Size,
+    tool_button_top: i32,
+    tool_button_right: i32,
+    tool_caption_bold: bool,
     /// Whether the caption starts at the window's top edge (XP's frame side bands start
     /// below it) instead of below a Classic border.
     caption_at_top: bool,
@@ -69,6 +75,11 @@ impl FrameSizes {
             from_classic: true,
             caption_at_top: false,
             caption_full_width: false,
+            tool_caption_height: 15,
+            tool_button: Size::new(12, 12),
+            tool_button_top: 2,
+            tool_button_right: 2,
+            tool_caption_bold: false,
         }
     }
 
@@ -117,6 +128,26 @@ impl FrameSizes {
             from_classic: false,
             caption_at_top: true,
             caption_full_width: true,
+            tool_caption_height: if metrics.tool_caption_height > 0 {
+                metrics.tool_caption_height
+            } else {
+                metrics.fixed_caption_height.max(16)
+            },
+            tool_button: Size::new(
+                if metrics.tool_caption_button_width > 0 {
+                    metrics.tool_caption_button_width
+                } else {
+                    (metrics.tool_caption_height.max(16) - 4).max(8)
+                },
+                if metrics.tool_caption_button_height > 0 {
+                    metrics.tool_caption_button_height
+                } else {
+                    (metrics.tool_caption_height.max(16) - 4).max(8)
+                },
+            ),
+            tool_button_top: metrics.tool_caption_button_top.max(0),
+            tool_button_right: metrics.tool_caption_button_right.max(0),
+            tool_caption_bold: metrics.tool_caption_bold,
         }
     }
 
@@ -137,6 +168,12 @@ impl FrameSizes {
     /// A resizable window's caption height.
     pub(crate) fn caption_height(&self) -> i32 {
         self.caption_height
+    }
+
+    /// The caption height of a tool-window frame: the size of a dock panel's caption, one
+    /// text line with three pixels above and below, clamped like the dock host's.
+    pub(crate) fn tool_caption_height(&self) -> i32 {
+        self.tool_caption_height.clamp(14, 24)
     }
 
     /// The smallest outer size a window can be resized to.
@@ -234,6 +271,10 @@ pub enum BorderStyle {
     /// A fixed 3 px dialog frame with only a close button (`bsDialog`), as message boxes
     /// and dialogs have.
     Dialog,
+    /// A small resizable tool-window frame with a title and one close button: the frame a
+    /// floating [`DockPanel`](crate::DockPanel) gets (VS2002's floating tool window). The
+    /// caption is the height of a tool caption, not a full title bar.
+    ToolWindow,
 }
 
 /// The computed frame geometry of one window.
@@ -252,6 +293,8 @@ pub(crate) struct FrameLayout {
     pub style: BorderStyle,
     /// Whether a one-pixel face-colored line separates the caption from the client.
     client_separator: bool,
+    /// Whether a tool window's title uses the bold strike.
+    tool_caption_bold: bool,
 }
 
 impl FrameLayout {
@@ -259,12 +302,13 @@ impl FrameLayout {
         // Maximized windows have no visible border, as on Win32 where it is pushed off-screen.
         let border = match (state, style) {
             (WindowState::Maximized, _) => 0,
-            (_, BorderStyle::Sizeable) => sizes.resizable_border,
+            (_, BorderStyle::Sizeable | BorderStyle::ToolWindow) => sizes.resizable_border,
             (_, BorderStyle::Dialog) => sizes.fixed_border,
         };
         let caption_height = match style {
             BorderStyle::Sizeable => sizes.caption_height,
             BorderStyle::Dialog => sizes.fixed_caption_height,
+            BorderStyle::ToolWindow => sizes.tool_caption_height(),
         };
         let caption = if sizes.caption_full_width {
             // XP/Vista captions span the full window width: the side bands begin below
@@ -281,6 +325,7 @@ impl FrameLayout {
         let button = match style {
             BorderStyle::Sizeable => sizes.button,
             BorderStyle::Dialog => sizes.fixed_button,
+            BorderStyle::ToolWindow => sizes.tool_button,
         };
         let client_top = caption.bottom() + i32::from(sizes.client_separator);
         let client = Rect::new(
@@ -303,10 +348,17 @@ impl FrameLayout {
                 sizes.close_gap,
                 sizes.button_gap,
             ),
+            BorderStyle::ToolWindow => (
+                sizes.tool_button_top,
+                sizes.tool_button_right,
+                sizes.close_gap,
+                sizes.button_gap,
+            ),
         };
         // Classic measures the inset from the caption's edge (the border), so a maximized
         // window keeps its 2 px margin; XP's measured offsets are from the window's edge.
-        let (top, right) = if sizes.from_classic {
+        // A tool window's insets are always from its window edge.
+        let (top, right) = if sizes.from_classic && style != BorderStyle::ToolWindow {
             (border + top, border + right)
         } else {
             (top, right)
@@ -320,7 +372,9 @@ impl FrameLayout {
         let middle = close.translate(Point::new(-(close_gap + button.width), 0));
         let left = middle.translate(Point::new(-(button_gap + button.width), 0));
         let buttons = match (style, state) {
-            (BorderStyle::Dialog, _) => vec![(CaptionButton::Close, close)],
+            (BorderStyle::Dialog | BorderStyle::ToolWindow, _) => {
+                vec![(CaptionButton::Close, close)]
+            }
             (_, WindowState::Normal) => vec![
                 (CaptionButton::Minimize, left),
                 (CaptionButton::Maximize, middle),
@@ -345,10 +399,12 @@ impl FrameLayout {
             client,
             menu: None,
             buttons,
-            resizable: state == WindowState::Normal && style == BorderStyle::Sizeable,
+            resizable: state == WindowState::Normal
+                && matches!(style, BorderStyle::Sizeable | BorderStyle::ToolWindow),
             close_enabled: true,
             style,
             client_separator: sizes.client_separator,
+            tool_caption_bold: sizes.tool_caption_bold,
         }
     }
 
@@ -499,6 +555,7 @@ pub(crate) fn paint(
     let caption_part = match layout.style {
         BorderStyle::Sizeable => "Caption",
         BorderStyle::Dialog => "CaptionFixed",
+        BorderStyle::ToolWindow => "SmallCaption",
     };
     let caption_state = if look.active {
         PartState::Active
@@ -507,14 +564,14 @@ pub(crate) fn paint(
     };
     let frame_name = match layout.style {
         BorderStyle::Sizeable => "Window.Frame.Resizable",
-        BorderStyle::Dialog => "Window.Frame.Fixed",
+        BorderStyle::Dialog | BorderStyle::ToolWindow => "Window.Frame.Fixed",
     };
     let themed_frame = cx.nine_slice_named(frame_name, outer);
     let themed_caption = cx.nine_slice_part("Window", caption_part, caption_state, layout.caption);
 
     if !themed_frame && layout.border > 0 {
         let list = cx.list();
-        let border = if layout.style == BorderStyle::Dialog {
+        let border = if matches!(layout.style, BorderStyle::Dialog | BorderStyle::ToolWindow) {
             s.button_face
         } else if look.active {
             s.active_border
@@ -562,6 +619,8 @@ pub(crate) fn paint(
             });
         let part = if single {
             "CloseButtonSingle"
+        } else if layout.style == BorderStyle::ToolWindow && *button == CaptionButton::Close {
+            "SmallCloseButton"
         } else {
             button.part()
         };
@@ -569,7 +628,13 @@ pub(crate) fn paint(
     }
 
     // Caption text, left-aligned and clipped short of the buttons.
-    let style = cx.caption_style();
+    let style = if layout.style == BorderStyle::ToolWindow {
+        let mut style = cx.ui_style();
+        style.bold = layout.tool_caption_bold;
+        style
+    } else {
+        cx.caption_style()
+    };
     let height = cx.measure(caption, style).height;
     let content = cx.content_margins("Window", caption_part, caption_state);
     let x = if themed_caption {
@@ -648,6 +713,10 @@ fn paint_caption_button(
 
     // Glyphs, positioned as Marlett draws them in a 16×14 button.
     let (offset, rows): (Point, &[&str]) = match button {
+        CaptionButton::Close if rect.width < 14 => (
+            Point::new((rect.width - 5).max(0) / 2, (rect.height - 5).max(0) / 2),
+            &["#...#", ".#.#.", "..#..", ".#.#.", "#...#"],
+        ),
         CaptionButton::Close => (
             Point::new(4, 3),
             &[
@@ -808,6 +877,27 @@ mod tests {
             (shrunk.right(), shrunk.bottom()),
             (bounds.right(), bounds.bottom())
         );
+    }
+
+    #[test]
+    fn tool_windows_keep_a_sizing_border_with_a_small_caption() {
+        let sizes = FrameSizes::classic(&Metrics::default());
+        let layout = FrameLayout::new(
+            Rect::new(0, 0, 300, 200),
+            WindowState::Normal,
+            &sizes,
+            BorderStyle::ToolWindow,
+        );
+        assert_eq!(layout.border, sizes.resizable_border);
+        assert!(
+            layout.resizable,
+            "a tool window still resizes from its edges"
+        );
+        assert_eq!(layout.caption.height, 15);
+        assert_eq!(layout.client.y, 20, "caption plus the client separator");
+        let close = layout.button_rect(CaptionButton::Close).unwrap();
+        assert_eq!(close, Rect::new(286, 2, 12, 12));
+        assert_eq!(layout.buttons.len(), 1, "no minimize or maximize");
     }
 
     #[test]

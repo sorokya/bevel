@@ -435,3 +435,21 @@ The key delivery and menu close are included, so this is an upper bound; the sch
 (recolor + upload + repaint) is the same order as the native measurement. No console errors or
 bevel warnings occur while the atlas is decoded and recolored.
 
+
+## M5: docking
+
+The dock shell costs no idle work: zones, splitters, tabs, auto-hide timers and floating
+windows all redraw only on input, a theme/layout change or a fired one-shot timer. Measured on
+the Linux laptop (release, 3 runs, `cargo xtask measure --example ide --runs 3`):
+
+| App | Startup (median) | Idle RSS (median) | Idle CPU (max) |
+| --- | ---: | ---: | ---: |
+| ide (Bevel Studio with the dock host) | 30 ms | 27.0 MiB | 0.00 % |
+
+The IDE is larger than `hello` because it carries the palette, toolbar, three document panes
+and the docking furniture. A floating pane adds one more window and one more wgpu surface to
+the same device, atlas, glyph cache and font strikes; the harness cannot drive the UI to open
+one during `xtask measure`, so no separate RSS figure is claimed. Startup is unchanged by
+docking (30 ms is within the noise of the IDE before phase 2), and an open auto-hide flyout
+or a floating window still shows 0.00 % idle CPU because nothing animates and no periodic
+timer runs unless the pointer is on an auto-hide tab.

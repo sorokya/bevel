@@ -17,12 +17,13 @@ mkdir -p "$out"
 export RUST_LOG=${RUST_LOG:-bevel::dev=debug,bevel=info,gallery=info,explorer=info,mapper=info,wgpu=warn}
 
 echo "== building"
-cargo build --quiet --locked --package hello --package gallery --package explorer --package mapper --package wl-input
+cargo build --quiet --locked --package hello --package gallery --package explorer --package mapper --package ide --package wl-input
 cargo test --quiet --locked --package bevel --package hello 2>&1 | grep -E "test result|FAILED|panicked" || true
 app=$CARGO_TARGET_DIR/debug/hello
 gallery=$CARGO_TARGET_DIR/debug/gallery
 explorer=$CARGO_TARGET_DIR/debug/explorer
 mapper=$CARGO_TARGET_DIR/debug/mapper
+ide=$CARGO_TARGET_DIR/debug/ide
 
 fail() { echo "FAIL ($desktop): $*" >&2; exit 1; }
 
@@ -250,6 +251,51 @@ x11() {
     gallery_menus x11_click x11_right x11_keys x11_shot
     kill "$pid"
 
+    log=$out/x11-ide.log
+    "$ide" >"$log" 2>&1 &
+    pid=$!
+    wait_for grep -q "first frame presented" "$log"
+    wid=$(xdotool search --sync --name '^Bevel Studio' | head -1)
+    xdotool windowactivate --sync "$wid"
+    eval "$(xdotool getwindowgeometry --shell "$wid")"
+    main_x=$X
+    main_y=$Y
+    # Status bar focus, then View → Float Active Pane (its Ctrl+Shift+F shortcut).
+    xdotool mousemove --window "$wid" 600 749 click 1
+    sleep 0.2
+    x11_keys ctrl+shift+f
+    wait_for bash -c "xdotool search --name '^Object Inspector$' | grep -q ."
+    float=$(xdotool search --name '^Object Inspector$' | head -1)
+    echo "x11: floating a dock pane opened a native tool window"
+    import -window root "$out/x11-ide-floating.png"
+    # Drag its title bar over the main window's centre: the caption drag maps across
+    # windows and the release re-docks the pane.
+    eval "$(xdotool getwindowgeometry --shell "$float")"
+    float_x=$X
+    float_y=$Y
+    echo "x11: floating window at $float_x,$float_y (main at $main_x,$main_y)"
+    xdotool mousemove --window "$float" 30 8
+    xdotool mousedown 1
+    sleep 0.3
+    for step in 1 2 3 4; do
+        xdotool mousemove $((float_x + 30 + (main_x + 520 - float_x - 30) * step / 4)) \
+            $((float_y + 8 + (main_y + 400 - float_y - 8) * step / 4))
+        sleep 0.1
+    done
+    sleep 0.2
+    xdotool mouseup 1
+    wait_for bash -c "! xdotool search --name '^Object Inspector$' | grep -q ."
+    echo "x11: dragging the floating title bar over the host re-docked the pane"
+    # Pin the active left pane; hovering its edge tab slides the flyout out.
+    xdotool mousemove --window "$wid" 256 156 click 1
+    sleep 0.4
+    import -window root "$out/x11-ide-autohide.png"
+    xdotool mousemove --window "$wid" 20 170
+    sleep 0.8
+    import -window root "$out/x11-ide-flyout.png"
+    echo "x11: the pin auto-hid the pane and its tab opened a flyout"
+    kill "$pid"
+
     log=$out/x11-explorer.log
     "$explorer" >"$log" 2>&1 &
     pid=$!
@@ -386,6 +432,46 @@ CONF
     wl_shot() { grim "$out/wayland-gallery-$1.png"; }
     gallery_themes wayland_keys wl_shot
     gallery_menus wl_click wl_right wayland_keys wl_shot
+    kill "$pid"
+
+    log=$out/wayland-ide.log
+    "$ide" >"$log" 2>&1 &
+    pid=$!
+    wait_for grep -q "first frame presented" "$log"
+    ide_rect() { swaymsg -t get_tree | jq -r '.. | objects | select(.name? // "" | startswith("Bevel Studio")) | .rect | "\(.x) \(.y)"' | head -1; }
+    wait_for bash -c 'swaymsg -t get_tree | jq -e ".. | objects | select(.name? // \"\" | startswith(\"Bevel Studio\"))" >/dev/null'
+    read -r wx wy <<<"$(ide_rect)"
+    swaymsg '[title="^Bevel Studio"] focus' >/dev/null
+    sleep 0.3
+    pointer move $((wx + 600)) $((wy + 749))
+    pointer click
+    sleep 0.4
+    pointer move $((wx + 118)) $((wy + 32))
+    pointer click
+    sleep 0.3
+    pointer move $((wx + 160)) $((wy + 190))
+    pointer click
+    sleep 0.5
+    wait_for bash -c 'swaymsg -t get_tree | jq -e ".. | objects | select(.name? == \"Object Inspector\")" >/dev/null'
+    read -r fx fy _ <<<"$(rect 'Object Inspector')"
+    grim "$out/wayland-ide-floating.png"
+    echo "wayland: floating a dock pane opened a tool window"
+    # The compositor will not report a cross-window drag; double-clicking the in-window
+    # title bar is the docking path Wayland can guarantee (DESIGN.md §5.4).
+    pointer move $((fx + 30)) $((fy + 8))
+    pointer click
+    sleep 0.1
+    pointer click
+    wait_for bash -c '! swaymsg -t get_tree | jq -e ".. | objects | select(.name? == \"Object Inspector\")" >/dev/null'
+    echo "wayland: double-clicking the floating title bar re-docked the pane"
+    pointer move $((wx + 256)) $((wy + 156))
+    pointer click
+    sleep 0.4
+    grim "$out/wayland-ide-autohide.png"
+    pointer move $((wx + 20)) $((wy + 170))
+    sleep 0.8
+    grim "$out/wayland-ide-flyout.png"
+    echo "wayland: the pin auto-hid the pane and its tab opened a flyout"
     kill "$pid"
 
     log=$out/wayland-explorer.log

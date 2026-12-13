@@ -4211,5 +4211,153 @@ RoundedRect(
                 fill: Solid((role: "prog_border")),
             ),
         ],
+        // M5: the small Aero Basic tool-window caption and close button. Derived from the
+        // measured main caption and close ramp; no Vista VM capture shows a tool window.
+        "Window.SmallCaption.Active": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 96, height: 18),
+                radius: (top_left: 4, top_right: 4, bottom_right: 0, bottom_left: 0),
+                hard: true,
+                fill: Gradient(
+                    rect: (x: 0, y: 0, width: 96, height: 18),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.030, role: "cap_highlight"),
+                        (at: 0.150, role: "cap_grad_top"),
+                        (at: 0.500, role: "cap_grad_mid"),
+                        (at: 0.850, role: "cap_grad_bottom"),
+                        (at: 0.970, role: "cap_highlight"),
+                    ],
+                ),
+                border: (role: "cap_line_dark", width: 1),
+            ),
+            Gradient(
+                rect: (x: 1, y: 17, width: 94, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.500, role: "cap_bottom_line"),
+                ],
+            ),
+        ],
+        "Window.SmallCaption.Inactive": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 96, height: 18),
+                radius: (top_left: 4, top_right: 4, bottom_right: 0, bottom_left: 0),
+                hard: true,
+                fill: Gradient(
+                    rect: (x: 0, y: 0, width: 96, height: 18),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.030, role: "cap_inactive_highlight"),
+                        (at: 0.150, role: "cap_inactive_top"),
+                        (at: 0.500, role: "cap_inactive_mid"),
+                        (at: 0.850, role: "cap_inactive_bottom"),
+                        (at: 0.970, role: "cap_inactive_highlight"),
+                    ],
+                ),
+                border: (role: "cap_inactive_line", width: 1),
+            ),
+            Gradient(
+                rect: (x: 1, y: 17, width: 94, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.500, role: "cap_inactive_line"),
+                ],
+            ),
+        ],
+        "Window.SmallCloseButton.Normal": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 15, height: 15),
+                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                fill: Solid((role: "close_border")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 13, height: 13),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Gradient(
+                    rect: (x: 1, y: 1, width: 13, height: 13),
+                    direction: Diagonal,
+                    stops: [
+                        (at: 0.080, role: "close_top"),
+                        (at: 0.350, role: "close_upper"),
+                        (at: 0.600, role: "close_face"),
+                        (at: 0.880, role: "close_lower"),
+                        (at: 0.960, role: "close_bottom"),
+                    ],
+                ),
+            ),
+            Pattern(
+                at: (4, 4),
+                rows: ["#.....#", ".#...#.", "..#.#..", "...#...", "..#.#..", ".#...#.", "#.....#"],
+                colors: { "#": (role: "close_glyph") },
+            ),
+        ],
+        "Window.SmallCloseButton.Hot": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 15, height: 15),
+                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                fill: Solid((role: "close_hot_border")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 13, height: 13),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Gradient(
+                    rect: (x: 1, y: 1, width: 13, height: 13),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "close_hot_top"),
+                        (at: 0.550, role: "close_hot_face"),
+                        (at: 1.000, role: "close_hot_bottom"),
+                    ],
+                ),
+            ),
+            Pattern(
+                at: (4, 4),
+                rows: ["#.....#", ".#...#.", "..#.#..", "...#...", "..#.#..", ".#...#.", "#.....#"],
+                colors: { "#": (role: "close_glyph") },
+            ),
+        ],
+        "Window.SmallCloseButton.Pressed": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 15, height: 15),
+                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                fill: Solid((role: "close_pressed_border")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 13, height: 13),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Gradient(
+                    rect: (x: 1, y: 1, width: 13, height: 13),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "close_pressed_top"),
+                        (at: 0.550, role: "close_pressed_face"),
+                        (at: 1.000, role: "close_pressed_bottom"),
+                    ],
+                ),
+            ),
+            Pattern(
+                at: (5, 4),
+                rows: ["#.....#", ".#...#.", "..#.#..", "...#...", "..#.#..", ".#...#.", "#.....#"],
+                colors: { "#": (role: "close_glyph") },
+            ),
+        ],
+        "Window.SmallCloseButton.Disabled": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 15, height: 15),
+                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                fill: Solid((role: "cb_disabled_border")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 13, height: 13),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Solid((role: "cb_disabled_face")),
+            ),
+            Pattern(
+                at: (4, 4),
+                rows: ["#.....#", ".#...#.", "..#.#..", "...#...", "..#.#..", ".#...#.", "#.....#"],
+                colors: { "#": (role: "cb_disabled_glyph") },
+            ),
+        ],
     },
 )

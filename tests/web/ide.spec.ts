@@ -47,5 +47,21 @@ test("ide: designer selection and theme switching", async ({ page }) => {
   await page.keyboard.press("ArrowDown");
   await andFrame(page, () => page.keyboard.press("Enter"));
   await expect(page).toHaveScreenshot("ide-xp.png");
+
+  // View → Float Active Pane: the active tool pane becomes a virtual tool window over the
+  // main one.
+  await andFrame(page, () => page.mouse.click(600, 749));
+  await page.keyboard.press("Alt+v");
+  for (let i = 0; i < 7; i++) await page.keyboard.press("ArrowDown");
+  await andFrame(page, () => page.keyboard.press("Enter"));
+  await expect(page).toHaveScreenshot("ide-floating.png");
+
+  // Pin the Project Manager to the left auto-hide strip and hover its tab: the flyout
+  // opens over the docked panes.
+  await andFrame(page, () => page.mouse.click(256, 156));
+  await expect(page).toHaveScreenshot("ide-autohide.png");
+  await andFrame(page, () => page.mouse.move(20, 170));
+  await page.waitForTimeout(700);
+  await expect(page).toHaveScreenshot("ide-flyout.png");
   expect(problems).toEqual([]);
 });

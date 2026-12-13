@@ -187,6 +187,28 @@ impl DrawList {
         self.quad_at(dest, uvs, [tint; 4], TextureSource::Atlas, false);
     }
 
+    /// Draws the texels `source` into `dest`, rotated by a quarter turn: `clockwise`
+    /// chooses 90° clockwise (the first texel column ends up along the top edge) or 90°
+    /// counter-clockwise. Quarter turns swap the bitmap's axes exactly, so glyphs stay
+    /// pixel-exact at every `ui_scale`.
+    pub(crate) fn image_device_rotated(
+        &mut self,
+        dest: Rect,
+        source: Rect,
+        tint: Color,
+        clockwise: bool,
+    ) {
+        let [tl, tr, br, bl] = image_uvs(source);
+        // The destination's top-left, top-right, bottom-right and bottom-left sample the
+        // source's corners in rotated order.
+        let uvs = if clockwise {
+            [bl, tl, tr, br]
+        } else {
+            [tr, br, bl, tl]
+        };
+        self.quad_at(dest, uvs, [tint; 4], TextureSource::Atlas, false);
+    }
+
     /// Fills `rect` in device pixels, without multiplying by the list's `ui_scale`.
     pub fn fill_rect_device(&mut self, rect: Rect, color: Color) {
         let uv = Atlas::white_uv();
@@ -432,6 +454,29 @@ mod tests {
         list.reset(1);
         list.fill_rect(Rect::new(0, 0, 0, 5), Color::rgb(0));
         assert!(list.vertices.is_empty());
+    }
+
+    #[test]
+    fn rotated_images_permute_the_source_corners() {
+        let mut list = DrawList::new();
+        list.reset(1);
+        let source = Rect::new(2, 4, 5, 3);
+        list.image_device_rotated(Rect::new(10, 20, 3, 5), source, Color::rgb(0), true);
+        let positions: Vec<_> = list.vertices.iter().map(|v| v.position).collect();
+        let uvs: Vec<_> = list.vertices.iter().map(|v| v.uv).collect();
+        assert_eq!(
+            positions,
+            [[10.0, 20.0], [13.0, 20.0], [13.0, 25.0], [10.0, 25.0]]
+        );
+        assert_eq!(
+            uvs,
+            [
+                Atlas::uv(source.x, source.bottom()),
+                Atlas::uv(source.x, source.y),
+                Atlas::uv(source.right(), source.y),
+                Atlas::uv(source.right(), source.bottom()),
+            ]
+        );
     }
 
     #[test]

@@ -33,7 +33,7 @@ testing (docs/testing.md):
           Playwright tests of the browser build in Chromium (WebGL2 and WebGPU)
   remote <host> [--fetch <path>]... -- <command...>
           copy the working tree to ~/bevel on an SSH host and run a command there
-  desktop-test [window|popup|keys|explorer|mapper|all]
+  desktop-test [window|popup|keys|themes|explorer|mapper|dock|all]
           real windows with OS-level input on Windows and macOS (tools/desktop-drive); run it
           on the machine, e.g. `cargo xtask remote mac -- cargo xtask desktop-test`
   gui-run [--timeout <seconds>] [--env NAME=VALUE]... -- <command...>

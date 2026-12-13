@@ -32,9 +32,10 @@ fn main() {
         ["themes", exe] => drive::themes(exe),
         ["explorer", exe] => drive::explorer(exe),
         ["mapper", exe] => drive::mapper(exe),
+        ["dock", exe] => drive::dock(exe),
         ["list"] => drive::list(),
         _ => Err(
-            "usage: desktop-drive (window <hello> | popup <spike-popup> | keys <gallery> | themes <gallery> | explorer <explorer> | mapper <mapper> | list)"
+            "usage: desktop-drive (window <hello> | popup <spike-popup> | keys <gallery> | themes <gallery> | explorer <explorer> | mapper <mapper> | dock <ide> | list)"
                 .into(),
         ),
     };
@@ -939,6 +940,58 @@ mod drive {
         pointer.click(at(parent, WIDTH, 200, 60))?;
         app.wait_windows(1)?;
         println!("ok: clicking the parent closed the popup");
+        Ok(())
+    }
+
+    /// ide: float a tool pane into a native window (View → Float Active Pane), then dock it
+    /// again by double-clicking the floating title bar.
+    pub fn dock(exe: &str) -> Result {
+        const WIDTH: i32 = 1040;
+        let mut input = permissions()?;
+        let mut app = App::launch(exe)?;
+        let main = app.settled()?;
+        println!("window at {main:?}");
+        screenshot("dock-start", &[main]);
+
+        // Activate the window on its status bar, then View → Float Active Pane's shortcut.
+        input.click(at(main, WIDTH, 600, 749))?;
+        input.key(&[Key::Control, Key::Shift], Key::Unicode('f'))?;
+        wait("the pane to float", || Ok(app.logged("Pane floated", "")))?;
+        let rects = app.wait_windows(2)?;
+        let floating = rects[1];
+        println!("floating window at {floating:?}");
+        screenshot("dock-floating", &rects);
+        if floating.w >= main.w {
+            return Err(
+                format!("the floating window {floating:?} is not smaller than {main:?}").into(),
+            );
+        }
+
+        // Double-click its title bar: the pane docks and the window closes.
+        let scale = f64::from(main.w) / f64::from(WIDTH);
+        let at_float = |x: i32, y: i32| {
+            (
+                floating.x + (f64::from(x) * scale).round() as i32,
+                floating.y + (f64::from(y) * scale).round() as i32,
+            )
+        };
+        input.click(at_float(30, 8))?;
+        input.click(at_float(30, 8))?;
+        wait("the pane to dock", || Ok(app.logged("dock pane", "docked")))?;
+        app.wait_windows(1)?;
+        println!("ok: double-clicking the floating title bar docked the pane");
+
+        // Pin the active left pane to the auto-hide strip, then hover its tab.
+        input.click(at(main, WIDTH, 256, 156))?;
+        wait("the pane to auto-hide", || {
+            Ok(app.logged("dock pane", "auto-hidden"))
+        })?;
+        screenshot("dock-autohide", &[main]);
+        input.to((main.x + 20, main.y + 170))?;
+        pause(700);
+        screenshot("dock-flyout", &[main]);
+        println!("ok: the pin auto-hid the pane and its tab opened a flyout");
+        app.child.kill().ok();
         Ok(())
     }
 }

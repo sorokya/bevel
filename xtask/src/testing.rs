@@ -325,6 +325,7 @@ pub fn desktop_test(args: &[String]) -> Result {
         "themes" => &[("themes", "gallery")],
         "explorer" => &[("explorer", "explorer")],
         "mapper" => &[("mapper", "mapper")],
+        "dock" => &[("dock", "ide")],
         "all" => &[
             ("window", "hello"),
             ("popup", "spike-popup"),
@@ -332,6 +333,7 @@ pub fn desktop_test(args: &[String]) -> Result {
             ("themes", "gallery"),
             ("explorer", "explorer"),
             ("mapper", "mapper"),
+            ("dock", "ide"),
         ],
         other => return Err(format!("unknown desktop test `{other}`").into()),
     };
@@ -347,6 +349,8 @@ pub fn desktop_test(args: &[String]) -> Result {
         "explorer",
         "-p",
         "mapper",
+        "-p",
+        "ide",
         "-p",
         "desktop-drive",
     ])?;

@@ -293,3 +293,48 @@ fn toggling_a_pane_reflows_the_window() {
         "showing it restores the layout"
     );
 }
+
+#[test]
+fn the_project_manager_floats_and_auto_hides() {
+    let mut h = harness();
+    let (dock, project) = (h.app().dock, h.app().project_panel);
+    assert_eq!(
+        h.ui()[dock].panel_state("project"),
+        Some(bevel::DockPanelState::Docked)
+    );
+    h.ui().float(project, bevel::Rect::new(160, 70, 260, 280));
+    h.render();
+    assert_eq!(
+        h.ui()[dock].panel_state("project"),
+        Some(bevel::DockPanelState::Floating)
+    );
+    assert!(h.ui().floating_form(project).is_some());
+    h.ui().redock(project);
+    assert_eq!(
+        h.ui()[dock].panel_state("project"),
+        Some(bevel::DockPanelState::Docked)
+    );
+
+    // View → Float Active Pane / Dock Active Pane go through the same API.
+    h.send(Msg::FloatActive);
+    h.render();
+    assert_eq!(
+        h.ui()[dock].panel_state("project"),
+        Some(bevel::DockPanelState::Floating)
+    );
+    h.send(Msg::DockActive);
+    assert_eq!(
+        h.ui()[dock].panel_state("project"),
+        Some(bevel::DockPanelState::Docked)
+    );
+
+    // Pinning the Project Manager collapses it to the left auto-hide strip.
+    let host = h.widget_rect(dock).expect("the dock host is laid out");
+    let pin = h.ui()[dock].pin_rect("project").expect("the project pin");
+    h.click(host.origin() + pin.origin() + Point::new(pin.width / 2, pin.height / 2));
+    assert_eq!(
+        h.ui()[dock].panel_state("project"),
+        Some(bevel::DockPanelState::AutoHidden)
+    );
+    assert!(h.ui()[dock].auto_hide_rect("project").is_some());
+}

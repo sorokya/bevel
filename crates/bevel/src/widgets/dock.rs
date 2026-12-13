@@ -1,10 +1,15 @@
 //! Docking (DESIGN.md §5.3): a [`DockHost`] fills a form's client area with tool-window
 //! zones around a central document area. [`DockPanel`]s dock to an edge, share a zone as
-//! bottom tabs, or open as document tabs. Dragging a caption or tab shows the library's drop
-//! guides; [`DockLayout`] saves and restores the arrangement as RON.
+//! bottom tabs, open as document tabs, float as their own tool windows, or collapse to
+//! auto-hide tabs. Dragging a caption or tab shows the library's drop guides; [`DockLayout`]
+//! saves and restores the arrangement as RON.
 //!
-//! Phase 1 is the in-window part: zones, splitters, tabs, documents and drag-to-dock. Floating
-//! native/virtual windows and auto-hide flyouts follow (see `docs/milestones/M5.md`).
+//! The host owns the in-window state. Floating panes are moved into a small form of their
+//! own by [`Ui`](crate::Ui); the host queues a [`DockAction`] and keeps the serializable
+//! rectangle. Auto-hide panes stay in the host tree: the host draws their edge tabs and
+//! opens a flyout over the client area.
+
+use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
@@ -22,7 +27,7 @@ use crate::{
 };
 
 /// Which edge of the dock host a panel docks to. `Centre` makes it a document; `Tabbed`
-/// joins the target panel's group; `Float` is phase 2.
+/// joins the target panel's group; `Float` makes it a floating tool window.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum DockSide {
     #[default]
@@ -33,7 +38,7 @@ pub enum DockSide {
     Centre,
     /// Join the target panel's tabbed group.
     Tabbed,
-    /// Float as its own window (phase 2; the programmatic call is a no-op for now).
+    /// Float as its own tool window.
     Float,
 }
 
@@ -46,6 +51,56 @@ impl DockSide {
             DockSide::Bottom => Some(3),
             _ => None,
         }
+    }
+}
+
+/// How a panel is currently shown (VS2002's tool-window states).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum DockPanelState {
+    /// Docked in a tool zone or the document area.
+    #[default]
+    Docked,
+    /// In its own tool window.
+    Floating,
+    /// Collapsed to a tab on its edge's auto-hide strip; hovering opens a flyout.
+    AutoHidden,
+}
+
+impl DockPanelState {
+    /// The stable name used in messages and logs.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Docked => "docked",
+            Self::Floating => "floating",
+            Self::AutoHidden => "auto-hidden",
+        }
+    }
+}
+
+/// A floating or otherwise remembered rectangle, in the dock host's client coordinates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DockRect {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+}
+
+impl From<Rect> for DockRect {
+    fn from(rect: Rect) -> Self {
+        Self {
+            x: rect.x,
+            y: rect.y,
+            width: rect.width,
+            height: rect.height,
+        }
+    }
+}
+
+impl From<DockRect> for Rect {
+    fn from(rect: DockRect) -> Self {
+        Self::new(rect.x, rect.y, rect.width, rect.height)
     }
 }
 
@@ -62,6 +117,7 @@ pub(crate) enum DockDrop {
 pub struct DockEvent {
     pub kind: DockPointerKind,
     pub point: Point,
+    pub clicks: u8,
 }
 
 /// The part of a caption or tab drag the UI forwards to the host.
@@ -71,6 +127,21 @@ pub enum DockPointerKind {
     Down,
     Move,
     Up,
+    /// The pointer entered the panel (a flyout cancels its hide delay).
+    Enter,
+    /// The pointer left the panel (a flyout starts its hide delay).
+    Leave,
+}
+
+/// Something the host needs the UI (or the platform) to do to a floating pane's window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DockAction {
+    /// Move `panel` into a window at `rect` (host coordinates).
+    Float { panel: WidgetId, rect: Rect },
+    /// Put `panel` back where it was docked and close its window.
+    Redock { panel: WidgetId },
+    /// Paint `panel` above its siblings (an open flyout paints over the docked panes).
+    Raise { panel: WidgetId },
 }
 
 /// One tool window or document tab. Its content is a child widget filling the client area.
@@ -88,6 +159,8 @@ pub struct DockPanel {
     pinned: bool,
     /// The user pressed the caption; keep sending moves even outside it.
     dragging: bool,
+    /// The click count of the press that started the drag (double-click detection).
+    clicks: u8,
 }
 
 impl DockPanel {
@@ -104,6 +177,7 @@ impl DockPanel {
             active: false,
             pinned: false,
             dragging: false,
+            clicks: 1,
         }
     }
 
@@ -358,6 +432,20 @@ impl<M: 'static> WidgetImpl<M> for DockPanel {
         if self.document {
             return;
         }
+        // Enter/leave reach the flyout's hide delay even when they are not on the caption.
+        if matches!(event.kind, PointerKind::Enter | PointerKind::Leave) {
+            let kind = if event.kind == PointerKind::Enter {
+                DockPointerKind::Enter
+            } else {
+                DockPointerKind::Leave
+            };
+            cx.notify = Some(Notify::Dock(DockEvent {
+                kind,
+                point: event.position,
+                clicks: 0,
+            }));
+            return;
+        }
         let metrics = cx.metrics;
         let height = tool_caption_height(&metrics).min(self.base.size().height);
         if event.position.y > height && !self.dragging {
@@ -366,6 +454,7 @@ impl<M: 'static> WidgetImpl<M> for DockPanel {
         let kind = match event.kind {
             PointerKind::Down => {
                 self.dragging = true;
+                self.clicks = event.clicks;
                 DockPointerKind::Down
             }
             PointerKind::Move => DockPointerKind::Move,
@@ -378,6 +467,7 @@ impl<M: 'static> WidgetImpl<M> for DockPanel {
         cx.notify = Some(Notify::Dock(DockEvent {
             kind,
             point: event.position,
+            clicks: self.clicks,
         }));
     }
 }
@@ -392,6 +482,8 @@ struct Geometry {
     contents: [Rect; 4],
     zone_tabs: [Rect; 4],
     splitters: [Rect; 4],
+    /// The auto-hide tab strip on each edge, if that edge has auto-hidden panes.
+    auto_strips: [Rect; 4],
     centre: Rect,
     doc_tabs: Rect,
     doc_content: Rect,
@@ -403,12 +495,38 @@ struct Entry {
     panel_id: String,
     title: String,
     side: DockSide,
+    /// The side a floating pane goes back to.
+    return_side: DockSide,
     document: bool,
     closed: bool,
     closable: bool,
     pinnable: bool,
-    pinned: bool,
+    /// The pane is collapsed to its edge's auto-hide strip.
+    auto_hidden: bool,
+    /// Where its floating window is, in host coordinates.
+    floating: Option<Rect>,
     order: u32,
+}
+
+impl Entry {
+    fn state(&self) -> DockPanelState {
+        if self.floating.is_some() {
+            DockPanelState::Floating
+        } else if self.auto_hidden {
+            DockPanelState::AutoHidden
+        } else {
+            DockPanelState::Docked
+        }
+    }
+}
+
+fn zone_side(zone: usize) -> DockSide {
+    match zone {
+        0 => DockSide::Left,
+        1 => DockSide::Right,
+        2 => DockSide::Top,
+        _ => DockSide::Bottom,
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -442,6 +560,7 @@ impl Default for DockState {
 struct Drag {
     panel: Option<WidgetId>,
     start: Point,
+    point: Point,
     active: bool,
     target: Option<DockDrop>,
     target_rect: Option<Rect>,
@@ -470,6 +589,22 @@ struct TabHit {
     zone: Option<usize>,
 }
 
+/// One auto-hidden pane's tab on an edge strip.
+#[derive(Debug, Clone)]
+struct AutoTab {
+    panel: WidgetId,
+    title: String,
+    rect: Rect,
+    side: usize,
+}
+
+/// A pending auto-hide flyout timer: show `panel`'s flyout, or hide it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FlyoutTimer {
+    Show(WidgetId),
+    Hide,
+}
+
 /// One docked panel's entry in a saved layout.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -480,6 +615,12 @@ pub struct DockPanelLayout {
     pub closed: bool,
     pub active: bool,
     pub order: u32,
+    /// The tool window's rectangle when it floats (host client coordinates).
+    #[serde(default)]
+    pub floating: Option<DockRect>,
+    /// The pane is collapsed to its edge's auto-hide strip.
+    #[serde(default)]
+    pub auto_hidden: bool,
 }
 
 /// The four zone sizes a layout remembers.
@@ -525,6 +666,7 @@ impl DockLayout {
 }
 
 type PanelMessage<M> = Box<dyn Fn(&str) -> M>;
+type StateMessage<M> = Box<dyn Fn(&str, DockPanelState) -> M>;
 type LayoutMessage<M> = Box<dyn Fn() -> M>;
 
 /// What `Ui::dock_tool`/`dock_document` registers for a new pane.
@@ -561,8 +703,19 @@ pub struct DockHost<M> {
     doc_close: Option<Rect>,
     drag: Drag,
     tabs: Vec<TabHit>,
+    /// Auto-hidden panes' edge tabs.
+    auto_tabs: Vec<AutoTab>,
+    /// The pane whose flyout is open (painted over the client area).
+    flyout: Option<WidgetId>,
+    /// The flyout's rectangle in host coordinates.
+    flyout_rect: Rect,
+    /// A pending hover timer for the flyout.
+    flyout_timer: Option<FlyoutTimer>,
+    /// What the UI must do to floating windows after a user action.
+    actions: Vec<DockAction>,
     on_close: Option<PanelMessage<M>>,
     on_activate: Option<PanelMessage<M>>,
+    on_state_changed: Option<StateMessage<M>>,
     on_layout_changed: Option<LayoutMessage<M>>,
 }
 
@@ -594,8 +747,14 @@ impl<M: 'static> DockHost<M> {
             doc_close: None,
             drag: Drag::default(),
             tabs: Vec::new(),
+            auto_tabs: Vec::new(),
+            flyout: None,
+            flyout_rect: Rect::default(),
+            flyout_timer: None,
+            actions: Vec::new(),
             on_close: None,
             on_activate: None,
+            on_state_changed: None,
             on_layout_changed: None,
         }
     }
@@ -611,6 +770,15 @@ impl<M: 'static> DockHost<M> {
     /// Sends `message(panel_id)` when the user activates a panel or document tab.
     pub fn on_activate(mut self, message: impl Fn(&str) -> M + 'static) -> Self {
         self.on_activate = Some(Box::new(message));
+        self
+    }
+
+    /// Sends `message(panel_id, state)` when a user floats, re-docks or auto-hides a pane.
+    pub fn on_state_changed(
+        mut self,
+        message: impl Fn(&str, DockPanelState) -> M + 'static,
+    ) -> Self {
+        self.on_state_changed = Some(Box::new(message));
         self
     }
 
@@ -645,11 +813,13 @@ impl<M: 'static> DockHost<M> {
             panel_id,
             title,
             side: if document { DockSide::Centre } else { side },
+            return_side: if document { DockSide::Centre } else { side },
             document,
             closed: false,
             closable,
             pinnable,
-            pinned: false,
+            auto_hidden: false,
+            floating: None,
             order: 0,
         };
         if document {
@@ -667,7 +837,7 @@ impl<M: 'static> DockHost<M> {
         self.initial = None;
     }
 
-    /// The saved arrangement.
+    /// The saved arrangement, including floating rectangles and auto-hide state.
     pub fn layout(&self) -> DockLayout {
         let mut panels = Vec::new();
         for (zone, members) in self.state.zones.iter().enumerate() {
@@ -686,6 +856,8 @@ impl<M: 'static> DockHost<M> {
                         closed: false,
                         active: members.active == Some(*id),
                         order: order as u32,
+                        floating: None,
+                        auto_hidden: false,
                     });
                 }
             }
@@ -699,6 +871,8 @@ impl<M: 'static> DockHost<M> {
                     closed: false,
                     active: self.state.active_doc == Some(*id),
                     order: order as u32,
+                    floating: None,
+                    auto_hidden: false,
                 });
             }
         }
@@ -711,6 +885,30 @@ impl<M: 'static> DockHost<M> {
                     closed: true,
                     active: false,
                     order: 0,
+                    floating: entry.floating.map(DockRect::from),
+                    auto_hidden: entry.auto_hidden,
+                });
+            } else if entry.auto_hidden {
+                panels.push(DockPanelLayout {
+                    id: entry.panel_id.clone(),
+                    side: entry.return_side,
+                    document: false,
+                    closed: false,
+                    active: false,
+                    order: entry.order,
+                    floating: None,
+                    auto_hidden: true,
+                });
+            } else if let Some(rect) = entry.floating {
+                panels.push(DockPanelLayout {
+                    id: entry.panel_id.clone(),
+                    side: DockSide::Float,
+                    document: false,
+                    closed: false,
+                    active: false,
+                    order: entry.order,
+                    floating: Some(DockRect::from(rect)),
+                    auto_hidden: false,
                 });
             }
         }
@@ -726,12 +924,16 @@ impl<M: 'static> DockHost<M> {
     }
 
     /// Applies a saved arrangement. Unknown ids are ignored; panels the layout doesn't name
-    /// are closed. Silent, like every programmatic setter.
+    /// are closed. Silent, like every programmatic setter. Floating panes are created or
+    /// re-docked on the next UI sync.
     pub fn apply_layout(&mut self, layout: &DockLayout) -> bool {
         let before = self.layout();
         let before_state = self.state.clone();
+        let old_floating = self.floating_rects();
         for entry in &mut self.state.entries {
             entry.closed = true;
+            entry.auto_hidden = false;
+            entry.floating = None;
             entry.order = u32::MAX;
         }
         for zone in &mut self.state.zones {
@@ -752,17 +954,38 @@ impl<M: 'static> DockHost<M> {
             else {
                 continue;
             };
-            let id = self.state.entries[index].id;
             let document = saved.document || saved.side == DockSide::Centre;
+            if !document && (saved.side == DockSide::Float || saved.floating.is_some()) {
+                // A floating tool window: it lives in its own form, not in a zone.
+                let entry = &mut self.state.entries[index];
+                entry.closed = false;
+                entry.document = false;
+                entry.side = DockSide::Float;
+                entry.return_side = saved.side.zone().map_or(DockSide::Left, zone_side);
+                entry.floating = Some(
+                    saved
+                        .floating
+                        .map_or_else(|| Rect::new(24, 24, 220, 240), Rect::from),
+                );
+                entry.auto_hidden = false;
+                entry.order = saved.order;
+                continue;
+            }
+            let id = self.state.entries[index].id;
             {
                 let entry = &mut self.state.entries[index];
                 entry.closed = false;
                 entry.side = saved.side;
+                entry.return_side = saved.side;
                 entry.document = document;
                 entry.order = saved.order;
+                entry.auto_hidden = !document && saved.auto_hidden;
+                entry.floating = None;
             }
             if document {
                 self.state.docs.push(id);
+            } else if saved.auto_hidden {
+                // No zone membership while collapsed: the edge strip draws it.
             } else if let Some(zone) = saved.side.zone() {
                 self.state.zones[zone].members.push(id);
             } else {
@@ -790,6 +1013,8 @@ impl<M: 'static> DockHost<M> {
             .iter()
             .position(|zone| !zone.members.is_empty())
             .or_else(|| (!self.state.docs.is_empty()).then_some(4));
+        self.clear_flyout();
+        self.queue_floating_actions(&old_floating);
         self.initial.get_or_insert(before_state);
         self.layout() != before
     }
@@ -799,6 +1024,7 @@ impl<M: 'static> DockHost<M> {
         let Some(initial) = self.initial.clone() else {
             return false;
         };
+        let old_floating = self.floating_rects();
         let changed = self.layout() != initial_layout(&initial);
         self.state = initial;
         self.active_group = self
@@ -806,20 +1032,32 @@ impl<M: 'static> DockHost<M> {
             .zones
             .iter()
             .position(|zone| !zone.members.is_empty());
+        self.clear_flyout();
+        self.queue_floating_actions(&old_floating);
         changed
     }
 
-    /// Moves `panel` to `target`'s group or to `side`. Silent.
+    /// Moves `panel` to `target`'s group or to `side`. Silent. A `DockSide::Float` request
+    /// floats it at its current place.
     pub(crate) fn dock_panel(&mut self, panel: WidgetId, target: Option<WidgetId>, side: DockSide) {
         let Some(entry) = self.entry(panel) else {
             return;
         };
         let target_entry = target.and_then(|target| self.entry(target)).cloned();
+        if side == DockSide::Float && !entry.document {
+            let rect = self
+                .panel_rect(panel, self.base.size(), &self.metrics)
+                .map_or(Rect::new(24, 24, 220, 240), |rect| {
+                    self.window_rect_for(rect)
+                });
+            self.float_panel(panel, rect);
+            return;
+        }
         let (side, document) = match side {
             DockSide::Tabbed => match target_entry {
                 Some(target) if target.document => (DockSide::Centre, true),
-                Some(target) => (target.side, false),
-                None => (entry.side, entry.document),
+                Some(target) => (target.return_side, false),
+                None => (entry.return_side, entry.document),
             },
             DockSide::Centre => (DockSide::Centre, true),
             DockSide::Float => return,
@@ -835,6 +1073,9 @@ impl<M: 'static> DockHost<M> {
             }
             entry.closed = true;
             self.remove_from_groups(panel);
+            if self.flyout == Some(panel) {
+                self.clear_flyout();
+            }
             self.ensure_active();
             true
         } else {
@@ -850,7 +1091,11 @@ impl<M: 'static> DockHost<M> {
             return false;
         }
         entry.closed = false;
-        let (side, document) = (entry.side, entry.document);
+        if let Some(rect) = entry.floating {
+            self.queue_action(DockAction::Float { panel, rect });
+            return true;
+        }
+        let (side, document) = (entry.return_side, entry.document);
         self.place(panel, side, document);
         true
     }
@@ -877,7 +1122,7 @@ impl<M: 'static> DockHost<M> {
         }
     }
 
-    /// The side a panel is docked to.
+    /// The side a panel is docked to (`DockSide::Float` while it floats).
     pub fn panel_side(&self, panel: &str) -> Option<DockSide> {
         self.state
             .entries
@@ -886,20 +1131,128 @@ impl<M: 'static> DockHost<M> {
             .map(|entry| entry.side)
     }
 
+    /// How a panel is currently shown.
+    pub fn panel_state(&self, panel: &str) -> Option<DockPanelState> {
+        self.state
+            .entries
+            .iter()
+            .find(|entry| entry.panel_id == panel)
+            .map(Entry::state)
+    }
+
+    /// Whether a pane is pinned to its zone (not auto-hidden).
+    pub fn is_panel_pinned(&self, panel: &str) -> Option<bool> {
+        self.state
+            .entries
+            .iter()
+            .find(|entry| entry.panel_id == panel)
+            .map(|entry| !entry.auto_hidden)
+    }
+
+    /// The rectangle of a floating panel's window, in host coordinates.
+    pub fn floating_rect(&self, panel: &str) -> Option<Rect> {
+        self.state
+            .entries
+            .iter()
+            .find(|entry| entry.panel_id == panel)
+            .and_then(|entry| entry.floating)
+    }
+
+    /// The tab of an auto-hidden panel on its edge strip, in host coordinates.
+    pub fn auto_hide_rect(&self, panel: &str) -> Option<Rect> {
+        let entry = self
+            .state
+            .entries
+            .iter()
+            .find(|entry| entry.panel_id == panel)?;
+        self.auto_tabs
+            .iter()
+            .find(|tab| tab.panel == entry.id)
+            .map(|tab| tab.rect)
+    }
+
+    /// Whether `panel`'s flyout is open.
+    pub fn is_flyout_open(&self, panel: &str) -> bool {
+        let Some(entry) = self
+            .state
+            .entries
+            .iter()
+            .find(|entry| entry.panel_id == panel)
+        else {
+            return false;
+        };
+        self.flyout == Some(entry.id)
+    }
+
+    /// The open flyout's rectangle, in host coordinates.
+    pub fn flyout_rect(&self) -> Option<Rect> {
+        self.flyout.map(|_| self.flyout_rect)
+    }
+
+    /// Whether this host owns the panel's stable id (for routing a floating pane's events).
+    pub(crate) fn owns_panel(&self, panel: WidgetId) -> bool {
+        self.state.entries.iter().any(|entry| entry.id == panel)
+    }
+
+    /// The actions the UI has to carry out (moving panes between windows).
+    pub(crate) fn take_actions(&mut self) -> Vec<DockAction> {
+        std::mem::take(&mut self.actions)
+    }
+
+    /// Updates a floating window's remembered rectangle after the user moved or resized it.
+    pub(crate) fn set_floating_rect(&mut self, panel: WidgetId, rect: Rect) {
+        if let Some(entry) = self.entry_mut(panel)
+            && entry.floating.is_some()
+        {
+            entry.floating = Some(rect);
+        }
+    }
+
+    /// Floats a pane at `rect` (host coordinates) without sending a message. `rect` is the
+    /// floating window's outer rectangle.
+    pub(crate) fn float_panel(&mut self, panel: WidgetId, rect: Rect) {
+        let Some(entry) = self.entry(panel) else {
+            return;
+        };
+        if entry.document || entry.closed {
+            return;
+        }
+        let rect = Rect::new(rect.x, rect.y, rect.width.max(120), rect.height.max(60));
+        let return_side = entry.return_side;
+        if entry.floating.is_none() {
+            self.remove_from_groups(panel);
+        }
+        if let Some(entry) = self.entry_mut(panel) {
+            entry.return_side = return_side;
+            entry.side = DockSide::Float;
+            entry.document = false;
+            entry.auto_hidden = false;
+            entry.floating = Some(rect);
+            entry.closed = false;
+        }
+        self.clear_flyout();
+        self.queue_action(DockAction::Float { panel, rect });
+    }
+
+    /// Docks a floating pane where it was before, without sending a message.
+    pub(crate) fn redock_panel(&mut self, panel: WidgetId) {
+        let Some(entry) = self.entry(panel) else {
+            return;
+        };
+        if entry.floating.is_none() {
+            return;
+        }
+        let side = entry.return_side;
+        self.place(panel, side, false);
+        self.queue_action(DockAction::Redock { panel });
+    }
+
     pub fn is_panel_closed(&self, panel: &str) -> Option<bool> {
         self.state
             .entries
             .iter()
             .find(|entry| entry.panel_id == panel)
             .map(|entry| entry.closed)
-    }
-
-    pub fn is_panel_pinned(&self, panel: &str) -> Option<bool> {
-        self.state
-            .entries
-            .iter()
-            .find(|entry| entry.panel_id == panel)
-            .map(|entry| entry.pinned)
     }
 
     pub fn is_panel_active(&self, panel: &str) -> Option<bool> {
@@ -951,7 +1304,8 @@ impl<M: 'static> DockHost<M> {
         self.drag.target_rect
     }
 
-    /// The rectangle of a panel's tab or document tab, in host coordinates.
+    /// The rectangle of a panel's tool tab, document tab or auto-hide tab, in host
+    /// coordinates.
     pub fn tab_rect(&self, panel: &str) -> Option<Rect> {
         let entry = self
             .state
@@ -962,6 +1316,12 @@ impl<M: 'static> DockHost<M> {
             .iter()
             .find(|tab| tab.panel == entry.id)
             .map(|tab| tab.rect)
+            .or_else(|| {
+                self.auto_tabs
+                    .iter()
+                    .find(|tab| tab.panel == entry.id)
+                    .map(|tab| tab.rect)
+            })
     }
 
     /// The close button of a tool panel's caption, in host coordinates.
@@ -1008,6 +1368,174 @@ impl<M: 'static> DockHost<M> {
 
     fn entry_mut(&mut self, id: WidgetId) -> Option<&mut Entry> {
         self.state.entries.iter_mut().find(|entry| entry.id == id)
+    }
+
+    fn queue_action(&mut self, action: DockAction) {
+        if !self.actions.contains(&action) {
+            self.actions.push(action);
+        }
+    }
+
+    fn floating_rects(&self) -> HashMap<WidgetId, Rect> {
+        self.state
+            .entries
+            .iter()
+            .filter_map(|entry| entry.floating.map(|rect| (entry.id, rect)))
+            .collect()
+    }
+
+    /// After a layout change: queue the window actions needed to match the new state.
+    fn queue_floating_actions(&mut self, old: &HashMap<WidgetId, Rect>) {
+        let entries: Vec<(WidgetId, Option<Rect>)> = self
+            .state
+            .entries
+            .iter()
+            .map(|entry| (entry.id, entry.floating))
+            .collect();
+        for (panel, floating) in entries {
+            match (old.get(&panel).copied(), floating) {
+                (Some(old), Some(rect)) if old != rect => {
+                    self.queue_action(DockAction::Float { panel, rect });
+                }
+                (None, Some(rect)) => self.queue_action(DockAction::Float { panel, rect }),
+                (Some(_), None) => self.queue_action(DockAction::Redock { panel }),
+                _ => {}
+            }
+        }
+    }
+
+    /// The outer rectangle a floating window needs to hold a panel body of `body`'s size,
+    /// with the tool-window frame around it.
+    fn window_rect_for(&self, body: Rect) -> Rect {
+        let border = 3;
+        let caption = tool_caption_height(&self.metrics);
+        Rect::new(
+            body.x - border - 1,
+            body.y - caption - border,
+            body.width + 2 * (border + 1),
+            body.height + caption + 2 * border,
+        )
+    }
+
+    fn toggle_auto_hide(&mut self, panel: WidgetId, cx: &mut EventCx<'_, M>) {
+        let Some((hidden, panel_id, side)) = self
+            .entry(panel)
+            .map(|entry| (entry.auto_hidden, entry.panel_id.clone(), entry.return_side))
+        else {
+            return;
+        };
+        let state = if hidden {
+            if let Some(entry) = self.entry_mut(panel) {
+                entry.auto_hidden = false;
+            }
+            self.place(panel, side, false);
+            DockPanelState::Docked
+        } else {
+            self.remove_from_groups(panel);
+            if let Some(entry) = self.entry_mut(panel) {
+                entry.auto_hidden = true;
+                entry.floating = None;
+                entry.side = side;
+                entry.document = false;
+            }
+            self.clear_flyout();
+            DockPanelState::AutoHidden
+        };
+        if let Some(message) = &self.on_state_changed {
+            cx.emit(message(&panel_id, state));
+        }
+        if let Some(message) = &self.on_layout_changed {
+            cx.emit(message());
+        }
+        cx.notify = Some(Notify::Layout);
+    }
+
+    fn open_flyout(&mut self, panel: WidgetId, cx: &mut EventCx<'_, M>) {
+        if self
+            .entry(panel)
+            .is_none_or(|entry| !entry.auto_hidden || entry.closed)
+        {
+            return;
+        }
+        self.flyout_timer = None;
+        if self.flyout == Some(panel) {
+            return;
+        }
+        self.flyout = Some(panel);
+        self.queue_action(DockAction::Raise { panel });
+        cx.request_redraw();
+    }
+
+    fn clear_flyout(&mut self) {
+        if self.flyout.take().is_some() {
+            self.flyout_timer = None;
+        }
+    }
+
+    /// Hides an open flyout (the window lost the focus, a programmatic layout change).
+    pub(crate) fn close_flyout(&mut self) {
+        self.clear_flyout();
+    }
+
+    pub(crate) fn has_flyout(&self) -> bool {
+        self.flyout.is_some()
+    }
+
+    fn schedule_flyout(&mut self, timer: FlyoutTimer, cx: &mut EventCx<'_, M>) {
+        if self.flyout_timer == Some(timer) {
+            return;
+        }
+        self.flyout_timer = Some(timer);
+        let delay = match timer {
+            FlyoutTimer::Show(_) => 400,
+            FlyoutTimer::Hide => 300,
+        };
+        cx.set_timer(std::time::Duration::from_millis(delay));
+    }
+
+    /// Moves to the next (or previous) visible pane, in layout order: left, top, centre,
+    /// bottom, right, then the auto-hidden strips. VS2002's F6 order.
+    fn cycle_pane(&mut self, back: bool, cx: &mut EventCx<'_, M>) {
+        let mut panes: Vec<WidgetId> = Vec::new();
+        for zone in [0usize, 2, 1, 3] {
+            if let Some(id) = self.state.zones[zone].active
+                && self.state.zones[zone].members.contains(&id)
+            {
+                panes.push(id);
+            }
+        }
+        if let Some(id) = self.state.active_doc {
+            panes.push(id);
+        }
+        for zone in [0usize, 1, 2, 3] {
+            panes.extend(self.auto_panels(zone));
+        }
+        if panes.is_empty() {
+            return;
+        }
+        let current = match self.active_group {
+            Some(4) => self.state.active_doc,
+            Some(zone) if zone < 4 => self.state.zones[zone].active,
+            _ => None,
+        };
+        let index = current
+            .and_then(|id| panes.iter().position(|pane| *pane == id))
+            .unwrap_or(0);
+        let next = if back {
+            (index + panes.len() - 1) % panes.len()
+        } else {
+            (index + 1) % panes.len()
+        };
+        let id = panes[next];
+        let auto = self.entry(id).is_some_and(|entry| entry.auto_hidden);
+        if auto {
+            self.open_flyout(id, cx);
+            self.activate_user(id, cx);
+            cx.notify = Some(Notify::Layout);
+            return;
+        }
+        self.activate_user(id, cx);
+        cx.notify = Some(Notify::Layout);
     }
 
     fn ensure_active(&mut self) {
@@ -1066,7 +1594,11 @@ impl<M: 'static> DockHost<M> {
         };
         entry.closed = false;
         entry.document = document;
-        entry.side = if document { DockSide::Centre } else { side };
+        entry.auto_hidden = false;
+        entry.floating = None;
+        let side = if document { DockSide::Centre } else { side };
+        entry.side = side;
+        entry.return_side = side;
         if document {
             self.state.docs.push(panel);
             self.state.active_doc = Some(panel);
@@ -1081,16 +1613,73 @@ impl<M: 'static> DockHost<M> {
         self.state.zones[zone]
             .members
             .iter()
-            .filter(|id| self.entry(**id).is_some_and(|entry| !entry.closed))
+            .filter(|id| {
+                self.entry(**id).is_some_and(|entry| {
+                    !entry.closed && !entry.auto_hidden && entry.floating.is_none()
+                })
+            })
             .count()
+    }
+
+    /// Auto-hidden panes on one edge.
+    fn auto_panels(&self, zone: usize) -> Vec<WidgetId> {
+        self.state
+            .entries
+            .iter()
+            .filter(|entry| {
+                !entry.closed
+                    && entry.auto_hidden
+                    && !entry.document
+                    && entry.return_side.zone() == Some(zone)
+            })
+            .map(|entry| entry.id)
+            .collect()
     }
 
     fn geometry(&self, size: Size, metrics: &ThemeMetrics) -> Geometry {
         let mut rem = Rect::new(0, 0, size.width.max(0), size.height.max(0));
         let split = metrics.splitter_size.max(2);
+        let strip = (tool_caption_height(metrics) + 4).max(16);
         let mut geometry = Geometry::default();
         let order = [0usize, 1, 2, 3]; // left, right, top, bottom
         for zone in order {
+            // The auto-hide strip sits on the outer edge, before (or after) the docked
+            // zone of the same side.
+            let auto = !self.auto_panels(zone).is_empty();
+            match zone {
+                0 => {
+                    if auto {
+                        let width = strip.min(rem.width);
+                        geometry.auto_strips[zone] = Rect::new(rem.x, rem.y, width, rem.height);
+                        rem.x += width;
+                        rem.width -= width;
+                    }
+                }
+                1 => {
+                    if auto {
+                        let width = strip.min(rem.width);
+                        geometry.auto_strips[zone] =
+                            Rect::new(rem.right() - width, rem.y, width, rem.height);
+                        rem.width -= width;
+                    }
+                }
+                2 => {
+                    if auto {
+                        let height = strip.min(rem.height);
+                        geometry.auto_strips[zone] = Rect::new(rem.x, rem.y, rem.width, height);
+                        rem.y += height;
+                        rem.height -= height;
+                    }
+                }
+                _ => {
+                    if auto {
+                        let height = strip.min(rem.height);
+                        geometry.auto_strips[zone] =
+                            Rect::new(rem.x, rem.bottom() - height, rem.width, height);
+                        rem.height -= height;
+                    }
+                }
+            }
             if self.members(zone) == 0 {
                 continue;
             }
@@ -1312,7 +1901,7 @@ impl<M: 'static> DockHost<M> {
                 let Some(entry) = self.entry(*id) else {
                     continue;
                 };
-                if entry.closed {
+                if entry.closed || entry.auto_hidden || entry.floating.is_some() {
                     continue;
                 }
                 let width = self.tab_width(&entry.title, font, style, metrics);
@@ -1329,6 +1918,90 @@ impl<M: 'static> DockHost<M> {
                 x += width;
             }
         }
+        // Auto-hidden panes get a tab on their edge's strip: rotated text on the vertical
+        // strips (top-to-bottom on both edges, as VS2002 draws them), icon and title on the
+        // horizontal ones.
+        self.auto_tabs.clear();
+        for (zone, strip) in geometry.auto_strips.iter().enumerate() {
+            let strip = *strip;
+            if strip.is_empty() {
+                continue;
+            }
+            let vertical = zone < 2;
+            let mut at = if vertical { strip.y + 2 } else { strip.x + 2 };
+            for id in self.auto_panels(zone) {
+                let Some(entry) = self.entry(id) else {
+                    continue;
+                };
+                let title = crate::text::parse_mnemonic(&entry.title).0;
+                let length = if vertical {
+                    // The 8×8 window glyph, a gap and the rotated run.
+                    14 + measure(font, &title, style).width
+                } else {
+                    measure(font, &title, style).width + 18
+                };
+                let (rect, limit) = if vertical {
+                    (
+                        Rect::new(strip.x, at, strip.width, length),
+                        strip.bottom() - 2,
+                    )
+                } else {
+                    (
+                        Rect::new(at, strip.y, length, strip.height),
+                        strip.right() - 2,
+                    )
+                };
+                if at + length > limit {
+                    break;
+                }
+                self.auto_tabs.push(AutoTab {
+                    panel: id,
+                    title: entry.title.clone(),
+                    rect,
+                    side: zone,
+                });
+                at += length;
+            }
+        }
+        if let Some(panel) = self.flyout {
+            self.flyout_rect = self.flyout_rect_for(panel, size, metrics);
+        }
+    }
+
+    /// The rectangle a pane's flyout covers: out from its edge strip over the client area.
+    fn flyout_rect_for(&self, panel: WidgetId, size: Size, metrics: &ThemeMetrics) -> Rect {
+        let geometry = self.geometry(size, metrics);
+        let Some(entry) = self.entry(panel) else {
+            return Rect::default();
+        };
+        let Some(zone) = entry.return_side.zone() else {
+            return Rect::default();
+        };
+        let strip = geometry.auto_strips[zone];
+        let host = Rect::new(0, 0, size.width.max(0), size.height.max(0));
+        let rect = match zone {
+            0 => Rect::new(
+                strip.right(),
+                strip.y,
+                self.state.sizes[0].max(180),
+                strip.height,
+            ),
+            1 => {
+                let width = self.state.sizes[1].max(180);
+                Rect::new(strip.x - width, strip.y, width, strip.height)
+            }
+            2 => Rect::new(
+                strip.x,
+                strip.bottom(),
+                strip.width,
+                self.state.sizes[2].max(120),
+            ),
+            _ => {
+                let height = self.state.sizes[3].max(120);
+                Rect::new(strip.x, strip.y - height, strip.width, height)
+            }
+        };
+        crate::render::intersect(rect, host)
     }
 
     fn hit_tab(&self, point: Point) -> Option<TabHit> {
@@ -1342,6 +2015,12 @@ impl<M: 'static> DockHost<M> {
         let entry = self.entry(id)?;
         if entry.closed {
             return None;
+        }
+        if let Some(rect) = entry.floating {
+            return Some(rect);
+        }
+        if entry.auto_hidden {
+            return (self.flyout == Some(id)).then_some(self.flyout_rect);
         }
         let geometry = self.geometry(size, metrics);
         if entry.document {
@@ -1439,6 +2118,7 @@ impl<M: 'static> DockHost<M> {
         if document {
             if self.state.active_doc != Some(panel) {
                 self.state.active_doc = Some(panel);
+                self.active_group = Some(4);
                 if let Some(message) = &self.on_activate {
                     cx.emit(message(&panel_id));
                 }
@@ -1447,6 +2127,7 @@ impl<M: 'static> DockHost<M> {
         } else if let Some(zone) = side.zone() {
             let changed = self.state.zones[zone].active != Some(panel);
             self.state.zones[zone].active = Some(panel);
+            self.active_group = Some(zone);
             if changed && let Some(message) = &self.on_activate {
                 cx.emit(message(&panel_id));
             }
@@ -1477,10 +2158,32 @@ impl<M: 'static> DockHost<M> {
         }
     }
 
+    /// Closes a panel from a floating window's close button (a user action).
+    pub(crate) fn close_user_panel(&mut self, panel: WidgetId, cx: &mut EventCx<'_, M>) {
+        self.close_user(panel, cx);
+    }
+
+    /// Re-docks a floating pane from its title bar's double-click (a user action).
+    pub(crate) fn redock_user(&mut self, panel: WidgetId, cx: &mut EventCx<'_, M>) {
+        if self
+            .entry(panel)
+            .is_none_or(|entry| entry.floating.is_none())
+        {
+            return;
+        }
+        self.emit_state(panel, DockPanelState::Docked, cx);
+        self.redock_panel(panel);
+        if let Some(message) = &self.on_layout_changed {
+            cx.emit(message());
+        }
+        cx.notify = Some(Notify::Layout);
+    }
+
     fn start_drag(&mut self, panel: WidgetId, point: Point) {
         self.drag = Drag {
             panel: Some(panel),
             start: point,
+            point,
             ..Drag::default()
         };
     }
@@ -1489,6 +2192,7 @@ impl<M: 'static> DockHost<M> {
         let Some(panel) = self.drag.panel else {
             return;
         };
+        self.drag.point = point;
         let distance = (point.x - self.drag.start.x)
             .abs()
             .max((point.y - self.drag.start.y).abs());
@@ -1507,6 +2211,31 @@ impl<M: 'static> DockHost<M> {
         cx.request_redraw();
     }
 
+    fn emit_state(&self, panel: WidgetId, state: DockPanelState, cx: &mut EventCx<'_, M>) {
+        if let Some(entry) = self.entry(panel)
+            && let Some(message) = &self.on_state_changed
+        {
+            cx.emit(message(&entry.panel_id, state));
+        }
+    }
+
+    /// Floats a docked pane where its caption is (double-click, or a drop outside the host).
+    fn float_user(&mut self, panel: WidgetId, rect: Rect, cx: &mut EventCx<'_, M>) -> bool {
+        let Some(entry) = self.entry(panel) else {
+            return false;
+        };
+        if entry.document || entry.floating.is_some() || entry.auto_hidden {
+            return false;
+        }
+        self.float_panel(panel, rect);
+        self.emit_state(panel, DockPanelState::Floating, cx);
+        if let Some(message) = &self.on_layout_changed {
+            cx.emit(message());
+        }
+        cx.notify = Some(Notify::Layout);
+        true
+    }
+
     fn finish_drag(&mut self, cx: &mut EventCx<'_, M>) {
         let drag = std::mem::take(&mut self.drag);
         if let Some(side) = drag.split {
@@ -1522,31 +2251,43 @@ impl<M: 'static> DockHost<M> {
         };
         if drag.active {
             if let Some(target) = drag.target {
+                let was_floating = self
+                    .entry(panel)
+                    .is_some_and(|entry| entry.floating.is_some());
                 match target {
                     DockDrop::Side(side) => self.place(panel, side, false),
                     DockDrop::Document => self.place(panel, DockSide::Centre, true),
+                }
+                if was_floating {
+                    self.queue_action(DockAction::Redock { panel });
+                    self.emit_state(panel, DockPanelState::Docked, cx);
                 }
                 if let Some(message) = &self.on_layout_changed {
                     cx.emit(message());
                 }
                 cx.notify = Some(Notify::Layout);
+            } else if let Some(entry) = self.entry(panel)
+                && !entry.document
+                && entry.floating.is_none()
+            {
+                // Released outside the host: it becomes a floating tool window where the
+                // pointer was.
+                let (width, height) = self
+                    .panel_rect(panel, self.base.size(), &self.metrics)
+                    .map_or((220, 240), |rect| (rect.width, rect.height));
+                let body = Rect::new(
+                    drag.point.x - drag.start.x,
+                    drag.point.y - drag.start.y,
+                    width,
+                    height,
+                );
+                let rect = self.window_rect_for(body);
+                self.float_user(panel, rect, cx);
             }
         } else if drag.close {
             self.close_user(panel, cx);
         } else if drag.pin {
-            let changed = if let Some(entry) = self.entry_mut(panel) {
-                if entry.pinnable {
-                    entry.pinned = !entry.pinned;
-                    true
-                } else {
-                    false
-                }
-            } else {
-                false
-            };
-            if changed && let Some(message) = &self.on_layout_changed {
-                cx.emit(message());
-            }
+            self.toggle_auto_hide(panel, cx);
         }
         cx.request_redraw();
     }
@@ -1562,18 +2303,72 @@ impl<M: 'static> DockHost<M> {
             return;
         }
         match event.kind {
+            DockPointerKind::Enter => {
+                if self.flyout == Some(panel) {
+                    self.flyout_timer = None;
+                    cx.stop_timer();
+                }
+            }
+            DockPointerKind::Leave => {
+                if self.flyout == Some(panel) {
+                    self.schedule_flyout(FlyoutTimer::Hide, cx);
+                }
+            }
             DockPointerKind::Down => {
                 self.activate_user(panel, cx);
-                self.start_drag(panel, event.point);
+                let mut close_hit = false;
+                let mut pin_hit = false;
                 if let Some(rect) = self.panel_rect(panel, self.base.size(), &self.metrics) {
                     let close = caption_close_rect(rect, &self.metrics);
                     let pin = caption_pin_rect(rect, &self.metrics);
-                    self.drag.close = closable && close.contains(event.point);
-                    self.drag.pin = pinnable && pin.contains(event.point);
+                    close_hit = closable && close.contains(event.point);
+                    pin_hit = pinnable && pin.contains(event.point);
                 }
+                if event.clicks >= 2 && !close_hit && !pin_hit {
+                    let floating = self
+                        .entry(panel)
+                        .is_some_and(|entry| entry.floating.is_some());
+                    let auto = self.entry(panel).is_some_and(|entry| entry.auto_hidden);
+                    if floating {
+                        self.emit_state(panel, DockPanelState::Docked, cx);
+                        self.redock_panel(panel);
+                        if let Some(message) = &self.on_layout_changed {
+                            cx.emit(message());
+                        }
+                        cx.notify = Some(Notify::Layout);
+                    } else if auto {
+                        self.toggle_auto_hide(panel, cx);
+                    } else if let Some(rect) =
+                        self.panel_rect(panel, self.base.size(), &self.metrics)
+                    {
+                        self.float_user(panel, self.window_rect_for(rect), cx);
+                    }
+                    cx.request_redraw();
+                    return;
+                }
+                self.start_drag(panel, event.point);
+                self.drag.close = close_hit;
+                self.drag.pin = pin_hit;
             }
             DockPointerKind::Move => self.update_drag(event.point, cx),
             DockPointerKind::Up => self.finish_drag(cx),
+        }
+    }
+
+    /// A caption drag from a floating pane's own frame: `point` is already in host
+    /// coordinates. The platform and the UI map it there (see `Ui::floating_dock_drag`).
+    pub(crate) fn dock_external(
+        &mut self,
+        panel: WidgetId,
+        kind: DockPointerKind,
+        point: Point,
+        cx: &mut EventCx<'_, M>,
+    ) {
+        match kind {
+            DockPointerKind::Down => self.start_drag(panel, point),
+            DockPointerKind::Move => self.update_drag(point, cx),
+            DockPointerKind::Up => self.finish_drag(cx),
+            _ => {}
         }
     }
 
@@ -1618,6 +2413,8 @@ fn initial_layout(state: &DockState) -> DockLayout {
                     closed: false,
                     active: members.active == Some(*id),
                     order: order as u32,
+                    floating: None,
+                    auto_hidden: false,
                 });
             }
         }
@@ -1631,6 +2428,22 @@ fn initial_layout(state: &DockState) -> DockLayout {
                 closed: false,
                 active: state.active_doc == Some(*id),
                 order: order as u32,
+                floating: None,
+                auto_hidden: false,
+            });
+        }
+    }
+    for entry in &state.entries {
+        if entry.closed {
+            panels.push(DockPanelLayout {
+                id: entry.panel_id.clone(),
+                side: entry.side,
+                document: entry.document,
+                closed: true,
+                active: false,
+                order: 0,
+                floating: entry.floating.map(DockRect::from),
+                auto_hidden: entry.auto_hidden,
             });
         }
     }
@@ -1725,6 +2538,22 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
             if entry.closed {
                 continue;
             }
+            if entry.floating.is_some() {
+                // The pane lives in its own window; this form does not draw it.
+                continue;
+            }
+            if entry.auto_hidden {
+                if self.flyout == Some(*child) {
+                    placements[index] = ChildPlacement {
+                        rect: self.flyout_rect,
+                        visible: true,
+                        active: true,
+                        document: false,
+                        pinned: false,
+                    };
+                }
+                continue;
+            }
             if entry.document {
                 placements[index] = ChildPlacement {
                     rect: geometry.doc_content,
@@ -1740,7 +2569,7 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
                     active: self.state.zones[zone].active == Some(*child)
                         && self.active_group == Some(zone),
                     document: false,
-                    pinned: entry.pinned,
+                    pinned: true,
                 };
             }
         }
@@ -1794,10 +2623,58 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
                 );
                 paint_zone_tabs(cx, &self.tabs, zone, self.state.zones[zone].active, offset);
             }
+            let strip = geometry.auto_strips[zone].translate(offset);
+            if strip.is_empty() {
+                continue;
+            }
+            cx.list()
+                .fill_rect(strip, tint(scheme.button_face, scheme.button_shadow, 40));
+            let edge = if zone < 2 {
+                Rect::new(
+                    if zone == 0 {
+                        strip.right() - 1
+                    } else {
+                        strip.x
+                    },
+                    strip.y,
+                    1,
+                    strip.height,
+                )
+            } else {
+                Rect::new(
+                    strip.x,
+                    if zone == 2 {
+                        strip.bottom() - 1
+                    } else {
+                        strip.y
+                    },
+                    strip.width,
+                    1,
+                )
+            };
+            cx.list().fill_rect(edge, scheme.button_shadow);
+        }
+        for tab in &self.auto_tabs {
+            paint_auto_tab(cx, tab, offset, self.flyout == Some(tab.panel));
         }
     }
 
     fn paint_overlay(&self, cx: &mut PaintCx<'_>) {
+        if self.flyout.is_some() && !self.flyout_rect.is_empty() {
+            // The flyout's one-pixel outline over the panes it covers.
+            let rect = self.flyout_rect.translate(cx.rect.origin());
+            let scheme = cx.scheme;
+            for line in [
+                Rect::new(rect.x, rect.y, rect.width, 1),
+                Rect::new(rect.x, rect.bottom() - 1, rect.width, 1),
+                Rect::new(rect.x, rect.y, 1, rect.height),
+                Rect::new(rect.right() - 1, rect.y, 1, rect.height),
+            ] {
+                if !line.is_empty() {
+                    cx.list().fill_rect(line, scheme.button_dark_shadow);
+                }
+            }
+        }
         if !self.drag.active {
             return;
         }
@@ -1846,6 +2723,25 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
         let point = event.position;
         match event.kind {
             PointerKind::Down => {
+                let auto = self
+                    .auto_tabs
+                    .iter()
+                    .find(|tab| tab.rect.contains(point))
+                    .map(|tab| (tab.panel, tab.rect));
+                if let Some((panel, _)) = auto {
+                    if self.flyout == Some(panel) {
+                        self.clear_flyout();
+                    } else {
+                        self.open_flyout(panel, cx);
+                        self.activate_user(panel, cx);
+                    }
+                    cx.notify = Some(Notify::Layout);
+                    return;
+                }
+                if self.flyout.is_some() && !self.flyout_rect.contains(point) {
+                    self.clear_flyout();
+                    cx.notify = Some(Notify::Layout);
+                }
                 let geometry = self.geometry(self.base.size(), &self.metrics);
                 if let Some(zone) = (0..4).find(|zone| geometry.splitters[*zone].contains(point)) {
                     self.drag = Drag {
@@ -1893,8 +2789,40 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
             PointerKind::Move => {
                 if self.drag.split.is_some() {
                     self.splitter_drag(event, cx);
-                } else if self.drag.panel.is_some() {
+                    return;
+                }
+                if self.drag.panel.is_some() {
                     self.update_drag(point, cx);
+                    return;
+                }
+                if let Some(panel) = self
+                    .auto_tabs
+                    .iter()
+                    .find(|tab| tab.rect.contains(point))
+                    .map(|tab| tab.panel)
+                {
+                    if self.flyout == Some(panel) {
+                        // Returning to the open pane's tab cancels a pending hide.
+                        if self.flyout_timer == Some(FlyoutTimer::Hide) {
+                            self.flyout_timer = None;
+                            cx.stop_timer();
+                        }
+                    } else if self.flyout != Some(panel)
+                        && self.flyout_timer != Some(FlyoutTimer::Show(panel))
+                    {
+                        self.schedule_flyout(FlyoutTimer::Show(panel), cx);
+                    }
+                } else if matches!(self.flyout_timer, Some(FlyoutTimer::Show(_))) {
+                    self.flyout_timer = None;
+                    cx.stop_timer();
+                }
+            }
+            PointerKind::Leave => {
+                if self.flyout.is_some() {
+                    self.schedule_flyout(FlyoutTimer::Hide, cx);
+                } else if matches!(self.flyout_timer, Some(FlyoutTimer::Show(_))) {
+                    self.flyout_timer = None;
+                    cx.stop_timer();
                 }
             }
             PointerKind::Up => self.finish_drag(cx),
@@ -1902,35 +2830,59 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
         }
     }
 
+    fn timer(&mut self, cx: &mut EventCx<'_, M>) {
+        match self.flyout_timer.take() {
+            Some(FlyoutTimer::Show(panel)) => self.open_flyout(panel, cx),
+            Some(FlyoutTimer::Hide) => {
+                self.clear_flyout();
+                cx.notify = Some(Notify::Layout);
+            }
+            None => {}
+        }
+    }
+
     fn dialog_key(&mut self, event: &KeyEvent, cx: &mut EventCx<'_, M>) -> bool {
         let m = event.modifiers;
-        if !event.pressed || event.key != Key::Tab || !m.ctrl || m.alt || self.state.docs.is_empty()
-        {
+        if !event.pressed {
             return false;
         }
-        let active = self.state.active_doc.unwrap_or(self.state.docs[0]);
-        let index = self
-            .state
-            .docs
-            .iter()
-            .position(|id| *id == active)
-            .unwrap_or(0);
-        let next = if m.shift {
-            (index + self.state.docs.len() - 1) % self.state.docs.len()
-        } else {
-            (index + 1) % self.state.docs.len()
-        };
-        let id = self.state.docs[next];
-        self.state.active_doc = Some(id);
-        self.active_group = Some(4);
-        if let Some(entry) = self.entry(id)
-            && let Some(message) = &self.on_activate
-        {
-            let id = entry.panel_id.clone();
-            cx.emit(message(&id));
+        if event.key == Key::Escape && self.flyout.is_some() {
+            self.clear_flyout();
+            cx.notify = Some(Notify::Layout);
+            return true;
         }
-        cx.notify = Some(Notify::Layout);
-        true
+        // VS2002 cycles panes with F6; Ctrl+F6 (and Ctrl+Tab) cycles the documents.
+        let document_cycle = event.key == Key::Tab || (event.key == Key::F(6) && m.ctrl);
+        if document_cycle && m.ctrl && !m.alt && !self.state.docs.is_empty() {
+            let active = self.state.active_doc.unwrap_or(self.state.docs[0]);
+            let index = self
+                .state
+                .docs
+                .iter()
+                .position(|id| *id == active)
+                .unwrap_or(0);
+            let next = if m.shift {
+                (index + self.state.docs.len() - 1) % self.state.docs.len()
+            } else {
+                (index + 1) % self.state.docs.len()
+            };
+            let id = self.state.docs[next];
+            self.state.active_doc = Some(id);
+            self.active_group = Some(4);
+            if let Some(entry) = self.entry(id)
+                && let Some(message) = &self.on_activate
+            {
+                let id = entry.panel_id.clone();
+                cx.emit(message(&id));
+            }
+            cx.notify = Some(Notify::Layout);
+            return true;
+        }
+        if event.key == Key::F(6) && !m.ctrl && !m.alt {
+            self.cycle_pane(m.shift, cx);
+            return true;
+        }
+        false
     }
 
     fn cursor(&self, point: Point) -> crate::widget::Cursor {
@@ -2104,6 +3056,76 @@ fn paint_document_arrow(cx: &mut PaintCx<'_>, rect: Rect, left: bool, color: Col
     cx.list().pattern(origin, rows, color);
 }
 
+fn paint_auto_tab(cx: &mut PaintCx<'_>, tab: &AutoTab, origin: Point, active: bool) {
+    const ICON: [&str; 8] = [
+        "########", "#......#", "#.####.#", "#......#", "#.####.#", "#......#", "#......#",
+        "########",
+    ];
+    let scheme = cx.scheme;
+    let style = cx.ui_style();
+    let rect = tab.rect.translate(origin);
+    if rect.is_empty() {
+        return;
+    }
+    cx.list().push_clip(rect);
+    if active {
+        cx.list().fill_rect(rect, scheme.button_face);
+        cx.list().fill_rect(
+            Rect::new(rect.x, rect.y, rect.width, 1),
+            scheme.button_highlight,
+        );
+    } else {
+        cx.list()
+            .fill_rect(rect, tint(scheme.button_face, scheme.button_shadow, 40));
+        cx.list().fill_rect(
+            Rect::new(rect.right() - 1, rect.y, 1, rect.height),
+            scheme.button_highlight,
+        );
+    }
+    let title = crate::text::parse_mnemonic(&tab.title).0;
+    let vertical = tab.side < 2;
+    let icon = Rect::new(
+        rect.x + (rect.width - 8) / 2,
+        rect.y + if vertical { 3 } else { (rect.height - 8) / 2 },
+        8,
+        8,
+    );
+    cx.list().pattern(icon.origin(), &ICON, scheme.button_text);
+    if vertical {
+        // Text rotated a quarter turn clockwise, so it reads top-to-bottom on both the
+        // left and right strips. The block's thickness is one line; centre it in the tab.
+        let size = cx.measure(&title, style);
+        let x = rect.x + (rect.width - size.height).max(0) / 2;
+        cx.text_rotated_cw(
+            Point::new(x, icon.bottom() + 2),
+            &title,
+            scheme.button_text,
+            style,
+        );
+    } else {
+        let text_area = Rect::new(
+            icon.right() + 3,
+            rect.y,
+            (rect.right() - icon.right() - 5).max(0),
+            rect.height,
+        );
+        let size = cx.measure(&title, style);
+        cx.list().push_clip(text_area);
+        cx.text(
+            Point::new(
+                text_area.x,
+                text_area.y + (text_area.height - size.height) / 2,
+            ),
+            &title,
+            scheme.button_text,
+            style,
+            None,
+        );
+        cx.list().pop_clip();
+    }
+    cx.list().pop_clip();
+}
+
 fn paint_zone_tabs(
     cx: &mut PaintCx<'_>,
     tabs: &[TabHit],
@@ -2187,6 +3209,8 @@ mod tests {
                 closed: false,
                 active: true,
                 order: 0,
+                floating: None,
+                auto_hidden: false,
             }],
             sizes: DockSizes::default(),
         };

@@ -333,6 +333,59 @@ impl TextPainter<'_> {
         }
         convert(pen, 1, strike_scale)
     }
+
+    /// Draws `text` rotated 90° clockwise with its top-left corner at `origin`: the run
+    /// reads top-to-bottom and its thickness grows to the right. Used by the vertical
+    /// auto-hide tabs. Returns the run's length in logical pixels (the unrotated width).
+    pub fn draw_rotated_cw(
+        &mut self,
+        origin: Point,
+        text: &str,
+        color: Color,
+        style: TextStyle,
+    ) -> i32 {
+        let Some(font) = self.fonts.get(style.role) else {
+            return 0;
+        };
+        let ui_scale = self.list.scale();
+        let scale = u8::try_from(ui_scale.min(2)).unwrap_or(1);
+        let (index, synthetic_bold) = select_strike(font, style, scale);
+        let strike = &font.strikes[index];
+        let extra = i32::from(synthetic_bold);
+        let (origin_x, origin_y) = (origin.x * ui_scale, origin.y * ui_scale);
+        let strike_scale = i32::from(strike.scale);
+        // The rotated block's thickness is one text line; its length is the run width.
+        let thickness = convert(i32::from(strike.logical_height()), ui_scale, strike_scale);
+        let mut pen = 0;
+        let mut previous = None;
+        for c in text.chars() {
+            let Some((c, glyph)) = strike.glyph_or_fallback(c) else {
+                continue;
+            };
+            if let Some(previous) = previous {
+                pen += i32::from(strike.kerning(previous, c));
+            }
+            let advance = i32::from(glyph.advance) + extra;
+            if let Some(region) = self.cache.get(self.atlas, font, index, c, synthetic_bold) {
+                let x = convert(pen + i32::from(glyph.left), ui_scale, strike_scale);
+                let y = convert(i32::from(glyph.top), ui_scale, strike_scale);
+                let width = convert(region.width, ui_scale, strike_scale).max(1);
+                let height = convert(region.height, ui_scale, strike_scale).max(1);
+                // Clockwise: (x, y) becomes (thickness - y - height, x); the bitmap's
+                // axes swap.
+                let dest = Rect::new(
+                    origin_x + thickness - (y + height),
+                    origin_y + x,
+                    height,
+                    width,
+                );
+                self.list.image_device_rotated(dest, region, color, true);
+            }
+            pen += advance;
+            previous = Some(c);
+        }
+        convert(pen, 1, strike_scale)
+    }
 }
 
 /// The size of `text` on one line; zero without a font.
@@ -539,6 +592,35 @@ mod tests {
             [(13, 15), (18, 15), (18, 18), (13, 18)],
             "2× strike at device positions"
         );
+    }
+
+    #[test]
+    fn rotated_text_swaps_the_axes_and_reads_top_to_bottom() {
+        let font = v2_font(&[
+            font::tests::TestStrike::new(8, 1, 400, 4, 3).bitmap('A', 4, 2, 1, 3, 2, &[255; 6])
+        ]);
+        let (mut list, mut atlas, mut cache) =
+            (DrawList::new(), Atlas::new(), GlyphCache::default());
+        list.reset(1);
+        let mut painter = TextPainter {
+            list: &mut list,
+            atlas: &mut atlas,
+            cache: &mut cache,
+            font: Some(&font),
+            fonts: TextFonts::uniform(Some(&font)),
+        };
+        let length =
+            painter.draw_rotated_cw(Point::new(10, 5), "A", Color::rgb(0), TextStyle::default());
+        assert_eq!(length, 4, "the unrotated advance is the run length");
+        let positions: Vec<_> = painter
+            .list
+            .vertices
+            .iter()
+            .map(|v| (v.position[0] as i32, v.position[1] as i32))
+            .collect();
+        // Origin (10,5), block thickness 4, glyph left 2, top 1, 3×2 bitmap: the quad is
+        // 2 wide and 3 tall at (11,7), so the run grows downward and the glyph is turned.
+        assert_eq!(positions, [(11, 7), (13, 7), (13, 10), (11, 10)]);
     }
 
     #[test]

@@ -4564,5 +4564,149 @@ Gradient(
                 fill: Solid((role: "progress_chunk_bottom")),
             ),
         ],
+        // M5: the small Luna tool-window caption. Derived from the main caption's
+        // measured rows, compacted to the 17 px SM_CYSMCAPTION; no XP VM capture shows a
+        // floating tool window, so this is Derived, not seen.
+        "Window.SmallCaption.Active": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 64, height: 17),
+                radius: (top_left: 4, top_right: 4, bottom_right: 0, bottom_left: 0),
+                hard: true,
+                fill: Gradient(
+                    rect: (x: 0, y: 0, width: 64, height: 17),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.030, role: "caption_row_00"),
+                        (at: 0.120, role: "caption_row_01"),
+                        (at: 0.300, role: "caption_row_03"),
+                        (at: 0.620, role: "caption_row_15"),
+                        (at: 0.850, role: "caption_row_22"),
+                        (at: 0.970, role: "caption_row_28"),
+                    ],
+                ),
+            ),
+            Gradient(
+                rect: (x: 0, y: 16, width: 64, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.500, role: "caption_row_29"),
+                ],
+            ),
+        ],
+        "Window.SmallCaption.Inactive": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 64, height: 17),
+                radius: (top_left: 4, top_right: 4, bottom_right: 0, bottom_left: 0),
+                hard: true,
+                fill: Gradient(
+                    rect: (x: 0, y: 0, width: 64, height: 17),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.080, role: "caption_inactive_light"),
+                        (at: 0.400, role: "caption_inactive_mid"),
+                        (at: 0.750, role: "caption_inactive_lower"),
+                        (at: 0.970, role: "caption_inactive_bottom"),
+                    ],
+                ),
+            ),
+        ],
+        "Window.SmallCloseButton.Normal": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 15, height: 15),
+                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                fill: Solid((role: "glyph_light")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 13, height: 13),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Gradient(
+                    rect: (x: 1, y: 1, width: 13, height: 13),
+                    direction: Diagonal,
+                    stops: [
+                        (at: 0.080, role: "close_button_top"),
+                        (at: 0.300, role: "close_button_mid"),
+                        (at: 0.700, role: "close_button_deep"),
+                        (at: 0.950, role: "close_button_bottom"),
+                    ],
+                ),
+                border: (role: "close_button_border", width: 1),
+            ),
+            Pattern(
+                at: (4, 4),
+                rows: ["#.....#", ".#...#.", "..#.#..", "...#...", "..#.#..", ".#...#.", "#.....#"],
+                colors: { "#": (role: "glyph_light") },
+            ),
+        ],
+        "Window.SmallCloseButton.Hot": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 15, height: 15),
+                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                fill: Solid((role: "glyph_light")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 13, height: 13),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Gradient(
+                    rect: (x: 1, y: 1, width: 13, height: 13),
+                    direction: Diagonal,
+                    stops: [
+                        (at: 0.000, role: "close_button_hot_top"),
+                        (at: 0.250, role: "close_button_hot_mid"),
+                        (at: 0.650, role: "close_button_hot_deep"),
+                        (at: 0.900, role: "close_button_hot_bottom"),
+                    ],
+                ),
+                border: (role: "close_button_border", width: 1),
+            ),
+            Pattern(
+                at: (4, 4),
+                rows: ["#.....#", ".#...#.", "..#.#..", "...#...", "..#.#..", ".#...#.", "#.....#"],
+                colors: { "#": (role: "glyph_light") },
+            ),
+        ],
+        "Window.SmallCloseButton.Pressed": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 15, height: 15),
+                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                fill: Solid((role: "glyph_light")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 13, height: 13),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Gradient(
+                    rect: (x: 1, y: 1, width: 13, height: 13),
+                    direction: Diagonal,
+                    stops: [
+                        (at: 0.000, role: "close_button_pressed_top"),
+                        (at: 0.250, role: "close_button_pressed_mid"),
+                        (at: 0.650, role: "close_button_pressed_deep"),
+                        (at: 0.900, role: "close_button_pressed_bottom"),
+                    ],
+                ),
+                border: (role: "close_button_border", width: 1),
+            ),
+            Pattern(
+                at: (5, 4),
+                rows: ["#.....#", ".#...#.", "..#.#..", "...#...", "..#.#..", ".#...#.", "#.....#"],
+                colors: { "#": (role: "glyph_light") },
+            ),
+        ],
+        "Window.SmallCloseButton.Disabled": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 15, height: 15),
+                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                fill: Solid((role: "button_disabled_border")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 13, height: 13),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Solid((role: "button_disabled_face")),
+            ),
+            Pattern(
+                at: (4, 4),
+                rows: ["#.....#", ".#...#.", "..#.#..", "...#...", "..#.#..", ".#...#.", "#.....#"],
+                colors: { "#": (role: "glyph_disabled") },
+            ),
+        ],
     },
 )

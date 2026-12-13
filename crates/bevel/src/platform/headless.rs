@@ -128,6 +128,10 @@ impl<A: Application> Harness<A> {
     fn settle(&mut self) {
         self.runner.flush_clipboard();
         self.runner.update_forms();
+        self.runner.ui.sync_dock_windows();
+        self.runner.place_virtual_forms();
+        self.runner.apply_changes();
+        self.runner.ui.sync_dock_windows();
         self.runner.place_virtual_forms();
         self.runner.apply_changes();
     }

@@ -135,6 +135,26 @@ pub struct ThemeMetrics {
     /// A fixed dialog's caption height; 0 uses [`ThemeMetrics::caption_height`].
     #[serde(default)]
     pub fixed_caption_height: i32,
+    /// A tool window's (small) caption height. 0 uses Classic's 15 px; Classic adds its
+    /// one-pixel client separator, so the visible line is 16 px.
+    #[serde(default)]
+    pub tool_caption_height: i32,
+    /// The width of a tool-window close button; 0 uses the caption height minus 4.
+    #[serde(default)]
+    pub tool_caption_button_width: i32,
+    /// The height of a tool-window close button; 0 uses the width.
+    #[serde(default)]
+    pub tool_caption_button_height: i32,
+    /// A tool-window close button's top offset from the window's top edge.
+    #[serde(default = "default_caption_button_margin")]
+    pub tool_caption_button_top: i32,
+    /// A tool-window close button's right offset from the window's right edge.
+    #[serde(default = "default_caption_button_margin")]
+    pub tool_caption_button_right: i32,
+    /// Whether a tool-window title uses the bold strike. XP Luna's small caption does;
+    /// Vista's and Classic's do not.
+    #[serde(default)]
+    pub tool_caption_bold: bool,
     /// The width of a caption button.
     pub caption_button_width: i32,
     /// The height of a caption button; Classic's is the caption height minus 4.
@@ -394,6 +414,12 @@ impl From<Metrics> for ThemeMetrics {
             row_height: 17,
             fixed_border_width: 3,
             fixed_caption_height: 0,
+            tool_caption_height: 0,
+            tool_caption_button_width: 0,
+            tool_caption_button_height: 0,
+            tool_caption_button_top: 2,
+            tool_caption_button_right: 2,
+            tool_caption_bold: false,
             caption_button_height: (metrics.caption_height - 4).max(1),
             fixed_caption_button_width: 0,
             fixed_caption_button_height: 0,
@@ -1481,6 +1507,20 @@ fn validate_metrics(file: &str, metrics: &ThemeMetrics) -> Result<(), Error> {
         ("caption_height", metrics.caption_height),
         ("fixed_border_width", metrics.fixed_border_width),
         ("fixed_caption_height", metrics.fixed_caption_height),
+        ("tool_caption_height", metrics.tool_caption_height),
+        (
+            "tool_caption_button_width",
+            metrics.tool_caption_button_width,
+        ),
+        (
+            "tool_caption_button_height",
+            metrics.tool_caption_button_height,
+        ),
+        ("tool_caption_button_top", metrics.tool_caption_button_top),
+        (
+            "tool_caption_button_right",
+            metrics.tool_caption_button_right,
+        ),
         ("caption_button_width", metrics.caption_button_width),
         ("caption_button_height", metrics.caption_button_height),
         (

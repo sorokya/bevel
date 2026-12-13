@@ -2,7 +2,7 @@
 //! events delivered to the app as messages.
 
 use std::{
-    collections::{HashSet, VecDeque},
+    collections::{HashMap, HashSet, VecDeque},
     ops::{Index, IndexMut},
     sync::{Arc, Mutex},
 };
@@ -132,6 +132,15 @@ pub struct Ui<M> {
     pub(crate) drag_cancelled: bool,
     /// The app's timers (`set_timer`).
     pub(crate) app_timers: SlotMap<TimerId, AppTimer<M>>,
+    /// Whether forms are virtual windows inside one host (web, tests and
+    /// `BEVEL_VIRTUAL_WINDOWS=1`). Their bounds origin is their desktop position.
+    pub(crate) virtual_desktop: bool,
+    /// Native forms' outer origins on the desktop, in logical pixels, as the platform
+    /// reports them. Used to translate drags between a floating tool window and its host.
+    pub(crate) form_origins: HashMap<FormId, Point>,
+    /// Native forms whose bounds the platform has to apply (a floated pane moved by the
+    /// programmatic API or a restored layout).
+    pub(crate) window_moves: Vec<FormId>,
 }
 
 slotmap::new_key_type! {
@@ -216,6 +225,10 @@ pub(crate) struct Form<M> {
     pub on_result: Option<Box<dyn Fn(crate::dialog::ModalResult) -> M>>,
     /// What the close button gives a modal form; `None` grays it.
     pub close_result: Option<crate::dialog::ModalResult>,
+    /// The dock panel this form shows while it floats (a tool window).
+    pub(crate) dock_panel: Option<WidgetId>,
+    /// The main form that owns a floating dock window (it stays above it).
+    pub(crate) dock_owner: Option<FormId>,
 }
 
 impl<M> Form<M> {
@@ -323,6 +336,9 @@ impl<M: Send + 'static> Ui<M> {
             drag_cancelled: false,
             timers: Vec::new(),
             app_timers: SlotMap::with_key(),
+            virtual_desktop: true,
+            form_origins: HashMap::new(),
+            window_moves: Vec::new(),
         }
     }
 
@@ -352,6 +368,8 @@ impl<M: Send + 'static> Ui<M> {
             centered: false,
             on_result: None,
             close_result: Some(crate::dialog::ModalResult::Cancel),
+            dock_panel: None,
+            dock_owner: None,
         });
         self.order.push(id);
         self.dirty = true;
@@ -363,6 +381,12 @@ impl<M: Send + 'static> Ui<M> {
         if let Some(form) = self.forms.get_mut(form) {
             form.closed = true;
             self.dirty = true;
+        }
+        // A main window closes its floating dock tool windows with it.
+        for (_, child) in self.forms.iter_mut() {
+            if child.dock_owner == Some(form) {
+                child.closed = true;
+            }
         }
     }
 
@@ -746,7 +770,7 @@ impl<M: Send + 'static> Ui<M> {
         side: crate::DockSide,
     ) {
         let anchor = target.unwrap_or(panel);
-        let Some(host) = self
+        let host = self
             .widgets
             .get(anchor.id)
             .and_then(|entry| entry.parent)
@@ -754,7 +778,8 @@ impl<M: Send + 'static> Ui<M> {
                 let entry = self.widgets.get(parent)?;
                 downcast_ref::<M, crate::DockHost<M>>(&*entry.widget).map(|_| parent)
             })
-        else {
+            .or_else(|| self.host_owning(panel.id));
+        let Some(host) = host else {
             return;
         };
         let form = self.widgets[host].form;
@@ -768,7 +793,8 @@ impl<M: Send + 'static> Ui<M> {
 
     /// Closes a dock panel without sending its `on_close` message.
     pub fn close_panel(&mut self, panel: Handle<crate::DockPanel>) {
-        if let Some(host) = self.widgets.get(panel.id).and_then(|entry| entry.parent)
+        let host = self.host_owning(panel.id);
+        if let Some(host) = host
             && let Some(entry) = self.widgets.get_mut(host)
             && let Some(host) = downcast_mut::<M, crate::DockHost<M>>(&mut *entry.widget)
         {
@@ -776,11 +802,34 @@ impl<M: Send + 'static> Ui<M> {
             let form = entry.form;
             self.invalidate(form);
         }
+        // A floating pane's window disappears with it; showing the pane creates it again.
+        if let Some(form) = self.detach_floating(panel.id)
+            && let Some(form) = self.forms.get_mut(form)
+        {
+            form.closed = true;
+        }
+    }
+
+    /// Reparents a floating pane back under its host and clears its window, returning the
+    /// form to close. Keeps the pane's widgets alive for View → Show.
+    fn detach_floating(&mut self, panel: WidgetId) -> Option<FormId> {
+        let form = self.find_floating_form(panel)?;
+        let host = self.host_owning(panel)?;
+        let host_form = self.widgets.get(host).map(|entry| entry.form)?;
+        self.reparent_widget(panel, Some(host), host_form);
+        if let Some(form_entry) = self.forms.get_mut(form) {
+            form_entry.dock_panel = None;
+        }
+        if let Some(entry) = self.widgets.get_mut(panel) {
+            entry.widget.base_mut().align = crate::Align::None;
+        }
+        Some(form)
     }
 
     /// Shows a panel closed with [`close_panel`](Self::close_panel). Silent.
     pub fn show_panel(&mut self, panel: Handle<crate::DockPanel>) {
-        if let Some(host) = self.widgets.get(panel.id).and_then(|entry| entry.parent)
+        let host = self.host_owning(panel.id);
+        if let Some(host) = host
             && let Some(entry) = self.widgets.get_mut(host)
             && let Some(host) = downcast_mut::<M, crate::DockHost<M>>(&mut *entry.widget)
         {
@@ -792,7 +841,8 @@ impl<M: Send + 'static> Ui<M> {
 
     /// Makes a panel or document the active one. Silent.
     pub fn activate_panel(&mut self, panel: Handle<crate::DockPanel>) {
-        if let Some(host) = self.widgets.get(panel.id).and_then(|entry| entry.parent)
+        let host = self.host_owning(panel.id);
+        if let Some(host) = host
             && let Some(entry) = self.widgets.get_mut(host)
             && let Some(host) = downcast_mut::<M, crate::DockHost<M>>(&mut *entry.widget)
         {
@@ -829,6 +879,360 @@ impl<M: Send + 'static> Ui<M> {
         self.with_dock(host, |host| {
             host.reset_layout();
         });
+    }
+
+    /// Floats a dock panel in its own tool window at `rect` (host client coordinates; the
+    /// rectangle includes the tool-window frame). Silent.
+    pub fn float(&mut self, panel: Handle<crate::DockPanel>, rect: Rect) {
+        let Some(host) = self.host_owning(panel.id) else {
+            return;
+        };
+        self.with_dock(Handle::new(host), |host| {
+            host.float_panel(panel.id, rect);
+        });
+        self.sync_dock_windows();
+    }
+
+    /// Re-docks a floating panel where it was docked. Silent.
+    pub fn redock(&mut self, panel: Handle<crate::DockPanel>) {
+        let Some(host) = self.host_owning(panel.id) else {
+            return;
+        };
+        self.with_dock(Handle::new(host), |host| host.redock_panel(panel.id));
+        self.sync_dock_windows();
+    }
+
+    /// The tool-window form a floating panel lives in.
+    pub fn floating_form(&self, panel: Handle<crate::DockPanel>) -> Option<FormId> {
+        self.find_floating_form(panel.id)
+    }
+
+    fn find_floating_form(&self, panel: WidgetId) -> Option<FormId> {
+        self.forms
+            .iter()
+            .find(|(_, form)| form.dock_panel == Some(panel))
+            .map(|(id, _)| id)
+    }
+
+    /// The dock host that owns a panel, whether it is docked or floating.
+    pub(crate) fn host_owning(&self, panel: WidgetId) -> Option<WidgetId> {
+        self.widgets.iter().find_map(|(id, entry)| {
+            let host = downcast_ref::<M, crate::DockHost<M>>(&*entry.widget)?;
+            host.owns_panel(panel).then_some(id)
+        })
+    }
+
+    /// The desktop position of a form's client area, in logical pixels.
+    pub(crate) fn form_client_origin(&self, form: FormId) -> Option<Point> {
+        let f = self.forms.get(form)?;
+        let origin = if self.virtual_desktop {
+            f.bounds.origin()
+        } else {
+            // Wayland does not report window positions: fall back to the form's placement
+            // hint so the window is still created (the compositor picks its place).
+            self.form_origins
+                .get(&form)
+                .copied()
+                .unwrap_or_else(|| f.bounds.origin())
+        };
+        let outer = Rect::from_origin_size(origin, f.bounds.size());
+        let layout = f.frame_layout(
+            outer,
+            f.state,
+            &self.scheme,
+            self.theme.as_ref(),
+            self.ui_font(),
+            self.menu_text_style(),
+        );
+        Some(layout.client.origin())
+    }
+
+    /// Records a native form's outer origin, as the platform reports it.
+    pub(crate) fn set_form_origin(&mut self, form: FormId, origin: Point) {
+        self.form_origins.insert(form, origin);
+        if let Some(f) = self.forms.get_mut(form)
+            && !self.virtual_desktop
+        {
+            f.bounds = Rect::from_origin_size(origin, f.bounds.size());
+        }
+    }
+
+    /// Applies the host actions that move panes between windows. Called by the platform
+    /// after events and by the test harness.
+    pub(crate) fn sync_dock_windows(&mut self) {
+        let ids: Vec<WidgetId> = self.widgets.keys().collect();
+        let mut actions = Vec::new();
+        for id in ids {
+            let Some(entry) = self.widgets.get_mut(id) else {
+                continue;
+            };
+            if let Some(host) = downcast_mut::<M, crate::DockHost<M>>(&mut *entry.widget) {
+                actions.extend(host.take_actions().into_iter().map(|action| (id, action)));
+            }
+        }
+        for (host, action) in actions {
+            match action {
+                crate::widgets::dock::DockAction::Float { panel, rect } => {
+                    self.float_window(host, panel, rect);
+                }
+                crate::widgets::dock::DockAction::Redock { panel } => {
+                    self.redock_window(host, panel);
+                }
+                crate::widgets::dock::DockAction::Raise { panel } => {
+                    self.raise_widget(panel);
+                }
+            }
+        }
+    }
+
+    /// Hides every open auto-hide flyout (the app or window lost the focus).
+    pub(crate) fn close_dock_flyouts(&mut self) {
+        let ids: Vec<WidgetId> = self.widgets.keys().collect();
+        let mut forms = Vec::new();
+        for id in ids {
+            let Some(entry) = self.widgets.get_mut(id) else {
+                continue;
+            };
+            let form = entry.form;
+            if let Some(host) = downcast_mut::<M, crate::DockHost<M>>(&mut *entry.widget)
+                && host.has_flyout()
+            {
+                host.close_flyout();
+                forms.push(form);
+            }
+        }
+        for form in forms {
+            self.invalidate(form);
+        }
+    }
+
+    fn float_window(&mut self, host: WidgetId, panel: WidgetId, rect: Rect) {
+        let Some(host_entry) = self.widgets.get(host) else {
+            return;
+        };
+        let main = host_entry.form;
+        let host_rect = host_entry.rect;
+        let Some(client) = self.form_client_origin(main) else {
+            return;
+        };
+        let title = self
+            .widgets
+            .get(panel)
+            .map(|entry| entry.widget.accessible().name)
+            .unwrap_or_else(|| "Tool window".to_owned());
+        let bounds = Rect::from_origin_size(
+            Point::new(
+                client.x + host_rect.x + rect.x,
+                client.y + host_rect.y + rect.y,
+            ),
+            rect.size(),
+        );
+        if let Some(existing) = self.find_floating_form(panel) {
+            if let Some(form) = self.forms.get_mut(existing) {
+                form.bounds = bounds;
+                form.caption.clone_from(&title);
+                form.positioned = true;
+                form.laid_out = None;
+            }
+            self.window_moves.push(existing);
+            self.request_redraw(existing);
+            return;
+        }
+        let id = {
+            let mut builder = self.form();
+            builder = builder
+                .caption(title)
+                .border(crate::BorderStyle::ToolWindow)
+                .size(bounds.width, bounds.height)
+                .position(bounds.x, bounds.y);
+            builder.id()
+        };
+        if let Some(form) = self.forms.get_mut(id) {
+            form.dock_panel = Some(panel);
+            form.dock_owner = Some(main);
+        }
+        self.reparent_widget(panel, None, id);
+        if let Some(entry) = self.widgets.get_mut(panel) {
+            entry.widget.base_mut().align = crate::Align::Client;
+            entry.widget.set_dock_hint(true, true, true);
+        }
+        self.invalidate(main);
+        self.invalidate(id);
+        self.dirty = true;
+    }
+
+    fn redock_window(&mut self, host: WidgetId, panel: WidgetId) {
+        let Some(host_form) = self.widgets.get(host).map(|entry| entry.form) else {
+            return;
+        };
+        let Some(form) = self
+            .forms
+            .iter()
+            .find(|(_, form)| form.dock_panel == Some(panel))
+            .map(|(id, _)| id)
+        else {
+            return;
+        };
+        self.reparent_widget(panel, Some(host), host_form);
+        if let Some(entry) = self.widgets.get_mut(panel) {
+            entry.widget.set_dock_hint(true, false, true);
+        }
+        if let Some(form) = self.forms.get_mut(form) {
+            form.dock_panel = None;
+            form.closed = true;
+        }
+        let main = self.widgets.get(host).map(|entry| entry.form);
+        if let Some(main) = main {
+            self.invalidate(main);
+        }
+        self.dirty = true;
+    }
+
+    /// Moves a widget (with its children) into a form, optionally under a container.
+    /// Internal: floating dock panes.
+    fn reparent_widget(&mut self, id: WidgetId, new_parent: Option<WidgetId>, form: FormId) {
+        let Some(entry) = self.widgets.get(id) else {
+            return;
+        };
+        let old_form = entry.form;
+        let parent = entry.parent;
+        if let Some(parent) = parent {
+            if let Some(entry) = self.widgets.get_mut(parent) {
+                entry.children.retain(|child| *child != id);
+            }
+        } else if let Some(old) = self.forms.get_mut(old_form) {
+            old.children.retain(|child| *child != id);
+        }
+        if let Some(entry) = self.widgets.get_mut(id) {
+            entry.parent = new_parent;
+            entry.rect = Rect::default();
+        }
+        match new_parent {
+            Some(parent) => {
+                if let Some(entry) = self.widgets.get_mut(parent) {
+                    entry.children.push(id);
+                }
+            }
+            None => {
+                if let Some(target) = self.forms.get_mut(form) {
+                    target.children.push(id);
+                }
+            }
+        }
+        let mut stack = vec![id];
+        while let Some(id) = stack.pop() {
+            let Some(entry) = self.widgets.get_mut(id) else {
+                continue;
+            };
+            entry.form = form;
+            stack.extend(entry.children.iter().copied());
+        }
+        self.invalidate(old_form);
+        self.invalidate(form);
+    }
+
+    /// Moves a widget to the end of its parent's children, so it paints (and is hit) last.
+    fn raise_widget(&mut self, id: WidgetId) {
+        let Some(entry) = self.widgets.get(id) else {
+            return;
+        };
+        let (form, parent) = (entry.form, entry.parent);
+        if let Some(parent) = parent {
+            if let Some(entry) = self.widgets.get_mut(parent) {
+                entry.children.retain(|child| *child != id);
+                entry.children.push(id);
+            }
+        } else if let Some(form) = self.forms.get_mut(form) {
+            form.children.retain(|child| *child != id);
+            form.children.push(id);
+        }
+        self.invalidate(form);
+    }
+
+    /// Routes a drag from a floating pane's frame caption to its host. `point` is in desktop
+    /// logical pixels.
+    pub(crate) fn floating_dock_drag(
+        &mut self,
+        panel: WidgetId,
+        kind: crate::widgets::dock::DockPointerKind,
+        point: Point,
+    ) {
+        let Some(host) = self.host_owning(panel) else {
+            return;
+        };
+        let Some(host_entry) = self.widgets.get(host) else {
+            return;
+        };
+        let Some(client) = self.form_client_origin(host_entry.form) else {
+            return;
+        };
+        let local = point - client;
+        log::debug!(
+            "dock external {:?} at screen {point:?} -> host {local:?}",
+            kind
+        );
+        let form = host_entry.form;
+        self.with_widget(host, |widget, cx| {
+            if let Some(host) = downcast_mut::<M, crate::DockHost<M>>(widget) {
+                host.dock_external(panel, kind, local, cx);
+            }
+        });
+        self.invalidate(form);
+    }
+
+    /// Re-docks a floating pane after a user double-clicked its title bar.
+    pub(crate) fn user_redock(&mut self, panel: WidgetId) {
+        let Some(host) = self.host_owning(panel) else {
+            return;
+        };
+        let form = self.widgets.get(host).map(|entry| entry.form);
+        self.with_widget(host, |widget, cx| {
+            if let Some(host) = downcast_mut::<M, crate::DockHost<M>>(widget) {
+                host.redock_user(panel, cx);
+            }
+        });
+        if let Some(form) = form {
+            self.invalidate(form);
+        }
+        self.sync_dock_windows();
+    }
+
+    /// Updates a floating pane's saved rectangle after the user moved or resized its window.
+    pub(crate) fn sync_floating_rect(&mut self, panel: WidgetId) {
+        let Some(form_id) = self
+            .forms
+            .iter()
+            .find(|(_, form)| form.dock_panel == Some(panel))
+            .map(|(id, _)| id)
+        else {
+            return;
+        };
+        let Some(host) = self.host_owning(panel) else {
+            return;
+        };
+        let Some(host_entry) = self.widgets.get(host) else {
+            return;
+        };
+        let Some(client) = self.form_client_origin(host_entry.form) else {
+            return;
+        };
+        let Some(form) = self.forms.get(form_id) else {
+            return;
+        };
+        let origin = if self.virtual_desktop {
+            form.bounds.origin()
+        } else {
+            self.form_origins
+                .get(&form_id)
+                .copied()
+                .unwrap_or(form.bounds.origin())
+        };
+        let rect = Rect::from_origin_size(origin - client, form.bounds.size());
+        let host_form = host_entry.form;
+        self.with_dock(Handle::new(host), |host| {
+            host.set_floating_rect(panel, rect);
+        });
+        self.request_redraw(host_form);
     }
 
     fn with_dock<R>(
@@ -936,6 +1340,24 @@ impl<M: Send + 'static> Ui<M> {
         let Some(form) = self.forms.get(id) else {
             return;
         };
+        // Closing a floating tool window closes its dock panel, as VS2002 does.
+        if let Some(panel) = form.dock_panel {
+            let host = self.host_owning(panel);
+            if let Some(host) = host {
+                let form = self.widgets.get(host).map(|entry| entry.form);
+                self.with_widget(host, |widget, cx| {
+                    if let Some(host) = downcast_mut::<M, crate::DockHost<M>>(widget) {
+                        host.close_user_panel(panel, cx);
+                    }
+                });
+                if let Some(form) = form {
+                    self.invalidate(form);
+                }
+            }
+            self.detach_floating(panel);
+            self.close(id);
+            return;
+        }
         match (&form.on_close, form.on_result.is_some()) {
             (Some(message), _) => {
                 let message = message();
@@ -1421,14 +1843,16 @@ impl<M: Send + 'static> Ui<M> {
         }
     }
 
-    /// Routes a dock panel's caption/tab drag to the nearest [`DockHost`](crate::DockHost)
-    /// ancestor, translating the pointer from the panel to the host's coordinates.
+    /// Routes a dock panel's caption/tab drag to its [`DockHost`](crate::DockHost),
+    /// translating the pointer from the panel to the host's coordinates. A floating panel's
+    /// form is not inside the host, so the host is found by ownership and the point crosses
+    /// the two windows.
     fn dock_notify(&mut self, panel: WidgetId, event: crate::widgets::dock::DockEvent) {
         let mut current = Some(panel);
         let mut host = None;
         while let Some(id) = current {
             let Some(entry) = self.widgets.get(id) else {
-                return;
+                break;
             };
             if entry.widget.is_dock_host() {
                 host = Some(id);
@@ -1436,7 +1860,8 @@ impl<M: Send + 'static> Ui<M> {
             }
             current = entry.parent;
         }
-        let Some(host_id) = host else {
+        let host_id = host.or_else(|| self.host_owning(panel));
+        let Some(host_id) = host_id else {
             return;
         };
         let (Some(host_entry), Some(panel_entry)) =
@@ -1445,10 +1870,16 @@ impl<M: Send + 'static> Ui<M> {
             return;
         };
         let form = host_entry.form;
-        let point = panel_entry.rect.origin() - host_entry.rect.origin() + event.point;
+        let panel_form = panel_entry.form;
+        let host_client = self.form_client_origin(form).unwrap_or_default();
+        let panel_client = self.form_client_origin(panel_form).unwrap_or(host_client);
+        let point = panel_client - host_client + panel_entry.rect.origin()
+            - host_entry.rect.origin()
+            + event.point;
         let event = crate::widgets::dock::DockEvent {
             kind: event.kind,
             point,
+            clicks: event.clicks,
         };
         self.with_widget(host_id, |widget, cx| {
             if let Some(host) = downcast_mut::<M, crate::DockHost<M>>(widget) {

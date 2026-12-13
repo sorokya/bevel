@@ -180,9 +180,22 @@ auto-hide panes, or float as their own windows. Documents are tabbed.
   splitters. `DockPanel`s have VS2002 tool captions (title, close, pin), share a zone as
   bottom tabs, or open as top-tabbed documents. Dragging a caption or tab shows the library's
   translucent target, centre cross and edge markers. `DockLayout` is RON keyed by
-  `DockPanel::id`. Floating panes (`DockSide::Float`), auto-hide flyouts and the Wayland
-  toplevel-drag path are phase 2; until then a floating request is a no-op and panes only
-  move inside the host.
+  `DockPanel::id`.
+- **M5 phase 2** adds floating panes and auto-hide. A floating pane moves into a small `Form`
+  with `BorderStyle::ToolWindow` (thin border, small title, one close button): a native
+  frameless window owned by the main window on desktop, a virtual window under WASM, tests
+  and `BEVEL_VIRTUAL_WINDOWS=1`. The frame is a WM_SMALLCAPTION-style strip (Classic 16 px
+  including its separator, XP 17 px, Vista 18 px) with a 12–15 px close button and the theme's
+  small caption art; resizable tool windows keep the sizing border. `DockHost` queues `Float`/`Redock`/`Raise` actions and
+  `Ui::sync_dock_windows` reparents the panel, so apps never handle window ids. Double-
+  clicking a docked caption floats it and a floating title bar re-docks it; dragging a
+  caption over the host shows the guides. The pin collapses a pane to an edge strip
+  (vertical tabs on left/right, horizontal on top/bottom; the vertical titles are rotated
+  90° and read top-to-bottom on both edges); a hover timer opens a flyout over
+  the client area and pointer-leave (300 ms) or Esc dismisses it. `DockPanelState` is
+  `Docked`/`Floating`/`AutoHidden`; user actions send `on_state_changed`. `DockLayout` gains
+  defaulted `floating` and `auto_hidden` fields, so phase-1 strings still load. F6/Shift+F6
+  cycle panes and Ctrl+F6 cycles documents. The window menu (Alt+-) remains out of scope.
 
 ### 5.4 Wayland *(research)*
 
@@ -217,12 +230,27 @@ popups and docking:
 - If winit can't cover this, options include a custom Wayland backend using
   `smithay-client-toolkit` for popups and toplevel drag, with winit for everything else.
 
+**M5 outcome:** `xdg-toplevel-drag-v1` is not used. winit 0.31.0-beta.5 has no binding for
+it and adding `smithay-client-toolkit` would add a dependency, so bevel takes the documented
+fallback. Floating panes open where the compositor puts them, their screen positions are not
+read or restored, and the guaranteed re-dock gestures are dragging a pane's **tab** inside
+the client and double-clicking the floating window's own title bar; both are sent as normal
+client input. Because a Wayland client cannot read its window origin, a floating window is
+created at the form's placement hint (the compositor decides where it appears) and the host
+skips cross-window guides. X11, Windows, macOS and the virtual desktop keep the full
+caption-drag-to-guides path.
+
 Accept: on Wayland, floating windows open where the compositor puts them, and docking may be
 less smooth than on other platforms.
 
 ### 5.5 Other platform notes
 
 - **Windows**: frameless windows lose Aero Snap. Accepted for now.
+- **Floating dock windows**: they are forms with a tool-window frame, owned by their main
+  window. The platform layer uses winit's raw parent handle for the owner (`unsafe` in the
+  same narrowly scoped way as Wayland popups), propagates minimize/restore to owned windows,
+  and closes them when the owner closes. On the web and in tests they are virtual windows and
+  the virtual desktop keeps them above their owner.
 - **macOS**: the menu bar is in the window, not the global menu bar. The traffic-light
   buttons are hidden; we draw our own caption buttons. `drag_resize_window` is not supported,
   but winit's frameless windows stay resizable from their edges by the OS.
@@ -327,7 +355,10 @@ assets/schemes/                   # Classic's scheme files (its drawing is code,
 
 Visual elements are named after the uxtheme model (class, part, state), for example
 `Button.PushButton.{Normal, Hot, Pressed, Disabled, Default}`,
-`ScrollBar.ArrowBtn.UpHot`, `Window.Caption.Active`. A state may combine two dimensions when
+`ScrollBar.ArrowBtn.UpHot`, `Window.Caption.Active`. Tool windows add
+`Window.SmallCaption.{Active, Inactive}` and
+`Window.SmallCloseButton.{Normal, Hot, Pressed, Disabled}` (M5), while Classic draws the
+small caption in code. A state may combine two dimensions when
 one piece of art covers both (`Button.CheckBox.CheckedHot`). Each part has an atlas rectangle,
 9-slice margins, content margins and optional per-state text colors; the theme stores them in
 a hash map keyed by the full name, so lookup allocates nothing.

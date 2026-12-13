@@ -268,6 +268,12 @@ ThemeManifest(
         caption_height: 28,
         fixed_border_width: 8,
         fixed_caption_height: 28,
+        tool_caption_height: 18,
+        tool_caption_button_width: 15,
+        tool_caption_button_height: 15,
+        tool_caption_button_top: 1,
+        tool_caption_button_right: 1,
+        tool_caption_bold: false,
         caption_button_width: 28,
         caption_button_height: 15,
         fixed_caption_button_width: 28,
@@ -346,6 +352,35 @@ ThemeManifest(
             margins: (left: 47, top: 12, right: 48, bottom: 12),
             content: (left: 31, top: 9, right: 10, bottom: 4),
             text: "#4a4a4a",
+        ),
+        // M5: the small Aero Basic tool-window caption and close button (Derived, not seen).
+        "Window.SmallCaption.Active": (
+            rect: (x: 100, y: 180, width: 96, height: 18),
+            margins: (left: 6, top: 3, right: 6, bottom: 3),
+            content: (left: 5, top: 3, right: 5, bottom: 3),
+            text: "#1e1e1e",
+        ),
+        "Window.SmallCaption.Inactive": (
+            rect: (x: 200, y: 180, width: 96, height: 18),
+            margins: (left: 6, top: 3, right: 6, bottom: 3),
+            content: (left: 5, top: 3, right: 5, bottom: 3),
+            text: "#4a4a4a",
+        ),
+        "Window.SmallCloseButton.Normal": (
+            rect: (x: 300, y: 180, width: 15, height: 15),
+            sizing: TrueSize,
+        ),
+        "Window.SmallCloseButton.Hot": (
+            rect: (x: 316, y: 180, width: 15, height: 15),
+            sizing: TrueSize,
+        ),
+        "Window.SmallCloseButton.Pressed": (
+            rect: (x: 332, y: 180, width: 15, height: 15),
+            sizing: TrueSize,
+        ),
+        "Window.SmallCloseButton.Disabled": (
+            rect: (x: 348, y: 180, width: 15, height: 15),
+            sizing: TrueSize,
         ),
         "Window.MinimizeButton.Normal": (
             rect: (x: 48, y: 104, width: 28, height: 15),

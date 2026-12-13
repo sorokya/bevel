@@ -271,6 +271,12 @@ ThemeManifest(
         caption_height: 30,
         fixed_border_width: 3,
         fixed_caption_height: 29,
+        tool_caption_height: 17,
+        tool_caption_button_width: 15,
+        tool_caption_button_height: 15,
+        tool_caption_button_top: 1,
+        tool_caption_button_right: 1,
+        tool_caption_bold: true,
         caption_button_width: 21,
         caption_button_height: 21,
         caption_button_top: 6,
@@ -376,6 +382,36 @@ ThemeManifest(
             margins: (left: 31, top: 14, right: 32, bottom: 14),
             content: (left: 8, top: 8, right: 8, bottom: 7),
             text: "#dbe6f7",
+        ),
+        // M5: the small tool-window caption and its 15x15 close button (Derived, not seen:
+        // no XP VM capture includes a floating tool window).
+        "Window.SmallCaption.Active": (
+            rect: (x: 164, y: 195, width: 64, height: 17),
+            margins: (left: 6, top: 3, right: 6, bottom: 2),
+            content: (left: 5, top: 3, right: 5, bottom: 2),
+            text: "#ffffff",
+        ),
+        "Window.SmallCaption.Inactive": (
+            rect: (x: 230, y: 195, width: 64, height: 17),
+            margins: (left: 6, top: 3, right: 6, bottom: 2),
+            content: (left: 5, top: 3, right: 5, bottom: 2),
+            text: "#dbe6f7",
+        ),
+        "Window.SmallCloseButton.Normal": (
+            rect: (x: 300, y: 195, width: 15, height: 15),
+            sizing: TrueSize,
+        ),
+        "Window.SmallCloseButton.Hot": (
+            rect: (x: 316, y: 195, width: 15, height: 15),
+            sizing: TrueSize,
+        ),
+        "Window.SmallCloseButton.Pressed": (
+            rect: (x: 332, y: 195, width: 15, height: 15),
+            sizing: TrueSize,
+        ),
+        "Window.SmallCloseButton.Disabled": (
+            rect: (x: 348, y: 195, width: 15, height: 15),
+            sizing: TrueSize,
         ),
         // MinimizeButton normal
         "Window.MinimizeButton.Normal": (

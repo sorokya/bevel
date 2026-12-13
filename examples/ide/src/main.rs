@@ -213,6 +213,12 @@ pub enum Msg {
     DockClose(String),
     /// A user activated a tool panel or document tab.
     DockActivate(String),
+    /// A user floated, re-docked or auto-hid a pane.
+    DockState(String, bevel::DockPanelState),
+    /// Float the active tool pane (View → Float Active Pane).
+    FloatActive,
+    /// Re-dock the active floating tool pane (View → Dock Active Pane).
+    DockActive,
     /// A user changed the dock layout.
     DockLayoutChanged,
     ResetLayout,
@@ -575,6 +581,26 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
                 )
                 .separator()
                 .item(item("&Reset Layout", Msg::ResetLayout))
+                .item(
+                    item("&Float Active Pane", Msg::FloatActive).shortcut(Shortcut::new(
+                        Key::Char('f'),
+                        Modifiers {
+                            ctrl: true,
+                            shift: true,
+                            ..Modifiers::NONE
+                        },
+                    )),
+                )
+                .item(
+                    item("&Dock Active Pane", Msg::DockActive).shortcut(Shortcut::new(
+                        Key::Char('d'),
+                        Modifiers {
+                            ctrl: true,
+                            shift: true,
+                            ..Modifiers::NONE
+                        },
+                    )),
+                )
                 .item(item("&Next Tab", Msg::Status("Next Tab")))
                 .item(item("&Previous Tab", Msg::Status("Previous Tab"))),
         )
@@ -1232,6 +1258,30 @@ impl Ide {
         self.refresh_view_checks(ui);
         ui[self.status].set_text(3, "Layout reset");
     }
+
+    /// The tool pane `View → Float/Dock Active Pane` acts on.
+    fn active_tool_panel(&self, ui: &Ui<Msg>) -> Option<Handle<DockPanel>> {
+        match ui[self.dock].active_panel_id()? {
+            "inspector" => Some(self.inspector_panel),
+            "project" => Some(self.project_panel),
+            "messages" => Some(self.messages_panel),
+            _ => None,
+        }
+    }
+
+    /// A floating tool pane, for View → Dock Active Pane.
+    fn floating_tool_panel(&self, ui: &Ui<Msg>) -> Option<Handle<DockPanel>> {
+        for (id, panel) in [
+            ("inspector", self.inspector_panel),
+            ("project", self.project_panel),
+            ("messages", self.messages_panel),
+        ] {
+            if ui[self.dock].panel_state(id) == Some(bevel::DockPanelState::Floating) {
+                return Some(panel);
+            }
+        }
+        None
+    }
 }
 
 impl Application for Ide {
@@ -1378,6 +1428,7 @@ impl Application for Ide {
                 })
                 .on_close(|id| Msg::DockClose(id.to_owned()))
                 .on_activate(|id| Msg::DockActivate(id.to_owned()))
+                .on_state_changed(|id, state| Msg::DockState(id.to_owned(), state))
                 .on_layout_changed(|| Msg::DockLayoutChanged),
         );
 
@@ -1695,6 +1746,24 @@ impl Application for Ide {
                     self.redraw_gutters(ui);
                 }
                 ui[self.status].set_text(3, id);
+            }
+            Msg::DockState(id, state) => {
+                ui[self.status].set_text(3, format!("{id} {}", state.name()));
+                log::info!(target: "ide", "dock pane {id}: {}", state.name());
+            }
+            Msg::FloatActive => {
+                if let Some(panel) = self.active_tool_panel(ui) {
+                    ui.float(panel, bevel::Rect::new(160, 70, 260, 280));
+                    ui[self.status].set_text(3, "Pane floated");
+                    log::info!(target: "ide", "Pane floated");
+                }
+            }
+            Msg::DockActive => {
+                if let Some(panel) = self.floating_tool_panel(ui) {
+                    ui.redock(panel);
+                    ui[self.status].set_text(3, "Pane docked");
+                    log::info!(target: "ide", "Pane docked");
+                }
             }
             Msg::DockLayoutChanged => {
                 #[cfg(not(target_arch = "wasm32"))]

@@ -133,6 +133,12 @@ box's list (a popup window) with a click and picks a row, opens it again from th
 (the Address label's accelerator, Alt+Down, Down, Enter), and opens and cancels the modal
 Options dialog from the View menu.
 
+Then the ide example (`Bevel Studio`): View → Float Active Pane (Ctrl+Shift+F on X11; the
+menu on Wayland) opens a native floating tool window. On X11 the smoke drags its title bar
+over the main window's centre and waits for the pane to re-dock, then pins/hovers the edge
+tab. On Wayland it double-clicks the in-client title bar and uses the same pin/flyout path,
+as DESIGN.md §5.4 describes. Screenshots and the dock log lines check each step.
+
 Last it runs the mapper example, which logs its messages and what they did. It picks a tile
 on the palette (a Canvas), paints a stroke on the map (a Viewport) with a left drag, scrolls
 with a right drag and the wheel, zooms with the track bar, generates a map on a background
@@ -205,7 +211,10 @@ about a second; 1.0–1.7 s with six of eight cores busy). If it ever times out 
 again, look at what the app paints before raising the timeout: the wait measures the repaint,
 not the test.
 `ide.spec.ts` selects a control in the form designer (the Object Inspector follows), then
-switches to XP through View → Theme and screenshots the IDE shell in both themes.
+switches to XP through View → Theme and screenshots the IDE shell in both themes. It then
+floats the Object Inspector through View → Float Active Pane (a virtual tool window over the
+main one), pins the Project Manager and hovers its left auto-hide tab, capturing
+`ide-floating`, `ide-autohide` and `ide-flyout`.
 `mapper.spec.ts` checks the map the app's own wgpu pipeline renders into the
 Viewport's texture (the WebGL2 and WebGPU screenshots are identical, and match the harness),
 paints with the mouse, loads a map through `ui.spawn`, generates one on a timer (there are no
@@ -276,6 +285,11 @@ while it runs (a few seconds per test):
   with the left and right buttons and both wheels (tilted right, the horizontal one must
   come out positive), the zoom track bar, background generation, the animation, and a
   prompt exit.
+- `dock`: the ide example. Opens View → Float Active Pane, checks that a second native
+  window appears and is smaller than the main one, double-clicks the floating title bar to
+  re-dock, then clicks the active left pane's pin and hovers the auto-hide tab. Screenshots
+  `dock-start`, `dock-floating`, `dock-autohide` and `dock-flyout` go to
+  `target/desktop-drive/`.
 
 Screenshots land in `target/desktop-drive/` (fetched into `target/remote/<host>/`). Run one
 mode with its name, for example `cargo xtask remote mac --fetch target/desktop-drive -- cargo
@@ -306,6 +320,10 @@ cargo xtask remote win -- cargo xtask gui-run -- cargo xtask measure --example g
 # Theme switching with real OS input on both machines (item 16).
 cargo xtask remote mac --fetch target/desktop-drive -- cargo xtask desktop-test themes
 cargo xtask remote win --fetch target/desktop-drive -- cargo xtask desktop-test themes
+
+# Floating dock windows, re-docking and the auto-hide flyout on real windows.
+cargo xtask remote mac --fetch target/desktop-drive -- cargo xtask desktop-test dock
+cargo xtask remote win --fetch target/desktop-drive -- cargo xtask desktop-test dock
 
 # First-frame screenshots of real windows.
 cargo xtask remote mac --fetch target/shots -- \

@@ -5,8 +5,8 @@
 #![cfg(not(target_arch = "wasm32"))]
 
 use bevel::{
-    Application, Bevel, DockHost, DockLayout, DockPanel, DockSide, Handle, Key, Label, Modifiers,
-    Panel, Point, Ui, testing::Harness,
+    Application, Bevel, DockHost, DockLayout, DockPanel, DockPanelState, DockSide, Handle, Key,
+    Label, Modifiers, Panel, Point, Rect, Ui, testing::Harness,
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -15,6 +15,7 @@ const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf
 enum Msg {
     Close(String),
     Activate(String),
+    State(String, DockPanelState),
     LayoutChanged,
 }
 
@@ -45,6 +46,7 @@ impl Application for DockApp {
             DockHost::new()
                 .on_close(|id| Msg::Close(id.to_owned()))
                 .on_activate(|id| Msg::Activate(id.to_owned()))
+                .on_state_changed(|id, state| Msg::State(id.to_owned(), state))
                 .on_layout_changed(|| Msg::LayoutChanged),
         );
         let (inspector, inspector_content) = form.ui().dock_tool(
@@ -242,7 +244,7 @@ fn the_document_strip_has_one_close_button_for_the_active_document() {
 }
 
 #[test]
-fn the_pin_button_toggles_the_pushpin() {
+fn the_pin_button_collapses_the_pane_to_an_auto_hide_tab() {
     let mut h = harness();
     h.render();
     let host = h.app().host;
@@ -251,10 +253,280 @@ fn the_pin_button_toggles_the_pushpin() {
         .expect("the inspector has a pin");
     let point = absolute(&h, pin.origin()) + Point::new(pin.width / 2, pin.height / 2);
     h.click(point);
-    assert_eq!(h.ui()[host].is_panel_pinned("inspector"), Some(true));
-    h.render();
-    h.click(point);
+    assert_eq!(
+        h.ui()[host].panel_state("inspector"),
+        Some(DockPanelState::AutoHidden)
+    );
     assert_eq!(h.ui()[host].is_panel_pinned("inspector"), Some(false));
+    assert!(
+        h.ui()[host].auto_hide_rect("inspector").is_some(),
+        "the pane gets an edge tab"
+    );
+    assert!(h.app().log.contains(&Msg::State(
+        "inspector".to_owned(),
+        DockPanelState::AutoHidden
+    )));
+    h.assert_snapshot("dock_autohide");
+
+    // Hovering the tab starts a short timer; firing it opens the flyout over the client.
+    let tab = h.ui()[host].auto_hide_rect("inspector").expect("tab");
+    h.pointer_move(absolute(&h, tab.origin()) + Point::new(tab.width / 2, tab.height / 2));
+    assert!(!h.ui()[host].is_flyout_open("inspector"));
+    h.run_timers();
+    assert!(
+        h.ui()[host].is_flyout_open("inspector"),
+        "the hover delay opens the flyout"
+    );
+    h.assert_snapshot("dock_flyout");
+
+    // The pin in the flyout's caption docks it again.
+    let pin = h.ui()[host]
+        .pin_rect("inspector")
+        .expect("flyout caption pin");
+    let point = absolute(&h, pin.origin()) + Point::new(pin.width / 2, pin.height / 2);
+    h.click(point);
+    assert_eq!(
+        h.ui()[host].panel_state("inspector"),
+        Some(DockPanelState::Docked)
+    );
+    assert!(h.ui()[host].is_panel_pinned("inspector").unwrap());
+}
+
+#[test]
+fn a_flyout_hides_after_the_pointer_leaves_and_on_escape() {
+    let mut h = harness();
+    let host = h.app().host;
+    let pin = h.ui()[host].pin_rect("inspector").expect("pin");
+    h.click(absolute(&h, pin.origin()) + Point::new(pin.width / 2, pin.height / 2));
+    let tab = h.ui()[host].auto_hide_rect("inspector").expect("tab");
+    h.pointer_move(absolute(&h, tab.origin()) + Point::new(tab.width / 2, tab.height / 2));
+    h.run_timers();
+    assert!(h.ui()[host].is_flyout_open("inspector"));
+    // Moving away from the flyout starts the hide delay; it is still open until it fires.
+    h.pointer_move(Point::new(5, 5));
+    assert!(h.ui()[host].is_flyout_open("inspector"));
+    h.run_timers();
+    assert!(!h.ui()[host].is_flyout_open("inspector"));
+
+    // And Esc closes an open flyout at once.
+    h.pointer_move(absolute(&h, tab.origin()) + Point::new(tab.width / 2, tab.height / 2));
+    h.run_timers();
+    assert!(h.ui()[host].is_flyout_open("inspector"));
+    h.ui().focus(host);
+    h.press_key(Key::Escape, Modifiers::NONE);
+    assert!(!h.ui()[host].is_flyout_open("inspector"));
+}
+
+#[test]
+fn programmatic_floating_is_silent_and_creates_a_tool_window() {
+    let mut h = harness();
+    let (host, inspector) = (h.app().host, h.app().inspector);
+    h.ui().float(inspector, Rect::new(120, 60, 240, 260));
+    assert_eq!(
+        h.ui()[host].panel_state("inspector"),
+        Some(DockPanelState::Floating)
+    );
+    assert_eq!(h.ui()[host].panel_side("inspector"), Some(DockSide::Float));
+    let form = h.ui().floating_form(inspector).expect("a tool window");
+    h.render();
+    assert!(h.form_rect(form).is_some());
+    assert!(
+        h.app().log.is_empty(),
+        "programmatic float sends no message"
+    );
+    h.ui().redock(inspector);
+    assert_eq!(
+        h.ui()[host].panel_state("inspector"),
+        Some(DockPanelState::Docked)
+    );
+    assert!(h.ui().floating_form(inspector).is_none());
+    assert!(h.app().log.is_empty());
+
+    // Closing a floating pane keeps its widgets alive for View → Show, which floats it
+    // again.
+    h.ui().float(inspector, Rect::new(100, 40, 230, 250));
+    h.render();
+    h.ui().close_panel(inspector);
+    h.render();
+    assert_eq!(h.ui()[host].is_panel_closed("inspector"), Some(true));
+    assert!(h.ui().floating_form(inspector).is_none());
+    h.ui().show_panel(inspector);
+    h.render();
+    assert_eq!(
+        h.ui()[host].panel_state("inspector"),
+        Some(DockPanelState::Floating)
+    );
+    assert!(h.ui().floating_form(inspector).is_some());
+    assert!(h.app().log.is_empty());
+}
+
+#[test]
+fn double_clicking_a_caption_floats_and_redocks_the_pane() {
+    let mut h = harness();
+    let (host, inspector) = (h.app().host, h.app().inspector);
+    let rect = h.widget_rect(inspector).expect("layout");
+    let caption = Point::new(rect.x + 40, rect.y + 6);
+    h.double_click(caption);
+    assert_eq!(
+        h.ui()[host].panel_state("inspector"),
+        Some(DockPanelState::Floating)
+    );
+    assert!(h.app().log.contains(&Msg::State(
+        "inspector".to_owned(),
+        DockPanelState::Floating
+    )));
+    let form = h.ui().floating_form(inspector).expect("a tool window");
+    let outer = h
+        .form_rect(form)
+        .expect("the tool window is on the desktop");
+    // Double-click its title bar to dock it again.
+    h.double_click(Point::new(outer.x + 30, outer.y + 6));
+    assert_eq!(
+        h.ui()[host].panel_state("inspector"),
+        Some(DockPanelState::Docked)
+    );
+    assert!(
+        h.app()
+            .log
+            .contains(&Msg::State("inspector".to_owned(), DockPanelState::Docked))
+    );
+}
+
+#[test]
+fn right_edge_auto_hide_tabs_rotate_their_titles() {
+    let mut h = harness();
+    let host = h.app().host;
+    let pin = h.ui()[host].pin_rect("help").expect("help has a pin");
+    h.click(absolute(&h, pin.origin()) + Point::new(pin.width / 2, pin.height / 2));
+    assert_eq!(
+        h.ui()[host].panel_state("help"),
+        Some(DockPanelState::AutoHidden)
+    );
+    assert!(
+        h.ui()[host].auto_hide_rect("help").is_some(),
+        "the right edge gets a strip tab"
+    );
+    h.assert_snapshot("dock_autohide_right");
+}
+
+#[test]
+fn rotated_auto_hide_labels_render_at_2x() {
+    let mut h = Harness::<DockApp>::with_scale(640, 460, 2).expect("a GPU adapter");
+    let host = h.app().host;
+    for name in ["inspector", "help"] {
+        let pin = h.ui()[host]
+            .pin_rect(name)
+            .unwrap_or_else(|| panic!("{name} has a pin"));
+        h.click(absolute(&h, pin.origin()) + Point::new(pin.width / 2, pin.height / 2));
+    }
+    h.assert_snapshot("dock_autohide_2x");
+}
+
+#[test]
+fn dragging_a_caption_out_floats_and_dragging_back_docks() {
+    let mut h = harness();
+    let (host, inspector) = (h.app().host, h.app().inspector);
+    let rect = h.widget_rect(inspector).expect("layout");
+    let from = Point::new(rect.x + 40, rect.y + 6);
+    // Outside the dock host but inside the main window: to the right of the host.
+    let outside = Point::new(h.widget_rect(host).unwrap().right() + 12, rect.y + 60);
+    h.pointer_move(from);
+    h.pointer_down();
+    h.pointer_move(Point::new(from.x + 30, from.y + 10));
+    h.pointer_move(outside);
+    assert!(h.ui()[host].is_dragging());
+    h.pointer_up();
+    assert_eq!(
+        h.ui()[host].panel_state("inspector"),
+        Some(DockPanelState::Floating),
+        "a drop outside the host floats the pane"
+    );
+    let form = h.ui().floating_form(inspector).expect("a tool window");
+    let outer = h.form_rect(form).expect("on the desktop");
+    // Drag its frame caption over the host's right edge: guides show and it docks.
+    let host_rect = h.widget_rect(host).unwrap();
+    let start = Point::new(outer.x + 30, outer.y + 6);
+    let target = Point::new(host_rect.right() - 40, host_rect.y + host_rect.height / 2);
+    h.pointer_move(start);
+    h.pointer_down();
+    h.pointer_move(Point::new(start.x - 20, start.y + 10));
+    h.pointer_move(target);
+    assert!(
+        h.ui()[host].drop_rect().is_some(),
+        "a floating caption drag shows the host's guides"
+    );
+    h.pointer_up();
+    assert_eq!(
+        h.ui()[host].panel_state("inspector"),
+        Some(DockPanelState::Docked)
+    );
+    assert_eq!(h.ui()[host].panel_side("inspector"), Some(DockSide::Right));
+}
+
+#[test]
+fn floating_and_auto_hidden_state_survive_the_layout_round_trip() {
+    let mut h = harness();
+    let (host, inspector, _project) = (h.app().host, h.app().inspector, h.app().project);
+    h.ui().float(inspector, Rect::new(140, 50, 230, 250));
+    let pin = h.ui()[host].pin_rect("project").expect("pin");
+    h.click(absolute(&h, pin.origin()) + Point::new(pin.width / 2, pin.height / 2));
+    h.render();
+    let saved = h.ui().save_dock_layout(host).expect("a host");
+    let expected = DockLayout::load(&saved).expect("our own RON loads");
+    let floating = expected
+        .panels
+        .iter()
+        .find(|panel| panel.id == "inspector")
+        .and_then(|panel| panel.floating)
+        .expect("the floating rectangle is saved");
+    assert_eq!(floating.width, 230);
+    h.ui().reset_dock_layout(host);
+    h.ui().apply_dock_layout(host, &expected);
+    let actual = h.ui().dock_layout(host).expect("a host");
+    assert_eq!(actual, expected);
+    assert_eq!(
+        h.ui()[host].panel_state("inspector"),
+        Some(DockPanelState::Floating)
+    );
+    assert_eq!(
+        h.ui()[host].panel_state("project"),
+        Some(DockPanelState::AutoHidden)
+    );
+}
+
+#[test]
+fn a_phase_one_layout_string_still_loads() {
+    let text = r#"(
+        panels: [
+            (id: "inspector", side: Left, document: false, closed: false, active: true, order: 0),
+            (id: "cpp", side: Centre, document: true, closed: false, active: true, order: 0),
+        ],
+        sizes: (left: 210, right: 220, top: 160, bottom: 150),
+    )"#;
+    let layout = DockLayout::load(text).expect("phase 1 RON loads");
+    assert!(layout.panels.iter().all(|panel| panel.floating.is_none()));
+    assert!(layout.panels.iter().all(|panel| !panel.auto_hidden));
+    let mut h = harness();
+    let host = h.app().host;
+    h.ui().apply_dock_layout(host, &layout);
+    assert_eq!(h.ui()[host].panel_side("inspector"), Some(DockSide::Left));
+    assert_eq!(
+        h.ui()[host].panel_state("inspector"),
+        Some(DockPanelState::Docked)
+    );
+}
+
+#[test]
+fn f6_cycles_the_visible_panes() {
+    let mut h = harness();
+    let host = h.app().host;
+    h.ui().focus(host);
+    let first = h.ui()[host].active_panel_id().map(str::to_owned);
+    h.press_key(Key::F(6), Modifiers::NONE);
+    let second = h.ui()[host].active_panel_id().map(str::to_owned);
+    assert_ne!(first, second, "F6 moves to another pane");
+    h.press_key(Key::F(6), Modifiers::SHIFT);
+    assert_eq!(h.ui()[host].active_panel_id().map(str::to_owned), first);
 }
 
 #[test]
@@ -300,4 +572,45 @@ fn every_theme_paints_tool_captions_and_tabs() {
     h.ui()
         .set_theme(bevel::Theme::vista().expect("Vista is embedded"));
     h.assert_snapshot("dock_vista");
+}
+
+#[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
+#[test]
+fn floating_and_auto_hide_render_in_every_theme() {
+    let mut h = harness();
+    let (host, inspector, _project) = (h.app().host, h.app().inspector, h.app().project);
+    h.ui().float(inspector, Rect::new(130, 55, 240, 260));
+    h.render();
+    h.assert_snapshot("dock_floating_classic");
+    h.ui()
+        .set_theme(bevel::Theme::xp().expect("XP is embedded"));
+    h.assert_snapshot("dock_floating_xp");
+    h.ui()
+        .set_theme(bevel::Theme::vista().expect("Vista is embedded"));
+    h.assert_snapshot("dock_floating_vista");
+
+    // Auto-hide strip and flyout in each theme.
+    let pin = h.ui()[host].pin_rect("project").expect("pin");
+    let point = absolute(&h, pin.origin()) + Point::new(pin.width / 2, pin.height / 2);
+    h.click(point);
+    let tab = h.ui()[host].auto_hide_rect("project").expect("tab");
+    h.pointer_move(absolute(&h, tab.origin()) + Point::new(tab.width / 2, tab.height / 2));
+    h.run_timers();
+    assert!(h.ui()[host].is_flyout_open("project"));
+    h.ui().set_theme(bevel::Theme::classic());
+    h.assert_snapshot("dock_flyout_classic");
+    h.ui()
+        .set_theme(bevel::Theme::xp().expect("XP is embedded"));
+    h.assert_snapshot("dock_flyout_xp");
+    h.ui()
+        .set_theme(bevel::Theme::vista().expect("Vista is embedded"));
+    h.assert_snapshot("dock_flyout_vista");
+}
+
+#[test]
+fn floating_windows_render_at_2x() {
+    let mut h = Harness::<DockApp>::with_scale(640, 460, 2).expect("a GPU adapter");
+    let inspector = h.app().inspector;
+    h.ui().float(inspector, Rect::new(130, 55, 240, 260));
+    h.assert_snapshot("dock_floating_2x");
 }
