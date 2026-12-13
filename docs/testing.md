@@ -47,11 +47,35 @@ loaded from RON, and missing parts/roles), `part_coverage.rs` (records every par
 widgets request through `testing::record_requests` and fails if XP or Vista lacks one), and the
 tests in `examples/hello`, `examples/gallery`, `examples/explorer` and `examples/appearance`.
 The XP/Vista assertions in `hidpi.rs`, `themes.rs` and `part_coverage.rs` need their theme
-features: `cargo test -p bevel --features theme-xp,theme-vista --test hidpi` (and `--test
-themes`, `--test part_coverage`). The gallery, explorer and appearance examples enable the
-theme features themselves and load the strikes from `assets/fonts/` on desktop (their READMEs
-list the paths); their snapshots include the XP and Vista frames and the switch back to
-Classic.
+features; the theme suite runs with both:
+
+```sh
+cargo test -p bevel --features theme-xp,theme-vista --test themes
+cargo test -p bevel --features theme-xp,theme-vista --test part_coverage
+cargo test -p bevel --features theme-xp,theme-vista --test hidpi
+BEVEL_UPDATE_SNAPSHOTS=1 cargo test -p bevel --features theme-xp,theme-vista --test themes
+```
+
+`themes` covers the full widget-state × theme × scheme matrix at 1× and a representative 2×
+set; `part_coverage` walks the states the widgets paint and fails for a missing XP/Vista state,
+with an explicit allow-list for intentional Classic fallbacks. Every Classic snapshot must
+stay byte-identical when theme art changes; inspect new XP/Vista PNGs against the untracked
+references before committing them.
+
+The XP and Vista fidelity harnesses crop the reference screenshots, render the real frames
+and part sheets through the nine-slice path and print per-region mean/max per-channel error
+(informational, not a pass/fail gate):
+
+```sh
+cargo test -p bevel --features theme-xp xp_fidelity -- --nocapture
+cargo test -p bevel --features theme-vista vista_fidelity -- --nocapture
+# BEVEL_XP_REFERENCE / BEVEL_VISTA_REFERENCE point at the reference directory;
+# the tables and ×4 side-by-side crops land under $CARGO_TARGET_DIR/m4-review/.
+```
+
+The gallery, explorer and appearance examples enable the theme features themselves and load
+the strikes from `assets/fonts/` on desktop (their READMEs list the paths); their snapshots
+include the XP and Vista frames and the switch back to Classic.
 
 The committed theme atlases and recipes have their own checks:
 
@@ -60,9 +84,19 @@ cargo test -p atlas-gen                 # recipe primitives, validation and dete
 cargo run -p atlas-gen -- all --check   # regenerate in memory and byte-compare both themes
 ```
 
-`all` is the default. CI runs both, plus clippy and the tests for bevel with the default
+`all` is the default and `--check` is the original-art guard: it also rejects a hand-edited
+PNG, a pattern wider or taller than 16 cells, one with more than four symbols, and a gradient
+with more than eight stops. CI runs both, plus clippy and the tests for bevel with the default
 (Classic-only) features and with `--all-features`, on native and for
 `wasm32-unknown-unknown`.
+
+A release-mode timing test measures the one-off theme costs (decode, first recolored upload,
+and an edited scheme's recolor/upload); it is ignored by default:
+
+```sh
+cargo test --release -p bevel --all-features \
+    theme::recolor::tests::time_builtin_theme_load_and_scheme_switch -- --ignored --nocapture
+```
 
 Snapshots are the same on every platform. Shortcuts use Command on macOS, so tests that
 press them pick the modifier per platform.
@@ -138,6 +172,7 @@ cover the 2× browser case from M4 item 13. The canvas's backing store must be
 decodes the committed PNG to assert every 2×2 block is uniform (±2 per channel), so a blurry
 1×-canvas upscale fails. A second test opens contexts at DPR 1/1.25/1.5/2 and checks the 125%
 1× backing and 150% 2× backing (and that fractional screenshots invent no new colours).
+Run just that case with `cargo xtask web-test --project=chromium-2x`.
 
 `gallery.spec.ts` types, copies and pastes through the browser's Clipboard API (the test
 grants the clipboard permissions), uses accelerators and Enter, and switches the whole theme
@@ -242,6 +277,12 @@ cargo xtask remote win --fetch crates/bevel/tests/snapshots -- cargo test --work
 # Startup, memory and idle CPU, and sizes (docs/measurements.md).
 cargo xtask remote mac -- cargo xtask gui-run -- cargo xtask measure
 cargo xtask remote win -- cargo xtask size --no-web
+cargo xtask remote mac -- cargo xtask gui-run -- cargo xtask measure --example gallery,appearance
+cargo xtask remote win -- cargo xtask gui-run -- cargo xtask measure --example gallery,appearance
+
+# Theme switching with real OS input on both machines (item 16).
+cargo xtask remote mac --fetch target/desktop-drive -- cargo xtask desktop-test themes
+cargo xtask remote win --fetch target/desktop-drive -- cargo xtask desktop-test themes
 
 # First-frame screenshots of real windows.
 cargo xtask remote mac --fetch target/shots -- \

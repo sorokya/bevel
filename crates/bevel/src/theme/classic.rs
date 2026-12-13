@@ -186,7 +186,7 @@ impl Scheme {
     }
 
     /// Reads a scheme from RON, as written by [`Scheme::to_ron`]. Colors are `"#rrggbb"`
-    /// strings.
+    /// strings. Line endings may be LF or CRLF, so a file saved by Notepad on Windows loads.
     pub fn from_ron(text: &str) -> Result<Scheme, Error> {
         ron::from_str(text).map_err(|error| {
             let start = error.span.start;
@@ -200,9 +200,13 @@ impl Scheme {
         })
     }
 
-    /// Writes the scheme as RON.
+    /// Writes the scheme as RON with LF line endings, on every platform, so the same scheme
+    /// (and the editor's RON preview) is byte-for-byte identical everywhere. `PrettyConfig`
+    /// otherwise defaults to CRLF on Windows.
     pub fn to_ron(&self) -> String {
-        let config = ron::ser::PrettyConfig::new().struct_names(true);
+        let config = ron::ser::PrettyConfig::new()
+            .struct_names(true)
+            .new_line("\n");
         ron::ser::to_string_pretty(self, config).expect("a scheme always serializes")
     }
 }
@@ -298,6 +302,26 @@ mod tests {
             assert!(text.contains("button_face: \"#"), "{text}");
             assert_eq!(Scheme::from_ron(&text).unwrap(), scheme);
         }
+    }
+
+    #[test]
+    fn schemes_serialize_with_lf_line_endings_everywhere() {
+        let text = Scheme::windows_standard().to_ron();
+        assert!(
+            !text.contains('\r'),
+            "cross-platform RON must not carry CR: {text:?}"
+        );
+        assert!(text.contains('\n'), "{text:?}");
+    }
+
+    #[test]
+    fn crlf_scheme_files_load() {
+        // A file written by Notepad (or an older build of the appearance editor on Windows)
+        // has CRLF line endings. Loading must accept it and give the same scheme.
+        let scheme = Scheme::windows_standard();
+        let crlf = scheme.to_ron().replace('\n', "\r\n");
+        assert!(crlf.contains("\r\n"), "{crlf:?}");
+        assert_eq!(Scheme::from_ron(&crlf).unwrap(), scheme);
     }
 
     #[test]

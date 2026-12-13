@@ -22,7 +22,8 @@ commands:
   size    build an example natively and for the browser, and report artifact sizes
   measure run hello, explorer, mapper and the baselines (release builds) and report startup,
           idle memory and idle CPU, and the CPU and frame rate of the mapper's animation
-          (docs/measurements.md)
+          (docs/measurements.md); --example <names> measures those examples instead, and
+          --web measures the browser build in Chromium
 
 testing (docs/testing.md):
   linux-ui [x11|wayland|all]
@@ -66,6 +67,9 @@ const WASM_TARGET: &str = "wasm32-unknown-unknown";
 
 struct Options {
     example: String,
+    /// Whether `--example` was given, so `measure` can tell its default app list from an
+    /// explicit choice (both default to `hello` for `web` and `size`).
+    example_given: bool,
     release: bool,
     serve: bool,
     port: u16,
@@ -78,6 +82,7 @@ impl Options {
     fn parse(mut args: impl Iterator<Item = String>) -> Result<Self> {
         let mut options = Options {
             example: "hello".into(),
+            example_given: false,
             release: false,
             serve: false,
             port: 8080,
@@ -87,7 +92,10 @@ impl Options {
         };
         while let Some(arg) = args.next() {
             match arg.as_str() {
-                "--example" => options.example = args.next().ok_or("--example needs a value")?,
+                "--example" => {
+                    options.example = args.next().ok_or("--example needs a value")?;
+                    options.example_given = true;
+                }
                 "--release" => options.release = true,
                 "--serve" => options.serve = true,
                 "--port" => options.port = args.next().ok_or("--port needs a value")?.parse()?,
@@ -417,11 +425,21 @@ struct Sample {
 }
 
 fn measure(options: &Options) -> Result {
+    // `--example gallery,appearance` measures the all-theme examples instead of the default
+    // list; `cargo xtask measure` keeps its M0–M3 roster.
+    let apps: Vec<&str> = if options.example_given {
+        options.example.split(',').collect()
+    } else if options.web {
+        // The browser build is measured for hello by default, not the native roster.
+        vec!["hello"]
+    } else {
+        MEASURED.to_vec()
+    };
     if options.web {
-        return testing::web_measure(options.runs.max(1));
+        return testing::web_measure(options.runs.max(1), &apps);
     }
     let mut args = vec!["build", "--release"];
-    for app in MEASURED {
+    for app in &apps {
         args.extend(["--package", app]);
     }
     cargo(&args)?;
@@ -430,7 +448,7 @@ fn measure(options: &Options) -> Result {
         "| App | Startup (median) | Idle RSS (median) | Idle CPU (max) |\n\
          | --- | ---: | ---: | ---: |\n",
     );
-    for app in MEASURED {
+    for app in &apps {
         let exe = target_dir()
             .join("release")
             .join(format!("{app}{}", env::consts::EXE_SUFFIX));
@@ -470,6 +488,9 @@ fn measure(options: &Options) -> Result {
     );
 
     // The mapper with its water animating: a frame for every display refresh.
+    if !apps.contains(&"mapper") {
+        return Ok(());
+    }
     let exe = target_dir()
         .join("release")
         .join(format!("mapper{}", env::consts::EXE_SUFFIX));

@@ -597,4 +597,93 @@ mod tests {
             );
         }
     }
+
+    /// Times the built-in XP and Vista themes the way an app pays for them: decoding the
+    /// manifest and both PNGs, the first recolored atlas upload (a recolored frame minus an
+    /// idle frame), and a scheme switch (recolor plus upload). This is a one-off cost per
+    /// theme or scheme, never a frame cost. Run in release:
+    /// `cargo test --release -p bevel --all-features theme::recolor::tests::time_builtin_theme_load_and_scheme_switch -- --ignored --nocapture`
+    #[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
+    #[test]
+    #[ignore = "timing measurement, not a correctness check"]
+    fn time_builtin_theme_load_and_scheme_switch() {
+        let mut harness = Harness::<Blank>::new(240, 140).expect("a GPU adapter");
+        harness.render();
+
+        /// Best of five runs of one step, in this thread's clock.
+        fn best(mut step: impl FnMut()) -> std::time::Duration {
+            let mut best = std::time::Duration::MAX;
+            for _ in 0..5 {
+                let start = Instant::now();
+                step();
+                best = best.min(start.elapsed());
+            }
+            best
+        }
+
+        let decode = |theme: fn() -> Result<Theme, crate::Error>| {
+            let mut best = std::time::Duration::MAX;
+            for _ in 0..5 {
+                let start = Instant::now();
+                let theme = theme().expect("the built-in theme");
+                best = best.min(start.elapsed());
+                std::hint::black_box(theme);
+            }
+            best
+        };
+        let xp_decode = decode(Theme::xp);
+        let vista_decode = decode(Theme::vista);
+
+        let idle = best(|| {
+            harness.render();
+        });
+
+        let xp_first = best(|| {
+            harness.ui().set_theme(Theme::classic());
+            harness.render();
+            harness.ui().set_theme(Theme::xp().expect("the XP theme"));
+            harness.render();
+        });
+        let vista_first = best(|| {
+            harness.ui().set_theme(Theme::classic());
+            harness.render();
+            harness
+                .ui()
+                .set_theme(Theme::vista().expect("the Vista theme"));
+            harness.render();
+        });
+
+        // Blue is the active scheme. An edited role is a palette the cache has not seen, so
+        // each run pays the recolor a real switch pays (switching back to a cached palette
+        // would only upload); the appearance editor edits roles exactly like this.
+        harness.ui().set_theme(Theme::xp().expect("the XP theme"));
+        let base = harness.ui().scheme().clone();
+        let scheme_switch = {
+            let mut best = std::time::Duration::MAX;
+            for i in 0..5 {
+                let mut edited = base.clone();
+                edited
+                    .roles
+                    .insert("caption".to_owned(), Color::rgb(0x101010 + i));
+                let start = Instant::now();
+                harness.ui().set_scheme(edited);
+                harness.render();
+                best = best.min(start.elapsed());
+            }
+            best
+        };
+
+        let subtract = |total: std::time::Duration| total.saturating_sub(idle);
+        let xp_above = subtract(xp_first);
+        let vista_above = subtract(vista_first);
+        let switch_above = subtract(scheme_switch);
+        println!(
+            "idle frame: {idle:?}\n\
+             XP decode (manifest + 2 PNGs): {xp_decode:?}\n\
+             Vista decode: {vista_decode:?}\n\
+             XP first themed frame (recolor + upload + paint): {xp_first:?} → {xp_above:?} above idle\n\
+             Vista first themed frame: {vista_first:?} → {vista_above:?} above idle\n\
+             XP scheme switch (recolor + upload + paint): {scheme_switch:?} → {switch_above:?} above idle",
+        );
+    }
 }

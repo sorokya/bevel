@@ -279,142 +279,143 @@ ThemeManifest(
         "Window.SizeGrip.Normal": (
             rect: (x: 150, y: 87, width: 16, height: 16),
 
+            sizing: TrueSize,
         ),
         "Window.Caption.Active": (
             rect: (x: 65, y: 0, width: 96, height: 34),
-            margins: (left: 8, top: 0, right: 8, bottom: 0),
+            margins: (left: 47, top: 16, right: 48, bottom: 17),
             content: (left: 10, top: 3, right: 10, bottom: 4),
             text: "#1e1e1e",
         ),
         "Window.Caption.Inactive": (
             rect: (x: 162, y: 0, width: 96, height: 34),
-            margins: (left: 8, top: 0, right: 8, bottom: 0),
+            margins: (left: 47, top: 16, right: 48, bottom: 17),
             content: (left: 10, top: 3, right: 10, bottom: 4),
             text: "#4a4a4a",
         ),
         "Window.CaptionFixed.Active": (
             rect: (x: 259, y: 0, width: 96, height: 28),
-            margins: (left: 8, top: 0, right: 8, bottom: 0),
+            margins: (left: 47, top: 13, right: 48, bottom: 14),
             content: (left: 10, top: 3, right: 10, bottom: 4),
             text: "#1e1e1e",
         ),
         "Window.CaptionFixed.Inactive": (
             rect: (x: 356, y: 0, width: 96, height: 28),
-            margins: (left: 8, top: 0, right: 8, bottom: 0),
+            margins: (left: 47, top: 13, right: 48, bottom: 14),
             content: (left: 10, top: 3, right: 10, bottom: 4),
             text: "#4a4a4a",
         ),
         "Window.MinimizeButton.Normal": (
             rect: (x: 48, y: 104, width: 28, height: 15),
-            margins: (left: 3, top: 3, right: 3, bottom: 3),
+            sizing: TrueSize,
         ),
         "Window.MaximizeButton.Normal": (
             rect: (x: 649, y: 87, width: 28, height: 15),
-            margins: (left: 3, top: 3, right: 3, bottom: 3),
+            sizing: TrueSize,
         ),
         "Window.RestoreButton.Normal": (
             rect: (x: 164, y: 104, width: 28, height: 15),
-            margins: (left: 3, top: 3, right: 3, bottom: 3),
+            sizing: TrueSize,
         ),
         "Window.CloseButton.Normal": (
             rect: (x: 417, y: 87, width: 28, height: 15),
-            margins: (left: 3, top: 3, right: 3, bottom: 3),
+            sizing: TrueSize,
         ),
         "Window.HelpButton.Normal": (
             rect: (x: 533, y: 87, width: 28, height: 15),
-            margins: (left: 3, top: 3, right: 3, bottom: 3),
+            sizing: TrueSize,
         ),
         "Window.MinimizeButton.Hot": (
             rect: (x: 736, y: 87, width: 28, height: 15),
-            margins: (left: 3, top: 3, right: 3, bottom: 3),
+            sizing: TrueSize,
         ),
         "Window.MaximizeButton.Hot": (
             rect: (x: 620, y: 87, width: 28, height: 15),
-            margins: (left: 3, top: 3, right: 3, bottom: 3),
+            sizing: TrueSize,
         ),
         "Window.RestoreButton.Hot": (
             rect: (x: 135, y: 104, width: 28, height: 15),
-            margins: (left: 3, top: 3, right: 3, bottom: 3),
+            sizing: TrueSize,
         ),
         "Window.CloseButton.Hot": (
             rect: (x: 388, y: 87, width: 28, height: 15),
-            margins: (left: 3, top: 3, right: 3, bottom: 3),
+            sizing: TrueSize,
         ),
         "Window.HelpButton.Hot": (
             rect: (x: 504, y: 87, width: 28, height: 15),
-            margins: (left: 3, top: 3, right: 3, bottom: 3),
+            sizing: TrueSize,
         ),
         "Window.MinimizeButton.Pressed": (
             rect: (x: 77, y: 104, width: 28, height: 15),
-            margins: (left: 3, top: 3, right: 3, bottom: 3),
+            sizing: TrueSize,
         ),
         "Window.MaximizeButton.Pressed": (
             rect: (x: 678, y: 87, width: 28, height: 15),
-            margins: (left: 3, top: 3, right: 3, bottom: 3),
+            sizing: TrueSize,
         ),
         "Window.RestoreButton.Pressed": (
             rect: (x: 193, y: 104, width: 28, height: 15),
-            margins: (left: 3, top: 3, right: 3, bottom: 3),
+            sizing: TrueSize,
         ),
         "Window.CloseButton.Pressed": (
             rect: (x: 446, y: 87, width: 28, height: 15),
-            margins: (left: 3, top: 3, right: 3, bottom: 3),
+            sizing: TrueSize,
         ),
         "Window.HelpButton.Pressed": (
             rect: (x: 562, y: 87, width: 28, height: 15),
-            margins: (left: 3, top: 3, right: 3, bottom: 3),
+            sizing: TrueSize,
         ),
         "Window.MinimizeButton.Disabled": (
             rect: (x: 707, y: 87, width: 28, height: 15),
-            margins: (left: 3, top: 3, right: 3, bottom: 3),
+            sizing: TrueSize,
         ),
         "Window.MaximizeButton.Disabled": (
             rect: (x: 591, y: 87, width: 28, height: 15),
-            margins: (left: 3, top: 3, right: 3, bottom: 3),
+            sizing: TrueSize,
         ),
         "Window.RestoreButton.Disabled": (
             rect: (x: 106, y: 104, width: 28, height: 15),
-            margins: (left: 3, top: 3, right: 3, bottom: 3),
+            sizing: TrueSize,
         ),
         "Window.CloseButton.Disabled": (
             rect: (x: 359, y: 87, width: 28, height: 15),
-            margins: (left: 3, top: 3, right: 3, bottom: 3),
+            sizing: TrueSize,
         ),
         "Window.HelpButton.Disabled": (
             rect: (x: 475, y: 87, width: 28, height: 15),
-            margins: (left: 3, top: 3, right: 3, bottom: 3),
+            sizing: TrueSize,
         ),
         "Window.CloseButtonSingle.Normal": (
             rect: (x: 273, y: 87, width: 42, height: 15),
-            margins: (left: 4, top: 3, right: 4, bottom: 3),
+            sizing: TrueSize,
         ),
         "Window.CloseButtonSingle.Hot": (
             rect: (x: 230, y: 87, width: 42, height: 15),
-            margins: (left: 4, top: 3, right: 4, bottom: 3),
+            sizing: TrueSize,
         ),
         "Window.CloseButtonSingle.Pressed": (
             rect: (x: 316, y: 87, width: 42, height: 15),
-            margins: (left: 4, top: 3, right: 4, bottom: 3),
+            sizing: TrueSize,
         ),
         "Window.CloseButtonSingle.Disabled": (
             rect: (x: 187, y: 87, width: 42, height: 15),
-            margins: (left: 4, top: 3, right: 4, bottom: 3),
+            sizing: TrueSize,
         ),
         "Button.PushButton.Normal": (
             rect: (x: 611, y: 40, width: 48, height: 21),
-            margins: (left: 3, top: 3, right: 3, bottom: 3),
+            margins: (left: 23, top: 10, right: 24, bottom: 10),
             content: (left: 6, top: 3, right: 6, bottom: 3),
             text: "#1e1e1e",
         ),
         "Button.PushButton.Hot": (
             rect: (x: 562, y: 40, width: 48, height: 21),
-            margins: (left: 3, top: 3, right: 3, bottom: 3),
+            margins: (left: 23, top: 10, right: 24, bottom: 10),
             content: (left: 6, top: 3, right: 6, bottom: 3),
             text: "#1e1e1e",
         ),
         "Button.PushButton.Pressed": (
             rect: (x: 660, y: 40, width: 48, height: 21),
-            margins: (left: 3, top: 3, right: 3, bottom: 3),
+            margins: (left: 23, top: 10, right: 24, bottom: 10),
             content: (left: 6, top: 3, right: 6, bottom: 3),
             text: "#1e1e1e",
         ),
@@ -426,13 +427,13 @@ ThemeManifest(
         ),
         "Button.PushButton.Default": (
             rect: (x: 415, y: 40, width: 48, height: 21),
-            margins: (left: 3, top: 3, right: 3, bottom: 3),
+            margins: (left: 23, top: 10, right: 24, bottom: 10),
             content: (left: 6, top: 3, right: 6, bottom: 3),
             text: "#1e1e1e",
         ),
         "Button.PushButton.Focused": (
             rect: (x: 513, y: 40, width: 48, height: 21),
-            margins: (left: 3, top: 3, right: 3, bottom: 3),
+            margins: (left: 23, top: 10, right: 24, bottom: 10),
             content: (left: 6, top: 3, right: 6, bottom: 3),
             text: "#1e1e1e",
         ),
@@ -440,81 +441,97 @@ ThemeManifest(
             rect: (x: 306, y: 104, width: 13, height: 13),
             content: (left: 17, top: 0, right: 0, bottom: 0),
             text: "#1e1e1e",
+            sizing: TrueSize,
         ),
         "Button.CheckBox.CheckedNormal": (
             rect: (x: 250, y: 104, width: 13, height: 13),
             content: (left: 17, top: 0, right: 0, bottom: 0),
             text: "#1e1e1e",
+            sizing: TrueSize,
         ),
         "Button.CheckBox.UncheckedHot": (
             rect: (x: 292, y: 104, width: 13, height: 13),
             content: (left: 17, top: 0, right: 0, bottom: 0),
             text: "#1e1e1e",
+            sizing: TrueSize,
         ),
         "Button.CheckBox.CheckedHot": (
             rect: (x: 236, y: 104, width: 13, height: 13),
             content: (left: 17, top: 0, right: 0, bottom: 0),
             text: "#1e1e1e",
+            sizing: TrueSize,
         ),
         "Button.CheckBox.UncheckedPressed": (
             rect: (x: 320, y: 104, width: 13, height: 13),
             content: (left: 17, top: 0, right: 0, bottom: 0),
             text: "#1e1e1e",
+            sizing: TrueSize,
         ),
         "Button.CheckBox.CheckedPressed": (
             rect: (x: 264, y: 104, width: 13, height: 13),
             content: (left: 17, top: 0, right: 0, bottom: 0),
             text: "#1e1e1e",
+            sizing: TrueSize,
         ),
         "Button.CheckBox.UncheckedDisabled": (
             rect: (x: 278, y: 104, width: 13, height: 13),
             content: (left: 17, top: 0, right: 0, bottom: 0),
             text: "#a0a0a0",
+            sizing: TrueSize,
         ),
         "Button.CheckBox.CheckedDisabled": (
             rect: (x: 222, y: 104, width: 13, height: 13),
             content: (left: 17, top: 0, right: 0, bottom: 0),
             text: "#a0a0a0",
+            sizing: TrueSize,
         ),
         "Button.RadioButton.UncheckedNormal": (
             rect: (x: 418, y: 104, width: 13, height: 13),
             content: (left: 17, top: 0, right: 0, bottom: 0),
             text: "#1e1e1e",
+            sizing: TrueSize,
         ),
         "Button.RadioButton.CheckedNormal": (
             rect: (x: 362, y: 104, width: 13, height: 13),
             content: (left: 17, top: 0, right: 0, bottom: 0),
             text: "#1e1e1e",
+            sizing: TrueSize,
         ),
         "Button.RadioButton.UncheckedHot": (
             rect: (x: 404, y: 104, width: 13, height: 13),
             content: (left: 17, top: 0, right: 0, bottom: 0),
             text: "#1e1e1e",
+            sizing: TrueSize,
         ),
         "Button.RadioButton.CheckedHot": (
             rect: (x: 348, y: 104, width: 13, height: 13),
             content: (left: 17, top: 0, right: 0, bottom: 0),
             text: "#1e1e1e",
+            sizing: TrueSize,
         ),
         "Button.RadioButton.UncheckedPressed": (
             rect: (x: 432, y: 104, width: 13, height: 13),
             content: (left: 17, top: 0, right: 0, bottom: 0),
             text: "#1e1e1e",
+            sizing: TrueSize,
         ),
         "Button.RadioButton.CheckedPressed": (
             rect: (x: 376, y: 104, width: 13, height: 13),
             content: (left: 17, top: 0, right: 0, bottom: 0),
             text: "#1e1e1e",
+            sizing: TrueSize,
         ),
         "Button.RadioButton.UncheckedDisabled": (
             rect: (x: 390, y: 104, width: 13, height: 13),
             content: (left: 17, top: 0, right: 0, bottom: 0),
             text: "#a0a0a0",
+            sizing: TrueSize,
         ),
         "Button.RadioButton.CheckedDisabled": (
             rect: (x: 334, y: 104, width: 13, height: 13),
             content: (left: 17, top: 0, right: 0, bottom: 0),
             text: "#a0a0a0",
+            sizing: TrueSize,
         ),
         "Button.GroupBox.Normal": (
             rect: (x: 678, y: 0, width: 24, height: 24),
@@ -542,7 +559,7 @@ ThemeManifest(
         ),
         "Menu.Bar.Normal": (
             rect: (x: 132, y: 65, width: 16, height: 20),
-            margins: (left: 2, top: 0, right: 2, bottom: 0),
+            margins: (left: 0, top: 0, right: 0, bottom: 1),
             content: (left: 2, top: 0, right: 2, bottom: 0),
             text: "#1e1e1e",
         ),
@@ -562,127 +579,133 @@ ThemeManifest(
         ),
         "Menu.PopupItem.Hot": (
             rect: (x: 166, y: 65, width: 16, height: 20),
-            margins: (left: 2, top: 0, right: 2, bottom: 0),
+            margins: (left: 7, top: 9, right: 8, bottom: 10),
             content: (left: 2, top: 0, right: 2, bottom: 0),
             text: "#000000",
         ),
         "Menu.BarItem.Hot": (
             rect: (x: 149, y: 65, width: 16, height: 20),
-            margins: (left: 2, top: 0, right: 2, bottom: 0),
+            margins: (left: 7, top: 9, right: 8, bottom: 10),
             content: (left: 2, top: 0, right: 2, bottom: 0),
             text: "#000000",
         ),
         "Menu.Separator.Normal": (
             rect: (x: 222, y: 120, width: 8, height: 2),
+            margins: (left: 0, top: 0, right: 0, bottom: 1),
 
         ),
         "Menu.CheckMark.Normal": (
             rect: (x: 460, y: 104, width: 13, height: 13),
 
+            sizing: TrueSize,
         ),
         "Menu.RadioMark.Normal": (
             rect: (x: 488, y: 104, width: 13, height: 13),
 
+            sizing: TrueSize,
         ),
         "Menu.CheckMark.Hot": (
             rect: (x: 446, y: 104, width: 13, height: 13),
 
+            sizing: TrueSize,
         ),
         "Menu.RadioMark.Hot": (
             rect: (x: 474, y: 104, width: 13, height: 13),
 
+            sizing: TrueSize,
         ),
         "Menu.SubmenuArrow.Normal": (
             rect: (x: 112, y: 120, width: 5, height: 9),
 
+            sizing: TrueSize,
         ),
         "ScrollBar.ArrowBtn.UpNormal": (
             rect: (x: 618, y: 65, width: 16, height: 16),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "ScrollBar.ArrowBtn.DownNormal": (
             rect: (x: 414, y: 65, width: 16, height: 16),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "ScrollBar.ArrowBtn.LeftNormal": (
             rect: (x: 482, y: 65, width: 16, height: 16),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "ScrollBar.ArrowBtn.RightNormal": (
             rect: (x: 550, y: 65, width: 16, height: 16),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "ScrollBar.ArrowBtn.UpHot": (
             rect: (x: 601, y: 65, width: 16, height: 16),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "ScrollBar.ArrowBtn.DownHot": (
             rect: (x: 397, y: 65, width: 16, height: 16),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "ScrollBar.ArrowBtn.LeftHot": (
             rect: (x: 465, y: 65, width: 16, height: 16),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "ScrollBar.ArrowBtn.RightHot": (
             rect: (x: 533, y: 65, width: 16, height: 16),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "ScrollBar.ArrowBtn.UpPressed": (
             rect: (x: 635, y: 65, width: 16, height: 16),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "ScrollBar.ArrowBtn.DownPressed": (
             rect: (x: 431, y: 65, width: 16, height: 16),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "ScrollBar.ArrowBtn.LeftPressed": (
             rect: (x: 499, y: 65, width: 16, height: 16),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "ScrollBar.ArrowBtn.RightPressed": (
             rect: (x: 567, y: 65, width: 16, height: 16),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "ScrollBar.ArrowBtn.UpDisabled": (
             rect: (x: 584, y: 65, width: 16, height: 16),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "ScrollBar.ArrowBtn.DownDisabled": (
             rect: (x: 380, y: 65, width: 16, height: 16),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "ScrollBar.ArrowBtn.LeftDisabled": (
             rect: (x: 448, y: 65, width: 16, height: 16),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "ScrollBar.ArrowBtn.RightDisabled": (
             rect: (x: 516, y: 65, width: 16, height: 16),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "ScrollBar.ThumbVert.Normal": (
             rect: (x: 48, y: 87, width: 16, height: 16),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            margins: (left: 7, top: 7, right: 8, bottom: 8),
         ),
         "ScrollBar.ThumbHorz.Normal": (
             rect: (x: 686, y: 65, width: 16, height: 16),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            margins: (left: 7, top: 7, right: 8, bottom: 8),
         ),
         "ScrollBar.ThumbVert.Hot": (
             rect: (x: 737, y: 65, width: 16, height: 16),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            margins: (left: 7, top: 7, right: 8, bottom: 8),
         ),
         "ScrollBar.ThumbHorz.Hot": (
             rect: (x: 669, y: 65, width: 16, height: 16),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            margins: (left: 7, top: 7, right: 8, bottom: 8),
         ),
         "ScrollBar.ThumbVert.Pressed": (
             rect: (x: 65, y: 87, width: 16, height: 16),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            margins: (left: 7, top: 7, right: 8, bottom: 8),
         ),
         "ScrollBar.ThumbHorz.Pressed": (
             rect: (x: 703, y: 65, width: 16, height: 16),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            margins: (left: 7, top: 7, right: 8, bottom: 8),
         ),
         "ScrollBar.ThumbVert.Disabled": (
             rect: (x: 720, y: 65, width: 16, height: 16),
@@ -694,23 +717,25 @@ ThemeManifest(
         ),
         "ScrollBar.Track.VertNormal": (
             rect: (x: 99, y: 87, width: 16, height: 16),
-            margins: (left: 1, top: 1, right: 1, bottom: 1),
+            margins: (left: 7, top: 0, right: 4, bottom: 0),
         ),
         "ScrollBar.Track.HorizNormal": (
             rect: (x: 82, y: 87, width: 16, height: 16),
-            margins: (left: 1, top: 1, right: 1, bottom: 1),
+            margins: (left: 0, top: 7, right: 0, bottom: 4),
         ),
         "ScrollBar.GripperVert.Normal": (
             rect: (x: 127, y: 120, width: 7, height: 8),
 
+            sizing: TrueSize,
         ),
         "ScrollBar.GripperHorz.Normal": (
             rect: (x: 154, y: 120, width: 7, height: 6),
 
+            sizing: TrueSize,
         ),
         "ToolBar.Background.Normal": (
             rect: (x: 48, y: 0, width: 16, height: 39),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            margins: (left: 7, top: 19, right: 8, bottom: 19),
         ),
         "ToolBar.Button.Normal": (
             rect: (x: 257, y: 65, width: 18, height: 18),
@@ -718,15 +743,15 @@ ThemeManifest(
         ),
         "ToolBar.Button.Hot": (
             rect: (x: 238, y: 65, width: 18, height: 18),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            margins: (left: 8, top: 8, right: 9, bottom: 9),
         ),
         "ToolBar.Button.Pressed": (
             rect: (x: 276, y: 65, width: 18, height: 18),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            margins: (left: 8, top: 8, right: 9, bottom: 9),
         ),
         "ToolBar.Button.Checked": (
             rect: (x: 200, y: 65, width: 18, height: 18),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            margins: (left: 8, top: 8, right: 9, bottom: 9),
         ),
         "ToolBar.Button.Disabled": (
             rect: (x: 219, y: 65, width: 18, height: 18),
@@ -734,23 +759,27 @@ ThemeManifest(
         ),
         "ToolBar.Separator.Normal": (
             rect: (x: 184, y: 87, width: 2, height: 16),
+            margins: (left: 0, top: 0, right: 1, bottom: 0),
 
         ),
         "ToolBar.DropdownArrow.Normal": (
             rect: (x: 212, y: 120, width: 7, height: 4),
 
+            sizing: TrueSize,
         ),
         "StatusBar.Background.Normal": (
             rect: (x: 395, y: 40, width: 16, height: 22),
-            margins: (left: 1, top: 1, right: 1, bottom: 1),
+            margins: (left: 7, top: 10, right: 8, bottom: 11),
         ),
         "StatusBar.PanelSeparator.Normal": (
-            rect: (x: 412, y: 40, width: 2, height: 22),
+            rect: (x: 412, y: 40, width: 2, height: 18),
+            margins: (left: 0, top: 0, right: 1, bottom: 0),
 
         ),
         "StatusBar.SizeGrip.Normal": (
-            rect: (x: 116, y: 87, width: 16, height: 16),
+            rect: (x: 116, y: 87, width: 13, height: 13),
 
+            sizing: TrueSize,
         ),
         "ListBox.Field.Normal": (
             rect: (x: 728, y: 0, width: 24, height: 24),
@@ -770,26 +799,28 @@ ThemeManifest(
         ),
         "ListBox.Item.Selected": (
             rect: (x: 295, y: 65, width: 16, height: 18),
-            margins: (left: 3, top: 1, right: 3, bottom: 1),
+            margins: (left: 7, top: 8, right: 8, bottom: 9),
             text: "#1e1e1e",
         ),
         "ListView.Item.Selected": (
             rect: (x: 312, y: 65, width: 16, height: 18),
-            margins: (left: 3, top: 1, right: 3, bottom: 1),
+            margins: (left: 7, top: 8, right: 8, bottom: 9),
             text: "#1e1e1e",
         ),
         "TreeView.Item.Selected": (
             rect: (x: 329, y: 65, width: 16, height: 18),
-            margins: (left: 3, top: 1, right: 3, bottom: 1),
+            margins: (left: 7, top: 8, right: 8, bottom: 9),
             text: "#1e1e1e",
         ),
         "TreeView.Glyph.Closed": (
             rect: (x: 92, y: 120, width: 9, height: 9),
 
+            sizing: TrueSize,
         ),
         "TreeView.Glyph.Open": (
             rect: (x: 102, y: 120, width: 9, height: 9),
 
+            sizing: TrueSize,
         ),
         "TreeView.Line.Normal": (
             rect: (x: 135, y: 120, width: 1, height: 8),
@@ -797,29 +828,31 @@ ThemeManifest(
         ),
         "Header.Item.Normal": (
             rect: (x: 273, y: 40, width: 24, height: 22),
-            margins: (left: 3, top: 0, right: 3, bottom: 0),
+            margins: (left: 11, top: 10, right: 12, bottom: 11),
             content: (left: 3, top: 0, right: 3, bottom: 0),
             text: "#1e1e1e",
         ),
         "Header.Item.Hot": (
             rect: (x: 248, y: 40, width: 24, height: 22),
-            margins: (left: 3, top: 0, right: 3, bottom: 0),
+            margins: (left: 11, top: 10, right: 12, bottom: 11),
             content: (left: 3, top: 0, right: 3, bottom: 0),
             text: "#1e1e1e",
         ),
         "Header.Item.Pressed": (
             rect: (x: 298, y: 40, width: 24, height: 22),
-            margins: (left: 3, top: 0, right: 3, bottom: 0),
+            margins: (left: 11, top: 10, right: 12, bottom: 11),
             content: (left: 3, top: 0, right: 3, bottom: 0),
             text: "#1e1e1e",
         ),
         "Header.SortArrow.Up": (
             rect: (x: 204, y: 120, width: 7, height: 4),
 
+            sizing: TrueSize,
         ),
         "Header.SortArrow.Down": (
             rect: (x: 196, y: 120, width: 7, height: 4),
 
+            sizing: TrueSize,
         ),
         "ComboBox.Field.Normal": (
             rect: (x: 148, y: 40, width: 24, height: 22),
@@ -841,15 +874,15 @@ ThemeManifest(
         ),
         "ComboBox.DropButton.Normal": (
             rect: (x: 359, y: 40, width: 17, height: 22),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            margins: (left: 8, top: 10, right: 8, bottom: 11),
         ),
         "ComboBox.DropButton.Hot": (
             rect: (x: 341, y: 40, width: 17, height: 22),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            margins: (left: 8, top: 10, right: 8, bottom: 11),
         ),
         "ComboBox.DropButton.Pressed": (
             rect: (x: 377, y: 40, width: 17, height: 22),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            margins: (left: 8, top: 10, right: 8, bottom: 11),
         ),
         "ComboBox.DropButton.Disabled": (
             rect: (x: 323, y: 40, width: 17, height: 22),
@@ -857,55 +890,55 @@ ThemeManifest(
         ),
         "Tab.TabItem.Normal": (
             rect: (x: 478, y: 0, width: 24, height: 25),
-            margins: (left: 4, top: 0, right: 4, bottom: 0),
+            margins: (left: 11, top: 12, right: 12, bottom: 12),
             content: (left: 8, top: 4, right: 6, bottom: 3),
             text: "#1e1e1e",
         ),
         "Tab.TabItemFirst.Normal": (
             rect: (x: 553, y: 0, width: 24, height: 25),
-            margins: (left: 4, top: 0, right: 0, bottom: 0),
+            margins: (left: 11, top: 12, right: 12, bottom: 12),
             content: (left: 8, top: 4, right: 6, bottom: 3),
             text: "#1e1e1e",
         ),
         "Tab.TabItemLast.Normal": (
             rect: (x: 628, y: 0, width: 24, height: 25),
-            margins: (left: 0, top: 0, right: 4, bottom: 0),
+            margins: (left: 11, top: 12, right: 12, bottom: 12),
             content: (left: 8, top: 4, right: 6, bottom: 3),
             text: "#1e1e1e",
         ),
         "Tab.TabItem.Hot": (
             rect: (x: 453, y: 0, width: 24, height: 25),
-            margins: (left: 4, top: 0, right: 4, bottom: 0),
+            margins: (left: 11, top: 12, right: 12, bottom: 12),
             content: (left: 8, top: 4, right: 6, bottom: 3),
             text: "#1e1e1e",
         ),
         "Tab.TabItemFirst.Hot": (
             rect: (x: 528, y: 0, width: 24, height: 25),
-            margins: (left: 4, top: 0, right: 0, bottom: 0),
+            margins: (left: 11, top: 12, right: 12, bottom: 12),
             content: (left: 8, top: 4, right: 6, bottom: 3),
             text: "#1e1e1e",
         ),
         "Tab.TabItemLast.Hot": (
             rect: (x: 603, y: 0, width: 24, height: 25),
-            margins: (left: 0, top: 0, right: 4, bottom: 0),
+            margins: (left: 11, top: 12, right: 12, bottom: 12),
             content: (left: 8, top: 4, right: 6, bottom: 3),
             text: "#1e1e1e",
         ),
         "Tab.TabItem.Selected": (
             rect: (x: 503, y: 0, width: 24, height: 25),
-            margins: (left: 4, top: 0, right: 4, bottom: 0),
+            margins: (left: 1, top: 8, right: 1, bottom: 1),
             content: (left: 8, top: 6, right: 6, bottom: 3),
             text: "#1e1e1e",
         ),
         "Tab.TabItemFirst.Selected": (
             rect: (x: 578, y: 0, width: 24, height: 25),
-            margins: (left: 4, top: 0, right: 0, bottom: 0),
+            margins: (left: 3, top: 8, right: 1, bottom: 1),
             content: (left: 8, top: 6, right: 6, bottom: 3),
             text: "#1e1e1e",
         ),
         "Tab.TabItemLast.Selected": (
             rect: (x: 653, y: 0, width: 24, height: 25),
-            margins: (left: 0, top: 0, right: 4, bottom: 0),
+            margins: (left: 1, top: 8, right: 3, bottom: 1),
             content: (left: 8, top: 6, right: 6, bottom: 3),
             text: "#1e1e1e",
         ),
@@ -914,140 +947,144 @@ ThemeManifest(
             margins: (left: 2, top: 2, right: 2, bottom: 2),
         ),
         "Splitter.Vert.Normal": (
-            rect: (x: 167, y: 87, width: 6, height: 16),
+            rect: (x: 167, y: 87, width: 3, height: 16),
+            margins: (left: 0, top: 1, right: 2, bottom: 1),
 
         ),
         "Splitter.Horiz.Normal": (
-            rect: (x: 137, y: 120, width: 16, height: 6),
+            rect: (x: 137, y: 120, width: 16, height: 3),
+            margins: (left: 1, top: 0, right: 1, bottom: 2),
 
         ),
         "Progress.Track.Normal": (
             rect: (x: 346, y: 65, width: 16, height: 16),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            margins: (left: 7, top: 7, right: 8, bottom: 8),
         ),
         "Progress.Track.Vertical": (
             rect: (x: 363, y: 65, width: 16, height: 16),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            margins: (left: 7, top: 7, right: 8, bottom: 8),
         ),
         "Progress.Chunk.Normal": (
-            rect: (x: 515, y: 104, width: 12, height: 12),
+            rect: (x: 515, y: 104, width: 8, height: 12),
+            margins: (left: 3, top: 5, right: 4, bottom: 6),
 
         ),
         "Progress.Chunk.Vertical": (
-            rect: (x: 528, y: 104, width: 12, height: 12),
+            rect: (x: 528, y: 104, width: 12, height: 8),
+            margins: (left: 5, top: 3, right: 6, bottom: 4),
 
         ),
         "TrackBar.Track.HorizNormal": (
             rect: (x: 179, y: 120, width: 16, height: 4),
-            margins: (left: 2, top: 0, right: 2, bottom: 0),
+            margins: (left: 7, top: 1, right: 8, bottom: 2),
         ),
         "TrackBar.Track.HorizDisabled": (
             rect: (x: 162, y: 120, width: 16, height: 4),
-            margins: (left: 2, top: 0, right: 2, bottom: 0),
+            margins: (left: 2, top: 1, right: 2, bottom: 1),
         ),
         "TrackBar.Track.VertNormal": (
             rect: (x: 179, y: 87, width: 4, height: 16),
-            margins: (left: 0, top: 2, right: 0, bottom: 2),
+            margins: (left: 1, top: 7, right: 2, bottom: 8),
         ),
         "TrackBar.Track.VertDisabled": (
             rect: (x: 174, y: 87, width: 4, height: 16),
-            margins: (left: 0, top: 2, right: 0, bottom: 2),
+            margins: (left: 1, top: 2, right: 1, bottom: 2),
         ),
         "TrackBar.Thumb.Normal": (
             rect: (x: 733, y: 40, width: 11, height: 21),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "TrackBar.ThumbVert.Normal": (
             rect: (x: 48, y: 120, width: 21, height: 11),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "TrackBar.Thumb.Hot": (
             rect: (x: 721, y: 40, width: 11, height: 21),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "TrackBar.ThumbVert.Hot": (
             rect: (x: 739, y: 104, width: 21, height: 11),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "TrackBar.Thumb.Pressed": (
             rect: (x: 745, y: 40, width: 11, height: 21),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "TrackBar.ThumbVert.Pressed": (
             rect: (x: 70, y: 120, width: 21, height: 11),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "TrackBar.Thumb.Disabled": (
             rect: (x: 709, y: 40, width: 11, height: 21),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "TrackBar.ThumbVert.Disabled": (
             rect: (x: 717, y: 104, width: 21, height: 11),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "TrackBar.ThumbUp.Normal": (
             rect: (x: 108, y: 65, width: 11, height: 21),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "TrackBar.ThumbUp.Hot": (
             rect: (x: 96, y: 65, width: 11, height: 21),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "TrackBar.ThumbUp.Pressed": (
             rect: (x: 120, y: 65, width: 11, height: 21),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "TrackBar.ThumbUp.Disabled": (
             rect: (x: 84, y: 65, width: 11, height: 21),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "TrackBar.ThumbRect.Normal": (
             rect: (x: 60, y: 65, width: 11, height: 21),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "TrackBar.ThumbRect.Hot": (
             rect: (x: 48, y: 65, width: 11, height: 21),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "TrackBar.ThumbRect.Pressed": (
             rect: (x: 72, y: 65, width: 11, height: 21),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "TrackBar.ThumbRect.Disabled": (
             rect: (x: 757, y: 40, width: 11, height: 21),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "TrackBar.ThumbRight.Normal": (
             rect: (x: 673, y: 104, width: 21, height: 11),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "TrackBar.ThumbRight.Hot": (
             rect: (x: 651, y: 104, width: 21, height: 11),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "TrackBar.ThumbRight.Pressed": (
             rect: (x: 695, y: 104, width: 21, height: 11),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "TrackBar.ThumbRight.Disabled": (
             rect: (x: 629, y: 104, width: 21, height: 11),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "TrackBar.ThumbLeft.Normal": (
             rect: (x: 585, y: 104, width: 21, height: 11),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "TrackBar.ThumbLeft.Hot": (
             rect: (x: 563, y: 104, width: 21, height: 11),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "TrackBar.ThumbLeft.Pressed": (
             rect: (x: 607, y: 104, width: 21, height: 11),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "TrackBar.ThumbLeft.Disabled": (
             rect: (x: 541, y: 104, width: 21, height: 11),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            sizing: TrueSize,
         ),
         "TrackBar.Tick.Horiz": (
             rect: (x: 220, y: 120, width: 1, height: 3),
@@ -1056,6 +1093,38 @@ ThemeManifest(
         "TrackBar.Tick.Vert": (
             rect: (x: 231, y: 120, width: 3, height: 1),
 
+        ),
+        "ComboBox.Arrow.Normal": (
+            rect: (x: 0, y: 200, width: 7, height: 4),
+            sizing: TrueSize,
+        ),
+        "ComboBox.Arrow.Hot": (
+            rect: (x: 10, y: 200, width: 7, height: 4),
+            sizing: TrueSize,
+        ),
+        "ComboBox.Arrow.Pressed": (
+            rect: (x: 20, y: 200, width: 7, height: 4),
+            sizing: TrueSize,
+        ),
+        "ComboBox.Arrow.Disabled": (
+            rect: (x: 30, y: 200, width: 7, height: 4),
+            sizing: TrueSize,
+        ),
+        "Splitter.GripVert.Normal": (
+            rect: (x: 46, y: 200, width: 1, height: 7),
+            sizing: TrueSize,
+        ),
+        "Splitter.GripHorz.Normal": (
+            rect: (x: 50, y: 200, width: 4, height: 1),
+            sizing: TrueSize,
+        ),
+        "Progress.Chunk.Smooth": (
+            rect: (x: 60, y: 200, width: 18, height: 12),
+            margins: (left: 7, top: 0, right: 7, bottom: 0),
+        ),
+        "Progress.Chunk.SmoothVertical": (
+            rect: (x: 82, y: 200, width: 12, height: 18),
+            margins: (left: 0, top: 7, right: 0, bottom: 7),
         ),
     },
     schemes: ["schemes/aero-basic.ron"],

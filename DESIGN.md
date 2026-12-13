@@ -282,34 +282,52 @@ widget tree ──paint──▶ draw list ──backend──▶ pixels
 
 ### 7.1 Model
 
-A theme is **data**: a description file (RON), optional atlas images, fonts, and one or more
-color schemes.
+A theme is **data**: a manifest (RON), one neutral atlas image, one role map, and one or more
+color schemes. XP and Vista are built this way; Classic stays drawn in code (§7.3).
 
 ```
-themes/xp/
-  theme.ron          # parts, states, 9-slice margins, content margins, metrics, fonts
-  atlas.png          # neutral-tone artwork
-  atlas.roles.png    # per-pixel color role ids (see §7.3)
-  schemes/blue.ron   # color roles + system colors
+crates/bevel/themes/xp/           # built-in data, inside the crate so `cargo package` ships it
+  theme.ron                       # parts, states, 9-slice and content margins, metrics, font roles
+  atlas.ron                       # the drawing recipe read by `atlas-gen`, never by the app
+  atlas.png                       # generated neutral-tone artwork
+  atlas.roles.png                 # generated per-pixel color role ids and blend (see §7.3)
+  schemes/blue.ron                # role colors + Classic system colors
   schemes/olive.ron
   schemes/silver.ron
-  fonts/…
+crates/bevel/themes/vista/        # the same five files, one Aero Basic scheme
+assets/schemes/                   # Classic's scheme files (its drawing is code, not data)
 ```
 
-- Loaded with `Theme::from_bytes(…)` / `include_theme!("themes/xp")` (embedded), or
-  `Theme::load(path)` (from disk).
-- Built-in themes sit behind cargo features (`theme-classic`, `theme-xp`, `theme-vista`) so
-  apps only pay for the themes they ship.
-- `ui.set_theme(theme)` and `ui.set_scheme(scheme)` work at runtime. The app decides when and
-  how users change them.
+- `theme.ron` is the runtime manifest: the `Class.Part.State` table with each part's atlas
+  rectangle, 9-slice and content margins and optional text color, the theme metrics, the
+  font roles, the role-name list, and the scheme list. `atlas.ron` is a recipe for
+  `atlas-gen`, not a runtime drawing language.
+- Built-in themes sit behind cargo features (`theme-classic`, `theme-xp`, `theme-vista`),
+  with `theme-classic` the only default, so apps only pay for the themes they ship. The
+  built-in XP/Vista data is compiled in but decoded, recolored and uploaded only when the
+  app asks for it with `Theme::xp()`/`Theme::vista()`; a Classic-only app contains none of
+  the bytes.
+- Loading: `Theme::load(path)` reads a directory; `include_theme!("themes/xp", …)` embeds
+  the manifest, both PNGs and the scheme files in the calling app; `Theme::from_bytes(…)`
+  covers assets the app stores itself. The macro path is relative to the calling file, as
+  with `include_bytes!`.
+- `ui.set_theme(theme)` applies the theme's default scheme, relayouts and repaints;
+  `ui.set_scheme(scheme)` and `Theme::scheme(name)` switch colors at runtime. The app decides
+  when and how users change them.
 
 ### 7.2 Parts and states
 
 Visual elements are named after the uxtheme model (class, part, state), for example
 `Button.PushButton.{Normal, Hot, Pressed, Disabled, Default}`,
-`ScrollBar.ArrowBtn.UpHot`, `Window.Caption.Active`. Each part has an atlas rectangle,
-9-slice margins, content margins and optional per-state text colors. Widgets ask for parts
-by name. Unknown parts fall back to Classic drawing.
+`ScrollBar.ArrowBtn.UpHot`, `Window.Caption.Active`. A state may combine two dimensions when
+one piece of art covers both (`Button.CheckBox.CheckedHot`). Each part has an atlas rectangle,
+9-slice margins, content margins and optional per-state text colors; the theme stores them in
+a hash map keyed by the full name, so lookup allocates nothing.
+
+Widgets ask for parts by name through `PaintCx`. The fallback chain is: the requested state,
+then the part's normal state, then Classic drawing. A part a theme deliberately omits falls
+back to Classic, and a test (§16) fails if a widget asks for a part the shipped XP or Vista
+theme lacks, so a new widget cannot silently look Classic in a themed app.
 
 ### 7.3 Color schemes
 
@@ -317,23 +335,74 @@ by name. Unknown parts fall back to Classic drawing.
   `ButtonHighlight`, `ButtonShadow`, `3DDarkShadow`, `ActiveCaption`, `GradientActiveCaption`,
   …) and metrics (border width, caption height, scrollbar width, menu fonts). This is the
   Win98/2000 "Appearance" model, and a scheme file is exactly that table.
-- **XP/Vista**: the atlas is drawn in **neutral shading**. A second image assigns each pixel
-  a **color role** (for example caption, caption highlight, button face, selection). When
-  the scheme changes, the atlas is recolored **once on the CPU**: each pixel's role color is
-  modulated by its shading. The result is uploaded and costs nothing per frame. One atlas
-  therefore covers Luna Blue, Olive and Silver, and any custom scheme.
+- **XP/Vista**: the atlas is drawn in **neutral shading**. A second image, the role map, gives
+  every pixel **two one-based role indices** (`R`, `G`) and a 0–255 blend (`B`); `0` means
+  "no role". When the scheme changes, the atlas is recolored **once on the CPU**. For an atlas
+  pixel with neutral channels `(r, g, b)`, alpha `a`, role colors `A` and `B`, blend `t` and
+  Rec.601 luminance `l = (77r + 150g + 29b) >> 8`:
+
+  ```
+  c = (A * (255 - t) + B * t + 127) / 255        # blend the two roles, rounding half up
+  out = (c * l + 127) / 255                       # shade by the atlas luminance, keep alpha
+  ```
+
+  Both steps are integer arithmetic on the **sRGB-encoded** 8-bit channels (not linear
+  light), because the atlas stop values were measured from 8-bit XP/Vista screenshots and
+  linearizing visibly lightens every ramp. A `0/0` pixel keeps its neutral color; a single
+  role ignores the blend byte; alpha is copied exactly. The result is uploaded as one texture
+  and costs nothing per frame.
+
+  Two roles are the smallest model that can express Luna's gradients: a Luna push button and
+  the caption's highlight run **white to blue**, which one role per pixel cannot do (the
+  shading-only multiply darkens but never changes hue toward the second color). Every pair of
+  adjacent gradient stops with different roles becomes that pixel's two-role entry, so a
+  measured ramp is authored as one stop per row without a new primitive per blend.
+
+- **The cache is keyed by the resolved palette**, not the scheme name: editing one role color
+  under the same scheme name recolors immediately, changing it back is a cache hit, and two
+  schemes resolving to the same colors share one atlas. A small most-recently-used list (four
+  recolored copies) bounds memory during live editing (the `appearance` example) at four RGBA
+  copies of the atlas. A re-used palette is recolored for free but still uploaded once,
+  because the GPU currently holds the other texture.
+- Missing roles fall back by name: the theme's default scheme, then the matching Classic
+  system color, then the neutral control grey. A warning is logged once per (scheme, role),
+  never per pixel or frame.
+- The role table is capped at 255 one-based entries, so a drawn part has to be expressible
+  with those roles and linear primitives; a many-tone 2-D gloss (see §18) does not fit.
 
 ### 7.4 Producing the art
 
-- **`atlas-gen`** (workspace tool): generates the XP and Vista atlases and role maps from
-  code (gradients, rounded corners, bevels, glyphs), so the artwork is original,
-  reproducible and easy to tweak. Iterate by comparing reference screenshots side by side.
+- **`tools/atlas-gen`** (workspace tool): reads each theme's `atlas.ron` recipe and
+  `theme.ron`, and writes `atlas.png` and `atlas.roles.png` deterministically:
+  `cargo run -p atlas-gen -- all` (or `xp` / `vista`). Recipes are lists of primitives in
+  paint order — rounded rectangles, linear gradients with role/shade stops, bevels, ellipses,
+  arcs, polygons, dotted rectangles and small glyph patterns.
+- **Original art is a rule, not a preference.** Reference screenshots supply measurements
+  only: colors, sizes, positions, gradient stops and shapes as numbers. Every part is drawn
+  by `atlas-gen` from primitives and hand-designed small glyphs; no pixel grid is transcribed
+  or sampled from a reference. A primitive-drawn part that reads the same at a glance is
+  preferred over a closer copied one, and the fidelity harnesses (§16) guide rather than gate.
+  `atlas-gen --check` and its unit tests enforce the boundary: a `Pattern` may be at most 16
+  cells wide or tall and use at most four distinct symbols, and a gradient at most eight
+  stops; shading has to be primitives.
+- **`--check`** regenerates both themes into memory and byte-compares them with the committed
+  PNGs, and validates that every part rectangle is inside the atlas, margins fit, names are
+  unique, roles exist and schemes parse. CI runs it, so a hand-edited PNG or a recipe that no
+  longer matches its output fails the build.
+- Iterate art by comparing reference screenshots side by side with the fidelity harnesses,
+  which crop the untracked references and print per-region mean/max error.
 - **`appearance`** (example binary): an editor in the style of the Win98 Appearance dialog
-  for building and previewing color schemes on a sample form. It saves scheme files.
+  for building and previewing color schemes on a sample form. It edits schemes, not atlases,
+  and saves/loads `Scheme` RON.
 
 ### 7.5 Vista
 
-Aero glass is faked with gradients and a highlight sheen. No transparency, no blur.
+Aero Basic is faked with gradients, a highlight sheen and opaque pixels only: no DWM glass,
+transparency, blur, live thumbnails or window animation. The theme ships one scheme (Aero
+Basic); alternates need reference screenshots before they are invented, and an app can still
+supply its own. The measured Vista frame bands, captions and caption buttons are
+size-independent art with short top glows; position-dependent sheen is not reproduced (§18).
+
 
 ## 8. HiDPI
 
@@ -345,6 +414,12 @@ Authentic scaling: art is designed at 96 DPI and drawn at a **whole-number scale
   app-level scale override: an app that wants different sizing uses layout, not DPI. Windows'
   150% and 200% presets are the 2× case.
 - Geometry, 9-slices and Classic bevels scale by `ui_scale` with nearest-neighbor sampling.
+  The built-in atlases ship at 1× only and are pixel-doubled at 2×; a 2× atlas is not
+  needed because the art is crisp bitmap shading, and the visible case is text.
+- Text uses the strike drawn for `size × ui_scale` when the theme has one (XP and Vista ship
+  1× and 2× strikes; Classic's bitmap face has 1× only). Without a 2× strike the 1× one is
+  pixel-doubled, which is authentic for Classic bitmap fonts. Layout measurement stays in
+  logical pixels; glyph bitmaps are placed at whole device-pixel positions.
 - **In the browser** a canvas's backing store is its CSS content size × `ui_scale`, while its
   CSS size stays the layout size and `image-rendering: pixelated` is set. At 100% and 200% the
   backing store matches the device pixels 1:1; at 125% (`ui_scale` 1) it is CSS-sized and the
@@ -353,8 +428,6 @@ Authentic scaling: art is designed at 96 DPI and drawn at a **whole-number scale
   cases nearest rather than bilinear. Chromium's `devicePixelContentBoxSize` reports CSS pixels
   for a canvas, so the web platform layer derives this size from the canvas's CSS size and does
   not use winit's reported surface size.
-- Fonts use a strike drawn for `size × ui_scale` when the theme has one. Otherwise the 1×
-  strike is pixel-doubled, which is authentic for Classic bitmap fonts.
 
 ## 9. Text
 
@@ -364,9 +437,17 @@ Because UI scaling uses whole numbers only (§8), a theme needs only a few font 
 1× and 2×. So fonts are **pre-drawn offline into bitmap strikes**:
 
 - **`tools/fontgen`** converts upstream fonts into a compact bevel strike format: glyph
-  bitmaps, advances and kerning. Classic and XP UI strikes are 1-bit; the XP caption and
-  Vista strikes store 8-bit coverage for grayscale antialiasing. Bitmap fonts (`.fon`) are
-  converted directly; outline fonts (`.ttf`) are rasterized and hinted by the tool.
+  bitmaps, advances and kerning. Strike format version 2 (`.bvf` v2) adds a per-strike scale
+  (1 or 2), a weight (400/700) and an optional kerning table; version 1 still loads as scale
+  1/weight 400, so the Classic asset and older files are unchanged. A strike's advances,
+  bearings and bitmaps are in its own pixels and the runtime divides by its scale for logical
+  layout. Classic and XP UI strikes are 1-bit; the XP caption and Vista strikes store 8-bit
+  coverage for grayscale antialiasing. Bitmap fonts (`.fon`) are converted directly; outline
+  fonts (`.ttf`/`.otf`) are rasterized and TrueType-hinted by the tool (`skrifa` reads the
+  font and runs the hinting bytecode, `zeno` rasterizes), with a mono path that thresholds
+  the 8-bit mask for 1-bit strikes. Both are dependencies of the tool only. Shipped strikes
+  are subset to WGL4 (`--charset wgl4`, the ~650 characters XP-era UI fonts covered) and
+  characters a face lacks are skipped and reported.
 - At runtime no font rasterizer is needed. Strikes are copied into the glyph atlas on first
   use. This keeps binaries small and startup fast.
 - Each theme's `fonts` roles name the family, point size, weight, colour role and (for XP
@@ -496,16 +577,21 @@ crates/
   dock/            # docking
   platform/        # winit integration: native windows, virtual WM, web mounting
   bevel/           # facade crate: re-exports, `Application`, `include_theme!`
+                    # and the built-in theme data under `themes/{xp,vista}/`
 tools/
-  atlas-gen/       # generates XP/Vista atlases and role maps
+  atlas-gen/       # generates XP/Vista atlases and role maps from `atlas.ron`
+  fontgen/         # converts TrueType/.fon sources into `.bvf` strikes
 examples/
-  hello/  gallery/  appearance/  docking/  viewport/
+  hello/  gallery/  explorer/  mapper/  appearance/  docking/  viewport/
 ```
 
 The facade is the only crate most users depend on. The map editor lives in a separate repo.
 
-**Until the interfaces settle (M1/M2), everything lives in the single `bevel` crate**, in
-modules named after the crates above. It gets split once the boundaries stop moving.
+**Until the interfaces settle (M1/M2, reaffirmed in M4), everything lives in the single
+`bevel` crate**, in modules named after the crates above; the built-in XP/Vista data lives
+inside the crate (`crates/bevel/themes/`) because Cargo cannot package files above the crate
+root. It gets split once the boundaries stop moving. `atlas-gen` and `fontgen` stay tools,
+not runtime crates, and `bevel`'s default features remain Classic-only.
 
 ## 15. Performance principles
 
@@ -539,6 +625,16 @@ How it is set up (M0, details in `docs/testing.md`):
 4. **Physical Windows and macOS machines**, driven over SSH (`cargo xtask remote`), with
    `cargo xtask gui-run` to open windows in the logged-in desktop session. No VMs.
 
+The theme matrix is part of the in-process layer: every widget state in XP Blue, Olive Green,
+Silver and Vista Aero Basic at 1× plus a representative 2× set (Classic Standard/Classic
+stays the default and is unchanged), and theme-switch tests that compare the switch back with
+a fresh harness. A part-coverage test records every `Class.Part.State` name the widgets
+actually request and fails if XP or Vista lacks one, with an explicit allow-list for
+deliberate Classic fallbacks. The XP and Vista fidelity harnesses (`xp_fidelity`,
+`vista_fidelity`) crop the untracked reference screenshots, render the real frames and part
+sheets, and print per-region mean/max error; they guide the art and record "derived, not
+seen" details but are not acceptance gates (the original-art rule in §7.4).
+
 ## 17. Roadmap
 
 1. **M0 – prototype**: winit + wgpu, one frameless window with our own caption, a Classic
@@ -553,7 +649,8 @@ How it is set up (M0, details in `docs/testing.md`):
    [docs/milestones/M2.md](docs/milestones/M2.md).
 4. **M3 – custom rendering**: Canvas, Viewport, background messages and async. See
    [docs/milestones/M3.md](docs/milestones/M3.md).
-5. **M4 – XP/Vista**: `atlas-gen`, recoloring, the `appearance` tool, fonts, HiDPI.
+5. **M4 – XP/Vista**: `atlas-gen`, recoloring, the `appearance` tool, fonts, HiDPI. Done
+   2026-12-12; see [docs/milestones/M4.md](docs/milestones/M4.md).
 6. **M5 – docking**: virtual and native floating windows, dock guides, layout persistence,
    Wayland work.
 7. **M6 – polish**: PropertyGrid, file dialogs, Memo, AccessKit, documentation, crates.io
@@ -565,6 +662,19 @@ How it is set up (M0, details in `docs/testing.md`):
   *(research; popups are settled, see §5.4)*.
 - `Canvas`/`Viewport` API details, to be settled with the map editor.
 - Optional data binding between app state and widgets.
+- **2-D gloss and the role cap.** The XP caption buttons combine a radial gloss with 1-bit
+  edges, and Vista's single close button is a 2-D specular field. The 255-role table and the
+  linear primitives in `atlas.ron` approximate them (10/255 mean for XP, ~8/255 for Vista's
+  close); reproducing them more closely would need many-colour per-pixel patterns, which the
+  original-art rule forbids. The current approximation is accepted for M4.
+- **Position-dependent Vista sheen.** The measured Aero Basic frame bands and fixed-dialog
+  caption vary with absolute position across the window. The parts carry one common short
+  profile plus the uniform band colour, which is honest at a glance but not exact; a
+  size-independent art format that varies along the edge would be needed to do better.
+- **The group-box caption gap on tab pages.** A group box inside a page leaves the page face
+  showing through, but its caption gap uses the scheme face because a widget cannot tell
+  whether its parent is a page or a dialog. A parent-aware background (or a page-face part
+  passed down during paint) would fix the 1–2 px seam.
 
 ## 19. Name
 

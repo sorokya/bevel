@@ -88,12 +88,15 @@ impl<M> WidgetImpl<M> for Splitter {
 
     fn paint(&self, cx: &mut PaintCx<'_>) {
         let rect = cx.rect;
-        let name = if self.horizontal() {
-            "Splitter.Horiz.Normal"
+        let (name, grip) = if self.horizontal() {
+            ("Splitter.Horiz.Normal", "Splitter.GripHorz.Normal")
         } else {
-            "Splitter.Vert.Normal"
+            ("Splitter.Vert.Normal", "Splitter.GripVert.Normal")
         };
-        if !cx.nine_slice_named(name, rect) {
+        if cx.nine_slice_named(name, rect) {
+            // The grip is a TrueSize glyph centred on the stretched bar.
+            cx.nine_slice_named(grip, rect);
+        } else {
             let face = cx.scheme.button_face;
             cx.list().fill_rect(rect, face);
         }

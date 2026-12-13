@@ -608,7 +608,11 @@ impl Application for Gallery {
                  anchored on all four sides, so it grows with the form.",
             )
             .word_wrap(true)
-            .anchors(Anchors::ALL)
+            // The label sizes itself to the wrapped text (whose measured height grows with
+            // the theme's UI face), so it must not also stretch with the box: anchoring the
+            // bottom edge shrank it by the larger XP/Vista captions and clipped the last
+            // line. The box itself keeps all four anchors.
+            .anchors(Anchors::LEFT | Anchors::TOP | Anchors::RIGHT)
             .bounds(12, 60, 282, 64),
         );
 
@@ -620,7 +624,7 @@ impl Application for Gallery {
                 .on_change(Msg::Cues),
         );
 
-        Gallery {
+        let mut gallery = Gallery {
             form: form.id(),
             schemes: [standard, classic, file],
             scheme: Which::Standard,
@@ -636,7 +640,20 @@ impl Application for Gallery {
             status,
             echo: echo.expect("the echo row"),
             file_scheme,
+        };
+        // Measurement hook (docs/measurements.md): let `cargo xtask measure` start with XP or
+        // Vista active so idle memory and CPU can be sampled with a theme uploaded. Ignored
+        // in normal runs and on the web, where the variable is unset.
+        if let Ok(theme) = std::env::var("BEVEL_GALLERY_THEME") {
+            let choice = match theme.to_ascii_lowercase().as_str() {
+                "xp" => ThemeChoice::Xp,
+                "vista" => ThemeChoice::Vista,
+                _ => ThemeChoice::Classic,
+            };
+            let status = gallery.change_theme(ui, choice);
+            ui[gallery.status].set_caption(status);
         }
+        gallery
     }
 
     fn update(&mut self, msg: Msg, ui: &mut Ui<Msg>) {

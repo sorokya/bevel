@@ -219,7 +219,9 @@ impl<M: 'static> WidgetImpl<M> for Button<M> {
             let color = s.button_text;
             cx.caption_text(origin, &text, color, self.base.enabled, underline);
         }
-        if cx.focused && state != PartState::Focused {
+        if cx.focused {
+            // The dotted ring is always code-drawn, so it keeps its 1-on/1-off pattern at
+            // every button size instead of being stretched or tiled as theme art.
             cx.focus_rect(cx.rect.inset(4));
         }
     }

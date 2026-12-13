@@ -5,6 +5,7 @@ Every M1 widget on one form, with a scheme and theme switcher.
 ```sh
 cargo run -p gallery
 cargo run -p gallery -- my-scheme.ron     # a scheme file to load at startup
+BEVEL_GALLERY_THEME=xp cargo run -p gallery   # start in XP (measurement hook; also `vista`)
 ```
 
 The View menu switches themes (Classic, XP, Vista) and the active theme's schemes; the row

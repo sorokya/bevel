@@ -84,9 +84,10 @@ fn playwright_dir() -> Result<PathBuf> {
     Ok(dir)
 }
 
-/// `cargo xtask measure --web`: startup, memory and idle cost of hello in Chromium
-/// (tests/web/measure.spec.ts), for docs/measurements.md.
-pub fn web_measure(runs: usize) -> Result {
+/// `cargo xtask measure --web`: startup, memory and idle cost of the browser build in
+/// Chromium (tests/web/measure.spec.ts), for docs/measurements.md. `examples` are served at
+/// `/` (hello) and `/<name>/` (the others) by the Playwright config's web server.
+pub fn web_measure(runs: usize, examples: &[&str]) -> Result {
     let dir = playwright_dir()?;
     let out = target_dir().join("web-measure");
     let _ = fs::remove_dir_all(&out);
@@ -94,21 +95,38 @@ pub fn web_measure(runs: usize) -> Result {
         .args(["playwright", "test", "--reporter", "line"])
         .env("BEVEL_MEASURE", "1")
         .env("BEVEL_MEASURE_RUNS", runs.to_string())
+        .env("BEVEL_MEASURE_EXAMPLES", examples.join(","))
+        .env("BEVEL_MEASURE_OUT", &out)
         .current_dir(&dir)
         .status()?;
     check(status, "the browser measurements")?;
     let mut report = String::from(
-        "| Backend | GPU (as the browser reports it) | Startup (median) | WASM memory | JS heap | Idle frames (max) | Idle CPU (max) |\n\
-         | --- | --- | ---: | ---: | ---: | ---: | ---: |\n",
+        "| App | Backend | GPU (as the browser reports it) | Startup (median) | WASM memory | JS heap | Idle frames (max) | Idle CPU (max) |\n\
+         | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |\n",
     );
+    let mut theme_report = String::from(
+        "| App | Backend | First theme switch (Classic → XP) | Scheme switch (Luna Blue → Olive Green) |\n\
+         | --- | --- | ---: | ---: |\n",
+    );
+    let mut have_theme_rows = false;
     for project in ["webgl2", "webgpu"] {
         report.push_str(&fs::read_to_string(out.join(format!("{project}.md")))?);
+        if let Ok(rows) = fs::read_to_string(out.join(format!("theme-{project}.md")))
+            && !rows.trim().is_empty()
+        {
+            theme_report.push_str(&rows);
+            have_theme_rows = true;
+        }
     }
     println!("\n{report}");
+    if have_theme_rows {
+        println!("\n{theme_report}");
+    }
     println!(
         "{runs} runs each, release build, headless Chromium on {} {}. Startup is from \
          navigation start to the first presented frame; idle CPU is all Chromium processes, \
-         which Chromium reports in 10 ms steps (so 0.00 % means under 0.2 %).",
+         which Chromium reports in 10 ms steps (so 0.00 % means under 0.2 %). A theme switch \
+         is from the key press that applies it to the next presented frame.",
         env::consts::OS,
         env::consts::ARCH
     );

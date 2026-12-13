@@ -5,6 +5,9 @@ import { defineConfig, devices } from "@playwright/test";
 const measuring = !!process.env.BEVEL_MEASURE;
 const port = measuring ? 8092 : 8091;
 const gpu = ["--enable-features=Vulkan", "--use-angle=vulkan", "--ignore-gpu-blocklist"];
+// `measure --web --example gallery,appearance` measures those pages; the server must build
+// them. The first example is always served at `/` and the others at `/<name>/`.
+const measuredExamples = process.env.BEVEL_MEASURE_EXAMPLES ?? "hello";
 
 export default defineConfig({
   testDir: ".",
@@ -82,7 +85,7 @@ export default defineConfig({
   ],
   webServer: {
     // Builds the examples for the browser and serves them: hello at /, the others at /<name>/.
-    command: `cargo xtask web --serve --port ${port}${measuring ? " --release" : " --example hello,gallery,explorer,mapper,appearance"}`,
+    command: `cargo xtask web --serve --port ${port}${measuring ? ` --release --example ${measuredExamples}` : " --example hello,gallery,explorer,mapper,appearance"}`,
     cwd: "../..",
     url: `http://127.0.0.1:${port}/`,
     timeout: 600_000,

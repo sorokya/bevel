@@ -475,16 +475,20 @@ impl<M: 'static> WidgetImpl<M> for ComboBox<M> {
             }
         }
         let button = self.button_rect(button_width).translate(rect.origin());
-        let name = if !enabled {
-            "ComboBox.DropButton.Disabled"
+        let (name, arrow) = if !enabled {
+            ("ComboBox.DropButton.Disabled", "ComboBox.Arrow.Disabled")
         } else if self.pushed {
-            "ComboBox.DropButton.Pressed"
+            ("ComboBox.DropButton.Pressed", "ComboBox.Arrow.Pressed")
         } else if self.hover_button {
-            "ComboBox.DropButton.Hot"
+            ("ComboBox.DropButton.Hot", "ComboBox.Arrow.Hot")
         } else {
-            "ComboBox.DropButton.Normal"
+            ("ComboBox.DropButton.Normal", "ComboBox.Arrow.Normal")
         };
-        if !cx.nine_slice_named(name, button) {
+        if cx.nine_slice_named(name, button) {
+            // The arrow is a TrueSize glyph, so the background can stretch without
+            // scaling the chevron.
+            cx.nine_slice_named(arrow, button);
+        } else {
             arrow_button(cx, button, &DOWN, self.pushed, enabled);
         }
     }

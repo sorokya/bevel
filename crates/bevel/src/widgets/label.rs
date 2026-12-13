@@ -110,13 +110,17 @@ impl Label {
     }
 }
 
-/// Splits at `\n`, returning each line with the char offset where it starts.
+/// Splits at `\n`, returning each line with the char offset where it starts. A `\r` before
+/// the `\n` is part of a CRLF line break, not text, so it is dropped (Win32 multiline text
+/// uses CRLF; bevel's own RON writer always uses LF).
 fn split_lines(text: &str) -> Vec<(usize, &str)> {
     let mut out = Vec::new();
     let mut start = 0;
     for line in text.split('\n') {
+        let next = start + line.chars().count() + 1;
+        let line = line.strip_suffix('\r').unwrap_or(line);
         out.push((start, line));
-        start += line.chars().count() + 1;
+        start = next;
     }
     out
 }
@@ -262,6 +266,12 @@ mod tests {
             WidgetImpl::<()>::preferred_size(&two_lines, Some(&font), TextStyle::default()),
             Some(Size::new(9, 8))
         );
+    }
+
+    #[test]
+    fn split_lines_drops_the_cr_of_crlf() {
+        let lines = split_lines("one\r\ntwo\r\n");
+        assert_eq!(lines, [(0, "one"), (5, "two"), (10, "")]);
     }
 
     #[test]

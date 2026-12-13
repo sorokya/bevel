@@ -612,6 +612,8 @@ pub struct ThemePart {
     margins: PartMargins,
     content: PartMargins,
     text: Option<Color>,
+    sizing: PartSizing,
+    uniformity: PartUniformity,
 }
 
 impl ThemePart {
@@ -639,6 +641,139 @@ impl ThemePart {
     pub fn text_color(&self) -> Option<Color> {
         self.text
     }
+
+    /// Whether the part is a non-stretchable glyph drawn at its native size.
+    pub(crate) fn true_size(&self) -> bool {
+        self.sizing == PartSizing::TrueSize
+    }
+
+    /// Whether each region's texels are constant along an axis, computed from the atlas.
+    pub(crate) fn uniformity(&self) -> PartUniformity {
+        self.uniformity
+    }
+}
+
+/// How a theme part may be sized when a widget draws it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+pub(crate) enum PartSizing {
+    /// Corners stay fixed and edges/centre stretch (9-slice), or a margin-less part stretches
+    /// as one quad.
+    #[default]
+    Stretch,
+    /// A glyph: draw it at its native size, centred and clipped, never scaled.
+    TrueSize,
+}
+
+/// Which part regions are constant along an axis, so non-integer stretching there cannot
+/// change a pixel. Computed once from the atlas when the theme loads.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct PartUniformity {
+    whole_x: bool,
+    whole_y: bool,
+    center_x: bool,
+    center_y: bool,
+    top_x: bool,
+    bottom_x: bool,
+    left_y: bool,
+    right_y: bool,
+}
+
+impl PartUniformity {
+    fn compute(atlas: &Image, roles: &RoleMap, rect: Rect, margins: PartMargins) -> Self {
+        let center_w = (rect.width - margins.left - margins.right).max(0);
+        let center_h = (rect.height - margins.top - margins.bottom).max(0);
+        let center = Rect::new(
+            rect.x + margins.left,
+            rect.y + margins.top,
+            center_w,
+            center_h,
+        );
+        let top = Rect::new(center.x, rect.y, center_w, margins.top);
+        let bottom = Rect::new(
+            center.x,
+            rect.bottom() - margins.bottom,
+            center_w,
+            margins.bottom,
+        );
+        let left = Rect::new(rect.x, center.y, margins.left, center_h);
+        let right = Rect::new(
+            rect.right() - margins.right,
+            center.y,
+            margins.right,
+            center_h,
+        );
+        Self {
+            whole_x: uniform_x(atlas, roles, rect),
+            whole_y: uniform_y(atlas, roles, rect),
+            center_x: uniform_x(atlas, roles, center),
+            center_y: uniform_y(atlas, roles, center),
+            top_x: uniform_x(atlas, roles, top),
+            bottom_x: uniform_x(atlas, roles, bottom),
+            left_y: uniform_y(atlas, roles, left),
+            right_y: uniform_y(atlas, roles, right),
+        }
+    }
+
+    pub(crate) fn whole_x(&self) -> bool {
+        self.whole_x
+    }
+    pub(crate) fn whole_y(&self) -> bool {
+        self.whole_y
+    }
+    pub(crate) fn center_x(&self) -> bool {
+        self.center_x
+    }
+    pub(crate) fn center_y(&self) -> bool {
+        self.center_y
+    }
+    pub(crate) fn top_x(&self) -> bool {
+        self.top_x
+    }
+    pub(crate) fn bottom_x(&self) -> bool {
+        self.bottom_x
+    }
+    pub(crate) fn left_y(&self) -> bool {
+        self.left_y
+    }
+    pub(crate) fn right_y(&self) -> bool {
+        self.right_y
+    }
+}
+
+fn uniform_x(atlas: &Image, roles: &RoleMap, rect: Rect) -> bool {
+    if rect.width <= 1 || rect.height <= 0 {
+        return true;
+    }
+    (rect.y..rect.bottom()).all(|y| {
+        let first = (
+            atlas.pixel(rect.x as u32, y as u32),
+            roles.pixel(rect.x as u32, y as u32),
+        );
+        (rect.x + 1..rect.right()).all(|x| {
+            (
+                atlas.pixel(x as u32, y as u32),
+                roles.pixel(x as u32, y as u32),
+            ) == first
+        })
+    })
+}
+
+fn uniform_y(atlas: &Image, roles: &RoleMap, rect: Rect) -> bool {
+    if rect.height <= 1 || rect.width <= 0 {
+        return true;
+    }
+    (rect.x..rect.right()).all(|x| {
+        let first = (
+            atlas.pixel(x as u32, rect.y as u32),
+            roles.pixel(x as u32, rect.y as u32),
+        );
+        (rect.y + 1..rect.bottom()).all(|y| {
+            (
+                atlas.pixel(x as u32, y as u32),
+                roles.pixel(x as u32, y as u32),
+            ) == first
+        })
+    })
 }
 
 /// A data-driven theme: parts, metrics, fonts, color roles and schemes.
@@ -1078,6 +1213,8 @@ impl Theme {
                 margins: def.margins,
                 content: def.content,
                 text: def.text,
+                sizing: def.sizing,
+                uniformity: PartUniformity::compute(&atlas, &role_map, rect, def.margins),
             };
             by_class
                 .entry(class.to_owned())
@@ -1154,7 +1291,7 @@ impl Theme {
     ///
     /// The manifest, both atlases and the three schemes are compiled in by the `theme-xp`
     /// feature. Decoding happens here rather than on the first frame; the images are a
-    /// 320×192 atlas (under 2 KB of neutral luminance) and its role map, so the explicit
+    /// 512×192 atlas (under 4 KB of neutral luminance) and its role map, so the explicit
     /// `Theme::xp()` call is the only cost and a Classic-only app never includes or decodes
     /// them. The atlas is recolored lazily per scheme by `Theme::recolored_atlas`.
     pub fn xp() -> Result<Self, Error> {
@@ -1508,6 +1645,8 @@ struct PartDef {
     content: PartMargins,
     #[serde(default, deserialize_with = "optional_color")]
     text: Option<Color>,
+    #[serde(default)]
+    sizing: PartSizing,
 }
 
 #[derive(Debug, Deserialize)]

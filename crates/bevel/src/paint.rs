@@ -104,9 +104,7 @@ impl<'a> PaintCx<'a> {
         let Some(theme_part) = self.part(class, part, state) else {
             return false;
         };
-        let source = theme_part.rect();
-        self.list()
-            .nine_slice(dest, source, PartMargins::default(), TextureSource::Theme);
+        self.draw_theme_part(theme_part, dest);
         true
     }
 
@@ -123,9 +121,7 @@ impl<'a> PaintCx<'a> {
         let Some(theme_part) = self.part(class, part, state) else {
             return false;
         };
-        let (source, margins) = (theme_part.rect(), theme_part.margins());
-        self.list()
-            .nine_slice(dest, source, margins, TextureSource::Theme);
+        self.draw_theme_part(theme_part, dest);
         true
     }
 
@@ -143,9 +139,7 @@ impl<'a> PaintCx<'a> {
         let Some(theme_part) = self.part_named(name) else {
             return false;
         };
-        let (source, margins) = (theme_part.rect(), theme_part.margins());
-        self.list()
-            .nine_slice(dest, source, margins, TextureSource::Theme);
+        self.draw_theme_part(theme_part, dest);
         true
     }
 
@@ -339,6 +333,121 @@ impl<'a> PaintCx<'a> {
             dot(rect.right() - 1, y);
         }
     }
+
+    /// Draws a theme part, either 9-sliced/stretched or, for a TrueSize glyph, at its native
+    /// size centred on integer coordinates and clipped to `dest`.
+    fn draw_theme_part(&mut self, part: &ThemePart, dest: Rect) {
+        self.check_part_scale(part, dest);
+        let source = part.rect();
+        if part.true_size() {
+            let x = dest.x + (dest.width - source.width).div_euclid(2);
+            let y = dest.y + (dest.height - source.height).div_euclid(2);
+            let native = Rect::new(x, y, source.width, source.height);
+            self.list().push_clip(dest);
+            self.list()
+                .nine_slice(native, source, PartMargins::default(), TextureSource::Theme);
+            self.list().pop_clip();
+        } else {
+            self.list()
+                .nine_slice(dest, source, part.margins(), TextureSource::Theme);
+        }
+    }
+
+    /// A stretched theme region may only use a non-integer scale on an axis when its texels
+    /// are constant along that axis, or when the scale is an integer multiple. Glyphs are
+    /// TrueSize parts and are never stretched. This is a debug check: the snapshot tests
+    /// exercise every widget, so a new piece of stretchable art that bakes in detail fails
+    /// here instead of producing platform-dependent dropped rows.
+    #[cfg(debug_assertions)]
+    fn check_part_scale(&self, part: &ThemePart, dest: Rect) {
+        if part.true_size() {
+            return;
+        }
+        let scale = self.text.list.scale();
+        let source = part.rect();
+        let margins = part.margins();
+        let uniform = part.uniformity();
+        let mut failed: Vec<&str> = Vec::new();
+        let mut check = |ok: bool, region: &'static str| {
+            if !ok {
+                failed.push(region);
+            }
+        };
+        if margins == PartMargins::default() {
+            check(
+                stretch_axis_ok(source.width, dest.width, scale, uniform.whole_x()),
+                "whole x",
+            );
+            check(
+                stretch_axis_ok(source.height, dest.height, scale, uniform.whole_y()),
+                "whole y",
+            );
+        } else {
+            let (left, right) = fit_margins(margins.left, margins.right, dest.width, source.width);
+            let (top, bottom) =
+                fit_margins(margins.top, margins.bottom, dest.height, source.height);
+            let center_w = (source.width - left - right).max(0);
+            let dest_center_w = (dest.width - left - right).max(0);
+            let center_h = (source.height - top - bottom).max(0);
+            let dest_center_h = (dest.height - top - bottom).max(0);
+            for (uniform_x, region) in [
+                (uniform.center_x(), "center x"),
+                (uniform.top_x(), "top x"),
+                (uniform.bottom_x(), "bottom x"),
+            ] {
+                check(
+                    stretch_axis_ok(center_w, dest_center_w, scale, uniform_x),
+                    region,
+                );
+            }
+            for (uniform_y, region) in [
+                (uniform.center_y(), "center y"),
+                (uniform.left_y(), "left y"),
+                (uniform.right_y(), "right y"),
+            ] {
+                check(
+                    stretch_axis_ok(center_h, dest_center_h, scale, uniform_y),
+                    region,
+                );
+            }
+        }
+        debug_assert!(
+            failed.is_empty(),
+            "theme part {} is {}x{} drawn into {}x{} at {scale}x, but {:?} is not \
+             constant along the stretched axis; author it uniform there, make the scale an \
+             integer, or mark it `sizing: TrueSize`",
+            part.name(),
+            source.width,
+            source.height,
+            dest.width,
+            dest.height,
+            failed,
+        );
+    }
+
+    /// Release builds pay nothing: the rule is checked by the debug snapshot suite.
+    #[cfg(not(debug_assertions))]
+    fn check_part_scale(&self, _part: &ThemePart, _dest: Rect) {}
+}
+
+/// Shrinks margins that do not fit `dest`, as the 9-slice draw path does, so the guard
+/// checks the region actually drawn.
+fn fit_margins(near: i32, far: i32, dest: i32, source: i32) -> (i32, i32) {
+    let limit = dest.min(source).max(0);
+    let far = far.clamp(0, limit);
+    let near = near.clamp(0, limit - far);
+    (near, far)
+}
+
+/// Whether a region of `source` texels can stretch to `dest` logical pixels at `scale`
+/// without moving a texel: an integer device multiple is always safe, and otherwise the
+/// region must be constant along this axis.
+fn stretch_axis_ok(source: i32, dest: i32, scale: i32, uniform: bool) -> bool {
+    if source <= 1 || dest <= 0 {
+        return true;
+    }
+    let device = dest * scale;
+    device % source == 0 || uniform
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
@@ -389,6 +498,21 @@ mod tests {
 
     fn theme() -> Theme {
         Theme::from_bytes(MANIFEST, ATLAS, ROLES, &[("tiny.ron", SCHEME)]).unwrap()
+    }
+
+    #[test]
+    fn stretched_regions_must_be_uniform_or_integer_scaled() {
+        // Non-uniform source: only 1:1 or an integer device multiple is allowed.
+        assert!(!stretch_axis_ok(12, 13, 1, false));
+        assert!(!stretch_axis_ok(15, 13, 1, false));
+        assert!(stretch_axis_ok(12, 12, 1, false));
+        assert!(stretch_axis_ok(12, 24, 1, false));
+        assert!(stretch_axis_ok(12, 6, 2, false));
+        // A uniform region may take any scale (it cannot move a texel).
+        assert!(stretch_axis_ok(12, 13, 1, true));
+        assert!(stretch_axis_ok(15, 13, 1, true));
+        // A one-pixel source is uniform by construction.
+        assert!(stretch_axis_ok(1, 13, 1, false));
     }
 
     /// Paints a theme part through [`PaintCx`], or a Classic face when the theme lacks it.
@@ -975,7 +1099,7 @@ mod xp_review {
                 items.push(add(
                     origin,
                     "Progress.Chunk.Normal",
-                    Rect::new(2 + i * 14, 2, 12, 12),
+                    Rect::new(2 + i * 14, 2, 8, 12),
                 ));
             }
             let mut form = ui
@@ -1384,7 +1508,7 @@ mod xp_fidelity {
                 add(o, "Tab.TabItem.Normal", Rect::new(50, 80, 24, 21)),
                 add(o, "ScrollBar.ArrowBtn.UpNormal", Rect::new(20, 120, 17, 17)),
                 add(o, "ScrollBar.ThumbVert.Normal", Rect::new(20, 140, 17, 22)),
-                add(o, "ScrollBar.GripperVert.Normal", Rect::new(25, 147, 7, 8)),
+                add(o, "ScrollBar.GripperVert.Normal", Rect::new(25, 147, 6, 7)),
                 add(o, "ComboBox.DropButton.Normal", Rect::new(60, 120, 16, 19)),
             ];
             let mut form = ui.form().caption("").position(0, 0).size(500, 260);
@@ -3003,7 +3127,7 @@ mod vista_review {
                 add(
                     origin,
                     "ScrollBar.GripperVert.Normal",
-                    Rect::new(5, 68, 6, 7),
+                    Rect::new(5, 68, 7, 8),
                 ),
                 add(
                     origin,
@@ -3108,7 +3232,7 @@ mod vista_review {
                 items.push(add(
                     origin,
                     "Progress.Chunk.Normal",
-                    Rect::new(2 + i * 14, 2, 12, 12),
+                    Rect::new(2 + i * 14, 2, 8, 12),
                 ));
             }
             let mut form = ui
@@ -3322,7 +3446,7 @@ mod vista_review {
                 },
                 Item {
                     name: "ScrollBar.GripperVert.Normal".to_owned(),
-                    dest: Rect::new(5, 68, 6, 7).translate(o),
+                    dest: Rect::new(5, 68, 7, 8).translate(o),
                 },
                 Item {
                     name: "ScrollBar.ArrowBtn.DownNormal".to_owned(),

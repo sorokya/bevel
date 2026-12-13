@@ -31,12 +31,22 @@ exactly to `=0.31.0-beta.5`.
 - `crates/bevel/` — the single library crate. Modules mirror the intended future crates:
   `app`, `widget`, `layout`, `input`, `keyboard`, `menu`, `popup`, `paint`, `render`,
   `platform`, `theme`, `text`, `image`, `scroll`, `task`, `widgets`. Tests live in
-  `crates/bevel/tests/` with `snapshots/`.
-- `examples/` — workspace members: `hello` (counter), `gallery` (M1 widgets), `explorer` (M2 app widgets, fake file system), `mapper` (M3 Canvas/Viewport), `spike-popup` (M0 research), and the measurement baselines `baseline-wgpu` / `baseline-softbuffer`.
-- `tools/` — workspace members `desktop-drive` (OS-level input on Windows/macOS), `fontgen` (font → `.bvf` strikes), `wl-input` (Wayland virtual pointer); plus `tools/linux-ui/` (Dockerfile + `smoke.sh`) and `tools/icons/make_icons.py`.
+  `crates/bevel/tests/` with `snapshots/`. The built-in XP/Vista theme data (manifest, atlas
+  recipes, generated PNGs and schemes) lives in `crates/bevel/themes/{xp,vista}/` so the
+  crate can package it; Classic's scheme files stay in `assets/schemes/`.
+- `examples/` — workspace members: `hello` (counter), `gallery` (M1 widgets and the theme
+  switcher), `explorer` (M2 app widgets, fake file system), `mapper` (M3 Canvas/Viewport),
+  `appearance` (M4 scheme editor), `spike-popup` (M0 research), and the measurement baselines
+  `baseline-wgpu` / `baseline-softbuffer`. `gallery`, `explorer` and `appearance` enable
+  `theme-xp`/`theme-vista` in their own `Cargo.toml`.
+- `tools/` — workspace members `atlas-gen` (theme recipes → `atlas.png` + `atlas.roles.png`),
+  `desktop-drive` (OS-level input on Windows/macOS), `fontgen` (`.fon`/TrueType → `.bvf`
+  strikes), `wl-input` (Wayland virtual pointer); plus `tools/linux-ui/` (Dockerfile +
+  `smoke.sh`) and `tools/icons/make_icons.py`.
 - `xtask/` — development task runner; `cargo xtask <command>`.
-- `tests/web/` — Playwright specs, `playwright.config.ts`, snapshots and `package.json`.
-- `assets/` — `fonts/`, `icons/`, `schemes/`.
+- `tests/web/` — Playwright specs (including `gallery-2x.spec.ts` and the atlas/theme tests),
+  `playwright.config.ts`, snapshots and `package.json`.
+- `assets/` — `fonts/` (the `.bvf` strikes and their licenses), `icons/`, `schemes/` (Classic).
 - `docs/` — [testing.md](docs/testing.md), [measurements.md](docs/measurements.md), [milestones/](docs/milestones/).
 - `.github/workflows/ci.yml` — CI definitions.
 
@@ -46,8 +56,9 @@ M0 decision, everything is in the single `bevel` crate until the interfaces sett
 ## Milestones and status
 
 Detail lives in [docs/milestones/](docs/milestones/); the roadmap is [DESIGN.md](DESIGN.md)
-§17. M0–M3 are marked complete in their documents and the latest commit is
-`Add the core widgets, app widgets and custom rendering (M1-M3)`.
+§17. M0–M4 are marked complete in their documents; M4's native Windows/macOS measurement rows
+and a native `appearance` run there are the only pending work (the reviewer runs those
+remotely). The latest commit is `Test theme switching on every platform (M4 item 16)`.
 
 - **M0 – prototype (done)**: winit + wgpu, one frameless window with a bevel-drawn Classic
   caption, the message model, measurements and popup/font spikes. See [M0.md](docs/milestones/M0.md).
@@ -58,7 +69,10 @@ Detail lives in [docs/milestones/](docs/milestones/); the roadmap is [DESIGN.md]
   See [M2.md](docs/milestones/M2.md).
 - **M3 – custom rendering (done)**: Canvas, Viewport, background tasks/futures,
   app timers, ProgressBar/TrackBar, `mapper`. See [M3.md](docs/milestones/M3.md).
-- **Next on the roadmap**: M4 XP/Vista (`atlas-gen`, recoloring, fonts, HiDPI), then M5 docking, then M6 polish. These have no milestone files yet.
+- **M4 – XP/Vista (done 2026-12-12)**: data-driven themes, `atlas-gen`, two-role recoloring,
+  XP and Vista art/fonts, HiDPI, the `appearance` editor and theme switching in the
+  examples/tests. See [M4.md](docs/milestones/M4.md).
+- **Next on the roadmap**: M5 docking, then M6 polish. Neither has a milestone file yet.
 
 A new milestone gets a `docs/milestones/Mn.md` following the existing files: a `**Goal:**` line,
 `## Done when`, `## Decisions`, numbered work sections with checkboxes under `## Work items`,
@@ -88,12 +102,27 @@ Tests, snapshots and measurements:
 ```sh
 cargo test                             # in-process harness + snapshots
 BEVEL_UPDATE_SNAPSHOTS=1 cargo test    # write new/changed snapshots; inspect them first
+cargo test -p bevel --all-features     # the XP/Vista unit and snapshot suites
+cargo test -p bevel --features theme-xp,theme-vista --test themes
+cargo test -p bevel --features theme-xp,theme-vista --test part_coverage
+BEVEL_UPDATE_SNAPSHOTS=1 cargo test -p bevel --features theme-xp,theme-vista --test themes
+cargo test -p atlas-gen                # theme recipe primitives and determinism
+cargo run -p atlas-gen -- all --check  # regenerate and byte-compare both theme atlases
 cargo xtask linux-ui                   # real X11 + Wayland windows in Docker; `x11` / `wayland` / `all`
 cargo xtask web-test                   # Playwright, Chromium only; `--update` accepts new screenshots
+cargo xtask web-test --project=chromium-2x  # just the 2× browser case
 cargo xtask size                       # native + wasm artifact sizes; `--no-web` skips wasm
 cargo xtask measure                    # startup, idle memory/CPU vs baselines
+cargo xtask measure --example gallery,appearance  # the all-theme examples
 cargo xtask measure --web              # the same in Chromium (WebGL2 and WebGPU)
+cargo xtask measure --web --example gallery       # theme load/switch cost in Chromium
 ```
+
+Theme art is generated from the recipes in `crates/bevel/themes/<theme>/atlas.ron`; do not
+hand-paint `atlas.png`/`atlas.roles.png`. `atlas-gen --check` (and its tests) rejects a
+hand-edited PNG, a pattern wider or taller than 16 cells, one with more than four symbols, and
+a gradient with more than eight stops. Recolor/theme timing:
+`cargo test --release -p bevel --all-features theme::recolor::tests::time_builtin_theme_load_and_scheme_switch -- --ignored --nocapture`.
 
 Browser tests are Chromium-only: Playwright projects are Chromium WebGL2 and Chromium with
 WebGPU. Firefox is not automated ("Firefox isn't tested"); check it by hand with
@@ -106,8 +135,11 @@ cargo xtask remote mac -- cargo test --workspace
 cargo xtask remote win --fetch crates/bevel/tests/snapshots -- cargo test --workspace
 cargo xtask remote mac --fetch target/desktop-drive -- cargo xtask desktop-test
 cargo xtask remote win --fetch target/desktop-drive -- cargo xtask desktop-test
+cargo xtask remote mac --fetch target/desktop-drive -- cargo xtask desktop-test themes
 cargo xtask remote mac -- cargo xtask gui-run -- cargo xtask measure
+cargo xtask remote mac -- cargo xtask gui-run -- cargo xtask measure --example gallery,appearance
 cargo xtask remote win -- cargo xtask size --no-web
+cargo xtask remote win -- cargo xtask gui-run -- cargo xtask measure --example gallery,appearance
 ```
 
 `remote` copies tracked and new (not ignored) files to `~/bevel` and runs the command over
@@ -126,6 +158,9 @@ docs, wasm clippy, MSRV and size. Exact CI commands:
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
+cargo test -p bevel --all-features --locked
+cargo test -p atlas-gen
+cargo run -p atlas-gen -- all --check
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
 cargo clippy --workspace --exclude xtask --all-targets --locked --target wasm32-unknown-unknown -- -D warnings
 cargo check --package bevel --locked
@@ -161,14 +196,26 @@ recorded first.
   notes. Snapshot comparisons use ±2 per channel in the harness to allow GPU gradient
   differences.
 - **Art and fonts**: draw everything yourself from original pixel patterns; do not copy
-  Microsoft bitmaps/icons. Fonts are pre-drawn strikes (`.bvf`), with no runtime rasterizer;
-  font files are not part of the MIT crate (DESIGN §9, [assets/fonts/README.md](assets/fonts/README.md)).
+  Microsoft bitmaps/icons or transcribe a reference screenshot's pixels. Screenshots supply
+  measurements only; every part is drawn from primitives in `atlas.ron`, and `atlas-gen
+  --check`'s guards (16-cell / four-symbol patterns, eight-stop gradients) enforce it. Fonts
+  are pre-drawn `.bvf` v2 strikes (per-strike scale 1/2 and weight, optional kerning, 1-bit
+  or 8-bit coverage), built by `tools/fontgen` from open-source TrueType faces (Droid Sans →
+  "bevel XP Sans", Selawik → "bevel UI Sans", Fira Sans Bold → "bevel Caption Sans", WGL4
+  subset) with no runtime rasterizer. Font files are not part of the MIT crate (DESIGN §9,
+  [assets/fonts/README.md](assets/fonts/README.md)); apps that embed them ship the font's
+  license, and the LGPL Classic Wine face also needs its source offer.
 - **Dependencies**: minimal, default features off where possible; measure size and startup.
   `unsafe_code = "deny"` in workspace lints — any exception must be narrowly scoped and
   justified. The only planned one is winit's raw parent-handle call for Wayland popups
-  (DESIGN §5.4).
-- **Themes**: Classic is drawn in code from system colors/metrics; XP/Vista use 9-slice
-  atlases recolored once on the CPU. Unknown parts fall back to Classic (DESIGN §7).
+  (DESIGN §5.4). The font rasterizer (`skrifa`/`zeno`) is a dependency of `fontgen` only,
+  and `atlas-gen` uses only `png`/`ron`/`serde`, so `bevel`'s tree and WASM build stay put.
+- **Themes**: Classic is drawn in code from system colors/metrics; XP/Vista are data (theme
+  manifest, neutral atlas, role map, schemes) in `crates/bevel/themes/`, behind
+  `theme-xp`/`theme-vista`. Each role-map pixel holds two role indices plus a blend; a scheme
+  change recolors once on the CPU (`lerp` the roles, multiply by the sRGB luminance), caches
+  by resolved palette and uploads one texture. Unknown parts fall back to Classic; a test
+  fails if a requested part is missing (DESIGN §7).
 - **Accessibility**: every widget exposes role, name, value, state and bounds from day one;
   AccessKit wiring comes later (DESIGN §11, M1).
 - **Platforms**: Windows, macOS, Linux (Wayland + X11) and WASM; virtual windows are used for WASM, tests and `BEVEL_VIRTUAL_WINDOWS=1`. The macOS menu bar is in the window, not the global bar (DESIGN §5.5).
@@ -177,7 +224,7 @@ recorded first.
 
 ## Fidelity to real Win32/VCL
 
-bevel targets "faithful enough that a screenshot passes at a glance" (DESIGN.md §1) and iterates art by comparing reference screenshots side by side (§7.4). M2/M3 snapshot tests compare widgets against archived Windows 98/2000 screenshots (their "Done when"); M3 measures against GUIdebook's lossless screenshots and marks details no screenshot shows as "Derived, not seen".
+bevel targets "faithful enough that a screenshot passes at a glance" (DESIGN.md §1) and iterates art by comparing reference screenshots side by side (§7.4). M2/M3 snapshot tests compare widgets against archived Windows 98/2000 screenshots (their "Done when"); M3 measures against GUIdebook's lossless screenshots and marks details no screenshot shows as "Derived, not seen". M4 adds the XP/Vista matrix and the `xp_fidelity`/`vista_fidelity` harnesses, which print per-region pixel error as guidance: the art rule is original primitives, not copied pixels.
 New or changed widgets must match the look and behaviour of real Win32 common controls, VCL (C++ Builder 5) or VS2002 controls — keyboard, mouse and metrics — be measured against archived screenshots, and have measurements plus derived/guessed details recorded in the milestone's "Notes from the work".
 
 ## Conventions
@@ -211,6 +258,8 @@ New or changed widgets must match the look and behaviour of real Win32 common co
 - [ ] `cargo clippy --workspace --all-targets --locked -- -D warnings`
 - [ ] Wasm-sensitive code also passes `cargo clippy --workspace --exclude xtask --all-targets --locked --target wasm32-unknown-unknown -- -D warnings`
 - [ ] `cargo test --workspace --locked` (snapshots unchanged, or intentionally updated and reviewed)
+- [ ] `cargo test -p bevel --all-features --locked` and, when art changes, `cargo test -p atlas-gen`
+      plus `cargo run -p atlas-gen -- all --check`
 - [ ] `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked`
 - [ ] Platform/UI changes: run `cargo xtask linux-ui all` and `cargo xtask web-test`; use
       `desktop-test` on real Windows/macOS when relevant

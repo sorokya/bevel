@@ -8,7 +8,7 @@
 // exactly what runtime recoloring understands: lerp(role A, role B, blend) * shade.
 AtlasRecipe(
     width: 512,
-    height: 192,
+    height: 212,
     parts: {
         "Window.Frame.Resizable": [
             // 4 px resizable-window frame. The top slices stay transparent so the
@@ -1189,11 +1189,7 @@ RoundedRect(
                 stops: [
                         (at: 0.250000, role: "button_face_bottom"),
                     ],
-            ),
-            DottedRect(
-                rect: (x: 4, y: 4, width: 40, height: 13),
-                paint: (role: "button_focus"),
-            ),
+            )
         ],
         "Button.CheckBox.UncheckedNormal": [
             RoundedRect(
@@ -2492,10 +2488,12 @@ RoundedRect(
         ],
         "ScrollBar.GripperVert.Normal": [
             // The light ridges start one pixel left of the dark ones (measured
-            // xp-font-selector.png x=328..334).
+            // xp-font-selector.png x=328..334). The scroll bar's measured gripper box is
+            // 6x7, so the seven-row pattern above is authored at that size rather than
+            // downscaled from an 8-row one.
             Pattern(
                 at: (0, 0),
-                rows: ["llllll.", ".bbbbbb", "llllll.", ".bbbbbb", "llllll.", ".bbbbbb", "llllll.", ".bbbbbb"],
+                rows: ["llllll", ".bbbbb", "llllll", ".bbbbb", "llllll", ".bbbbb", "llllll"],
                 colors: { "l": (role: "scrollbar_gripper_light"), "b": (role: "scrollbar_gripper_shadow") },
             ),
         ],
@@ -2604,17 +2602,19 @@ RoundedRect(
         ],
         "StatusBar.PanelSeparator.Normal": [
             RoundedRect(
-                rect: (x: 0, y: 0, width: 1, height: 20),
+                rect: (x: 0, y: 0, width: 1, height: 18),
                 fill: Solid((role: "status_separator")),
             ),
             RoundedRect(
-                rect: (x: 1, y: 0, width: 1, height: 20),
+                rect: (x: 1, y: 0, width: 1, height: 18),
                 fill: Solid((role: "window")),
             ),
         ],
         "StatusBar.SizeGrip.Normal": [
+            // The status bar's measured grip box is 13x13; the 8x8 ridges are authored at
+            // the bottom-right corner instead of being downscaled from 16x16.
             Pattern(
-                at: (8, 8),
+                at: (5, 5),
                 rows: ["##......", "##......", "..##....", "..##....", "....##..", "....##..", "......##", "......##"],
                 colors: { "#": (role: "status_separator") },
             ),
@@ -2890,12 +2890,7 @@ RoundedRect(
                     (at: 0.000, role: "scrollbar_face_bottom"),
                     (at: 1.000, role: "combo_button_top"),
                 ],
-            ),
-            Pattern(
-                at: (3, 7),
-                rows: [".#.....#.", "###...###", ".###.###.", "..#####..", "...###...", "....#...."],
-                colors: { "#": (role: "combo_arrow") },
-            ),
+            )
         ],
         "ComboBox.DropButton.Hot": [
             RoundedRect(
@@ -2910,12 +2905,7 @@ RoundedRect(
                     ],
                 ),
                 border: (role: "combo_button_border", width: 1),
-            ),
-            Pattern(
-                at: (6, 9),
-                rows: ["#####", ".###.", "..#.."],
-                colors: { "#": (role: "combo_arrow") },
-            ),
+            )
         ],
         "ComboBox.DropButton.Pressed": [
             RoundedRect(
@@ -2930,12 +2920,7 @@ RoundedRect(
                     ],
                 ),
                 border: (role: "combo_button_border", width: 1),
-            ),
-            Pattern(
-                at: (6, 9),
-                rows: ["#####", ".###.", "..#.."],
-                colors: { "#": (role: "combo_arrow") },
-            ),
+            )
         ],
         "ComboBox.DropButton.Disabled": [
             RoundedRect(
@@ -2949,12 +2934,7 @@ RoundedRect(
                     ],
                 ),
                 border: (role: "combo_disabled_border", width: 1),
-            ),
-            Pattern(
-                at: (6, 9),
-                rows: ["#####", ".###.", "..#.."],
-                colors: { "#": (role: "combo_arrow") },
-            ),
+            )
         ],
         "Tab.TabItem.Normal": [
             // The first tab has no left halo; later tabs carry a one-pixel light
@@ -3234,26 +3214,17 @@ RoundedRect(
         ],
         "Splitter.Vert.Normal": [
             RoundedRect(
-                rect: (x: 0, y: 0, width: 6, height: 16),
+                rect: (x: 0, y: 0, width: 3, height: 16),
                 fill: Solid((role: "splitter_face")),
                 border: (role: "splitter_light", width: 1),
-            ),
-            RoundedRect(
-                rect: (x: 2, y: 4, width: 2, height: 7),
-                fill: Solid((role: "splitter_grip")),
             ),
         ],
         "Splitter.Horiz.Normal": [
             RoundedRect(
-                rect: (x: 0, y: 0, width: 16, height: 6),
+                rect: (x: 0, y: 0, width: 16, height: 3),
                 fill: Solid((role: "splitter_face")),
                 border: (role: "splitter_light", width: 1),
-            ),
-            Pattern(
-                at: (4, 2),
-                rows: ["####", "....", "####"],
-                colors: { "#": (role: "splitter_grip") },
-            ),
+            )
         ],
         "Progress.Track.Normal": [
             RoundedRect(
@@ -3939,6 +3910,93 @@ RoundedRect(
             RoundedRect(
                 rect: (x: 0, y: 0, width: 3, height: 1),
                 fill: Solid((role: "track_tick")),
+            ),
+        ],
+        "ComboBox.Arrow.Normal": [
+            Pattern(
+                at: (0, 0),
+                rows: [".#.....#.", "###...###", ".###.###.", "..#####..", "...###...", "....#...."],
+                colors: { "#": (role: "combo_arrow") },
+            ),
+        ],
+        "ComboBox.Arrow.Hot": [
+            Pattern(
+                at: (0, 0),
+                rows: ["#####", ".###.", "..#.."],
+                colors: { "#": (role: "combo_arrow") },
+            ),
+        ],
+        "ComboBox.Arrow.Pressed": [
+            Pattern(
+                at: (0, 0),
+                rows: ["#####", ".###.", "..#.."],
+                colors: { "#": (role: "combo_arrow") },
+            ),
+        ],
+        "ComboBox.Arrow.Disabled": [
+            Pattern(
+                at: (0, 0),
+                rows: ["#####", ".###.", "..#.."],
+                colors: { "#": (role: "combo_arrow") },
+            ),
+        ],
+        "Splitter.GripVert.Normal": [
+            Pattern(at: (0, 0), rows: ["#", "#", "#", "#", "#", "#", "#"], colors: { "#": (role: "splitter_grip") }),
+        ],
+        "Splitter.GripHorz.Normal": [
+            Pattern(at: (0, 0), rows: ["####"], colors: { "#": (role: "splitter_grip") }),
+        ],
+
+        "Progress.Chunk.Smooth": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 18, height: 12),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Gradient(
+                    rect: (x: 0, y: 0, width: 18, height: 12),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.000, role: "progress_chunk_highlight"),
+                        (at: 0.150, role: "progress_chunk_top"),
+                        (at: 0.600, role: "progress_chunk_mid"),
+                        (at: 1.000, role: "progress_chunk_bottom"),
+                    ],
+                ),
+            ),
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 7, height: 12),
+                radius: (top_left: 2, top_right: 0, bottom_right: 0, bottom_left: 2),
+                fill: Solid((role: "progress_chunk_bottom")),
+            ),
+            RoundedRect(
+                rect: (x: 11, y: 0, width: 7, height: 12),
+                radius: (top_left: 0, top_right: 2, bottom_right: 2, bottom_left: 0),
+                fill: Solid((role: "progress_chunk_bottom")),
+            ),
+        ],
+        "Progress.Chunk.SmoothVertical": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 12, height: 18),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Gradient(
+                    rect: (x: 0, y: 0, width: 12, height: 18),
+                    direction: Horizontal,
+                    stops: [
+                        (at: 0.000, role: "progress_chunk_highlight"),
+                        (at: 0.150, role: "progress_chunk_top"),
+                        (at: 0.600, role: "progress_chunk_mid"),
+                        (at: 1.000, role: "progress_chunk_bottom"),
+                    ],
+                ),
+            ),
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 12, height: 7),
+                radius: (top_left: 2, top_right: 2, bottom_right: 0, bottom_left: 0),
+                fill: Solid((role: "progress_chunk_bottom")),
+            ),
+            RoundedRect(
+                rect: (x: 0, y: 11, width: 12, height: 7),
+                radius: (top_left: 0, top_right: 0, bottom_right: 2, bottom_left: 2),
+                fill: Solid((role: "progress_chunk_bottom")),
             ),
         ],
     },

@@ -8,7 +8,9 @@ These numbers decide whether wgpu stays the default renderer (DESIGN.md §6).
 ```sh
 cargo xtask measure          # startup, idle memory, idle CPU: hello, explorer, mapper, both
                              # baselines; then the mapper's animation: CPU and frame rate
+cargo xtask measure --example gallery,appearance   # the all-theme examples instead
 cargo xtask measure --web    # the same for hello in Chromium, with WebGL2 and with WebGPU
+cargo xtask measure --web --example gallery        # ... including a theme switch in Chromium
 cargo xtask size             # hello (or --example <name>): native binary, WASM, JS glue
 ```
 
@@ -28,8 +30,15 @@ The apps:
 | --- | --- |
 | `hello` | bevel's counter example: one 300×200 window with a frame, a label and a button |
 | `explorer` | the M2 example: a file-browser-style main window (since M2) |
+| `mapper` | the M3 Canvas/Viewport example (since M3) |
 | `baseline-wgpu` | bare winit + wgpu: one 300×200 window cleared to a color, same device settings as bevel |
 | `baseline-softbuffer` | bare winit + softbuffer: one 300×200 window filled on the CPU |
+
+`measure --example gallery,appearance` replaces the native list with those all-theme examples
+(the mapper animation is skipped). `BEVEL_GALLERY_THEME=xp` or `=vista` makes the gallery
+apply a theme during `init`, so idle memory and CPU can be sampled with a theme texture
+uploaded. `measure --web --example gallery,appearance` measures those pages in Chromium and
+also times the gallery's first theme switch and a scheme switch.
 
 Each app uses the same winit version and features as bevel.
 
@@ -272,30 +281,157 @@ it to about 30 frames a second; that probably explains its 32 frames and its low
 a run on its own display wasn't made.
 
 
-## M4: XP/Vista themes in the examples (items 14 and 15)
+## M4: XP/Vista themes
 
-2026-12-12. `gallery` and `explorer` now enable `theme-xp` and `theme-vista` in their own
-`Cargo.toml`, and the new `appearance` editor enables both too. Native builds load the three
-`.bvf` strikes from `assets/fonts/`; the browser builds embed them with `include_bytes!`
-(497,917 B of font data, plus the XP 12,382 B and Vista 11,973 B atlas PNGs). `bevel`'s own
-default feature set is still Classic-only, and `hello` is unchanged.
+2026-12-12. XP and Vista are data themes behind `theme-xp` and `theme-vista`; Classic stays
+the only default feature and `hello` stays a Classic-only app. `gallery`, `explorer` and
+`appearance` enable both features in their own `Cargo.toml`. Native builds read the three
+`.bvf` strikes from `assets/fonts/`; browser builds embed them with `include_bytes!`, together
+with both built-in atlases. `bevel` itself packages the atlases but no font data.
 
-`cargo xtask size`, Linux x86_64, unstripped release binaries and `wasm-release` + `wasm-opt
--Oz`; measurements are the tool's KiB and gzipped KiB:
+### Sizes
 
-| Example | Artifact | Before item 15 | After | Change |
+`cargo xtask size`, Linux x86_64, unstripped release binaries and `wasm-release` +
+`wasm-opt -Oz`; the tool's KiB and gzipped KiB. The stripped rows are the same binaries after
+`strip`, for comparison with the earlier milestones:
+
+| Example | Themes | Native | Native, stripped | WASM | JS glue |
+| --- | --- | ---: | ---: | ---: | ---: |
+| hello | Classic only | 13115.6 (4013.1 gz) | 9.11 MiB (3.45 gz) | 2237.1 (903.8 gz) | 155.7 (23.4 gz) |
+| gallery | XP + Vista | 13929.6 (4299.5 gz) | 9.78 MiB (3.70 gz) | 3119.8 (1249.4 gz) | 155.7 (23.4 gz) |
+| explorer | XP + Vista | 14289.3 (4411.7 gz) | 10.03 MiB (3.80 gz) | 3125.0 (1260.6 gz) | 154.5 (23.2 gz) |
+| appearance | XP + Vista | 14143.0 (4359.8 gz) | 9.92 MiB (3.75 gz) | 3183.3 (1274.6 gz) | 155.7 (23.4 gz) |
+
+Against M3's stripped numbers, `hello` is 9.11 vs 9.0 MiB native and 2237.1 vs 2210 KiB of
+WASM (903.8 vs 892 KiB gzipped). The theme data is not in it: M4's shared theme resolution,
+text styles and nine-slice path are compiled into Classic-only builds and add about 0.1 MiB
+native and 27 KiB of WASM. Nothing else changed in `hello`.
+
+Growth over the pre-theme item-15 baseline (same `xtask size` units):
+
+| Example | Native | WASM |
+| --- | ---: | ---: |
+| gallery | +541.7 KiB (+191.1 gz) | +804.8 KiB (+314.0 gz) |
+| explorer | +654.0 KiB (+223.5 gz) | +828.2 KiB (+320.3 gz) |
+| appearance | new | new |
+
+Asset bytes embedded by the browser build (and by the native binary for the atlases):
+
+| Asset | Bytes |
+| --- | ---: |
+| XP `atlas.png` / `atlas.roles.png` | 3,858 / 12,808 |
+| Vista `atlas.png` / `atlas.roles.png` | 4,260 / 11,283 |
+| both atlases | 32,209 |
+| `bevel-xp-sans.bvf` | 84,441 |
+| `bevel-ui-sans.bvf` | 195,902 |
+| `bevel-caption-sans.bvf` | 217,574 |
+| three font strikes | 497,917 |
+| browser build total | 530,126 |
+
+Most of the browser growth is the three strikes (about 486 KiB). Native builds read them
+from disk at startup and pay only the atlases (about 31 KiB of PNG, decompressed at runtime to
+one 512×192 and one 768×200 RGBA texture when a theme is selected). `wasm-bindgen`'s glue is
+unchanged.
+
+### Startup, idle memory and idle CPU
+
+Linux laptop, 5 runs each, median startup and RSS, worst idle CPU. `gallery` and `appearance`
+start in Classic unless `BEVEL_GALLERY_THEME` is set (a measurement hook in the gallery: XP or
+Vista is applied during `init`, before the first frame):
+
+| App | Startup | Idle RSS | Idle CPU |
+| --- | ---: | ---: | ---: |
+| hello (Classic only) | 27 ms | 22.6 MiB | 0.00 % |
+| gallery, Classic | 27 ms | 25.6 MiB | 0.00 % |
+| gallery, XP | 30 ms | 27.1 MiB | 0.00 % |
+| gallery, Vista | 31 ms | 27.6 MiB | 0.00 % |
+| explorer (Classic first frame) | 33 ms | 26.2 MiB | 0.00 % |
+| appearance (Classic first frame) | 33 ms | 26.1 MiB | 0.00 % |
+| baseline-wgpu | 43 ms | 50.5 MiB | 0.00 % |
+| baseline-softbuffer | 7 ms | 8.0 MiB | 0.00 % |
+
+`hello` matches M3 (21–27 ms, 24.5 MiB, 0.00 %) within run-to-run noise: it never decodes a
+theme. The theme examples start in Classic and paint no theme texture, so their first frame is
+Classic too. With XP or Vista applied during `init` the first frame costs about 3 ms more and
+the resident set about 1.5–2 MiB: the decoded neutral atlas, the recolored RGBA copy and the
+theme texture. **Idle CPU is 0.00 % with XP and with Vista active**, and the existing
+`repeated_frames_neither_recolor_nor_upload`/`switching_themes_uploads_once_per_switch_and_never_per_frame`
+tests prove no frame recolors or uploads the atlas.
+
+### Theme load, recolor and scheme switch
+
+Release build on the Linux laptop, the ignored timing test
+`time_builtin_theme_load_and_scheme_switch` (best of five per step, median of three runs;
+an idle 240×140 frame measures about 0.39 ms):
+
+| Step | XP | Vista |
+| --- | ---: | ---: |
+| Decode `Theme::xp()`/`vista()` (manifest + both PNGs) | 1.75 ms | 1.89 ms |
+| First themed frame, `set_theme` through the first presented frame | 2.85 ms | 2.86 ms |
+| ...above the idle frame (includes decode, recolor, upload, extra paint) | 2.40 ms | 2.41 ms |
+| Recolor + upload + extra paint (that minus the decode) | 0.65 ms | 0.52 ms |
+| Edited scheme: recolor + upload + paint | 0.79 ms total, 0.45 ms above idle | |
+
+The atlas recolors are the same order as the item-5 synthetic measurements (1.2 ms for 512×512,
+5.0 ms for 1024×1024): XP's 512×192 and Vista's 768×200 are smaller, and the cost is paid once
+per distinct palette. Editing a role in the appearance editor produces a new palette, so it
+recolors; switching back to a cached palette only uploads.
+
+### MacBook and Windows laptop
+
+Run on 2026-12-13 through `cargo xtask remote <host> -- cargo xtask gui-run [--env
+BEVEL_GALLERY_THEME=xp|vista] -- cargo xtask measure [--example gallery,appearance]`, 5 runs
+each, release builds:
+
+| Machine | App | Startup | Idle RSS | Idle CPU |
 | --- | --- | ---: | ---: | ---: |
-| gallery | native | 13387.9 (4108.4 gz) | 13918.8 (4292.5 gz) | +530.9 (+184.1 gz) |
-| gallery | wasm | 2315.0 (935.4 gz) | 3120.5 (1246.7 gz) | +805.5 (+311.3 gz) |
-| explorer | native | 13635.3 (4188.2 gz) | 14275.5 (4405.1 gz) | +640.2 (+216.9 gz) |
-| explorer | wasm | 2296.8 (940.3 gz) | 3125.8 (1257.9 gz) | +829.0 (+317.6 gz) |
-| appearance | native | — | 14131.8 (4353.0 gz) | new |
+| MacBook (Apple M1 Pro, Metal, 2×) | hello | 140 ms | 77.6 MiB | 0.16 % |
+| MacBook | gallery, Classic | 120 ms | 79.1 MiB | 0.14 % |
+| MacBook | gallery, XP | 123 ms | 80.6 MiB | 0.16 % |
+| MacBook | gallery, Vista | 125 ms | 81.2 MiB | 0.16 % |
+| MacBook | appearance | 135 ms | 79.6 MiB | 0.16 % |
+| Windows laptop (RTX 3070, DX12, 1×) | hello | 388 ms | 84.7 MiB | 0.00 % |
+| Windows laptop | gallery, Classic | 394 ms | 85.8 MiB | 0.00 % |
+| Windows laptop | gallery, XP | 398 ms | 86.7 MiB | 0.00 % |
+| Windows laptop | gallery, Vista | 400 ms | 87.2 MiB | 0.00 % |
+| Windows laptop | appearance | 401 ms | 85.8 MiB | 0.00 % |
 
-The native growth is the XP/Vista theme code plus both built-in atlases; the fonts are read
-from disk at startup and cost no binary space there. The browser growth is mostly the three
-embedded strikes (about 486 KiB) and the atlases (about 24 KiB); the rest is the recolor,
-theme-selection and example code. `wasm-bindgen`'s glue is unchanged. The first frame still
-starts in Classic and paints no theme texture; `Theme::xp()`/`Theme::vista()` decode their
-atlases only when the app selects them, and the recolor is the one-off 1.2–5.4 ms measured in
-the M4 item 5 notes. Idle CPU is unchanged at 0 %: the theme texture and atlas are uploaded
-only on a theme or scheme change.
+`hello` is within run-to-run noise of M0 on both machines (MacBook 124 ms / 77.4 MiB, Windows
+391 ms / 84.4 MiB); the MacBook's 0.14–0.16 % idle CPU is the same floor its baselines show
+(`baseline-wgpu` 0.14 %, `baseline-softbuffer` 0.16 % in this run), not bevel work. An active
+XP or Vista theme costs about 1.5–2 MiB of RSS (the recolored atlas and the theme's strikes)
+and 3–6 ms of startup. Native gallery binary with both themes: 6,851.1 KiB (2,544.3 gz) on
+macOS aarch64, 6,905.5 KiB (2,866.0 gz) on Windows x86_64 (`cargo xtask size --no-web
+--example gallery`).
+
+### Browser
+
+Headless Chromium on the Linux laptop's GPU, 5 runs each, release WASM (`wasm-release` +
+`wasm-opt -Oz`), `cargo xtask measure --web` for hello and
+`cargo xtask measure --web --example gallery,appearance` for the theme examples:
+
+| App | Backend | GPU (as the browser reports it) | Startup (median) | WASM memory | JS heap | Idle frames (max) | Idle CPU (max) |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| hello | WebGL2 | ANGLE on Vulkan, Intel Mesa | 77 ms | 9.6 MiB | 2.0 MiB | 0 | 0.20 % |
+| hello | WebGPU | Intel xe-3lpg | 64 ms | 9.6 MiB | 1.3 MiB | 0 | 0.00 % |
+| gallery | WebGL2 | ANGLE on Vulkan, Intel Mesa | 88 ms | 10.8 MiB | 2.1 MiB | 0 | 0.20 % |
+| gallery | WebGPU | Intel xe-3lpg | 66 ms | 10.8 MiB | 1.4 MiB | 0 | 0.20 % |
+| appearance | WebGL2 | ANGLE on Vulkan, Intel Mesa | 195 ms | 10.8 MiB | 2.0 MiB | 0 | 0.20 % |
+| appearance | WebGPU | Intel xe-3lpg | 84 ms | 10.8 MiB | 1.3 MiB | 0 | 0.20 % |
+
+The themed apps start in Classic, so 10.8 MiB of WASM memory is the embedded strikes/atlases
+and the larger example, not a decoded theme texture. Startup for `appearance` includes its
+larger form and font registration. Idle CPU 0.20 % is one 10 ms step in 5 s, as before.
+
+The gallery's one-off theme costs in Chromium (from the key press that applies it to the next
+presented frame; the first switch pays atlas decode + recolor + upload + glyph rebuild):
+
+| Backend | First theme switch (Classic → XP) | Scheme switch (Luna Blue → Olive Green) |
+| --- | ---: | ---: |
+| WebGL2 | 24.5 ms | 4.4 ms |
+| WebGPU | 22.2 ms | 3.2 ms |
+
+The key delivery and menu close are included, so this is an upper bound; the scheme switch
+(recolor + upload + repaint) is the same order as the native measurement. No console errors or
+bevel warnings occur while the atlas is decoded and recolored.
+

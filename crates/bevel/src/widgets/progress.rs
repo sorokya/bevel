@@ -149,10 +149,18 @@ impl<M: 'static> WidgetImpl<M> for ProgressBar {
     fn paint(&self, cx: &mut PaintCx<'_>) {
         let rect = cx.rect;
         let vertical = self.orientation == Orientation::Vertical;
-        let (track, chunk) = if vertical {
-            ("Progress.Track.Vertical", "Progress.Chunk.Vertical")
+        let (track, chunk, smooth_chunk) = if vertical {
+            (
+                "Progress.Track.Vertical",
+                "Progress.Chunk.Vertical",
+                "Progress.Chunk.SmoothVertical",
+            )
         } else {
-            ("Progress.Track.Normal", "Progress.Chunk.Normal")
+            (
+                "Progress.Track.Normal",
+                "Progress.Chunk.Normal",
+                "Progress.Chunk.Smooth",
+            )
         };
         let themed = cx.nine_slice_named(track, rect);
         if !themed {
@@ -205,7 +213,7 @@ impl<M: 'static> WidgetImpl<M> for ProgressBar {
             }
         };
         if self.smooth {
-            cx.nine_slice_named(chunk, span(0, filled));
+            cx.nine_slice_named(smooth_chunk, span(0, filled));
             return;
         }
         // XP's chunked bar repeats a 12 px gradient block with 2 px gaps. Stretch the
