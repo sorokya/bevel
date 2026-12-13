@@ -244,6 +244,36 @@ fn the_document_strip_has_one_close_button_for_the_active_document() {
 }
 
 #[test]
+fn widget_rects_are_window_relative_and_match_the_desktop() {
+    let mut h = harness();
+    h.render();
+    let host = h.app().host;
+    let form = h.ui().form_of(host).expect("the host is in a form");
+    let outer = h.form_rect(form).expect("the form is laid out");
+    let window = h.ui().widget_rect(host).expect("the host is laid out");
+    let desktop = h.widget_rect(host).expect("the host is laid out");
+    // The window rectangle is the desktop one minus where the form's window sits: its origin
+    // is the outer top-left corner, which is what desktop-drive clicks from.
+    assert_eq!(desktop.x, outer.x + window.x);
+    assert_eq!(desktop.y, outer.y + window.y);
+    assert_eq!(desktop.width, window.width);
+    assert_eq!(desktop.height, window.height);
+    let pin = h.ui()[host]
+        .pin_rect("inspector")
+        .expect("the inspector has a pin");
+    let centre = Point::new(
+        outer.x + window.x + pin.x + pin.width / 2,
+        outer.y + window.y + pin.y + pin.height / 2,
+    );
+    h.click(centre);
+    assert_eq!(
+        h.ui()[host].panel_state("inspector"),
+        Some(DockPanelState::AutoHidden),
+        "the centre of the logged pin rectangle is on the pin"
+    );
+}
+
+#[test]
 fn the_pin_button_collapses_the_pane_to_an_auto_hide_tab() {
     let mut h = harness();
     h.render();

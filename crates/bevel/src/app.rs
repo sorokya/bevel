@@ -927,6 +927,31 @@ impl<M: Send + 'static> Ui<M> {
         })
     }
 
+    /// A widget's rectangle inside its form's window, in logical pixels: the origin is the
+    /// window's outer top-left corner (the units `desktop-drive` clicks in, docs/testing.md).
+    /// `None` if the widget or a parent is hidden.
+    ///
+    /// Tests and test helpers use it to click what a widget actually draws instead of
+    /// guessing the layout: `dock pin` + [`DockHost::pin_rect`](crate::DockHost::pin_rect)
+    /// gives a pane's pushpin in the same coordinates.
+    pub fn widget_rect<W: Widget<M>>(&self, widget: Handle<W>) -> Option<Rect> {
+        let entry = self.widgets.get(widget.id)?;
+        if !self.is_shown(widget.id) {
+            return None;
+        }
+        let f = self.forms.get(entry.form)?;
+        let outer = Rect::from_origin_size(Point::default(), f.bounds.size());
+        let layout = f.frame_layout(
+            outer,
+            f.state,
+            &self.scheme,
+            self.theme.as_ref(),
+            self.ui_font(),
+            self.menu_text_style(),
+        );
+        Some(entry.rect.translate(layout.client.origin()))
+    }
+
     /// The desktop position of a form's client area, in logical pixels.
     pub(crate) fn form_client_origin(&self, form: FormId) -> Option<Point> {
         let f = self.forms.get(form)?;

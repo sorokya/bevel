@@ -137,7 +137,10 @@ Then the ide example (`Bevel Studio`): View → Float Active Pane (Ctrl+Shift+F 
 menu on Wayland) opens a native floating tool window. On X11 the smoke drags its title bar
 over the main window's centre and waits for the pane to re-dock, then pins/hovers the edge
 tab. On Wayland it double-clicks the in-client title bar and uses the same pin/flyout path,
-as DESIGN.md §5.4 describes. Screenshots and the dock log lines check each step.
+as DESIGN.md §5.4 describes. It runs the ide with `BEVEL_DOCK_PIN=1`, clicks the pushpin at
+the window point the ide logs and waits for its `auto-hidden` log line, so the step fails
+rather than silently missing a guessed point. Screenshots and the dock log lines check each
+step.
 
 Last it runs the mapper example, which logs its messages and what they did. It picks a tile
 on the palette (a Canvas), paints a stroke on the map (a Viewport) with a left drag, scrolls
@@ -289,7 +292,9 @@ while it runs (a few seconds per test):
   window appears and is smaller than the main one, double-clicks the floating title bar to
   re-dock, then clicks the active left pane's pin and hovers the auto-hide tab. Screenshots
   `dock-start`, `dock-floating`, `dock-autohide` and `dock-flyout` go to
-  `target/desktop-drive/`.
+  `target/desktop-drive/`. The pin is clicked at the rectangle the ide logs under
+  `BEVEL_DOCK_PIN=1` (desktop-drive sets it), so the step follows the real layout, caption
+  metrics, theme and scale factor instead of a hard-coded point.
 
 Screenshots land in `target/desktop-drive/` (fetched into `target/remote/<host>/`). Run one
 mode with its name, for example `cargo xtask remote mac --fetch target/desktop-drive -- cargo
@@ -331,6 +336,55 @@ cargo xtask remote mac --fetch target/shots -- \
 ```
 
 `BEVEL_SSH` overrides the ssh command, for example `BEVEL_SSH="ssh -F ./ssh_config"`.
+
+### Diagnosing `gui-run` and `desktop-test`
+
+Every `gui-run` logs to its own directory, `target/gui-run/run-<pid>/`, with `output.log`
+(the command's stdout and stderr, plus the launcher's own diagnostics) and `exit-code`. A
+fresh directory per run means a nested `cargo xtask gui-run -- cargo xtask desktop-test …`
+no longer overwrites the outer run's launcher script while a shell is reading it; that race
+used to appear as a bare `127` on macOS and as cmd's `3` (ERROR_PATH_NOT_FOUND) on Windows.
+Nesting works, but it is unnecessary: `desktop-test` and `measure` already start their
+commands in the desktop session.
+
+`gui-run` prints the log path before it starts, streams the log, and its error names the
+platform meaning of common exit codes:
+
+| Code | Where | Meaning |
+| ---: | --- | --- |
+| 1 | any | The command failed; the log has its own message (desktop-drive prints `FAIL: …`) |
+| 3 | Windows | `ERROR_PATH_NOT_FOUND`: cmd could not find the program path. The build may be gone, a drive the task cannot see, or a stale task definition |
+| 101 | any | A Rust panic |
+| 126 / 127 | macOS, Linux | The command exists but cannot run / was not found. The launcher could not start it |
+| 129–192 | macOS, Linux | Probably killed by signal (code − 128) |
+| 9009 | Windows | cmd could not find the command |
+
+Both launchers write `running` to `exit-code` before starting the command, so a task that
+never ran is distinct from one that is still working. If neither file gets anything within
+15 s (Windows) or 30 s (macOS), `gui-run` reports that the desktop session did not start the
+command and why it could not.
+
+On **Windows** an interactive (`/it`) scheduled task needs a logged-on, unlocked session.
+The only session may be an RDP connection that has been idle for hours; that still counts as
+`Active` in `query user`, but the desktop can be locked (input goes to the secure desktop)
+or the connection dropped. `gui-run` refuses to start when `query user` says nobody is
+logged on, warns when the only session is `Disc`, and on failure prints the task's
+`Status`, `Last Run Time`, `Last Result`, `Task To Run` and `Logon Mode`. The interesting
+`Last Result` values are `0x41303` (never ran: no interactive logon), `0x800704dd` (the
+account is not logged on), `0x80070002` (the action path is wrong), `0x8007010b` (the task's
+`Start in` is wrong), `0x80070005` (access denied) and `0x80070569` (no log-on-as-batch-job
+right). Remedy: reconnect the RDP session and unlock it, log on at the console, or, from an
+elevated prompt, move the session to the console with `tscon <id> /dest:console`. Also check
+`schtasks /query /tn bevel-gui-run-<pid> /v /fo LIST` while it exists; `gui-run` deletes the
+task when the run ends.
+
+On **macOS** the launcher script (`run-<pid>/BevelGuiRun.app/Contents/MacOS/run`) now sends
+its own stdout and stderr to `output.log` too. A failed `cd`, a shell error after the command
+returns, or a missing executable therefore has a message next to its exit code instead of a
+bare `127`. If no app starts at all, LaunchServices could not open the bundle: someone must
+be logged in, the screen must be unlocked for input and screenshots, and both privacy
+permissions must be granted (see above). `desktop-drive`'s own failure paths (`FAIL: …`
+panics, the relaunch wrapper) also write to the log; a signal death is named.
 
 ### One-time setup
 

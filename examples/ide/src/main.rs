@@ -17,10 +17,11 @@ mod glyphs;
 
 use bevel::{
     Align, Anchors, Application, Bevel, Canvas, Color, Column, ComboBox, ComboStyle, DockHost,
-    DockPanel, DockSide, DockSizes, Drawing, EdgeStyle, Font, FormId, Handle, Key, Label, ListItem,
-    ListView, Memo, Menu, MenuItem, Modifiers, MouseButton, MouseEvent, MouseKind, NodeId,
-    PageControl, Panel, Point, PropertyGrid, PropertyId, PropertyRow, ScrollBars, Shortcut, Size,
-    StatusBar, StatusPanel, TabSheet, Theme, ToolBar, ToolButton, TreeNode, TreeView, Ui, Value,
+    DockPanel, DockPanelState, DockSide, DockSizes, Drawing, EdgeStyle, Font, FormId, Handle, Key,
+    Label, ListItem, ListView, Memo, Menu, MenuItem, Modifiers, MouseButton, MouseEvent, MouseKind,
+    NodeId, PageControl, Panel, Point, PropertyGrid, PropertyId, PropertyRow, ScrollBars, Shortcut,
+    Size, StatusBar, StatusPanel, TabSheet, Theme, ToolBar, ToolButton, TreeNode, TreeView, Ui,
+    Value,
 };
 
 use glyphs::icon;
@@ -1282,6 +1283,43 @@ impl Ide {
         }
         None
     }
+
+    /// Logs the pushpin of every docked tool pane, in window pixels, for `desktop-drive`
+    /// (docs/testing.md): with `BEVEL_DOCK_PIN=1` the driver clicks the pin's real centre
+    /// instead of guessing the layout. Off by default so the log stays the test's own.
+    fn log_dock_pins(&self, ui: &Ui<Msg>) {
+        if std::env::var_os("BEVEL_DOCK_PIN").is_none() {
+            return;
+        }
+        for (id, x, y) in dock_pins(ui, self.dock) {
+            log::info!(target: "ide", "dock pin {id} {x} {y}");
+        }
+    }
+}
+
+/// Every docked left pane's pushpin centre, in window logical pixels. The active pane of the
+/// left zone is the one whose caption (and pin) is drawn, so at most one is returned.
+fn dock_pins(ui: &Ui<Msg>, dock: Handle<DockHost<Msg>>) -> Vec<(&'static str, i32, i32)> {
+    let Some(host) = ui.widget_rect(dock) else {
+        return Vec::new();
+    };
+    let mut pins = Vec::new();
+    for id in ["inspector", "project", "messages"] {
+        if ui[dock].panel_state(id) != Some(DockPanelState::Docked)
+            || ui[dock].panel_side(id) != Some(DockSide::Left)
+        {
+            continue;
+        }
+        let Some(pin) = ui[dock].pin_rect(id) else {
+            continue;
+        };
+        pins.push((
+            id,
+            host.x + pin.x + pin.width / 2,
+            host.y + pin.y + pin.height / 2,
+        ));
+    }
+    pins
 }
 
 impl Application for Ide {
@@ -1750,6 +1788,7 @@ impl Application for Ide {
             Msg::DockState(id, state) => {
                 ui[self.status].set_text(3, format!("{id} {}", state.name()));
                 log::info!(target: "ide", "dock pane {id}: {}", state.name());
+                self.log_dock_pins(ui);
             }
             Msg::FloatActive => {
                 if let Some(panel) = self.active_tool_panel(ui) {

@@ -14,7 +14,7 @@ set -euo pipefail
 which=${1:-all}
 out=/src/target/linux-ui
 mkdir -p "$out"
-export RUST_LOG=${RUST_LOG:-bevel::dev=debug,bevel=info,gallery=info,explorer=info,mapper=info,wgpu=warn}
+export RUST_LOG=${RUST_LOG:-bevel::dev=debug,bevel=info,gallery=info,explorer=info,mapper=info,ide=info,wgpu=warn}
 
 echo "== building"
 cargo build --quiet --locked --package hello --package gallery --package explorer --package mapper --package ide --package wl-input
@@ -34,6 +34,20 @@ wait_for() {
 }
 
 dispatched() { grep -c "dispatched message" "$log" || true; }
+
+# Waits for the ide to log its dock pushpin (window pixels) and sets pin_x/pin_y. The ide
+# logs `dock pin <id> <x> <y>` under BEVEL_DOCK_PIN=1, so the smoke clicks the real button
+# instead of a guessed point.
+dock_pin() {
+    wait_for grep -q "dock pin " "$log"
+    local line
+    line=$(sed -n 's/.*dock pin [a-z]* \([0-9][0-9]*\) \([0-9][0-9]*\).*/\1 \2/p' "$log" | tail -n 1)
+    if [[ -z $line ]]; then
+        fail "the ide logged no dock pin point (the line names the pane, x and y)"
+    fi
+    read -r pin_x pin_y <<<"$line"
+    echo "$desktop: the dock pin is at $pin_x,$pin_y (window pixels)"
+}
 
 # Waits for the gallery to log a status line (its status bar text).
 status() { wait_for grep -qF "gallery] $1" "$log"; echo "$desktop: keyboard -> \"$1\""; }
@@ -252,7 +266,7 @@ x11() {
     kill "$pid"
 
     log=$out/x11-ide.log
-    "$ide" >"$log" 2>&1 &
+    BEVEL_DOCK_PIN=1 "$ide" >"$log" 2>&1 &
     pid=$!
     wait_for grep -q "first frame presented" "$log"
     wid=$(xdotool search --sync --name '^Bevel Studio' | head -1)
@@ -286,8 +300,11 @@ x11() {
     xdotool mouseup 1
     wait_for bash -c "! xdotool search --name '^Object Inspector$' | grep -q ."
     echo "x11: dragging the floating title bar over the host re-docked the pane"
-    # Pin the active left pane; hovering its edge tab slides the flyout out.
-    xdotool mousemove --window "$wid" 256 156 click 1
+    # Pin the active left pane; hovering its edge tab slides the flyout out. The ide logs
+    # the button's real window point under BEVEL_DOCK_PIN, so this is not a guessed one.
+    dock_pin
+    xdotool mousemove --window "$wid" "$pin_x" "$pin_y" click 1
+    wait_for grep -q "dock pane.*auto-hidden" "$log"
     sleep 0.4
     import -window root "$out/x11-ide-autohide.png"
     xdotool mousemove --window "$wid" 20 170
@@ -435,7 +452,7 @@ CONF
     kill "$pid"
 
     log=$out/wayland-ide.log
-    "$ide" >"$log" 2>&1 &
+    BEVEL_DOCK_PIN=1 "$ide" >"$log" 2>&1 &
     pid=$!
     wait_for grep -q "first frame presented" "$log"
     ide_rect() { swaymsg -t get_tree | jq -r '.. | objects | select(.name? // "" | startswith("Bevel Studio")) | .rect | "\(.x) \(.y)"' | head -1; }
@@ -464,8 +481,10 @@ CONF
     pointer click
     wait_for bash -c '! swaymsg -t get_tree | jq -e ".. | objects | select(.name? == \"Object Inspector\")" >/dev/null'
     echo "wayland: double-clicking the floating title bar re-docked the pane"
-    pointer move $((wx + 256)) $((wy + 156))
+    dock_pin
+    pointer move $((wx + pin_x)) $((wy + pin_y))
     pointer click
+    wait_for grep -q "dock pane.*auto-hidden" "$log"
     sleep 0.4
     grim "$out/wayland-ide-autohide.png"
     pointer move $((wx + 20)) $((wy + 170))

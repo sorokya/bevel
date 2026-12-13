@@ -15,6 +15,19 @@
 //!
 //! Screenshots land in `target/desktop-drive/`.
 
+/// Parses the ide example's `dock pin <id> <x> <y>` line: a docked pane's pushpin centre in
+/// window logical pixels, logged when `BEVEL_DOCK_PIN` is set (examples/ide). The driver
+/// clicks that instead of guessing where the caption's buttons are.
+#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
+fn parse_pin_line(line: &str) -> Option<(String, i32, i32)> {
+    let rest = line.split_once("dock pin ")?.1;
+    let mut fields = rest.split_whitespace();
+    let panel = fields.next()?.to_owned();
+    let x = fields.next()?.parse().ok()?;
+    let y = fields.next()?.parse().ok()?;
+    Some((panel, x, y))
+}
+
 #[cfg(any(windows, target_os = "macos"))]
 fn main() {
     #[cfg(target_os = "macos")]
@@ -42,7 +55,13 @@ fn main() {
     match result {
         Ok(()) => println!("== passed"),
         Err(error) => {
-            println!("FAIL: {error}");
+            // The launcher sends both streams to output.log. Write the failure to stderr with
+            // writes that ignore errors, so a closed stream can't turn the report into a
+            // panic (101) that would mask the real cause.
+            use std::io::Write as _;
+            let _ = writeln!(std::io::stderr(), "FAIL: {error}");
+            let _ = std::io::stderr().flush();
+            let _ = std::io::stdout().flush();
             std::process::exit(1);
         }
     }
@@ -97,6 +116,10 @@ mod responsibility {
         unsafe {
             let mut attrs: libc::posix_spawnattr_t = std::mem::zeroed();
             if libc::posix_spawnattr_init(&mut attrs) != 0 {
+                eprintln!(
+                    "desktop-drive: can't initialize posix_spawn; continuing in this process \
+                     (macOS may attribute the permission prompts to the caller)"
+                );
                 return;
             }
             responsibility_spawnattrs_setdisclaim(&mut attrs, 1);
@@ -111,16 +134,43 @@ mod responsibility {
             );
             libc::posix_spawnattr_destroy(&mut attrs);
             if spawned != 0 {
-                eprintln!("desktop-drive: couldn't relaunch, continuing as is");
+                eprintln!(
+                    "desktop-drive: couldn't relaunch ({spawned}); continuing in this process"
+                );
                 return;
             }
             let mut status = 0;
-            libc::waitpid(pid, &mut status, 0);
-            std::process::exit(if libc::WIFEXITED(status) {
+            loop {
+                let waited = libc::waitpid(pid, &mut status, 0);
+                if waited == pid {
+                    break;
+                }
+                let error = std::io::Error::last_os_error();
+                if error.kind() == std::io::ErrorKind::Interrupted {
+                    continue;
+                }
+                eprintln!("desktop-drive: waiting for the test process failed: {error}");
+                std::process::exit(1);
+            }
+            let code = if libc::WIFEXITED(status) {
                 libc::WEXITSTATUS(status)
-            } else {
+            } else if libc::WIFSIGNALED(status) {
+                let signal = libc::WTERMSIG(status);
+                eprintln!("desktop-drive: the test process was killed by signal {signal}");
                 1
-            });
+            } else {
+                eprintln!(
+                    "desktop-drive: the test process stopped unexpectedly (wait status \
+                     {status:#x})"
+                );
+                1
+            };
+            if code != 0 {
+                // gui-run forwards this code as the command's exit status; say where it came
+                // from, since the launcher script reports only the number.
+                eprintln!("desktop-drive: the test process exited with {code}");
+            }
+            std::process::exit(code);
         }
     }
 }
@@ -190,6 +240,9 @@ mod drive {
                     },
                 )
                 .stderr(Stdio::piped())
+                // The ide example logs its dock pins when this is set (docs/testing.md);
+                // every other example ignores it.
+                .env("BEVEL_DOCK_PIN", "1")
                 .spawn()
                 .map_err(|e| format!("can't start {exe}: {e}"))?;
             let lines = Arc::new(Mutex::new(Vec::new()));
@@ -223,6 +276,18 @@ mod drive {
                 .iter()
                 .filter(|line| line.contains(needle))
                 .count()
+        }
+
+        /// The newest dock pin the ide logged (`dock pin <id> <x> <y>`), in window logical
+        /// pixels. The pane a dock drag re-docks may not be the one that was active when the
+        /// driver started, so always read the latest line.
+        fn last_pin(&self) -> Option<(String, i32, i32)> {
+            self.lines
+                .lock()
+                .unwrap()
+                .iter()
+                .rev()
+                .find_map(|line| crate::parse_pin_line(line))
         }
 
         fn windows(&self) -> Result<Vec<Window>> {
@@ -944,7 +1009,8 @@ mod drive {
     }
 
     /// ide: float a tool pane into a native window (View → Float Active Pane), then dock it
-    /// again by double-clicking the floating title bar.
+    /// again by double-clicking the floating title bar. The pin click uses the rectangle the
+    /// ide logs under `BEVEL_DOCK_PIN` rather than a hard-coded position.
     pub fn dock(exe: &str) -> Result {
         const WIDTH: i32 = 1040;
         let mut input = permissions()?;
@@ -981,17 +1047,63 @@ mod drive {
         app.wait_windows(1)?;
         println!("ok: double-clicking the floating title bar docked the pane");
 
-        // Pin the active left pane to the auto-hide strip, then hover its tab.
-        input.click(at(main, WIDTH, 256, 156))?;
-        wait("the pane to auto-hide", || {
-            Ok(app.logged("dock pane", "auto-hidden"))
-        })?;
+        // Pin the active left pane to the auto-hide strip, then hover its tab. The ide logs
+        // the pin's real centre (`BEVEL_DOCK_PIN`), so this follows the layout, the caption
+        // metrics, the theme and the scale factor instead of a guessed point.
+        //
+        // Clicking the floating window's title bar and closing it can leave the main window
+        // inactive; macOS then swallows the next click as window activation. Click the inert
+        // status bar first.
+        input.click(at(main, WIDTH, 600, 749))?;
+        // The state message and the pin line are separate log lines, so wait for the pin
+        // instead of racing the reader thread.
+        wait(
+            "the ide to log its dock pin (it does under BEVEL_DOCK_PIN=1; rebuild \
+             examples/ide from this tree if it doesn't)",
+            || Ok(app.last_pin().is_some()),
+        )?;
+        let (panel, x, y) = app.last_pin().ok_or(
+            "the ide logged no `dock pin` line: rebuild examples/ide from this tree \
+             (it writes one under BEVEL_DOCK_PIN=1)",
+        )?;
+        if !(0 < x && x < WIDTH && 0 < y && y < 760) {
+            return Err(format!(
+                "the ide logged the {panel} pin at {x},{y}, outside the {WIDTH}x760 window"
+            )
+            .into());
+        }
+        let pin = at(main, WIDTH, x, y);
+        println!("ok: the {panel} pin is at {x},{y} in the window; clicking {pin:?}");
+        input.click(pin)?;
+        wait(
+            &format!("the pane to auto-hide after clicking the pin at {pin:?}"),
+            || Ok(app.logged("dock pane", "auto-hidden")),
+        )?;
         screenshot("dock-autohide", &[main]);
-        input.to((main.x + 20, main.y + 170))?;
+        input.to(at(main, WIDTH, 20, 170))?;
         pause(700);
         screenshot("dock-flyout", &[main]);
         println!("ok: the pin auto-hid the pane and its tab opened a flyout");
         app.child.kill().ok();
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_pin_line;
+
+    #[test]
+    fn parses_the_ide_dock_pin_line() {
+        assert_eq!(
+            parse_pin_line("INFO ide] dock pin inspector 132 148"),
+            Some(("inspector".to_owned(), 132, 148))
+        );
+        assert_eq!(
+            parse_pin_line("ide] dock pin project 128 146"),
+            Some(("project".to_owned(), 128, 146))
+        );
+        assert_eq!(parse_pin_line("ide] dock pane inspector: docked"), None);
+        assert_eq!(parse_pin_line("dock pin inspector x 148"), None);
     }
 }

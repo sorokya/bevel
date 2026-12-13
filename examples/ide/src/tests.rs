@@ -3,7 +3,7 @@
 
 use bevel::{DockSide, Key, Modifiers, Point, testing::Harness};
 
-use super::{Ide, Msg, ThemeChoice, WINDOW};
+use super::{Ide, Msg, ThemeChoice, WINDOW, dock_pins};
 
 fn harness() -> Harness<Ide> {
     Harness::new(WINDOW.0 as u32 + 20, WINDOW.1 as u32 + 20).expect("a GPU adapter")
@@ -291,6 +291,38 @@ fn toggling_a_pane_reflows_the_window() {
         h.widget_rect(h.app().surface),
         Some(before),
         "showing it restores the layout"
+    );
+}
+
+#[test]
+fn the_logged_pin_point_auto_hides_the_pane() {
+    let mut h = harness();
+    h.render();
+    let dock = h.app().dock;
+    // Float the active left pane and re-dock it, as the desktop test does, then use the same
+    // computation `log_dock_pins` gives desktop-drive.
+    h.send(Msg::FloatActive);
+    h.render();
+    assert_eq!(
+        h.ui()[dock].panel_state("inspector"),
+        Some(bevel::DockPanelState::Floating)
+    );
+    h.send(Msg::DockActive);
+    h.render();
+    let pins = dock_pins(h.ui(), dock);
+    let (panel, x, y) = *pins.first().expect("a docked left pane logs its pin");
+    assert!(
+        panel == "inspector" || panel == "project",
+        "the logged pane is a left tool pane, not {panel}"
+    );
+    let form = h.ui().form_of(dock).expect("the dock is in a form");
+    let outer = h.form_rect(form).expect("the form is laid out");
+    // The logged point is window-relative; the harness clicks in desktop coordinates.
+    h.click(Point::new(outer.x + x, outer.y + y));
+    assert_eq!(
+        h.ui()[dock].panel_state(panel),
+        Some(bevel::DockPanelState::AutoHidden),
+        "the logged pin point is on the active left pane's pin"
     );
 }
 
