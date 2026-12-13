@@ -39,43 +39,29 @@ const VISTA_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bv
 // ---------------------------------------------------------------------------
 
 fn review_dir() -> PathBuf {
-    // The review output deliberately lives in the main target directory, not the
-    // separate CARGO_TARGET_DIR used to build this worktree. Override with
-    // BEVEL_LOOKALIKE_OUT on another machine.
+    // Renders go to the workspace's target/m4-review/lookalike; override with
+    // BEVEL_LOOKALIKE_OUT (e.g. when building from a worktree).
     let dir = std::env::var_os("BEVEL_LOOKALIKE_OUT")
         .map(PathBuf::from)
         .unwrap_or_else(|| {
-            PathBuf::from("/home/sorokya/Projects/EO/unnamed-gui-lib/target/m4-review/lookalike")
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/m4-review/lookalike")
         });
     std::fs::create_dir_all(&dir).expect("create target/m4-review/lookalike");
     dir
 }
 
 fn reference_dir(kind: &str) -> Option<PathBuf> {
+    // Untracked reference screenshots in the workspace's target/reference/<kind>; override
+    // with BEVEL_XP_REFERENCE / BEVEL_VISTA_REFERENCE.
     let var = if kind == "xp" {
         "BEVEL_XP_REFERENCE"
     } else {
         "BEVEL_VISTA_REFERENCE"
     };
-    if let Some(dir) = std::env::var_os(var) {
-        let dir = PathBuf::from(dir);
-        return dir.is_dir().then_some(dir);
-    }
-    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    [
-        manifest.join(format!(
-            "../../../../unnamed-gui-lib/target/reference/{kind}"
-        )),
-        manifest.join(format!(
-            "../../../../../unnamed-gui-lib/target/reference/{kind}"
-        )),
-        manifest.join(format!("../../target/reference/{kind}")),
-        PathBuf::from(format!(
-            "/home/sorokya/Projects/EO/unnamed-gui-lib/target/reference/{kind}"
-        )),
-    ]
-    .into_iter()
-    .find(|dir| dir.is_dir())
+    let dir = std::env::var_os(var).map(PathBuf::from).unwrap_or_else(|| {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/reference/{kind}"))
+    });
+    dir.is_dir().then_some(dir)
 }
 
 /// Loads an RGB or RGBA PNG and flattens transparency over `background`.

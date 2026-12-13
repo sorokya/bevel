@@ -1542,15 +1542,8 @@ mod xp_fidelity {
             let dir = PathBuf::from(dir);
             return dir.is_dir().then_some(dir);
         }
-        let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        [
-            manifest.join("../../../../unnamed-gui-lib/target/reference/xp"),
-            manifest.join("../../../../../unnamed-gui-lib/target/reference/xp"),
-            manifest.join("../../target/reference/xp"),
-            PathBuf::from("/home/sorokya/Projects/EO/unnamed-gui-lib/target/reference/xp"),
-        ]
-        .into_iter()
-        .find(|dir| dir.is_dir())
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/reference/xp");
+        dir.is_dir().then_some(dir)
     }
 
     fn reference(name: &str) -> Option<Rendered> {
@@ -2273,15 +2266,8 @@ mod vista_fidelity {
             let dir = PathBuf::from(dir);
             return dir.is_dir().then_some(dir);
         }
-        let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        [
-            manifest.join("../../../../unnamed-gui-lib/target/reference/vista"),
-            manifest.join("../../../../../unnamed-gui-lib/target/reference/vista"),
-            manifest.join("../../target/reference/vista"),
-            PathBuf::from("/home/sorokya/Projects/EO/unnamed-gui-lib/target/reference/vista"),
-        ]
-        .into_iter()
-        .find(|dir| dir.is_dir())
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/reference/vista");
+        dir.is_dir().then_some(dir)
     }
 
     fn reference(name: &str) -> Option<Rendered> {
@@ -3552,14 +3538,8 @@ mod vista_review {
             let dir = PathBuf::from(dir);
             return dir.is_dir().then_some(dir);
         }
-        let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        [
-            manifest.join("../../../../unnamed-gui-lib/target/reference/vista"),
-            manifest.join("../../target/reference/vista"),
-            manifest.join("../../../reference/vista"),
-        ]
-        .into_iter()
-        .find(|dir| dir.is_dir())
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/reference/vista");
+        dir.is_dir().then_some(dir)
     }
 
     fn reference(name: &str) -> Option<Rendered> {
