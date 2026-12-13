@@ -610,6 +610,8 @@ impl<M: 'static> WidgetImpl<M> for TrackBar<M> {
             arrows: true,
             chars: false,
             all_keys: false,
+            enter: false,
+            tabs: false,
         }
     }
 

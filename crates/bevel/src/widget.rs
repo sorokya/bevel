@@ -513,6 +513,11 @@ pub struct Wants {
     /// Enter and Esc too, instead of the default and cancel buttons (`DLGC_WANTALLKEYS`:
     /// an open combo box).
     pub all_keys: bool,
+    /// Enter, but not Esc, instead of the default button: a multiline edit with
+    /// `WantReturns` inserts a line break rather than closing a dialog.
+    pub enter: bool,
+    /// Tab, instead of moving to the next control: a multiline edit with `WantTabs`.
+    pub tabs: bool,
 }
 
 /// What a widget's accelerator (`&` letter) does.
@@ -535,6 +540,8 @@ pub enum Role {
     GroupBox,
     Panel,
     Edit,
+    /// A multiline text input (Win32 `ES_MULTILINE`, VCL's `TMemo`).
+    Memo,
     ScrollBar,
     Slider,
     ProgressBar,

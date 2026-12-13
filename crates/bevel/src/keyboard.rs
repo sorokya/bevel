@@ -97,7 +97,7 @@ impl<M: Send + 'static> Ui<M> {
 
         if event.pressed {
             match event.key {
-                Key::Tab if plain => {
+                Key::Tab if plain && !(wants.tabs && !m.shift) => {
                     let next = self.next_tab_stop(form, focus, m.shift);
                     self.show_focus_cues(form);
                     if next.is_some() {
@@ -118,7 +118,7 @@ impl<M: Send + 'static> Ui<M> {
                         return;
                     }
                 }
-                Key::Enter if !m.ctrl && !m.alt && !wants.all_keys => {
+                Key::Enter if !m.ctrl && !m.alt && !wants.all_keys && !wants.enter => {
                     // Without a default button (a main window, not a dialog), Enter goes to
                     // the focused widget: a list view opens its item.
                     if let Some(button) = self.default_button(form) {

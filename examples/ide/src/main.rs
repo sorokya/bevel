@@ -7,17 +7,20 @@
 //! ordinary panels, splitters and canvases. `GAPS.md` lists what is missing from bevel.
 //!
 //! Classic is the default theme; View → Theme switches the whole app to XP or Vista and back,
-//! using the same font strikes as the gallery. The form designer and code editor are original
-//! [`Canvas`] drawings: the placed controls are stand-ins, not live widgets, so clicking one
-//! selects it and the Object Inspector edits its properties.
+//! using the same font strikes as the gallery. The form designer is an original [`Canvas`]
+//! drawing: the placed controls are stand-ins, not live widgets, so clicking one selects it
+//! and the Object Inspector edits its properties. The two code pages are live [`Memo`] widgets
+//! with the sample source and a line-number gutter; they edit like a Win32 multiline edit but
+//! have no syntax colouring yet (`GAPS.md`).
 
 mod glyphs;
 
 use bevel::{
     Align, Application, Bevel, Canvas, Color, Column, ComboBox, ComboStyle, Drawing, EdgeStyle,
-    Edit, Font, FormId, Handle, Key, Label, ListItem, ListView, Menu, MenuItem, Modifiers,
-    MouseButton, MouseEvent, MouseKind, NodeId, PageControl, Panel, Point, Scheme, Shortcut, Size,
-    Splitter, StatusBar, StatusPanel, TabSheet, Theme, ToolBar, ToolButton, TreeNode, TreeView, Ui,
+    Edit, Font, FormId, Handle, Key, Label, ListItem, ListView, Memo, Menu, MenuItem, Modifiers,
+    MouseButton, MouseEvent, MouseKind, NodeId, PageControl, Panel, Point, ScrollBars, Shortcut,
+    Size, Splitter, StatusBar, StatusPanel, TabSheet, Theme, ToolBar, ToolButton, TreeNode,
+    TreeView, Ui,
 };
 
 use glyphs::icon;
@@ -31,6 +34,11 @@ pub const WINDOW: (i32, i32) = (1040, 760);
 const FORM_X: i32 = 26;
 const FORM_Y: i32 = 20;
 const FORM_CAPTION: i32 = 18;
+
+/// The code editor's line-number gutter: old IDE width, and the first text row. The built-in
+/// themes all put a Memo's first text line 3 px below its top.
+const GUTTER_WIDTH: i32 = 38;
+const GUTTER_TEXT_TOP: i32 = 3;
 
 /// The property names in the Object Inspector, in row order.
 const PROPERTIES: [&str; 8] = [
@@ -158,6 +166,8 @@ pub enum Msg {
     Project(Option<NodeId>),
     /// A code page tab change.
     CodePage(usize),
+    /// A code pane scrolled from a key, the wheel or its scroll bars.
+    EditorScrolled,
     /// A component palette button.
     PaletteClick(&'static str),
 }
@@ -183,8 +193,13 @@ pub struct Ide {
     property: Option<usize>,
     surface: Handle<Canvas<Msg>>,
     code_pages: Handle<PageControl<Msg>>,
-    code_cpp: Handle<Canvas<Msg>>,
-    code_h: Handle<Canvas<Msg>>,
+    code_gutter_cpp: Handle<Canvas<Msg>>,
+    code_gutter_h: Handle<Canvas<Msg>>,
+    code_cpp: Handle<Memo<Msg>>,
+    code_h: Handle<Memo<Msg>>,
+    /// What each gutter last drew, for the harness: its first display line and row count.
+    gutter_first: [usize; 2],
+    gutter_rows: [usize; 2],
     components: Vec<Component>,
     selected: usize,
     output: Vec<[String; 4]>,
@@ -583,7 +598,7 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
         )
 }
 
-/// The `.cpp` page of the editor stand-in.
+/// The `.cpp` page of the editor.
 const CPP_SOURCE: &[&str] = &[
     "// Unit1.cpp",
     "#include \"studio.h\"",
@@ -606,7 +621,7 @@ const CPP_SOURCE: &[&str] = &[
     "}",
 ];
 
-/// The `.h` page of the editor stand-in.
+/// The `.h` page of the editor.
 const HEADER_SOURCE: &[&str] = &[
     "// Unit1.h",
     "#ifndef Unit1H",
@@ -901,43 +916,50 @@ impl Ide {
         });
     }
 
-    /// Repaints both code pages with line numbers and a small original syntax colouring.
-    fn redraw_editor(&self, ui: &mut Ui<Msg>) {
+    /// Repaints both line-number gutters from each Memo's current scroll position. Called on
+    /// the user-action `EditorScrolled` message, a page/theme change and at start-up.
+    fn redraw_gutters(&mut self, ui: &mut Ui<Msg>) {
+        self.redraw_gutter(ui, 0, self.code_gutter_cpp, self.code_cpp);
+        self.redraw_gutter(ui, 1, self.code_gutter_h, self.code_h);
+    }
+
+    fn redraw_gutter(
+        &mut self,
+        ui: &mut Ui<Msg>,
+        index: usize,
+        gutter: Handle<Canvas<Msg>>,
+        memo: Handle<Memo<Msg>>,
+    ) {
         let scheme = ui.scheme().clone();
-        let cpp = code_segments(ui, CPP_SOURCE, &scheme);
-        let header = code_segments(ui, HEADER_SOURCE, &scheme);
-        ui[self.code_cpp].draw(move |d| {
-            for segment in &cpp {
-                if segment.bold {
-                    d.bold_text(
-                        Point::new(segment.x, segment.y),
-                        segment.text.clone(),
-                        segment.color,
-                    );
-                } else {
-                    d.text(
-                        Point::new(segment.x, segment.y),
-                        segment.text.clone(),
-                        segment.color,
-                    );
-                }
+        let first = ui[memo].first_visible_line();
+        let line_height = ui[memo].line_height().max(1);
+        let visible = ui[memo].visible_lines().max(1) as usize;
+        let total = ui[memo].lines().count().max(1);
+        // One number for each line the text area shows, never past the document's last line.
+        let last = (first + visible - 1).min(total - 1);
+        let rows = if first <= last { last - first + 1 } else { 0 };
+        self.gutter_first[index] = first;
+        self.gutter_rows[index] = rows;
+        let digits = total.to_string().len().max(3);
+        let mut numbers = Vec::new();
+        if first <= last {
+            for line in first..=last {
+                let number = format!("{:>digits$}", line + 1);
+                let width = ui.text_size(&number, false).width;
+                numbers.push((
+                    GUTTER_TEXT_TOP + (line - first) as i32 * line_height,
+                    GUTTER_WIDTH - 6 - width,
+                    number,
+                ));
             }
-        });
-        ui[self.code_h].draw(move |d| {
-            for segment in &header {
-                if segment.bold {
-                    d.bold_text(
-                        Point::new(segment.x, segment.y),
-                        segment.text.clone(),
-                        segment.color,
-                    );
-                } else {
-                    d.text(
-                        Point::new(segment.x, segment.y),
-                        segment.text.clone(),
-                        segment.color,
-                    );
-                }
+        }
+        ui[gutter].draw(move |d| {
+            d.fill_rect(
+                bevel::Rect::new(GUTTER_WIDTH - 1, 0, 1, 10_000),
+                scheme.button_shadow,
+            );
+            for (y, x, number) in &numbers {
+                d.text(Point::new(*x, *y), number, scheme.gray_text);
             }
         });
     }
@@ -947,11 +969,11 @@ impl Ide {
         ui.set_theme(choice.build());
         let scheme = ui.scheme().clone();
         ui[self.surface].set_color(Some(scheme.app_workspace));
-        ui[self.code_cpp].set_color(Some(scheme.window));
-        ui[self.code_h].set_color(Some(scheme.window));
+        ui[self.code_gutter_cpp].set_color(Some(scheme.window));
+        ui[self.code_gutter_h].set_color(Some(scheme.window));
         self.refresh_inspector(ui, true);
         self.redraw_design(ui);
-        self.redraw_editor(ui);
+        self.redraw_gutters(ui);
         self.refresh_theme_menu(ui);
         let text = if choice == ThemeChoice::Classic {
             // The initial status line, so switching back is pixel-identical to a fresh window.
@@ -1351,14 +1373,40 @@ impl Application for Ide {
                 .on_change(Msg::CodePage),
         );
         let cpp_sheet = form.add_to(code_pages, TabSheet::new("Unit1.cpp"));
+        let code_gutter_cpp = form.add_to(
+            cpp_sheet,
+            Canvas::new()
+                .align(Align::Left)
+                .bounds(0, 0, GUTTER_WIDTH, 0)
+                .color(scheme.window)
+                .on_resize(|_| Msg::EditorScrolled),
+        );
         let code_cpp = form.add_to(
             cpp_sheet,
-            Canvas::new().align(Align::Client).color(scheme.window),
+            Memo::new(CPP_SOURCE.join("\r\n"))
+                .align(Align::Client)
+                .word_wrap(false)
+                .scroll_bars(ScrollBars::Both)
+                .want_tab(true)
+                .on_scroll(|| Msg::EditorScrolled),
         );
         let header_sheet = form.add_to(code_pages, TabSheet::new("Unit1.h"));
+        let code_gutter_h = form.add_to(
+            header_sheet,
+            Canvas::new()
+                .align(Align::Left)
+                .bounds(0, 0, GUTTER_WIDTH, 0)
+                .color(scheme.window)
+                .on_resize(|_| Msg::EditorScrolled),
+        );
         let code_h = form.add_to(
             header_sheet,
-            Canvas::new().align(Align::Client).color(scheme.window),
+            Memo::new(HEADER_SOURCE.join("\r\n"))
+                .align(Align::Client)
+                .word_wrap(false)
+                .scroll_bars(ScrollBars::Both)
+                .want_tab(true)
+                .on_scroll(|| Msg::EditorScrolled),
         );
 
         let form_id = form.id();
@@ -1390,7 +1438,7 @@ impl Application for Ide {
             ],
             [
                 "Hint".to_owned(),
-                "The designer and editor are stand-ins drawn on Canvas.".to_owned(),
+                "The designer is a stand-in; the editor is a live Memo.".to_owned(),
                 "Unit1.cpp".to_owned(),
                 "4".to_owned(),
             ],
@@ -1416,8 +1464,12 @@ impl Application for Ide {
             property: Some(0),
             surface,
             code_pages,
+            code_gutter_cpp,
+            code_gutter_h,
             code_cpp,
             code_h,
+            gutter_first: [0; 2],
+            gutter_rows: [0; 2],
             components,
             selected: 0,
             output,
@@ -1471,7 +1523,7 @@ impl Application for Ide {
             ide.log_message(ui, &kind, &text, &file, &line);
         }
         ide.redraw_design(ui);
-        ide.redraw_editor(ui);
+        ide.redraw_gutters(ui);
         ide.refresh_theme_menu(ui);
         ide
     }
@@ -1487,7 +1539,8 @@ impl Application for Ide {
             Msg::About => {
                 let text = format!(
                     "Bevel Studio\nA 2002-era IDE shell built from bevel {} widgets.\n\n\
-                     The toolbar glyphs, form designer and code editor are original stand-ins.",
+                     The toolbar glyphs and form designer are original stand-ins; the code \
+                     pages are live Memo widgets.",
                     bevel::VERSION
                 );
                 ui.message_box(
@@ -1573,8 +1626,10 @@ impl Application for Ide {
             }
             Msg::CodePage(index) => {
                 let name = if index == 0 { "Unit1.cpp" } else { "Unit1.h" };
+                self.redraw_gutters(ui);
                 ui[self.status].set_text(3, name);
             }
+            Msg::EditorScrolled => self.redraw_gutters(ui),
             Msg::PaletteClick(name) => {
                 ui[self.status].set_text(3, format!("Component palette: {name}"));
             }
@@ -1608,67 +1663,6 @@ fn draw_handles(d: &mut Drawing, rect: bevel::Rect) {
             d.fill_rect(bevel::Rect::new(x - 2, y - 2, 5, 5), black);
         }
     }
-}
-
-struct Segment {
-    x: i32,
-    y: i32,
-    text: String,
-    color: Color,
-    bold: bool,
-}
-
-/// Lays out one code page: a gutter of line numbers and a small C++-ish token colouring.
-fn code_segments(ui: &Ui<Msg>, lines: &[&str], scheme: &Scheme) -> Vec<Segment> {
-    const KEYWORDS: [&str; 14] = [
-        "#include", "#ifndef", "#define", "#endif", "class", "public", "private", "void", "int",
-        "new", "delete", "return", "const", "explicit",
-    ];
-    let row = (ui.text_size("X", false).height + 3).max(13);
-    let gutter = 38;
-    let mut out = Vec::new();
-    for (index, line) in lines.iter().enumerate() {
-        let y = 6 + index as i32 * row;
-        let number = format!("{:>3}", index + 1);
-        out.push(Segment {
-            x: 6,
-            y,
-            text: number,
-            color: scheme.gray_text,
-            bold: false,
-        });
-        let mut x = gutter;
-        let mut comment = line.trim_start().starts_with("//");
-        for token in line.split_inclusive(' ') {
-            let trimmed = token.trim_end();
-            let (color, bold) = if comment {
-                (Color::rgb(0x008000), false)
-            } else if trimmed.starts_with("//") {
-                comment = true;
-                (Color::rgb(0x008000), false)
-            } else if trimmed.starts_with('"')
-                || (trimmed.starts_with('<') && trimmed.ends_with('>'))
-            {
-                (Color::rgb(0x800000), false)
-            } else if KEYWORDS.contains(&trimmed) {
-                (scheme.highlight, true)
-            } else if trimmed.chars().all(|c| c.is_ascii_digit()) && !trimmed.is_empty() {
-                (Color::rgb(0x0000ff), false)
-            } else {
-                (scheme.window_text, false)
-            };
-            let width = ui.text_size(token, bold).width;
-            out.push(Segment {
-                x,
-                y,
-                text: token.to_owned(),
-                color,
-                bold,
-            });
-            x += width;
-        }
-    }
-    out
 }
 
 #[cfg(not(target_arch = "wasm32"))]

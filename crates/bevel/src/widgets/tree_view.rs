@@ -778,6 +778,8 @@ impl<M: 'static> WidgetImpl<M> for TreeView<M> {
             arrows: true,
             chars: true,
             all_keys: false,
+            enter: false,
+            tabs: false,
         }
     }
 
@@ -799,14 +801,14 @@ impl<M: 'static> WidgetImpl<M> for TreeView<M> {
         let height = self.row_height(font, &metrics);
         self.paint_rows(cx, area.translate(origin), height);
         if let Some(bar) = vbar {
-            let mut scroll = self.vscroll.clone();
+            let mut scroll = self.vscroll;
             let total = i32::try_from(self.rows.len()).unwrap_or(i32::MAX);
             scroll.set_range(total, (area.height / height).max(1));
             scroll.enabled = self.base.enabled;
             scroll.paint(cx, bar.translate(origin));
         }
         if let Some(bar) = hbar {
-            let mut scroll = self.hscroll.clone();
+            let mut scroll = self.hscroll;
             scroll.set_range(self.content_width(font), area.width);
             scroll.enabled = self.base.enabled;
             scroll.paint(cx, bar.translate(origin));

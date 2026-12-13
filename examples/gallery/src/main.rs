@@ -9,8 +9,8 @@
 
 use bevel::{
     Align, Anchors, Application, Bevel, Button, CheckBox, CheckState, ComboBox, Constraints, Edit,
-    Font, FormId, GroupBox, Handle, KeyboardCues, Label, Menu, MenuItem, Panel, Point, RadioButton,
-    Scheme, Theme, Ui,
+    Font, FormId, GroupBox, Handle, KeyboardCues, Label, Memo, Menu, MenuItem, Panel, Point,
+    RadioButton, Scheme, ScrollBars, Theme, Ui,
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -606,17 +606,23 @@ impl Application for Gallery {
         );
         form.add_to(
             panels,
-            Label::new(
-                "Labels wrap at word boundaries when WordWrap is on. This group box is \
-                 anchored on all four sides, so it grows with the form.",
-            )
-            .word_wrap(true)
             // The label sizes itself to the wrapped text (whose measured height grows with
             // the theme's UI face), so it must not also stretch with the box: anchoring the
             // bottom edge shrank it by the larger XP/Vista captions and clipped the last
             // line. The box itself keeps all four anchors.
-            .anchors(Anchors::LEFT | Anchors::TOP | Anchors::RIGHT)
-            .bounds(12, 60, 282, 64),
+            Label::new("Labels wrap at word boundaries when WordWrap is on.")
+                .word_wrap(true)
+                .anchors(Anchors::LEFT | Anchors::TOP | Anchors::RIGHT)
+                .bounds(12, 60, 130, 64),
+        );
+        form.add_to(
+            panels,
+            Memo::new(
+                "A Memo keeps the caret in view.\r\nArrows, Home/End, the wheel and Ctrl+Z \
+                 all work.",
+            )
+            .scroll_bars(ScrollBars::Vertical)
+            .bounds(150, 60, 138, 64),
         );
 
         form.add_to(

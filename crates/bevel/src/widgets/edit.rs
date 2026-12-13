@@ -127,6 +127,59 @@ impl EditText {
         self.select(start, end);
     }
 
+    /// The start and end (exclusive) of the logical line containing `index`; the end is the
+    /// index of the `\n` that ends the line, or the text's length for the last line.
+    pub fn line_bounds(&self, index: usize) -> (usize, usize) {
+        let chars: Vec<char> = self.text.chars().collect();
+        let index = index.min(chars.len());
+        let mut start = index;
+        while start > 0 && chars[start - 1] != '\n' {
+            start -= 1;
+        }
+        let mut end = index;
+        while end < chars.len() && chars[end] != '\n' {
+            end += 1;
+        }
+        (start, end)
+    }
+
+    /// Selects the word at `index` and the spaces after it without crossing the line break,
+    /// as a double-click in a multiline edit does.
+    pub fn select_word_on_line(&mut self, index: usize) {
+        let (line_start, line_end) = self.line_bounds(index.min(self.len()));
+        let chars: Vec<char> = self.text.chars().collect();
+        let mut index = index.clamp(line_start, line_end);
+        if index == line_end {
+            // Clicking past the end of the line selects its last word.
+            while index > line_start && is_space(chars[index - 1]) {
+                index -= 1;
+            }
+        }
+        let mut start = index;
+        if index < line_end && is_space(chars[index]) {
+            while start > line_start && is_space(chars[start - 1]) {
+                start -= 1;
+            }
+            let mut end = index;
+            while end < line_end && is_space(chars[end]) {
+                end += 1;
+            }
+            self.select(start, end);
+            return;
+        }
+        while start > line_start && !is_space(chars[start - 1]) {
+            start -= 1;
+        }
+        let mut end = index;
+        while end < line_end && !is_space(chars[end]) {
+            end += 1;
+        }
+        while end < line_end && is_space(chars[end]) {
+            end += 1;
+        }
+        self.select(start, end);
+    }
+
     /// The start of the word containing (or just before) `index`.
     fn word_start(&self, index: usize) -> usize {
         let chars: Vec<char> = self.text.chars().collect();
@@ -559,6 +612,8 @@ impl<M: 'static> WidgetImpl<M> for Edit<M> {
             arrows: true,
             chars: true,
             all_keys: false,
+            enter: false,
+            tabs: false,
         }
     }
 
@@ -821,6 +876,29 @@ mod tests {
         assert_eq!(e.selected_text(), "two  ");
         e.select_word(13);
         assert_eq!(e.selected_text(), "three");
+    }
+
+    #[test]
+    fn double_click_in_a_memo_stops_at_the_line_break() {
+        let mut e = edit("one two\nthree", 0);
+        e.select_word_on_line(5);
+        assert_eq!(e.selected_text(), "two");
+        e.select_word_on_line(7);
+        assert_eq!(
+            e.selected_text(),
+            "two",
+            "clicking past the end picks the last word"
+        );
+        e.select_word_on_line(9);
+        assert_eq!(e.selected_text(), "three");
+    }
+
+    #[test]
+    fn line_bounds_keep_the_newline_out_of_the_line() {
+        let e = edit("one\ntwo", 0);
+        assert_eq!(e.line_bounds(0), (0, 3));
+        assert_eq!(e.line_bounds(3), (0, 3), "the newline ends the first line");
+        assert_eq!(e.line_bounds(4), (4, 7));
     }
 
     #[test]

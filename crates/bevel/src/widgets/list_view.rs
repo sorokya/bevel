@@ -457,7 +457,7 @@ impl<M: 'static> ListView<M> {
         };
         let edges = self.header.edges();
         let total = self.header.width();
-        let mut scroll = self.core.scroll.clone();
+        let mut scroll = self.core.scroll;
         scroll.set_range(
             i32::try_from(self.items.len()).unwrap_or(i32::MAX),
             ListCore::page(area.height, row),
@@ -584,6 +584,8 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
             arrows: true,
             chars: true,
             all_keys: false,
+            enter: false,
+            tabs: false,
         }
     }
 
@@ -617,7 +619,7 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
         }
         self.paint_rows(cx, layout.rows.translate(origin), row);
         if let Some(bar) = layout.vbar {
-            let mut scroll = self.core.scroll.clone();
+            let mut scroll = self.core.scroll;
             scroll.set_range(
                 i32::try_from(self.items.len()).unwrap_or(i32::MAX),
                 ListCore::page(layout.rows.height, row),
@@ -626,7 +628,7 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
             scroll.paint(cx, bar.translate(origin));
         }
         if let Some(bar) = layout.hbar {
-            let mut scroll = self.hscroll.clone();
+            let mut scroll = self.hscroll;
             scroll.set_range(self.header.width(), layout.rows.width);
             scroll.enabled = self.base.enabled;
             scroll.paint(cx, bar.translate(origin));

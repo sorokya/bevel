@@ -186,6 +186,12 @@ impl Application for Widgets {
                 .enabled(false),
         );
         let edit = form.add(bevel::Edit::new("Selected text").bounds(416, 110, 130, 23));
+        form.add(
+            bevel::Memo::new("Memo\ntext")
+                .word_wrap(false)
+                .scroll_bars(bevel::ScrollBars::Both)
+                .bounds(540, 88, 224, 48),
+        );
 
         // Lists, combo boxes, a tree, a header and a list view.
         let list = form.add(

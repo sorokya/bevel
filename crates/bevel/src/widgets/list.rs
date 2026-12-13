@@ -623,6 +623,8 @@ impl<M: 'static> WidgetImpl<M> for ListBox<M> {
             arrows: true,
             chars: true,
             all_keys: false,
+            enter: false,
+            tabs: false,
         }
     }
 
@@ -648,7 +650,7 @@ impl<M: 'static> WidgetImpl<M> for ListBox<M> {
         let origin = rect.origin();
         // Paint from a copy synced to the current size: the range may be stale until the
         // next event.
-        let mut core_scroll = self.core.scroll.clone();
+        let mut core_scroll = self.core.scroll;
         core_scroll.set_range(
             i32::try_from(self.core.len()).unwrap_or(i32::MAX),
             ListCore::page(area.height, row),

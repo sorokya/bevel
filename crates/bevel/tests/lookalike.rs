@@ -25,9 +25,9 @@ use bevel::testing::{Harness, Image};
 use bevel::{
     Align, Alignment, Anchors, Application, BorderStyle, Button, Canvas, CheckBox, Color, Column,
     ComboBox, Drawing, EdgeStyle, Edit, Font, FormId, GroupBox, Key, Label, ListBox, ListItem,
-    ListView, Menu, MenuItem, Modifiers, Panel, PanelBevel, Point, Rect, ScrollBar, Shortcut,
-    StatusBar, StatusPanel, TabControl, TickMarks, ToolBar, ToolButton, TrackBar, TreeNode,
-    TreeView, Ui,
+    ListView, Memo, Menu, MenuItem, Modifiers, Panel, PanelBevel, Point, Rect, ScrollBar,
+    ScrollBars, Shortcut, StatusBar, StatusPanel, TabControl, TickMarks, ToolBar, ToolButton,
+    TrackBar, TreeNode, TreeView, Ui,
 };
 
 const UI_FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -649,6 +649,7 @@ impl Application for XpNotepad {
 
     fn init(ui: &mut Ui<()>) -> Self {
         setup_xp(ui);
+        let space = ui.text_size(" ", false).width.max(1);
         let mut form = ui
             .form()
             .caption("Scheduled - Notepad")
@@ -656,39 +657,9 @@ impl Application for XpNotepad {
             .size(600, 404)
             .menu(text_menu());
         // Client origin: (4, 30), then the 19 px menu bar takes the top of the client, so
-        // children start at client y 0 (the window client begins at (4, 49)). The edit area
-        // is a white Canvas with a Label stand-in (bevel's Edit is single-line) plus real
-        // scroll bars.
-        let mut edit = Canvas::new()
-            .color(Color::rgb(0xffffff))
-            .bounds(0, 0, 575, 333);
-        edit.draw(|drawing: &mut Drawing| {
-            for (line, (x, text)) in NOTEPAD_LINES.iter().enumerate() {
-                let y = 3 + line as i32 * 13;
-                drawing.text(Point::new(*x, y), *text, Color::rgb(0x000000));
-            }
-        });
-        form.add(edit);
-        form.add(
-            ScrollBar::<()>::vertical()
-                .range(0, 20)
-                .position(0)
-                .bounds(575, 0, 17, 333),
-        );
-        form.add(
-            ScrollBar::<()>::horizontal()
-                .range(0, 40)
-                .position(0)
-                .bounds(0, 333, 575, 17),
-        );
-        let mut corner = Canvas::new().bounds(575, 333, 17, 17);
-        corner.draw(|drawing: &mut Drawing| {
-            drawing.fill_rect(Rect::new(0, 0, 17, 17), Color::rgb(0xf5f4f0));
-            for (x, y) in [(9, 9), (11, 9), (13, 9), (9, 11), (11, 11), (9, 13)] {
-                drawing.fill_rect(Rect::new(x, y, 2, 2), Color::rgb(0xd8d5c8));
-            }
-        });
-        form.add(corner);
+        // children start at client y 0 (the window client begins at (4, 49)). The document
+        // is a multiline edit: a Memo with no word wrap and both bars.
+        add_notepad_edit(&mut form, NOTEPAD_LINES, space, 575, 333);
         XpNotepad
     }
 
@@ -1354,45 +1325,32 @@ const VM_VISTA_NOTEPAD: &[(i32, &str)] = &[
     (3, "0123456789 ABC abc"),
 ];
 
+fn notepad_text(lines: &[(i32, &str)], space: i32) -> String {
+    // The captures put the indented lines 65 pixels after the left edge. A Memo keeps the
+    // same look with leading spaces, measured in the UI face.
+    lines
+        .iter()
+        .map(|(x, text)| {
+            let indent = ((x - 3).max(0) / space) as usize;
+            format!("{}{text}", " ".repeat(indent))
+        })
+        .collect::<Vec<_>>()
+        .join("\r\n")
+}
+
 fn add_notepad_edit(
     form: &mut bevel::FormBuilder<'_, ()>,
     lines: &'static [(i32, &'static str)],
+    space: i32,
     width: i32,
     height: i32,
 ) {
-    let mut edit = Canvas::new()
-        .color(Color::rgb(0xffffff))
-        .bounds(0, 0, width, height);
-    edit.draw(move |drawing: &mut Drawing| {
-        for (line, (x, text)) in lines.iter().enumerate() {
-            drawing.text(
-                Point::new(*x, 2 + line as i32 * 13),
-                *text,
-                Color::rgb(0x000000),
-            );
-        }
-    });
-    form.add(edit);
     form.add(
-        ScrollBar::<()>::vertical()
-            .range(0, 20)
-            .position(0)
-            .bounds(width, 0, 17, height),
+        Memo::new(notepad_text(lines, space))
+            .word_wrap(false)
+            .scroll_bars(ScrollBars::Both)
+            .bounds(0, 0, width + 17, height + 17),
     );
-    form.add(
-        ScrollBar::<()>::horizontal()
-            .range(0, 40)
-            .position(0)
-            .bounds(0, height, width, 17),
-    );
-    let mut corner = Canvas::new().bounds(width, height, 17, 17);
-    corner.draw(|drawing: &mut Drawing| {
-        drawing.fill_rect(Rect::new(0, 0, 17, 17), Color::rgb(0xf5f4f0));
-        for (x, y) in [(9, 9), (11, 9), (13, 9), (9, 11), (11, 11), (9, 13)] {
-            drawing.fill_rect(Rect::new(x, y, 2, 2), Color::rgb(0xd8d5c8));
-        }
-    });
-    form.add(corner);
 }
 
 // --- XP Notepad -----------------------------------------------------------------
@@ -1404,13 +1362,14 @@ impl Application for XpNotepadVm {
 
     fn init(ui: &mut Ui<()>) -> Self {
         setup_xp_vm(ui, "Luna Blue", 0x4f7be9);
+        let space = ui.text_size(" ", false).width.max(1);
         let mut form = ui
             .form()
             .caption("Untitled - Notepad")
             .position(44, 58)
             .size(600, 404)
             .menu(vm_notepad_menu());
-        add_notepad_edit(&mut form, VM_XP_NOTEPAD, 575, 333);
+        add_notepad_edit(&mut form, VM_XP_NOTEPAD, space, 575, 333);
         XpNotepadVm
     }
 
@@ -2032,13 +1991,14 @@ impl Application for VistaNotepadVm {
 
     fn init(ui: &mut Ui<()>) -> Self {
         setup_vista_vm(ui, 0x3a876c);
+        let space = ui.text_size(" ", false).width.max(1);
         let mut form = ui
             .form()
             .caption("Untitled - Notepad")
             .position(115, 115)
             .size(600, 409)
             .menu(vm_notepad_menu());
-        add_notepad_edit(&mut form, VM_VISTA_NOTEPAD, 567, 328);
+        add_notepad_edit(&mut form, VM_VISTA_NOTEPAD, space, 567, 328);
         VistaNotepadVm
     }
 
@@ -2774,7 +2734,7 @@ fn vm_review() {
         xp_note,
         xp_note_crop,
         |_| {},
-        "The document text is painted on a white Canvas (bevel's Edit is single-line); the system UI font stands in for Notepad's fixed font.",
+        "The document is a Memo (multiline edit) with both bars; the system UI font stands in for Notepad's fixed font.",
         "None measured: the window rectangle and client origin match; the caption/menu/edit geometry is the same as the earlier XP case.",
     );
     compare_vm::<XpNotepadVm>(
@@ -2784,7 +2744,7 @@ fn vm_review() {
         xp_note,
         Rect::new(43, 56, 602, 192),
         open_file_menu::<XpNotepadVm>,
-        "The document text is painted on a white Canvas; the File menu is opened with Alt+Down and uses bevel menu art.",
+        "The document is a Memo; the File menu is opened with Alt+Down and uses bevel menu art.",
         "None measured: the menu bar and File menu items/shortcuts are drawn at the capture's positions.",
     );
 
@@ -2879,7 +2839,7 @@ fn vm_review() {
         vista_note,
         vista_note_crop,
         |_| {},
-        "The document text is painted on a white Canvas; the system UI font stands in for Notepad's fixed font.",
+        "The document is a Memo; the system UI font stands in for Notepad's fixed font.",
         "None measured: the capture's 28 px resizable caption and frame match the theme's.",
     );
     compare_vm::<VistaNotepadVm>(
@@ -2889,8 +2849,8 @@ fn vm_review() {
         vista_note,
         vista_note_crop,
         open_file_menu::<VistaNotepadVm>,
-        "The document text is painted on a white Canvas; the File menu is opened with Alt+Down.",
-        "As 01: the bevel resizable caption is 6 px taller than the capture's.",
+        "The document is a Memo; the File menu is opened with Alt+Down.",
+        "As 01: the capture's caption and frame match the theme's.",
     );
     compare_vm::<VistaMouseButtonsVm>(
         &mut rows,

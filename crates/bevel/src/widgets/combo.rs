@@ -334,6 +334,8 @@ impl<M: 'static> WidgetImpl<M> for ComboBox<M> {
             arrows: true,
             chars: true,
             all_keys: self.open,
+            enter: false,
+            tabs: false,
         }
     }
 

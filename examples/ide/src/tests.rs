@@ -9,6 +9,18 @@ fn harness() -> Harness<Ide> {
     Harness::new(WINDOW.0 as u32 + 20, WINDOW.1 as u32 + 20).expect("a GPU adapter")
 }
 
+/// The modifier for document start/end shortcuts: Command on macOS, Ctrl elsewhere.
+fn command() -> Modifiers {
+    if cfg!(target_os = "macos") {
+        Modifiers {
+            logo: true,
+            ..Modifiers::NONE
+        }
+    } else {
+        Modifiers::CTRL
+    }
+}
+
 /// A point in the design canvas at the centre of component `index`.
 fn design_point(h: &Harness<Ide>, index: usize) -> Point {
     let surface = h
@@ -111,6 +123,63 @@ fn the_view_menu_switches_themes() {
     h.press_key(Key::Enter, Modifiers::NONE);
     let status = h.app().status;
     assert_eq!(h.ui()[status].text(3), Some("Theme: XP, scheme: Luna Blue"));
+}
+
+/// Repaints, then checks that gutter 0 starts at the Memo's first visible line and draws one
+/// number per visible text line (never past the document).
+fn assert_gutter_matches(h: &mut Harness<Ide>, memo: bevel::Handle<bevel::Memo<Msg>>) {
+    h.render();
+    let first = h.ui()[memo].first_visible_line();
+    let visible = h.ui()[memo].visible_lines() as usize;
+    let total = h.ui()[memo].lines().count();
+    let expected = visible.min(total.saturating_sub(first));
+    assert_eq!(
+        h.app().gutter_first[0],
+        first,
+        "gutter starts at the Memo's first visible line"
+    );
+    assert_eq!(
+        h.app().gutter_rows[0],
+        expected,
+        "one number per visible text line"
+    );
+}
+
+#[test]
+fn the_gutter_matches_the_memo_at_each_scroll_position() {
+    let mut h = harness();
+    let memo = h.app().code_cpp;
+    h.focus_widget(memo);
+    assert_gutter_matches(&mut h, memo);
+    assert_eq!(h.app().gutter_first[0], 0);
+
+    let rect = h.widget_rect(memo).expect("the editor is laid out");
+    h.wheel(Point::new(rect.x + 20, rect.y + 20), -1);
+    assert_eq!(h.app().gutter_first[0], 3, "the wheel moved three lines");
+    assert_gutter_matches(&mut h, memo);
+
+    h.press_key(Key::Home, command());
+    assert_eq!(h.app().gutter_first[0], 0);
+    assert_gutter_matches(&mut h, memo);
+
+    h.press_key(Key::PageDown, Modifiers::NONE);
+    assert!(
+        h.app().gutter_first[0] > 0,
+        "PageDown moved the caret past the first page"
+    );
+    assert_gutter_matches(&mut h, memo);
+
+    h.press_key(Key::End, command());
+    let first = h.ui()[memo].first_visible_line();
+    let visible = h.ui()[memo].visible_lines() as usize;
+    let total = h.ui()[memo].lines().count();
+    assert_eq!(
+        first,
+        total.saturating_sub(visible),
+        "Ctrl+End must reveal the last line at the bottom"
+    );
+    assert_gutter_matches(&mut h, memo);
+    h.assert_snapshot("ide_scrolled");
 }
 
 #[test]

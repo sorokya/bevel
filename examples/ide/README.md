@@ -16,9 +16,9 @@ the harness test checks.
 
 ## What is real and what is a stand-in
 
-The toolbar, menus, palette, Object Inspector, project tree, message list, status bar and
-splitters are real bevel widgets. The form designer and the code editor are [`Canvas`]
-drawings, because bevel has no form designer or multi-line editor yet:
+The toolbar, menus, palette, Object Inspector, project tree, message list, status bar,
+splitters and the two code pages are real bevel widgets. Only the form designer and the
+inspector's value cell are [`Canvas`] drawings:
 
 - **Form1**: a dotted design grid with a Button, Edit, Label and CheckBox. Clicking a control
   selects it (eight resize handles); clicking the form background selects the form. The
@@ -26,9 +26,10 @@ drawings, because bevel has no form designer or multi-line editor yet:
   Left, Top, Width, Height, Visible and Enabled. The selected value cell is painted as a
   read-only edit field; pick a property, edit the value in the edit under the list, and the
   designer repaints.
-- **Unit1.cpp / Unit1.h**: line-numbered, read-only code with a small keyword/string/comment
-  colouring. It does not scroll, has no caret or selection, and uses the UI face rather than
-  a monospace strike.
+- **Unit1.cpp / Unit1.h**: live [`Memo`] widgets with the sample source and a line-number
+  gutter that follows their scroll position through the Memo's user-action `on_scroll`
+  message. They edit, select, scroll and undo like a Win32 multiline edit; syntax colouring
+  and find/replace are still missing, and the UI face stands in for a monospace strike.
 
 `GAPS.md` lists everything the real tools do that this demo cannot, with an API suggestion
 for each: docking, tool-window captions, a property grid with inline editors, a real code
@@ -57,6 +58,7 @@ and Vista UI faces and OFL-1.1 for the Vista menu/caption faces. See
   properties and caption;
 - editing the Caption value in the Object Inspector updates the component and the list;
 - the project tree switches the code pages and selects the form;
+- the line-number gutter follows a scroll to the end of the code (`ide_scrolled`);
 - the View menu's Theme submenu switches to XP (asserted through the status bar);
 - hiding the palette reflows the designer and showing it restores the layout.
 

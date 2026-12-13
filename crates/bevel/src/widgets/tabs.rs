@@ -544,6 +544,8 @@ impl<M: 'static> WidgetImpl<M> for TabControl<M> {
             arrows: true,
             chars: false,
             all_keys: false,
+            enter: false,
+            tabs: false,
         }
     }
 
@@ -808,6 +810,8 @@ impl<M: 'static> WidgetImpl<M> for PageControl<M> {
             arrows: true,
             chars: false,
             all_keys: false,
+            enter: false,
+            tabs: false,
         }
     }
 

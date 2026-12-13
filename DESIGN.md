@@ -524,6 +524,14 @@ Wine face used by Classic additionally requires offering its corresponding sourc
 Text editing: caret, selection, clipboard, undo for single-line `Edit` and multi-line
 `Memo`. IME composition through winit's IME events and the WASM hidden `<textarea>`.
 
+`Memo` stores LF (`\n`) and accepts CRLF/lone-CR input, normalizing it; `text()` and copied
+text use LF, and `lines()` walks the lines. It follows VCL's `TMemo` defaults (word wrap on,
+no scroll bars, `WantReturns` on, `WantTabs` off), keeps its caret when focus arrives, and
+uses display-line Up/Down/Page motions (with a sticky column) when wrapped. Tab stops are
+eight space widths. User scroll actions send `on_scroll()` after the position is updated, and
+`first_visible_line`/`line_height`/`visible_lines` let a gutter follow it; programmatic setters
+send nothing. See the "After M4" notes in [M4.md](docs/milestones/M4.md).
+
 ## 10. Input and keyboard
 
 - Focus and tab order (`TabOrder`, `TabStop`), Tab and Shift+Tab, arrow keys inside groups.
@@ -653,8 +661,8 @@ seen" details but are not acceptance gates (the original-art rule in §7.4).
    2026-12-12; see [docs/milestones/M4.md](docs/milestones/M4.md).
 6. **M5 – docking**: virtual and native floating windows, dock guides, layout persistence,
    Wayland work.
-7. **M6 – polish**: PropertyGrid, file dialogs, Memo, AccessKit, documentation, crates.io
-   release.
+7. **M6 – polish**: PropertyGrid, file dialogs, AccessKit, documentation, crates.io
+   release. (`Memo` shipped after M4, ahead of the milestone; see the M4 "After M4" notes.)
 
 ## 18. Open questions
 

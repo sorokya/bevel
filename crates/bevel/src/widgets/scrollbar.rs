@@ -139,11 +139,13 @@ impl<M: 'static> WidgetImpl<M> for ScrollBar<M> {
             arrows: true,
             chars: false,
             all_keys: false,
+            enter: false,
+            tabs: false,
         }
     }
 
     fn paint(&self, cx: &mut PaintCx<'_>) {
-        let mut scroll = self.scroll.clone();
+        let mut scroll = self.scroll;
         scroll.enabled = self.base.enabled;
         let rect = cx.rect;
         scroll.paint(cx, rect);

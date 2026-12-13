@@ -1,6 +1,6 @@
 # Gallery
 
-Every M1 widget on one form, with a scheme and theme switcher.
+Every M1 widget and a small multiline `Memo` on one form, with a scheme and theme switcher.
 
 ```sh
 cargo run -p gallery
@@ -11,8 +11,8 @@ BEVEL_GALLERY_THEME=xp cargo run -p gallery   # start in XP (measurement hook; a
 The View menu switches themes (Classic, XP, Vista) and the active theme's schemes; the row
 below the menu bar does the same. XP has Luna Blue, Olive Green and Silver; Vista has Aero
 Basic. Switching a theme recolors the built-in atlas once and swaps the font family the theme
-asks for. Classic is the default, so its first frame and the committed Classic snapshots are
-unchanged.
+asks for. Classic is the default and needs no theme data; switching back from XP or Vista
+restores it pixel for pixel.
 
 ## Theme fonts
 

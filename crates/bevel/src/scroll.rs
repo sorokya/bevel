@@ -69,7 +69,7 @@ struct Pressed {
 ///
 /// The range is `total` units of which `page` are visible; the position goes from 0 to
 /// `total - page` (Win32's `SCROLLINFO` with `nMin` 0 and `nMax` `total - 1`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Scroll {
     pub orientation: Orientation,
     total: i32,

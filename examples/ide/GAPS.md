@@ -2,10 +2,11 @@
 
 Phase 1 builds the *layout* from existing widgets. Everything below is a feature the
 reference IDEs have that bevel does not, with the real behaviour and a suggested API. Several
-items are visible in the demo as deliberate stand-ins: the form designer and the code editor
-are `Canvas` drawings, the inspector edits values in one `Edit` below the grid rather than in
-the grid, and every pane is a plain `Panel` with a centred caption instead of a docked tool
-window.
+items are visible in the demo as deliberate stand-ins: the form designer is a `Canvas`
+drawing, the inspector edits values in one `Edit` below the grid rather than in the grid, and
+every pane is a plain `Panel` with a centred caption instead of a docked tool window. The two
+code pages are live `Memo` widgets with a line-number gutter; syntax colouring is still
+missing.
 
 The suggestions keep the design rules in `DESIGN.md`: retained widgets, `Handle<W>`,
 messages from user actions only, no `Rc<RefCell<…>>` in app code, no new dependencies, and
@@ -103,9 +104,10 @@ generate handlers. The demo's flat combo is enough for five controls.
 **Real behaviour.** The code pane is a full editor: caret, selection, word wrap off, line and
 column tracking, scrolling, undo/redo, clipboard, find/replace and IME.
 
-**Needed API.** The planned `Memo` widget (`DESIGN.md` §9.3) with `text`, `read_only`,
-`caret`, `selection`, `scroll_to_line`, `on_change`, and the same undo/selection model as
-`Edit`. This is the largest missing widget in the demo; the code pane is a read-only `Canvas`.
+**Now.** `Memo` exists (`text`, `lines`, `read_only`, `caret`, `selection`, `scroll_bars`,
+`on_change`, `on_scroll`, the same undo/selection model as `Edit`) and both code pages use it.
+A `scroll_to_line` helper and a gutter-aware text model are still wanted; the demo has no
+find/replace, and long files are stored as one string.
 
 ### 10. Line-number gutter, breakpoints and folding
 
@@ -114,7 +116,8 @@ and folding markers; clicking the gutter toggles a breakpoint.
 
 **Needed API.** `CodeEditor::gutter(Gutter::Numbers | Breakpoints | Folding)`,
 `on_gutter_click(line, kind)` and `set_line_marker(line, Marker::Breakpoint | Current |
-Error)`. The demo paints numbers into the canvas by hand.
+Error)`. The demo has a plain line-number `Canvas` that follows the Memo's scroll through
+`on_scroll`; breakpoints, folding, the current-line marker and gutter clicks are missing.
 
 ### 11. Syntax colouring and a tokenizer hook
 
@@ -122,8 +125,8 @@ Error)`. The demo paints numbers into the canvas by hand.
 coloured as you type; the language is chosen per file and the palette follows the theme.
 
 **Needed API.** `CodeEditor::highlight(|text, range| -> Vec<Span>)` or a small
-`SyntaxHighlighter` trait, with spans carrying a text role. The demo computes spans once per
-frame setup in `code_segments`, but has no editing or incremental tokenization.
+`SyntaxHighlighter` trait, with spans carrying a text role. The demo showed one static
+colouring pass on a `Canvas`; `Memo` edits plain text, so the code pages are now uncoloured.
 
 ### 12. Code completion, parameter hints and code templates
 
