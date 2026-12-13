@@ -147,6 +147,11 @@ impl StatusBar {
         }
     }
 
+    /// A panel's configured width. The last panel stretches to the bar's end.
+    pub fn panel_width(&self, panel: usize) -> Option<i32> {
+        self.panels.get(panel).map(|panel| panel.width)
+    }
+
     /// Switches to one part showing `text`, or back to the panels with `None`.
     pub fn set_simple_text(&mut self, text: Option<String>) {
         self.simple = text;

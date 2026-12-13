@@ -49,8 +49,8 @@ widgets request through `testing::record_requests` and fails if XP or Vista lack
 `property_grid.rs` (the Object Inspector's grid: navigation, inline editing and integer
 validation, drop-down lists, nested rows, the divider, scrolling, silent setters,
 accessibility and the Classic/XP/Vista/2× snapshots), and the
-tests in `examples/hello`, `examples/gallery`, `examples/explorer`, `examples/appearance`
-and `examples/ide`.
+tests in `examples/hello`, `examples/gallery`, `examples/explorer`, `examples/appearance`,
+`examples/ide` and `examples/workbench`.
 The XP/Vista assertions in `hidpi.rs`, `themes.rs` and `part_coverage.rs` need their theme
 features; the theme suite runs with both:
 
@@ -78,9 +78,9 @@ cargo test -p bevel --features theme-vista vista_fidelity -- --nocapture
 # the tables and ×4 side-by-side crops land under $CARGO_TARGET_DIR/m4-review/.
 ```
 
-The gallery, explorer, appearance and ide examples enable the theme features themselves and load
-the strikes from `assets/fonts/` on desktop (their READMEs list the paths); their snapshots
-include the XP and Vista frames and the switch back to Classic.
+The gallery, explorer, appearance, ide and workbench examples enable the theme features
+themselves and load the strikes from `assets/fonts/` on desktop (their READMEs list the
+paths); their snapshots include the XP and Vista frames and the switch back to Classic.
 
 The committed theme atlases and recipes have their own checks:
 
@@ -142,6 +142,10 @@ the window point the ide logs and waits for its `auto-hidden` log line, so the s
 rather than silently missing a guessed point. Screenshots and the dock log lines check each
 step.
 
+The workbench example then opens its real window and runs Build → Build Solution with the OS
+keyboard, waiting for its `Build succeeded` log line and saving a screenshot. (Its build log
+is appended by an app timer, not in `update`.)
+
 Last it runs the mapper example, which logs its messages and what they did. It picks a tile
 on the palette (a Canvas), paints a stroke on the map (a Viewport) with a left drag, scrolls
 with a right drag and the wheel, zooms with the track bar, generates a map on a background
@@ -181,8 +185,9 @@ direct `npx playwright test` uses the old fixed defaults (8091, or 8092 for meas
 unless `BEVEL_WEB_PORT` is set.
 
 Installs Playwright and its browsers on first use (`tests/web/node_modules`), builds the hello,
-gallery, explorer, mapper, appearance and ide examples for the web, serves them (hello at `/`,
-the others at `/gallery/`, `/explorer/`, `/mapper/`, `/appearance/` and `/ide/`), and runs
+gallery, explorer, mapper, appearance, ide and workbench examples for the web, serves them
+(hello at `/`, the others at `/gallery/`, `/explorer/`, `/mapper/`, `/appearance/`, `/ide/` and
+`/workbench/`), and runs
 `tests/web/*.spec.ts` in three projects: Chromium (WebGL2), Chromium with WebGPU enabled, and
 `chromium-2x`, which runs only `gallery-2x.spec.ts`. That project sets `deviceScaleFactor: 2`
 and captures `gallery-2x.png` at device resolution (1080×840 rather than 540×420 CSS pixels) to
@@ -217,7 +222,9 @@ not the test.
 switches to XP through View → Theme and screenshots the IDE shell in both themes. It then
 floats the Object Inspector through View → Float Active Pane (a virtual tool window over the
 main one), pins the Project Manager and hovers its left auto-hide tab, capturing
-`ide-floating`, `ide-autohide` and `ide-flyout`.
+`ide-floating`, `ide-autohide` and `ide-flyout`. `workbench.spec.ts` opens the designer from
+the Start Page, selects a control, switches to XP and back, and runs Build → Build Solution,
+capturing the Start Page, designer, selection, XP and build frames.
 `mapper.spec.ts` checks the map the app's own wgpu pipeline renders into the
 Viewport's texture (the WebGL2 and WebGPU screenshots are identical, and match the harness),
 paints with the mouse, loads a map through `ui.spawn`, generates one on a timer (there are no
@@ -229,9 +236,10 @@ Each test waits for frames with the `data-bevel-frames` counter that bevel keeps
 clicks with real browser input, compares screenshots, and fails on any console error. The GPU
 backend each browser used is attached to the test as an annotation.
 
-The examples that show XP and Vista (`gallery`, `explorer`, `appearance`, `ide`) enable the
-`theme-xp` and `theme-vista` features in their own `Cargo.toml`; bevel's default feature set
-stays Classic-only. They load the `.bvf` strikes from `assets/fonts/` on desktop (see the
+The examples that show XP and Vista (`gallery`, `explorer`, `appearance`, `ide`,
+`workbench`) enable the `theme-xp` and `theme-vista` features in their own `Cargo.toml`;
+bevel's default feature set stays Classic-only. They load the `.bvf` strikes from
+`assets/fonts/` on desktop (see the
 examples' READMEs) and embed them with `include_bytes!` for the browser, because the fonts are
 not part of the MIT crate. A missing desktop font falls back to MS Sans Serif and is reported
 in the status line or the log.

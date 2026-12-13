@@ -1,0 +1,193 @@
+# Bevel Workbench: gaps against a 2002-era .NET IDE
+
+The workbench recreates Visual Studio .NET 2002's *shape* with bevel's widgets. This file lists
+the features the real environment has that the demo cannot express, with the behaviour and a
+suggested API. It also records the two gaps that the example closed in bevel (categorized
+property rows and the description pane) so the next widget can start from them.
+
+The suggestions keep the design rules in `DESIGN.md`: retained widgets, `Handle<W>`, messages
+from user actions only, no `Rc<RefCell<…>>` in app code, no new dependencies, and no per-frame
+allocation.
+
+## Closed in this example
+
+### 1. Categorized property rows
+
+**Real behaviour.** The Properties window can sort by category. Category headers (Appearance,
+Behavior, Layout, …) span both columns, have a `+`/`−` box, and expand to their properties.
+The categorized view paints white property rows and a grey header band.
+
+**Now.** `PropertyRow::category(name, rows)` creates a `PropertyKind::Category` row: it spans
+both columns, paints `Scheme::button_face` on the window field, starts expanded, and toggles
+with its expander box, Enter, or a double-click. A grid that has a category row paints the
+VS2002 way (white field, black values); a flat grid keeps the CB5 Object Inspector's grey
+field and navy values. The app still chooses the order and the membership; there is no
+`sort` option on the grid.
+
+**Still wanted.** `PropertyGrid::sort(PropertySort::{Name, Category})` with a stable sort of
+app-supplied attributes, per-property category metadata instead of hand-built category rows,
+bold values for modified properties, and a category header part in the XP/Vista atlases.
+
+### 2. Property description pane
+
+**Real behaviour.** A pane under the grid shows the selected property's name and a short
+description, toggled from the Properties window's context menu.
+
+**Now.** `PropertyGrid::description(true)` reserves a 58 px pane; `PropertyRow::description`
+supplies the text; the selected row's name is drawn bold over a wrapped description.
+`selected_description()` exposes it, `set_description_visible` toggles it silently, and
+`PropertyRow::description_text` reads a row's text. Selecting another row updates the pane
+without a message.
+
+**Still wanted.** A draggable divider between grid and pane, a context-menu toggle, rich text
+(or at least a second line of help), and `F1` linking the selected property to Help.
+
+## Window management
+
+### 3. Multiple groups per dock zone
+
+**Real behaviour.** VS2002 stacks several tool groups in one dock zone, each with its own
+caption and tab strip, separated by splitters.
+
+**Now.** M5's group support is in `DockHost`: each zone holds an ordered list of tabbed
+groups, separated by a splitter along the zone's axis (groups stack vertically in left/right
+zones and side by side in top/bottom zones). Dropping on a group edge creates a group at that
+seam; dropping in its middle joins its tabs; an empty group disappears. `Ui::dock_new_group`
+creates one programmatically. `DockLayout` stores each group's weight and active flag (old
+layouts load as one group per side), and Reset Layout restores the arrangement. F6 visits
+every group. The workbench uses one host with two right groups (55/45), which removed the
+nested host and its ~40 px document strip.
+
+### 4. Document tabs vs. tool-window tabs
+
+**Real behaviour.** Document tabs are square, sit on the document strip and group source files;
+tool windows have captions with pin/close and bottom tabs for sibling windows.
+
+**Now.** M5's `DockHost` does both. The workbench uses document tabs for Start Page/designer/
+code and tool captions for the rest. Dragging a tab re-docks it; double-clicking a caption or
+floating title bar toggles the pane.
+
+**Still wanted.** The M5 gaps remain: tab drag-to-reorder, a second document group (tile), a
+modified `*` marker, a close button on every tab, and the overflow dropdown.
+
+### 5. Office-XP flat menus, toolbars and the icon gutter
+
+**Real behaviour.** VS2002's menus and toolbars are flat Office-XP style: no 3-D menu border,
+a hover highlight, a vertical icon gutter in drop-down menus, toolbar grips and an overflow
+chevron. Menus show accelerator underlines only after Alt.
+
+**Now.** `ToolBar::flat(true)` gives flat buttons and the workbench draws original 16×16
+glyphs. `Menu` still paints the Classic raised popup with no icon gutter; accelerator
+underlines follow the theme's `KeyboardCues`.
+
+**Still wanted.** A menu style (`Menu::flat(true)`, icon column width, hover hot-track) and
+toolbar grips/overflow. The icon gutter needs either `MenuItem::image` plus an `ImageList` or a
+shared app image list.
+
+### 6. Embedded combo boxes and drop-downs in toolbars
+
+**Real behaviour.** The standard toolbar has a Find combo; the debugging toolbar has Solution
+Configurations and a Start/Continue drop-down with a green arrow.
+
+**Now.** `ToolBar` has push, check, separator and drop-down (menu) buttons and a fixed 16×16
+icon slot. The workbench's build toolbar uses ordinary buttons; there is no embedded combo.
+
+**Still wanted.** `ToolBar::control(ComboBox::new())` (or a general child slot) and
+`ToolButton::drop_down` with a split arrow. This is the last piece that makes the two toolbar
+rows look right.
+
+### 7. Auto-hide strips with rotated labels and flyouts
+
+**Real behaviour.** A pinned-off pane collapses to a tab with its title rotated 90°; hovering
+opens a flyout over the client area.
+
+**Now.** M5 draws the strip and flyout; the label is stacked letters because the draw list has
+no glyph rotation. The workbench starts with both left panes auto-hidden and the pin/close/
+flyout gestures work.
+
+**Still wanted.** Rotated text in the draw list (or a pre-rotated `.bvf`), the little
+pushpin/close buttons on the strip tab, and Alt+- for the window menu.
+
+## Properties and the object model
+
+### 8. Real property metadata and value editors
+
+**Real behaviour.** A property carries a category, display name, description, default value
+and editor, and the grid sorts, bolds changed values and opens modal font/colour editors.
+Events are a separate tab with a handler gutter.
+
+**Now.** `PropertyRow` has a kind, id, children, expansion and description. The workbench's
+grid edits text/integers, booleans, enums and colours, nests Location/Size/Font rows and uses
+an ellipsis to report that a dialog would open. The app maps each row by hand.
+
+**Still wanted.** A `Property`/`PropertySource` trait (get/set/attributes), a default value
+(so changed rows can be bold), `PropertyGrid::sort`, `PropertyRow::image`, value copy/paste,
+undo, and real font/colour dialogs. The Events tab (and the lightning toolbar button) is only
+a status message here.
+
+### 9. A designer surface
+
+**Real behaviour.** The Windows Forms designer lays out live controls, snaps to a grid, shows
+selection/marquee/resize handles, alignment lines and a component tray, and writes
+`InitializeComponent`.
+
+**Now.** Form1.cs [Design] is a `Canvas` stand-in. Clicking a control selects it and the
+Properties grid edits the model; the designer repaints the values. There is no drag, resize,
+snap, z-order, component tray or code generation.
+
+**Still wanted.** A design-surface widget (or a documented pattern on `Canvas`) with hit
+testing, a snap grid, marquee selection and a component tray. That is explicitly out of scope
+for bevel (DESIGN §1), so the example keeps the stand-in.
+
+### 10. Live code intelligence
+
+**Real behaviour.** The C# editor has IntelliSense, a navigation bar, outlining, a line/column
+status that follows the caret, and a modified marker.
+
+**Now.** Form1.cs is a real `Memo` with a line gutter that follows `on_scroll`, a C# token
+highlighter, and a caret jump from the Task List. `Memo` has no selection/caret-change message,
+so Ln/Col/Ch is updated on text changes, scrolls and programmatic jumps, not on every arrow
+key. There is no completion, outlining, find/replace in the editor, or tab modified marker.
+
+**Still wanted.** `Memo::on_select` (or `on_caret`) for the status bar, an outline/fold model,
+find/replace, and a modified flag the document tab can draw.
+
+## Lists, trees and the start page
+
+### 11. The Toolbox's collapsible category list
+
+**Real behaviour.** The Toolbox has a tab strip of categories, a collapsible list of item
+tiles with 16×16 icons and captions, a pointer tool, scroll arrows, and drag-to-form. Its
+categories are context-sensitive.
+
+**Now.** The workbench's Toolbox is a `TreeView` with category roots and item nodes; the
+flyout shows it. There is no tile layout, pointer state, scroll arrow pair or drag-to-form.
+
+**Still wanted.** A `Toolbox` widget (or a `ListBox` tile mode plus collapsible section
+headers). A categorized `PropertyGrid` could grow a section-list mode, but the tile layout is
+list-specific.
+
+### 12. Start Page hyperlinks and the task list's inline editor
+
+**Real behaviour.** The Start Page is an HTML surface with hoverable links; the Task List has
+an inline "Click here to add a new task" row and category icons.
+
+**Now.** The Start Page is a `Canvas`; click rectangles are app-side and there is no hover
+underline or hand cursor. The Task List is a plain `ListView`; rows jump to code but cannot be
+added or edited.
+
+**Still wanted.** Inline links in `Canvas` (a link part or a `LinkLabel`) and an editable list
+cell/list header. These are small but general; neither is required for the shell's shape.
+
+## Tests and platform
+
+### 13. What the example tests
+
+The harness covers the first frame in all themes, designer selection, property edits,
+Start Page navigation, Solution Explorer switching, Task List jumps, the build timer, sorting,
+category expansion, View toggles, Reset Layout, the stacked right groups and the gutter. The
+browser spec covers the first frame, the designer, selection, the XP theme and a build.
+
+Known limits: the web spec waits 1.2 s for the build's five timer ticks (the harness drives
+`run_timers` directly). The status bar's first panel is 280 px because `StatusBar` only
+stretches its last panel; a flexible middle panel is still missing.

@@ -1,0 +1,380 @@
+//! Bevel Workbench through the harness: the default frame in every theme, designer
+//! selection and the Properties grid, the Start Page and Solution Explorer, the Task List's
+//! jump, the build timer's Output log, sorting, and the View/Window layout commands.
+
+use bevel::{DockSide, Key, Modifiers, Point, PropertyKind, testing::Harness};
+
+use super::{Msg, ThemeChoice, WINDOW, Workbench, line_of, line_offset};
+
+fn harness() -> Harness<Workbench> {
+    Harness::new(WINDOW.0 as u32 + 20, WINDOW.1 as u32 + 20).expect("a GPU adapter")
+}
+
+/// The modifier for document start/end shortcuts: Command on macOS, Ctrl elsewhere.
+fn command() -> Modifiers {
+    if cfg!(target_os = "macos") {
+        Modifiers {
+            logo: true,
+            ..Modifiers::NONE
+        }
+    } else {
+        Modifiers::CTRL
+    }
+}
+
+/// A point in the designer at the centre of component `index`.
+fn design_point(h: &Harness<Workbench>, index: usize) -> Point {
+    let surface = h
+        .widget_rect(h.app().surface)
+        .expect("the designer is laid out");
+    let rect = h.app().components[index].rect();
+    Point::new(
+        surface.x + rect.x + rect.width / 2,
+        surface.y + rect.y + rect.height / 2,
+    )
+}
+
+#[test]
+fn renders_in_every_theme() {
+    let mut h = harness();
+    let classic = h.render();
+    h.assert_snapshot("workbench");
+
+    h.send(Msg::Theme(ThemeChoice::Xp));
+    h.assert_snapshot("workbench_xp");
+    h.send(Msg::Theme(ThemeChoice::Vista));
+    h.assert_snapshot("workbench_vista");
+    h.send(Msg::Theme(ThemeChoice::Classic));
+    assert_eq!(classic, h.render(), "Classic comes back pixel for pixel");
+}
+
+/// Makes the designer the active document, so its canvas is laid out.
+fn show_designer(h: &mut Harness<Workbench>) {
+    let designer = h.app().designer_doc;
+    h.ui().activate_panel(designer);
+    h.render();
+}
+
+#[test]
+fn clicking_a_control_selects_it_and_fills_the_properties_window() {
+    let mut h = harness();
+    show_designer(&mut h);
+    h.click(design_point(&h, 1));
+
+    let (box_handle, properties) = (h.app().object_box, h.app().properties);
+    assert_eq!(h.app().selected, 1);
+    assert_eq!(h.ui()[box_handle].selection(), Some(1));
+    assert_eq!(h.ui()[properties].selected(), Some(super::prop::NAME));
+    assert_eq!(
+        h.ui()[properties].value(super::prop::NAME),
+        Some(&bevel::Value::Text("button1".to_owned()))
+    );
+    assert_eq!(
+        h.ui()[properties]
+            .row_by_id(super::prop::TEXT)
+            .unwrap()
+            .display_text(),
+        "button1"
+    );
+    // The description pane follows the selected property.
+    h.ui()[properties].select(super::prop::TEXT);
+    assert_eq!(
+        h.ui()[properties].selected_description(),
+        Some("The text associated with the object.")
+    );
+    h.assert_snapshot("workbench_selected");
+}
+
+#[test]
+fn editing_a_property_updates_the_control_and_the_grid() {
+    let mut h = harness();
+    show_designer(&mut h);
+    h.click(design_point(&h, 1));
+    let properties = h.app().properties;
+    h.ui()[properties].select(super::prop::TEXT);
+    h.focus_widget(properties);
+    // Enter opens the inline editor with the text selected; typing replaces it.
+    h.press_key(Key::Enter, Modifiers::NONE);
+    h.type_text("Start");
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert_eq!(h.app().components[1].text, "Start");
+    assert_eq!(
+        h.ui()[properties].value(super::prop::TEXT),
+        Some(&bevel::Value::Text("Start".to_owned()))
+    );
+    let status = h.app().status;
+    assert_eq!(h.ui()[status].text(0), Some("button1.Text = Start"));
+}
+
+#[test]
+fn the_start_page_opens_the_designer() {
+    let mut h = harness();
+    let (start, outer) = (h.app().start, h.app().outer);
+    let rect = h.widget_rect(start).expect("the Start Page is laid out");
+    // The first recent-project row, in Start Page coordinates.
+    h.click(Point::new(rect.x + 220, rect.y + 207));
+    assert_eq!(h.ui()[outer].active_document_id(), Some("designer"));
+    assert_eq!(h.app().selected, 0);
+}
+
+#[test]
+fn the_solution_tree_switches_documents_and_properties() {
+    let mut h = harness();
+    let solution = h.app().solution;
+    let outer = h.app().outer;
+    let designer = h.ui()[solution]
+        .find("form1")
+        .expect("the tree has Form1.cs");
+    h.send(Msg::Project(Some(designer)));
+    assert_eq!(h.ui()[outer].active_document_id(), Some("designer"));
+    assert_eq!(h.app().selected, 0);
+
+    let code = h.ui()[solution]
+        .find("assembly")
+        .expect("the tree has AssemblyInfo.cs");
+    h.send(Msg::Project(Some(code)));
+    assert_eq!(h.ui()[outer].active_document_id(), Some("code"));
+
+    let project = h.ui()[solution].find("project").expect("the project node");
+    h.ui()[solution].select(Some(project));
+    h.send(Msg::Project(Some(project)));
+    let status = h.app().status;
+    assert_eq!(h.ui()[status].text(0), Some("Solution Explorer"));
+}
+
+#[test]
+fn task_list_activation_jumps_the_code_caret() {
+    let mut h = harness();
+    let line = line_of("private System.ComponentModel");
+    let (outer, code, status) = (h.app().outer, h.app().code, h.app().status);
+    h.send(Msg::TaskActivated(0));
+    assert_eq!(h.ui()[outer].active_document_id(), Some("code"));
+    assert_eq!(h.ui()[code].caret(), line_offset(line));
+    let position = format!("Ln {line}, Col 1, Ch 1");
+    assert_eq!(h.ui()[status].text(1), Some(position.as_str()));
+}
+
+#[test]
+fn build_solution_appends_to_the_output_on_a_timer() {
+    let mut h = harness();
+    let output = h.app().output;
+    h.send(Msg::BuildSolution);
+    assert_eq!(
+        h.ui()[output].lines().last(),
+        Some("------ Build started: Project: BevelApp1, Configuration: Debug ------")
+    );
+    for _ in 0..5 {
+        h.run_timers();
+    }
+    let text = h.ui()[output].text().to_owned();
+    assert!(
+        text.contains("Build complete -- 0 errors, 0 warnings"),
+        "{text}"
+    );
+    assert!(
+        text.contains("Build: 1 succeeded, 0 failed, 0 skipped"),
+        "{text}"
+    );
+    let status = h.app().status;
+    assert_eq!(h.ui()[status].text(0), Some("Build succeeded"));
+    h.assert_snapshot("workbench_build");
+}
+
+#[test]
+fn sorting_regroups_the_properties_and_keeps_the_selection() {
+    let mut h = harness();
+    let properties = h.app().properties;
+    let sort_bar = h.app().sort_bar;
+    h.ui()[properties].select(super::prop::TEXT);
+    h.send(Msg::Sort(false));
+    assert!(!h.ui()[sort_bar].is_down(0));
+    assert!(h.ui()[sort_bar].is_down(1));
+    assert_eq!(
+        h.ui()[properties].rows().first().map(|row| row.name()),
+        Some("(DataBindings)")
+    );
+    assert_eq!(h.ui()[properties].selected(), Some(super::prop::TEXT));
+
+    h.send(Msg::Sort(true));
+    assert_eq!(
+        h.ui()[properties].rows().first().map(|row| row.name()),
+        Some("Design")
+    );
+    assert!(matches!(
+        h.ui()[properties].rows()[0].kind(),
+        PropertyKind::Category
+    ));
+    assert_eq!(h.ui()[properties].selected(), Some(super::prop::TEXT));
+}
+
+#[test]
+fn a_category_collapses_and_expands_its_rows() {
+    let mut h = harness();
+    let properties = h.app().properties;
+    let design = bevel::PropertyId::new(100);
+    assert_eq!(h.ui()[properties].is_expanded(design), Some(true));
+    h.ui()[properties].expand(design, false);
+    assert_eq!(h.ui()[properties].is_expanded(design), Some(false));
+    assert!(h.ui()[properties].row_by_id(super::prop::NAME).is_some());
+    h.ui()[properties].expand(design, true);
+    assert_eq!(h.ui()[properties].is_expanded(design), Some(true));
+}
+
+#[test]
+fn view_toggles_close_and_reopen_a_pane() {
+    let mut h = harness();
+    let (outer, output) = (h.app().outer, h.app().output_panel);
+    assert_eq!(h.ui()[outer].is_panel_closed("output"), Some(false));
+    h.send(Msg::TogglePane("output"));
+    assert_eq!(h.ui()[outer].is_panel_closed("output"), Some(true));
+    h.render();
+    assert!(h.widget_rect(output).is_none());
+    h.send(Msg::TogglePane("output"));
+    assert_eq!(h.ui()[outer].is_panel_closed("output"), Some(false));
+    h.render();
+    assert!(h.widget_rect(output).is_some());
+}
+
+#[test]
+fn window_reset_layout_restores_the_auto_hidden_left_panes() {
+    let mut h = harness();
+    let (outer, toolbox) = (h.app().outer, h.app().toolbox_panel);
+    assert_eq!(
+        h.ui()[outer].panel_state("toolbox"),
+        Some(bevel::DockPanelState::AutoHidden)
+    );
+    h.ui().float(toolbox, bevel::Rect::new(160, 70, 260, 280));
+    h.render();
+    assert_eq!(
+        h.ui()[outer].panel_state("toolbox"),
+        Some(bevel::DockPanelState::Floating)
+    );
+    h.send(Msg::ResetLayout);
+    assert_eq!(
+        h.ui()[outer].panel_state("toolbox"),
+        Some(bevel::DockPanelState::AutoHidden)
+    );
+    assert_eq!(
+        h.ui()[outer].panel_state("server"),
+        Some(bevel::DockPanelState::AutoHidden)
+    );
+    assert_eq!(h.ui()[outer].active_document_id(), Some("start"));
+    let groups = h.ui()[outer].layout().groups;
+    assert_eq!(
+        groups
+            .iter()
+            .filter(|group| group.side == DockSide::Right)
+            .count(),
+        2,
+        "Reset Layout restores the two right groups"
+    );
+    assert!(
+        groups
+            .iter()
+            .any(|group| group.side == DockSide::Right && group.weight == 55),
+        "the 55/45 split is restored"
+    );
+}
+
+#[test]
+fn the_properties_window_sits_below_the_solution_explorer() {
+    let mut h = harness();
+    h.render();
+    let (solution, properties, host) = (
+        h.app().solution_panel,
+        h.app().properties_panel,
+        h.app().outer,
+    );
+    let solution_rect = h
+        .widget_rect(solution)
+        .expect("Solution Explorer is laid out");
+    let properties_rect = h.widget_rect(properties).expect("Properties is laid out");
+    assert!(
+        solution_rect.bottom() < properties_rect.y,
+        "the two right groups are stacked"
+    );
+    assert!(
+        properties_rect.y - solution_rect.bottom() <= 30,
+        "only the group splitter and the Solution Explorer tab strip separate them"
+    );
+    assert_eq!(h.ui()[host].panel_side("solution"), Some(DockSide::Right));
+    assert_eq!(h.ui()[host].panel_side("properties"), Some(DockSide::Right));
+    let ratio = solution_rect.height as f32 / properties_rect.height as f32;
+    assert!(
+        (1.1..=1.4).contains(&ratio),
+        "the groups are roughly 55/45: {ratio}"
+    );
+}
+
+#[test]
+fn the_auto_hidden_strips_leave_the_designer_room() {
+    let mut h = harness();
+    show_designer(&mut h);
+    let surface = h
+        .widget_rect(h.app().surface)
+        .expect("the designer is laid out");
+    // Both left panes are auto-hidden, so the document area starts at the left strip.
+    let outer = h.app().outer;
+    let left_strip = h.widget_rect(outer).and_then(|host| {
+        h.ui()[outer]
+            .auto_hide_rect("toolbox")
+            .map(|rect| host.x + rect.x)
+    });
+    if let Some(strip) = left_strip {
+        assert!(surface.x > strip, "the designer starts right of the strip");
+    }
+    assert!(surface.width > 600, "the designer gets the centre");
+}
+
+#[test]
+fn the_gutter_follows_the_code_page() {
+    let mut h = harness();
+    let (code, code_doc) = (h.app().code, h.app().code_doc);
+    h.ui().activate_panel(code_doc);
+    h.render();
+    assert_eq!(h.ui()[code].line_height(), 15, "10 pt bevel Mono");
+    let first = h.ui()[code].first_visible_line();
+    let visible = h.ui()[code].visible_lines() as usize;
+    let total = h.ui()[code].lines().count();
+    assert_eq!(h.app().gutter_first, first);
+    assert_eq!(
+        h.app().gutter_rows,
+        visible.min(total.saturating_sub(first))
+    );
+    h.focus_widget(code);
+    h.press_key(Key::End, command());
+    assert!(h.app().gutter_first > 0, "the end scrolls the page");
+    h.render();
+    let first = h.ui()[code].first_visible_line();
+    assert_eq!(h.app().gutter_first, first);
+}
+
+#[test]
+fn the_status_panels_fit_every_theme() {
+    let mut h = harness();
+    let status = h.app().status;
+    let texts = [
+        "Ready",
+        "Selected: checkBox1",
+        "button1.Text = Start",
+        "Theme: Classic",
+        "Theme: XP, scheme: Luna Blue",
+        "Theme: XP, scheme: Luna Olive Green",
+        "Theme: Vista, scheme: Aero Basic",
+    ];
+    for theme in [
+        bevel::Theme::classic(),
+        bevel::Theme::xp().expect("XP"),
+        bevel::Theme::vista().expect("Vista"),
+    ] {
+        h.ui().set_theme(theme);
+        let width = h.ui()[status].panel_width(0).expect("the status panel");
+        for text in texts {
+            let needed = h.ui().text_size(text, false).width + 8;
+            assert!(
+                width >= needed,
+                "the {width}px status panel fits {text:?} ({needed}px)"
+            );
+        }
+    }
+}

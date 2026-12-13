@@ -778,6 +778,24 @@ impl<M: Send + 'static> Ui<M> {
         (panel, content)
     }
 
+    /// Moves a dock panel into a new group appended to `side`'s zone. A left/right zone
+    /// stacks its groups with a splitter between; a top/bottom zone places them side by side.
+    /// Silent. Use it to build VS2002's two right-hand groups: the second call puts the
+    /// pane below the first group.
+    pub fn dock_new_group(&mut self, panel: Handle<crate::DockPanel>, side: crate::DockSide) {
+        let Some(host) = self.host_owning(panel.id) else {
+            return;
+        };
+        let Some(entry) = self.widgets.get_mut(host) else {
+            return;
+        };
+        if let Some(host) = downcast_mut::<M, crate::DockHost<M>>(&mut *entry.widget) {
+            host.new_group(panel.id, side);
+        }
+        let form = entry.form;
+        self.invalidate(form);
+    }
+
     /// Moves a dock panel to `target`'s group or to an edge. `DockSide::Tabbed` joins the
     /// target panel's group; `DockSide::Centre` makes it a document. Silent.
     pub fn dock_to(

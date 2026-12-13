@@ -644,3 +644,198 @@ fn floating_windows_render_at_2x() {
     h.ui().float(inspector, Rect::new(130, 55, 240, 260));
     h.assert_snapshot("dock_floating_2x");
 }
+
+#[test]
+fn a_zone_holds_stacked_groups_with_a_splitter() {
+    let mut h = harness();
+    let (host, inspector, project) = (h.app().host, h.app().inspector, h.app().project);
+    h.ui().dock_new_group(project, DockSide::Left);
+    h.render();
+    let inspector_rect = h.widget_rect(inspector).expect("the first group");
+    let project_rect = h.widget_rect(project).expect("the second group");
+    assert!(
+        inspector_rect.bottom() < project_rect.y,
+        "the left groups are stacked with a splitter between"
+    );
+    assert_eq!(
+        h.ui()[host]
+            .layout()
+            .groups
+            .iter()
+            .filter(|group| group.side == DockSide::Left)
+            .count(),
+        2
+    );
+    assert_eq!(h.ui()[host].active_panel_id(), Some("project"));
+
+    // Drag the group splitter down: the first group grows, the second shrinks.
+    let before = inspector_rect.height;
+    let from = Point::new(inspector_rect.x + 10, inspector_rect.bottom() + 1);
+    h.drag(from, Point::new(from.x, from.y + 36));
+    let after = h.widget_rect(inspector).expect("still laid out").height;
+    assert!(
+        after >= before + 30,
+        "the group splitter resized the groups: {before} -> {after}"
+    );
+    assert!(h.app().log.contains(&Msg::LayoutChanged));
+}
+
+#[test]
+fn dropping_on_a_group_edge_creates_a_new_group() {
+    let mut h = harness();
+    let (host, help) = (h.app().host, h.app().help);
+    let host_rect = h.widget_rect(host).expect("the host is laid out");
+    let help_rect = h.widget_rect(help).expect("the help pane is laid out");
+    let from = Point::new(help_rect.x + 40, help_rect.y + 6);
+    let to = Point::new(host_rect.x + 20, host_rect.bottom() - 8);
+    h.pointer_move(from);
+    h.pointer_down();
+    h.pointer_move(Point::new(from.x - 30, from.y + 10));
+    h.pointer_move(to);
+    assert!(
+        h.ui()[host].drop_rect().is_some(),
+        "the group edge shows a drop guide"
+    );
+    h.pointer_up();
+    assert_eq!(h.ui()[host].panel_side("help"), Some(DockSide::Left));
+    assert_eq!(
+        h.ui()[host]
+            .layout()
+            .groups
+            .iter()
+            .filter(|group| group.side == DockSide::Left)
+            .count(),
+        2,
+        "the drop created a second left group"
+    );
+    assert!(h.app().log.contains(&Msg::LayoutChanged));
+
+    // Closing the only pane of the new group removes the group.
+    h.ui().close_panel(help);
+    assert_eq!(
+        h.ui()[host]
+            .layout()
+            .groups
+            .iter()
+            .filter(|group| group.side == DockSide::Left)
+            .count(),
+        1,
+        "an empty group disappears"
+    );
+}
+
+#[test]
+fn groups_survive_the_layout_round_trip_and_weights() {
+    let mut h = harness();
+    let (host, project) = (h.app().host, h.app().project);
+    h.ui().dock_new_group(project, DockSide::Left);
+    let mut saved = h.ui().dock_layout(host).expect("a host");
+    for group in &mut saved.groups {
+        if group.side == DockSide::Left {
+            group.weight = if group.group == 0 { 40 } else { 60 };
+        }
+    }
+    h.ui().apply_dock_layout(host, &saved);
+    h.render();
+    let first = h
+        .widget_rect(h.app().inspector)
+        .expect("first group")
+        .height;
+    let second = h.widget_rect(project).expect("second group").height;
+    assert!(
+        second > first,
+        "the 40/60 weights survive: {first} vs {second}"
+    );
+    let round_trip = h.ui().dock_layout(host).expect("a host");
+    assert_eq!(round_trip, saved);
+    h.ui().reset_dock_layout(host);
+    h.ui().apply_dock_layout(host, &saved);
+    assert_eq!(h.ui().dock_layout(host), Some(saved));
+}
+
+#[test]
+fn an_old_layout_puts_panels_in_one_group() {
+    let text = r#"(
+        panels: [
+            (id: "inspector", side: Left, document: false, closed: false, active: true, order: 0),
+            (id: "project", side: Left, document: false, closed: false, active: false, order: 1),
+        ],
+        sizes: (left: 210, right: 220, top: 160, bottom: 150),
+    )"#;
+    let layout = DockLayout::load(text).expect("an old layout loads");
+    assert!(layout.groups.is_empty(), "old layouts have no group list");
+    let mut h = harness();
+    let host = h.app().host;
+    h.ui().apply_dock_layout(host, &layout);
+    let applied = h.ui().dock_layout(host).expect("a host");
+    assert_eq!(
+        applied
+            .groups
+            .iter()
+            .filter(|group| group.side == DockSide::Left)
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn f6_visits_every_group() {
+    let mut h = harness();
+    let (host, project) = (h.app().host, h.app().project);
+    h.ui().dock_new_group(project, DockSide::Left);
+    h.ui().focus(host);
+    let mut seen = Vec::new();
+    for _ in 0..10 {
+        if let Some(id) = h.ui()[host].active_panel_id().map(str::to_owned) {
+            seen.push(id);
+        }
+        h.press_key(Key::F(6), Modifiers::NONE);
+    }
+    for id in ["inspector", "project", "help", "messages"] {
+        assert!(
+            seen.iter().any(|seen| seen == id),
+            "F6 visited {id}: {seen:?}"
+        );
+    }
+}
+
+#[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
+#[test]
+fn renders_two_groups_in_every_theme() {
+    let mut h = harness();
+    let project = h.app().project;
+    h.ui().dock_new_group(project, DockSide::Left);
+    h.assert_snapshot("dock_groups_classic");
+    h.ui()
+        .set_theme(bevel::Theme::xp().expect("XP is embedded"));
+    h.assert_snapshot("dock_groups_xp");
+    h.ui()
+        .set_theme(bevel::Theme::vista().expect("Vista is embedded"));
+    h.assert_snapshot("dock_groups_vista");
+}
+
+#[test]
+fn closing_and_reopening_a_pane_restores_its_group() {
+    let mut h = harness();
+    let (host, project) = (h.app().host, h.app().project);
+    h.ui().dock_new_group(project, DockSide::Left);
+    h.ui().close_panel(project);
+    assert_eq!(h.ui()[host].is_panel_closed("project"), Some(true));
+    h.ui().show_panel(project);
+    h.render();
+    let inspector = h.widget_rect(h.app().inspector).expect("the first group");
+    let project = h.widget_rect(project).expect("the restored group");
+    assert!(
+        project.y > inspector.bottom(),
+        "the reopened pane returns below the first group, not into its tabs"
+    );
+    assert_eq!(
+        h.ui()[host]
+            .layout()
+            .groups
+            .iter()
+            .filter(|group| group.side == DockSide::Left)
+            .count(),
+        2
+    );
+}

@@ -182,10 +182,13 @@ auto-hide panes, or float as their own windows. Documents are tabbed.
   serde). The app decides where to store it.
 - **M5 phase 1** implements the in-window host: `DockHost` fills a client area with left,
   right, top and bottom tool zones around a central document area, with host-drawn
-  splitters. `DockPanel`s have VS2002 tool captions (title, close, pin), share a zone as
-  bottom tabs, or open as top-tabbed documents. Dragging a caption or tab shows the library's
-  translucent target, centre cross and edge markers. `DockLayout` is RON keyed by
-  `DockPanel::id`.
+  splitters. A zone holds one or more groups (stacked vertically in left/right zones,
+  side-by-side in top/bottom zones), each group a tabbed set with its own caption and bottom
+  tabs; group splitters resize them, and a drop on a group edge inserts a group. `DockPanel`s
+  have VS2002 tool captions (title, close, pin), share a group as bottom tabs, or open as
+  top-tabbed documents. Dragging a caption or tab shows the library's translucent target,
+  centre cross and edge markers. `DockLayout` is RON keyed by `DockPanel::id`, with group
+  indices/weights and defaults that keep old layouts loading.
 - **M5 phase 2** adds floating panes and auto-hide. A floating pane moves into a small `Form`
   with `BorderStyle::ToolWindow` (thin border, small title, one close button): a native
   frameless window owned by the main window on desktop, a virtual window under WASM, tests

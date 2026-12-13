@@ -31,7 +31,8 @@ pub use check::{CheckBox, CheckState, RadioButton};
 pub use combo::{ComboBox, ComboStyle};
 pub use container::{Bevel, GroupBox, Panel};
 pub use dock::{
-    DockHost, DockLayout, DockPanel, DockPanelLayout, DockPanelState, DockRect, DockSide, DockSizes,
+    DockGroupLayout, DockHost, DockLayout, DockPanel, DockPanelLayout, DockPanelState, DockRect,
+    DockSide, DockSizes,
 };
 pub use edit::Edit;
 pub use header::{Column, Header};

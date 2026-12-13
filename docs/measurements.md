@@ -342,6 +342,12 @@ is 3614.6 KiB (1447.1 gzipped) and native is unchanged, so embedding bevel Mono 
 `assets/fonts/`). `bevel-mono-smooth.bvf` (778,376 bytes) is used only by the Vista Notepad
 lookalike in the test binary, not by an example.
 
+The `workbench` example (added after M5) embeds the same strikes as `ide`, including bevel
+Mono for its C# page. Measured 2026-12-13 with `cargo xtask size --example workbench`: WASM
+3846.9 KiB (1526.6 KiB gzipped), native 14527.9 KiB (4514.8 KiB gzipped), and 155.7 KiB
+(23.4 KiB gzipped) of `wasm-bindgen` glue. The extra docking host and categorized property
+grid do not change the atlas or add a dependency.
+
 ### Startup, idle memory and idle CPU
 
 Linux laptop, 5 runs each, median startup and RSS, worst idle CPU. `gallery` and `appearance`

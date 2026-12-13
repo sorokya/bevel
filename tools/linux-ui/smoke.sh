@@ -14,16 +14,17 @@ set -euo pipefail
 which=${1:-all}
 out=/src/target/linux-ui
 mkdir -p "$out"
-export RUST_LOG=${RUST_LOG:-bevel::dev=debug,bevel=info,gallery=info,explorer=info,mapper=info,ide=info,wgpu=warn}
+export RUST_LOG=${RUST_LOG:-bevel::dev=debug,bevel=info,gallery=info,explorer=info,mapper=info,ide=info,workbench=info,wgpu=warn}
 
 echo "== building"
-cargo build --quiet --locked --package hello --package gallery --package explorer --package mapper --package ide --package wl-input
+cargo build --quiet --locked --package hello --package gallery --package explorer --package mapper --package ide --package workbench --package wl-input
 cargo test --quiet --locked --package bevel --package hello 2>&1 | grep -E "test result|FAILED|panicked" || true
 app=$CARGO_TARGET_DIR/debug/hello
 gallery=$CARGO_TARGET_DIR/debug/gallery
 explorer=$CARGO_TARGET_DIR/debug/explorer
 mapper=$CARGO_TARGET_DIR/debug/mapper
 ide=$CARGO_TARGET_DIR/debug/ide
+workbench=$CARGO_TARGET_DIR/debug/workbench
 
 fail() { echo "FAIL ($desktop): $*" >&2; exit 1; }
 
@@ -313,6 +314,18 @@ x11() {
     echo "x11: the pin auto-hid the pane and its tab opened a flyout"
     kill "$pid"
 
+    log=$out/x11-workbench.log
+    "$workbench" >"$log" 2>&1 &
+    pid=$!
+    wait_for grep -q "first frame presented" "$log"
+    wid=$(xdotool search --sync --name '^Bevel Workbench' | head -1)
+    xdotool windowactivate --sync "$wid"
+    x11_keys alt+b Return
+    wait_for grep -q "Build succeeded" "$log"
+    echo "x11: the workbench built from its Build menu"
+    import -window root "$out/x11-workbench.png"
+    kill "$pid"
+
     log=$out/x11-explorer.log
     "$explorer" >"$log" 2>&1 &
     pid=$!
@@ -491,6 +504,19 @@ CONF
     sleep 0.8
     grim "$out/wayland-ide-flyout.png"
     echo "wayland: the pin auto-hid the pane and its tab opened a flyout"
+    kill "$pid"
+
+    log=$out/wayland-workbench.log
+    "$workbench" >"$log" 2>&1 &
+    pid=$!
+    wait_for grep -q "first frame presented" "$log"
+    wait_for bash -c 'swaymsg -t get_tree | jq -e ".. | objects | select(.name? // \"\" | startswith(\"Bevel Workbench\"))" >/dev/null'
+    swaymsg '[title="^Bevel Workbench"] focus' >/dev/null
+    sleep 0.3
+    wayland_keys alt+b Return
+    wait_for grep -q "Build succeeded" "$log"
+    grim "$out/wayland-workbench.png"
+    echo "wayland: the workbench built from its Build menu"
     kill "$pid"
 
     log=$out/wayland-explorer.log

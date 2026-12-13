@@ -10,7 +10,7 @@ use bevel::{
     Application, Button, CheckState, Color, Font, Handle, Key, Modifiers, Point, Rect, Scheme, Ui,
     Value, testing::Harness,
 };
-use bevel::{PropertyGrid, PropertyId, PropertyRow};
+use bevel::{PropertyGrid, PropertyId, PropertyKind, PropertyRow};
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
 #[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
@@ -607,4 +607,180 @@ fn tab_walks_the_rows_and_leaves_at_the_ends() {
     h.ui()[grid].select(COMPONENT);
     h.press_key(Key::Tab, Modifiers::NONE);
     assert!(h.has_focus(after), "focus left the grid at its last row");
+}
+
+// --- Categorized rows and the description pane (VS2002's Properties window) ---
+
+const CAT_APPEARANCE: PropertyId = PropertyId::new(200);
+const CAT_BACK_COLOR: PropertyId = PropertyId::new(201);
+const CAT_TEXT: PropertyId = PropertyId::new(202);
+const CAT_LAYOUT: PropertyId = PropertyId::new(203);
+const CAT_LOCATION: PropertyId = PropertyId::new(204);
+const CAT_LOCATION_X: PropertyId = PropertyId::new(205);
+const CAT_BEHAVIOR: PropertyId = PropertyId::new(206);
+const CAT_ENABLED: PropertyId = PropertyId::new(207);
+
+struct CategoryApp {
+    grid: Handle<PropertyGrid<Msg>>,
+}
+
+fn category_rows() -> Vec<PropertyRow> {
+    vec![
+        PropertyRow::category(
+            "Appearance",
+            vec![
+                PropertyRow::color("BackColor", Color::rgb(0xf0f0f0))
+                    .id(CAT_BACK_COLOR)
+                    .description("The background colour of the control."),
+                PropertyRow::text("Text", "Form1")
+                    .id(CAT_TEXT)
+                    .description("The text associated with the control."),
+            ],
+        )
+        .id(CAT_APPEARANCE),
+        PropertyRow::category(
+            "Layout",
+            vec![
+                PropertyRow::ellipsis("Location", "0, 0")
+                    .id(CAT_LOCATION)
+                    .description("The upper-left corner of the control, in pixels.")
+                    .child(
+                        PropertyRow::integer("X", 0, 0, 4000)
+                            .id(CAT_LOCATION_X)
+                            .description("The horizontal position."),
+                    ),
+            ],
+        )
+        .id(CAT_LAYOUT),
+        PropertyRow::category(
+            "Behavior",
+            vec![
+                PropertyRow::bool("Enabled", true)
+                    .id(CAT_ENABLED)
+                    .description("Determines whether the control responds to input."),
+            ],
+        )
+        .id(CAT_BEHAVIOR),
+    ]
+}
+
+impl Application for CategoryApp {
+    type Message = Msg;
+
+    fn init(ui: &mut Ui<Msg>) -> Self {
+        ui.set_font(Font::from_bytes(FONT).expect("valid font"));
+        #[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
+        {
+            ui.set_theme_font(
+                "bevel XP Sans",
+                Font::from_bytes(XP_FONT).expect("the XP strike"),
+            );
+            ui.set_theme_font(
+                "bevel Caption Sans",
+                Font::from_bytes(CAPTION_FONT).expect("the caption strike"),
+            );
+            ui.set_theme_font(
+                "bevel UI Sans",
+                Font::from_bytes(VISTA_FONT).expect("the Vista strike"),
+            );
+            ui.set_theme_font(
+                "bevel Vista UI Sans",
+                Font::from_bytes(VISTA_UI_FONT).expect("the Vista UI strike"),
+            );
+        }
+        let mut form = ui
+            .form()
+            .caption("Categorized properties")
+            .position(8, 8)
+            .size(360, 340);
+        let mut widget = PropertyGrid::new()
+            .name("Properties")
+            .description(true)
+            .bounds(10, 10, 320, 300);
+        for row in category_rows() {
+            widget = widget.row(row);
+        }
+        let grid = form.add(widget.on_change(Msg::Change).on_select(Msg::Select));
+        CategoryApp { grid }
+    }
+
+    fn update(&mut self, message: Msg, _ui: &mut Ui<Msg>) {
+        let _ = message;
+    }
+}
+
+fn category_harness() -> Harness<CategoryApp> {
+    Harness::new(400, 380).expect("a GPU adapter")
+}
+
+#[test]
+fn renders_the_categories_and_the_description_pane() {
+    let mut h = category_harness();
+    let grid = h.app().grid;
+    h.ui()[grid].select(CAT_TEXT);
+    h.assert_snapshot("property_grid_categories");
+    #[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
+    {
+        h.ui()
+            .set_theme(Theme::xp().expect("the XP theme is embedded"));
+        h.assert_snapshot("property_grid_categories_xp");
+        h.ui()
+            .set_theme(Theme::vista().expect("the Vista theme is embedded"));
+        h.assert_snapshot("property_grid_categories_vista");
+    }
+}
+
+#[test]
+fn the_description_pane_follows_the_selection() {
+    let mut h = category_harness();
+    let grid = h.app().grid;
+    h.ui()[grid].select(CAT_BACK_COLOR);
+    assert_eq!(
+        h.ui()[grid].selected_description(),
+        Some("The background colour of the control.")
+    );
+    h.ui()[grid].select(CAT_TEXT);
+    assert_eq!(
+        h.ui()[grid].selected_description(),
+        Some("The text associated with the control.")
+    );
+    h.ui()[grid].select(CAT_ENABLED);
+    assert_eq!(
+        h.ui()[grid].selected_description(),
+        Some("Determines whether the control responds to input.")
+    );
+}
+
+#[test]
+fn category_rows_span_the_grid_and_expand() {
+    let mut h = category_harness();
+    let grid = h.app().grid;
+    assert!(matches!(
+        h.ui()[grid].rows()[0].kind(),
+        PropertyKind::Category
+    ));
+    assert_eq!(h.ui()[grid].is_expanded(CAT_APPEARANCE), Some(true));
+    h.ui()[grid].select(CAT_APPEARANCE);
+    h.focus_widget(grid);
+    // Enter on a category toggles its children, as the 2002 inspector does.
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert_eq!(h.ui()[grid].is_expanded(CAT_APPEARANCE), Some(false));
+    assert!(h.ui()[grid].row_by_id(CAT_TEXT).is_some());
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert_eq!(h.ui()[grid].is_expanded(CAT_APPEARANCE), Some(true));
+    // The nested Location row keeps its own expander inside the category.
+    assert_eq!(h.ui()[grid].is_expanded(CAT_LOCATION), Some(false));
+    h.ui()[grid].expand(CAT_LOCATION, true);
+    assert_eq!(h.ui()[grid].is_expanded(CAT_LOCATION), Some(true));
+}
+
+#[test]
+fn the_description_pane_can_be_hidden() {
+    let mut h = category_harness();
+    let grid = h.app().grid;
+    assert!(h.ui()[grid].description_visible());
+    h.ui()[grid].set_description_visible(false);
+    assert!(!h.ui()[grid].description_visible());
+    h.ui()[grid].set_description_visible(true);
+    assert!(h.ui()[grid].description_visible());
 }

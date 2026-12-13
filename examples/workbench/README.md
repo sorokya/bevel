@@ -1,0 +1,130 @@
+# Bevel Workbench
+
+A 2002-era .NET-style IDE shell built from bevel's widgets: the flat menu and toolbar rows,
+auto-hidden Toolbox and Server Explorer, Start Page, form designer and C# code editor, tabbed
+Solution Explorer and Class View, categorized Properties window, Output/Task List/Find Results
+tabs and status bar of a Visual Studio .NET 2002-era environment, under the original name
+**Bevel Workbench**. No product names, logos, icons or splash art are used; every glyph is an
+original 16×16 drawing in `src/glyphs.rs`, and the Start Page and designer are original
+`Canvas` illustrations.
+
+```sh
+cargo run -p workbench
+```
+
+Classic is the default theme. **View → Theme** switches the whole window between Classic, XP
+and Vista, using the same font strikes as the gallery. Classic returns pixel for pixel, as the
+harness test checks.
+
+## What is real and what is a stand-in
+
+The menus, two toolbars, dock hosts, Solution Explorer, Class View, Properties window, Output,
+Task List, Find Results, status bar, splitters and the code page are real bevel widgets. The
+left panes live in a `DockHost` and start **auto-hidden** (the two vertical edge strips);
+hover one for its flyout. The right column is a second `DockHost`: Solution Explorer and Class
+View share its top group, Properties is its bottom group. The centre documents (Start Page,
+Form1.cs [Design], Form1.cs) and the bottom tool tabs are in the first host. Drag a caption or
+tab to re-dock a pane, drop one outside a host to float it, pin a pane to collapse it, use
+View to reopen a closed pane, and Window → Reset Layout to restore the default arrangement. F6
+/ Shift+F6 cycle panes.
+
+- **Start Page** is a [`Canvas`] drawing with an original banner, link column and recent
+  project list. Clicking the first project row opens the designer; the other rows and links
+  report in the status bar.
+- **Form1.cs [Design]** is a designer stand-in, drawn like `examples/ide`: an original white
+  form with a dotted grid, a Button, Label, TextBox and CheckBox. Clicking a control selects
+  it (eight handles); the object box and Properties window follow the selection. Edits in the
+  grid move/resize/retext the stand-in and repaint the designer.
+- **Form1.cs** is a live [`Memo`] with a line-number gutter, 10 pt bevel Mono (Courier New
+  metrics), and a C# token pass: keywords blue, comments green, strings dark red (VS2002's
+  defaults, marked **Derived** below).
+- **Solution Explorer** is a `TreeView` with a small toolbar; selecting `Form1.cs` opens the
+  designer and shows the form's properties, `AssemblyInfo.cs` opens the code page.
+  **Class View** is a second tree. The two are bottom tabs in the top-right group.
+- **Properties** has the object combo, a Categorized/Alphabetic toolbar, a real
+  [`PropertyGrid`] with category rows and a description pane, and the form/control properties.
+  The grid uses the new categorized row API: category bands span both columns, expand and
+  collapse, and the pane under the grid shows the selected row's description. Alphabetic sort
+  flattens the same rows and sorts them by name.
+- **Output** is a read-only `Memo`. Build → Build Solution appends the log through an app timer
+  (not in `update`), then reports `Build succeeded`.
+- **Task List** is a `ListView` with `!/Description/File/Line` columns; double-clicking a row
+  opens Form1.cs and puts the caret on that line. **Find Results** is the same with search
+  hits.
+
+`GAPS.md` lists everything the real environment does that this demo cannot, with an API
+suggestion for each, and separates the gaps this example closed in bevel from the ones it only
+documents.
+
+## Measurements
+
+The layout was checked against archived 2002/2003 screenshots at 96 DPI: Code Magazine's
+January 2002 "20 Cool Visual Studio .NET IDE Features" figures (the IDE shell and tool
+windows) and InformIT's *Sams Teach Yourself Visual C# .NET* Properties-window figure. Only
+measurements and colours were taken; no pixels or artwork were copied.
+
+| Item | Measured | In Bevel Workbench |
+|---|---:|---|
+| Caption bar (XP Luna) | 20 px | 19 px (`ThemeMetrics` caption) |
+| Menu bar | 20 px | 19–21 px (theme menu metrics) |
+| Each toolbar row | 24 px | 24 px (16 px glyph + padding) |
+| Document tab strip | ~21 px, 20 px tabs | theme `tab_height` + 2 px |
+| Left auto-hide strip | 26 px | theme caption height + 4 (≥16) |
+| Tool-window caption | 18–20 px | theme tool-caption height |
+| Status bar | 22 px | 20 px (`StatusBar` default; difference **Derived**) |
+| Property grid row | 16 px | 16 px (13 px cell + 3, all themes) |
+| Property name/value split | ~48 % name | 45 % (bevel default) |
+| Description pane | ~58 px, name + 2 wrapped lines | 58 px |
+| Categorized header band | ~`#D0D0D0` on white rows | `Scheme::button_face` on `window` |
+| Selected property name cell | dark fill, white value cell | sunken name frame, white editor (**Derived**) |
+
+Derived, not seen in the references:
+
+- The status bar is the widget's 20 px default rather than a measured 22 px; the workbench
+  keeps the cross-app status bar metrics.
+- Category names are drawn in `gray_text` at the ordinary UI weight; the reference makes their
+  exact weight/colour hard to read through JPEG/GIF compression.
+- The C# editor colours are the 2002 defaults recorded in Microsoft's documentation (blue
+  keywords, green comments, dark-red strings), because no lossless editor capture was
+  available. Comments are not italic: bevel has no italic strike.
+- The Start Page's banner, link column and project table are an original design; VS2002's
+  Start Page art is deliberately not reproduced.
+- The right column's two groups use the new per-zone group support: the group tab strip and a
+  3 px splitter separate Solution Explorer from Properties, as VS2002 does.
+
+## Theme fonts
+
+bevel is MIT and ships no font data. This example enables `theme-xp` and `theme-vista` and
+loads `bevel-xp-sans.bvf`, `bevel-ui-sans.bvf`, `bevel-vista-sans.bvf`,
+`bevel-caption-sans.bvf` and the editor's `bevel-mono.bvf` from `assets/fonts/`. Native builds
+search `$BEVEL_FONTS`, the current directory's `assets/fonts/`, the workspace's
+`assets/fonts/`, and the executable's `assets/fonts/` or `fonts/`; a missing family falls back
+to the classic UI face and is logged. The browser build embeds the same strikes with
+`include_bytes!`.
+
+**Distribution:** shipping the app means shipping the strikes' licenses: Apache-2.0 for the XP
+and Vista UI faces and OFL-1.1 for the Vista menu/caption faces and bevel Mono. See
+`assets/fonts/README.md`.
+
+## Tests
+
+`cargo test -p workbench` drives the app through the harness:
+
+- `workbench`, `workbench_xp` and `workbench_vista` snapshots, and a check that switching back
+  to Classic is pixel-identical to the first frame;
+- selecting button1 fills the object box and Properties grid, and the description pane follows
+  the selected `Text` row (`workbench_selected`);
+- editing `Text` through the grid's inline editor updates the component and the status line;
+- the Start Page's recent-project row opens the designer, the Solution Explorer switches
+  documents, and the Task List jumps the code caret;
+- Build → Build Solution appends to Output on the timer and reaches the success line
+  (`workbench_build`);
+- Categorized/Alphabetic sorting keeps the selected row, categories collapse and expand, View
+  reopens a closed pane, and Window → Reset Layout restores the auto-hidden left panes;
+- the two right groups are stacked with only their tab strip and splitter between them, the
+  status panel fits the longest theme text in every face, the auto-hidden strips leave the
+  designer room, and the gutter follows the code page.
+
+`cargo xtask web-test` runs `tests/web/workbench.spec.ts` in Chromium (WebGL2 and WebGPU): the
+first frame, opening the designer from the Start Page, selecting button1, View → Theme → XP,
+and Build → Build Solution in Classic.

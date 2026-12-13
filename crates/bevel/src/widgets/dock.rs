@@ -108,6 +108,16 @@ impl From<DockRect> for Rect {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum DockDrop {
     Side(DockSide),
+    /// Join the tabbed group under the pointer.
+    Group {
+        zone: usize,
+        group: usize,
+    },
+    /// Insert a new group at `group` (before the group with that index).
+    Split {
+        zone: usize,
+        group: usize,
+    },
     Document,
 }
 
@@ -474,13 +484,28 @@ impl<M: 'static> WidgetImpl<M> for DockPanel {
 
 impl<M: 'static> Widget<M> for DockPanel {}
 
+/// One group of tabbed tool panes inside a zone, in host coordinates.
+#[derive(Debug, Clone, Copy, Default)]
+struct GroupGeometry {
+    /// The index of the group in its zone's `groups` vector.
+    group: usize,
+    /// The group's whole rectangle, including its bottom tab strip when it has one.
+    rect: Rect,
+    /// The body the active pane fills (the rectangle less the tab strip).
+    content: Rect,
+    /// The bottom tab strip, when the group has more than one visible pane.
+    tabs: Rect,
+    /// The splitter after this group (empty for the last group).
+    splitter: Rect,
+}
+
 /// Where a paper's docked panes and documents sit, in host coordinates. Recomputed from the
 /// host's size, its zone sizes and the members in each group.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 struct Geometry {
     zones: [Rect; 4],
-    contents: [Rect; 4],
-    zone_tabs: [Rect; 4],
+    /// The stacked or side-by-side groups of each zone.
+    groups: [Vec<GroupGeometry>; 4],
     splitters: [Rect; 4],
     /// The auto-hide tab strip on each edge, if that edge has auto-hidden panes.
     auto_strips: [Rect; 4],
@@ -505,6 +530,8 @@ struct Entry {
     auto_hidden: bool,
     /// Where its floating window is, in host coordinates.
     floating: Option<Rect>,
+    /// The group it left (or is in), so closing and reopening restores its place.
+    return_group: usize,
     order: u32,
 }
 
@@ -529,10 +556,41 @@ fn zone_side(zone: usize) -> DockSide {
     }
 }
 
-#[derive(Debug, Clone, Default)]
-struct Zone {
+/// A group inside a zone: its tabbed members and the size weight it gets along the zone's
+/// split axis (height for left/right zones, width for top/bottom zones).
+#[derive(Debug, Clone)]
+struct Group {
     members: Vec<WidgetId>,
     active: Option<WidgetId>,
+    weight: i32,
+}
+
+impl Default for Group {
+    fn default() -> Self {
+        Self {
+            members: Vec::new(),
+            active: None,
+            weight: 1,
+        }
+    }
+}
+
+impl Group {
+    fn visible(&self) -> bool {
+        !self.members.is_empty()
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+struct Zone {
+    groups: Vec<Group>,
+}
+
+/// The zone and group a pane belongs to, or the group the user last activated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct GroupId {
+    zone: usize,
+    group: usize,
 }
 
 #[derive(Debug, Clone)]
@@ -564,11 +622,18 @@ struct Drag {
     active: bool,
     target: Option<DockDrop>,
     target_rect: Option<Rect>,
-    split: Option<usize>,
+    split: Option<SplitId>,
     split_start: Point,
     split_size: i32,
     close: bool,
     pin: bool,
+}
+
+/// The splitter being dragged: a zone's outer edge, or one between two groups.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SplitId {
+    Zone(usize),
+    Group { zone: usize, group: usize },
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -587,6 +652,7 @@ struct TabHit {
     rect: Rect,
     close: Option<Rect>,
     zone: Option<usize>,
+    group: Option<usize>,
 }
 
 /// One auto-hidden pane's tab on an edge strip.
@@ -615,12 +681,34 @@ pub struct DockPanelLayout {
     pub closed: bool,
     pub active: bool,
     pub order: u32,
+    /// The zone group the pane belongs to, from top to bottom (left/right zones) or left to
+    /// right (top/bottom zones). Old layouts without it are one group.
+    #[serde(default)]
+    pub group: u32,
     /// The tool window's rectangle when it floats (host client coordinates).
     #[serde(default)]
     pub floating: Option<DockRect>,
     /// The pane is collapsed to its edge's auto-hide strip.
     #[serde(default)]
     pub auto_hidden: bool,
+}
+
+/// One group of a zone in a saved layout. A group holds the tabbed panes with the same
+/// `group` index on the same side; `weight` is its share of the zone's split axis.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DockGroupLayout {
+    pub side: DockSide,
+    pub group: u32,
+    #[serde(default = "default_group_weight")]
+    pub weight: i32,
+    /// Whether this is the zone group the user last activated.
+    #[serde(default)]
+    pub active: bool,
+}
+
+fn default_group_weight() -> i32 {
+    1
 }
 
 /// The four zone sizes a layout remembers.
@@ -650,6 +738,9 @@ impl Default for DockSizes {
 pub struct DockLayout {
     pub panels: Vec<DockPanelLayout>,
     pub sizes: DockSizes,
+    /// The zone groups and their weights. Empty in layouts saved before groups existed.
+    #[serde(default)]
+    pub groups: Vec<DockGroupLayout>,
 }
 
 impl DockLayout {
@@ -686,10 +777,12 @@ pub struct DockHost<M> {
     state: DockState,
     /// The arrangement at the first layout, for View → Reset Layout.
     initial: Option<DockState>,
+    /// The active group at the first layout, restored with the state.
+    initial_active: Option<GroupId>,
     metrics: ThemeMetrics,
     /// The zone (0–3) or the document group (4) the user last activated; only that group's
     /// tool caption is drawn active, as VS2002 does.
-    active_group: Option<usize>,
+    active_group: Option<GroupId>,
     /// First document tab shown when the strip overflows.
     doc_first: usize,
     /// The active document at the last rebuild, so activation reveals it but arrow
@@ -738,6 +831,7 @@ impl<M: 'static> DockHost<M> {
             base,
             state: DockState::default(),
             initial: None,
+            initial_active: None,
             metrics: ThemeMetrics::default(),
             active_group: None,
             doc_first: 0,
@@ -820,18 +914,18 @@ impl<M: 'static> DockHost<M> {
             pinnable,
             auto_hidden: false,
             floating: None,
+            return_group: 0,
             order: 0,
         };
         if document {
             self.state.docs.push(id);
             self.state.active_doc.get_or_insert(id);
-            self.active_group.get_or_insert(4);
         } else {
             let zone = side.zone().unwrap_or(0);
             entry.side = side;
-            self.state.zones[zone].members.push(id);
-            self.state.zones[zone].active.get_or_insert(id);
-            self.active_group.get_or_insert(zone);
+            let group = self.zone_target_group(zone);
+            self.push_member(zone, group, id);
+            self.active_group.get_or_insert(GroupId { zone, group });
         }
         self.state.entries.push(entry);
         self.initial = None;
@@ -840,25 +934,37 @@ impl<M: 'static> DockHost<M> {
     /// The saved arrangement, including floating rectangles and auto-hide state.
     pub fn layout(&self) -> DockLayout {
         let mut panels = Vec::new();
-        for (zone, members) in self.state.zones.iter().enumerate() {
-            let side = match zone {
-                0 => DockSide::Left,
-                1 => DockSide::Right,
-                2 => DockSide::Top,
-                _ => DockSide::Bottom,
-            };
-            for (order, id) in members.members.iter().enumerate() {
-                if let Some(entry) = self.entry(*id) {
-                    panels.push(DockPanelLayout {
-                        id: entry.panel_id.clone(),
-                        side,
-                        document: false,
-                        closed: false,
-                        active: members.active == Some(*id),
-                        order: order as u32,
-                        floating: None,
-                        auto_hidden: false,
-                    });
+        let mut groups = Vec::new();
+        for (zone, state) in self.state.zones.iter().enumerate() {
+            let side = zone_side(zone);
+            for (group_index, group) in state.groups.iter().enumerate() {
+                if group.members.is_empty() {
+                    continue;
+                }
+                groups.push(DockGroupLayout {
+                    side,
+                    group: group_index as u32,
+                    weight: group.weight.max(1),
+                    active: self.active_group
+                        == Some(GroupId {
+                            zone,
+                            group: group_index,
+                        }),
+                });
+                for (order, id) in group.members.iter().enumerate() {
+                    if let Some(entry) = self.entry(*id) {
+                        panels.push(DockPanelLayout {
+                            id: entry.panel_id.clone(),
+                            side,
+                            document: false,
+                            closed: false,
+                            active: group.active == Some(*id),
+                            order: order as u32,
+                            group: group_index as u32,
+                            floating: None,
+                            auto_hidden: false,
+                        });
+                    }
                 }
             }
         }
@@ -871,6 +977,7 @@ impl<M: 'static> DockHost<M> {
                     closed: false,
                     active: self.state.active_doc == Some(*id),
                     order: order as u32,
+                    group: 0,
                     floating: None,
                     auto_hidden: false,
                 });
@@ -885,6 +992,7 @@ impl<M: 'static> DockHost<M> {
                     closed: true,
                     active: false,
                     order: 0,
+                    group: 0,
                     floating: entry.floating.map(DockRect::from),
                     auto_hidden: entry.auto_hidden,
                 });
@@ -896,6 +1004,7 @@ impl<M: 'static> DockHost<M> {
                     closed: false,
                     active: false,
                     order: entry.order,
+                    group: 0,
                     floating: None,
                     auto_hidden: true,
                 });
@@ -907,6 +1016,7 @@ impl<M: 'static> DockHost<M> {
                     closed: false,
                     active: false,
                     order: entry.order,
+                    group: 0,
                     floating: Some(DockRect::from(rect)),
                     auto_hidden: false,
                 });
@@ -920,6 +1030,7 @@ impl<M: 'static> DockHost<M> {
                 top: self.state.sizes[2],
                 bottom: self.state.sizes[3],
             },
+            groups,
         }
     }
 
@@ -937,14 +1048,15 @@ impl<M: 'static> DockHost<M> {
             entry.order = u32::MAX;
         }
         for zone in &mut self.state.zones {
-            zone.members.clear();
-            zone.active = None;
+            zone.groups.clear();
         }
         self.state.docs.clear();
         self.state.active_doc = None;
         let mut ordered: Vec<&DockPanelLayout> =
             layout.panels.iter().filter(|panel| !panel.closed).collect();
-        ordered.sort_by_key(|panel| panel.order);
+        ordered.sort_by_key(|panel| (panel.document, panel.group, panel.order));
+        let mut group_maps: [Vec<(u32, usize)>; 4] = std::array::from_fn(|_| Vec::new());
+        let mut active_group = None;
         for saved in ordered {
             let Some(index) = self
                 .state
@@ -987,7 +1099,22 @@ impl<M: 'static> DockHost<M> {
             } else if saved.auto_hidden {
                 // No zone membership while collapsed: the edge strip draws it.
             } else if let Some(zone) = saved.side.zone() {
-                self.state.zones[zone].members.push(id);
+                let local = group_maps[zone]
+                    .iter()
+                    .find(|(saved_group, _)| *saved_group == saved.group)
+                    .map(|(_, local)| *local)
+                    .unwrap_or_else(|| {
+                        let groups = &mut self.state.zones[zone].groups;
+                        groups.push(Group::default());
+                        let local = groups.len() - 1;
+                        group_maps[zone].push((saved.group, local));
+                        local
+                    });
+                let group = &mut self.state.zones[zone].groups[local];
+                group.members.push(id);
+                if saved.active {
+                    group.active = Some(id);
+                }
             } else {
                 self.state.entries[index].closed = true;
                 continue;
@@ -995,8 +1122,29 @@ impl<M: 'static> DockHost<M> {
             if saved.active {
                 if document {
                     self.state.active_doc = Some(id);
-                } else if let Some(zone) = saved.side.zone() {
-                    self.state.zones[zone].active = Some(id);
+                } else if let Some(zone) = saved.side.zone()
+                    && let Some((_, local)) = group_maps[zone]
+                        .iter()
+                        .find(|(saved_group, _)| *saved_group == saved.group)
+                        .map(|(saved_group, local)| (*saved_group, *local))
+                {
+                    active_group = Some(GroupId { zone, group: local });
+                }
+            }
+        }
+        for saved in &layout.groups {
+            let Some(zone) = saved.side.zone() else {
+                continue;
+            };
+            if let Some((_, local)) = group_maps[zone]
+                .iter()
+                .find(|(saved_group, _)| *saved_group == saved.group)
+                .map(|(saved_group, local)| (*saved_group, *local))
+            {
+                let group = &mut self.state.zones[zone].groups[local];
+                group.weight = saved.weight.max(1);
+                if saved.active {
+                    active_group = Some(GroupId { zone, group: local });
                 }
             }
         }
@@ -1007,12 +1155,29 @@ impl<M: 'static> DockHost<M> {
             layout.sizes.bottom,
         ];
         self.ensure_active();
-        self.active_group = self
-            .state
-            .zones
-            .iter()
-            .position(|zone| !zone.members.is_empty())
-            .or_else(|| (!self.state.docs.is_empty()).then_some(4));
+        self.active_group = active_group
+            .filter(|active| {
+                self.state.zones[active.zone]
+                    .groups
+                    .get(active.group)
+                    .is_some_and(Group::visible)
+            })
+            .or_else(|| {
+                let (zone, group) =
+                    self.state
+                        .zones
+                        .iter()
+                        .enumerate()
+                        .find_map(|(zone, state)| {
+                            state
+                                .groups
+                                .iter()
+                                .position(Group::visible)
+                                .map(|group| (zone, group))
+                        })?;
+                Some(GroupId { zone, group })
+            })
+            .or_else(|| (!self.state.docs.is_empty()).then_some(GroupId { zone: 4, group: 0 }));
         self.clear_flyout();
         self.queue_floating_actions(&old_floating);
         self.initial.get_or_insert(before_state);
@@ -1025,13 +1190,29 @@ impl<M: 'static> DockHost<M> {
             return false;
         };
         let old_floating = self.floating_rects();
-        let changed = self.layout() != initial_layout(&initial);
+        let changed = self.layout() != initial_layout(&initial, self.initial_active);
         self.state = initial;
         self.active_group = self
-            .state
-            .zones
-            .iter()
-            .position(|zone| !zone.members.is_empty());
+            .initial_active
+            .filter(|active| {
+                self.state.zones[active.zone]
+                    .groups
+                    .get(active.group)
+                    .is_some_and(Group::visible)
+            })
+            .or_else(|| {
+                self.state
+                    .zones
+                    .iter()
+                    .enumerate()
+                    .find_map(|(zone, state)| {
+                        state
+                            .groups
+                            .iter()
+                            .position(Group::visible)
+                            .map(|group| GroupId { zone, group })
+                    })
+            });
         self.clear_flyout();
         self.queue_floating_actions(&old_floating);
         changed
@@ -1053,17 +1234,41 @@ impl<M: 'static> DockHost<M> {
             self.float_panel(panel, rect);
             return;
         }
-        let (side, document) = match side {
+        match side {
             DockSide::Tabbed => match target_entry {
-                Some(target) if target.document => (DockSide::Centre, true),
-                Some(target) => (target.return_side, false),
-                None => (entry.return_side, entry.document),
+                Some(target) if target.document => self.place(panel, DockSide::Centre, true),
+                Some(target) => {
+                    let zone = target.return_side.zone().unwrap_or(0);
+                    let group = self.group_of(zone, target.id).unwrap_or(0);
+                    self.place_in_group(panel, zone, group);
+                }
+                None => self.place(panel, entry.return_side, entry.document),
             },
-            DockSide::Centre => (DockSide::Centre, true),
-            DockSide::Float => return,
-            side => (side, false),
+            DockSide::Centre => self.place(panel, DockSide::Centre, true),
+            DockSide::Float => {}
+            side => self.place(panel, side, false),
+        }
+    }
+
+    /// Moves a pane into a new, empty group appended to `side`'s zone. Silent.
+    pub(crate) fn new_group(&mut self, panel: WidgetId, side: DockSide) {
+        let Some(zone) = side.zone() else {
+            return;
         };
-        self.place(panel, side, document);
+        self.remove_from_groups(panel);
+        let Some(entry) = self.entry_mut(panel) else {
+            return;
+        };
+        entry.closed = false;
+        entry.document = false;
+        entry.auto_hidden = false;
+        entry.floating = None;
+        entry.side = side;
+        entry.return_side = side;
+        let group = self.state.zones[zone].groups.len();
+        self.push_member(zone, group, panel);
+        self.active_group = Some(GroupId { zone, group });
+        self.ensure_active();
     }
 
     pub(crate) fn close_panel(&mut self, panel: WidgetId) -> bool {
@@ -1095,8 +1300,13 @@ impl<M: 'static> DockHost<M> {
             self.queue_action(DockAction::Float { panel, rect });
             return true;
         }
-        let (side, document) = (entry.return_side, entry.document);
-        self.place(panel, side, document);
+        let (side, document, return_group) =
+            (entry.return_side, entry.document, entry.return_group);
+        if document {
+            self.place(panel, DockSide::Centre, true);
+        } else if let Some(zone) = side.zone() {
+            self.place_in_group(panel, zone, return_group);
+        }
         true
     }
 
@@ -1110,12 +1320,12 @@ impl<M: 'static> DockHost<M> {
         if entry.document {
             let changed = self.state.active_doc != Some(panel);
             self.state.active_doc = Some(panel);
-            self.active_group = Some(4);
+            self.active_group = None;
             changed
-        } else if let Some(zone) = entry.side.zone() {
-            let changed = self.state.zones[zone].active != Some(panel);
-            self.state.zones[zone].active = Some(panel);
-            self.active_group = Some(zone);
+        } else if let Some(group) = self.group_of_panel(panel) {
+            let changed = self.state.zones[group.zone].groups[group.group].active != Some(panel);
+            self.state.zones[group.zone].groups[group.group].active = Some(panel);
+            self.active_group = Some(group);
             changed
         } else {
             false
@@ -1243,7 +1453,12 @@ impl<M: 'static> DockHost<M> {
             return;
         }
         let side = entry.return_side;
-        self.place(panel, side, false);
+        let return_group = entry.return_group;
+        if let Some(zone) = side.zone() {
+            self.place_in_group(panel, zone, return_group);
+        } else {
+            self.place(panel, side, false);
+        }
         self.queue_action(DockAction::Redock { panel });
     }
 
@@ -1264,26 +1479,28 @@ impl<M: 'static> DockHost<M> {
         if entry.document {
             Some(self.state.active_doc == Some(entry.id))
         } else {
-            entry
-                .side
-                .zone()
-                .map(|zone| self.state.zones[zone].active == Some(entry.id))
+            self.group_of_panel(entry.id).map(|group| {
+                self.state.zones[group.zone].groups[group.group].active == Some(entry.id)
+            })
         }
     }
 
     /// The active tool panel's stable id.
     pub fn active_panel_id(&self) -> Option<&str> {
-        if let Some(zone) = self.active_group.filter(|zone| *zone < 4)
-            && let Some(id) = self.state.zones[zone].active
+        if let Some(group) = self.active_group
+            && let Some(group) = self.state.zones[group.zone].groups.get(group.group)
+            && let Some(id) = group.active
             && let Some(entry) = self.entry(id)
         {
             return Some(&entry.panel_id);
         }
         for zone in &self.state.zones {
-            if let Some(id) = zone.active
-                && let Some(entry) = self.entry(id)
-            {
-                return Some(&entry.panel_id);
+            for group in &zone.groups {
+                if let Some(id) = group.active
+                    && let Some(entry) = self.entry(id)
+                {
+                    return Some(&entry.panel_id);
+                }
             }
         }
         None
@@ -1370,6 +1587,62 @@ impl<M: 'static> DockHost<M> {
         self.state.entries.iter_mut().find(|entry| entry.id == id)
     }
 
+    fn group_of(&self, zone: usize, panel: WidgetId) -> Option<usize> {
+        self.state.zones[zone]
+            .groups
+            .iter()
+            .position(|group| group.members.contains(&panel))
+    }
+
+    fn group_of_panel(&self, panel: WidgetId) -> Option<GroupId> {
+        let zone = self.entry(panel)?.side.zone()?;
+        let group = self.group_of(zone, panel)?;
+        Some(GroupId { zone, group })
+    }
+
+    /// The group a newly docked pane joins on `side`: the active group there, else the last.
+    fn zone_target_group(&self, zone: usize) -> usize {
+        let groups = &self.state.zones[zone].groups;
+        self.active_group
+            .filter(|group| group.zone == zone && group.group < groups.len())
+            .map_or_else(|| groups.len().saturating_sub(1), |group| group.group)
+    }
+
+    fn group_visible_count(&self, zone: usize, group: usize) -> usize {
+        self.state.zones[zone]
+            .groups
+            .get(group)
+            .map(|group| {
+                group
+                    .members
+                    .iter()
+                    .filter(|id| {
+                        self.entry(**id).is_some_and(|entry| {
+                            !entry.closed && !entry.auto_hidden && entry.floating.is_none()
+                        })
+                    })
+                    .count()
+            })
+            .unwrap_or(0)
+    }
+
+    fn zone_visible_count(&self, zone: usize) -> usize {
+        (0..self.state.zones[zone].groups.len())
+            .map(|group| self.group_visible_count(zone, group))
+            .sum()
+    }
+
+    fn push_member(&mut self, zone: usize, group: usize, panel: WidgetId) {
+        let groups = &mut self.state.zones[zone].groups;
+        while groups.len() <= group {
+            groups.push(Group::default());
+        }
+        groups[group].members.push(panel);
+        if groups[group].active.is_none() {
+            groups[group].active = Some(panel);
+        }
+    }
+
     fn queue_action(&mut self, action: DockAction) {
         if !self.actions.contains(&action) {
             self.actions.push(action);
@@ -1418,17 +1691,25 @@ impl<M: 'static> DockHost<M> {
     }
 
     fn toggle_auto_hide(&mut self, panel: WidgetId, cx: &mut EventCx<'_, M>) {
-        let Some((hidden, panel_id, side)) = self
-            .entry(panel)
-            .map(|entry| (entry.auto_hidden, entry.panel_id.clone(), entry.return_side))
-        else {
+        let Some((hidden, panel_id, side, return_group)) = self.entry(panel).map(|entry| {
+            (
+                entry.auto_hidden,
+                entry.panel_id.clone(),
+                entry.return_side,
+                entry.return_group,
+            )
+        }) else {
             return;
         };
         let state = if hidden {
             if let Some(entry) = self.entry_mut(panel) {
                 entry.auto_hidden = false;
             }
-            self.place(panel, side, false);
+            if let Some(zone) = side.zone() {
+                self.place_in_group(panel, zone, return_group);
+            } else {
+                self.place(panel, side, false);
+            }
             DockPanelState::Docked
         } else {
             self.remove_from_groups(panel);
@@ -1462,6 +1743,9 @@ impl<M: 'static> DockHost<M> {
             return;
         }
         self.flyout = Some(panel);
+        // The flyout is the active pane while it is open; no docked group shows an active
+        // caption behind it.
+        self.active_group = None;
         self.queue_action(DockAction::Raise { panel });
         cx.request_redraw();
     }
@@ -1494,14 +1778,17 @@ impl<M: 'static> DockHost<M> {
     }
 
     /// Moves to the next (or previous) visible pane, in layout order: left, top, centre,
-    /// bottom, right, then the auto-hidden strips. VS2002's F6 order.
+    /// bottom, right, then the auto-hidden strips. VS2002's F6 order. Every group counts as
+    /// its own stop, so F6 visits each tabbed group's active pane.
     fn cycle_pane(&mut self, back: bool, cx: &mut EventCx<'_, M>) {
         let mut panes: Vec<WidgetId> = Vec::new();
         for zone in [0usize, 2, 1, 3] {
-            if let Some(id) = self.state.zones[zone].active
-                && self.state.zones[zone].members.contains(&id)
-            {
-                panes.push(id);
+            for group in &self.state.zones[zone].groups {
+                if let Some(id) = group.active
+                    && group.members.contains(&id)
+                {
+                    panes.push(id);
+                }
             }
         }
         if let Some(id) = self.state.active_doc {
@@ -1514,9 +1801,11 @@ impl<M: 'static> DockHost<M> {
             return;
         }
         let current = match self.active_group {
-            Some(4) => self.state.active_doc,
-            Some(zone) if zone < 4 => self.state.zones[zone].active,
-            _ => None,
+            Some(group) => self.state.zones[group.zone]
+                .groups
+                .get(group.group)
+                .and_then(|group| group.active),
+            None => self.state.active_doc,
         };
         let index = current
             .and_then(|id| panes.iter().position(|pane| *pane == id))
@@ -1540,9 +1829,31 @@ impl<M: 'static> DockHost<M> {
 
     fn ensure_active(&mut self) {
         for zone in &mut self.state.zones {
-            if !zone.members.contains(&zone.active.unwrap_or_default()) {
-                zone.active = zone.members.first().copied();
+            zone.groups.retain(Group::visible);
+            for group in &mut zone.groups {
+                if !group.members.contains(&group.active.unwrap_or_default()) {
+                    group.active = group.members.first().copied();
+                }
             }
+        }
+        if let Some(active) = self.active_group
+            && self.state.zones[active.zone]
+                .groups
+                .get(active.group)
+                .is_none_or(|group| !group.visible())
+        {
+            self.active_group = self
+                .state
+                .zones
+                .iter()
+                .enumerate()
+                .find_map(|(zone, state)| {
+                    state
+                        .groups
+                        .iter()
+                        .position(Group::visible)
+                        .map(|group| GroupId { zone, group })
+                });
         }
         if !self
             .state
@@ -1551,17 +1862,18 @@ impl<M: 'static> DockHost<M> {
         {
             self.state.active_doc = self.state.docs.first().copied();
         }
-        for (zone, members) in self.state.zones.iter_mut().enumerate() {
-            for (order, id) in members.members.iter().enumerate() {
-                if let Some(entry) = self.state.entries.iter_mut().find(|entry| entry.id == *id) {
-                    entry.order = order as u32;
-                    entry.side = match zone {
-                        0 => DockSide::Left,
-                        1 => DockSide::Right,
-                        2 => DockSide::Top,
-                        _ => DockSide::Bottom,
-                    };
-                    entry.document = false;
+        for (zone, state) in self.state.zones.iter_mut().enumerate() {
+            let side = zone_side(zone);
+            let mut order = 0u32;
+            for group in &mut state.groups {
+                for id in &group.members {
+                    if let Some(entry) = self.state.entries.iter_mut().find(|entry| entry.id == *id)
+                    {
+                        entry.order = order;
+                        entry.side = side;
+                        entry.document = false;
+                    }
+                    order = order.saturating_add(1);
                 }
             }
         }
@@ -1575,15 +1887,43 @@ impl<M: 'static> DockHost<M> {
     }
 
     fn remove_from_groups(&mut self, panel: WidgetId) {
+        if let Some(group) = self.group_of_panel(panel)
+            && let Some(entry) = self.entry_mut(panel)
+        {
+            entry.return_group = group.group;
+            entry.return_side = zone_side(group.zone);
+        }
         for zone in &mut self.state.zones {
-            zone.members.retain(|id| *id != panel);
-            if zone.active == Some(panel) {
-                zone.active = zone.members.first().copied();
+            for group in &mut zone.groups {
+                group.members.retain(|id| *id != panel);
+                if group.active == Some(panel) {
+                    group.active = group.members.first().copied();
+                }
             }
+            zone.groups.retain(Group::visible);
         }
         self.state.docs.retain(|id| *id != panel);
         if self.state.active_doc == Some(panel) {
             self.state.active_doc = self.state.docs.first().copied();
+        }
+        if self.active_group.is_none_or(|active| {
+            !self.state.zones[active.zone]
+                .groups
+                .get(active.group)
+                .is_some_and(Group::visible)
+        }) {
+            self.active_group = self
+                .state
+                .zones
+                .iter()
+                .enumerate()
+                .find_map(|(zone, state)| {
+                    state
+                        .groups
+                        .iter()
+                        .position(Group::visible)
+                        .map(|group| GroupId { zone, group })
+                });
         }
     }
 
@@ -1602,23 +1942,35 @@ impl<M: 'static> DockHost<M> {
         if document {
             self.state.docs.push(panel);
             self.state.active_doc = Some(panel);
+            self.active_group = None;
         } else if let Some(zone) = side.zone() {
-            self.state.zones[zone].members.push(panel);
-            self.state.zones[zone].active = Some(panel);
+            let group = self.zone_target_group(zone);
+            self.push_member(zone, group, panel);
+            self.state.zones[zone].groups[group].active = Some(panel);
+            self.active_group = Some(GroupId { zone, group });
         }
         self.ensure_active();
     }
 
+    fn place_in_group(&mut self, panel: WidgetId, zone: usize, group: usize) {
+        self.remove_from_groups(panel);
+        let Some(entry) = self.entry_mut(panel) else {
+            return;
+        };
+        entry.closed = false;
+        entry.document = false;
+        entry.auto_hidden = false;
+        entry.floating = None;
+        entry.side = zone_side(zone);
+        entry.return_side = zone_side(zone);
+        self.push_member(zone, group, panel);
+        self.state.zones[zone].groups[group].active = Some(panel);
+        self.active_group = Some(GroupId { zone, group });
+        self.ensure_active();
+    }
+
     fn members(&self, zone: usize) -> usize {
-        self.state.zones[zone]
-            .members
-            .iter()
-            .filter(|id| {
-                self.entry(**id).is_some_and(|entry| {
-                    !entry.closed && !entry.auto_hidden && entry.floating.is_none()
-                })
-            })
-            .count()
+        self.zone_visible_count(zone)
     }
 
     /// Auto-hidden panes on one edge.
@@ -1731,25 +2083,72 @@ impl<M: 'static> DockHost<M> {
             }
             geometry.zones[zone] = zone_rect;
             geometry.splitters[zone] = split_rect;
-            if self.members(zone) > 1 {
-                let tab = metrics.tab_height.clamp(14, 28);
-                // The two extra rows let the active tab rise into the pane above.
-                let band = tab + 2;
-                geometry.zone_tabs[zone] = Rect::new(
-                    zone_rect.x,
-                    zone_rect.bottom() - band,
-                    zone_rect.width,
-                    band,
-                );
-                geometry.contents[zone] = Rect::new(
-                    zone_rect.x,
-                    zone_rect.y,
-                    zone_rect.width,
-                    (zone_rect.height - band).max(0),
-                );
-            } else {
-                geometry.contents[zone] = zone_rect;
+            let visible: Vec<usize> = (0..self.state.zones[zone].groups.len())
+                .filter(|group| self.group_visible_count(zone, *group) > 0)
+                .collect();
+            if visible.is_empty() {
+                continue;
             }
+            let vertical = zone < 2;
+            let count = visible.len() as i32;
+            let axis = if vertical {
+                zone_rect.height
+            } else {
+                zone_rect.width
+            };
+            let available = (axis - split * (count - 1)).max(count);
+            let total_weight: i64 = visible
+                .iter()
+                .map(|group| i64::from(self.state.zones[zone].groups[*group].weight.max(1)))
+                .sum();
+            let mut at = if vertical { zone_rect.y } else { zone_rect.x };
+            let mut group_geometry = Vec::with_capacity(visible.len());
+            for (index, group) in visible.iter().enumerate() {
+                let weight = i64::from(self.state.zones[zone].groups[*group].weight.max(1));
+                let remaining_groups = (visible.len() - index - 1) as i32;
+                let remaining = if vertical {
+                    (zone_rect.bottom() - at).max(0)
+                } else {
+                    (zone_rect.right() - at).max(0)
+                };
+                let reserve = remaining_groups * (40 + split);
+                let max_length = (remaining - reserve).max(40);
+                let length = if index + 1 == visible.len() {
+                    remaining
+                } else {
+                    ((available as i64 * weight / total_weight) as i32).clamp(40, max_length)
+                };
+                let rect = if vertical {
+                    Rect::new(zone_rect.x, at, zone_rect.width, length)
+                } else {
+                    Rect::new(at, zone_rect.y, length, zone_rect.height)
+                };
+                let mut geometry_for_group = GroupGeometry {
+                    group: *group,
+                    rect,
+                    content: rect,
+                    ..GroupGeometry::default()
+                };
+                if self.group_visible_count(zone, *group) > 1 {
+                    let tab = metrics.tab_height.clamp(14, 28);
+                    // The two extra rows let the active tab rise into the group above.
+                    let band = (tab + 2).min(rect.height);
+                    geometry_for_group.tabs =
+                        Rect::new(rect.x, rect.bottom() - band, rect.width, band);
+                    geometry_for_group.content =
+                        Rect::new(rect.x, rect.y, rect.width, (rect.height - band).max(0));
+                }
+                if index + 1 < visible.len() {
+                    geometry_for_group.splitter = if vertical {
+                        Rect::new(zone_rect.x, at + length, zone_rect.width, split)
+                    } else {
+                        Rect::new(at + length, zone_rect.y, split, zone_rect.height)
+                    };
+                }
+                group_geometry.push(geometry_for_group);
+                at += length + if index + 1 < visible.len() { split } else { 0 };
+            }
+            geometry.groups[zone] = group_geometry;
         }
         geometry.centre = rem;
         if self.state.docs.is_empty() {
@@ -1863,6 +2262,7 @@ impl<M: 'static> DockHost<M> {
                 ),
                 close: None,
                 zone: None,
+                group: None,
             });
             x += *width;
             shown += 1;
@@ -1888,34 +2288,37 @@ impl<M: 'static> DockHost<M> {
             self.doc_arrows = [left, right];
             self.doc_close = Some(close);
         }
-        // Bottom tabs for tool zones with more than one member.
+        // Bottom tabs for each zone group with more than one visible member.
         for zone in 0..4 {
-            if self.members(zone) <= 1 {
-                continue;
-            }
-            let strip = geometry.zone_tabs[zone];
-            let tab_height = metrics.tab_height.clamp(14, 28);
-            let tab_y = strip.bottom() - tab_height;
-            let mut x = strip.x + 2;
-            for id in &self.state.zones[zone].members {
-                let Some(entry) = self.entry(*id) else {
-                    continue;
-                };
-                if entry.closed || entry.auto_hidden || entry.floating.is_some() {
+            for geometry_for_group in &geometry.groups[zone] {
+                if self.group_visible_count(zone, geometry_for_group.group) <= 1 {
                     continue;
                 }
-                let width = self.tab_width(&entry.title, font, style, metrics);
-                if x + width > strip.right() - 2 {
-                    break;
+                let strip = geometry_for_group.tabs;
+                let tab_height = metrics.tab_height.clamp(14, 28);
+                let tab_y = strip.bottom() - tab_height;
+                let mut x = strip.x + 2;
+                for id in &self.state.zones[zone].groups[geometry_for_group.group].members {
+                    let Some(entry) = self.entry(*id) else {
+                        continue;
+                    };
+                    if entry.closed || entry.auto_hidden || entry.floating.is_some() {
+                        continue;
+                    }
+                    let width = self.tab_width(&entry.title, font, style, metrics);
+                    if x + width > strip.right() - 2 {
+                        break;
+                    }
+                    self.tabs.push(TabHit {
+                        panel: *id,
+                        title: entry.title.clone(),
+                        rect: Rect::new(x, tab_y, width, tab_height),
+                        close: None,
+                        zone: Some(zone),
+                        group: Some(geometry_for_group.group),
+                    });
+                    x += width;
                 }
-                self.tabs.push(TabHit {
-                    panel: *id,
-                    title: entry.title.clone(),
-                    rect: Rect::new(x, tab_y, width, tab_height),
-                    close: None,
-                    zone: Some(zone),
-                });
-                x += width;
             }
         }
         // Auto-hidden panes get a tab on their edge's strip: rotated text on the vertical
@@ -2026,43 +2429,115 @@ impl<M: 'static> DockHost<M> {
         if entry.document {
             (self.state.active_doc == Some(id)).then_some(geometry.doc_content)
         } else {
-            let zone = entry.side.zone()?;
-            (self.state.zones[zone].active == Some(id)).then_some(geometry.contents[zone])
+            let group = self.group_of_panel(id)?;
+            let geometry_for_group = geometry.groups[group.zone]
+                .iter()
+                .find(|geometry| geometry.group == group.group)?;
+            (self.state.zones[group.zone].groups[group.group].active == Some(id))
+                .then_some(geometry_for_group.content)
         }
     }
 
     fn drop_at(&self, point: Point, size: Size) -> Option<(DockDrop, Rect)> {
         let geometry = self.geometry(size, &self.metrics);
-        // Which group is under the pointer?
-        let group = (0..4)
-            .find(|zone| self.members(*zone) > 0 && geometry.zones[*zone].contains(point))
-            .map(|zone| geometry.zones[zone])
-            .or_else(|| geometry.centre.contains(point).then_some(geometry.centre))?;
+        let half = |group: &GroupGeometry, zone: usize, before: bool| {
+            if zone < 2 {
+                Rect::new(
+                    group.rect.x,
+                    if before {
+                        group.rect.y
+                    } else {
+                        group.rect.y + group.rect.height / 2
+                    },
+                    group.rect.width,
+                    (group.rect.height / 2).max(1),
+                )
+            } else {
+                Rect::new(
+                    if before {
+                        group.rect.x
+                    } else {
+                        group.rect.x + group.rect.width / 2
+                    },
+                    group.rect.y,
+                    (group.rect.width / 2).max(1),
+                    group.rect.height,
+                )
+            }
+        };
+        // A splitter between two groups inserts a new group at that seam.
+        for (zone, groups) in geometry.groups.iter().enumerate() {
+            for group in groups {
+                if !group.splitter.is_empty() && group.splitter.contains(point) {
+                    return Some((
+                        DockDrop::Split {
+                            zone,
+                            group: group.group + 1,
+                        },
+                        group.splitter,
+                    ));
+                }
+            }
+        }
+        // Dropping on a group edge creates a new group; the middle joins the group's tabs.
+        for (zone, groups) in geometry.groups.iter().enumerate() {
+            for group in groups {
+                if !group.rect.contains(point) {
+                    continue;
+                }
+                let vertical = zone < 2;
+                let span = if vertical {
+                    group.rect.height
+                } else {
+                    group.rect.width
+                };
+                let lead = if vertical {
+                    point.y - group.rect.y
+                } else {
+                    point.x - group.rect.x
+                };
+                let band = (span / 4).clamp(1, 24);
+                if lead <= band {
+                    return Some((
+                        DockDrop::Split {
+                            zone,
+                            group: group.group,
+                        },
+                        half(group, zone, true),
+                    ));
+                }
+                if span - lead <= band {
+                    return Some((
+                        DockDrop::Split {
+                            zone,
+                            group: group.group + 1,
+                        },
+                        half(group, zone, false),
+                    ));
+                }
+                return Some((
+                    DockDrop::Group {
+                        zone,
+                        group: group.group,
+                    },
+                    group.rect,
+                ));
+            }
+        }
+        // Outside the host: no target (the pane floats where it was released).
+        if !geometry.centre.contains(point) {
+            return None;
+        }
+        // The document area: its middle makes a document tab, its edges dock to an edge zone.
         let centre = Rect::new(
-            group.x + group.width / 4,
-            group.y + group.height / 4,
-            (group.width / 2).max(1),
-            (group.height / 2).max(1),
+            geometry.centre.x + geometry.centre.width / 4,
+            geometry.centre.y + geometry.centre.height / 4,
+            (geometry.centre.width / 2).max(1),
+            (geometry.centre.height / 2).max(1),
         );
         if centre.contains(point) {
-            // The middle of a tool group joins it; the middle of the document area makes a
-            // document tab.
-            let in_zone =
-                (0..4).find(|zone| self.members(*zone) > 0 && geometry.zones[*zone] == group);
-            return Some(match in_zone {
-                Some(zone) => {
-                    let side = match zone {
-                        0 => DockSide::Left,
-                        1 => DockSide::Right,
-                        2 => DockSide::Top,
-                        _ => DockSide::Bottom,
-                    };
-                    (DockDrop::Side(side), geometry.zones[zone])
-                }
-                None => (DockDrop::Document, geometry.doc_content),
-            });
+            return Some((DockDrop::Document, geometry.doc_content));
         }
-        // An edge band docks to that edge of the window.
         let side = if point.x < centre.x {
             DockSide::Left
         } else if point.x >= centre.right() {
@@ -2074,60 +2549,89 @@ impl<M: 'static> DockHost<M> {
         };
         let rect = match side.zone() {
             Some(zone) if self.members(zone) > 0 => geometry.zones[zone],
-            Some(zone) => {
-                // Preview an empty zone as the first quarter of the centre area.
-                match zone {
-                    0 => Rect::new(
-                        geometry.centre.x,
-                        geometry.centre.y,
-                        geometry.centre.width / 4,
-                        geometry.centre.height,
-                    ),
-                    1 => Rect::new(
-                        geometry.centre.right() - geometry.centre.width / 4,
-                        geometry.centre.y,
-                        geometry.centre.width / 4,
-                        geometry.centre.height,
-                    ),
-                    2 => Rect::new(
-                        geometry.centre.x,
-                        geometry.centre.y,
-                        geometry.centre.width,
-                        geometry.centre.height / 4,
-                    ),
-                    _ => Rect::new(
-                        geometry.centre.x,
-                        geometry.centre.bottom() - geometry.centre.height / 4,
-                        geometry.centre.width,
-                        geometry.centre.height / 4,
-                    ),
-                }
-            }
+            Some(zone) => match zone {
+                0 => Rect::new(
+                    geometry.centre.x,
+                    geometry.centre.y,
+                    geometry.centre.width / 4,
+                    geometry.centre.height,
+                ),
+                1 => Rect::new(
+                    geometry.centre.right() - geometry.centre.width / 4,
+                    geometry.centre.y,
+                    geometry.centre.width / 4,
+                    geometry.centre.height,
+                ),
+                2 => Rect::new(
+                    geometry.centre.x,
+                    geometry.centre.y,
+                    geometry.centre.width,
+                    geometry.centre.height / 4,
+                ),
+                _ => Rect::new(
+                    geometry.centre.x,
+                    geometry.centre.bottom() - geometry.centre.height / 4,
+                    geometry.centre.width,
+                    geometry.centre.height / 4,
+                ),
+            },
             None => geometry.doc_content,
         };
         Some((DockDrop::Side(side), rect))
     }
 
+    /// Inserts `panel` as a new group at `index` in `zone`'s group list, splitting the
+    /// adjacent group's weight so the zone's proportions do not jump.
+    fn place_new_group(&mut self, panel: WidgetId, zone: usize, index: usize) {
+        self.remove_from_groups(panel);
+        let Some(entry) = self.entry_mut(panel) else {
+            return;
+        };
+        entry.closed = false;
+        entry.document = false;
+        entry.auto_hidden = false;
+        entry.floating = None;
+        entry.side = zone_side(zone);
+        entry.return_side = zone_side(zone);
+        let groups = &mut self.state.zones[zone].groups;
+        let index = index.min(groups.len());
+        let mut group = Group::default();
+        if index < groups.len() {
+            let weight = groups[index].weight.max(2);
+            groups[index].weight = weight / 2;
+            group.weight = (weight - groups[index].weight).max(1);
+        } else if let Some(last) = groups.last_mut() {
+            let weight = last.weight.max(2);
+            last.weight = weight / 2;
+            group.weight = (weight - last.weight).max(1);
+        }
+        group.members.push(panel);
+        group.active = Some(panel);
+        groups.insert(index, group);
+        self.active_group = Some(GroupId { zone, group: index });
+        self.ensure_active();
+    }
+
     fn activate_user(&mut self, panel: WidgetId, cx: &mut EventCx<'_, M>) {
-        let Some((document, side, panel_id)) = self
+        let Some((document, panel_id)) = self
             .entry(panel)
-            .map(|entry| (entry.document, entry.side, entry.panel_id.clone()))
+            .map(|entry| (entry.document, entry.panel_id.clone()))
         else {
             return;
         };
         if document {
+            self.active_group = None;
             if self.state.active_doc != Some(panel) {
                 self.state.active_doc = Some(panel);
-                self.active_group = Some(4);
                 if let Some(message) = &self.on_activate {
                     cx.emit(message(&panel_id));
                 }
                 cx.notify = Some(Notify::Layout);
             }
-        } else if let Some(zone) = side.zone() {
-            let changed = self.state.zones[zone].active != Some(panel);
-            self.state.zones[zone].active = Some(panel);
-            self.active_group = Some(zone);
+        } else if let Some(group) = self.group_of_panel(panel) {
+            let changed = self.state.zones[group.zone].groups[group.group].active != Some(panel);
+            self.state.zones[group.zone].groups[group.group].active = Some(panel);
+            self.active_group = Some(group);
             if changed && let Some(message) = &self.on_activate {
                 cx.emit(message(&panel_id));
             }
@@ -2256,6 +2760,10 @@ impl<M: 'static> DockHost<M> {
                     .is_some_and(|entry| entry.floating.is_some());
                 match target {
                     DockDrop::Side(side) => self.place(panel, side, false),
+                    DockDrop::Group { zone, group } => self.place_in_group(panel, zone, group),
+                    DockDrop::Split { zone, group } => {
+                        self.place_new_group(panel, zone, group);
+                    }
                     DockDrop::Document => self.place(panel, DockSide::Centre, true),
                 }
                 if was_floating {
@@ -2373,49 +2881,97 @@ impl<M: 'static> DockHost<M> {
     }
 
     fn splitter_drag(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {
-        if let Some(zone) = self.drag.split {
-            let vertical = zone < 2;
-            let delta = if vertical {
-                event.position.x - self.drag.split_start.x
-            } else {
-                event.position.y - self.drag.split_start.y
-            };
-            let size = match zone {
-                0 | 2 => self.drag.split_size + delta,
-                _ => self.drag.split_size - delta,
-            };
-            let size = size.clamp(40, 10_000);
-            if self.state.sizes[zone] != size {
-                self.state.sizes[zone] = size;
-                cx.notify = Some(Notify::Layout);
+        match self.drag.split {
+            Some(SplitId::Zone(zone)) => {
+                let vertical = zone < 2;
+                let delta = if vertical {
+                    event.position.x - self.drag.split_start.x
+                } else {
+                    event.position.y - self.drag.split_start.y
+                };
+                let size = match zone {
+                    0 | 2 => self.drag.split_size + delta,
+                    _ => self.drag.split_size - delta,
+                };
+                let size = size.clamp(40, 10_000);
+                if self.state.sizes[zone] != size {
+                    self.state.sizes[zone] = size;
+                    cx.notify = Some(Notify::Layout);
+                }
+                cx.request_redraw();
             }
-            cx.request_redraw();
+            Some(SplitId::Group { zone, group }) => {
+                let geometry = self.geometry(self.base.size(), &self.metrics);
+                let groups = &geometry.groups[zone];
+                let Some(index) = groups.iter().position(|geometry| geometry.group == group) else {
+                    return;
+                };
+                let Some(next) = groups.get(index + 1) else {
+                    return;
+                };
+                let vertical = zone < 2;
+                let delta = if vertical {
+                    event.position.y - self.drag.split_start.y
+                } else {
+                    event.position.x - self.drag.split_start.x
+                };
+                let first = if vertical {
+                    groups[index].rect.height
+                } else {
+                    groups[index].rect.width
+                };
+                let second = if vertical {
+                    next.rect.height
+                } else {
+                    next.rect.width
+                };
+                let total = first + second;
+                let new_first = (first + delta).clamp(40, (total - 40).max(40));
+                let (first_group, second_group) = (groups[index].group, next.group);
+                self.state.zones[zone].groups[first_group].weight = new_first.max(1);
+                self.state.zones[zone].groups[second_group].weight = (total - new_first).max(1);
+                cx.notify = Some(Notify::Layout);
+                cx.request_redraw();
+            }
+            None => {}
         }
     }
 }
 
-fn initial_layout(state: &DockState) -> DockLayout {
+fn initial_layout(state: &DockState, active_group: Option<GroupId>) -> DockLayout {
     // Build the same shape as `DockHost::layout` without borrowing a host.
     let mut panels = Vec::new();
-    for (zone, members) in state.zones.iter().enumerate() {
-        let side = match zone {
-            0 => DockSide::Left,
-            1 => DockSide::Right,
-            2 => DockSide::Top,
-            _ => DockSide::Bottom,
-        };
-        for (order, id) in members.members.iter().enumerate() {
-            if let Some(entry) = state.entries.iter().find(|entry| entry.id == *id) {
-                panels.push(DockPanelLayout {
-                    id: entry.panel_id.clone(),
-                    side,
-                    document: false,
-                    closed: false,
-                    active: members.active == Some(*id),
-                    order: order as u32,
-                    floating: None,
-                    auto_hidden: false,
-                });
+    let mut groups = Vec::new();
+    for (zone, zone_state) in state.zones.iter().enumerate() {
+        let side = zone_side(zone);
+        for (group_index, group) in zone_state.groups.iter().enumerate() {
+            if group.members.is_empty() {
+                continue;
+            }
+            groups.push(DockGroupLayout {
+                side,
+                group: group_index as u32,
+                weight: group.weight.max(1),
+                active: active_group
+                    == Some(GroupId {
+                        zone,
+                        group: group_index,
+                    }),
+            });
+            for (order, id) in group.members.iter().enumerate() {
+                if let Some(entry) = state.entries.iter().find(|entry| entry.id == *id) {
+                    panels.push(DockPanelLayout {
+                        id: entry.panel_id.clone(),
+                        side,
+                        document: false,
+                        closed: false,
+                        active: group.active == Some(*id),
+                        order: order as u32,
+                        group: group_index as u32,
+                        floating: None,
+                        auto_hidden: false,
+                    });
+                }
             }
         }
     }
@@ -2428,6 +2984,7 @@ fn initial_layout(state: &DockState) -> DockLayout {
                 closed: false,
                 active: state.active_doc == Some(*id),
                 order: order as u32,
+                group: 0,
                 floating: None,
                 auto_hidden: false,
             });
@@ -2442,6 +2999,7 @@ fn initial_layout(state: &DockState) -> DockLayout {
                 closed: true,
                 active: false,
                 order: 0,
+                group: 0,
                 floating: entry.floating.map(DockRect::from),
                 auto_hidden: entry.auto_hidden,
             });
@@ -2455,6 +3013,7 @@ fn initial_layout(state: &DockState) -> DockLayout {
             top: state.sizes[2],
             bottom: state.sizes[3],
         },
+        groups,
     }
 }
 
@@ -2518,6 +3077,7 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
         self.ensure_active();
         if self.initial.is_none() && !self.state.entries.is_empty() {
             self.initial = Some(self.state.clone());
+            self.initial_active = self.active_group;
         }
         self.rebuild_tabs(size, font, style, metrics);
         let geometry = self.geometry(size, metrics);
@@ -2562,12 +3122,17 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
                     document: true,
                     pinned: false,
                 };
-            } else if let Some(zone) = entry.side.zone() {
+            } else if let Some(group) = self.group_of_panel(*child)
+                && let Some(geometry_for_group) = geometry.groups[group.zone]
+                    .iter()
+                    .find(|geometry| geometry.group == group.group)
+            {
+                let active =
+                    self.state.zones[group.zone].groups[group.group].active == Some(*child);
                 placements[index] = ChildPlacement {
-                    rect: geometry.contents[zone],
-                    visible: self.state.zones[zone].active == Some(*child),
-                    active: self.state.zones[zone].active == Some(*child)
-                        && self.active_group == Some(zone),
+                    rect: geometry_for_group.content,
+                    visible: active,
+                    active: active && self.active_group == Some(group),
                     document: false,
                     pinned: true,
                 };
@@ -2613,15 +3178,24 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
             );
         }
         for zone in 0..4 {
-            if self.members(zone) > 1 {
-                let band = geometry.zone_tabs[zone].translate(offset);
-                cx.list()
-                    .fill_rect(band, tint(scheme.button_face, scheme.button_shadow, 48));
-                cx.list().fill_rect(
-                    Rect::new(band.x, band.y, band.width, 1),
-                    scheme.button_shadow,
-                );
-                paint_zone_tabs(cx, &self.tabs, zone, self.state.zones[zone].active, offset);
+            for group in &geometry.groups[zone] {
+                if self.group_visible_count(zone, group.group) > 1 {
+                    let band = group.tabs.translate(offset);
+                    cx.list()
+                        .fill_rect(band, tint(scheme.button_face, scheme.button_shadow, 48));
+                    cx.list().fill_rect(
+                        Rect::new(band.x, band.y, band.width, 1),
+                        scheme.button_shadow,
+                    );
+                    paint_zone_tabs(
+                        cx,
+                        &self.tabs,
+                        zone,
+                        group.group,
+                        self.state.zones[zone].groups[group.group].active,
+                        offset,
+                    );
+                }
             }
             let strip = geometry.auto_strips[zone].translate(offset);
             if strip.is_empty() {
@@ -2745,9 +3319,22 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
                 let geometry = self.geometry(self.base.size(), &self.metrics);
                 if let Some(zone) = (0..4).find(|zone| geometry.splitters[*zone].contains(point)) {
                     self.drag = Drag {
-                        split: Some(zone),
+                        split: Some(SplitId::Zone(zone)),
                         split_start: point,
                         split_size: self.state.sizes[zone],
+                        ..Drag::default()
+                    };
+                    return;
+                }
+                if let Some((zone, group)) = (0..4).find_map(|zone| {
+                    geometry.groups[zone]
+                        .iter()
+                        .find(|group| group.splitter.contains(point))
+                        .map(|group| (zone, group.group))
+                }) {
+                    self.drag = Drag {
+                        split: Some(SplitId::Group { zone, group }),
+                        split_start: point,
                         ..Drag::default()
                     };
                     return;
@@ -2868,7 +3455,7 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
             };
             let id = self.state.docs[next];
             self.state.active_doc = Some(id);
-            self.active_group = Some(4);
+            self.active_group = None;
             if let Some(entry) = self.entry(id)
                 && let Some(message) = &self.on_activate
             {
@@ -2893,6 +3480,15 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
                     crate::widget::Cursor::ResizeHorizontal
                 } else {
                     crate::widget::Cursor::ResizeVertical
+                };
+            }
+        }
+        for (zone, groups) in geometry.groups.iter().enumerate() {
+            if groups.iter().any(|group| group.splitter.contains(point)) {
+                return if zone < 2 {
+                    crate::widget::Cursor::ResizeVertical
+                } else {
+                    crate::widget::Cursor::ResizeHorizontal
                 };
             }
         }
@@ -3130,6 +3726,7 @@ fn paint_zone_tabs(
     cx: &mut PaintCx<'_>,
     tabs: &[TabHit],
     zone: usize,
+    group: usize,
     active: Option<WidgetId>,
     origin: Point,
 ) {
@@ -3137,7 +3734,10 @@ fn paint_zone_tabs(
     let style = cx.ui_style();
     let metrics = *cx.metrics();
     let tab_height = metrics.tab_height.clamp(14, 28);
-    for tab in tabs.iter().filter(|tab| tab.zone == Some(zone)) {
+    for tab in tabs
+        .iter()
+        .filter(|tab| tab.zone == Some(zone) && tab.group == Some(group))
+    {
         let rect = tab.rect.translate(origin);
         let selected = active == Some(tab.panel);
         let title = crate::text::parse_mnemonic(&tab.title).0;
@@ -3209,10 +3809,12 @@ mod tests {
                 closed: false,
                 active: true,
                 order: 0,
+                group: 0,
                 floating: None,
                 auto_hidden: false,
             }],
             sizes: DockSizes::default(),
+            groups: Vec::new(),
         };
         let text = layout.save();
         assert_eq!(DockLayout::load(&text), Ok(layout));

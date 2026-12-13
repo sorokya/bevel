@@ -23,6 +23,7 @@ classic 2002-era Win32 applications, the kind built with:
 ```sh
 cargo run -p hello                    # run an example natively
 cargo run -p ide                      # the Bevel Studio IDE shell (examples/ide)
+cargo run -p workbench                # the Bevel Workbench .NET-style IDE shell (examples/workbench)
 cargo xtask web --serve               # build it for the browser, serve on http://127.0.0.1:8080/
 cargo xtask web --release --serve     # optimized browser build (runs wasm-opt if installed)
 cargo xtask size                      # report native and wasm artifact sizes

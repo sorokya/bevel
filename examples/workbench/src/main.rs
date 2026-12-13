@@ -1,0 +1,2841 @@
+//! Bevel Workbench: a 2002-era .NET-style IDE shell built from bevel's widgets.
+//!
+//! The window recreates the *shape* of Visual Studio .NET 2002 — flat menus and toolbars, an
+//! auto-hidden Toolbox and Server Explorer on the left, a Start Page and C# designer/code
+//! documents in the centre, a tabbed Solution Explorer and Class View above a categorized
+//! Properties window on the right, and Output, Task List and Find Results at the bottom —
+//! without any product art or product names. It is deliberately a showcase and a gap finder:
+//! `GAPS.md` lists what bevel still lacks, and `README.md` records the measurements behind the
+//! layout.
+//!
+//! The toolbar glyphs, Start Page and form designer are original drawings; only the code
+//! pages are live widgets (a [`Memo`] with a line-number gutter, the fixed-width bevel Mono
+//! face and C# colouring). Classic is the default theme; View → Theme switches the window to
+//! XP or Vista and back.
+
+mod glyphs;
+
+use std::time::Duration;
+
+use bevel::{
+    Align, Anchors, Application, Bevel, Canvas, Color, Column, ComboBox, ComboStyle, DockHost,
+    DockLayout, DockPanel, DockPanelState, DockSide, DockSizes, Drawing, EdgeStyle, Font, FormId,
+    Handle, Key, ListItem, ListView, Memo, Menu, MenuItem, Modifiers, MouseButton, MouseEvent,
+    MouseKind, NodeId, Panel, Point, PropertyGrid, PropertyId, PropertyRow, Rect, ScrollBars,
+    Shortcut, Size, Span, StatusBar, StatusPanel, Theme, TimerId, ToolBar, ToolButton, TreeNode,
+    TreeView, Ui, Value,
+};
+
+use glyphs::icon;
+
+const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
+
+/// The window's outer size. The snapshot harness and the browser test viewport match it.
+pub const WINDOW: (i32, i32) = (1120, 760);
+
+/// The right column's width (Solution Explorer above, Properties below).
+const RIGHT_WIDTH: i32 = 288;
+
+/// Where the designed form sits inside the designer canvas, and its caption's height.
+const FORM_X: i32 = 34;
+const FORM_Y: i32 = 26;
+const FORM_CAPTION: i32 = 20;
+
+/// The code editor's line-number gutter.
+const GUTTER_WIDTH: i32 = 42;
+const GUTTER_TEXT_TOP: i32 = 3;
+
+/// The Start Page's fixed hit rectangles, in canvas coordinates: (x, y, width, height, key).
+const START_HITS: [(i32, i32, i32, i32, &str); 13] = [
+    (212, 196, 400, 22, "project"),
+    (212, 220, 400, 22, "project2"),
+    (212, 246, 110, 24, "open"),
+    (330, 246, 110, 24, "new"),
+    (14, 128, 160, 18, "link:Get Started"),
+    (14, 150, 160, 18, "link:What's New"),
+    (14, 172, 160, 18, "link:Online Community"),
+    (14, 194, 160, 18, "link:Headlines"),
+    (14, 216, 160, 18, "link:Search Online"),
+    (14, 238, 160, 18, "link:Downloads"),
+    (14, 260, 160, 18, "link:XML Web Services"),
+    (14, 282, 160, 18, "link:Web Hosting"),
+    (14, 304, 160, 18, "link:My Profile"),
+];
+
+/// The property rows the Properties window shows, by id.
+mod prop {
+    use bevel::PropertyId;
+
+    pub const NAME: PropertyId = PropertyId::new(0);
+    pub const LOCKED: PropertyId = PropertyId::new(1);
+    pub const GENERATE_MEMBER: PropertyId = PropertyId::new(2);
+    pub const LOCATION: PropertyId = PropertyId::new(3);
+    pub const X: PropertyId = PropertyId::new(4);
+    pub const Y: PropertyId = PropertyId::new(5);
+    pub const SIZE: PropertyId = PropertyId::new(6);
+    pub const WIDTH: PropertyId = PropertyId::new(7);
+    pub const HEIGHT: PropertyId = PropertyId::new(8);
+    pub const BACK_COLOR: PropertyId = PropertyId::new(9);
+    pub const BORDER: PropertyId = PropertyId::new(10);
+    pub const FONT: PropertyId = PropertyId::new(11);
+    pub const FONT_NAME: PropertyId = PropertyId::new(12);
+    pub const FONT_SIZE: PropertyId = PropertyId::new(13);
+    pub const FONT_STYLE: PropertyId = PropertyId::new(14);
+    pub const FORE_COLOR: PropertyId = PropertyId::new(15);
+    pub const TEXT: PropertyId = PropertyId::new(16);
+    pub const ENABLED: PropertyId = PropertyId::new(17);
+    pub const VISIBLE: PropertyId = PropertyId::new(18);
+    pub const TAB_INDEX: PropertyId = PropertyId::new(19);
+    pub const DOCK: PropertyId = PropertyId::new(20);
+    pub const DATA_BINDINGS: PropertyId = PropertyId::new(21);
+    pub const TAG: PropertyId = PropertyId::new(22);
+}
+
+/// View menu item indices, for keeping check marks in step.
+mod view {
+    pub const TOOLBOX: usize = 0;
+    pub const SERVER: usize = 1;
+    pub const SOLUTION: usize = 2;
+    pub const CLASS: usize = 3;
+    pub const PROPERTIES: usize = 4;
+    pub const OUTPUT: usize = 5;
+    pub const TASK: usize = 6;
+    pub const FIND: usize = 7;
+    pub const TOOLBARS: usize = 9;
+    pub const THEME: usize = 10;
+}
+
+const BORDERS: [&str; 3] = ["None", "FixedSingle", "Fixed3D"];
+const DOCKS: [&str; 6] = ["None", "Top", "Bottom", "Left", "Right", "Fill"];
+
+/// The themes the workbench can wear. Classic is the default.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ThemeChoice {
+    Classic,
+    Xp,
+    Vista,
+}
+
+impl ThemeChoice {
+    pub fn name(self) -> &'static str {
+        match self {
+            ThemeChoice::Classic => "Classic",
+            ThemeChoice::Xp => "XP",
+            ThemeChoice::Vista => "Vista",
+        }
+    }
+
+    fn build(self) -> Theme {
+        match self {
+            ThemeChoice::Classic => Theme::classic(),
+            ThemeChoice::Xp => Theme::xp().expect("the embedded XP theme loads"),
+            ThemeChoice::Vista => Theme::vista().expect("the embedded Vista theme loads"),
+        }
+    }
+}
+
+/// What a placed design control is. `Form` is the designed form itself (index 0).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Form,
+    Button,
+    Label,
+    TextBox,
+    CheckBox,
+}
+
+impl Kind {
+    fn type_name(self) -> &'static str {
+        match self {
+            Kind::Form => "System.Windows.Forms.Form",
+            Kind::Button => "System.Windows.Forms.Button",
+            Kind::Label => "System.Windows.Forms.Label",
+            Kind::TextBox => "System.Windows.Forms.TextBox",
+            Kind::CheckBox => "System.Windows.Forms.CheckBox",
+        }
+    }
+}
+
+/// One component the designer and Properties window can edit.
+#[derive(Debug, Clone)]
+pub struct Component {
+    pub name: String,
+    pub text: String,
+    pub kind: Kind,
+    pub left: i32,
+    pub top: i32,
+    pub width: i32,
+    pub height: i32,
+    pub visible: bool,
+    pub enabled: bool,
+    pub locked: bool,
+    pub back_color: Color,
+    pub fore_color: Color,
+    pub font_name: String,
+    pub font_size: i32,
+    pub font_style: Vec<String>,
+    pub border: usize,
+    pub dock: usize,
+    pub tab_index: i32,
+    pub tag: String,
+}
+
+impl Component {
+    fn new(kind: Kind, name: &str, text: &str, x: i32, y: i32, w: i32, h: i32) -> Self {
+        Self {
+            name: name.to_owned(),
+            text: text.to_owned(),
+            kind,
+            left: x,
+            top: y,
+            width: w,
+            height: h,
+            visible: true,
+            enabled: true,
+            locked: false,
+            back_color: Color::rgb(0xf0f0f0),
+            fore_color: Color::rgb(0x000000),
+            font_name: "Bevel UI Sans".to_owned(),
+            font_size: 8,
+            font_style: Vec::new(),
+            border: 0,
+            dock: 0,
+            tab_index: 0,
+            tag: String::new(),
+        }
+    }
+
+    fn rect(&self) -> Rect {
+        Rect::new(
+            FORM_X + 3 + self.left,
+            FORM_Y + FORM_CAPTION + self.top,
+            self.width,
+            self.height,
+        )
+    }
+
+    /// What the designer draws (`&` marks an accelerator, as in the real designer).
+    fn display_text(&self) -> String {
+        self.text.replace('&', "")
+    }
+}
+
+/// One row of the Task List.
+#[derive(Debug, Clone)]
+pub struct Task {
+    pub kind: &'static str,
+    pub description: String,
+    pub file: String,
+    pub line: usize,
+    pub column: usize,
+}
+
+/// One row of Find Results.
+#[derive(Debug, Clone)]
+pub struct FindHit {
+    pub description: String,
+    pub file: String,
+    pub line: usize,
+    pub column: usize,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Msg {
+    /// A menu or toolbar command the showcase acknowledges but does not implement.
+    Status(&'static str),
+    Theme(ThemeChoice),
+    Exit,
+    About,
+    NewProject,
+    NewFile,
+    OpenProject,
+    Save,
+    SaveAll,
+    TogglePane(&'static str),
+    ToggleStandard,
+    ToggleBuildBar,
+    ResetLayout,
+    CloseAllDocuments,
+    FloatActive,
+    DockActive,
+    NextDocument,
+    PreviousDocument,
+    /// A user closed a dock panel.
+    DockClose(String),
+    /// A user activated a tool panel or document tab.
+    DockActivate(String),
+    /// A user floated, re-docked or auto-hid a pane.
+    DockState(String, bevel::DockPanelState),
+    /// A user changed the dock layout.
+    DockLayoutChanged,
+    /// The Properties window's object box.
+    SelectObject(Option<usize>),
+    /// A property edit committed in the Properties grid.
+    PropertyChanged(PropertyId, Value),
+    /// A new row selected in the Properties grid.
+    PropertySelected(PropertyId),
+    /// An ellipsis row activated in the Properties grid.
+    PropertyActivated(PropertyId),
+    /// The Categorized/Alphabetic toolbar chose a sort order.
+    Sort(bool),
+    /// A click on the design surface.
+    DesignClick(Point),
+    /// A click on the Start Page.
+    StartClick(Point),
+    /// The Start Page was laid out (its drawing uses the canvas's size).
+    StartResize,
+    /// A Solution Explorer selection.
+    Project(Option<NodeId>),
+    /// A Class View selection.
+    Class(Option<NodeId>),
+    /// A Task List row activated.
+    TaskActivated(usize),
+    /// A Find Results row activated.
+    FindActivated(usize),
+    /// Build → Build Solution.
+    BuildSolution,
+    /// One step of the build's output, from a timer.
+    BuildTick,
+    /// The code editor's text changed.
+    CodeChanged,
+    /// The code editor scrolled.
+    CodeScrolled,
+}
+
+pub struct Workbench {
+    form: FormId,
+    theme: ThemeChoice,
+    standard: Handle<ToolBar<Msg>>,
+    build_bar: Handle<ToolBar<Msg>>,
+    outer: Handle<DockHost<Msg>>,
+    toolbox_panel: Handle<DockPanel>,
+    server_panel: Handle<DockPanel>,
+    solution_panel: Handle<DockPanel>,
+    class_panel: Handle<DockPanel>,
+    properties_panel: Handle<DockPanel>,
+    output_panel: Handle<DockPanel>,
+    task_panel: Handle<DockPanel>,
+    find_panel: Handle<DockPanel>,
+    start_doc: Handle<DockPanel>,
+    designer_doc: Handle<DockPanel>,
+    code_doc: Handle<DockPanel>,
+    start: Handle<Canvas<Msg>>,
+    surface: Handle<Canvas<Msg>>,
+    gutter: Handle<Canvas<Msg>>,
+    code: Handle<Memo<Msg>>,
+    solution: Handle<TreeView<Msg>>,
+    class_view: Handle<TreeView<Msg>>,
+    task_list: Handle<ListView<Msg>>,
+    find_list: Handle<ListView<Msg>>,
+    output: Handle<Memo<Msg>>,
+    properties: Handle<PropertyGrid<Msg>>,
+    object_box: Handle<ComboBox<Msg>>,
+    sort_bar: Handle<ToolBar<Msg>>,
+    status: Handle<StatusBar>,
+    components: Vec<Component>,
+    selected: usize,
+    categorized: bool,
+    output_lines: Vec<String>,
+    tasks: Vec<Task>,
+    finds: Vec<FindHit>,
+    build_timer: Option<TimerId>,
+    build_step: usize,
+    /// The arrangement Window → Reset Layout returns to.
+    default_outer: Option<DockLayout>,
+    /// What the gutter last drew, for the harness: its first display line and row count.
+    gutter_first: usize,
+    gutter_rows: usize,
+    /// The code editor's fixed-width face, when the app found it.
+    mono_font: Option<Font>,
+}
+
+/// The theme faces are not part of the MIT `bevel` crate. Native builds read the strikes
+/// from `assets/fonts`; the browser embeds them. See `README.md` for the license duty.
+#[cfg(not(target_arch = "wasm32"))]
+mod theme_fonts {
+    use std::path::PathBuf;
+
+    use bevel::Font;
+
+    pub const FAMILIES: [(&str, &str); 4] = [
+        ("bevel XP Sans", "bevel-xp-sans.bvf"),
+        ("bevel UI Sans", "bevel-ui-sans.bvf"),
+        ("bevel Vista UI Sans", "bevel-vista-sans.bvf"),
+        ("bevel Caption Sans", "bevel-caption-sans.bvf"),
+    ];
+
+    fn candidates(file: &str) -> Vec<PathBuf> {
+        let mut dirs = Vec::new();
+        if let Some(dir) = std::env::var_os("BEVEL_FONTS") {
+            dirs.push(PathBuf::from(dir));
+        }
+        dirs.push(PathBuf::from("assets/fonts"));
+        dirs.push(PathBuf::from(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/fonts"
+        )));
+        if let Ok(exe) = std::env::current_exe()
+            && let Some(dir) = exe.parent()
+        {
+            dirs.push(dir.join("assets/fonts"));
+            dirs.push(dir.join("fonts"));
+        }
+        dirs.into_iter().map(|dir| dir.join(file)).collect()
+    }
+
+    pub fn register<M: Send + 'static>(ui: &mut bevel::Ui<M>) -> Vec<&'static str> {
+        let mut missing = Vec::new();
+        for (family, file) in FAMILIES {
+            let font = candidates(file).into_iter().find_map(|path| {
+                let bytes = std::fs::read(path).ok()?;
+                Font::from_bytes(&bytes).ok()
+            });
+            match font {
+                Some(font) => ui.set_theme_font(family, font),
+                None => missing.push(family),
+            }
+        }
+        missing
+    }
+
+    pub fn mono() -> Option<Font> {
+        candidates("bevel-mono.bvf").into_iter().find_map(|path| {
+            let bytes = std::fs::read(path).ok()?;
+            Font::from_bytes(&bytes).ok()
+        })
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+mod theme_fonts {
+    use bevel::Font;
+
+    const XP: &[u8] = include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf");
+    const UI: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
+    const VISTA: &[u8] = include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf");
+    const CAPTION: &[u8] = include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf");
+    const MONO: &[u8] = include_bytes!("../../../assets/fonts/bevel-mono.bvf");
+
+    pub fn register<M: Send + 'static>(ui: &mut bevel::Ui<M>) -> Vec<&'static str> {
+        for (family, bytes) in [
+            ("bevel XP Sans", XP),
+            ("bevel UI Sans", UI),
+            ("bevel Vista UI Sans", VISTA),
+            ("bevel Caption Sans", CAPTION),
+        ] {
+            ui.set_theme_font(
+                family,
+                Font::from_bytes(bytes).expect("the bundled strike is valid"),
+            );
+        }
+        Vec::new()
+    }
+
+    pub fn mono() -> Option<Font> {
+        Font::from_bytes(MONO).ok()
+    }
+}
+
+fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
+    let item = |caption: &str, message: Msg| MenuItem::new(caption).on_click(message);
+    let disabled = |caption: &str| MenuItem::new(caption).enabled(false);
+    let theme_item = |caption: &str, choice: ThemeChoice| {
+        MenuItem::new(caption)
+            .radio(true)
+            .checked(theme == choice)
+            .on_click(Msg::Theme(choice))
+    };
+    Menu::new()
+        .submenu(
+            "&File",
+            Menu::new()
+                .submenu(
+                    "&New",
+                    Menu::new()
+                        .item(item("&Project...", Msg::NewProject).shortcut(Shortcut::new(
+                            Key::Char('n'),
+                            Modifiers {
+                                ctrl: true,
+                                shift: true,
+                                ..Modifiers::NONE
+                            },
+                        )))
+                        .item(item("&File...", Msg::NewFile).shortcut(Shortcut::ctrl('n'))),
+                )
+                .submenu(
+                    "&Open",
+                    Menu::new()
+                        .item(
+                            item("&Project...", Msg::OpenProject).shortcut(Shortcut::new(
+                                Key::Char('o'),
+                                Modifiers {
+                                    ctrl: true,
+                                    shift: true,
+                                    ..Modifiers::NONE
+                                },
+                            )),
+                        )
+                        .item(
+                            item("&File...", Msg::Status("Open File"))
+                                .shortcut(Shortcut::ctrl('o')),
+                        ),
+                )
+                .separator()
+                .item(item("&Close", Msg::Status("Close")))
+                .item(item("Close A&ll", Msg::CloseAllDocuments))
+                .separator()
+                .item(item("&Save Form1.cs", Msg::Save).shortcut(Shortcut::ctrl('s')))
+                .item(item("Save A&ll", Msg::SaveAll).shortcut(Shortcut::new(
+                    Key::Char('s'),
+                    Modifiers {
+                        ctrl: true,
+                        shift: true,
+                        ..Modifiers::NONE
+                    },
+                )))
+                .separator()
+                .item(item("E&xit", Msg::Exit)),
+        )
+        .submenu(
+            "&Edit",
+            Menu::new()
+                .item(disabled("&Undo").shortcut(Shortcut::ctrl('z')))
+                .item(disabled("&Redo").shortcut(Shortcut::ctrl('y')))
+                .separator()
+                .item(item("Cu&t", Msg::Status("Cut")).shortcut(Shortcut::ctrl('x')))
+                .item(item("&Copy", Msg::Status("Copy")).shortcut(Shortcut::ctrl('c')))
+                .item(item("&Paste", Msg::Status("Paste")).shortcut(Shortcut::ctrl('v')))
+                .item(item("&Delete", Msg::Status("Delete")).shortcut(Shortcut::key(Key::Delete)))
+                .separator()
+                .item(item("Select &All", Msg::Status("Select All")).shortcut(Shortcut::ctrl('a')))
+                .separator()
+                .item(item("&Find...", Msg::Status("Find")).shortcut(Shortcut::ctrl('f')))
+                .item(
+                    item("Find in &Files...", Msg::Status("Find in Files"))
+                        .shortcut(Shortcut::new(Key::F(12), Modifiers::NONE)),
+                )
+                .item(item("&Replace...", Msg::Status("Replace")).shortcut(Shortcut::ctrl('h')))
+                .item(item("&Go To...", Msg::Status("Go To")).shortcut(Shortcut::ctrl('g'))),
+        )
+        .submenu(
+            "&View",
+            Menu::new()
+                .item(
+                    MenuItem::new("&Toolbox")
+                        .shortcut(Shortcut::new(Key::F(12), Modifiers::NONE))
+                        .checked(true)
+                        .on_click(Msg::TogglePane("toolbox")),
+                )
+                .item(
+                    MenuItem::new("&Server Explorer")
+                        .shortcut(Shortcut::new(
+                            Key::F(11),
+                            Modifiers {
+                                ctrl: true,
+                                alt: true,
+                                ..Modifiers::NONE
+                            },
+                        ))
+                        .checked(true)
+                        .on_click(Msg::TogglePane("server")),
+                )
+                .item(
+                    MenuItem::new("&Solution Explorer")
+                        .shortcut(Shortcut::new(
+                            Key::F(11),
+                            Modifiers {
+                                ctrl: true,
+                                alt: true,
+                                shift: true,
+                                ..Modifiers::NONE
+                            },
+                        ))
+                        .checked(true)
+                        .on_click(Msg::TogglePane("solution")),
+                )
+                .item(
+                    MenuItem::new("&Class View")
+                        .shortcut(Shortcut::new(
+                            Key::F(11),
+                            Modifiers {
+                                ctrl: true,
+                                alt: true,
+                                shift: true,
+                                ..Modifiers::NONE
+                            },
+                        ))
+                        .on_click(Msg::TogglePane("class")),
+                )
+                .item(
+                    MenuItem::new("&Properties Window")
+                        .shortcut(Shortcut::key(Key::F(4)))
+                        .checked(true)
+                        .on_click(Msg::TogglePane("properties")),
+                )
+                .item(
+                    MenuItem::new("&Output")
+                        .shortcut(Shortcut::new(
+                            Key::F(4),
+                            Modifiers {
+                                ctrl: true,
+                                ..Modifiers::NONE
+                            },
+                        ))
+                        .checked(true)
+                        .on_click(Msg::TogglePane("output")),
+                )
+                .item(
+                    MenuItem::new("&Task List")
+                        .shortcut(Shortcut::new(
+                            Key::F(2),
+                            Modifiers {
+                                ctrl: true,
+                                alt: true,
+                                ..Modifiers::NONE
+                            },
+                        ))
+                        .checked(true)
+                        .on_click(Msg::TogglePane("task")),
+                )
+                .item(
+                    MenuItem::new("&Find Results")
+                        .shortcut(Shortcut::new(
+                            Key::F(2),
+                            Modifiers {
+                                ctrl: true,
+                                alt: true,
+                                shift: true,
+                                ..Modifiers::NONE
+                            },
+                        ))
+                        .on_click(Msg::TogglePane("find")),
+                )
+                .separator()
+                .submenu(
+                    "&Toolbars",
+                    Menu::new()
+                        .item(
+                            MenuItem::new("&Standard")
+                                .checked(true)
+                                .on_click(Msg::ToggleStandard),
+                        )
+                        .item(
+                            MenuItem::new("&Build")
+                                .checked(true)
+                                .on_click(Msg::ToggleBuildBar),
+                        )
+                        .separator()
+                        .item(disabled("&Customize...")),
+                )
+                .submenu(
+                    "&Theme",
+                    Menu::new()
+                        .item(theme_item("&Classic", ThemeChoice::Classic))
+                        .item(theme_item("&XP", ThemeChoice::Xp))
+                        .item(theme_item("&Vista", ThemeChoice::Vista)),
+                ),
+        )
+        .submenu(
+            "&Project",
+            Menu::new()
+                .item(item("&Add Class...", Msg::Status("Add Class")))
+                .item(item(
+                    "Add &Windows Form...",
+                    Msg::Status("Add Windows Form"),
+                ))
+                .item(item(
+                    "Add &User Control...",
+                    Msg::Status("Add User Control"),
+                ))
+                .separator()
+                .item(item("Add &New Item...", Msg::Status("Add New Item")))
+                .item(item(
+                    "Add E&xisting Item...",
+                    Msg::Status("Add Existing Item"),
+                ))
+                .separator()
+                .item(item("Add &Reference...", Msg::Status("Add Reference")))
+                .item(item(
+                    "Add &Web Reference...",
+                    Msg::Status("Add Web Reference"),
+                ))
+                .separator()
+                .item(item("Show &All Files", Msg::Status("Show All Files")))
+                .item(item(
+                    "Set as StartUp &Project",
+                    Msg::Status("Set as StartUp Project"),
+                ))
+                .separator()
+                .item(item("&Properties...", Msg::Status("Project Properties"))),
+        )
+        .submenu(
+            "&Build",
+            Menu::new()
+                .item(
+                    item("&Build Solution", Msg::BuildSolution)
+                        .shortcut(Shortcut::new(
+                            Key::Char('b'),
+                            Modifiers {
+                                ctrl: true,
+                                shift: true,
+                                ..Modifiers::NONE
+                            },
+                        ))
+                        .default(true),
+                )
+                .item(item("&Rebuild Solution", Msg::BuildSolution))
+                .item(item("&Clean Solution", Msg::Status("Clean Solution")))
+                .separator()
+                .item(
+                    item("Build &Selection", Msg::BuildSolution)
+                        .shortcut(Shortcut::new(Key::F(6), Modifiers::SHIFT)),
+                )
+                .item(
+                    item("&Cancel Build", Msg::Status("Cancel Build")).shortcut(Shortcut::new(
+                        Key::Char('c'),
+                        Modifiers {
+                            ctrl: true,
+                            shift: true,
+                            ..Modifiers::NONE
+                        },
+                    )),
+                )
+                .separator()
+                .item(item(
+                    "&Configuration Manager...",
+                    Msg::Status("Configuration Manager"),
+                )),
+        )
+        .submenu(
+            "&Debug",
+            Menu::new()
+                .item(
+                    item("&Start", Msg::Status("Start"))
+                        .shortcut(Shortcut::key(Key::F(5)))
+                        .default(true),
+                )
+                .item(
+                    item(
+                        "Start &Without Debugging",
+                        Msg::Status("Start Without Debugging"),
+                    )
+                    .shortcut(Shortcut::new(Key::F(5), Modifiers::CTRL)),
+                )
+                .separator()
+                .item(item("&Processes...", Msg::Status("Processes")))
+                .separator()
+                .item(
+                    item("&Step Into", Msg::Status("Step Into"))
+                        .shortcut(Shortcut::key(Key::F(11))),
+                )
+                .item(
+                    item("Step &Over", Msg::Status("Step Over"))
+                        .shortcut(Shortcut::key(Key::F(10))),
+                )
+                .item(
+                    item("Step &Out", Msg::Status("Step Out"))
+                        .shortcut(Shortcut::new(Key::F(11), Modifiers::SHIFT)),
+                )
+                .separator()
+                .item(
+                    item("Toggle &Breakpoint", Msg::Status("Toggle Breakpoint"))
+                        .shortcut(Shortcut::key(Key::F(9))),
+                )
+                .item(
+                    item("&Stop Debugging", Msg::Status("Stop Debugging"))
+                        .shortcut(Shortcut::new(Key::F(5), Modifiers::SHIFT)),
+                )
+                .separator()
+                .item(item("&Exceptions...", Msg::Status("Exceptions"))),
+        )
+        .submenu(
+            "&Tools",
+            Menu::new()
+                .item(item("&Options...", Msg::Status("Options")))
+                .item(item("&Debug Processes...", Msg::Status("Debug Processes")))
+                .separator()
+                .item(item(
+                    "&Customize Toolbox...",
+                    Msg::Status("Customize Toolbox"),
+                ))
+                .item(item("&Macros", Msg::Status("Macros")))
+                .separator()
+                .item(item("&External Tools...", Msg::Status("External Tools"))),
+        )
+        .submenu(
+            "&Window",
+            Menu::new()
+                .item(item("&Reset Layout", Msg::ResetLayout))
+                .item(item("&Close All Documents", Msg::CloseAllDocuments))
+                .separator()
+                .item(item("&Next Document Window", Msg::NextDocument))
+                .item(item("&Previous Document Window", Msg::PreviousDocument)),
+        )
+        .submenu(
+            "&Help",
+            Menu::new()
+                .item(
+                    item("&Contents", Msg::Status("Help Contents"))
+                        .shortcut(Shortcut::key(Key::F(1))),
+                )
+                .item(item("&Index", Msg::Status("Help Index")))
+                .item(item("&Search", Msg::Status("Help Search")))
+                .separator()
+                .item(item("&About Bevel Workbench", Msg::About)),
+        )
+}
+
+/// The C# page of the editor.
+const CODE_SOURCE: &[&str] = &[
+    "// Form1.cs",
+    "using System;",
+    "using System.Drawing;",
+    "using System.Windows.Forms;",
+    "",
+    "namespace BevelApp1",
+    "{",
+    "    public class Form1 : Form",
+    "    {",
+    "        private Button button1;",
+    "        private Label label1;",
+    "        private TextBox textBox1;",
+    "        private CheckBox checkBox1;",
+    "        private System.ComponentModel.IContainer components;",
+    "",
+    "        public Form1()",
+    "        {",
+    "            InitializeComponent();",
+    "        }",
+    "",
+    "        private void InitializeComponent()",
+    "        {",
+    "            this.button1 = new Button();",
+    "            this.label1 = new Label();",
+    "            this.textBox1 = new TextBox();",
+    "            this.checkBox1 = new CheckBox();",
+    "            this.SuspendLayout();",
+    "            // button1",
+    "            this.button1.Location = new Point(24, 24);",
+    "            this.button1.Name = \"button1\";",
+    "            this.button1.Size = new Size(120, 27);",
+    "            this.button1.Text = \"button1\";",
+    "            this.button1.Click += new EventHandler(this.button1_Click);",
+    "            // checkBox1",
+    "            this.checkBox1.Location = new Point(24, 120);",
+    "            this.checkBox1.Name = \"checkBox1\";",
+    "            this.checkBox1.Text = \"checkBox1\";",
+    "            this.checkBox1.CheckedChanged += new EventHandler(this.checkBox1_CheckedChanged);",
+    "            // Form1",
+    "            this.ClientSize = new Size(460, 300);",
+    "            this.Controls.AddRange(new Control[] {",
+    "                this.button1, this.label1, this.textBox1, this.checkBox1 });",
+    "            this.Name = \"Form1\";",
+    "            this.Text = \"Form1\";",
+    "            this.ResumeLayout(false);",
+    "        }",
+    "",
+    "        private void button1_Click(object sender, EventArgs e)",
+    "        {",
+    "            MessageBox.Show(\"Hello from Bevel Workbench.\");",
+    "        }",
+    "",
+    "        private void checkBox1_CheckedChanged(object sender, EventArgs e)",
+    "        {",
+    "            label1.Text = checkBox1.Checked ? \"Checked\" : \"Unchecked\";",
+    "        }",
+    "    }",
+    "}",
+];
+
+/// C# words for the editor's simple colouring. Not a parser: it covers the sample source
+/// and the common language words, which is all a 2002 editor's basic token pass did.
+const CS_KEYWORDS: &[&str] = &[
+    "abstract",
+    "as",
+    "base",
+    "bool",
+    "break",
+    "byte",
+    "case",
+    "catch",
+    "char",
+    "checked",
+    "class",
+    "const",
+    "continue",
+    "decimal",
+    "default",
+    "delegate",
+    "do",
+    "double",
+    "else",
+    "enum",
+    "event",
+    "explicit",
+    "extern",
+    "false",
+    "finally",
+    "fixed",
+    "float",
+    "for",
+    "foreach",
+    "goto",
+    "if",
+    "implicit",
+    "in",
+    "int",
+    "interface",
+    "internal",
+    "is",
+    "lock",
+    "long",
+    "namespace",
+    "new",
+    "null",
+    "object",
+    "operator",
+    "out",
+    "override",
+    "params",
+    "private",
+    "protected",
+    "public",
+    "readonly",
+    "ref",
+    "return",
+    "sealed",
+    "short",
+    "sizeof",
+    "stackalloc",
+    "static",
+    "string",
+    "struct",
+    "switch",
+    "this",
+    "throw",
+    "true",
+    "try",
+    "typeof",
+    "uint",
+    "ulong",
+    "unchecked",
+    "unsafe",
+    "ushort",
+    "using",
+    "virtual",
+    "void",
+    "volatile",
+    "while",
+];
+
+/// VS2002's default C# editor colours: keywords blue, comments green and strings dark red,
+/// on white paper. **Derived**, not measured from a capture: the 2002 defaults are the ones
+/// every Visual Studio C# editor shipped with, and bevel has no italic strike for comments.
+const CS_KEYWORD: Color = Color::rgb(0x0000ff);
+const CS_COMMENT: Color = Color::rgb(0x008000);
+const CS_STRING: Color = Color::rgb(0x800000);
+
+/// The code pane's highlighter: one logical line at a time, character offsets. It skips
+/// comments and strings in a single left-to-right pass, so a quote in a comment is not a
+/// string and a keyword in a string is not a keyword.
+fn cs_highlighter(line: &str, spans: &mut Vec<Span>) {
+    let chars: Vec<char> = line.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '/' && chars.get(i + 1) == Some(&'/') {
+            spans.push(Span::new(i, chars.len(), CS_COMMENT));
+            break;
+        }
+        if c == '/' && chars.get(i + 1) == Some(&'*') {
+            let start = i;
+            i += 2;
+            while i + 1 < chars.len() && !(chars[i] == '*' && chars[i + 1] == '/') {
+                i += 1;
+            }
+            i = (i + 2).min(chars.len());
+            spans.push(Span::new(start, i, CS_COMMENT));
+            continue;
+        }
+        if c == '"' || c == '\'' {
+            let quote = c;
+            let start = i;
+            i += 1;
+            while i < chars.len() {
+                if chars[i] == '\\' {
+                    i += 2;
+                    continue;
+                }
+                if chars[i] == quote {
+                    i += 1;
+                    break;
+                }
+                i += 1;
+            }
+            spans.push(Span::new(start, i.min(chars.len()), CS_STRING));
+            continue;
+        }
+        if c.is_ascii_alphabetic() || c == '_' {
+            let start = i;
+            while i < chars.len() && (chars[i].is_ascii_alphanumeric() || chars[i] == '_') {
+                i += 1;
+            }
+            let word: String = chars[start..i].iter().collect();
+            if CS_KEYWORDS.contains(&word.as_str()) {
+                spans.push(Span::new(start, i, CS_KEYWORD));
+            }
+            continue;
+        }
+        i += 1;
+    }
+}
+
+/// The line (1-based) containing `needle`, for the Task List's jumps.
+fn line_of(needle: &str) -> usize {
+    CODE_SOURCE
+        .iter()
+        .position(|line| line.contains(needle))
+        .map_or(1, |index| index + 1)
+}
+
+/// The byte offset of the start of a 1-based line in the CRLF-joined source.
+fn line_offset(line: usize) -> usize {
+    CODE_SOURCE
+        .iter()
+        .take(line.saturating_sub(1))
+        .map(|text| text.len() + 1)
+        .sum()
+}
+
+impl Workbench {
+    fn component_names(&self) -> Vec<String> {
+        self.components
+            .iter()
+            .map(|component| format!("{} - {}", component.name, component.kind.type_name()))
+            .collect()
+    }
+
+    fn property_rows(&self) -> Vec<PropertyRow> {
+        let categories = self.categorized_rows();
+        if self.categorized {
+            categories
+        } else {
+            let mut rows: Vec<PropertyRow> = categories
+                .into_iter()
+                .flat_map(|category| category.children_rows().to_vec())
+                .collect();
+            rows.sort_by_key(|a| a.name().to_lowercase());
+            rows
+        }
+    }
+
+    fn categorized_rows(&self) -> Vec<PropertyRow> {
+        let c = &self.components[self.selected];
+        vec![
+            PropertyRow::category(
+                "Design",
+                vec![
+                    PropertyRow::text("(Name)", c.name.clone())
+                        .id(prop::NAME)
+                        .description("The name used in code to refer to the object."),
+                    PropertyRow::bool("Locked", c.locked)
+                        .id(prop::LOCKED)
+                        .description("Determines whether the object can be moved or resized in the designer."),
+                    PropertyRow::read_only("GenerateMember", "True")
+                        .id(prop::GENERATE_MEMBER)
+                        .description("Determines whether a member variable is generated for this object."),
+                ],
+            )
+            .id(100),
+            PropertyRow::category(
+                "Layout",
+                vec![
+                    PropertyRow::ellipsis("Location", format!("{}, {}", c.left, c.top))
+                        .id(prop::LOCATION)
+                        .description("The upper-left corner of the object, in pixels, relative to its container.")
+                        .child(
+                            PropertyRow::integer("X", c.left, 0, 4000)
+                                .id(prop::X)
+                                .description("The horizontal position of the object's left edge."),
+                        )
+                        .child(
+                            PropertyRow::integer("Y", c.top, 0, 4000)
+                                .id(prop::Y)
+                                .description("The vertical position of the object's top edge."),
+                        ),
+                    PropertyRow::ellipsis("Size", format!("{}, {}", c.width, c.height))
+                        .id(prop::SIZE)
+                        .description("The width and height of the object, in pixels.")
+                        .child(
+                            PropertyRow::integer("Width", c.width, 8, 4000)
+                                .id(prop::WIDTH)
+                                .description("The width of the object, in pixels."),
+                        )
+                        .child(
+                            PropertyRow::integer("Height", c.height, 8, 4000)
+                                .id(prop::HEIGHT)
+                                .description("The height of the object, in pixels."),
+                        ),
+                    PropertyRow::choice("Dock", DOCKS, c.dock)
+                        .id(prop::DOCK)
+                        .description("The edges of the container the object is docked to."),
+                    PropertyRow::integer("TabIndex", c.tab_index, 0, 999)
+                        .id(prop::TAB_INDEX)
+                        .description("The position of the object in the container's tab order."),
+                ],
+            )
+            .id(101),
+            PropertyRow::category(
+                "Appearance",
+                vec![
+                    PropertyRow::color("BackColor", c.back_color)
+                        .id(prop::BACK_COLOR)
+                        .description("The background colour of the object."),
+                    PropertyRow::choice("BorderStyle", BORDERS, c.border)
+                        .id(prop::BORDER)
+                        .description("The border style of the object."),
+                    PropertyRow::ellipsis("Font", format!("{}, {}pt", c.font_name, c.font_size))
+                        .id(prop::FONT)
+                        .description("The font used to display text in the object.")
+                        .child(
+                            PropertyRow::text("Name", c.font_name.clone())
+                                .id(prop::FONT_NAME)
+                                .description("The typeface name."),
+                        )
+                        .child(
+                            PropertyRow::integer("Size", c.font_size, 1, 1638)
+                                .id(prop::FONT_SIZE)
+                                .description("The size of the face, in points."),
+                        )
+                        .child(
+                            PropertyRow::set("Style", c.font_style.clone())
+                                .id(prop::FONT_STYLE)
+                                .description("The style of the face, such as Bold or Italic."),
+                        ),
+                    PropertyRow::color("ForeColor", c.fore_color)
+                        .id(prop::FORE_COLOR)
+                        .description("The foreground colour of the object's text."),
+                    PropertyRow::text("Text", c.text.clone())
+                        .id(prop::TEXT)
+                        .description("The text associated with the object."),
+                ],
+            )
+            .id(102),
+            PropertyRow::category(
+                "Behavior",
+                vec![
+                    PropertyRow::bool("Enabled", c.enabled)
+                        .id(prop::ENABLED)
+                        .description("Determines whether the object can respond to user input."),
+                    PropertyRow::bool("Visible", c.visible)
+                        .id(prop::VISIBLE)
+                        .description("Determines whether the object is displayed."),
+                ],
+            )
+            .id(103),
+            PropertyRow::category(
+                "Misc",
+                vec![
+                    PropertyRow::read_only("(DataBindings)", "(none)")
+                        .id(prop::DATA_BINDINGS)
+                        .description("The data bindings for the object."),
+                    PropertyRow::text("Tag", c.tag.clone())
+                        .id(prop::TAG)
+                        .description("A user-defined value associated with the object."),
+                ],
+            )
+            .id(104),
+        ]
+    }
+
+    /// Rewrites the object box and the Properties grid, keeping the selected row by id.
+    fn refresh_inspector(&mut self, ui: &mut Ui<Msg>) {
+        let names = self.component_names();
+        ui[self.object_box].set_items(names);
+        ui[self.object_box].select(Some(self.selected));
+        ui[self.properties].set_rows(self.property_rows());
+    }
+
+    fn select_component(&mut self, ui: &mut Ui<Msg>, index: usize) {
+        if index < self.components.len() && index != self.selected {
+            self.selected = index;
+        }
+        self.refresh_inspector(ui);
+        ui[self.properties].select(prop::NAME);
+        self.redraw_design(ui);
+        self.redraw_start(ui);
+        let name = self.components[self.selected].name.clone();
+        ui[self.status].set_text(0, format!("Selected: {name}"));
+    }
+
+    fn apply_property(&mut self, ui: &mut Ui<Msg>, id: PropertyId, value: &Value) {
+        let selected = self.selected;
+        let c = &mut self.components[selected];
+        match id {
+            prop::NAME => {
+                if let Some(text) = value.as_text() {
+                    c.name = text.trim().to_owned();
+                }
+            }
+            prop::LOCKED => {
+                if let Some(value) = value.as_bool() {
+                    c.locked = value;
+                }
+            }
+            prop::X => {
+                if let Some(value) = value.as_integer() {
+                    c.left = value.max(0);
+                }
+            }
+            prop::Y => {
+                if let Some(value) = value.as_integer() {
+                    c.top = value.max(0);
+                }
+            }
+            prop::WIDTH => {
+                if let Some(value) = value.as_integer() {
+                    c.width = value.max(8);
+                }
+            }
+            prop::HEIGHT => {
+                if let Some(value) = value.as_integer() {
+                    c.height = value.max(8);
+                }
+            }
+            prop::BACK_COLOR => {
+                if let Some(value) = value.as_color() {
+                    c.back_color = value;
+                }
+            }
+            prop::BORDER => {
+                if let Some(value) = value.as_index() {
+                    c.border = value;
+                }
+            }
+            prop::FONT_NAME => {
+                if let Some(text) = value.as_text() {
+                    c.font_name = text.to_owned();
+                }
+            }
+            prop::FONT_SIZE => {
+                if let Some(value) = value.as_integer() {
+                    c.font_size = value;
+                }
+            }
+            prop::FONT_STYLE => {
+                if let Some(items) = value.as_set() {
+                    c.font_style = items.to_vec();
+                }
+            }
+            prop::FORE_COLOR => {
+                if let Some(value) = value.as_color() {
+                    c.fore_color = value;
+                }
+            }
+            prop::TEXT => {
+                if let Some(text) = value.as_text() {
+                    c.text = text.to_owned();
+                }
+            }
+            prop::ENABLED => {
+                if let Some(value) = value.as_bool() {
+                    c.enabled = value;
+                }
+            }
+            prop::VISIBLE => {
+                if let Some(value) = value.as_bool() {
+                    c.visible = value;
+                }
+            }
+            prop::TAB_INDEX => {
+                if let Some(value) = value.as_integer() {
+                    c.tab_index = value;
+                }
+            }
+            prop::DOCK => {
+                if let Some(value) = value.as_index() {
+                    c.dock = value;
+                }
+            }
+            prop::TAG => {
+                if let Some(text) = value.as_text() {
+                    c.tag = text.to_owned();
+                }
+            }
+            _ => {}
+        }
+        self.refresh_inspector(ui);
+        self.redraw_design(ui);
+        let name = self.components[selected].name.clone();
+        let display = ui[self.properties]
+            .row_by_id(id)
+            .map(|row| row.display_text().to_owned())
+            .unwrap_or_default();
+        ui[self.status].set_text(0, format!("{name}.{} = {display}", property_label(id)));
+    }
+
+    fn show_property(&mut self, ui: &mut Ui<Msg>, id: PropertyId) {
+        let name = self.components[self.selected].name.clone();
+        ui[self.status].set_text(0, format!("{name}.{}", property_label(id)));
+    }
+
+    /// Repaints the Start Page's original illustration and its links.
+    fn redraw_start(&self, ui: &mut Ui<Msg>) {
+        let scheme = ui.scheme().clone();
+        let size = ui
+            .widget_rect(self.start)
+            .map_or(Size::new(800, 520), |rect| rect.size());
+        let caption = scheme.active_caption;
+        let caption_text = scheme.caption_text;
+        let window = scheme.window;
+        let face = scheme.button_face;
+        let window_text = scheme.window_text;
+        let gray = scheme.gray_text;
+        let link = scheme.highlight;
+        let shadow = scheme.button_shadow;
+        let highlight = scheme.button_highlight;
+        let accent = scheme.gradient_active_caption;
+        ui[self.start].draw(move |d| {
+            let width = size.width.max(1);
+            d.fill_rect(Rect::new(0, 0, width, size.height.max(1)), window);
+            // The banner: a solid caption band with a lighter rule, original art.
+            d.fill_rect(Rect::new(0, 0, width, 88), caption);
+            d.fill_rect(Rect::new(0, 84, width, 4), accent);
+            d.bold_text(Point::new(18, 22), "Bevel Workbench", caption_text);
+            d.text(
+                Point::new(18, 44),
+                "A 2002-era .NET development environment, drawn with bevel.",
+                caption_text,
+            );
+            d.text(
+                Point::new(18, 60),
+                "Start a project, open a recent one, or pick a document tab.",
+                caption_text,
+            );
+            // The left link column.
+            d.fill_rect(Rect::new(0, 88, 190, size.height.saturating_sub(88)), face);
+            d.fill_rect(
+                Rect::new(189, 88, 1, size.height.saturating_sub(88)),
+                shadow,
+            );
+            d.fill_rect(
+                Rect::new(190, 88, 1, size.height.saturating_sub(88)),
+                highlight,
+            );
+            d.bold_text(Point::new(14, 106), "Get Started", window_text);
+            for (_, y, _, _, key) in START_HITS {
+                if !key.starts_with("link:") {
+                    continue;
+                }
+                let caption = &key[5..];
+                d.text(Point::new(14, y + 2), caption, link);
+                d.fill_rect(Rect::new(14, y + 14, caption.len() as i32 * 5, 1), link);
+            }
+            // The main pane's heading and recent-project table.
+            d.bold_text(Point::new(212, 108), "Recent Projects", window_text);
+            d.fill_rect(Rect::new(212, 132, 420, 22), face);
+            d.text(Point::new(218, 138), "Name", gray);
+            d.text(Point::new(512, 138), "Modified", gray);
+            d.fill_rect(Rect::new(212, 154, 420, 1), shadow);
+            for (row, (name, modified)) in [("BevelApp1", "Today"), ("MyFirstApp", "Yesterday")]
+                .into_iter()
+                .enumerate()
+            {
+                let y = 160 + row as i32 * 24;
+                d.fill_rect(Rect::new(212, y, 420, 24), window);
+                d.text(Point::new(218, y + 6), name, link);
+                d.text(Point::new(512, y + 6), modified, window_text);
+                d.fill_rect(Rect::new(212, y + 23, 420, 1), shadow);
+            }
+            // The two command buttons, drawn as flat 2002 buttons.
+            for (x, caption) in [(212, "Open Project"), (330, "New Project")] {
+                let rect = Rect::new(x, 246, 110, 24);
+                d.fill_rect(rect, face);
+                d.edge(rect, EdgeStyle::Raised);
+                let text_width = caption.len() as i32 * 5;
+                d.text(
+                    Point::new(x + (110 - text_width) / 2, 251),
+                    caption,
+                    window_text,
+                );
+            }
+            d.text(
+                Point::new(212, 292),
+                "The Start Page's project list, banner and links are an original drawing.",
+                gray,
+            );
+        });
+    }
+
+    /// Repaints the designer's form, dotted grid, placed controls and selection handles.
+    fn redraw_design(&self, ui: &mut Ui<Msg>) {
+        let scheme = ui.scheme().clone();
+        let components = self.components.clone();
+        let selected = self.selected;
+        let captions: Vec<String> = components.iter().map(Component::display_text).collect();
+        let sizes: Vec<Size> = captions
+            .iter()
+            .map(|caption| ui.text_size(caption, false))
+            .collect();
+        ui[self.surface].draw(move |d| {
+            let form = &components[0];
+            let form_rect = Rect::new(FORM_X, FORM_Y, form.width.max(160), form.height.max(120));
+            let outer = form_rect.inset(-3);
+            d.fill_rect(outer.translate(Point::new(2, 2)), scheme.button_dark_shadow);
+            d.fill_rect(outer, scheme.button_face);
+            d.edge(outer, EdgeStyle::Raised);
+            d.fill_rect(
+                Rect::new(form_rect.x, form_rect.y, form_rect.width, FORM_CAPTION),
+                scheme.active_caption,
+            );
+            d.fill_rect(
+                Rect::new(form_rect.x + 1, form_rect.y + 1, form_rect.width - 2, 1),
+                scheme.gradient_active_caption,
+            );
+            d.text(
+                Point::new(form_rect.x + 5, form_rect.y + 4),
+                captions[0].clone(),
+                scheme.caption_text,
+            );
+            let client = Rect::new(
+                form_rect.x + 3,
+                form_rect.y + FORM_CAPTION,
+                (form_rect.width - 6).max(1),
+                (form_rect.height - FORM_CAPTION - 3).max(1),
+            );
+            d.fill_rect(client, scheme.window);
+            for y in (client.y + 4..client.bottom() - 2).step_by(8) {
+                for x in (client.x + 4..client.right() - 2).step_by(8) {
+                    d.pixel(Point::new(x, y), scheme.button_shadow);
+                }
+            }
+            if selected == 0 {
+                d.frame_rect(client.inset(1), scheme.highlight);
+            }
+            for (index, component) in components.iter().enumerate().skip(1) {
+                if !component.visible {
+                    continue;
+                }
+                let rect = component.rect();
+                let text = captions[index].clone();
+                let size = sizes[index];
+                let text_color = if component.enabled {
+                    component.fore_color
+                } else {
+                    scheme.gray_text
+                };
+                match component.kind {
+                    Kind::Form => {}
+                    Kind::Button => {
+                        d.fill_rect(rect, scheme.button_face);
+                        if component.border > 0 {
+                            d.edge(rect, EdgeStyle::Raised);
+                        }
+                        let at = Point::new(
+                            rect.x + (rect.width - size.width).max(0) / 2,
+                            rect.y + (rect.height - size.height).max(0) / 2,
+                        );
+                        d.text(at, text, text_color);
+                    }
+                    Kind::TextBox => {
+                        d.fill_rect(rect, scheme.window);
+                        d.edge(rect, EdgeStyle::Sunken);
+                        let at =
+                            Point::new(rect.x + 4, rect.y + (rect.height - size.height).max(0) / 2);
+                        d.text(at, text, text_color);
+                    }
+                    Kind::Label => {
+                        d.text(Point::new(rect.x, rect.y), text, text_color);
+                    }
+                    Kind::CheckBox => {
+                        let box_y = rect.y + (rect.height - 13).max(0) / 2;
+                        let check_box = Rect::new(rect.x, box_y, 13, 13);
+                        d.fill_rect(check_box, scheme.button_face);
+                        d.edge(check_box, EdgeStyle::Raised);
+                        d.fill_rect(check_box.inset(2), scheme.window);
+                        let at = Point::new(
+                            rect.x + 18,
+                            rect.y + (rect.height - size.height).max(0) / 2,
+                        );
+                        d.text(at, text, text_color);
+                    }
+                }
+                if index == selected {
+                    draw_handles(d, rect);
+                }
+            }
+        });
+    }
+
+    /// Repaints the code page's line-number gutter from the Memo's scroll position.
+    fn redraw_gutter(&mut self, ui: &mut Ui<Msg>) {
+        let scheme = ui.scheme().clone();
+        let first = ui[self.code].first_visible_line();
+        let line_height = ui[self.code].line_height().max(1);
+        let visible = ui[self.code].visible_lines().max(1) as usize;
+        let total = ui[self.code].lines().count().max(1);
+        let last = (first + visible - 1).min(total - 1);
+        let rows = if first <= last { last - first + 1 } else { 0 };
+        self.gutter_first = first;
+        self.gutter_rows = rows;
+        let digits = total.to_string().len().max(3);
+        let mut numbers = Vec::new();
+        if first <= last {
+            for line in first..=last {
+                let number = format!("{:>digits$}", line + 1);
+                let width = match &self.mono_font {
+                    Some(font) => ui.text_size_with(font, &number, 10, false).width,
+                    None => ui.text_size(&number, false).width,
+                };
+                numbers.push((
+                    GUTTER_TEXT_TOP + (line - first) as i32 * line_height,
+                    GUTTER_WIDTH - 6 - width,
+                    number,
+                ));
+            }
+        }
+        ui[self.gutter].draw(move |d| {
+            d.fill_rect(
+                Rect::new(GUTTER_WIDTH - 1, 0, 1, 10_000),
+                scheme.button_shadow,
+            );
+            for (y, x, number) in &numbers {
+                d.text(Point::new(*x, *y), number, scheme.gray_text);
+            }
+        });
+    }
+
+    fn apply_theme(&mut self, ui: &mut Ui<Msg>, choice: ThemeChoice) {
+        self.theme = choice;
+        ui.set_theme(choice.build());
+        let scheme = ui.scheme().clone();
+        ui[self.start].set_color(Some(scheme.window));
+        ui[self.surface].set_color(Some(scheme.app_workspace));
+        ui[self.gutter].set_color(Some(scheme.window));
+        self.redraw_start(ui);
+        self.redraw_design(ui);
+        self.redraw_gutter(ui);
+        self.refresh_inspector(ui);
+        self.refresh_theme_menu(ui);
+        let text = if choice == ThemeChoice::Classic {
+            // The fresh window's first status line, so switching back matches it.
+            "Ready".to_owned()
+        } else {
+            format!("Theme: {}, scheme: {}", choice.name(), ui.scheme().name)
+        };
+        ui[self.status].set_text(0, text.clone());
+        log::info!(target: "workbench", "{text}");
+    }
+
+    fn refresh_theme_menu(&self, ui: &mut Ui<Msg>) {
+        if let Some(items) = ui
+            .menu_mut(self.form)
+            .and_then(|menu| menu.items_mut().get_mut(2))
+            .and_then(|item| item.submenu_mut())
+            .and_then(|view| view.items_mut().get_mut(view::THEME))
+            .and_then(|item| item.submenu_mut())
+        {
+            for (index, item) in items.items_mut().iter_mut().enumerate() {
+                item.set_checked(index == self.theme as usize);
+            }
+        }
+    }
+
+    fn set_view_check(ui: &mut Ui<Msg>, form: FormId, item: usize, checked: bool) {
+        if let Some(view) = ui
+            .menu_mut(form)
+            .and_then(|menu| menu.items_mut().get_mut(2))
+            .and_then(|item| item.submenu_mut())
+            && let Some(entry) = view.items_mut().get_mut(item)
+        {
+            entry.set_checked(checked);
+        }
+    }
+
+    fn pane_host(&self, _id: &str) -> Handle<DockHost<Msg>> {
+        self.outer
+    }
+
+    fn pane_handle(&self, id: &str) -> Option<Handle<DockPanel>> {
+        Some(match id {
+            "toolbox" => self.toolbox_panel,
+            "server" => self.server_panel,
+            "solution" => self.solution_panel,
+            "class" => self.class_panel,
+            "properties" => self.properties_panel,
+            "output" => self.output_panel,
+            "task" => self.task_panel,
+            "find" => self.find_panel,
+            _ => return None,
+        })
+    }
+
+    fn toggle_pane(&mut self, ui: &mut Ui<Msg>, id: &'static str, menu_item: usize) {
+        let host = self.pane_host(id);
+        let closed = ui[host].is_panel_closed(id).unwrap_or(false);
+        let Some(panel) = self.pane_handle(id) else {
+            return;
+        };
+        if closed {
+            ui.show_panel(panel);
+            ui.activate_panel(panel);
+        } else {
+            ui.close_panel(panel);
+        }
+        Self::set_view_check(ui, self.form, menu_item, closed);
+        ui[self.status].set_text(
+            0,
+            if closed {
+                format!("{id} shown")
+            } else {
+                format!("{id} hidden")
+            },
+        );
+    }
+
+    fn refresh_view_checks(&self, ui: &mut Ui<Msg>) {
+        for (id, item) in [
+            ("toolbox", view::TOOLBOX),
+            ("server", view::SERVER),
+            ("solution", view::SOLUTION),
+            ("class", view::CLASS),
+            ("properties", view::PROPERTIES),
+            ("output", view::OUTPUT),
+            ("task", view::TASK),
+            ("find", view::FIND),
+        ] {
+            let host = self.pane_host(id);
+            let open = !ui[host].is_panel_closed(id).unwrap_or(false);
+            Self::set_view_check(ui, self.form, item, open);
+        }
+    }
+
+    fn reset_layout(&mut self, ui: &mut Ui<Msg>) {
+        if let Some(layout) = &self.default_outer {
+            ui.apply_dock_layout(self.outer, layout);
+        }
+        ui.activate_panel(self.start_doc);
+        ui.activate_panel(self.output_panel);
+        ui.activate_panel(self.solution_panel);
+        self.refresh_view_checks(ui);
+        ui[self.status].set_text(0, "Layout reset");
+    }
+
+    fn active_tool_pane(&self, ui: &Ui<Msg>) -> Option<Handle<DockPanel>> {
+        let active = ui[self.outer].active_panel_id().map(str::to_owned)?;
+        self.pane_handle(&active)
+    }
+
+    fn floating_tool_pane(&self, ui: &Ui<Msg>) -> Option<Handle<DockPanel>> {
+        for id in [
+            "toolbox",
+            "server",
+            "solution",
+            "class",
+            "properties",
+            "output",
+            "task",
+            "find",
+        ] {
+            let host = self.pane_host(id);
+            if ui[host].panel_state(id) == Some(DockPanelState::Floating)
+                && let Some(panel) = self.pane_handle(id)
+            {
+                return Some(panel);
+            }
+        }
+        None
+    }
+
+    fn set_sort(&mut self, ui: &mut Ui<Msg>, categorized: bool) {
+        self.categorized = categorized;
+        ui[self.sort_bar].set_down(0, categorized);
+        ui[self.sort_bar].set_down(1, !categorized);
+        self.refresh_inspector(ui);
+        ui[self.status].set_text(
+            0,
+            if categorized {
+                "Properties: categorized"
+            } else {
+                "Properties: alphabetical"
+            },
+        );
+    }
+
+    fn log_output(&mut self, ui: &mut Ui<Msg>, line: impl Into<String>) {
+        self.output_lines.push(line.into());
+        let text = self.output_lines.join("\r\n");
+        ui[self.output].set_text(text);
+    }
+
+    fn jump_to(&mut self, ui: &mut Ui<Msg>, file: &str, line: usize, column: usize) {
+        if file != "Form1.cs" {
+            ui[self.status].set_text(0, format!("{file}:{line}"));
+            return;
+        }
+        let offset = line_offset(line) + column;
+        ui.activate_panel(self.code_doc);
+        ui[self.code].set_caret(offset);
+        ui[self.code].select(offset, offset);
+        ui.focus(self.code);
+        self.redraw_gutter(ui);
+        self.update_position(ui);
+        ui[self.status].set_text(0, format!("Form1.cs ({line}, {})", column + 1));
+    }
+
+    fn update_position(&self, ui: &mut Ui<Msg>) {
+        let caret = ui[self.code].caret();
+        let text = ui[self.code].text().to_owned();
+        let before = text.get(..caret).unwrap_or(&text);
+        let line = before.matches('\n').count() + 1;
+        let line_start = before.rfind('\n').map_or(0, |index| index + 1);
+        let column = before[line_start..].chars().count() + 1;
+        let ch = before[line_start..].chars().count() + 1;
+        ui[self.status].set_text(1, format!("Ln {line}, Col {column}, Ch {ch}"));
+    }
+
+    /// Activates the next (or previous) open document, skipping closed ones.
+    fn cycle_document(&self, ui: &mut Ui<Msg>, forward: bool) {
+        let documents = [
+            ("start", self.start_doc),
+            ("designer", self.designer_doc),
+            ("code", self.code_doc),
+        ];
+        let active = ui[self.outer].active_document_id().unwrap_or("start");
+        let current = documents
+            .iter()
+            .position(|(id, _)| *id == active)
+            .unwrap_or(0);
+        for step in 1..=documents.len() {
+            let index = if forward {
+                (current + step) % documents.len()
+            } else {
+                (current + documents.len() - step) % documents.len()
+            };
+            let (id, panel) = documents[index];
+            if !ui[self.outer].is_panel_closed(id).unwrap_or(false) {
+                ui.activate_panel(panel);
+                return;
+            }
+        }
+    }
+
+    fn start_action(start: Point) -> Option<&'static str> {
+        START_HITS.iter().find_map(|(x, y, width, height, key)| {
+            Rect::new(*x, *y, *width, *height)
+                .contains(start)
+                .then_some(*key)
+        })
+    }
+
+    fn handle_start(&mut self, ui: &mut Ui<Msg>, start: Point) {
+        let Some(key) = Self::start_action(start) else {
+            return;
+        };
+        match key {
+            "project" => {
+                ui.activate_panel(self.designer_doc);
+                self.select_component(ui, 0);
+                ui[self.status].set_text(0, "Opened BevelApp1.sln");
+            }
+            "project2" => {
+                ui.activate_panel(self.code_doc);
+                self.redraw_gutter(ui);
+                ui[self.status].set_text(0, "Opened MyFirstApp");
+            }
+            "open" => ui[self.status].set_text(0, "Open Project: not available in the demo"),
+            "new" => ui[self.status].set_text(0, "New Project: not available in the demo"),
+            key if key.starts_with("link:") => {
+                ui[self.status].set_text(0, format!("Start Page: {}", &key[5..]));
+            }
+            _ => {}
+        }
+    }
+
+    /// Logs the pushpin of every docked left pane, in window pixels, for `desktop-drive`
+    /// (docs/testing.md). With `BEVEL_DOCK_PIN=1` the driver clicks the pin's real centre
+    /// instead of guessing the layout.
+    fn log_dock_pins(&self, ui: &Ui<Msg>) {
+        if std::env::var_os("BEVEL_DOCK_PIN").is_none() {
+            return;
+        }
+        let Some(host) = ui.widget_rect(self.outer) else {
+            return;
+        };
+        for id in ["toolbox", "server"] {
+            if ui[self.outer].panel_state(id) != Some(DockPanelState::Docked) {
+                continue;
+            }
+            let Some(pin) = ui[self.outer].pin_rect(id) else {
+                continue;
+            };
+            log::info!(
+                target: "workbench",
+                "dock pin {id} {} {}",
+                host.x + pin.x + pin.width / 2,
+                host.y + pin.y + pin.height / 2
+            );
+        }
+    }
+}
+
+fn property_label(id: PropertyId) -> &'static str {
+    match id {
+        prop::NAME => "(Name)",
+        prop::LOCKED => "Locked",
+        prop::GENERATE_MEMBER => "GenerateMember",
+        prop::LOCATION => "Location",
+        prop::X => "Location.X",
+        prop::Y => "Location.Y",
+        prop::SIZE => "Size",
+        prop::WIDTH => "Size.Width",
+        prop::HEIGHT => "Size.Height",
+        prop::BACK_COLOR => "BackColor",
+        prop::BORDER => "BorderStyle",
+        prop::FONT => "Font",
+        prop::FONT_NAME => "Font.Name",
+        prop::FONT_SIZE => "Font.Size",
+        prop::FONT_STYLE => "Font.Style",
+        prop::FORE_COLOR => "ForeColor",
+        prop::TEXT => "Text",
+        prop::ENABLED => "Enabled",
+        prop::VISIBLE => "Visible",
+        prop::TAB_INDEX => "TabIndex",
+        prop::DOCK => "Dock",
+        prop::DATA_BINDINGS => "(DataBindings)",
+        prop::TAG => "Tag",
+        _ => "Property",
+    }
+}
+
+/// Eight small solid black sizing handles: four corners and four edge midpoints.
+fn draw_handles(d: &mut Drawing, rect: Rect) {
+    let black = Color::rgb(0x000000);
+    let xs = [rect.x, rect.x + rect.width / 2, rect.right() - 1];
+    let ys = [rect.y, rect.y + rect.height / 2, rect.bottom() - 1];
+    for (x_index, x) in xs.into_iter().enumerate() {
+        for (y_index, y) in ys.into_iter().enumerate() {
+            if x_index == 1 && y_index == 1 {
+                continue;
+            }
+            d.fill_rect(Rect::new(x - 2, y - 2, 5, 5), black);
+        }
+    }
+}
+
+impl Application for Workbench {
+    type Message = Msg;
+
+    fn init(ui: &mut Ui<Msg>) -> Self {
+        ui.set_font(Font::from_bytes(FONT).expect("the bundled font is valid"));
+        let missing_fonts = theme_fonts::register(ui);
+        let mono = theme_fonts::mono();
+        if !missing_fonts.is_empty() {
+            log::warn!(
+                target: "workbench",
+                "theme fonts not found ({}); falling back to the classic UI face (assets/fonts)",
+                missing_fonts.join(", ")
+            );
+        }
+        let images = glyphs::images();
+        let scheme = ui.scheme().clone();
+        let code_text = CODE_SOURCE.join("\r\n");
+
+        let mut form = ui
+            .form()
+            .caption("Bevel Workbench - BevelApp1")
+            .size(WINDOW.0, WINDOW.1)
+            .menu(main_menu(ThemeChoice::Classic))
+            .on_close(Msg::Exit);
+
+        // The standard and build toolbars, flat like the Office XP-era bars VS2002 used.
+        let standard = form.add(
+            ToolBar::new()
+                .flat(true)
+                .images(images.clone())
+                .button(
+                    ToolButton::new("New Project")
+                        .image(icon::NEW_PROJECT)
+                        .on_click(|| Msg::NewProject),
+                )
+                .button(
+                    ToolButton::new("New File")
+                        .image(icon::NEW_FILE)
+                        .on_click(|| Msg::NewFile),
+                )
+                .button(
+                    ToolButton::new("Open File")
+                        .image(icon::OPEN)
+                        .on_click(|| Msg::Status("Open File")),
+                )
+                .button(
+                    ToolButton::new("Save Form1.cs")
+                        .image(icon::SAVE)
+                        .on_click(|| Msg::Save),
+                )
+                .button(
+                    ToolButton::new("Save All")
+                        .image(icon::SAVE_ALL)
+                        .on_click(|| Msg::SaveAll),
+                )
+                .button(ToolButton::separator())
+                .button(
+                    ToolButton::new("Cut")
+                        .image(icon::CUT)
+                        .on_click(|| Msg::Status("Cut")),
+                )
+                .button(
+                    ToolButton::new("Copy")
+                        .image(icon::COPY)
+                        .on_click(|| Msg::Status("Copy")),
+                )
+                .button(
+                    ToolButton::new("Paste")
+                        .image(icon::PASTE)
+                        .on_click(|| Msg::Status("Paste")),
+                )
+                .button(ToolButton::separator())
+                .button(
+                    ToolButton::new("Undo")
+                        .image(icon::UNDO)
+                        .on_click(|| Msg::Status("Undo")),
+                )
+                .button(
+                    ToolButton::new("Redo")
+                        .image(icon::REDO)
+                        .on_click(|| Msg::Status("Redo")),
+                )
+                .button(ToolButton::separator())
+                .button(
+                    ToolButton::new("Help")
+                        .image(icon::HELP)
+                        .on_click(|| Msg::Status("Help")),
+                ),
+        );
+        let build_bar = form.add(
+            ToolBar::new()
+                .flat(true)
+                .images(images.clone())
+                .button(
+                    ToolButton::new("Build Solution")
+                        .image(icon::BUILD)
+                        .on_click(|| Msg::BuildSolution),
+                )
+                .button(
+                    ToolButton::new("Build Selection")
+                        .image(icon::BUILD_SELECTION)
+                        .on_click(|| Msg::BuildSolution),
+                )
+                .button(
+                    ToolButton::new("Cancel Build")
+                        .image(icon::CANCEL_BUILD)
+                        .on_click(|| Msg::Status("Cancel Build")),
+                )
+                .button(ToolButton::separator())
+                .button(
+                    ToolButton::new("Start")
+                        .image(icon::START)
+                        .on_click(|| Msg::Status("Start")),
+                )
+                .button(
+                    ToolButton::new("Break All")
+                        .image(icon::BREAK)
+                        .on_click(|| Msg::Status("Break All")),
+                )
+                .button(
+                    ToolButton::new("Stop Debugging")
+                        .image(icon::STOP)
+                        .on_click(|| Msg::Status("Stop Debugging")),
+                )
+                .button(ToolButton::separator())
+                .button(
+                    ToolButton::new("Find in Files")
+                        .image(icon::FIND)
+                        .on_click(|| Msg::Status("Find in Files")),
+                ),
+        );
+
+        let status = form.add(
+            StatusBar::new()
+                // The theme status is the longest first-panel text; leave room for it in the
+                // widest theme face ("Theme: Vista, scheme: Aero Basic").
+                .panel(StatusPanel::new("Ready").width(280))
+                .panel(StatusPanel::new("Ln 1, Col 1, Ch 1").width(150))
+                .panel(StatusPanel::new("INS").width(44)),
+        );
+
+        // The right column is one right zone with two groups: Solution Explorer/Class View
+        // above, Properties below, separated by a splitter (VS2002's default layout).
+        let outer = form.add(
+            DockHost::new()
+                .sizes(DockSizes {
+                    left: 250,
+                    right: RIGHT_WIDTH,
+                    top: 160,
+                    bottom: 190,
+                })
+                .on_close(|id| Msg::DockClose(id.to_owned()))
+                .on_activate(|id| Msg::DockActivate(id.to_owned()))
+                .on_state_changed(|id, state| Msg::DockState(id.to_owned(), state))
+                .on_layout_changed(|| Msg::DockLayoutChanged),
+        );
+
+        // Left: the auto-hidden Toolbox and Server Explorer.
+        let (toolbox_panel, toolbox_body) = form.ui().dock_tool(
+            outer,
+            DockPanel::new("Toolbox").id("toolbox"),
+            DockSide::Left,
+            Panel::new().bevel_outer(Bevel::None),
+        );
+        let toolbox = form.add_to(
+            toolbox_body,
+            TreeView::new()
+                .align(Align::Client)
+                .images(images.clone())
+                .on_change(|_| Msg::Status("Toolbox item")),
+        );
+        let (server_panel, server) = form.ui().dock_tool(
+            outer,
+            DockPanel::new("Server Explorer").id("server"),
+            DockSide::Left,
+            TreeView::new()
+                .images(images.clone())
+                .on_change(|_| Msg::Status("Server Explorer item")),
+        );
+        // Centre: Start Page, Form1.cs [Design] and Form1.cs.
+        let (start_doc, start) = form.ui().dock_document(
+            outer,
+            DockPanel::new("Start Page").id("start"),
+            Canvas::new()
+                .color(scheme.window)
+                .on_resize(|_| Msg::StartResize)
+                .on_mouse(|event| match event {
+                    MouseEvent {
+                        kind: MouseKind::Down(MouseButton::Left),
+                        ..
+                    } => Some(Msg::StartClick(event.position)),
+                    _ => None,
+                }),
+        );
+        let (designer_doc, surface) = form.ui().dock_document(
+            outer,
+            DockPanel::new("Form1.cs [Design]").id("designer"),
+            Canvas::new()
+                .color(scheme.app_workspace)
+                .on_mouse(|event| match event {
+                    MouseEvent {
+                        kind: MouseKind::Down(MouseButton::Left),
+                        ..
+                    } => Some(Msg::DesignClick(event.position)),
+                    _ => None,
+                }),
+        );
+        let (code_doc, code_page) = form.ui().dock_document(
+            outer,
+            DockPanel::new("Form1.cs").id("code"),
+            Panel::new().bevel_outer(Bevel::None),
+        );
+        let mut gutter = Canvas::new()
+            .align(Align::Left)
+            .bounds(0, 0, GUTTER_WIDTH, 0)
+            .color(scheme.window)
+            .on_resize(|_| Msg::CodeScrolled);
+        if let Some(font) = &mono {
+            gutter = gutter.font(font.clone()).font_size(10);
+        }
+        let gutter = form.add_to(code_page, gutter);
+        let mut editor = Memo::new(code_text)
+            .align(Align::Client)
+            .word_wrap(false)
+            .scroll_bars(ScrollBars::Both)
+            .want_tab(true)
+            .on_scroll(|| Msg::CodeScrolled)
+            .on_change(|_| Msg::CodeChanged)
+            .highlighter(cs_highlighter);
+        if let Some(font) = &mono {
+            editor = editor.font(font.clone()).font_size(10);
+        }
+        let code = form.add_to(code_page, editor);
+
+        // Right top: Solution Explorer (with its toolbar) and Class View.
+        let (solution_panel, solution_body) = form.ui().dock_tool(
+            outer,
+            DockPanel::new("Solution Explorer").id("solution"),
+            DockSide::Right,
+            Panel::new().bevel_outer(Bevel::None),
+        );
+        form.add_to(
+            solution_body,
+            ToolBar::new()
+                .flat(true)
+                .align(Align::Top)
+                .images(images.clone())
+                .button(
+                    ToolButton::new("View Code")
+                        .image(icon::CODE)
+                        .hint("View Code")
+                        .on_click(|| Msg::Status("View Code")),
+                )
+                .button(
+                    ToolButton::new("View Designer")
+                        .image(icon::DESIGN)
+                        .hint("View Designer")
+                        .on_click(|| Msg::Status("View Designer")),
+                )
+                .button(
+                    ToolButton::new("Refresh")
+                        .image(icon::LINK)
+                        .hint("Refresh")
+                        .on_click(|| Msg::Status("Refresh")),
+                )
+                .button(
+                    ToolButton::new("Show All Files")
+                        .image(icon::FOLDER)
+                        .hint("Show All Files")
+                        .on_click(|| Msg::Status("Show All Files")),
+                )
+                .button(
+                    ToolButton::new("Properties")
+                        .image(icon::PROPERTIES)
+                        .hint("Properties")
+                        .on_click(|| Msg::Status("Properties")),
+                ),
+        );
+        let solution = form.add_to(
+            solution_body,
+            TreeView::new()
+                .images(images.clone())
+                .align(Align::Client)
+                .on_change(Msg::Project),
+        );
+        let (class_panel, class_view) = form.ui().dock_tool(
+            outer,
+            DockPanel::new("Class View").id("class"),
+            DockSide::Right,
+            TreeView::new().images(images.clone()).on_change(Msg::Class),
+        );
+
+        // Right bottom: the Properties window.
+        let (properties_panel, properties_body) = form.ui().dock_tool(
+            outer,
+            DockPanel::new("Properties").id("properties"),
+            DockSide::Right,
+            Panel::new().bevel_outer(Bevel::None),
+        );
+        let object_row = form.add_to(
+            properties_body,
+            Panel::new()
+                .align(Align::Top)
+                .bounds(0, 0, 0, 28)
+                .bevel_outer(Bevel::None),
+        );
+        let object_box = form.add_to(
+            object_row,
+            ComboBox::new()
+                .style(ComboStyle::DropDownList)
+                .bounds(4, 4, RIGHT_WIDTH - 20, 21)
+                .anchors(Anchors::LEFT | Anchors::TOP | Anchors::RIGHT)
+                .on_change(Msg::SelectObject),
+        );
+        let sort_bar = form.add_to(
+            properties_body,
+            ToolBar::new()
+                .flat(true)
+                .align(Align::Top)
+                .images(images.clone())
+                .button(
+                    ToolButton::check("Categorized")
+                        .image(icon::CATEGORIZED)
+                        .down(true)
+                        .grouped(true)
+                        .allow_all_up(true)
+                        .hint("Categorized")
+                        .on_click(|| Msg::Sort(true)),
+                )
+                .button(
+                    ToolButton::check("Alphabetical")
+                        .image(icon::ALPHABETIC)
+                        .grouped(true)
+                        .allow_all_up(true)
+                        .hint("Alphabetical")
+                        .on_click(|| Msg::Sort(false)),
+                )
+                .button(ToolButton::separator())
+                .button(
+                    ToolButton::new("Properties")
+                        .image(icon::PROPERTIES)
+                        .down(true)
+                        .hint("Properties")
+                        .on_click(|| Msg::Status("Properties page")),
+                )
+                .button(
+                    ToolButton::new("Events")
+                        .image(icon::EVENT)
+                        .hint("Events")
+                        .on_click(|| Msg::Status("Events page")),
+                ),
+        );
+        let properties = form.add_to(
+            properties_body,
+            PropertyGrid::new()
+                .name("Properties")
+                .description(true)
+                .align(Align::Client)
+                .on_change(Msg::PropertyChanged)
+                .on_select(Msg::PropertySelected)
+                .on_activate(Msg::PropertyActivated),
+        );
+        form.ui().dock_new_group(properties_panel, DockSide::Right);
+
+        // Bottom: Output, Task List and Find Results.
+        let (output_panel, output) = form.ui().dock_tool(
+            outer,
+            DockPanel::new("Output").id("output"),
+            DockSide::Bottom,
+            Memo::new("")
+                .read_only(true)
+                .scroll_bars(ScrollBars::Both)
+                .word_wrap(false),
+        );
+        let mut task_view = ListView::new()
+            .images(images.clone())
+            .row_select(true)
+            .on_activate(Msg::TaskActivated);
+        for (caption, width) in [("!", 28), ("Description", 360), ("File", 300), ("Line", 60)] {
+            task_view = task_view.column(Column::new(caption).width(width));
+        }
+        let (task_panel, task_list) = form.ui().dock_tool(
+            outer,
+            DockPanel::new("Task List").id("task"),
+            DockSide::Bottom,
+            task_view,
+        );
+        let mut find_view = ListView::new()
+            .row_select(true)
+            .on_activate(Msg::FindActivated);
+        for (caption, width) in [("Description", 480), ("File", 240), ("Line", 60)] {
+            find_view = find_view.column(Column::new(caption).width(width));
+        }
+        let (find_panel, find_list) = form.ui().dock_tool(
+            outer,
+            DockPanel::new("Find Results").id("find"),
+            DockSide::Bottom,
+            find_view,
+        );
+
+        let components = vec![
+            Component::new(Kind::Form, "Form1", "Form1", 0, 0, 460, 300),
+            Component::new(Kind::Button, "button1", "button1", 24, 24, 120, 27),
+            Component::new(Kind::Label, "label1", "label1", 24, 66, 120, 14),
+            Component::new(Kind::TextBox, "textBox1", "textBox1", 24, 90, 160, 21),
+            Component::new(Kind::CheckBox, "checkBox1", "checkBox1", 24, 122, 160, 17),
+        ];
+        let tasks = vec![
+            Task {
+                kind: "Comment",
+                description: "Wire the designer to the form model.".to_owned(),
+                file: "Form1.cs".to_owned(),
+                line: line_of("private System.ComponentModel"),
+                column: 0,
+            },
+            Task {
+                kind: "Task",
+                description: "Add an event handler for checkBox1.".to_owned(),
+                file: "Form1.cs".to_owned(),
+                line: line_of("checkBox1_CheckedChanged"),
+                column: 0,
+            },
+            Task {
+                kind: "Warning",
+                description: "The Start Page is an original illustration.".to_owned(),
+                file: "Start Page".to_owned(),
+                line: 1,
+                column: 0,
+            },
+        ];
+        let finds = vec![
+            FindHit {
+                description: "Form1.cs (9): public class Form1 : Form".to_owned(),
+                file: "Form1.cs".to_owned(),
+                line: line_of("public class Form1"),
+                column: 0,
+            },
+            FindHit {
+                description: "Form1.cs (46): this.Text = \"Form1\";".to_owned(),
+                file: "Form1.cs".to_owned(),
+                line: line_of("this.Text"),
+                column: 0,
+            },
+            FindHit {
+                description: "Form1.cs (50): private void button1_Click".to_owned(),
+                file: "Form1.cs".to_owned(),
+                line: line_of("button1_Click"),
+                column: 0,
+            },
+        ];
+
+        let form_id = form.id();
+        let mut app = Workbench {
+            form: form_id,
+            theme: ThemeChoice::Classic,
+            standard,
+            build_bar,
+            outer,
+            toolbox_panel,
+            server_panel,
+            solution_panel,
+            class_panel,
+            properties_panel,
+            output_panel,
+            task_panel,
+            find_panel,
+            start_doc,
+            designer_doc,
+            code_doc,
+            start,
+            surface,
+            gutter,
+            code,
+            solution,
+            class_view,
+            task_list,
+            find_list,
+            output,
+            properties,
+            object_box,
+            sort_bar,
+            status,
+            components,
+            selected: 0,
+            categorized: true,
+            output_lines: Vec::new(),
+            tasks,
+            finds,
+            build_timer: None,
+            build_step: 0,
+            default_outer: None,
+            gutter_first: 0,
+            gutter_rows: 0,
+            mono_font: mono,
+        };
+
+        let root = ui[toolbox].add_root(
+            TreeNode::new("Windows Forms")
+                .key("wf")
+                .image(icon::TOOLBOX),
+        );
+        for (key, caption, image) in [
+            ("pointer", "Pointer", icon::DESIGN),
+            ("button", "Button", icon::FORM),
+            ("label", "Label", icon::TASK),
+            ("textbox", "TextBox", icon::PROPERTIES),
+            ("checkbox", "CheckBox", icon::TASK),
+            ("combobox", "ComboBox", icon::FIND),
+            ("listbox", "ListBox", icon::OUTPUT),
+            ("panel", "Panel", icon::FORM),
+        ] {
+            ui[toolbox].add_child(root, TreeNode::new(caption).key(key).image(image));
+        }
+        ui[toolbox].expand(root);
+        let data = ui[toolbox].add_root(TreeNode::new("Data").key("data").image(icon::SERVER));
+        ui[toolbox].add_child(
+            data,
+            TreeNode::new("DataSet")
+                .key("dataset")
+                .image(icon::REFERENCE),
+        );
+        ui[toolbox].add_child(
+            data,
+            TreeNode::new("DataView")
+                .key("dataview")
+                .image(icon::PROPERTIES),
+        );
+
+        let servers =
+            ui[server].add_root(TreeNode::new("Servers").key("servers").image(icon::SERVER));
+        ui[server].add_child(
+            servers,
+            TreeNode::new("My Computer")
+                .key("computer")
+                .image(icon::SERVER),
+        );
+        let connections = ui[server].add_root(
+            TreeNode::new("Data Connections")
+                .key("connections")
+                .image(icon::REFERENCE),
+        );
+        ui[server].add_child(
+            connections,
+            TreeNode::new("BevelApp1.mdf")
+                .key("mdf")
+                .image(icon::REFERENCE),
+        );
+        ui[server].expand(servers);
+
+        let solution_root = ui[solution].add_root(
+            TreeNode::new("BevelApp1")
+                .key("solution")
+                .image(icon::SOLUTION),
+        );
+        let project = ui[solution].add_child(
+            solution_root,
+            TreeNode::new("BevelApp1")
+                .key("project")
+                .image(icon::PROJECT),
+        );
+        let references = project.and_then(|project| {
+            ui[solution].add_child(
+                project,
+                TreeNode::new("References")
+                    .key("references")
+                    .image(icon::FOLDER),
+            )
+        });
+        if let Some(references) = references {
+            for (key, caption) in [
+                ("ref-system", "System"),
+                ("ref-forms", "System.Windows.Forms"),
+                ("ref-drawing", "System.Drawing"),
+                ("ref-data", "System.Data"),
+            ] {
+                ui[solution].add_child(
+                    references,
+                    TreeNode::new(caption).key(key).image(icon::REFERENCE),
+                );
+            }
+            ui[solution].expand(references);
+        }
+        if let Some(project) = project {
+            for (key, caption, image) in [
+                ("form1", "Form1.cs", icon::CS),
+                ("designer", "Form1.Designer.cs", icon::CS),
+                ("resx", "Form1.resx", icon::FORM),
+                ("assembly", "AssemblyInfo.cs", icon::CS),
+                ("config", "app.config", icon::PROJECT),
+            ] {
+                ui[solution].add_child(
+                    project,
+                    TreeNode::new(caption)
+                        .key(key)
+                        .image(image)
+                        .selected_image(icon::DESIGN),
+                );
+            }
+            ui[solution].expand(project);
+        }
+        ui[solution].expand(solution_root);
+        if let Some(form1) = ui[solution].find("form1") {
+            ui[solution].select(Some(form1));
+        }
+
+        // Fill the Class View and Task List.
+        let namespace = ui[class_view].add_root(
+            TreeNode::new("BevelApp1")
+                .key("namespace")
+                .image(icon::SOLUTION),
+        );
+        let class = ui[class_view].add_child(
+            namespace,
+            TreeNode::new("Form1").key("class:Form1").image(icon::CLASS),
+        );
+        if let Some(class) = class {
+            for (key, caption, image) in [
+                (
+                    "method:button1_Click",
+                    "button1_Click(object, EventArgs)",
+                    icon::EVENT,
+                ),
+                ("method:Form1", "Form1()", icon::EVENT),
+                (
+                    "method:InitializeComponent",
+                    "InitializeComponent()",
+                    icon::EVENT,
+                ),
+                ("field:button1", "button1 : Button", icon::PROPERTIES),
+                ("field:label1", "label1 : Label", icon::PROPERTIES),
+                ("field:textBox1", "textBox1 : TextBox", icon::PROPERTIES),
+                ("field:checkBox1", "checkBox1 : CheckBox", icon::PROPERTIES),
+            ] {
+                ui[class_view].add_child(class, TreeNode::new(caption).key(key).image(image));
+            }
+            ui[class_view].expand(class);
+        }
+        ui[class_view].expand(namespace);
+
+        let task_items: Vec<ListItem> = app
+            .tasks
+            .iter()
+            .map(|task| {
+                ListItem::new(task.kind)
+                    .image(if task.kind == "Warning" {
+                        icon::EVENT
+                    } else {
+                        icon::TASK
+                    })
+                    .subitem(task.description.clone())
+                    .subitem(task.file.clone())
+                    .subitem(task.line.to_string())
+            })
+            .collect();
+        ui[task_list].set_items(task_items);
+        let find_items: Vec<ListItem> = app
+            .finds
+            .iter()
+            .map(|hit| {
+                ListItem::new(hit.description.clone())
+                    .subitem(hit.file.clone())
+                    .subitem(hit.line.to_string())
+            })
+            .collect();
+        ui[find_list].set_items(find_items);
+
+        // The output the IDE shows before the first build.
+        for line in [
+            "------ Build started: Project: BevelApp1, Configuration: Debug ------",
+            "Preparing resources...",
+            "Updating references...",
+            "Performing main compilation...",
+            "Build complete -- 0 errors, 0 warnings",
+            "---------------------- Done ----------------------",
+            "Build: 1 succeeded, 0 failed, 0 skipped",
+        ] {
+            app.log_output(ui, line);
+        }
+
+        // The default layout collapses both left panes to their edge tabs and gives the
+        // right column VS2002's roughly 55/45 split.
+        if let Some(mut layout) = ui.dock_layout(outer) {
+            for panel in &mut layout.panels {
+                if panel.id == "toolbox" || panel.id == "server" {
+                    panel.auto_hidden = true;
+                }
+            }
+            for group in &mut layout.groups {
+                if group.side == DockSide::Right {
+                    group.weight = if group.group == 0 { 55 } else { 45 };
+                    group.active = group.group == 0;
+                }
+            }
+            ui.apply_dock_layout(outer, &layout);
+            app.default_outer = Some(layout);
+        }
+        ui.activate_panel(solution_panel);
+
+        app.refresh_inspector(ui);
+        ui[properties].select(prop::NAME);
+        app.redraw_start(ui);
+        app.redraw_design(ui);
+        app.redraw_gutter(ui);
+        app.refresh_theme_menu(ui);
+        app
+    }
+
+    fn update(&mut self, message: Msg, ui: &mut Ui<Msg>) {
+        log::debug!(target: "workbench", "{message:?}");
+        match message {
+            Msg::Status(what) => {
+                ui[self.status].set_text(0, format!("{what}: not available in the demo"));
+            }
+            Msg::Theme(choice) => self.apply_theme(ui, choice),
+            Msg::Exit => ui.close(self.form),
+            Msg::About => {
+                let text = format!(
+                    "Bevel Workbench\nA 2002-era .NET IDE shell built from bevel {} widgets.\n\n\
+                     The toolbar glyphs, Start Page and designer are original stand-ins; the \
+                     code page is a live Memo widget.",
+                    bevel::VERSION
+                );
+                ui.message_box(
+                    self.form,
+                    &text,
+                    "About Bevel Workbench",
+                    bevel::MessageIcon::Information,
+                    bevel::MessageButtons::Ok,
+                    |_| Msg::Status("About"),
+                );
+            }
+            Msg::NewProject => {
+                ui[self.status].set_text(0, "New Project: the demo keeps its single solution");
+            }
+            Msg::NewFile => {
+                self.log_output(ui, "Added a new file to the demo (not saved).");
+                ui[self.status].set_text(0, "New File");
+            }
+            Msg::OpenProject => {
+                ui[self.status].set_text(0, "Open Project: the demo has one solution");
+            }
+            Msg::Save => {
+                self.log_output(ui, "Saved Form1.cs.");
+                ui[self.status].set_text(0, "Form1.cs saved");
+            }
+            Msg::SaveAll => {
+                self.log_output(ui, "Saved all files.");
+                ui[self.status].set_text(0, "All files saved");
+            }
+            Msg::TogglePane(id) => {
+                let item = match id {
+                    "toolbox" => view::TOOLBOX,
+                    "server" => view::SERVER,
+                    "solution" => view::SOLUTION,
+                    "class" => view::CLASS,
+                    "properties" => view::PROPERTIES,
+                    "output" => view::OUTPUT,
+                    "task" => view::TASK,
+                    "find" => view::FIND,
+                    _ => return,
+                };
+                self.toggle_pane(ui, id, item);
+            }
+            Msg::ToggleStandard => {
+                let shown = !ui[self.standard].is_visible();
+                ui[self.standard].set_visible(shown);
+                if let Some(item) = ui
+                    .menu_mut(self.form)
+                    .and_then(|menu| menu.items_mut().get_mut(2))
+                    .and_then(|item| item.submenu_mut())
+                    .and_then(|view| view.items_mut().get_mut(view::TOOLBARS))
+                    .and_then(|item| item.submenu_mut())
+                    .and_then(|bar| bar.items_mut().first_mut())
+                {
+                    item.set_checked(shown);
+                }
+                ui[self.status].set_text(
+                    0,
+                    if shown {
+                        "Standard toolbar shown"
+                    } else {
+                        "Standard toolbar hidden"
+                    },
+                );
+            }
+            Msg::ToggleBuildBar => {
+                let shown = !ui[self.build_bar].is_visible();
+                ui[self.build_bar].set_visible(shown);
+                if let Some(item) = ui
+                    .menu_mut(self.form)
+                    .and_then(|menu| menu.items_mut().get_mut(2))
+                    .and_then(|item| item.submenu_mut())
+                    .and_then(|view| view.items_mut().get_mut(view::TOOLBARS))
+                    .and_then(|item| item.submenu_mut())
+                    .and_then(|bar| bar.items_mut().get_mut(1))
+                {
+                    item.set_checked(shown);
+                }
+                ui[self.status].set_text(
+                    0,
+                    if shown {
+                        "Build toolbar shown"
+                    } else {
+                        "Build toolbar hidden"
+                    },
+                );
+            }
+            Msg::ResetLayout => self.reset_layout(ui),
+            Msg::CloseAllDocuments => {
+                ui.close_panel(self.designer_doc);
+                ui.close_panel(self.code_doc);
+                ui.activate_panel(self.start_doc);
+                ui[self.status].set_text(0, "All documents closed");
+            }
+            Msg::NextDocument => {
+                self.cycle_document(ui, true);
+                ui[self.status].set_text(0, "Next document");
+            }
+            Msg::PreviousDocument => {
+                self.cycle_document(ui, false);
+                ui[self.status].set_text(0, "Previous document");
+            }
+            Msg::FloatActive => {
+                if let Some(panel) = self.active_tool_pane(ui) {
+                    ui.float(panel, Rect::new(180, 90, 300, 330));
+                    ui[self.status].set_text(0, "Pane floated");
+                    log::info!(target: "workbench", "Pane floated");
+                }
+            }
+            Msg::DockActive => {
+                if let Some(panel) = self.floating_tool_pane(ui) {
+                    ui.redock(panel);
+                    ui[self.status].set_text(0, "Pane docked");
+                    log::info!(target: "workbench", "Pane docked");
+                }
+            }
+            Msg::DockClose(id) => {
+                ui[self.status].set_text(0, format!("{id} closed"));
+                self.refresh_view_checks(ui);
+            }
+            Msg::DockActivate(id) => {
+                if id == "code" {
+                    self.redraw_gutter(ui);
+                }
+                ui[self.status].set_text(0, id);
+            }
+            Msg::DockState(id, state) => {
+                ui[self.status].set_text(0, format!("{id} {}", state.name()));
+                log::info!(target: "workbench", "dock pane {id}: {}", state.name());
+                self.log_dock_pins(ui);
+            }
+            Msg::DockLayoutChanged => {
+                ui[self.status].set_text(0, "Layout changed");
+            }
+            Msg::SelectObject(index) => {
+                if let Some(index) = index {
+                    self.select_component(ui, index);
+                }
+            }
+            Msg::PropertyChanged(id, value) => self.apply_property(ui, id, &value),
+            Msg::PropertySelected(id) => self.show_property(ui, id),
+            Msg::PropertyActivated(id) => {
+                ui[self.status].set_text(0, format!("{}: would open a dialog", property_label(id)));
+            }
+            Msg::Sort(categorized) => self.set_sort(ui, categorized),
+            Msg::DesignClick(point) => {
+                let hit = self
+                    .components
+                    .iter()
+                    .enumerate()
+                    .skip(1)
+                    .rev()
+                    .find(|(_, component)| component.visible && component.rect().contains(point))
+                    .map(|(index, _)| index)
+                    .unwrap_or(0);
+                self.select_component(ui, hit);
+            }
+            Msg::StartClick(point) => self.handle_start(ui, point),
+            Msg::StartResize => self.redraw_start(ui),
+            Msg::Project(node) => {
+                let key = node.and_then(|node| ui[self.solution].key(node).map(str::to_owned));
+                if let Some(key) = key {
+                    match key.as_str() {
+                        "form1" => {
+                            ui.activate_panel(self.designer_doc);
+                            self.select_component(ui, 0);
+                            ui[self.status].set_text(0, "Form1.cs [Design]");
+                        }
+                        "designer" => {
+                            ui.activate_panel(self.designer_doc);
+                            self.select_component(ui, 0);
+                            ui[self.status].set_text(0, "Form1.Designer.cs");
+                        }
+                        "assembly" | "config" => {
+                            ui.activate_panel(self.code_doc);
+                            self.redraw_gutter(ui);
+                            ui[self.status].set_text(0, key);
+                        }
+                        _ => ui[self.status].set_text(0, "Solution Explorer"),
+                    }
+                }
+            }
+            Msg::Class(node) => {
+                let key = node.and_then(|node| ui[self.class_view].key(node).map(str::to_owned));
+                ui[self.status].set_text(0, key.unwrap_or_else(|| "Class View".to_owned()));
+            }
+            Msg::TaskActivated(index) => {
+                ui[self.task_list].select(Some(index));
+                if let Some(task) = self.tasks.get(index).cloned() {
+                    self.jump_to(ui, &task.file, task.line, task.column);
+                }
+            }
+            Msg::FindActivated(index) => {
+                ui[self.find_list].select(Some(index));
+                if let Some(hit) = self.finds.get(index).cloned() {
+                    self.jump_to(ui, &hit.file, hit.line, hit.column);
+                }
+            }
+            Msg::BuildSolution => {
+                if self.build_timer.is_some() {
+                    return;
+                }
+                self.build_step = 0;
+                self.log_output(
+                    ui,
+                    "------ Build started: Project: BevelApp1, Configuration: Debug ------",
+                );
+                ui.show_panel(self.output_panel);
+                ui.activate_panel(self.output_panel);
+                ui[self.status].set_text(0, "Build started...");
+                self.build_timer = Some(ui.set_timer(Duration::from_millis(120), Msg::BuildTick));
+            }
+            Msg::BuildTick => {
+                const LINES: [&str; 5] = [
+                    "Preparing resources...",
+                    "Updating references...",
+                    "Performing main compilation...",
+                    "Build complete -- 0 errors, 0 warnings",
+                    "---------------------- Done ----------------------",
+                ];
+                if let Some(line) = LINES.get(self.build_step).copied() {
+                    self.log_output(ui, line);
+                    self.build_step += 1;
+                    if self.build_step < LINES.len() {
+                        return;
+                    }
+                }
+                self.log_output(ui, "Build: 1 succeeded, 0 failed, 0 skipped");
+                if let Some(timer) = self.build_timer.take() {
+                    ui.kill_timer(timer);
+                }
+                ui[self.status].set_text(0, "Build succeeded");
+                log::info!(target: "workbench", "Build succeeded");
+            }
+            Msg::CodeChanged => {
+                self.update_position(ui);
+                self.redraw_gutter(ui);
+            }
+            Msg::CodeScrolled => self.redraw_gutter(ui),
+        }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn main() -> Result<(), bevel::Error> {
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info,wgpu=warn"))
+        .init();
+    bevel::run::<Workbench>()
+}
+
+/// Sends `log` output to the browser console.
+#[cfg(target_arch = "wasm32")]
+struct ConsoleLogger;
+
+#[cfg(target_arch = "wasm32")]
+impl log::Log for ConsoleLogger {
+    fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
+        metadata.level() <= log::Level::Info
+    }
+
+    fn log(&self, record: &log::Record<'_>) {
+        if !self.enabled(record.metadata()) {
+            return;
+        }
+        let text = format!("{}: {}", record.target(), record.args()).into();
+        match record.level() {
+            log::Level::Error => web_sys::console::error_1(&text),
+            log::Level::Warn => web_sys::console::warn_1(&text),
+            _ => web_sys::console::log_1(&text),
+        }
+    }
+
+    fn flush(&self) {}
+}
+
+#[cfg(target_arch = "wasm32")]
+fn main() {
+    use wasm_bindgen::JsCast;
+
+    static LOGGER: ConsoleLogger = ConsoleLogger;
+    if log::set_logger(&LOGGER).is_ok() {
+        log::set_max_level(log::LevelFilter::Info);
+    }
+
+    let element = web_sys::window()
+        .and_then(|window| window.document())
+        .and_then(|document| document.get_element_by_id("app"))
+        .and_then(|element| element.dyn_into::<web_sys::HtmlElement>().ok())
+        .expect("the page has a #app element");
+    if let Err(error) = bevel::run_in::<Workbench>(element) {
+        web_sys::console::error_1(&format!("{error}").into());
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests;

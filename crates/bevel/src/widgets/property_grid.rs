@@ -10,8 +10,10 @@
 //! name, size and style) get a `+`/`−` box before the name and are indented.
 //!
 //! There is no column header: in the real tools the Properties/Events tabs sit above the
-//! grid. Seldom-exposed details are marked "derived" in the after-M4 notes in
-//! `docs/milestones/M4.md`.
+//! grid. A [`PropertyRow::category`] row spans both columns as a tinted, expandable band
+//! (VS2002's categorized view), and [`PropertyGrid::description`] adds the description pane
+//! under the rows that shows the selected row's [`PropertyRow::description`]. Seldom-exposed
+//! details are marked "derived" in the after-M4 notes in `docs/milestones/M4.md`.
 
 use std::cell::Cell;
 
@@ -52,6 +54,10 @@ const DEFAULT_SPLIT: i32 = 45;
 const ROW_EXTRA: i32 = 3;
 /// The number of rows an open drop-down list shows before it scrolls (VCL's `DropDownCount`).
 const DROP_ROWS: usize = 8;
+/// The description pane's height at 96 DPI: the selected property's name plus two wrapped
+/// lines, as VS2002's Properties window shows it (derived from the 2003 screenshots; the
+/// pane is about three 16 px rows tall including its etched top line).
+const DESCRIPTION_HEIGHT: i32 = 58;
 /// The navy the Object Inspector draws set values in (`clNavy`).
 const NAVY: Color = Color::rgb(0x000080);
 
@@ -161,6 +167,9 @@ pub enum PropertyKind {
     /// Text with a small `…` button. Activating it sends `on_activate`; the app opens a
     /// dialog (a font picker, for example).
     Ellipsis,
+    /// A category header: the row spans both columns, paints a tinted band and expands to
+    /// its children (VS2002's categorized Properties view). It has no value.
+    Category,
     /// Greyed text the user cannot edit.
     ReadOnly,
 }
@@ -174,6 +183,8 @@ pub struct PropertyRow {
     kind: PropertyKind,
     children: Vec<PropertyRow>,
     expanded: bool,
+    /// The text a grid with a description pane shows while this row is selected.
+    description: Option<String>,
     /// The text the grid paints; kept current by the grid so painting formats nothing.
     display: String,
 }
@@ -187,6 +198,7 @@ impl PropertyRow {
             kind,
             children: Vec::new(),
             expanded: false,
+            description: None,
             display: String::new(),
         };
         row.refresh_display();
@@ -250,6 +262,21 @@ impl PropertyRow {
         Self::new(name, Value::Text(value.into()), PropertyKind::ReadOnly)
     }
 
+    /// A category header holding `rows`, expanded by default as the 2002 inspectors show
+    /// the categorized view. Clicking its `+`/`−` box or double-clicking the band toggles it.
+    pub fn category(name: impl Into<String>, rows: impl IntoIterator<Item = PropertyRow>) -> Self {
+        let mut row = Self::new(name, Value::Text(String::new()), PropertyKind::Category);
+        row.children = rows.into_iter().collect();
+        row.expanded = true;
+        row
+    }
+
+    /// Sets the text the grid's description pane shows while this row is selected.
+    pub fn description(mut self, text: impl Into<String>) -> Self {
+        self.description = Some(text.into());
+        self
+    }
+
     /// The row's app-chosen identity (or its automatic depth-first position once it is in a
     /// grid).
     pub fn id(mut self, id: impl Into<PropertyId>) -> Self {
@@ -297,6 +324,11 @@ impl PropertyRow {
 
     pub fn is_expanded(&self) -> bool {
         self.expanded
+    }
+
+    /// The description the grid's description pane shows for this row, if any.
+    pub fn description_text(&self) -> Option<&str> {
+        self.description.as_deref()
     }
 
     /// The text the grid draws for the value (for example `True`, `[fsBold]` or `Navy`).
@@ -347,6 +379,8 @@ struct Layout {
     divider: i32,
     /// Where the value column's content starts.
     value_x: i32,
+    /// The description pane under the rows, when the grid shows one.
+    description: Option<Rect>,
 }
 
 /// An open drop-down list.
@@ -383,6 +417,8 @@ pub struct PropertyGrid<M> {
     last_name_width: Cell<i32>,
     /// The rows that fit, from the last layout.
     last_page: Cell<i32>,
+    /// Whether the grid shows the description pane under its rows.
+    description_pane: bool,
     accessible_name: String,
     on_change: Option<Box<dyn Fn(PropertyId, Value) -> M>>,
     on_activate: Option<Box<dyn Fn(PropertyId) -> M>>,
@@ -460,6 +496,7 @@ impl<M: 'static> PropertyGrid<M> {
             last_divider: Cell::new(0),
             last_name_width: Cell::new(0),
             last_page: Cell::new(1),
+            description_pane: false,
             accessible_name: "Properties".to_owned(),
             on_change: None,
             on_activate: None,
@@ -604,6 +641,30 @@ impl<M: 'static> PropertyGrid<M> {
     pub fn name(mut self, name: impl Into<String>) -> Self {
         self.accessible_name = name.into();
         self
+    }
+
+    /// Shows the description pane under the rows, as VS2002's Properties window does. The
+    /// pane shows the selected row's [`PropertyRow::description`] and name.
+    pub fn description(mut self, show: bool) -> Self {
+        self.description_pane = show;
+        self
+    }
+
+    /// Shows or hides the description pane without sending a message.
+    pub fn set_description_visible(&mut self, show: bool) {
+        self.description_pane = show;
+    }
+
+    /// Whether the description pane is shown.
+    pub fn description_visible(&self) -> bool {
+        self.description_pane
+    }
+
+    /// The selected row's description, as the pane would show it.
+    pub fn selected_description(&self) -> Option<&str> {
+        self.selected
+            .and_then(|index| self.visible_row(index))
+            .and_then(PropertyRow::description_text)
     }
 
     /// Sends `message(id, value)` when the user commits a change.
@@ -765,16 +826,30 @@ impl<M: 'static> PropertyGrid<M> {
         let rect = Rect::from_origin_size(Point::default(), size);
         let inner = rect.inset(BORDER);
         let row_h = row_height(font, style);
+        let pane_h = if self.description_pane {
+            DESCRIPTION_HEIGHT.min((inner.height - row_h).max(0))
+        } else {
+            0
+        };
+        let content_height = (inner.height - pane_h).max(0);
         let content = self.visible.len() as i64 * i64::from(row_h);
         let bar = metrics.scrollbar_size.max(1);
-        let vbar = content > i64::from(inner.height) && inner.height > bar * 2;
+        let vbar = content > i64::from(content_height) && content_height > bar * 2;
         let rows = Rect::new(
             inner.x,
             inner.y,
             inner.width - if vbar { bar } else { 0 },
-            inner.height,
+            content_height,
         );
-        let vbar = vbar.then(|| Rect::new(rows.right(), inner.y, bar, inner.height));
+        let vbar = vbar.then(|| Rect::new(rows.right(), inner.y, bar, content_height));
+        let description = (pane_h > 0).then(|| {
+            Rect::new(
+                inner.x,
+                inner.y + content_height,
+                inner.width,
+                (inner.height - content_height).max(1),
+            )
+        });
         let name_width = self.name_width_for(rows.width);
         let divider = rows.x + name_width;
         self.last_divider.set(divider);
@@ -786,6 +861,7 @@ impl<M: 'static> PropertyGrid<M> {
             vbar,
             divider,
             value_x: divider + DIVIDER,
+            description,
         }
     }
 
@@ -1080,7 +1156,7 @@ impl<M: 'static> PropertyGrid<M> {
             PropertyKind::Bool => self.toggle_bool(index, cx),
             PropertyKind::Enum(_) | PropertyKind::Color => self.open_drop(index, cx),
             PropertyKind::Ellipsis => self.activate(id, cx),
-            PropertyKind::Set | PropertyKind::ReadOnly => {
+            PropertyKind::Set | PropertyKind::ReadOnly | PropertyKind::Category => {
                 if has_children {
                     self.toggle_expand(index, cx);
                 }
@@ -1108,7 +1184,7 @@ impl<M: 'static> PropertyGrid<M> {
             PropertyKind::Text | PropertyKind::Integer { .. } => {
                 self.begin_edit(index, None, true, cx);
             }
-            PropertyKind::Set | PropertyKind::ReadOnly => {
+            PropertyKind::Set | PropertyKind::ReadOnly | PropertyKind::Category => {
                 if !row.children.is_empty() {
                     self.toggle_expand(index, cx);
                 }
@@ -1369,12 +1445,35 @@ impl<M: 'static> PropertyGrid<M> {
         cx.list().pop_clip();
     }
 
-    fn paint_value(&self, cx: &mut PaintCx<'_>, row: &PropertyRow, cell: Rect, enabled: bool) {
+    /// Whether any top-level row is a category (the VS2002 categorized view), which paints
+    /// white property rows and grey category bands.
+    fn has_categories(&self) -> bool {
+        self.rows
+            .iter()
+            .any(|row| matches!(row.kind, PropertyKind::Category))
+    }
+
+    fn paint_value(
+        &self,
+        cx: &mut PaintCx<'_>,
+        row: &PropertyRow,
+        cell: Rect,
+        enabled: bool,
+        categorized: bool,
+    ) {
         let s = cx.scheme;
         let font = cx.text.font;
         let style = cx.ui_style();
         let grey = !enabled || matches!(row.kind, PropertyKind::ReadOnly);
-        let color = if grey { s.gray_text } else { NAVY };
+        // The CB5 inspector draws values navy on the button face; the VS2002 categorized
+        // view draws them in the window-text colour on a white field.
+        let color = if grey {
+            s.gray_text
+        } else if categorized {
+            s.window_text
+        } else {
+            NAVY
+        };
         let mut text_left = cell.x + TEXT_PAD;
         if let Some(swatch) = row.value.as_color() {
             let rect = Rect::new(cell.x + TEXT_PAD, cell.y + (cell.height - 9) / 2, 13, 9);
@@ -1415,15 +1514,74 @@ impl<M: 'static> PropertyGrid<M> {
         }
     }
 
+    /// The description pane under the rows: the selected row's name in bold over its wrapped
+    /// description, on the window background with an etched line above (VS2002's Properties
+    /// window; the height is derived from the 2003 screenshots).
+    fn paint_description(&self, cx: &mut PaintCx<'_>, pane: Rect) {
+        let s = cx.scheme;
+        let style = cx.ui_style();
+        let bold = TextStyle {
+            bold: true,
+            ..style
+        };
+        cx.list().fill_rect(pane, s.window);
+        cx.list()
+            .fill_rect(Rect::new(pane.x, pane.y, pane.width, 1), s.button_shadow);
+        cx.list().fill_rect(
+            Rect::new(pane.x, pane.y + 1, pane.width, 1),
+            s.button_highlight,
+        );
+        let Some(row) = self.selected.and_then(|index| self.visible_row(index)) else {
+            return;
+        };
+        let pad = TEXT_PAD + 1;
+        let line = measure(cx.text.font, "Ag", style).height.max(1);
+        let name = ellipsize(cx.text.font, &row.name, (pane.width - 2 * pad).max(0), bold);
+        cx.list().push_clip(pane);
+        cx.text(
+            Point::new(pane.x + pad, pane.y + TEXT_PAD + 1),
+            &name,
+            s.window_text,
+            bold,
+            None,
+        );
+        let Some(text) = row.description_text() else {
+            cx.list().pop_clip();
+            return;
+        };
+        let left = pane.x + pad;
+        let right = pane.right() - pad;
+        let mut y = pane.y + TEXT_PAD + 1 + line + 2;
+        let mut x = left;
+        let space = measure(cx.text.font, " ", style).width;
+        for word in text.split_whitespace() {
+            let width = measure(cx.text.font, word, style).width;
+            if x > left && x + width > right {
+                x = left;
+                y += line;
+            }
+            if y + line > pane.bottom() - 2 {
+                break;
+            }
+            let drawn = cx.text(Point::new(x, y), word, s.window_text, style, None);
+            x += drawn + space;
+        }
+        cx.list().pop_clip();
+    }
+
     fn paint_grid(&self, cx: &mut PaintCx<'_>) {
         let s = cx.scheme;
         let metrics = *cx.metrics();
         let style = cx.ui_style();
         let rect = cx.rect;
+        // A categorized grid is the VS2002 Properties window: white property rows with grey
+        // category bands. A flat grid keeps the CB5 Object Inspector's button-face field.
+        let categorized = self.has_categories();
         if !cx.nine_slice_named("ListView.Field.Normal", rect) {
             // Classic's Object Inspector is a clBtnFace grid; XP and Vista keep the
             // window-coloured field (the VS2002-era look). See the M4 notes.
-            cx.list().fill_rect(rect, s.button_face);
+            cx.list()
+                .fill_rect(rect, if categorized { s.window } else { s.button_face });
             cx.edge(rect, Edge::Sunken);
         }
         let layout = self.layout(cx.text.font, style, &metrics);
@@ -1465,17 +1623,33 @@ impl<M: 'static> PropertyGrid<M> {
             );
             let enabled = self.base.enabled && !matches!(row.kind, PropertyKind::ReadOnly);
             let selected = self.selected == Some(index);
-            let name_color = if enabled { s.window_text } else { s.gray_text };
+            let category = matches!(row.kind, PropertyKind::Category);
+            let name_color = if category {
+                s.gray_text
+            } else if enabled {
+                s.window_text
+            } else {
+                s.gray_text
+            };
+
+            if category {
+                // VS2002's categorized view paints the header as a full-width face band
+                // with no divider between its two columns.
+                cx.list().fill_rect(
+                    Rect::new(rows.x, y, rows.width, layout.row_height),
+                    s.button_face,
+                );
+            }
 
             // The dotted/etched line between rows, under the text.
-            if offset + 1 < count as usize && index + 1 < self.visible.len() {
+            if !category && offset + 1 < count as usize && index + 1 < self.visible.len() {
                 Self::paint_row_separator(
                     cx,
                     Rect::new(rows.x, y + layout.row_height - 1, rows.width, 1),
                 );
             }
 
-            if selected {
+            if selected && !category {
                 Self::paint_name_frame(cx, name);
             }
 
@@ -1496,9 +1670,14 @@ impl<M: 'static> PropertyGrid<M> {
                 style,
             );
             let name_origin = Point::new(name_x, y + (layout.row_height - line_height) / 2);
-            cx.list().push_clip(name);
+            cx.list()
+                .push_clip(Rect::new(name.x, y, name.width, layout.row_height));
             cx.text(name_origin, &name_text, name_color, style, None);
             cx.list().pop_clip();
+
+            if category {
+                continue;
+            }
 
             let editable_text =
                 matches!(row.kind, PropertyKind::Text | PropertyKind::Integer { .. });
@@ -1523,7 +1702,7 @@ impl<M: 'static> PropertyGrid<M> {
             } else if selected && enabled && has_editor_button {
                 self.paint_value_editor(cx, row, value, enabled);
             } else {
-                self.paint_value(cx, row, value, enabled);
+                self.paint_value(cx, row, value, enabled, categorized);
             }
         }
         cx.list().pop_clip();
@@ -1534,6 +1713,9 @@ impl<M: 'static> PropertyGrid<M> {
             scroll.paint(cx, bar.translate(origin));
         }
         cx.edge(divider, Edge::Etched);
+        if let Some(pane) = layout.description {
+            self.paint_description(cx, pane.translate(origin));
+        }
     }
 }
 
@@ -1556,7 +1738,11 @@ impl<M: 'static> WidgetImpl<M> for PropertyGrid<M> {
         let mut value = None;
         let mut checked = None;
         if let Some(row) = self.selected.and_then(|index| self.visible_row(index)) {
-            value = Some(format!("{} = {}", row.name, row.display));
+            if matches!(row.kind, PropertyKind::Category) {
+                value = Some(row.name.clone());
+            } else {
+                value = Some(format!("{} = {}", row.name, row.display));
+            }
             if matches!(row.kind, PropertyKind::Bool) {
                 checked = row.value.as_bool().map(|value| {
                     if value {
@@ -1747,7 +1933,7 @@ impl<M: 'static> WidgetImpl<M> for PropertyGrid<M> {
             PropertyKind::Text | PropertyKind::Integer { .. } => {
                 self.begin_edit(index, None, true, cx);
             }
-            PropertyKind::Set | PropertyKind::ReadOnly => {
+            PropertyKind::Set | PropertyKind::ReadOnly | PropertyKind::Category => {
                 if event.clicks >= 2 && has_children {
                     self.toggle_expand(index, cx);
                 }

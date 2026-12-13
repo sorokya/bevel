@@ -4287,6 +4287,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "workbench"
+version = "0.0.0"
+dependencies = [
+ "bevel",
+ "env_logger",
+ "log",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
 name = "writeable"
 version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
