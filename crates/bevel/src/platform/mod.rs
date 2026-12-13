@@ -2569,7 +2569,10 @@ fn paint_widgets<M: Send + 'static>(
         cx.is_default = state.default == Some(*id);
         cx.size_grip = state.grip == Some(*id);
         cx.list().push_clip(rect);
-        entry.widget.paint(cx);
+        let base = entry.widget.base();
+        cx.with_widget_font(base.font.as_ref(), base.font_size, |cx| {
+            entry.widget.paint(cx);
+        });
         if !entry.children.is_empty() {
             let clip = entry
                 .widget
@@ -2580,7 +2583,10 @@ fn paint_widgets<M: Send + 'static>(
             cx.list().pop_clip();
         }
         cx.rect = rect;
-        entry.widget.paint_overlay(cx);
+        let base = entry.widget.base();
+        cx.with_widget_font(base.font.as_ref(), base.font_size, |cx| {
+            entry.widget.paint_overlay(cx);
+        });
         cx.list().pop_clip();
     }
 }

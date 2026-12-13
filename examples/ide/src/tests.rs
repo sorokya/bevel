@@ -182,6 +182,11 @@ fn the_gutter_matches_the_memo_at_each_scroll_position() {
     h.ui().activate_panel(doc);
     h.render();
     let memo = h.app().code_cpp;
+    assert_eq!(
+        h.ui()[memo].line_height(),
+        15,
+        "the code pane uses 10 pt bevel Mono"
+    );
     h.focus_widget(memo);
     assert_gutter_matches(&mut h, memo);
     assert_eq!(h.app().gutter_first[0], 0);

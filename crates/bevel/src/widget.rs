@@ -150,6 +150,11 @@ pub struct Base {
     /// The size of the last layout, which align, anchors and constraints may make differ
     /// from the bounds'.
     pub(crate) laid_out: Option<Size>,
+    /// A face this widget draws its text with, instead of the app/theme UI face. Fonts are
+    /// app-supplied (DESIGN.md §9.2); a memo in an editor uses a fixed-width face here.
+    pub(crate) font: Option<Font>,
+    /// The point size for [`font`](Self::font); `None` keeps the theme's UI size.
+    pub(crate) font_size: Option<u16>,
 }
 
 impl Default for Base {
@@ -166,11 +171,21 @@ impl Default for Base {
             tab_order: None,
             tab_stop: None,
             laid_out: None,
+            font: None,
+            font_size: None,
         }
     }
 }
 
 impl Base {
+    /// The widget's text style: `base` with the widget's own point size when it has one.
+    pub(crate) fn text_style(&self, base: crate::text::TextStyle) -> crate::text::TextStyle {
+        match self.font_size {
+            Some(size) => crate::text::TextStyle { size, ..base },
+            None => base,
+        }
+    }
+
     /// The widget's size: as laid out, or its bounds' before the first layout. Use it
     /// rather than the bounds for anything the widget computes from its size.
     pub(crate) fn size(&self) -> Size {
@@ -322,6 +337,28 @@ macro_rules! common_widget_methods {
 
         pub fn set_tab_stop(&mut self, tab_stop: bool) {
             self.base.tab_stop = Some(tab_stop);
+        }
+
+        /// Draws this widget's text with `font` instead of the app/theme UI face, for
+        /// example a fixed-width face in a code editor. The app supplies and licenses the
+        /// font (DESIGN.md §9.2).
+        pub fn font(mut self, font: $crate::Font) -> Self {
+            self.base.font = Some(font);
+            self
+        }
+
+        /// The point size of [`font`](Self::font); the theme's UI size when not set.
+        pub fn font_size(mut self, size: u16) -> Self {
+            self.base.font_size = Some(size);
+            self
+        }
+
+        pub fn set_font(&mut self, font: $crate::Font) {
+            self.base.font = Some(font);
+        }
+
+        pub fn set_font_size(&mut self, size: u16) {
+            self.base.font_size = Some(size);
         }
     };
 }

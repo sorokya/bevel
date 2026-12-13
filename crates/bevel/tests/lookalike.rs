@@ -35,6 +35,21 @@ const XP_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf")
 const CAPTION_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf");
 const VISTA_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
 const VISTA_UI_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf");
+const MONO_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-mono.bvf");
+const MONO_SMOOTH_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-mono-smooth.bvf");
+
+/// The document face of the Notepad captures: Lucida Console 10 pt is 8 px per cell and a
+/// 13 px line, while bevel Mono (Courier New metrics) is 8 px and 15 px. One face serves
+/// both Notepad and the IDE because Courier New metric compatibility matters most there.
+fn mono_font() -> Font {
+    Font::from_bytes(MONO_FONT).expect("the bevel Mono strike")
+}
+
+/// Vista draws the document with ClearType-style smoothing, so its Notepad uses the 8-bit
+/// strike; XP and the classic capture are pure black and white and use the 1-bit one.
+fn mono_smooth_font() -> Font {
+    Font::from_bytes(MONO_SMOOTH_FONT).expect("the bevel Mono smooth strike")
+}
 
 // ---------------------------------------------------------------------------
 // Paths and image helpers
@@ -649,7 +664,8 @@ impl Application for XpNotepad {
 
     fn init(ui: &mut Ui<()>) -> Self {
         setup_xp(ui);
-        let space = ui.text_size(" ", false).width.max(1);
+        let mono = mono_font();
+        let space = ui.text_size_with(&mono, " ", 10, false).width.max(1);
         let mut form = ui
             .form()
             .caption("Scheduled - Notepad")
@@ -659,7 +675,7 @@ impl Application for XpNotepad {
         // Client origin: (4, 30), then the 19 px menu bar takes the top of the client, so
         // children start at client y 0 (the window client begins at (4, 49)). The document
         // is a multiline edit: a Memo with no word wrap and both bars.
-        add_notepad_edit(&mut form, NOTEPAD_LINES, space, 575, 333);
+        add_notepad_edit(&mut form, NOTEPAD_LINES, space, 575, 333, mono);
         XpNotepad
     }
 
@@ -1632,9 +1648,13 @@ fn add_notepad_edit(
     space: i32,
     width: i32,
     height: i32,
+    font: Font,
 ) {
     form.add(
         Memo::new(notepad_text(lines, space))
+            .font(font)
+            .font_size(10)
+            .line_pitch(13)
             .word_wrap(false)
             .scroll_bars(ScrollBars::Both)
             .bounds(0, 0, width + 17, height + 17),
@@ -1645,9 +1665,9 @@ fn add_notepad_edit(
 
 /// The Notepad document shared by the XP and classic lookalikes: the menu bar is 19 px
 /// in both Luna and the classic style, so only the Memo's height differs.
-fn add_notepad_document(form: &mut bevel::FormBuilder<'_, ()>, memo_height: i32) {
-    let space = form.ui().text_size(" ", false).width.max(1);
-    add_notepad_edit(form, VM_XP_NOTEPAD, space, 575, memo_height);
+fn add_notepad_document(form: &mut bevel::FormBuilder<'_, ()>, memo_height: i32, font: Font) {
+    let space = form.ui().text_size_with(&font, " ", 10, false).width.max(1);
+    add_notepad_edit(form, VM_XP_NOTEPAD, space, 575, memo_height, font);
 }
 
 fn build_xp_notepad(ui: &mut Ui<()>, scheme: &str, desktop: u32) {
@@ -1658,7 +1678,7 @@ fn build_xp_notepad(ui: &mut Ui<()>, scheme: &str, desktop: u32) {
         .position(44, 58)
         .size(600, 404)
         .menu(vm_notepad_menu());
-    add_notepad_document(&mut form, 333);
+    add_notepad_document(&mut form, 333, mono_font());
 }
 
 /// XP's classic style keeps the same 600×404 Notepad window (and its 19 px menu bar) but
@@ -1672,7 +1692,7 @@ fn build_classic_notepad(ui: &mut Ui<()>, scheme: &str) {
         .size(600, 404)
         .icon(notepad_icon())
         .menu(vm_notepad_menu());
-    add_notepad_document(&mut form, 341);
+    add_notepad_document(&mut form, 341, mono_font());
 }
 
 struct XpNotepadVm;
@@ -2762,14 +2782,15 @@ impl Application for VistaNotepadVm {
 
     fn init(ui: &mut Ui<()>) -> Self {
         setup_vista_vm(ui, 0x3a876c);
-        let space = ui.text_size(" ", false).width.max(1);
+        let mono = mono_smooth_font();
+        let space = ui.text_size_with(&mono, " ", 10, false).width.max(1);
         let mut form = ui
             .form()
             .caption("Untitled - Notepad")
             .position(115, 115)
             .size(600, 409)
             .menu(vm_notepad_menu());
-        add_notepad_edit(&mut form, VM_VISTA_NOTEPAD, space, 567, 328);
+        add_notepad_edit(&mut form, VM_VISTA_NOTEPAD, space, 567, 328, mono);
         VistaNotepadVm
     }
 
@@ -3832,7 +3853,7 @@ fn vm_review() {
         xp_note,
         xp_note_crop,
         |_| {},
-        "The document is a Memo (multiline edit) with both bars; the system UI font stands in for Notepad's fixed font.",
+        "The document is a Memo (multiline edit) with both bars, drawn in 10 pt bevel Mono (Courier New metrics: 8 px cells against the capture's 8 px; `line_pitch(13)` matches Lucida Console's 13 px line; cap 9 vs 10).",
         "None measured: the window rectangle and client origin match; the caption/menu/edit geometry is the same as the earlier XP case.",
     );
     compare_vm::<XpNotepadVm>(
@@ -4031,7 +4052,7 @@ fn vm_review() {
         classic_note,
         classic_note,
         |_| {},
-        "The document is a Memo; the system UI font stands in for Notepad's fixed font.",
+        "The document is a Memo in 10 pt bevel Mono (8 px cells, `line_pitch(13)` against the capture's 13 px; cap 9 vs 10).",
         "Same 600×404 window as Luna 01: a 4 px frame and 18 px caption give a 6 px taller client, so the Memo is 341 (outer 358) rather than Luna's 333.",
     );
     compare_vm_as::<ClassicNotepadFileMenuVm>(
@@ -4210,7 +4231,7 @@ fn vm_review() {
         vista_note,
         vista_note_crop,
         |_| {},
-        "The document is a Memo; the system UI font stands in for Notepad's fixed font.",
+        "The document is a Memo in 10 pt bevel Mono (8 px cells, `line_pitch(13)` against the capture's 13 px; cap 9 vs 10).",
         "None measured: the capture's 28 px resizable caption and frame match the theme's.",
     );
     compare_vm::<VistaNotepadVm>(

@@ -21,7 +21,8 @@
 //!   --family <name>      family name stored in the strikes (default: the first face's)
 //!   --size <pt>[,<pt>]   point sizes at 96 DPI (required; decimal values are rounded)
 //!   --scales <1,2>       strike scales: 1 = 96 DPI, 2 = 192 DPI (default: 1,2)
-//!   --ppem <px>[,<px>]   pixels per em per scale, overriding the point-size calculation
+//!   --ppem <px>[,<px>]   pixels per em per scale (or per size and scale), overriding the
+//!                        point-size calculation
 //!   --bits <1|8>         glyph coverage: 8-bit grayscale (default) or 1-bit thresholded
 //!   --mono               same as --bits 1
 //!   --charset <name>     only include `wgl4` or `latin1` characters (default: all)
@@ -43,7 +44,9 @@
 //! vertical grid-fitting) and thresholds the resulting coverage at 50%, matching the 1-bit
 //! TrueType-hinted text Windows XP draws in its screenshots. `--ppem` exists so a 2× strike
 //! can be exactly twice the 1× ppem (11 and 22 px, not 11 and 21 px); it is otherwise
-//! derived from the point size as `pt × 96 × scale / 72`.
+//! derived from the point size as `pt × 96 × scale / 72`. With several `--size` values,
+//! `--ppem` accepts one value per size and scale in size-major order (`11,22,13,26`), so
+//! each size keeps its exact double.
 //!
 //! `--charset wgl4` subsets the face to the Windows Glyph List 4, the ~650-character
 //! Pan-European set that Windows UI fonts of the XP era covered, which keeps the embedded
@@ -252,7 +255,9 @@ ttf options:
   --family <name>      family name stored in the strikes (default: the first face's)
   --size <pt>[,<pt>]   point sizes at 96 DPI (required; decimal values are rounded)
   --scales <1,2>       strike scales: 1 = 96 DPI, 2 = 192 DPI (default: 1,2)
-  --ppem <px>[,<px>]   pixels per em per scale, overriding the point-size calculation
+  --ppem <px>[,<px>]   pixels per em, overriding the point-size calculation. One value per
+                       --scales entry (applied to every size) or one per size and scale,
+                       in size-major order (8 pt x1, 8 pt x2, 10 pt x1, 10 pt x2)
   --bits <1|8>         glyph coverage: 8-bit grayscale (default) or 1-bit thresholded
   --mono               same as --bits 1
   --charset <name>     only include `wgl4` or `latin1` characters (default: all)
@@ -349,11 +354,12 @@ fn run_ttf(args: &[String]) -> Result<()> {
 
     let mut strikes = Vec::new();
     for (path, font, weight) in &faces {
-        for &size in &options.sizes {
+        for (size_index, &size) in options.sizes.iter().enumerate() {
             let point_size = size.round().max(1.0) as u16;
             for (i, &scale) in options.scales.iter().enumerate() {
                 let ppem = match &options.ppem {
-                    Some(ppem) => f64::from(ppem[i]),
+                    Some(ppem) if ppem.len() == options.scales.len() => f64::from(ppem[i]),
+                    Some(ppem) => f64::from(ppem[size_index * options.scales.len() + i]),
                     None => f64::from(size) * 96.0 * f64::from(scale) / 72.0,
                 };
                 let (strike, missing) = rasterize(
@@ -492,8 +498,17 @@ fn parse_ttf_options(args: &[String]) -> Result<TtfOptions> {
         return Err("--size must be a positive point size".into());
     }
     if let Some(ppem) = &options.ppem {
-        if ppem.len() != options.scales.len() {
-            return Err("--ppem needs one pixel size per --scales entry".into());
+        let per_scale = options.scales.len();
+        let per_strike = options.sizes.len() * per_scale;
+        if ppem.len() != per_scale && ppem.len() != per_strike {
+            return Err(if options.sizes.len() > 1 {
+                format!(
+                    "--ppem needs {per_scale} values (one per --scales entry) or \
+                     {per_strike} (one per size and scale)"
+                )
+            } else {
+                "--ppem needs one pixel size per --scales entry".into()
+            });
         }
         if ppem.iter().any(|value| !value.is_finite() || *value <= 0.0) {
             return Err("--ppem must be a positive pixel size".into());
@@ -1129,6 +1144,28 @@ mod tests {
         .unwrap();
         assert_eq!(options.bits, 1);
         assert_eq!(options.ppem, Some(vec![11.0, 22.0]));
+
+        // One ppem per size and scale, in size-major order.
+        let options = parse_ttf_options(&[
+            "--size".into(),
+            "8,10".into(),
+            "--ppem".into(),
+            "11,22,13,26".into(),
+            "in.ttf".into(),
+        ])
+        .unwrap();
+        assert_eq!(options.ppem, Some(vec![11.0, 22.0, 13.0, 26.0]));
+
+        assert!(
+            parse_ttf_options(&[
+                "--size".into(),
+                "8,10".into(),
+                "--ppem".into(),
+                "11,22,13".into()
+            ])
+            .is_err(),
+            "a per-strike list must cover every size and scale"
+        );
 
         let options = parse_ttf_options(&[
             "--mono".into(),

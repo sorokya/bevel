@@ -1,6 +1,6 @@
 //! The multiline edit box (Win32 `ES_MULTILINE`, VCL's `TMemo`).
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell, RefMut};
 
 use crate::{
     color::Color,
@@ -54,6 +54,61 @@ fn normalize(text: &str) -> String {
     text.replace("\r\n", "\n").replace('\r', "\n")
 }
 
+/// A styled range of a line from a [`Memo`]'s highlighter, in character offsets within the
+/// line (the text a [`Memo::highlighter`] callback receives).
+///
+/// A span replaces the text colour and/or weight of the characters it covers; characters
+/// outside every span keep the memo's normal text style. Spans may overlap, in which case a
+/// later span wins. Invalid or empty ranges are ignored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Span {
+    /// First character, zero-based.
+    pub start: usize,
+    /// One past the last character.
+    pub end: usize,
+    /// The text colour, or `None` to keep the memo's normal colour.
+    pub color: Option<Color>,
+    /// Whether the span is bold. A face without a bold strike is synthesized, as elsewhere.
+    pub bold: bool,
+}
+
+impl Span {
+    /// A span from `start` up to `end` (character offsets) in `color`.
+    pub fn new(start: usize, end: usize, color: Color) -> Self {
+        Self {
+            start,
+            end,
+            color: Some(color),
+            bold: false,
+        }
+    }
+
+    /// A bold version of this span.
+    pub fn bold(mut self) -> Self {
+        self.bold = true;
+        self
+    }
+}
+
+/// A highlighter callback: fills `spans` with the styling of one line of text. Shared by
+/// [`Memo::highlighter`](crate::Memo::highlighter) and
+/// [`Memo::set_highlighter`](crate::Memo::set_highlighter).
+pub type Highlighter = Box<dyn Fn(&str, &mut Vec<Span>) + Send + Sync>;
+
+/// The highlighter's cached spans, one entry per logical line. Cleared when the text changes;
+/// lines that have scrolled into view are computed lazily and kept until the next edit.
+#[derive(Default)]
+struct HighlightCache {
+    lines: Vec<Option<Vec<Span>>>,
+}
+
+/// The colour and weight a memo draws one run of text with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct RunStyle {
+    color: Color,
+    bold: bool,
+}
+
 /// One display line: a range of characters, and the x of each caret position in it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct VisualLine {
@@ -61,6 +116,8 @@ struct VisualLine {
     start: usize,
     /// One past the last character; a `\n` is not part of any line.
     end: usize,
+    /// The logical (newline-terminated) line this display line belongs to.
+    logical: usize,
     /// Caret x positions for `start..=end`, in pixels from the line's left edge.
     xs: Vec<i32>,
 }
@@ -77,6 +134,8 @@ struct Layout {
     /// The text's characters, for slicing display lines without re-iterating the string.
     chars: Vec<char>,
     lines: Vec<VisualLine>,
+    /// The logical lines' character ranges, without their `\n`, for the highlighter.
+    logical: Vec<(usize, usize)>,
     line_height: i32,
     /// The widest display line, for horizontal scrolling.
     max_width: i32,
@@ -161,14 +220,17 @@ impl Layout {
         let chars: Vec<char> = text.chars().collect();
         let tab = tab_width(font, style);
         let mut lines = Vec::new();
+        let mut logical = Vec::new();
         let mut logical_start = 0;
         for (index, &c) in chars.iter().enumerate() {
             if c == '\n' {
+                logical.push((logical_start, index));
                 Self::push_line(
                     &mut lines,
                     &chars,
                     logical_start,
                     index,
+                    logical.len() - 1,
                     width,
                     word_wrap,
                     tab,
@@ -178,11 +240,13 @@ impl Layout {
                 logical_start = index + 1;
             }
         }
+        logical.push((logical_start, chars.len()));
         Self::push_line(
             &mut lines,
             &chars,
             logical_start,
             chars.len(),
+            logical.len() - 1,
             width,
             word_wrap,
             tab,
@@ -193,6 +257,7 @@ impl Layout {
             lines.push(VisualLine {
                 start: 0,
                 end: 0,
+                logical: 0,
                 xs: vec![0],
             });
         }
@@ -200,6 +265,7 @@ impl Layout {
         Self {
             chars,
             lines,
+            logical,
             line_height: measure(font, "", style).height.max(1),
             max_width,
         }
@@ -211,6 +277,7 @@ impl Layout {
         chars: &[char],
         start: usize,
         end: usize,
+        logical: usize,
         width: i32,
         word_wrap: bool,
         tab: i32,
@@ -219,7 +286,12 @@ impl Layout {
     ) {
         if !word_wrap || end <= start {
             let xs = line_xs(&chars[start..end], tab, font, style);
-            lines.push(VisualLine { start, end, xs });
+            lines.push(VisualLine {
+                start,
+                end,
+                logical,
+                xs,
+            });
             return;
         }
         for (from, to) in wrap_ranges(&chars[start..end], width, tab, font, style) {
@@ -227,9 +299,16 @@ impl Layout {
             lines.push(VisualLine {
                 start: start + from,
                 end: start + to,
+                logical,
                 xs,
             });
         }
+    }
+
+    /// The text of logical line `index`, without its `\n`.
+    fn logical_text(&self, index: usize) -> String {
+        let (start, end) = self.logical[index.min(self.logical.len() - 1)];
+        self.chars[start..end].iter().collect()
     }
 
     /// The display line holding `index`. A character index at a wrap point belongs to the
@@ -272,8 +351,9 @@ impl Layout {
     }
 }
 
-/// Draws characters `from..to` of `line` at their layout positions. Tabs have no glyph, so a
-/// run is split around them; the x after a tab then starts exactly on its stop.
+/// Draws characters `from..to` of `line` at their layout positions, in `spans`' colours
+/// and weights when the memo has a highlighter. Tabs have no glyph, so a run is split around
+/// them; the x after a tab then starts exactly on its stop.
 #[allow(clippy::too_many_arguments)]
 fn draw_range(
     cx: &mut PaintCx<'_>,
@@ -285,17 +365,38 @@ fn draw_range(
     shift: i32,
     color: Color,
     style: TextStyle,
+    spans: Option<&[Span]>,
 ) {
     let from = from.clamp(line.start, line.end);
     let to = to.clamp(from, line.end);
+    let logical_start = layout.logical[line.logical].0;
+    let run_style = |index: usize| {
+        let mut run = RunStyle {
+            color,
+            bold: style.bold,
+        };
+        if let Some(spans) = spans {
+            let local = index.saturating_sub(logical_start);
+            for span in spans {
+                if local >= span.start && local < span.end {
+                    if let Some(color) = span.color {
+                        run.color = color;
+                    }
+                    run.bold = span.bold;
+                }
+            }
+        }
+        run
+    };
     let mut start = from;
     while start < to {
         if layout.chars[start] == '\t' {
             start += 1;
             continue;
         }
+        let current = run_style(start);
         let mut end = start + 1;
-        while end < to && layout.chars[end] != '\t' {
+        while end < to && layout.chars[end] != '\t' && run_style(end) == current {
             end += 1;
         }
         let text = layout.string(start, end);
@@ -303,8 +404,11 @@ fn draw_range(
         cx.text(
             Point::new(origin.x + x, origin.y),
             &text,
-            color,
-            style,
+            current.color,
+            TextStyle {
+                bold: current.bold,
+                ..style
+            },
             None,
         );
         start = end;
@@ -459,6 +563,13 @@ pub struct Memo<M> {
     caret_rect: Cell<Option<Rect>>,
     /// From the last layout: the UI font's cell height, for a gutter or ruler.
     line_height: Cell<i32>,
+    /// An app-chosen line pitch that replaces the face's cell height (a document font with
+    /// tighter leading than its em metrics, say).
+    line_pitch: Option<i32>,
+    /// Optional per-line syntax highlighting, called once per logical line when it is first
+    /// painted after an edit.
+    highlighter: Option<Highlighter>,
+    highlight: RefCell<HighlightCache>,
 }
 
 impl<M> std::fmt::Debug for Memo<M> {
@@ -506,6 +617,9 @@ impl<M: 'static> Memo<M> {
             caret_dirty: Cell::new(true),
             caret_rect: Cell::new(None),
             line_height: Cell::new(13),
+            line_pitch: None,
+            highlighter: None,
+            highlight: RefCell::new(HighlightCache::default()),
         }
     }
 
@@ -536,6 +650,22 @@ impl<M: 'static> Memo<M> {
         self
     }
 
+    /// Replaces the face's cell height as the line pitch, in logical pixels. Use it when a
+    /// document's captured or designed leading is tighter than the face's em metrics (bevel
+    /// Mono is a 15 px cell but XP Notepad's Lucida Console line is 13 px); the glyphs keep
+    /// their own size and simply sit closer together. `None` follows the face.
+    pub fn line_pitch(mut self, pitch: i32) -> Self {
+        self.line_pitch = Some(pitch.max(1));
+        self.caret_dirty.set(true);
+        self
+    }
+
+    /// Removes the [`line_pitch`](Self::line_pitch) override.
+    pub fn clear_line_pitch(&mut self) {
+        self.line_pitch = None;
+        self.caret_dirty.set(true);
+    }
+
     /// Whether Tab inserts a tab (VCL's `TMemo.WantTabs`). Off by default: Tab moves the
     /// focus. Shift+Tab still moves the focus.
     pub fn want_tab(mut self, want_tab: bool) -> Self {
@@ -564,6 +694,54 @@ impl<M: 'static> Memo<M> {
         self
     }
 
+    /// Colours the text line by line. `highlight` is called with one logical line (without
+    /// its `\n`) and fills `spans` with the styled character ranges it wants; one colour or
+    /// weight per range. The result is cached per line and recomputed only for lines that
+    /// scroll into view after the text changes, so it is not called per frame and needs no
+    /// per-frame allocation while the text is unchanged.
+    ///
+    /// This is the minimal editor hook behind Bevel Studio's C++ colouring: the app decides
+    /// the tokens, colours and weights. Spans are character offsets within the line. Word
+    /// wrap may split one logical line across several display lines; the spans still apply.
+    pub fn highlighter(
+        mut self,
+        highlight: impl Fn(&str, &mut Vec<Span>) + Send + Sync + 'static,
+    ) -> Self {
+        self.highlighter = Some(Box::new(highlight));
+        self.highlight.get_mut().lines.clear();
+        self
+    }
+
+    /// Replaces the highlighter, or removes it with `None`.
+    pub fn set_highlighter(&mut self, highlight: Option<Highlighter>) {
+        self.highlighter = highlight;
+        self.highlight.get_mut().lines.clear();
+    }
+
+    /// Forgets the cached highlighting, for example after the app changed what a callback
+    /// would return without changing the text (a language change).
+    pub fn invalidate_highlighting(&self) {
+        self.highlight.borrow_mut().lines.clear();
+    }
+
+    /// The spans for logical line `index`, computed on first use and cached.
+    fn highlight_spans<'a>(&'a self, layout: &Layout, index: usize) -> Option<RefMut<'a, [Span]>> {
+        let highlighter = self.highlighter.as_ref()?;
+        let mut cache = self.highlight.borrow_mut();
+        if cache.lines.len() <= index {
+            cache.lines.resize_with(index + 1, || None);
+        }
+        if cache.lines[index].is_none() {
+            let text = layout.logical_text(index);
+            let mut spans = Vec::new();
+            highlighter(&text, &mut spans);
+            cache.lines[index] = Some(spans);
+        }
+        Some(RefMut::map(cache, |cache: &mut HighlightCache| {
+            cache.lines[index].as_deref_mut().unwrap_or_default()
+        }))
+    }
+
     /// The text, with `\n` line breaks.
     pub fn text(&self) -> &str {
         self.text.text()
@@ -583,6 +761,7 @@ impl<M: 'static> Memo<M> {
         self.sticky = None;
         self.preedit.clear();
         self.caret_dirty.set(true);
+        self.highlight.get_mut().lines.clear();
     }
 
     pub fn set_read_only(&mut self, read_only: bool) {
@@ -679,8 +858,20 @@ impl<M: 'static> Memo<M> {
         self.vscroll.get().pos().max(0) as usize
     }
 
-    /// The UI font's line height from the last layout, in logical pixels.
+    /// The UI font's line height from the last layout, in logical pixels. A widget with its
+    /// own face and point size reports that face's cell even before the first paint, so a
+    /// gutter drawn at start-up lines up with the editor.
     pub fn line_height(&self) -> i32 {
+        if let Some(pitch) = self.line_pitch {
+            return pitch.max(1);
+        }
+        if let (Some(font), Some(size)) = (&self.base.font, self.base.font_size) {
+            let style = TextStyle {
+                size,
+                ..TextStyle::default()
+            };
+            return measure(Some(font), "", style).height.max(1);
+        }
         self.line_height.get().max(1)
     }
 
@@ -694,6 +885,7 @@ impl<M: 'static> Memo<M> {
         if let Some(message) = &self.on_change {
             cx.emit(message(self.text.text().to_owned()));
         }
+        self.highlight.borrow_mut().lines.clear();
         self.caret_dirty.set(true);
         cx.request_redraw();
     }
@@ -721,7 +913,11 @@ impl<M: 'static> Memo<M> {
     }
 
     fn layout_for(&self, width: i32, font: Option<&Font>, style: TextStyle) -> Layout {
-        Layout::new(self.text.text(), width, self.word_wrap, font, style)
+        let mut layout = Layout::new(self.text.text(), width, self.word_wrap, font, style);
+        if let Some(pitch) = self.line_pitch {
+            layout.line_height = pitch.max(1);
+        }
+        layout
     }
 
     /// Recomputes the frame from the widget's laid-out size. Input handlers run before the
@@ -1049,6 +1245,8 @@ impl<M: 'static> Memo<M> {
         for (index, line) in layout.lines.iter().enumerate().take(last).skip(first) {
             let y = frame.text.y + (index as i32 - pos) * line_height;
             let origin_line = Point::new(origin.x + frame.text.x - scroll_x, origin.y + y);
+            let spans = self.highlight_spans(layout, line.logical);
+            let spans = spans.as_deref();
             if !self.preedit.is_empty() && index == caret_line {
                 let local = self.text.caret().min(line.end).saturating_sub(line.start);
                 draw_range(
@@ -1061,6 +1259,7 @@ impl<M: 'static> Memo<M> {
                     0,
                     color,
                     style,
+                    spans,
                 );
                 let preedit_origin = origin_line + Point::new(caret_x, 0);
                 cx.text(preedit_origin, &self.preedit, color, style, None);
@@ -1080,6 +1279,7 @@ impl<M: 'static> Memo<M> {
                     preedit_width,
                     color,
                     style,
+                    spans,
                 );
             } else {
                 draw_range(
@@ -1092,6 +1292,7 @@ impl<M: 'static> Memo<M> {
                     0,
                     color,
                     style,
+                    spans,
                 );
             }
 
@@ -1128,6 +1329,7 @@ impl<M: 'static> Memo<M> {
                             0,
                             highlight_text,
                             style,
+                            None,
                         );
                     }
                 }
@@ -1458,12 +1660,118 @@ impl<M: 'static> Widget<M> for Memo<M> {}
 
 #[cfg(test)]
 mod tests {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
     use super::*;
     use crate::text::tiny_font;
 
     fn layout(text: &str, width: i32) -> Layout {
         let font = tiny_font();
         Layout::new(text, width, true, Some(&font), TextStyle::default())
+    }
+
+    fn mono() -> Font {
+        Font::from_bytes(include_bytes!("../../../../assets/fonts/bevel-mono.bvf"))
+            .expect("the bevel Mono strike")
+    }
+
+    fn mono_style() -> TextStyle {
+        TextStyle {
+            size: 10,
+            ..TextStyle::default()
+        }
+    }
+
+    #[test]
+    fn a_mono_layout_uses_fixed_cells_caret_positions_and_eight_cell_tabs() {
+        let font = mono();
+        let style = mono_style();
+        let l = Layout::new("MM\tM", 1000, false, Some(&font), style);
+        // 10 pt bevel Mono is Courier New's 8 px cell; a tab advances to the next 8-cell
+        // stop (64 px), and the caret x after each character is exact.
+        assert_eq!(l.lines[0].xs, [0, 8, 16, 64, 72]);
+        assert_eq!(l.line_height, 15);
+        assert_eq!(l.position(2), (0, 16));
+        assert_eq!(l.index_at(0, 7), 1);
+        assert_eq!(l.index_at(0, 9), 1, "x 9 is still in cell 1");
+        assert_eq!(l.index_at(0, 12), 2, "the middle of cell 2 belongs to it");
+        assert_eq!(l.index_at(0, 65), 3, "the cell after the tab starts at 64");
+    }
+
+    #[test]
+    fn a_document_line_pitch_overrides_the_face_cell() {
+        let font = mono();
+        let style = mono_style();
+        let memo = Memo::<()>::new("one\ntwo").line_pitch(13);
+        assert_eq!(memo.line_height(), 13);
+        let layout = memo.layout_for(i32::MAX, Some(&font), style);
+        assert_eq!(layout.line_height, 13);
+        // The glyph cell is still 15 px; only the line pitch is tighter, as XP Notepad's
+        // Lucida Console reference requires.
+        assert_eq!(
+            Layout::new(memo.text(), i32::MAX, false, Some(&font), style).line_height,
+            15
+        );
+    }
+
+    #[test]
+    fn a_mono_wrapped_line_keeps_whole_cells() {
+        let font = mono();
+        let style = mono_style();
+        // Four 8 px cells fit in 32 px; "MMMMM" wraps after four.
+        let l = Layout::new("MMMMM", 32, true, Some(&font), style);
+        assert_eq!(
+            l.lines
+                .iter()
+                .map(|line| line.start..line.end)
+                .collect::<Vec<_>>(),
+            [0..4, 4..5]
+        );
+    }
+
+    #[test]
+    fn highlighter_spans_are_cached_per_line_and_invalidated_by_an_edit() {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let seen = Arc::clone(&calls);
+        let mut memo = Memo::<()>::new("alpha\nbeta").highlighter(move |line, spans| {
+            seen.fetch_add(1, Ordering::Relaxed);
+            if line.starts_with("alpha") {
+                spans.push(Span::new(0, 5, Color::rgb(0x008000)));
+            }
+            if line == "beta" {
+                spans.push(Span::new(0, 4, Color::rgb(0x000080)).bold());
+            }
+        });
+        let font = mono();
+        let layout = Layout::new(memo.text(), i32::MAX, false, Some(&font), mono_style());
+        {
+            let spans = memo.highlight_spans(&layout, 0).unwrap();
+            assert_eq!(spans.len(), 1);
+            assert_eq!(spans[0].start..spans[0].end, 0..5);
+            assert_eq!(spans[0].color, Some(Color::rgb(0x008000)));
+            assert!(!spans[0].bold);
+        }
+        // A second paint of the same line reuses the cached spans: no new call.
+        assert_eq!(memo.highlight_spans(&layout, 0).unwrap().len(), 1);
+        assert_eq!(calls.load(Ordering::Relaxed), 1);
+        {
+            let spans = memo.highlight_spans(&layout, 1).unwrap();
+            assert_eq!(spans[0].start..spans[0].end, 0..4);
+            assert!(spans[0].bold);
+        }
+        assert_eq!(calls.load(Ordering::Relaxed), 2);
+        // An edit clears the cache; the next paint recomputes both visible lines.
+        memo.set_text("alpha\nbeta");
+        assert_eq!(memo.highlight_spans(&layout, 0).unwrap().len(), 1);
+        assert_eq!(memo.highlight_spans(&layout, 1).unwrap().len(), 1);
+        assert_eq!(calls.load(Ordering::Relaxed), 4);
+        // Removing the highlighter produces no spans and no more calls.
+        memo.set_highlighter(None);
+        assert!(memo.highlight_spans(&layout, 0).is_none());
+        assert_eq!(calls.load(Ordering::Relaxed), 4);
     }
 
     #[test]

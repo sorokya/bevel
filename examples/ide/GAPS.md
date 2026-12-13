@@ -4,9 +4,9 @@ Phase 1 builds the *layout* from existing widgets. Everything below is a feature
 reference IDEs have that bevel does not, with the real behaviour and a suggested API. Several
 items are visible in the demo as deliberate stand-ins: the form designer is a `Canvas`
 drawing and every pane is a plain `Panel` with a centred caption instead of a docked tool
-window. The two code pages are live `Memo` widgets with a line-number gutter; syntax
-colouring is still missing. The Object Inspector is now a real two-column `PropertyGrid`
-with inline editors, drop-down lists and nested rows (item 5).
+window. The two code pages are live `Memo` widgets with a line-number gutter and simple C++
+syntax colouring through `Memo::highlighter`. The Object Inspector is now a real two-column
+`PropertyGrid` with inline editors, drop-down lists and nested rows (item 5).
 
 The suggestions keep the design rules in `DESIGN.md`: retained widgets, `Handle<W>`,
 messages from user actions only, no `Rc<RefCell<…>>` in app code, no new dependencies, and
@@ -143,9 +143,9 @@ grid cannot show a hierarchy in the box itself.
 column tracking, scrolling, undo/redo, clipboard, find/replace and IME.
 
 **Now.** `Memo` exists (`text`, `lines`, `read_only`, `caret`, `selection`, `scroll_bars`,
-`on_change`, `on_scroll`, the same undo/selection model as `Edit`) and both code pages use it.
-A `scroll_to_line` helper and a gutter-aware text model are still wanted; the demo has no
-find/replace, and long files are stored as one string.
+`on_change`, `on_scroll`, the same undo/selection model as `Edit`) and both code pages use it
+in the fixed-width face (item 13). A `scroll_to_line` helper and a gutter-aware text model are
+still wanted; the demo has no find/replace, and long files are stored as one string.
 
 ### 10. Line-number gutter, breakpoints and folding
 
@@ -162,9 +162,16 @@ Error)`. The demo has a plain line-number `Canvas` that follows the Memo's scrol
 **Real behaviour.** Keywords, strings, comments, preprocessor lines and identifiers are
 coloured as you type; the language is chosen per file and the palette follows the theme.
 
-**Needed API.** `CodeEditor::highlight(|text, range| -> Vec<Span>)` or a small
-`SyntaxHighlighter` trait, with spans carrying a text role. The demo showed one static
-colouring pass on a `Canvas`; `Memo` edits plain text, so the code pages are now uncoloured.
+**Now.** `Memo::highlighter(|line, spans| …)` supplies `Span`s (character ranges with a
+colour and bold) for one logical line. Spans are cached per line, computed only for lines
+that are painted, and invalidated by an edit; the API is general, not C++-specific. The demo
+colours C++ keywords bold navy, comments green and strings navy from CB5's derived default
+editor colours (comments are green but not italic: bevel has no italic strike). Block
+comments are coloured within one line only, and there is no per-file language choice, no
+theme-aware palette and no tokenizer trait.
+
+**Needed next.** `CodeEditor::language(...)`/a `SyntaxHighlighter` trait with multi-line
+state, and theme roles for the token colours.
 
 ### 12. Code completion, parameter hints and code templates
 
@@ -180,9 +187,14 @@ supports menus and combo dropdowns.
 **Real behaviour.** The editor uses a fixed-pitch font, bold for some keywords, and may mix
 faces (comments italic, strings regular).
 
-**Needed API.** A `.bvf` monospace strike and `TextStyle::family`/`size`/`italic` or a
-`Canvas::text_styled` that takes an explicit `Font` and `TextStyle`. `Canvas` currently paints
-every run in the theme's UI face at the theme's UI size.
+**Now.** Every widget has `font(Font)` and `font_size(pt)` from the shared base, so an app can
+give a `Memo`, `Edit`, `Label`, `ListView` or `Canvas` a face of its own; the app still
+supplies and licenses the file. The demo embeds `bevel-mono.bvf` (Cousine/Courier New
+metrics, 8 and 10 pt, 1×/2×, regular and bold) and gives the code panes and their gutters
+10 pt bevel Mono. `Canvas::text` follows the canvas's own font, so the gutter aligns with the
+editor. Comments cannot be italic (no italic strike); the highlighter uses green instead.
+There is still no mixed-face run inside one widget and no explicit family/size on
+`TextStyle`.
 
 ### 14. Find/replace and search results
 

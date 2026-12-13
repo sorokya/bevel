@@ -38,15 +38,17 @@ the Vista and caption strikes.
 `--ppem 11,22` overrides the `pt × 96 × scale / 72` pixels-per-em calculation, one value per
 `--scales` entry. It exists so a 2× strike can be exactly twice the 1× ppem: 8 pt at 96 DPI is
 11.3 px (rounded to 11), while 8 pt at 192 DPI is 22.7 px and would otherwise round to 21.
-Each shipped family below records the exact `--ppem` it used.
+With several `--size` values it also accepts one value per size and scale, in size-major
+order (`--ppem 11,22,13,26` for 8 pt 1×/2× then 10 pt 1×/2×), so every size can keep its
+exact doubled ppem. Each shipped family below records the exact `--ppem` it used.
 
 `--charset wgl4` keeps only the 650-character Windows Glyph List 4 that Windows UI fonts of
 the XP era covered; `--charset latin1` keeps printable Latin-1 (U+0020–U+007E and
 U+00A0–U+00FF). `--chars <file>` takes a custom set: `#` starts a comment and tokens are
 separated by whitespace or commas; each token is one character or a hexadecimal code point
 (`U+00E9`, `0x00e9` or `00E9`). Characters the source face does not have are skipped and the
-converter prints how many of the requested set were missing, per strike. All four new XP and
-Vista strikes are subset to WGL4 to keep the embedded data small.
+converter prints how many of the requested set were missing, per strike. The XP and Vista UI
+strikes and bevel Mono are subset to WGL4 to keep the embedded data small.
 
 `--kern` includes the face's legacy `kern` table (format 0) when it has one. It is off by
 default because Windows UI text rarely shows a visible difference at 8–9 pt. Fonts whose only
@@ -71,6 +73,8 @@ attribution notices. The licenses are:
 | `bevel-vista-sans.bvf` | Apache License 2.0 | [LICENSE-Apache-2.0-DroidSans.txt](LICENSE-Apache-2.0-DroidSans.txt) |
 | `bevel-ui-sans.bvf` | SIL Open Font License 1.1 | [LICENSE-OFL-1.1-Selawik.txt](LICENSE-OFL-1.1-Selawik.txt) |
 | `bevel-caption-sans.bvf` | SIL Open Font License 1.1 | [LICENSE-OFL-1.1-FiraSans.txt](LICENSE-OFL-1.1-FiraSans.txt) |
+| `bevel-mono.bvf` | SIL Open Font License 1.1 | [LICENSE-OFL-1.1-Cousine.txt](LICENSE-OFL-1.1-Cousine.txt) |
+| `bevel-mono-smooth.bvf` | SIL Open Font License 1.1 | [LICENSE-OFL-1.1-Cousine.txt](LICENSE-OFL-1.1-Cousine.txt) |
 | `wine-ms-sans-serif.bvf` | LGPL-2.1-or-later | [LICENSE-Wine-fonts.txt](LICENSE-Wine-fonts.txt) |
 
 Apache-2.0 also asks that modified files carry a prominent notice that they were changed; the
@@ -226,6 +230,76 @@ caption is not pure 1-bit: its white glyph edges blend into the gradient, for ex
   characters (mostly box drawing, blocks and legacy symbols).
 - **Measured 1× bold:** 16 px cell, 13 px ascent. Advances are File 21, Edit 24, Format 42,
   View 28, Help 28 px; the 2× strikes are 32 px/25 px.
+
+## bevel-mono.bvf
+
+The fixed-width document/editor face: a stand-in for Courier New 10 pt at 96 DPI (13 px
+em, 8 px cell), used by Notepad-style `Memo` documents and the IDE's code panes. It is
+Cousine, which is metric-compatible with Courier New: a 0.6 em advance and the same 1.133 em
+line metrics. Two sizes (8 and 10 pt), regular and bold, at 1× (96 DPI) and 2× (192 DPI),
+hinted with the mono target and thresholded to 1-bit coverage for the XP and classic look.
+
+- **License:** SIL Open Font License 1.1. See
+  [LICENSE-OFL-1.1-Cousine.txt](LICENSE-OFL-1.1-Cousine.txt). The release declares no
+  Reserved Font Name; "Cousine" is a trademark of Google (the face's nameID 7 says so), so
+  the converted family is named "bevel Mono" rather than "Cousine".
+- **Copyright:** Copyright 2026 The Cousine Project Authors
+  (<https://github.com/googlefonts/cousine>).
+- **Source:** Cousine from Google Fonts, pinned to commit
+  `ab75f7cf3e87c9ba8663f431f2ee4279c6406ee3` (2026), at `ofl/cousine/`:
+  - `https://raw.githubusercontent.com/google/fonts/ab75f7cf3e87c9ba8663f431f2ee4279c6406ee3/ofl/cousine/Cousine-Regular.ttf`,
+    SHA-256 `1da22250675fc4c42fcf3a9736c44bc0570516105331443b663fd5cfbd1412fe`.
+  - `https://raw.githubusercontent.com/google/fonts/ab75f7cf3e87c9ba8663f431f2ee4279c6406ee3/ofl/cousine/Cousine-Bold.ttf`,
+    SHA-256 `17c8a7245156d2253531c9e529474937b09d9f641c5ae7695c5e33f22822eef4`.
+  - The license text at the same commit, SHA-256
+    `b81c4d4dc0a9f72c9155e78187316e016e2012a8102468804173dc61468b906d`.
+- **Modifications (2026-12-13):** subset to WGL4, rasterized by `tools/fontgen` at ppem
+  11/22 (8 pt) and 13/26 (10 pt) with the mono hinting target and 1-bit thresholding, and the
+  family name changed from "Cousine" to "bevel Mono". The source TTFs are not committed, like
+  the other faces above; the outlines are not retained. The rename is a trademark caution,
+  not an OFL obligation (this release names no Reserved Font Name).
+- **Rebuild:**
+  ```sh
+  cargo run -p fontgen -- ttf --family "bevel Mono" --size 8,10 --scales 1,2 \
+      --ppem 11,22,13,26 --bits 1 --charset wgl4 \
+      Cousine-Regular.ttf Cousine-Bold.ttf -o bevel-mono.bvf
+  ```
+  Output SHA-256 `2e49519e99cb16daa2e9db848ac41d27923fb9a24a217fa3572d3c254d2b9650`
+  (199,359 bytes). Every strike has all 650 WGL4 characters and no kerning pairs (kerning is
+  off, as fixed-pitch layout must not move a cell).
+- **Measured 1× regular:** 8 px advance, 15 px cell, 11 px ascent, cap height 9 px, x-height
+  7 px, 1 px stems. The 8 pt strike is 7 px advance, 13 px cell, 10 px ascent, cap 7, x-height
+  6. The 2× strikes are drawn at twice the ppem (22 and 26 px), so the runtime's divide-by-two
+  rounds them back to the same logical measurements (8 pt: 13 px advance and 25 px cell divide
+  to 7 and 13).
+- **Measured deltas against the captures:** XP Notepad's Lucida Console 10 pt advances 8 px
+  and a document line of 46 characters is 371 px of ink; bevel Mono at 10 pt is 8 px and
+  373 px. Lucida Console's cell is 13 px (line pitch 13) and its cap height 10 px; Courier
+  New's line metrics give bevel Mono a 15 px cell and a 9 px cap. The 2 px pitch difference
+  is the deliberate trade: Courier New metric compatibility matters most for the
+  C++Builder 5/VS2002 editors, whose default is Courier New 10 pt, while Notepad's reference
+  face is Lucida Console. The Notepad lookalikes set `Memo::line_pitch(13)` to the captured
+  13 px pitch (the glyphs keep their 10 pt size), so the three lines align; the IDE keeps the
+  face's 15 px line. The cap-height delta (9 vs 10) remains.
+
+## bevel-mono-smooth.bvf
+
+The same Cousine strikes with hinted 8-bit grayscale coverage, for Vista's smoothed
+document text. The Vista Notepad capture is ClearType subpixel text (54 colours in the
+document area) while the XP and classic captures are pure 1-bit; measured against the Vista
+capture this variant lowers the mean error of the three Notepad cases (5.66/6.17/5.35 vs
+5.78/6.20/5.42 for the 1-bit strike, 0–255 scale). The subpixel filter itself is not
+modelled. Rebuild it with the same inputs and `--bits 8`, and the family name
+"bevel Mono Smooth":
+
+```sh
+cargo run -p fontgen -- ttf --family "bevel Mono Smooth" --size 8,10 --scales 1,2 \
+    --ppem 11,22,13,26 --bits 8 --charset wgl4 \
+    Cousine-Regular.ttf Cousine-Bold.ttf -o bevel-mono-smooth.bvf
+```
+
+Output SHA-256 `7742d57d72454f24366a680213af3e054761b8780324c6e6e839147f5b569c6f`
+(778,376 bytes). Metrics are identical to `bevel-mono.bvf`; only the coverage differs.
 
 ## wine-ms-sans-serif.bvf
 

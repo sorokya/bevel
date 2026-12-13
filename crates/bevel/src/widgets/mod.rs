@@ -39,7 +39,7 @@ pub use image_view::ImageView;
 pub use label::{Alignment, Label};
 pub use list::ListBox;
 pub use list_view::{ListItem, ListView};
-pub use memo::{Memo, ScrollBars};
+pub use memo::{Highlighter, Memo, ScrollBars, Span};
 pub use progress::ProgressBar;
 pub use property_grid::{PropertyGrid, PropertyId, PropertyKind, PropertyRow, Value};
 pub use scroll_box::ScrollBox;

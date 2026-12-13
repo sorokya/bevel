@@ -10,8 +10,8 @@
 //! using the same font strikes as the gallery. The form designer is an original [`Canvas`]
 //! drawing: the placed controls are stand-ins, not live widgets, so clicking one selects it
 //! and the Object Inspector edits its properties. The two code pages are live [`Memo`] widgets
-//! with the sample source and a line-number gutter; they edit like a Win32 multiline edit but
-//! have no syntax colouring yet (`GAPS.md`).
+//! with the sample source, a line-number gutter and simple C++ colouring through
+//! [`Memo::highlighter`], in the fixed-width bevel Mono face (`GAPS.md`).
 
 mod glyphs;
 
@@ -20,8 +20,8 @@ use bevel::{
     DockPanel, DockPanelState, DockSide, DockSizes, Drawing, EdgeStyle, Font, FormId, Handle, Key,
     Label, ListItem, ListView, Memo, Menu, MenuItem, Modifiers, MouseButton, MouseEvent, MouseKind,
     NodeId, PageControl, Panel, Point, PropertyGrid, PropertyId, PropertyRow, ScrollBars, Shortcut,
-    Size, StatusBar, StatusPanel, TabSheet, Theme, ToolBar, ToolButton, TreeNode, TreeView, Ui,
-    Value,
+    Size, Span, StatusBar, StatusPanel, TabSheet, Theme, ToolBar, ToolButton, TreeNode, TreeView,
+    Ui, Value,
 };
 
 use glyphs::icon;
@@ -273,6 +273,9 @@ pub struct Ide {
     components: Vec<Component>,
     selected: usize,
     output: Vec<[String; 4]>,
+    /// The code editor's fixed-width face, when the app found it. Fonts are not part of the
+    /// MIT crate; the gutter measures its numbers with the same face.
+    mono_font: Option<Font>,
 }
 
 /// The theme faces are not part of the MIT `bevel` crate. Native builds read the strikes
@@ -323,6 +326,15 @@ mod theme_fonts {
         }
         missing
     }
+
+    /// The code editor's fixed-width face. It is not a theme role: the two code pages name
+    /// it per widget with `Memo::font`.
+    pub fn mono() -> Option<Font> {
+        candidates("bevel-mono.bvf").into_iter().find_map(|path| {
+            let bytes = std::fs::read(path).ok()?;
+            Font::from_bytes(&bytes).ok()
+        })
+    }
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -333,6 +345,7 @@ mod theme_fonts {
     const UI: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
     const VISTA: &[u8] = include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf");
     const CAPTION: &[u8] = include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf");
+    const MONO: &[u8] = include_bytes!("../../../assets/fonts/bevel-mono.bvf");
 
     pub fn register<M: Send + 'static>(ui: &mut bevel::Ui<M>) -> Vec<&'static str> {
         for (family, bytes) in [
@@ -347,6 +360,10 @@ mod theme_fonts {
             );
         }
         Vec::new()
+    }
+
+    pub fn mono() -> Option<Font> {
+        Font::from_bytes(MONO).ok()
     }
 }
 
@@ -754,6 +771,130 @@ const HEADER_SOURCE: &[&str] = &[
     "#endif",
 ];
 
+/// C++ keyword list for the editor's simple colouring. Not a parser: it covers the sample
+/// sources and the common language words, which is all a 2002 editor's basic token pass did.
+const CPP_KEYWORDS: &[&str] = &[
+    "asm",
+    "auto",
+    "bool",
+    "break",
+    "case",
+    "catch",
+    "char",
+    "class",
+    "const",
+    "continue",
+    "default",
+    "delete",
+    "do",
+    "double",
+    "else",
+    "enum",
+    "explicit",
+    "extern",
+    "false",
+    "float",
+    "for",
+    "friend",
+    "goto",
+    "if",
+    "inline",
+    "int",
+    "long",
+    "namespace",
+    "new",
+    "operator",
+    "private",
+    "protected",
+    "public",
+    "register",
+    "return",
+    "short",
+    "signed",
+    "sizeof",
+    "static",
+    "struct",
+    "switch",
+    "template",
+    "this",
+    "throw",
+    "true",
+    "try",
+    "typedef",
+    "typename",
+    "union",
+    "unsigned",
+    "using",
+    "virtual",
+    "void",
+    "volatile",
+    "while",
+];
+
+/// C++Builder 5's default editor colours, as used by the demo: keywords navy and bold,
+/// comments green, strings navy. **Derived**, not measured from a capture: CB5's editor
+/// defaults are white paper, black text, navy reserved words, green comments and navy
+/// strings, with comments italic. bevel has no italic strike, so comments are green only.
+const CPP_KEYWORD: Color = Color::rgb(0x000080);
+const CPP_COMMENT: Color = Color::rgb(0x008000);
+const CPP_STRING: Color = Color::rgb(0x000080);
+
+/// The code pane's highlighter: one logical line at a time, character offsets. It skips
+/// identifiers, comments and strings in a single left-to-right pass, so a quote in a
+/// comment is not a string and a keyword in a string is not a keyword. Block comments are
+/// coloured within one line only (the sample has none that span lines).
+fn cpp_highlighter(line: &str, spans: &mut Vec<Span>) {
+    let chars: Vec<char> = line.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '/' && chars.get(i + 1) == Some(&'/') {
+            spans.push(Span::new(i, chars.len(), CPP_COMMENT));
+            break;
+        }
+        if c == '/' && chars.get(i + 1) == Some(&'*') {
+            let start = i;
+            i += 2;
+            while i + 1 < chars.len() && !(chars[i] == '*' && chars[i + 1] == '/') {
+                i += 1;
+            }
+            i = (i + 2).min(chars.len());
+            spans.push(Span::new(start, i, CPP_COMMENT));
+            continue;
+        }
+        if c == '"' || c == '\'' {
+            let quote = c;
+            let start = i;
+            i += 1;
+            while i < chars.len() {
+                if chars[i] == '\\' {
+                    i += 2;
+                    continue;
+                }
+                if chars[i] == quote {
+                    i += 1;
+                    break;
+                }
+                i += 1;
+            }
+            spans.push(Span::new(start, i.min(chars.len()), CPP_STRING));
+            continue;
+        }
+        if c.is_ascii_alphabetic() || c == '_' {
+            let start = i;
+            while i < chars.len() && (chars[i].is_ascii_alphanumeric() || chars[i] == '_') {
+                i += 1;
+            }
+            let word: String = chars[start..i].iter().collect();
+            if CPP_KEYWORDS.contains(&word.as_str()) {
+                spans.push(Span::new(start, i, CPP_KEYWORD).bold());
+            }
+            continue;
+        }
+        i += 1;
+    }
+}
+
 impl Ide {
     fn component_names(&self) -> Vec<String> {
         self.components.iter().map(|c| c.name.clone()).collect()
@@ -1085,7 +1226,10 @@ impl Ide {
         if first <= last {
             for line in first..=last {
                 let number = format!("{:>digits$}", line + 1);
-                let width = ui.text_size(&number, false).width;
+                let width = match &self.mono_font {
+                    Some(font) => ui.text_size_with(font, &number, 10, false).width,
+                    None => ui.text_size(&number, false).width,
+                };
                 numbers.push((
                     GUTTER_TEXT_TOP + (line - first) as i32 * line_height,
                     GUTTER_WIDTH - 6 - width,
@@ -1328,6 +1472,7 @@ impl Application for Ide {
     fn init(ui: &mut Ui<Msg>) -> Self {
         ui.set_font(Font::from_bytes(FONT).expect("the bundled font is valid"));
         let missing_fonts = theme_fonts::register(ui);
+        let mono = theme_fonts::mono();
         if !missing_fonts.is_empty() {
             log::warn!(
                 "theme fonts not found ({}); falling back to MS Sans Serif (assets/fonts)",
@@ -1556,46 +1701,52 @@ impl Application for Ide {
             DockPanel::new("Unit1.cpp").id("cpp"),
             Panel::new().bevel_outer(Bevel::None),
         );
-        let code_gutter_cpp = form.add_to(
-            cpp_page,
-            Canvas::new()
-                .align(Align::Left)
-                .bounds(0, 0, GUTTER_WIDTH, 0)
-                .color(scheme.window)
-                .on_resize(|_| Msg::EditorScrolled),
-        );
-        let code_cpp = form.add_to(
-            cpp_page,
-            Memo::new(CPP_SOURCE.join("\r\n"))
-                .align(Align::Client)
-                .word_wrap(false)
-                .scroll_bars(ScrollBars::Both)
-                .want_tab(true)
-                .on_scroll(|| Msg::EditorScrolled),
-        );
+        let mut gutter = Canvas::new()
+            .align(Align::Left)
+            .bounds(0, 0, GUTTER_WIDTH, 0)
+            .color(scheme.window)
+            .on_resize(|_| Msg::EditorScrolled);
+        if let Some(font) = &mono {
+            gutter = gutter.font(font.clone()).font_size(10);
+        }
+        let code_gutter_cpp = form.add_to(cpp_page, gutter);
+        let mut editor = Memo::new(CPP_SOURCE.join("\r\n"))
+            .align(Align::Client)
+            .word_wrap(false)
+            .scroll_bars(ScrollBars::Both)
+            .want_tab(true)
+            .on_scroll(|| Msg::EditorScrolled)
+            .highlighter(cpp_highlighter);
+        if let Some(font) = &mono {
+            editor = editor.font(font.clone()).font_size(10);
+        }
+        let code_cpp = form.add_to(cpp_page, editor);
 
         let (header_doc, header_page) = form.ui().dock_document(
             dock,
             DockPanel::new("Unit1.h").id("header"),
             Panel::new().bevel_outer(Bevel::None),
         );
-        let code_gutter_h = form.add_to(
-            header_page,
-            Canvas::new()
-                .align(Align::Left)
-                .bounds(0, 0, GUTTER_WIDTH, 0)
-                .color(scheme.window)
-                .on_resize(|_| Msg::EditorScrolled),
-        );
-        let code_h = form.add_to(
-            header_page,
-            Memo::new(HEADER_SOURCE.join("\r\n"))
-                .align(Align::Client)
-                .word_wrap(false)
-                .scroll_bars(ScrollBars::Both)
-                .want_tab(true)
-                .on_scroll(|| Msg::EditorScrolled),
-        );
+        let mut gutter = Canvas::new()
+            .align(Align::Left)
+            .bounds(0, 0, GUTTER_WIDTH, 0)
+            .color(scheme.window)
+            .on_resize(|_| Msg::EditorScrolled);
+        if let Some(font) = &mono {
+            gutter = gutter.font(font.clone()).font_size(10);
+        }
+        let code_gutter_h = form.add_to(header_page, gutter);
+        let mut editor = Memo::new(HEADER_SOURCE.join("\r\n"))
+            .align(Align::Client)
+            .word_wrap(false)
+            .scroll_bars(ScrollBars::Both)
+            .want_tab(true)
+            .on_scroll(|| Msg::EditorScrolled)
+            .highlighter(cpp_highlighter);
+        if let Some(font) = &mono {
+            editor = editor.font(font.clone()).font_size(10);
+        }
+        let code_h = form.add_to(header_page, editor);
 
         let form_id = form.id();
         let components = vec![
@@ -1661,6 +1812,7 @@ impl Application for Ide {
             components,
             selected: 0,
             output,
+            mono_font: mono,
         };
 
         // The project tree: a form and the unit pair, with generic folder/file glyphs.

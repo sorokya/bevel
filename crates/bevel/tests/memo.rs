@@ -9,6 +9,7 @@ use bevel::{
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
+const MONO_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-mono.bvf");
 
 #[derive(Debug, Clone, PartialEq)]
 enum Msg {
@@ -726,4 +727,46 @@ mod vista {
         let mut h = themed(2);
         h.assert_snapshot("memo_vista_2x");
     }
+}
+
+struct MonoApp {
+    memo: Handle<Memo<()>>,
+}
+
+impl Application for MonoApp {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        ui.set_font(Font::from_bytes(FONT).expect("valid font"));
+        let mut form = ui.form().caption("Mono").position(4, 4).size(320, 160);
+        let memo = form.add(
+            Memo::new("MMMM\tM\nAB")
+                .font(Font::from_bytes(MONO_FONT).expect("the bevel Mono strike"))
+                .font_size(10)
+                .bounds(8, 8, 280, 120),
+        );
+        MonoApp { memo }
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+#[test]
+fn a_widget_font_drives_layout_line_height_and_caret_hit_testing() {
+    let mut h = Harness::<MonoApp>::new(340, 200).expect("a GPU adapter (or a software one)");
+    h.render();
+    let memo = h.app().memo;
+    // The widget's own font and size reach layout: bevel Mono 10 pt is a 15 px line.
+    assert_eq!(h.ui()[memo].line_height(), 15);
+    let rect = h.widget_rect(memo).expect("laid out");
+    // 8 px cells: x 17 is inside the third cell, and the tab takes the caret to 64 px.
+    h.click(Point::new(rect.x + 3 + 17, rect.y + 4));
+    assert_eq!(h.ui()[memo].caret(), 2);
+    h.click(Point::new(rect.x + 3 + 65, rect.y + 4));
+    assert_eq!(h.ui()[memo].caret(), 5);
+    // 14 px below the text top is still the first 15 px line; the second starts at 15.
+    h.click(Point::new(rect.x + 4, rect.y + 3 + 14));
+    assert_eq!(h.ui()[memo].caret(), 0);
+    h.click(Point::new(rect.x + 4, rect.y + 3 + 15));
+    assert_eq!(h.ui()[memo].caret(), 7);
 }

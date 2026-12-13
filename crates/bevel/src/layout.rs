@@ -46,11 +46,12 @@ pub(crate) fn layout_children<M: 'static>(
                 continue;
             }
             let base = widget.base();
+            let font = base.font.as_ref().or(text.font);
+            let style = base.text_style(text.style);
             let mut size = base.bounds.size();
             let has_children = !entry.children.is_empty();
             if base.auto_size
-                && let Some(preferred) =
-                    widget.preferred_size_themed(text.font, text.style, metrics)
+                && let Some(preferred) = widget.preferred_size_themed(font, style, metrics)
             {
                 size = preferred;
             }
@@ -157,9 +158,12 @@ fn layout_content<M: 'static>(
     // A scroll box lays out its children again if its scroll bars came or went.
     for _ in 0..2 {
         let entry = &widgets[id];
+        let base = entry.widget.base();
+        let font = base.font.as_ref().or(text.font);
+        let style = base.text_style(text.style);
         let inner = entry
             .widget
-            .align_rect_themed(rect.size(), text.font, text.style, metrics);
+            .align_rect_themed(rect.size(), font, style, metrics);
         let origin = entry.rect.origin() - entry.widget.scroll_offset();
         layout_children(
             widgets,

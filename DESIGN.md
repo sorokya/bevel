@@ -502,6 +502,11 @@ Because UI scaling uses whole numbers only (§8), a theme needs only a few font 
   and `Ui::text_size` expose it.
 - Apps that need arbitrary sizes (for example text inside a map viewport) can later enable an
   optional runtime rasterizer feature (`fontdue` or `ab_glyph`).
+- A widget can name its own face and point size (`font`, `font_size` on the shared widget
+  base) instead of using the theme's UI face. The paint and event contexts, autosize and the
+  memo's caret/scroll layout all use that face, while children keep the inherited one. This is
+  how the IDE gives its code `Memo`s and line-number `Canvas` a fixed-width face without
+  making it a theme role; the app still supplies and licenses the strike.
 - No shaping engine. Unicode coverage is whatever the source font has, Latin first.
 
 ### 9.2 Font sources
@@ -517,10 +522,11 @@ upstream source, and the source needed to rebuild it.
 | XP caption | Trebuchet MS Bold 10pt | Fira Sans Bold 10pt → "bevel Caption Sans" | OFL-1.1 |
 | Vista | Segoe UI 9pt | Selawik (Microsoft's open Segoe UI fallback) → "bevel UI Sans" | OFL-1.1, Reserved Font Name "Selawik" |
 | (apps) | Arial | Liberation Sans | OFL-1.1 |
+| Documents/IDE | Lucida Console 10pt (Notepad), Courier New 10pt (C++Builder/VS2002) | Cousine 10pt → "bevel Mono" (1-bit) / "bevel Mono Smooth" (8-bit) | OFL-1.1 |
 
-"MS Sans Serif", "Tahoma", "Trebuchet MS", "Segoe UI", "Droid", "Fira Sans", "Selawik" and
-"Arial" are trademarks of their owners, used only to describe what a face stands in for,
-never as branding.
+"MS Sans Serif", "Tahoma", "Trebuchet MS", "Segoe UI", "Droid", "Fira Sans", "Selawik",
+"Arial", "Lucida Console", "Courier New" and "Cousine" are trademarks of their owners, used
+only to describe what a face stands in for, never as branding.
 
 **Verified (M4 item 11, 2026-12-12):**
 
@@ -550,6 +556,17 @@ never as branding.
   from Fira Sans" at 13 px and 26 px, bold only, 8-bit coverage. The XP caption's glyph edges
   are grayscale-blended in the lossless screenshot, so thresholding would be wrong. The rename
   is a trademark caution because "Fira Sans" is a Mozilla trademark.
+- **Fixed-width documents and editors are Cousine, 10 pt, with Courier New metrics.** The
+  XP/Vista Notepad captures draw Lucida Console 10 pt: 8 px cells, a 13 px line, cap 10 and
+  x-height 7. C++Builder 5 and VS2002 default to Courier New 10 pt, so Courier New metric
+  compatibility matters more than matching Lucida's line height. Cousine (OFL-1.1, no
+  Reserved Font Name) has Courier New's 0.6 em advance and 1.133 em line: at 10 pt it is
+  8 px per cell (the capture is 8 px) and 15 px per line (the capture is 13 px), cap 9 versus
+  10. The IDE keeps the face's 15 px line; the Notepad lookalikes set `Memo::line_pitch(13)`
+  to the captured pitch, so the documents align. The 2 px cap height delta is accepted and
+  recorded in `assets/fonts/README.md`. The 1-bit
+  strike serves XP and Classic; the 8-bit "bevel Mono Smooth" strike measurably lowers the
+  Vista Notepad error because that capture is ClearType text.
 - The Classic font is done: `assets/fonts/wine-ms-sans-serif.bvf` with its provenance in
   `assets/fonts/README.md`.
 
@@ -572,9 +589,18 @@ Text editing: caret, selection, clipboard, undo for single-line `Edit` and multi
 text use LF, and `lines()` walks the lines. It follows VCL's `TMemo` defaults (word wrap on,
 no scroll bars, `WantReturns` on, `WantTabs` off), keeps its caret when focus arrives, and
 uses display-line Up/Down/Page motions (with a sticky column) when wrapped. Tab stops are
-eight space widths. User scroll actions send `on_scroll()` after the position is updated, and
-`first_visible_line`/`line_height`/`visible_lines` let a gutter follow it; programmatic setters
-send nothing. See the "After M4" notes in [M4.md](docs/milestones/M4.md).
+eight space widths (eight cells in a fixed-width face). `Memo::line_pitch` can replace the
+face's cell height when a document's captured leading is tighter (Notepad's 13 px line in
+bevel Mono's 15 px cell); the IDE keeps the face's line. User scroll actions send `on_scroll()`
+after the position is updated, and `first_visible_line`/`line_height`/`visible_lines` let a
+gutter follow it; programmatic setters send nothing.
+
+`Memo::highlighter(|line, spans| …)` is the minimal syntax-colouring hook: the app fills
+`Span`s (character ranges with an optional colour and a bold flag) for one logical line. The
+results are cached per logical line, computed lazily only when a line is painted and cleared
+by any edit, so steady-state painting does no highlighting work and allocates nothing for it.
+The API is language-agnostic; Bevel Studio's C++ token pass is app code. See the "After M4"
+notes in [M4.md](docs/milestones/M4.md).
 
 ## 10. Input and keyboard
 

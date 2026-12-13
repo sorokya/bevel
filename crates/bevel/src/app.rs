@@ -482,6 +482,18 @@ impl<M: Send + 'static> Ui<M> {
         crate::text::measure(self.ui_font(), text, style)
     }
 
+    /// Measures `text` in an app-supplied face at `size` points, for a widget given its own
+    /// font (a code editor's gutter, say). The theme's UI role supplies the rest of the
+    /// style.
+    pub fn text_size_with(&self, font: &Font, text: &str, size: u16, bold: bool) -> Size {
+        let style = crate::text::TextStyle {
+            size,
+            bold,
+            ..self.text_style(crate::TextRole::Ui)
+        };
+        crate::text::measure(Some(font), text, style)
+    }
+
     /// The theme's text style for `role`: face family, point size and weight. Classic uses
     /// the 8-point MS Sans Serif face (bold for captions).
     pub fn text_style(&self, role: crate::TextRole) -> crate::TextStyle {
@@ -1750,10 +1762,12 @@ impl<M: Send + 'static> Ui<M> {
         f: impl FnOnce(&mut dyn Widget<M>, &mut EventCx<'_, M>) -> R,
     ) -> Option<R> {
         let metrics = self.metrics();
-        let font = self.ui_font().cloned();
-        let style = self.ui_text_style();
+        let ui_font = self.ui_font().cloned();
+        let ui_style = self.ui_text_style();
         let entry = self.widgets.get_mut(id)?;
         let (form, parent) = (entry.form, entry.parent);
+        let font = entry.widget.base().font.clone().or(ui_font);
+        let style = entry.widget.base().text_style(ui_style);
         let mut cx = EventCx::new(&mut self.queue);
         cx.font = font.as_ref();
         cx.style = style;

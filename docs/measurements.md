@@ -325,6 +325,7 @@ Asset bytes embedded by the browser build (and by the native binary for the atla
 | `bevel-xp-sans.bvf` | 84,441 |
 | `bevel-ui-sans.bvf` | 195,902 |
 | `bevel-caption-sans.bvf` | 217,574 |
+| `bevel-mono.bvf` (Bevel Studio's editor face) | 199,359 |
 | three font strikes | 497,917 |
 | browser build total | 530,126 |
 
@@ -332,6 +333,14 @@ Most of the browser growth is the three strikes (about 486 KiB). Native builds r
 from disk at startup and pay only the atlases (about 31 KiB of PNG, decompressed at runtime to
 one 512×192 and one 768×200 RGBA texture when a theme is selected). `wasm-bindgen`'s glue is
 unchanged.
+
+The `ide` example (added in M5 and not in the M4 table above) embeds `bevel-mono.bvf` for the
+code editor. Measured 2026-12-13 with `cargo xtask size --example ide`: WASM 3809.7 KiB
+(1512.7 KiB gzipped), native 14524.9 KiB (4507.2 gzipped). With the strike removed the WASM
+is 3614.6 KiB (1447.1 gzipped) and native is unchanged, so embedding bevel Mono costs
+**+195.1 KiB of WASM, +65.6 KiB gzipped** and nothing native (native builds read it from
+`assets/fonts/`). `bevel-mono-smooth.bvf` (778,376 bytes) is used only by the Vista Notepad
+lookalike in the test binary, not by an example.
 
 ### Startup, idle memory and idle CPU
 

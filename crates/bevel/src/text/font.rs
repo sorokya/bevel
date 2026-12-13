@@ -873,6 +873,129 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn mono_asset_is_courier_new_metrics() {
+        // Cousine regular + bold, 8 and 10 pt at 1× and 2×, hinted and thresholded to 1 bit.
+        // Cousine is metric-compatible with Courier New: 0.6 em advance, 1.133 em line.
+        let font =
+            Font::from_bytes(include_bytes!("../../../../assets/fonts/bevel-mono.bvf")).unwrap();
+        assert_eq!(font.name(), "bevel Mono");
+        assert_eq!(
+            font.strikes().collect::<Vec<_>>(),
+            [
+                StrikeInfo {
+                    point_size: 8,
+                    weight: 400,
+                    scale: 1
+                },
+                StrikeInfo {
+                    point_size: 8,
+                    weight: 700,
+                    scale: 1
+                },
+                StrikeInfo {
+                    point_size: 8,
+                    weight: 400,
+                    scale: 2
+                },
+                StrikeInfo {
+                    point_size: 8,
+                    weight: 700,
+                    scale: 2
+                },
+                StrikeInfo {
+                    point_size: 10,
+                    weight: 400,
+                    scale: 1
+                },
+                StrikeInfo {
+                    point_size: 10,
+                    weight: 700,
+                    scale: 1
+                },
+                StrikeInfo {
+                    point_size: 10,
+                    weight: 400,
+                    scale: 2
+                },
+                StrikeInfo {
+                    point_size: 10,
+                    weight: 700,
+                    scale: 2
+                }
+            ]
+        );
+        for strike in font.strikes.iter() {
+            assert_eq!(strike.bits, 1);
+            assert_eq!(strike.glyphs.len(), 650); // the full WGL4 set
+            // Fixed pitch: every glyph advances by the same width.
+            let advance = strike.glyph(' ').unwrap().advance;
+            assert!(
+                strike.glyphs.values().all(|glyph| glyph.advance == advance),
+                "{}pt x{} {} is not fixed pitch",
+                strike.point_size,
+                strike.scale,
+                strike.weight
+            );
+        }
+        // 10 pt is Courier New's 8 px cell at 96 DPI; the capture's Lucida Console also
+        // advances 8 px (XP Notepad's line pitch is 13 px, this face's is 15).
+        let (regular, bold) = (&font.strikes[4], &font.strikes[5]);
+        assert_eq!(
+            (regular.glyphs[&' '].advance, regular.height, regular.ascent),
+            (8, 15, 11)
+        );
+        assert_eq!(
+            (bold.glyphs[&' '].advance, bold.height, bold.ascent),
+            (8, 15, 11)
+        );
+        assert_eq!(regular.logical_height(), 15);
+        assert_eq!(ink_height(regular, 'H'), 9); // Courier New's 0.66 em cap at 13 px
+        assert_eq!(ink_height(regular, 'x'), 7);
+        assert_eq!(advance_width(regular, "The quick brown fox."), 160);
+        // 8 pt is 7 px advance and a 13 px cell.
+        let eight = &font.strikes[0];
+        assert_eq!(
+            (eight.glyphs[&' '].advance, eight.height, eight.ascent),
+            (7, 13, 10)
+        );
+        assert_eq!(ink_height(eight, 'H'), 7);
+        assert_eq!(ink_height(eight, 'x'), 6);
+        // The 2× strikes are drawn at twice the ppem, so dividing by two rounds back to the
+        // same logical height and advance as the 1× strikes.
+        let wide = &font.strikes[6];
+        assert_eq!(
+            (wide.glyphs[&' '].advance, wide.height, wide.ascent),
+            (16, 30, 22)
+        );
+        assert_eq!(wide.logical_height(), 15);
+        assert_eq!(wide.logical_advance(&wide.glyphs[&'A']), 8);
+        // Kerning is off: monospace layout must not move a fixed cell.
+        assert_eq!(regular.kerning('A', 'V'), 0);
+    }
+
+    #[test]
+    fn mono_smooth_asset_is_eight_bit_coverage() {
+        // The same Cousine strikes with hinted 8-bit coverage for Vista's smoothed text.
+        let font = Font::from_bytes(include_bytes!(
+            "../../../../assets/fonts/bevel-mono-smooth.bvf"
+        ))
+        .unwrap();
+        assert_eq!(font.name(), "bevel Mono Smooth");
+        assert_eq!(font.strikes().count(), 8);
+        let regular = &font.strikes[4];
+        assert_eq!((regular.height, regular.ascent, regular.bits), (15, 11, 8));
+        assert_eq!(regular.glyphs[&' '].advance, 8);
+        assert_eq!(ink_height(regular, 'H'), 9);
+        assert_eq!(ink_height(regular, 'x'), 7);
+        // Smoothed strikes keep intermediate coverage.
+        let glyph = regular.glyph('e').unwrap();
+        assert!((0..glyph.height).any(|y| {
+            (0..glyph.width).any(|x| matches!(regular.coverage(glyph, x, y), 1..=254))
+        }));
+        assert!(font.strikes.iter().all(|strike| strike.bits == 8));
+    }
+
+    #[test]
     fn version_one_asset_is_unchanged() {
         // Hash of the strike sizes, glyph metrics and every coverage byte in
         // `assets/fonts/wine-ms-sans-serif.bvf`, recorded with the version-1 reader before

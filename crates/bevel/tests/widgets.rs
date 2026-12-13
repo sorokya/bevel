@@ -171,3 +171,48 @@ fn align_fills_the_form_and_follows_resizes() {
     h.drag(corner, corner + bevel::Point::new(60, 50));
     h.assert_snapshot("align_resized");
 }
+
+const MONO_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-mono.bvf");
+
+struct MonoLayout {
+    label: bevel::Handle<Label>,
+    edit: bevel::Handle<Edit<()>>,
+}
+
+impl Application for MonoLayout {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        ui.set_font(bevel::Font::from_bytes(FONT).expect("valid font"));
+        let mono = bevel::Font::from_bytes(MONO_FONT).expect("the bevel Mono strike");
+        let mut form = ui.form().caption("Mono").position(4, 4).size(320, 160);
+        let label = form.add(
+            Label::new("MMMM")
+                .font(mono.clone())
+                .font_size(10)
+                .auto_size(true)
+                .bounds(8, 8, 10, 10),
+        );
+        let edit = form.add(
+            Edit::new("MMMM")
+                .font(mono)
+                .font_size(10)
+                .auto_size(true)
+                .bounds(8, 40, 120, 10),
+        );
+        MonoLayout { label, edit }
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+#[test]
+fn a_widget_font_reaches_autosize_and_paint_layout() {
+    let h = Harness::<MonoLayout>::new(340, 200).expect("a GPU adapter (or a software one)");
+    // The label's preferred size is four 8 px cells by the 15 px line, not the UI face's
+    // 8 pt metrics; Edit keeps its width and grows to the font's cell plus padding.
+    let label = h.widget_rect(h.app().label).expect("the label is laid out");
+    assert_eq!((label.width, label.height), (32, 15));
+    let edit = h.widget_rect(h.app().edit).expect("the edit is laid out");
+    assert_eq!(edit.height, 23);
+}

@@ -5,7 +5,7 @@ use crate::{
     geometry::{Point, Rect, Size},
     image::Image,
     render::{DrawList, TextureSource},
-    text::{TextPainter, TextRole, TextStyle, TextStyles},
+    text::{Font, TextFonts, TextPainter, TextRole, TextStyle, TextStyles},
     theme::{
         PartMargins, PartState, Theme, ThemeMetrics, ThemePart,
         classic::{Edge, Scheme, draw_edge},
@@ -42,6 +42,51 @@ pub struct PaintCx<'a> {
 impl<'a> PaintCx<'a> {
     pub(crate) fn list(&mut self) -> &mut DrawList {
         self.text.list
+    }
+
+    /// Runs `f` with this widget's own face and point size in effect, falling back to the
+    /// inherited ones. Child widgets keep the inherited state: a face set on one widget does
+    /// not leak into its children.
+    pub(crate) fn with_widget_font<R>(
+        &mut self,
+        font: Option<&Font>,
+        size: Option<u16>,
+        f: impl FnOnce(&mut PaintCx<'_>) -> R,
+    ) -> R {
+        let mut styles = self.styles;
+        if let Some(size) = size {
+            styles.ui.size = size;
+        }
+        let fonts = match font {
+            Some(font) => TextFonts {
+                default: Some(font),
+                ui: Some(font),
+                menu: Some(font),
+                caption: Some(font),
+            },
+            None => self.text.fonts,
+        };
+        let mut nested = PaintCx {
+            text: TextPainter {
+                list: self.text.list,
+                atlas: self.text.atlas,
+                cache: self.text.cache,
+                font: font.or(self.text.font),
+                fonts,
+            },
+            scheme: self.scheme,
+            theme: self.theme,
+            metrics: self.metrics,
+            styles,
+            rect: self.rect,
+            focused: self.focused,
+            show_accel: self.show_accel,
+            show_focus: self.show_focus,
+            is_default: self.is_default,
+            caret_on: self.caret_on,
+            size_grip: self.size_grip,
+        };
+        f(&mut nested)
     }
 
     pub(crate) fn measure(&self, text: &str, style: TextStyle) -> Size {

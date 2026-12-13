@@ -40,8 +40,9 @@ is a [`Canvas`] drawing:
   would create the handler.
 - **Unit1.cpp / Unit1.h**: live [`Memo`] widgets with the sample source and a line-number
   gutter that follows their scroll position through the Memo's user-action `on_scroll`
-  message. They edit, select, scroll and undo like a Win32 multiline edit; syntax colouring
-  and find/replace are still missing, and the UI face stands in for a monospace strike.
+  message. They edit, select, scroll and undo like a Win32 multiline edit, use 10 pt bevel
+  Mono (a fixed-width strike with Courier New metrics), and colour C++ keywords, comments
+  and strings through `Memo::highlighter`. Find/replace is still missing.
 
 `GAPS.md` lists everything the real tools do that this demo cannot, with an API suggestion
 for each: document tab reordering, property grouping and sorting, modal font/colour pickers, a
@@ -50,14 +51,14 @@ real code editor, toolbar customization, palette scrolling, designer drag/resize
 ## Theme fonts
 
 bevel is MIT and ships no font data. This example enables `theme-xp` and `theme-vista` and
-loads `bevel-xp-sans.bvf`, `bevel-ui-sans.bvf`, `bevel-vista-sans.bvf` and
-`bevel-caption-sans.bvf` from `assets/fonts/`. Native builds search `$BEVEL_FONTS`, the current directory's
+loads `bevel-xp-sans.bvf`, `bevel-ui-sans.bvf`, `bevel-vista-sans.bvf`,
+`bevel-caption-sans.bvf` and the editor's `bevel-mono.bvf` from `assets/fonts/`. Native builds search `$BEVEL_FONTS`, the current directory's
 `assets/fonts/`, the workspace's `assets/fonts/`, and the executable's `assets/fonts/` or
 `fonts/`; a missing family falls back to MS Sans Serif and is logged. The browser build embeds
 the same strikes with `include_bytes!`.
 
 **Distribution:** shipping the app means shipping the strikes' licenses: Apache-2.0 for the XP
-and Vista UI faces and OFL-1.1 for the Vista menu/caption faces. See
+and Vista UI faces and OFL-1.1 for the Vista menu/caption faces and bevel Mono. See
 `assets/fonts/README.md`.
 
 ## Tests
