@@ -1,0 +1,1723 @@
+//! Bevel Studio: a 2002-era IDE shell built from bevel's existing widgets.
+//!
+//! The window recreates the *shape* of a classic C++ IDE — menu bar, toolbar, component
+//! palette, Object Inspector, form designer, code editor, project tree and message pane —
+//! without any product art or product names. It is deliberately a showcase and a gap finder:
+//! every pane that the real tools implement as a docked tool window is faked here with
+//! ordinary panels, splitters and canvases. `GAPS.md` lists what is missing from bevel.
+//!
+//! Classic is the default theme; View → Theme switches the whole app to XP or Vista and back,
+//! using the same font strikes as the gallery. The form designer and code editor are original
+//! [`Canvas`] drawings: the placed controls are stand-ins, not live widgets, so clicking one
+//! selects it and the Object Inspector edits its properties.
+
+mod glyphs;
+
+use bevel::{
+    Align, Application, Bevel, Canvas, Color, Column, ComboBox, ComboStyle, Drawing, EdgeStyle,
+    Edit, Font, FormId, Handle, Key, Label, ListItem, ListView, Menu, MenuItem, Modifiers,
+    MouseButton, MouseEvent, MouseKind, NodeId, PageControl, Panel, Point, Scheme, Shortcut, Size,
+    Splitter, StatusBar, StatusPanel, TabSheet, Theme, ToolBar, ToolButton, TreeNode, TreeView, Ui,
+};
+
+use glyphs::icon;
+
+const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
+
+/// The window's outer size. The snapshot harness and the browser test viewport match it.
+pub const WINDOW: (i32, i32) = (1040, 760);
+
+/// Where the designed form sits inside the design surface, and its caption's height.
+const FORM_X: i32 = 26;
+const FORM_Y: i32 = 20;
+const FORM_CAPTION: i32 = 18;
+
+/// The property names in the Object Inspector, in row order.
+const PROPERTIES: [&str; 8] = [
+    "Name", "Caption", "Left", "Top", "Width", "Height", "Visible", "Enabled",
+];
+
+/// View menu item indices, for keeping check marks and themes in step.
+mod view {
+    pub const INSPECTOR: usize = 0;
+    pub const PROJECT: usize = 1;
+    pub const PALETTE: usize = 2;
+    pub const MESSAGES: usize = 3;
+    pub const TOOLBARS: usize = 5;
+    pub const THEME: usize = 6;
+}
+
+/// The themes the studio can wear. Classic is the default.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ThemeChoice {
+    Classic,
+    Xp,
+    Vista,
+}
+
+impl ThemeChoice {
+    pub fn name(self) -> &'static str {
+        match self {
+            ThemeChoice::Classic => "Classic",
+            ThemeChoice::Xp => "XP",
+            ThemeChoice::Vista => "Vista",
+        }
+    }
+
+    fn build(self) -> Theme {
+        match self {
+            ThemeChoice::Classic => Theme::classic(),
+            ThemeChoice::Xp => Theme::xp().expect("the embedded XP theme loads"),
+            ThemeChoice::Vista => Theme::vista().expect("the embedded Vista theme loads"),
+        }
+    }
+}
+
+/// What a placed design control is. `Form` is the designed form itself (index 0).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Form,
+    Button,
+    Edit,
+    Label,
+    CheckBox,
+}
+
+/// One component the inspector can edit.
+#[derive(Debug, Clone)]
+pub struct Component {
+    pub name: String,
+    pub caption: String,
+    pub kind: Kind,
+    pub left: i32,
+    pub top: i32,
+    pub width: i32,
+    pub height: i32,
+    pub visible: bool,
+    pub enabled: bool,
+}
+
+impl Component {
+    fn new(kind: Kind, name: &str, caption: &str, x: i32, y: i32, w: i32, h: i32) -> Self {
+        Self {
+            name: name.to_owned(),
+            caption: caption.to_owned(),
+            kind,
+            left: x,
+            top: y,
+            width: w,
+            height: h,
+            visible: true,
+            enabled: true,
+        }
+    }
+
+    /// The rectangle on the design surface, relative to the canvas.
+    fn rect(&self) -> bevel::Rect {
+        bevel::Rect::new(
+            FORM_X + 3 + self.left,
+            FORM_Y + FORM_CAPTION + self.top,
+            self.width,
+            self.height,
+        )
+    }
+
+    /// What the designer shows for its caption (the `&` mnemonic marker is an editor
+    /// convention, not painted text).
+    fn display_caption(&self) -> String {
+        self.caption.replace('&', "")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Msg {
+    /// A menu or toolbar command the showcase acknowledges but does not implement.
+    Status(&'static str),
+    Theme(ThemeChoice),
+    Exit,
+    About,
+    NewUnit,
+    Save,
+    Run,
+    Pause,
+    Step,
+    Stop,
+    ToggleToolbar,
+    TogglePalette,
+    ToggleInspector,
+    ToggleMessages,
+    /// The Object Inspector's component box.
+    SelectComponent(Option<usize>),
+    /// A row of the Properties list.
+    SelectProperty(Option<usize>),
+    /// The value edit under the Properties list.
+    PropertyValue(String),
+    /// A click on the design surface.
+    DesignClick(Point),
+    /// A project tree selection.
+    Project(Option<NodeId>),
+    /// A code page tab change.
+    CodePage(usize),
+    /// A component palette button.
+    PaletteClick(&'static str),
+}
+
+pub struct Ide {
+    form: FormId,
+    theme: ThemeChoice,
+    toolbar: Handle<ToolBar<Msg>>,
+    palette: Handle<PageControl<Msg>>,
+    left_pane: Handle<Panel>,
+    left_pane_splitter: Handle<Splitter>,
+    project: Handle<TreeView<Msg>>,
+    messages: Handle<ListView<Msg>>,
+    message_header: Handle<Panel>,
+    message_splitter: Handle<Splitter>,
+    status: Handle<StatusBar>,
+    inspector_box: Handle<ComboBox<Msg>>,
+    properties: Handle<ListView<Msg>>,
+    events: Handle<ListView<Msg>>,
+    value: Handle<Edit<Msg>>,
+    /// The white edit-style cell painted over the selected property's value.
+    value_cell: Handle<Edit<Msg>>,
+    property: Option<usize>,
+    surface: Handle<Canvas<Msg>>,
+    code_pages: Handle<PageControl<Msg>>,
+    code_cpp: Handle<Canvas<Msg>>,
+    code_h: Handle<Canvas<Msg>>,
+    components: Vec<Component>,
+    selected: usize,
+    output: Vec<[String; 4]>,
+}
+
+/// The theme faces are not part of the MIT `bevel` crate. Native builds read the strikes
+/// from `assets/fonts`; the browser embeds them. See `README.md` for the license duty.
+#[cfg(not(target_arch = "wasm32"))]
+mod theme_fonts {
+    use std::path::PathBuf;
+
+    use bevel::Font;
+
+    pub const FAMILIES: [(&str, &str); 3] = [
+        ("bevel XP Sans", "bevel-xp-sans.bvf"),
+        ("bevel UI Sans", "bevel-ui-sans.bvf"),
+        ("bevel Caption Sans", "bevel-caption-sans.bvf"),
+    ];
+
+    fn candidates(file: &str) -> Vec<PathBuf> {
+        let mut dirs = Vec::new();
+        if let Some(dir) = std::env::var_os("BEVEL_FONTS") {
+            dirs.push(PathBuf::from(dir));
+        }
+        dirs.push(PathBuf::from("assets/fonts"));
+        dirs.push(PathBuf::from(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/fonts"
+        )));
+        if let Ok(exe) = std::env::current_exe()
+            && let Some(dir) = exe.parent()
+        {
+            dirs.push(dir.join("assets/fonts"));
+            dirs.push(dir.join("fonts"));
+        }
+        dirs.into_iter().map(|dir| dir.join(file)).collect()
+    }
+
+    pub fn register<M: Send + 'static>(ui: &mut bevel::Ui<M>) -> Vec<&'static str> {
+        let mut missing = Vec::new();
+        for (family, file) in FAMILIES {
+            let font = candidates(file).into_iter().find_map(|path| {
+                let bytes = std::fs::read(path).ok()?;
+                Font::from_bytes(&bytes).ok()
+            });
+            match font {
+                Some(font) => ui.set_theme_font(family, font),
+                None => missing.push(family),
+            }
+        }
+        missing
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+mod theme_fonts {
+    use bevel::Font;
+
+    const XP: &[u8] = include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf");
+    const UI: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
+    const CAPTION: &[u8] = include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf");
+
+    pub fn register<M: Send + 'static>(ui: &mut bevel::Ui<M>) -> Vec<&'static str> {
+        for (family, bytes) in [
+            ("bevel XP Sans", XP),
+            ("bevel UI Sans", UI),
+            ("bevel Caption Sans", CAPTION),
+        ] {
+            ui.set_theme_font(
+                family,
+                Font::from_bytes(bytes).expect("the bundled strike is valid"),
+            );
+        }
+        Vec::new()
+    }
+}
+
+/// The component palette's pages and their stand-in buttons. Real palettes have dozens of
+/// components per page and scroll arrows; these rows are representative, not exhaustive.
+const PALETTE_PAGES: [(&str, &[(&str, usize)]); 6] = [
+    (
+        "Standard",
+        &[
+            ("Pointer", icon::POINTER),
+            ("Button", icon::BUTTON),
+            ("Label", icon::LABEL),
+            ("Edit", icon::EDIT),
+            ("Memo", icon::MEMO),
+            ("CheckBox", icon::CHECK),
+            ("RadioButton", icon::RADIO),
+            ("GroupBox", icon::GROUP),
+            ("Panel", icon::PANEL),
+            ("Image", icon::IMAGE),
+        ],
+    ),
+    (
+        "Additional",
+        &[
+            ("Pointer", icon::POINTER),
+            ("ListView", icon::LIST),
+            ("TreeView", icon::TREE),
+            ("PageControl", icon::PAGE),
+            ("ComboBox", icon::COMBO),
+            ("ScrollBar", icon::SCROLL),
+            ("Splitter", icon::SPLITTER),
+            ("ProgressBar", icon::PROGRESS),
+            ("TrackBar", icon::TRACK),
+            ("PopupMenu", icon::POPUP),
+            ("MainMenu", icon::MENU),
+        ],
+    ),
+    (
+        "Win32",
+        &[
+            ("Pointer", icon::POINTER),
+            ("Form", icon::FORM),
+            ("Edit", icon::EDIT),
+            ("Button", icon::BUTTON),
+            ("CheckBox", icon::CHECK),
+            ("ComboBox", icon::COMBO),
+            ("ListView", icon::LIST),
+            ("TreeView", icon::TREE),
+            ("ProgressBar", icon::PROGRESS),
+            ("TrackBar", icon::TRACK),
+            ("ScrollBar", icon::SCROLL),
+        ],
+    ),
+    (
+        "System",
+        &[
+            ("Pointer", icon::POINTER),
+            ("Timer", icon::HELP),
+            ("FileListBox", icon::LIST),
+            ("DirectoryListBox", icon::FOLDER),
+            ("DriveComboBox", icon::COMBO),
+            ("MediaPlayer", icon::RUN),
+            ("OleContainer", icon::OBJECT),
+            ("PaintBox", icon::IMAGE),
+            ("PopupMenu", icon::POPUP),
+            ("MainMenu", icon::MENU),
+            ("Clipboard", icon::PASTE),
+        ],
+    ),
+    (
+        "Data Access",
+        &[
+            ("Pointer", icon::POINTER),
+            ("DataSource", icon::OBJECT),
+            ("Table", icon::LIST),
+            ("Query", icon::LIST),
+            ("StoredProc", icon::LIST),
+            ("Database", icon::FOLDER),
+            ("Session", icon::CLASS),
+            ("BatchMove", icon::COPY),
+            ("UpdateSQL", icon::EDIT),
+            ("FieldDefs", icon::UNIT),
+            ("Report", icon::MEMO),
+        ],
+    ),
+    (
+        "Dialogs",
+        &[
+            ("Pointer", icon::POINTER),
+            ("OpenDialog", icon::OPEN),
+            ("SaveDialog", icon::SAVE),
+            ("FontDialog", icon::LABEL),
+            ("ColorDialog", icon::IMAGE),
+            ("PrintDialog", icon::LIST),
+            ("PrinterSetupDialog", icon::OBJECT),
+            ("FindDialog", icon::HELP),
+            ("ReplaceDialog", icon::EDIT),
+            ("PageSetupDialog", icon::UNIT),
+            ("PrintSetupDialog", icon::FORM),
+        ],
+    ),
+];
+
+fn palette_toolbar(images: &bevel::ImageList, buttons: &[(&'static str, usize)]) -> ToolBar<Msg> {
+    let mut bar = ToolBar::new()
+        .flat(true)
+        .button_size(28, 28)
+        .images(images.clone());
+    for (caption, image) in buttons {
+        let caption = *caption;
+        let image = *image;
+        bar = bar.button(
+            ToolButton::new(caption)
+                .image(image)
+                .hint(caption)
+                .on_click(move || Msg::PaletteClick(caption)),
+        );
+    }
+    bar
+}
+
+fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
+    let item = |caption: &str, message: Msg| MenuItem::new(caption).on_click(message);
+    let disabled = |caption: &str| MenuItem::new(caption).enabled(false);
+    let theme_item = |caption: &str, choice: ThemeChoice| {
+        MenuItem::new(caption)
+            .radio(true)
+            .checked(theme == choice)
+            .on_click(Msg::Theme(choice))
+    };
+    Menu::new()
+        .submenu(
+            "&File",
+            Menu::new()
+                .item(
+                    item("&New Unit", Msg::NewUnit)
+                        .shortcut(Shortcut::ctrl('n'))
+                        .default(true),
+                )
+                .item(item("New &Form", Msg::Status("New Form")))
+                .item(item("New &Application", Msg::Status("New Application")))
+                .separator()
+                .item(item("&Open...", Msg::Status("Open")).shortcut(Shortcut::ctrl('o')))
+                .item(item("&Reopen", Msg::Status("Reopen")))
+                .separator()
+                .item(item("&Save", Msg::Save).shortcut(Shortcut::ctrl('s')))
+                .item(item("Save &As...", Msg::Status("Save As")))
+                .item(item("Save A&ll", Msg::Status("Save All")))
+                .separator()
+                .item(item("&Close", Msg::Status("Close")))
+                .item(item("Close A&ll", Msg::Status("Close All")))
+                .separator()
+                .item(item("E&xit", Msg::Exit)),
+        )
+        .submenu(
+            "&Edit",
+            Menu::new()
+                .item(disabled("&Undo").shortcut(Shortcut::ctrl('z')))
+                .item(disabled("&Redo").shortcut(Shortcut::ctrl('y')))
+                .separator()
+                .item(item("Cu&t", Msg::Status("Cut")).shortcut(Shortcut::ctrl('x')))
+                .item(item("&Copy", Msg::Status("Copy")).shortcut(Shortcut::ctrl('c')))
+                .item(item("&Paste", Msg::Status("Paste")).shortcut(Shortcut::ctrl('v')))
+                .item(item("&Delete", Msg::Status("Delete")).shortcut(Shortcut::key(Key::Delete)))
+                .separator()
+                .item(item("Select &All", Msg::Status("Select All")).shortcut(Shortcut::ctrl('a')))
+                .separator()
+                .item(item("Align to &Grid", Msg::Status("Align to Grid")))
+                .item(item("Bring to &Front", Msg::Status("Bring to Front")))
+                .item(item("Send to &Back", Msg::Status("Send to Back"))),
+        )
+        .submenu(
+            "&Search",
+            Menu::new()
+                .item(item("&Find...", Msg::Status("Find")).shortcut(Shortcut::ctrl('f')))
+                .item(
+                    item("Find in &Files...", Msg::Status("Find in Files"))
+                        .shortcut(Shortcut::new(Key::F(12), Modifiers::NONE)),
+                )
+                .item(item("&Replace...", Msg::Status("Replace")).shortcut(Shortcut::ctrl('r')))
+                .item(
+                    item("Search A&gain", Msg::Status("Search Again"))
+                        .shortcut(Shortcut::key(Key::F(3))),
+                )
+                .separator()
+                .item(
+                    item("&Go to Line...", Msg::Status("Go to Line")).shortcut(Shortcut::ctrl('g')),
+                ),
+        )
+        .submenu(
+            "&View",
+            Menu::new()
+                .item(
+                    MenuItem::new("&Object Inspector")
+                        .shortcut(Shortcut::key(Key::F(11)))
+                        .checked(true)
+                        .on_click(Msg::ToggleInspector),
+                )
+                .item(
+                    MenuItem::new("&Project Manager")
+                        .shortcut(Shortcut::new(Key::F(11), Modifiers::CTRL))
+                        .checked(true)
+                        .on_click(Msg::ToggleInspector),
+                )
+                .item(
+                    MenuItem::new("&Component Palette")
+                        .checked(true)
+                        .on_click(Msg::TogglePalette),
+                )
+                .item(
+                    MenuItem::new("&Messages")
+                        .checked(true)
+                        .on_click(Msg::ToggleMessages),
+                )
+                .separator()
+                .submenu(
+                    "&Toolbars",
+                    Menu::new()
+                        .item(
+                            MenuItem::new("&Main")
+                                .checked(true)
+                                .on_click(Msg::ToggleToolbar),
+                        )
+                        .separator()
+                        .item(disabled("&Customize...")),
+                )
+                .submenu(
+                    "&Theme",
+                    Menu::new()
+                        .item(theme_item("&Classic", ThemeChoice::Classic))
+                        .item(theme_item("&XP", ThemeChoice::Xp))
+                        .item(theme_item("&Vista", ThemeChoice::Vista)),
+                )
+                .separator()
+                .item(item("&Next Tab", Msg::Status("Next Tab")))
+                .item(item("&Previous Tab", Msg::Status("Previous Tab"))),
+        )
+        .submenu(
+            "&Project",
+            Menu::new()
+                .submenu(
+                    "&Add to Project",
+                    Menu::new()
+                        .item(item("&Unit...", Msg::Status("Add Unit")))
+                        .item(item("&Form...", Msg::Status("Add Form"))),
+                )
+                .item(disabled("&Remove from Project"))
+                .separator()
+                .item(
+                    item("&Compile Unit", Msg::Status("Compile Unit"))
+                        .shortcut(Shortcut::new(Key::F(9), Modifiers::CTRL)),
+                )
+                .item(
+                    item("&Build Project", Msg::Status("Build Project"))
+                        .shortcut(Shortcut::new(Key::F(9), Modifiers::SHIFT)),
+                )
+                .item(item("&Syntax Check", Msg::Status("Syntax Check")))
+                .item(item("&Information", Msg::Status("Project Information"))),
+        )
+        .submenu(
+            "&Run",
+            Menu::new()
+                .item(item("&Run", Msg::Run).shortcut(Shortcut::key(Key::F(9))))
+                .item(disabled("&Pause").shortcut(Shortcut::key(Key::F(9))))
+                .separator()
+                .item(item("&Step Over", Msg::Step).shortcut(Shortcut::key(Key::F(8))))
+                .item(item("&Trace Into", Msg::Step).shortcut(Shortcut::key(Key::F(7))))
+                .item(item("Run to &Cursor", Msg::Step).shortcut(Shortcut::key(Key::F(4))))
+                .separator()
+                .item(item("&Parameters...", Msg::Status("Run Parameters")))
+                .item(disabled("Program &Reset")),
+        )
+        .submenu(
+            "&Component",
+            Menu::new()
+                .item(item("&New Component...", Msg::Status("New Component")))
+                .item(item(
+                    "&Install Component...",
+                    Msg::Status("Install Component"),
+                ))
+                .item(item(
+                    "&Import Component...",
+                    Msg::Status("Import Component"),
+                ))
+                .separator()
+                .item(item(
+                    "&Configure Palette...",
+                    Msg::Status("Configure Palette"),
+                )),
+        )
+        .submenu(
+            "&Tools",
+            Menu::new()
+                .item(item(
+                    "&Environment Options...",
+                    Msg::Status("Environment Options"),
+                ))
+                .item(item("&Editor Options...", Msg::Status("Editor Options")))
+                .item(item(
+                    "&Debugger Options...",
+                    Msg::Status("Debugger Options"),
+                ))
+                .item(item("&Repository...", Msg::Status("Repository")))
+                .separator()
+                .item(item("&Image Editor", Msg::Status("Image Editor")))
+                .item(item("&Database Desktop", Msg::Status("Database Desktop")))
+                .item(item("&Grep Search", Msg::Status("Grep Search"))),
+        )
+        .submenu(
+            "&Help",
+            Menu::new()
+                .item(
+                    item("&Contents", Msg::Status("Help Contents"))
+                        .shortcut(Shortcut::key(Key::F(1))),
+                )
+                .item(item("&Keyboard Map", Msg::Status("Keyboard Map")))
+                .separator()
+                .item(item("&About Bevel Studio", Msg::About)),
+        )
+}
+
+/// The `.cpp` page of the editor stand-in.
+const CPP_SOURCE: &[&str] = &[
+    "// Unit1.cpp",
+    "#include \"studio.h\"",
+    "",
+    "Form1::Form1(Widget* owner) : Form(owner) {",
+    "    Caption = \"Form1\";",
+    "    OnCreate = FormCreate;",
+    "    Button1 = new Button(this);",
+    "    Button1->Caption = \"OK\";",
+    "    Button1->OnClick = Button1Click;",
+    "}",
+    "",
+    "void Form1::Button1Click() {",
+    "    Message(\"Hello from Bevel Studio.\");",
+    "}",
+    "",
+    "void Form1::FormCreate() {",
+    "    Edit1->Text = \"Design me\";",
+    "    CheckBox1->Caption = \"Show grid\";",
+    "}",
+];
+
+/// The `.h` page of the editor stand-in.
+const HEADER_SOURCE: &[&str] = &[
+    "// Unit1.h",
+    "#ifndef Unit1H",
+    "#define Unit1H",
+    "",
+    "class Form1 : public Form {",
+    "public:",
+    "    explicit Form1(Widget* owner);",
+    "    void Button1Click();",
+    "    void FormCreate();",
+    "",
+    "private:",
+    "    Button*   Button1;",
+    "    Edit*     Edit1;",
+    "    Label*    Label1;",
+    "    CheckBox* CheckBox1;",
+    "};",
+    "",
+    "#endif",
+];
+
+impl Ide {
+    fn component_names(&self) -> Vec<String> {
+        self.components.iter().map(|c| c.name.clone()).collect()
+    }
+
+    fn property_value(&self, property: usize) -> String {
+        let c = &self.components[self.selected];
+        match property {
+            0 => c.name.clone(),
+            1 => c.caption.clone(),
+            2 => c.left.to_string(),
+            3 => c.top.to_string(),
+            4 => c.width.to_string(),
+            5 => c.height.to_string(),
+            6 => yes_no(c.visible),
+            7 => yes_no(c.enabled),
+            _ => String::new(),
+        }
+    }
+
+    fn property_rows(&self) -> Vec<ListItem> {
+        PROPERTIES
+            .iter()
+            .enumerate()
+            .map(|(index, name)| ListItem::new(*name).subitem(self.property_value(index)))
+            .collect()
+    }
+
+    fn event_rows(&self) -> Vec<ListItem> {
+        let (click, change) = match self.components[self.selected].kind {
+            Kind::Form => ("FormCreate", "(none)"),
+            Kind::Button => ("Button1Click", "(none)"),
+            Kind::Edit => ("(none)", "Edit1Change"),
+            Kind::Label => ("Label1Click", "(none)"),
+            Kind::CheckBox => ("CheckBox1Click", "CheckBox1Change"),
+        };
+        vec![
+            ListItem::new("OnClick").subitem(click),
+            ListItem::new("OnChange").subitem(change),
+            ListItem::new("OnKeyDown").subitem("(none)"),
+            ListItem::new("OnMouseDown").subitem("(none)"),
+            ListItem::new("OnEnter").subitem("(none)"),
+            ListItem::new("OnExit").subitem("(none)"),
+        ]
+    }
+
+    /// Rewrites the component box, both inspector pages and (unless the user is typing in it)
+    /// the value edit.
+    fn refresh_inspector(&mut self, ui: &mut Ui<Msg>, keep_value: bool) {
+        let names = self.component_names();
+        ui[self.inspector_box].set_items(names);
+        ui[self.inspector_box].select(Some(self.selected));
+        ui[self.properties].set_items(self.property_rows());
+        let row = self.property.unwrap_or(0);
+        ui[self.properties].select(Some(row));
+        ui[self.events].set_items(self.event_rows());
+        let value = self
+            .property
+            .map(|property| self.property_value(property))
+            .unwrap_or_default();
+        if !keep_value {
+            ui[self.value].set_text(&value);
+        }
+        ui[self.value].set_enabled(self.property.is_some());
+        self.sync_value_cell(ui, &value);
+    }
+
+    /// Paints the selected property's value cell as a white edit field over the list.
+    fn sync_value_cell(&self, ui: &mut Ui<Msg>, value: &str) {
+        let Some(property) = self.property else {
+            ui[self.value_cell].set_visible(false);
+            return;
+        };
+        let row = (ui.text_size("Ag", false).height + 1).max(13);
+        let header = ui
+            .theme()
+            .map(|theme| theme.metrics().header_height)
+            .unwrap_or(17);
+        ui[self.value_cell].set_bounds(
+            4 + 2 + 92,
+            4 + 2 + header + property as i32 * row,
+            148,
+            row,
+        );
+        ui[self.value_cell].set_text(value);
+        ui[self.value_cell].set_visible(true);
+    }
+
+    fn select_component(&mut self, ui: &mut Ui<Msg>, index: usize) {
+        if index < self.components.len() && index != self.selected {
+            self.selected = index;
+            self.property = Some(0);
+        }
+        self.refresh_inspector(ui, false);
+        self.redraw_design(ui);
+        let name = self.components[self.selected].name.clone();
+        ui[self.status].set_text(3, format!("Selected: {name}"));
+    }
+
+    fn select_property(&mut self, ui: &mut Ui<Msg>, index: Option<usize>) {
+        self.property = index.filter(|index| *index < PROPERTIES.len());
+        if let Some(property) = self.property {
+            let value = self.property_value(property);
+            ui[self.value].set_text(&value);
+        } else {
+            ui[self.value].set_text("");
+        }
+        ui[self.value].set_enabled(self.property.is_some());
+        let value = self
+            .property
+            .map(|property| self.property_value(property))
+            .unwrap_or_default();
+        self.sync_value_cell(ui, &value);
+    }
+
+    fn apply_property(&mut self, ui: &mut Ui<Msg>, text: &str) {
+        let Some(property) = self.property else {
+            return;
+        };
+        let property_name = PROPERTIES[property];
+        let selected = self.selected;
+        {
+            let c = &mut self.components[selected];
+            match property {
+                0 => c.name = text.trim().to_owned(),
+                1 => c.caption = text.to_owned(),
+                2 => c.left = text.trim().parse().unwrap_or(c.left).max(0),
+                3 => c.top = text.trim().parse().unwrap_or(c.top).max(0),
+                4 => c.width = text.trim().parse().unwrap_or(c.width).max(8),
+                5 => c.height = text.trim().parse().unwrap_or(c.height).max(8),
+                6 => c.visible = parse_bool(text, c.visible),
+                7 => c.enabled = parse_bool(text, c.enabled),
+                _ => {}
+            }
+        }
+        self.refresh_inspector(ui, true);
+        self.redraw_design(ui);
+        let name = self.components[selected].name.clone();
+        ui[self.status].set_text(3, format!("{name}.{property_name} = {text}"));
+    }
+
+    fn log_message(&mut self, ui: &mut Ui<Msg>, kind: &str, text: &str, file: &str, line: &str) {
+        self.output.push([
+            kind.to_owned(),
+            text.to_owned(),
+            file.to_owned(),
+            line.to_owned(),
+        ]);
+        let items: Vec<ListItem> = self
+            .output
+            .iter()
+            .map(|[kind, text, file, line]| {
+                ListItem::new(kind.clone())
+                    .subitem(text.clone())
+                    .subitem(file.clone())
+                    .subitem(line.clone())
+            })
+            .collect();
+        ui[self.messages].set_items(items);
+    }
+
+    /// Repaints the designer's form, dotted grid, placed controls and selection handles.
+    fn redraw_design(&self, ui: &mut Ui<Msg>) {
+        let scheme = ui.scheme().clone();
+        let components = self.components.clone();
+        let selected = self.selected;
+        let captions: Vec<String> = components.iter().map(Component::display_caption).collect();
+        let sizes: Vec<Size> = captions
+            .iter()
+            .map(|caption| ui.text_size(caption, false))
+            .collect();
+        ui[self.surface].draw(move |d| {
+            let form = &components[0];
+            let form_rect =
+                bevel::Rect::new(FORM_X, FORM_Y, form.width.max(160), form.height.max(120));
+            // The designed window: a raised frame, a caption bar and a white client area.
+            let outer = form_rect.inset(-3);
+            d.fill_rect(outer.translate(Point::new(2, 2)), scheme.button_dark_shadow);
+            d.fill_rect(outer, scheme.button_face);
+            d.edge(outer, EdgeStyle::Raised);
+            d.fill_rect(
+                bevel::Rect::new(form_rect.x, form_rect.y, form_rect.width, FORM_CAPTION),
+                scheme.active_caption,
+            );
+            d.fill_rect(
+                bevel::Rect::new(form_rect.x + 1, form_rect.y + 1, form_rect.width - 2, 1),
+                scheme.gradient_active_caption,
+            );
+            d.text(
+                Point::new(form_rect.x + 4, form_rect.y + 3),
+                captions[0].clone(),
+                scheme.caption_text,
+            );
+            let client = bevel::Rect::new(
+                form_rect.x + 3,
+                form_rect.y + FORM_CAPTION,
+                (form_rect.width - 6).max(1),
+                (form_rect.height - FORM_CAPTION - 3).max(1),
+            );
+            d.fill_rect(client, scheme.window);
+            // The dotted design grid, every 8 logical pixels.
+            for y in (client.y + 4..client.bottom() - 2).step_by(8) {
+                for x in (client.x + 4..client.right() - 2).step_by(8) {
+                    d.pixel(Point::new(x, y), scheme.button_shadow);
+                }
+            }
+            if selected == 0 {
+                d.frame_rect(client.inset(1), scheme.highlight);
+            }
+
+            for (index, component) in components.iter().enumerate().skip(1) {
+                if !component.visible {
+                    continue;
+                }
+                let rect = component.rect();
+                let text = captions[index].clone();
+                let size = sizes[index];
+                let text_color = if component.enabled {
+                    scheme.window_text
+                } else {
+                    scheme.gray_text
+                };
+                match component.kind {
+                    Kind::Form => {}
+                    Kind::Button => {
+                        d.fill_rect(rect, scheme.button_face);
+                        d.edge(rect, EdgeStyle::Raised);
+                        let at = Point::new(
+                            rect.x + (rect.width - size.width).max(0) / 2,
+                            rect.y + (rect.height - size.height).max(0) / 2,
+                        );
+                        d.text(at, text, text_color);
+                    }
+                    Kind::Edit => {
+                        d.fill_rect(rect, scheme.window);
+                        d.edge(rect, EdgeStyle::Sunken);
+                        let at =
+                            Point::new(rect.x + 4, rect.y + (rect.height - size.height).max(0) / 2);
+                        d.text(at, text, text_color);
+                    }
+                    Kind::Label => {
+                        d.text(Point::new(rect.x, rect.y), text, text_color);
+                    }
+                    Kind::CheckBox => {
+                        let box_y = rect.y + (rect.height - 13).max(0) / 2;
+                        let check_box = bevel::Rect::new(rect.x, box_y, 13, 13);
+                        d.fill_rect(check_box, scheme.button_face);
+                        d.edge(check_box, EdgeStyle::Raised);
+                        d.fill_rect(check_box.inset(2), scheme.window);
+                        d.line(
+                            Point::new(check_box.x + 3, check_box.y + 7),
+                            Point::new(check_box.x + 6, check_box.y + 10),
+                            scheme.window_text,
+                        );
+                        d.line(
+                            Point::new(check_box.x + 6, check_box.y + 10),
+                            Point::new(check_box.x + 10, check_box.y + 3),
+                            scheme.window_text,
+                        );
+                        let at = Point::new(
+                            rect.x + 18,
+                            rect.y + (rect.height - size.height).max(0) / 2,
+                        );
+                        d.text(at, text, text_color);
+                    }
+                }
+                if index == selected {
+                    draw_handles(d, rect);
+                }
+            }
+        });
+    }
+
+    /// Repaints both code pages with line numbers and a small original syntax colouring.
+    fn redraw_editor(&self, ui: &mut Ui<Msg>) {
+        let scheme = ui.scheme().clone();
+        let cpp = code_segments(ui, CPP_SOURCE, &scheme);
+        let header = code_segments(ui, HEADER_SOURCE, &scheme);
+        ui[self.code_cpp].draw(move |d| {
+            for segment in &cpp {
+                if segment.bold {
+                    d.bold_text(
+                        Point::new(segment.x, segment.y),
+                        segment.text.clone(),
+                        segment.color,
+                    );
+                } else {
+                    d.text(
+                        Point::new(segment.x, segment.y),
+                        segment.text.clone(),
+                        segment.color,
+                    );
+                }
+            }
+        });
+        ui[self.code_h].draw(move |d| {
+            for segment in &header {
+                if segment.bold {
+                    d.bold_text(
+                        Point::new(segment.x, segment.y),
+                        segment.text.clone(),
+                        segment.color,
+                    );
+                } else {
+                    d.text(
+                        Point::new(segment.x, segment.y),
+                        segment.text.clone(),
+                        segment.color,
+                    );
+                }
+            }
+        });
+    }
+
+    fn apply_theme(&mut self, ui: &mut Ui<Msg>, choice: ThemeChoice) {
+        self.theme = choice;
+        ui.set_theme(choice.build());
+        let scheme = ui.scheme().clone();
+        ui[self.surface].set_color(Some(scheme.app_workspace));
+        ui[self.code_cpp].set_color(Some(scheme.window));
+        ui[self.code_h].set_color(Some(scheme.window));
+        self.refresh_inspector(ui, true);
+        self.redraw_design(ui);
+        self.redraw_editor(ui);
+        self.refresh_theme_menu(ui);
+        let text = if choice == ThemeChoice::Classic {
+            // The initial status line, so switching back is pixel-identical to a fresh window.
+            "Theme: Classic".to_owned()
+        } else {
+            format!("Theme: {}, scheme: {}", choice.name(), ui.scheme().name)
+        };
+        ui[self.status].set_text(3, text.clone());
+        log::info!(target: "ide", "{text}");
+    }
+
+    fn refresh_theme_menu(&self, ui: &mut Ui<Msg>) {
+        if let Some(items) = ui
+            .menu_mut(self.form)
+            .and_then(|menu| menu.items_mut().get_mut(3))
+            .and_then(|item| item.submenu_mut())
+            .and_then(|view| view.items_mut().get_mut(view::THEME))
+            .and_then(|item| item.submenu_mut())
+        {
+            for (index, item) in items.items_mut().iter_mut().enumerate() {
+                item.set_checked(index == self.theme as usize);
+            }
+        }
+    }
+
+    fn set_view_check(ui: &mut Ui<Msg>, form: FormId, item: usize, checked: bool) {
+        if let Some(view) = ui
+            .menu_mut(form)
+            .and_then(|menu| menu.items_mut().get_mut(3))
+            .and_then(|item| item.submenu_mut())
+            && let Some(entry) = view.items_mut().get_mut(item)
+        {
+            entry.set_checked(checked);
+        }
+    }
+
+    fn toggle_toolbar(&mut self, ui: &mut Ui<Msg>) {
+        let shown = !ui[self.toolbar].is_visible();
+        ui[self.toolbar].set_visible(shown);
+        if let Some(main) = ui
+            .menu_mut(self.form)
+            .and_then(|menu| menu.items_mut().get_mut(3))
+            .and_then(|item| item.submenu_mut())
+            .and_then(|view| view.items_mut().get_mut(view::TOOLBARS))
+            .and_then(|item| item.submenu_mut())
+            .and_then(|bar| bar.items_mut().first_mut())
+        {
+            main.set_checked(shown);
+        }
+        ui[self.status].set_text(
+            3,
+            if shown {
+                "Toolbar shown"
+            } else {
+                "Toolbar hidden"
+            },
+        );
+    }
+
+    fn toggle_palette(&mut self, ui: &mut Ui<Msg>) {
+        let shown = !ui[self.palette].is_visible();
+        ui[self.palette].set_visible(shown);
+        Self::set_view_check(ui, self.form, view::PALETTE, shown);
+        ui[self.status].set_text(
+            3,
+            if shown {
+                "Palette shown"
+            } else {
+                "Palette hidden"
+            },
+        );
+    }
+
+    fn toggle_inspector(&mut self, ui: &mut Ui<Msg>) {
+        let shown = !ui[self.left_pane].is_visible();
+        ui[self.left_pane].set_visible(shown);
+        ui[self.left_pane_splitter].set_visible(shown);
+        Self::set_view_check(ui, self.form, view::INSPECTOR, shown);
+        Self::set_view_check(ui, self.form, view::PROJECT, shown);
+        ui[self.status].set_text(
+            3,
+            if shown {
+                "Object Inspector shown"
+            } else {
+                "Object Inspector hidden"
+            },
+        );
+    }
+
+    fn toggle_messages(&mut self, ui: &mut Ui<Msg>) {
+        let shown = !ui[self.messages].is_visible();
+        ui[self.messages].set_visible(shown);
+        ui[self.message_header].set_visible(shown);
+        ui[self.message_splitter].set_visible(shown);
+        Self::set_view_check(ui, self.form, view::MESSAGES, shown);
+        ui[self.status].set_text(
+            3,
+            if shown {
+                "Messages shown"
+            } else {
+                "Messages hidden"
+            },
+        );
+    }
+}
+
+impl Application for Ide {
+    type Message = Msg;
+
+    fn init(ui: &mut Ui<Msg>) -> Self {
+        ui.set_font(Font::from_bytes(FONT).expect("the bundled font is valid"));
+        let missing_fonts = theme_fonts::register(ui);
+        if !missing_fonts.is_empty() {
+            log::warn!(
+                "theme fonts not found ({}); falling back to MS Sans Serif (assets/fonts)",
+                missing_fonts.join(", ")
+            );
+        }
+        let images = glyphs::images();
+        let scheme = ui.scheme().clone();
+
+        let mut form = ui
+            .form()
+            .caption("Bevel Studio - Project1")
+            .size(WINDOW.0, WINDOW.1)
+            .menu(main_menu(ThemeChoice::Classic))
+            .on_close(Msg::Exit);
+
+        // The main toolbar.
+        let toolbar = form.add(
+            ToolBar::new()
+                .images(images.clone())
+                .button(
+                    ToolButton::new("New Unit")
+                        .image(icon::NEW)
+                        .on_click(|| Msg::NewUnit),
+                )
+                .button(
+                    ToolButton::new("Open")
+                        .image(icon::OPEN)
+                        .on_click(|| Msg::Status("Open")),
+                )
+                .button(
+                    ToolButton::new("Save")
+                        .image(icon::SAVE)
+                        .on_click(|| Msg::Save),
+                )
+                .button(
+                    ToolButton::new("Save All")
+                        .image(icon::SAVE_ALL)
+                        .on_click(|| Msg::Status("Save All")),
+                )
+                .button(ToolButton::separator())
+                .button(
+                    ToolButton::new("Cut")
+                        .image(icon::CUT)
+                        .on_click(|| Msg::Status("Cut")),
+                )
+                .button(
+                    ToolButton::new("Copy")
+                        .image(icon::COPY)
+                        .on_click(|| Msg::Status("Copy")),
+                )
+                .button(
+                    ToolButton::new("Paste")
+                        .image(icon::PASTE)
+                        .on_click(|| Msg::Status("Paste")),
+                )
+                .button(ToolButton::separator())
+                .button(
+                    ToolButton::new("Undo")
+                        .image(icon::UNDO)
+                        .enabled(false)
+                        .on_click(|| Msg::Status("Undo")),
+                )
+                .button(
+                    ToolButton::new("Redo")
+                        .image(icon::REDO)
+                        .enabled(false)
+                        .on_click(|| Msg::Status("Redo")),
+                )
+                .button(ToolButton::separator())
+                .button(
+                    ToolButton::new("Run")
+                        .image(icon::RUN)
+                        .on_click(|| Msg::Run),
+                )
+                .button(
+                    ToolButton::new("Pause")
+                        .image(icon::PAUSE)
+                        .enabled(false)
+                        .on_click(|| Msg::Pause),
+                )
+                .button(
+                    ToolButton::new("Step Over")
+                        .image(icon::STEP)
+                        .on_click(|| Msg::Step),
+                )
+                .button(
+                    ToolButton::new("Stop")
+                        .image(icon::STOP)
+                        .enabled(false)
+                        .on_click(|| Msg::Stop),
+                )
+                .button(ToolButton::separator())
+                .button(
+                    ToolButton::new("Toggle Form/Unit")
+                        .image(icon::FORM)
+                        .on_click(|| Msg::Status("Toggle Form/Unit")),
+                )
+                .button(
+                    ToolButton::new("View Unit")
+                        .image(icon::UNIT)
+                        .on_click(|| Msg::Status("View Unit")),
+                )
+                .button(
+                    ToolButton::new("View Object")
+                        .image(icon::OBJECT)
+                        .on_click(|| Msg::Status("View Object")),
+                ),
+        );
+
+        // The component palette: a page control with one flat toolbar per category.
+        let palette = form.add(PageControl::new().align(Align::Top).bounds(0, 0, 0, 64));
+        for (caption, buttons) in PALETTE_PAGES {
+            let sheet = form.add_to(palette, TabSheet::new(caption));
+            form.add_to(sheet, palette_toolbar(&images, buttons));
+        }
+
+        let status = form.add(
+            StatusBar::new()
+                .panel(StatusPanel::new("Ln 8, Col 1").width(96))
+                .panel(StatusPanel::new("Modified").width(68))
+                .panel(StatusPanel::new("Insert").width(58))
+                .panel(StatusPanel::new("Theme: Classic")),
+        );
+
+        // Messages, the bottom pane. Alignment order: list, its caption, the splitter above.
+        let mut messages_view = ListView::new()
+            .align(Align::Bottom)
+            .bounds(0, 0, 0, 90)
+            .row_select(true);
+        for (caption, width) in [
+            ("Type", 70),
+            ("Description", 390),
+            ("File", 110),
+            ("Line", 60),
+        ] {
+            messages_view = messages_view.column(Column::new(caption).width(width));
+        }
+        let messages = form.add(messages_view);
+        let message_header = form.add(
+            Panel::new()
+                .caption("Messages")
+                .bevel_outer(Bevel::Raised)
+                .align(Align::Bottom)
+                .bounds(0, 0, 0, 18),
+        );
+        let message_splitter = form.add(Splitter::new().align(Align::Bottom).bounds(0, 0, 0, 3));
+
+        // The body: bevel lays aligned widgets out by kind (Top, Bottom, Left, Right,
+        // Client), not creation order, so the left column and the centre each get their own
+        // container.
+        let main_body = form.add(Panel::new().bevel_outer(Bevel::None).align(Align::Client));
+
+        // The left column: Object Inspector over the Project Manager.
+        let left_pane = form.add_to(
+            main_body,
+            Panel::new()
+                .bevel_outer(Bevel::None)
+                .align(Align::Left)
+                .bounds(0, 0, 270, 100),
+        );
+        let inspector = form.add_to(
+            left_pane,
+            Panel::new()
+                .bevel_outer(Bevel::None)
+                .align(Align::Top)
+                .bounds(0, 0, 0, 330),
+        );
+        form.add_to(
+            inspector,
+            Panel::new()
+                .caption("Object Inspector")
+                .bevel_outer(Bevel::Raised)
+                .align(Align::Top)
+                .bounds(0, 0, 0, 18),
+        );
+        form.add_to(inspector, Label::new("Object:").bounds(8, 24, 60, 13));
+        let inspector_box = form.add_to(
+            inspector,
+            ComboBox::new()
+                .style(ComboStyle::DropDownList)
+                .bounds(8, 38, 252, 21)
+                .on_change(Msg::SelectComponent),
+        );
+        let inspector_pages = form.add_to(inspector, PageControl::new().bounds(6, 64, 256, 260));
+        let properties_sheet = form.add_to(inspector_pages, TabSheet::new("Properties"));
+        let mut properties_view = ListView::new()
+            .bounds(4, 4, 246, 176)
+            .on_change(Msg::SelectProperty)
+            .row_select(true);
+        properties_view = properties_view
+            .column(Column::new("Name").width(92))
+            .column(Column::new("Value").width(148));
+        let properties = form.add_to(properties_sheet, properties_view);
+        // The selected value cell looks like an inline editor; the Edit below stays the
+        // editing path until PropertyGrid exists (GAPS.md item 5).
+        let value_cell = form.add_to(
+            properties_sheet,
+            Edit::new("")
+                .read_only(true)
+                .auto_size(false)
+                .tab_stop(false)
+                .bounds(98, 21, 148, 14),
+        );
+        form.add_to(
+            properties_sheet,
+            Label::new("Value:").bounds(4, 186, 60, 13),
+        );
+        let value = form.add_to(
+            properties_sheet,
+            Edit::new("")
+                .bounds(4, 200, 246, 21)
+                .on_change(Msg::PropertyValue),
+        );
+        let events_sheet = form.add_to(inspector_pages, TabSheet::new("Events"));
+        let mut events_view = ListView::new().bounds(4, 4, 246, 220).row_select(true);
+        events_view = events_view
+            .column(Column::new("Event").width(92))
+            .column(Column::new("Value").width(148));
+        let events = form.add_to(events_sheet, events_view);
+
+        let left_pane_splitter = form.add_to(
+            left_pane,
+            Splitter::new().align(Align::Top).bounds(0, 0, 0, 3),
+        );
+        let project_pane = form.add_to(
+            left_pane,
+            Panel::new().bevel_outer(Bevel::None).align(Align::Client),
+        );
+        form.add_to(
+            project_pane,
+            Panel::new()
+                .caption("Project Manager")
+                .bevel_outer(Bevel::Raised)
+                .align(Align::Top)
+                .bounds(0, 0, 0, 18),
+        );
+        let project = form.add_to(
+            project_pane,
+            TreeView::new()
+                .images(images.clone())
+                .align(Align::Client)
+                .on_change(Msg::Project),
+        );
+        form.add_to(main_body, Splitter::new());
+
+        // The centre: the designer above, the code editor below.
+        let center = form.add_to(
+            main_body,
+            Panel::new().bevel_outer(Bevel::None).align(Align::Client),
+        );
+        let design_pane = form.add_to(
+            center,
+            Panel::new()
+                .bevel_outer(Bevel::None)
+                .align(Align::Top)
+                .bounds(0, 0, 0, 260),
+        );
+        form.add_to(
+            design_pane,
+            Panel::new()
+                .caption("Form1")
+                .bevel_outer(Bevel::Raised)
+                .align(Align::Top)
+                .bounds(0, 0, 0, 18),
+        );
+        let surface = form.add_to(
+            design_pane,
+            Canvas::new()
+                .align(Align::Client)
+                .color(scheme.app_workspace)
+                .on_mouse(|event| match event {
+                    MouseEvent {
+                        kind: MouseKind::Down(MouseButton::Left),
+                        ..
+                    } => Some(Msg::DesignClick(event.position)),
+                    _ => None,
+                }),
+        );
+        form.add_to(center, Splitter::new().align(Align::Top).bounds(0, 0, 0, 3));
+        let code_pages = form.add_to(
+            center,
+            PageControl::new()
+                .align(Align::Client)
+                .on_change(Msg::CodePage),
+        );
+        let cpp_sheet = form.add_to(code_pages, TabSheet::new("Unit1.cpp"));
+        let code_cpp = form.add_to(
+            cpp_sheet,
+            Canvas::new().align(Align::Client).color(scheme.window),
+        );
+        let header_sheet = form.add_to(code_pages, TabSheet::new("Unit1.h"));
+        let code_h = form.add_to(
+            header_sheet,
+            Canvas::new().align(Align::Client).color(scheme.window),
+        );
+
+        let form_id = form.id();
+        let components = vec![
+            Component::new(Kind::Form, "Form1", "Form1", 0, 0, 420, 220),
+            Component::new(Kind::Button, "Button1", "&OK", 16, 18, 104, 27),
+            Component::new(Kind::Edit, "Edit1", "Design me", 16, 56, 160, 21),
+            Component::new(Kind::Label, "Label1", "Name:", 16, 88, 90, 14),
+            Component::new(Kind::CheckBox, "CheckBox1", "Show &grid", 16, 108, 130, 17),
+        ];
+        let output = vec![
+            [
+                "Build".to_owned(),
+                "Compiling Unit1.cpp".to_owned(),
+                "Unit1.cpp".to_owned(),
+                "1".to_owned(),
+            ],
+            [
+                "Build".to_owned(),
+                "Linking Project1.exe".to_owned(),
+                "Project1".to_owned(),
+                "1".to_owned(),
+            ],
+            [
+                "Hint".to_owned(),
+                "Project1.exe built successfully.".to_owned(),
+                "Project1".to_owned(),
+                "1".to_owned(),
+            ],
+            [
+                "Hint".to_owned(),
+                "The designer and editor are stand-ins drawn on Canvas.".to_owned(),
+                "Unit1.cpp".to_owned(),
+                "4".to_owned(),
+            ],
+        ];
+
+        let mut ide = Ide {
+            form: form_id,
+            theme: ThemeChoice::Classic,
+            toolbar,
+            palette,
+            left_pane,
+            left_pane_splitter,
+            project,
+            messages,
+            message_header,
+            message_splitter,
+            status,
+            inspector_box,
+            properties,
+            events,
+            value,
+            value_cell,
+            property: Some(0),
+            surface,
+            code_pages,
+            code_cpp,
+            code_h,
+            components,
+            selected: 0,
+            output,
+        };
+
+        // The project tree: a form and the unit pair, with generic folder/file glyphs.
+        let root = TreeNode::new("Project1").key("root").image(icon::FOLDER);
+        let root = ui[project].add_root(root);
+        let forms = ui[project].add_child(
+            root,
+            TreeNode::new("Forms").key("forms").image(icon::FOLDER),
+        );
+        let units = ui[project].add_child(
+            root,
+            TreeNode::new("Units").key("units").image(icon::FOLDER),
+        );
+        if let Some(forms) = forms {
+            let form_node = ui[project].add_child(
+                forms,
+                TreeNode::new("Form1")
+                    .key("form")
+                    .image(icon::FORM)
+                    .selected_image(icon::OBJECT),
+            );
+            if let Some(form_node) = form_node {
+                ui[project].select(Some(form_node));
+            }
+        }
+        if let Some(units) = units {
+            ui[project].add_child(
+                units,
+                TreeNode::new("Unit1.cpp").key("cpp").image(icon::CPP),
+            );
+            ui[project].add_child(
+                units,
+                TreeNode::new("Unit1.h").key("header").image(icon::HEADER),
+            );
+        }
+        ui[project].expand(root);
+        if let Some(forms) = forms {
+            ui[project].expand(forms);
+        }
+        if let Some(units) = units {
+            ui[project].expand(units);
+        }
+
+        ide.refresh_inspector(ui, false);
+        let messages = ide.output.clone();
+        ide.output.clear();
+        for [kind, text, file, line] in messages {
+            ide.log_message(ui, &kind, &text, &file, &line);
+        }
+        ide.redraw_design(ui);
+        ide.redraw_editor(ui);
+        ide.refresh_theme_menu(ui);
+        ide
+    }
+
+    fn update(&mut self, message: Msg, ui: &mut Ui<Msg>) {
+        log::info!(target: "ide", "{message:?}");
+        match message {
+            Msg::Status(what) => {
+                ui[self.status].set_text(3, format!("{what}: not available in the demo"));
+            }
+            Msg::Theme(choice) => self.apply_theme(ui, choice),
+            Msg::Exit => ui.close(self.form),
+            Msg::About => {
+                let text = format!(
+                    "Bevel Studio\nA 2002-era IDE shell built from bevel {} widgets.\n\n\
+                     The toolbar glyphs, form designer and code editor are original stand-ins.",
+                    bevel::VERSION
+                );
+                ui.message_box(
+                    self.form,
+                    &text,
+                    "About Bevel Studio",
+                    bevel::MessageIcon::Information,
+                    bevel::MessageButtons::Ok,
+                    |_| Msg::Status("About"),
+                );
+            }
+            Msg::NewUnit => {
+                self.log_message(
+                    ui,
+                    "Hint",
+                    "New Unit: the demo keeps its single Unit1 pair.",
+                    "Unit1.cpp",
+                    "1",
+                );
+                ui[self.status].set_text(3, "New Unit");
+            }
+            Msg::Save => {
+                self.log_message(ui, "Hint", "Saved Unit1.cpp and Unit1.h.", "Unit1.cpp", "1");
+                ui[self.status].set_text(3, "Saved");
+            }
+            Msg::Run => {
+                self.log_message(ui, "Run", "Project1.exe is running.", "Project1", "1");
+                ui[self.status].set_text(3, "Running Project1...");
+            }
+            Msg::Pause => {
+                self.log_message(ui, "Run", "Paused at Unit1.cpp(12).", "Unit1.cpp", "12");
+                ui[self.status].set_text(3, "Paused");
+            }
+            Msg::Step => {
+                self.log_message(ui, "Run", "Stepped to Unit1.cpp(13).", "Unit1.cpp", "13");
+                ui[self.status].set_text(3, "Stepped");
+            }
+            Msg::Stop => {
+                self.log_message(ui, "Run", "Program reset.", "Project1", "1");
+                ui[self.status].set_text(3, "Program reset");
+            }
+            Msg::ToggleToolbar => self.toggle_toolbar(ui),
+            Msg::TogglePalette => self.toggle_palette(ui),
+            Msg::ToggleInspector => self.toggle_inspector(ui),
+            Msg::ToggleMessages => self.toggle_messages(ui),
+            Msg::SelectComponent(index) => {
+                if let Some(index) = index {
+                    self.select_component(ui, index);
+                }
+            }
+            Msg::SelectProperty(index) => self.select_property(ui, index),
+            Msg::PropertyValue(text) => self.apply_property(ui, &text),
+            Msg::DesignClick(point) => {
+                // Topmost first, as the designer would.
+                let hit = self
+                    .components
+                    .iter()
+                    .enumerate()
+                    .skip(1)
+                    .rev()
+                    .find(|(_, component)| component.visible && component.rect().contains(point))
+                    .map(|(index, _)| index)
+                    .unwrap_or(0);
+                self.select_component(ui, hit);
+            }
+            Msg::Project(node) => {
+                // The tree's keys carry the app's own meaning.
+                let key = node.and_then(|node| ui[self.project].key(node).map(str::to_owned));
+                if let Some(key) = key {
+                    match key.as_str() {
+                        "form" => self.select_component(ui, 0),
+                        "cpp" => {
+                            ui[self.code_pages].set_active_page(0);
+                            ui[self.status].set_text(3, "Unit1.cpp");
+                        }
+                        "header" => {
+                            ui[self.code_pages].set_active_page(1);
+                            ui[self.status].set_text(3, "Unit1.h");
+                        }
+                        _ => ui[self.status].set_text(3, "Project Manager"),
+                    }
+                }
+            }
+            Msg::CodePage(index) => {
+                let name = if index == 0 { "Unit1.cpp" } else { "Unit1.h" };
+                ui[self.status].set_text(3, name);
+            }
+            Msg::PaletteClick(name) => {
+                ui[self.status].set_text(3, format!("Component palette: {name}"));
+            }
+        }
+    }
+}
+
+fn yes_no(value: bool) -> String {
+    if value { "True" } else { "False" }.to_owned()
+}
+
+fn parse_bool(text: &str, fallback: bool) -> bool {
+    match text.trim().to_ascii_lowercase().as_str() {
+        "true" | "yes" | "1" => true,
+        "false" | "no" | "0" => false,
+        _ => fallback,
+    }
+}
+
+/// Eight small solid black sizing handles: four corners and four edge midpoints, never the
+/// centre, so a control's caption stays readable while it is selected.
+fn draw_handles(d: &mut Drawing, rect: bevel::Rect) {
+    let black = Color::rgb(0x000000);
+    let xs = [rect.x, rect.x + rect.width / 2, rect.right() - 1];
+    let ys = [rect.y, rect.y + rect.height / 2, rect.bottom() - 1];
+    for (x_index, x) in xs.into_iter().enumerate() {
+        for (y_index, y) in ys.into_iter().enumerate() {
+            if x_index == 1 && y_index == 1 {
+                continue;
+            }
+            d.fill_rect(bevel::Rect::new(x - 2, y - 2, 5, 5), black);
+        }
+    }
+}
+
+struct Segment {
+    x: i32,
+    y: i32,
+    text: String,
+    color: Color,
+    bold: bool,
+}
+
+/// Lays out one code page: a gutter of line numbers and a small C++-ish token colouring.
+fn code_segments(ui: &Ui<Msg>, lines: &[&str], scheme: &Scheme) -> Vec<Segment> {
+    const KEYWORDS: [&str; 14] = [
+        "#include", "#ifndef", "#define", "#endif", "class", "public", "private", "void", "int",
+        "new", "delete", "return", "const", "explicit",
+    ];
+    let row = (ui.text_size("X", false).height + 3).max(13);
+    let gutter = 38;
+    let mut out = Vec::new();
+    for (index, line) in lines.iter().enumerate() {
+        let y = 6 + index as i32 * row;
+        let number = format!("{:>3}", index + 1);
+        out.push(Segment {
+            x: 6,
+            y,
+            text: number,
+            color: scheme.gray_text,
+            bold: false,
+        });
+        let mut x = gutter;
+        let mut comment = line.trim_start().starts_with("//");
+        for token in line.split_inclusive(' ') {
+            let trimmed = token.trim_end();
+            let (color, bold) = if comment {
+                (Color::rgb(0x008000), false)
+            } else if trimmed.starts_with("//") {
+                comment = true;
+                (Color::rgb(0x008000), false)
+            } else if trimmed.starts_with('"')
+                || (trimmed.starts_with('<') && trimmed.ends_with('>'))
+            {
+                (Color::rgb(0x800000), false)
+            } else if KEYWORDS.contains(&trimmed) {
+                (scheme.highlight, true)
+            } else if trimmed.chars().all(|c| c.is_ascii_digit()) && !trimmed.is_empty() {
+                (Color::rgb(0x0000ff), false)
+            } else {
+                (scheme.window_text, false)
+            };
+            let width = ui.text_size(token, bold).width;
+            out.push(Segment {
+                x,
+                y,
+                text: token.to_owned(),
+                color,
+                bold,
+            });
+            x += width;
+        }
+    }
+    out
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn main() -> Result<(), bevel::Error> {
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info,wgpu=warn"))
+        .init();
+    bevel::run::<Ide>()
+}
+
+/// Sends `log` output to the browser console.
+#[cfg(target_arch = "wasm32")]
+struct ConsoleLogger;
+
+#[cfg(target_arch = "wasm32")]
+impl log::Log for ConsoleLogger {
+    fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
+        metadata.level() <= log::Level::Info
+    }
+
+    fn log(&self, record: &log::Record<'_>) {
+        if !self.enabled(record.metadata()) {
+            return;
+        }
+        let text = format!("{}: {}", record.target(), record.args()).into();
+        match record.level() {
+            log::Level::Error => web_sys::console::error_1(&text),
+            log::Level::Warn => web_sys::console::warn_1(&text),
+            _ => web_sys::console::log_1(&text),
+        }
+    }
+
+    fn flush(&self) {}
+}
+
+#[cfg(target_arch = "wasm32")]
+fn main() {
+    use wasm_bindgen::JsCast;
+
+    static LOGGER: ConsoleLogger = ConsoleLogger;
+    if log::set_logger(&LOGGER).is_ok() {
+        log::set_max_level(log::LevelFilter::Info);
+    }
+
+    let element = web_sys::window()
+        .and_then(|window| window.document())
+        .and_then(|document| document.get_element_by_id("app"))
+        .and_then(|element| element.dyn_into::<web_sys::HtmlElement>().ok())
+        .expect("the page has a #app element");
+    if let Err(error) = bevel::run_in::<Ide>(element) {
+        web_sys::console::error_1(&format!("{error}").into());
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests;

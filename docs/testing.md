@@ -46,7 +46,8 @@ frame and menu snapshots for every scheme at 1× plus a 2× set, and the theme-s
 Classic → XP → Vista → XP → Classic compared with a fresh harness, scheme changes, a scheme
 loaded from RON, and missing parts/roles), `part_coverage.rs` (records every part name the
 widgets request through `testing::record_requests` and fails if XP or Vista lacks one), and the
-tests in `examples/hello`, `examples/gallery`, `examples/explorer` and `examples/appearance`.
+tests in `examples/hello`, `examples/gallery`, `examples/explorer`, `examples/appearance`
+and `examples/ide`.
 The XP/Vista assertions in `hidpi.rs`, `themes.rs` and `part_coverage.rs` need their theme
 features; the theme suite runs with both:
 
@@ -74,7 +75,7 @@ cargo test -p bevel --features theme-vista vista_fidelity -- --nocapture
 # the tables and ×4 side-by-side crops land under $CARGO_TARGET_DIR/m4-review/.
 ```
 
-The gallery, explorer and appearance examples enable the theme features themselves and load
+The gallery, explorer, appearance and ide examples enable the theme features themselves and load
 the strikes from `assets/fonts/` on desktop (their READMEs list the paths); their snapshots
 include the XP and Vista frames and the switch back to Classic.
 
@@ -161,8 +162,8 @@ cargo xtask web-test            # `--update` to accept new screenshots
 ```
 
 Installs Playwright and its browsers on first use (`tests/web/node_modules`), builds the hello,
-gallery, explorer, mapper and appearance examples for the web, serves them (hello at `/`, the
-others at `/gallery/`, `/explorer/`, `/mapper/` and `/appearance/`), and runs
+gallery, explorer, mapper, appearance and ide examples for the web, serves them (hello at `/`,
+the others at `/gallery/`, `/explorer/`, `/mapper/`, `/appearance/` and `/ide/`), and runs
 `tests/web/*.spec.ts` in three projects: Chromium (WebGL2), Chromium with WebGPU enabled, and
 `chromium-2x`, which runs only `gallery-2x.spec.ts`. That project sets `deviceScaleFactor: 2`
 and captures `gallery-2x.png` at device resolution (1080×840 rather than 540×420 CSS pixels) to
@@ -184,6 +185,8 @@ performance warnings for screenshots). `explorer.spec.ts` opens a menu and a sub
 address box's list, a folder, and a delete confirmation (a modal message box).
 `appearance.spec.ts` switches the editor through Classic, XP and Vista and back, screenshots
 each theme, and fails on any console error or bevel warning (including atlas decoding).
+`ide.spec.ts` selects a control in the form designer (the Object Inspector follows), then
+switches to XP through View → Theme and screenshots the IDE shell in both themes.
 `mapper.spec.ts` checks the map the app's own wgpu pipeline renders into the
 Viewport's texture (the WebGL2 and WebGPU screenshots are identical, and match the harness),
 paints with the mouse, loads a map through `ui.spawn`, generates one on a timer (there are no
@@ -195,7 +198,7 @@ Each test waits for frames with the `data-bevel-frames` counter that bevel keeps
 clicks with real browser input, compares screenshots, and fails on any console error. The GPU
 backend each browser used is attached to the test as an annotation.
 
-The examples that show XP and Vista (`gallery`, `explorer`, `appearance`) enable the
+The examples that show XP and Vista (`gallery`, `explorer`, `appearance`, `ide`) enable the
 `theme-xp` and `theme-vista` features in their own `Cargo.toml`; bevel's default feature set
 stays Classic-only. They load the `.bvf` strikes from `assets/fonts/` on desktop (see the
 examples' READMEs) and embed them with `include_bytes!` for the browser, because the fonts are

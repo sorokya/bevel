@@ -27,6 +27,7 @@ const viewports: Record<string, { width: number; height: number }> = {
   explorer: { width: 660, height: 480 },
   mapper: { width: 660, height: 500 },
   appearance: { width: 740, height: 620 },
+  ide: { width: 1060, height: 780 },
 };
 
 interface Sample {

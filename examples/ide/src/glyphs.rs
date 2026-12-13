@@ -1,0 +1,668 @@
+//! Original 16×16 stand-in glyphs for the toolbars and trees, drawn from primitives in code.
+//!
+//! No icon, logo or splash art is copied from any product: these are deliberately plain
+//! symbols (a page, a folder, a triangle, a box) that only have to read at a glance in a
+//! 16 px toolbar slot.
+
+use bevel::{Color, Image, ImageList};
+
+/// Indices into [`images`]. Components and project nodes reuse glyphs where a generic
+/// stand-in is enough.
+pub mod icon {
+    pub const NEW: usize = 0;
+    pub const OPEN: usize = 1;
+    pub const SAVE: usize = 2;
+    pub const SAVE_ALL: usize = 3;
+    pub const CUT: usize = 4;
+    pub const COPY: usize = 5;
+    pub const PASTE: usize = 6;
+    pub const UNDO: usize = 7;
+    pub const REDO: usize = 8;
+    pub const RUN: usize = 9;
+    pub const PAUSE: usize = 10;
+    pub const STEP: usize = 11;
+    pub const STOP: usize = 12;
+    pub const FORM: usize = 13;
+    pub const UNIT: usize = 14;
+    pub const OBJECT: usize = 15;
+    pub const HELP: usize = 16;
+    pub const POINTER: usize = 17;
+    pub const BUTTON: usize = 18;
+    pub const LABEL: usize = 19;
+    pub const EDIT: usize = 20;
+    pub const MEMO: usize = 21;
+    pub const CHECK: usize = 22;
+    pub const RADIO: usize = 23;
+    pub const GROUP: usize = 24;
+    pub const PANEL: usize = 25;
+    pub const IMAGE: usize = 26;
+    pub const MENU: usize = 27;
+    pub const POPUP: usize = 28;
+    pub const PAGE: usize = 29;
+    pub const LIST: usize = 30;
+    pub const TREE: usize = 31;
+    pub const SCROLL: usize = 32;
+    pub const SPLITTER: usize = 33;
+    pub const PROGRESS: usize = 34;
+    pub const TRACK: usize = 35;
+    pub const COMBO: usize = 36;
+    pub const FOLDER: usize = 37;
+    pub const CPP: usize = 38;
+    pub const HEADER: usize = 39;
+    pub const CLASS: usize = 40;
+}
+
+const CLEAR: Color = Color::new(0, 0, 0, 0);
+const BLACK: Color = Color::rgb(0x000000);
+const WHITE: Color = Color::rgb(0xffffff);
+const GRAY: Color = Color::rgb(0x808080);
+const SILVER: Color = Color::rgb(0xc0c0c0);
+const DARK: Color = Color::rgb(0x404040);
+const YELLOW: Color = Color::rgb(0xffff00);
+const NAVY: Color = Color::rgb(0x000080);
+const BLUE: Color = Color::rgb(0x0000ff);
+const RED: Color = Color::rgb(0xff0000);
+const GREEN: Color = Color::rgb(0x008000);
+const TEAL: Color = Color::rgb(0x008080);
+
+/// A 16×16 RGBA scratch image.
+struct Glyph {
+    pixels: [Color; 16 * 16],
+}
+
+impl Glyph {
+    fn new() -> Self {
+        Self {
+            pixels: [CLEAR; 16 * 16],
+        }
+    }
+
+    fn set(&mut self, x: i32, y: i32, color: Color) {
+        if (0..16).contains(&x) && (0..16).contains(&y) {
+            self.pixels[(y * 16 + x) as usize] = color;
+        }
+    }
+
+    fn fill(&mut self, x: i32, y: i32, width: i32, height: i32, color: Color) {
+        for py in y..y + height {
+            for px in x..x + width {
+                self.set(px, py, color);
+            }
+        }
+    }
+
+    fn frame(&mut self, x: i32, y: i32, width: i32, height: i32, color: Color) {
+        self.fill(x, y, width, 1, color);
+        self.fill(x, y + height - 1, width, 1, color);
+        self.fill(x, y, 1, height, color);
+        self.fill(x + width - 1, y, 1, height, color);
+    }
+
+    fn line(&mut self, from: (i32, i32), to: (i32, i32), color: Color) {
+        let (mut x, mut y) = from;
+        let (dx, dy) = ((to.0 - x).abs(), (to.1 - y).abs());
+        let (sx, sy) = ((to.0 - x).signum(), (to.1 - y).signum());
+        let mut error = dx - dy;
+        loop {
+            self.set(x, y, color);
+            if (x, y) == to {
+                break;
+            }
+            let twice = 2 * error;
+            if twice > -dy {
+                error -= dy;
+                x += sx;
+            }
+            if twice < dx {
+                error += dx;
+                y += sy;
+            }
+        }
+    }
+
+    /// A right-pointing triangle with its left edge at `x`.
+    fn play(&mut self, x: i32, y: i32, height: i32, color: Color) {
+        let half = height / 2;
+        for row in 0..height {
+            let inset = (row - half).abs();
+            let width = (half - inset).max(0) + 1;
+            self.fill(x, y + row, width, 1, color);
+        }
+    }
+
+    fn image(&self) -> Image {
+        let mut rgba = Vec::with_capacity(16 * 16 * 4);
+        for pixel in &self.pixels {
+            rgba.extend_from_slice(&[pixel.r, pixel.g, pixel.b, pixel.a]);
+        }
+        Image::from_rgba(16, 16, rgba).expect("16×16 RGBA is a valid image")
+    }
+}
+
+/// The image list every toolbar and tree uses.
+pub fn images() -> ImageList {
+    let mut list = ImageList::new(16, 16);
+    for glyph in glyphs() {
+        list.add(&glyph);
+    }
+    list
+}
+
+fn glyphs() -> Vec<Image> {
+    let builders: [fn() -> Glyph; 41] = [
+        glyph_new,
+        glyph_open,
+        glyph_save,
+        glyph_save_all,
+        glyph_cut,
+        glyph_copy,
+        glyph_paste,
+        glyph_undo,
+        glyph_redo,
+        glyph_run,
+        glyph_pause,
+        glyph_step,
+        glyph_stop,
+        glyph_form,
+        glyph_unit,
+        glyph_object,
+        glyph_help,
+        glyph_pointer,
+        glyph_button,
+        glyph_label,
+        glyph_edit,
+        glyph_memo,
+        glyph_check,
+        glyph_radio,
+        glyph_group,
+        glyph_panel,
+        glyph_image,
+        glyph_menu,
+        glyph_popup,
+        glyph_page,
+        glyph_list,
+        glyph_tree,
+        glyph_scroll,
+        glyph_splitter,
+        glyph_progress,
+        glyph_track,
+        glyph_combo,
+        glyph_folder,
+        glyph_cpp,
+        glyph_header,
+        glyph_class,
+    ];
+    builders.into_iter().map(|build| build().image()).collect()
+}
+
+fn page(glyph: &mut Glyph) {
+    glyph.frame(3, 1, 10, 14, BLACK);
+    glyph.fill(4, 2, 8, 12, WHITE);
+    // The folded corner.
+    glyph.fill(9, 1, 4, 4, WHITE);
+    glyph.line((9, 1), (12, 4), BLACK);
+    glyph.fill(9, 1, 1, 4, BLACK);
+    glyph.fill(12, 3, 1, 2, BLACK);
+}
+
+fn glyph_new() -> Glyph {
+    let mut g = Glyph::new();
+    page(&mut g);
+    g.fill(5, 6, 6, 1, GRAY);
+    g.fill(5, 8, 5, 1, GRAY);
+    // A green plus in the lower-right corner.
+    g.fill(11, 8, 3, 7, GREEN);
+    g.fill(9, 10, 7, 3, GREEN);
+    g
+}
+
+fn glyph_open() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(1, 5, 14, 9, YELLOW);
+    g.frame(1, 5, 14, 9, BLACK);
+    g.fill(1, 3, 6, 3, YELLOW);
+    g.frame(1, 3, 6, 3, BLACK);
+    // An open white front.
+    g.fill(3, 8, 11, 5, WHITE);
+    g.frame(3, 8, 11, 5, BLACK);
+    g.line((2, 7), (14, 7), BLACK);
+    g
+}
+
+fn glyph_save() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(1, 1, 14, 14, NAVY);
+    g.frame(1, 1, 14, 14, BLACK);
+    g.fill(4, 2, 8, 5, WHITE);
+    g.fill(5, 3, 6, 1, GRAY);
+    g.fill(5, 5, 6, 1, GRAY);
+    g.fill(4, 9, 8, 5, SILVER);
+    g.frame(4, 9, 8, 5, BLACK);
+    g.fill(6, 10, 4, 3, DARK);
+    g
+}
+
+fn glyph_save_all() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(1, 4, 10, 11, NAVY);
+    g.frame(1, 4, 10, 11, BLACK);
+    g.fill(3, 5, 5, 4, WHITE);
+    g.fill(3, 11, 6, 2, SILVER);
+    g.fill(6, 1, 9, 12, NAVY);
+    g.frame(6, 1, 9, 12, BLACK);
+    g.fill(8, 2, 5, 4, WHITE);
+    g.fill(8, 9, 5, 2, SILVER);
+    g
+}
+
+fn glyph_cut() -> Glyph {
+    let mut g = Glyph::new();
+    g.line((3, 3), (11, 11), BLACK);
+    g.line((12, 3), (5, 10), GRAY);
+    g.frame(2, 11, 4, 4, RED);
+    g.fill(3, 12, 2, 2, WHITE);
+    g.frame(10, 11, 4, 4, RED);
+    g.fill(11, 12, 2, 2, WHITE);
+    g
+}
+
+fn glyph_copy() -> Glyph {
+    let mut g = Glyph::new();
+    g.frame(1, 1, 9, 10, BLACK);
+    g.fill(2, 2, 7, 8, WHITE);
+    g.fill(3, 4, 5, 1, GRAY);
+    g.fill(3, 6, 4, 1, GRAY);
+    g.frame(5, 5, 10, 10, BLACK);
+    g.fill(6, 6, 8, 8, WHITE);
+    g.fill(7, 8, 6, 1, GRAY);
+    g.fill(7, 10, 5, 1, GRAY);
+    g
+}
+
+fn glyph_paste() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(5, 1, 6, 2, SILVER);
+    g.frame(4, 2, 8, 4, BLACK);
+    g.frame(2, 3, 12, 12, BLACK);
+    g.fill(3, 4, 10, 10, WHITE);
+    g.fill(5, 7, 6, 1, NAVY);
+    g.fill(5, 9, 6, 1, GRAY);
+    g.fill(5, 11, 4, 1, GRAY);
+    g
+}
+
+fn glyph_undo() -> Glyph {
+    let mut g = Glyph::new();
+    g.line((3, 5), (12, 5), BLACK);
+    g.line((12, 5), (12, 10), BLACK);
+    g.line((12, 10), (8, 10), BLACK);
+    g.line((3, 5), (6, 2), BLACK);
+    g.line((3, 5), (6, 8), BLACK);
+    g.fill(7, 10, 2, 1, BLACK);
+    g
+}
+
+fn glyph_redo() -> Glyph {
+    let mut g = Glyph::new();
+    g.line((3, 5), (12, 5), BLACK);
+    g.line((3, 5), (3, 10), BLACK);
+    g.line((3, 10), (7, 10), BLACK);
+    g.line((12, 5), (9, 2), BLACK);
+    g.line((12, 5), (9, 8), BLACK);
+    g.fill(7, 10, 2, 1, BLACK);
+    g
+}
+
+fn glyph_run() -> Glyph {
+    let mut g = Glyph::new();
+    g.play(3, 2, 12, GREEN);
+    g.line((3, 2), (3, 13), BLACK);
+    g
+}
+
+fn glyph_pause() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(3, 2, 4, 12, NAVY);
+    g.fill(9, 2, 4, 12, NAVY);
+    g.frame(2, 1, 6, 14, BLACK);
+    g.frame(8, 1, 6, 14, BLACK);
+    g
+}
+
+fn glyph_step() -> Glyph {
+    let mut g = Glyph::new();
+    g.play(2, 2, 12, GREEN);
+    g.line((2, 2), (2, 13), BLACK);
+    g.fill(9, 2, 3, 12, NAVY);
+    g.frame(8, 1, 5, 14, BLACK);
+    g
+}
+
+fn glyph_stop() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(3, 3, 10, 10, RED);
+    g.frame(2, 2, 12, 12, BLACK);
+    g.fill(4, 4, 2, 2, WHITE);
+    g
+}
+
+fn glyph_form() -> Glyph {
+    let mut g = Glyph::new();
+    g.frame(1, 2, 14, 12, BLACK);
+    g.fill(2, 3, 12, 3, NAVY);
+    g.fill(2, 6, 12, 7, WHITE);
+    g.fill(12, 3, 2, 2, SILVER);
+    g.fill(2, 10, 12, 1, GRAY);
+    g
+}
+
+fn glyph_unit() -> Glyph {
+    let mut g = Glyph::new();
+    page(&mut g);
+    g.fill(5, 5, 3, 1, NAVY);
+    g.fill(8, 5, 3, 1, GREEN);
+    g.fill(5, 7, 6, 1, GRAY);
+    g.fill(5, 9, 2, 1, NAVY);
+    g.fill(7, 9, 5, 1, GRAY);
+    g.fill(5, 11, 6, 1, GRAY);
+    g
+}
+
+fn glyph_object() -> Glyph {
+    let mut g = Glyph::new();
+    g.frame(2, 2, 12, 12, GRAY);
+    g.frame(5, 5, 6, 6, BLACK);
+    g.fill(6, 6, 4, 4, NAVY);
+    g.fill(8, 0, 1, 5, GRAY);
+    g.fill(8, 11, 1, 5, GRAY);
+    g.fill(0, 8, 5, 1, GRAY);
+    g.fill(11, 8, 5, 1, GRAY);
+    g
+}
+
+fn glyph_help() -> Glyph {
+    let mut g = Glyph::new();
+    g.frame(2, 2, 12, 12, NAVY);
+    g.fill(3, 3, 10, 10, WHITE);
+    g.fill(6, 4, 4, 2, NAVY);
+    g.fill(9, 5, 2, 4, NAVY);
+    g.fill(7, 8, 3, 2, NAVY);
+    g.fill(7, 11, 2, 2, NAVY);
+    g
+}
+
+fn glyph_pointer() -> Glyph {
+    let mut g = Glyph::new();
+    for row in 0..11 {
+        let width = (row + 1).min(5);
+        g.fill(3, 2 + row, width, 1, BLACK);
+    }
+    g.fill(3, 12, 3, 1, BLACK);
+    g.fill(6, 9, 4, 2, BLACK);
+    g.fill(8, 11, 3, 2, BLACK);
+    g
+}
+
+fn glyph_button() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(1, 4, 14, 8, SILVER);
+    g.frame(1, 4, 14, 8, BLACK);
+    g.fill(2, 5, 12, 1, WHITE);
+    g.fill(2, 5, 1, 6, WHITE);
+    g.fill(2, 10, 12, 1, GRAY);
+    g.fill(13, 5, 1, 6, GRAY);
+    g
+}
+
+fn glyph_label() -> Glyph {
+    let mut g = Glyph::new();
+    g.line((4, 12), (7, 3), BLACK);
+    g.line((7, 3), (10, 12), BLACK);
+    g.fill(5, 8, 4, 2, BLACK);
+    g
+}
+
+fn glyph_edit() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(1, 4, 14, 8, WHITE);
+    g.frame(1, 4, 14, 8, BLACK);
+    g.fill(2, 5, 12, 1, GRAY);
+    g.fill(2, 5, 1, 6, GRAY);
+    g.fill(4, 6, 1, 4, BLACK);
+    g
+}
+
+fn glyph_memo() -> Glyph {
+    let mut g = Glyph::new();
+    page(&mut g);
+    g.fill(5, 5, 6, 1, GRAY);
+    g.fill(5, 7, 5, 1, GRAY);
+    g.fill(5, 9, 6, 1, GRAY);
+    g.fill(5, 11, 4, 1, GRAY);
+    g
+}
+
+fn glyph_check() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(2, 2, 12, 12, SILVER);
+    g.frame(2, 2, 12, 12, BLACK);
+    g.fill(3, 3, 10, 1, WHITE);
+    g.fill(3, 3, 1, 10, WHITE);
+    g.fill(4, 4, 8, 8, WHITE);
+    g.frame(4, 4, 8, 8, GRAY);
+    g.line((5, 8), (7, 11), GREEN);
+    g.line((7, 11), (11, 5), GREEN);
+    g.line((5, 9), (7, 12), GREEN);
+    g
+}
+
+fn glyph_radio() -> Glyph {
+    let mut g = Glyph::new();
+    g.frame(3, 3, 10, 10, BLACK);
+    g.fill(4, 3, 8, 1, BLACK);
+    g.fill(3, 4, 1, 8, BLACK);
+    g.fill(4, 12, 8, 1, BLACK);
+    g.fill(12, 4, 1, 8, BLACK);
+    g.fill(4, 4, 8, 8, WHITE);
+    g.fill(6, 6, 4, 4, BLACK);
+    g
+}
+
+fn glyph_group() -> Glyph {
+    let mut g = Glyph::new();
+    // A dashed group-box outline.
+    for x in (2..14).step_by(4) {
+        g.fill(x, 3, 2, 1, GRAY);
+        g.fill(x, 12, 2, 1, GRAY);
+    }
+    for y in (5..12).step_by(4) {
+        g.fill(2, y, 1, 2, GRAY);
+        g.fill(13, y, 1, 2, GRAY);
+    }
+    g.fill(5, 1, 6, 3, SILVER);
+    g.frame(5, 1, 6, 3, GRAY);
+    g
+}
+
+fn glyph_panel() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(1, 2, 14, 12, SILVER);
+    g.frame(1, 2, 14, 12, BLACK);
+    g.fill(2, 3, 12, 1, WHITE);
+    g.fill(2, 3, 1, 10, WHITE);
+    g.fill(2, 12, 12, 1, GRAY);
+    g.fill(13, 3, 1, 10, GRAY);
+    g
+}
+
+fn glyph_image() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(1, 3, 14, 10, Color::rgb(0xa0c8f0));
+    g.frame(1, 3, 14, 10, BLACK);
+    g.fill(3, 5, 2, 2, YELLOW);
+    g.fill(2, 11, 12, 2, GREEN);
+    g.line((2, 11), (7, 6), GREEN);
+    g.line((7, 6), (11, 10), GREEN);
+    g.fill(9, 11, 5, 2, TEAL);
+    g
+}
+
+fn glyph_menu() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(1, 2, 14, 4, SILVER);
+    g.frame(1, 2, 14, 4, BLACK);
+    g.fill(3, 4, 3, 1, BLACK);
+    g.fill(7, 4, 2, 1, BLACK);
+    g
+}
+
+fn glyph_popup() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(2, 4, 12, 9, WHITE);
+    g.frame(2, 4, 12, 9, BLACK);
+    g.fill(3, 5, 10, 1, SILVER);
+    g.fill(4, 7, 6, 1, BLACK);
+    g.fill(4, 9, 5, 1, GRAY);
+    g.fill(4, 11, 7, 1, GRAY);
+    g
+}
+
+fn glyph_page() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(1, 6, 14, 8, SILVER);
+    g.frame(1, 6, 14, 8, BLACK);
+    g.fill(2, 7, 12, 6, WHITE);
+    g.fill(2, 2, 5, 5, SILVER);
+    g.frame(2, 2, 5, 5, BLACK);
+    g.fill(8, 3, 5, 4, WHITE);
+    g.frame(8, 3, 5, 4, BLACK);
+    g
+}
+
+fn glyph_list() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(1, 2, 14, 12, WHITE);
+    g.frame(1, 2, 14, 12, BLACK);
+    g.fill(2, 3, 12, 3, SILVER);
+    g.fill(2, 6, 5, 1, BLACK);
+    g.fill(8, 6, 5, 1, BLACK);
+    for y in [8, 10, 12] {
+        g.fill(2, y, 12, 1, GRAY);
+    }
+    g
+}
+
+fn glyph_tree() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(7, 2, 1, 10, GRAY);
+    g.fill(3, 4, 5, 1, GRAY);
+    g.fill(3, 8, 5, 1, GRAY);
+    g.fill(2, 3, 3, 3, SILVER);
+    g.frame(2, 3, 3, 3, BLACK);
+    g.fill(2, 7, 3, 3, SILVER);
+    g.frame(2, 7, 3, 3, BLACK);
+    g.fill(9, 10, 3, 4, SILVER);
+    g.frame(9, 10, 3, 4, BLACK);
+    g
+}
+
+fn glyph_scroll() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(4, 1, 8, 14, SILVER);
+    g.frame(4, 1, 8, 14, BLACK);
+    g.fill(6, 3, 4, 3, WHITE);
+    g.frame(6, 3, 4, 3, GRAY);
+    g.line((7, 4), (8, 3), BLACK);
+    g.line((7, 4), (8, 5), BLACK);
+    g.fill(6, 10, 4, 3, WHITE);
+    g.frame(6, 10, 4, 3, GRAY);
+    g
+}
+
+fn glyph_splitter() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(7, 1, 2, 14, SILVER);
+    g.frame(7, 1, 2, 14, BLACK);
+    g.play(3, 4, 8, GRAY);
+    g.fill(10, 4, 1, 8, GRAY);
+    g.fill(11, 5, 1, 6, GRAY);
+    g.fill(12, 6, 1, 4, GRAY);
+    g
+}
+
+fn glyph_progress() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(1, 5, 14, 6, WHITE);
+    g.frame(1, 5, 14, 6, BLACK);
+    g.fill(2, 6, 6, 4, NAVY);
+    g
+}
+
+fn glyph_track() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(1, 8, 14, 2, GRAY);
+    g.fill(1, 8, 14, 1, DARK);
+    g.fill(6, 4, 4, 9, SILVER);
+    g.frame(6, 4, 4, 9, BLACK);
+    g
+}
+
+fn glyph_combo() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(1, 4, 11, 8, WHITE);
+    g.frame(1, 4, 11, 8, BLACK);
+    g.fill(2, 5, 9, 1, GRAY);
+    g.fill(2, 5, 1, 6, GRAY);
+    g.fill(12, 4, 3, 8, SILVER);
+    g.frame(12, 4, 3, 8, BLACK);
+    g.line((12, 7), (13, 8), BLACK);
+    g.line((14, 7), (13, 8), BLACK);
+    g
+}
+
+fn glyph_folder() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(1, 5, 14, 9, YELLOW);
+    g.frame(1, 5, 14, 9, BLACK);
+    g.fill(1, 3, 6, 3, YELLOW);
+    g.frame(1, 3, 6, 3, BLACK);
+    g.fill(2, 7, 12, 1, WHITE);
+    g
+}
+
+fn glyph_cpp() -> Glyph {
+    let mut g = Glyph::new();
+    page(&mut g);
+    g.fill(5, 6, 2, 5, BLUE);
+    g.fill(7, 6, 2, 1, BLUE);
+    g.fill(7, 10, 2, 1, BLUE);
+    g.fill(9, 8, 1, 1, BLACK);
+    g.fill(10, 6, 2, 5, BLUE);
+    g.fill(12, 6, 1, 1, BLUE);
+    g.fill(12, 10, 1, 1, BLUE);
+    g
+}
+
+fn glyph_header() -> Glyph {
+    let mut g = Glyph::new();
+    page(&mut g);
+    g.fill(5, 5, 6, 2, NAVY);
+    g.fill(5, 8, 6, 1, GRAY);
+    g.fill(5, 10, 5, 1, GRAY);
+    g.fill(5, 12, 4, 1, GRAY);
+    g
+}
+
+fn glyph_class() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(1, 2, 14, 12, WHITE);
+    g.frame(1, 2, 14, 12, BLACK);
+    g.fill(2, 3, 12, 3, SILVER);
+    g.fill(2, 6, 12, 1, BLACK);
+    g.fill(4, 4, 4, 1, NAVY);
+    g.fill(2, 8, 12, 1, GRAY);
+    g.fill(2, 10, 12, 1, GRAY);
+    g.fill(2, 12, 12, 1, GRAY);
+    g.fill(7, 7, 1, 6, BLACK);
+    g
+}
