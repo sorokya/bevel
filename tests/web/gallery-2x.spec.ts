@@ -167,7 +167,12 @@ test("gallery: theme at device scale factor 2", async ({ page }, info) => {
   const problems: string[] = [];
   page.on("pageerror", (error) => problems.push(`page error: ${error.message}`));
   page.on("console", (message) => {
-    if (message.type() === "error") problems.push(`console error: ${message.text()}`);
+    if (
+      message.type() === "error" ||
+      (message.type() === "warning" && message.text().startsWith("bevel"))
+    ) {
+      problems.push(`console ${message.type()}: ${message.text()}`);
+    }
   });
 
   await page.goto("/gallery/");

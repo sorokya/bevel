@@ -85,6 +85,28 @@ gallery_menus() {
     status "Bevel Gallery, bevel"
 }
 
+# Drives the gallery's theme selector with `$1` (keys) and `$2 name` (screenshot). The View
+# menu's last item is Theme, so End then Right opens it; one Down picks XP, two pick Vista and
+# Enter on the first item returns to Classic. Every step is one key run: on Wayland a new
+# virtual keyboard between runs would close the menu.
+gallery_themes() {
+    local keys=$1 shot=$2
+    # Alt alone enters the menu bar (Alt+V would hit the "&Vista" radio once the theme row
+    # is visible), Right reaches View and Down opens it; End is Theme.
+    $keys Alt_L Right Down End Right Down Return
+    status "Theme: XP, scheme: Luna Blue"
+    $shot xp
+    $keys Alt_L Right Down Down Return     # the active theme's second scheme: Luna Olive Green
+    status "Theme: XP, scheme: Luna Olive Green"
+    $shot xp-olive
+    $keys Alt_L Right Down End Right Down Down Return
+    status "Theme: Vista, scheme: Aero Basic"
+    $shot vista
+    $keys Alt_L Right Down End Right Return # the first Theme item is Classic
+    # Classic comes back with the scheme the keyboard run chose (Alt+L: Windows Classic).
+    status "Theme: Classic, scheme: Windows Classic"
+}
+
 # Waits for the explorer to log a message it handled.
 handled() { wait_for grep -qF "explorer] $1" "$log"; echo "$desktop: explorer -> $1"; }
 
@@ -224,6 +246,7 @@ x11() {
     x11_click() { xdotool mousemove --window "$wid" "$1" "$2" click 1; sleep 0.1; }
     x11_right() { xdotool mousemove --window "$wid" "$1" "$2" click 3; sleep 0.1; }
     x11_shot() { import -window root "$out/x11-gallery-$1.png"; }
+    gallery_themes x11_keys x11_shot
     gallery_menus x11_click x11_right x11_keys x11_shot
     kill "$pid"
 
@@ -361,6 +384,7 @@ CONF
     wl_click() { pointer move $((wx + $1)) $((wy + $2)); pointer click; sleep 0.1; }
     wl_right() { pointer move $((wx + $1)) $((wy + $2)); pointer right-click; sleep 0.1; }
     wl_shot() { grim "$out/wayland-gallery-$1.png"; }
+    gallery_themes wayland_keys wl_shot
     gallery_menus wl_click wl_right wayland_keys wl_shot
     kill "$pid"
 

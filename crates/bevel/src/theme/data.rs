@@ -839,6 +839,8 @@ impl Theme {
     /// `Normal` state. `None` means the theme deliberately has no such part, so the caller
     /// draws it with Classic code.
     pub fn resolve(&self, name: &str) -> Option<&ThemePart> {
+        #[cfg(not(target_arch = "wasm32"))]
+        crate::theme::coverage::record(name);
         let (group, state) = name.rsplit_once('.')?;
         let (class, part) = group.split_once('.')?;
         let states = self.part_states(class, part)?;
@@ -849,6 +851,8 @@ impl Theme {
 
     /// The part for a class, part and state, with the same fallback as [`Theme::resolve`].
     pub fn part(&self, class: &str, part: &str, state: PartState) -> Option<&ThemePart> {
+        #[cfg(not(target_arch = "wasm32"))]
+        crate::theme::coverage::record_parts(class, part, state.as_str());
         let states = self.part_states(class, part)?;
         states
             .get(state.as_str())

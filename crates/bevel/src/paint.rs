@@ -2630,7 +2630,7 @@ mod vista_fidelity {
         ));
 
         print_rows(&rows);
-        assert!(review_dir().join("frame left.png").is_file());
+        assert!(review_dir().join("frame left band.png").is_file());
     }
 }
 

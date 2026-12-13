@@ -7,6 +7,7 @@
 //! cargo xtask gui-run -- target/debug/desktop-drive window target/debug/hello
 //! cargo xtask gui-run -- target/debug/desktop-drive popup target/debug/spike-popup
 //! cargo xtask gui-run -- target/debug/desktop-drive keys target/debug/gallery
+//! cargo xtask gui-run -- target/debug/desktop-drive themes target/debug/gallery
 //! ```
 //!
 //! On macOS the first run asks for the Accessibility permission (to send input) and Screen
@@ -28,11 +29,12 @@ fn main() {
         ["window", exe] => drive::window(exe),
         ["popup", exe] => drive::popup(exe),
         ["keys", exe] => drive::keys(exe),
+        ["themes", exe] => drive::themes(exe),
         ["explorer", exe] => drive::explorer(exe),
         ["mapper", exe] => drive::mapper(exe),
         ["list"] => drive::list(),
         _ => Err(
-            "usage: desktop-drive (window <hello> | popup <spike-popup> | keys <gallery> | explorer <explorer> | mapper <mapper> | list)"
+            "usage: desktop-drive (window <hello> | popup <spike-popup> | keys <gallery> | themes <gallery> | explorer <explorer> | mapper <mapper> | list)"
                 .into(),
         ),
     };
@@ -672,6 +674,73 @@ mod drive {
         input.key(&[Key::Alt], Key::Unicode('h'))?;
         input.key(&[], Key::Return)?;
         status("Bevel Gallery, bevel")?;
+        Ok(())
+    }
+
+    /// The gallery's theme selector, driven through the View menu's Theme submenu: Classic →
+    /// XP (Luna Blue and Olive Green) → Vista → Classic. Each step is checked through the
+    /// status line the gallery logs (`gallery] Theme: …`).
+    pub fn themes(exe: &str) -> Result {
+        const WIDTH: i32 = 520;
+        let mut input = permissions()?;
+        let app = App::launch(exe)?;
+        let rect = app.settled()?;
+        println!("window at {rect:?}");
+        // Activate the window with a click on its status bar, which does nothing else.
+        input.click(at(rect, WIDTH, 300, 386))?;
+        let status = |text: &str| -> Result {
+            let needle = format!("gallery] {text}");
+            wait(&format!("{text:?}"), || {
+                Ok(app
+                    .lines
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .any(|l| l.contains(&needle)))
+            })?;
+            println!("ok: theme -> {text:?}");
+            Ok(())
+        };
+        // Alt alone enters the menu bar (Alt+V would hit the "&Vista" theme radio once the
+        // theme row is visible), Right reaches View and Down opens it. Inside it the last
+        // item is Theme; in the submenu the first item is Classic, so Down picks XP and Down
+        // twice picks Vista.
+        let open_view = |input: &mut Pointer| -> Result {
+            input.key(&[], Key::Alt)?;
+            input.key(&[], Key::RightArrow)?;
+            input.key(&[], Key::DownArrow)?;
+            Ok(())
+        };
+        let theme_menu = |input: &mut Pointer, downs: usize| -> Result {
+            open_view(input)?;
+            input.key(&[], Key::End)?;
+            input.key(&[], Key::RightArrow)?;
+            for _ in 0..downs {
+                input.key(&[], Key::DownArrow)?;
+            }
+            input.key(&[], Key::Return)?;
+            Ok(())
+        };
+
+        theme_menu(&mut input, 1)?;
+        status("Theme: XP, scheme: Luna Blue")?;
+        screenshot("themes-xp", &[app.settled()?]);
+
+        // With XP active the View menu's first scheme is Luna Blue; one Down is Olive Green.
+        open_view(&mut input)?;
+        input.key(&[], Key::DownArrow)?;
+        input.key(&[], Key::Return)?;
+        status("Theme: XP, scheme: Luna Olive Green")?;
+        screenshot("themes-xp-olive", &[app.settled()?]);
+
+        theme_menu(&mut input, 2)?;
+        status("Theme: Vista, scheme: Aero Basic")?;
+        screenshot("themes-vista", &[app.settled()?]);
+
+        // Enter on the first Theme item returns to Classic, whose frame is the original one.
+        theme_menu(&mut input, 0)?;
+        status("Theme: Classic, scheme: Windows Standard")?;
+        screenshot("themes-classic", &[app.settled()?]);
         Ok(())
     }
 

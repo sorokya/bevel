@@ -81,6 +81,7 @@ pub use widgets::{
 #[cfg(not(target_arch = "wasm32"))]
 pub mod testing {
     pub use crate::platform::headless::{Harness, Image};
+    pub use crate::theme::coverage::record_requests;
 }
 
 /// The version of bevel this app was built with.

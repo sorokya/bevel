@@ -527,6 +527,13 @@ impl<M: Send + 'static> Ui<M> {
             .into_iter()
             .map(|role| theme.fonts().get(role).family.clone())
             .filter(|family| self.theme_font(family).is_none())
+            // The app's default face may be that family already; using it is not a fallback
+            // worth warning about (Classic's roles name "MS Sans Serif", the usual default).
+            .filter(|family| {
+                self.font
+                    .as_ref()
+                    .is_none_or(|font| font.name() != family.as_str())
+            })
             .collect();
         for family in missing {
             if self.warned_fonts.insert(family.clone()) {
@@ -1594,5 +1601,19 @@ mod tests {
         assert_eq!(ui.text_style(crate::TextRole::Ui).size, 8);
         assert!(!ui.text_style(crate::TextRole::Ui).bold);
         assert!(ui.text_style(crate::TextRole::Caption).bold);
+    }
+
+    #[test]
+    fn a_default_font_that_is_the_theme_family_is_not_a_warning() {
+        // Classic's roles name "MS Sans Serif"; an app whose fallback face is that same
+        // family is using the requested face, not a fallback, so switching to Classic must
+        // not log "no font supplied" (M4 item 16).
+        const CLASSIC: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
+        let mut ui = Ui::<()>::new(None);
+        ui.set_font(Font::from_bytes(CLASSIC).expect("the Classic strike"));
+        assert_eq!(ui.missing_font_warning_count(), 0);
+        ui.set_theme(Theme::classic());
+        assert_eq!(ui.missing_font_warning_count(), 0);
+        assert!(ui.font_for(crate::TextRole::Ui).is_some());
     }
 }

@@ -113,7 +113,7 @@ cargo xtask remote win -- cargo xtask size --no-web
 `remote` copies tracked and new (not ignored) files to `~/bevel` and runs the command over
 SSH; `--fetch` copies results back. Windows/macOS windows must be opened inside the logged-in
 desktop session via `cargo xtask gui-run -- <command>`. `BEVEL_SSH` overrides the ssh command.
-`desktop-test` accepts `window`, `popup`, `keys`, `explorer`, `mapper` or `all`.
+`desktop-test` accepts `window`, `popup`, `keys`, `themes`, `explorer`, `mapper` or `all`.
 
 A change touching platform, input or window code must pass on every platform: Linux
 X11/Wayland (`cargo xtask linux-ui`), browsers (`cargo xtask web-test`), and real

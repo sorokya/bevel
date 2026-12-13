@@ -43,6 +43,14 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+      - name: Clippy and tests with the default (Classic-only) features
+        run: |
+          cargo clippy -p bevel --all-targets --locked -- -D warnings
+          cargo test -p bevel --locked
+      - name: Clippy and tests with every theme
+        run: |
+          cargo clippy -p bevel --all-targets --all-features --locked -- -D warnings
+          cargo test -p bevel --all-features --locked
       - name: Check the committed theme atlases
         run: cargo run -p atlas-gen -- all --check
       - run: cargo test -p atlas-gen
@@ -74,6 +82,10 @@ jobs:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --workspace --exclude xtask --all-targets --locked --target wasm32-unknown-unknown -- -D warnings
+      - name: Clippy for wasm with the default (Classic-only) features
+        run: cargo clippy -p bevel --all-targets --locked --target wasm32-unknown-unknown -- -D warnings
+      - name: Clippy for wasm with every theme
+        run: cargo clippy -p bevel --all-targets --all-features --locked --target wasm32-unknown-unknown -- -D warnings
 
   linux-desktop:
     name: Linux desktops (X11, Wayland)

@@ -282,20 +282,23 @@ fn shell_line(args: &[String], windows: bool) -> String {
         .join(" ")
 }
 
-/// `cargo xtask desktop-test [window|popup|keys|explorer|mapper|all]`: drives the examples with
-/// OS-level input on Windows and macOS (tools/desktop-drive), inside the desktop session.
+/// `cargo xtask desktop-test [window|popup|keys|themes|explorer|mapper|all]`: drives the
+/// examples with OS-level input on Windows and macOS (tools/desktop-drive), inside the
+/// desktop session.
 pub fn desktop_test(args: &[String]) -> Result {
     let which = args.first().map_or("all", String::as_str);
     let modes: &[(&str, &str)] = match which {
         "window" => &[("window", "hello")],
         "popup" => &[("popup", "spike-popup")],
         "keys" => &[("keys", "gallery")],
+        "themes" => &[("themes", "gallery")],
         "explorer" => &[("explorer", "explorer")],
         "mapper" => &[("mapper", "mapper")],
         "all" => &[
             ("window", "hello"),
             ("popup", "spike-popup"),
             ("keys", "gallery"),
+            ("themes", "gallery"),
             ("explorer", "explorer"),
             ("mapper", "mapper"),
         ],

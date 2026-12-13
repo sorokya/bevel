@@ -25,7 +25,16 @@ test("appearance: switches themes and shows the RON", async ({ page }) => {
   const problems: string[] = [];
   page.on("pageerror", (error) => problems.push(`page error: ${error.message}`));
   page.on("console", (message) => {
-    if (message.type() === "error") problems.push(`console error: ${message.text()}`);
+    // The atlas is decoded and recolored on the first theme switch: no error and no
+    // bevel warning (a missing role, font or atlas asset would log one) may come out of it.
+    // Chromium's WebGL driver emits unrelated performance warnings for screenshot
+    // ReadPixels, so only bevel's own warnings count.
+    if (
+      message.type() === "error" ||
+      (message.type() === "warning" && message.text().startsWith("bevel"))
+    ) {
+      problems.push(`console ${message.type()}: ${message.text()}`);
+    }
   });
 
   await page.goto("/appearance/");

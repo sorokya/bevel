@@ -60,6 +60,84 @@ test("gallery: keyboard, clipboard and schemes", async ({ page, context }) => {
   expect(problems).toEqual([]);
 });
 
+/** Presses one key and gives the app time to run the menu loop before the next one. */
+async function key(page: Page, name: string) {
+  await page.keyboard.press(name);
+  await page.waitForTimeout(200);
+}
+
+test("gallery: themes", async ({ page }) => {
+  const problems: string[] = [];
+  const logs: string[] = [];
+  page.on("pageerror", (error) => problems.push(`page error: ${error.message}`));
+  page.on("console", (message) => {
+    const text = message.text();
+    if (text.startsWith("gallery:")) logs.push(text);
+    // Decoding and recoloring the atlas must be silent, not just non-fatal. Chromium's
+    // WebGL driver emits its own performance warnings for screenshot ReadPixels, so only
+    // errors and warnings from bevel/the app count.
+    if (
+      message.type() === "error" ||
+      (message.type() === "warning" && text.startsWith("bevel"))
+    ) {
+      problems.push(`console ${message.type()}: ${text}`);
+    }
+  });
+
+  await page.goto("/gallery/");
+  await expect.poll(() => frames(page), { timeout: 15_000 }).toBeGreaterThan(0);
+
+  // Clicking the status bar focuses the form without reaching any widget; an edit box would
+  // otherwise eat Alt+letter after a theme switch (as the Linux/desktop tests also work
+  // around). Then Alt alone enters the menu bar, Right reaches View and Down opens it. We do
+  // not use Alt+V here: once the theme row is visible its "&Vista" radio shares that
+  // accelerator.
+  const focus_form = async () => {
+    await page.mouse.click(300, 398);
+    await page.waitForTimeout(100);
+  };
+  const open_view = async () => {
+    await focus_form();
+    await key(page, "Alt");
+    await key(page, "ArrowRight");
+    await key(page, "ArrowDown");
+  };
+  const open_theme = async () => {
+    await open_view();
+    await key(page, "End");
+    await key(page, "ArrowRight");
+  };
+
+  await open_theme();
+  await key(page, "ArrowDown"); // XP
+  await key(page, "Enter");
+  await expect(page).toHaveScreenshot("gallery-xp.png");
+
+  // With XP active, View's first item is Luna Blue; one Down opens Luna Olive Green.
+  await open_view();
+  await key(page, "ArrowDown");
+  await key(page, "Enter");
+  await expect(page).toHaveScreenshot("gallery-xp-olive.png");
+
+  // Vista uses the bevel UI Sans strike and Aero Basic.
+  await open_theme();
+  await key(page, "ArrowDown");
+  await key(page, "ArrowDown");
+  await key(page, "Enter");
+  await expect(page).toHaveScreenshot("gallery-vista.png");
+
+  // Back to Classic: its item is first in the Theme submenu.
+  await open_theme();
+  await key(page, "Enter");
+  await expect(page).toHaveScreenshot("gallery-theme-classic.png");
+
+  expect(logs).toContain("gallery: Theme: XP, scheme: Luna Blue");
+  expect(logs).toContain("gallery: Theme: XP, scheme: Luna Olive Green");
+  expect(logs).toContain("gallery: Theme: Vista, scheme: Aero Basic");
+  expect(logs).toContain("gallery: Theme: Classic, scheme: Windows Standard");
+  expect(problems).toEqual([]);
+});
+
 test("gallery: menus", async ({ page }) => {
   await page.goto("/gallery/");
   await expect.poll(() => frames(page), { timeout: 15_000 }).toBeGreaterThan(0);

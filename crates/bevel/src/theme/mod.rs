@@ -10,6 +10,8 @@
 //! [`Ui::set_theme`](crate::Ui::set_theme) behaves exactly as before.
 
 pub mod classic;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod coverage;
 mod data;
 mod include;
 mod recolor;

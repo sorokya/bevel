@@ -504,6 +504,25 @@ mod xp_snapshots {
         h.assert_snapshot("xp_dialog_blue");
     }
 
+    /// The complete 1× matrix for the frame: the three Luna schemes for both a resizable
+    /// window and a fixed dialog. Olive and Silver differ only in their roles.
+    #[test]
+    fn xp_frames_in_every_scheme() {
+        let mut h = frames(1);
+        use_scheme(&mut h, "Luna Olive Green");
+        h.assert_snapshot("xp_frames_olive");
+        let mut h = frames(1);
+        use_scheme(&mut h, "Luna Silver");
+        h.assert_snapshot("xp_frames_silver");
+
+        let mut h = Harness::<Dialog>::new(340, 200).expect("a GPU adapter");
+        use_scheme(&mut h, "Luna Olive Green");
+        h.assert_snapshot("xp_dialog_olive");
+        let mut h = Harness::<Dialog>::new(340, 200).expect("a GPU adapter");
+        use_scheme(&mut h, "Luna Silver");
+        h.assert_snapshot("xp_dialog_silver");
+    }
+
     #[test]
     fn xp_caption_button_hot_and_pressed() {
         let mut h = frames(1);
@@ -1640,6 +1659,222 @@ mod vista_widgets {
         h.press_key(Key::Right, Modifiers::NONE);
         h.press_key(Key::Down, Modifiers::NONE);
         h.assert_snapshot("vista_menu_view");
+    }
+}
+
+/// Theme switching end to end: Classic → XP → Vista → XP → Classic, scheme changes, a scheme
+/// loaded from RON and the fallbacks, all compared with fresh harnesses so a stale atlas,
+/// glyph or layout cannot survive.
+#[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
+mod switching {
+    use super::*;
+    use bevel::{Button, CheckBox, Color, Edit, Font, Handle, Label};
+
+    const XP_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf");
+    const CAPTION_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf");
+    const VISTA_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
+    const BLUE_RON: &str = include_str!("../themes/xp/schemes/blue.ron");
+
+    struct SwitchSample {
+        button: Handle<Button<()>>,
+    }
+
+    impl Application for SwitchSample {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_font(Font::from_bytes(FONT).expect("valid Classic font"));
+            ui.set_theme_font(
+                "bevel XP Sans",
+                Font::from_bytes(XP_FONT).expect("the XP UI strike is valid"),
+            );
+            ui.set_theme_font(
+                "bevel Caption Sans",
+                Font::from_bytes(CAPTION_FONT).expect("the XP caption strike is valid"),
+            );
+            ui.set_theme_font(
+                "bevel UI Sans",
+                Font::from_bytes(VISTA_FONT).expect("the Vista strike is valid"),
+            );
+            ui.set_keyboard_cues(bevel::KeyboardCues::Always);
+            let mut form = ui.form().caption("Switching").position(8, 8).size(300, 180);
+            let button = form.add(Button::new("OK").bounds(8, 8, 75, 23).default(true));
+            form.add(CheckBox::new("Check").bounds(8, 38, 120, 17).checked(true));
+            form.add(Edit::new("Text").bounds(8, 60, 150, 23));
+            form.add(Label::new("Label").bounds(8, 90, 100, 17));
+            ui.focus(button);
+            SwitchSample { button }
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    fn harness() -> Harness<SwitchSample> {
+        Harness::<SwitchSample>::new(340, 240).expect("a GPU adapter")
+    }
+
+    fn scheme(theme: &Theme, name: &str) -> bevel::Scheme {
+        theme
+            .scheme(name)
+            .unwrap_or_else(|| panic!("scheme {name}"))
+            .clone()
+    }
+
+    #[test]
+    fn switching_themes_round_trips_to_a_fresh_classic_frame() {
+        let mut h = harness();
+        let classic = h.render();
+
+        h.ui().set_theme(Theme::xp().expect("the XP theme"));
+        let xp = h.render();
+        assert_ne!(classic, xp, "XP must change the frame");
+
+        h.ui().set_theme(Theme::vista().expect("the Vista theme"));
+        let vista = h.render();
+        assert_ne!(xp, vista, "Vista must differ from XP");
+
+        h.ui().set_theme(Theme::xp().expect("the XP theme"));
+        assert_eq!(h.render(), xp, "XP again must paint the same pixels");
+
+        h.ui().set_theme(Theme::classic());
+        assert_eq!(
+            h.ui().scheme().name,
+            "Windows Standard",
+            "Classic's default scheme comes back with it"
+        );
+        assert_eq!(
+            h.render(),
+            classic,
+            "Classic must restore the original frame"
+        );
+
+        // Many switches: every theme texture is replaced or freed, and no cached glyph or
+        // atlas texel from another theme survives.
+        for _ in 0..6 {
+            h.ui().set_theme(Theme::xp().expect("the XP theme"));
+            h.render();
+            h.ui().set_theme(Theme::vista().expect("the Vista theme"));
+            h.render();
+            h.ui().set_theme(Theme::classic());
+            h.render();
+        }
+        let mut fresh = harness();
+        assert_eq!(
+            h.render(),
+            fresh.render(),
+            "after twelve switches a fresh Classic harness must paint the same frame"
+        );
+
+        // The same app under each theme is also identical to a harness created with it, so
+        // nothing about the earlier frames leaks into the theme's first paint.
+        let mut fresh_xp = harness();
+        fresh_xp.ui().set_theme(Theme::xp().expect("the XP theme"));
+        h.ui().set_theme(Theme::xp().expect("the XP theme"));
+        assert_eq!(h.render(), fresh_xp.render());
+    }
+
+    #[test]
+    fn scheme_changes_return_to_a_fresh_frame() {
+        let mut h = harness();
+        h.ui().set_theme(Theme::xp().expect("the XP theme"));
+        let blue = h.render();
+
+        let theme = h.ui().theme().expect("the XP theme").clone();
+        h.ui().set_scheme(scheme(&theme, "Luna Olive Green"));
+        let olive = h.render();
+        assert_ne!(blue, olive, "Olive must recolor the atlas");
+        h.ui().set_scheme(scheme(&theme, "Luna Silver"));
+        let silver = h.render();
+        assert_ne!(blue, silver, "Silver must recolor the atlas");
+        assert_ne!(olive, silver, "Olive and Silver must differ");
+        h.ui().set_scheme(scheme(&theme, "Luna Blue"));
+        assert_eq!(h.render(), blue, "Blue again must be a cache hit in pixels");
+
+        let mut fresh = harness();
+        fresh.ui().set_theme(Theme::xp().expect("the XP theme"));
+        assert_eq!(
+            fresh.render(),
+            blue,
+            "a fresh XP harness paints Blue identically"
+        );
+    }
+
+    #[test]
+    fn a_scheme_loaded_from_ron_applies_and_missing_roles_fall_back() {
+        let loaded = bevel::Scheme::from_ron(BLUE_RON).expect("the committed Luna Blue scheme");
+        assert_eq!(loaded.name, "Luna Blue");
+
+        let mut h = harness();
+        h.ui().set_theme(Theme::xp().expect("the XP theme"));
+        let blue = h.render();
+        h.ui().set_scheme(loaded.clone());
+        assert_eq!(h.render(), blue, "the RON scheme is the built-in Luna Blue");
+
+        // Editing a role under the same scheme name recolors; the cache is keyed by the
+        // resolved palette, not the name.
+        let mut red = loaded.clone();
+        red.roles.insert("caption".to_owned(), Color::rgb(0xff0000));
+        h.ui().set_scheme(red);
+        let edited = h.render();
+        assert_ne!(edited, blue, "a changed role must paint different pixels");
+
+        // A missing role falls back to the theme's default scheme, so dropping one restores
+        // exactly the built-in colors rather than panicking or drawing a black caption.
+        let mut missing = loaded.clone();
+        missing.roles.remove("caption");
+        h.ui().set_scheme(missing);
+        assert_eq!(
+            h.render(),
+            blue,
+            "a missing role falls back to the theme's default scheme"
+        );
+
+        // A scheme with no roles at all still paints (each role falls back by name).
+        let mut bare = bevel::Scheme::windows_standard();
+        bare.name = "Bare".to_owned();
+        h.ui().set_scheme(bare);
+        let image = h.render();
+        assert_eq!((image.width, image.height), (340, 240));
+    }
+
+    #[test]
+    fn a_theme_missing_a_part_and_a_state_still_draws() {
+        // The tiny theme has only `Button.PushButton.{Normal,Hot}`. Every other widget and
+        // every other state must fall back to Classic without panicking or leaving a stale
+        // part texture.
+        let theme = include_theme!("fixtures/tiny", "schemes/tiny.ron").expect("the fixture");
+        assert!(theme.resolve("Button.PushButton.Hot").is_some());
+        // A missing state falls back to the part's Normal state ...
+        assert_eq!(
+            theme
+                .part("Button", "PushButton", PartState::Pressed)
+                .expect("the Normal fallback")
+                .name(),
+            "Button.PushButton.Normal"
+        );
+        // ... while a missing part has no fallback at all, so the widget draws Classic.
+        assert!(theme.resolve("Window.Caption.Active").is_none());
+        assert!(theme.resolve("Button.CheckBox.CheckedNormal").is_none());
+
+        let mut h = harness();
+        h.ui().set_theme(theme);
+        let first = h.render();
+        assert_eq!((first.width, first.height), (340, 240));
+        // Setting it again is a full repaint of the same fallback drawing.
+        h.ui()
+            .set_theme(include_theme!("fixtures/tiny", "schemes/tiny.ron").expect("fixture"));
+        assert_eq!(h.render(), first);
+        // Back to Classic: the tiny theme's part texture is gone.
+        h.ui().set_theme(Theme::classic());
+        let mut fresh = harness();
+        assert_eq!(h.render(), fresh.render());
+        // And the button still painted something opaque.
+        let rect = h.widget_rect(h.app().button).expect("the button");
+        let pixel = h.render().pixel(rect.x as u32, rect.y as u32);
+        assert_eq!(
+            pixel[3], 255,
+            "the fallback button must paint opaque pixels"
+        );
     }
 }
 

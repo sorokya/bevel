@@ -40,13 +40,29 @@ dialog keyboard handling as real key events. The harness has an in-memory clipbo
 Tests: `crates/bevel/tests/harness.rs` (windows and pointer), `keyboard.rs` (keyboard
 navigation, accelerators, Edit, clipboard), `widgets.rs` (every widget state in both schemes,
 Align), `hidpi.rs` (1×/2× frames, theme atlas and font strikes, and a mid-run
-`Harness::set_scale_factor` compared with a fresh harness), and the tests in `examples/hello`,
-`examples/gallery`, `examples/explorer` and `examples/appearance`. The XP/Vista assertions in
-`hidpi.rs` need their theme features:
-`cargo test -p bevel --features theme-xp,theme-vista --test hidpi`. The gallery, explorer and
-appearance examples enable the theme features themselves and load the strikes from
-`assets/fonts/` on desktop (their READMEs list the paths); their snapshots include the XP and
-Vista frames and the switch back to Classic.
+`Harness::set_scale_factor` compared with a fresh harness), `themes.rs` (the XP/Vista widget,
+frame and menu snapshots for every scheme at 1× plus a 2× set, and the theme-switch tests:
+Classic → XP → Vista → XP → Classic compared with a fresh harness, scheme changes, a scheme
+loaded from RON, and missing parts/roles), `part_coverage.rs` (records every part name the
+widgets request through `testing::record_requests` and fails if XP or Vista lacks one), and the
+tests in `examples/hello`, `examples/gallery`, `examples/explorer` and `examples/appearance`.
+The XP/Vista assertions in `hidpi.rs`, `themes.rs` and `part_coverage.rs` need their theme
+features: `cargo test -p bevel --features theme-xp,theme-vista --test hidpi` (and `--test
+themes`, `--test part_coverage`). The gallery, explorer and appearance examples enable the
+theme features themselves and load the strikes from `assets/fonts/` on desktop (their READMEs
+list the paths); their snapshots include the XP and Vista frames and the switch back to
+Classic.
+
+The committed theme atlases and recipes have their own checks:
+
+```sh
+cargo test -p atlas-gen                 # recipe primitives, validation and determinism
+cargo run -p atlas-gen -- all --check   # regenerate in memory and byte-compare both themes
+```
+
+`all` is the default. CI runs both, plus clippy and the tests for bevel with the default
+(Classic-only) features and with `--all-features`, on native and for
+`wasm32-unknown-unknown`.
 
 Snapshots are the same on every platform. Shortcuts use Command on macOS, so tests that
 press them pick the modifier per platform.
@@ -69,8 +85,9 @@ and:
 
 Then it runs the gallery example and drives it with the OS keyboard: an accelerator, typing,
 Copy and Paste through the desktop's clipboard, Enter, Esc, Space and scheme switching. It
-checks each step through the status lines the gallery logs. It opens the gallery's menus
-with a click, a right click and the keyboard.
+switches the whole theme through View → Theme (XP Luna Blue, its Olive Green scheme, Vista
+Aero Basic) and back to Classic, checking each status line the gallery logs. It opens the
+gallery's menus with a click, a right click and the keyboard.
 
 Then it runs the explorer example, which logs every message it handles. It opens the address
 box's list (a popup window) with a click and picks a row, opens it again from the keyboard
@@ -123,10 +140,14 @@ decodes the committed PNG to assert every 2×2 block is uniform (±2 per channel
 1× backing and 150% 2× backing (and that fractional screenshots invent no new colours).
 
 `gallery.spec.ts` types, copies and pastes through the browser's Clipboard API (the test
-grants the clipboard permissions), and uses accelerators and Enter. `explorer.spec.ts` opens a
-menu and a submenu, the address box's list, a folder, and a delete confirmation (a modal
-message box). `appearance.spec.ts` switches the editor through Classic, XP and Vista and back,
-screenshots each theme, and fails on any console error (including atlas decoding).
+grants the clipboard permissions), uses accelerators and Enter, and switches the whole theme
+through View → Theme (XP Luna Blue, Luna Olive Green, Vista Aero Basic) and back to Classic,
+checking the gallery's console log lines and failing on any console error **or bevel warning**
+while the atlas is decoded and recolored (Chromium's WebGL driver adds unrelated `ReadPixels`
+performance warnings for screenshots). `explorer.spec.ts` opens a menu and a submenu, the
+address box's list, a folder, and a delete confirmation (a modal message box).
+`appearance.spec.ts` switches the editor through Classic, XP and Vista and back, screenshots
+each theme, and fails on any console error or bevel warning (including atlas decoding).
 `mapper.spec.ts` checks the map the app's own wgpu pipeline renders into the
 Viewport's texture (the WebGL2 and WebGPU screenshots are identical, and match the harness),
 paints with the mouse, loads a map through `ui.spawn`, generates one on a timer (there are no
@@ -186,6 +207,9 @@ while it runs (a few seconds per test):
 - `keys`: the gallery, with the OS keyboard (the same steps as on Linux). Copy and Paste go
   through the system clipboard: Command+C and Command+V on macOS. Text is typed as Unicode
   input (`KEYEVENTF_UNICODE` on Windows).
+- `themes`: the gallery's View → Theme submenu with the OS keyboard: XP Luna Blue, its Luna
+  Olive Green scheme, Vista Aero Basic, and back to Classic. Each step is checked through the
+  `gallery] Theme: …` status line the gallery logs.
 - `explorer`: the explorer example. Opens the address box's list and checks that it is a
   separate window, picks a row, opens a context menu and checks that it extends below the
   window, then opens the modal Options dialog from the keyboard and checks that a click on
@@ -195,7 +219,9 @@ while it runs (a few seconds per test):
   come out positive), the zoom track bar, background generation, the animation, and a
   prompt exit.
 
-Screenshots land in `target/desktop-drive/` (fetched into `target/remote/<host>/`).
+Screenshots land in `target/desktop-drive/` (fetched into `target/remote/<host>/`). Run one
+mode with its name, for example `cargo xtask remote mac --fetch target/desktop-drive -- cargo
+xtask desktop-test themes`.
 
 On macOS the helper needs the **Accessibility** (input) and **Screen Recording** (window list
 and screenshots) permissions. macOS ties them to the program's signature, so

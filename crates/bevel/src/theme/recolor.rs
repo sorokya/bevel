@@ -497,6 +497,71 @@ mod tests {
         assert_eq!(harness.ui().theme_upload_count(), 3);
     }
 
+    // --- Switching between built-in themes ---------------------------------------------
+
+    #[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
+    struct Blank;
+
+    #[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
+    impl Application for Blank {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.form().caption("Blank").size(20, 20);
+            Blank
+        }
+
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    /// A theme switch recolors its own atlas once, uploads one texture and leaves nothing
+    /// behind: later frames do no work, and every switch still costs exactly one upload.
+    #[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
+    #[test]
+    fn switching_themes_uploads_once_per_switch_and_never_per_frame() {
+        let mut harness = Harness::<Blank>::new(40, 40).expect("a GPU adapter");
+        assert_eq!(harness.ui().theme_upload_count(), 0);
+
+        let xp = Theme::xp().expect("the XP theme");
+        let vista = Theme::vista().expect("the Vista theme");
+        for cycle in 0..4 {
+            harness.ui().set_theme(xp.clone());
+            harness.render();
+            assert_eq!(harness.ui().theme_recolor_count(), 1, "cycle {cycle}");
+            assert_eq!(
+                harness.ui().theme_upload_count(),
+                cycle * 3 + 1,
+                "cycle {cycle}"
+            );
+            harness.render();
+            assert_eq!(
+                harness.ui().theme_upload_count(),
+                cycle * 3 + 1,
+                "an idle frame must not upload the texture again"
+            );
+
+            harness.ui().set_theme(vista.clone());
+            harness.render();
+            assert_eq!(harness.ui().theme_recolor_count(), 1, "cycle {cycle}");
+            assert_eq!(
+                harness.ui().theme_upload_count(),
+                cycle * 3 + 2,
+                "cycle {cycle}"
+            );
+
+            harness.ui().set_theme(Theme::classic());
+            harness.render();
+            assert_eq!(
+                harness.ui().theme_upload_count(),
+                cycle * 3 + 3,
+                "clearing the theme texture is one upload"
+            );
+        }
+        // Nothing grew: twelve switches, twelve uploads, no extra recolor or retained
+        // texture (each switch replaced or cleared the previous one).
+        assert_eq!(harness.ui().theme_upload_count(), 12);
+    }
+
     // --- Timing (ignored; run with `--ignored --release --nocapture`) -----------------
 
     /// Times a realistic recoloring: 512×512 and 1024×1024 atlases with every pixel
