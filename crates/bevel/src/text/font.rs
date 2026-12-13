@@ -793,6 +793,43 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn vista_ui_sans_asset_is_eight_bit_tahoma_metrics() {
+        // Droid Sans regular + bold, 11 px (8 pt) and 22 px at 1× and 2×, 8-bit coverage.
+        let font = Font::from_bytes(include_bytes!(
+            "../../../../assets/fonts/bevel-vista-sans.bvf"
+        ))
+        .unwrap();
+        assert_eq!(font.name(), "bevel Vista UI Sans");
+        assert_eq!(font.strikes().count(), 4);
+        assert!(font.strikes().all(|strike| {
+            strike.point_size == 8
+                && strike.scale <= 2
+                && (strike.weight == 400 || strike.weight == 700)
+        }));
+        let (regular, bold) = (&font.strikes[0], &font.strikes[1]);
+        assert_eq!((regular.height, regular.ascent, regular.bits), (13, 11, 8));
+        assert_eq!((bold.height, bold.ascent), (13, 11));
+        assert_eq!(regular.glyphs.len(), 560); // WGL4 subset (90 characters missing)
+        assert_eq!(bold.glyphs.len(), 560);
+        for (text, width) in [
+            ("File", 17),
+            ("Edit", 19),
+            ("Format", 35),
+            ("View", 23),
+            ("Help", 23),
+        ] {
+            assert_eq!(advance_width(regular, text), width, "{text}");
+        }
+        let (wide, wide_bold) = (&font.strikes[2], &font.strikes[3]);
+        assert_eq!((wide.height, wide.ascent), (26, 21));
+        assert_eq!((wide_bold.height, wide_bold.ascent), (26, 21));
+        let glyph = regular.glyph('e').unwrap();
+        assert!((0..glyph.height).any(|y| {
+            (0..glyph.width).any(|x| matches!(regular.coverage(glyph, x, y), 1..=254))
+        }));
+    }
+
+    #[test]
     fn caption_sans_asset_is_bold_eight_bit_coverage() {
         // Fira Sans Bold, 13 px (10 pt) and 26 px at 1× and 2×.
         let font = Font::from_bytes(include_bytes!(

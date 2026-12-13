@@ -2099,6 +2099,7 @@ mod vista_fidelity {
     impl Widget<()> for PaintItems {}
 
     const UI_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
+    const VISTA_UI_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf");
 
     fn themed_scheme(theme: &Theme, surface: u8) -> crate::theme::classic::Scheme {
         let mut scheme = theme.default_scheme().clone();
@@ -2114,6 +2115,10 @@ mod vista_fidelity {
         ui.set_theme_font(
             "bevel UI Sans",
             crate::Font::from_bytes(UI_FONT).expect("the Vista UI strike is valid"),
+        );
+        ui.set_theme_font(
+            "bevel Vista UI Sans",
+            crate::Font::from_bytes(VISTA_UI_FONT).expect("the Vista UI strike is valid"),
         );
     }
 
@@ -2488,7 +2493,7 @@ mod vista_fidelity {
             ("frame left band", Rect::new(1, 150, 7, 350)),
             ("frame right band", Rect::new(736, 150, 6, 350)),
             ("frame bottom band", Rect::new(20, 522, 700, 6)),
-            ("caption column", Rect::new(300, 0, 1, 34)),
+            ("caption column", Rect::new(300, 0, 1, 28)),
             ("caption top-left", Rect::new(0, 0, 12, 12)),
             ("caption top-right", Rect::new(732, 0, 10, 12)),
             ("caption minimize", Rect::new(646, 10, 28, 15)),
@@ -2875,7 +2880,7 @@ mod vista_review {
             ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
             let origin = Point::new(8, 40);
             let items = vec![
-                add(origin, "Window.Caption.Active", Rect::new(0, 0, 600, 34)),
+                add(origin, "Window.Caption.Active", Rect::new(0, 0, 600, 28)),
                 add(
                     origin,
                     "Window.MinimizeButton.Normal",
@@ -2915,7 +2920,7 @@ mod vista_review {
             let items = vec![add(
                 origin,
                 "Window.Caption.Inactive",
-                Rect::new(0, 0, 600, 34),
+                Rect::new(0, 0, 600, 28),
             )];
             let mut form = ui
                 .form()
@@ -2971,7 +2976,7 @@ mod vista_review {
             let origin = Point::new(8, 40);
             let items = vec![
                 add(origin, "Window.Frame.Resizable", Rect::new(0, 0, 600, 404)),
-                add(origin, "Window.Caption.Active", Rect::new(0, 0, 600, 34)),
+                add(origin, "Window.Caption.Active", Rect::new(0, 0, 600, 28)),
                 add(
                     origin,
                     "Window.MinimizeButton.Normal",
@@ -3142,14 +3147,14 @@ mod vista_review {
             ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
             let origin = Point::new(8, 40);
             let items = vec![
-                add(origin, "Tab.TabItemFirst.Normal", Rect::new(0, 0, 24, 25)),
-                add(origin, "Tab.TabItem.Normal", Rect::new(26, 0, 24, 25)),
-                add(origin, "Tab.TabItem.Hot", Rect::new(52, 0, 24, 25)),
-                add(origin, "Tab.TabItem.Selected", Rect::new(78, 0, 24, 25)),
+                add(origin, "Tab.TabItemFirst.Normal", Rect::new(0, 0, 24, 19)),
+                add(origin, "Tab.TabItem.Normal", Rect::new(26, 0, 24, 19)),
+                add(origin, "Tab.TabItem.Hot", Rect::new(52, 0, 24, 19)),
+                add(origin, "Tab.TabItem.Selected", Rect::new(78, 0, 24, 21)),
                 add(
                     origin,
                     "Tab.TabItemLast.Selected",
-                    Rect::new(104, 0, 24, 25),
+                    Rect::new(104, 0, 24, 21),
                 ),
                 add(origin, "Tab.Pane.Normal", Rect::new(0, 25, 130, 70)),
             ];
@@ -3327,7 +3332,7 @@ mod vista_review {
                 },
                 Item {
                     name: "Window.Caption.Active".to_owned(),
-                    dest: Rect::new(0, 0, 744, 34).translate(o),
+                    dest: Rect::new(0, 0, 744, 28).translate(o),
                 },
                 Item {
                     name: "Window.MinimizeButton.Normal".to_owned(),

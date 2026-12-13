@@ -101,7 +101,12 @@ impl<M: 'static> WidgetImpl<M> for GroupBox {
             // XP: a one-pixel rounded frame whose top line passes through the middle of the
             // caption. The line stops just before the caption and resumes just after it, so
             // no fill is painted over the parent (a tab page's gradient shows through).
-            let line = line_height / 2;
+            let configured = cx.metrics().group_box_line_offset;
+            let line = if configured > 0 {
+                configured
+            } else {
+                line_height / 2
+            };
             let frame = Rect::new(rect.x, rect.y + line, rect.width, rect.height - line);
             if text.is_empty() {
                 cx.nine_slice_named(PART, frame);

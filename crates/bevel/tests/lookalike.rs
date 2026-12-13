@@ -34,6 +34,7 @@ const UI_FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.
 const XP_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf");
 const CAPTION_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf");
 const VISTA_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
+const VISTA_UI_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf");
 
 // ---------------------------------------------------------------------------
 // Paths and image helpers
@@ -317,6 +318,10 @@ fn setup_vista(ui: &mut Ui<()>, desktop: u32, face: u32) {
     ui.set_theme_font(
         "bevel UI Sans",
         Font::from_bytes(VISTA_FONT).expect("the Vista UI strike is valid"),
+    );
+    ui.set_theme_font(
+        "bevel Vista UI Sans",
+        Font::from_bytes(VISTA_UI_FONT).expect("the Vista UI strike is valid"),
     );
     ui.set_theme(bevel::Theme::vista().expect("the embedded Vista theme loads"));
     set_scheme(ui, desktop, Some(face));
@@ -1200,6 +1205,10 @@ fn setup_vista_vm(ui: &mut Ui<()>, desktop: u32) {
     ui.set_theme_font(
         "bevel UI Sans",
         Font::from_bytes(VISTA_FONT).expect("the Vista UI strike is valid"),
+    );
+    ui.set_theme_font(
+        "bevel Vista UI Sans",
+        Font::from_bytes(VISTA_UI_FONT).expect("the Vista UI strike is valid"),
     );
     ui.set_theme(bevel::Theme::vista().expect("the embedded Vista theme loads"));
     let mut scheme = ui
@@ -2122,9 +2131,9 @@ impl Application for VistaMouseButtonsVm {
             )
             .bounds(31, 311, 330, 45),
         );
-        form.add(Button::new("OK").bounds(152, 392, 75, 23).default(true));
-        form.add(Button::new("Cancel").bounds(234, 392, 75, 23));
-        form.add(Button::new("Apply").bounds(316, 392, 75, 23).enabled(false));
+        form.add(Button::new("OK").bounds(156, 394, 73, 21).default(true));
+        form.add(Button::new("Cancel").bounds(237, 394, 73, 21));
+        form.add(Button::new("Apply").bounds(318, 394, 73, 21).enabled(false));
         VistaMouseButtonsVm
     }
 
@@ -2247,9 +2256,9 @@ impl Application for VistaPointerOptionsVm {
             CheckBox::new("Show location of pointer when I press the CTRL key")
                 .bounds(77, 328, 320, 17),
         );
-        form.add(Button::new("OK").bounds(152, 392, 75, 23).default(true));
-        form.add(Button::new("Cancel").bounds(234, 392, 75, 23));
-        form.add(Button::new("Apply").bounds(316, 392, 75, 23).enabled(false));
+        form.add(Button::new("OK").bounds(156, 394, 73, 21).default(true));
+        form.add(Button::new("Cancel").bounds(237, 394, 73, 21));
+        form.add(Button::new("Apply").bounds(318, 394, 73, 21).enabled(false));
         VistaPointerOptionsVm
     }
 
@@ -2330,9 +2339,9 @@ impl Application for VistaAppearanceVm {
         form.ui().focus(schemes);
         form.add(Button::new("Effects...").bounds(288, 311, 90, 23));
         form.add(Button::new("Advanced...").bounds(288, 349, 90, 23));
-        form.add(Button::new("OK").bounds(152, 392, 75, 23).default(true));
-        form.add(Button::new("Cancel").bounds(234, 392, 75, 23));
-        form.add(Button::new("Apply").bounds(316, 392, 75, 23).enabled(false));
+        form.add(Button::new("OK").bounds(156, 394, 73, 21).default(true));
+        form.add(Button::new("Cancel").bounds(237, 394, 73, 21));
+        form.add(Button::new("Apply").bounds(318, 394, 73, 21).enabled(false));
         VistaAppearanceVm
     }
 
@@ -2871,7 +2880,7 @@ fn vm_review() {
         vista_note_crop,
         |_| {},
         "The document text is painted on a white Canvas; the system UI font stands in for Notepad's fixed font.",
-        "Vista resizable caption: the capture is 28 px, bevel draws its 34 px themed caption, so the menu and text sit 6 px lower.",
+        "None measured: the capture's 28 px resizable caption and frame match the theme's.",
     );
     compare_vm::<VistaNotepadVm>(
         &mut rows,
@@ -2921,7 +2930,7 @@ fn vm_review() {
         Rect::new(0, 0, 800, 575),
         |_| {},
         "Explorer icons are omitted or blank Canvas stand-ins; the details rows are labels over a ListView; the status pane is a Canvas drawing.",
-        "The capture is a maximized window (28 px caption, ~3 px frame). Bevel has no public maximize state in the harness, so this is an 800x575 resizable form: its 34 px caption and 8 px frame make the client 784x533 instead of the maximized client.",
+        "The capture is a maximized window (a 26 px caption and a thin frame). Bevel has no public maximize state in the harness, so this is an 800x575 resizable form: its 28 px caption and 8 px frame make the client 784x533 instead of the maximized client.",
     );
     compare_vm::<VistaMessageBoxVm>(
         &mut rows,

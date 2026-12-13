@@ -1000,6 +1000,7 @@ mod vista_text_metrics {
     use bevel::{Font, TextRole};
 
     const VISTA_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
+    const VISTA_UI_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf");
 
     struct App;
 
@@ -1010,6 +1011,10 @@ mod vista_text_metrics {
                 "bevel UI Sans",
                 Font::from_bytes(VISTA_FONT).expect("the Vista strike is valid"),
             );
+            ui.set_theme_font(
+                "bevel Vista UI Sans",
+                Font::from_bytes(VISTA_UI_FONT).expect("the Vista UI strike is valid"),
+            );
             ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
             ui.form().caption("Text").size(200, 100);
             App
@@ -1018,19 +1023,22 @@ mod vista_text_metrics {
     }
 
     #[test]
-    fn vista_uses_nine_point_segoe_role_metrics() {
+    fn vista_uses_eight_point_tahoma_and_nine_point_segoe_roles() {
         let mut h = Harness::<App>::new(220, 140).expect("a GPU adapter");
         let ui = h.ui();
         let theme = ui.theme().expect("the Vista theme");
-        assert_eq!(theme.fonts().ui.family, "bevel UI Sans");
-        assert_eq!(theme.fonts().ui.point_size, 9);
+        assert_eq!(theme.fonts().ui.family, "bevel Vista UI Sans");
+        assert_eq!(theme.fonts().ui.point_size, 8);
+        assert_eq!(theme.fonts().menu.family, "bevel UI Sans");
+        assert_eq!(theme.fonts().menu.point_size, 9);
+        assert_eq!(theme.fonts().caption.family, "bevel UI Sans");
         assert_eq!(theme.fonts().caption.point_size, 9);
         assert!(!theme.fonts().caption.bold);
         assert!(!theme.fonts().caption.shadow);
-        assert_eq!(ui.text_style(TextRole::Ui).size, 9);
+        assert_eq!(ui.text_style(TextRole::Ui).size, 8);
         let file = ui.text_size("File", false);
-        assert_eq!(file.height, 16, "the Vista 9 pt strike's 16 px cell");
-        assert_eq!(file.width, 19, "the measured Segoe-role advance");
+        assert_eq!(file.height, 13, "the Vista 8 pt Tahoma-role cell");
+        assert_eq!(file.width, 17, "the bevel Vista UI Sans advance");
     }
 }
 
@@ -1045,11 +1053,16 @@ mod vista_snapshots {
     const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
 
     const VISTA_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
+    const VISTA_UI_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf");
 
     fn use_vista_fonts<M: Send + 'static>(ui: &mut Ui<M>) {
         ui.set_theme_font(
             "bevel UI Sans",
             Font::from_bytes(VISTA_FONT).expect("the Vista UI strike is valid"),
+        );
+        ui.set_theme_font(
+            "bevel Vista UI Sans",
+            Font::from_bytes(VISTA_UI_FONT).expect("the Vista UI strike is valid"),
         );
     }
 
@@ -1356,11 +1369,16 @@ mod vista_widgets {
     const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
 
     const VISTA_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
+    const VISTA_UI_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf");
 
     fn use_vista_fonts<M: Send + 'static>(ui: &mut Ui<M>) {
         ui.set_theme_font(
             "bevel UI Sans",
             Font::from_bytes(VISTA_FONT).expect("the Vista UI strike is valid"),
+        );
+        ui.set_theme_font(
+            "bevel Vista UI Sans",
+            Font::from_bytes(VISTA_UI_FONT).expect("the Vista UI strike is valid"),
         );
     }
 
@@ -1673,6 +1691,7 @@ mod switching {
     const XP_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf");
     const CAPTION_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf");
     const VISTA_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
+    const VISTA_UI_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf");
     const BLUE_RON: &str = include_str!("../themes/xp/schemes/blue.ron");
 
     struct SwitchSample {
@@ -1695,6 +1714,10 @@ mod switching {
             ui.set_theme_font(
                 "bevel UI Sans",
                 Font::from_bytes(VISTA_FONT).expect("the Vista strike is valid"),
+            );
+            ui.set_theme_font(
+                "bevel Vista UI Sans",
+                Font::from_bytes(VISTA_UI_FONT).expect("the Vista UI strike is valid"),
             );
             ui.set_keyboard_cues(bevel::KeyboardCues::Always);
             let mut form = ui.form().caption("Switching").position(8, 8).size(300, 180);
@@ -1886,6 +1909,7 @@ mod small_frames {
     use bevel::{BorderStyle, Color, Font};
 
     const VISTA_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
+    const VISTA_UI_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf");
     const XP_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf");
     const CAPTION_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf");
 
@@ -1893,6 +1917,10 @@ mod small_frames {
         ui.set_theme_font(
             "bevel UI Sans",
             Font::from_bytes(VISTA_FONT).expect("the Vista UI strike is valid"),
+        );
+        ui.set_theme_font(
+            "bevel Vista UI Sans",
+            Font::from_bytes(VISTA_UI_FONT).expect("the Vista UI strike is valid"),
         );
         ui.set_theme_font(
             "bevel XP Sans",

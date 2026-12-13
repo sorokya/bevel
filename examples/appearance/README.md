@@ -25,14 +25,15 @@ cargo run -p appearance
 ## Theme fonts
 
 bevel is MIT and ships no font data. This example enables `theme-xp` and `theme-vista` and
-loads `bevel-xp-sans.bvf`, `bevel-ui-sans.bvf` and `bevel-caption-sans.bvf` from
+loads `bevel-xp-sans.bvf`, `bevel-vista-sans.bvf`, `bevel-ui-sans.bvf` and
+`bevel-caption-sans.bvf` from
 `assets/fonts/` at startup (`$BEVEL_FONTS`, the current directory, the workspace tree, or
 beside the executable); a missing family falls back to MS Sans Serif with a status-line
 message. The browser build embeds them with `include_bytes!`.
 
 **Distribution:** anyone shipping this editor with the strikes must ship their licenses:
-Apache-2.0 for `bevel-xp-sans.bvf`, OFL-1.1 for `bevel-ui-sans.bvf` and
-`bevel-caption-sans.bvf`. See `assets/fonts/README.md`.
+Apache-2.0 for `bevel-xp-sans.bvf` and `bevel-vista-sans.bvf`, OFL-1.1 for
+`bevel-ui-sans.bvf` and `bevel-caption-sans.bvf`. See `assets/fonts/README.md`.
 
 ## Tests
 

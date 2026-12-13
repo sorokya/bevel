@@ -235,6 +235,29 @@ estimated colours only.
 | Start menu search/power row | 39 px high (y 699–737) | `vista-basic` | exact |
 | Progress bar | standard ProgressBar not found; the setup window uses a **segmented** bar, not the widget | `vista-install` | exact (segmented only) |
 
+### Vista Basic VM captures (2026-12-13)
+
+The 800×600, 32-bit, 96 DPI QEMU captures supersede the JPEG estimates above wherever they
+overlap. They are measurement-only; the files stay untracked.
+
+| Measure | Value | Source |
+|---|---|---|
+| Resizable caption | **28 px** = row 0 `(52,52,52)`, row 1 white, rows 2–27 `(152,180,208)`→`(185,209,234)`; no highlight/line on a normal window | `01-notepad` |
+| Fixed caption | **28 px**, the same ramp as the resizable caption (not the About JPEG's `(191,213,235)` ramp) | `04`, `11`, `12`, `14` |
+| Frame | **8 px** = 1 px `(52,52,52)`, 1 px white, 6 px `(185,209,234)`/band | `04`, `01` |
+| Title text | ink starts **x 31**, cap top **y 13**; origin **31, 9** for the 16/13 px Segoe cell; colour `#1e1e1e`; no shadow; a 16 px form icon occupies x 8–24 in the reference | `01`, `04`, `11`, `12`, `14` |
+| Caption buttons | **28×15** at y 10, gaps 2, right inset 10 (Notepad close ends x 704 in a 600-wide window at x 115) | `01` |
+| Dialog face / static text | `(240,240,240)` / black | `04` |
+| Page/list/edit face | white `(255,255,255)` | `04`, `12` |
+| Group box | 1 px `(213,223,229)`, radius **3 px**, top line **5 px** below the control top; line gap 3 px before / 4 px after the caption; text origin 8 px in; no caption fill | `04` |
+| Push button | **21 px** high; default ring outer `(60,127,177)`, inner `(60,214,253)` | `04`, `11` |
+| Checkbox | box **13×13** (x 84–96, y 136–148), border `(142,143,143)`, face `(244,244,244)`, caption ink 2 px from the box's right edge (content left 15) | `04` |
+| Tabs | selected **21 px** (y 81–101), unselected **19 px** (y 83–101), square corners, unselected face `(252,252,252)`→`(207,207,207)`, border `(137,140,149)`, selected white; widths 51/48/84/43/57 px for Buttons/Pointers/Pointer Options/Wheel/Hardware | `04` |
+| Menu bar | **19 px** (rows 143–161), item padding 6 px (`File` ink starts 7 px from the client edge) | `01` |
+| Popup menu | **194 px** wide, 1 px `(151,151,151)` border, `(240,240,240)` face; items **24 px**, separators **2 px**; caption ink 34 px in; shortcut right-aligned 21 px from the border; hot row `(168,216,235)`→`(218,235,243)` | `02` |
+| Combo / edit | **23 px** (Run combo y 430–452) | `14` |
+| TrackBar | channel 4 px (top `(155,156,156)`, fill `(231,234,234)`, bottom `(252,252,252)`); thumb **11×12** neutral `(250,250,250)`→`(212,212,212)` with `(112,112,112)` border and `(106,106,106)` grip; ticks **1×1** `(196,196,196)` at 9 px pitch | `04` |
+
 ### Vista Aero Basic colours
 
 | Role | RGB | Source | Exact? |
@@ -264,16 +287,16 @@ estimated colours only.
 
 | Measure | XP Luna Blue | Vista Aero Basic | Notes |
 |---|---|---|---|
-| Caption height, resizable | **30 px** | **34 px** | Vista adds a taller 30 px gradient plus 2 px top/bottom borders |
-| Caption height, fixed dialog | **29 px** | **28 px** | Vista fixed dialogs are slightly shorter |
+| Caption height, resizable | **30 px** | **28 px** | The 2026-12-13 VM captures (Notepad, WordPad) measure 1 px dark + 1 px white + 26 gradient rows; the earlier 34 px reading was a maximized Explorer window |
+| Caption height, fixed dialog | **29 px** | **28 px** | Same 1 + 1 + 26 structure in the VM `04`, `11`, `12` and `14` dialogs |
 | Frame width, resizable | **4 px** | **8 px** (1 dark + 1 white + 6 blue) | Vista frames are visibly thicker |
 | Caption buttons | **21 × 21 px**, 2 px gaps | **28 × 15 px**, 2 px gaps; **42 × 15 px** when alone | Vista buttons are wider and shorter |
-| Caption text | white, **8 px** left inset, baseline 21 px, 1 px shadow | dark near-black, **10 px** left inset, baseline 17 px below the caption top edge (15 px below the gradient start), no shadow | Vista dialogs left-align; Explorer title text was not present in the capture |
+| Caption text | white, **8 px** left inset, baseline 21 px, 1 px shadow | dark near-black, text ink starts **x 31**, cap top **y 13**; origin **31, 9** with the 9 pt Segoe strike; no shadow | Text-only measurement; the reference also has a 16 px form icon at x 8 |
 | Caption glyph height | 10 px (cap) | 9 px (cap) |  |
 | Push button height | **21–22 px** | **21 px** | Similar height, different art and default ring |
-| Tabs | **19 px** unselected / **21 px** selected | **≈25 px** | Vista tab value is estimated from a JPEG |
+| Tabs | **19 px** unselected / **21 px** selected | **19 px unselected / 21 px selected** | `04-mouse-buttons`: selected y 81–101, unselected y 83–101, square corners, white selected face |
 | Scrollbar width | **17 px** | **16 px** | Vista track/thumb is narrower |
-| Menu bar height | **19 px** (22 px Explorer) | **≈19–20 px** | Vista menu value is estimated from a JPEG |
+| Menu bar height | **19 px** (22 px Explorer) | **19 px** | Notepad rows 143–161, bottom line `(182,188,204)` |
 | Tree row height | **≈20 px** | **24 px** |  |
 | List row / header | 13–14 px listbox | 22 px details header | Different controls measured |
 

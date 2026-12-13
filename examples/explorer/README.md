@@ -17,8 +17,8 @@ the status bar and in the `explorer` log target, which `cargo xtask linux-ui` an
 ## Theme fonts
 
 bevel is MIT and ships no font data. This example enables `theme-xp` and `theme-vista` and
-loads the strikes from `assets/fonts/` (`bevel-xp-sans.bvf`, `bevel-ui-sans.bvf`,
-`bevel-caption-sans.bvf`). Native builds search `$BEVEL_FONTS`, the current directory's
+loads the strikes from `assets/fonts/` (`bevel-xp-sans.bvf`, `bevel-vista-sans.bvf`,
+`bevel-ui-sans.bvf`, `bevel-caption-sans.bvf`). Native builds search `$BEVEL_FONTS`, the current directory's
 `assets/fonts/`, the workspace's `assets/fonts/`, and the executable's `assets/fonts/` or
 `fonts/`; a missing family falls back to MS Sans Serif and is logged. The browser build embeds
 the same strikes with `include_bytes!`.

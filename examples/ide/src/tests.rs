@@ -63,12 +63,13 @@ fn clicking_a_control_selects_it_and_fills_the_inspector() {
 fn editing_a_property_updates_the_control_and_the_list() {
     let mut h = harness();
     h.click(design_point(&h, 1));
-    // Select the Caption row, then type a new value into the edit under the list.
+    // Select the Caption row, clear the edit under the list and type a new value. Clearing
+    // through the widget rather than select-all keeps this independent of font metrics and
+    // of the keyboard layout's select-all shortcut.
     h.send(Msg::SelectProperty(Some(1)));
     let value = h.app().value;
     h.focus_widget(value);
-    h.press_key(Key::End, Modifiers::NONE);
-    h.press_key(Key::Char('a'), Modifiers::CTRL);
+    h.ui()[value].set_text("");
     h.type_text("&Start");
     assert_eq!(h.app().components[1].caption, "&Start");
     let (properties, value_cell, status) = (h.app().properties, h.app().value_cell, h.app().status);

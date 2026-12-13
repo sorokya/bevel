@@ -568,6 +568,18 @@ impl<M: 'static> WidgetImpl<M> for Edit<M> {
         Some(Size::new(self.base.bounds.width, height + 8))
     }
 
+    fn preferred_size_themed(
+        &self,
+        font: Option<&Font>,
+        style: TextStyle,
+        metrics: &crate::theme::ThemeMetrics,
+    ) -> Option<Size> {
+        if metrics.edit_height > 0 {
+            return Some(Size::new(self.base.bounds.width, metrics.edit_height));
+        }
+        self.preferred_size(font, style)
+    }
+
     fn caret(&self) -> Option<Rect> {
         self.caret_rect.get()
     }

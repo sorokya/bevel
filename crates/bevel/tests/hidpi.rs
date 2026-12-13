@@ -371,6 +371,7 @@ mod vista {
     use bevel::{Point, Theme};
 
     const VISTA_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
+    const VISTA_UI_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf");
 
     struct Frame;
 
@@ -382,6 +383,10 @@ mod vista {
             ui.set_theme_font(
                 "bevel UI Sans",
                 Font::from_bytes(VISTA_FONT).expect("the Vista strike is valid"),
+            );
+            ui.set_theme_font(
+                "bevel Vista UI Sans",
+                Font::from_bytes(VISTA_UI_FONT).expect("the Vista UI strike is valid"),
             );
             ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
             ui.form().caption("").position(0, 0).size(220, 150);
@@ -403,6 +408,10 @@ mod vista {
             ui.set_theme_font(
                 "bevel UI Sans",
                 Font::from_bytes(VISTA_FONT).expect("the Vista strike is valid"),
+            );
+            ui.set_theme_font(
+                "bevel Vista UI Sans",
+                Font::from_bytes(VISTA_UI_FONT).expect("the Vista UI strike is valid"),
             );
             ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
             let mut form = ui.form().caption("").position(0, 0).size(220, 150);

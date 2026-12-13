@@ -315,23 +315,21 @@ AtlasRecipe(
         ],
         "Window.Caption.Active": [
 RoundedRect(
-                rect: (x: 0, y: 0, width: 96, height: 34),
+                rect: (x: 0, y: 0, width: 96, height: 28),
                 radius: (top_left: 7, top_right: 7, bottom_right: 0, bottom_left: 0),
                 fill: Gradient(
-                    rect: (x: 0, y: 0, width: 96, height: 34),
+                    rect: (x: 0, y: 0, width: 96, height: 28),
                     direction: Vertical,
                     stops: [
-                        (at: 0.0440, role: "cap_line_white"),
-                        (at: 0.0740, role: "cap_grad_top"),
-                        (at: 0.5150, role: "cap_grad_mid"),
-                        (at: 0.9270, role: "cap_grad_bottom"),
-                        (at: 0.9560, role: "cap_highlight"),
-                        (at: 0.9850, role: "cap_bottom_line"),
+                        (at: 0.0540, role: "cap_line_white"),
+                        (at: 0.0890, role: "cap_grad_top"),
+                        (at: 0.5180, role: "cap_grad_mid"),
+                        (at: 0.9820, role: "cap_grad_bottom"),
                     ],
                 ),
             ),
 RoundedRect(
-                rect: (x: 0, y: 0, width: 96, height: 34),
+                rect: (x: 0, y: 0, width: 96, height: 28),
                 radius: (top_left: 7, top_right: 7, bottom_right: 0, bottom_left: 0),
                 border: (role: "cap_line_dark", width: 1),
             ),
@@ -352,33 +350,31 @@ Arc(
                 start: 270.0, end: 360.0, width: 1.0, paint: (role: "frame_white"),
             ),
 RoundedRect(
-                rect: (x: 0, y: 8, width: 1, height: 26),
+                rect: (x: 0, y: 8, width: 1, height: 20),
                 fill: Solid((role: "frame_outer")),
             ),
 RoundedRect(
-                rect: (x: 1, y: 8, width: 1, height: 26),
+                rect: (x: 1, y: 8, width: 1, height: 20),
                 fill: Solid((role: "frame_white")),
             ),
         ],
         "Window.Caption.Inactive": [
 RoundedRect(
-                rect: (x: 0, y: 0, width: 96, height: 34),
+                rect: (x: 0, y: 0, width: 96, height: 28),
                 radius: (top_left: 7, top_right: 7, bottom_right: 0, bottom_left: 0),
                 fill: Gradient(
-                    rect: (x: 0, y: 0, width: 96, height: 34),
+                    rect: (x: 0, y: 0, width: 96, height: 28),
                     direction: Vertical,
                     stops: [
-                        (at: 0.0440, role: "cap_line_white"),
-                        (at: 0.0740, role: "cap_inactive_top"),
-                        (at: 0.5150, role: "cap_inactive_mid"),
-                        (at: 0.9270, role: "cap_inactive_bottom"),
-                        (at: 0.9560, role: "cap_inactive_highlight"),
-                        (at: 0.9850, role: "cap_inactive_line"),
+                        (at: 0.0540, role: "cap_line_white"),
+                        (at: 0.0890, role: "cap_inactive_top"),
+                        (at: 0.5180, role: "cap_inactive_mid"),
+                        (at: 0.9820, role: "cap_inactive_bottom"),
                     ],
                 ),
             ),
 RoundedRect(
-                rect: (x: 0, y: 0, width: 96, height: 34),
+                rect: (x: 0, y: 0, width: 96, height: 28),
                 radius: (top_left: 7, top_right: 7, bottom_right: 0, bottom_left: 0),
                 border: (role: "cap_inactive_line", width: 1),
             ),
@@ -399,11 +395,11 @@ Arc(
                 start: 270.0, end: 360.0, width: 1.0, paint: (role: "frame_white"),
             ),
 RoundedRect(
-                rect: (x: 0, y: 8, width: 1, height: 26),
+                rect: (x: 0, y: 8, width: 1, height: 20),
                 fill: Solid((role: "frame_outer")),
             ),
 RoundedRect(
-                rect: (x: 1, y: 8, width: 1, height: 26),
+                rect: (x: 1, y: 8, width: 1, height: 20),
                 fill: Solid((role: "frame_white")),
             ),
         ],
@@ -416,11 +412,9 @@ RoundedRect(
                     direction: Vertical,
                     stops: [
                         (at: 0.0540, role: "cap_line_white"),
-                        (at: 0.0890, role: "capfix_grad_top"),
-                        (at: 0.5180, role: "capfix_grad_mid"),
-                        (at: 0.9110, role: "capfix_grad_bottom"),
-                        (at: 0.9460, role: "capfix_highlight"),
-                        (at: 0.9820, role: "capfix_line"),
+                        (at: 0.0890, role: "cap_grad_top"),
+                        (at: 0.5180, role: "cap_grad_mid"),
+                        (at: 0.9820, role: "cap_grad_bottom"),
                     ],
                 ),
             ),
@@ -463,11 +457,9 @@ RoundedRect(
                     direction: Vertical,
                     stops: [
                         (at: 0.0540, role: "cap_line_white"),
-                        (at: 0.0890, role: "capfix_grad_top"),
-                        (at: 0.5180, role: "capfix_grad_mid"),
-                        (at: 0.9110, role: "capfix_grad_bottom"),
-                        (at: 0.9460, role: "capfix_highlight"),
-                        (at: 0.9820, role: "cap_inactive_line"),
+                        (at: 0.0890, role: "cap_inactive_top"),
+                        (at: 0.5180, role: "cap_inactive_mid"),
+                        (at: 0.9820, role: "cap_inactive_bottom"),
                     ],
                 ),
             ),
@@ -1906,8 +1898,11 @@ Pattern(
             ,
         ],
         "Button.GroupBox.Normal": [
+            // A one-pixel light frame with 3 px rounded corners; the widget moves it to the
+            // caption's middle and clips the top line around the caption (vista 04).
             RoundedRect(
                                 rect: (x: 0, y: 0, width: 24, height: 24),
+                                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
                                 border: (role: "groupbox_border", width: 1),
                             )
             ,
@@ -3171,9 +3166,9 @@ RoundedRect(
         ],
         "Tab.TabItem.Normal": [
             RoundedRect(
-                                rect: (x: 0, y: 0, width: 24, height: 25),
+                                rect: (x: 0, y: 0, width: 24, height: 19),
                                 fill: Gradient(
-                                                    rect: (x: 0, y: 0, width: 24, height: 25),
+                                                    rect: (x: 0, y: 0, width: 24, height: 19),
                                                     direction: Vertical,
                                                     stops: [
                                                         (at: 0.0000, role: "tab_top", shade: 255),
@@ -3186,10 +3181,10 @@ RoundedRect(
         ],
         "Tab.TabItemFirst.Normal": [
             RoundedRect(
-                                rect: (x: 0, y: 0, width: 24, height: 25),
-                                radius: (top_left: 3, top_right: 0, bottom_right: 0, bottom_left: 0),
+                                rect: (x: 0, y: 0, width: 24, height: 19),
+                                radius: (top_left: 0, top_right: 0, bottom_right: 0, bottom_left: 0),
                                 fill: Gradient(
-                                                    rect: (x: 0, y: 0, width: 24, height: 25),
+                                                    rect: (x: 0, y: 0, width: 24, height: 19),
                                                     direction: Vertical,
                                                     stops: [
                                                         (at: 0.0000, role: "tab_top", shade: 255),
@@ -3202,10 +3197,10 @@ RoundedRect(
         ],
         "Tab.TabItemLast.Normal": [
             RoundedRect(
-                                rect: (x: 0, y: 0, width: 24, height: 25),
-                                radius: (top_left: 0, top_right: 3, bottom_right: 0, bottom_left: 0),
+                                rect: (x: 0, y: 0, width: 24, height: 19),
+                                radius: (top_left: 0, top_right: 0, bottom_right: 0, bottom_left: 0),
                                 fill: Gradient(
-                                                    rect: (x: 0, y: 0, width: 24, height: 25),
+                                                    rect: (x: 0, y: 0, width: 24, height: 19),
                                                     direction: Vertical,
                                                     stops: [
                                                         (at: 0.0000, role: "tab_top", shade: 255),
@@ -3218,9 +3213,9 @@ RoundedRect(
         ],
         "Tab.TabItem.Hot": [
             RoundedRect(
-                                rect: (x: 0, y: 0, width: 24, height: 25),
+                                rect: (x: 0, y: 0, width: 24, height: 19),
                                 fill: Gradient(
-                                                    rect: (x: 0, y: 0, width: 24, height: 25),
+                                                    rect: (x: 0, y: 0, width: 24, height: 19),
                                                     direction: Vertical,
                                                     stops: [
                                                         (at: 0.0000, role: "tab_hot_top", shade: 255),
@@ -3233,10 +3228,10 @@ RoundedRect(
         ],
         "Tab.TabItemFirst.Hot": [
             RoundedRect(
-                                rect: (x: 0, y: 0, width: 24, height: 25),
-                                radius: (top_left: 3, top_right: 0, bottom_right: 0, bottom_left: 0),
+                                rect: (x: 0, y: 0, width: 24, height: 19),
+                                radius: (top_left: 0, top_right: 0, bottom_right: 0, bottom_left: 0),
                                 fill: Gradient(
-                                                    rect: (x: 0, y: 0, width: 24, height: 25),
+                                                    rect: (x: 0, y: 0, width: 24, height: 19),
                                                     direction: Vertical,
                                                     stops: [
                                                         (at: 0.0000, role: "tab_hot_top", shade: 255),
@@ -3249,10 +3244,10 @@ RoundedRect(
         ],
         "Tab.TabItemLast.Hot": [
             RoundedRect(
-                                rect: (x: 0, y: 0, width: 24, height: 25),
-                                radius: (top_left: 0, top_right: 3, bottom_right: 0, bottom_left: 0),
+                                rect: (x: 0, y: 0, width: 24, height: 19),
+                                radius: (top_left: 0, top_right: 0, bottom_right: 0, bottom_left: 0),
                                 fill: Gradient(
-                                                    rect: (x: 0, y: 0, width: 24, height: 25),
+                                                    rect: (x: 0, y: 0, width: 24, height: 19),
                                                     direction: Vertical,
                                                     stops: [
                                                         (at: 0.0000, role: "tab_hot_top", shade: 255),
@@ -3265,9 +3260,9 @@ RoundedRect(
         ],
         "Tab.TabItem.Selected": [
             RoundedRect(
-                                rect: (x: 0, y: 0, width: 24, height: 25),
+                                rect: (x: 0, y: 0, width: 24, height: 21),
                                 fill: Gradient(
-                                                    rect: (x: 0, y: 0, width: 24, height: 25),
+                                                    rect: (x: 0, y: 0, width: 24, height: 21),
                                                     direction: Vertical,
                                                     stops: [
                         (at: 0.000000, role: "tab_sel_highlight"),
@@ -3281,10 +3276,10 @@ RoundedRect(
         ],
         "Tab.TabItemFirst.Selected": [
             RoundedRect(
-                                rect: (x: 0, y: 0, width: 24, height: 25),
-                                radius: (top_left: 3, top_right: 0, bottom_right: 0, bottom_left: 0),
+                                rect: (x: 0, y: 0, width: 24, height: 21),
+                                radius: (top_left: 0, top_right: 0, bottom_right: 0, bottom_left: 0),
                                 fill: Gradient(
-                                                    rect: (x: 0, y: 0, width: 24, height: 25),
+                                                    rect: (x: 0, y: 0, width: 24, height: 21),
                                                     direction: Vertical,
                                                     stops: [
                         (at: 0.000000, role: "tab_sel_highlight"),
@@ -3298,10 +3293,10 @@ RoundedRect(
         ],
         "Tab.TabItemLast.Selected": [
             RoundedRect(
-                                rect: (x: 0, y: 0, width: 24, height: 25),
-                                radius: (top_left: 0, top_right: 3, bottom_right: 0, bottom_left: 0),
+                                rect: (x: 0, y: 0, width: 24, height: 21),
+                                radius: (top_left: 0, top_right: 0, bottom_right: 0, bottom_left: 0),
                                 fill: Gradient(
-                                                    rect: (x: 0, y: 0, width: 24, height: 25),
+                                                    rect: (x: 0, y: 0, width: 24, height: 21),
                                                     direction: Vertical,
                                                     stops: [
                         (at: 0.000000, role: "tab_sel_highlight"),
@@ -3455,9 +3450,9 @@ RoundedRect(
         ],
         "TrackBar.Thumb.Normal": [
 Polygon(
-                points: [(2.0, 0.0), (9.0, 0.0), (11.0, 2.0), (11.0, 15.0), (6.0, 21.0), (5.0, 21.0), (0.0, 15.0), (0.0, 2.0)],
+                points: [(2.0, 6.0), (9.0, 6.0), (11.0, 8.0), (11.0, 15.0), (6.0, 18.0), (5.0, 18.0), (0.0, 15.0), (0.0, 8.0)],
                 fill: Gradient(
-                    rect: (x: 0, y: 0, width: 11, height: 21),
+                    rect: (x: 0, y: 6, width: 11, height: 12),
                     direction: Vertical,
                     stops: [
                         (at: 0.000000, role: "thumb_top"),
@@ -3467,7 +3462,7 @@ Polygon(
                 border: (role: "thumb_border", width: 1),
             ),
 RoundedRect(
-                rect: (x: 4, y: 9, width: 3, height: 1),
+                rect: (x: 4, y: 11, width: 3, height: 1),
                 fill: Solid((role: "thumb_grip")),
             ),
         ],
@@ -3501,9 +3496,9 @@ RoundedRect(
         ],
         "TrackBar.Thumb.Hot": [
 Polygon(
-                points: [(2.0, 0.0), (9.0, 0.0), (11.0, 2.0), (11.0, 15.0), (6.0, 21.0), (5.0, 21.0), (0.0, 15.0), (0.0, 2.0)],
+                points: [(2.0, 6.0), (9.0, 6.0), (11.0, 8.0), (11.0, 15.0), (6.0, 18.0), (5.0, 18.0), (0.0, 15.0), (0.0, 8.0)],
                 fill: Gradient(
-                    rect: (x: 0, y: 0, width: 11, height: 21),
+                    rect: (x: 0, y: 6, width: 11, height: 12),
                     direction: Vertical,
                     stops: [
                         (at: 0.000000, role: "thumb_hot_top"),
@@ -3513,7 +3508,7 @@ Polygon(
                 border: (role: "thumb_border", width: 1),
             ),
 RoundedRect(
-                rect: (x: 4, y: 9, width: 3, height: 1),
+                rect: (x: 4, y: 11, width: 3, height: 1),
                 fill: Solid((role: "thumb_grip")),
             ),
         ],
@@ -3547,9 +3542,9 @@ RoundedRect(
         ],
         "TrackBar.Thumb.Pressed": [
 Polygon(
-                points: [(2.0, 0.0), (9.0, 0.0), (11.0, 2.0), (11.0, 15.0), (6.0, 21.0), (5.0, 21.0), (0.0, 15.0), (0.0, 2.0)],
+                points: [(2.0, 6.0), (9.0, 6.0), (11.0, 8.0), (11.0, 15.0), (6.0, 18.0), (5.0, 18.0), (0.0, 15.0), (0.0, 8.0)],
                 fill: Gradient(
-                    rect: (x: 0, y: 0, width: 11, height: 21),
+                    rect: (x: 0, y: 6, width: 11, height: 12),
                     direction: Vertical,
                     stops: [
                         (at: 0.000000, role: "thumb_pressed_top"),
@@ -3559,7 +3554,7 @@ Polygon(
                 border: (role: "thumb_border", width: 1),
             ),
 RoundedRect(
-                rect: (x: 4, y: 9, width: 3, height: 1),
+                rect: (x: 4, y: 11, width: 3, height: 1),
                 fill: Solid((role: "thumb_grip")),
             ),
         ],
@@ -3958,14 +3953,14 @@ RoundedRect(
         ],
         "TrackBar.Tick.Horiz": [
             RoundedRect(
-                rect: (x: 0, y: 0, width: 1, height: 3),
+                rect: (x: 0, y: 0, width: 1, height: 1),
                 fill: Solid((role: "tick")),
             )
             ,
         ],
         "TrackBar.Tick.Vert": [
             RoundedRect(
-                rect: (x: 0, y: 0, width: 3, height: 1),
+                rect: (x: 0, y: 0, width: 1, height: 1),
                 fill: Solid((role: "tick")),
             )
             ,

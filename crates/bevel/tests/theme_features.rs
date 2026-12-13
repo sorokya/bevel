@@ -82,7 +82,7 @@ fn vista_theme_has_aero_basic_and_the_vista_parts() {
     assert!(theme.resolve("Button.CheckBox.CheckedHot").is_some());
     assert!(theme.resolve("ScrollBar.ThumbVert.Normal").is_some());
     // The Vista metrics come from the measured Aero Basic frame and caption.
-    assert_eq!(theme.metrics().caption_height, 34);
+    assert_eq!(theme.metrics().caption_height, 28);
     assert_eq!(theme.metrics().border_width, 5); // Metrics::frame() adds 3 → 8 px
     assert_eq!(theme.metrics().caption_button_width, 28);
     assert_eq!(theme.metrics().scrollbar_size, 16);

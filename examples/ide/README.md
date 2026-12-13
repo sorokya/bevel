@@ -37,14 +37,15 @@ editor, toolbar customization, palette scrolling, designer drag/resize, and so o
 ## Theme fonts
 
 bevel is MIT and ships no font data. This example enables `theme-xp` and `theme-vista` and
-loads `bevel-xp-sans.bvf`, `bevel-ui-sans.bvf` and `bevel-caption-sans.bvf` from
-`assets/fonts/`. Native builds search `$BEVEL_FONTS`, the current directory's
+loads `bevel-xp-sans.bvf`, `bevel-ui-sans.bvf`, `bevel-vista-sans.bvf` and
+`bevel-caption-sans.bvf` from `assets/fonts/`. Native builds search `$BEVEL_FONTS`, the current directory's
 `assets/fonts/`, the workspace's `assets/fonts/`, and the executable's `assets/fonts/` or
 `fonts/`; a missing family falls back to MS Sans Serif and is logged. The browser build embeds
 the same strikes with `include_bytes!`.
 
 **Distribution:** shipping the app means shipping the strikes' licenses: Apache-2.0 for the XP
-face and OFL-1.1 for the Vista and caption faces. See `assets/fonts/README.md`.
+and Vista UI faces and OFL-1.1 for the Vista menu/caption faces. See
+`assets/fonts/README.md`.
 
 ## Tests
 

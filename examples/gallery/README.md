@@ -20,7 +20,8 @@ bevel is MIT and ships no font data. This example enables the `theme-xp` and `th
 features and loads the strikes from `assets/fonts/`:
 
 - `bevel-xp-sans.bvf` (XP UI text),
-- `bevel-ui-sans.bvf` (Vista UI and caption text),
+- `bevel-vista-sans.bvf` (Vista dialog/control text),
+- `bevel-ui-sans.bvf` (Vista caption and menu text),
 - `bevel-caption-sans.bvf` (XP captions).
 
 Native builds look for them in `$BEVEL_FONTS`, `assets/fonts/` (the current directory), the

@@ -45,7 +45,7 @@ the XP era covered; `--charset latin1` keeps printable Latin-1 (U+0020–U+007E 
 U+00A0–U+00FF). `--chars <file>` takes a custom set: `#` starts a comment and tokens are
 separated by whitespace or commas; each token is one character or a hexadecimal code point
 (`U+00E9`, `0x00e9` or `00E9`). Characters the source face does not have are skipped and the
-converter prints how many of the requested set were missing, per strike. All three new XP and
+converter prints how many of the requested set were missing, per strike. All four new XP and
 Vista strikes are subset to WGL4 to keep the embedded data small.
 
 `--kern` includes the face's legacy `kern` table (format 0) when it has one. It is off by
@@ -68,6 +68,7 @@ attribution notices. The licenses are:
 | Strike | License | License text |
 |---|---|---|
 | `bevel-xp-sans.bvf` | Apache License 2.0 | [LICENSE-Apache-2.0-DroidSans.txt](LICENSE-Apache-2.0-DroidSans.txt) |
+| `bevel-vista-sans.bvf` | Apache License 2.0 | [LICENSE-Apache-2.0-DroidSans.txt](LICENSE-Apache-2.0-DroidSans.txt) |
 | `bevel-ui-sans.bvf` | SIL Open Font License 1.1 | [LICENSE-OFL-1.1-Selawik.txt](LICENSE-OFL-1.1-Selawik.txt) |
 | `bevel-caption-sans.bvf` | SIL Open Font License 1.1 | [LICENSE-OFL-1.1-FiraSans.txt](LICENSE-OFL-1.1-FiraSans.txt) |
 | `wine-ms-sans-serif.bvf` | LGPL-2.1-or-later | [LICENSE-Wine-fonts.txt](LICENSE-Wine-fonts.txt) |
@@ -120,6 +121,43 @@ so the strikes are `--bits 1`.
 
 Apache-2.0 does not require a rename and has no Reserved Font Name; the new name is a
 trademark/attribution choice, not a license condition.
+
+## bevel-vista-sans.bvf
+
+The Vista dialog/control face: a stand-in for Tahoma 8 pt at 96 DPI (11 px), regular and bold,
+at 1× (11 px) and 2× (22 px). Vista draws this text with ClearType-style smoothing, so the
+strikes are 8-bit grayscale coverage (the horizontal subpixel filter itself is not modelled).
+Captions and menus do not use this face: Vista draws them in Segoe UI 9 pt, which
+`bevel-ui-sans.bvf` supplies.
+
+- **License:** Apache License 2.0. See
+  [LICENSE-Apache-2.0-DroidSans.txt](LICENSE-Apache-2.0-DroidSans.txt).
+- **Copyright:** Digitized data copyright © 2007, Google Corporation. The AOSP font
+  distribution also carries "Copyright (c) 2005-2008, The Android Open Source Project".
+- **Source:** the same pinned Droid Sans faces as `bevel-xp-sans.bvf` (AOSP
+  `android-4.4_r1`): `DroidSans.ttf` SHA-256
+  `f51b88945f4c1b236f44b8d55a2d304316869127e95248c435c23f1e4142a7db` and
+  `DroidSans-Bold.ttf` `2f529a3e60c007979d95d29794c3660694217fb882429fb33919d2245fe969e9`.
+- **Modifications (2026-12-13):** subset to WGL4, rasterized by `tools/fontgen` at ppem 11
+  and 22 with the hinted 8-bit grayscale path, and the family name changed from "Droid Sans"
+  to "bevel Vista UI Sans". The outlines are not retained. This is the statement of changes
+  required by Apache-2.0 §4(b). The rename also avoids suggesting that the file is the
+  upstream Droid Sans or that Google endorses bevel.
+- **Rebuild:**
+  ```sh
+  cargo run -p fontgen -- ttf --family "bevel Vista UI Sans" --size 8 --scales 1,2 \
+      --ppem 11,22 --bits 8 --charset wgl4 \
+      DroidSans.ttf DroidSans-Bold.ttf -o bevel-vista-sans.bvf
+  ```
+  Output SHA-256 `29af6f99df0b687c2acae0efd767286f555db23f9e9a44ca80a9ee91e34ca405`
+  (307,882 bytes). Each 1× and 2× strike has 560 glyphs; Droid Sans lacks 90 of WGL4's 650
+  characters (arrows, U+221F/U+2229/U+2261, box drawing, blocks and geometric symbols).
+- **Measured 1× regular:** 13 px cell, 11 px ascent, cap height 8 px, x-height 6 px, 1 px
+  stems. Advances are File 17, Edit 19, Format 35, View 23, Help 23 px (the grayscale hinter
+  rounds 1–2 px wider than the 1-bit XP strike's 15/18/35/23/22). The Vista mouse-properties
+  label line "Select this check box to make the button on the" measures 216 px in the
+  reference and 213 px with this strike, and the checkbox caption 181 vs 184 px. The 2×
+  strikes are exactly double.
 
 ## bevel-ui-sans.bvf
 

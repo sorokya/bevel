@@ -128,9 +128,10 @@ mod theme_fonts {
 
     use bevel::Font;
 
-    pub const FAMILIES: [(&str, &str); 3] = [
+    pub const FAMILIES: [(&str, &str); 4] = [
         ("bevel XP Sans", "bevel-xp-sans.bvf"),
         ("bevel UI Sans", "bevel-ui-sans.bvf"),
+        ("bevel Vista UI Sans", "bevel-vista-sans.bvf"),
         ("bevel Caption Sans", "bevel-caption-sans.bvf"),
     ];
 
@@ -156,7 +157,7 @@ mod theme_fonts {
         dirs.into_iter().map(|dir| dir.join(file)).collect()
     }
 
-    /// Loads and registers the three theme faces, returning the families not found.
+    /// Loads and registers the four theme faces, returning the families not found.
     pub fn register<M: Send + 'static>(ui: &mut bevel::Ui<M>) -> Vec<&'static str> {
         let mut missing = Vec::new();
         for (family, file) in FAMILIES {
@@ -181,12 +182,14 @@ mod theme_fonts {
 
     const XP: &[u8] = include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf");
     const UI: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
+    const VISTA: &[u8] = include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf");
     const CAPTION: &[u8] = include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf");
 
     pub fn register<M: Send + 'static>(ui: &mut bevel::Ui<M>) -> Vec<&'static str> {
         for (family, bytes) in [
             ("bevel XP Sans", XP),
             ("bevel UI Sans", UI),
+            ("bevel Vista UI Sans", VISTA),
             ("bevel Caption Sans", CAPTION),
         ] {
             ui.set_theme_font(

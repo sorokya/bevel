@@ -171,6 +171,11 @@ pub struct ThemeMetrics {
     /// (Classic and Vista).
     #[serde(default)]
     pub group_box_caption_in_frame: bool,
+    /// Where a group box's top frame line goes, from the control's top edge, when
+    /// [`ThemeMetrics::group_box_caption_in_frame`] is set. 0 uses half the caption's line
+    /// height (XP's measured 6 px for a 13 px cell); Vista's line sits 5 px down.
+    #[serde(default)]
+    pub group_box_line_offset: i32,
     /// A scroll bar's width.
     pub scrollbar_size: i32,
     /// The width of a scroll bar's gripper.
@@ -280,6 +285,9 @@ pub struct ThemeMetrics {
     /// A combo box's height; 0 sizes it from the font.
     #[serde(default)]
     pub combo_height: i32,
+    /// An edit box's AutoSize height; 0 fits it to the font (the font's line height plus 8).
+    #[serde(default)]
+    pub edit_height: i32,
     /// Where combo text starts inside its field.
     #[serde(default = "default_combo_text_left")]
     pub combo_text_left: i32,
@@ -360,6 +368,7 @@ impl From<Metrics> for ThemeMetrics {
             fixed_caption_button_right: 0,
             caption_button_gap: 2,
             group_box_caption_in_frame: false,
+            group_box_line_offset: 0,
             menu_bar_padding: default_menu_bar_padding(),
             menu_item_height: default_menu_item_height(),
             menu_separator_height: default_menu_separator_height(),
@@ -391,6 +400,7 @@ impl From<Metrics> for ThemeMetrics {
             tab_scroll_arrow: default_tab_scroll_arrow(),
             tab_page_inset: default_tab_page_inset(),
             combo_height: 0,
+            edit_height: 0,
             combo_text_left: default_combo_text_left(),
             combo_text_top: default_combo_text_top(),
             combo_button_width: default_combo_button_width(),
@@ -1421,6 +1431,7 @@ fn validate_metrics(file: &str, metrics: &ThemeMetrics) -> Result<(), Error> {
             metrics.fixed_caption_button_right,
         ),
         ("caption_button_gap", metrics.caption_button_gap),
+        ("group_box_line_offset", metrics.group_box_line_offset),
         ("scrollbar_size", metrics.scrollbar_size),
         ("scrollbar_gripper_width", metrics.scrollbar_gripper_width),
         ("scrollbar_gripper_height", metrics.scrollbar_gripper_height),
@@ -1459,6 +1470,7 @@ fn validate_metrics(file: &str, metrics: &ThemeMetrics) -> Result<(), Error> {
         ("tab_scroll_arrow", metrics.tab_scroll_arrow),
         ("tab_page_inset", metrics.tab_page_inset),
         ("combo_height", metrics.combo_height),
+        ("edit_height", metrics.edit_height),
         ("combo_text_left", metrics.combo_text_left),
         ("combo_text_top", metrics.combo_text_top),
         ("combo_button_width", metrics.combo_button_width),
