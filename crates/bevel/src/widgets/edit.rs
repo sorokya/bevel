@@ -6,7 +6,7 @@ use crate::{
     geometry::{Point, Rect, Size},
     input::{Key, KeyEvent},
     paint::PaintCx,
-    text::{Font, TextStyle, measure},
+    text::{Font, TextStyle, measure, prefix_widths},
     theme::Edge,
     widget::{
         Accessible, Base, EventCx, PointerEvent, PointerKind, Role, Wants, Widget,
@@ -375,14 +375,7 @@ const TEXT_ORIGIN: Point = Point::new(BORDER + MARGIN, BORDER + 1);
 
 /// The x of each caret position in `text`, from 0 to the full width.
 fn caret_positions(text: &str, font: Option<&Font>, style: TextStyle) -> Vec<i32> {
-    let mut positions = Vec::with_capacity(text.len() + 1);
-    let mut prefix = String::new();
-    positions.push(0);
-    for c in text.chars() {
-        prefix.push(c);
-        positions.push(measure(font, &prefix, style).width);
-    }
-    positions
+    prefix_widths(font, text, style)
 }
 
 impl<M: 'static> Edit<M> {

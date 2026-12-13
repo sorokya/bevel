@@ -194,7 +194,16 @@ while the atlas is decoded and recolored (Chromium's WebGL driver adds unrelated
 performance warnings for screenshots). `explorer.spec.ts` opens a menu and a submenu, the
 address box's list, a folder, and a delete confirmation (a modal message box).
 `appearance.spec.ts` switches the editor through Classic, XP and Vista and back, screenshots
-each theme, and fails on any console error or bevel warning (including atlas decoding).
+each theme, and fails on any console error or bevel warning (including atlas decoding). Its
+frame waits are the app's repaint: the editor shows the whole scheme as RON in one read-only
+edit box, which is about 10,000 characters for the XP and Vista schemes, and an edit box
+needs a caret x for every character. Measuring each prefix made that quadratic: a theme
+switch took 11 s to present its frame in a dev WASM build, so the spec ran 18–29 s and its
+frame waits timed out when the machine was busy. `text::prefix_widths` now walks the text
+once, and each step is a frame behind the click in tens of milliseconds (the whole spec takes
+about a second; 1.0–1.7 s with six of eight cores busy). If it ever times out in `andFrame`
+again, look at what the app paints before raising the timeout: the wait measures the repaint,
+not the test.
 `ide.spec.ts` selects a control in the form designer (the Object Inspector follows), then
 switches to XP through View → Theme and screenshots the IDE shell in both themes.
 `mapper.spec.ts` checks the map the app's own wgpu pipeline renders into the

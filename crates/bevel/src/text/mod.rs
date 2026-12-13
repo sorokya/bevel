@@ -384,6 +384,39 @@ pub(crate) fn measure(font: Option<&Font>, text: &str, style: TextStyle) -> Size
     Size::new(width, i32::from(strike.logical_height()))
 }
 
+/// The width of every prefix of `text` on one line, from the empty prefix to the whole text:
+/// `text.chars().count() + 1` entries, each equal to [`measure`] of that prefix.
+///
+/// An [`Edit`](crate::Edit) needs the caret x before and after every character it shows.
+/// Measuring each prefix with [`measure`] is quadratic, which only shows on a long
+/// single-line text: the appearance example's scheme RON is over 10,000 characters once a
+/// themed scheme is loaded, and repainting that box measured 11 s in an unoptimized WASM
+/// build (and the same work runs for every caret hit test). This walks the characters once.
+pub(crate) fn prefix_widths(font: Option<&Font>, text: &str, style: TextStyle) -> Vec<i32> {
+    let mut widths = Vec::with_capacity(text.len() + 1);
+    widths.push(0);
+    let Some(font) = font else {
+        widths.resize(text.chars().count() + 1, 0);
+        return widths;
+    };
+    let (index, synthetic_bold) = select_strike(font, style, 1);
+    let strike = &font.strikes[index];
+    let extra = i32::from(synthetic_bold);
+    let mut width = 0;
+    let mut previous = None;
+    for c in text.chars() {
+        if let Some((c, glyph)) = strike.glyph_or_fallback(c) {
+            if let Some(previous) = previous {
+                width += i32::from(strike.logical_kerning(previous, c));
+            }
+            width += i32::from(strike.logical_advance(glyph)) + extra;
+            previous = Some(c);
+        }
+        widths.push(width);
+    }
+    widths
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -415,6 +448,32 @@ mod tests {
 
     fn v2_font(strikes: &[font::tests::TestStrike]) -> Font {
         Font::from_bytes(&font::tests::v2_font_bytes(strikes)).unwrap()
+    }
+
+    #[test]
+    fn prefix_widths_match_measure_for_every_prefix() {
+        let regular = TextStyle::default();
+        let bold = TextStyle {
+            bold: true,
+            ..regular
+        };
+        let font = Font::from_bytes(&font::tests::tiny_font_bytes()).unwrap();
+        for style in [regular, bold] {
+            for text in ["", "A", "A A", "AVA WA", "the whole scheme as one line"] {
+                let widths = prefix_widths(Some(&font), text, style);
+                assert_eq!(widths.len(), text.chars().count() + 1);
+                for (index, width) in widths.iter().enumerate() {
+                    let prefix: String = text.chars().take(index).collect();
+                    assert_eq!(
+                        *width,
+                        measure(Some(&font), &prefix, style).width,
+                        "{text:?}, prefix {index}"
+                    );
+                }
+            }
+        }
+        // Without a font every position is zero, one per character.
+        assert_eq!(prefix_widths(None, "abc", regular), [0, 0, 0, 0]);
     }
 
     #[test]
