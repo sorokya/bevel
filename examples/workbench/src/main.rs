@@ -23,11 +23,12 @@ use bevel::{
     Align, Anchors, Application, Bevel, Button, Canvas, CheckBox, Color, Column, ComboBox,
     ComboStyle, CommandBarStyle, CompletionContext, CompletionItem, CompletionKind,
     CompletionStyle, CompletionTrigger, DesignEvent, DesignId, DesignItem, DesignKeyboard,
-    DesignSurface, DockHost, DockLayout, DockPanel, DockPanelState, DockSide, DockSizes, EdgeStyle,
-    Edit, Font, FormId, Handle, Key, Label, ListItem, ListView, Memo, Menu, MenuItem, Modifiers,
-    MouseButton, MouseEvent, MouseKind, NodeId, Panel, Point, PropertyGrid, PropertyId,
-    PropertyRow, Rect, ScrollBars, ScrollBox, Shortcut, Signature, SignatureContext, Size, Span,
-    StatusBar, StatusPanel, Theme, TimerId, ToolBar, ToolButton, TreeNode, TreeView, Ui, Value,
+    DesignSurface, DirtyMarker, DockHost, DockLayout, DockPanel, DockPanelState, DockSide,
+    DockSizes, EdgeStyle, Edit, Font, FormId, Handle, Key, Label, ListItem, ListView, Memo, Menu,
+    MenuItem, Modifiers, MouseButton, MouseEvent, MouseKind, NodeId, Panel, Point, PropertyGrid,
+    PropertyId, PropertyRow, Rect, ScrollBars, ScrollBox, Shortcut, Signature, SignatureContext,
+    Size, Span, StatusBar, StatusPanel, Theme, TimerId, ToolBar, ToolButton, TreeNode, TreeView,
+    Ui, Value,
 };
 
 use glyphs::icon;
@@ -683,9 +684,10 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
                     MenuItem::new("&Output")
                         .image(icon::OUTPUT)
                         .shortcut(Shortcut::new(
-                            Key::F(4),
+                            Key::Char('o'),
                             Modifiers {
                                 ctrl: true,
+                                alt: true,
                                 ..Modifiers::NONE
                             },
                         ))
@@ -2440,6 +2442,8 @@ impl Application for Workbench {
                     top: 160,
                     bottom: 190,
                 })
+                .dirty_marker(DirtyMarker::Star)
+                .active_files_menu(true)
                 .on_close(|id| Msg::DockClose(id.to_owned()))
                 .on_activate(|id| Msg::DockActivate(id.to_owned()))
                 .on_state_changed(|id, state| Msg::DockState(id.to_owned(), state))
@@ -3053,10 +3057,13 @@ impl Application for Workbench {
                 ui[self.status].set_text(0, "Open Project: the demo has one solution");
             }
             Msg::Save => {
+                ui.set_panel_dirty(self.code_doc, false);
                 self.log_output(ui, "Saved Form1.cs.");
                 ui[self.status].set_text(0, "Form1.cs saved");
             }
             Msg::SaveAll => {
+                ui.set_panel_dirty(self.code_doc, false);
+                ui.set_panel_dirty(self.designer_doc, false);
                 self.log_output(ui, "Saved all files.");
                 ui[self.status].set_text(0, "All files saved");
             }
@@ -3290,6 +3297,7 @@ impl Application for Workbench {
                 log::info!(target: "workbench", "Build succeeded");
             }
             Msg::CodeChanged => {
+                ui.set_panel_dirty(self.code_doc, true);
                 self.update_position(ui);
                 self.redraw_gutter(ui);
             }

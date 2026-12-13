@@ -21,6 +21,7 @@ use crate::{
     text::{self, Font, TextStyle, mnemonic_char, parse_mnemonic},
     theme::ThemeMetrics,
     theme::classic::{Edge, Scheme, frame_rect},
+    widget::WidgetId,
 };
 
 /// How long the pointer rests on an item with a submenu before it opens
@@ -53,6 +54,7 @@ impl<M> Clone for MenuItem<M> {
             action: match &self.action {
                 Action::None => Action::None,
                 Action::Message(message) => Action::Message(message.clone()),
+                Action::Command(command) => Action::Command(*command),
                 Action::Submenu(menu) => Action::Submenu(menu.clone()),
                 Action::Separator => Action::Separator,
             },
@@ -123,6 +125,8 @@ impl<M> Menu<M> {
 pub(crate) enum Action<M> {
     None,
     Message(Rc<dyn Fn() -> M>),
+    /// A command reported to the widget that opened the menu.
+    Command(u64),
     Submenu(Menu<M>),
     Separator,
 }
@@ -161,6 +165,14 @@ impl<M> MenuItem<M> {
         M: Clone + 'static,
     {
         self.action = Action::Message(Rc::new(move || message.clone()));
+        self
+    }
+
+    /// Reports `command` to the widget that opened the menu (see
+    /// `EventCx::popup_widget_menu`) instead of sending a message. Widget-owned menus use
+    /// this so a widget can act on its own item without the app relaying a message.
+    pub fn command(mut self, command: u64) -> Self {
+        self.action = Action::Command(command);
         self
     }
 
@@ -481,6 +493,9 @@ pub(crate) struct MenuMode {
     pub bar: Option<usize>,
     pub bar_open: bool,
     pub levels: Vec<Level>,
+    /// The widget that opened the menu, when its items carry `command`s. Choosing one is
+    /// reported to that widget instead of sending a message.
+    pub owner: Option<WidgetId>,
     /// The menu was opened from the keyboard: underlines show, and the first item of a
     /// newly opened menu is highlighted.
     pub keyboard: bool,
@@ -543,6 +558,37 @@ impl<M: Send + 'static> Ui<M> {
     /// Shows a popup menu with its top-left corner at `point` in `form`'s client area
     /// (the right-click position, usually). Any other menu or popup closes first.
     pub fn popup_menu(&mut self, form: FormId, menu: Menu<M>, point: Point) {
+        self.open_menu(
+            form,
+            menu,
+            Rect::from_origin_size(point, Size::new(0, 0)),
+            Placement::At,
+            None,
+        );
+    }
+
+    /// Shows a popup menu against `anchor` for `owner`. The items carry
+    /// [`MenuItem::command`](crate::MenuItem::command) values; choosing one calls the
+    /// widget's `menu_command` instead of sending a message.
+    pub(crate) fn open_widget_menu(
+        &mut self,
+        form: FormId,
+        owner: WidgetId,
+        menu: Menu<M>,
+        anchor: Rect,
+        placement: Placement,
+    ) {
+        self.open_menu(form, menu, anchor, placement, Some(owner));
+    }
+
+    fn open_menu(
+        &mut self,
+        form: FormId,
+        menu: Menu<M>,
+        anchor: Rect,
+        placement: Placement,
+        owner: Option<WidgetId>,
+    ) {
         self.close_all_popups();
         if !self.forms.contains_key(form) || menu.items.is_empty() {
             return;
@@ -554,15 +600,13 @@ impl<M: Send + 'static> Ui<M> {
             bar: None,
             bar_open: false,
             levels: Vec::new(),
+            owner,
             keyboard: false,
             dragging: false,
             pending: None,
             closing: None,
         });
-        self.open_level(
-            Rect::from_origin_size(point, Size::new(0, 0)),
-            Placement::At,
-        );
+        self.open_level(anchor, placement);
     }
 
     /// Replaces a form's menu bar (`None` removes it).
@@ -712,6 +756,7 @@ impl<M: Send + 'static> Ui<M> {
             bar: None,
             bar_open: false,
             levels: Vec::new(),
+            owner: None,
             keyboard,
             dragging: false,
             pending: None,
@@ -814,6 +859,14 @@ impl<M: Send + 'static> Ui<M> {
                 let message = message();
                 self.close_all_popups();
                 self.queue.push_back(message);
+            }
+            Action::Command(command) => {
+                let command = *command;
+                let owner = self.menu.as_ref().and_then(|mode| mode.owner);
+                self.close_all_popups();
+                if let Some(owner) = owner {
+                    self.with_widget(owner, |widget, cx| widget.menu_command(command, cx));
+                }
             }
             Action::None | Action::Separator => self.close_all_popups(),
         }

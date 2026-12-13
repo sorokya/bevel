@@ -286,6 +286,8 @@ pub enum Msg {
     EditorScrolled,
     /// A user action moved a code pane's caret: which pane (0 `.cpp`, 1 `.h`) and where.
     EditorCaret(u8, usize),
+    /// The user typed in a code pane: which pane (0 `.cpp`, 1 `.h`).
+    CodeChanged(u8),
     /// A component palette button.
     PaletteClick(&'static str),
     /// Edit → Undo.
@@ -2198,6 +2200,7 @@ impl Application for Ide {
             .want_tab(true)
             .on_scroll(|| Msg::EditorScrolled)
             .on_caret(|caret| Msg::EditorCaret(0, caret))
+            .on_change(|_| Msg::CodeChanged(0))
             .highlighter(cpp_highlighter)
             .completion_style(CompletionStyle::CodeInsight)
             .completion_source(cpp_completion)
@@ -2228,6 +2231,7 @@ impl Application for Ide {
             .want_tab(true)
             .on_scroll(|| Msg::EditorScrolled)
             .on_caret(|caret| Msg::EditorCaret(1, caret))
+            .on_change(|_| Msg::CodeChanged(1))
             .highlighter(cpp_highlighter)
             .completion_style(CompletionStyle::CodeInsight)
             .completion_source(cpp_completion)
@@ -2405,6 +2409,8 @@ impl Application for Ide {
                 ui[self.status].set_text(3, "New Unit");
             }
             Msg::Save => {
+                ui.set_panel_dirty(self.cpp_doc, false);
+                ui.set_panel_dirty(self.header_doc, false);
                 self.log_message(ui, "Hint", "Saved Unit1.cpp and Unit1.h.", "Unit1.cpp", "1");
                 ui[self.status].set_text(3, "Saved");
             }
@@ -2546,6 +2552,14 @@ impl Application for Ide {
                 ui[self.status].set_text(0, format!("Ln {line}, Col {column}"));
             }
             Msg::EditorScrolled => self.redraw_gutters(ui),
+            Msg::CodeChanged(header) => {
+                let doc = if header == 1 {
+                    self.header_doc
+                } else {
+                    self.cpp_doc
+                };
+                ui.set_panel_dirty(doc, true);
+            }
             Msg::PaletteClick(name) => {
                 let kind = match name {
                     "Button" => Some(Kind::Button),

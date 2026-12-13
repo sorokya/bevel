@@ -41,8 +41,8 @@ pub use design_surface::{
     HandleStyle,
 };
 pub use dock::{
-    DockGroupLayout, DockHost, DockLayout, DockPanel, DockPanelLayout, DockPanelState, DockRect,
-    DockSide, DockSizes,
+    DirtyMarker, DockGroupLayout, DockHost, DockLayout, DockPanel, DockPanelLayout, DockPanelState,
+    DockRect, DockSide, DockSizes,
 };
 pub use edit::Edit;
 pub use header::{Column, Header};

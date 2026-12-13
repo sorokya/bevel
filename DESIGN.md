@@ -211,6 +211,17 @@ auto-hide panes, or float as their own windows. Documents are tabbed.
   `Docked`/`Floating`/`AutoHidden`; user actions send `on_state_changed`. `DockLayout` gains
   defaulted `floating` and `auto_hidden` fields, so phase-1 strings still load. F6/Shift+F6
   cycle panes and Ctrl+F6 cycles documents. The window menu (Alt+-) remains out of scope.
+- **M6 document tabs** fill the M5 strip gaps. A document tab drag reorders live at the tab
+  midpoints after the Win32 4 px drag threshold; Esc restores the original order and
+  `on_document_order_changed` reports the committed order, while leaving the strip vertically
+  falls back to the existing dock/float drag. `DockPanel::dirty` plus `Ui::set_panel_dirty`
+  drive a per-host `DirtyMarker` (`None` for C++Builder, `*` for VS2002). The host can draw a
+  close glyph on each tab (`tab_close_buttons`) and close on middle-click
+  (`middle_click_closes`), both off by default; the single × stays. VS2002's ▼ "Active Files"
+  button is a host option that opens a normal popup menu owned by the host (the general
+  `MenuItem::command` + `WidgetImpl::menu_command` API) listing every document with the active
+  one checked, activating and scrolling the chosen tab into view. Ctrl+Tab and Ctrl+Shift+Tab
+  walk a fixed MRU snapshot, and Ctrl+F4 closes the active document.
 
 ### 5.4 Wayland *(research)*
 

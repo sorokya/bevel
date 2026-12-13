@@ -544,6 +544,30 @@ fn code_completion_lists_members_and_commits_them() {
 }
 
 #[test]
+fn typing_marks_the_code_pane_dirty_and_save_clears_it() {
+    let mut h = harness();
+    let (dock, doc, memo) = (h.app().dock, h.app().cpp_doc, h.app().code_cpp);
+    h.ui().activate_panel(doc);
+    h.render();
+    h.ui()[memo].set_text("int x;");
+    h.ui()[memo].set_caret(0);
+    h.focus_widget(memo);
+    h.type_text(" ");
+    assert_eq!(
+        h.ui()[dock].is_panel_dirty("cpp"),
+        Some(true),
+        "typing marks the document dirty"
+    );
+    // The Studio keeps the C++Builder marker off, so the caption stays plain.
+    assert_eq!(
+        h.ui()[dock].document_caption("cpp").as_deref(),
+        Some("Unit1.cpp")
+    );
+    h.send(Msg::Save);
+    assert_eq!(h.ui()[dock].is_panel_dirty("cpp"), Some(false));
+}
+
+#[test]
 fn typed_arguments_open_code_parameters() {
     let mut h = harness();
     let doc = h.app().cpp_doc;

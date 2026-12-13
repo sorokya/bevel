@@ -77,13 +77,13 @@ pub use widgets::{
     Alignment, Bevel, Button, Canvas, CheckBox, CheckState, Column, ComboBox, ComboStyle,
     CompletionContext, CompletionItem, CompletionKind, CompletionStyle, CompletionTrigger,
     DesignChange, DesignCreate, DesignEvent, DesignId, DesignItem, DesignKeyboard, DesignSurface,
-    DockGroupLayout, DockHost, DockLayout, DockPanel, DockPanelLayout, DockPanelState, DockRect,
-    DockSide, DockSizes, Drawing, EdgeStyle, Edit, GroupBox, HandleStyle, Header, Highlighter,
-    ImageView, Label, ListBox, ListItem, ListView, Memo, NodeId, PageControl, Panel, PanelBevel,
-    ProgressBar, PropertyGrid, PropertyId, PropertyKind, PropertyRow, RadioButton, ScrollBar,
-    ScrollBars, ScrollBox, Signature, SignatureContext, Span, Splitter, StatusBar, StatusPanel,
-    TabControl, TabSheet, TickMarks, ToolBar, ToolButton, ToolButtonStyle, TrackBar, TreeNode,
-    TreeView, Value, Viewport, ViewportCx, ViewportRenderer,
+    DirtyMarker, DockGroupLayout, DockHost, DockLayout, DockPanel, DockPanelLayout, DockPanelState,
+    DockRect, DockSide, DockSizes, Drawing, EdgeStyle, Edit, GroupBox, HandleStyle, Header,
+    Highlighter, ImageView, Label, ListBox, ListItem, ListView, Memo, NodeId, PageControl, Panel,
+    PanelBevel, ProgressBar, PropertyGrid, PropertyId, PropertyKind, PropertyRow, RadioButton,
+    ScrollBar, ScrollBars, ScrollBox, Signature, SignatureContext, Span, Splitter, StatusBar,
+    StatusPanel, TabControl, TabSheet, TickMarks, ToolBar, ToolButton, ToolButtonStyle, TrackBar,
+    TreeNode, TreeView, Value, Viewport, ViewportCx, ViewportRenderer,
 };
 
 /// Testing apps without a display: simulated input and snapshot tests.

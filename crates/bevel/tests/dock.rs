@@ -5,8 +5,8 @@
 #![cfg(not(target_arch = "wasm32"))]
 
 use bevel::{
-    Application, Bevel, DockHost, DockLayout, DockPanel, DockPanelState, DockSide, Handle, Key,
-    Label, Modifiers, Panel, Point, Rect, Ui, testing::Harness,
+    Application, Bevel, DirtyMarker, DockHost, DockLayout, DockPanel, DockPanelState, DockSide,
+    Handle, Key, Label, Modifiers, MouseButton, Panel, Point, Rect, Ui, testing::Harness,
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -838,4 +838,353 @@ fn closing_and_reopening_a_pane_restores_its_group() {
             .count(),
         2
     );
+}
+
+// --- Document-strip features: reorder, dirty marker, overflow list, MRU, middle-click ---
+
+#[derive(Debug, Clone, PartialEq)]
+enum TabMsg {
+    Close(String),
+    Activate(String),
+    Order(Vec<String>),
+    LayoutChanged,
+}
+
+struct TabApp {
+    log: Vec<TabMsg>,
+    host: Handle<DockHost<TabMsg>>,
+    docs: Vec<Handle<DockPanel>>,
+}
+
+impl Application for TabApp {
+    type Message = TabMsg;
+
+    fn init(ui: &mut Ui<TabMsg>) -> Self {
+        ui.set_font(bevel::Font::from_bytes(FONT).expect("valid font"));
+        let mut form = ui.form().caption("Tabs").position(4, 4).size(620, 440);
+        let host = form.add(
+            DockHost::new()
+                .dirty_marker(DirtyMarker::Star)
+                .active_files_menu(true)
+                .tab_close_buttons(true)
+                .middle_click_closes(true)
+                .on_close(|id| TabMsg::Close(id.to_owned()))
+                .on_activate(|id| TabMsg::Activate(id.to_owned()))
+                .on_document_order_changed(|order| {
+                    TabMsg::Order(order.iter().map(|id| (*id).to_owned()).collect())
+                })
+                .on_layout_changed(|| TabMsg::LayoutChanged),
+        );
+        let mut docs = Vec::new();
+        for index in 0..9 {
+            let title = format!("Document_{index:02}.cpp");
+            let (panel, _) = form.ui().dock_document(
+                host,
+                DockPanel::new(title.clone()).id(format!("doc{index}")),
+                panel_content(&title),
+            );
+            docs.push(panel);
+        }
+        Self {
+            log: Vec::new(),
+            host,
+            docs,
+        }
+    }
+
+    fn update(&mut self, message: TabMsg, _ui: &mut Ui<TabMsg>) {
+        self.log.push(message);
+    }
+}
+
+fn tab_harness() -> Harness<TabApp> {
+    Harness::new(640, 460).expect("a GPU adapter")
+}
+
+fn tab_absolute(harness: &Harness<TabApp>, host: Point) -> Point {
+    let rect = harness
+        .widget_rect(harness.app().host)
+        .expect("the host is laid out");
+    rect.origin() + host
+}
+
+#[test]
+fn dragging_a_document_tab_reorders_past_the_threshold_and_reports_the_order() {
+    let mut h = tab_harness();
+    h.render();
+    let host = h.app().host;
+    let first = h.ui()[host].tab_rect("doc0").expect("the first tab");
+    let second = h.ui()[host].tab_rect("doc1").expect("the second tab");
+    let start = tab_absolute(
+        &h,
+        Point::new(first.x + first.width / 2, first.y + first.height / 2),
+    );
+
+    h.pointer_move(start);
+    h.pointer_down();
+    // Two pixels is below SM_CXDRAG (4): the order must not change yet.
+    h.pointer_move(start + Point::new(2, 0));
+    assert_eq!(h.ui()[host].document_order()[..2], ["doc0", "doc1"]);
+
+    // Cross the second tab's midpoint: the tabs reorder live.
+    let midpoint = second.x + second.width / 2;
+    let across = tab_absolute(&h, Point::new(midpoint + 4, first.y + first.height / 2));
+    h.pointer_move(across);
+    assert_eq!(
+        h.ui()[host].document_order()[..2],
+        ["doc1", "doc0"],
+        "dragging right past the midpoint swaps the two tabs"
+    );
+    h.pointer_up();
+    assert!(
+        h.app().log.contains(&TabMsg::Order(vec![
+            "doc1".to_owned(),
+            "doc0".to_owned(),
+            "doc2".to_owned(),
+            "doc3".to_owned(),
+            "doc4".to_owned(),
+            "doc5".to_owned(),
+            "doc6".to_owned(),
+            "doc7".to_owned(),
+            "doc8".to_owned(),
+        ])),
+        "the user action reports the new order"
+    );
+    assert!(h.app().log.contains(&TabMsg::LayoutChanged));
+}
+
+#[test]
+fn dragging_a_document_tab_out_of_the_strip_docks_it_as_a_tool() {
+    let mut h = tab_harness();
+    h.render();
+    let host = h.app().host;
+    let tab = h.ui()[host].tab_rect("doc0").expect("the first tab");
+    let start = tab_absolute(
+        &h,
+        Point::new(tab.x + tab.width / 2, tab.y + tab.height / 2),
+    );
+    let host_rect = h.widget_rect(host).expect("the host is laid out");
+    let target = Point::new(host_rect.x + 60, host_rect.y + host_rect.height / 2);
+    h.drag(start, target);
+    assert_eq!(
+        h.ui()[host].panel_side("doc0"),
+        Some(DockSide::Left),
+        "leaving the strip vertically falls back to the ordinary dock drag"
+    );
+}
+
+#[test]
+fn escape_cancels_a_document_reorder() {
+    let mut h = tab_harness();
+    h.render();
+    let host = h.app().host;
+    let first = h.ui()[host].tab_rect("doc0").expect("the first tab");
+    let second = h.ui()[host].tab_rect("doc1").expect("the second tab");
+    let start = tab_absolute(
+        &h,
+        Point::new(first.x + first.width / 2, first.y + first.height / 2),
+    );
+    h.pointer_move(start);
+    h.pointer_down();
+    let across = tab_absolute(
+        &h,
+        Point::new(second.x + second.width / 2 + 4, first.y + first.height / 2),
+    );
+    h.pointer_move(across);
+    assert_eq!(h.ui()[host].document_order()[..2], ["doc1", "doc0"]);
+
+    h.press_key(Key::Escape, Modifiers::NONE);
+    assert_eq!(
+        h.ui()[host].document_order()[..2],
+        ["doc0", "doc1"],
+        "Escape puts the tab back where it started"
+    );
+    h.pointer_up();
+    assert!(
+        !h.app()
+            .log
+            .iter()
+            .any(|message| matches!(message, TabMsg::Order(_))),
+        "a cancelled reorder sends no message"
+    );
+}
+
+#[test]
+fn the_dirty_marker_appends_a_star_only_for_the_star_style() {
+    let mut h = tab_harness();
+    let host = h.app().host;
+    let doc = h.app().docs[0];
+    h.ui().set_panel_dirty(doc, true);
+    assert_eq!(h.ui()[host].is_panel_dirty("doc0"), Some(true));
+    assert_eq!(
+        h.ui()[host].document_caption("doc0").as_deref(),
+        Some("Document_00.cpp *")
+    );
+    h.ui().set_panel_dirty(doc, false);
+    assert_eq!(
+        h.ui()[host].document_caption("doc0").as_deref(),
+        Some("Document_00.cpp")
+    );
+
+    // The default host (Bevel Studio) has no marker.
+    let mut classic = harness();
+    let (dock, cpp) = (classic.app().host, classic.app().cpp);
+    classic.ui().set_panel_dirty(cpp, true);
+    assert_eq!(
+        classic.ui()[dock].document_caption("cpp").as_deref(),
+        Some("Unit1.cpp"),
+        "the C++Builder host shows no modified marker"
+    );
+    assert_eq!(classic.ui()[dock].is_panel_dirty("cpp"), Some(true));
+}
+
+#[test]
+fn the_active_files_menu_activates_a_hidden_document_and_scrolls_to_it() {
+    let mut h = tab_harness();
+    h.render();
+    let host = h.app().host;
+    assert!(
+        h.ui()[host].tab_rect("doc8").is_none(),
+        "the last document starts hidden behind the arrows"
+    );
+    let button = h.ui()[host]
+        .active_files_rect()
+        .expect("the dropdown button");
+    let point = tab_absolute(
+        &h,
+        Point::new(button.x + button.width / 2, button.y + button.height / 2),
+    );
+    h.click(point);
+    assert_eq!(
+        h.ui().popup_count(),
+        1,
+        "the Active Files list is an ordinary popup menu"
+    );
+    h.press_key(Key::End, Modifiers::NONE);
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert_eq!(h.ui().popup_count(), 0);
+    assert_eq!(h.ui()[host].active_document_id(), Some("doc8"));
+    assert!(
+        h.ui()[host].tab_rect("doc8").is_some(),
+        "choosing the document scrolls its tab into view"
+    );
+    assert!(
+        h.app().log.contains(&TabMsg::Activate("doc8".to_owned())),
+        "the activation is a user action"
+    );
+}
+
+#[test]
+fn ctrl_tab_walks_the_most_recently_used_order() {
+    let mut h = tab_harness();
+    let host = h.app().host;
+    let docs = h.app().docs.clone();
+    h.ui().activate_panel(docs[1]);
+    h.ui().activate_panel(docs[2]);
+    h.ui().focus(host);
+    h.press_key(Key::Tab, Modifiers::CTRL);
+    assert_eq!(
+        h.ui()[host].active_document_id(),
+        Some("doc1"),
+        "Ctrl+Tab picks the previous document, not the next tab"
+    );
+    h.press_key(
+        Key::Tab,
+        Modifiers {
+            ctrl: true,
+            shift: true,
+            ..Modifiers::NONE
+        },
+    );
+    assert_eq!(
+        h.ui()[host].active_document_id(),
+        Some("doc2"),
+        "Ctrl+Shift+Tab goes back the other way"
+    );
+}
+
+#[test]
+fn ctrl_f4_closes_the_active_document() {
+    let mut h = tab_harness();
+    let host = h.app().host;
+    let docs = h.app().docs.clone();
+    h.ui().activate_panel(docs[3]);
+    h.ui().focus(host);
+    h.press_key(Key::F(4), Modifiers::CTRL);
+    assert_eq!(h.ui()[host].is_panel_closed("doc3"), Some(true));
+    assert!(h.app().log.contains(&TabMsg::Close("doc3".to_owned())));
+}
+
+#[test]
+fn a_middle_click_closes_a_tab_only_when_enabled() {
+    let mut h = tab_harness();
+    h.render();
+    let host = h.app().host;
+    let tab = h.ui()[host].tab_rect("doc1").expect("the second tab");
+    let point = tab_absolute(
+        &h,
+        Point::new(tab.x + tab.width / 2, tab.y + tab.height / 2),
+    );
+    h.pointer_move(point);
+    h.mouse_button(MouseButton::Middle, true);
+    h.mouse_button(MouseButton::Middle, false);
+    assert_eq!(h.ui()[host].is_panel_closed("doc1"), Some(true));
+
+    // The default host leaves the middle button alone.
+    let mut classic = harness();
+    classic.render();
+    let dock = classic.app().host;
+    let cpp = classic.ui()[dock].tab_rect("cpp").expect("the cpp tab");
+    let point = absolute(
+        &classic,
+        Point::new(cpp.x + cpp.width / 2, cpp.y + cpp.height / 2),
+    );
+    classic.pointer_move(point);
+    classic.mouse_button(MouseButton::Middle, true);
+    classic.mouse_button(MouseButton::Middle, false);
+    assert_eq!(classic.ui()[dock].is_panel_closed("cpp"), Some(false));
+}
+
+#[test]
+fn a_per_tab_close_glyph_closes_that_document() {
+    let mut h = tab_harness();
+    h.render();
+    let host = h.app().host;
+    // The glyph sits at the tab's right end; the click must not first activate it.
+    let glyph = h.ui()[host]
+        .tab_close_rect("doc2")
+        .expect("a per-tab close glyph");
+    let point = tab_absolute(
+        &h,
+        Point::new(glyph.x + glyph.width / 2, glyph.y + glyph.height / 2),
+    );
+    h.click(point);
+    assert_eq!(h.ui()[host].is_panel_closed("doc2"), Some(true));
+    assert!(h.app().log.contains(&TabMsg::Close("doc2".to_owned())));
+}
+
+#[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
+#[test]
+fn the_document_strip_with_a_dirty_tab_and_open_list_renders_in_every_theme() {
+    let mut h = tab_harness();
+    let host = h.app().host;
+    let doc = h.app().docs[0];
+    h.ui().set_panel_dirty(doc, true);
+    h.render();
+    let button = h.ui()[host]
+        .active_files_rect()
+        .expect("the dropdown button");
+    let point = tab_absolute(
+        &h,
+        Point::new(button.x + button.width / 2, button.y + button.height / 2),
+    );
+    h.click(point);
+    assert_eq!(h.ui().popup_count(), 1);
+    h.assert_snapshot("dock_docs_menu_classic");
+    h.ui()
+        .set_theme(bevel::Theme::xp().expect("XP is embedded"));
+    h.assert_snapshot("dock_docs_menu_xp");
+    h.ui()
+        .set_theme(bevel::Theme::vista().expect("Vista is embedded"));
+    h.assert_snapshot("dock_docs_menu_vista");
 }

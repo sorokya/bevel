@@ -16,7 +16,8 @@ use serde::{Deserialize, Serialize};
 use crate::{
     color::Color,
     geometry::{Point, Rect, Size},
-    input::{Key, KeyEvent},
+    input::{Key, KeyEvent, MouseButton},
+    menu::{Menu, MenuItem},
     paint::PaintCx,
     text::{Font, TextStyle, measure},
     theme::{Edge, ThemeMetrics},
@@ -75,6 +76,17 @@ impl DockPanelState {
             Self::AutoHidden => "auto-hidden",
         }
     }
+}
+
+/// How a host shows that a document pane is modified. VS2002 appends " *" to the caption;
+/// C++Builder 5's editor tabs show no marker at all.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum DirtyMarker {
+    /// No marker (C++Builder 5 and the default).
+    #[default]
+    None,
+    /// A " *" suffix after the document's name (Visual Studio .NET 2002).
+    Star,
 }
 
 /// A floating or otherwise remembered rectangle, in the dock host's client coordinates.
@@ -163,6 +175,8 @@ pub struct DockPanel {
     closable: bool,
     pinnable: bool,
     document: bool,
+    /// The document's content has unsaved changes (shown per the host's [`DirtyMarker`]).
+    dirty: bool,
     /// Set by the host while it lays the panel out: the active caption colour.
     active: bool,
     /// The host's pin state; the pushpin points down when pinned, left when not.
@@ -184,6 +198,7 @@ impl DockPanel {
             closable: true,
             pinnable: true,
             document: false,
+            dirty: false,
             active: false,
             pinned: false,
             dragging: false,
@@ -213,6 +228,13 @@ impl DockPanel {
         self
     }
 
+    /// Marks the document modified. The host shows the host's [`DirtyMarker`] style in the
+    /// tab; an app usually also calls [`Ui::set_panel_dirty`](crate::Ui::set_panel_dirty).
+    pub fn dirty(mut self, dirty: bool) -> Self {
+        self.dirty = dirty;
+        self
+    }
+
     pub fn title(&self) -> &str {
         &self.title
     }
@@ -235,6 +257,15 @@ impl DockPanel {
 
     pub fn is_document(&self) -> bool {
         self.document
+    }
+
+    /// Whether the document is marked modified.
+    pub fn is_dirty(&self) -> bool {
+        self.dirty
+    }
+
+    pub fn set_dirty(&mut self, dirty: bool) {
+        self.dirty = dirty;
     }
 
     pub fn is_closable(&self) -> bool {
@@ -342,7 +373,7 @@ impl<M: 'static> WidgetImpl<M> for DockPanel {
             name: self.title.clone(),
             value: None,
             checked: None,
-            description: None,
+            description: self.dirty.then(|| "modified".to_owned()),
         }
     }
 
@@ -527,6 +558,8 @@ struct Entry {
     closed: bool,
     closable: bool,
     pinnable: bool,
+    /// The document's content has unsaved changes (shown by the host's marker style).
+    dirty: bool,
     /// The pane is collapsed to its edge's auto-hide strip.
     auto_hidden: bool,
     /// Where its floating window is, in host coordinates.
@@ -628,6 +661,12 @@ struct Drag {
     split_size: i32,
     close: bool,
     pin: bool,
+    /// The dragged tab is a document that may be reordered within the strip.
+    reorder: bool,
+    /// The document's index in `state.docs` when the drag started (Escape restores it).
+    reorder_origin: usize,
+    /// At least one live reorder moved the tab.
+    reorder_changed: bool,
 }
 
 /// The splitter being dragged: a zone's outer edge, or one between two groups.
@@ -637,11 +676,20 @@ enum SplitId {
     Group { zone: usize, group: usize },
 }
 
+/// The documents in most-recently-used order while a Ctrl+Tab sequence walks them.
+#[derive(Debug, Clone)]
+struct DocCycle {
+    order: Vec<WidgetId>,
+    cursor: usize,
+}
+
 #[derive(Debug, Clone, Copy)]
 struct DocStrip {
     rect: Rect,
     arrows: [Rect; 2],
     close: Option<Rect>,
+    /// The "Active Files" drop-down button, when the host enables it.
+    menu: Option<Rect>,
     overflow: bool,
     active_closable: bool,
 }
@@ -760,6 +808,7 @@ impl DockLayout {
 type PanelMessage<M> = Box<dyn Fn(&str) -> M>;
 type StateMessage<M> = Box<dyn Fn(&str, DockPanelState) -> M>;
 type LayoutMessage<M> = Box<dyn Fn() -> M>;
+type OrderMessage<M> = Box<dyn Fn(&[&str]) -> M>;
 
 /// What `Ui::dock_tool`/`dock_document` registers for a new pane.
 pub(crate) struct PanelSpec {
@@ -769,6 +818,7 @@ pub(crate) struct PanelSpec {
     pub document: bool,
     pub closable: bool,
     pub pinnable: bool,
+    pub dirty: bool,
 }
 
 /// The dock host: a client-area container with left/right/top/bottom tool zones around a
@@ -795,6 +845,20 @@ pub struct DockHost<M> {
     doc_arrows: [Rect; 2],
     /// The single close button at the document strip's right end, in host coordinates.
     doc_close: Option<Rect>,
+    /// The "Active Files" drop-down button, in host coordinates, when enabled.
+    doc_menu: Option<Rect>,
+    /// The documents the open list's command ids index, in row order.
+    doc_menu_commands: Vec<WidgetId>,
+    /// The documents in most-recently-used order, active first.
+    doc_mru: Vec<WidgetId>,
+    /// A Ctrl+Tab sequence's fixed order and cursor, so repeated presses walk the list
+    /// instead of toggling between the two most recent documents.
+    doc_cycle: Option<DocCycle>,
+    /// Host options for the document strip (all off by default except the dirty marker).
+    dirty_marker: DirtyMarker,
+    tab_close_buttons: bool,
+    middle_click_closes: bool,
+    active_files_menu: bool,
     drag: Drag,
     tabs: Vec<TabHit>,
     /// Auto-hidden panes' edge tabs.
@@ -811,6 +875,7 @@ pub struct DockHost<M> {
     on_activate: Option<PanelMessage<M>>,
     on_state_changed: Option<StateMessage<M>>,
     on_layout_changed: Option<LayoutMessage<M>>,
+    on_document_order_changed: Option<OrderMessage<M>>,
 }
 
 impl<M> std::fmt::Debug for DockHost<M> {
@@ -840,6 +905,14 @@ impl<M: 'static> DockHost<M> {
             doc_overflow: false,
             doc_arrows: [Rect::default(); 2],
             doc_close: None,
+            doc_menu: None,
+            doc_menu_commands: Vec::new(),
+            doc_mru: Vec::new(),
+            doc_cycle: None,
+            dirty_marker: DirtyMarker::None,
+            tab_close_buttons: false,
+            middle_click_closes: false,
+            active_files_menu: false,
             drag: Drag::default(),
             tabs: Vec::new(),
             auto_tabs: Vec::new(),
@@ -851,6 +924,7 @@ impl<M: 'static> DockHost<M> {
             on_activate: None,
             on_state_changed: None,
             on_layout_changed: None,
+            on_document_order_changed: None,
         }
     }
 
@@ -884,6 +958,90 @@ impl<M: 'static> DockHost<M> {
         self
     }
 
+    /// Sends `message(order)` with the documents' stable ids in their new left-to-right order
+    /// after the user drags a tab within the strip.
+    pub fn on_document_order_changed(mut self, message: impl Fn(&[&str]) -> M + 'static) -> Self {
+        self.on_document_order_changed = Some(Box::new(message));
+        self
+    }
+
+    /// How modified documents are marked: no marker (C++Builder 5) or a " *" suffix
+    /// (VS2002). Off by default; Bevel Workbench turns the star on.
+    pub fn dirty_marker(mut self, marker: DirtyMarker) -> Self {
+        self.dirty_marker = marker;
+        self
+    }
+
+    /// Draws a small close glyph on every document tab (off by default, as VS2002 only has
+    /// the single × at the strip's right end).
+    pub fn tab_close_buttons(mut self, show: bool) -> Self {
+        self.tab_close_buttons = show;
+        self
+    }
+
+    /// Closes a tab on a middle-click. VS2003 and later behaviour, and off by default.
+    /// Derived, not seen: no reference capture of a VS2002 middle-click exists.
+    pub fn middle_click_closes(mut self, closes: bool) -> Self {
+        self.middle_click_closes = closes;
+        self
+    }
+
+    /// Shows VS2002's ▼ "Active Files" drop-down at the document strip's right end. Off by
+    /// default; Bevel Workbench turns it on.
+    pub fn active_files_menu(mut self, show: bool) -> Self {
+        self.active_files_menu = show;
+        self
+    }
+
+    /// The host's dirty marker style.
+    pub fn dirty_marker_style(&self) -> DirtyMarker {
+        self.dirty_marker
+    }
+
+    /// Whether document tabs have their own close glyphs.
+    pub fn has_tab_close_buttons(&self) -> bool {
+        self.tab_close_buttons
+    }
+
+    /// Whether a middle-click closes a tab.
+    pub fn closes_on_middle_click(&self) -> bool {
+        self.middle_click_closes
+    }
+
+    /// Whether the document strip shows the "Active Files" drop-down.
+    pub fn has_active_files_menu(&self) -> bool {
+        self.active_files_menu
+    }
+
+    /// Moves a document to the front of the most-recently-used order.
+    fn note_recent(&mut self, id: WidgetId) {
+        self.doc_mru.retain(|other| *other != id);
+        self.doc_mru.insert(0, id);
+    }
+
+    /// Keeps the most-recently-used list in step with the open documents, with the active
+    /// document first.
+    fn sync_mru(&mut self) {
+        self.doc_mru.retain(|id| self.state.docs.contains(id));
+        for id in &self.state.docs {
+            if !self.doc_mru.contains(id) {
+                self.doc_mru.push(*id);
+            }
+        }
+        if let Some(active) = self.state.active_doc {
+            self.note_recent(active);
+        }
+    }
+
+    /// The caption a document tab shows, including the host's modified marker.
+    fn caption_for(&self, entry: &Entry) -> String {
+        if entry.dirty && self.dirty_marker == DirtyMarker::Star {
+            format!("{} *", entry.title)
+        } else {
+            entry.title.clone()
+        }
+    }
+
     /// The initial width/height of the four tool zones.
     pub fn sizes(mut self, sizes: DockSizes) -> Self {
         self.state.sizes = [sizes.left, sizes.right, sizes.top, sizes.bottom];
@@ -901,8 +1059,10 @@ impl<M: 'static> DockHost<M> {
             document,
             closable,
             pinnable,
+            dirty,
         } = spec;
         let document = document || side == DockSide::Centre;
+        self.doc_cycle = None;
         let mut entry = Entry {
             id,
             panel_id,
@@ -913,6 +1073,7 @@ impl<M: 'static> DockHost<M> {
             closed: false,
             closable,
             pinnable,
+            dirty,
             auto_hidden: false,
             floating: None,
             return_group: 0,
@@ -920,7 +1081,10 @@ impl<M: 'static> DockHost<M> {
         };
         if document {
             self.state.docs.push(id);
-            self.state.active_doc.get_or_insert(id);
+            self.doc_mru.push(id);
+            if self.state.active_doc.is_none() {
+                self.state.active_doc = Some(id);
+            }
         } else {
             let zone = side.zone().unwrap_or(0);
             entry.side = side;
@@ -1312,6 +1476,7 @@ impl<M: 'static> DockHost<M> {
     }
 
     pub(crate) fn activate_panel(&mut self, panel: WidgetId) -> bool {
+        self.doc_cycle = None;
         let Some(entry) = self.entry(panel) else {
             return false;
         };
@@ -1321,6 +1486,7 @@ impl<M: 'static> DockHost<M> {
         if entry.document {
             let changed = self.state.active_doc != Some(panel);
             self.state.active_doc = Some(panel);
+            self.note_recent(panel);
             self.active_group = None;
             changed
         } else if let Some(group) = self.group_of_panel(panel) {
@@ -1513,6 +1679,17 @@ impl<M: 'static> DockHost<M> {
         self.entry(id).map(|entry| entry.panel_id.as_str())
     }
 
+    /// The open documents' stable ids in left-to-right tab order.
+    pub fn document_order(&self) -> Vec<&str> {
+        self.state
+            .docs
+            .iter()
+            .filter_map(|id| self.entry(*id))
+            .filter(|entry| !entry.closed)
+            .map(|entry| entry.panel_id.as_str())
+            .collect()
+    }
+
     pub fn is_dragging(&self) -> bool {
         self.drag.panel.is_some()
     }
@@ -1542,6 +1719,19 @@ impl<M: 'static> DockHost<M> {
             })
     }
 
+    /// A document tab's own close glyph, when the host shows per-tab close buttons.
+    pub fn tab_close_rect(&self, panel: &str) -> Option<Rect> {
+        let entry = self
+            .state
+            .entries
+            .iter()
+            .find(|entry| entry.panel_id == panel)?;
+        self.tabs
+            .iter()
+            .find(|tab| tab.panel == entry.id)
+            .and_then(|tab| tab.close)
+    }
+
     /// The close button of a tool panel's caption, in host coordinates.
     pub fn close_rect(&self, panel: &str) -> Option<Rect> {
         let entry = self
@@ -1564,6 +1754,38 @@ impl<M: 'static> DockHost<M> {
     /// The document strip's left and right scroll arrows, in host coordinates.
     pub fn document_arrow_rects(&self) -> [Rect; 2] {
         self.doc_arrows
+    }
+
+    /// The "Active Files" drop-down button, in host coordinates, when the host shows it.
+    pub fn active_files_rect(&self) -> Option<Rect> {
+        self.doc_menu
+    }
+
+    /// The caption a document tab shows (with the host's modified marker), by stable id.
+    pub fn document_caption(&self, panel: &str) -> Option<String> {
+        let entry = self
+            .state
+            .entries
+            .iter()
+            .find(|entry| entry.panel_id == panel)?;
+        Some(self.caption_for(entry))
+    }
+
+    /// Whether a panel is marked modified.
+    pub fn is_panel_dirty(&self, panel: &str) -> Option<bool> {
+        self.state
+            .entries
+            .iter()
+            .find(|entry| entry.panel_id == panel)
+            .map(|entry| entry.dirty)
+    }
+
+    /// Marks a document modified (silent). [`Ui::set_panel_dirty`](crate::Ui::set_panel_dirty)
+    /// also updates the panel widget.
+    pub(crate) fn set_panel_dirty(&mut self, panel: WidgetId, dirty: bool) {
+        if let Some(entry) = self.entry_mut(panel) {
+            entry.dirty = dirty;
+        }
     }
 
     /// The pin button of a tool panel's caption, in host coordinates.
@@ -1885,6 +2107,7 @@ impl<M: 'static> DockHost<M> {
                 entry.document = true;
             }
         }
+        self.sync_mru();
     }
 
     fn remove_from_groups(&mut self, panel: WidgetId) {
@@ -1904,6 +2127,7 @@ impl<M: 'static> DockHost<M> {
             zone.groups.retain(Group::visible);
         }
         self.state.docs.retain(|id| *id != panel);
+        self.doc_cycle = None;
         if self.state.active_doc == Some(panel) {
             self.state.active_doc = self.state.docs.first().copied();
         }
@@ -2179,6 +2403,20 @@ impl<M: 'static> DockHost<M> {
         measure(font, &text, style).width + 2 * metrics.tab_pad
     }
 
+    fn doc_tab_width(
+        &self,
+        title: &str,
+        font: Option<&Font>,
+        style: TextStyle,
+        metrics: &ThemeMetrics,
+    ) -> i32 {
+        let mut width = self.tab_width(title, font, style, metrics);
+        if self.tab_close_buttons {
+            width += doc_tab_close_size(metrics) + 2;
+        }
+        width
+    }
+
     fn rebuild_tabs(
         &mut self,
         size: Size,
@@ -2188,8 +2426,8 @@ impl<M: 'static> DockHost<M> {
     ) {
         let geometry = self.geometry(size, metrics);
         self.tabs.clear();
-        // Documents: flat top tabs, then two scroll arrows and one close button at the
-        // strip's right end (VS2002's document strip).
+        // Documents: flat top tabs, then two scroll arrows, VS2002's "Active Files"
+        // drop-down (when enabled) and the one active-document close button.
         let docs: Vec<(usize, WidgetId, String, i32)> = self
             .state
             .docs
@@ -2198,24 +2436,51 @@ impl<M: 'static> DockHost<M> {
             .filter_map(|(index, id)| {
                 let entry = self.entry(*id)?;
                 (!entry.closed).then(|| {
-                    (
-                        index,
-                        *id,
-                        entry.title.clone(),
-                        self.tab_width(&entry.title, font, style, metrics),
-                    )
+                    let caption = self.caption_for(entry);
+                    let width = self.doc_tab_width(&caption, font, style, metrics);
+                    (index, *id, caption, width)
                 })
             })
             .collect();
         let strip = geometry.doc_tabs;
         let close_size = tool_caption_height(metrics).clamp(14, 20);
         let arrow_size = close_size;
-        let controls = if docs.is_empty() {
-            0
+        let mut tabs_right = strip.right();
+        if docs.is_empty() {
+            self.doc_arrows = [Rect::default(); 2];
+            self.doc_close = None;
+            self.doc_menu = None;
         } else {
-            2 * arrow_size + close_size + 6
-        };
-        let tabs_right = (strip.right() - controls).max(strip.x);
+            let mut right_edge = strip.right() - 3;
+            let close = Rect::new(
+                right_edge - close_size,
+                strip.y + (strip.height - close_size) / 2,
+                close_size,
+                close_size,
+            );
+            right_edge = close.x - 2;
+            let menu = self.active_files_menu.then(|| {
+                let rect = Rect::new(
+                    right_edge - arrow_size,
+                    strip.y + (strip.height - arrow_size) / 2,
+                    arrow_size,
+                    arrow_size,
+                );
+                right_edge = rect.x - 2;
+                rect
+            });
+            let right = Rect::new(
+                right_edge - arrow_size,
+                strip.y + (strip.height - arrow_size) / 2,
+                arrow_size,
+                arrow_size,
+            );
+            let left = Rect::new(right.x - arrow_size, right.y, arrow_size, arrow_size);
+            self.doc_arrows = [left, right];
+            self.doc_close = Some(close);
+            self.doc_menu = menu;
+            tabs_right = (left.x - 1).max(strip.x);
+        }
         let active_pos = docs
             .iter()
             .position(|(_, id, ..)| Some(*id) == self.state.active_doc);
@@ -2248,20 +2513,26 @@ impl<M: 'static> DockHost<M> {
         }
         let mut x = strip.x + metrics.tab_top;
         let mut shown = 0;
+        let glyph = doc_tab_close_size(metrics);
         for (_, id, title, width) in docs.iter().skip(self.doc_first) {
             if x + width > tabs_right {
                 break;
             }
+            let tab_height = metrics.tab_height.max(12);
+            let tab_y = strip.y + metrics.tab_top;
+            let close = self.tab_close_buttons.then(|| {
+                Rect::new(
+                    x + width - glyph - 2,
+                    tab_y + (tab_height - glyph) / 2,
+                    glyph,
+                    glyph,
+                )
+            });
             self.tabs.push(TabHit {
                 panel: *id,
                 title: title.clone(),
-                rect: Rect::new(
-                    x,
-                    strip.y + metrics.tab_top,
-                    *width,
-                    metrics.tab_height.max(12),
-                ),
-                close: None,
+                rect: Rect::new(x, tab_y, *width, tab_height),
+                close,
                 zone: None,
                 group: None,
             });
@@ -2270,24 +2541,7 @@ impl<M: 'static> DockHost<M> {
         }
         self.doc_overflow = self.doc_first > 0 || self.doc_first + shown < docs.len();
         if docs.is_empty() {
-            self.doc_arrows = [Rect::default(); 2];
-            self.doc_close = None;
-        } else {
-            let close = Rect::new(
-                strip.right() - close_size - 3,
-                strip.y + (strip.height - close_size) / 2,
-                close_size,
-                close_size,
-            );
-            let right = Rect::new(
-                close.x - arrow_size - 2,
-                strip.y + (strip.height - arrow_size) / 2,
-                arrow_size,
-                arrow_size,
-            );
-            let left = Rect::new(right.x - arrow_size, right.y, arrow_size, arrow_size);
-            self.doc_arrows = [left, right];
-            self.doc_close = Some(close);
+            self.doc_menu_commands.clear();
         }
         // Bottom tabs for each zone group with more than one visible member.
         for zone in 0..4 {
@@ -2614,6 +2868,7 @@ impl<M: 'static> DockHost<M> {
     }
 
     fn activate_user(&mut self, panel: WidgetId, cx: &mut EventCx<'_, M>) {
+        self.doc_cycle = None;
         let Some((document, panel_id)) = self
             .entry(panel)
             .map(|entry| (entry.document, entry.panel_id.clone()))
@@ -2622,6 +2877,7 @@ impl<M: 'static> DockHost<M> {
         };
         if document {
             self.active_group = None;
+            self.note_recent(panel);
             if self.state.active_doc != Some(panel) {
                 self.state.active_doc = Some(panel);
                 if let Some(message) = &self.on_activate {
@@ -2704,16 +2960,72 @@ impl<M: 'static> DockHost<M> {
         if !self.drag.active && distance >= 4 {
             self.drag.active = true;
         }
-        if self.drag.active {
-            let (target, rect) = match self.drop_at(point, self.base.size()) {
-                Some((target, rect)) => (Some(target), Some(rect)),
-                None => (None, None),
-            };
-            self.drag.target = target;
-            self.drag.target_rect = rect;
+        if self.drag.reorder {
+            // Leaving the strip vertically turns the gesture back into a normal dock drag
+            // (SM_CXDRAG is 4 px; the strip's own band is the reorder target).
+            let strip = self.geometry(self.base.size(), &self.metrics).doc_tabs;
+            if !strip.is_empty() && (point.y < strip.y || point.y >= strip.bottom()) {
+                self.drag.reorder = false;
+            }
         }
-        let _ = panel;
+        if self.drag.active {
+            if self.drag.reorder {
+                self.drag.target = None;
+                self.drag.target_rect = None;
+                if self.reorder_document(panel, point) {
+                    self.drag.reorder_changed = true;
+                    cx.notify = Some(Notify::Layout);
+                }
+            } else {
+                let (target, rect) = match self.drop_at(point, self.base.size()) {
+                    Some((target, rect)) => (Some(target), Some(rect)),
+                    None => (None, None),
+                };
+                self.drag.target = target;
+                self.drag.target_rect = rect;
+            }
+        }
         cx.request_redraw();
+    }
+
+    /// Moves `panel` to the slot under `point.x` among the visible document tabs. Returns
+    /// whether the order changed.
+    fn reorder_document(&mut self, panel: WidgetId, point: Point) -> bool {
+        let Some(from) = self.state.docs.iter().position(|id| *id == panel) else {
+            return false;
+        };
+        let visible: Vec<(WidgetId, Rect)> = self
+            .tabs
+            .iter()
+            .filter(|tab| tab.zone.is_none())
+            .map(|tab| (tab.panel, tab.rect))
+            .collect();
+        if visible.is_empty() {
+            return false;
+        }
+        let mut target = None;
+        for (id, rect) in &visible {
+            if point.x < rect.x + rect.width / 2 {
+                target = self.state.docs.iter().position(|other| other == id);
+                break;
+            }
+        }
+        let mut target = target.unwrap_or_else(|| {
+            visible
+                .last()
+                .and_then(|(id, _)| self.state.docs.iter().position(|other| other == id))
+                .map_or(self.state.docs.len(), |index| index + 1)
+        });
+        if target > from {
+            target -= 1;
+        }
+        if target == from {
+            return false;
+        }
+        let id = self.state.docs.remove(from);
+        let target = target.min(self.state.docs.len());
+        self.state.docs.insert(target, id);
+        true
     }
 
     fn emit_state(&self, panel: WidgetId, state: DockPanelState, cx: &mut EventCx<'_, M>) {
@@ -2722,6 +3034,22 @@ impl<M: 'static> DockHost<M> {
         {
             cx.emit(message(&entry.panel_id, state));
         }
+    }
+
+    /// Reports the documents' new left-to-right order after a user drag.
+    fn emit_document_order(&self, cx: &mut EventCx<'_, M>) {
+        let Some(message) = &self.on_document_order_changed else {
+            return;
+        };
+        let order: Vec<&str> = self
+            .state
+            .docs
+            .iter()
+            .filter_map(|id| self.entry(*id))
+            .filter(|entry| !entry.closed)
+            .map(|entry| entry.panel_id.as_str())
+            .collect();
+        cx.emit(message(&order));
     }
 
     /// Floats a docked pane where its caption is (double-click, or a drop outside the host).
@@ -2754,6 +3082,17 @@ impl<M: 'static> DockHost<M> {
         let Some(panel) = drag.panel else {
             return;
         };
+        if drag.reorder {
+            if drag.active && drag.reorder_changed {
+                self.emit_document_order(cx);
+                if let Some(message) = &self.on_layout_changed {
+                    cx.emit(message());
+                }
+                cx.notify = Some(Notify::Layout);
+            }
+            cx.request_redraw();
+            return;
+        }
         if drag.active {
             if let Some(target) = drag.target {
                 let was_floating = self
@@ -3057,6 +3396,11 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
         true
     }
 
+    /// Middle-click tab closing needs the middle button, which only "all buttons" widgets get.
+    fn wants_all_buttons(&self) -> bool {
+        self.middle_click_closes
+    }
+
     fn wants(&self) -> crate::widget::Wants {
         crate::widget::Wants {
             arrows: false,
@@ -3174,6 +3518,7 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
                     rect: geometry.doc_tabs.translate(offset),
                     arrows: self.doc_arrows.map(|rect| rect.translate(offset)),
                     close: self.doc_close.map(|rect| rect.translate(offset)),
+                    menu: self.doc_menu.map(|rect| rect.translate(offset)),
                     overflow: self.doc_overflow,
                     active_closable,
                 },
@@ -3295,8 +3640,28 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
         }
     }
 
+    fn menu_command(&mut self, command: u64, cx: &mut EventCx<'_, M>) {
+        if let Some(id) = self.doc_menu_commands.get(command as usize).copied()
+            && self.entry(id).is_some_and(|entry| !entry.closed)
+        {
+            self.activate_user(id, cx);
+            cx.notify = Some(Notify::Layout);
+        }
+    }
+
     fn pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {
         let point = event.position;
+        // A middle-click closes the tab under the pointer (VS2003+, opt-in).
+        if event.button == MouseButton::Middle {
+            if event.kind == PointerKind::Down
+                && self.middle_click_closes
+                && let Some(tab) = self.hit_tab(point)
+                && self.entry(tab.panel).is_some_and(|entry| entry.closable)
+            {
+                self.close_user(tab.panel, cx);
+            }
+            return;
+        }
         match event.kind {
             PointerKind::Down => {
                 let auto = self
@@ -3351,6 +3716,33 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
                     }
                     return;
                 }
+                if let Some(menu) = self.doc_menu
+                    && menu.contains(point)
+                {
+                    let mut popup = Menu::new();
+                    let mut commands = Vec::new();
+                    for id in &self.state.docs {
+                        let Some(entry) = self.entry(*id) else {
+                            continue;
+                        };
+                        if entry.closed {
+                            continue;
+                        }
+                        popup = popup.item(
+                            MenuItem::new(self.caption_for(entry))
+                                .checked(self.state.active_doc == Some(*id))
+                                .command(commands.len() as u64),
+                        );
+                        commands.push(*id);
+                    }
+                    if !commands.is_empty() {
+                        self.doc_menu_commands = commands;
+                        let strip = self.geometry(self.base.size(), &self.metrics).doc_tabs;
+                        let anchor = Rect::new(strip.right(), strip.bottom(), 0, 0);
+                        cx.popup_widget_menu(popup, anchor, crate::popup::Placement::BelowRight);
+                    }
+                    return;
+                }
                 if self.doc_overflow {
                     for (index, arrow) in self.doc_arrows.iter().enumerate() {
                         if arrow.contains(point) {
@@ -3373,6 +3765,15 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
                     }
                     self.activate_user(tab.panel, cx);
                     self.start_drag(tab.panel, point);
+                    if self.entry(tab.panel).is_some_and(|entry| entry.document) {
+                        self.drag.reorder = true;
+                        self.drag.reorder_origin = self
+                            .state
+                            .docs
+                            .iter()
+                            .position(|id| *id == tab.panel)
+                            .unwrap_or(0);
+                    }
                 }
             }
             PointerKind::Move => {
@@ -3435,27 +3836,72 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
         if !event.pressed {
             return false;
         }
+        if event.key == Key::Escape && self.drag.reorder {
+            // Cancel a tab reorder and put the document back where it started.
+            let drag = std::mem::take(&mut self.drag);
+            if let Some(panel) = drag.panel
+                && let Some(from) = self.state.docs.iter().position(|id| *id == panel)
+            {
+                self.state.docs.remove(from);
+                let at = drag.reorder_origin.min(self.state.docs.len());
+                self.state.docs.insert(at, panel);
+                self.state.active_doc = Some(panel);
+            }
+            cx.notify = Some(Notify::Layout);
+            return true;
+        }
         if event.key == Key::Escape && self.flyout.is_some() {
             self.clear_flyout();
             cx.notify = Some(Notify::Layout);
             return true;
         }
-        // VS2002 cycles panes with F6; Ctrl+F6 (and Ctrl+Tab) cycles the documents.
+        // Ctrl+F4 closes the active document (VS2002's Window → Close).
+        if event.key == Key::F(4) && m.ctrl && !m.alt && !m.shift {
+            if let Some(id) = self.state.active_doc {
+                self.close_user(id, cx);
+            }
+            return true;
+        }
+        // Ctrl+Tab and Ctrl+Shift+Tab walk the document list in most-recently-used order;
+        // VS2002 cycles panes with F6 and Ctrl+F6 cycles the documents too.
         let document_cycle = event.key == Key::Tab || (event.key == Key::F(6) && m.ctrl);
         if document_cycle && m.ctrl && !m.alt && !self.state.docs.is_empty() {
-            let active = self.state.active_doc.unwrap_or(self.state.docs[0]);
-            let index = self
-                .state
-                .docs
-                .iter()
-                .position(|id| *id == active)
-                .unwrap_or(0);
-            let next = if m.shift {
-                (index + self.state.docs.len() - 1) % self.state.docs.len()
-            } else {
-                (index + 1) % self.state.docs.len()
+            if self.doc_cycle.is_none() {
+                self.sync_mru();
+                let active = self.state.active_doc.unwrap_or(self.state.docs[0]);
+                let cursor = self
+                    .doc_mru
+                    .iter()
+                    .position(|id| *id == active)
+                    .unwrap_or(0);
+                self.doc_cycle = Some(DocCycle {
+                    order: self.doc_mru.clone(),
+                    cursor,
+                });
+            }
+            let Some(cycle) = self.doc_cycle.as_mut() else {
+                return false;
             };
-            let id = self.state.docs[next];
+            let len = cycle.order.len();
+            let mut cursor = cycle.cursor;
+            // Skip documents the user closed since the sequence began.
+            for _ in 0..len {
+                cursor = if m.shift {
+                    (cursor + len - 1) % len
+                } else {
+                    (cursor + 1) % len
+                };
+                if self
+                    .state
+                    .entries
+                    .iter()
+                    .any(|entry| entry.id == cycle.order[cursor] && !entry.closed)
+                {
+                    break;
+                }
+            }
+            cycle.cursor = cursor;
+            let id = cycle.order[cursor];
             self.state.active_doc = Some(id);
             self.active_group = None;
             if let Some(entry) = self.entry(id)
@@ -3543,6 +3989,11 @@ fn paint_splitter(cx: &mut PaintCx<'_>, rect: Rect, vertical: bool) {
     }
 }
 
+/// The side of a document tab's little close glyph.
+fn doc_tab_close_size(metrics: &ThemeMetrics) -> i32 {
+    (metrics.tab_height.clamp(12, 28) - 6).clamp(8, 12)
+}
+
 fn paint_document_tabs(
     cx: &mut PaintCx<'_>,
     tabs: &[TabHit],
@@ -3570,7 +4021,9 @@ fn paint_document_tabs(
         let selected = active == Some(tab.panel);
         let title = crate::text::parse_mnemonic(&tab.title).0;
         let size = cx.measure(&title, style);
-        let text_x = rect.x + (rect.width - size.width) / 2;
+        let close = tab.close.map(|rect| rect.translate(origin));
+        let text_right = close.map_or(rect.right(), |close| close.x);
+        let text_x = rect.x + ((text_right - rect.x) - size.width) / 2;
         if selected {
             // The active tab rises two pixels, joins the pane below and gets the dark
             // one-pixel outline real VS2002 document tabs have.
@@ -3617,8 +4070,19 @@ fn paint_document_tabs(
                 scheme.button_shadow,
             );
         }
+        if let Some(close) = close {
+            paint_close_glyph(
+                cx,
+                close,
+                if selected {
+                    scheme.button_text
+                } else {
+                    scheme.gray_text
+                },
+            );
+        }
     }
-    // Two scroll arrows and one close button at the strip's right end.
+    // Two scroll arrows, the "Active Files" drop-down and one close button at the right.
     let enabled = if strip.overflow {
         scheme.button_text
     } else {
@@ -3626,6 +4090,9 @@ fn paint_document_tabs(
     };
     for (index, rect) in strip.arrows.iter().enumerate() {
         paint_document_arrow(cx, *rect, index == 0, enabled);
+    }
+    if let Some(menu) = strip.menu {
+        paint_document_down(cx, menu, scheme.button_text);
     }
     if let Some(close) = strip.close {
         if strip.active_closable {
@@ -3652,6 +4119,16 @@ fn paint_document_arrow(cx: &mut PaintCx<'_>, rect: Rect, left: bool, color: Col
         rect.y + (rect.height - 7) / 2,
     );
     cx.list().pattern(origin, rows, color);
+}
+
+/// The small down triangle of the "Active Files" drop-down.
+fn paint_document_down(cx: &mut PaintCx<'_>, rect: Rect, color: Color) {
+    const DOWN: [&str; 4] = ["#######", ".#####.", "..###..", "...#..."];
+    let origin = Point::new(
+        rect.x + (rect.width - 7) / 2,
+        rect.y + (rect.height - 4) / 2,
+    );
+    cx.list().pattern(origin, &DOWN, color);
 }
 
 fn paint_auto_tab(cx: &mut PaintCx<'_>, tab: &AutoTab, origin: Point, active: bool) {

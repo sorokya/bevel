@@ -448,6 +448,9 @@ pub struct EventCx<'a, M> {
     pub(crate) timer: Option<Option<std::time::Duration>>,
     /// A popup menu to show at a widget-relative point.
     pub(crate) menu: Option<(crate::menu::Menu<M>, Point)>,
+    /// A menu owned by this widget: its items carry commands, and choosing one calls the
+    /// widget's `menu_command`.
+    pub(crate) widget_menu: Option<(crate::menu::Menu<M>, Rect, crate::popup::Placement)>,
     /// The active theme's layout metrics, or Classic's when no data theme is set.
     pub(crate) metrics: ThemeMetrics,
     /// Flat command bars, or the theme's native menus and toolbars.
@@ -467,6 +470,7 @@ impl<'a, M> EventCx<'a, M> {
             popup: None,
             timer: None,
             menu: None,
+            widget_menu: None,
             metrics: ThemeMetrics::default(),
             command_bar_style: CommandBarStyle::Native,
         }
@@ -521,6 +525,19 @@ impl<'a, M> EventCx<'a, M> {
     /// button's drop-down menu.
     pub(crate) fn popup_menu(&mut self, menu: crate::menu::Menu<M>, point: Point) {
         self.menu = Some((menu, point));
+    }
+
+    /// Shows a menu whose items carry [`MenuItem::command`](crate::MenuItem::command)
+    /// values. When one is chosen, `WidgetImpl::menu_command` gets its command; the menu
+    /// uses the normal menu loop (gutter, padding, hot tracking, keyboard and the active
+    /// command-bar style).
+    pub(crate) fn popup_widget_menu(
+        &mut self,
+        menu: crate::menu::Menu<M>,
+        anchor: Rect,
+        placement: crate::popup::Placement,
+    ) {
+        self.widget_menu = Some((menu, anchor, placement));
     }
 
     pub(crate) fn close_popup(&mut self) {
@@ -943,6 +960,9 @@ pub(crate) mod sealed {
         /// The widget's popup closed: chosen, dismissed by an outside click, Esc, or the
         /// window losing focus.
         fn popup_closed(&mut self, _cx: &mut EventCx<'_, M>) {}
+        /// A command of a menu this widget opened with `EventCx::popup_widget_menu` was
+        /// chosen ([`MenuItem::command`](crate::MenuItem::command)).
+        fn menu_command(&mut self, _command: u64, _cx: &mut EventCx<'_, M>) {}
         /// The widget's annotation popup closed: the caret left the call, `)` was typed,
         /// Esc, or another popup replaced it.
         fn hint_closed(&mut self, _cx: &mut EventCx<'_, M>) {}

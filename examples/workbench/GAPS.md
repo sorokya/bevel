@@ -75,10 +75,14 @@ tool windows have captions with pin/close and bottom tabs for sibling windows.
 
 **Now.** M5's `DockHost` does both. The workbench uses document tabs for Start Page/designer/
 code and tool captions for the rest. Dragging a tab re-docks it; double-clicking a caption or
-floating title bar toggles the pane.
+floating title bar toggles the pane. The strip has the M6 behaviours: drag-to-reorder
+(4 px threshold, Esc cancels), the VS2002 `DirtyMarker::Star` modified marker (`*`), optional
+per-tab close glyphs and middle-click (both off in the workbench, as in VS2002), the single ×,
+and the ▼ "Active Files" drop-down that lists every open document with the active one checked;
+choosing one activates and scrolls it into view. Ctrl+Tab / Ctrl+Shift+Tab walk the documents in
+MRU order and Ctrl+F4 closes the active one.
 
-**Still wanted.** The M5 gaps remain: tab drag-to-reorder, a second document group (tile), a
-modified `*` marker, a close button on every tab, and the overflow dropdown.
+**Still wanted.** A second document group (tile) and a splitter between document groups.
 
 ### 5. Office-XP flat menus, toolbars and the icon gutter (closed)
 
@@ -181,8 +185,9 @@ and programmatic jumps. `.` opens a VS.NET-style member list for `this`, `button
 `textBox1`, `checkBox1`, `MessageBox` and `Console` (16×16 kind glyphs and a grey type column
 from `CompletionStyle::IntelliSense`), and `(` shows parameter info with three
 `MessageBox.Show` overloads, the current argument bold and a `1 of n` counter. Ctrl+Space
-offers the file's types and keywords. The symbol table is a small fake table in the example.
-There is still no outlining, find/replace in the editor, or tab modified marker.
+offers the file's types and keywords. Typing marks Form1.cs dirty in the document tab (`*`),
+and File > Save clears it. The symbol table is a small fake table in the example.
+There is still no outlining or find/replace in the editor.
 
 **Still wanted.** A real semantic model (Roslyn/LSP), an outline/fold model, find/replace, a
 navigation bar, and a modified flag the document tab can draw.

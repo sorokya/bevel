@@ -34,7 +34,7 @@ host floats the pane as its own tool window. `Ui::dock_tool`, `dock_document`,
 share the left zone, Messages is at the bottom, and Form1/Unit1.cpp/Unit1.h are document tabs.
 View → Float Active Pane / Dock Active Pane (Ctrl+Shift+F / Ctrl+Shift+D) exercise the API.
 
-**Still wanted.** Document tab reordering/splitting and the overflow dropdown.
+**Still wanted.** A second document group (splitting the editor area into tiles).
 
 ### 2. Tool-window captions, close and pin buttons, auto-hide
 
@@ -59,10 +59,17 @@ group. Tabs can be reordered, split into a second group, and have close buttons 
 modified marker (`*`). Overflow tabs scroll or move to a dropdown list.
 
 **Partly.** The central document group is real: `Ui::dock_document` adds VS2002-style flat
-top tabs with a raised active tab, grey inactive labels, Ctrl+Tab / Ctrl+Shift+Tab switching,
-scroll arrows and one active-document close `×` at the strip's right end. Documents fill the
-area below the strip. There is no drag-to-reorder, no second document group, no modified
-marker and no overflow dropdown yet; overflow tabs scroll with the arrows.
+top tabs with a raised active tab, grey inactive labels, drag-to-reorder (a 4 px
+`SM_CXDRAG` threshold, live as the pointer crosses tab midpoints, Esc cancels, and
+`on_document_order_changed` reports the new order), Ctrl+Tab / Ctrl+Shift+Tab in
+most-recently-used order, Ctrl+F4 to close, scroll arrows and one active-document close `×` at
+the strip's right end. The strip can show VS2002's ▼ "Active Files" list
+(`active_files_menu(true)`, choosing a row activates and scrolls it into view) and optional
+per-tab close glyphs or middle-click closing (`tab_close_buttons`, `middle_click_closes`); the
+C++Builder-style Studio leaves those off, as CB5 did. Documents fill the area below the strip.
+A modified marker exists (`Ui::set_panel_dirty`), but the Studio keeps the CB5 default
+`DirtyMarker::None` (the Workbench uses the VS2002 `*`). There is still no second document
+group (tile) and no splitter between document groups.
 
 ### 4. Dock layout serialization and per-project restore
 

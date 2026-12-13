@@ -815,6 +815,7 @@ impl<M: Send + 'static> Ui<M> {
         let id = panel.panel_id().to_owned();
         let closable = panel.is_closable();
         let pinnable = panel.is_pinnable();
+        let dirty = panel.is_dirty();
         let document = document || panel.is_document();
         let panel = self.add(host, panel);
         let content = self.add(panel, content);
@@ -831,6 +832,7 @@ impl<M: Send + 'static> Ui<M> {
                     document,
                     closable,
                     pinnable,
+                    dirty,
                 },
             );
         });
@@ -941,6 +943,29 @@ impl<M: Send + 'static> Ui<M> {
             && let Some(host) = downcast_mut::<M, crate::DockHost<M>>(&mut *entry.widget)
         {
             host.activate_panel(panel.id);
+            let form = entry.form;
+            self.invalidate(form);
+        }
+    }
+
+    /// Marks a panel modified or saved. The host draws its configured
+    /// [`DirtyMarker`](crate::DirtyMarker)
+    /// (a " *" suffix with [`DirtyMarker::Star`](crate::DirtyMarker::Star)). Silent.
+    pub fn set_panel_dirty(&mut self, panel: Handle<crate::DockPanel>, dirty: bool) {
+        if let Some(entry) = self.widgets.get_mut(panel.id) {
+            if let Some(widget) = downcast_mut::<M, crate::DockPanel>(&mut *entry.widget) {
+                widget.set_dirty(dirty);
+            }
+            let form = entry.form;
+            self.invalidate(form);
+        }
+        let Some(host) = self.host_owning(panel.id) else {
+            return;
+        };
+        if let Some(entry) = self.widgets.get_mut(host)
+            && let Some(host) = downcast_mut::<M, crate::DockHost<M>>(&mut *entry.widget)
+        {
+            host.set_panel_dirty(panel.id, dirty);
             let form = entry.form;
             self.invalidate(form);
         }
@@ -1869,6 +1894,7 @@ impl<M: Send + 'static> Ui<M> {
             popup,
             timer,
             menu,
+            widget_menu,
             ..
         } = cx;
         if let Some(request) = popup {
@@ -1877,6 +1903,10 @@ impl<M: Send + 'static> Ui<M> {
         if let Some((menu, point)) = menu {
             let origin = self.widgets[id].rect.origin();
             self.popup_menu(form, menu, point + origin);
+        }
+        if let Some((menu, anchor, placement)) = widget_menu {
+            let origin = self.widgets[id].rect.origin();
+            self.open_widget_menu(form, id, menu, anchor.translate(origin), placement);
         }
         if let Some(timer) = timer {
             self.timers.retain(|(_, widget)| *widget != id);

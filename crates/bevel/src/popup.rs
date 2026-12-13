@@ -22,6 +22,9 @@ pub(crate) struct PopupId(pub u64);
 pub(crate) enum Placement {
     /// Below the anchor, left edges lined up (dropdowns, menu bar menus). Flips above.
     Below,
+    /// Below the anchor, right edges lined up (a document strip's overflow list). Flips
+    /// above.
+    BelowRight,
     /// To the right of the anchor, top edges lined up (submenus). Flips to the left.
     Right,
     /// With its top-left corner at the anchor's top-left (context menus). Flips up and left.
@@ -75,6 +78,16 @@ pub(crate) fn place(anchor: Rect, size: Size, placement: Placement, bounds: Rect
                 above
             };
             (slide_x(anchor.x), y)
+        }
+        Placement::BelowRight => {
+            let below = anchor.bottom();
+            let above = anchor.y - size.height;
+            let y = if fits_y(below) || !fits_y(above) {
+                below
+            } else {
+                above
+            };
+            (slide_x(anchor.right() - size.width), y)
         }
         Placement::Right => {
             // Win32 overlaps a submenu with its parent's border by a few pixels.

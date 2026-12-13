@@ -372,6 +372,7 @@ fn native_popup(
 
     let (corner, adjust) = match entry.placement {
         Placement::Below => (WindowAnchor::BottomLeft, Adjust::SLIDE_X | Adjust::FLIP_Y),
+        Placement::BelowRight => (WindowAnchor::BottomRight, Adjust::SLIDE_X | Adjust::FLIP_Y),
         Placement::Right => (WindowAnchor::TopRight, Adjust::FLIP_X | Adjust::SLIDE_Y),
         Placement::At => (
             WindowAnchor::TopLeft,

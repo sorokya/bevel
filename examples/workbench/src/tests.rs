@@ -552,3 +552,27 @@ fn code_completion_lists_csharp_members_and_parameter_info() {
         "three overloads"
     );
 }
+
+#[test]
+fn typing_marks_the_code_document_dirty_and_save_clears_it() {
+    let mut h = harness();
+    let (dock, doc, memo) = (h.app().outer, h.app().code_doc, h.app().code);
+    h.ui().activate_panel(doc);
+    h.render();
+    h.ui()[memo].set_text("int x;");
+    h.ui()[memo].set_caret(0);
+    h.focus_widget(memo);
+    h.type_text(" ");
+    assert_eq!(h.ui()[dock].is_panel_dirty("code"), Some(true));
+    assert_eq!(
+        h.ui()[dock].document_caption("code").as_deref(),
+        Some("Form1.cs *"),
+        "the VS2002 host appends the star"
+    );
+    h.send(Msg::Save);
+    assert_eq!(h.ui()[dock].is_panel_dirty("code"), Some(false));
+    assert_eq!(
+        h.ui()[dock].document_caption("code").as_deref(),
+        Some("Form1.cs")
+    );
+}
