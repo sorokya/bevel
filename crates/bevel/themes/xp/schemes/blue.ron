@@ -283,6 +283,7 @@ Scheme(
         "scrollbar_track_top": "#eeede5",
         "scrollbar_track_bottom": "#fefefb",
         "caption_bevel_x": "#004be7",
+        "info_background": "#ffffe1",
     },
     metrics: Metrics(
         border_width: 2,

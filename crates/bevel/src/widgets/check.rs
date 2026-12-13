@@ -234,6 +234,7 @@ impl<M: 'static> WidgetImpl<M> for CheckBox<M> {
             name: parse_mnemonic(&self.caption).0,
             value: None,
             checked: Some(self.state),
+            description: None,
         }
     }
 
@@ -408,6 +409,7 @@ impl<M: 'static> WidgetImpl<M> for RadioButton<M> {
             } else {
                 CheckState::Unchecked
             }),
+            description: None,
         }
     }
 

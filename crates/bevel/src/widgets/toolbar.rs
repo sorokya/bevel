@@ -73,16 +73,23 @@ impl<M> std::fmt::Debug for ToolButton<M> {
 
 impl<M> ToolButton<M> {
     fn with_style(style: ToolButtonStyle, caption: impl Into<String>) -> Self {
+        let caption = caption.into();
+        // A Win32 toolbar shows the button's text as its tooltip unless the app sets another.
+        let hint = if matches!(style, ToolButtonStyle::Separator | ToolButtonStyle::Divider) {
+            String::new()
+        } else {
+            caption.clone()
+        };
         Self {
             style,
-            caption: caption.into(),
+            caption,
             image: None,
             enabled: true,
             down: false,
             grouped: false,
             allow_all_up: false,
             width: 8,
-            hint: String::new(),
+            hint,
             on_click: None,
             menu: None,
         }
@@ -295,7 +302,7 @@ impl<M: 'static> ToolBar<M> {
     }
 
     /// The tooltip text of a button.
-    pub fn hint(&self, index: usize) -> Option<&str> {
+    pub fn button_hint(&self, index: usize) -> Option<&str> {
         self.buttons.get(index).map(|b| b.hint.as_str())
     }
 
@@ -779,7 +786,30 @@ impl<M: 'static> WidgetImpl<M> for ToolBar<M> {
             name: String::new(),
             value: None,
             checked: None,
+            description: None,
         }
+    }
+
+    /// A button's hint, or the toolbar's own when it has one.
+    fn hint_at(
+        &self,
+        point: Point,
+        font: Option<&Font>,
+        style: TextStyle,
+        metrics: &ThemeMetrics,
+        command_bar: CommandBarStyle,
+    ) -> Option<&str> {
+        self.layout(font, style, metrics, command_bar)
+            .iter()
+            .position(|rect| rect.contains(point))
+            .and_then(|index| {
+                let hint = &self.buttons[index].hint;
+                (!hint.is_empty()).then_some(hint.as_str())
+            })
+            .or_else(|| {
+                let hint = &self.base.hint;
+                (!hint.is_empty()).then_some(hint.as_str())
+            })
     }
 
     /// As tall as the buttons, with the border and margins (29 px for 22 px buttons).

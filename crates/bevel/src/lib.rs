@@ -47,6 +47,7 @@ mod scroll;
 mod task;
 mod text;
 pub mod theme;
+mod tooltip;
 mod widget;
 pub mod widgets;
 
@@ -68,6 +69,7 @@ pub use task::{MaybeSend, Task};
 pub use text::{Font, StrikeInfo, TextRole, TextStyle};
 pub use theme::classic::{Metrics, Scheme};
 pub use theme::{FontRole, FontRoles, PartMargins, PartState, Theme, ThemeMetrics, ThemePart};
+pub use tooltip::TooltipOptions;
 /// The wgpu version bevel draws with, for [`ViewportRenderer`]s.
 pub use wgpu;
 pub use widget::{Accessible, Align, Anchors, Constraints, Container, Handle, Role, Widget};

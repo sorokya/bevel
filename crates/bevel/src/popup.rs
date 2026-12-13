@@ -26,6 +26,8 @@ pub(crate) enum Placement {
     Right,
     /// With its top-left corner at the anchor's top-left (context menus). Flips up and left.
     At,
+    /// At the anchor's top-left, slid to stay inside the bounds (tooltips).
+    Tooltip,
 }
 
 /// What a popup shows, and who gets its input.
@@ -35,6 +37,8 @@ pub(crate) enum PopupOwner {
     Widget(WidgetId),
     /// A level of the form's open menu (`crate::menu`).
     Menu(usize),
+    /// The app's tooltip (`crate::tooltip`).
+    Tooltip,
 }
 
 #[derive(Debug, Clone)]
@@ -93,6 +97,7 @@ pub(crate) fn place(anchor: Rect, size: Size, placement: Placement, bounds: Rect
             };
             (slide_x(x), slide_y(y))
         }
+        Placement::Tooltip => (slide_x(anchor.x), slide_y(anchor.y)),
     };
     Rect::from_origin_size(Point::new(x, y), size)
 }
@@ -132,6 +137,7 @@ impl<M: Send + 'static> Ui<M> {
 
     /// Closes every popup (and with them any open menu).
     pub(crate) fn close_all_popups(&mut self) {
+        self.tooltip = None;
         self.truncate_popups(0);
         self.end_menu();
     }
@@ -143,6 +149,11 @@ impl<M: Send + 'static> Ui<M> {
             self.request_redraw(popup.form);
             if let PopupOwner::Widget(widget) = popup.owner {
                 self.with_widget(widget, |widget, cx| widget.popup_closed(cx));
+            }
+            if matches!(popup.owner, PopupOwner::Tooltip)
+                && let Some(tooltip) = &mut self.tooltip
+            {
+                tooltip.popup = None;
             }
         }
     }

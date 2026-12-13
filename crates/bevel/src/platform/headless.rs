@@ -375,7 +375,12 @@ impl<A: Application> Harness<A> {
     /// What the widget reports to assistive technology.
     pub fn accessible<W: Widget<A::Message>>(&self, widget: Handle<W>) -> Option<Accessible> {
         let entry = self.runner.ui.widgets.get(widget.id)?;
-        Some(entry.widget.accessible())
+        Some(
+            entry
+                .widget
+                .accessible()
+                .with_hint(&entry.widget.base().hint),
+        )
     }
 
     /// The first widget of type `W` whose accessible name is `name` (the caption without

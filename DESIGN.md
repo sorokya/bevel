@@ -492,6 +492,31 @@ buttons with the same pale/deep/checked tints. Details and sources are in
 API or the crate.
 
 
+### 7.7 Tooltips
+
+Every widget has a hint through its `Base` (`hint`, `set_hint`; the hint is also its
+accessible description). `ToolButton` defaults its hint to its caption and an explicit
+`ToolButton::hint` overrides it. The UI keeps one app-wide tooltip: the pointer resting on a
+widget starts a 500 ms initial delay, moving from one tooled widget to another while a
+tooltip is showing waits 100 ms, and a shown tooltip autopops after 5 s. The delays and an
+optional word-wrap width are `TooltipOptions`, set with `Ui::set_tooltip_options`;
+`Ui::set_tooltips_enabled` is the app-wide switch. These are programmatic setters: they send
+no messages.
+
+The tooltip is a popup from the M2 popup stack, shown below-right of the pointer (2 px right,
+20 px down) and slid to stay inside the window/monitor. A press, a key, the wheel, leaving
+the widget, opening a menu or starting a drag closes it. It is unused during a menu loop or a
+drag, as in Win32.
+
+Classic draws the box in code: `COLOR_INFOBK`/`COLOR_INFOTEXT`, a 1 px black frame and the
+measured 3/2 px content padding. XP and Vista draw `ToolTip.Background.Normal` from their
+atlases: XP keeps the yellow face with a black frame and adds the `CS_DROPSHADOW`-style 5 px
+ramp; Vista Basic uses the light `#ffffff` → `#e5e6f0` rounded box with a 1 px `#767676`
+frame. XP and Vista tooltip text uses the menu text role (Tahoma-like 8 pt and Segoe-like
+9 pt); Classic uses its 8 pt UI/menu face. The soft shadow is the same measured five-step
+alpha ramp as menus and is drawn on the CPU. Measurements and the VMs' capture names are in
+[docs/milestones/M6.md](docs/milestones/M6.md); no Microsoft art is copied.
+
 ## 8. HiDPI
 
 Authentic scaling: art is designed at 96 DPI and drawn at a **whole-number scale**.

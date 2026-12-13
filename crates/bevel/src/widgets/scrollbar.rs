@@ -127,6 +127,7 @@ impl<M: 'static> WidgetImpl<M> for ScrollBar<M> {
             name: String::new(),
             value: Some(self.scroll.pos().to_string()),
             checked: None,
+            description: None,
         }
     }
 

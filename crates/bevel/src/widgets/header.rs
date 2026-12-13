@@ -375,6 +375,7 @@ impl<M: 'static> WidgetImpl<M> for Header<M> {
             name: String::new(),
             value: None,
             checked: None,
+            description: None,
         }
     }
 

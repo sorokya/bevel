@@ -270,6 +270,7 @@ ThemeManifest(
         // unchanged.
         "combo_button_hot_border",
         "combo_button_pressed_border",
+        "info_background",
     ],
     metrics: ThemeMetrics(
         border_width: 1,
@@ -305,6 +306,7 @@ ThemeManifest(
         menu_arrow_column: 21,
         menu_shortcut_gap: 10,
         menu_shadow: 5,
+        tooltip_shadow: 5,
         toolbar_height: 28,
         toolbar_border: 2,
         toolbar_margin: 2,
@@ -692,6 +694,14 @@ ThemeManifest(
             rect: (x: 446, y: 0, width: 24, height: 23),
             margins: (left: 2, top: 2, right: 2, bottom: 2),
             content: (left: 4, top: 3, right: 4, bottom: 3),
+            text: "#000000",
+        ),
+        // M6: the tooltip box. XP keeps the Classic #ffffe1 face with a black frame; Vista
+        // Basic draws its light rounded gradient with a grey frame (measured from the VMs).
+        "ToolTip.Background.Normal": (
+            rect: (x: 359, y: 97, width: 16, height: 16),
+            margins: (left: 4, top: 4, right: 4, bottom: 4),
+            content: (left: 3, top: 3, right: 3, bottom: 3),
             text: "#000000",
         ),
         "Menu.Bar.Normal": (

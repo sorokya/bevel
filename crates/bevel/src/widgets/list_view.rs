@@ -572,6 +572,7 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
             name: String::new(),
             value: self.core.selection().map(|row| self.item(row).caption),
             checked: None,
+            description: None,
         }
     }
 

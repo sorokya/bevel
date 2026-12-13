@@ -1383,6 +1383,7 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
             name: String::new(),
             value: Some(self.text.text().to_owned()),
             checked: None,
+            description: None,
         }
     }
 

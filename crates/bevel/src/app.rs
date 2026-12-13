@@ -128,6 +128,10 @@ pub struct Ui<M> {
     pub(crate) menu: Option<crate::menu::MenuMode>,
     /// Widget timers: when each fires.
     pub(crate) timers: Vec<(web_time::Instant, WidgetId)>,
+    /// The hovered widget's tooltip, pending or shown (`crate::tooltip`).
+    pub(crate) tooltip: Option<crate::tooltip::TooltipState>,
+    pub(crate) tooltip_options: crate::tooltip::TooltipOptions,
+    pub(crate) tooltips_enabled: bool,
     /// The popup menu `popup_menu` showed, while it is open.
     pub(crate) context_menu: Option<crate::menu::Menu<M>>,
     /// The menu bar item under the pointer while no menu is open (hot tracking).
@@ -346,6 +350,9 @@ impl<M: Send + 'static> Ui<M> {
             drag_bar: None,
             drag_cancelled: false,
             timers: Vec::new(),
+            tooltip: None,
+            tooltip_options: crate::tooltip::TooltipOptions::default(),
+            tooltips_enabled: true,
             app_timers: SlotMap::with_key(),
             virtual_desktop: true,
             form_origins: HashMap::new(),
@@ -1782,6 +1789,7 @@ impl<M: Send + 'static> Ui<M> {
     /// Runs the timers due at `now` (widget timers and the menu's submenu delay). Returns
     /// when the next one is due.
     pub(crate) fn fire_timers(&mut self, now: web_time::Instant) -> Option<web_time::Instant> {
+        self.fire_tooltip_timers(now);
         let menu = self.menu_timer(now);
         let due: Vec<WidgetId> = self
             .timers
@@ -1816,6 +1824,7 @@ impl<M: Send + 'static> Ui<M> {
             .iter()
             .map(|(when, _)| *when)
             .chain(menu)
+            .chain(self.tooltip_next())
             .chain(self.app_timers.values().map(|timer| timer.next))
             .min()
     }

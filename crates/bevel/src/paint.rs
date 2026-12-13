@@ -610,6 +610,7 @@ mod tests {
                 name: String::new(),
                 value: None,
                 checked: None,
+                description: None,
             }
         }
 
@@ -825,6 +826,7 @@ mod xp_review {
                 name: String::new(),
                 value: None,
                 checked: None,
+                description: None,
             }
         }
 
@@ -1394,6 +1396,7 @@ mod xp_fidelity {
                 name: String::new(),
                 value: None,
                 checked: None,
+                description: None,
             }
         }
         fn paint(&self, cx: &mut PaintCx<'_>) {
@@ -2154,6 +2157,7 @@ mod vista_fidelity {
                 name: String::new(),
                 value: None,
                 checked: None,
+                description: None,
             }
         }
         fn paint(&self, cx: &mut PaintCx<'_>) {
@@ -2868,6 +2872,7 @@ mod vista_review {
                 name: String::new(),
                 value: None,
                 checked: None,
+                description: None,
             }
         }
 

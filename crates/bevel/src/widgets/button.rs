@@ -144,6 +144,7 @@ impl<M: 'static> WidgetImpl<M> for Button<M> {
             name: parse_mnemonic(&self.caption).0,
             value: None,
             checked: None,
+            description: None,
         }
     }
 

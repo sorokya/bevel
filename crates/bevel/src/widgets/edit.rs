@@ -601,6 +601,7 @@ impl<M: 'static> WidgetImpl<M> for Edit<M> {
                 self.text.text().to_owned()
             }),
             checked: None,
+            description: None,
         }
     }
 

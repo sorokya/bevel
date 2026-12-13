@@ -262,6 +262,10 @@ pub struct ThemeMetrics {
     /// pixels; 0 disables it (Classic). XP and Vista are measured at 5 pixels.
     #[serde(default)]
     pub menu_shadow: i32,
+    /// The width of the soft drop shadow a tooltip casts right and below, in pixels; 0
+    /// disables it (Classic). XP and Vista draw `CS_DROPSHADOW`-style shadows.
+    #[serde(default)]
+    pub tooltip_shadow: i32,
     /// A toolbar's height.
     pub toolbar_height: i32,
     /// The etched line a toolbar draws above its buttons.
@@ -445,6 +449,7 @@ impl From<Metrics> for ThemeMetrics {
             menu_shortcut_gap: default_menu_shortcut_gap(),
             menu_shortcut_gap_always: false,
             menu_shadow: 0,
+            tooltip_shadow: 0,
             toolbar_border: default_toolbar_border(),
             toolbar_margin: default_toolbar_margin(),
             toolbar_button_width: default_toolbar_button_width(),

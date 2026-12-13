@@ -1693,6 +1693,13 @@ RoundedRect(
                 border: (role: "edit_border", width: 1),
             ),
         ],
+        "ToolTip.Background.Normal": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 16, height: 16),
+                fill: Solid((role: "info_background")),
+                border: (role: "menu_text", width: 1),
+            ),
+        ],
         "Menu.Bar.Normal": [
             RoundedRect(
                 rect: (x: 0, y: 0, width: 16, height: 19),

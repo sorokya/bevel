@@ -1758,6 +1758,7 @@ impl<M: 'static> WidgetImpl<M> for PropertyGrid<M> {
             name: self.accessible_name.clone(),
             value,
             checked,
+            description: None,
         }
     }
 

@@ -243,7 +243,7 @@ impl<A: Application> Runner<A> {
         let is_popup_host = matches!(host.kind, HostKind::Popup(_));
 
         // No menu or popup open: only the menu bar's hot tracking and clicks.
-        if self.ui.menu.is_none() && self.ui.popups.is_empty() {
+        if self.ui.menu.is_none() && !self.ui.has_non_tooltip_popup() {
             let (form, hit) = match point {
                 Some(point) => self.menu_hit(window, point),
                 None => (None, MenuHit::Outside),
@@ -294,7 +294,7 @@ impl<A: Application> Runner<A> {
         // A widget's dropdown: its owner gets the pointer until it closes.
         let Some((popup, widget, size)) = self.ui.popups.iter().rev().find_map(|p| match p.owner {
             PopupOwner::Widget(widget) => Some((p.id, widget, p.size)),
-            PopupOwner::Menu(_) => None,
+            PopupOwner::Menu(_) | PopupOwner::Tooltip => None,
         }) else {
             return false;
         };
@@ -373,6 +373,7 @@ fn native_popup(
             WindowAnchor::TopLeft,
             Adjust::FLIP_X | Adjust::FLIP_Y | Adjust::SLIDE_X | Adjust::SLIDE_Y,
         ),
+        Placement::Tooltip => (WindowAnchor::TopLeft, Adjust::SLIDE_X | Adjust::SLIDE_Y),
     };
     let px = |v: i32| v * scale;
     // xdg_positioner wants an anchor rectangle at least 1×1.

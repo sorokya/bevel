@@ -342,6 +342,7 @@ impl<M: 'static> WidgetImpl<M> for DockPanel {
             name: self.title.clone(),
             value: None,
             checked: None,
+            description: None,
         }
     }
 
@@ -3040,6 +3041,7 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
             name: "Dock host".to_owned(),
             value: self.active_document_id().map(str::to_owned),
             checked: None,
+            description: None,
         }
     }
 

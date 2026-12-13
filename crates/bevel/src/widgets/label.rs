@@ -184,6 +184,7 @@ impl<M: 'static> WidgetImpl<M> for Label {
             name: self.text().0,
             value: None,
             checked: None,
+            description: None,
         }
     }
 

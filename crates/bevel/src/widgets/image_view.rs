@@ -127,6 +127,7 @@ impl<M> WidgetImpl<M> for ImageView {
             name: String::new(),
             value: None,
             checked: None,
+            description: None,
         }
     }
 

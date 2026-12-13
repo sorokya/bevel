@@ -1245,6 +1245,7 @@ impl<A: Application> Runner<A> {
                     host.modifiers = Modifiers::default();
                     host.held = input::MouseButtons::default();
                     self.focus_lost = true;
+                    self.ui.dismiss_tooltip();
                     // An auto-hide flyout closes when its window loses the focus.
                     self.ui.close_dock_flyouts();
                 }
@@ -1285,6 +1286,7 @@ impl<A: Application> Runner<A> {
                 self.pointer_moved(window_id, point);
             }
             WindowEvent::PointerLeft { .. } => {
+                self.ui.pointer_leave();
                 host.pointer = None;
                 if host.hot_caption.take().is_some() {
                     host.window.request_redraw();
@@ -1334,7 +1336,7 @@ impl<A: Application> Runner<A> {
     /// otherwise asks for a context menu when released over a client area (Win32 sends
     /// `WM_CONTEXTMENU` on `WM_RBUTTONUP`).
     fn right_button(&mut self, window_id: WindowId, pressed: bool) {
-        if self.ui.menu.is_some() || !self.ui.popups.is_empty() {
+        if self.ui.menu.is_some() || self.ui.has_non_tooltip_popup() {
             let kind = if pressed {
                 PointerKind::Down
             } else {
@@ -1421,6 +1423,7 @@ impl<A: Application> Runner<A> {
     /// The mouse wheel: the widget under the pointer scrolls, or the nearest parent that
     /// can. While a dropdown is open, it scrolls instead; menus ignore the wheel.
     fn wheel(&mut self, window_id: WindowId, delta: winit::event::MouseScrollDelta) {
+        self.ui.dismiss_tooltip();
         let Some(host) = self.hosts.get_mut(&window_id) else {
             return;
         };
@@ -1470,7 +1473,7 @@ impl<A: Application> Runner<A> {
         }
         let dropdown = self.ui.popups.iter().rev().find_map(|p| match p.owner {
             crate::popup::PopupOwner::Widget(widget) => Some(widget),
-            crate::popup::PopupOwner::Menu(_) => None,
+            crate::popup::PopupOwner::Menu(_) | crate::popup::PopupOwner::Tooltip => None,
         });
         if let Some(widget) = dropdown {
             self.ui.with_widget(widget, |w, cx| w.wheel(event, cx));
@@ -1494,6 +1497,7 @@ impl<A: Application> Runner<A> {
 
     /// Delivers a key to the window's active form.
     fn key_input(&mut self, window_id: WindowId, event: &KeyEvent) {
+        self.ui.dismiss_tooltip();
         let Some(host) = self.hosts.get(&window_id) else {
             return;
         };
@@ -1716,6 +1720,14 @@ impl<A: Application> Runner<A> {
                     modifiers,
                 );
             }
+            match target {
+                Some((form, widget)) => {
+                    let client = form_client(&self.ui, host, form);
+                    self.ui
+                        .pointer_hover(form, widget, point - client.origin(), Instant::now());
+                }
+                None => self.ui.pointer_leave(),
+            }
         }
         // Over a widget (or while one holds the pointer), the widget picks the shape.
         let cursor = match self.hosts.get(&window_id) {
@@ -1744,6 +1756,7 @@ impl<A: Application> Runner<A> {
     }
 
     fn pointer_pressed(&mut self, window_id: WindowId) {
+        self.ui.dismiss_tooltip();
         if self.popup_pointer(window_id, PointerKind::Down) {
             return;
         }
@@ -2566,6 +2579,7 @@ fn paint_popup_content<M: Send + 'static>(
             crate::command_bar::SHADOW
         }
         crate::popup::PopupOwner::Menu(_) => ui.metrics().menu_shadow.max(0),
+        crate::popup::PopupOwner::Tooltip => ui.metrics().tooltip_shadow.max(0),
         crate::popup::PopupOwner::Widget(_) => 0,
     };
     cx.list().push_clip(if shadow > 0 {
@@ -2580,6 +2594,11 @@ fn paint_popup_content<M: Send + 'static>(
             }
         }
         crate::popup::PopupOwner::Menu(level) => crate::menu::paint_popup(cx, ui, level),
+        crate::popup::PopupOwner::Tooltip => {
+            if let Some((lines, line_height, padding)) = ui.tooltip_content() {
+                crate::tooltip::paint(cx, lines, line_height, padding);
+            }
+        }
     }
     cx.list().pop_clip();
 }
@@ -2795,7 +2814,7 @@ impl<A: Application> ApplicationHandler for Runner<A> {
         // The app lost the focus to another program (not just to another of its windows):
         // menus and dropdowns close, as in Win32 (`WM_ACTIVATEAPP`).
         if std::mem::take(&mut self.focus_lost)
-            && (!self.ui.popups.is_empty() || self.ui.menu.is_some())
+            && (self.ui.has_non_tooltip_popup() || self.ui.menu.is_some())
             && !self.hosts.values().any(|host| host.focused)
         {
             log::debug!("the app lost the focus: closing popups");

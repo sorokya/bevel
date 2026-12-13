@@ -75,6 +75,7 @@ impl<M> WidgetImpl<M> for Splitter {
             name: String::new(),
             value: None,
             checked: None,
+            description: None,
         }
     }
 

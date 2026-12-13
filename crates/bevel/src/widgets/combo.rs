@@ -322,6 +322,7 @@ impl<M: 'static> WidgetImpl<M> for ComboBox<M> {
             name: String::new(),
             value: Some(self.text()),
             checked: None,
+            description: None,
         }
     }
 

@@ -285,6 +285,8 @@ Scheme(
         "menu_text": "#000000",
         "tree_glyph_outline": "#a5a5a5",
         "tree_glyph_edge": "#595959",
+        "tooltip_bottom": "#e5e6f0",
+        "tooltip_border": "#767676",
     },
     metrics: Metrics(
         border_width: 5,

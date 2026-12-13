@@ -2,9 +2,9 @@
 
 The workbench recreates Visual Studio .NET 2002's *shape* with bevel's widgets. This file lists
 the features the real environment has that the demo cannot express, with the behaviour and a
-suggested API. It also records the three gaps that the example closed in bevel (categorized
-property rows, the description pane, and the flat command bars with the icon gutter) so the
-next widget can start from them.
+suggested API. It also records the four gaps that the example closed in bevel (categorized
+property rows, the description pane, the flat command bars with the icon gutter, and toolbar
+tooltips) so the next widget can start from them.
 
 The suggestions keep the design rules in `DESIGN.md`: retained widgets, `Handle<W>`, messages
 from user actions only, no `Rc<RefCell<…>>` in app code, no new dependencies, and no per-frame
@@ -42,6 +42,15 @@ without a message.
 
 **Still wanted.** A draggable divider between grid and pane, a context-menu toggle, rich text
 (or at least a second line of help), and `F1` linking the selected property to Help.
+
+### 4. Tooltips on the toolbars
+
+**Real behaviour.** Resting on a toolbar button shows its caption in a small delayed tooltip.
+
+**Now.** Every widget has `hint`/`set_hint` and `ToolButton` defaults its hint to its caption,
+so the workbench's standard, build, Solution Explorer and Properties toolbars have tooltips
+without extra code. The delays, placement, dismissal and Classic/XP/Vista drawing are the
+library's (M6).
 
 ## Window management
 

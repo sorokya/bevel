@@ -262,6 +262,8 @@ ThemeManifest(
         "push_default_bottom",
         "push_default_inner_top",
         "list_sel_flat",
+        "tooltip_bottom",
+        "tooltip_border",
     ],
     metrics: ThemeMetrics(
         border_width: 5,
@@ -301,6 +303,7 @@ ThemeManifest(
         menu_shortcut_gap: 32,
         menu_shortcut_gap_always: true,
         menu_shadow: 5,
+        tooltip_shadow: 5,
         toolbar_height: 39,
         status_height: 48,
         header_height: 22,
@@ -650,6 +653,14 @@ ThemeManifest(
             margins: (left: 2, top: 2, right: 2, bottom: 2),
             content: (left: 4, top: 3, right: 4, bottom: 3),
             text: "#1e1e1e",
+        ),
+        // M6: the tooltip box. XP keeps the Classic #ffffe1 face with a black frame; Vista
+        // Basic draws its light rounded gradient with a grey frame (measured from the VMs).
+        "ToolTip.Background.Normal": (
+            rect: (x: 468, y: 19, width: 16, height: 16),
+            margins: (left: 4, top: 4, right: 4, bottom: 4),
+            content: (left: 6, top: 2, right: 6, bottom: 2),
+            text: "#000000",
         ),
         "Menu.Bar.Normal": (
             rect: (x: 132, y: 65, width: 16, height: 19),

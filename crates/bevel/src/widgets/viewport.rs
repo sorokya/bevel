@@ -222,6 +222,7 @@ impl<M: 'static, R: ViewportRenderer> WidgetImpl<M> for Viewport<M, R> {
             name: String::new(),
             value: None,
             checked: None,
+            description: None,
         }
     }
 

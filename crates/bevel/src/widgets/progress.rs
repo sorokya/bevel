@@ -143,6 +143,7 @@ impl<M: 'static> WidgetImpl<M> for ProgressBar {
             name: String::new(),
             value: Some(self.position.to_string()),
             checked: None,
+            description: None,
         }
     }
 

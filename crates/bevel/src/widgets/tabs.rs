@@ -542,6 +542,7 @@ impl<M: 'static> WidgetImpl<M> for TabControl<M> {
                 .get(self.strip.active)
                 .map(|c| parse_mnemonic(c).0),
             checked: None,
+            description: None,
         }
     }
 
@@ -684,6 +685,7 @@ impl<M> WidgetImpl<M> for TabSheet {
             name: parse_mnemonic(&self.caption).0,
             value: None,
             checked: None,
+            description: None,
         }
     }
 
@@ -808,6 +810,7 @@ impl<M: 'static> WidgetImpl<M> for PageControl<M> {
                 .get(self.strip.active)
                 .map(|c| parse_mnemonic(c).0),
             checked: None,
+            description: None,
         }
     }
 

@@ -1820,6 +1820,16 @@ Pattern(
                             )
             ,
         ],
+        "ToolTip.Background.Normal": [
+            // A solid base: the vertical Aero Basic gradient is painted in code from the
+            // window/tooltip_bottom roles so the 9-slice stays uniform when it stretches.
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 16, height: 16),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Solid((role: "window")),
+                border: (role: "tooltip_border", width: 1),
+            ),
+        ],
         "Menu.Bar.Normal": [
             RoundedRect(
                                 rect: (x: 0, y: 0, width: 16, height: 18),

@@ -611,6 +611,7 @@ impl<M: 'static> WidgetImpl<M> for ListBox<M> {
             name: String::new(),
             value: self.core.selection().map(|row| self.text(row)),
             checked: None,
+            description: None,
         }
     }
 

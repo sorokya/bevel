@@ -297,8 +297,15 @@ and per-row selection only.
 **Real behaviour.** Every toolbar button, palette glyph, status panel and clipped tree label
 shows a small delayed tooltip.
 
-**Needed API.** `ToolTip` popup plus `Widget::hint`/`set_hint`, as planned for a later
-milestone. `ToolButton::hint` already stores the text but nothing paints it.
+**Now.** Every widget has `hint`/`set_hint` through `Base`; the hint is also its accessible
+description. `ToolButton::new(caption)` uses the caption as its hint unless `ToolButton::hint`
+overrides it, so the main toolbar and the component palette show theirs without per-button
+code. The app-wide tooltip uses Win32's 500 ms initial delay, 5 s autopop and 100 ms reshow;
+`Ui::set_tooltip_options` changes them and `Ui::set_tooltips_enabled` turns them off. Tooltips
+are popups (their own windows on the desktop), so they can extend past the form; they hide on
+press, key, wheel, leave, menu or drag. Classic, XP and Vista Basic each draw their measured
+box. Status-panel and clipped-tree hints are still app work: the widgets have the API, but the
+examples do not set hints on those parts yet.
 
 ## Menus and commands
 

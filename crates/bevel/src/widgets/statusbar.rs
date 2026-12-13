@@ -243,6 +243,7 @@ impl<M> WidgetImpl<M> for StatusBar {
             name,
             value: None,
             checked: None,
+            description: None,
         }
     }
 

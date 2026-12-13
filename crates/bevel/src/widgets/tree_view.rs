@@ -766,6 +766,7 @@ impl<M: 'static> WidgetImpl<M> for TreeView<M> {
                 .and_then(|id| self.caption(id))
                 .map(str::to_owned),
             checked: None,
+            description: None,
         }
     }
 

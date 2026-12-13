@@ -62,6 +62,7 @@ impl<M: 'static> WidgetImpl<M> for GroupBox {
             name: parse_mnemonic(&self.caption).0,
             value: None,
             checked: None,
+            description: None,
         }
     }
 
@@ -296,6 +297,7 @@ impl<M: 'static> WidgetImpl<M> for Panel {
             name: self.caption.clone(),
             value: None,
             checked: None,
+            description: None,
         }
     }
 

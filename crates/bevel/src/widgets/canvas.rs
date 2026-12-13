@@ -393,6 +393,7 @@ impl<M: 'static> WidgetImpl<M> for Canvas<M> {
             name: String::new(),
             value: None,
             checked: None,
+            description: None,
         }
     }
 

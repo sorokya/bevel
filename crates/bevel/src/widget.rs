@@ -156,6 +156,8 @@ pub struct Base {
     pub(crate) font: Option<Font>,
     /// The point size for [`font`](Self::font); `None` keeps the theme's UI size.
     pub(crate) font_size: Option<u16>,
+    /// The tooltip text shown after the pointer rests on the widget (`TTM`'s tool text).
+    pub(crate) hint: String,
 }
 
 impl Default for Base {
@@ -174,6 +176,7 @@ impl Default for Base {
             laid_out: None,
             font: None,
             font_size: None,
+            hint: String::new(),
         }
     }
 }
@@ -360,6 +363,22 @@ macro_rules! common_widget_methods {
 
         pub fn set_font_size(&mut self, size: u16) {
             self.base.font_size = Some(size);
+        }
+
+        /// The tooltip text shown after the pointer rests on the widget.
+        pub fn hint(mut self, hint: impl Into<String>) -> Self {
+            self.base.hint = hint.into();
+            self
+        }
+
+        /// Sets the tooltip text without sending a message.
+        pub fn set_hint(&mut self, hint: impl Into<String>) {
+            self.base.hint = hint.into();
+        }
+
+        /// The widget's tooltip text.
+        pub fn hint_text(&self) -> &str {
+            &self.base.hint
         }
     };
 }
@@ -646,6 +665,17 @@ pub struct Accessible {
     /// An edit box's text (empty for password boxes).
     pub value: Option<String>,
     pub checked: Option<crate::widgets::CheckState>,
+    /// The widget's tooltip, used as its accessible description.
+    pub description: Option<String>,
+}
+
+impl Accessible {
+    /// The accessible data with the widget's hint as its description.
+    #[allow(dead_code)] // The headless harness uses it; the browser has no accessibility tree yet.
+    pub(crate) fn with_hint(mut self, hint: &str) -> Self {
+        self.description = (!hint.is_empty()).then(|| hint.to_owned());
+        self
+    }
 }
 
 pub(crate) mod sealed {
@@ -653,6 +683,7 @@ pub(crate) mod sealed {
         Accessible, Base, ChildPlacement, EventCx, Font, KeyEvent, Mnemonic, Notify, PointerEvent,
         Rect, Size, Wants, WidgetId,
     };
+    use crate::command_bar::CommandBarStyle;
     use crate::paint::PaintCx;
     use crate::text::TextStyle;
     use crate::theme::ThemeMetrics;
@@ -663,6 +694,20 @@ pub(crate) mod sealed {
         fn base(&self) -> &Base;
         fn base_mut(&mut self) -> &mut Base;
         fn accessible(&self) -> Accessible;
+        /// The tooltip text for the pointer at `point` (widget-relative), with the active
+        /// font, text style and theme metrics. The default is the widget's [`Base`] hint; a
+        /// toolbar returns its button's hint.
+        fn hint_at(
+            &self,
+            _point: crate::geometry::Point,
+            _font: Option<&Font>,
+            _style: TextStyle,
+            _metrics: &ThemeMetrics,
+            _command_bar: CommandBarStyle,
+        ) -> Option<&str> {
+            let hint = &self.base().hint;
+            (!hint.is_empty()).then_some(hint.as_str())
+        }
         /// Paints the widget into `cx.rect`.
         fn paint(&self, cx: &mut PaintCx<'_>);
         /// Paints over the widget's children, still clipped to the widget. The dock host
