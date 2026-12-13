@@ -859,7 +859,7 @@ impl Application for VistaExplorer {
                 .show_buttons(false)
                 .show_lines(false)
                 .show_root(true)
-                .bounds(0, 87, 158, 112)
+                .bounds(0, 86, 158, 112)
                 .root(TreeNode::new("Documents"))
                 .root(TreeNode::new("Pictures"))
                 .root(TreeNode::new("Music"))
@@ -883,8 +883,8 @@ impl Application for VistaExplorer {
         // surfaces.
         let mut headings = Canvas::new().bounds(0, 59, 158, 381);
         headings.draw(|drawing: &mut Drawing| {
-            drawing.text(Point::new(11, 9), "Favorite Links", Color::rgb(0x6a6a6a));
-            drawing.text(Point::new(11, 126), "Folders", Color::rgb(0x6a6a6a));
+            drawing.text(Point::new(11, 8), "Favorite Links", Color::rgb(0x6a6a6a));
+            drawing.text(Point::new(11, 125), "Folders", Color::rgb(0x6a6a6a));
         });
         form.add(headings);
 
@@ -1232,6 +1232,88 @@ fn shield_icon(drawing: &mut Drawing, x: i32, y: i32) {
     drawing.fill_rect(Rect::new(x + 4, y + 3, 3, 6), Color::rgb(0xffffff));
     drawing.fill_rect(Rect::new(x + 9, y + 3, 3, 6), Color::rgb(0xffffff));
     drawing.fill_rect(Rect::new(x + 4, y + 11, 8, 3), Color::rgb(0xffffff));
+}
+
+/// An original stand-in for the capture's 3-D mouse picture, at the measured 93×100 box.
+/// The capture's tilted outline and its grey banding were measured row by row; the art is
+/// built from fill rectangles, not sampled pixels.
+fn draw_mouse_picture(drawing: &mut Drawing) {
+    let spans: &[(i32, i32, i32)] = &[
+        (16, 46, 52),
+        (20, 44, 51),
+        (25, 39, 68),
+        (30, 35, 77),
+        (35, 31, 81),
+        (40, 24, 81),
+        (45, 18, 76),
+        (50, 12, 71),
+        (55, 7, 66),
+        (60, 5, 62),
+        (65, 5, 59),
+        (70, 7, 56),
+        (75, 12, 53),
+        (80, 22, 48),
+        (83, 27, 45),
+    ];
+    let span = |y: i32| -> (i32, i32) {
+        for pair in spans.windows(2) {
+            let (y0, l0, r0) = pair[0];
+            let (y1, l1, r1) = pair[1];
+            if (y0..=y1).contains(&y) {
+                let t = (y - y0) as f32 / (y1 - y0).max(1) as f32;
+                return (
+                    (l0 as f32 + (l1 - l0) as f32 * t) as i32,
+                    (r0 as f32 + (r1 - r0) as f32 * t) as i32,
+                );
+            }
+        }
+        (46, 52)
+    };
+    drawing.fill_rect(Rect::new(0, 0, 93, 100), Color::rgb(0xf0f0f0));
+    for y in 16..84 {
+        let (left, right) = span(y);
+        drawing.fill_rect(
+            Rect::new(left, y, right - left + 1, 1),
+            Color::rgb(0xbcbcbc),
+        );
+        if (30..76).contains(&y) {
+            drawing.fill_rect(
+                Rect::new(left + 5, y, right - left - 9, 1),
+                Color::rgb(0xd8d8d8),
+            );
+        }
+        if (40..74).contains(&y) {
+            drawing.fill_rect(
+                Rect::new(left + 11, y, right - left - 21, 1),
+                Color::rgb(0xececec),
+            );
+        }
+        if (52..70).contains(&y) {
+            drawing.fill_rect(
+                Rect::new(left + 19, y, right - left - 37, 1),
+                Color::rgb(0xffffff),
+            );
+        }
+        if (28..72).contains(&y) {
+            drawing.fill_rect(Rect::new(right - 2, y, 2, 1), Color::rgb(0x787878));
+        }
+    }
+    // The blue thumb button and the dark side notch at the top right.
+    drawing.fill_rect(Rect::new(43, 17, 25, 13), Color::rgb(0x3399ff));
+    drawing.frame_rect(Rect::new(42, 16, 27, 15), Color::rgb(0x000080));
+    drawing.fill_rect(Rect::new(53, 17, 2, 13), Color::rgb(0x7c7c7c));
+    drawing.fill_rect(Rect::new(69, 44, 11, 12), Color::rgb(0x000080));
+    drawing.fill_rect(Rect::new(72, 47, 6, 6), Color::rgb(0x202020));
+}
+
+/// An original folder icon stand-in at the capture's measured 28×30 box, (322,206).
+fn draw_folder_picture(drawing: &mut Drawing) {
+    drawing.fill_rect(Rect::new(2, 7, 13, 6), Color::rgb(0xd6b45a));
+    drawing.fill_rect(Rect::new(2, 11, 24, 16), Color::rgb(0xf0d27a));
+    drawing.fill_rect(Rect::new(3, 12, 22, 14), Color::rgb(0xffe8a0));
+    drawing.frame_rect(Rect::new(2, 11, 24, 16), Color::rgb(0xb08c32));
+    drawing.fill_rect(Rect::new(3, 7, 12, 5), Color::rgb(0xffe8a0));
+    drawing.frame_rect(Rect::new(2, 7, 13, 5), Color::rgb(0xb08c32));
 }
 
 fn circle(drawing: &mut Drawing, cx: i32, cy: i32, radius: i32, color: Color) {
@@ -1860,7 +1942,7 @@ fn add_warning_message(
     text_x: i32,
     text_y: i32,
     button: Rect,
-) {
+) -> bevel::Handle<Button<()>> {
     let mut warning = Canvas::new().bounds(icon.x, icon.y, icon.width, icon.height);
     warning.draw(move |drawing: &mut Drawing| {
         warning_triangle(drawing, 0, 0, icon.width, icon.height);
@@ -1875,7 +1957,7 @@ fn add_warning_message(
         Button::new("OK")
             .bounds(button.x, button.y, button.width, button.height)
             .default(true),
-    );
+    )
 }
 
 struct XpMessageBoxVm;
@@ -1886,7 +1968,7 @@ impl Application for XpMessageBoxVm {
     fn init(ui: &mut Ui<()>) -> Self {
         setup_xp_vm(ui, "Luna Blue", 0x6f99eb);
         let mut form = message_box_form(ui, "HTML Application", 308, 250, 191, 126);
-        add_warning_message(
+        let _ = add_warning_message(
             &mut form,
             Rect::new(11, 12, 28, 29),
             61,
@@ -1975,6 +2057,64 @@ fn draw_clock(drawing: &mut Drawing, size: i32) {
     hand(drawing, hour, (c - 34) as f64, Color::rgb(0x008080));
     hand(drawing, minute, (c - 22) as f64, Color::rgb(0x008080));
     hand(drawing, second, (c - 18) as f64, Color::rgb(0x000000));
+    drawing.fill_rect(Rect::new(c - 2, c - 2, 4, 4), Color::rgb(0x404040));
+}
+
+/// The Vista capture's photorealistic clock: a pale blue face, a 3-D rim and 10:58:22 hands.
+fn draw_clock_vista(drawing: &mut Drawing, size: i32) {
+    let c = size / 2;
+    let r = c - 4;
+    for y in 3..size - 3 {
+        let dy = (y - c) as f32;
+        let half = ((r * r) as f32 - dy * dy).max(0.0).sqrt() as i32;
+        let t = (y - 3) as f32 / (size - 6) as f32;
+        let shade = |top: u8, bottom: u8| -> u8 {
+            (f32::from(top) + (f32::from(bottom) - f32::from(top)) * t) as u8
+        };
+        let (red, green, blue) = (shade(248, 219), shade(251, 232), shade(253, 241));
+        drawing.fill_rect(
+            Rect::new(c - half, y, half * 2, 1),
+            Color::rgb(u32::from(red) << 16 | u32::from(green) << 8 | u32::from(blue)),
+        );
+    }
+    circle(drawing, c, c, r, Color::rgb(0x8d9aa6));
+    circle(drawing, c, c, r - 1, Color::rgb(0xffffff));
+    circle(drawing, c, c, r - 2, Color::rgb(0xc8d6e2));
+    circle(drawing, c, c, r - 3, Color::rgb(0xf4f8fb));
+    for tick in 0..60 {
+        let angle = tick as f64 * std::f64::consts::TAU / 60.0;
+        let (sin, cos) = angle.sin_cos();
+        let outer = (r - 4) as f64;
+        let inner = if tick % 5 == 0 {
+            (r - 12) as f64
+        } else {
+            (r - 7) as f64
+        };
+        let color = if tick % 5 == 0 {
+            Color::rgb(0x5d6a76)
+        } else {
+            Color::rgb(0xa8b4be)
+        };
+        drawing.line(
+            Point::new(c + (sin * inner) as i32, c - (cos * inner) as i32),
+            Point::new(c + (sin * outer) as i32, c - (cos * outer) as i32),
+            color,
+        );
+    }
+    let hand = |drawing: &mut Drawing, angle: f64, length: f64, color: Color| {
+        let (sin, cos) = angle.sin_cos();
+        drawing.line(
+            Point::new(c, c),
+            Point::new(c + (sin * length) as i32, c - (cos * length) as i32),
+            color,
+        );
+    };
+    let hour = (10.0 + 58.0 / 60.0) / 12.0 * std::f64::consts::TAU;
+    let minute = 58.0 / 60.0 * std::f64::consts::TAU;
+    let second = 22.0 / 60.0 * std::f64::consts::TAU;
+    hand(drawing, hour, (c - 34) as f64, Color::rgb(0x66727e));
+    hand(drawing, minute, (c - 18) as f64, Color::rgb(0x66727e));
+    hand(drawing, second, (c - 12) as f64, Color::rgb(0xb07050));
     drawing.fill_rect(Rect::new(c - 2, c - 2, 4, 4), Color::rgb(0x404040));
 }
 
@@ -2142,11 +2282,10 @@ impl Application for VistaMouseButtonsVm {
             )
             .bounds(31, 82, 240, 45),
         );
-        let mut mouse_picture = Canvas::new().bounds(303, 50, 74, 97);
-        mouse_picture.draw(|drawing: &mut Drawing| {
-            drawing.fill_rect(Rect::new(0, 0, 74, 97), Color::rgb(0xf5f4f0));
-            drawing.edge(Rect::new(0, 0, 74, 97), EdgeStyle::Sunken);
-        });
+        let mut mouse_picture = Canvas::new()
+            .color(Color::rgb(0xf0f0f0))
+            .bounds(275, 50, 93, 100);
+        mouse_picture.draw(draw_mouse_picture);
         form.add(mouse_picture);
         form.add(GroupBox::new("Double-click speed").bounds(21, 158, 357, 105));
         form.add(
@@ -2166,20 +2305,17 @@ impl Application for VistaMouseButtonsVm {
                 .frequency(1)
                 .wide_channel(false)
                 .tick_marks(TickMarks::BottomRight)
-                .bounds(105, 224, 115, 30),
+                .bounds(106, 222, 116, 30),
         );
         form.add(Label::new("Fast").bounds(223, 219, 40, 17));
-        let mut folder = Canvas::new().bounds(307, 204, 60, 59);
-        folder.draw(|drawing: &mut Drawing| {
-            drawing.fill_rect(Rect::new(0, 0, 60, 59), Color::rgb(0xf5f4f0));
-            drawing.edge(Rect::new(0, 0, 60, 59), EdgeStyle::Sunken);
-        });
+        let mut folder = Canvas::new().bounds(322, 206, 28, 30);
+        folder.draw(draw_folder_picture);
         form.add(folder);
         form.add(GroupBox::new("ClickLock").bounds(21, 267, 357, 104));
         form.add(CheckBox::new("Turn on ClickLock").bounds(30, 287, 140, 17));
         form.add(
             Button::new("Settings...")
-                .bounds(272, 284, 93, 23)
+                .bounds(272, 284, 93, 21)
                 .enabled(false),
         );
         form.add(
@@ -2240,8 +2376,8 @@ impl Application for VistaPointerOptionsVm {
             drawing.frame_rect(Rect::new(24, 12, 5, 18), Color::rgb(0x000000));
         });
         form.add(pointer);
-        form.add(Label::new("Select a pointer speed:").bounds(77, 48, 160, 17));
-        form.add(Label::new("Slow").bounds(77, 80, 35, 17));
+        form.add(Label::new("Select a pointer speed:").bounds(81, 62, 160, 17));
+        form.add(Label::new("Slow").bounds(77, 87, 35, 17));
         form.add(
             TrackBar::<()>::horizontal()
                 .range(0, 10)
@@ -2249,16 +2385,16 @@ impl Application for VistaPointerOptionsVm {
                 .frequency(1)
                 .wide_channel(false)
                 .tick_marks(TickMarks::BottomRight)
-                .bounds(103, 77, 122, 30),
+                .bounds(103, 81, 118, 30),
         );
-        form.add(Label::new("Fast").bounds(233, 80, 40, 17));
+        form.add(Label::new("Fast").bounds(226, 87, 40, 17));
         form.add(
             CheckBox::new("Enhance pointer precision")
                 .checked(true)
-                .bounds(77, 106, 190, 17),
+                .bounds(73, 114, 190, 17),
         );
-        form.add(GroupBox::new("Snap To").bounds(21, 145, 355, 69));
-        let mut snap = Canvas::new().bounds(29, 153, 38, 42);
+        form.add(GroupBox::new("Snap To").bounds(21, 145, 357, 60));
+        let mut snap = Canvas::new().bounds(29, 151, 38, 42);
         snap.draw(|drawing: &mut Drawing| {
             drawing.fill_rect(Rect::new(0, 0, 20, 20), Color::rgb(0xc8c8c8));
             drawing.frame_rect(Rect::new(0, 0, 20, 20), Color::rgb(0x808080));
@@ -2268,11 +2404,11 @@ impl Application for VistaPointerOptionsVm {
         form.add(snap);
         form.add(
             CheckBox::new("Automatically move pointer to the default button in a")
-                .bounds(77, 167, 320, 17),
+                .bounds(73, 163, 320, 17),
         );
-        form.add(Label::new("dialog box").bounds(97, 183, 100, 17));
-        form.add(GroupBox::new("Visibility").bounds(21, 246, 355, 124));
-        let mut trails = Canvas::new().bounds(29, 258, 40, 38);
+        form.add(Label::new("dialog box").bounds(89, 180, 100, 17));
+        form.add(GroupBox::new("Visibility").bounds(21, 214, 357, 157));
+        let mut trails = Canvas::new().bounds(29, 236, 40, 38);
         trails.draw(|drawing: &mut Drawing| {
             for i in 0..3 {
                 drawing.fill_rect(Rect::new(6 + i * 7, 4, 4, 18), Color::rgb(0x404040));
@@ -2280,19 +2416,19 @@ impl Application for VistaPointerOptionsVm {
             drawing.fill_rect(Rect::new(2, 26, 30, 4), Color::rgb(0x808080));
         });
         form.add(trails);
-        form.add(CheckBox::new("Display pointer trails").bounds(77, 258, 170, 17));
-        form.add(Label::new("Short").bounds(77, 275, 35, 17));
+        form.add(CheckBox::new("Display pointer trails").bounds(73, 236, 170, 17));
+        form.add(Label::new("Short").bounds(73, 260, 35, 17).enabled(false));
         form.add(
             TrackBar::<()>::horizontal()
                 .range(0, 10)
-                .position(0)
+                .position(10)
                 .frequency(1)
                 .wide_channel(false)
                 .tick_marks(TickMarks::BottomRight)
                 .enabled(false)
-                .bounds(111, 279, 100, 30),
+                .bounds(103, 255, 118, 30),
         );
-        form.add(Label::new("Long").bounds(227, 275, 35, 17));
+        form.add(Label::new("Long").bounds(226, 260, 35, 17).enabled(false));
         let mut hide = Canvas::new().bounds(29, 296, 40, 34);
         hide.draw(|drawing: &mut Drawing| {
             drawing.fill_rect(Rect::new(6, 2, 4, 24), Color::rgb(0x404040));
@@ -2302,9 +2438,9 @@ impl Application for VistaPointerOptionsVm {
         form.add(
             CheckBox::new("Hide pointer while typing")
                 .checked(true)
-                .bounds(77, 302, 190, 17),
+                .bounds(73, 296, 190, 17),
         );
-        let mut locate = Canvas::new().bounds(29, 322, 40, 40);
+        let mut locate = Canvas::new().bounds(29, 330, 40, 40);
         locate.draw(|drawing: &mut Drawing| {
             circle(drawing, 20, 20, 15, Color::rgb(0x008000));
             circle(drawing, 20, 20, 10, Color::rgb(0x008000));
@@ -2313,7 +2449,7 @@ impl Application for VistaPointerOptionsVm {
         form.add(locate);
         form.add(
             CheckBox::new("Show location of pointer when I press the CTRL key")
-                .bounds(77, 328, 320, 17),
+                .bounds(73, 337, 320, 17),
         );
         form.add(Button::new("OK").bounds(156, 394, 73, 21).default(true));
         form.add(Button::new("Cancel").bounds(237, 394, 73, 21));
@@ -2327,34 +2463,65 @@ impl Application for VistaPointerOptionsVm {
 // --- Vista Appearance Settings --------------------------------------------------
 
 fn draw_vista_appearance_preview(drawing: &mut Drawing) {
-    drawing.fill_rect(Rect::new(0, 0, 352, 190), Color::rgb(0x000000));
-    drawing.fill_rect(Rect::new(6, 6, 340, 178), Color::rgb(0x7a96c2));
-    // Inactive window.
-    drawing.fill_rect(Rect::new(20, 14, 300, 110), Color::rgb(0xa6bce0));
-    drawing.fill_rect(Rect::new(24, 20, 292, 16), Color::rgb(0xc8d6ea));
-    drawing.fill_rect(Rect::new(24, 36, 292, 84), Color::rgb(0xf5f4f0));
-    drawing.text(Point::new(32, 24), "Inactive Window", Color::rgb(0x606060));
-    // Active window.
-    drawing.fill_rect(Rect::new(34, 44, 300, 120), Color::rgb(0xb9d1ea));
-    drawing.fill_rect(Rect::new(38, 50, 292, 18), Color::rgb(0xdfeafa));
-    drawing.text(Point::new(46, 54), "Active Window", Color::rgb(0x1e1e1e));
-    drawing.fill_rect(Rect::new(38, 68, 292, 92), Color::rgb(0xffffff));
-    drawing.text(Point::new(46, 78), "Window Text", Color::rgb(0x000000));
-    for (x, c) in [(258, 0xdfeafa), (276, 0xdfeafa), (294, 0xe05050)] {
-        drawing.fill_rect(Rect::new(x, 52, 12, 12), Color::rgb(c));
-        drawing.frame_rect(Rect::new(x, 52, 12, 12), Color::rgb(0x808080));
+    let fill = |drawing: &mut Drawing, x: i32, y: i32, w: i32, h: i32, c: u32| {
+        drawing.fill_rect(Rect::new(x, y, w, h), Color::rgb(c));
+    };
+    // The capture's preview is a black sheet with a 2 px bevel around it.
+    fill(drawing, 0, 0, 351, 188, 0x000000);
+    fill(drawing, 0, 0, 351, 1, 0xa0a0a0);
+    fill(drawing, 0, 1, 350, 1, 0x696969);
+    fill(drawing, 0, 0, 1, 188, 0xa0a0a0);
+    fill(drawing, 1, 0, 1, 188, 0x696969);
+    fill(drawing, 349, 0, 1, 188, 0xe3e3e3);
+    fill(drawing, 350, 0, 1, 188, 0xffffff);
+    fill(drawing, 0, 187, 349, 1, 0xe3e3e3);
+
+    // Inactive window behind (10,10); the active window covers most of it.
+    fill(drawing, 11, 11, 312, 140, 0xd6e2ef);
+    fill(drawing, 12, 12, 310, 22, 0xbfd0e0);
+    fill(drawing, 12, 34, 310, 116, 0xffffff);
+    drawing.frame_rect(Rect::new(10, 10, 314, 142), Color::rgb(0x4d4d4d));
+    drawing.text(Point::new(20, 16), "Inactive Window", Color::rgb(0x444444));
+    for x in [228, 258, 288] {
+        fill(drawing, x, 16, 25, 16, 0xe6edf5);
+        drawing.frame_rect(Rect::new(x, 16, 25, 16), Color::rgb(0x8c9ab0));
     }
-    // Message box.
-    drawing.fill_rect(Rect::new(120, 80, 170, 76), Color::rgb(0xb9d1ea));
-    drawing.fill_rect(Rect::new(124, 84, 162, 16), Color::rgb(0xdfeafa));
-    drawing.fill_rect(Rect::new(124, 100, 162, 52), Color::rgb(0xf0f0f0));
-    drawing.text(Point::new(132, 88), "Message Box", Color::rgb(0x1e1e1e));
-    drawing.fill_rect(Rect::new(150, 112, 90, 24), Color::rgb(0xe8f2fb));
-    drawing.frame_rect(Rect::new(150, 112, 90, 24), Color::rgb(0x60a0d0));
-    drawing.text(Point::new(188, 118), "OK", Color::rgb(0x000000));
-    // Scroll bar.
-    drawing.fill_rect(Rect::new(334, 68, 16, 92), Color::rgb(0xf0f0f0));
-    drawing.fill_rect(Rect::new(337, 92, 10, 30), Color::rgb(0xc8d6ea));
+
+    // Active window at (21,33), 320x128.
+    fill(drawing, 22, 34, 318, 131, 0xc6d9ec);
+    fill(drawing, 22, 34, 318, 10, 0x98b4d0);
+    fill(drawing, 22, 44, 318, 21, 0xb9d1ea);
+    fill(drawing, 22, 65, 318, 94, 0xffffff);
+    fill(drawing, 22, 159, 318, 6, 0xb9d1ea);
+    drawing.frame_rect(Rect::new(21, 33, 320, 133), Color::rgb(0x343434));
+    fill(drawing, 21, 165, 320, 1, 0x28cfe4);
+    drawing.text(Point::new(30, 40), "Active Window", Color::rgb(0x1e1e1e));
+    drawing.text(Point::new(30, 71), "Window Text", Color::rgb(0x000000));
+    for x in [286, 304] {
+        fill(drawing, x, 38, 16, 14, 0xe6edf5);
+        drawing.frame_rect(Rect::new(x, 38, 16, 14), Color::rgb(0x8c9ab0));
+    }
+    fill(drawing, 322, 38, 16, 14, 0xe05050);
+    drawing.frame_rect(Rect::new(322, 38, 16, 14), Color::rgb(0xa03030));
+    drawing.text(Point::new(327, 40), "x", Color::rgb(0xffffff));
+
+    // Message box at (103,59), 142x89.
+    fill(drawing, 104, 60, 140, 88, 0xf0f0f0);
+    fill(drawing, 104, 60, 140, 20, 0x98b4d0);
+    drawing.frame_rect(Rect::new(103, 59, 142, 90), Color::rgb(0x343434));
+    drawing.text(Point::new(112, 65), "Message Box", Color::rgb(0x1e1e1e));
+    fill(drawing, 212, 62, 20, 14, 0xe05050);
+    drawing.frame_rect(Rect::new(212, 62, 20, 14), Color::rgb(0xa03030));
+    fill(drawing, 149, 111, 90, 24, 0xe8f2fb);
+    drawing.frame_rect(Rect::new(149, 111, 90, 24), Color::rgb(0x60a0d0));
+    drawing.text(Point::new(184, 117), "OK", Color::rgb(0x000000));
+
+    // The active window's scroll bar on its right edge.
+    fill(drawing, 316, 60, 17, 96, 0xf0f0f0);
+    fill(drawing, 317, 61, 15, 10, 0xf8f8f8);
+    fill(drawing, 317, 145, 15, 10, 0xf8f8f8);
+    fill(drawing, 318, 78, 13, 46, 0xc8d6ea);
+    drawing.frame_rect(Rect::new(316, 60, 17, 96), Color::rgb(0xa8b4c4));
 }
 
 const VISTA_SCHEMES: [&str; 7] = [
@@ -2385,19 +2552,19 @@ impl Application for VistaAppearanceVm {
                 .tabs(["Appearance"])
                 .bounds(6, 7, 384, 380),
         );
-        let mut preview = Canvas::new().bounds(26, 31, 352, 190);
+        let mut preview = Canvas::new().bounds(24, 40, 351, 188);
         preview.draw(draw_vista_appearance_preview);
         form.add(preview);
-        form.add(Label::new("Color scheme:").bounds(13, 259, 150, 17));
+        form.add(Label::new("Color scheme:").bounds(21, 258, 150, 17));
         let schemes = form.add(
             ListBox::<()>::new()
                 .items(VISTA_SCHEMES)
                 .selected(0)
-                .bounds(13, 272, 207, 112),
+                .bounds(21, 274, 197, 95),
         );
         form.ui().focus(schemes);
-        form.add(Button::new("Effects...").bounds(288, 311, 90, 23));
-        form.add(Button::new("Advanced...").bounds(288, 349, 90, 23));
+        form.add(Button::new("Effects...").bounds(297, 323, 79, 21));
+        form.add(Button::new("Advanced...").bounds(297, 352, 79, 21));
         form.add(Button::new("OK").bounds(156, 394, 73, 21).default(true));
         form.add(Button::new("Cancel").bounds(237, 394, 73, 21));
         form.add(Button::new("Apply").bounds(318, 394, 73, 21).enabled(false));
@@ -2416,24 +2583,29 @@ impl Application for VistaComputerVm {
 
     fn init(ui: &mut Ui<()>) -> Self {
         setup_vista_vm(ui, 0x1c7d76);
-        let mut form = ui.form().caption("Computer").position(0, 0).size(800, 575);
-        // Client origin: (8, 34). Address bar (28 px), command bar (31 px), content,
-        // then the status area. The capture is a maximized window: bevel draws a
-        // normal 8 px side frame, so the client is a little narrower (see summary).
+        // The capture is a maximized 800×570 window: a 28 px caption over a 800×542
+        // client. Offset the form so its client lands on (0,28) in the crop; the frame
+        // is just outside it.
+        let mut form = ui.form().caption("Computer").position(-8, 0).size(816, 578);
         form.add(
             Canvas::new()
-                .color(Color::rgb(0xb9d1ea))
-                .bounds(0, 0, 784, 28),
+                .color(Color::rgb(0xebf2f9))
+                .bounds(0, 0, 800, 18),
         );
-        form.add(Button::new("<").bounds(4, 1, 28, 26));
-        form.add(Button::new(">").bounds(34, 1, 28, 26));
+        let mut line = Canvas::new().bounds(0, 18, 800, 1);
+        line.draw(|drawing: &mut Drawing| {
+            drawing.fill_rect(Rect::new(0, 0, 800, 1), Color::rgb(0xa9b4bf));
+        });
+        form.add(line);
+        form.add(Button::new("<").bounds(4, 0, 26, 18));
+        form.add(Button::new(">").bounds(32, 0, 26, 18));
         form.add(
             ComboBox::<()>::new()
                 .items(["Computer"])
                 .selected(0)
-                .bounds(135, 4, 340, 21),
+                .bounds(62, 0, 290, 18),
         );
-        form.add(Edit::new("Search").bounds(520, 4, 250, 21));
+        form.add(Edit::new("Search").bounds(430, 0, 122, 18));
 
         form.add(
             ToolBar::<()>::new()
@@ -2441,7 +2613,7 @@ impl Application for VistaComputerVm {
                 .show_captions(true)
                 .button_size(92, 26)
                 .flat(true)
-                .bounds(0, 28, 784, 31)
+                .bounds(0, 20, 800, 38)
                 .button(ToolButton::new("Organize"))
                 .button(ToolButton::new("Views"))
                 .button(ToolButton::divider())
@@ -2453,14 +2625,14 @@ impl Application for VistaComputerVm {
         form.add(
             Canvas::new()
                 .color(Color::rgb(0xffffff))
-                .bounds(0, 59, 158, 387),
+                .bounds(0, 58, 158, 412),
         );
         form.add(
             TreeView::<()>::new()
                 .show_buttons(false)
                 .show_lines(false)
                 .show_root(true)
-                .bounds(0, 87, 158, 112)
+                .bounds(0, 86, 158, 112)
                 .root(TreeNode::new("Documents"))
                 .root(TreeNode::new("Pictures"))
                 .root(TreeNode::new("Music"))
@@ -2471,7 +2643,7 @@ impl Application for VistaComputerVm {
                 .show_buttons(true)
                 .show_lines(true)
                 .show_root(true)
-                .bounds(0, 260, 158, 170)
+                .bounds(0, 259, 158, 170)
                 .root(TreeNode::new("Desktop"))
                 .root(TreeNode::new("John"))
                 .root(TreeNode::new("Public"))
@@ -2483,10 +2655,10 @@ impl Application for VistaComputerVm {
                 .root(TreeNode::new("Control Panel"))
                 .root(TreeNode::new("Recycle Bin")),
         );
-        let mut headings = Canvas::new().bounds(0, 59, 158, 387);
+        let mut headings = Canvas::new().bounds(0, 58, 158, 412);
         headings.draw(|drawing: &mut Drawing| {
-            drawing.text(Point::new(11, 9), "Favorite Links", Color::rgb(0x6a6a6a));
-            drawing.text(Point::new(11, 126), "Folders", Color::rgb(0x6a6a6a));
+            drawing.text(Point::new(11, 8), "Favorite Links", Color::rgb(0x6a6a6a));
+            drawing.text(Point::new(11, 125), "Folders", Color::rgb(0x6a6a6a));
         });
         form.add(headings);
 
@@ -2496,14 +2668,14 @@ impl Application for VistaComputerVm {
                 .column(Column::new("Type").width(72))
                 .column(Column::new("Total Size").width(78))
                 .column(Column::new("Free Space").width(86))
-                .column(Column::new("").width(200))
+                .column(Column::new("").width(216))
                 .items((0..12).map(|_| ListItem::new("")))
-                .bounds(159, 59, 625, 387),
+                .bounds(159, 58, 641, 412),
         );
-        let mut details = Canvas::new().bounds(159, 59, 625, 387);
+        let mut details = Canvas::new().bounds(159, 58, 641, 412);
         details.draw(|drawing: &mut Drawing| {
             for y in [111, 171] {
-                drawing.fill_rect(Rect::new(14, y, 611, 1), Color::rgb(0x96d9f9));
+                drawing.fill_rect(Rect::new(14, y, 627, 1), Color::rgb(0x96d9f9));
             }
         });
         form.add(details);
@@ -2523,10 +2695,10 @@ impl Application for VistaComputerVm {
             );
         }
 
-        let mut status = Canvas::new().bounds(0, 446, 784, 87);
+        let mut status = Canvas::new().bounds(0, 472, 800, 70);
         status.draw(|drawing: &mut Drawing| {
-            drawing.fill_rect(Rect::new(0, 0, 784, 87), Color::rgb(0xe8f6fc));
-            drawing.fill_rect(Rect::new(0, 0, 784, 1), Color::rgb(0xb9d1ea));
+            drawing.fill_rect(Rect::new(0, 0, 800, 70), Color::rgb(0xe8f6fc));
+            drawing.fill_rect(Rect::new(0, 0, 800, 1), Color::rgb(0xb9d1ea));
             drawing.text(
                 Point::new(70, 20),
                 "John-PC   Workgroup:  WORKGROUP",
@@ -2556,13 +2728,20 @@ impl Application for VistaMessageBoxVm {
     fn init(ui: &mut Ui<()>) -> Self {
         setup_vista_vm(ui, 0x11807b);
         let mut form = message_box_form(ui, "HTML Application", 287, 229, 242, 169);
-        add_warning_message(
-            &mut form,
-            Rect::new(21, 24, 38, 37),
-            79,
-            37,
-            Rect::new(75, 104, 75, 23),
+        // The message body is a white sheet above the measured grey command strip.
+        form.add(
+            Canvas::new()
+                .color(Color::rgb(0xffffff))
+                .bounds(0, 0, 226, 84),
         );
+        let ok = add_warning_message(
+            &mut form,
+            Rect::new(24, 29, 42, 30),
+            73,
+            37,
+            Rect::new(131, 97, 86, 24),
+        );
+        form.ui().focus(ok);
         VistaMessageBoxVm
     }
 
@@ -2587,53 +2766,65 @@ impl Application for VistaDateTimeVm {
         form.add(
             TabControl::<()>::new()
                 .tabs(["Date and Time", "Additional Clocks", "Internet Time"])
-                .bounds(6, 7, 435, 380),
+                .bounds(6, 7, 433, 381),
         );
-        let mut clock = Canvas::new().bounds(30, 38, 130, 130);
-        clock.draw(|drawing: &mut Drawing| draw_clock(drawing, 130));
+        let mut clock = Canvas::new().bounds(24, 50, 126, 126);
+        clock.draw(|drawing: &mut Drawing| draw_clock_vista(drawing, 126));
         form.add(clock);
-        form.add(Label::new("Date:").bounds(173, 36, 60, 17));
+        form.add(Label::new("Date:").bounds(172, 67, 60, 17));
         form.add(
             Label::new("Saturday, December 12, 2026")
-                .bounds(173, 54, 250, 17)
+                .bounds(173, 85, 250, 17)
                 .show_accel_char(false),
         );
-        form.add(Label::new("Time:").bounds(173, 88, 60, 17));
+        form.add(Label::new("Time:").bounds(172, 123, 60, 17));
         form.add(
             Label::new("10:58:22 PM")
-                .bounds(173, 106, 150, 17)
+                .bounds(173, 142, 150, 17)
                 .show_accel_char(false),
         );
-        form.add(Button::new("Change date and time...").bounds(255, 121, 178, 23));
-        form.add(GroupBox::new("Time zone").bounds(12, 150, 423, 90));
+        form.add(
+            Button::new("Change date and time...")
+                .bounds(256, 165, 166, 21)
+                .default(true),
+        );
+        let mut shield = Canvas::new().bounds(259, 169, 15, 16);
+        shield.draw(|drawing: &mut Drawing| shield_icon(drawing, 0, 0));
+        form.add(shield);
+        form.add(Label::new("Time zone").bounds(31, 200, 60, 17));
+        let mut rule = Canvas::new().bounds(89, 207, 334, 1);
+        rule.draw(|drawing: &mut Drawing| {
+            drawing.fill_rect(Rect::new(0, 0, 334, 1), Color::rgb(0xa0a0a0));
+        });
+        form.add(rule);
         form.add(
             Label::new("(GMT-05:00) Eastern Time (US & Canada)")
-                .bounds(20, 170, 340, 17)
+                .bounds(28, 226, 340, 17)
                 .show_accel_char(false),
         );
-        form.add(Button::new("Change time zone...").bounds(258, 193, 178, 23));
+        form.add(Button::new("Change time zone...").bounds(256, 249, 166, 21));
         form.add(
             Label::new(
                 "Daylight Saving Time begins on Sunday, March 14, 2027 at 2:00 AM. The\n\
                  clock is set to go forward 1 hour at this time.",
             )
-            .bounds(12, 231, 430, 34),
+            .bounds(29, 290, 410, 34),
         );
         form.add(
             CheckBox::new("Remind me one week before this change occurs")
                 .checked(true)
-                .bounds(12, 267, 330, 17),
+                .bounds(28, 337, 335, 17),
         );
-        let mut link = Canvas::new().bounds(12, 288, 300, 17);
+        let mut link = Canvas::new().bounds(29, 363, 300, 17);
         link.draw(|drawing: &mut Drawing| {
             drawing.text(
                 Point::new(0, 1),
                 "How do I set the clock and time zone?",
-                Color::rgb(0x0000c8),
+                Color::rgb(0x0645ad),
             );
         });
         form.add(link);
-        form.add(Button::new("OK").bounds(204, 396, 73, 21).default(true));
+        form.add(Button::new("OK").bounds(204, 396, 73, 21));
         form.add(Button::new("Cancel").bounds(285, 396, 73, 21));
         form.add(Button::new("Apply").bounds(366, 396, 73, 21).enabled(false));
         VistaDateTimeVm
@@ -2657,7 +2848,14 @@ impl Application for VistaRunVm {
             .position(8, 333)
             .size(427, 233)
             .border(BorderStyle::Dialog);
-        let mut icon = Canvas::new().bounds(10, 8, 38, 36);
+        // The capture's body is a white sheet inset one pixel; the command area at the
+        // bottom is the dialog face.
+        form.add(
+            Canvas::new()
+                .color(Color::rgb(0xffffff))
+                .bounds(1, 0, 409, 136),
+        );
+        let mut icon = Canvas::new().bounds(12, 21, 38, 36);
         icon.draw(|drawing: &mut Drawing| run_icon(drawing, 2, 2));
         form.add(icon);
         form.add(
@@ -2665,30 +2863,26 @@ impl Application for VistaRunVm {
                 "Type the name of a program, folder, document, or Internet\n\
                  resource, and Windows will open it for you.",
             )
-            .bounds(58, 13, 350, 34),
+            .bounds(64, 21, 350, 34),
         );
-        form.add(Label::new("Open:").bounds(6, 53, 40, 17));
+        form.add(Label::new("Open:").bounds(12, 73, 40, 17));
         form.add(
             ComboBox::<()>::new()
                 .items(["notepad"])
                 .selected(0)
-                .bounds(62, 50, 343, 23),
+                .bounds(63, 69, 320, 23),
         );
-        let mut shield = Canvas::new().bounds(58, 78, 20, 20);
+        let mut shield = Canvas::new().bounds(64, 96, 20, 20);
         shield.draw(|drawing: &mut Drawing| shield_icon(drawing, 2, 2));
         form.add(shield);
         form.add(
             Label::new("This task will be created with administrative privileges.")
-                .bounds(84, 80, 320, 17),
+                .bounds(89, 99, 320, 17),
         );
-        let mut separator = Canvas::new().bounds(8, 133, 403, 1);
-        separator.draw(|drawing: &mut Drawing| {
-            drawing.fill_rect(Rect::new(0, 0, 403, 1), Color::rgb(0xc8c8c8));
-        });
-        form.add(separator);
-        form.add(Button::new("OK").bounds(103, 155, 75, 23).default(true));
-        form.add(Button::new("Cancel").bounds(187, 155, 75, 23));
-        form.add(Button::new("&Browse...").bounds(271, 155, 85, 23));
+        let ok = form.add(Button::new("OK").bounds(110, 155, 86, 24).default(true));
+        form.ui().focus(ok);
+        form.add(Button::new("Cancel").bounds(204, 155, 86, 24));
+        form.add(Button::new("&Browse...").bounds(298, 155, 86, 24));
         VistaRunVm
     }
 
@@ -3056,7 +3250,7 @@ fn vm_review() {
         vista_note_crop,
         open_format_menu::<VistaNotepadVm>,
         "The Format menu is opened with Alt and the `&o` mnemonic; the menu bar shows the pressed box.",
-        "As 01: the bevel resizable caption is 6 px taller than the capture's.",
+        "As 01: the capture's 28 px caption and frame match the theme's.",
     );
     compare_vm::<VistaMouseButtonsVm>(
         &mut rows,
@@ -3065,8 +3259,8 @@ fn vm_review() {
         Rect::new(46, 46, 414, 459),
         Rect::new(46, 46, 418, 463),
         |_| {},
-        "Mouse picture and folder preview are blank sunken Canvas boxes; all other controls are real widgets.",
-        "The client area is 398x423, the same as the XP dialog, so the measured client layout is shared. Vista push buttons are 23 px tall in bevel versus 21 px in the capture.",
+        "The mouse picture is an original 93×100 grey-band stand-in at (275,50); the folder is a 28×30 glyph at (322,206); all other controls are real widgets.",
+        "The client area is 398×423 (shared with the XP dialog). The measured Vista metrics put the push buttons at 73×21, the trackbar at (106,222,116,30) and the check box at x=30.",
     );
     compare_vm::<VistaPointerOptionsVm>(
         &mut rows,
@@ -3076,7 +3270,7 @@ fn vm_review() {
         Rect::new(46, 46, 418, 463),
         |_| {},
         "Pointer, Snap To and Visibility icons are Canvas glyphs; sliders and check boxes are real widgets.",
-        "Vista push buttons are 23 px tall in bevel versus 21 px in the capture.",
+        "The Motion/Snap To/Visibility group boxes are the measured (21,40,357,97), (21,145,357,60) and (21,214,357,157); the slider channels sit at y=91 and 265.",
     );
     compare_vm::<VistaAppearanceVm>(
         &mut rows,
@@ -3085,8 +3279,8 @@ fn vm_review() {
         Rect::new(115, 107, 414, 459),
         Rect::new(111, 106, 422, 458),
         |_| {},
-        "The window preview is a Canvas primitive drawing; the color-scheme list is a ListBox; buttons and tabs are real widgets.",
-        "The capture's crop includes 4 px of the parent page on the left and 1 px above; the flat background uses the parent's light blue.",
+        "The window preview is an original primitive drawing at the measured (24,40,351,188); the color-scheme list is a ListBox; buttons and tabs are real widgets.",
+        "The list is (21,274,197,95) with the measured flat #3399ff selection; Effects/Advanced are 79×21 at x=297.",
     );
     compare_vm::<VistaComputerVm>(
         &mut rows,
@@ -3096,7 +3290,7 @@ fn vm_review() {
         Rect::new(0, 0, 800, 575),
         |_| {},
         "Explorer icons are omitted or blank Canvas stand-ins; the details rows are labels over a ListView; the status pane is a Canvas drawing.",
-        "The capture is a maximized window (a 26 px caption and a thin frame). Bevel has no public maximize state in the harness, so this is an 800x575 resizable form: its 28 px caption and 8 px frame make the client 784x533 instead of the maximized client.",
+        "The capture is maximized. The form is offset so its 800×542 client lands at the crop's (0,28) and the caption/frame fall outside it. The address and command bands are bevel widgets, not the capture's translucent toolbar art.",
     );
     compare_vm::<VistaMessageBoxVm>(
         &mut rows,
@@ -3106,7 +3300,7 @@ fn vm_review() {
         Rect::new(286, 226, 247, 176),
         |_| {},
         "The warning icon is a Canvas triangle; text and OK are real widgets.",
-        "None measured: the window is a fixed dialog with bevel's 8 px border and 28 px caption, which matches the capture.",
+        "The white body is 84 rows and the grey command strip the rest; the 86×24 OK sits at (131,97).",
     );
     compare_vm::<VistaDateTimeVm>(
         &mut rows,
@@ -3115,8 +3309,8 @@ fn vm_review() {
         Rect::new(23, 23, 463, 461),
         Rect::new(19, 19, 471, 465),
         |_| {},
-        "The analog clock is a Canvas stand-in; the date/time text, buttons, group box and check box are real widgets; the blue help link is Canvas text.",
-        "The clock face and hands are approximate primitive drawings.",
+        "The analog clock is an original stand-in at (24,50,126,126); the date/time text, buttons, check box and blue help link are real widgets.",
+        "The measured Date/Time labels, the 166×21 Change buttons at y=165/249 and the (89,207) rule replace the XP property-sheet layout.",
     );
     compare_vm::<VistaRunVm>(
         &mut rows,
@@ -3126,7 +3320,7 @@ fn vm_review() {
         Rect::new(6, 329, 433, 235),
         |_| {},
         "The Run icon and UAC shield are Canvas glyphs; text, combo and buttons are real widgets.",
-        "The capture's crop includes 2 px of wallpaper left of the frame and 4 px above.",
+        "The white sheet ends at y=136; the combo is 320×23 at (63,69) and the 86×24 buttons sit at y=155. The crop includes 2 px of wallpaper left of the frame and 4 px above.",
     );
 
     write_vm_summary(&rows);
@@ -3175,8 +3369,8 @@ fn write_vm_summary(rows: &[VmRow]) {
         "Each bevel form is positioned at the window rectangle measured in the full 800×600 capture, \
          so the window origin/size itself has no delta; the crop rectangle below is the capture's \
          own crop and is applied to both images. Client coordinates of controls are measured from \
-         the capture's client origin. Where bevel's frame metrics differ (notably the Vista \
-         resizable caption), the following notes record it.\n\n",
+         the capture's client origin. Where a pose cannot reproduce the capture (notably the \
+         maximized Explorer window), the following notes record it.\n\n",
     );
     text.push_str("## Stand-ins and measured deltas\n\n");
     for row in rows {

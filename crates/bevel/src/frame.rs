@@ -552,9 +552,15 @@ pub(crate) fn paint(
         let enabled = *button != CaptionButton::Close || layout.close_enabled;
         let pressed = enabled && look.pressed == Some(*button);
         let hot = enabled && look.hot == Some(*button);
-        // Vista fixed dialogs draw their 42 px single close part; XP resolves the name to
-        // its own CloseButton, and Classic has no parts.
-        let part = if layout.style == BorderStyle::Dialog && *button == CaptionButton::Close {
+        // XP fixed dialogs draw their 42 px single close part; Vista's fixed close is the
+        // same 28 px part as a resizable window's, so a theme whose two widths agree uses
+        // the standard art. Classic has no parts.
+        let single = layout.style == BorderStyle::Dialog
+            && *button == CaptionButton::Close
+            && cx.theme().is_some_and(|theme| {
+                theme.metrics().fixed_caption_button_width != theme.metrics().caption_button_width
+            });
+        let part = if single {
             "CloseButtonSingle"
         } else {
             button.part()

@@ -2040,10 +2040,10 @@ mod small_frames {
     #[test]
     fn small_windows_keep_their_corners_and_caption_buttons() {
         let image = render!(VistaFixed120, 120, 80, "small-vista-fixed-120.png");
-        check!(image, (75, 9), (117, 50), (60, 78));
+        check!(image, (87, 15), (117, 50), (60, 78));
 
         let image = render!(VistaFixed200, 200, 120, "small-vista-fixed-200.png");
-        check!(image, (155, 9), (197, 70), (100, 118));
+        check!(image, (167, 15), (197, 70), (100, 118));
 
         let image = render!(VistaResizable160, 160, 100, "small-vista-resizable-160.png");
         check!(image, (126, 17), (157, 50), (80, 98));

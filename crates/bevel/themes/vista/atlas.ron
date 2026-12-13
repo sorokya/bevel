@@ -11,115 +11,98 @@ AtlasRecipe(
     parts: {
         "Window.Frame.Resizable": [
             RoundedRect(
-                rect: (x: 8, y: 0, width: 8, height: 119),
-                fill: Solid((role: "frame_band", shade: 255)),
+                rect: (x: 8, y: 0, width: 8, height: 126),
+                fill: Solid((role: "frame_band_inner", shade: 255)),
             )
             ,
             RoundedRect(
-                rect: (x: 0, y: 8, width: 1, height: 120),
+                rect: (x: 0, y: 8, width: 1, height: 118),
                 fill: Solid((role: "frame_outer", shade: 255)),
             )
             ,
-            Gradient(
-                rect: (x: 1, y: 8, width: 1, height: 111),
-                direction: Vertical,
-                stops: [
-                        (at: 0.004505, role: "frame_white"),
-                    ],
+            RoundedRect(
+                rect: (x: 1, y: 8, width: 1, height: 118),
+                fill: Solid((role: "frame_white", shade: 255)),
             )
             ,
             Gradient(
                 rect: (x: 2, y: 8, width: 5, height: 111),
                 direction: Vertical,
                 stops: [
-                        (at: 0.004505, role: "frame_glow_3"),
-                        (at: 0.518018, role: "frame_glow_4"),
-                        (at: 0.707207, role: "frame_glow_5"),
-                        (at: 0.923423, role: "frame_glow_6"),
-                        (at: 0.986486, role: "frame_glow_5"),
-                        (at: 0.995495, role: "frame_glow_4"),
+                        (at: 0.000000, role: "frame_band_inner"),
+                        (at: 0.400000, role: "frame_band_inner"),
+                        (at: 0.420000, role: "frame_band"),
+                        (at: 0.450000, role: "frame_gleam_1"),
+                        (at: 0.640000, role: "frame_gleam_2"),
+                        (at: 0.820000, role: "frame_gleam_3"),
+                        (at: 0.940000, role: "frame_gleam_4"),
+                        (at: 1.000000, role: "frame_gleam_2"),
                     ],
             )
             ,
             RoundedRect(
-                rect: (x: 7, y: 8, width: 1, height: 120),
+                rect: (x: 2, y: 119, width: 5, height: 1),
                 fill: Solid((role: "frame_band", shade: 255)),
             )
             ,
             RoundedRect(
-                rect: (x: 16, y: 8, width: 1, height: 120),
-                fill: Solid((role: "frame_band", shade: 255)),
+                rect: (x: 2, y: 120, width: 5, height: 6),
+                fill: Solid((role: "frame_band_inner", shade: 255)),
+            )
+            ,
+            RoundedRect(
+                rect: (x: 7, y: 8, width: 1, height: 118),
+                fill: Solid((role: "frame_band_inner", shade: 255)),
+            )
+            ,
+            RoundedRect(
+                rect: (x: 16, y: 8, width: 1, height: 118),
+                fill: Solid((role: "frame_band_inner", shade: 255)),
             )
             ,
             Gradient(
                 rect: (x: 17, y: 8, width: 5, height: 111),
                 direction: Vertical,
                 stops: [
-                        (at: 0.004505, role: "frame_glow_3"),
-                        (at: 0.518018, role: "frame_glow_4"),
-                        (at: 0.707207, role: "frame_glow_5"),
-                        (at: 0.923423, role: "frame_glow_6"),
-                        (at: 0.986486, role: "frame_glow_5"),
-                        (at: 0.995495, role: "frame_glow_4"),
-                    ],
-            )
-            ,
-            Gradient(
-                rect: (x: 22, y: 8, width: 1, height: 111),
-                direction: Vertical,
-                stops: [
-                        (at: 0.004505, role: "frame_white"),
+                        (at: 0.000000, role: "frame_band_inner"),
+                        (at: 0.400000, role: "frame_band_inner"),
+                        (at: 0.420000, role: "frame_band"),
+                        (at: 0.450000, role: "frame_gleam_1"),
+                        (at: 0.640000, role: "frame_gleam_2"),
+                        (at: 0.820000, role: "frame_gleam_3"),
+                        (at: 0.940000, role: "frame_gleam_4"),
+                        (at: 1.000000, role: "frame_gleam_2"),
                     ],
             )
             ,
             RoundedRect(
-                rect: (x: 23, y: 8, width: 1, height: 120),
+                rect: (x: 17, y: 119, width: 5, height: 1),
+                fill: Solid((role: "frame_band", shade: 255)),
+            )
+            ,
+            RoundedRect(
+                rect: (x: 17, y: 120, width: 5, height: 6),
+                fill: Solid((role: "frame_band_inner", shade: 255)),
+            )
+            ,
+            RoundedRect(
+                rect: (x: 22, y: 8, width: 1, height: 118),
+                fill: Solid((role: "frame_glow_right", shade: 255)),
+            )
+            ,
+            RoundedRect(
+                rect: (x: 23, y: 8, width: 1, height: 118),
                 fill: Solid((role: "frame_outer", shade: 255)),
             )
             ,
             RoundedRect(
-                rect: (x: 0, y: 119, width: 1, height: 1),
-                fill: Solid((role: "frame_outer", shade: 255)),
-            )
-            ,
-            RoundedRect(
-                rect: (x: 1, y: 119, width: 1, height: 1),
-                fill: Solid((role: "frame_white", shade: 255)),
-            )
-            ,
-            RoundedRect(
-                rect: (x: 2, y: 119, width: 6, height: 1),
-                fill: Solid((role: "frame_band", shade: 255)),
-            )
-            ,
-            RoundedRect(
-                rect: (x: 8, y: 119, width: 8, height: 1),
-                fill: Solid((role: "frame_band", shade: 255)),
-            )
-            ,
-            RoundedRect(
-                rect: (x: 16, y: 119, width: 6, height: 1),
-                fill: Solid((role: "frame_band", shade: 255)),
-            )
-            ,
-            RoundedRect(
-                rect: (x: 22, y: 119, width: 1, height: 1),
-                fill: Solid((role: "frame_white", shade: 255)),
-            )
-            ,
-            RoundedRect(
-                rect: (x: 23, y: 119, width: 1, height: 1),
-                fill: Solid((role: "frame_outer", shade: 255)),
-            )
-            ,
-            RoundedRect(
-                rect: (x: 0, y: 120, width: 24, height: 6),
-                fill: Solid((role: "frame_band", shade: 255)),
+                rect: (x: 22, y: 120, width: 1, height: 6),
+                fill: Solid((role: "frame_glow_bottom", shade: 255)),
             )
             ,
             RoundedRect(
                 rect: (x: 0, y: 126, width: 24, height: 1),
-                fill: Solid((role: "frame_white", shade: 255)),
+                fill: Solid((role: "frame_glow_bottom", shade: 255)),
             )
             ,
             RoundedRect(
@@ -130,167 +113,103 @@ AtlasRecipe(
         ],
         "Window.Frame.Fixed": [
             RoundedRect(
-                rect: (x: 8, y: 0, width: 8, height: 128),
-                fill: Solid((role: "frame_band", shade: 255)),
+                rect: (x: 8, y: 0, width: 8, height: 135),
+                fill: Solid((role: "frame_band_inner", shade: 255)),
             )
             ,
             RoundedRect(
-                rect: (x: 0, y: 8, width: 1, height: 129),
-                fill: Solid((role: "frame_fixed_outer", shade: 255)),
+                rect: (x: 0, y: 8, width: 1, height: 127),
+                fill: Solid((role: "frame_outer", shade: 255)),
+            )
+            ,
+            RoundedRect(
+                rect: (x: 1, y: 8, width: 1, height: 127),
+                fill: Solid((role: "frame_white", shade: 255)),
             )
             ,
             Gradient(
-                rect: (x: 1, y: 8, width: 1, height: 120),
+                rect: (x: 2, y: 8, width: 5, height: 111),
                 direction: Vertical,
                 stops: [
-                        (at: 0.004167, role: "frame_white_warm"),
-                        (at: 0.862500, role: "frame_white"),
-                        (at: 0.962500, role: "frame_white_warm"),
-                    ],
-            )
-            ,
-            Gradient(
-                rect: (x: 2, y: 8, width: 4, height: 120),
-                direction: Vertical,
-                stops: [
-                        (at: 0.004167, role: "frame_glow_5"),
-                        (at: 0.704167, role: "frame_glow_6"),
-                        (at: 0.962500, role: "frame_glow_5"),
-                        (at: 0.970833, role: "frame_glow_4"),
-                    ],
-            )
-            ,
-            Gradient(
-                rect: (x: 6, y: 8, width: 1, height: 120),
-                direction: Vertical,
-                stops: [
-                        (at: 0.004167, role: "frame_white_warm"),
-                        (at: 0.262500, role: "frame_fixed_highlight"),
-                        (at: 0.345833, role: "frame_white_warm"),
-                        (at: 0.970833, role: "frame_fixed_highlight"),
+                        (at: 0.000000, role: "frame_band_inner"),
+                        (at: 0.400000, role: "frame_band_inner"),
+                        (at: 0.420000, role: "frame_band"),
+                        (at: 0.450000, role: "frame_gleam_1"),
+                        (at: 0.640000, role: "frame_gleam_2"),
+                        (at: 0.820000, role: "frame_gleam_3"),
+                        (at: 0.940000, role: "frame_gleam_4"),
+                        (at: 1.000000, role: "frame_gleam_2"),
                     ],
             )
             ,
             RoundedRect(
-                rect: (x: 7, y: 8, width: 1, height: 129),
-                fill: Solid((role: "frame_fixed_inner", shade: 255)),
+                rect: (x: 2, y: 119, width: 5, height: 10),
+                fill: Solid((role: "frame_band", shade: 255)),
             )
             ,
             RoundedRect(
-                rect: (x: 16, y: 8, width: 1, height: 129),
-                fill: Solid((role: "frame_fixed_inner", shade: 255)),
+                rect: (x: 2, y: 129, width: 5, height: 6),
+                fill: Solid((role: "frame_band_inner", shade: 255)),
+            )
+            ,
+            RoundedRect(
+                rect: (x: 7, y: 8, width: 1, height: 127),
+                fill: Solid((role: "frame_band_inner", shade: 255)),
+            )
+            ,
+            RoundedRect(
+                rect: (x: 16, y: 8, width: 1, height: 127),
+                fill: Solid((role: "frame_band_inner", shade: 255)),
             )
             ,
             Gradient(
-                rect: (x: 17, y: 8, width: 1, height: 120),
+                rect: (x: 17, y: 8, width: 5, height: 111),
                 direction: Vertical,
                 stops: [
-                        (at: 0.004167, role: "frame_white_warm"),
-                        (at: 0.262500, role: "frame_fixed_highlight"),
-                        (at: 0.345833, role: "frame_white_warm"),
-                        (at: 0.970833, role: "frame_fixed_highlight"),
-                    ],
-            )
-            ,
-            Gradient(
-                rect: (x: 18, y: 8, width: 4, height: 120),
-                direction: Vertical,
-                stops: [
-                        (at: 0.004167, role: "frame_glow_5"),
-                        (at: 0.704167, role: "frame_glow_6"),
-                        (at: 0.962500, role: "frame_glow_5"),
-                        (at: 0.970833, role: "frame_glow_4"),
+                        (at: 0.000000, role: "frame_band_inner"),
+                        (at: 0.400000, role: "frame_band_inner"),
+                        (at: 0.420000, role: "frame_band"),
+                        (at: 0.450000, role: "frame_gleam_1"),
+                        (at: 0.640000, role: "frame_gleam_2"),
+                        (at: 0.820000, role: "frame_gleam_3"),
+                        (at: 0.940000, role: "frame_gleam_4"),
+                        (at: 1.000000, role: "frame_gleam_2"),
                     ],
             )
             ,
             RoundedRect(
-                rect: (x: 22, y: 8, width: 1, height: 129),
-                fill: Solid((role: "frame_white_warm", shade: 255)),
-            )
-            ,
-            RoundedRect(
-                rect: (x: 23, y: 8, width: 1, height: 129),
-                fill: Solid((role: "frame_fixed_outer", shade: 255)),
-            )
-            ,
-            RoundedRect(
-                rect: (x: 0, y: 128, width: 1, height: 1),
-                fill: Solid((role: "frame_fixed_outer", shade: 255)),
-            )
-            ,
-            RoundedRect(
-                rect: (x: 1, y: 128, width: 1, height: 1),
-                fill: Solid((role: "frame_white_warm", shade: 255)),
-            )
-            ,
-            RoundedRect(
-                rect: (x: 2, y: 128, width: 4, height: 1),
+                rect: (x: 17, y: 119, width: 5, height: 10),
                 fill: Solid((role: "frame_band", shade: 255)),
             )
             ,
             RoundedRect(
-                rect: (x: 6, y: 128, width: 1, height: 1),
-                fill: Solid((role: "frame_fixed_highlight", shade: 255)),
+                rect: (x: 17, y: 129, width: 5, height: 6),
+                fill: Solid((role: "frame_band_inner", shade: 255)),
             )
             ,
             RoundedRect(
-                rect: (x: 7, y: 128, width: 1, height: 1),
-                fill: Solid((role: "frame_fixed_inner", shade: 255)),
+                rect: (x: 22, y: 8, width: 1, height: 127),
+                fill: Solid((role: "frame_glow_right", shade: 255)),
             )
             ,
             RoundedRect(
-                rect: (x: 8, y: 128, width: 8, height: 1),
-                fill: Solid((role: "frame_band", shade: 255)),
+                rect: (x: 23, y: 8, width: 1, height: 127),
+                fill: Solid((role: "frame_outer", shade: 255)),
             )
             ,
             RoundedRect(
-                rect: (x: 16, y: 128, width: 1, height: 1),
-                fill: Solid((role: "frame_fixed_inner", shade: 255)),
-            )
-            ,
-            RoundedRect(
-                rect: (x: 17, y: 128, width: 1, height: 1),
-                fill: Solid((role: "frame_fixed_highlight", shade: 255)),
-            )
-            ,
-            RoundedRect(
-                rect: (x: 18, y: 128, width: 4, height: 1),
-                fill: Solid((role: "frame_band", shade: 255)),
-            )
-            ,
-            RoundedRect(
-                rect: (x: 22, y: 128, width: 1, height: 1),
-                fill: Solid((role: "frame_white_warm", shade: 255)),
-            )
-            ,
-            RoundedRect(
-                rect: (x: 23, y: 128, width: 1, height: 1),
-                fill: Solid((role: "frame_fixed_outer", shade: 255)),
-            )
-            ,
-            RoundedRect(
-                rect: (x: 0, y: 129, width: 24, height: 1),
-                fill: Solid((role: "frame_fixed_inner", shade: 255)),
-            )
-            ,
-            RoundedRect(
-                rect: (x: 0, y: 130, width: 24, height: 1),
-                fill: Solid((role: "frame_fixed_highlight", shade: 255)),
-            )
-            ,
-            RoundedRect(
-                rect: (x: 0, y: 131, width: 24, height: 4),
-                fill: Solid((role: "frame_band", shade: 255)),
+                rect: (x: 22, y: 129, width: 1, height: 6),
+                fill: Solid((role: "frame_glow_bottom", shade: 255)),
             )
             ,
             RoundedRect(
                 rect: (x: 0, y: 135, width: 24, height: 1),
-                fill: Solid((role: "frame_white_warm", shade: 255)),
+                fill: Solid((role: "frame_glow_bottom", shade: 255)),
             )
             ,
             RoundedRect(
                 rect: (x: 0, y: 136, width: 24, height: 1),
-                fill: Solid((role: "frame_fixed_outer", shade: 255)),
+                fill: Solid((role: "frame_outer", shade: 255)),
             )
             ,
         ],
@@ -316,7 +235,7 @@ AtlasRecipe(
         "Window.Caption.Active": [
 RoundedRect(
                 rect: (x: 0, y: 0, width: 96, height: 28),
-                radius: (top_left: 7, top_right: 7, bottom_right: 0, bottom_left: 0),
+                radius: (top_left: 5, top_right: 5, bottom_right: 0, bottom_left: 0),
                 fill: Gradient(
                     rect: (x: 0, y: 0, width: 96, height: 28),
                     direction: Vertical,
@@ -330,24 +249,24 @@ RoundedRect(
             ),
 RoundedRect(
                 rect: (x: 0, y: 0, width: 96, height: 28),
-                radius: (top_left: 7, top_right: 7, bottom_right: 0, bottom_left: 0),
+                radius: (top_left: 5, top_right: 5, bottom_right: 0, bottom_left: 0),
                 border: (role: "cap_line_dark", width: 1),
             ),
 Arc(
-                rect: (x: 0, y: 0, width: 14, height: 14),
+                rect: (x: 0, y: 0, width: 10, height: 10),
                 start: 180.0, end: 270.0, width: 1.0, paint: (role: "frame_outer"),
             ),
 Arc(
-                rect: (x: 1, y: 1, width: 12, height: 12),
+                rect: (x: 1, y: 1, width: 8, height: 8),
                 start: 180.0, end: 270.0, width: 1.0, paint: (role: "frame_white"),
             ),
 Arc(
-                rect: (x: 82, y: 0, width: 14, height: 14),
+                rect: (x: 86, y: 0, width: 10, height: 10),
                 start: 270.0, end: 360.0, width: 1.0, paint: (role: "frame_outer"),
             ),
 Arc(
-                rect: (x: 83, y: 1, width: 12, height: 12),
-                start: 270.0, end: 360.0, width: 1.0, paint: (role: "frame_white"),
+                rect: (x: 87, y: 1, width: 8, height: 8),
+                start: 270.0, end: 360.0, width: 1.0, paint: (role: "frame_glow_right"),
             ),
 RoundedRect(
                 rect: (x: 0, y: 8, width: 1, height: 20),
@@ -356,12 +275,20 @@ RoundedRect(
 RoundedRect(
                 rect: (x: 1, y: 8, width: 1, height: 20),
                 fill: Solid((role: "frame_white")),
+            ),
+RoundedRect(
+                rect: (x: 94, y: 1, width: 1, height: 27),
+                fill: Solid((role: "frame_glow_right")),
+            ),
+RoundedRect(
+                rect: (x: 0, y: 27, width: 96, height: 1),
+                fill: Solid((role: "frame_band_inner")),
             ),
         ],
         "Window.Caption.Inactive": [
 RoundedRect(
                 rect: (x: 0, y: 0, width: 96, height: 28),
-                radius: (top_left: 7, top_right: 7, bottom_right: 0, bottom_left: 0),
+                radius: (top_left: 5, top_right: 5, bottom_right: 0, bottom_left: 0),
                 fill: Gradient(
                     rect: (x: 0, y: 0, width: 96, height: 28),
                     direction: Vertical,
@@ -375,24 +302,24 @@ RoundedRect(
             ),
 RoundedRect(
                 rect: (x: 0, y: 0, width: 96, height: 28),
-                radius: (top_left: 7, top_right: 7, bottom_right: 0, bottom_left: 0),
+                radius: (top_left: 5, top_right: 5, bottom_right: 0, bottom_left: 0),
                 border: (role: "cap_inactive_line", width: 1),
             ),
 Arc(
-                rect: (x: 0, y: 0, width: 14, height: 14),
+                rect: (x: 0, y: 0, width: 10, height: 10),
                 start: 180.0, end: 270.0, width: 1.0, paint: (role: "frame_outer"),
             ),
 Arc(
-                rect: (x: 1, y: 1, width: 12, height: 12),
+                rect: (x: 1, y: 1, width: 8, height: 8),
                 start: 180.0, end: 270.0, width: 1.0, paint: (role: "frame_white"),
             ),
 Arc(
-                rect: (x: 82, y: 0, width: 14, height: 14),
+                rect: (x: 86, y: 0, width: 10, height: 10),
                 start: 270.0, end: 360.0, width: 1.0, paint: (role: "frame_outer"),
             ),
 Arc(
-                rect: (x: 83, y: 1, width: 12, height: 12),
-                start: 270.0, end: 360.0, width: 1.0, paint: (role: "frame_white"),
+                rect: (x: 87, y: 1, width: 8, height: 8),
+                start: 270.0, end: 360.0, width: 1.0, paint: (role: "frame_glow_right"),
             ),
 RoundedRect(
                 rect: (x: 0, y: 8, width: 1, height: 20),
@@ -402,11 +329,19 @@ RoundedRect(
                 rect: (x: 1, y: 8, width: 1, height: 20),
                 fill: Solid((role: "frame_white")),
             ),
+RoundedRect(
+                rect: (x: 94, y: 1, width: 1, height: 27),
+                fill: Solid((role: "frame_glow_right")),
+            ),
+RoundedRect(
+                rect: (x: 0, y: 27, width: 96, height: 1),
+                fill: Solid((role: "frame_band_inner")),
+            ),
         ],
         "Window.CaptionFixed.Active": [
 RoundedRect(
                 rect: (x: 0, y: 0, width: 96, height: 28),
-                radius: (top_left: 7, top_right: 7, bottom_right: 0, bottom_left: 0),
+                radius: (top_left: 5, top_right: 5, bottom_right: 0, bottom_left: 0),
                 fill: Gradient(
                     rect: (x: 0, y: 0, width: 96, height: 28),
                     direction: Vertical,
@@ -420,24 +355,24 @@ RoundedRect(
             ),
 RoundedRect(
                 rect: (x: 0, y: 0, width: 96, height: 28),
-                radius: (top_left: 7, top_right: 7, bottom_right: 0, bottom_left: 0),
+                radius: (top_left: 5, top_right: 5, bottom_right: 0, bottom_left: 0),
                 border: (role: "capfix_top", width: 1),
             ),
 Arc(
-                rect: (x: 0, y: 0, width: 14, height: 14),
+                rect: (x: 0, y: 0, width: 10, height: 10),
                 start: 180.0, end: 270.0, width: 1.0, paint: (role: "capfix_top"),
             ),
 Arc(
-                rect: (x: 1, y: 1, width: 12, height: 12),
+                rect: (x: 1, y: 1, width: 8, height: 8),
                 start: 180.0, end: 270.0, width: 1.0, paint: (role: "frame_white"),
             ),
 Arc(
-                rect: (x: 82, y: 0, width: 14, height: 14),
+                rect: (x: 86, y: 0, width: 10, height: 10),
                 start: 270.0, end: 360.0, width: 1.0, paint: (role: "capfix_top"),
             ),
 Arc(
-                rect: (x: 83, y: 1, width: 12, height: 12),
-                start: 270.0, end: 360.0, width: 1.0, paint: (role: "frame_white"),
+                rect: (x: 87, y: 1, width: 8, height: 8),
+                start: 270.0, end: 360.0, width: 1.0, paint: (role: "frame_glow_right"),
             ),
 RoundedRect(
                 rect: (x: 0, y: 8, width: 1, height: 20),
@@ -447,11 +382,19 @@ RoundedRect(
                 rect: (x: 1, y: 8, width: 1, height: 20),
                 fill: Solid((role: "frame_white")),
             ),
+RoundedRect(
+                rect: (x: 94, y: 1, width: 1, height: 27),
+                fill: Solid((role: "frame_glow_right")),
+            ),
+RoundedRect(
+                rect: (x: 0, y: 27, width: 96, height: 1),
+                fill: Solid((role: "frame_band_inner")),
+            ),
         ],
         "Window.CaptionFixed.Inactive": [
 RoundedRect(
                 rect: (x: 0, y: 0, width: 96, height: 28),
-                radius: (top_left: 7, top_right: 7, bottom_right: 0, bottom_left: 0),
+                radius: (top_left: 5, top_right: 5, bottom_right: 0, bottom_left: 0),
                 fill: Gradient(
                     rect: (x: 0, y: 0, width: 96, height: 28),
                     direction: Vertical,
@@ -465,24 +408,24 @@ RoundedRect(
             ),
 RoundedRect(
                 rect: (x: 0, y: 0, width: 96, height: 28),
-                radius: (top_left: 7, top_right: 7, bottom_right: 0, bottom_left: 0),
+                radius: (top_left: 5, top_right: 5, bottom_right: 0, bottom_left: 0),
                 border: (role: "cap_inactive_line", width: 1),
             ),
 Arc(
-                rect: (x: 0, y: 0, width: 14, height: 14),
+                rect: (x: 0, y: 0, width: 10, height: 10),
                 start: 180.0, end: 270.0, width: 1.0, paint: (role: "capfix_top"),
             ),
 Arc(
-                rect: (x: 1, y: 1, width: 12, height: 12),
+                rect: (x: 1, y: 1, width: 8, height: 8),
                 start: 180.0, end: 270.0, width: 1.0, paint: (role: "frame_white"),
             ),
 Arc(
-                rect: (x: 82, y: 0, width: 14, height: 14),
+                rect: (x: 86, y: 0, width: 10, height: 10),
                 start: 270.0, end: 360.0, width: 1.0, paint: (role: "capfix_top"),
             ),
 Arc(
-                rect: (x: 83, y: 1, width: 12, height: 12),
-                start: 270.0, end: 360.0, width: 1.0, paint: (role: "frame_white"),
+                rect: (x: 87, y: 1, width: 8, height: 8),
+                start: 270.0, end: 360.0, width: 1.0, paint: (role: "frame_glow_right"),
             ),
 RoundedRect(
                 rect: (x: 0, y: 8, width: 1, height: 20),
@@ -491,6 +434,14 @@ RoundedRect(
 RoundedRect(
                 rect: (x: 1, y: 8, width: 1, height: 20),
                 fill: Solid((role: "frame_white")),
+            ),
+RoundedRect(
+                rect: (x: 94, y: 1, width: 1, height: 27),
+                fill: Solid((role: "frame_glow_right")),
+            ),
+RoundedRect(
+                rect: (x: 0, y: 27, width: 96, height: 1),
+                fill: Solid((role: "frame_band_inner")),
             ),
         ],
         "Window.MinimizeButton.Normal": [
@@ -1549,38 +1500,48 @@ RoundedRect(
         ],
         "Button.PushButton.Disabled": [
             RoundedRect(
-                                rect: (x: 0, y: 0, width: 48, height: 21),
-                                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
-                                fill: Solid((role: "push_disabled_face", shade: 255)),
-                                border: (role: "push_disabled_border", width: 1),
-                            )
-            ,
+                rect: (x: 0, y: 0, width: 48, height: 21),
+                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                fill: Solid((role: "push_white", shade: 255)),
+                border: (role: "push_disabled_border", width: 1),
+            ),
+            RoundedRect(
+                rect: (x: 2, y: 2, width: 44, height: 17),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Solid((role: "push_disabled_face", shade: 255)),
+            ),
         ],
         "Button.PushButton.Default": [
-RoundedRect(
+            RoundedRect(
                 rect: (x: 0, y: 0, width: 48, height: 21),
                 radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
                 fill: Solid((role: "ring_outer")),
             ),
-RoundedRect(
+            RoundedRect(
                 rect: (x: 1, y: 1, width: 46, height: 19),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Solid((role: "ring_inner")),
             ),
-RoundedRect(
+            Gradient(
                 rect: (x: 2, y: 2, width: 44, height: 17),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                fill: Gradient(
-                    rect: (x: 2, y: 2, width: 44, height: 17),
-                    direction: Vertical,
-                    stops: [
-                        (at: 0.030000, role: "push_face_top"),
-                        (at: 0.500000, role: "push_face_top", shade: 235),
-                        (at: 0.800000, role: "push_face_top", shade: 222),
-                        (at: 0.912000, role: "push_face_top", shade: 218),
-                        (at: 0.970000, role: "push_face_bottom"),
-                    ],
-                ),
+                direction: Vertical,
+                stops: [
+                    (at: 0.000000, role: "push_default_inner_top"),
+                    (at: 0.850000, role: "push_default_bottom"),
+                    (at: 1.000000, role: "push_default_bottom"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 3, y: 3, width: 42, height: 16),
+                direction: Vertical,
+                stops: [
+                    (at: 0.000000, role: "push_default_top"),
+                    (at: 0.310000, role: "push_default_mid"),
+                    (at: 0.440000, role: "push_default_mid"),
+                    (at: 0.450000, role: "push_default_step"),
+                    (at: 0.940000, role: "push_default_low"),
+                    (at: 1.000000, role: "push_default_bottom"),
+                ],
             ),
         ],
         "Button.PushButton.Focused": [
@@ -2956,19 +2917,9 @@ Pattern(
         ],
         "ListBox.Item.Selected": [
             RoundedRect(
-                                rect: (x: 0, y: 0, width: 16, height: 18),
-                                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
-                                fill: Gradient(
-                                                    rect: (x: 0, y: 0, width: 16, height: 18),
-                                                    direction: Vertical,
-                                                    stops: [
-                                                        (at: 0.0000, role: "list_sel_top", shade: 255),
-                                                        (at: 1.0000, role: "list_sel_bottom", shade: 255),
-                                                    ],
-                                                ),
-                                border: (role: "list_sel_border", width: 1),
-                            )
-            ,
+                rect: (x: 0, y: 0, width: 16, height: 18),
+                fill: Solid((role: "list_sel_flat", shade: 255)),
+            ),
         ],
         "ListView.Item.Selected": [
             RoundedRect(
@@ -3114,16 +3065,41 @@ RoundedRect(
         ],
         "ComboBox.Field.Normal": [
             RoundedRect(
-                                rect: (x: 0, y: 0, width: 24, height: 22),
-                                fill: Solid((role: "combo_face", shade: 255)),
-                                border: (role: "combo_border", width: 1),
-                            )
-            ,
+                rect: (x: 0, y: 0, width: 24, height: 22),
+                fill: Solid((role: "combo_face", shade: 255)),
+            ),
             RoundedRect(
-                                rect: (x: 1, y: 1, width: 22, height: 20),
-                                border: (role: "edit_inner", width: 1),
-                            )
-            ,
+                rect: (x: 0, y: 0, width: 24, height: 1),
+                fill: Solid((role: "combo_border", shade: 255)),
+            ),
+            RoundedRect(
+                rect: (x: 0, y: 21, width: 24, height: 1),
+                fill: Solid((role: "combo_btn_bottom", shade: 255)),
+            ),
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 1, height: 22),
+                fill: Solid((role: "combo_border", shade: 255)),
+            ),
+            RoundedRect(
+                rect: (x: 23, y: 0, width: 1, height: 22),
+                fill: Solid((role: "combo_btn_border", shade: 255)),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 22, height: 1),
+                fill: Solid((role: "edit_inner", shade: 255)),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 20, width: 22, height: 1),
+                fill: Solid((role: "edit_inner", shade: 255)),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 1, height: 20),
+                fill: Solid((role: "edit_inner", shade: 255)),
+            ),
+            RoundedRect(
+                rect: (x: 22, y: 1, width: 1, height: 20),
+                fill: Solid((role: "edit_inner", shade: 255)),
+            ),
         ],
         "ComboBox.Field.Hot": [
             RoundedRect(
@@ -3140,70 +3116,107 @@ RoundedRect(
         ],
         "ComboBox.Field.Disabled": [
             RoundedRect(
-                                rect: (x: 0, y: 0, width: 24, height: 22),
-                                fill: Solid((role: "combo_disabled_face", shade: 255)),
-                                border: (role: "combo_disabled_border", width: 1),
-                            )
-            ,
+                rect: (x: 0, y: 0, width: 24, height: 22),
+                fill: Solid((role: "combo_disabled_face", shade: 255)),
+                border: (role: "combo_disabled_border", width: 1),
+            ),
         ],
         "ComboBox.DropButton.Normal": [
             RoundedRect(
-                                rect: (x: 0, y: 0, width: 17, height: 22),
-                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                                fill: Gradient(
-                                                    rect: (x: 0, y: 0, width: 17, height: 22),
-                                                    direction: Vertical,
-                                                    stops: [
-                                                        (at: 0.0000, role: "combo_btn_top", shade: 255),
-                                                        (at: 1.0000, role: "combo_btn_bottom", shade: 255),
-                                                    ],
-                                                ),
-                                border: (role: "combo_btn_border", width: 1),
-                            )
+                rect: (x: 0, y: 0, width: 17, height: 22),
+                fill: Solid((role: "combo_face", shade: 255)),
+            ),
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 17, height: 1),
+                fill: Solid((role: "combo_border", shade: 255)),
+            ),
+            RoundedRect(
+                rect: (x: 0, y: 1, width: 17, height: 1),
+                fill: Solid((role: "edit_inner", shade: 255)),
+            ),
+            RoundedRect(
+                rect: (x: 0, y: 21, width: 17, height: 1),
+                fill: Solid((role: "combo_btn_bottom", shade: 255)),
+            ),
+            RoundedRect(
+                rect: (x: 0, y: 20, width: 17, height: 1),
+                fill: Solid((role: "edit_inner", shade: 255)),
+            ),
+            RoundedRect(
+                rect: (x: 16, y: 0, width: 1, height: 22),
+                fill: Solid((role: "combo_btn_border", shade: 255)),
+            ),
+            RoundedRect(
+                rect: (x: 15, y: 0, width: 1, height: 22),
+                fill: Solid((role: "edit_inner", shade: 255)),
+            ),
         ],
         "ComboBox.DropButton.Hot": [
             RoundedRect(
-                                rect: (x: 0, y: 0, width: 17, height: 22),
-                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                                fill: Gradient(
-                                                    rect: (x: 0, y: 0, width: 17, height: 22),
-                                                    direction: Vertical,
-                                                    stops: [
-                                                        (at: 0.0000, role: "combo_hot_top", shade: 255),
-                                                        (at: 1.0000, role: "combo_hot_bottom", shade: 255),
-                                                    ],
-                                                ),
-                                border: (role: "combo_hot_border", width: 1),
-                            )
+                rect: (x: 0, y: 0, width: 17, height: 22),
+                fill: Solid((role: "combo_face", shade: 255)),
+            ),
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 17, height: 1),
+                fill: Solid((role: "combo_border", shade: 255)),
+            ),
+            RoundedRect(
+                rect: (x: 0, y: 1, width: 17, height: 1),
+                fill: Solid((role: "edit_inner", shade: 255)),
+            ),
+            RoundedRect(
+                rect: (x: 0, y: 21, width: 17, height: 1),
+                fill: Solid((role: "combo_btn_bottom", shade: 255)),
+            ),
+            RoundedRect(
+                rect: (x: 0, y: 20, width: 17, height: 1),
+                fill: Solid((role: "edit_inner", shade: 255)),
+            ),
+            RoundedRect(
+                rect: (x: 16, y: 0, width: 1, height: 22),
+                fill: Solid((role: "combo_btn_border", shade: 255)),
+            ),
+            RoundedRect(
+                rect: (x: 15, y: 0, width: 1, height: 22),
+                fill: Solid((role: "edit_inner", shade: 255)),
+            ),
         ],
         "ComboBox.DropButton.Pressed": [
             RoundedRect(
-                                rect: (x: 0, y: 0, width: 17, height: 22),
-                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                                fill: Gradient(
-                                                    rect: (x: 0, y: 0, width: 17, height: 22),
-                                                    direction: Vertical,
-                                                    stops: [
-                                                        (at: 0.0000, role: "combo_pressed_top", shade: 255),
-                                                        (at: 1.0000, role: "combo_pressed_bottom", shade: 255),
-                                                    ],
-                                                ),
-                                border: (role: "combo_pressed_border", width: 1),
-                            )
+                rect: (x: 0, y: 0, width: 17, height: 22),
+                fill: Solid((role: "combo_face", shade: 255)),
+            ),
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 17, height: 1),
+                fill: Solid((role: "combo_border", shade: 255)),
+            ),
+            RoundedRect(
+                rect: (x: 0, y: 1, width: 17, height: 1),
+                fill: Solid((role: "edit_inner", shade: 255)),
+            ),
+            RoundedRect(
+                rect: (x: 0, y: 21, width: 17, height: 1),
+                fill: Solid((role: "combo_btn_bottom", shade: 255)),
+            ),
+            RoundedRect(
+                rect: (x: 0, y: 20, width: 17, height: 1),
+                fill: Solid((role: "edit_inner", shade: 255)),
+            ),
+            RoundedRect(
+                rect: (x: 16, y: 0, width: 1, height: 22),
+                fill: Solid((role: "combo_btn_border", shade: 255)),
+            ),
+            RoundedRect(
+                rect: (x: 15, y: 0, width: 1, height: 22),
+                fill: Solid((role: "edit_inner", shade: 255)),
+            ),
         ],
         "ComboBox.DropButton.Disabled": [
             RoundedRect(
-                                rect: (x: 0, y: 0, width: 17, height: 22),
-                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                                fill: Gradient(
-                                                    rect: (x: 0, y: 0, width: 17, height: 22),
-                                                    direction: Vertical,
-                                                    stops: [
-                        (at: 0.000000, role: "combo_disabled_face"),
-                    ],
-                                                ),
-                                border: (role: "combo_disabled_border", width: 1),
-                            )
+                rect: (x: 0, y: 0, width: 17, height: 22),
+                fill: Solid((role: "combo_disabled_face", shade: 255)),
+                border: (role: "combo_disabled_border", width: 1),
+            ),
         ],
         "Tab.TabItem.Normal": [
             RoundedRect(
@@ -3441,70 +3454,93 @@ RoundedRect(
         ],
         "TrackBar.Track.HorizNormal": [
             RoundedRect(
-                                rect: (x: 0, y: 0, width: 16, height: 4),
-                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                                fill: Gradient(
-                                                    rect: (x: 0, y: 0, width: 16, height: 4),
-                                                    direction: Vertical,
-                                                    stops: [
-                                                        (at: 0.0000, role: "track_fill", shade: 255),
-                                                        (at: 1.0000, role: "track_channel", shade: 255),
-                                                    ],
-                                                ),
-                                border: (role: "track_border", width: 1),
-                            )
-            ,
+                rect: (x: 0, y: 0, width: 16, height: 1),
+                fill: Solid((role: "track_channel")),
+            ),
+            RoundedRect(
+                rect: (x: 0, y: 1, width: 16, height: 2),
+                fill: Solid((role: "track_fill")),
+            ),
+            RoundedRect(
+                rect: (x: 0, y: 3, width: 16, height: 1),
+                fill: Solid((role: "track_bottom")),
+            ),
         ],
         "TrackBar.Track.HorizDisabled": [
             RoundedRect(
-                                rect: (x: 0, y: 0, width: 16, height: 4),
-                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                                fill: Solid((role: "track_fill", shade: 255)),
-                                border: (role: "track_border", width: 1),
-                            )
-            ,
+                rect: (x: 0, y: 0, width: 16, height: 1),
+                fill: Solid((role: "track_channel")),
+            ),
+            RoundedRect(
+                rect: (x: 0, y: 1, width: 16, height: 2),
+                fill: Solid((role: "track_fill")),
+            ),
+            RoundedRect(
+                rect: (x: 0, y: 3, width: 16, height: 1),
+                fill: Solid((role: "track_bottom")),
+            ),
         ],
         "TrackBar.Track.VertNormal": [
             RoundedRect(
-                                rect: (x: 0, y: 0, width: 4, height: 16),
-                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                                fill: Gradient(
-                                                    rect: (x: 0, y: 0, width: 4, height: 16),
-                                                    direction: Horizontal,
-                                                    stops: [
-                                                        (at: 0.0000, role: "track_fill", shade: 255),
-                                                        (at: 1.0000, role: "track_channel", shade: 255),
-                                                    ],
-                                                ),
-                                border: (role: "track_border", width: 1),
-                            )
-            ,
+                rect: (x: 0, y: 0, width: 1, height: 16),
+                fill: Solid((role: "track_channel")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 0, width: 2, height: 16),
+                fill: Solid((role: "track_fill")),
+            ),
+            RoundedRect(
+                rect: (x: 3, y: 0, width: 1, height: 16),
+                fill: Solid((role: "track_bottom")),
+            ),
         ],
         "TrackBar.Track.VertDisabled": [
             RoundedRect(
-                                rect: (x: 0, y: 0, width: 4, height: 16),
-                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                                fill: Solid((role: "track_fill", shade: 255)),
-                                border: (role: "track_border", width: 1),
-                            )
-            ,
+                rect: (x: 0, y: 0, width: 1, height: 16),
+                fill: Solid((role: "track_channel")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 0, width: 2, height: 16),
+                fill: Solid((role: "track_fill")),
+            ),
+            RoundedRect(
+                rect: (x: 3, y: 0, width: 1, height: 16),
+                fill: Solid((role: "track_bottom")),
+            ),
         ],
         "TrackBar.Thumb.Normal": [
-Polygon(
-                points: [(2.0, 6.0), (9.0, 6.0), (11.0, 8.0), (11.0, 15.0), (6.0, 18.0), (5.0, 18.0), (0.0, 15.0), (0.0, 8.0)],
+            RoundedRect(
+                rect: (x: 0, y: 1, width: 10, height: 14),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Gradient(
-                    rect: (x: 0, y: 6, width: 11, height: 12),
+                    rect: (x: 0, y: 1, width: 10, height: 14),
                     direction: Vertical,
                     stops: [
                         (at: 0.000000, role: "thumb_top"),
-                        (at: 0.780000, role: "thumb_bottom"),
+                        (at: 1.000000, role: "thumb_bottom"),
                     ],
                 ),
                 border: (role: "thumb_border", width: 1),
             ),
-RoundedRect(
-                rect: (x: 4, y: 11, width: 3, height: 1),
-                fill: Solid((role: "thumb_grip")),
+            RoundedRect(
+                rect: (x: 1, y: 3, width: 1, height: 10),
+                fill: Solid((role: "push_white")),
+            ),
+            RoundedRect(
+                rect: (x: 8, y: 3, width: 1, height: 10),
+                fill: Solid((role: "push_white")),
+            ),
+            RoundedRect(
+                rect: (x: 2, y: 15, width: 7, height: 1),
+                fill: Solid((role: "thumb_shadow")),
+            ),
+            RoundedRect(
+                rect: (x: 3, y: 16, width: 6, height: 1),
+                fill: Solid((role: "push_face_top")),
+            ),
+            RoundedRect(
+                rect: (x: 4, y: 17, width: 4, height: 1),
+                fill: Solid((role: "push_white")),
             ),
         ],
         "TrackBar.ThumbVert.Normal": [
@@ -3536,21 +3572,38 @@ RoundedRect(
             ,
         ],
         "TrackBar.Thumb.Hot": [
-Polygon(
-                points: [(2.0, 6.0), (9.0, 6.0), (11.0, 8.0), (11.0, 15.0), (6.0, 18.0), (5.0, 18.0), (0.0, 15.0), (0.0, 8.0)],
+            RoundedRect(
+                rect: (x: 0, y: 1, width: 10, height: 14),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Gradient(
-                    rect: (x: 0, y: 6, width: 11, height: 12),
+                    rect: (x: 0, y: 1, width: 10, height: 14),
                     direction: Vertical,
                     stops: [
                         (at: 0.000000, role: "thumb_hot_top"),
-                        (at: 0.780000, role: "thumb_hot_bottom"),
+                        (at: 1.000000, role: "thumb_hot_bottom"),
                     ],
                 ),
                 border: (role: "thumb_border", width: 1),
             ),
-RoundedRect(
-                rect: (x: 4, y: 11, width: 3, height: 1),
-                fill: Solid((role: "thumb_grip")),
+            RoundedRect(
+                rect: (x: 1, y: 3, width: 1, height: 10),
+                fill: Solid((role: "push_white")),
+            ),
+            RoundedRect(
+                rect: (x: 8, y: 3, width: 1, height: 10),
+                fill: Solid((role: "push_white")),
+            ),
+            RoundedRect(
+                rect: (x: 2, y: 15, width: 7, height: 1),
+                fill: Solid((role: "thumb_shadow")),
+            ),
+            RoundedRect(
+                rect: (x: 3, y: 16, width: 6, height: 1),
+                fill: Solid((role: "push_face_top")),
+            ),
+            RoundedRect(
+                rect: (x: 4, y: 17, width: 4, height: 1),
+                fill: Solid((role: "push_white")),
             ),
         ],
         "TrackBar.ThumbVert.Hot": [
@@ -3582,21 +3635,38 @@ RoundedRect(
             ,
         ],
         "TrackBar.Thumb.Pressed": [
-Polygon(
-                points: [(2.0, 6.0), (9.0, 6.0), (11.0, 8.0), (11.0, 15.0), (6.0, 18.0), (5.0, 18.0), (0.0, 15.0), (0.0, 8.0)],
+            RoundedRect(
+                rect: (x: 0, y: 1, width: 10, height: 14),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Gradient(
-                    rect: (x: 0, y: 6, width: 11, height: 12),
+                    rect: (x: 0, y: 1, width: 10, height: 14),
                     direction: Vertical,
                     stops: [
                         (at: 0.000000, role: "thumb_pressed_top"),
-                        (at: 0.780000, role: "thumb_pressed_bottom"),
+                        (at: 1.000000, role: "thumb_pressed_bottom"),
                     ],
                 ),
                 border: (role: "thumb_border", width: 1),
             ),
-RoundedRect(
-                rect: (x: 4, y: 11, width: 3, height: 1),
-                fill: Solid((role: "thumb_grip")),
+            RoundedRect(
+                rect: (x: 1, y: 3, width: 1, height: 10),
+                fill: Solid((role: "push_white")),
+            ),
+            RoundedRect(
+                rect: (x: 8, y: 3, width: 1, height: 10),
+                fill: Solid((role: "push_white")),
+            ),
+            RoundedRect(
+                rect: (x: 2, y: 15, width: 7, height: 1),
+                fill: Solid((role: "thumb_shadow")),
+            ),
+            RoundedRect(
+                rect: (x: 3, y: 16, width: 6, height: 1),
+                fill: Solid((role: "push_face_top")),
+            ),
+            RoundedRect(
+                rect: (x: 4, y: 17, width: 4, height: 1),
+                fill: Solid((role: "push_white")),
             ),
         ],
         "TrackBar.ThumbVert.Pressed": [
@@ -3628,20 +3698,38 @@ RoundedRect(
             ,
         ],
         "TrackBar.Thumb.Disabled": [
-Polygon(
-                points: [(2.0, 0.0), (9.0, 0.0), (11.0, 2.0), (11.0, 15.0), (6.0, 21.0), (5.0, 21.0), (0.0, 15.0), (0.0, 2.0)],
+            RoundedRect(
+                rect: (x: 0, y: 1, width: 10, height: 14),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Gradient(
-                    rect: (x: 0, y: 0, width: 11, height: 21),
+                    rect: (x: 0, y: 1, width: 10, height: 14),
                     direction: Vertical,
                     stops: [
                         (at: 0.000000, role: "thumb_disabled_face"),
+                        (at: 1.000000, role: "thumb_disabled_face"),
                     ],
                 ),
                 border: (role: "thumb_disabled_border", width: 1),
             ),
-RoundedRect(
-                rect: (x: 4, y: 9, width: 3, height: 1),
-                fill: Solid((role: "thumb_grip")),
+            RoundedRect(
+                rect: (x: 1, y: 3, width: 1, height: 10),
+                fill: Solid((role: "push_white")),
+            ),
+            RoundedRect(
+                rect: (x: 8, y: 3, width: 1, height: 10),
+                fill: Solid((role: "push_white")),
+            ),
+            RoundedRect(
+                rect: (x: 2, y: 15, width: 7, height: 1),
+                fill: Solid((role: "thumb_shadow")),
+            ),
+            RoundedRect(
+                rect: (x: 3, y: 16, width: 6, height: 1),
+                fill: Solid((role: "push_face_top")),
+            ),
+            RoundedRect(
+                rect: (x: 4, y: 17, width: 4, height: 1),
+                fill: Solid((role: "push_white")),
             ),
         ],
         "TrackBar.ThumbVert.Disabled": [
