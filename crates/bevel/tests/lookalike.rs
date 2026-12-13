@@ -1429,7 +1429,7 @@ fn build_xp_mouse(ui: &mut Ui<()>, scheme: &str, desktop: u32, x: i32, y: i32) {
             .bounds(6, 7, 384, 380),
     );
 
-    form.add(GroupBox::new("Button configuration").bounds(21, 41, 357, 113));
+    form.add(GroupBox::new("Button configuration").bounds(21, 41, 357, 114));
     form.add(CheckBox::new("Switch primary and secondary buttons").bounds(30, 60, 240, 17));
     form.add(
         Label::new(
@@ -1437,26 +1437,31 @@ fn build_xp_mouse(ui: &mut Ui<()>, scheme: &str, desktop: u32, x: i32, y: i32) {
              right the one you use for primary functions such\n\
              as selecting and dragging.",
         )
-        .bounds(31, 82, 240, 45),
+        .bounds(30, 83, 240, 45),
     );
+    // The empty picture stand-ins use fixed greys so they stay scheme-neutral; a themed
+    // edge would take the scheme's highlight (blue on Olive/Silver).
     let mut mouse_picture = Canvas::new().bounds(303, 50, 74, 97);
     mouse_picture.draw(|drawing: &mut Drawing| {
         drawing.fill_rect(Rect::new(0, 0, 74, 97), Color::rgb(0xf5f4f0));
-        drawing.edge(Rect::new(0, 0, 74, 97), EdgeStyle::Sunken);
+        drawing.fill_rect(Rect::new(0, 0, 74, 1), Color::rgb(0x808080));
+        drawing.fill_rect(Rect::new(0, 0, 1, 97), Color::rgb(0x808080));
+        drawing.fill_rect(Rect::new(0, 96, 74, 1), Color::rgb(0xffffff));
+        drawing.fill_rect(Rect::new(73, 0, 1, 97), Color::rgb(0xffffff));
     });
     form.add(mouse_picture);
 
-    form.add(GroupBox::new("Double-click speed").bounds(21, 158, 357, 105));
+    form.add(GroupBox::new("Double-click speed").bounds(21, 158, 357, 106));
     form.add(
         Label::new(
             "Double-click the folder to test your setting. If the\n\
              folder does not open or close, try using a slower\n\
              setting.",
         )
-        .bounds(31, 175, 240, 45),
+        .bounds(30, 174, 240, 45),
     );
-    form.add(Label::new("Speed:").bounds(31, 219, 45, 17));
-    form.add(Label::new("Slow").bounds(79, 219, 35, 17));
+    form.add(Label::new("Speed:").bounds(30, 222, 45, 17));
+    form.add(Label::new("Slow").bounds(78, 222, 35, 17));
     form.add(
         TrackBar::<()>::horizontal()
             .range(0, 10)
@@ -1464,18 +1469,21 @@ fn build_xp_mouse(ui: &mut Ui<()>, scheme: &str, desktop: u32, x: i32, y: i32) {
             .frequency(1)
             .wide_channel(false)
             .tick_marks(TickMarks::BottomRight)
-            .bounds(105, 224, 115, 30),
+            .bounds(105, 223, 115, 30),
     );
-    form.add(Label::new("Fast").bounds(223, 219, 40, 17));
+    form.add(Label::new("Fast").bounds(222, 222, 40, 17));
     let mut folder = Canvas::new().bounds(307, 204, 60, 59);
     folder.draw(|drawing: &mut Drawing| {
         drawing.fill_rect(Rect::new(0, 0, 60, 59), Color::rgb(0xf5f4f0));
-        drawing.edge(Rect::new(0, 0, 60, 59), EdgeStyle::Sunken);
+        drawing.fill_rect(Rect::new(0, 0, 60, 1), Color::rgb(0x808080));
+        drawing.fill_rect(Rect::new(0, 0, 1, 59), Color::rgb(0x808080));
+        drawing.fill_rect(Rect::new(0, 58, 60, 1), Color::rgb(0xffffff));
+        drawing.fill_rect(Rect::new(59, 0, 1, 59), Color::rgb(0xffffff));
     });
     form.add(folder);
 
-    form.add(GroupBox::new("ClickLock").bounds(21, 267, 357, 104));
-    form.add(CheckBox::new("Turn on ClickLock").bounds(30, 287, 140, 17));
+    form.add(GroupBox::new("ClickLock").bounds(21, 267, 357, 105));
+    form.add(CheckBox::new("Turn on ClickLock").bounds(30, 285, 140, 17));
     form.add(
         Button::new("Settings...")
             .bounds(272, 284, 93, 21)
@@ -1487,7 +1495,7 @@ fn build_xp_mouse(ui: &mut Ui<()>, scheme: &str, desktop: u32, x: i32, y: i32) {
              button. To set, briefly press the mouse button. To release, click the\n\
              mouse button again.",
         )
-        .bounds(31, 311, 330, 45),
+        .bounds(30, 310, 330, 45),
     );
 
     form.add(Button::new("OK").bounds(156, 394, 73, 21).default(true));
@@ -1536,129 +1544,160 @@ impl Application for XpMouseSilver {
 
 // --- XP Mouse Properties, Pointer Options tab -----------------------------------
 
+fn build_xp_pointer_options(ui: &mut Ui<()>, scheme: &str, desktop: u32, x: i32, y: i32) {
+    setup_xp_vm(ui, scheme, desktop);
+    let mut form = ui
+        .form()
+        .caption("Mouse Properties")
+        .position(x, y)
+        .size(404, 455)
+        .border(BorderStyle::Dialog)
+        .help(true);
+    let tabs = form.add(
+        TabControl::<()>::new()
+            .tabs([
+                "Buttons",
+                "Pointers",
+                "Pointer Options",
+                "Wheel",
+                "Hardware",
+            ])
+            .bounds(6, 7, 384, 380),
+    );
+    form.ui()[tabs].set_tab_index(2);
+
+    form.add(GroupBox::new("Motion").bounds(21, 40, 355, 98));
+    let mut pointer = Canvas::new().bounds(30, 60, 52, 40);
+    pointer.draw(|drawing: &mut Drawing| {
+        for i in 0..4 {
+            line_of(
+                drawing,
+                Point::new(20 - i * 3, 6 + i * 2),
+                Point::new(6, 18 + i * 2),
+                Color::rgb(0xc00000),
+            );
+        }
+        drawing.fill_rect(Rect::new(24, 12, 5, 18), Color::rgb(0xffffff));
+        drawing.frame_rect(Rect::new(24, 12, 5, 18), Color::rgb(0x000000));
+    });
+    form.add(pointer);
+    form.add(Label::new("Select a pointer speed:").bounds(76, 60, 160, 17));
+    form.add(Label::new("Slow").bounds(76, 88, 35, 17));
+    form.add(
+        TrackBar::<()>::horizontal()
+            .range(0, 10)
+            .position(6)
+            .frequency(1)
+            .wide_channel(false)
+            .tick_marks(TickMarks::BottomRight)
+            .bounds(103, 82, 122, 30),
+    );
+    form.add(Label::new("Fast").bounds(232, 88, 40, 17));
+    form.add(
+        CheckBox::new("Enhance pointer precision")
+            .checked(true)
+            .bounds(77, 114, 190, 17),
+    );
+
+    form.add(GroupBox::new("Snap To").bounds(21, 145, 355, 61));
+    let mut snap = Canvas::new().bounds(29, 161, 38, 42);
+    snap.draw(|drawing: &mut Drawing| {
+        drawing.fill_rect(Rect::new(0, 0, 20, 20), Color::rgb(0xc8c8c8));
+        drawing.frame_rect(Rect::new(0, 0, 20, 20), Color::rgb(0x808080));
+        drawing.fill_rect(Rect::new(20, 20, 10, 14), Color::rgb(0xffffff));
+        drawing.frame_rect(Rect::new(20, 20, 10, 14), Color::rgb(0));
+    });
+    form.add(snap);
+    form.add(
+        CheckBox::new("Automatically move pointer to the default button in a")
+            .bounds(77, 161, 320, 17),
+    );
+    form.add(Label::new("dialog box").bounds(96, 177, 100, 17));
+
+    form.add(GroupBox::new("Visibility").bounds(21, 214, 355, 158));
+    let mut trails = Canvas::new().bounds(29, 261, 40, 38);
+    trails.draw(|drawing: &mut Drawing| {
+        for i in 0..3 {
+            drawing.fill_rect(Rect::new(6 + i * 7, 4, 4, 18), Color::rgb(0x404040));
+        }
+        drawing.fill_rect(Rect::new(2, 26, 30, 4), Color::rgb(0x808080));
+    });
+    form.add(trails);
+    form.add(CheckBox::new("Display pointer trails").bounds(77, 236, 170, 17));
+    form.add(Label::new("Short").bounds(76, 261, 35, 17).enabled(false));
+    form.add(
+        TrackBar::<()>::horizontal()
+            .range(0, 10)
+            .position(0)
+            .frequency(1)
+            .wide_channel(false)
+            .tick_marks(TickMarks::BottomRight)
+            .enabled(false)
+            .bounds(111, 256, 100, 30),
+    );
+    form.add(Label::new("Long").bounds(226, 261, 35, 17).enabled(false));
+    let mut hide = Canvas::new().bounds(29, 296, 40, 34);
+    hide.draw(|drawing: &mut Drawing| {
+        drawing.fill_rect(Rect::new(6, 2, 4, 24), Color::rgb(0x404040));
+        drawing.fill_rect(Rect::new(10, 22, 12, 4), Color::rgb(0x808080));
+    });
+    form.add(hide);
+    form.add(
+        CheckBox::new("Hide pointer while typing")
+            .checked(true)
+            .bounds(77, 296, 190, 17),
+    );
+    let mut locate = Canvas::new().bounds(29, 337, 40, 40);
+    locate.draw(|drawing: &mut Drawing| {
+        circle(drawing, 20, 20, 15, Color::rgb(0x008000));
+        circle(drawing, 20, 20, 10, Color::rgb(0x008000));
+        drawing.fill_rect(Rect::new(18, 8, 4, 24), Color::rgb(0x008000));
+    });
+    form.add(locate);
+    form.add(
+        CheckBox::new("Show location of pointer when I press the CTRL key")
+            .bounds(77, 337, 320, 17),
+    );
+
+    form.add(Button::new("OK").bounds(156, 394, 73, 21).default(true));
+    form.add(Button::new("Cancel").bounds(237, 394, 73, 21));
+    form.add(Button::new("Apply").bounds(318, 394, 73, 21).enabled(false));
+}
+
 struct XpPointerOptionsVm;
 
 impl Application for XpPointerOptionsVm {
     type Message = ();
 
     fn init(ui: &mut Ui<()>) -> Self {
-        setup_xp_vm(ui, "Luna Blue", 0x4e7fef);
-        let mut form = ui
-            .form()
-            .caption("Mouse Properties")
-            .position(88, 111)
-            .size(404, 455)
-            .border(BorderStyle::Dialog)
-            .help(true);
-        form.add(
-            TabControl::<()>::new()
-                .tabs([
-                    "Buttons",
-                    "Pointers",
-                    "Pointer Options",
-                    "Wheel",
-                    "Hardware",
-                ])
-                .bounds(6, 7, 384, 380),
-        );
-
-        form.add(GroupBox::new("Motion").bounds(21, 41, 355, 87));
-        let mut pointer = Canvas::new().bounds(30, 56, 52, 40);
-        pointer.draw(|drawing: &mut Drawing| {
-            for i in 0..4 {
-                line_of(
-                    drawing,
-                    Point::new(20 - i * 3, 6 + i * 2),
-                    Point::new(6, 18 + i * 2),
-                    Color::rgb(0xc00000),
-                );
-            }
-            drawing.fill_rect(Rect::new(24, 12, 5, 18), Color::rgb(0xffffff));
-            drawing.frame_rect(Rect::new(24, 12, 5, 18), Color::rgb(0x000000));
-        });
-        form.add(pointer);
-        form.add(Label::new("Select a pointer speed:").bounds(77, 48, 160, 17));
-        form.add(Label::new("Slow").bounds(77, 80, 35, 17));
-        form.add(
-            TrackBar::<()>::horizontal()
-                .range(0, 10)
-                .position(6)
-                .frequency(1)
-                .wide_channel(false)
-                .tick_marks(TickMarks::BottomRight)
-                .bounds(103, 77, 122, 30),
-        );
-        form.add(Label::new("Fast").bounds(233, 80, 40, 17));
-        form.add(
-            CheckBox::new("Enhance pointer precision")
-                .checked(true)
-                .bounds(77, 106, 190, 17),
-        );
-
-        form.add(GroupBox::new("Snap To").bounds(21, 145, 355, 69));
-        let mut snap = Canvas::new().bounds(29, 153, 38, 42);
-        snap.draw(|drawing: &mut Drawing| {
-            drawing.fill_rect(Rect::new(0, 0, 20, 20), Color::rgb(0xc8c8c8));
-            drawing.frame_rect(Rect::new(0, 0, 20, 20), Color::rgb(0x808080));
-            drawing.fill_rect(Rect::new(20, 20, 10, 14), Color::rgb(0xffffff));
-            drawing.frame_rect(Rect::new(20, 20, 10, 14), Color::rgb(0));
-        });
-        form.add(snap);
-        form.add(
-            CheckBox::new("Automatically move pointer to the default button in a")
-                .bounds(77, 167, 320, 17),
-        );
-        form.add(Label::new("dialog box").bounds(97, 183, 100, 17));
-
-        form.add(GroupBox::new("Visibility").bounds(21, 246, 355, 124));
-        let mut trails = Canvas::new().bounds(29, 258, 40, 38);
-        trails.draw(|drawing: &mut Drawing| {
-            for i in 0..3 {
-                drawing.fill_rect(Rect::new(6 + i * 7, 4, 4, 18), Color::rgb(0x404040));
-            }
-            drawing.fill_rect(Rect::new(2, 26, 30, 4), Color::rgb(0x808080));
-        });
-        form.add(trails);
-        form.add(CheckBox::new("Display pointer trails").bounds(77, 258, 170, 17));
-        form.add(Label::new("Short").bounds(77, 275, 35, 17));
-        form.add(
-            TrackBar::<()>::horizontal()
-                .range(0, 10)
-                .position(0)
-                .frequency(1)
-                .wide_channel(false)
-                .tick_marks(TickMarks::BottomRight)
-                .enabled(false)
-                .bounds(111, 279, 100, 30),
-        );
-        form.add(Label::new("Long").bounds(227, 275, 35, 17));
-        let mut hide = Canvas::new().bounds(29, 296, 40, 34);
-        hide.draw(|drawing: &mut Drawing| {
-            drawing.fill_rect(Rect::new(6, 2, 4, 24), Color::rgb(0x404040));
-            drawing.fill_rect(Rect::new(10, 22, 12, 4), Color::rgb(0x808080));
-        });
-        form.add(hide);
-        form.add(
-            CheckBox::new("Hide pointer while typing")
-                .checked(true)
-                .bounds(77, 302, 190, 17),
-        );
-        let mut locate = Canvas::new().bounds(29, 322, 40, 40);
-        locate.draw(|drawing: &mut Drawing| {
-            circle(drawing, 20, 20, 15, Color::rgb(0x008000));
-            circle(drawing, 20, 20, 10, Color::rgb(0x008000));
-            drawing.fill_rect(Rect::new(18, 8, 4, 24), Color::rgb(0x008000));
-        });
-        form.add(locate);
-        form.add(
-            CheckBox::new("Show location of pointer when I press the CTRL key")
-                .bounds(77, 328, 320, 17),
-        );
-
-        form.add(Button::new("OK").bounds(156, 394, 73, 21).default(true));
-        form.add(Button::new("Cancel").bounds(237, 394, 73, 21));
-        form.add(Button::new("Apply").bounds(318, 394, 73, 21).enabled(false));
+        build_xp_pointer_options(ui, "Luna Blue", 0x4e7fef, 88, 111);
         XpPointerOptionsVm
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+struct XpPointerOptionsOliveVm;
+
+impl Application for XpPointerOptionsOliveVm {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        build_xp_pointer_options(ui, "Luna Olive Green", 0x487aeb, 66, 87);
+        XpPointerOptionsOliveVm
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+struct XpPointerOptionsSilverVm;
+
+impl Application for XpPointerOptionsSilverVm {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        build_xp_pointer_options(ui, "Luna Silver", 0x4d7eec, 44, 58);
+        XpPointerOptionsSilverVm
     }
 
     fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
@@ -1667,42 +1706,71 @@ impl Application for XpPointerOptionsVm {
 // --- XP Display Properties, Appearance tab --------------------------------------
 
 fn draw_xp_appearance_preview(drawing: &mut Drawing) {
-    drawing.fill_rect(Rect::new(0, 0, 342, 189), Color::rgb(0x0a246a));
-    // Inactive window behind.
-    drawing.fill_rect(Rect::new(12, 10, 300, 120), Color::rgb(0x7a96c2));
-    drawing.fill_rect(Rect::new(16, 16, 292, 16), Color::rgb(0xa6bce0));
-    drawing.fill_rect(Rect::new(16, 32, 292, 90), Color::rgb(0xf5f4f0));
-    for (x, c) in [(236, 0xd8d8d8), (252, 0xd8d8d8), (268, 0xe05050)] {
-        drawing.fill_rect(Rect::new(x, 18, 12, 12), Color::rgb(c));
-        drawing.frame_rect(Rect::new(x, 18, 12, 12), Color::rgb(0xffffff));
+    // Measured from xp/08-display-appearance.crop.png: a 354x189 sunken preview whose
+    // desktop is (0,78,152), with an inactive lavender window, a Luna active window, the
+    // message-box sample and the right scroll bar. Colours and rectangles are measured;
+    // the glyphs are bevel's own text.
+    drawing.fill_rect(Rect::new(0, 0, 354, 189), Color::rgb(0xe8e5d8));
+    drawing.fill_rect(Rect::new(1, 1, 352, 187), Color::rgb(0xaca899));
+    drawing.fill_rect(Rect::new(2, 2, 350, 185), Color::rgb(0x716f64));
+    drawing.fill_rect(Rect::new(3, 3, 347, 185), Color::rgb(0x004e98));
+    // Inactive window behind: lavender frame, lighter caption, white client.
+    drawing.fill_rect(Rect::new(14, 12, 306, 138), Color::rgb(0x7a96df));
+    drawing.fill_rect(Rect::new(16, 14, 302, 22), Color::rgb(0x9ab4e9));
+    drawing.fill_rect(Rect::new(16, 36, 302, 112), Color::rgb(0xffffff));
+    for (x, c) in [(268, 0xd4d0c8), (286, 0xd4d0c8), (304, 0xd44a3a)] {
+        drawing.fill_rect(Rect::new(x, 17, 12, 12), Color::rgb(c));
+        drawing.frame_rect(Rect::new(x, 17, 12, 12), Color::rgb(0xffffff));
     }
-    drawing.text(Point::new(24, 20), "Inactive Window", Color::rgb(0xffffff));
-    // Active window in front.
-    drawing.fill_rect(Rect::new(24, 40, 300, 130), Color::rgb(0x0054e3));
-    drawing.fill_rect(Rect::new(28, 46, 292, 18), Color::rgb(0x0a6bea));
-    drawing.fill_rect(Rect::new(28, 64, 292, 100), Color::rgb(0xffffff));
-    drawing.text(Point::new(38, 50), "Active Window", Color::rgb(0xffffff));
-    for (x, c) in [(240, 0x3f8bf0), (256, 0x3f8bf0), (272, 0xe05050)] {
-        drawing.fill_rect(Rect::new(x, 48, 12, 12), Color::rgb(c));
-        drawing.frame_rect(Rect::new(x, 48, 12, 12), Color::rgb(0xffffff));
+    drawing.text(Point::new(30, 19), "Inactive Window", Color::rgb(0xd8d8d8));
+    // Active window: Luna blue frame, gradient caption and a white client.
+    drawing.fill_rect(Rect::new(24, 36, 318, 128), Color::rgb(0x0055e5));
+    drawing.fill_rect(Rect::new(24, 36, 318, 2), Color::rgb(0x0073fd));
+    drawing.fill_rect(Rect::new(24, 38, 318, 3), Color::rgb(0x0372ff));
+    drawing.fill_rect(Rect::new(24, 41, 318, 8), Color::rgb(0x0055e5));
+    drawing.fill_rect(Rect::new(24, 49, 318, 6), Color::rgb(0x005aee));
+    drawing.fill_rect(Rect::new(24, 55, 318, 6), Color::rgb(0x026afe));
+    drawing.fill_rect(Rect::new(24, 61, 318, 2), Color::rgb(0x0065fd));
+    drawing.fill_rect(Rect::new(27, 63, 312, 98), Color::rgb(0xffffff));
+    drawing.text(Point::new(62, 50), "Active Window", Color::rgb(0xffffff));
+    for (x, c) in [(274, 0x3f8bf0), (292, 0x3f8bf0), (310, 0xe05050)] {
+        drawing.fill_rect(Rect::new(x, 40, 13, 13), Color::rgb(c));
+        drawing.frame_rect(Rect::new(x, 40, 13, 13), Color::rgb(0xffffff));
     }
-    drawing.text(Point::new(38, 74), "Window Text", Color::rgb(0x000000));
-    // Message box sample.
-    drawing.fill_rect(Rect::new(120, 70, 170, 90), Color::rgb(0x0054e3));
-    drawing.fill_rect(Rect::new(123, 73, 164, 18), Color::rgb(0x0a6bea));
-    drawing.fill_rect(Rect::new(123, 91, 164, 66), Color::rgb(0xf5f4f0));
-    drawing.text(Point::new(132, 77), "Message Box", Color::rgb(0xffffff));
-    drawing.fill_rect(Rect::new(262, 75, 12, 12), Color::rgb(0xe05050));
-    drawing.frame_rect(Rect::new(262, 75, 12, 12), Color::rgb(0xffffff));
-    drawing.fill_rect(Rect::new(160, 116, 90, 22), Color::rgb(0xd4d0c8));
-    drawing.frame_rect(Rect::new(160, 116, 90, 22), Color::rgb(0x404040));
-    drawing.text(Point::new(197, 121), "OK", Color::rgb(0x000000));
-    // Scroll bar at the right.
-    drawing.fill_rect(Rect::new(326, 64, 16, 100), Color::rgb(0xeef2f7));
-    for (y, glyph) in [(68, '^'), (146, 'v')] {
-        drawing.text(Point::new(329, y), glyph.to_string(), Color::rgb(0x404040));
+    drawing.text(Point::new(30, 68), "Window Text", Color::rgb(0x000000));
+    // Message box sample: Luna caption over the face body, with the default OK button.
+    drawing.fill_rect(Rect::new(104, 72, 144, 78), Color::rgb(0x0055e5));
+    drawing.fill_rect(Rect::new(104, 72, 144, 2), Color::rgb(0x0372ff));
+    drawing.fill_rect(Rect::new(104, 74, 144, 9), Color::rgb(0x0055e5));
+    drawing.fill_rect(Rect::new(104, 83, 144, 5), Color::rgb(0x005aee));
+    drawing.fill_rect(Rect::new(104, 88, 144, 4), Color::rgb(0x026afe));
+    drawing.fill_rect(Rect::new(107, 92, 138, 55), Color::rgb(0xece9d8));
+    drawing.text(Point::new(110, 77), "Message Box", Color::rgb(0xffffff));
+    drawing.fill_rect(Rect::new(229, 76, 13, 13), Color::rgb(0xe05050));
+    drawing.frame_rect(Rect::new(229, 76, 13, 13), Color::rgb(0xffffff));
+    drawing.fill_rect(Rect::new(139, 106, 76, 21), Color::rgb(0x89ade4));
+    drawing.fill_rect(Rect::new(140, 107, 74, 19), Color::rgb(0xbcd4f6));
+    drawing.fill_rect(Rect::new(141, 108, 72, 17), Color::rgb(0xf5f5f1));
+    drawing.text(Point::new(170, 111), "OK", Color::rgb(0x000000));
+    // Scroll bar at the right: white track, blue arrows and a raised thumb.
+    drawing.fill_rect(Rect::new(321, 69, 21, 98), Color::rgb(0xffffff));
+    for y in [69, 148] {
+        drawing.fill_rect(Rect::new(322, y, 19, 19), Color::rgb(0xe6eefc));
+        drawing.frame_rect(Rect::new(322, y, 19, 19), Color::rgb(0x8ba4cf));
+        let mid = y + 9;
+        for i in 0..4 {
+            drawing.fill_rect(
+                Rect::new(328 - i, mid - 3 + i, 7 + 2 * i, 1),
+                Color::rgb(0x4d6185),
+            );
+        }
     }
-    drawing.fill_rect(Rect::new(329, 90, 10, 30), Color::rgb(0x7a96c2));
+    drawing.fill_rect(Rect::new(323, 92, 17, 50), Color::rgb(0xcfdcf5));
+    drawing.frame_rect(Rect::new(323, 92, 17, 50), Color::rgb(0x7c9fd3));
+    for y in [99, 103, 107] {
+        drawing.fill_rect(Rect::new(327, y, 9, 1), Color::rgb(0xeef4fe));
+        drawing.fill_rect(Rect::new(327, y + 1, 9, 1), Color::rgb(0x8cb0f8));
+    }
 }
 
 struct XpDisplayAppearanceVm;
@@ -1719,7 +1787,7 @@ impl Application for XpDisplayAppearanceVm {
             .size(404, 455)
             .border(BorderStyle::Dialog)
             .help(true);
-        form.add(
+        let tabs = form.add(
             TabControl::<()>::new()
                 .tabs([
                     "Themes",
@@ -1730,34 +1798,35 @@ impl Application for XpDisplayAppearanceVm {
                 ])
                 .bounds(6, 7, 384, 380),
         );
-        let mut preview = Canvas::new().bounds(26, 37, 342, 189);
+        form.ui()[tabs].set_tab_index(3);
+        let mut preview = Canvas::new().bounds(23, 39, 354, 189);
         preview.draw(draw_xp_appearance_preview);
         form.add(preview);
 
-        form.add(Label::new("Windows and buttons:").bounds(28, 264, 160, 17));
+        form.add(Label::new("Windows and buttons:").bounds(21, 242, 160, 17));
         let style = form.add(
             ComboBox::<()>::new()
                 .items(["Windows XP style"])
                 .selected(0)
-                .bounds(28, 276, 202, 21),
+                .bounds(21, 258, 197, 21),
         );
         form.ui().focus(style);
-        form.add(Label::new("Color scheme:").bounds(28, 303, 120, 17));
+        form.add(Label::new("Color scheme:").bounds(21, 287, 120, 17));
         form.add(
             ComboBox::<()>::new()
                 .items(["Default (blue)"])
                 .selected(0)
-                .bounds(28, 315, 202, 21),
+                .bounds(21, 304, 197, 21),
         );
-        form.add(Label::new("Font size:").bounds(28, 342, 100, 17));
+        form.add(Label::new("Font size:").bounds(21, 327, 100, 17));
         form.add(
             ComboBox::<()>::new()
                 .items(["Normal"])
                 .selected(0)
-                .bounds(28, 354, 202, 21),
+                .bounds(21, 351, 197, 21),
         );
-        form.add(Button::new("Effects...").bounds(298, 315, 79, 21));
-        form.add(Button::new("Advanced").bounds(298, 343, 79, 21));
+        form.add(Button::new("Effects...").bounds(296, 323, 81, 21));
+        form.add(Button::new("Advanced").bounds(296, 352, 81, 21));
 
         form.add(Button::new("OK").bounds(156, 394, 73, 21).default(true));
         form.add(Button::new("Cancel").bounds(237, 394, 73, 21));
@@ -1819,10 +1888,10 @@ impl Application for XpMessageBoxVm {
         let mut form = message_box_form(ui, "HTML Application", 308, 250, 191, 126);
         add_warning_message(
             &mut form,
-            Rect::new(10, 9, 41, 37),
-            64,
-            21,
-            Rect::new(59, 62, 73, 21),
+            Rect::new(11, 12, 28, 29),
+            61,
+            20,
+            Rect::new(57, 61, 73, 21),
         );
         XpMessageBoxVm
     }
@@ -1934,10 +2003,10 @@ impl Application for XpDateTimeVm {
             ComboBox::<()>::new()
                 .items(["December"])
                 .selected(0)
-                .bounds(26, 50, 70, 21),
+                .bounds(27, 57, 75, 21),
         );
-        form.add(Edit::new("2026").bounds(123, 50, 45, 21));
-        let mut year_spin = Canvas::new().bounds(168, 50, 17, 21);
+        form.add(Edit::new("2026").bounds(112, 57, 63, 21));
+        let mut year_spin = Canvas::new().bounds(175, 57, 18, 21);
         year_spin.draw(|drawing: &mut Drawing| {
             drawing.fill_rect(Rect::new(0, 0, 17, 21), Color::rgb(0xf5f4f0));
             drawing.edge(Rect::new(0, 0, 17, 21), EdgeStyle::Raised);
@@ -1951,8 +2020,8 @@ impl Application for XpDateTimeVm {
         let mut clock = Canvas::new().bounds(238, 46, 124, 132);
         clock.draw(|drawing: &mut Drawing| draw_clock(drawing, 124));
         form.add(clock);
-        form.add(Edit::new("10:04:01 PM").bounds(248, 204, 70, 21));
-        let mut time_spin = Canvas::new().bounds(318, 204, 17, 21);
+        form.add(Edit::new("10:04:01 PM").bounds(249, 200, 86, 20));
+        let mut time_spin = Canvas::new().bounds(335, 200, 18, 20);
         time_spin.draw(|drawing: &mut Drawing| {
             drawing.fill_rect(Rect::new(0, 0, 17, 21), Color::rgb(0xf5f4f0));
             drawing.edge(Rect::new(0, 0, 17, 21), EdgeStyle::Raised);
@@ -1960,7 +2029,7 @@ impl Application for XpDateTimeVm {
             drawing.fill_rect(Rect::new(6, 12, 5, 4), Color::rgb(0x404040));
         });
         form.add(time_spin);
-        form.add(Label::new("Current time zone:  Eastern Standard Time").bounds(12, 245, 340, 17));
+        form.add(Label::new("Current time zone:  Eastern Standard Time").bounds(16, 250, 340, 17));
         form.add(Button::new("OK").bounds(156, 287, 73, 21).default(true));
         form.add(Button::new("Cancel").bounds(237, 287, 73, 21));
         form.add(Button::new("Apply").bounds(318, 287, 73, 21).enabled(false));
@@ -1986,7 +2055,7 @@ impl Application for XpRunVm {
             .size(347, 186)
             .border(BorderStyle::Dialog)
             .help(true);
-        let mut icon = Canvas::new().bounds(9, 27, 38, 36);
+        let mut icon = Canvas::new().bounds(7, 14, 34, 32);
         icon.draw(|drawing: &mut Drawing| run_icon(drawing, 2, 2));
         form.add(icon);
         form.add(
@@ -1994,18 +2063,18 @@ impl Application for XpRunVm {
                 "Type the name of a program, folder, document, or\n\
                  Internet resource, and Windows will open it for you.",
             )
-            .bounds(54, 24, 285, 34),
+            .bounds(54, 18, 285, 34),
         );
         form.add(Label::new("Open:").bounds(9, 64, 40, 17));
         form.add(
             ComboBox::<()>::new()
                 .items(["notepad"])
                 .selected(0)
-                .bounds(54, 62, 270, 21),
+                .bounds(54, 60, 275, 21),
         );
-        form.add(Button::new("OK").bounds(93, 122, 73, 21).default(true));
-        form.add(Button::new("Cancel").bounds(176, 122, 73, 21));
-        form.add(Button::new("&Browse...").bounds(259, 122, 73, 21));
+        form.add(Button::new("OK").bounds(94, 115, 73, 21).default(true));
+        form.add(Button::new("Cancel").bounds(177, 115, 73, 21));
+        form.add(Button::new("&Browse...").bounds(260, 115, 73, 21));
         XpRunVm
     }
 
@@ -2905,6 +2974,26 @@ fn vm_review() {
         "Same as 04: blank mouse/folder Canvas boxes, real widgets elsewhere.",
         "Luna Olive Green scheme; the wallpaper stays the blue desktop, so the flat background is the blue sample.",
     );
+    compare_vm::<XpMouseOlive>(
+        &mut rows,
+        "xp",
+        "14-mouse-buttons-hover-apply-olive",
+        Rect::new(66, 87, 404, 455),
+        Rect::new(66, 89, 400, 455),
+        |_| {},
+        "Same as 13; the OS pointer over the disabled Apply button is not drawn.",
+        "Luna Olive Green; Apply is disabled in the capture too, so there is no hot button state.",
+    );
+    compare_vm::<XpPointerOptionsOliveVm>(
+        &mut rows,
+        "xp",
+        "15-mouse-pointer-options-olive",
+        Rect::new(66, 87, 404, 455),
+        Rect::new(66, 89, 400, 455),
+        |_| {},
+        "Same as 06, with the Luna Olive Green scheme.",
+        "Pointer, Snap To and Visibility icons are simple Canvas glyphs.",
+    );
     compare_vm::<XpMouseSilver>(
         &mut rows,
         "xp",
@@ -2914,6 +3003,26 @@ fn vm_review() {
         |_| {},
         "Same as 04: blank mouse/folder Canvas boxes, real widgets elsewhere.",
         "Luna Silver scheme; the wallpaper stays the blue desktop.",
+    );
+    compare_vm::<XpMouseSilver>(
+        &mut rows,
+        "xp",
+        "20-mouse-buttons-hover-apply-silver",
+        Rect::new(44, 58, 404, 455),
+        Rect::new(45, 57, 400, 455),
+        |_| {},
+        "Same as 19; the OS pointer over the disabled Apply button is not drawn.",
+        "Luna Silver; Apply is disabled in the capture too.",
+    );
+    compare_vm::<XpPointerOptionsSilverVm>(
+        &mut rows,
+        "xp",
+        "21-mouse-pointer-options-silver",
+        Rect::new(44, 58, 404, 455),
+        Rect::new(45, 57, 400, 455),
+        |_| {},
+        "Same as 06, with the Luna Silver scheme.",
+        "Pointer, Snap To and Visibility icons are simple Canvas glyphs.",
     );
 
     // ----- Windows Vista SP2, Vista Basic ---------------------------------------

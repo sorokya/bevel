@@ -81,6 +81,12 @@ impl<'a> PaintCx<'a> {
             .unwrap_or(classic)
     }
 
+    /// The colour the scheme gives the role `name`, or `None` when it does not have it.
+    pub(crate) fn role_color(&self, name: &str) -> Option<Color> {
+        self.theme
+            .and_then(|theme| theme.scheme_role(self.scheme, name))
+    }
+
     /// Looks up a theme part by class, part and state (DESIGN.md §7.2), falling back to the
     /// part's `Normal` state. `None` means the active theme has no such part and the caller
     /// must draw it with Classic code.

@@ -94,15 +94,66 @@ RoundedRect(
                     rect: (x: 0, y: 0, width: 64, height: 30),
                     direction: Vertical,
                     stops: [
-                        (at: 0.0000, role: "caption_edge"),
-                        (at: 0.1000, role: "caption_bright"),
-                        (at: 0.2500, role: "caption"),
-                        (at: 0.5500, role: "caption_low"),
-                        (at: 0.8000, role: "caption_glow3"),
-                        (at: 0.9830, role: "caption_bottom"),
+                        (at: 0.000000, role: "caption_row_00"),
+                        (at: 0.500000, role: "caption_row_15"),
+                        (at: 0.983000, role: "caption_row_28"),
                     ],
                 ),
             ),
+Gradient(
+                    rect: (x: 8, y: 0, width: 48, height: 8),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.06250, role: "caption_row_00"),
+                        (at: 0.18750, role: "caption_row_01"),
+                        (at: 0.31250, role: "caption_row_02"),
+                        (at: 0.43750, role: "caption_row_03"),
+                        (at: 0.56250, role: "caption_row_04"),
+                        (at: 0.68750, role: "caption_row_05"),
+                        (at: 0.81250, role: "caption_row_06"),
+                        (at: 0.93750, role: "caption_row_07"),
+                    ],
+                ),
+Gradient(
+                    rect: (x: 0, y: 8, width: 64, height: 8),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.06250, role: "caption_row_08"),
+                        (at: 0.18750, role: "caption_row_09"),
+                        (at: 0.31250, role: "caption_row_10"),
+                        (at: 0.43750, role: "caption_row_11"),
+                        (at: 0.56250, role: "caption_row_12"),
+                        (at: 0.68750, role: "caption_row_13"),
+                        (at: 0.81250, role: "caption_row_14"),
+                        (at: 0.93750, role: "caption_row_15"),
+                    ],
+                ),
+Gradient(
+                    rect: (x: 0, y: 16, width: 64, height: 8),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.06250, role: "caption_row_16"),
+                        (at: 0.18750, role: "caption_row_17"),
+                        (at: 0.31250, role: "caption_row_18"),
+                        (at: 0.43750, role: "caption_row_19"),
+                        (at: 0.56250, role: "caption_row_20"),
+                        (at: 0.68750, role: "caption_row_21"),
+                        (at: 0.81250, role: "caption_row_22"),
+                        (at: 0.93750, role: "caption_row_23"),
+                    ],
+                ),
+Gradient(
+                    rect: (x: 0, y: 24, width: 64, height: 6),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.08333, role: "caption_row_24"),
+                        (at: 0.25000, role: "caption_row_25"),
+                        (at: 0.41667, role: "caption_row_26"),
+                        (at: 0.58333, role: "caption_row_27"),
+                        (at: 0.75000, role: "caption_row_28"),
+                        (at: 0.91667, role: "caption_row_29"),
+                    ],
+                ),
 Arc(
                 rect: (x: 0, y: 0, width: 16, height: 16),
                 start: 180.0, end: 270.0, width: 1.0, paint: (role: "caption_edge_dark"),
@@ -242,15 +293,65 @@ RoundedRect(
                     rect: (x: 0, y: 0, width: 64, height: 29),
                     direction: Vertical,
                     stops: [
-                        (at: 0.0000, role: "caption_edge"),
-                        (at: 0.1000, role: "caption_bright"),
-                        (at: 0.2500, role: "caption"),
-                        (at: 0.5500, role: "caption_low"),
-                        (at: 0.8000, role: "caption_glow3"),
-                        (at: 0.9830, role: "caption_bottom"),
+                        (at: 0.000000, role: "caption_row_00"),
+                        (at: 0.500000, role: "caption_row_14"),
+                        (at: 0.983000, role: "caption_row_28"),
                     ],
                 ),
             ),
+Gradient(
+                    rect: (x: 8, y: 0, width: 48, height: 8),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.06250, role: "caption_row_00"),
+                        (at: 0.18750, role: "caption_row_01"),
+                        (at: 0.31250, role: "caption_row_02"),
+                        (at: 0.43750, role: "caption_row_03"),
+                        (at: 0.56250, role: "caption_row_04"),
+                        (at: 0.68750, role: "caption_row_05"),
+                        (at: 0.81250, role: "caption_row_06"),
+                        (at: 0.93750, role: "caption_row_07"),
+                    ],
+                ),
+Gradient(
+                    rect: (x: 0, y: 8, width: 64, height: 8),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.06250, role: "caption_row_08"),
+                        (at: 0.18750, role: "caption_row_09"),
+                        (at: 0.31250, role: "caption_row_10"),
+                        (at: 0.43750, role: "caption_row_11"),
+                        (at: 0.56250, role: "caption_row_12"),
+                        (at: 0.68750, role: "caption_row_13"),
+                        (at: 0.81250, role: "caption_row_14"),
+                        (at: 0.93750, role: "caption_row_15"),
+                    ],
+                ),
+Gradient(
+                    rect: (x: 0, y: 16, width: 64, height: 8),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.06250, role: "caption_row_17"),
+                        (at: 0.18750, role: "caption_row_18"),
+                        (at: 0.31250, role: "caption_row_19"),
+                        (at: 0.43750, role: "caption_row_20"),
+                        (at: 0.56250, role: "caption_row_21"),
+                        (at: 0.68750, role: "caption_row_22"),
+                        (at: 0.81250, role: "caption_row_23"),
+                        (at: 0.93750, role: "caption_row_24"),
+                    ],
+                ),
+Gradient(
+                    rect: (x: 0, y: 24, width: 64, height: 5),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.10000, role: "caption_row_25"),
+                        (at: 0.30000, role: "caption_row_26"),
+                        (at: 0.50000, role: "caption_row_27"),
+                        (at: 0.70000, role: "caption_row_28"),
+                        (at: 0.90000, role: "caption_row_29"),
+                    ],
+                ),
 Arc(
                 rect: (x: 0, y: 0, width: 16, height: 16),
                 start: 180.0, end: 270.0, width: 1.0, paint: (role: "caption_edge_dark"),
@@ -982,10 +1083,13 @@ RoundedRect(
                     direction: Vertical,
                     stops: [
                         (at: 0.000000, role: "glyph_light"),
-                        (at: 0.140000, role: "button_face_top"),
-                        (at: 0.750000, role: "button_face_bottom"),
-                        (at: 0.890000, role: "button_face_low2"),
-                        (at: 1.000000, role: "button_face_low3"),
+                        (at: 0.100000, role: "glyph_light"),
+                        (at: 0.170000, role: "button_face_top"),
+                        (at: 0.310000, role: "button_face_top", shade: 249),
+                        (at: 0.780000, role: "button_face_bottom"),
+                        (at: 0.870000, role: "tab_face_bottom"),
+                        (at: 0.920000, role: "button_face_low2"),
+                        (at: 0.970000, role: "button_face_low3"),
                     ],
                 ),
                 border: (role: "button_border", width: 1),
@@ -1126,8 +1230,10 @@ RoundedRect(
                     direction: Vertical,
                     stops: [
                         (at: 0.0000, role: "button_face_top"),
-                        (at: 0.8670, role: "button_face_bottom"),
-                        (at: 1.0000, role: "button_face_bottom", shade: 250),
+                        (at: 0.2330, role: "button_face_top", shade: 249),
+                        (at: 0.9000, role: "button_face_bottom"),
+                        (at: 0.9670, role: "tab_face_bottom"),
+                        (at: 1.0000, role: "tab_face_bottom"),
                     ],
                 ),
             ),
@@ -1190,6 +1296,15 @@ RoundedRect(
                         (at: 0.250000, role: "button_face_bottom"),
                     ],
             )
+        ],
+        "Button.PushButton.Halo": [
+            // The measured one-pixel glow outside a Luna push button: dark above/left,
+            // nearly white below/right. The widget draws the part one pixel inflated.
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 32, height: 32),
+                radius: (top_left: 4, top_right: 4, bottom_right: 4, bottom_left: 4),
+                fill: Solid((role: "button_halo")),
+            ),
         ],
         "Button.CheckBox.UncheckedNormal": [
             RoundedRect(
@@ -1462,7 +1577,7 @@ RoundedRect(
             // the caption's middle and clips the line around the caption (xp-cpl-mouse).
             RoundedRect(
                 rect: (x: 0, y: 0, width: 24, height: 24),
-                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 border: (role: "groupbox_border", width: 1),
             ),
         ],
@@ -2941,8 +3056,13 @@ RoundedRect(
                     rect: (x: 1, y: 0, width: 23, height: 21),
                     direction: Vertical,
                     stops: [
-                        (at: 0.024, role: "window"),
-                        (at: 0.071, role: "tab_face_top"),
+                        (at: 0.024, role: "tab_face_top"),
+                        (at: 0.120, role: "tab_face_top"),
+                        (at: 0.190, role: "tab_face_top"),
+                        (at: 0.310, role: "tab_face_top"),
+                        (at: 0.360, role: "tab_face_high"),
+                        (at: 0.650, role: "tab_face_low"),
+                        (at: 0.930, role: "tab_face_bottom"),
                         (at: 1.000, role: "tab_face_bottom"),
                     ],
                 ),
@@ -2953,7 +3073,7 @@ RoundedRect(
                 rect: (x: 0, y: 20, width: 24, height: 1),
                 direction: Horizontal,
                 stops: [
-                        (at: 0.000000, role: "tab_border"),
+                        (at: 0.000000, role: "tab_pane_border"),
                     ],
             ),
         ],
@@ -2985,7 +3105,7 @@ RoundedRect(
                 rect: (x: 0, y: 20, width: 24, height: 1),
                 direction: Horizontal,
                 stops: [
-                        (at: 0.000000, role: "tab_border"),
+                        (at: 0.000000, role: "tab_pane_border"),
                     ],
             ),
         ],
@@ -2998,9 +3118,11 @@ RoundedRect(
                     rect: (x: 0, y: 0, width: 24, height: 21),
                     direction: Vertical,
                     stops: [
-                        (at: 0.024000, role: "tab_selected_mid"),
-                        (at: 0.071000, role: "tab_selected_top"),
-                        (at: 0.167000, role: "tab_selected_face"),
+                        (at: 0.000000, role: "tab_selected_mid"),
+                        (at: 0.060000, role: "tab_selected_top"),
+                        (at: 0.130000, role: "tab_selected_top"),
+                        (at: 0.160000, role: "tab_selected_face"),
+                        (at: 1.000000, role: "tab_selected_face"),
                     ],
                 ),
             ),
@@ -3008,14 +3130,14 @@ RoundedRect(
                 rect: (x: 0, y: 3, width: 1, height: 18),
                 direction: Vertical,
                 stops: [
-                        (at: 0.000000, role: "tab_border"),
+                        (at: 0.000000, role: "tab_pane_border"),
                     ],
             ),
             Gradient(
                 rect: (x: 23, y: 3, width: 1, height: 18),
                 direction: Vertical,
                 stops: [
-                        (at: 0.000000, role: "tab_border"),
+                        (at: 0.000000, role: "tab_pane_border"),
                     ],
             ),
         ],
@@ -3029,8 +3151,13 @@ RoundedRect(
                     rect: (x: 0, y: 0, width: 24, height: 21),
                     direction: Vertical,
                     stops: [
-                        (at: 0.024, role: "window"),
-                        (at: 0.071, role: "tab_face_top"),
+                        (at: 0.024, role: "tab_face_top"),
+                        (at: 0.120, role: "tab_face_top"),
+                        (at: 0.190, role: "tab_face_top"),
+                        (at: 0.310, role: "tab_face_top"),
+                        (at: 0.360, role: "tab_face_high"),
+                        (at: 0.650, role: "tab_face_low"),
+                        (at: 0.930, role: "tab_face_bottom"),
                         (at: 1.000, role: "tab_face_bottom"),
                     ],
                 ),
@@ -3041,7 +3168,7 @@ RoundedRect(
                 rect: (x: 0, y: 20, width: 24, height: 1),
                 direction: Horizontal,
                 stops: [
-                        (at: 0.000000, role: "tab_border"),
+                        (at: 0.000000, role: "tab_pane_border"),
                     ],
             ),
         ],
@@ -3068,7 +3195,7 @@ RoundedRect(
                 rect: (x: 0, y: 20, width: 24, height: 1),
                 direction: Horizontal,
                 stops: [
-                        (at: 0.000000, role: "tab_border"),
+                        (at: 0.000000, role: "tab_pane_border"),
                     ],
             ),
         ],
@@ -3081,9 +3208,11 @@ RoundedRect(
                     rect: (x: 0, y: 0, width: 24, height: 21),
                     direction: Vertical,
                     stops: [
-                        (at: 0.024000, role: "tab_selected_mid"),
-                        (at: 0.071000, role: "tab_selected_top"),
-                        (at: 0.167000, role: "tab_selected_face"),
+                        (at: 0.000000, role: "tab_selected_mid"),
+                        (at: 0.060000, role: "tab_selected_top"),
+                        (at: 0.130000, role: "tab_selected_top"),
+                        (at: 0.160000, role: "tab_selected_face"),
+                        (at: 1.000000, role: "tab_selected_face"),
                     ],
                 ),
             ),
@@ -3091,14 +3220,14 @@ RoundedRect(
                 rect: (x: 0, y: 3, width: 1, height: 18),
                 direction: Vertical,
                 stops: [
-                        (at: 0.000000, role: "tab_border"),
+                        (at: 0.000000, role: "tab_pane_border"),
                     ],
             ),
             Gradient(
                 rect: (x: 23, y: 3, width: 1, height: 18),
                 direction: Vertical,
                 stops: [
-                        (at: 0.000000, role: "tab_border"),
+                        (at: 0.000000, role: "tab_pane_border"),
                     ],
             ),
         ],
@@ -3117,8 +3246,13 @@ RoundedRect(
                     rect: (x: 1, y: 0, width: 23, height: 21),
                     direction: Vertical,
                     stops: [
-                        (at: 0.024, role: "window"),
-                        (at: 0.071, role: "tab_face_top"),
+                        (at: 0.024, role: "tab_face_top"),
+                        (at: 0.120, role: "tab_face_top"),
+                        (at: 0.190, role: "tab_face_top"),
+                        (at: 0.310, role: "tab_face_top"),
+                        (at: 0.360, role: "tab_face_high"),
+                        (at: 0.650, role: "tab_face_low"),
+                        (at: 0.930, role: "tab_face_bottom"),
                         (at: 1.000, role: "tab_face_bottom"),
                     ],
                 ),
@@ -3129,7 +3263,7 @@ RoundedRect(
                 rect: (x: 0, y: 20, width: 24, height: 1),
                 direction: Horizontal,
                 stops: [
-                        (at: 0.000000, role: "tab_border"),
+                        (at: 0.000000, role: "tab_pane_border"),
                     ],
             ),
         ],
@@ -3161,7 +3295,7 @@ RoundedRect(
                 rect: (x: 0, y: 20, width: 24, height: 1),
                 direction: Horizontal,
                 stops: [
-                        (at: 0.000000, role: "tab_border"),
+                        (at: 0.000000, role: "tab_pane_border"),
                     ],
             ),
         ],
@@ -3174,9 +3308,11 @@ RoundedRect(
                     rect: (x: 0, y: 0, width: 24, height: 21),
                     direction: Vertical,
                     stops: [
-                        (at: 0.024000, role: "tab_selected_mid"),
-                        (at: 0.071000, role: "tab_selected_top"),
-                        (at: 0.167000, role: "tab_selected_face"),
+                        (at: 0.000000, role: "tab_selected_mid"),
+                        (at: 0.060000, role: "tab_selected_top"),
+                        (at: 0.130000, role: "tab_selected_top"),
+                        (at: 0.160000, role: "tab_selected_face"),
+                        (at: 1.000000, role: "tab_selected_face"),
                     ],
                 ),
             ),
@@ -3184,23 +3320,62 @@ RoundedRect(
                 rect: (x: 0, y: 3, width: 1, height: 18),
                 direction: Vertical,
                 stops: [
-                        (at: 0.000000, role: "tab_border"),
+                        (at: 0.000000, role: "tab_pane_border"),
                     ],
             ),
             Gradient(
                 rect: (x: 23, y: 3, width: 1, height: 18),
                 direction: Vertical,
                 stops: [
-                        (at: 0.000000, role: "tab_border"),
+                        (at: 0.000000, role: "tab_pane_border"),
                     ],
             ),
         ],
         "Tab.Pane.Normal": [
-            RoundedRect(
-                rect: (x: 0, y: 0, width: 16, height: 16),
-                fill: Solid((role: "tab_pane_face")),
-                border: (role: "tab_pane_border", width: 1),
+            // The page body is a scheme gradient painted by the widget; this part is the
+            // 1 px frame plus XP's 2 px right/bottom 3D shadow (measured 208,206,191 then
+            // 227,224,208 below and right of the 145,155,156 frame).
+            Gradient(
+                rect: (x: 0, y: 0, width: 16, height: 1),
+                direction: Horizontal,
+                stops: [(at: 0.0, role: "tab_pane_border")],
             ),
+            Gradient(
+                rect: (x: 0, y: 13, width: 16, height: 1),
+                direction: Horizontal,
+                stops: [(at: 0.0, role: "tab_pane_border")],
+            ),
+            Gradient(
+                rect: (x: 0, y: 14, width: 16, height: 1),
+                direction: Horizontal,
+                stops: [(at: 0.0, role: "tab_pane_shadow1")],
+            ),
+            Gradient(
+                rect: (x: 0, y: 15, width: 16, height: 1),
+                direction: Horizontal,
+                stops: [(at: 0.0, role: "tab_pane_shadow2")],
+            ),
+            Gradient(
+                rect: (x: 0, y: 1, width: 1, height: 12),
+                direction: Vertical,
+                stops: [(at: 0.0, role: "tab_pane_border")],
+            ),
+            Gradient(
+                rect: (x: 13, y: 1, width: 1, height: 12),
+                direction: Vertical,
+                stops: [(at: 0.0, role: "tab_pane_border")],
+            ),
+            Gradient(
+                rect: (x: 14, y: 1, width: 1, height: 12),
+                direction: Vertical,
+                stops: [(at: 0.0, role: "tab_pane_shadow1")],
+            ),
+            Gradient(
+                rect: (x: 15, y: 1, width: 1, height: 12),
+                direction: Vertical,
+                stops: [(at: 0.0, role: "tab_pane_shadow2")],
+            ),
+
         ],
         "Splitter.Vert.Normal": [
             RoundedRect(
@@ -3279,15 +3454,17 @@ RoundedRect(
             ),
         ],
         "TrackBar.Track.HorizNormal": [
-Gradient(
+            Gradient(
                     rect: (x: 0, y: 0, width: 16, height: 4),
                     direction: Vertical,
                     stops: [
                         (at: 0.125000, role: "track_channel"),
-                        (at: 0.375000, role: "track_channel_fill"),
+                        (at: 0.375000, role: "track_channel_face"),
+                        (at: 0.625000, role: "track_channel_fill"),
                         (at: 0.875000, role: "window"),
                     ],
                 ),
+
         ],
         "TrackBar.Track.HorizDisabled": [
 Gradient(
@@ -3336,7 +3513,7 @@ Gradient(
                 rect: (x: 1, y: 1, width: 9, height: 3),
                 direction: Vertical,
                 stops: [
-                    (at: 0.000, role: "checkbox_mark_light"),
+                    (at: 0.000, role: "track_thumb_green_light"),
                     (at: 1.000, role: "track_thumb_green"),
                 ],
             ),
@@ -3378,7 +3555,7 @@ Gradient(
                 direction: Vertical,
                 stops: [
                     (at: 0.000, role: "track_thumb_green"),
-                    (at: 1.000, role: "checkbox_mark_light"),
+                    (at: 1.000, role: "track_thumb_green_light"),
                 ],
             ),
             RoundedRect(
@@ -3418,7 +3595,7 @@ Gradient(
                 rect: (x: 1, y: 1, width: 3, height: 9),
                 direction: Horizontal,
                 stops: [
-                    (at: 0.000, role: "checkbox_mark_light"),
+                    (at: 0.000, role: "track_thumb_green_light"),
                     (at: 1.000, role: "track_thumb_green"),
                 ],
             ),
@@ -3460,7 +3637,7 @@ Gradient(
                 direction: Horizontal,
                 stops: [
                     (at: 0.000, role: "track_thumb_green"),
-                    (at: 1.000, role: "checkbox_mark_light"),
+                    (at: 1.000, role: "track_thumb_green_light"),
                 ],
             ),
             RoundedRect(
@@ -3500,7 +3677,7 @@ Gradient(
                 rect: (x: 1, y: 1, width: 9, height: 3),
                 direction: Vertical,
                 stops: [
-                    (at: 0.000, role: "checkbox_mark_light"),
+                    (at: 0.000, role: "track_thumb_green_light"),
                     (at: 1.000, role: "track_thumb_green"),
                 ],
             ),
@@ -3542,7 +3719,7 @@ Gradient(
                 direction: Vertical,
                 stops: [
                     (at: 0.000, role: "track_thumb_green"),
-                    (at: 1.000, role: "checkbox_mark_light"),
+                    (at: 1.000, role: "track_thumb_green_light"),
                 ],
             ),
             RoundedRect(
@@ -3582,7 +3759,7 @@ Gradient(
                 rect: (x: 1, y: 1, width: 3, height: 9),
                 direction: Horizontal,
                 stops: [
-                    (at: 0.000, role: "checkbox_mark_light"),
+                    (at: 0.000, role: "track_thumb_green_light"),
                     (at: 1.000, role: "track_thumb_green"),
                 ],
             ),
@@ -3624,7 +3801,7 @@ Gradient(
                 direction: Horizontal,
                 stops: [
                     (at: 0.000, role: "track_thumb_green"),
-                    (at: 1.000, role: "checkbox_mark_light"),
+                    (at: 1.000, role: "track_thumb_green_light"),
                 ],
             ),
             RoundedRect(
@@ -3998,7 +4175,7 @@ Gradient(
                 fill: Gradient(
                     direction: Vertical,
                     stops: [
-                        (at: 0.000, role: "checkbox_mark_light"),
+                        (at: 0.000, role: "track_thumb_green_light"),
                         (at: 1.000, role: "track_thumb_green"),
                     ],
                 ),
@@ -4010,7 +4187,7 @@ Gradient(
                     direction: Vertical,
                     stops: [
                         (at: 0.000, role: "track_thumb_green"),
-                        (at: 1.000, role: "checkbox_mark_light"),
+                        (at: 1.000, role: "track_thumb_green_light"),
                     ],
                 ),
             ),
@@ -4037,7 +4214,7 @@ Gradient(
                 fill: Gradient(
                     direction: Horizontal,
                     stops: [
-                        (at: 0.000, role: "checkbox_mark_light"),
+                        (at: 0.000, role: "track_thumb_green_light"),
                         (at: 1.000, role: "track_thumb_green"),
                     ],
                 ),
@@ -4049,7 +4226,7 @@ Gradient(
                     direction: Horizontal,
                     stops: [
                         (at: 0.000, role: "track_thumb_green"),
-                        (at: 1.000, role: "checkbox_mark_light"),
+                        (at: 1.000, role: "track_thumb_green_light"),
                     ],
                 ),
             ),
@@ -4076,7 +4253,7 @@ Gradient(
                 fill: Gradient(
                     direction: Vertical,
                     stops: [
-                        (at: 0.000, role: "checkbox_mark_light"),
+                        (at: 0.000, role: "track_thumb_green_light"),
                         (at: 1.000, role: "track_thumb_green"),
                     ],
                 ),
@@ -4088,7 +4265,7 @@ Gradient(
                     direction: Vertical,
                     stops: [
                         (at: 0.000, role: "track_thumb_green"),
-                        (at: 1.000, role: "checkbox_mark_light"),
+                        (at: 1.000, role: "track_thumb_green_light"),
                     ],
                 ),
             ),
@@ -4115,7 +4292,7 @@ Gradient(
                 fill: Gradient(
                     direction: Horizontal,
                     stops: [
-                        (at: 0.000, role: "checkbox_mark_light"),
+                        (at: 0.000, role: "track_thumb_green_light"),
                         (at: 1.000, role: "track_thumb_green"),
                     ],
                 ),
@@ -4127,7 +4304,7 @@ Gradient(
                     direction: Horizontal,
                     stops: [
                         (at: 0.000, role: "track_thumb_green"),
-                        (at: 1.000, role: "checkbox_mark_light"),
+                        (at: 1.000, role: "track_thumb_green_light"),
                     ],
                 ),
             ),

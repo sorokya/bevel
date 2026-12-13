@@ -164,6 +164,13 @@ impl DrawList {
         self.quad(rect, [uv; 4], [left, right, right, left]);
     }
 
+    /// Fills `rect` with a top-to-bottom gradient, interpolated in sRGB like Win32's
+    /// `GradientFill`. XP's tab page ramps from white to the face colour this way.
+    pub fn fill_gradient_v(&mut self, rect: Rect, top: Color, bottom: Color) {
+        let uv = Atlas::white_uv();
+        self.quad(rect, [uv; 4], [top, top, bottom, bottom]);
+    }
+
     /// Draws the atlas texels `source` stretched over `dest` (logical pixels), multiplied by
     /// `tint`.
     pub fn image(&mut self, dest: Rect, source: Rect, tint: Color) {

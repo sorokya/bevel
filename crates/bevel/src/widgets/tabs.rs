@@ -294,6 +294,20 @@ impl TabStrip {
             rect.width,
             rect.height - page_top,
         );
+        // XP's page body is a white-to-face vertical ramp drawn in code: the atlas cannot
+        // stretch a ramp over a page of any height without banding, so the two measured end
+        // colours come from the scheme and the 1 px frame plus the 2 px right/bottom 3D
+        // shadow remain the `Tab.Pane.Normal` part. Themes without the role keep the part's
+        // flat face (Vista).
+        if let (Some(top), Some(bottom)) = (
+            cx.role_color("tab_pane_face"),
+            cx.role_color("tab_pane_bottom"),
+        ) {
+            let body = Rect::new(page.x + 1, page.y + 1, page.width - 4, page.height - 4);
+            if body.width > 0 && body.height > 0 {
+                cx.list().fill_gradient_v(body, top, bottom);
+            }
+        }
         if !cx.nine_slice_named("Tab.Pane.Normal", page) && !themed {
             crate::frame::paint_button_edge(cx.list(), page, false, s);
         }

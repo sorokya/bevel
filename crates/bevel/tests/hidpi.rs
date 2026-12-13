@@ -183,6 +183,12 @@ mod xp {
             "bevel XP Sans",
             Font::from_bytes(XP_FONT).expect("the XP UI strike is valid"),
         );
+        // The XP theme's dialog face is MS Sans Serif; supply the XP strike for it so this
+        // test still exercises the 2× XP strike rather than the Classic fallback.
+        ui.set_theme_font(
+            "MS Sans Serif",
+            Font::from_bytes(XP_FONT).expect("the XP UI strike is valid"),
+        );
         ui.set_theme_font(
             "bevel Caption Sans",
             Font::from_bytes(CAPTION_FONT).expect("the XP caption strike is valid"),

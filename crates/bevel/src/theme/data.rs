@@ -176,6 +176,16 @@ pub struct ThemeMetrics {
     /// height (XP's measured 6 px for a 13 px cell); Vista's line sits 5 px down.
     #[serde(default)]
     pub group_box_line_offset: i32,
+    /// One plus the vertical nudge for a group box's caption when the line runs through
+    /// its text cell. The default 1 keeps the caption at the control's top edge; XP's
+    /// caption sits one pixel higher, centred on the frame line (0).
+    #[serde(default = "default_group_box_caption_offset")]
+    pub group_box_caption_offset: i32,
+    /// How far a themed push button's art is inflated beyond its layout rectangle, in
+    /// logical pixels, so XP's one-pixel outer glow can sit outside the measured button
+    /// box. 0 draws the part exactly in the rectangle (Classic and Vista).
+    #[serde(default)]
+    pub button_halo: i32,
     /// A scroll bar's width.
     pub scrollbar_size: i32,
     /// The width of a scroll bar's gripper.
@@ -394,6 +404,8 @@ impl From<Metrics> for ThemeMetrics {
             caption_button_gap: 2,
             group_box_caption_in_frame: false,
             group_box_line_offset: 0,
+            group_box_caption_offset: 1,
+            button_halo: 0,
             menu_bar_extra: default_menu_bar_extra(),
             menu_bar_item_inset: default_menu_bar_item_inset(),
             menu_bar_padding: default_menu_bar_padding(),
@@ -448,6 +460,10 @@ impl From<Metrics> for ThemeMetrics {
             dialog_content_to_buttons: default_dialog_content_to_buttons(),
         }
     }
+}
+
+const fn default_group_box_caption_offset() -> i32 {
+    1
 }
 
 const fn default_fixed_border_width() -> i32 {
@@ -990,6 +1006,18 @@ impl Theme {
         self.fonts.caption.shadow
     }
 
+    /// The colour a role names in `scheme`, resolved through the default scheme, or `None`
+    /// when neither has it. Painting uses this for two-stop gradients (the XP tab page)
+    /// whose colours the atlas cannot stretch; it never warns, so a theme without the role
+    /// simply keeps its flat face.
+    pub(crate) fn scheme_role(&self, scheme: &Scheme, name: &str) -> Option<Color> {
+        scheme
+            .roles
+            .get(name)
+            .copied()
+            .or_else(|| self.default_scheme().roles.get(name).copied())
+    }
+
     /// The scheme [`Ui::set_theme`](crate::Ui::set_theme) applies.
     pub fn default_scheme(&self) -> &Scheme {
         &self.schemes[self.default_scheme]
@@ -1472,6 +1500,8 @@ fn validate_metrics(file: &str, metrics: &ThemeMetrics) -> Result<(), Error> {
         ),
         ("caption_button_gap", metrics.caption_button_gap),
         ("group_box_line_offset", metrics.group_box_line_offset),
+        ("group_box_caption_offset", metrics.group_box_caption_offset),
+        ("button_halo", metrics.button_halo),
         ("scrollbar_size", metrics.scrollbar_size),
         ("scrollbar_gripper_width", metrics.scrollbar_gripper_width),
         ("scrollbar_gripper_height", metrics.scrollbar_gripper_height),

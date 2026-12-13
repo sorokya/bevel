@@ -35,7 +35,7 @@ fn xp_theme_has_an_atlas_parts_and_all_three_schemes() {
     assert!(theme.resolve("Edit.Field.Disabled").is_some());
     // Role names are declared and the scheme carries them.
     assert!(theme.role_index("caption").is_some());
-    assert!(theme.default_scheme().roles.contains_key("caption_light"));
+    assert!(theme.default_scheme().roles.contains_key("caption_row_00"));
 }
 
 #[cfg(feature = "theme-xp")]
@@ -94,7 +94,11 @@ fn vista_theme_has_aero_basic_and_the_vista_parts() {
 /// Every XP part name must have a Vista counterpart so the paint code never forks. A
 /// deliberate fallback belongs in this allow-list, with a comment saying why.
 #[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
-const VISTA_FALLBACKS: &[&str] = &[];
+const VISTA_FALLBACKS: &[&str] = &[
+    // XP's push buttons sit in a one-pixel outer glow (`button_halo`); Vista's do not, so
+    // Vista has no counterpart and never asks for it (`button_halo: 0` there).
+    "Button.PushButton.Halo",
+];
 
 #[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
 #[test]

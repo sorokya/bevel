@@ -186,7 +186,17 @@ impl<M: 'static> WidgetImpl<M> for Button<M> {
         } else {
             PartState::Normal
         };
-        let themed = cx.nine_slice_part("Button", "PushButton", state, cx.rect);
+        let themed = cx.part("Button", "PushButton", state).is_some();
+        if themed {
+            // XP's measured button box has a one-pixel outer glow just outside the dark
+            // border; the art is drawn inflated so the glow sits outside the layout
+            // rectangle. Classic and Vista have a zero halo and are unchanged.
+            let halo = cx.metrics().button_halo.max(0);
+            if halo > 0 {
+                let _ = cx.nine_slice_named("Button.PushButton.Halo", cx.rect.inset(-halo));
+            }
+            let _ = cx.nine_slice_part("Button", "PushButton", state, cx.rect);
+        }
         if !themed {
             let (face, frame, shadow) = (s.button_face, s.window_frame, s.button_shadow);
             let mut rect = cx.rect;

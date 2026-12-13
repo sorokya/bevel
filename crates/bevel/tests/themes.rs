@@ -950,6 +950,7 @@ mod xp_text_metrics {
 
     const XP_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf");
     const CAPTION_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf");
+    const MS_SANS: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
 
     struct App;
 
@@ -959,6 +960,10 @@ mod xp_text_metrics {
             ui.set_theme_font(
                 "bevel XP Sans",
                 Font::from_bytes(XP_FONT).expect("the XP UI strike is valid"),
+            );
+            ui.set_theme_font(
+                "MS Sans Serif",
+                Font::from_bytes(MS_SANS).expect("the MS Sans strike is valid"),
             );
             ui.set_theme_font(
                 "bevel Caption Sans",
@@ -976,7 +981,10 @@ mod xp_text_metrics {
         let mut h = Harness::<App>::new(220, 140).expect("a GPU adapter");
         let ui = h.ui();
         let theme = ui.theme().expect("the XP theme");
-        assert_eq!(theme.fonts().ui.family, "bevel XP Sans");
+        // XP's dialogs use the MS Sans Serif shell face; the menu bar keeps the Tahoma
+        // stand-in (`bevel XP Sans`), which the measured Notepad menu matches.
+        assert_eq!(theme.fonts().ui.family, "MS Sans Serif");
+        assert_eq!(theme.fonts().menu.family, "bevel XP Sans");
         assert_eq!(theme.fonts().ui.point_size, 8);
         assert_eq!(theme.fonts().ui.color.as_deref(), Some("button_text"));
         assert_eq!(theme.fonts().caption.point_size, 10);
@@ -988,7 +996,7 @@ mod xp_text_metrics {
         assert!(ui.text_style(TextRole::Caption).bold);
         let file = ui.text_size("File", false);
         assert_eq!(file.height, 13, "the XP 8 pt strike's 13 px cell");
-        assert_eq!(file.width, 15, "the measured Tahoma-role advance");
+        assert_eq!(file.width, 16, "the measured MS Sans dialog advance");
         assert!(ui.font_for(TextRole::Ui).is_some());
         assert!(ui.font_for(TextRole::Caption).is_some());
     }
@@ -1834,9 +1842,11 @@ mod switching {
         assert_eq!(h.render(), blue, "the RON scheme is the built-in Luna Blue");
 
         // Editing a role under the same scheme name recolors; the cache is keyed by the
-        // resolved palette, not the name.
+        // resolved palette, not the name. (`caption_edge` still paints the caption's left
+        // and right bevels; the fill itself is the measured per-row `caption_row_*` roles.)
         let mut red = loaded.clone();
-        red.roles.insert("caption".to_owned(), Color::rgb(0xff0000));
+        red.roles
+            .insert("caption_edge".to_owned(), Color::rgb(0xff0000));
         h.ui().set_scheme(red);
         let edited = h.render();
         assert_ne!(edited, blue, "a changed role must paint different pixels");
@@ -1844,7 +1854,7 @@ mod switching {
         // A missing role falls back to the theme's default scheme, so dropping one restores
         // exactly the built-in colors rather than panicking or drawing a black caption.
         let mut missing = loaded.clone();
-        missing.roles.remove("caption");
+        missing.roles.remove("caption_edge");
         h.ui().set_scheme(missing);
         assert_eq!(
             h.render(),
