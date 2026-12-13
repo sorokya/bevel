@@ -42,6 +42,23 @@ fn classic_is_the_default_theme() {
 }
 
 #[test]
+fn explorer_tree_rows_are_measured_per_theme() {
+    assert_eq!(
+        Theme::xp().expect("the XP theme").metrics().tree_row_height,
+        18
+    );
+    assert_eq!(
+        Theme::vista()
+            .expect("the Vista theme")
+            .metrics()
+            .tree_row_height,
+        18
+    );
+    // Classic keeps the fallback (font height + 3 = 16) used by the Windows 2000 tests.
+    assert_eq!(bevel::ThemeMetrics::default().tree_row_height, 0);
+}
+
+#[test]
 fn include_theme_embeds_the_fixture() {
     let theme = include_theme!("fixtures/tiny", "schemes/tiny.ron").unwrap();
     assert_eq!(theme.name(), "Tiny");
@@ -653,9 +670,9 @@ mod xp_widgets {
     use super::*;
     use bevel::{
         Align, Canvas, Column, ComboBox, ComboStyle::*, Font, Handle, Header, Key, ListBox,
-        ListItem, ListView, Menu, MenuItem, Modifiers, PageControl, Panel, Point, ProgressBar,
-        ScrollBar, ScrollBox, Splitter, StatusBar, StatusPanel, TabSheet, TickMarks, ToolBar,
-        ToolButton, TrackBar, TreeNode, TreeView,
+        ListGroup, ListItem, ListView, Menu, MenuItem, Modifiers, PageControl, Panel, Point,
+        ProgressBar, ScrollBar, ScrollBox, Splitter, StatusBar, StatusPanel, TabSheet, TickMarks,
+        ToolBar, ToolButton, TrackBar, TreeNode, TreeView,
     };
 
     const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -762,6 +779,10 @@ mod xp_widgets {
                         ListItem::new("readme.txt").subitem("4 KB"),
                         ListItem::new("letter.doc").subitem("22 KB"),
                         ListItem::new("budget.xls").subitem("18 KB"),
+                    ])
+                    .groups([
+                        ListGroup::new("Files").items(2),
+                        ListGroup::new("Programs").items(1),
                     ])
                     .bounds(8, 166, 260, 80),
             );
@@ -1538,9 +1559,9 @@ mod vista_widgets {
     use super::*;
     use bevel::{
         Align, Canvas, Column, ComboBox, ComboStyle::*, Font, FormId, Handle, Header, Key, ListBox,
-        ListItem, ListView, Menu, MenuItem, Modifiers, PageControl, Panel, Point, ProgressBar,
-        ScrollBar, ScrollBox, Splitter, StatusBar, StatusPanel, TabSheet, TickMarks, ToolBar,
-        ToolButton, TrackBar, TreeNode, TreeView,
+        ListGroup, ListItem, ListView, Menu, MenuItem, Modifiers, PageControl, Panel, Point,
+        ProgressBar, ScrollBar, ScrollBox, Splitter, StatusBar, StatusPanel, TabSheet, TickMarks,
+        ToolBar, ToolButton, TrackBar, TreeNode, TreeView,
     };
 
     const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -1647,6 +1668,10 @@ mod vista_widgets {
                         ListItem::new("readme.txt").subitem("4 KB"),
                         ListItem::new("letter.doc").subitem("22 KB"),
                         ListItem::new("budget.xls").subitem("18 KB"),
+                    ])
+                    .groups([
+                        ListGroup::new("Files").items(2),
+                        ListGroup::new("Programs").items(1),
                     ])
                     .bounds(8, 190, 260, 80),
             );

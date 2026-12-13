@@ -12,9 +12,9 @@ mod fs;
 use bevel::{
     Align, Alignment, Application, Bevel, BorderStyle, Button, CheckBox, Column, ComboBox,
     ComboStyle, Edit, Font, FormId, Handle, Image, ImageList, ImageView, Key, Label, ListBox,
-    ListItem, ListView, Menu, MenuItem, MessageButtons, MessageIcon, ModalResult, Modifiers,
-    NodeId, PageControl, Panel, Point, ScrollBox, Shortcut, Splitter, StatusBar, StatusPanel,
-    TabSheet, Theme, ToolBar, ToolButton, TreeNode, TreeView, Ui,
+    ListGroup, ListItem, ListView, Menu, MenuItem, MessageButtons, MessageIcon, ModalResult,
+    Modifiers, NodeId, PageControl, Panel, Point, ScrollBox, Shortcut, Splitter, StatusBar,
+    StatusPanel, TabSheet, Theme, ToolBar, ToolButton, TreeNode, TreeView, Ui,
 };
 use fs::{Fs, Id, Kind};
 
@@ -504,6 +504,13 @@ impl Application for Explorer {
                 .anchors(bevel::Anchors::LEFT | bevel::Anchors::TOP | bevel::Anchors::RIGHT)
                 .on_change(Msg::Address),
         );
+        form.add_to(
+            address_bar,
+            Button::new("Go")
+                .bounds(628, 3, 40, 21)
+                .anchors(bevel::Anchors::TOP | bevel::Anchors::RIGHT)
+                .on_click(Msg::Refresh),
+        );
         let status = form.add(
             StatusBar::new()
                 .panel(StatusPanel::new("").width(180))
@@ -959,6 +966,31 @@ impl Explorer {
             .collect();
         self.rows = rows;
         ui[self.list].set_items(items);
+        // My Computer is grouped the way Explorer groups drives: removable storage and
+        // hard disks get their own headings. Other folders stay a plain list.
+        let groups = if self.current == Fs::ROOT {
+            let mut groups = Vec::new();
+            let mut removable = 0;
+            let mut disks = 0;
+            for id in &self.rows {
+                let entry = self.fs.get(*id);
+                if entry.name.contains("Floppy") {
+                    removable += 1;
+                } else if entry.kind == Kind::Drive {
+                    disks += 1;
+                }
+            }
+            if removable > 0 {
+                groups.push(ListGroup::new("Devices with Removable Storage").items(removable));
+            }
+            if disks > 0 {
+                groups.push(ListGroup::new("Hard Disk Drives").items(disks));
+            }
+            groups
+        } else {
+            Vec::new()
+        };
+        ui[self.list].set_groups(groups);
         self.update_status(ui);
     }
 

@@ -92,11 +92,12 @@ pub use widgets::{
     DesignChange, DesignCreate, DesignEvent, DesignId, DesignItem, DesignKeyboard, DesignSurface,
     DirtyMarker, DockGroupLayout, DockHost, DockLayout, DockPanel, DockPanelLayout, DockPanelState,
     DockRect, DockSide, DockSizes, Drawing, EdgeStyle, Edit, GroupBox, HandleStyle, Header,
-    Highlighter, ImageView, Label, ListBox, ListItem, ListView, Memo, NodeId, PageControl, Panel,
-    PanelBevel, ProgressBar, PropertyGrid, PropertyId, PropertyKind, PropertyRow, PropertySort,
-    RadioButton, ScrollBar, ScrollBars, ScrollBox, Signature, SignatureContext, Span, SpinEdit,
-    Splitter, StatusBar, StatusPanel, TabControl, TabSheet, TickMarks, ToolBar, ToolButton,
-    ToolButtonStyle, TrackBar, TreeNode, TreeView, Value, Viewport, ViewportCx, ViewportRenderer,
+    Highlighter, ImageView, Label, ListBox, ListGroup, ListItem, ListView, Memo, NodeId,
+    PageControl, Panel, PanelBevel, ProgressBar, ProgressStyle, PropertyGrid, PropertyId,
+    PropertyKind, PropertyRow, PropertySort, RadioButton, ScrollBar, ScrollBars, ScrollBox,
+    Signature, SignatureContext, Span, SpinEdit, Splitter, StatusBar, StatusPanel, TabControl,
+    TabSheet, TickMarks, ToolBar, ToolButton, ToolButtonStyle, TrackBar, TreeNode, TreeView, Value,
+    Viewport, ViewportCx, ViewportRenderer,
 };
 
 /// Testing apps without a display: simulated input and snapshot tests.

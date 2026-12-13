@@ -81,6 +81,49 @@ impl ListItem {
     }
 }
 
+/// A group of contiguous rows with a heading (VCL's `TListGroup`). Groups are opt-in:
+/// without [`ListView::groups`] the list draws every row the same way.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ListGroup {
+    title: String,
+    items: usize,
+}
+
+impl ListGroup {
+    /// A group heading with no rows yet.
+    pub fn new(title: impl Into<String>) -> Self {
+        Self {
+            title: title.into(),
+            items: 0,
+        }
+    }
+
+    /// The number of following rows that belong to this group.
+    pub fn items(mut self, items: usize) -> Self {
+        self.items = items;
+        self
+    }
+
+    pub fn title(&self) -> &str {
+        &self.title
+    }
+
+    pub fn len(&self) -> usize {
+        self.items
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.items == 0
+    }
+}
+
+/// One row of the list's display: a group heading or an item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DisplayRow {
+    Group(usize),
+    Item(usize),
+}
+
 enum Items {
     Owned(Vec<ListItem>),
     Virtual {
@@ -124,7 +167,14 @@ pub struct ListView<M> {
     base: Base,
     header: HeaderCore,
     items: Items,
-    /// Selection, caret and vertical scrolling (by rows).
+    /// Optional group headings, in display order.
+    groups: Vec<ListGroup>,
+    /// The display order when groups are present (heading and item rows); empty for a
+    /// plain list, where a display row is the item row with the same index.
+    display: Vec<DisplayRow>,
+    /// A display index for each item row (only built when groups are present).
+    item_rows: Vec<usize>,
+    /// Selection, caret and vertical scrolling (display rows).
     core: ListCore,
     /// Sideways scrolling, in pixels.
     hscroll: Scroll,
@@ -158,6 +208,9 @@ impl<M: 'static> ListView<M> {
             base: Base::with_size(250, 150),
             header: HeaderCore::default(),
             items: Items::Owned(Vec::new()),
+            groups: Vec::new(),
+            display: Vec::new(),
+            item_rows: Vec::new(),
             core: ListCore::new(Rows::Count(0)),
             hscroll: Scroll::new(Orientation::Horizontal),
             images: None,
@@ -184,6 +237,34 @@ impl<M: 'static> ListView<M> {
         self
     }
 
+    /// Adds group headings. Each group owns the next `items` rows, in order; rows left
+    /// over after the last group stay ungrouped. Headings are painted in the theme's group
+    /// style (XP's black bold heading and blue rule, Vista's blue heading) and are not
+    /// selectable.
+    pub fn groups(mut self, groups: impl IntoIterator<Item = ListGroup>) -> Self {
+        self.set_groups(groups);
+        self
+    }
+
+    /// Replaces the group headings, keeping the selection where the rows still exist.
+    pub fn set_groups(&mut self, groups: impl IntoIterator<Item = ListGroup>) {
+        let selected: Vec<usize> = self.selected_rows();
+        self.groups = groups.into_iter().collect();
+        self.rebuild_display();
+        let display: Vec<usize> = selected
+            .into_iter()
+            .filter_map(|item| self.display_of_item(item))
+            .collect();
+        self.core.selected = display.iter().copied().collect();
+        self.core.caret = display.first().copied();
+        self.core.clamp();
+    }
+
+    /// The group headings, in order.
+    pub fn group_list(&self) -> &[ListGroup] {
+        &self.groups
+    }
+
     /// Rows the app produces on demand: `item(row)` is called only for rows being shown
     /// or searched, so the list can have millions.
     pub fn virtual_rows(
@@ -191,11 +272,20 @@ impl<M: 'static> ListView<M> {
         count: usize,
         item: impl Fn(usize) -> ListItem + 'static,
     ) -> Self {
+        let selected: Vec<usize> = self.selected_rows();
+        let caret = self.selection();
         self.items = Items::Virtual {
             count,
             item: Box::new(item),
         };
-        self.core.rows = Rows::Count(count);
+        self.rebuild_display();
+        let mapped: Vec<usize> = selected
+            .into_iter()
+            .filter_map(|item| self.display_of_item(item))
+            .collect();
+        self.core.selected = mapped.into_iter().collect();
+        let careted = caret.and_then(|item| self.display_of_item(item));
+        self.core.caret = careted;
         self.core.clamp();
         self
     }
@@ -255,28 +345,55 @@ impl<M: 'static> ListView<M> {
 
     /// Replaces the rows, keeping the selection where it still fits.
     pub fn set_items(&mut self, items: impl IntoIterator<Item = ListItem>) {
+        let selected: Vec<usize> = self.selected_rows();
+        let caret = self.selection();
         let items: Vec<ListItem> = items.into_iter().collect();
-        self.core.rows = Rows::Count(items.len());
         self.items = Items::Owned(items);
+        self.rebuild_display();
+        let mapped: Vec<usize> = selected
+            .into_iter()
+            .filter_map(|item| self.display_of_item(item))
+            .collect();
+        self.core.selected = mapped.into_iter().collect();
+        let careted = caret.and_then(|item| self.display_of_item(item));
+        self.core.caret = careted;
         self.core.clamp();
     }
 
     /// Switches to rows produced on demand (see [`ListView::virtual_rows`]), keeping the
     /// selection where it still fits.
     pub fn set_virtual_rows(&mut self, count: usize, item: impl Fn(usize) -> ListItem + 'static) {
+        let selected: Vec<usize> = self.selected_rows();
+        let caret = self.selection();
         self.items = Items::Virtual {
             count,
             item: Box::new(item),
         };
-        self.core.rows = Rows::Count(count);
+        self.rebuild_display();
+        let mapped: Vec<usize> = selected
+            .into_iter()
+            .filter_map(|item| self.display_of_item(item))
+            .collect();
+        self.core.selected = mapped.into_iter().collect();
+        let careted = caret.and_then(|item| self.display_of_item(item));
+        self.core.caret = careted;
         self.core.clamp();
     }
 
     /// Changes the number of virtual rows (after the app's data changed).
     pub fn set_count(&mut self, count: usize) {
+        let selected: Vec<usize> = self.selected_rows();
+        let caret = self.selection();
         if let Items::Virtual { count: c, .. } = &mut self.items {
             *c = count;
-            self.core.rows = Rows::Count(count);
+            self.rebuild_display();
+            let mapped: Vec<usize> = selected
+                .into_iter()
+                .filter_map(|item| self.display_of_item(item))
+                .collect();
+            self.core.selected = mapped.into_iter().collect();
+            let careted = caret.and_then(|item| self.display_of_item(item));
+            self.core.caret = careted;
             self.core.clamp();
         }
     }
@@ -310,11 +427,17 @@ impl<M: 'static> ListView<M> {
     }
 
     pub fn selection(&self) -> Option<usize> {
-        self.core.selection()
+        self.core
+            .selection()
+            .and_then(|display| self.item_of_display(display))
     }
 
     pub fn selected_rows(&self) -> Vec<usize> {
-        self.core.selected.iter().copied().collect()
+        self.core
+            .selected
+            .iter()
+            .filter_map(|display| self.item_of_display(*display))
+            .collect()
     }
 
     /// Adds `row` to the selection or takes it out (a multi-select list), without sending
@@ -323,14 +446,17 @@ impl<M: 'static> ListView<M> {
         if row >= self.len() {
             return;
         }
+        let Some(display) = self.display_of_item(row) else {
+            return;
+        };
         if selected {
             if !self.core.multi {
                 self.core.selected.clear();
             }
-            self.core.selected.insert(row);
-            self.core.caret.get_or_insert(row);
+            self.core.selected.insert(display);
+            self.core.caret.get_or_insert(display);
         } else {
-            self.core.selected.remove(&row);
+            self.core.selected.remove(&display);
         }
     }
 
@@ -345,15 +471,79 @@ impl<M: 'static> ListView<M> {
 
     /// Selects `row` alone (or nothing) and scrolls to it, without sending a message.
     pub fn select(&mut self, row: Option<usize>) {
-        let row = row.filter(|r| *r < self.len());
-        self.core.select(row);
-        if let Some(row) = row {
-            self.core.ensure_visible(row);
+        let display = row
+            .filter(|r| *r < self.len())
+            .and_then(|row| self.display_of_item(row));
+        self.core.select(display);
+        if let Some(display) = display {
+            self.core.ensure_visible(display);
         }
     }
 
     pub fn top_row(&self) -> usize {
-        self.core.top()
+        self.item_of_display(self.core.top()).unwrap_or(0)
+    }
+
+    /// The number of display rows (items plus group headings).
+    fn display_len(&self) -> usize {
+        if self.groups.is_empty() {
+            self.items.len()
+        } else {
+            self.display.len()
+        }
+    }
+
+    fn display_row(&self, index: usize) -> Option<DisplayRow> {
+        if self.groups.is_empty() {
+            (index < self.items.len()).then_some(DisplayRow::Item(index))
+        } else {
+            self.display.get(index).copied()
+        }
+    }
+
+    fn item_of_display(&self, display: usize) -> Option<usize> {
+        match self.display_row(display)? {
+            DisplayRow::Item(item) => Some(item),
+            DisplayRow::Group(_) => None,
+        }
+    }
+
+    fn display_of_item(&self, item: usize) -> Option<usize> {
+        if item >= self.items.len() {
+            return None;
+        }
+        if self.groups.is_empty() {
+            Some(item)
+        } else {
+            self.item_rows.get(item).copied()
+        }
+    }
+
+    /// Rebuilds the display order after the rows or groups change.
+    fn rebuild_display(&mut self) {
+        self.display.clear();
+        self.item_rows.clear();
+        let count = self.items.len();
+        self.core.rows = Rows::Count(if self.groups.is_empty() {
+            count
+        } else {
+            let mut item = 0;
+            for (group, heading) in self.groups.iter().enumerate() {
+                self.display.push(DisplayRow::Group(group));
+                let end = (item + heading.items).min(count);
+                while item < end {
+                    self.item_rows.push(self.display.len());
+                    self.display.push(DisplayRow::Item(item));
+                    item += 1;
+                }
+            }
+            while item < count {
+                self.item_rows.push(self.display.len());
+                self.display.push(DisplayRow::Item(item));
+                item += 1;
+            }
+            self.display.len()
+        });
     }
 
     fn row_height(&self, font: Option<&Font>) -> i32 {
@@ -374,7 +564,7 @@ impl<M: 'static> ListView<M> {
             0
         };
         let row = self.row_height(font);
-        let content = i64::try_from(self.items.len()).unwrap_or(i64::MAX) * i64::from(row);
+        let content = i64::try_from(self.display_len()).unwrap_or(i64::MAX) * i64::from(row);
         let width = self.header.width();
         let (mut vbar, mut hbar) = (false, false);
         // Each bar takes room from the other direction: settle in two passes.
@@ -412,7 +602,7 @@ impl<M: 'static> ListView<M> {
         if changed.selection
             && let Some(message) = &self.on_change
         {
-            cx.emit(message(self.core.selection()));
+            cx.emit(message(self.selection()));
         }
         if changed.selection || changed.redraw {
             cx.request_redraw();
@@ -464,7 +654,7 @@ impl<M: 'static> ListView<M> {
         let total = self.header.width();
         let mut scroll = self.core.scroll;
         scroll.set_range(
-            i32::try_from(self.items.len()).unwrap_or(i32::MAX),
+            i32::try_from(self.display_len()).unwrap_or(i32::MAX),
             ListCore::page(area.height, row),
         );
         let top = scroll.pos() as usize;
@@ -473,11 +663,41 @@ impl<M: 'static> ListView<M> {
         let x0 = area.x - self.header.offset;
         for i in 0..visible.max(0) as usize {
             let index = top + i;
-            if index >= self.items.len() {
+            let Some(display) = self.display_row(index) else {
                 break;
-            }
-            let item = self.items.get(index);
+            };
             let y = area.y + i as i32 * row;
+            let item_index = match display {
+                DisplayRow::Group(group) => {
+                    let heading = &self.groups[group];
+                    let mut group_style = style;
+                    group_style.bold = true;
+                    let color = cx.text_color_named("ListView.Group", s.highlight);
+                    let x = area.x + 8;
+                    cx.list().push_clip(Rect::new(area.x, y, area.width, row));
+                    cx.text(
+                        Point::new(x, y + (row - row_height(font)) / 2),
+                        &heading.title,
+                        color,
+                        group_style,
+                        None,
+                    );
+                    if let Some(rule) = cx.role_color("list_group_rule").or(Some(s.active_border)) {
+                        let width = cx.measure(&heading.title, group_style).width;
+                        let start = (x + width + 8).min(area.right());
+                        let end = area.right() - 4;
+                        if start < end {
+                            let line = Rect::new(start, y + row - 3, end - start, 1);
+                            // XP's measured rule fades out to the window colour.
+                            cx.list().fill_gradient_h(line, rule, s.window);
+                        }
+                    }
+                    cx.list().pop_clip();
+                    continue;
+                }
+                DisplayRow::Item(item) => item,
+            };
+            let item = self.items.get(item_index);
             let selected = show && self.core.selected.contains(&index);
             let (image, label) = self.label_rect(&item, y, row, font);
             let label = label.translate(Point::new(x0, 0));
@@ -575,7 +795,9 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
         Accessible {
             role: Role::Table,
             name: String::new(),
-            value: self.core.selection().map(|row| self.item(row).caption),
+            value: self
+                .selection()
+                .map(|row| self.items.get(row).caption.clone()),
             checked: None,
             description: None,
         }
@@ -627,7 +849,7 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
         if let Some(bar) = layout.vbar {
             let mut scroll = self.core.scroll;
             scroll.set_range(
-                i32::try_from(self.items.len()).unwrap_or(i32::MAX),
+                i32::try_from(self.display_len()).unwrap_or(i32::MAX),
                 ListCore::page(layout.rows.height, row),
             );
             scroll.enabled = self.base.enabled;
@@ -686,27 +908,33 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
             }
             return;
         }
-        // A click below the last row clears the selection.
+        // A click below the last row clears the selection; a group heading does nothing.
         if down && layout.rows.contains(event.position) {
             let y = event.position.y - layout.rows.y;
             let index = self.core.top() + (y / row) as usize;
-            if index >= self.items.len() {
-                let had = !self.core.selected.is_empty();
-                self.core.selected.clear();
-                self.report(
-                    Changed {
-                        selection: had,
-                        redraw: true,
-                    },
-                    cx,
-                );
-                return;
+            match self.display_row(index) {
+                None => {
+                    let had = !self.core.selected.is_empty();
+                    self.core.selected.clear();
+                    self.report(
+                        Changed {
+                            selection: had,
+                            redraw: true,
+                        },
+                        cx,
+                    );
+                    return;
+                }
+                Some(DisplayRow::Group(_)) => return,
+                Some(DisplayRow::Item(_)) => {}
             }
         }
         let (changed, double) = self.core.pointer(layout.rows, row, event, false, cx);
         self.report(changed, cx);
-        if let (Some(row), Some(message)) = (double, &self.on_activate) {
-            cx.emit(message(row));
+        if let (Some(row), Some(message)) = (double, &self.on_activate)
+            && let Some(item) = self.item_of_display(row)
+        {
+            cx.emit(message(item));
         }
     }
 
@@ -741,8 +969,10 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
         self.sync(cx.font(), &metrics);
         match event.key {
             Key::Enter => {
-                if let (Some(row), Some(message)) = (self.core.caret, &self.on_activate) {
-                    cx.emit(message(row));
+                if let (Some(row), Some(message)) = (self.core.caret, &self.on_activate)
+                    && let Some(item) = self.item_of_display(row)
+                {
+                    cx.emit(message(item));
                 }
                 return true;
             }
@@ -761,7 +991,20 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
             _ => {}
         }
         match self.core.key(event) {
-            Some(changed) => {
+            Some(mut changed) => {
+                let current = self.core.selection();
+                if current.is_some_and(|row| self.item_of_display(row).is_none()) {
+                    let up = matches!(event.key, Key::Up | Key::PageUp | Key::Home);
+                    let target = current.and_then(|row| {
+                        if up {
+                            (0..row).rev().find_map(|r| self.item_of_display(r))
+                        } else {
+                            ((row + 1)..self.display_len()).find_map(|r| self.item_of_display(r))
+                        }
+                    });
+                    self.core.select(target);
+                    changed.selection = true;
+                }
                 self.report(changed, cx);
                 true
             }
@@ -773,9 +1016,19 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
         let metrics = cx.metrics;
         self.sync(cx.font(), &metrics);
         let items = &self.items;
-        let changed = self
-            .core
-            .type_letter_with(text, |row| items.get(row).caption.clone());
+        let display = &self.display;
+        let grouped = !self.groups.is_empty();
+        let changed = self.core.type_letter_with(text, |row| {
+            let item = if grouped {
+                match display.get(row) {
+                    Some(DisplayRow::Item(item)) => Some(*item),
+                    _ => None,
+                }
+            } else {
+                Some(row)
+            };
+            item.map_or_else(String::new, |item| items.get(item).caption.clone())
+        });
         self.report(changed, cx);
     }
 
@@ -835,5 +1088,41 @@ mod tests {
     fn items_read_their_columns() {
         let item = ListItem::new("a").subitem("b");
         assert_eq!((item.text(0), item.text(1), item.text(5)), ("a", "b", ""));
+    }
+
+    #[test]
+    fn groups_keep_item_indexes_at_the_api() {
+        let mut v = ListView::<u8>::new()
+            .column(Column::new("Name").width(150))
+            .items((0..6).map(|i| ListItem::new(format!("Item {i}"))))
+            .groups([
+                ListGroup::new("First").items(3),
+                ListGroup::new("Second").items(3),
+            ]);
+        assert_eq!(v.len(), 6);
+        v.select(Some(4));
+        assert_eq!(v.selection(), Some(4));
+        assert_eq!(v.selected_rows(), vec![4]);
+        v.set_row_selected(1, true);
+        assert_eq!(
+            v.selected_rows(),
+            vec![1],
+            "single-select replaces the selection"
+        );
+        let mut v = v.multi_select(true);
+        v.set_row_selected(4, true);
+        assert_eq!(v.selected_rows(), vec![1, 4]);
+        assert_eq!(v.top_row(), 0);
+    }
+
+    #[test]
+    fn groups_beyond_the_rows_are_clamped() {
+        let mut v = ListView::<u8>::new()
+            .column(Column::new("Name").width(150))
+            .items((0..2).map(|i| ListItem::new(format!("Item {i}"))))
+            .groups([ListGroup::new("Many").items(9)]);
+        v.select(Some(1));
+        assert_eq!(v.selection(), Some(1));
+        assert_eq!(v.group_list().len(), 1);
     }
 }

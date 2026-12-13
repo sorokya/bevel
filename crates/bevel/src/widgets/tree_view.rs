@@ -1022,6 +1022,15 @@ mod tests {
         let (tree, _, _) = tree();
         assert_eq!(tree.content_x(0), 19, "lines at the root");
         assert_eq!(tree.content_x(1), 38);
+        let xp = ThemeMetrics {
+            tree_row_height: 18,
+            ..ThemeMetrics::default()
+        };
+        assert_eq!(
+            tree.row_height(None, &xp),
+            18,
+            "the XP/Vista row metric wins"
+        );
         assert_eq!(tree.row_height(None, &ThemeMetrics::default()), 16);
         assert_eq!(TreeView::<u8>::new().show_root(false).content_x(0), 0);
     }

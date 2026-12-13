@@ -23,11 +23,11 @@ use std::sync::Mutex;
 
 use bevel::testing::{Harness, Image};
 use bevel::{
-    Align, Alignment, Anchors, Application, BorderStyle, Button, Canvas, CheckBox, Color, Column,
-    ComboBox, ComboStyle, Drawing, EdgeStyle, Edit, Font, FormId, GroupBox, Key, Label, ListBox,
-    ListItem, ListView, Memo, Menu, MenuItem, Modifiers, Panel, PanelBevel, Point, Rect, ScrollBar,
-    ScrollBars, Shortcut, StatusBar, StatusPanel, TabControl, TickMarks, ToolBar, ToolButton,
-    TrackBar, TreeNode, TreeView, Ui,
+    Align, Alignment, Anchors, Application, Bevel, BorderStyle, Button, Canvas, CheckBox, Color,
+    Column, ComboBox, ComboStyle, Drawing, EdgeStyle, Edit, Font, FormId, GroupBox, Key, Label,
+    ListBox, ListGroup, ListItem, ListView, Memo, Menu, MenuItem, Modifiers, Panel, PanelBevel,
+    Point, ProgressBar, ProgressStyle, Rect, ScrollBar, ScrollBars, Shortcut, Splitter, StatusBar,
+    StatusPanel, TabControl, TickMarks, ToolBar, ToolButton, TrackBar, TreeNode, TreeView, Ui,
 };
 
 const UI_FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -3161,6 +3161,135 @@ impl Application for VistaAppearanceVm {
     fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
 }
 
+// --- XP My Computer (Explorer) ---------------------------------------------------
+
+struct XpExplorerVm;
+
+impl Application for XpExplorerVm {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        setup_xp(ui);
+        ui.set_font(Font::from_bytes(XP_FONT).expect("the XP UI strike"));
+        let menu = Menu::new()
+            .item(MenuItem::new("&File"))
+            .item(MenuItem::new("&Edit"))
+            .item(MenuItem::new("&View"))
+            .item(MenuItem::new("F&avorites"))
+            .item(MenuItem::new("&Tools"))
+            .item(MenuItem::new("&Help"));
+        // A maximized 800×570 window: the caption's top four rows hang off-screen so the
+        // client lands at (0, 26), as the capture's does.
+        let mut form = ui
+            .form()
+            .caption("My Computer")
+            .position(-4, -4)
+            .size(808, 578)
+            .menu(menu);
+        form.add(
+            ToolBar::<()>::new()
+                .show_captions(true)
+                .button_size(64, 26)
+                .flat(true)
+                .bounds(0, 0, 800, 39)
+                .button(ToolButton::new("Back"))
+                .button(ToolButton::new("Forward"))
+                .button(ToolButton::new("Up"))
+                .button(ToolButton::divider())
+                .button(ToolButton::new("Search"))
+                .button(ToolButton::new("Folders"))
+                .button(ToolButton::divider())
+                .button(ToolButton::new("Move to")),
+        );
+
+        let address = form.add(Panel::new().bevel_outer(Bevel::None).bounds(0, 39, 800, 23));
+        form.add_to(address, Label::new("A&ddress").bounds(6, 5, 44, 13));
+        form.add_to(
+            address,
+            ComboBox::<()>::new()
+                .style(ComboStyle::DropDownList)
+                .items(["My Computer"])
+                .selected(0)
+                .bounds(56, 1, 686, 21)
+                .anchors(Anchors::LEFT | Anchors::TOP | Anchors::RIGHT),
+        );
+        form.add_to(
+            address,
+            ToolBar::<()>::new()
+                .flat(true)
+                .show_captions(true)
+                .button_size(44, 21)
+                .button(ToolButton::new("Go"))
+                .bounds(746, 1, 46, 21)
+                .anchors(Anchors::TOP | Anchors::RIGHT),
+        );
+
+        let tree = form.add(
+            TreeView::<()>::new()
+                .hide_selection(false)
+                .show_buttons(true)
+                .show_lines(true)
+                .bounds(0, 62, 200, 482),
+        );
+        form.add(Splitter::new().bounds(200, 62, 3, 482));
+        form.add(
+            ListView::<()>::new()
+                .column(Column::new("Name").width(120))
+                .column(Column::new("Type").width(190))
+                .column(Column::new("Total Size").width(84))
+                .column(Column::new("Free Space").width(72))
+                .column(Column::new("Comments").width(100))
+                .items([
+                    ListItem::new("Shared Documents").subitem("File Folder"),
+                    ListItem::new("John's Documents").subitem("File Folder"),
+                    ListItem::new("Local Disk (C:)")
+                        .subitem("Local Disk")
+                        .subitem("15.9 GB")
+                        .subitem("13.2 GB"),
+                    ListItem::new("3\u{bd} Floppy (A:)")
+                        .subitem("3\u{bd}-Inch Floppy Disk")
+                        .subitem("")
+                        .subitem("589 MB"),
+                    ListItem::new("GRTMPVOL_EN (D:)")
+                        .subitem("CD Drive")
+                        .subitem("")
+                        .subitem("0 bytes"),
+                ])
+                .groups([
+                    ListGroup::new("Files Stored on This Computer").items(2),
+                    ListGroup::new("Hard Disk Drives").items(1),
+                    ListGroup::new("Devices with Removable Storage").items(2),
+                ])
+                .bounds(203, 62, 597, 482),
+        );
+        for node in [
+            TreeNode::new("Desktop"),
+            TreeNode::new("My Documents"),
+            TreeNode::new("My Computer")
+                .has_children(true)
+                .key("computer"),
+            TreeNode::new("3\u{bd} Floppy (A:)"),
+            TreeNode::new("Local Disk (C:)"),
+            TreeNode::new("GRTMPVOL_EN (D:)"),
+            TreeNode::new("Control Panel"),
+            TreeNode::new("Shared Documents"),
+            TreeNode::new("John's Documents"),
+            TreeNode::new("My Network Places"),
+            TreeNode::new("Recycle Bin"),
+        ] {
+            let id = ui[tree].add_root(node);
+            let computer = ui[tree].key(id) == Some("computer");
+            if computer {
+                ui[tree].select(Some(id));
+                ui[tree].expand(id);
+            }
+        }
+        XpExplorerVm
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
 // --- Vista Computer (Explorer) --------------------------------------------------
 
 struct VistaComputerVm;
@@ -3170,33 +3299,22 @@ impl Application for VistaComputerVm {
 
     fn init(ui: &mut Ui<()>) -> Self {
         setup_vista_vm(ui, 0x1c7d76);
-        // The capture is a maximized 800×570 window: a 28 px caption over a 800×542
-        // client. Offset the form so its client lands on (0,28) in the crop; the frame
-        // is just outside it.
+        // The capture is a maximized 800×570 window. Compose it from the real widgets:
+        // an address Panel, a flat command ToolBar, two TreeViews, a grouped ListView and
+        // a StatusBar; the capacity bar is the ProgressBar's Capacity style.
         let mut form = ui.form().caption("Computer").position(-8, 0).size(816, 578);
-        form.add(
-            Canvas::new()
-                .color(Color::rgb(0xebf2f9))
-                .bounds(0, 0, 800, 18),
-        );
-        let mut line = Canvas::new().bounds(0, 18, 800, 1);
-        line.draw(|drawing: &mut Drawing| {
-            drawing.fill_rect(Rect::new(0, 0, 800, 1), Color::rgb(0xa9b4bf));
-        });
-        form.add(line);
-        form.add(Button::new("<").bounds(4, 0, 26, 18));
-        form.add(Button::new(">").bounds(32, 0, 26, 18));
+        form.add(Panel::new().bevel_outer(Bevel::None).bounds(0, 0, 800, 20));
+        form.add(Button::new("<").bounds(4, 1, 26, 18));
+        form.add(Button::new(">").bounds(32, 1, 26, 18));
         form.add(
             ComboBox::<()>::new()
                 .items(["Computer"])
                 .selected(0)
-                .bounds(62, 0, 290, 18),
+                .bounds(62, 1, 290, 18),
         );
-        form.add(Edit::new("Search").bounds(430, 0, 122, 18));
-
+        form.add(Edit::new("Search").bounds(430, 1, 122, 18));
         form.add(
             ToolBar::<()>::new()
-                .align(Align::None)
                 .show_captions(true)
                 .button_size(92, 26)
                 .flat(true)
@@ -3209,28 +3327,26 @@ impl Application for VistaComputerVm {
                 .button(ToolButton::new("Map network drive")),
         );
 
-        form.add(
-            Canvas::new()
-                .color(Color::rgb(0xffffff))
-                .bounds(0, 58, 158, 412),
-        );
+        form.add(Label::new("Favorite Links").bounds(8, 62, 140, 17));
         form.add(
             TreeView::<()>::new()
                 .show_buttons(false)
                 .show_lines(false)
-                .show_root(true)
-                .bounds(0, 86, 158, 112)
+                .hide_selection(false)
+                .bounds(0, 80, 158, 100)
                 .root(TreeNode::new("Documents"))
                 .root(TreeNode::new("Pictures"))
                 .root(TreeNode::new("Music"))
                 .root(TreeNode::new("More")),
         );
+        form.add(Label::new("Folders").bounds(8, 184, 140, 17));
         form.add(
             TreeView::<()>::new()
                 .show_buttons(true)
-                .show_lines(true)
+                .show_lines(false)
                 .show_root(true)
-                .bounds(0, 259, 158, 170)
+                .hide_selection(false)
+                .bounds(0, 202, 158, 240)
                 .root(TreeNode::new("Desktop"))
                 .root(TreeNode::new("John"))
                 .root(TreeNode::new("Public"))
@@ -3242,12 +3358,6 @@ impl Application for VistaComputerVm {
                 .root(TreeNode::new("Control Panel"))
                 .root(TreeNode::new("Recycle Bin")),
         );
-        let mut headings = Canvas::new().bounds(0, 58, 158, 412);
-        headings.draw(|drawing: &mut Drawing| {
-            drawing.text(Point::new(11, 8), "Favorite Links", Color::rgb(0x6a6a6a));
-            drawing.text(Point::new(11, 125), "Folders", Color::rgb(0x6a6a6a));
-        });
-        form.add(headings);
 
         form.add(
             ListView::<()>::new()
@@ -3256,49 +3366,44 @@ impl Application for VistaComputerVm {
                 .column(Column::new("Total Size").width(78))
                 .column(Column::new("Free Space").width(86))
                 .column(Column::new("").width(216))
-                .items((0..12).map(|_| ListItem::new("")))
-                .bounds(159, 58, 641, 412),
+                .items([
+                    ListItem::new("Local Disk (C:)")
+                        .subitem("Local Disk")
+                        .subitem("39.9 GB")
+                        .subitem("27.3 GB"),
+                    ListItem::new("Floppy Disk Drive (A:)")
+                        .subitem("3\u{bd} Inch Floppy Disk")
+                        .subitem("1.44 MB")
+                        .subitem("0 bytes"),
+                    ListItem::new("CD Drive (D:)")
+                        .subitem("CD Drive")
+                        .subitem("")
+                        .subitem("0 bytes"),
+                ])
+                .groups([
+                    ListGroup::new("Hard Disk Drives (1)").items(1),
+                    ListGroup::new("Devices with Removable Storage (2)").items(2),
+                ])
+                .bounds(159, 58, 641, 414),
         );
-        let mut details = Canvas::new().bounds(159, 58, 641, 412);
-        details.draw(|drawing: &mut Drawing| {
-            for y in [111, 171] {
-                drawing.fill_rect(Rect::new(14, y, 627, 1), Color::rgb(0x96d9f9));
-            }
-        });
-        form.add(details);
-        for (x, y, text) in [
-            (172, 85, "Hard Disk Drives (1)"),
-            (172, 107, "Local Disk (C:)"),
-            (172, 139, "27.3 GB free of 39.9 GB"),
-            (172, 163, "Devices with Removable Storage (2)"),
-            (172, 191, "Floppy Disk Drive (A:)"),
-            (172, 212, "CD Drive (D:)  FRTMCFRE_EN_DVD"),
-            (172, 234, "0 bytes free of 3.46 GB"),
-        ] {
-            form.add(
-                Label::new(text)
-                    .bounds(x, y, 600, 17)
-                    .show_accel_char(false),
-            );
-        }
+        form.add(
+            ProgressBar::horizontal()
+                .style(ProgressStyle::Capacity)
+                .range(0, 399)
+                .position(273)
+                .bounds(221, 132, 157, 13),
+        );
 
-        let mut status = Canvas::new().bounds(0, 472, 800, 70);
-        status.draw(|drawing: &mut Drawing| {
-            drawing.fill_rect(Rect::new(0, 0, 800, 70), Color::rgb(0xe8f6fc));
-            drawing.fill_rect(Rect::new(0, 0, 800, 1), Color::rgb(0xb9d1ea));
-            drawing.text(
-                Point::new(70, 20),
-                "John-PC   Workgroup:  WORKGROUP",
-                Color::rgb(0x1e1e1e),
-            );
-            drawing.text(
-                Point::new(90, 38),
-                "Processor:  Intel(R) Core(TM)2 Duo   2.00 GB",
-                Color::rgb(0x1e1e1e),
-            );
-            drawing.text(Point::new(90, 54), "Memory:  2.00 GB", Color::rgb(0x1e1e1e));
-        });
-        form.add(status);
+        form.add(
+            Panel::new()
+                .bevel_outer(Bevel::None)
+                .bounds(0, 472, 800, 70),
+        );
+        form.add(Label::new("John-PC   Workgroup:   WORKGROUP").bounds(82, 482, 400, 17));
+        form.add(
+            Label::new("Processor:  Intel(R) Core(TM)2 Duo   2.00 GB").bounds(92, 500, 500, 17),
+        );
+        form.add(Label::new("Memory:  2.00 GB").bounds(92, 516, 300, 17));
         VistaComputerVm
     }
 
@@ -3866,6 +3971,79 @@ fn compare_vm_as<A: Application>(
     });
 }
 
+/// [`compare_vm`] for a pose compared to a sub-rectangle of the capture (the Explorer
+/// captures include the taskbar, which is outside the application window).
+#[allow(clippy::too_many_arguments)]
+fn compare_vm_ref<A: Application>(
+    rows: &mut Vec<VmRow>,
+    guest: &str,
+    name: &str,
+    window: Rect,
+    reference_crop: Rect,
+    after: impl FnOnce(&mut Harness<A>),
+    standins: &str,
+    deltas: &str,
+) {
+    let reference_dir = vm_reference_dir().expect("the VM references exist");
+    let full = load_reference(
+        &reference_dir.join(guest).join(format!("{name}.crop.png")),
+        [255, 255, 255],
+    )
+    .unwrap_or_else(|| panic!("{guest}/{name}.crop.png"));
+    let reference = crop(&full, reference_crop);
+    let desktop = render_on_desktop::<A>(after);
+    let ours = crop(&desktop, window);
+    assert_eq!(
+        (reference.width, reference.height),
+        (ours.width, ours.height),
+        "{guest}-{name}: the reference crop and the bevel crop must be the same size"
+    );
+
+    let case = format!("{guest}-{name}");
+    let out = vm_out_dir();
+    let blink = out.join(format!("{case}-blink"));
+    std::fs::create_dir_all(&blink).expect("create VM blink directory");
+    reference
+        .save_png(&blink.join("reference.png"))
+        .expect("write VM reference.png");
+    ours.save_png(&blink.join("bevel.png"))
+        .expect("write VM bevel.png");
+
+    let title = format!("reference: {guest}/{name}.crop.png (window)");
+    let gap = 12;
+    let side = side_by_side(&reference, &ours, gap, &title, "bevel");
+    side.save_png(&out.join(format!("{case}-side.png")))
+        .expect("write VM side image");
+
+    let zoom_rect = Rect::new(
+        0,
+        0,
+        200.min(reference.width as i32),
+        150.min(reference.height as i32),
+    );
+    let zoomed = side_by_side(
+        &zoom(&crop(&reference, zoom_rect), 3),
+        &zoom(&crop(&ours, zoom_rect), 3),
+        gap,
+        &title,
+        "bevel",
+    );
+    zoomed
+        .save_png(&out.join(format!("{case}-zoom.png")))
+        .expect("write VM zoom image");
+
+    let (mean_error, differing) = mean_abs_error(&reference, &ours);
+    rows.push(VmRow {
+        case,
+        window,
+        crop: window,
+        mean_error,
+        differing,
+        standins: standins.to_owned(),
+        deltas: deltas.to_owned(),
+    });
+}
+
 // ---------------------------------------------------------------------------
 // Common dialogs: Find, Replace and Open (XP Luna and Windows Classic)
 // ---------------------------------------------------------------------------
@@ -4229,6 +4407,17 @@ fn vm_review() {
         "Pointer, Snap To and Visibility icons are simple Canvas glyphs.",
     );
 
+    compare_vm_ref::<XpExplorerVm>(
+        &mut rows,
+        "xp",
+        "22-explorer",
+        Rect::new(0, 0, 800, 570),
+        Rect::new(0, 0, 800, 570),
+        |_| {},
+        "The window is the XP frame and caption, a Menu, a flat ToolBar, an address Panel (Label, ComboBox, Go ToolBar), a TreeView, a Splitter, a grouped ListView and no status bar.",
+        "The capture includes a 30 px taskbar below the maximized window, so the comparison is the 800×570 window only. Tree rows use the theme's 18 px metric and 19 px indent; list groups use the new ListView group style.",
+    );
+
     // ----- Windows XP SP3, Windows Classic style --------------------------------
     //
     // The crops are the measured window rectangles only, so no desktop margin is compared.
@@ -4475,15 +4664,15 @@ fn vm_review() {
         "The window preview is an original primitive drawing at the measured (24,40,351,188); the color-scheme list is a ListBox; buttons and tabs are real widgets.",
         "The list is (21,274,197,95) with the measured flat #3399ff selection; Effects/Advanced are 79×21 at x=297.",
     );
-    compare_vm::<VistaComputerVm>(
+    compare_vm_ref::<VistaComputerVm>(
         &mut rows,
         "vista",
         "10-explorer-computer",
-        Rect::new(0, 0, 800, 575),
-        Rect::new(0, 0, 800, 575),
+        Rect::new(0, 0, 800, 570),
+        Rect::new(0, 0, 800, 570),
         |_| {},
-        "Explorer icons are omitted or blank Canvas stand-ins; the details rows are labels over a ListView; the status pane is a Canvas drawing.",
-        "The capture is maximized. The form is offset so its 800×542 client lands at the crop's (0,28) and the caption/frame fall outside it. The address and command bands are bevel widgets, not the capture's translucent toolbar art.",
+        "The address band is a Panel with Back/Forward Buttons, a ComboBox and a Search Edit; the command band is a flat ToolBar; the left pane is two TreeViews; the details view is a ListView with groups; the capacity bar is a ProgressBar in Capacity style; the status pane is a Panel with Labels.",
+        "The capture is maximized and its crop includes five taskbar rows below the window, so the comparison is the 800×570 window only. Icons are omitted; the form is offset so its 800×542 client lands at the crop's (0,28).",
     );
     compare_vm::<VistaMessageBoxVm>(
         &mut rows,

@@ -32,6 +32,8 @@ Scheme(
     info_background: "#ffffe1",
     info_text: "#000000",
     roles: {
+        "list_group_text": "#000000", // measured/derived: Explorer group heading
+        "list_group_rule": "#9093a8", // measured/derived: group rule start
         "caption_edge": "#7b7d92", // derived, not seen
         "caption": "#9093a8", // derived, not seen
         "caption_row_00": "#66667e",

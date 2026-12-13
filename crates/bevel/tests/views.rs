@@ -5,8 +5,8 @@
 #![cfg(not(target_arch = "wasm32"))]
 
 use bevel::{
-    Alignment, Application, Column, Handle, Image, ImageList, Key, ListItem, ListView, Modifiers,
-    NodeId, Point, Scheme, TreeNode, TreeView, Ui, testing::Harness,
+    Alignment, Application, Column, Handle, Image, ImageList, Key, ListGroup, ListItem, ListView,
+    Modifiers, NodeId, Point, Scheme, TreeNode, TreeView, Ui, testing::Harness,
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -279,4 +279,53 @@ fn a_hundred_thousand_rows() {
     assert!(start.elapsed().as_millis() < 2000);
     assert_eq!(h.ui()[big].selection(), Some(99_998));
     h.assert_snapshot("list_view_virtual");
+}
+
+/// A grouped details list: Classic and XP/Vista group styles are exercised by the themes
+/// sheet; this app gives the Classic pair its own snapshot.
+struct Grouped;
+
+impl Application for Grouped {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        ui.set_font(bevel::Font::from_bytes(FONT).expect("valid font"));
+        let mut form = ui.form().caption("Grouped").position(4, 4).size(320, 200);
+        form.add(
+            ListView::<()>::new()
+                .column(Column::new("Name").width(120))
+                .column(Column::new("Type").width(90))
+                .column(Column::new("Size").width(60).alignment(Alignment::Right))
+                .items([
+                    ListItem::new("Shared Documents").subitem("File Folder"),
+                    ListItem::new("John's Documents").subitem("File Folder"),
+                    ListItem::new("Local Disk (C:)")
+                        .subitem("Local Disk")
+                        .subitem("15.9 GB"),
+                    ListItem::new("Floppy (A:)")
+                        .subitem("3½ Floppy")
+                        .subitem("589 MB"),
+                    ListItem::new("CD Drive (D:)")
+                        .subitem("CD Drive")
+                        .subitem("0 bytes"),
+                ])
+                .groups([
+                    ListGroup::new("Files Stored on This Computer").items(2),
+                    ListGroup::new("Hard Disk Drives").items(1),
+                    ListGroup::new("Devices with Removable Storage").items(2),
+                ])
+                .bounds(8, 8, 300, 168),
+        );
+        Grouped
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+#[test]
+fn grouped_list_uses_the_theme_group_style() {
+    let mut h = Harness::<Grouped>::new(330, 220).expect("a GPU adapter");
+    h.assert_snapshot("grouped_list_standard");
+    h.ui().set_scheme(Scheme::windows_classic());
+    h.assert_snapshot("grouped_list_classic");
 }

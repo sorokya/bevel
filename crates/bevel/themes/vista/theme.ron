@@ -313,6 +313,7 @@ ThemeManifest(
         combo_height: 23,
         edit_height: 23,
         row_height: 24,
+        tree_row_height: 18,
     ),
     fonts: FontRoles(
         ui: FontRole(family: "bevel Vista UI Sans", point_size: 8, bold: false, color: "button_text"),

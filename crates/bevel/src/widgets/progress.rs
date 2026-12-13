@@ -1,12 +1,25 @@
 //! A progress bar (Win32's `msctls_progress32`, VCL's `TProgressBar`).
 
 use crate::{
+    color::Color,
     geometry::Rect,
     paint::PaintCx,
     scroll::Orientation,
     theme::classic::Edge,
     widget::{Accessible, Base, Role, Widget, common_widget_methods, sealed::WidgetImpl},
 };
+
+/// How a [`ProgressBar`] fills its trough.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ProgressStyle {
+    /// VCL's blocks (or one smooth bar with `smooth`).
+    #[default]
+    Blocks,
+    /// Vista's Explorer capacity bar: a flat grey trough with a glossy cyan fill. It is
+    /// drawn from the measured Vista Basic capture, not the host theme's progress art.
+    Capacity,
+}
 
 /// The space between two blocks.
 const GAP: i32 = 2;
@@ -28,6 +41,7 @@ pub struct ProgressBar {
     position: i32,
     step: i32,
     smooth: bool,
+    style: ProgressStyle,
 }
 
 impl ProgressBar {
@@ -54,6 +68,7 @@ impl ProgressBar {
             position: 0,
             step: 10,
             smooth: false,
+            style: ProgressStyle::Blocks,
         }
     }
 
@@ -80,6 +95,16 @@ impl ProgressBar {
     pub fn smooth(mut self, smooth: bool) -> Self {
         self.smooth = smooth;
         self
+    }
+
+    /// The fill style; [`ProgressStyle::Capacity`] is the Vista Explorer drive-capacity bar.
+    pub fn style(mut self, style: ProgressStyle) -> Self {
+        self.style = style;
+        self
+    }
+
+    pub fn get_style(&self) -> ProgressStyle {
+        self.style
     }
 
     pub fn get_position(&self) -> i32 {
@@ -150,6 +175,10 @@ impl<M: 'static> WidgetImpl<M> for ProgressBar {
     fn paint(&self, cx: &mut PaintCx<'_>) {
         let rect = cx.rect;
         let vertical = self.orientation == Orientation::Vertical;
+        if self.style == ProgressStyle::Capacity {
+            self.paint_capacity(cx, rect, vertical);
+            return;
+        }
         let (track, chunk, smooth_chunk) = if vertical {
             (
                 "Progress.Track.Vertical",
@@ -228,11 +257,58 @@ impl<M: 'static> WidgetImpl<M> for ProgressBar {
     }
 }
 
+impl ProgressBar {
+    /// The measured Vista Basic capacity bar: `#f3f3f3` trough, `#b2b2b2` rim and a
+    /// `#78e3f8 → #0aa0b6` glossy fill with a `#c8f4fc` top highlight.
+    fn paint_capacity(&self, cx: &mut PaintCx<'_>, rect: Rect, vertical: bool) {
+        let list = cx.list();
+        list.fill_rect(rect, Color::rgb(0xf3f3f3));
+        let rim = Color::rgb(0xb2b2b2);
+        list.fill_rect(Rect::new(rect.x, rect.y, rect.width, 1), rim);
+        list.fill_rect(Rect::new(rect.x, rect.bottom() - 1, rect.width, 1), rim);
+        list.fill_rect(Rect::new(rect.x, rect.y, 1, rect.height), rim);
+        list.fill_rect(Rect::new(rect.right() - 1, rect.y, 1, rect.height), rim);
+        let inner = rect.inset(2);
+        if inner.is_empty() {
+            return;
+        }
+        let length = if vertical { inner.height } else { inner.width };
+        let filled = self.filled(length);
+        if filled <= 0 {
+            return;
+        }
+        let fill = if vertical {
+            Rect::new(inner.x, inner.bottom() - filled, inner.width, filled)
+        } else {
+            Rect::new(inner.x, inner.y, filled, inner.height)
+        };
+        list.fill_gradient_v(fill, Color::rgb(0x78e3f8), Color::rgb(0x0aa0b6));
+        let highlight = if vertical {
+            Rect::new(
+                fill.x,
+                fill.bottom() - 2.min(fill.height),
+                fill.width,
+                2.min(fill.height),
+            )
+        } else {
+            Rect::new(fill.x, fill.y, fill.width, 2.min(fill.height))
+        };
+        list.fill_rect(highlight, Color::rgb(0xc8f4fc));
+    }
+}
+
 impl<M: 'static> Widget<M> for ProgressBar {}
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn capacity_style_is_opt_in() {
+        let bar = ProgressBar::horizontal().style(ProgressStyle::Capacity);
+        assert_eq!(bar.get_style(), ProgressStyle::Capacity);
+        assert_eq!(ProgressBar::horizontal().get_style(), ProgressStyle::Blocks);
+    }
 
     #[test]
     fn step_it_wraps_and_step_by_stops() {
