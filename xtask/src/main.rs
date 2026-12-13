@@ -1,6 +1,7 @@
 //! Development tasks for bevel. Run with `cargo xtask <command>`.
 
 mod testing;
+mod vm;
 
 use std::{
     env, fs,
@@ -39,6 +40,22 @@ testing (docs/testing.md):
           run a command inside the logged-in desktop session (macOS, Windows), for windows
           opened over SSH
 
+reference VMs (docs/testing.md; Linux only):
+  vm create <xp|vista> --iso <path>
+          create target/vm/<guest>/disk.qcow2 and record the installer ISO
+  vm start <xp|vista> [--install] [--headless] [--cdrom <iso>] [--share <dir>] [--net]
+          [--vga <qxl|cirrus|std|vmware>]
+          boot with KVM and a QMP socket; the owner installs the guest OS
+  vm shot <xp|vista> <out.png>
+          lossless screenshot of the guest framebuffer
+  vm input <xp|vista> (move <x> <y> | click [left|right|middle] | key <names...> |
+          type <text>)...
+          script absolute pointer and keyboard input
+  vm stop <xp|vista> [--timeout <seconds>]
+          ACPI power button, then quit after the timeout
+  vm driver <xp|vista> [--out <dir>] [--force]
+          download and verify the pinned QXL XPDM driver for the guest
+
 options:
   --example <names>  example packages to build, comma-separated (default: hello); web
                      --serve serves the first at / and the others at /<name>/
@@ -51,7 +68,9 @@ options:
 
 environment:
   WASM_OPT           path to wasm-opt (default: wasm-opt on PATH; skipped if missing)
-  GITHUB_STEP_SUMMARY  size: the report is also appended to this file";
+  GITHUB_STEP_SUMMARY  size: the report is also appended to this file
+  BEVEL_VM_DIR       VM directory (default: target/vm)
+  BEVEL_VM_DISPLAY   display backend for `vm start` (default: gtk; sdl or none also work)";
 
 /// wasm-opt flags for the WebAssembly features rustc enables by default on wasm32.
 const WASM_OPT_FEATURES: &[&str] = &[
@@ -140,6 +159,7 @@ fn run() -> Result {
         Some("remote") => testing::remote(&args.collect::<Vec<_>>())?,
         Some("gui-run") => testing::gui_run(&args.collect::<Vec<_>>())?,
         Some("desktop-test") => testing::desktop_test(&args.collect::<Vec<_>>())?,
+        Some("vm") => vm::run(&args.collect::<Vec<_>>())?,
         Some("-h" | "--help" | "help") => println!("{USAGE}"),
         _ => {
             eprintln!("{USAGE}");

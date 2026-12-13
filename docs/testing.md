@@ -9,7 +9,8 @@ bevel is tested in four layers, from cheapest to most realistic (DESIGN.md §16)
 | Browsers | `cargo xtask web-test` | Node + Playwright | the WASM build in Chromium (WebGL2, WebGPU) |
 | Physical machines | `cargo xtask remote` | your Windows and macOS machines over SSH | everything above on the real OS, plus `desktop-test`: real windows and OS input |
 
-CI runs the first three on every push.
+CI runs the first three on every push. The reference VMs in §5 are a measurement source, not a
+CI layer: they need the owner's Windows installation media.
 
 ## 1. In-process harness and snapshots
 
@@ -333,3 +334,188 @@ Host win
 ```
 
 Check with `ssh mac true` and `ssh win ver`.
+
+## 5. Reference VMs (Windows XP and Vista)
+
+The XP and Vista themes are measured against the real operating systems. `cargo xtask vm`
+creates local QEMU/KVM guests, boots the owner's own installation ISO, takes lossless
+screenshots of the guest framebuffer, and scripts pointer and keyboard input so a reference
+state (a hover, a pressed button, an open menu) can be reproduced. This is a measurement source,
+not a fifth CI layer: it needs the owner's Windows ISOs and is never run in CI.
+
+bevel never downloads Windows and never asks for or stores a product key. The installation ISO
+path is recorded only in `target/vm/<guest>/config`, which is inside the git-ignored `target/`.
+Screenshots belong in `target/reference/{xp,vista}/` and are never committed: they are
+Microsoft's pixels, and M4's Original art decision allows them for measurement only.
+
+Requirements: Linux with KVM (`/dev/kvm`), `qemu-desktop` (`qemu-system-i386`, `qemu-img`), and
+your own **Windows XP SP3** and/or **Windows Vista SP2 32-bit** ISO. `vm driver` also needs
+`unzip` (or `bsdtar`) and `curl`. The VM directory defaults to `target/vm/`; `BEVEL_VM_DIR`
+overrides it (useful for a scratch run).
+
+### Creating and installing
+
+```sh
+# XP (16 GB sparse qcow2)
+cargo xtask vm create xp --iso ~/isos/en_windows_xp_professional_with_service_pack_3_x86.iso
+cargo xtask vm start xp --install
+
+# Vista (40 GB sparse qcow2)
+cargo xtask vm create vista --iso ~/isos/en_windows_vista_with_sp2_x86_dvd.iso
+cargo xtask vm start vista --install
+
+# At the "Press any key to boot from CD..." prompt, press a key in the QEMU window.
+# Install normally: the disk is IDE, so XP and Vista need no driver during setup.
+# When the guest has finished installing and rebooting:
+cargo xtask vm stop xp        # or `vista`
+```
+
+`vm start` returns as soon as QEMU's QMP socket is up, not when the guest has booted, so it can
+be scripted. Without `--install` the disk boots; `--headless` suppresses the window
+(`-display none`) for scripted work. The window backend can be overridden with
+`BEVEL_VM_DISPLAY=sdl`; `gtk` is the default.
+
+The defaults are deliberately conservative for these guests: `-machine pc`, an IDE disk, RTC in
+localtime, `-enable-kvm`, 2 vCPUs, and XP 1 GB / Vista 2 GB of RAM. Networking is **off** by
+default (`-nic none`); `--net` adds user-mode networking with an in-box `rtl8139` adapter if a
+guest ever needs it. A USB tablet provides absolute pointer coordinates, so QMP can move the
+pointer to an exact guest pixel.
+
+`vm stop` sends the ACPI power button (`system_powerdown`) and waits up to `--timeout` seconds
+(60 by default), then sends QMP `quit`. Quit is like pulling the plug, so only use a short
+timeout during installation or when the guest is hung. XP and Vista may show a shutdown dialog
+instead of powering off when the power button is pressed; answer it in the guest, or let the
+timeout fall through to `quit` (the qcow2 survives a hard power-off, and these reference VMs are
+read-mostly):
+
+```sh
+cargo xtask vm stop xp --timeout 1
+```
+
+### Display adapter and the one-time driver step
+
+Both guests use QEMU's **QXL** adapter (`-vga qxl`) together with the **SPICE QXL XPDM driver**.
+That is the only combination here that gives true 32-bit colour at 96 DPI on both XP and Vista:
+
+| Adapter | XP | Vista | Verdict |
+| --- | --- | --- | --- |
+| `std` (Bochs VBE) | in-box Standard VGA, 640×480×4-bit (no native Bochs driver) | in-box Standard VGA, 4-bit | QEMU documents VBE 2.0, but XP/Vista have no in-box Bochs driver; 32-bit needs a third-party VBE driver, so not used |
+| `cirrus` | in-box Cirrus driver, 24-bit at 1024×768 (4 MiB VRAM); `--vga cirrus` | XP is the last Windows with an in-box Cirrus driver | good XP no-driver fallback, but not for Vista and limited to 1024×768; QXL gives 32-bit at larger modes for both |
+| `vmware` | needs the VMware SVGA driver | needs the VMware SVGA driver | driver is not in the box; not used |
+| `qxl` | QXL VGA mode until the driver, then 32-bit; default (`--vga qxl`) | same | **used**; one pinned driver for both guests, 32-bit at 1024×768 and larger |
+
+Before the driver is installed QXL runs in its VGA-compatible mode with the in-box Standard VGA
+driver. That is enough to install Windows but not for references. After the driver, set a
+32-bit mode. On Vista the XPDM driver also has the side effect we want: without a WDDM driver
+there is no DWM, so Vista runs **Windows Vista Basic** automatically. Do not install a WDDM QXL
+driver (qxldod): it would enable Aero Glass instead of the Basic theme.
+
+The driver is the **archived QXL 0.1-21 XPDM package**, not the current guest-tools installer.
+The official `qxl/` download index stops publishing `qxl_xp_x86.zip` after `qxl-0.1-21`:
+`qxl-0.1-24` has only the Win7/8 zips and an MSI, and the current guest-tools installer and
+stable virtio-win ISO are not a stable source for pre-Win7 drivers. The pinned archive is the
+last official XP x86 build, and its INF also has a Vista x86 section:
+
+| Item | Value |
+| --- | --- |
+| URL | `https://www.spice-space.org/download/windows/qxl/qxl-0.1-21/qxl_xp_x86.zip` |
+| SHA-256 | `5c0be47dc955da42a07c07d8e413b8d37203391d1a39944b247975fa84c71d2c` |
+| Contents | `xp/x86/qxl.inf`, `qxl.sys` (PE32 i386), `qxldd.dll` (PE32 i386), `qxl.cat` (WHQL-signed) |
+| INF | `DriverVer = 07/17/2013,5.1.0.10018`; `[q.NTx86]` (XP) and `[q.NTx86.6.0]` (Vista); `DefaultSettings.BitsPerPel = 32` |
+
+`vm driver <xp|vista>` downloads that URL, verifies the SHA-256, extracts the INF/SYS/DLL/CAT
+flat into `target/vm/drivers/<guest>/`, and checks that the INF has the right guest section.
+Only the pinned spice-space.org URL is used (there is no `--url` override), so the hash always
+matches the bytes that were inspected.
+
+**Windows XP, after installing the OS:**
+
+```sh
+cargo xtask vm stop xp
+cargo xtask vm driver xp
+cargo xtask vm start xp --share target/vm/drivers/xp
+# In Windows: Device Manager -> Display adapters -> the VGA device ->
+# Update Driver Software -> Browse my computer -> the extra disk
+# (usually D: or E:) -> Next; reboot.
+cargo xtask vm stop xp
+```
+
+**Windows Vista, after installing the OS:**
+
+```sh
+cargo xtask vm stop vista
+cargo xtask vm driver vista
+cargo xtask vm start vista --share target/vm/drivers/vista
+# Same Device Manager steps; reboot.
+cargo xtask vm stop vista
+```
+
+The shared directory is writable (QEMU's vvfat exposes it as a normal FAT disk), so Windows may
+create its usual metadata folders there; keep it to the default `target/vm/drivers/<guest>/`.
+`--cdrom <iso>` still attaches any driver CD you already have as a second CD.
+
+**XP without a driver: Cirrus.** For a quick XP reference that needs no driver install,
+`--vga cirrus` uses QEMU's Cirrus GD5446 and XP's in-box Cirrus driver:
+
+```sh
+cargo xtask vm start xp --vga cirrus
+```
+
+It gives an 8-bit-per-channel mode (24-bit, or 32-bit if the driver offers it) at 1024×768 with
+4 MiB of VRAM. It is an XP-only fallback — XP is the last Windows with an in-box Cirrus driver —
+and QXL remains the default because it gives 32-bit colour at larger modes and works for Vista
+too. Select the `True Color (24 bit)` or `True Color (32 bit)` mode in Display Properties when
+using it.
+
+### Recommended guest settings for references
+
+**Windows XP**
+
+- Display Properties → Settings: **1024×768** (or larger), **Highest (32-bit)** colour,
+  **96 DPI** (Normal size). QXL offers larger modes after the driver is installed. With
+  `--vga cirrus`, choose **True Color (24 bit)** (or 32-bit if offered) instead; both have
+  8 bits per channel and are therefore exact for gradients.
+- Appearance → Effects → "Use the following method to smooth edges of screen fonts": XP ships
+  with **ClearType off** and **Standard** smoothing selected, so no change is needed for Luna
+  references. To match bevel's 1-bit hinted XP strikes exactly, uncheck "Smooth edges of screen
+  fonts"; real XP's 8 pt Tahoma mostly uses embedded bitmaps and is already 1-bit.
+- Theme: Windows XP style, **Blue** by default. For Olive or Silver, use Display Properties →
+  Appearance → Windows and buttons: **Windows XP style**, then Color scheme: **Olive Green** or
+  **Silver**, and Apply.
+- Leave the rest of the appearance defaults alone (taskbar, Start menu, window metrics).
+
+**Windows Vista**
+
+- With the XPDM QXL driver, Vista uses **Windows Vista Basic** automatically. Personalize →
+  Window Color and Appearance should offer Basic/Standard/Classic, not Aero Glass.
+- **1024×768** or larger, **32-bit**, **96 DPI** (default).
+- Vista enables **ClearType** by default; leave it on to match bevel's 8-bit Vista strikes.
+- Use the default Aero Basic colour scheme: M4 ships only that scheme and Vista Basic has no
+  alternates.
+
+### Screenshots and scripted input
+
+`vm shot` uses QMP `screendump` with `format: png`, which is a lossless 8-bit-per-channel
+screenshot of the guest framebuffer (QEMU's PNG is 8-bit RGB; the guest's 32-bit mode is what
+matters for colour). On QEMU versions without PNG screendump it falls back to QEMU's P6 PPM and
+converts it with a small built-in encoder. The screenshot is the framebuffer, not the scaled GTK
+window, so window scaling cannot blur it.
+
+```sh
+cargo xtask vm input xp move 540 300        # guest pixels; 0..32767 tablet mapping
+cargo xtask vm input xp click left
+cargo xtask vm shot xp target/reference/xp/start-menu.png
+cargo xtask vm input xp key esc
+```
+
+`move` probes the current guest resolution with a temporary screendump, so coordinates are
+guest pixels at whatever mode the guest is in. `key` takes QMP key names or one character
+(`key alt f4`, `key ctrl c`, `key enter`). `type` assumes a **US keyboard layout** and needs the
+text quoted if it contains spaces. Actions can be chained in one command
+(`move 100 200 click left`). Input goes to the guest asynchronously: add `sleep` between steps
+when a menu animates.
+
+Keep an untracked `target/reference/INDEX.md` beside the images saying what each shot covers
+(Start menu, Display Properties, Explorer, Notepad, a message box, …), as M4 does with its
+archived references. Then compare the theme's output with those images side by side; the images
+themselves stay out of git.
