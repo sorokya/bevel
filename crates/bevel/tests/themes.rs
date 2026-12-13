@@ -471,6 +471,45 @@ mod xp_snapshots {
         h.assert_snapshot("xp_controls_2x");
     }
 
+    /// Measured on the XP VM (Mouse Properties): the 13 px box and a 2 px gap put the
+    /// caption's text cell at x = 15. Before the fix the theme's content margin was 14 and
+    /// the caption sat against the box.
+    #[test]
+    fn xp_check_box_and_radio_labels_keep_the_measured_gap() {
+        let theme = Theme::xp().expect("the embedded XP theme loads");
+        for name in [
+            "Button.CheckBox.UncheckedNormal",
+            "Button.CheckBox.CheckedHot",
+            "Button.RadioButton.UncheckedNormal",
+            "Button.RadioButton.CheckedPressed",
+        ] {
+            let content = theme
+                .resolve(name)
+                .unwrap_or_else(|| panic!("{name}"))
+                .content_margins();
+            assert_eq!(content.left, 15, "{name}");
+        }
+
+        // And the rendered caption starts two pixels after the box's 13 px cell.
+        let mut h = controls(1);
+        let check = h.app().check_hot;
+        let r = h.widget_rect(check).expect("the check box is laid out");
+        let image = h.render();
+        let first_ink = ((r.x + 13)..(r.x + 60))
+            .find(|x| {
+                ((r.y + 1)..(r.y + 16)).any(|y| {
+                    let p = image.pixel(*x as u32, y as u32);
+                    p[0] < 120 && p[1] < 120 && p[2] < 120
+                })
+            })
+            .expect("the caption has ink");
+        assert!(
+            (2..=3).contains(&(first_ink - (r.x + 13))),
+            "the first ink is {} px after the box",
+            first_ink - (r.x + 13)
+        );
+    }
+
     #[test]
     fn xp_button_and_checkbox_hot_and_pressed() {
         let mut h = controls(1);
@@ -872,6 +911,92 @@ mod xp_widgets {
         h.assert_snapshot("xp_combo_open");
     }
 
+    /// The button's inside pixel in a combo box, clear of the chevron.
+    fn combo_button_sample(h: &mut Harness<Widgets>, combo: Handle<ComboBox<()>>) -> [u8; 4] {
+        let r = h.widget_rect(combo).expect("the combo is laid out");
+        let x = r.right() - 2 - 17 + 3;
+        let y = r.y + 2 + 7;
+        h.render().pixel(x as u32, y as u32)
+    }
+
+    /// Hovers and opens the combo in `scheme`, returning (normal, hot) button samples.
+    fn combo_samples(scheme: &str) -> ([u8; 4], [u8; 4]) {
+        let mut h = widgets(1);
+        use_scheme(&mut h, scheme);
+        let combo = h.app().combo;
+        let normal = combo_button_sample(&mut h, combo);
+        let r = h.widget_rect(combo).expect("the combo is laid out");
+        h.pointer_move(Point::new(r.right() - 10, r.y + r.height / 2));
+        let hot = combo_button_sample(&mut h, combo);
+        (normal, hot)
+    }
+
+    /// XP's hot drop button is drawn in the scheme's own hot colours. Before the roles
+    /// were split per scheme it stayed Luna Blue in Olive Green and Silver, which is what
+    /// the live app showed when the pointer entered the button.
+    #[test]
+    fn xp_combo_hot_button_follows_the_scheme() {
+        let (blue_normal, blue_hot) = combo_samples("Luna Blue");
+        let (olive_normal, olive_hot) = combo_samples("Luna Olive Green");
+        let (_, silver_hot) = combo_samples("Luna Silver");
+
+        // Blue stays blue (the blue channel is the strongest) and gets lighter.
+        assert!(blue_hot[2] > blue_hot[0], "blue hot: {blue_hot:?}");
+        assert!(
+            u32::from(blue_hot[0]) + u32::from(blue_hot[1]) + u32::from(blue_hot[2])
+                > u32::from(blue_normal[0]) + u32::from(blue_normal[1]) + u32::from(blue_normal[2]),
+            "the hot button lightens: {blue_normal:?} -> {blue_hot:?}"
+        );
+
+        // Olive Green does not turn blue: green outranks blue, and the pixel is within
+        // reach of the measured #c3d096 (the atlas shades the role slightly).
+        assert!(
+            olive_hot[1] > olive_hot[2] && olive_hot[0] > olive_hot[2],
+            "olive hot is olive: {olive_hot:?}"
+        );
+        assert!(
+            olive_hot[2].abs_diff(0x96) < 40,
+            "olive hot keeps the measured blue channel: {olive_hot:?}"
+        );
+        assert!(
+            u32::from(olive_hot[0]) + u32::from(olive_hot[1]) + u32::from(olive_hot[2])
+                > u32::from(olive_normal[0])
+                    + u32::from(olive_normal[1])
+                    + u32::from(olive_normal[2]),
+            "the olive hot button lightens: {olive_normal:?} -> {olive_hot:?}"
+        );
+
+        // Silver is neutral grey, not blue.
+        assert!(
+            silver_hot[0].abs_diff(silver_hot[2]) <= 20,
+            "silver hot is neutral: {silver_hot:?}"
+        );
+        assert_ne!(blue_hot, olive_hot);
+        assert_ne!(olive_hot, silver_hot);
+        assert_ne!(blue_hot, silver_hot);
+    }
+
+    #[test]
+    fn xp_combo_hot_and_open_snapshots() {
+        for (scheme, name) in [
+            ("Luna Blue", "blue"),
+            ("Luna Olive Green", "olive"),
+            ("Luna Silver", "silver"),
+        ] {
+            let mut h = widgets(1);
+            use_scheme(&mut h, scheme);
+            let combo = h.app().combo;
+            let r = h.widget_rect(combo).expect("the combo is laid out");
+            h.pointer_move(Point::new(r.right() - 10, r.y + r.height / 2));
+            h.assert_snapshot(&format!("xp_combo_hot_{name}"));
+            // Open with the pointer still over the button: the XP VM keeps the normal
+            // button art (not hot or pressed) once the list is down.
+            h.pointer_down();
+            h.pointer_up();
+            h.assert_snapshot(&format!("xp_combo_open_{name}"));
+        }
+    }
+
     #[test]
     fn xp_trackbar_hot_and_disabled() {
         let mut h = widgets(1);
@@ -1252,6 +1377,43 @@ mod vista_snapshots {
         h.assert_snapshot("vista_controls_2x");
     }
 
+    /// Measured on the Vista VM (Mouse Properties): the 13 px box and a 3 px gap put the
+    /// caption's text cell at x = 16.
+    #[test]
+    fn vista_check_box_and_radio_labels_keep_the_measured_gap() {
+        let theme = Theme::vista().expect("the embedded Vista theme loads");
+        for name in [
+            "Button.CheckBox.UncheckedNormal",
+            "Button.CheckBox.CheckedHot",
+            "Button.RadioButton.UncheckedNormal",
+            "Button.RadioButton.CheckedPressed",
+        ] {
+            let content = theme
+                .resolve(name)
+                .unwrap_or_else(|| panic!("{name}"))
+                .content_margins();
+            assert_eq!(content.left, 16, "{name}");
+        }
+
+        let mut h = controls(1);
+        let check = h.app().check_hot;
+        let r = h.widget_rect(check).expect("the check box is laid out");
+        let image = h.render();
+        let first_ink = ((r.x + 13)..(r.x + 60))
+            .find(|x| {
+                ((r.y + 1)..(r.y + 16)).any(|y| {
+                    let p = image.pixel(*x as u32, y as u32);
+                    p[0] < 120 && p[1] < 120 && p[2] < 120
+                })
+            })
+            .expect("the caption has ink");
+        assert!(
+            (3..=4).contains(&(first_ink - (r.x + 13))),
+            "the first ink is {} px after the box",
+            first_ink - (r.x + 13)
+        );
+    }
+
     #[test]
     fn vista_button_and_checkbox_hot_and_pressed() {
         let mut h = controls(1);
@@ -1375,7 +1537,7 @@ mod vista_snapshots {
 mod vista_widgets {
     use super::*;
     use bevel::{
-        Align, Canvas, Column, ComboBox, ComboStyle::*, Font, Handle, Header, Key, ListBox,
+        Align, Canvas, Column, ComboBox, ComboStyle::*, Font, FormId, Handle, Header, Key, ListBox,
         ListItem, ListView, Menu, MenuItem, Modifiers, PageControl, Panel, Point, ProgressBar,
         ScrollBar, ScrollBox, Splitter, StatusBar, StatusPanel, TabSheet, TickMarks, ToolBar,
         ToolButton, TrackBar, TreeNode, TreeView,
@@ -1631,7 +1793,9 @@ mod vista_widgets {
         h.assert_snapshot("vista_trackbar_disabled");
     }
 
-    struct Menus;
+    struct Menus {
+        form: FormId,
+    }
 
     fn file_menu() -> Menu<()> {
         Menu::new()
@@ -1670,10 +1834,48 @@ mod vista_widgets {
                         .submenu("&Help", Menu::new().item(MenuItem::new("&About"))),
                 );
             form.add(bevel::Edit::new("text").bounds(8, 8, 150, 23));
-            Menus
+            let form = form.id();
+            Menus { form }
         }
 
         fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    /// The ink rows of the first bar item's label.
+    fn first_bar_item_ink(h: &mut Harness<Menus>) -> (i32, i32) {
+        let form = h.form_rect(h.app().form).expect("the form is laid out");
+        let x0 = form.x + 4 + 2;
+        let x1 = form.x + 4 + 40;
+        let y0 = form.y + 4 + 19;
+        let y1 = y0 + 19;
+        let image = h.render();
+        let mut top = i32::MAX;
+        let mut bottom = i32::MIN;
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let p = image.pixel(x as u32, y as u32);
+                if p[0] < 100 && p[1] < 100 && p[2] < 100 {
+                    top = top.min(y);
+                    bottom = bottom.max(y);
+                }
+            }
+        }
+        assert!(top != i32::MAX, "the bar item has ink");
+        (top, bottom)
+    }
+
+    /// Hovering a Vista menu bar item must not move its label: the cold state used to draw
+    /// with the 8 pt UI font and the hot state with the 9 pt menu font, which lowered the
+    /// baseline and made the label jump when the pointer entered it.
+    #[test]
+    fn vista_menu_bar_label_does_not_move_on_hover() {
+        let mut h = Harness::<Menus>::new(420, 260).expect("a GPU adapter");
+        let form = h.form_rect(h.app().form).expect("the form is laid out");
+        let cold = first_bar_item_ink(&mut h);
+        h.pointer_move(Point::new(form.x + 4 + 10, form.y + 4 + 19 + 9));
+        let hot = first_bar_item_ink(&mut h);
+        assert_eq!(cold, hot, "the bar label's ink rows stay put on hover");
+        h.assert_snapshot("vista_menu_hot");
     }
 
     #[test]

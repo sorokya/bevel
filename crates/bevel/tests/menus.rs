@@ -207,6 +207,84 @@ fn hovering_a_submenu_opens_it_after_the_delay() {
     assert_eq!(h.app().log, [Msg::Recent(2)]);
 }
 
+/// `SPI_GETMENUSHOWDELAY`'s default, the delay before an open submenu closes.
+const MENU_SHOW_DELAY: std::time::Duration = std::time::Duration::from_millis(400);
+
+/// The "Recent Files" item (which opens a submenu) and the "Exit" item below it.
+fn recent_item() -> Point {
+    Point::new(40, BAR_Y + 19 + 3 + 60 + 8)
+}
+fn exit_item() -> Point {
+    Point::new(40, BAR_Y + 19 + 97)
+}
+
+#[test]
+fn an_open_submenu_survives_the_delay_before_another_item_takes_over() {
+    let mut h = harness();
+    h.click(FILE);
+    let recent = recent_item();
+    h.pointer_move(recent);
+    h.run_timers();
+    assert_eq!(h.ui().popup_count(), 2, "the submenu is open");
+
+    // Heading down to Exit: the submenu stays open for the menu-show delay.
+    h.pointer_move(exit_item());
+    h.run_timers_after(MENU_SHOW_DELAY - std::time::Duration::from_millis(50));
+    assert_eq!(
+        h.ui().popup_count(),
+        2,
+        "the submenu is still open 350 ms after leaving its item"
+    );
+    h.run_timers_after(std::time::Duration::from_secs(1));
+    assert_eq!(
+        h.ui().popup_count(),
+        1,
+        "the submenu closed after the delay"
+    );
+}
+
+#[test]
+fn moving_into_the_submenu_cancels_the_delayed_close() {
+    let mut h = harness();
+    h.click(FILE);
+    let recent = recent_item();
+    h.pointer_move(recent);
+    h.run_timers();
+    h.pointer_move(exit_item());
+    h.run_timers_after(std::time::Duration::from_millis(200));
+
+    // Into the submenu: the pending close is cancelled, even long after the delay.
+    h.pointer_move(Point::new(180, recent.y + 17));
+    h.run_timers_after(std::time::Duration::from_secs(1));
+    assert_eq!(
+        h.ui().popup_count(),
+        2,
+        "entering the submenu keeps it open"
+    );
+    h.click(Point::new(180, recent.y + 17));
+    assert_eq!(h.app().log, [Msg::Recent(2)]);
+}
+
+#[test]
+fn a_diagonal_move_toward_the_submenu_keeps_it_open() {
+    let mut h = harness();
+    h.click(FILE);
+    let recent = recent_item();
+    h.pointer_move(recent);
+    h.run_timers();
+    // The pointer leaves the parent popup for a moment on its way to the submenu, as a
+    // diagonal move does.
+    h.pointer_move(Point::new(350, 250));
+    h.run_timers_after(std::time::Duration::from_millis(200));
+    h.pointer_move(Point::new(180, recent.y));
+    h.run_timers_after(std::time::Duration::from_secs(1));
+    assert_eq!(
+        h.ui().popup_count(),
+        2,
+        "the submenu is still open after the pointer comes back"
+    );
+}
+
 #[test]
 fn moving_along_the_bar_switches_menus() {
     let mut h = harness();

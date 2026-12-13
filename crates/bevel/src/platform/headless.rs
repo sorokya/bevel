@@ -241,6 +241,16 @@ impl<A: Application> Harness<A> {
         }
     }
 
+    /// Fires the timers due after `elapsed`, as if that much real time had passed. Timers
+    /// with a later deadline stay pending, so a test can check a delay before it expires
+    /// without sleeping.
+    pub fn run_timers_after(&mut self, elapsed: std::time::Duration) {
+        self.runner
+            .ui
+            .fire_timers(web_time::Instant::now() + elapsed);
+        self.settle();
+    }
+
     /// Turns the mouse wheel at `point` by `notches` (positive: away from the user, which
     /// scrolls up).
     pub fn wheel(&mut self, point: Point, notches: i32) {

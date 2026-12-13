@@ -164,6 +164,12 @@ impl<M: Send + 'static> Ui<M> {
         !self.popups.is_empty()
     }
 
+    /// How many popups are open: a widget's drop-down counts as one, and an open menu as
+    /// one per level. Useful to tests that follow a menu's submenus.
+    pub fn popup_count(&self) -> usize {
+        self.popups.len()
+    }
+
     /// Opens or closes popups that widgets asked for through their `EventCx`.
     pub(crate) fn apply_popup_request(&mut self, widget: WidgetId, request: PopupRequest) {
         match request {

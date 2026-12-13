@@ -1807,11 +1807,11 @@ impl<M: Send + 'static> Ui<M> {
 
     /// When the next timer is due.
     pub(crate) fn next_timer(&self) -> Option<web_time::Instant> {
-        let menu = self
-            .menu
-            .as_ref()
-            .and_then(|m| m.pending)
-            .map(|(when, ..)| when);
+        let menu = self.menu.as_ref().and_then(|m| {
+            let open = m.pending.map(|(when, ..)| when);
+            let close = m.closing.map(|closing| closing.when);
+            open.into_iter().chain(close).min()
+        });
         self.timers
             .iter()
             .map(|(when, _)| *when)

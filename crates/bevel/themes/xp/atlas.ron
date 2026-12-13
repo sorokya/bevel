@@ -2947,10 +2947,13 @@ RoundedRect(
                     (at: 1.000, role: "scrollbar_face_bottom"),
                 ],
             ),
-            // Body.
+            // Body. Measured on the XP VM: Luna Blue, Olive Green and Silver each give the
+            // resting button a different face (Blue #cad8f9, Olive #a5b78e, Silver
+            // #d1d2e0); `combo_button_top` carries that colour. The old fixed Blue art
+            // used the scrollbar's hot face, which turned Olive Green's button blue.
             RoundedRect(
                 rect: (x: 0, y: 3, width: 15, height: 14),
-                fill: Solid((role: "scrollbar_hot_bottom")),
+                fill: Solid((role: "combo_button_top")),
             ),
             RoundedRect(
                 rect: (x: 0, y: 16, width: 15, height: 1),
@@ -2998,33 +3001,168 @@ RoundedRect(
             )
         ],
         "ComboBox.DropButton.Hot": [
+            // Measured on the XP VM (WordPad's font-size combo): the hot button keeps the
+            // normal button's bevelled, glossy structure but lightens to the scheme's hot
+            // colours and gains a one-pixel outline. Drawn as layers rather than one flat
+            // gradient so it reads as the same 3D button as the normal state.
             RoundedRect(
                 rect: (x: 0, y: 0, width: 17, height: 22),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                fill: Gradient(
-                    rect: (x: 0, y: 0, width: 17, height: 22),
-                    direction: Vertical,
-                    stops: [
-                        (at: 0.000, role: "combo_button_hot_top"),
-                        (at: 1.000, role: "combo_button_hot_bottom"),
-                    ],
-                ),
-                border: (role: "combo_button_border", width: 1),
+                fill: Solid((role: "combo_button_hot_border")),
+            ),
+            // Inner well.
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 15, height: 20),
+                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
+                fill: Solid((role: "window")),
+            ),
+            // Top bevel row.
+            Gradient(
+                rect: (x: 1, y: 1, width: 14, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "combo_button_hot_border"),
+                    (at: 0.100, role: "combo_button_hot_top"),
+                    (at: 0.900, role: "combo_button_hot_bottom"),
+                    (at: 1.000, role: "combo_button_hot_border"),
+                ],
+            ),
+            // Light second row.
+            Gradient(
+                rect: (x: 1, y: 2, width: 14, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "combo_button_hot_top"),
+                    (at: 1.000, role: "combo_button_hot_bottom"),
+                ],
+            ),
+            // Body.
+            RoundedRect(
+                rect: (x: 1, y: 3, width: 14, height: 16),
+                fill: Solid((role: "combo_button_hot_bottom")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 19, width: 14, height: 1),
+                fill: Solid((role: "combo_button_hot_border")),
+            ),
+            // The gloss darkens toward its right edge and toward the bottom.
+            Gradient(
+                rect: (x: 8, y: 3, width: 4, height: 16),
+                direction: Vertical,
+                stops: [
+                    (at: 0.000, role: "combo_button_hot_top"),
+                    (at: 1.000, role: "combo_button_hot_bottom"),
+                ],
+            ),
+            RoundedRect(
+                rect: (x: 12, y: 3, width: 2, height: 16),
+                fill: Solid((role: "combo_button_hot_border")),
+            ),
+            // Bottom face row.
+            Gradient(
+                rect: (x: 1, y: 20, width: 14, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "combo_button_hot_border"),
+                    (at: 0.080, role: "combo_button_hot_bottom"),
+                    (at: 1.000, role: "combo_button_hot_border"),
+                ],
+            ),
+            // Left and right inner bevel columns.
+            Gradient(
+                rect: (x: 1, y: 3, width: 1, height: 16),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "combo_button_hot_border"),
+                    (at: 1.000, role: "combo_button_hot_top"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 14, y: 3, width: 1, height: 16),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "combo_button_hot_border"),
+                    (at: 1.000, role: "combo_button_hot_top"),
+                ],
             )
         ],
         "ComboBox.DropButton.Pressed": [
+            // While the button is held down (the list opens on the press) it uses the
+            // scheme's pressed bevel, the same structure as Hot in a darker shade. Once
+            // the list is open and the button released the widget draws Normal, which is
+            // what the XP VM shows for an open drop-down.
             RoundedRect(
                 rect: (x: 0, y: 0, width: 17, height: 22),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                fill: Gradient(
-                    rect: (x: 0, y: 0, width: 17, height: 22),
-                    direction: Vertical,
-                    stops: [
-                        (at: 0.000, role: "combo_button_pressed_top"),
-                        (at: 1.000, role: "combo_button_pressed_bottom"),
-                    ],
-                ),
-                border: (role: "combo_button_border", width: 1),
+                fill: Solid((role: "combo_button_pressed_border")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 15, height: 20),
+                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
+                fill: Solid((role: "window")),
+            ),
+            Gradient(
+                rect: (x: 1, y: 1, width: 14, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "combo_button_pressed_border"),
+                    (at: 0.100, role: "combo_button_pressed_top"),
+                    (at: 0.900, role: "combo_button_pressed_bottom"),
+                    (at: 1.000, role: "combo_button_pressed_border"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 1, y: 2, width: 14, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "combo_button_pressed_top"),
+                    (at: 1.000, role: "combo_button_pressed_bottom"),
+                ],
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 3, width: 14, height: 16),
+                fill: Solid((role: "combo_button_pressed_bottom")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 19, width: 14, height: 1),
+                fill: Solid((role: "combo_button_pressed_border")),
+            ),
+            Gradient(
+                rect: (x: 8, y: 3, width: 4, height: 16),
+                direction: Vertical,
+                stops: [
+                    (at: 0.000, role: "combo_button_pressed_top"),
+                    (at: 1.000, role: "combo_button_pressed_bottom"),
+                ],
+            ),
+            RoundedRect(
+                rect: (x: 12, y: 3, width: 2, height: 16),
+                fill: Solid((role: "combo_button_pressed_border")),
+            ),
+            Gradient(
+                rect: (x: 1, y: 20, width: 14, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "combo_button_pressed_border"),
+                    (at: 0.080, role: "combo_button_pressed_bottom"),
+                    (at: 1.000, role: "combo_button_pressed_border"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 1, y: 3, width: 1, height: 16),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "combo_button_pressed_border"),
+                    (at: 1.000, role: "combo_button_pressed_top"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 14, y: 3, width: 1, height: 16),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "combo_button_pressed_border"),
+                    (at: 1.000, role: "combo_button_pressed_top"),
+                ],
             )
         ],
         "ComboBox.DropButton.Disabled": [

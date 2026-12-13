@@ -477,10 +477,15 @@ impl<M: 'static> WidgetImpl<M> for ComboBox<M> {
             }
         }
         let button = self.button_rect(button_width).translate(rect.origin());
+        // Measured on the XP VM: an open (dropped-down) combo shows the normal button, not
+        // a hot or pressed one, even while the pointer sits over it. The pressed look is
+        // only for the held button between the press and the release.
         let (name, arrow) = if !enabled {
             ("ComboBox.DropButton.Disabled", "ComboBox.Arrow.Disabled")
         } else if self.pushed {
             ("ComboBox.DropButton.Pressed", "ComboBox.Arrow.Pressed")
+        } else if self.open {
+            ("ComboBox.DropButton.Normal", "ComboBox.Arrow.Normal")
         } else if self.hover_button {
             ("ComboBox.DropButton.Hot", "ComboBox.Arrow.Hot")
         } else {

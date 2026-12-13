@@ -211,10 +211,15 @@ Scheme(
         "combo_field_border": "#7f9db9",
         "combo_button_top": "#cad8f9",
         "combo_button_border": "#7f9db9",
-        "combo_button_hot_top": "#dce8ff",
-        "combo_button_hot_bottom": "#a8c4ff",
-        "combo_button_pressed_top": "#9cb8e8",
-        "combo_button_pressed_bottom": "#7fa0d8",
+        // Measured from the VM: the WordPad font-size combo's hot button is a light
+        // blue bevel (#e9faff to #c8e1fb) with a #9db3e6 outline; the dropped-down
+        // button keeps the normal art.
+        "combo_button_hot_top": "#e9faff",
+        "combo_button_hot_bottom": "#c8e1fb",
+        "combo_button_hot_border": "#9db3e6",
+        "combo_button_pressed_top": "#c9d8fc",
+        "combo_button_pressed_bottom": "#b3c7f5",
+        "combo_button_pressed_border": "#7f9db9",
         "combo_disabled_face": "#ece9d8",
         "combo_disabled_border": "#b8b6a8",
         "combo_arrow": "#4d6185",

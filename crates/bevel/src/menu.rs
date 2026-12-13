@@ -489,6 +489,20 @@ pub(crate) struct MenuMode {
     pub dragging: bool,
     /// A submenu waiting to open: when, for which level and item.
     pub pending: Option<(Instant, usize, usize)>,
+    /// An open submenu waiting to close because the pointer left its item: when, which
+    /// level's highlight changes, and the new highlight. Windows keeps the submenu open for
+    /// `SPI_GETMENUSHOWDELAY` so a diagonal move into it does not close it.
+    pub closing: Option<PendingClose>,
+}
+
+/// A delayed submenu close (see [`MenuMode::closing`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct PendingClose {
+    pub when: Instant,
+    /// The level whose highlight changes once the delay passes.
+    pub level: usize,
+    /// The highlight to set (the sibling item under the pointer, or `None` off the menu).
+    pub hot: Option<usize>,
 }
 
 /// Where the pointer is, for the menu loop.
@@ -543,6 +557,7 @@ impl<M: Send + 'static> Ui<M> {
             keyboard: false,
             dragging: false,
             pending: None,
+            closing: None,
         });
         self.open_level(
             Rect::from_origin_size(point, Size::new(0, 0)),
@@ -626,8 +641,39 @@ impl<M: Send + 'static> Ui<M> {
         let anchor = rects[hot].translate(Point::new(-border, -border));
         if let Some(mode) = self.menu.as_mut() {
             mode.pending = None;
+            mode.closing = None;
         }
         self.open_level(anchor, Placement::Right);
+    }
+
+    /// Delays changing `level`'s highlight (and so closing its submenu) until the pointer
+    /// has had `SUBMENU_DELAY` to travel into the submenu. The first deadline wins: moving
+    /// across several siblings still closes the submenu one delay after leaving it.
+    fn schedule_close(&mut self, level: usize, hot: Option<usize>) {
+        let Some(mode) = self.menu.as_mut() else {
+            return;
+        };
+        match &mut mode.closing {
+            Some(closing) => {
+                closing.level = level;
+                closing.hot = hot;
+            }
+            None => {
+                mode.closing = Some(PendingClose {
+                    when: Instant::now() + SUBMENU_DELAY,
+                    level,
+                    hot,
+                });
+            }
+        }
+    }
+
+    /// Cancels a delayed submenu close: the pointer came back to the item or entered the
+    /// submenu.
+    fn cancel_close(&mut self) {
+        if let Some(mode) = self.menu.as_mut() {
+            mode.closing = None;
+        }
     }
 
     /// Closes the popup levels above `keep`.
@@ -669,11 +715,13 @@ impl<M: Send + 'static> Ui<M> {
             keyboard,
             dragging: false,
             pending: None,
+            closing: None,
         });
         mode.levels.clear();
         mode.bar = Some(index);
         mode.bar_open = false;
         mode.pending = None;
+        mode.closing = None;
         mode.keyboard |= keyboard;
         self.request_redraw(form);
         let item = &self.forms[form].menu.as_ref().expect("checked above").items[index];
@@ -976,29 +1024,43 @@ impl<M: Send + 'static> Ui<M> {
         }
         entry.hot = hot;
         mode.pending = None;
+        mode.closing = None;
         let form = mode.form;
         self.close_levels_above(level + 1);
         self.request_redraw(form);
     }
 
-    /// Fires a pending submenu whose hover delay has passed. Returns the next deadline.
+    /// Fires a pending submenu open or delayed close that is due. Returns the next deadline.
     pub(crate) fn menu_timer(&mut self, now: Instant) -> Option<Instant> {
-        let (when, level, item) = self.menu.as_ref()?.pending?;
-        if now < when {
-            return Some(when);
+        let mut next = None;
+        if let Some((when, level, item)) = self.menu.as_ref().and_then(|m| m.pending) {
+            if now < when {
+                next = Some(when);
+            } else {
+                if let Some(mode) = self.menu.as_mut() {
+                    mode.pending = None;
+                }
+                let still_hot = self
+                    .menu
+                    .as_ref()
+                    .and_then(|m| m.levels.get(level))
+                    .is_some_and(|l| l.hot == Some(item));
+                if still_hot {
+                    self.open_submenu(level);
+                }
+            }
         }
-        if let Some(mode) = self.menu.as_mut() {
-            mode.pending = None;
+        if let Some(closing) = self.menu.as_ref().and_then(|m| m.closing) {
+            if now < closing.when {
+                next = Some(next.map_or(closing.when, |when| when.min(closing.when)));
+            } else {
+                if let Some(mode) = self.menu.as_mut() {
+                    mode.closing = None;
+                }
+                self.set_hot(closing.level, closing.hot);
+            }
         }
-        let still_hot = self
-            .menu
-            .as_ref()
-            .and_then(|m| m.levels.get(level))
-            .is_some_and(|l| l.hot == Some(item));
-        if still_hot {
-            self.open_submenu(level);
-        }
-        None
+        next
     }
 
     /// The pointer moved to `hit` during the menu loop.
@@ -1013,7 +1075,24 @@ impl<M: Send + 'static> Ui<M> {
                         .and_then(|m| m.items.get(*i))
                         .is_some_and(MenuItem::selectable)
                 });
-                if selectable != mode.levels.get(level).and_then(|l| l.hot) {
+                // Entering the open submenu cancels a delayed close: the pointer no longer
+                // has to race the timer.
+                let closing = self.menu.as_ref().and_then(|m| m.closing);
+                if closing.is_some_and(|closing| level > closing.level) {
+                    self.cancel_close();
+                }
+                let current = mode.levels.get(level).and_then(|l| l.hot);
+                let deepest = mode.levels.len().saturating_sub(1);
+                if selectable == current {
+                    // Back on the item whose submenu is open (or the same empty cell):
+                    // keep the submenu up.
+                    self.cancel_close();
+                } else if level < deepest {
+                    // Another item in a popup that has a submenu open. Windows keeps that
+                    // submenu while the pointer travels diagonally toward it, so delay the
+                    // highlight change (and the close) instead of doing it on the move.
+                    self.schedule_close(level, selectable);
+                } else {
                     self.set_hot(level, selectable);
                     // A submenu opens after the pointer rests on its item.
                     if let Some(i) = selectable
@@ -1042,11 +1121,17 @@ impl<M: Send + 'static> Ui<M> {
             }
             _ => {
                 // Off the menus: the deepest level loses its highlight (the levels below it
-                // keep theirs, since their submenus are open).
+                // keep theirs, since their submenus are open). With a submenu open, wait
+                // one menu-show delay first: a diagonal move into the submenu often clips
+                // the parent popup's edge.
                 if let Some(top) = mode.levels.len().checked_sub(1)
                     && !mode.keyboard
                 {
-                    self.set_hot(top, None);
+                    if mode.levels.len() > 1 {
+                        self.schedule_close(top, None);
+                    } else {
+                        self.set_hot(top, None);
+                    }
                 }
             }
         }
@@ -1568,7 +1653,9 @@ pub(crate) fn paint_bar<M: Send + 'static>(
         let (text, underline) = parse_mnemonic(&item.caption);
         let shift = i32::from(open && !themed_bar);
         let origin = Point::new(r.x + metrics.menu_bar_padding + shift, r.y + 1 + shift);
-        let color = if hot && themed_bar {
+        let color = if !item.enabled {
+            s.gray_text
+        } else if hot && themed_bar {
             cx.scheme
                 .roles
                 .get("menu_hot_text")
@@ -1577,7 +1664,10 @@ pub(crate) fn paint_bar<M: Send + 'static>(
         } else {
             bar_text
         };
-        if themed_bar && hot {
+        // A themed bar measures and draws every item in the menu font. Using the UI font
+        // for the cold state and the menu font for the hot one (Vista's are 8 pt and 9 pt)
+        // made the label change size and drop a pixel when hovered.
+        if themed_bar {
             cx.text(origin, &text, color, cx.menu_style(), underline);
         } else {
             cx.caption_text(origin, &text, color, item.enabled, underline);
