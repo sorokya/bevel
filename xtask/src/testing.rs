@@ -4,6 +4,7 @@
 use std::{
     env, fs,
     io::Write as _,
+    net::TcpListener,
     path::{Path, PathBuf},
     process::{Command, ExitStatus, Stdio},
     time::{Duration, Instant},
@@ -17,6 +18,14 @@ fn check(status: ExitStatus, what: &str) -> Result {
     } else {
         Err(format!("{what} failed with {status}").into())
     }
+}
+
+/// A port that was free a moment ago. The Playwright config's server binds it instead of the
+/// fixed default, so two checkouts (or two worktrees) can run the browser tests at once and
+/// never reuse each other's server. A small race remains between dropping the listener and
+/// Playwright binding it; the default ports are worse for every parallel run.
+fn free_port() -> Result<u16> {
+    Ok(TcpListener::bind(("127.0.0.1", 0))?.local_addr()?.port())
 }
 
 /// `cargo xtask linux-ui [x11|wayland|all]`: real windows and OS-level input on headless X11
@@ -94,6 +103,7 @@ pub fn web_measure(runs: usize, examples: &[&str]) -> Result {
     let status = Command::new(NPX)
         .args(["playwright", "test", "--reporter", "line"])
         .env("BEVEL_MEASURE", "1")
+        .env("BEVEL_WEB_PORT", free_port()?.to_string())
         .env("BEVEL_MEASURE_RUNS", runs.to_string())
         .env("BEVEL_MEASURE_EXAMPLES", examples.join(","))
         .env("BEVEL_MEASURE_OUT", &out)
@@ -138,7 +148,10 @@ pub fn web_measure(runs: usize, examples: &[&str]) -> Result {
 pub fn web_test(args: &[String]) -> Result {
     let dir = playwright_dir()?;
     let mut command = Command::new(NPX);
-    command.args(["playwright", "test"]).current_dir(&dir);
+    command
+        .args(["playwright", "test"])
+        .env("BEVEL_WEB_PORT", free_port()?.to_string())
+        .current_dir(&dir);
     for arg in args {
         command.arg(if arg == "--update" {
             "--update-snapshots"

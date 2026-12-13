@@ -3247,14 +3247,14 @@ mod vista_review {
             ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
             let origin = Point::new(8, 40);
             let items = vec![
-                add(origin, "Menu.Bar.Normal", Rect::new(0, 0, 300, 20)),
-                add(origin, "Menu.PopupFrame.Normal", Rect::new(0, 22, 180, 90)),
-                add(origin, "Menu.PopupItem.Normal", Rect::new(2, 24, 176, 20)),
-                add(origin, "Menu.PopupItem.Hot", Rect::new(2, 44, 176, 20)),
-                add(origin, "Menu.CheckMark.Normal", Rect::new(4, 25, 13, 13)),
-                add(origin, "Menu.RadioMark.Normal", Rect::new(4, 45, 13, 13)),
-                add(origin, "Menu.Separator.Normal", Rect::new(2, 66, 176, 2)),
-                add(origin, "Menu.SubmenuArrow.Normal", Rect::new(167, 49, 5, 9)),
+                add(origin, "Menu.Bar.Normal", Rect::new(0, 0, 300, 19)),
+                add(origin, "Menu.PopupFrame.Normal", Rect::new(0, 22, 180, 96)),
+                add(origin, "Menu.PopupItem.Normal", Rect::new(2, 24, 176, 22)),
+                add(origin, "Menu.PopupItem.Hot", Rect::new(2, 46, 176, 22)),
+                add(origin, "Menu.CheckMark.Normal", Rect::new(4, 27, 13, 13)),
+                add(origin, "Menu.RadioMark.Normal", Rect::new(4, 49, 13, 13)),
+                add(origin, "Menu.Separator.Normal", Rect::new(2, 70, 176, 8)),
+                add(origin, "Menu.SubmenuArrow.Normal", Rect::new(167, 51, 5, 9)),
             ];
             let mut form = ui.form().caption("Menu mock").position(0, 0).size(360, 180);
             form.add(PaintItems::new(Rect::new(0, 0, 360, 180), items));

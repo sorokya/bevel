@@ -126,6 +126,7 @@ Scheme(
         "menu_border": "#aca899",
         "menu_hot_top": "#316ac5",
         "menu_hot_bottom": "#2a5caf",
+        "menu_hot_text": "#ffffff",
         "menu_separator": "#c0bdb0",
         "menu_arrow": "#4a4a4a",
         "scrollbar_face_top": "#e6eefc",

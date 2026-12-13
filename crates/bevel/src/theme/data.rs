@@ -186,6 +186,14 @@ pub struct ThemeMetrics {
     pub scrollbar_gripper_height: i32,
     /// One menu bar line's height.
     pub menu_height: i32,
+    /// Rows added below the menu bar's last item line. Classic keeps one pixel of gap;
+    /// XP and Vista bars end at the line itself (their measured bar height is the line).
+    #[serde(default = "default_menu_bar_extra")]
+    pub menu_bar_extra: i32,
+    /// How far a menu bar item is inset from the top of its line (and shortened at the
+    /// bottom). Classic and Vista inset it by one pixel; XP's flat highlight fills the line.
+    #[serde(default = "default_menu_bar_item_inset")]
+    pub menu_bar_item_inset: i32,
     /// Space either side of a menu bar item's caption.
     #[serde(default = "default_menu_bar_padding")]
     pub menu_bar_padding: i32,
@@ -195,6 +203,15 @@ pub struct ThemeMetrics {
     /// The height of a popup menu separator.
     #[serde(default = "default_menu_separator_height")]
     pub menu_separator_height: i32,
+    /// Where a popup menu separator's line goes from the separator's top edge. 0 uses
+    /// `(height / 2) - 1`, the Classic and XP position; Vista's even-height separator puts
+    /// its line one pixel lower.
+    #[serde(default)]
+    pub menu_separator_offset: i32,
+    /// How far a popup menu separator starts from the item's left edge. Classic and XP use
+    /// one pixel; Vista starts after its icon gutter.
+    #[serde(default = "default_menu_separator_indent")]
+    pub menu_separator_indent: i32,
     /// A popup menu's frame width.
     #[serde(default = "default_menu_popup_border")]
     pub menu_popup_border: i32,
@@ -207,6 +224,14 @@ pub struct ThemeMetrics {
     /// Space between a popup caption and its shortcut.
     #[serde(default = "default_menu_shortcut_gap")]
     pub menu_shortcut_gap: i32,
+    /// Reserve [`ThemeMetrics::menu_shortcut_gap`] even when no item has a shortcut.
+    /// Vista does; Classic and XP do not.
+    #[serde(default)]
+    pub menu_shortcut_gap_always: bool,
+    /// The width of the soft black shadow a menu popup casts to its right and below, in
+    /// pixels; 0 disables it (Classic). XP and Vista are measured at 5 pixels.
+    #[serde(default)]
+    pub menu_shadow: i32,
     /// A toolbar's height.
     pub toolbar_height: i32,
     /// The etched line a toolbar draws above its buttons.
@@ -369,13 +394,19 @@ impl From<Metrics> for ThemeMetrics {
             caption_button_gap: 2,
             group_box_caption_in_frame: false,
             group_box_line_offset: 0,
+            menu_bar_extra: default_menu_bar_extra(),
+            menu_bar_item_inset: default_menu_bar_item_inset(),
             menu_bar_padding: default_menu_bar_padding(),
             menu_item_height: default_menu_item_height(),
             menu_separator_height: default_menu_separator_height(),
+            menu_separator_offset: 0,
+            menu_separator_indent: default_menu_separator_indent(),
             menu_popup_border: default_menu_popup_border(),
             menu_check_column: default_menu_check_column(),
             menu_arrow_column: default_menu_arrow_column(),
             menu_shortcut_gap: default_menu_shortcut_gap(),
+            menu_shortcut_gap_always: false,
+            menu_shadow: 0,
             toolbar_border: default_toolbar_border(),
             toolbar_margin: default_toolbar_margin(),
             toolbar_button_width: default_toolbar_button_width(),
@@ -437,11 +468,20 @@ const fn default_scrollbar_gripper_height() -> i32 {
 const fn default_menu_bar_padding() -> i32 {
     6
 }
+const fn default_menu_bar_item_inset() -> i32 {
+    1
+}
+const fn default_menu_bar_extra() -> i32 {
+    1
+}
 const fn default_menu_item_height() -> i32 {
     17
 }
 const fn default_menu_separator_height() -> i32 {
     9
+}
+const fn default_menu_separator_indent() -> i32 {
+    1
 }
 const fn default_menu_popup_border() -> i32 {
     3
@@ -1436,13 +1476,18 @@ fn validate_metrics(file: &str, metrics: &ThemeMetrics) -> Result<(), Error> {
         ("scrollbar_gripper_width", metrics.scrollbar_gripper_width),
         ("scrollbar_gripper_height", metrics.scrollbar_gripper_height),
         ("menu_height", metrics.menu_height),
+        ("menu_bar_extra", metrics.menu_bar_extra),
+        ("menu_bar_item_inset", metrics.menu_bar_item_inset),
         ("menu_bar_padding", metrics.menu_bar_padding),
         ("menu_item_height", metrics.menu_item_height),
         ("menu_separator_height", metrics.menu_separator_height),
+        ("menu_separator_offset", metrics.menu_separator_offset),
+        ("menu_separator_indent", metrics.menu_separator_indent),
         ("menu_popup_border", metrics.menu_popup_border),
         ("menu_check_column", metrics.menu_check_column),
         ("menu_arrow_column", metrics.menu_arrow_column),
         ("menu_shortcut_gap", metrics.menu_shortcut_gap),
+        ("menu_shadow", metrics.menu_shadow),
         ("toolbar_height", metrics.toolbar_height),
         ("toolbar_border", metrics.toolbar_border),
         ("toolbar_margin", metrics.toolbar_margin),

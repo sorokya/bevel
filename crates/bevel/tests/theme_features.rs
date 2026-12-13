@@ -115,15 +115,16 @@ fn every_xp_part_has_a_vista_counterpart() {
         );
     }
 
-    // The only Vista-only names are the fixed dialog's single close button. XP resolves
-    // them to its CloseButton part (the fallback documented in `theme::data`).
+    // Vista-only names: the fixed dialog's single close button (XP resolves it to its
+    // CloseButton part, the fallback documented in `theme::data`) and the icon/check gutter
+    // line its menus draw (XP's menus have no gutter line and `paint_popup` skips the part).
     let xp_names: std::collections::BTreeSet<&str> = xp.parts().map(|part| part.name()).collect();
     let vista_only: Vec<&str> = vista
         .parts()
         .map(|part| part.name())
         .filter(|name| !xp_names.contains(name))
         .collect();
-    assert_eq!(vista_only.len(), 4, "{vista_only:?}");
+    assert_eq!(vista_only.len(), 5, "{vista_only:?}");
     for state in ["Normal", "Hot", "Pressed", "Disabled"] {
         let name = format!("Window.CloseButtonSingle.{state}");
         assert_eq!(vista.resolve(&name).unwrap().name(), name);
@@ -132,4 +133,5 @@ fn every_xp_part_has_a_vista_counterpart() {
             format!("Window.CloseButton.{state}")
         );
     }
+    assert!(vista_only.contains(&"Menu.Gutter.Normal"));
 }

@@ -2214,7 +2214,17 @@ fn paint_popup_content<M: Send + 'static>(
 ) {
     cx.rect = rect;
     cx.focused = false;
-    cx.list().push_clip(rect);
+    // A menu's soft shadow is drawn outside its frame; let it through, but not any other
+    // popup's (widget dropdowns keep their measured chrome).
+    let shadow = match entry.owner {
+        crate::popup::PopupOwner::Menu(_) => ui.metrics().menu_shadow.max(0),
+        crate::popup::PopupOwner::Widget(_) => 0,
+    };
+    cx.list().push_clip(if shadow > 0 {
+        rect.inset(-shadow)
+    } else {
+        rect
+    });
     match entry.owner {
         crate::popup::PopupOwner::Widget(id) => {
             if let Some(widget) = ui.widgets.get(id) {

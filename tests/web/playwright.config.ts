@@ -3,7 +3,11 @@ import { defineConfig, devices } from "@playwright/test";
 // `cargo xtask measure --web` sets BEVEL_MEASURE: then only measure.spec.ts runs, against the
 // release build on its own port, in Chromium on the real GPU.
 const measuring = !!process.env.BEVEL_MEASURE;
-const port = measuring ? 8092 : 8091;
+// A port chosen by `cargo xtask web-test`/`measure` (which picks a free one so parallel
+// worktrees do not serve each other's builds); direct Playwright runs keep the old fixed
+// defaults.
+const configuredPort = process.env.BEVEL_WEB_PORT;
+const port = configuredPort ? Number(configuredPort) : measuring ? 8092 : 8091;
 const gpu = ["--enable-features=Vulkan", "--use-angle=vulkan", "--ignore-gpu-blocklist"];
 // `measure --web --example gallery,appearance` measures those pages; the server must build
 // them. The first example is always served at `/` and the others at `/<name>/`.
@@ -89,7 +93,9 @@ export default defineConfig({
     cwd: "../..",
     url: `http://127.0.0.1:${port}/`,
     timeout: 600_000,
-    reuseExistingServer: !process.env.CI,
+    // Never attach to a server this run did not start: a stale server on the same port
+    // would serve another checkout's build.
+    reuseExistingServer: false,
     stdout: "ignore",
     stderr: "pipe",
   },

@@ -358,7 +358,7 @@ pub(crate) fn popup_layout<M>(
             shortcut_width = shortcut_width.max(text::measure(font, &text, style).width);
         }
     }
-    let gap = if shortcut_width > 0 {
+    let gap = if shortcut_width > 0 || metrics.menu_shortcut_gap_always {
         metrics.menu_shortcut_gap
     } else {
         0
@@ -395,6 +395,9 @@ pub(crate) fn bar_layout<M>(
     let mut rects = Vec::with_capacity(menu.items.len());
     let (mut x, mut y) = (0, 0);
     let padding = metrics.menu_bar_padding;
+    let inset = metrics
+        .menu_bar_item_inset
+        .clamp(0, (line_height - 1).max(0));
     for item in &menu.items {
         let (text, _) = parse_mnemonic(&item.caption);
         let w = text::measure(font, &text, style).width + 2 * padding;
@@ -402,8 +405,9 @@ pub(crate) fn bar_layout<M>(
             x = 0;
             y += line_height;
         }
-        // Items are a pixel shorter than the line, starting a pixel below its top.
-        rects.push(Rect::new(x, y + 1, w, line_height - 1));
+        // Classic and Vista inset the item a pixel below the line's top; XP's flat
+        // highlight fills the whole line.
+        rects.push(Rect::new(x, y + inset, w, line_height - inset));
         x += w;
     }
     let lines = if menu.items.is_empty() {
@@ -411,7 +415,7 @@ pub(crate) fn bar_layout<M>(
     } else {
         y / line_height + 1
     };
-    (rects, lines * line_height + 1)
+    (rects, lines * line_height + metrics.menu_bar_extra)
 }
 
 // --- The menu loop ---------------------------------------------------------------------------
@@ -1124,6 +1128,28 @@ pub(crate) fn paint_popup<M: Send + 'static>(cx: &mut PaintCx<'_>, ui: &Ui<M>, l
     let hot = mode.levels.get(level).and_then(|l| l.hot);
     let rect = cx.rect;
     let s = cx.scheme;
+    // The soft shadow both XP and Vista draw to the right and below a menu (the Windows
+    // "show shadows under menus" effect). The alpha ramp is the measured 5-pixel falloff
+    // over white: 113, 84, 43, 14, 3 of 255. Classic has no shadow.
+    let shadow = cx.metrics().menu_shadow.max(0);
+    if shadow > 0 {
+        let alphas = [113u8, 84, 43, 14, 3];
+        for d in 0..shadow {
+            let alpha = alphas[(d as usize).min(alphas.len() - 1)];
+            let color = Color::new(0, 0, 0, alpha);
+            // The strips are inset by their own width at the far ends, following the
+            // frame's rounded corners. The right strip runs through the bottom corner;
+            // the bottom strip stops at the frame so the corner is not blended twice.
+            cx.list().fill_rect(
+                Rect::new(rect.right() + d, rect.y + shadow, 1, rect.height),
+                color,
+            );
+            cx.list().fill_rect(
+                Rect::new(rect.x + shadow, rect.bottom() + d, rect.width - shadow, 1),
+                color,
+            );
+        }
+    }
     if !cx.nine_slice_named("Menu.PopupFrame.Normal", rect) {
         cx.list().fill_rect(rect, s.menu);
         cx.edge(rect, Edge::Raised);
@@ -1131,9 +1157,17 @@ pub(crate) fn paint_popup<M: Send + 'static>(cx: &mut PaintCx<'_>, ui: &Ui<M>, l
     let (rects, _) = popup_layout(menu, ui.menu_font(), ui.menu_text_style(), &ui.metrics());
     let show_accel = cx.show_accel;
     cx.show_accel = show_accel || mode.keyboard;
-    for (i, (item, item_rect)) in menu.items.iter().zip(rects).enumerate() {
+    for (i, (item, item_rect)) in menu.items.iter().zip(&rects).enumerate() {
         let r = item_rect.translate(rect.origin());
         paint_item(cx, item, r, hot == Some(i));
+    }
+    // Vista reserves a 32 px icon/check gutter and separates it from the captions with a
+    // two-pixel etched line (dark then white). XP has no gutter line.
+    if let (Some(first), Some(last)) = (rects.first(), rects.last()) {
+        let x = rect.x + cx.metrics().menu_popup_border + cx.metrics().menu_check_column - 6;
+        let top = rect.y + first.y;
+        let bottom = rect.y + last.bottom();
+        cx.nine_slice_named("Menu.Gutter.Normal", Rect::new(x, top, 2, bottom - top));
     }
     cx.show_accel = show_accel;
 }
@@ -1143,12 +1177,10 @@ fn paint_item<M>(cx: &mut PaintCx<'_>, item: &MenuItem<M>, r: Rect, hot: bool) {
     let metrics = *cx.metrics();
     let themed = cx.part_named("Menu.PopupItem.Normal").is_some();
     if item.is_separator() {
-        let y = r.y + r.height / 2 - 1;
-        if !cx.nine_slice_named(
-            "Menu.Separator.Normal",
-            Rect::new(r.x + 1, y, r.width - 2, 2),
-        ) {
-            let line = Rect::new(r.x + 1, y, r.width - 2, 1);
+        let y = r.y + r.height / 2 - 1 + metrics.menu_separator_offset;
+        let indent = metrics.menu_separator_indent;
+        let line = Rect::new(r.x + indent, y, (r.width - indent - 1).max(1), 1);
+        if !cx.nine_slice_named("Menu.Separator.Normal", Rect::new(line.x, y, line.width, 2)) {
             cx.list().fill_rect(line, s.button_shadow);
             cx.list()
                 .fill_rect(line.translate(Point::new(0, 1)), s.button_highlight);
@@ -1163,7 +1195,11 @@ fn paint_item<M>(cx: &mut PaintCx<'_>, item: &MenuItem<M>, r: Rect, hot: bool) {
         cx.nine_slice_named("Menu.PopupItem.Normal", r);
     }
     let text_color = if hot {
-        cx.text_color_named("Menu.PopupItem.Hot", s.highlight_text)
+        cx.scheme
+            .roles
+            .get("menu_hot_text")
+            .copied()
+            .unwrap_or_else(|| cx.text_color_named("Menu.PopupItem.Hot", s.highlight_text))
     } else {
         cx.text_color_named("Menu.PopupItem.Normal", s.menu_text)
     };
@@ -1317,8 +1353,14 @@ pub(crate) fn paint_bar<M: Send + 'static>(
         let hover = !selected && ui.menu_hover == Some((form, i)) && ui.menu.is_none();
         let hot = selected || hover;
         // Win98/2000: a thin raised frame on the hot item, sunken while its menu is open.
-        // XP paints the measured hot gradient over the item.
-        if hot && !cx.nine_slice_named("Menu.BarItem.Hot", r) {
+        // XP paints the measured flat blue highlight over the item. Vista shows the
+        // rounded light-blue glow on hover and a pressed box while the menu is open.
+        let part = if open {
+            "Menu.BarItem.Pressed"
+        } else {
+            "Menu.BarItem.Hot"
+        };
+        if hot && !cx.nine_slice_named(part, r) {
             if open {
                 cx.edge(r, Edge::SunkenThin);
             } else {
@@ -1329,7 +1371,11 @@ pub(crate) fn paint_bar<M: Send + 'static>(
         let shift = i32::from(open && !themed_bar);
         let origin = Point::new(r.x + metrics.menu_bar_padding + shift, r.y + 1 + shift);
         let color = if hot && themed_bar {
-            cx.text_color_named("Menu.BarItem.Hot", bar_text)
+            cx.scheme
+                .roles
+                .get("menu_hot_text")
+                .copied()
+                .unwrap_or_else(|| cx.text_color_named(part, bar_text))
         } else {
             bar_text
         };

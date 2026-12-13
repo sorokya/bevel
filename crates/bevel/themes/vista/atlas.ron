@@ -1943,13 +1943,24 @@ Pattern(
         ],
         "Menu.Bar.Normal": [
             RoundedRect(
-                                rect: (x: 0, y: 0, width: 16, height: 20),
-                                fill: Solid((role: "menu", shade: 255)),
+                                rect: (x: 0, y: 0, width: 16, height: 18),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 16, height: 18),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "menu_bar_top", shade: 255),
+                                                        (at: 0.0600, role: "menu_bar_high", shade: 255),
+                                                        (at: 0.1600, role: "menu_bar_mid", shade: 255),
+                                                        (at: 0.3700, role: "menu_bar_step", shade: 255),
+                                                        (at: 0.4200, role: "menu_bar_low", shade: 255),
+                                                        (at: 0.9500, role: "menu_bar_bottom", shade: 255),
+                                                    ],
+                                                ),
                             )
             ,
             RoundedRect(
-                rect: (x: 0, y: 19, width: 16, height: 1),
-                fill: Solid((role: "menu_separator")),
+                rect: (x: 0, y: 18, width: 16, height: 1),
+                fill: Solid((role: "menu_bar_line")),
             )
             ,
         ],
@@ -1964,7 +1975,7 @@ Pattern(
             RoundedRect(
                                 rect: (x: 1, y: 1, width: 10, height: 10),
                                 radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
-                                border: (role: "window", width: 1),
+                                border: (role: "menu_border_light", width: 2),
                             )
             ,
         ],
@@ -1984,13 +1995,13 @@ Pattern(
         ],
         "Menu.PopupItem.Hot": [
             RoundedRect(
-                                rect: (x: 0, y: 0, width: 16, height: 20),
+                                rect: (x: 0, y: 0, width: 16, height: 22),
                                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                                 fill: Gradient(
-                                                    rect: (x: 0, y: 0, width: 16, height: 20),
+                                                    rect: (x: 0, y: 0, width: 16, height: 22),
                                                     direction: Vertical,
                                                     stops: [
-                                                        (at: 0.0000, role: "menu_hot_top", shade: 255),
+                                                        (at: 0.0000, role: "menu_hot_face_top", shade: 255),
                                                         (at: 1.0000, role: "menu_hot_bottom", shade: 255),
                                                     ],
                                                 ),
@@ -2000,18 +2011,48 @@ Pattern(
         ],
         "Menu.BarItem.Hot": [
             RoundedRect(
-                                rect: (x: 0, y: 0, width: 16, height: 20),
+                                rect: (x: 0, y: 0, width: 16, height: 18),
                                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                                 fill: Gradient(
-                                                    rect: (x: 0, y: 0, width: 16, height: 20),
+                                                    rect: (x: 0, y: 0, width: 16, height: 18),
                                                     direction: Vertical,
                                                     stops: [
-                                                        (at: 0.0000, role: "menu_hot_top", shade: 255),
+                                                        (at: 0.0000, role: "menu_hot_face_top", shade: 255),
                                                         (at: 1.0000, role: "menu_hot_bottom", shade: 255),
                                                     ],
                                                 ),
                                 border: (role: "menu_hot_border", width: 1),
                             )
+            ,
+        ],
+        "Menu.BarItem.Pressed": [
+            RoundedRect(
+                                rect: (x: 0, y: 0, width: 16, height: 18),
+                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                                fill: Gradient(
+                                                    rect: (x: 0, y: 0, width: 16, height: 18),
+                                                    direction: Vertical,
+                                                    stops: [
+                                                        (at: 0.0000, role: "menu_bar_pressed_top", shade: 255),
+                                                        (at: 0.1800, role: "menu_bar_pressed_mid", shade: 255),
+                                                        (at: 0.3300, role: "menu_bar_pressed_face", shade: 255),
+                                                        (at: 1.0000, role: "menu_bar_pressed_bottom", shade: 255),
+                                                    ],
+                                                ),
+                                border: (role: "menu_bar_pressed_border", width: 1),
+                            )
+            ,
+        ],
+        "Menu.Gutter.Normal": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 1, height: 2),
+                fill: Solid((role: "menu_gutter")),
+            )
+            ,
+            RoundedRect(
+                rect: (x: 1, y: 0, width: 1, height: 2),
+                fill: Solid((role: "window")),
+            )
             ,
         ],
         "Menu.Separator.Normal": [

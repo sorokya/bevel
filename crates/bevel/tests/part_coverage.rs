@@ -775,7 +775,11 @@ fn capture_message_box(h: &mut Harness<Dialogs>) {
 
 /// The parts that a widget may ask for even though no theme is expected to have them. A
 /// deliberate Classic fallback belongs here with a comment; the list is empty today.
-const PART_FALLBACKS: &[&str] = &[];
+const PART_FALLBACKS: &[&str] = &[
+    // Vista separates its icon/check gutter with an etched line; XP's menus have no gutter
+    // line, and `paint_popup` draws it only when the active theme defines the part.
+    "Menu.Gutter.Normal",
+];
 
 #[test]
 fn every_part_a_widget_requests_exists_in_xp_and_vista() {

@@ -1492,10 +1492,6 @@ RoundedRect(
                 rect: (x: 0, y: 0, width: 16, height: 19),
                 fill: Solid((role: "menu")),
             ),
-            RoundedRect(
-                rect: (x: 0, y: 17, width: 16, height: 1),
-                fill: Solid((role: "menu_separator")),
-            ),
         ],
         "Menu.PopupFrame.Normal": [
             RoundedRect(
@@ -1523,33 +1519,25 @@ RoundedRect(
         "Menu.PopupItem.Hot": [
             RoundedRect(
                 rect: (x: 0, y: 0, width: 16, height: 18),
-                fill: Gradient(
-                    rect: (x: 0, y: 0, width: 16, height: 18),
-                    direction: Vertical,
-                    stops: [
-                        (at: 0.000, role: "menu_hot_top"),
-                        (at: 1.000, role: "menu_hot_bottom"),
-                    ],
-                ),
+                fill: Solid((role: "menu_hot_top")),
             ),
         ],
         "Menu.BarItem.Hot": [
             RoundedRect(
                 rect: (x: 0, y: 0, width: 16, height: 19),
-                fill: Gradient(
-                    rect: (x: 0, y: 0, width: 16, height: 19),
-                    direction: Vertical,
-                    stops: [
-                        (at: 0.000, role: "menu_hot_top"),
-                        (at: 1.000, role: "menu_hot_bottom"),
-                    ],
-                ),
+                fill: Solid((role: "menu_hot_top")),
+            ),
+        ],
+        "Menu.BarItem.Pressed": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 16, height: 19),
+                fill: Solid((role: "menu_hot_top")),
             ),
         ],
         "Menu.Separator.Normal": [
             RoundedRect(
                 rect: (x: 0, y: 0, width: 8, height: 1),
-                fill: Solid((role: "menu_separator")),
+                fill: Solid((role: "menu_border")),
             ),
             RoundedRect(
                 rect: (x: 0, y: 1, width: 8, height: 1),

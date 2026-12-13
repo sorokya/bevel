@@ -1355,22 +1355,52 @@ fn add_notepad_edit(
 
 // --- XP Notepad -----------------------------------------------------------------
 
+fn build_xp_notepad(ui: &mut Ui<()>, scheme: &str, desktop: u32) {
+    setup_xp_vm(ui, scheme, desktop);
+    let space = ui.text_size(" ", false).width.max(1);
+    let mut form = ui
+        .form()
+        .caption("Untitled - Notepad")
+        .position(44, 58)
+        .size(600, 404)
+        .menu(vm_notepad_menu());
+    add_notepad_edit(&mut form, VM_XP_NOTEPAD, space, 575, 333);
+}
+
 struct XpNotepadVm;
 
 impl Application for XpNotepadVm {
     type Message = ();
 
     fn init(ui: &mut Ui<()>) -> Self {
-        setup_xp_vm(ui, "Luna Blue", 0x4f7be9);
-        let space = ui.text_size(" ", false).width.max(1);
-        let mut form = ui
-            .form()
-            .caption("Untitled - Notepad")
-            .position(44, 58)
-            .size(600, 404)
-            .menu(vm_notepad_menu());
-        add_notepad_edit(&mut form, VM_XP_NOTEPAD, space, 575, 333);
+        build_xp_notepad(ui, "Luna Blue", 0x4f7be9);
         XpNotepadVm
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+struct XpNotepadOliveVm;
+
+impl Application for XpNotepadOliveVm {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        build_xp_notepad(ui, "Luna Olive Green", 0x4f7be9);
+        XpNotepadOliveVm
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+struct XpNotepadSilverVm;
+
+impl Application for XpNotepadSilverVm {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        build_xp_notepad(ui, "Luna Silver", 0x4f7be9);
+        XpNotepadSilverVm
     }
 
     fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
@@ -2643,6 +2673,13 @@ fn open_file_menu<A: Application>(harness: &mut Harness<A>) {
     harness.press_key(Key::Down, Modifiers::NONE);
 }
 
+/// Alt, then Format's `&o` mnemonic: opens the Format menu with its first item hot, as the
+/// capture does.
+fn open_format_menu<A: Application>(harness: &mut Harness<A>) {
+    harness.press_key(Key::Alt, Modifiers::NONE);
+    harness.press_key(Key::Char('o'), Modifiers::NONE);
+}
+
 #[allow(clippy::too_many_arguments)]
 fn compare_vm<A: Application>(
     rows: &mut Vec<VmRow>,
@@ -2746,6 +2783,56 @@ fn vm_review() {
         open_file_menu::<XpNotepadVm>,
         "The document is a Memo; the File menu is opened with Alt+Down and uses bevel menu art.",
         "None measured: the menu bar and File menu items/shortcuts are drawn at the capture's positions.",
+    );
+    compare_vm::<XpNotepadVm>(
+        &mut rows,
+        "xp",
+        "03-notepad-format-menu",
+        xp_note,
+        Rect::new(43, 56, 602, 151),
+        open_format_menu::<XpNotepadVm>,
+        "The document text is painted on a white Canvas; the Format menu is opened with Alt and the `&o` mnemonic.",
+        "None measured: the flat Format bar highlight, two-item popup and its shadow are drawn at the capture's positions.",
+    );
+    compare_vm::<XpNotepadOliveVm>(
+        &mut rows,
+        "xp",
+        "11-notepad-file-menu-olive",
+        xp_note,
+        Rect::new(43, 56, 602, 192),
+        open_file_menu::<XpNotepadOliveVm>,
+        "Same as 02, with the Luna Olive Green scheme.",
+        "The olive menu highlight is the measured flat (147,160,112) with white text.",
+    );
+    compare_vm::<XpNotepadOliveVm>(
+        &mut rows,
+        "xp",
+        "12-notepad-format-menu-olive",
+        xp_note,
+        Rect::new(43, 56, 602, 151),
+        open_format_menu::<XpNotepadOliveVm>,
+        "Same as 03, with the Luna Olive Green scheme.",
+        "The olive menu highlight is the measured flat (147,160,112) with white text.",
+    );
+    compare_vm::<XpNotepadSilverVm>(
+        &mut rows,
+        "xp",
+        "17-notepad-file-menu-silver",
+        xp_note,
+        Rect::new(43, 56, 602, 192),
+        open_file_menu::<XpNotepadSilverVm>,
+        "Same as 02, with the Luna Silver scheme.",
+        "The silver menu highlight is the measured flat (187,183,199) with black text; the popup border is (157,157,161).",
+    );
+    compare_vm::<XpNotepadSilverVm>(
+        &mut rows,
+        "xp",
+        "18-notepad-format-menu-silver",
+        xp_note,
+        Rect::new(43, 56, 602, 151),
+        open_format_menu::<XpNotepadSilverVm>,
+        "Same as 03, with the Luna Silver scheme.",
+        "The silver menu highlight is the measured flat (187,183,199) with black text.",
     );
 
     compare_vm::<XpMouseBlue>(
@@ -2851,6 +2938,16 @@ fn vm_review() {
         open_file_menu::<VistaNotepadVm>,
         "The document is a Memo; the File menu is opened with Alt+Down.",
         "As 01: the capture's caption and frame match the theme's.",
+    );
+    compare_vm::<VistaNotepadVm>(
+        &mut rows,
+        "vista",
+        "03-notepad-format-menu",
+        vista_note,
+        vista_note_crop,
+        open_format_menu::<VistaNotepadVm>,
+        "The Format menu is opened with Alt and the `&o` mnemonic; the menu bar shows the pressed box.",
+        "As 01: the bevel resizable caption is 6 px taller than the capture's.",
     );
     compare_vm::<VistaMouseButtonsVm>(
         &mut rows,

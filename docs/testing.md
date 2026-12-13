@@ -161,6 +161,13 @@ container; the `bevel-cargo` and `bevel-target` Docker volumes cache it after th
 cargo xtask web-test            # `--update` to accept new screenshots
 ```
 
+`cargo xtask web-test` (and `cargo xtask measure --web`) picks a free localhost port for the
+build server and passes it to Playwright as `BEVEL_WEB_PORT`, so several checkouts or
+worktrees can run the browser tests at the same time without serving each other's builds.
+Playwright never attaches to a server it did not start (`reuseExistingServer` is false); a
+direct `npx playwright test` uses the old fixed defaults (8091, or 8092 for measurements)
+unless `BEVEL_WEB_PORT` is set.
+
 Installs Playwright and its browsers on first use (`tests/web/node_modules`), builds the hello,
 gallery, explorer, mapper, appearance and ide examples for the web, serves them (hello at `/`,
 the others at `/gallery/`, `/explorer/`, `/mapper/`, `/appearance/` and `/ide/`), and runs
