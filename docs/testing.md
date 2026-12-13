@@ -294,7 +294,11 @@ while it runs (a few seconds per test):
   `dock-start`, `dock-floating`, `dock-autohide` and `dock-flyout` go to
   `target/desktop-drive/`. The pin is clicked at the rectangle the ide logs under
   `BEVEL_DOCK_PIN=1` (desktop-drive sets it), so the step follows the real layout, caption
-  metrics, theme and scale factor instead of a hard-coded point.
+  metrics, theme and scale factor instead of a hard-coded point. The window is activated on
+  its caption rather than the status bar: a 1040×760 IDE window on a 1396×799 screen has its
+  bottom below the display, so a status-bar click would land off-screen. Every click and
+  hover the case computes is checked against the monitor, and an off-screen point fails with
+  the point and monitor instead of timing out.
 
 Screenshots land in `target/desktop-drive/` (fetched into `target/remote/<host>/`). Run one
 mode with its name, for example `cargo xtask remote mac --fetch target/desktop-drive -- cargo
@@ -385,6 +389,11 @@ bare `127`. If no app starts at all, LaunchServices could not open the bundle: s
 be logged in, the screen must be unlocked for input and screenshots, and both privacy
 permissions must be granted (see above). `desktop-drive`'s own failure paths (`FAIL: …`
 panics, the relaunch wrapper) also write to the log; a signal death is named.
+
+The IDE example logs every handled message at debug; the explicit lines the tests read
+(`Pane floated`, `dock pane …`, `dock pin …`) stay at info. The gutter's layout-driven
+`EditorScrolled` sync therefore no longer floods the `desktop-test` log, which runs at info
+unless `RUST_LOG` says otherwise.
 
 ### One-time setup
 

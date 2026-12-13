@@ -488,6 +488,49 @@ fn user_scrolls_notify_but_programmatic_changes_do_not() {
 }
 
 #[test]
+fn startup_layout_and_resize_sync_are_not_user_scrolls() {
+    let mut h = Harness::<App>::new(340, 300).expect("a GPU adapter (or a software one)");
+    let memo = h.app().memo;
+    assert_eq!(
+        h.app().scrolls,
+        0,
+        "the startup layout sends no scroll message"
+    );
+    h.focus_widget(memo);
+    h.render();
+    h.render();
+    assert_eq!(
+        h.app().scrolls,
+        0,
+        "focusing and repainting send no scroll message"
+    );
+
+    let text: String = (0..50).map(|i| format!("line {i}\n")).collect();
+    h.ui()[memo].set_text(text);
+    h.render();
+    assert_eq!(h.app().scrolls, 0);
+
+    // A window resize lays the Memo out again and clamps the scroll bars' ranges; that is a
+    // layout sync, not a user scroll, so `on_scroll` must stay quiet.
+    h.ui()[memo].set_bounds(8, 8, 120, 60);
+    h.render();
+    h.render();
+    assert_eq!(
+        h.app().scrolls,
+        0,
+        "a resize and its scroll-bar sync send no scroll message"
+    );
+    h.ui()[memo].set_bounds(8, 8, 280, 200);
+    h.render();
+    assert_eq!(h.app().scrolls, 0);
+
+    // The wheel still notifies, and only then.
+    let rect = h.widget_rect(memo).expect("laid out");
+    h.wheel(Point::new(rect.x + 20, rect.y + 20), -1);
+    assert_eq!(h.app().scrolls, 1, "a user wheel scroll sends the message");
+}
+
+#[test]
 fn scroll_bar_clicks_scroll_the_text() {
     let mut h = harness();
     let memo = h.app().memo;

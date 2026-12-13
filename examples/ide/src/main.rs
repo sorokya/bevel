@@ -1717,7 +1717,10 @@ impl Application for Ide {
     }
 
     fn update(&mut self, message: Msg, ui: &mut Ui<Msg>) {
-        log::info!(target: "ide", "{message:?}");
+        // Every message at debug: layout-driven traffic such as the gutter resize sync is
+        // not a user action and would otherwise flood the info log (the tests' log filters
+        // only enable `ide=info`). The lines tests rely on are logged explicitly below.
+        log::debug!(target: "ide", "{message:?}");
         match message {
             Msg::Status(what) => {
                 ui[self.status].set_text(3, format!("{what}: not available in the demo"));

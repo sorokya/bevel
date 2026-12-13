@@ -28,6 +28,71 @@ fn parse_pin_line(line: &str) -> Option<(String, i32, i32)> {
     Some((panel, x, y))
 }
 
+/// A window's or monitor's outer rectangle in the units the OS uses for pointer positions:
+/// physical pixels on Windows, points on macOS.
+#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Rect {
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+}
+
+#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
+impl Rect {
+    const fn new(x: i32, y: i32, w: i32, h: i32) -> Self {
+        Self { x, y, w, h }
+    }
+
+    fn right(self) -> i32 {
+        self.x + self.w
+    }
+
+    fn bottom(self) -> i32 {
+        self.y + self.h
+    }
+
+    fn contains(self, (x, y): (i32, i32)) -> bool {
+        x >= self.x && x < self.right() && y >= self.y && y < self.bottom()
+    }
+}
+
+/// Fails before a click or hover when the computed point is outside the monitor. A pointer
+/// move to an off-screen point does nothing, which otherwise shows up only as a timeout.
+#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
+fn on_screen(what: &str, point: (i32, i32), monitor: Rect) -> Result<(), String> {
+    if monitor.contains(point) {
+        Ok(())
+    } else {
+        Err(format!(
+            "{what} is at {point:?}, off the monitor {monitor:?}: the window is larger than \
+             the display work area. Lower the display scale or make the window smaller"
+        ))
+    }
+}
+
+/// A point on the window's caption that is inside the monitor. The caption stays visible
+/// even when the window is taller than the display (its bottom can be below the screen), so
+/// this activates the window without relying on the status bar or a lower widget.
+#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
+fn activation_point(window: Rect, monitor: Rect) -> Result<(i32, i32), String> {
+    const CAPTION: i32 = 19; // bevel's Classic caption at 96 DPI
+    let left = window.x.max(monitor.x + 1);
+    let right = window.right().min(monitor.right() - 1);
+    let top = window.y.max(monitor.y + 1);
+    let bottom = (window.y + CAPTION).min(monitor.bottom() - 1);
+    if right <= left || bottom <= top {
+        return Err(format!(
+            "the caption of {window:?} is not visible inside the monitor {monitor:?}, so the \
+             window can't be activated"
+        ));
+    }
+    let x = (window.x + window.w / 2).clamp(left, right - 1);
+    let y = (window.y + CAPTION / 2).clamp(top, bottom - 1);
+    Ok((x, y))
+}
+
 #[cfg(any(windows, target_os = "macos"))]
 fn main() {
     #[cfg(target_os = "macos")]
@@ -195,31 +260,31 @@ mod drive {
     use enigo::{Axis, Button, Coordinate, Direction, Enigo, Key, Keyboard, Mouse, Settings};
     use xcap::{Monitor, Window};
 
-    pub type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
+    use crate::{Rect, activation_point, on_screen};
 
-    /// A window's outer rectangle in the units the OS uses for pointer positions: physical
-    /// pixels on Windows, points on macOS.
-    #[derive(Debug, Clone, Copy, PartialEq)]
-    struct Rect {
-        x: i32,
-        y: i32,
-        w: i32,
-        h: i32,
-    }
+    pub type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 
     impl Rect {
         fn of(window: &Window) -> Result<Self> {
-            Ok(Self {
-                x: window.x()?,
-                y: window.y()?,
-                w: window.width()? as i32,
-                h: window.height()? as i32,
-            })
+            Ok(Self::new(
+                window.x()?,
+                window.y()?,
+                window.width()? as i32,
+                window.height()? as i32,
+            ))
         }
+    }
 
-        fn bottom(self) -> i32 {
-            self.y + self.h
-        }
+    /// The monitor a window is on, in the same units as window positions: physical pixels on
+    /// Windows, points on macOS.
+    fn monitor_of(window: Rect) -> Result<Rect> {
+        let monitor = Monitor::from_point(window.x + window.w / 2, window.y + window.h / 2)?;
+        Ok(Rect::new(
+            monitor.x()?,
+            monitor.y()?,
+            monitor.width()? as i32,
+            monitor.height()? as i32,
+        ))
     }
 
     /// A launched example, with its stderr collected.
@@ -1016,16 +1081,22 @@ mod drive {
         let mut input = permissions()?;
         let mut app = App::launch(exe)?;
         let main = app.settled()?;
-        println!("window at {main:?}");
+        let monitor = monitor_of(main)?;
+        println!("window at {main:?} on monitor {monitor:?}");
         screenshot("dock-start", &[main]);
 
-        // Activate the window on its status bar, then View → Float Active Pane's shortcut.
-        input.click(at(main, WIDTH, 600, 749))?;
+        // Activate the window on its caption, then View → Float Active Pane's shortcut. The
+        // status bar used to be the activation target, but this window is 760 tall on a 799
+        // tall screen: its bottom is below the display, so that click landed off-screen and
+        // the shortcut went nowhere.
+        let activate = activation_point(main, monitor)?;
+        input.click(activate)?;
         input.key(&[Key::Control, Key::Shift], Key::Unicode('f'))?;
         wait("the pane to float", || Ok(app.logged("Pane floated", "")))?;
         let rects = app.wait_windows(2)?;
         let floating = rects[1];
-        println!("floating window at {floating:?}");
+        let float_monitor = monitor_of(floating)?;
+        println!("floating window at {floating:?} on monitor {float_monitor:?}");
         screenshot("dock-floating", &rects);
         if floating.w >= main.w {
             return Err(
@@ -1041,20 +1112,26 @@ mod drive {
                 floating.y + (f64::from(y) * scale).round() as i32,
             )
         };
-        input.click(at_float(30, 8))?;
-        input.click(at_float(30, 8))?;
+        let title = at_float(30, 8);
+        on_screen("the floating title bar double-click", title, float_monitor)?;
+        input.click(title)?;
+        input.click(title)?;
         wait("the pane to dock", || Ok(app.logged("dock pane", "docked")))?;
         app.wait_windows(1)?;
         println!("ok: double-clicking the floating title bar docked the pane");
 
-        // Pin the active left pane to the auto-hide strip, then hover its tab. The ide logs
-        // the pin's real centre (`BEVEL_DOCK_PIN`), so this follows the layout, the caption
-        // metrics, the theme and the scale factor instead of a guessed point.
+        // The pane is docked again; re-read the main window in case floating it moved or
+        // resized anything, and pin the active left pane. The ide logs the pin's real centre
+        // (`BEVEL_DOCK_PIN`), so this follows the layout, the caption metrics, the theme and
+        // the scale factor instead of a guessed point.
         //
         // Clicking the floating window's title bar and closing it can leave the main window
-        // inactive; macOS then swallows the next click as window activation. Click the inert
-        // status bar first.
-        input.click(at(main, WIDTH, 600, 749))?;
+        // inactive; macOS then swallows the next click as window activation. Click the
+        // caption first.
+        let main = app.rect()?;
+        let monitor = monitor_of(main)?;
+        let activate = activation_point(main, monitor)?;
+        input.click(activate)?;
         // The state message and the pin line are separate log lines, so wait for the pin
         // instead of racing the reader thread.
         wait(
@@ -1074,13 +1151,16 @@ mod drive {
         }
         let pin = at(main, WIDTH, x, y);
         println!("ok: the {panel} pin is at {x},{y} in the window; clicking {pin:?}");
+        on_screen("the dock pin", pin, monitor)?;
         input.click(pin)?;
         wait(
             &format!("the pane to auto-hide after clicking the pin at {pin:?}"),
             || Ok(app.logged("dock pane", "auto-hidden")),
         )?;
         screenshot("dock-autohide", &[main]);
-        input.to(at(main, WIDTH, 20, 170))?;
+        let hover = at(main, WIDTH, 20, 170);
+        on_screen("the auto-hide tab", hover, monitor)?;
+        input.to(hover)?;
         pause(700);
         screenshot("dock-flyout", &[main]);
         println!("ok: the pin auto-hid the pane and its tab opened a flyout");
@@ -1091,7 +1171,7 @@ mod drive {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_pin_line;
+    use super::{Rect, activation_point, on_screen, parse_pin_line};
 
     #[test]
     fn parses_the_ide_dock_pin_line() {
@@ -1105,5 +1185,40 @@ mod tests {
         );
         assert_eq!(parse_pin_line("ide] dock pane inspector: docked"), None);
         assert_eq!(parse_pin_line("dock pin inspector x 148"), None);
+    }
+
+    #[test]
+    fn activation_uses_the_caption_when_the_window_bottom_is_off_screen() {
+        // The Windows review run: a 1040×760 IDE window at (52,52) on a 1396×799 screen.
+        let window = Rect::new(52, 52, 1040, 760);
+        let monitor = Rect::new(0, 0, 1396, 799);
+        let point = activation_point(window, monitor).expect("the caption is visible");
+        assert!(window.contains(point), "{point:?} is on the window");
+        assert!(monitor.contains(point), "{point:?} is on the monitor");
+        assert!(
+            point.1 >= window.y && point.1 < window.y + 19,
+            "the point {point:?} is on the caption, not a lower widget"
+        );
+        // The old status-bar target was 13 px below the bottom of the screen.
+        assert!(!monitor.contains((52 + 600, 52 + 749)));
+    }
+
+    #[test]
+    fn a_point_off_screen_is_an_error_not_a_timeout() {
+        let monitor = Rect::new(0, 0, 1396, 799);
+        assert!(on_screen("the pin", (100, 700), monitor).is_ok());
+        let error = on_screen("the pin", (100, 850), monitor).expect_err("below the screen");
+        assert!(error.contains("off the monitor"), "{error}");
+        assert!(
+            error.contains("1396"),
+            "the message names the monitor: {error}"
+        );
+    }
+
+    #[test]
+    fn a_fully_offscreen_caption_cannot_be_activated() {
+        let monitor = Rect::new(0, 0, 1396, 799);
+        let above = Rect::new(100, -760, 1040, 760);
+        assert!(activation_point(above, monitor).is_err());
     }
 }
