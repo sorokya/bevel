@@ -616,3 +616,105 @@ fn the_font_and_colour_dialogs_write_the_inspector() {
     h.render();
     assert_eq!(h.app().components[1].color, bevel::Color::rgb(0x445566));
 }
+
+#[test]
+fn new_items_dialog_switches_pages_views_and_radio_access() {
+    let mut h = harness();
+    h.send(Msg::ShowNewItems);
+    h.render();
+    h.assert_snapshot("ide_new_items");
+    let dialog = h.app().new_items.as_ref().expect("the dialog is open");
+    let radios = dialog.radios();
+    let views = dialog.views().to_vec();
+    // The New page applies Copy automatically: all three choices are greyed.
+    assert!(!h.ui()[radios[0]].is_enabled());
+    assert!(!h.ui()[radios[1]].is_enabled());
+    assert!(!h.ui()[radios[2]].is_enabled());
+
+    // Forms is a repository page: all three are available.
+    h.send(Msg::NewItems(super::new_items::NewItemsAction::Page(2)));
+    h.render();
+    assert!(h.ui()[radios[0]].is_enabled());
+    assert!(h.ui()[radios[1]].is_enabled());
+    assert!(h.ui()[radios[2]].is_enabled());
+    h.assert_snapshot("ide_new_items_forms");
+
+    // The project page offers Inherit only; project templates offer Copy only.
+    h.send(Msg::NewItems(super::new_items::NewItemsAction::Page(1)));
+    assert!(!h.ui()[radios[0]].is_enabled());
+    assert!(h.ui()[radios[1]].is_enabled());
+    assert!(!h.ui()[radios[2]].is_enabled());
+    h.send(Msg::NewItems(super::new_items::NewItemsAction::Page(4)));
+    assert!(h.ui()[radios[0]].is_enabled());
+    assert!(!h.ui()[radios[1]].is_enabled());
+
+    // The context menu's view choices apply to every page's list.
+    h.send(Msg::NewItems(super::new_items::NewItemsAction::Style(
+        bevel::ListViewStyle::SmallIcon,
+    )));
+    h.render();
+    assert!(
+        views
+            .iter()
+            .all(|view| h.ui()[*view].view_style() == bevel::ListViewStyle::SmallIcon)
+    );
+    h.assert_snapshot("ide_new_items_small");
+
+    h.send(Msg::Theme(ThemeChoice::Xp));
+    h.assert_snapshot("ide_new_items_xp");
+    h.send(Msg::Theme(ThemeChoice::Vista));
+    h.assert_snapshot("ide_new_items_vista");
+    h.send(Msg::Theme(ThemeChoice::Classic));
+}
+
+#[test]
+fn new_items_arrow_keys_move_in_two_dimensions_and_enter_runs() {
+    let mut h = harness();
+    h.send(Msg::ShowNewItems);
+    h.render();
+    let view = h.app().new_items.as_ref().unwrap().views()[0];
+    h.focus_widget(view);
+    // Home selects the first item; Down moves a whole icon row, so on a five-column
+    // view it lands on Form (index 5).
+    h.press_key(Key::Home, Modifiers::NONE);
+    assert_eq!(h.ui()[view].selection(), Some(0));
+    h.press_key(Key::Right, Modifiers::NONE);
+    assert_eq!(h.ui()[view].selection(), Some(1));
+    h.press_key(Key::Left, Modifiers::NONE);
+    assert_eq!(h.ui()[view].selection(), Some(0));
+    h.press_key(Key::Down, Modifiers::NONE);
+    assert_eq!(h.ui()[view].selection(), Some(5));
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert!(
+        h.app().new_items.is_none(),
+        "Enter runs the item and closes"
+    );
+    assert_eq!(
+        h.app().created_docs.len(),
+        1,
+        "Form adds one design document"
+    );
+
+    // End selects Unit, which adds the Unit2.cpp/Unit2.h pair.
+    h.send(Msg::ShowNewItems);
+    h.render();
+    let view = h.app().new_items.as_ref().unwrap().views()[0];
+    h.focus_widget(view);
+    h.press_key(Key::End, Modifiers::NONE);
+    assert_eq!(h.ui()[view].selection(), Some(13));
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert_eq!(h.app().created_docs.len(), 3, "Unit adds the .cpp/.h pair");
+    assert_eq!(h.app().next_unit, 3);
+}
+
+#[test]
+fn escape_cancels_the_new_items_dialog() {
+    let mut h = harness();
+    h.send(Msg::ShowNewItems);
+    h.render();
+    let view = h.app().new_items.as_ref().unwrap().views()[0];
+    h.focus_widget(view);
+    h.press_key(Key::Escape, Modifiers::NONE);
+    assert!(h.app().new_items.is_none());
+    assert!(h.app().created_docs.is_empty());
+}

@@ -16,17 +16,20 @@
 //! C++ colouring through [`Memo::highlighter`], in the fixed-width bevel Mono face.
 
 mod glyphs;
+mod new_items;
 
 use bevel::{
     Align, Anchors, Application, Bevel, Button, Canvas, CheckBox, Color, Column, ComboBox,
     ComboStyle, CompletionContext, CompletionItem, CompletionKind, CompletionStyle,
     CompletionTrigger, DesignEvent, DesignId, DesignItem, DesignKeyboard, DesignSurface, DockHost,
     DockPanel, DockPanelState, DockSide, DockSizes, Edit, Font, FontChoice, FormId, Handle, Key,
-    Label, ListItem, ListView, Memo, Menu, MenuItem, Modifiers, NodeId, PageControl, Panel, Point,
-    PropertyGrid, PropertyId, PropertyRow, Rect, ScrollBars, ScrollBox, Shortcut, Signature,
-    SignatureContext, Size, Span, StatusBar, StatusPanel, TabSheet, Theme, ToolBar, ToolButton,
-    TreeNode, TreeView, Ui, Value,
+    Label, ListItem, ListView, ListViewStyle, Memo, Menu, MenuItem, Modifiers, NodeId, PageControl,
+    Panel, Point, PropertyGrid, PropertyId, PropertyRow, Rect, ScrollBars, ScrollBox, Shortcut,
+    Signature, SignatureContext, Size, Span, StatusBar, StatusPanel, TabSheet, Theme, ToolBar,
+    ToolButton, TreeNode, TreeView, Ui, Value,
 };
+
+use new_items::{ItemKind, NewItemsAction, NewItemsDialog};
 
 use bevel::{
     FileDialog, FileDialogAction, FileDialogOptions, FileDialogResult, FileFilter, FileSystem,
@@ -251,6 +254,12 @@ pub enum Msg {
     Exit,
     About,
     NewUnit,
+    /// File → New Items opened the object repository.
+    ShowNewItems,
+    /// A user action in the New Items dialog.
+    NewItems(NewItemsAction),
+    /// The New Items dialog closed with OK or Cancel.
+    NewItemsResult(bevel::ModalResult),
     Save,
     ShowFind,
     ShowReplace,
@@ -365,6 +374,12 @@ pub struct Ide {
     find: Option<FindDialog<Msg>>,
     replace: Option<FindDialog<Msg>>,
     file: Option<FileDialog<Msg>>,
+    /// File → New Items, while it is open.
+    new_items: Option<NewItemsDialog>,
+    /// Documents created by the New Items dialog, for the harness and the project tree.
+    created_docs: Vec<Handle<DockPanel>>,
+    next_unit: u32,
+    next_form: u32,
     /// The demo's virtual file system, shared by Open and Save As.
     files: MemoryFileSystem,
 }
@@ -590,10 +605,11 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
             "&File",
             Menu::new()
                 .item(
-                    item("&New Unit", Msg::NewUnit)
+                    item("&New Items...", Msg::ShowNewItems)
                         .shortcut(Shortcut::ctrl('n'))
                         .default(true),
                 )
+                .item(item("New &Unit", Msg::NewUnit))
                 .item(item("New &Form", Msg::Status("New Form")))
                 .item(item("New &Application", Msg::Status("New Application")))
                 .separator()
@@ -1584,6 +1600,153 @@ impl Ide {
         ui[self.messages].set_items(items);
     }
 
+    /// Opens File → New Items unless it is already up.
+    fn open_new_items(&mut self, ui: &mut Ui<Msg>) {
+        if let Some(dialog) = &self.new_items
+            && ui.form_rect(dialog.form()).is_some()
+        {
+            return;
+        }
+        self.new_items = Some(NewItemsDialog::show(ui, self.form));
+    }
+
+    /// Runs an object-repository item: design items add a document tab, code items add a
+    /// `UnitN.cpp`/`UnitN.h` pair, and the wizards only report a status line.
+    fn run_new_item(&mut self, item: new_items::Item, ui: &mut Ui<Msg>) {
+        match item.kind {
+            ItemKind::Form | ItemKind::Frame => self.add_form_document(item.kind, ui),
+            ItemKind::Unit | ItemKind::DataModule | ItemKind::Thread => {
+                self.add_unit_document(item.kind, ui)
+            }
+            _ => {
+                let text = format!("{}: the demo does not build this item", item.description);
+                self.log_message(ui, "Hint", &text, "Project1", "1");
+                ui[self.status].set_text(3, &text);
+            }
+        }
+    }
+
+    fn add_unit_document(&mut self, kind: ItemKind, ui: &mut Ui<Msg>) {
+        let number = self.next_unit;
+        self.next_unit += 1;
+        let cpp = format!("Unit{number}.cpp");
+        let header = format!("Unit{number}.h");
+        let cpp_id = format!("unit{number}cpp");
+        let header_id = format!("unit{number}h");
+        let source = format!(
+            "//---------------------------------------------------------------------------\r\n\
+             #include <vcl.h>\r\n\
+             #pragma hdrstop\r\n\
+             #include \"{header}\"\r\n\
+             //---------------------------------------------------------------------------\r\n\
+             #pragma package(smart_init)\r\n\
+             \r\n\
+             // {kind:?} created from the Object Repository.\r\n"
+        );
+        let (cpp_doc, cpp_page) = ui.dock_document(
+            self.dock,
+            DockPanel::new(cpp.clone()).id(cpp_id),
+            Panel::new().bevel_outer(Bevel::None),
+        );
+        let mut cpp_editor = Memo::new(source)
+            .align(Align::Client)
+            .word_wrap(false)
+            .scroll_bars(ScrollBars::Both)
+            .want_tab(true)
+            .highlighter(cpp_highlighter);
+        if let Some(font) = &self.mono_font {
+            cpp_editor = cpp_editor.font(font.clone()).font_size(10);
+        }
+        ui.add(cpp_page, cpp_editor);
+
+        let (header_doc, header_page) = ui.dock_document(
+            self.dock,
+            DockPanel::new(header.clone()).id(header_id.clone()),
+            Panel::new().bevel_outer(Bevel::None),
+        );
+        let mut header_editor = Memo::new(format!(
+            "//---------------------------------------------------------------------------\r\n\
+             #ifndef {header_id}_H\r\n\
+             #define {header_id}_H\r\n\
+             //---------------------------------------------------------------------------\r\n\
+             #endif\r\n"
+        ))
+        .align(Align::Client)
+        .word_wrap(false)
+        .scroll_bars(ScrollBars::Both)
+        .want_tab(true)
+        .highlighter(cpp_highlighter);
+        if let Some(font) = &self.mono_font {
+            header_editor = header_editor.font(font.clone()).font_size(10);
+        }
+        ui.add(header_page, header_editor);
+
+        if let Some(units) = { ui[self.project].find("units") } {
+            ui[self.project].add_child(
+                units,
+                TreeNode::new(cpp.clone())
+                    .key(format!("unit{number}cpp"))
+                    .image(icon::CPP),
+            );
+            ui[self.project].add_child(
+                units,
+                TreeNode::new(header.clone())
+                    .key(format!("unit{number}h"))
+                    .image(icon::HEADER),
+            );
+            ui[self.project].expand(units);
+        }
+        self.created_docs.push(cpp_doc);
+        self.created_docs.push(header_doc);
+        ui.activate_panel(cpp_doc);
+        let text = format!("Created {cpp} and {header} ({})", kind.description());
+        self.log_message(ui, "Hint", &text, &cpp, "1");
+        ui[self.status].set_text(3, &text);
+    }
+
+    fn add_form_document(&mut self, kind: ItemKind, ui: &mut Ui<Msg>) {
+        let number = self.next_form;
+        self.next_form += 1;
+        let caption = match kind {
+            ItemKind::Frame => format!("Frame{number}"),
+            _ => format!("Form{number}"),
+        };
+        let id = format!("newform{number}");
+        let (doc, scroll) = ui.dock_document(
+            self.dock,
+            DockPanel::new(caption.clone()).id(id),
+            ScrollBox::new().fill_viewport(true),
+        );
+        ui.add(
+            scroll,
+            DesignSurface::new()
+                .auto_size(true)
+                .form_caption(caption.clone())
+                .form_size(420, 220)
+                .grid(Some(8))
+                .snap(true)
+                .guides(false)
+                .keyboard_style(DesignKeyboard::Vcl)
+                .handle_style(bevel::HandleStyle::Solid)
+                .on_event(Msg::Design),
+        );
+        if let Some(forms) = { ui[self.project].find("forms") } {
+            ui[self.project].add_child(
+                forms,
+                TreeNode::new(caption.clone())
+                    .key(format!("newform{number}"))
+                    .image(icon::FORM)
+                    .selected_image(icon::OBJECT),
+            );
+            ui[self.project].expand(forms);
+        }
+        self.created_docs.push(doc);
+        ui.activate_panel(doc);
+        let text = format!("Created {caption} ({})", kind.description());
+        self.log_message(ui, "Hint", &text, "Project1", "1");
+        ui[self.status].set_text(3, &text);
+    }
+
     /// Pushes the component model into the design surface: the form's caption and size, one
     /// item per component (a live widget for a control, a glyph for a non-visual component),
     /// the selection and the armed palette tool.
@@ -2559,6 +2722,10 @@ impl Application for Ide {
             find: None,
             replace: None,
             file: None,
+            new_items: None,
+            created_docs: Vec::new(),
+            next_unit: 2,
+            next_form: 2,
             files: MemoryFileSystem::demo(),
         };
 
@@ -2652,6 +2819,75 @@ impl Application for Ide {
                     "1",
                 );
                 ui[self.status].set_text(3, "New Unit");
+            }
+            Msg::ShowNewItems => self.open_new_items(ui),
+            Msg::NewItems(action) => {
+                let Some(dialog) = &mut self.new_items else {
+                    return;
+                };
+                match action {
+                    NewItemsAction::Page(page) => dialog.set_page(page, ui),
+                    NewItemsAction::Style(style) => dialog.set_style(style, ui),
+                    NewItemsAction::Select(page, row) => dialog.select(page, row),
+                    NewItemsAction::Activate(page, row) => {
+                        if let Some(item) = dialog.item(page, row) {
+                            let form = dialog.form();
+                            self.run_new_item(item, ui);
+                            ui.close(form);
+                            self.new_items = None;
+                        }
+                    }
+                    NewItemsAction::Context(point) => {
+                        let form = dialog.form();
+                        let current = dialog.view();
+                        let menu = Menu::new()
+                            .item(
+                                MenuItem::new(new_items::view_label(ListViewStyle::LargeIcon))
+                                    .radio(true)
+                                    .checked(current == ListViewStyle::LargeIcon)
+                                    .on_click(Msg::NewItems(NewItemsAction::Style(
+                                        ListViewStyle::LargeIcon,
+                                    ))),
+                            )
+                            .item(
+                                MenuItem::new(new_items::view_label(ListViewStyle::SmallIcon))
+                                    .radio(true)
+                                    .checked(current == ListViewStyle::SmallIcon)
+                                    .on_click(Msg::NewItems(NewItemsAction::Style(
+                                        ListViewStyle::SmallIcon,
+                                    ))),
+                            )
+                            .item(
+                                MenuItem::new(new_items::view_label(ListViewStyle::List))
+                                    .radio(true)
+                                    .checked(current == ListViewStyle::List)
+                                    .on_click(Msg::NewItems(NewItemsAction::Style(
+                                        ListViewStyle::List,
+                                    ))),
+                            )
+                            .item(
+                                MenuItem::new(new_items::view_label(ListViewStyle::Report))
+                                    .radio(true)
+                                    .checked(current == ListViewStyle::Report)
+                                    .on_click(Msg::NewItems(NewItemsAction::Style(
+                                        ListViewStyle::Report,
+                                    ))),
+                            );
+                        ui.popup_menu(form, menu, point);
+                    }
+                }
+            }
+            Msg::NewItemsResult(result) => {
+                let item = self.new_items.as_ref().and_then(|dialog| dialog.selected());
+                if let Some(dialog) = &self.new_items {
+                    ui.close(dialog.form());
+                }
+                self.new_items = None;
+                if result == bevel::ModalResult::Ok
+                    && let Some(item) = item
+                {
+                    self.run_new_item(item, ui);
+                }
             }
             Msg::ShowFind => {
                 if self

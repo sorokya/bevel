@@ -353,9 +353,11 @@ messages are one flat list with a Type column.
 **Real behaviour.** Report lists auto-size and reorder columns, group rows, show tooltips for
 clipped cells, support drag selection and inline editing.
 
-**Needed API.** `Column::auto_size`, `Column::reorderable`, `ListView::groups`,
-`ListView::cell_edit`, and owner-draw callbacks. The current `ListView` has resizable columns
-and per-row selection only.
+**Now.** `ListViewStyle::{Report, LargeIcon, SmallIcon, List}` covers the four Win32 view
+modes: large icons wrap labels and unwrap the selected label, small/list views use a separate
+16×16 image list, and icon views move the caret in two dimensions. Report columns still
+resize. **Needed API.** `Column::auto_size`, `Column::reorderable`, `ListView::cell_edit`,
+cell tooltips and owner-draw callbacks; drag selection is still pointer-only, not a marquee.
 
 ### 24. Tooltips and hints
 
@@ -442,3 +444,21 @@ typing, Enter/Escape, Tab, Alt+Down, Ctrl+Enter and the tree keys) and exposes i
 value and a boolean row's checked state. `DesignSurface` is focusable, exposes
 `Role::DesignSurface`, takes arrows/Delete/Escape, and lets Shift/Ctrl modify a click or a
 marquee; screen-reader wiring is still missing.
+
+### 32. Object repository management
+
+**Real behaviour.** File → New Items reads the installed repository, lets the user add,
+delete and describe pages and items, persists the package list, sorts by name/description/
+date/author in Details view, and the Copy/Inherit/Use choice changes what is created (a copy,
+a derived class, or a direct edit of the repository item). The wizards are multi-page flows.
+
+**Now.** `examples/ide/src/new_items.rs` recreates the dialog's shape with original pages,
+items and glyphs: page tabs, the four list views, the per-page radio enablement and real
+Form/Frame/Unit/Data Module/Thread Object creation. The project page's Inherit and the
+repository's Use are enablement only; this demo has no on-disk repository to derive from or
+open.
+
+**Needed API.** No new widget API is needed for the dialog: it is built from `PageControl`,
+`ListView`, `RadioButton`, `Button` and `Menu`. The missing pieces are app/model work (a
+repository store and wizard pages) and `ListView` Details sorting (column clicks are exposed
+through `on_column_click`, but sorting is app-side).

@@ -16,6 +16,7 @@
 //! and back.
 
 mod glyphs;
+mod new_project;
 
 use bevel::{
     FileDialog, FileDialogAction, FileDialogOptions, FileDialogResult, FileFilter, FileSystem,
@@ -36,6 +37,8 @@ use bevel::{
     SignatureContext, Size, Span, StatusBar, StatusPanel, Theme, TimerId, ToolBar, ToolButton,
     TreeNode, TreeView, Ui, Value,
 };
+
+use new_project::{Mode as NewItemMode, NewProjectAction, NewProjectDialog};
 
 use glyphs::icon;
 
@@ -287,6 +290,10 @@ pub enum Msg {
     About,
     NewProject,
     NewFile,
+    /// A user action in the New Project or New File dialog.
+    NewItemAction(NewProjectAction),
+    /// The New Project or New File dialog closed.
+    NewItemResult(bevel::ModalResult),
     OpenProject,
     Save,
     ShowFind,
@@ -426,6 +433,11 @@ pub struct Workbench {
     find: Option<FindDialog<Msg>>,
     replace: Option<FindDialog<Msg>>,
     file: Option<FileDialog<Msg>>,
+    /// File → New → Project/File, while it is open.
+    new_item: Option<NewProjectDialog>,
+    created_docs: Vec<Handle<DockPanel>>,
+    next_project: u32,
+    next_file: u32,
     files: MemoryFileSystem,
 }
 
@@ -2485,6 +2497,95 @@ impl Workbench {
         self.find_request(request, ui);
     }
 
+    fn show_new_item(&mut self, ui: &mut Ui<Msg>, mode: NewItemMode) {
+        if let Some(dialog) = &self.new_item
+            && ui.form_rect(dialog.form).is_some()
+        {
+            return;
+        }
+        self.new_item = Some(NewProjectDialog::show(ui, self.form, mode));
+    }
+
+    fn create_project(
+        &mut self,
+        template: new_project::Template,
+        name: &str,
+        location: &str,
+        ui: &mut Ui<Msg>,
+    ) {
+        let number = self.next_project;
+        self.next_project += 1;
+        let name = if name.trim().is_empty() {
+            format!("Project{number}")
+        } else {
+            name.trim().to_owned()
+        };
+        let files = new_project::default_files(template, &name);
+        if let Some(root) = { ui[self.solution].find("solution") } {
+            let project = ui[self.solution].add_child(
+                root,
+                TreeNode::new(name.clone())
+                    .key(format!("project{number}"))
+                    .image(icon::PROJECT),
+            );
+            if let Some(project) = project {
+                for (index, (file, _, _)) in files.iter().enumerate() {
+                    let image = if file.ends_with(".cs") {
+                        icon::CS
+                    } else {
+                        icon::FORM
+                    };
+                    ui[self.solution].add_child(
+                        project,
+                        TreeNode::new(file.clone())
+                            .key(format!("project{number}:file{index}"))
+                            .image(image),
+                    );
+                }
+                ui[self.solution].expand(project);
+                ui[self.solution].select(Some(project));
+            }
+            ui[self.solution].expand(root);
+        }
+        if let Some((main, source, _)) = files.first() {
+            self.add_code_document(main, source, ui);
+        }
+        let text = format!("Created project {name} at {location}");
+        self.log_output(ui, &text);
+        ui[self.status].set_text(0, &text);
+    }
+
+    fn create_file(&mut self, template: new_project::Template, name: &str, ui: &mut Ui<Msg>) {
+        let files = new_project::default_files(template, name);
+        if let Some((main, source, _)) = files.first() {
+            self.add_code_document(main, source, ui);
+            ui[self.status].set_text(0, format!("New File: {main}"));
+        }
+    }
+
+    fn add_code_document(&mut self, file: &str, source: &str, ui: &mut Ui<Msg>) {
+        let number = self.next_file;
+        self.next_file += 1;
+        let id = format!("newfile{number}");
+        let (doc, page) = ui.dock_document(
+            self.outer,
+            DockPanel::new(file.to_owned()).id(id),
+            Panel::new().bevel_outer(Bevel::None),
+        );
+        let mut editor = Memo::new(source.to_owned())
+            .align(Align::Client)
+            .word_wrap(false)
+            .scroll_bars(ScrollBars::Both)
+            .want_tab(true)
+            .highlighter(cs_highlighter);
+        if let Some(font) = &self.mono_font {
+            editor = editor.font(font.clone()).font_size(10);
+        }
+        ui.add(page, editor);
+        self.created_docs.push(doc);
+        ui.activate_panel(doc);
+    }
+
     fn show_file_dialog(&mut self, save: bool, ui: &mut Ui<Msg>) {
         if self.file.is_some() {
             return;
@@ -3084,6 +3185,10 @@ impl Application for Workbench {
             find: None,
             replace: None,
             file: None,
+            new_item: None,
+            created_docs: Vec::new(),
+            next_project: 2,
+            next_file: 2,
             files: MemoryFileSystem::demo(),
         };
 
@@ -3324,12 +3429,32 @@ impl Application for Workbench {
                     |_| Msg::Status("About"),
                 );
             }
-            Msg::NewProject => {
-                ui[self.status].set_text(0, "New Project: the demo keeps its single solution");
+            Msg::NewProject => self.show_new_item(ui, NewItemMode::Project),
+            Msg::NewFile => self.show_new_item(ui, NewItemMode::File),
+            Msg::NewItemAction(action) => {
+                if action == NewProjectAction::Browse {
+                    ui[self.status].set_text(0, "Browse: the demo uses a fixed project location");
+                    return;
+                }
+                if let Some(dialog) = &mut self.new_item {
+                    dialog.handle(action, ui);
+                }
             }
-            Msg::NewFile => {
-                self.log_output(ui, "Added a new file to the demo (not saved).");
-                ui[self.status].set_text(0, "New File");
+            Msg::NewItemResult(result) => {
+                let Some(dialog) = self.new_item.take() else {
+                    return;
+                };
+                ui.close(dialog.form);
+                if result == bevel::ModalResult::Ok
+                    && let Some(template) = dialog.selected_template()
+                {
+                    let name = dialog.name_text(ui);
+                    let location = dialog.location_text(ui);
+                    match dialog.mode {
+                        NewItemMode::Project => self.create_project(template, &name, &location, ui),
+                        NewItemMode::File => self.create_file(template, &name, ui),
+                    }
+                }
             }
             Msg::OpenProject => {
                 ui[self.status].set_text(0, "Open Project: the demo has one solution");

@@ -54,6 +54,14 @@ writing it to disk, including floating rectangles and auto-hide state.
   inserts for/if/try templates, `(` shows the parameter list with the current argument bold,
   and the Ln/Col status follows the caret through `Memo::on_caret`. Find/replace is still
   missing.
+- **File → New Items…** is the 2002 object-repository dialog: a 420×340 client modal with
+  eight original tabs, a large-icon `ListView` (32×32 original glyphs, wrapped labels), the
+  Large Icons/Small Icons/List/Details right-click menu, and Copy/Inherit/Use enabled by the
+  page's access rules. Double-click, Enter or OK really runs the item: Form/Frame add a
+  `DesignSurface` document, Unit/Data Module/Thread Object add a `UnitN.cpp`/`UnitN.h` pair,
+  and both add their Project Manager nodes; the wizards only report a status line. The
+  measurements and the details derived from the archived screenshots are in
+  [docs/milestones/M6.md](../../docs/milestones/M6.md).
 
 `GAPS.md` lists everything the real tools do that this demo cannot, with an API suggestion
 for each: document tab reordering, property grouping and sorting, modal font/colour pickers, a
@@ -92,7 +100,12 @@ and Vista UI faces and OFL-1.1 for the Vista menu/caption faces and bevel Mono. 
 - the project tree switches the code pages and selects the form;
 - the line-number gutter follows a scroll to the end of the code (`ide_scrolled`);
 - the View menu's Theme submenu switches to XP (asserted through the status bar);
-- hiding the palette reflows the designer and showing it restores the layout.
+- hiding the palette reflows the designer and showing it restores the layout;
+- the New Items dialog's page tabs switch the Copy/Inherit/Use enablement, the view menu
+  changes every page's list style, and icon-view arrows move in two dimensions; Enter on Form
+  adds a design document and on Unit adds the `.cpp`/`.h` pair; Escape cancels;
+  `ide_new_items`, `ide_new_items_forms`, `ide_new_items_small`, `ide_new_items_xp` and
+  `ide_new_items_vista` cover the dialog.
 
 `cargo xtask web-test` runs `tests/web/ide.spec.ts` in Chromium: the first frame, selecting
 Button1, and the menu-driven XP switch.

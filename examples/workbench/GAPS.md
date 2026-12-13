@@ -236,9 +236,30 @@ cell/list header. These are small but general; neither is required for the shell
 The harness covers the first frame in all themes, designer selection and dragging, the
 Properties grid in both directions, undo/redo, Toolbox creation (a control and a tray Timer),
 Start Page navigation, Solution Explorer switching, Task List jumps, the build timer, sorting,
-category expansion, View toggles, Reset Layout, the stacked right groups and the gutter. The
-browser spec covers the first frame, the designer, selection, the XP theme and a build.
+category expansion, View toggles, Reset Layout, the stacked right groups and the gutter. It
+also covers the New Project dialog's live path line, More/Less and large/small-icon toggle,
+its project-node/document creation, and the New File dialog. The browser spec covers the first
+frame, the designer, selection, the XP theme and a build.
 
 Known limits: the web spec waits 1.2 s for the build's five timer ticks (the harness drives
 `run_timers` directly). The status bar's first panel is 280 px because `StatusBar` only
 stretches its last panel; a flexible middle panel is still missing.
+
+### 14. The New Project wizard's extra pages and folder picker
+
+**Real behaviour.** VS.NET's New Project dialog filters the templates by the installed
+languages and platforms, remembers the last location, can browse for a folder with the shell's
+Browse For Folder dialog, can create a separate solution directory and name, and some
+templates continue into a multi-page wizard. New File uses the same two-pane shell with more
+categories.
+
+**Now.** `examples/workbench/src/new_project.rs` recreates the two-pane dialog with original
+project types and templates, the large/small-icon toggle, the description line, Name,
+Location, the live generated path and More/Less. OK adds the project node and default files
+and opens the main document; New File opens the chosen file kind. The location is a plain
+edit, Browse reports a status line, More/Less reserves its row instead of growing the window,
+and there is no on-disk project writer or template wizard.
+
+**Needed API.** No new widget API for the dialog shape. The missing pieces are a folder-picker
+common dialog, a form-resize request (the same gap as the expanding Color dialog), and app
+model work for a real project system.

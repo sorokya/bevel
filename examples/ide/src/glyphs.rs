@@ -700,3 +700,310 @@ fn glyph_class() -> Glyph {
     g.fill(7, 7, 1, 6, BLACK);
     g
 }
+
+/// Indices of the 32×32 New Items glyphs, one per object kind.
+pub mod item {
+    pub const APPLICATION: usize = 0;
+    pub const COMPONENT: usize = 1;
+    pub const CONSOLE: usize = 2;
+    pub const DATA_MODULE: usize = 3;
+    pub const DLL: usize = 4;
+    pub const FORM: usize = 5;
+    pub const FRAME: usize = 6;
+    pub const PACKAGE: usize = 7;
+    pub const GROUP: usize = 8;
+    pub const REPORT: usize = 9;
+    pub const RESOURCE: usize = 10;
+    pub const SERVICE: usize = 11;
+    pub const THREAD: usize = 12;
+    pub const UNIT: usize = 13;
+}
+
+/// A 32×32 RGBA scratch image, the large-icon counterpart of [`Glyph`].
+struct BigGlyph {
+    pixels: [Color; 32 * 32],
+}
+
+impl BigGlyph {
+    fn new() -> Self {
+        Self {
+            pixels: [CLEAR; 32 * 32],
+        }
+    }
+
+    fn set(&mut self, x: i32, y: i32, color: Color) {
+        if (0..32).contains(&x) && (0..32).contains(&y) {
+            self.pixels[(y * 32 + x) as usize] = color;
+        }
+    }
+
+    fn fill(&mut self, x: i32, y: i32, width: i32, height: i32, color: Color) {
+        for py in y..y + height {
+            for px in x..x + width {
+                self.set(px, py, color);
+            }
+        }
+    }
+
+    fn frame(&mut self, x: i32, y: i32, width: i32, height: i32, color: Color) {
+        self.fill(x, y, width, 1, color);
+        self.fill(x, y + height - 1, width, 1, color);
+        self.fill(x, y, 1, height, color);
+        self.fill(x + width - 1, y, 1, height, color);
+    }
+
+    fn line(&mut self, from: (i32, i32), to: (i32, i32), color: Color) {
+        let (mut x0, mut y0) = from;
+        let (x1, y1) = to;
+        let dx = (x1 - x0).abs();
+        let dy = -(y1 - y0).abs();
+        let sx = if x0 < x1 { 1 } else { -1 };
+        let sy = if y0 < y1 { 1 } else { -1 };
+        let mut error = dx + dy;
+        loop {
+            self.set(x0, y0, color);
+            if x0 == x1 && y0 == y1 {
+                break;
+            }
+            let e2 = 2 * error;
+            if e2 >= dy {
+                error += dy;
+                x0 += sx;
+            }
+            if e2 <= dx {
+                error += dx;
+                y0 += sy;
+            }
+        }
+    }
+
+    fn image(&self) -> Image {
+        let mut rgba = Vec::with_capacity(32 * 32 * 4);
+        for pixel in &self.pixels {
+            rgba.extend_from_slice(&[pixel.r, pixel.g, pixel.b, pixel.a]);
+        }
+        Image::from_rgba(32, 32, rgba).expect("32×32 RGBA is a valid image")
+    }
+
+    /// A 16×16 version made by averaging each 2×2 block, for the small-icon views.
+    fn image16(&self) -> Image {
+        let mut rgba = Vec::with_capacity(16 * 16 * 4);
+        for y in 0..16 {
+            for x in 0..16 {
+                let mut sum = [0u32; 4];
+                for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                    let pixel = self.pixels[((y * 2 + dy) * 32 + x * 2 + dx) as usize];
+                    for (channel, value) in sum.iter_mut().zip([pixel.r, pixel.g, pixel.b, pixel.a])
+                    {
+                        *channel += u32::from(value);
+                    }
+                }
+                for channel in sum {
+                    rgba.push((channel / 4) as u8);
+                }
+            }
+        }
+        Image::from_rgba(16, 16, rgba).expect("16×16 RGBA is a valid image")
+    }
+}
+
+/// The 32×32 object-repository glyphs and their 16×16 small-view versions.
+pub fn item_images() -> (ImageList, ImageList) {
+    let builders: [fn() -> BigGlyph; 14] = [
+        item_application,
+        item_component,
+        item_console,
+        item_data_module,
+        item_dll,
+        item_form,
+        item_frame,
+        item_package,
+        item_group,
+        item_report,
+        item_resource,
+        item_service,
+        item_thread,
+        item_unit,
+    ];
+    let glyphs: Vec<BigGlyph> = builders.into_iter().map(|build| build()).collect();
+    let mut large = ImageList::new(32, 32);
+    let mut small = ImageList::new(16, 16);
+    for glyph in &glyphs {
+        large.add(&glyph.image());
+        small.add(&glyph.image16());
+    }
+    (large, small)
+}
+
+fn item_window(g: &mut BigGlyph, x: i32, y: i32) {
+    g.fill(x, y, 26, 20, SILVER);
+    g.frame(x, y, 26, 20, BLACK);
+    g.fill(x + 1, y + 1, 24, 5, NAVY);
+    g.fill(x + 2, y + 2, 6, 1, WHITE);
+    g.fill(x + 1, y + 6, 24, 13, WHITE);
+}
+
+fn item_application() -> BigGlyph {
+    let mut g = BigGlyph::new();
+    item_window(&mut g, 3, 5);
+    g.fill(6, 14, 12, 7, SILVER);
+    g.frame(6, 14, 12, 7, BLACK);
+    g.fill(7, 15, 10, 1, WHITE);
+    g
+}
+
+fn item_component() -> BigGlyph {
+    let mut g = BigGlyph::new();
+    g.fill(5, 12, 14, 12, SILVER);
+    g.frame(5, 12, 14, 12, BLACK);
+    g.fill(9, 8, 14, 12, WHITE);
+    g.frame(9, 8, 14, 12, BLACK);
+    g.fill(13, 4, 14, 12, SILVER);
+    g.frame(13, 4, 14, 12, BLACK);
+    g.fill(16, 7, 8, 1, GRAY);
+    g.fill(16, 10, 6, 1, GRAY);
+    g
+}
+
+fn item_console() -> BigGlyph {
+    let mut g = BigGlyph::new();
+    g.fill(3, 6, 26, 20, BLACK);
+    g.frame(3, 6, 26, 20, GRAY);
+    g.fill(6, 10, 3, 3, GREEN);
+    g.fill(10, 11, 9, 1, GREEN);
+    g.fill(6, 16, 5, 1, SILVER);
+    g.fill(6, 19, 8, 1, SILVER);
+    g
+}
+
+fn item_data_module() -> BigGlyph {
+    let mut g = BigGlyph::new();
+    g.fill(5, 7, 22, 5, SILVER);
+    g.fill(5, 12, 22, 12, WHITE);
+    g.frame(5, 7, 22, 19, BLACK);
+    g.fill(5, 10, 22, 1, GRAY);
+    g.fill(5, 16, 22, 1, GRAY);
+    g.fill(5, 22, 22, 1, GRAY);
+    // The cylinder's ellipse ends, drawn as stepped rows.
+    for (i, width) in [(0, 22), (1, 24), (2, 22)] {
+        g.fill(5 + i, 4 + i, width, 1, SILVER);
+    }
+    g
+}
+
+fn item_dll() -> BigGlyph {
+    let mut g = BigGlyph::new();
+    item_window(&mut g, 3, 3);
+    g.fill(8, 12, 16, 11, SILVER);
+    g.frame(8, 12, 16, 11, BLACK);
+    g.fill(11, 15, 10, 2, NAVY);
+    g.fill(11, 19, 7, 1, GRAY);
+    g
+}
+
+fn item_form() -> BigGlyph {
+    let mut g = BigGlyph::new();
+    item_window(&mut g, 3, 5);
+    g.fill(7, 14, 4, 3, WHITE);
+    g.frame(7, 14, 4, 3, GRAY);
+    g.fill(15, 14, 9, 2, WHITE);
+    g.frame(15, 14, 9, 2, GRAY);
+    g.fill(7, 20, 17, 2, WHITE);
+    g.frame(7, 20, 17, 2, GRAY);
+    g
+}
+
+fn item_frame() -> BigGlyph {
+    let mut g = BigGlyph::new();
+    g.fill(4, 7, 24, 18, WHITE);
+    g.frame(4, 7, 24, 18, BLACK);
+    // Corner brackets, a frame's design-time marks.
+    for (x, y) in [(2, 5), (24, 5), (2, 20), (24, 20)] {
+        g.fill(x, y, 6, 2, NAVY);
+        g.fill(x, y, 2, 6, NAVY);
+    }
+    g
+}
+
+fn item_package() -> BigGlyph {
+    let mut g = BigGlyph::new();
+    g.fill(4, 9, 24, 16, Color::rgb(0xc08040));
+    g.frame(4, 9, 24, 16, BLACK);
+    g.fill(4, 9, 24, 4, Color::rgb(0xe0b060));
+    g.fill(14, 9, 4, 16, SILVER);
+    g.frame(14, 9, 4, 16, GRAY);
+    g
+}
+
+fn item_group() -> BigGlyph {
+    let mut g = BigGlyph::new();
+    for (x, y) in [(3, 9), (6, 6), (9, 3)] {
+        g.fill(x, y, 20, 14, YELLOW);
+        g.frame(x, y, 20, 14, BLACK);
+        g.fill(x, y - 3, 8, 3, YELLOW);
+        g.frame(x, y - 3, 8, 3, BLACK);
+    }
+    g
+}
+
+fn item_report() -> BigGlyph {
+    let mut g = BigGlyph::new();
+    g.fill(6, 3, 20, 26, WHITE);
+    g.frame(6, 3, 20, 26, BLACK);
+    g.fill(9, 8, 14, 2, NAVY);
+    g.fill(9, 21, 3, 6, BLUE);
+    g.fill(14, 17, 3, 10, GREEN);
+    g.fill(19, 13, 3, 14, RED);
+    g
+}
+
+fn item_resource() -> BigGlyph {
+    let mut g = BigGlyph::new();
+    g.fill(5, 6, 22, 20, SILVER);
+    g.frame(5, 6, 22, 20, BLACK);
+    g.fill(7, 8, 18, 6, WHITE);
+    g.fill(9, 16, 14, 1, GRAY);
+    g.fill(9, 19, 10, 1, GRAY);
+    g.fill(18, 16, 4, 6, NAVY);
+    g
+}
+
+fn item_service() -> BigGlyph {
+    let mut g = BigGlyph::new();
+    g.fill(8, 8, 16, 16, SILVER);
+    g.frame(8, 8, 16, 16, BLACK);
+    for (x, y, w, h) in [
+        (11, 3, 10, 5),
+        (11, 24, 10, 5),
+        (3, 11, 5, 10),
+        (24, 11, 5, 10),
+    ] {
+        g.fill(x, y, w, h, SILVER);
+        g.frame(x, y, w, h, BLACK);
+    }
+    g.fill(14, 14, 4, 4, NAVY);
+    g
+}
+
+fn item_thread() -> BigGlyph {
+    let mut g = BigGlyph::new();
+    g.frame(6, 6, 18, 18, NAVY);
+    g.frame(7, 7, 16, 16, NAVY);
+    g.line((10, 10), (21, 21), GREEN);
+    g.line((21, 21), (21, 15), GREEN);
+    g.line((21, 21), (15, 21), GREEN);
+    g
+}
+
+fn item_unit() -> BigGlyph {
+    let mut g = BigGlyph::new();
+    g.fill(4, 5, 16, 22, WHITE);
+    g.frame(4, 5, 16, 22, BLACK);
+    g.fill(11, 9, 16, 22, WHITE);
+    g.frame(11, 9, 16, 22, BLACK);
+    g.fill(14, 13, 10, 2, NAVY);
+    g.fill(14, 17, 10, 1, GRAY);
+    g.fill(14, 20, 8, 1, GRAY);
+    g.fill(14, 23, 9, 1, GRAY);
+    g
+}

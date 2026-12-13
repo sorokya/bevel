@@ -46,6 +46,8 @@ pub mod icon {
     pub const LINK: usize = 34;
     pub const HELP: usize = 35;
     pub const TIMER: usize = 36;
+    pub const VIEW_LARGE: usize = 37;
+    pub const VIEW_SMALL: usize = 38;
 }
 
 const CLEAR: Color = Color::new(0, 0, 0, 0);
@@ -146,7 +148,7 @@ pub fn images() -> ImageList {
 }
 
 fn glyphs() -> Vec<Image> {
-    let builders: [fn() -> Glyph; 37] = [
+    let builders: [fn() -> Glyph; 39] = [
         glyph_new_project,
         glyph_new_file,
         glyph_open,
@@ -184,6 +186,8 @@ fn glyphs() -> Vec<Image> {
         glyph_link,
         glyph_help,
         glyph_timer,
+        glyph_view_large,
+        glyph_view_small,
     ];
     builders.into_iter().map(|build| build().image()).collect()
 }
@@ -602,5 +606,252 @@ fn glyph_help() -> Glyph {
     g.line((9, 5), (9, 7), NAVY);
     g.line((9, 7), (7, 8), NAVY);
     g.fill(7, 10, 2, 2, NAVY);
+    g
+}
+
+/// Indices of the 32×32 New Project template glyphs.
+pub mod template {
+    pub const WINDOWS_APP: usize = 0;
+    pub const CLASS_LIBRARY: usize = 1;
+    pub const CONSOLE: usize = 2;
+    pub const EMPTY: usize = 3;
+    pub const CONTROL_LIBRARY: usize = 4;
+    pub const WEB_APP: usize = 5;
+    pub const SERVICE: usize = 6;
+    pub const SETUP: usize = 7;
+}
+
+/// A 32×32 original template glyph.
+struct BigGlyph {
+    pixels: [Color; 32 * 32],
+}
+
+impl BigGlyph {
+    fn new() -> Self {
+        Self {
+            pixels: [CLEAR; 32 * 32],
+        }
+    }
+
+    fn set(&mut self, x: i32, y: i32, color: Color) {
+        if (0..32).contains(&x) && (0..32).contains(&y) {
+            self.pixels[(y * 32 + x) as usize] = color;
+        }
+    }
+
+    fn fill(&mut self, x: i32, y: i32, width: i32, height: i32, color: Color) {
+        for py in y..y + height {
+            for px in x..x + width {
+                self.set(px, py, color);
+            }
+        }
+    }
+
+    fn frame(&mut self, x: i32, y: i32, width: i32, height: i32, color: Color) {
+        self.fill(x, y, width, 1, color);
+        self.fill(x, y + height - 1, width, 1, color);
+        self.fill(x, y, 1, height, color);
+        self.fill(x + width - 1, y, 1, height, color);
+    }
+
+    fn line(&mut self, from: (i32, i32), to: (i32, i32), color: Color) {
+        let (mut x0, mut y0) = from;
+        let (x1, y1) = to;
+        let dx = (x1 - x0).abs();
+        let dy = -(y1 - y0).abs();
+        let sx = if x0 < x1 { 1 } else { -1 };
+        let sy = if y0 < y1 { 1 } else { -1 };
+        let mut error = dx + dy;
+        loop {
+            self.set(x0, y0, color);
+            if x0 == x1 && y0 == y1 {
+                break;
+            }
+            let e2 = 2 * error;
+            if e2 >= dy {
+                error += dy;
+                x0 += sx;
+            }
+            if e2 <= dx {
+                error += dx;
+                y0 += sy;
+            }
+        }
+    }
+
+    fn image(&self) -> Image {
+        let mut rgba = Vec::with_capacity(32 * 32 * 4);
+        for pixel in &self.pixels {
+            rgba.extend_from_slice(&[pixel.r, pixel.g, pixel.b, pixel.a]);
+        }
+        Image::from_rgba(32, 32, rgba).expect("32×32 RGBA is a valid image")
+    }
+
+    fn image16(&self) -> Image {
+        let mut rgba = Vec::with_capacity(16 * 16 * 4);
+        for y in 0..16 {
+            for x in 0..16 {
+                let mut sum = [0u32; 4];
+                for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                    let pixel = self.pixels[((y * 2 + dy) * 32 + x * 2 + dx) as usize];
+                    for (channel, value) in sum.iter_mut().zip([pixel.r, pixel.g, pixel.b, pixel.a])
+                    {
+                        *channel += u32::from(value);
+                    }
+                }
+                for channel in sum {
+                    rgba.push((channel / 4) as u8);
+                }
+            }
+        }
+        Image::from_rgba(16, 16, rgba).expect("16×16 RGBA is a valid image")
+    }
+}
+
+/// The 32×32 template icons and their 16×16 versions for the small-icon toggle.
+pub fn template_images() -> (ImageList, ImageList) {
+    let builders: [fn() -> BigGlyph; 8] = [
+        template_windows_app,
+        template_class_library,
+        template_console,
+        template_empty,
+        template_control_library,
+        template_web_app,
+        template_service,
+        template_setup,
+    ];
+    let glyphs: Vec<BigGlyph> = builders.into_iter().map(|build| build()).collect();
+    let mut large = ImageList::new(32, 32);
+    let mut small = ImageList::new(16, 16);
+    for glyph in &glyphs {
+        large.add(&glyph.image());
+        small.add(&glyph.image16());
+    }
+    (large, small)
+}
+
+fn window_glyph(g: &mut BigGlyph, x: i32, y: i32, w: i32, h: i32, title: Color) {
+    g.fill(x, y, w, h, SILVER);
+    g.frame(x, y, w, h, BLACK);
+    g.fill(x + 1, y + 1, w - 2, 5, title);
+    g.fill(x + 1, y + 6, w - 2, h - 7, WHITE);
+}
+
+fn template_windows_app() -> BigGlyph {
+    let mut g = BigGlyph::new();
+    window_glyph(&mut g, 3, 5, 26, 21, NAVY);
+    g.fill(7, 15, 10, 3, SILVER);
+    g.frame(7, 15, 10, 3, BLACK);
+    g.fill(7, 21, 18, 3, SILVER);
+    g.frame(7, 21, 18, 3, BLACK);
+    g.fill(2, 2, 5, 5, BLUE);
+    g.frame(2, 2, 5, 5, BLACK);
+    g
+}
+
+fn template_class_library() -> BigGlyph {
+    let mut g = BigGlyph::new();
+    g.fill(7, 3, 18, 26, WHITE);
+    g.frame(7, 3, 18, 26, BLACK);
+    g.fill(10, 8, 12, 2, NAVY);
+    g.fill(10, 13, 8, 1, GRAY);
+    g.fill(10, 16, 10, 1, GRAY);
+    g.fill(10, 19, 7, 1, GRAY);
+    g.fill(4, 10, 4, 4, SILVER);
+    g.frame(4, 10, 4, 4, BLACK);
+    g.fill(24, 20, 4, 4, SILVER);
+    g.frame(24, 20, 4, 4, BLACK);
+    g
+}
+
+fn template_console() -> BigGlyph {
+    let mut g = BigGlyph::new();
+    g.fill(3, 7, 26, 20, BLACK);
+    g.frame(3, 7, 26, 20, GRAY);
+    g.fill(7, 12, 3, 3, GREEN);
+    g.fill(11, 13, 8, 1, GREEN);
+    g.fill(7, 19, 10, 1, SILVER);
+    g
+}
+
+fn template_empty() -> BigGlyph {
+    let mut g = BigGlyph::new();
+    g.fill(6, 5, 20, 24, WHITE);
+    g.frame(6, 5, 20, 24, BLACK);
+    for x in (8..25).step_by(3) {
+        g.fill(x, 8, 1, 1, GRAY);
+        g.fill(x, 26, 1, 1, GRAY);
+    }
+    for y in (8..27).step_by(3) {
+        g.fill(8, y, 1, 1, GRAY);
+        g.fill(24, y, 1, 1, GRAY);
+    }
+    g
+}
+
+fn template_control_library() -> BigGlyph {
+    let mut g = BigGlyph::new();
+    window_glyph(&mut g, 3, 5, 26, 21, TEAL);
+    g.fill(7, 15, 18, 3, SILVER);
+    g.frame(7, 15, 18, 3, BLACK);
+    g.fill(15, 13, 3, 7, NAVY);
+    g.frame(14, 12, 5, 9, BLACK);
+    g.fill(7, 21, 8, 3, WHITE);
+    g.frame(7, 21, 8, 3, GRAY);
+    g
+}
+
+fn template_web_app() -> BigGlyph {
+    let mut g = BigGlyph::new();
+    g.fill(8, 4, 20, 24, WHITE);
+    g.frame(8, 4, 20, 24, BLACK);
+    g.fill(11, 8, 14, 2, NAVY);
+    g.frame(14, 13, 12, 12, BLUE);
+    g.fill(15, 14, 10, 10, WHITE);
+    g.frame(19, 13, 2, 12, BLUE);
+    g.frame(14, 18, 12, 2, BLUE);
+    g
+}
+
+fn template_service() -> BigGlyph {
+    let mut g = BigGlyph::new();
+    g.fill(10, 10, 12, 12, SILVER);
+    g.frame(10, 10, 12, 12, BLACK);
+    for (x, y, w, h) in [(12, 4, 8, 6), (12, 22, 8, 6), (4, 12, 6, 8), (22, 12, 6, 8)] {
+        g.fill(x, y, w, h, SILVER);
+        g.frame(x, y, w, h, BLACK);
+    }
+    g.fill(14, 14, 4, 4, NAVY);
+    g
+}
+
+fn template_setup() -> BigGlyph {
+    let mut g = BigGlyph::new();
+    g.fill(4, 9, 24, 18, Color::rgb(0xc08040));
+    g.frame(4, 9, 24, 18, BLACK);
+    g.fill(4, 9, 24, 4, Color::rgb(0xe0b060));
+    g.fill(14, 9, 4, 18, SILVER);
+    g.frame(14, 9, 4, 18, GRAY);
+    g.line((8, 15), (12, 19), WHITE);
+    g.line((12, 19), (8, 23), WHITE);
+    g
+}
+
+fn glyph_view_large() -> Glyph {
+    let mut g = Glyph::new();
+    for (x, y) in [(2, 2), (9, 2), (2, 9), (9, 9)] {
+        g.fill(x, y, 5, 5, NAVY);
+        g.frame(x, y, 5, 5, BLACK);
+    }
+    g
+}
+
+fn glyph_view_small() -> Glyph {
+    let mut g = Glyph::new();
+    for y in [3, 7, 11] {
+        g.fill(2, y, 3, 2, NAVY);
+        g.frame(2, y, 3, 2, BLACK);
+        g.fill(7, y, 7, 1, GRAY);
+    }
     g
 }

@@ -167,7 +167,7 @@ impl ListCore {
     }
 
     /// Moves the caret to `row`, selecting as a click or key with these modifiers does.
-    fn go_to(&mut self, row: usize, shift: bool, ctrl: bool, toggle: bool) -> bool {
+    pub(crate) fn go_to(&mut self, row: usize, shift: bool, ctrl: bool, toggle: bool) -> bool {
         let before = (self.selected.clone(), self.caret);
         if self.multi && shift {
             let anchor = self.anchor.unwrap_or(row);

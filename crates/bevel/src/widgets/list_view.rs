@@ -1,5 +1,6 @@
-//! List views in report mode (comctl32's `SysListView32` with `LVS_REPORT`, VCL's
-//! `TListView` with `ViewStyle = vsReport`).
+//! List views in report, large-icon, small-icon and list modes (comctl32's `SysListView32`,
+//! VCL's `TListView`). Report mode is the default; the icon modes lay out images and labels
+//! and move the caret in two dimensions as Win32 does.
 //!
 //! Measured on Windows 2000 Task Manager: 17 px rows with 16×16 images (14 without), the
 //! image 2 px in, the label right after it with the text 2 px further, the selection over
@@ -10,7 +11,7 @@ use std::borrow::Cow;
 
 use crate::{
     color::Color,
-    geometry::{Point, Rect},
+    geometry::{Point, Rect, Size},
     image::ImageList,
     input::{Key, KeyEvent},
     paint::PaintCx,
@@ -38,6 +39,26 @@ const CELL_LEFT: i32 = 6;
 const CELL_RIGHT: i32 = 6;
 /// Pixels an arrow click or Left/Right scrolls sideways.
 const H_LINE: i32 = 8;
+/// Win32's large-icon item spacing at 96 DPI (`SM_CXICONSPACING`/`SM_CYICONSPACING`).
+const LARGE_CELL: i32 = 75;
+/// The smallest small-icon column: Win32's `SM_CXSMICONSPACING`.
+const SMALL_CELL_MIN: i32 = 75;
+/// Space between an icon and the wrapped label under it.
+const ICON_LABEL_GAP: i32 = 2;
+
+/// How a [`ListView`] shows its rows (VCL's `TListView.ViewStyle`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum ListViewStyle {
+    /// Rows with column headers (VCL's `vsReport`).
+    #[default]
+    Report,
+    /// A grid of 32×32 images with wrapped labels (VCL's `vsIcon`).
+    LargeIcon,
+    /// Sixteen-pixel images in columns of labels (VCL's `vsSmallIcon`).
+    SmallIcon,
+    /// A single column of sixteen-pixel images and labels (VCL's `vsList`).
+    List,
+}
 
 /// One row of a [`ListView`] (VCL's `TListItem`): a caption with an image in the first
 /// column, and text for the other columns.
@@ -178,7 +199,10 @@ pub struct ListView<M> {
     core: ListCore,
     /// Sideways scrolling, in pixels.
     hscroll: Scroll,
+    style: ListViewStyle,
     images: Option<ImageList>,
+    /// The 16×16 images for small-icon, list and report views when a separate list is set.
+    small_images: Option<ImageList>,
     row_select: bool,
     hide_selection: bool,
     show_header: bool,
@@ -213,7 +237,9 @@ impl<M: 'static> ListView<M> {
             item_rows: Vec::new(),
             core: ListCore::new(Rows::Count(0)),
             hscroll: Scroll::new(Orientation::Horizontal),
+            style: ListViewStyle::Report,
             images: None,
+            small_images: None,
             row_select: false,
             hide_selection: true,
             show_header: true,
@@ -290,10 +316,43 @@ impl<M: 'static> ListView<M> {
         self
     }
 
-    /// The small images the rows show (VCL's `SmallImages`).
+    /// The images the rows show (VCL's `LargeImages` in icon view, `SmallImages` otherwise).
     pub fn images(mut self, images: ImageList) -> Self {
         self.images = Some(images);
         self
+    }
+
+    /// The 16×16 images for report, list and small-icon views when they differ from the large
+    /// icon list (VCL's `SmallImages`).
+    pub fn small_images(mut self, images: ImageList) -> Self {
+        self.small_images = Some(images);
+        self
+    }
+
+    pub fn set_small_images(&mut self, images: ImageList) {
+        self.small_images = Some(images);
+    }
+
+    /// How the rows show: report, large icons, small icons or a plain list.
+    pub fn style(mut self, style: ListViewStyle) -> Self {
+        self.set_style(style);
+        self
+    }
+
+    /// Switches the view without sending a message. The scroll positions go back to the top,
+    /// as Win32's view switch does.
+    pub fn set_style(&mut self, style: ListViewStyle) {
+        if self.style == style {
+            return;
+        }
+        self.style = style;
+        self.header.offset = 0;
+        self.hscroll.set_pos(0);
+        self.core.scroll.set_pos(0);
+    }
+
+    pub fn view_style(&self) -> ListViewStyle {
+        self.style
     }
 
     /// Selects whole rows instead of the first column's label (VCL's `RowSelect`).
@@ -548,31 +607,103 @@ impl<M: 'static> ListView<M> {
 
     fn row_height(&self, font: Option<&Font>) -> i32 {
         let image = self
-            .images
-            .as_ref()
+            .active_images()
             .map_or(0, |list| list.image_size().height);
         (row_height(font) + 1).max(image + 1)
+    }
+
+    /// The image list the current view draws from: the large icons for large-icon view, the
+    /// small list (or the only list) otherwise.
+    fn active_images(&self) -> Option<&ImageList> {
+        if self.style == ListViewStyle::LargeIcon {
+            self.images.as_ref()
+        } else {
+            self.small_images.as_ref().or(self.images.as_ref())
+        }
+    }
+
+    /// A large-icon cell's width: Win32's 75 px spacing, widened for bigger images.
+    fn large_cell_width(&self) -> i32 {
+        let image = self
+            .images
+            .as_ref()
+            .map_or(0, |list| list.image_size().width);
+        LARGE_CELL.max(image + 8)
+    }
+
+    fn small_icon_height(&self) -> i32 {
+        self.active_images()
+            .map_or(16, |list| list.image_size().height)
+    }
+
+    /// A small-icon or list row's height: the icon or the text line, whichever is taller.
+    fn small_row_height(&self, font: Option<&Font>) -> i32 {
+        (row_height(font) + 1).max(self.small_icon_height() + 1)
+    }
+
+    /// A small-icon column's width, wide enough for the longest label in the list.
+    fn small_cell_width(&self, font: Option<&Font>) -> i32 {
+        let icon = self
+            .active_images()
+            .map_or(0, |list| list.image_size().width);
+        let sample = self.items.len().min(200);
+        let label = (0..sample)
+            .map(|item| {
+                crate::text::measure(font, &self.items.get(item).caption, TextStyle::default())
+                    .width
+            })
+            .max()
+            .unwrap_or(0);
+        SMALL_CELL_MIN.max(icon + 2 * LABEL_TEXT + label + 8)
+    }
+
+    /// The large-icon grid's column count for an area `width` wide.
+    fn icon_columns(&self, width: i32) -> usize {
+        (width / self.large_cell_width().max(1)).max(1) as usize
+    }
+
+    fn icon_bands(&self, width: i32) -> i32 {
+        let columns = self.icon_columns(width);
+        let count = self.items.len();
+        i32::try_from(count.div_ceil(columns)).unwrap_or(i32::MAX)
     }
 
     fn layout(&self, font: Option<&Font>, metrics: &ThemeMetrics) -> Layout {
         let size = self.base.size();
         let bar = metrics.scrollbar_size;
         let inner = Rect::from_origin_size(Point::default(), size).inset(BORDER);
-        let header_h = if self.show_header {
+        let header_h = if self.show_header && self.style == ListViewStyle::Report {
             HeaderCore::height(font, metrics)
         } else {
             0
         };
         let row = self.row_height(font);
-        let content = i64::try_from(self.display_len()).unwrap_or(i64::MAX) * i64::from(row);
-        let width = self.header.width();
+        let small_row = self.small_row_height(font);
+        let cell_h = LARGE_CELL.max(self.small_icon_height() + 8);
+        let small_w = self.small_cell_width(font);
+        let count = self.display_len();
         let (mut vbar, mut hbar) = (false, false);
         // Each bar takes room from the other direction: settle in two passes.
         for _ in 0..2 {
             let w = inner.width - if vbar { bar } else { 0 };
             let h = inner.height - header_h - if hbar { bar } else { 0 };
-            hbar = width > w;
-            vbar = content > i64::from(h);
+            let (content_w, content_h) = match self.style {
+                ListViewStyle::Report => (
+                    i64::from(self.header.width()),
+                    count as i64 * i64::from(row),
+                ),
+                ListViewStyle::List => (0i64, count as i64 * i64::from(small_row)),
+                ListViewStyle::LargeIcon => {
+                    (0i64, i64::from(self.icon_bands(w)) * i64::from(cell_h))
+                }
+                ListViewStyle::SmallIcon => {
+                    let per_column = (h / small_row.max(1)).max(1) as usize;
+                    let columns = count.div_ceil(per_column);
+                    (columns as i64 * i64::from(small_w), 0i64)
+                }
+            };
+            hbar = content_w > i64::from(w);
+            vbar = content_h > i64::from(h);
         }
         let client_w = inner.width - if vbar { bar } else { 0 };
         let client_h = inner.height - if hbar { bar } else { 0 };
@@ -586,16 +717,128 @@ impl<M: 'static> ListView<M> {
         }
     }
 
+    /// The scroll ranges the current style and size need, from the stored positions.
+    fn scroll_ranges(&self, layout: &Layout, font: Option<&Font>) -> (Scroll, Scroll) {
+        let mut v = self.core.scroll;
+        let mut h = self.hscroll;
+        h.line = H_LINE;
+        match self.style {
+            ListViewStyle::Report => {
+                v.set_range(
+                    self.display_len() as i32,
+                    ListCore::page(layout.rows.height, self.row_height(font)),
+                );
+                h.set_range(self.header.width(), layout.rows.width);
+            }
+            ListViewStyle::List => {
+                v.set_range(
+                    self.display_len() as i32,
+                    ListCore::page(layout.rows.height, self.small_row_height(font)),
+                );
+                h.set_range(0, 0);
+            }
+            ListViewStyle::LargeIcon => {
+                let bands = self.icon_bands(layout.rows.width);
+                let cell_h = LARGE_CELL.max(self.small_icon_height() + 8);
+                v.set_range(bands, ListCore::page(layout.rows.height, cell_h));
+                h.set_range(0, 0);
+            }
+            ListViewStyle::SmallIcon => {
+                let per_column = (layout.rows.height / self.small_row_height(font)).max(1) as usize;
+                let columns = self.items.len().div_ceil(per_column);
+                let width =
+                    i32::try_from(columns).unwrap_or(i32::MAX) * self.small_cell_width(font);
+                h.set_range(width, layout.rows.width);
+                v.set_range(1, 1);
+            }
+        }
+        (v, h)
+    }
+
     /// Updates both scroll ranges for the current size.
     fn sync(&mut self, font: Option<&Font>, metrics: &ThemeMetrics) -> Layout {
         let layout = self.layout(font, metrics);
-        let row = self.row_height(font);
-        self.core.fit(layout.rows.height, row);
-        self.hscroll
-            .set_range(self.header.width(), layout.rows.width);
-        self.hscroll.line = H_LINE;
-        self.header.offset = self.hscroll.pos();
+        let (v, h) = self.scroll_ranges(&layout, font);
+        self.core.scroll = v;
+        self.hscroll = h;
+        self.header.offset = h.pos();
         layout
+    }
+
+    /// The item under a point in an icon or list view.
+    fn item_at(&self, area: Rect, point: Point, font: Option<&Font>) -> Option<usize> {
+        if !area.contains(point) {
+            return None;
+        }
+        let x = point.x - area.x;
+        let y = point.y - area.y;
+        let index = match self.style {
+            ListViewStyle::LargeIcon => {
+                let cell_w = self.large_cell_width();
+                let cell_h = LARGE_CELL.max(self.small_icon_height() + 8);
+                let columns = self.icon_columns(area.width);
+                let column = (x / cell_w).max(0) as usize;
+                if column >= columns {
+                    return None;
+                }
+                (self.core.scroll.pos().max(0) as usize + (y / cell_h).max(0) as usize) * columns
+                    + column
+            }
+            ListViewStyle::SmallIcon => {
+                let row = self.small_row_height(font);
+                let per_column = (area.height / row).max(1) as usize;
+                let column =
+                    ((x + self.hscroll.pos()) / self.small_cell_width(font).max(1)).max(0) as usize;
+                column * per_column + (y / row).max(0) as usize
+            }
+            ListViewStyle::List => {
+                self.core.scroll.pos().max(0) as usize
+                    + (y / self.small_row_height(font)).max(0) as usize
+            }
+            ListViewStyle::Report => return None,
+        };
+        (index < self.items.len()).then_some(index)
+    }
+
+    /// Scrolls an item into view in an icon view.
+    fn ensure_icon_visible(&mut self, item: usize, area: Rect, font: Option<&Font>) {
+        match self.style {
+            ListViewStyle::LargeIcon => {
+                let columns = self.icon_columns(area.width);
+                let band = item / columns;
+                let page = (area.height / LARGE_CELL.max(self.small_icon_height() + 8)).max(1);
+                let top = self.core.scroll.pos() as usize;
+                if band < top {
+                    self.core.scroll.set_pos(band as i32);
+                } else if band >= top + page as usize {
+                    self.core.scroll.set_pos((band + 1 - page as usize) as i32);
+                }
+            }
+            ListViewStyle::SmallIcon => {
+                let row = self.small_row_height(font);
+                let per_column = (area.height / row).max(1) as usize;
+                let column = item / per_column;
+                let left = self.hscroll.pos() / self.small_cell_width(font).max(1);
+                if column < left as usize {
+                    self.hscroll
+                        .set_pos(column as i32 * self.small_cell_width(font));
+                } else {
+                    let cell = self.small_cell_width(font);
+                    let visible = (area.width / cell).max(1) as usize;
+                    if column >= left as usize + visible {
+                        self.hscroll.set_pos((column + 1 - visible) as i32 * cell);
+                    }
+                }
+            }
+            ListViewStyle::List => {
+                self.core.ensure_visible(item);
+            }
+            ListViewStyle::Report => {
+                if let Some(display) = self.display_of_item(item) {
+                    self.core.ensure_visible(display);
+                }
+            }
+        }
     }
 
     fn report(&self, changed: Changed, cx: &mut EventCx<'_, M>) {
@@ -619,7 +862,7 @@ impl<M: 'static> ListView<M> {
         font: Option<&Font>,
     ) -> (Option<Rect>, Rect) {
         let first = self.header.columns.first().map_or(0, |c| c.width);
-        let image = self.images.as_ref().map(|list| {
+        let image = self.active_images().map(|list| {
             let size = list.image_size();
             Rect::new(
                 IMAGE_X,
@@ -712,7 +955,7 @@ impl<M: 'static> ListView<M> {
                     .fill_rect(if self.row_select { full } else { label }, sel_back);
             }
             if let (Some(image_rect), Some(list), Some(index)) =
-                (image, self.images.as_ref(), item.image)
+                (image, self.active_images(), item.image)
                 && let Some(picture) = list.get(index)
             {
                 let dest = image_rect.translate(Point::new(x0, 0));
@@ -774,6 +1017,245 @@ impl<M: 'static> ListView<M> {
         }
         cx.list().pop_clip();
     }
+    fn paint_large_icons(&self, cx: &mut PaintCx<'_>, area: Rect) {
+        let s = cx.scheme;
+        let font = cx.text.font;
+        let style = cx.ui_style();
+        let row = crate::text::measure(font, "Ag", TextStyle::default())
+            .height
+            .max(1);
+        let cell_w = self.large_cell_width();
+        let cell_h = LARGE_CELL.max(self.small_icon_height() + 8);
+        let columns = self.icon_columns(area.width);
+        let top = self.core.scroll.pos().max(0) as usize;
+        let show = self.focused || !self.hide_selection;
+        let (sel_back, sel_text) = if self.focused {
+            (s.highlight, s.highlight_text)
+        } else {
+            (s.button_face, s.button_text)
+        };
+        let text_color = if self.base.enabled {
+            s.window_text
+        } else {
+            s.gray_text
+        };
+        let icon_size = self
+            .images
+            .as_ref()
+            .map_or(32, |list| list.image_size().height);
+        let label_top = icon_size + ICON_LABEL_GAP;
+        let max_lines = ((cell_h - label_top - 2) / row).max(1) as usize;
+        cx.list().push_clip(area);
+        for item in 0..self.items.len() {
+            let band = item / columns;
+            if band < top {
+                continue;
+            }
+            let y = area.y + (band - top) as i32 * cell_h;
+            if y >= area.bottom() {
+                break;
+            }
+            let column = item % columns;
+            let x = area.x + column as i32 * cell_w;
+            let entry = self.items.get(item);
+            let selected = show && self.core.selected.contains(&item);
+            let caret = self.focused && self.core.caret.map_or(item == 0, |c| c == item);
+            if let (Some(list), Some(index)) = (self.images.as_ref(), entry.image) {
+                let size = list.image_size();
+                let dest = Rect::new(
+                    x + (cell_w - size.width) / 2,
+                    y + 2,
+                    size.width,
+                    size.height,
+                );
+                if let Some(picture) = list.get(index) {
+                    cx.image(dest, picture);
+                    if selected && self.focused {
+                        let mask = picture.silhouette().clone();
+                        let source = Rect::from_origin_size(Point::default(), mask.size());
+                        let tint = Color::new(sel_back.r, sel_back.g, sel_back.b, 0x80);
+                        cx.image_part(dest, &mask, source, tint);
+                    }
+                }
+            }
+            let label_width = (cell_w - 6).max(1);
+            if selected {
+                // Win32 unwraps the selected item's label and highlights the whole line.
+                let text = ellipsize(font, &entry.caption, (area.width - 4).max(1), style);
+                let width = cx.measure(&text, style).width;
+                let left = x + (cell_w - width) / 2;
+                let bounds = Rect::new(left, y + label_top, width.max(1), row + 2);
+                if !cx.nine_slice_named("ListView.Item.Selected", bounds) {
+                    cx.list().fill_rect(bounds, sel_back);
+                }
+                cx.list().push_clip(area);
+                cx.text(
+                    Point::new(left, y + label_top + 1),
+                    &text,
+                    sel_text,
+                    style,
+                    None,
+                );
+                cx.list().pop_clip();
+                if caret {
+                    cx.focus_rect_over(bounds, sel_back);
+                }
+            } else {
+                let label = crate::widgets::Label::new(entry.caption.as_str())
+                    .show_accel_char(false)
+                    .word_wrap(true);
+                let lines = label.lines(&entry.caption, font, style, label_width);
+                let shown = lines.len().min(max_lines);
+                let mut block = Rect::new(x + 2, y + label_top, cell_w - 4, 0);
+                for (n, (_, line)) in lines.iter().enumerate().take(shown) {
+                    let last = n + 1 == lines.len().min(max_lines);
+                    let text = if last && lines.len() > max_lines {
+                        ellipsize(font, line, label_width, style)
+                    } else {
+                        Cow::Borrowed(line.as_str())
+                    };
+                    let width = cx.measure(&text, style).width;
+                    let left = x + (cell_w - width) / 2;
+                    let line_rect = Rect::new(left, y + label_top + n as i32 * row, width, row);
+                    cx.text(
+                        Point::new(left, line_rect.y),
+                        &text,
+                        text_color,
+                        style,
+                        None,
+                    );
+                    block.height += row;
+                }
+                if caret {
+                    let ring =
+                        Rect::new(block.x - 2, block.y - 1, block.width + 4, block.height + 2);
+                    cx.focus_rect_over(ring, s.window);
+                }
+            }
+        }
+        cx.list().pop_clip();
+    }
+
+    /// The icon, label and selected label rectangle for a compact (small-icon or list) row.
+    fn small_item_rects(
+        &self,
+        item: usize,
+        bounds: Rect,
+        font: Option<&Font>,
+    ) -> (Option<Rect>, Rect) {
+        let entry = self.items.get(item);
+        let size = self
+            .active_images()
+            .map_or(Size::default(), |list| list.image_size());
+        let icon = (size.width > 0).then(|| {
+            Rect::new(
+                bounds.x + 2,
+                bounds.y + (bounds.height - size.height) / 2,
+                size.width,
+                size.height,
+            )
+        });
+        let left = icon.map_or(bounds.x + 2, |r| r.right() + LABEL_TEXT);
+        let text = crate::text::measure(font, &entry.caption, TextStyle::default()).width;
+        let width = (text + 2 * LABEL_TEXT + 1)
+            .min(bounds.right() - left)
+            .max(0);
+        (icon, Rect::new(left, bounds.y, width, bounds.height))
+    }
+
+    fn paint_compact(&self, cx: &mut PaintCx<'_>, area: Rect, small_icons: bool) {
+        let s = cx.scheme;
+        let font = cx.text.font;
+        let style = cx.ui_style();
+        let show = self.focused || !self.hide_selection;
+        let (sel_back, sel_text) = if self.focused {
+            (s.highlight, s.highlight_text)
+        } else {
+            (s.button_face, s.button_text)
+        };
+        let text_color = if self.base.enabled {
+            s.window_text
+        } else {
+            s.gray_text
+        };
+        let row = self.small_row_height(font);
+        let cell_w = self.small_cell_width(font);
+        let per_column = if small_icons {
+            (area.height / row).max(1) as usize
+        } else {
+            self.items.len().max(1)
+        };
+        let x_offset = if small_icons { self.hscroll.pos() } else { 0 };
+        let first = if small_icons {
+            (x_offset / cell_w).max(0) as usize
+        } else {
+            self.core.scroll.pos().max(0) as usize
+        };
+        cx.list().push_clip(area);
+        for index in first.. {
+            if index >= self.items.len() {
+                break;
+            }
+            let (column, line) = if small_icons {
+                (index / per_column, index % per_column)
+            } else {
+                (0, index - first)
+            };
+            let x = area.x + column as i32 * cell_w - x_offset;
+            let y = area.y + line as i32 * row;
+            if small_icons {
+                if x >= area.right() {
+                    break;
+                }
+                if x + cell_w <= area.x {
+                    continue;
+                }
+            } else if y >= area.bottom() {
+                break;
+            }
+            let bounds = Rect::new(x, y, if small_icons { cell_w } else { area.width }, row);
+            let (icon, label) = self.small_item_rects(index, bounds, font);
+            let selected = show && self.core.selected.contains(&index);
+            if selected {
+                let highlight = Rect::new(label.x - LABEL_TEXT, label.y, label.width + 1, row);
+                if !cx.nine_slice_named("ListView.Item.Selected", highlight) {
+                    cx.list().fill_rect(highlight, sel_back);
+                }
+            }
+            if let (Some(dest), Some(list), Some(image)) =
+                (icon, self.active_images(), self.items.get(index).image)
+                && let Some(picture) = list.get(image)
+            {
+                cx.image(dest, picture);
+                if selected && self.focused {
+                    let mask = picture.silhouette().clone();
+                    let source = Rect::from_origin_size(Point::default(), mask.size());
+                    let tint = Color::new(sel_back.r, sel_back.g, sel_back.b, 0x80);
+                    cx.image_part(dest, &mask, source, tint);
+                }
+            }
+            let caption = self.items.get(index).caption.clone();
+            let text = ellipsize(font, &caption, (label.width - 2 * LABEL_TEXT).max(0), style);
+            cx.list().push_clip(label);
+            cx.text(
+                Point::new(
+                    label.x + LABEL_TEXT,
+                    y + (row - crate::text::measure(font, "Ag", style).height) / 2,
+                ),
+                &text,
+                if selected { sel_text } else { text_color },
+                style,
+                None,
+            );
+            cx.list().pop_clip();
+            let caret = self.focused && self.core.caret.map_or(index == 0, |c| c == index);
+            if caret {
+                let ring = Rect::new(label.x - LABEL_TEXT, label.y, label.width + 1, row);
+                cx.focus_rect_over(ring, if selected { sel_back } else { s.window });
+            }
+        }
+        cx.list().pop_clip();
+    }
 }
 
 impl<M: 'static> Default for ListView<M> {
@@ -793,7 +1275,11 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
 
     fn accessible(&self) -> Accessible {
         Accessible {
-            role: Role::Table,
+            role: if self.style == ListViewStyle::Report {
+                Role::Table
+            } else {
+                Role::List
+            },
             name: String::new(),
             value: self
                 .selection()
@@ -823,7 +1309,10 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
 
     fn cursor(&self, point: Point) -> Cursor {
         let layout = self.layout(None, &ThemeMetrics::default());
-        if self.show_header && (self.header_mouse || layout.header.contains(point)) {
+        if self.style == ListViewStyle::Report
+            && self.show_header
+            && (self.header_mouse || layout.header.contains(point))
+        {
             self.header.cursor(point - layout.header.origin())
         } else {
             Cursor::Arrow
@@ -835,29 +1324,30 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
         let metrics = *cx.metrics();
         let rect = cx.rect;
         let font = cx.text.font;
-        let row = self.row_height(font);
         if !cx.nine_slice_named("ListView.Field.Normal", rect) {
             cx.list().fill_rect(rect, s.window);
             cx.edge(rect, Edge::Sunken);
         }
         let layout = self.layout(font, &metrics);
         let origin = rect.origin();
-        if self.show_header {
+        if self.show_header && self.style == ListViewStyle::Report {
             self.header.paint(cx, layout.header.translate(origin));
         }
-        self.paint_rows(cx, layout.rows.translate(origin), row);
+        let area = layout.rows.translate(origin);
+        match self.style {
+            ListViewStyle::Report => self.paint_rows(cx, area, self.row_height(font)),
+            ListViewStyle::LargeIcon => self.paint_large_icons(cx, area),
+            ListViewStyle::SmallIcon => self.paint_compact(cx, area, true),
+            ListViewStyle::List => self.paint_compact(cx, area, false),
+        }
+        let (vscroll, hscroll) = self.scroll_ranges(&layout, font);
         if let Some(bar) = layout.vbar {
-            let mut scroll = self.core.scroll;
-            scroll.set_range(
-                i32::try_from(self.display_len()).unwrap_or(i32::MAX),
-                ListCore::page(layout.rows.height, row),
-            );
+            let mut scroll = vscroll;
             scroll.enabled = self.base.enabled;
             scroll.paint(cx, bar.translate(origin));
         }
         if let Some(bar) = layout.hbar {
-            let mut scroll = self.hscroll;
-            scroll.set_range(self.header.width(), layout.rows.width);
+            let mut scroll = hscroll;
             scroll.enabled = self.base.enabled;
             scroll.paint(cx, bar.translate(origin));
         }
@@ -887,7 +1377,11 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
                 return;
             }
         }
-        if self.header_mouse || (down && self.show_header && layout.header.contains(event.position))
+        if self.header_mouse
+            || (down
+                && self.style == ListViewStyle::Report
+                && self.show_header
+                && layout.header.contains(event.position))
         {
             self.header_mouse = event.kind != PointerKind::Up;
             let mut local = event;
@@ -905,6 +1399,40 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
             }
             if matches!(action, Some(HeaderAction::Resize(_))) {
                 self.sync(font, &metrics);
+            }
+            return;
+        }
+        if self.style != ListViewStyle::Report {
+            if !down {
+                return;
+            }
+            if let Some(item) = self.item_at(layout.rows, event.position, font) {
+                let changed = self.core.go_to(item, event.shift, event.ctrl, true);
+                self.ensure_icon_visible(item, layout.rows, font);
+                self.report(
+                    Changed {
+                        selection: changed,
+                        redraw: true,
+                    },
+                    cx,
+                );
+                if event.clicks == 2
+                    && let Some(message) = &self.on_activate
+                {
+                    cx.emit(message(item));
+                }
+            } else if layout.rows.contains(event.position) {
+                // A click past the last item clears the selection.
+                let had = !self.core.selected.is_empty();
+                self.core.selected.clear();
+                self.core.caret = None;
+                self.report(
+                    Changed {
+                        selection: had,
+                        redraw: true,
+                    },
+                    cx,
+                );
             }
             return;
         }
@@ -976,7 +1504,7 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
                 }
                 return true;
             }
-            Key::Left | Key::Right => {
+            Key::Left | Key::Right if self.style == ListViewStyle::Report => {
                 let step = if event.key == Key::Left {
                     -H_LINE
                 } else {
@@ -989,6 +1517,98 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
                 return true;
             }
             _ => {}
+        }
+        if self.style != ListViewStyle::Report {
+            if self.style == ListViewStyle::List {
+                return match self.core.key(event) {
+                    Some(changed) => {
+                        self.report(changed, cx);
+                        true
+                    }
+                    None => false,
+                };
+            }
+            let font = cx.font();
+            let layout = self.layout(font, &cx.metrics);
+            let area = layout.rows;
+            let len = self.items.len();
+            if len == 0 {
+                return false;
+            }
+            let last = len - 1;
+            let no_caret = self.core.caret.is_none();
+            let caret = self.core.caret.unwrap_or(0).min(last);
+            let target = match self.style {
+                ListViewStyle::LargeIcon => {
+                    let columns = self.icon_columns(area.width);
+                    let page = (area.height / LARGE_CELL.max(self.small_icon_height() + 8)).max(1)
+                        as usize;
+                    if no_caret
+                        && !matches!(
+                            event.key,
+                            Key::Home | Key::End | Key::PageUp | Key::PageDown
+                        )
+                    {
+                        Some(0)
+                    } else {
+                        match event.key {
+                            Key::Left if !caret.is_multiple_of(columns) => Some(caret - 1),
+                            Key::Right if caret % columns + 1 < columns && caret < last => {
+                                Some(caret + 1)
+                            }
+                            Key::Up => Some(caret.saturating_sub(columns)),
+                            Key::Down => Some((caret + columns).min(last)),
+                            Key::Home => Some(0),
+                            Key::End => Some(last),
+                            Key::PageUp => Some(caret.saturating_sub(columns * page)),
+                            Key::PageDown => Some((caret + columns * page).min(last)),
+                            _ => None,
+                        }
+                    }
+                }
+                ListViewStyle::SmallIcon => {
+                    let row = self.small_row_height(font);
+                    let per_column = (area.height / row).max(1) as usize;
+                    if no_caret
+                        && !matches!(
+                            event.key,
+                            Key::Home | Key::End | Key::PageUp | Key::PageDown
+                        )
+                    {
+                        Some(0)
+                    } else {
+                        match event.key {
+                            Key::Up if !caret.is_multiple_of(per_column) => Some(caret - 1),
+                            Key::Down if caret % per_column + 1 < per_column && caret < last => {
+                                Some(caret + 1)
+                            }
+                            Key::Left => Some(caret.saturating_sub(per_column)),
+                            Key::Right => Some((caret + per_column).min(last)),
+                            Key::Home => Some(0),
+                            Key::End => Some(last),
+                            Key::PageUp => Some(caret.saturating_sub(per_column)),
+                            Key::PageDown => Some((caret + per_column).min(last)),
+                            _ => None,
+                        }
+                    }
+                }
+                _ => None,
+            };
+            let Some(target) = target else {
+                return false;
+            };
+            let changed =
+                self.core
+                    .go_to(target, event.modifiers.shift, event.modifiers.ctrl, false);
+            self.ensure_icon_visible(target, area, font);
+            self.report(
+                Changed {
+                    selection: changed,
+                    redraw: true,
+                },
+                cx,
+            );
+            return true;
         }
         match self.core.key(event) {
             Some(mut changed) => {
@@ -1035,9 +1655,15 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
     fn wheel(&mut self, event: crate::widget::WheelEvent, cx: &mut EventCx<'_, M>) -> bool {
         let metrics = cx.metrics;
         self.sync(cx.font(), &metrics);
-        let scrolled = if event.horizontal {
+        let horizontal = event.horizontal || self.style == ListViewStyle::SmallIcon;
+        let scrolled = if horizontal {
+            let step = if event.horizontal {
+                event.lines * self.hscroll.line
+            } else {
+                event.lines * self.small_cell_width(cx.font())
+            };
             let pos = self.hscroll.pos();
-            let scrolled = self.hscroll.set_pos(pos + event.lines * self.hscroll.line);
+            let scrolled = self.hscroll.set_pos(pos + step);
             self.header.offset = self.hscroll.pos();
             scrolled
         } else {
@@ -1124,5 +1750,31 @@ mod tests {
         v.select(Some(1));
         assert_eq!(v.selection(), Some(1));
         assert_eq!(v.group_list().len(), 1);
+    }
+
+    #[test]
+    fn icon_view_hit_tests_follow_the_grid() {
+        let mut v = ListView::<u8>::new()
+            .style(ListViewStyle::LargeIcon)
+            .items((0..7).map(|i| ListItem::new(format!("Item {i}"))));
+        // The default 250 px width fits three 75 px cells.
+        assert_eq!(v.icon_columns(250), 3);
+        let area = Rect::new(0, 0, 250, 150);
+        assert_eq!(v.item_at(area, Point::new(10, 10), None), Some(0));
+        assert_eq!(v.item_at(area, Point::new(80, 10), None), Some(1));
+        assert_eq!(v.item_at(area, Point::new(160, 10), None), Some(2));
+        assert_eq!(v.item_at(area, Point::new(230, 10), None), None);
+        assert_eq!(v.item_at(area, Point::new(10, 80), None), Some(3));
+        assert_eq!(v.item_at(area, Point::new(10, 160), None), None);
+        v.core.scroll.set_range(3, 2);
+        v.core.scroll.set_pos(1);
+        assert_eq!(v.item_at(area, Point::new(10, 10), None), Some(3));
+
+        v.set_style(ListViewStyle::SmallIcon);
+        assert_eq!(v.view_style(), ListViewStyle::SmallIcon);
+        assert_eq!(v.item_at(area, Point::new(10, 10), None), Some(0));
+        assert_eq!(v.item_at(area, Point::new(10, 140), None), None);
+        v.set_style(ListViewStyle::List);
+        assert_eq!(v.item_at(area, Point::new(10, 40), None), Some(2));
     }
 }

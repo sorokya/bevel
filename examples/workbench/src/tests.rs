@@ -622,3 +622,134 @@ fn the_font_and_colour_dialogs_write_the_model_and_the_grid() {
         Some(&bevel::Value::Color(bevel::Color::rgb(0x112233)))
     );
 }
+
+#[test]
+fn new_project_dialog_updates_the_path_and_toggles_more() {
+    let mut h = harness();
+    h.send(Msg::NewProject);
+    h.render();
+    h.assert_snapshot("workbench_new_project");
+    let (mode, name, path, more, extra, templates, toolbar) = {
+        let dialog = h.app().new_item.as_ref().expect("the dialog is open");
+        (
+            dialog.mode,
+            dialog.name.expect("the project dialog has a Name box"),
+            dialog.path.expect("the project dialog has a path label"),
+            dialog.more.expect("the project dialog has a More button"),
+            dialog
+                .extra_dir
+                .expect("the project dialog has the extra row"),
+            dialog.templates,
+            dialog.toolbar,
+        )
+    };
+    assert_eq!(mode, super::new_project::Mode::Project);
+
+    h.focus_widget(name);
+    h.ui()[name].select_all();
+    h.type_text("MyApp");
+    assert_eq!(
+        h.ui()[path].caption(),
+        "Project will be created at C:\\Projects\\MyApp"
+    );
+
+    assert!(!h.ui()[extra].is_visible());
+    h.send(Msg::NewItemAction(
+        super::new_project::NewProjectAction::More,
+    ));
+    h.render();
+    assert!(h.ui()[extra].is_visible());
+    assert_eq!(h.ui()[more].caption(), "&Less");
+    h.assert_snapshot("workbench_new_project_more");
+
+    // The small-icon toolbar button switches the template list, as the real dialog does.
+    h.send(Msg::NewItemAction(
+        super::new_project::NewProjectAction::Style(bevel::ListViewStyle::SmallIcon),
+    ));
+    h.render();
+    assert_eq!(
+        h.ui()[templates].view_style(),
+        bevel::ListViewStyle::SmallIcon
+    );
+    assert!(h.ui()[toolbar].is_down(1));
+    h.assert_snapshot("workbench_new_project_small");
+
+    h.send(Msg::Theme(ThemeChoice::Xp));
+    h.assert_snapshot("workbench_new_project_xp");
+    h.send(Msg::Theme(ThemeChoice::Vista));
+    h.assert_snapshot("workbench_new_project_vista");
+    h.send(Msg::Theme(ThemeChoice::Classic));
+}
+
+#[test]
+fn new_project_keyboard_runs_and_escape_cancels() {
+    let mut h = harness();
+    h.send(Msg::NewProject);
+    h.render();
+    let templates = h.app().new_item.as_ref().unwrap().templates;
+    h.focus_widget(templates);
+    // The first template is selected; Right moves to Class Library, Left returns.
+    h.press_key(Key::Right, Modifiers::NONE);
+    assert_eq!(h.ui()[templates].selection(), Some(1));
+    h.press_key(Key::Left, Modifiers::NONE);
+    assert_eq!(h.ui()[templates].selection(), Some(0));
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert!(h.app().new_item.is_none(), "Enter accepts the template");
+    assert_eq!(h.app().created_docs.len(), 1);
+
+    h.send(Msg::NewProject);
+    h.render();
+    let templates = h.app().new_item.as_ref().unwrap().templates;
+    h.focus_widget(templates);
+    h.press_key(Key::Escape, Modifiers::NONE);
+    assert!(h.app().new_item.is_none(), "Escape cancels");
+    assert_eq!(h.app().created_docs.len(), 1, "cancel creates nothing");
+}
+
+#[test]
+fn new_project_creates_a_solution_node_and_opens_the_main_file() {
+    let mut h = harness();
+    h.send(Msg::NewProject);
+    h.render();
+    let (name, solution) = {
+        let dialog = h.app().new_item.as_ref().unwrap();
+        (dialog.name.unwrap(), h.app().solution)
+    };
+    h.focus_widget(name);
+    h.ui()[name].select_all();
+    h.type_text("MyApp");
+    h.send(Msg::NewItemResult(bevel::ModalResult::Ok));
+    h.render();
+
+    assert!(h.app().new_item.is_none(), "OK closes the dialog");
+    assert_eq!(h.app().created_docs.len(), 1);
+    let doc = h.app().created_docs[0];
+    assert_eq!(h.ui()[doc].title(), "Form1.cs");
+    assert!(h.ui()[solution].find("project2").is_some());
+    assert!(h.ui()[solution].find("project2:file0").is_some());
+    let status = h.app().status;
+    assert_eq!(
+        h.ui()[status].text(0),
+        Some("Created project MyApp at C:\\Projects")
+    );
+}
+
+#[test]
+fn new_file_dialog_opens_a_document() {
+    let mut h = harness();
+    h.send(Msg::NewFile);
+    h.render();
+    h.assert_snapshot("workbench_new_file");
+    assert_eq!(
+        h.app().new_item.as_ref().unwrap().mode,
+        super::new_project::Mode::File
+    );
+    h.send(Msg::NewItemAction(
+        super::new_project::NewProjectAction::Template(Some(3)),
+    ));
+    h.send(Msg::NewItemResult(bevel::ModalResult::Ok));
+    h.render();
+    assert_eq!(h.app().created_docs.len(), 1);
+    let doc = h.app().created_docs[0];
+    assert_eq!(h.ui()[doc].title(), "Class.cs");
+}

@@ -59,6 +59,13 @@ View to reopen a closed pane, and Window → Reset Layout to restore the default
 - **Task List** is a `ListView` with `!/Description/File/Line` columns; double-clicking a row
   opens Form1.cs and puts the caret on that line. **Find Results** is the same with search
   hits.
+- **File → New → Project… / File…** are the 2002 two-pane creation dialogs: a 536×420 client
+  modal with a project-types tree, a templates `ListView` (32×32 original glyphs and 16×16
+  small icons toggled from the two small buttons), a description line, Name and Location,
+  the live "Project will be created at …" line and a More/Less section. OK really adds a
+  project node with its default files to Solution Explorer and opens the main file as a
+  document; New File opens the chosen file kind. The measurements and derived details are in
+  [docs/milestones/M6.md](../../docs/milestones/M6.md).
 
 `GAPS.md` lists everything the real environment does that this demo cannot, with an API
 suggestion for each, and separates the gaps this example closed in bevel from the ones it only
@@ -112,6 +119,10 @@ measurements and colours were taken; no pixels or artwork were copied.
 | Flat hot fill | `#b6bed2` on Classic `#0a246a` | `lerp(highlight, window, 0.70)` |
 | Toolbar gripper | ~9 px, two dotted columns | 9 px, 1 px dots every 2 px |
 | Flat toolbar background | slightly lighter than the face | `lerp(button_face, window, 0.10)` |
+| New Project client | ~536×420, project-types tree ~168 wide, templates list ~334 wide | 536×420 (form 542×446 outer) |
+| New Project template cell | 32 px icon, 75 px Win32 spacing, description line under the lists | 75×75 cell, 30 px description |
+| New Project Name/Location rows | 21 px edits at y 270/298, Browse 80×23 | same |
+| New Project buttons | 75×23 at x 293/374/455 | same |
 
 Derived, not seen in the references:
 
@@ -131,6 +142,11 @@ Derived, not seen in the references:
   the pressed tints exactly.
 - The right column's two groups use the new per-zone group support: the group tab strip and a
   3 px splitter separate Solution Explorer from Properties, as VS2002 does.
+- The New Project dialog's exact inner offsets are derived from the published screenshots'
+  proportions (no lossless capture was used); the outer frame/caption allowance is the Classic
+  theme's. More/Less reserves a fixed row instead of growing the form, and Browse reports a
+  status line because bevel has no folder picker. The project-type/template names, glyphs and
+  descriptions are original stand-ins.
 
 ## Theme fonts
 
@@ -166,7 +182,12 @@ and Vista UI faces and OFL-1.1 for the Vista menu/caption faces and bevel Mono. 
   reopens a closed pane, and Window → Reset Layout restores the auto-hidden left panes;
 - the two right groups are stacked with only their tab strip and splitter between them, the
   status panel fits the longest theme text in every face, the auto-hidden strips leave the
-  designer room, and the gutter follows the code page.
+  designer room, and the gutter follows the code page;
+- the New Project dialog updates its generated path as Name changes, More shows the extra
+  solution row, and the second toolbar button switches the templates to small icons
+  (`workbench_new_project`, `workbench_new_project_more`, `workbench_new_project_small`);
+  OK adds a project node with its files and opens `Form1.cs`; the New File dialog opens a
+  document (`workbench_new_file`).
 
 `cargo xtask web-test` runs `tests/web/workbench.spec.ts` in Chromium (WebGL2 and WebGPU): the
 first frame, opening the designer from the Start Page, selecting button1, View → Theme → XP,
