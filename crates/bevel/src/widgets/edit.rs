@@ -5,7 +5,9 @@ use std::cell::Cell;
 use crate::{
     geometry::{Point, Rect, Size},
     input::{Key, KeyEvent},
+    menu::{Menu, MenuItem},
     paint::PaintCx,
+    popup::Placement,
     text::{Font, TextStyle, measure, prefix_widths},
     theme::Edge,
     widget::{
@@ -141,6 +143,14 @@ impl EditText {
             end += 1;
         }
         (start, end)
+    }
+
+    /// Selects the logical line containing `index` and its line break, as a triple-click in
+    /// a multiline edit does (the break goes along, so typing replaces the whole line).
+    pub fn select_line(&mut self, index: usize) {
+        let (start, end) = self.line_bounds(index.min(self.len()));
+        let end = if end < self.len() { end + 1 } else { end };
+        self.select(start, end);
     }
 
     /// Selects the word at `index` and the spaces after it without crossing the line break,
@@ -325,6 +335,65 @@ impl EditText {
     }
 }
 
+/// The commands of the built-in text-control context menu (Win32's system EDIT menu).
+pub(crate) const TEXT_MENU_UNDO: u64 = 0;
+pub(crate) const TEXT_MENU_CUT: u64 = 1;
+pub(crate) const TEXT_MENU_COPY: u64 = 2;
+pub(crate) const TEXT_MENU_PASTE: u64 = 3;
+pub(crate) const TEXT_MENU_DELETE: u64 = 4;
+pub(crate) const TEXT_MENU_SELECT_ALL: u64 = 5;
+
+/// What the built-in text menu enables, from the control's state.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct TextMenuState {
+    pub can_undo: bool,
+    pub has_selection: bool,
+    pub read_only: bool,
+    /// The clipboard had text when the menu opened.
+    pub clipboard: bool,
+    pub empty: bool,
+    /// The whole text is selected, so Select All has nothing to add.
+    pub all_selected: bool,
+}
+
+/// The Win32 EDIT control's context menu: Undo, Cut, Copy, Paste, Delete, Select All, with
+/// the items enabled from `state`.
+pub(crate) fn text_context_menu<M>(state: TextMenuState) -> Menu<M> {
+    Menu::new()
+        .item(
+            MenuItem::new("&Undo")
+                .command(TEXT_MENU_UNDO)
+                .enabled(state.can_undo),
+        )
+        .separator()
+        .item(
+            MenuItem::new("Cu&t")
+                .command(TEXT_MENU_CUT)
+                .enabled(state.has_selection && !state.read_only),
+        )
+        .item(
+            MenuItem::new("&Copy")
+                .command(TEXT_MENU_COPY)
+                .enabled(state.has_selection),
+        )
+        .item(
+            MenuItem::new("&Paste")
+                .command(TEXT_MENU_PASTE)
+                .enabled(state.clipboard && !state.read_only),
+        )
+        .item(
+            MenuItem::new("&Delete")
+                .command(TEXT_MENU_DELETE)
+                .enabled(state.has_selection && !state.read_only),
+        )
+        .separator()
+        .item(
+            MenuItem::new("Select &All")
+                .command(TEXT_MENU_SELECT_ALL)
+                .enabled(!state.empty && !state.all_selected),
+        )
+}
+
 /// A single-line edit box (VCL's `TEdit`).
 ///
 /// Typing, selection with the mouse and keyboard, the clipboard (Ctrl+X/C/V, Shift+Del,
@@ -459,6 +528,11 @@ impl<M: 'static> Edit<M> {
         self.text.set_text(&text.into());
     }
 
+    /// The caret's character index (Memo has the same accessor).
+    pub fn caret(&self) -> usize {
+        self.text.caret()
+    }
+
     /// Drops the focus without an event context, for a grid that paints a passive editor for
     /// its selected row (no caret or selection band).
     pub(crate) fn clear_focus(&mut self) {
@@ -483,11 +557,6 @@ impl<M: 'static> Edit<M> {
     /// The selected text.
     pub fn selected_text(&self) -> String {
         self.text.selected_text()
-    }
-
-    /// The caret's character index.
-    pub fn caret(&self) -> usize {
-        self.text.caret()
     }
 
     /// Selects chars `start..end`.
@@ -592,7 +661,16 @@ impl<M: 'static> Edit<M> {
             }
             Key::Insert if m.ctrl => self.copy(cx),
             Key::Insert if m.shift && !self.read_only => cx.request_paste(),
-            Key::Char('a') if m.command() => self.text.select_all(),
+            Key::Char('a') if m.command() => {
+                // The Edit control's keyboard interface documents Ctrl+A for multiline
+                // edits; XP's single-line edit ignores it and Vista's supports it. macOS
+                // Command+A selects all as everywhere on that platform.
+                if cfg!(target_os = "macos") || cx.vista {
+                    self.text.select_all();
+                } else {
+                    return false;
+                }
+            }
             Key::Char('c') if m.command() => self.copy(cx),
             Key::Char('x') if m.command() => self.cut(cx),
             Key::Char('v') if m.command() && !self.read_only => cx.request_paste(),
@@ -670,6 +748,52 @@ impl<M: 'static> WidgetImpl<M> for Edit<M> {
 
     fn caret(&self) -> Option<Rect> {
         self.caret_rect.get()
+    }
+
+    fn context_menu(&mut self, at: Point, cx: &mut EventCx<'_, M>) -> bool {
+        let (start, end) = self.text.selection();
+        let len = self.text.len();
+        let menu = text_context_menu(TextMenuState {
+            can_undo: self.text.can_undo(),
+            has_selection: start != end,
+            read_only: self.read_only,
+            clipboard: cx.clipboard_has_text,
+            empty: len == 0,
+            all_selected: len > 0 && start == 0 && end == len,
+        });
+        cx.popup_widget_menu(
+            menu,
+            Rect::from_origin_size(at, Size::new(0, 0)),
+            Placement::At,
+        );
+        true
+    }
+
+    fn menu_command(&mut self, command: u64, cx: &mut EventCx<'_, M>) {
+        match command {
+            TEXT_MENU_UNDO => {
+                if self.text.undo() {
+                    self.changed(cx);
+                }
+            }
+            TEXT_MENU_CUT => self.cut(cx),
+            TEXT_MENU_COPY => self.copy(cx),
+            TEXT_MENU_PASTE => {
+                if !self.read_only {
+                    cx.request_paste();
+                }
+            }
+            TEXT_MENU_DELETE => {
+                if !self.read_only && self.text.delete(Motion::Right) {
+                    self.changed(cx);
+                }
+            }
+            TEXT_MENU_SELECT_ALL => {
+                self.text.select_all();
+                cx.request_redraw();
+            }
+            _ => {}
+        }
     }
 
     fn paint(&self, cx: &mut PaintCx<'_>) {

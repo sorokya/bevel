@@ -893,6 +893,9 @@ programmatic setters, so a status bar can follow the caret.
   has no hidden input and reports IME as unsupported; bevel adds a transparent `<textarea>`
   at the caret, forwards its key events to the canvas and turns its composition events into
   the same preedit/commit path.
+- The precise rules for all of the above are catalogued with their Win32/VCL source, status
+  and test in [docs/behavior.md](docs/behavior.md); `crates/bevel/tests/behavior.rs` has one
+  test per rule.
 
 ## 11. Accessibility
 
@@ -1075,6 +1078,10 @@ Concrete budgets will be set after the prototype. Until then:
 
 - **Unit tests**: layout (anchors, align, autosize), focus and tab order, keyboard handling,
   dock layout serialization.
+- **Behaviour parity**: the Win32 common-control/VCL rules for navigation, buttons, focus
+  cues, edits, lists, menus and the mouse are catalogued in
+  [docs/behavior.md](docs/behavior.md) and checked by one test per rule in
+  `crates/bevel/tests/behavior.rs`.
 - **Snapshot tests**: each widget in each theme and scheme, rendered offscreen and compared
   to committed PNGs. CI needs a software adapter (lavapipe on Linux, WARP on Windows). The
   draw list can also be snapshotted as text, which is cheaper and adapter-independent.

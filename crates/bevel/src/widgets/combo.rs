@@ -47,6 +47,8 @@ pub struct ComboBox<M> {
     drop_count: usize,
     /// The selection when the list opened, restored by Esc.
     before: Option<usize>,
+    /// The edit box's text when the list opened, restored by Esc.
+    before_text: String,
     open: bool,
     /// The drop button is held down (pushed look).
     pushed: bool,
@@ -81,6 +83,7 @@ impl<M: 'static> ComboBox<M> {
             edit: Edit::new("").frameless(Point::new(1, 2)),
             drop_count: 8,
             before: None,
+            before_text: String::new(),
             open: false,
             pushed: false,
             focused: false,
@@ -258,6 +261,7 @@ impl<M: 'static> ComboBox<M> {
             self.core.scroll.set_pos(sel as i32);
         }
         self.before = self.core.selection();
+        self.before_text = self.edit.text().to_owned();
         self.open = true;
         let anchor = Rect::from_origin_size(Point::default(), self.base.size());
         cx.open_popup(anchor, size);
@@ -277,6 +281,10 @@ impl<M: 'static> ComboBox<M> {
             }
         } else {
             self.core.select(self.before);
+            if self.style == ComboStyle::DropDown {
+                // Typing while the list was open changed the field; Esc puts it back too.
+                self.edit.set_text(self.before_text.clone());
+            }
         }
         cx.request_redraw();
     }

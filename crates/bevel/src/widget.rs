@@ -148,6 +148,9 @@ pub struct Base {
     pub(crate) tab_order: Option<i32>,
     /// Whether Tab stops at the widget; `None` uses the widget's default.
     pub(crate) tab_stop: Option<bool>,
+    /// Starts a new keyboard group for the arrow keys (Win32's `WS_GROUP`): the plain
+    /// arrow keys move the focus among the controls from here to the next group.
+    pub(crate) group: bool,
     /// The size of the last layout, which align, anchors and constraints may make differ
     /// from the bounds'.
     pub(crate) laid_out: Option<Size>,
@@ -173,6 +176,7 @@ impl Default for Base {
             visible: true,
             tab_order: None,
             tab_stop: None,
+            group: false,
             laid_out: None,
             font: None,
             font_size: None,
@@ -293,6 +297,24 @@ macro_rules! common_widget_methods {
         pub fn tab_stop(mut self, tab_stop: bool) -> Self {
             self.base.tab_stop = Some(tab_stop);
             self
+        }
+
+        /// Starts a new keyboard group for the plain arrow keys (Win32's `WS_GROUP`): they
+        /// move the focus among the controls from here to the next group, not across
+        /// groups. Tab still crosses groups. The first control of a form or container
+        /// starts a group implicitly.
+        pub fn start_group(mut self, group: bool) -> Self {
+            self.base.group = group;
+            self
+        }
+
+        /// Whether the widget starts a new arrow-key group (`WS_GROUP`).
+        pub fn starts_group(&self) -> bool {
+            self.base.group
+        }
+
+        pub fn set_start_group(&mut self, group: bool) {
+            self.base.group = group;
         }
 
         /// Moves and resizes the widget. Anchors then keep its distances relative to the
@@ -453,6 +475,10 @@ pub struct EventCx<'a, M> {
     /// A menu owned by this widget: its items carry commands, and choosing one calls the
     /// widget's `menu_command`.
     pub(crate) widget_menu: Option<(crate::menu::Menu<M>, Rect, crate::popup::Placement)>,
+    /// Whether the clipboard has text, for a built-in menu's Paste item.
+    pub(crate) clipboard_has_text: bool,
+    /// Whether the active theme is Vista's; its edit controls have Ctrl+A, XP's do not.
+    pub(crate) vista: bool,
     /// The active theme's layout metrics, or Classic's when no data theme is set.
     pub(crate) metrics: ThemeMetrics,
     /// The active frame geometry, for a widget that draws or hit-tests a window frame.
@@ -476,6 +502,8 @@ impl<'a, M> EventCx<'a, M> {
             timer: None,
             menu: None,
             widget_menu: None,
+            clipboard_has_text: false,
+            vista: false,
             metrics: ThemeMetrics::default(),
             frame: crate::frame::FrameSizes::from_metrics(&ThemeMetrics::default()),
             command_bar_style: CommandBarStyle::Native,
@@ -1089,6 +1117,14 @@ pub(crate) mod sealed {
         /// A command of a menu this widget opened with `EventCx::popup_widget_menu` was
         /// chosen ([`MenuItem::command`](crate::MenuItem::command)).
         fn menu_command(&mut self, _command: u64, _cx: &mut EventCx<'_, M>) {}
+        /// The user asked for this widget's context menu at `at` (widget coordinates):
+        /// a right click at the pointer, or the context-menu key/Shift+F10 at the caret.
+        /// Open a menu with `cx.popup_widget_menu` (a widget menu's commands come back to
+        /// [`menu_command`](Self::menu_command)) or `cx.popup_menu` (app messages), and
+        /// return `true`. The default returns `false`, so the form's handler gets it.
+        fn context_menu(&mut self, _at: crate::geometry::Point, _cx: &mut EventCx<'_, M>) -> bool {
+            false
+        }
         /// The widget's annotation popup closed: the caret left the call, `)` was typed,
         /// Esc, or another popup replaced it.
         fn hint_closed(&mut self, _cx: &mut EventCx<'_, M>) {}

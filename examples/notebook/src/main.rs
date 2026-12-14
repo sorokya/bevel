@@ -172,6 +172,15 @@ impl Application for Notebook {
 
     fn init(ui: &mut Ui<Msg>) -> Self {
         ui.set_font(Font::from_bytes(FONT).expect("the bundled font is valid"));
+        // The browser test asks for ?noblink so the blinking caret cannot make its
+        // screenshots flaky; the caret then stays visible.
+        #[cfg(target_arch = "wasm32")]
+        if web_sys::window()
+            .and_then(|window| window.location().search().ok())
+            .is_some_and(|search| search.contains("noblink"))
+        {
+            ui.set_caret_blink(false);
+        }
         let missing = theme_fonts::register(ui);
         if !missing.is_empty() {
             log::warn!(

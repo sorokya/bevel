@@ -156,26 +156,6 @@ impl<A: Application> Harness<A> {
         })
     }
 
-    /// The captions and enable states of the deepest open menu's items, for tests.
-    pub fn menu_items(&self) -> Vec<(String, bool)> {
-        let level = self
-            .runner
-            .ui
-            .menu
-            .as_ref()
-            .map_or(0, |menu| menu.levels.len().saturating_sub(1));
-        self.runner
-            .ui
-            .level_menu(level)
-            .map(|menu| {
-                menu.items
-                    .iter()
-                    .map(|item| (item.caption.clone(), item.enabled))
-                    .collect()
-            })
-            .unwrap_or_default()
-    }
-
     /// Sends a message to the app's `update`, as a background thread or widget would.
     pub fn send(&mut self, message: A::Message) {
         self.runner.ui.queue.push_back(message);
@@ -358,6 +338,74 @@ impl<A: Application> Harness<A> {
         self.settle();
         self.runner.key_input(self.window, &press.release());
         self.settle();
+    }
+
+    /// Presses a key without releasing it, for rules about what happens on key-down (Enter
+    /// clicking at once) and key-up (Space clicking).
+    pub fn key_down(&mut self, key: Key, modifiers: Modifiers) {
+        let press = KeyEvent::press(key, modifiers);
+        self.runner.key_input(self.window, &press);
+        self.settle();
+    }
+
+    /// Releases a key pressed with [`key_down`](Self::key_down).
+    pub fn key_up(&mut self, key: Key, modifiers: Modifiers) {
+        let press = KeyEvent::press(key, modifiers);
+        self.runner.key_input(self.window, &press.release());
+        self.settle();
+    }
+
+    /// Whether the active form currently draws mnemonic underlines and focus rectangles
+    /// (`WM_UPDATEUISTATE`'s `UISF_HIDEACCEL`/`UISF_HIDEFOCUS` state, as `(accel, focus)`).
+    pub fn cues(&self) -> (bool, bool) {
+        let form = self
+            .runner
+            .hosts
+            .get(&self.window)
+            .and_then(|host| host.active_form(&self.runner.ui));
+        form.map(|form| self.runner.ui.cues(form))
+            .map_or((false, false), |cues| (cues.accel, cues.focus))
+    }
+
+    /// Whether the active form's focused widget blinks a caret: false when the focus is
+    /// elsewhere or the window is not active.
+    pub fn caret_blinking(&self) -> bool {
+        self.runner.caret_window().is_some()
+    }
+
+    /// The captions and enabled states of the open menu's deepest level, separators
+    /// omitted: `(caption, enabled)`. Empty when no menu is open.
+    pub fn menu_items(&self) -> Vec<(String, bool)> {
+        let Some(mode) = &self.runner.ui.menu else {
+            return Vec::new();
+        };
+        let Some(level) = mode.levels.len().checked_sub(1) else {
+            return Vec::new();
+        };
+        self.runner
+            .ui
+            .level_menu(level)
+            .map(|menu| {
+                menu.items()
+                    .iter()
+                    .filter(|item| !item.is_separator())
+                    .map(|item| (item.caption().to_owned(), item.is_enabled()))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// The index of the highlighted menu bar item while the bar is in menu mode.
+    pub fn menu_bar_highlight(&self) -> Option<usize> {
+        self.runner.ui.menu.as_ref().and_then(|mode| mode.bar)
+    }
+
+    /// Marks the harness window as active or inactive, as the window manager does when the
+    /// user switches windows. Only the caret and active-form rules look at it.
+    pub fn set_window_focus(&mut self, focused: bool) {
+        if let Some(host) = self.runner.hosts.get_mut(&self.window) {
+            host.focused = focused;
+        }
     }
 
     /// Types `text` one character at a time, as key presses (Shift for capitals).

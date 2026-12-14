@@ -7,6 +7,7 @@ use crate::{
     geometry::{Point, Rect, Size},
     input::{Key, KeyEvent},
     paint::PaintCx,
+    popup::Placement,
     scroll::{Orientation, SIZE as BAR, Scroll},
     text::{Font, TextStyle, measure},
     theme::{Edge, PartMargins},
@@ -20,7 +21,10 @@ use super::completion::{
     self, CompletionContext, CompletionItem, CompletionState, CompletionStyle, CompletionTrigger,
     DEFAULT_ROWS, HintState, Signature, SignatureContext,
 };
-use super::edit::{EditText, Motion};
+use super::edit::{
+    EditText, Motion, TEXT_MENU_COPY, TEXT_MENU_CUT, TEXT_MENU_DELETE, TEXT_MENU_PASTE,
+    TEXT_MENU_SELECT_ALL, TEXT_MENU_UNDO, TextMenuState, text_context_menu,
+};
 
 /// Which scroll bars a memo asks for (VCL's `TMemo.ScrollBars`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -2868,6 +2872,56 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
         self.caret_rect.get()
     }
 
+    fn context_menu(&mut self, at: Point, cx: &mut EventCx<'_, M>) -> bool {
+        let (start, end) = self.text.selection();
+        let len = self.text.len();
+        let menu = text_context_menu(TextMenuState {
+            can_undo: self.text.can_undo(),
+            has_selection: start != end,
+            read_only: self.read_only,
+            clipboard: cx.clipboard_has_text,
+            empty: len == 0,
+            all_selected: len > 0 && start == 0 && end == len,
+        });
+        cx.popup_widget_menu(
+            menu,
+            Rect::from_origin_size(at, Size::new(0, 0)),
+            Placement::At,
+        );
+        true
+    }
+
+    fn menu_command(&mut self, command: u64, cx: &mut EventCx<'_, M>) {
+        match command {
+            TEXT_MENU_UNDO => {
+                if self.text.undo() {
+                    self.sticky = None;
+                    self.changed(cx);
+                }
+            }
+            TEXT_MENU_CUT => self.cut(cx),
+            TEXT_MENU_COPY => self.copy(cx),
+            TEXT_MENU_PASTE => {
+                if !self.read_only {
+                    cx.request_paste();
+                }
+            }
+            TEXT_MENU_DELETE => {
+                if !self.read_only && self.text.delete(Motion::Right) {
+                    self.sticky = None;
+                    self.changed(cx);
+                    self.reveal_now(cx.font, cx.style, cx);
+                }
+            }
+            TEXT_MENU_SELECT_ALL => {
+                self.text.select_all();
+                self.sticky = None;
+                cx.request_redraw();
+            }
+            _ => {}
+        }
+    }
+
     fn cursor(&self, point: Point) -> crate::widget::Cursor {
         let frame = self.frame.get();
         let over_bar = frame.vbar.is_some_and(|bar| bar.contains(point))
@@ -3304,7 +3358,7 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
                 self.sticky = None;
                 match event.clicks {
                     2 => self.text.select_word_on_line(index),
-                    3.. => self.text.select_all(),
+                    3.. => self.text.select_line(index),
                     _ => self.text.set_caret(index, event.shift),
                 }
                 self.close_completion(cx);

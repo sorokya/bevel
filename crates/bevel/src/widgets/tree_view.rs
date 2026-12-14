@@ -10,6 +10,7 @@
 //! [`set_children`](TreeView::set_children).
 
 use slotmap::SlotMap;
+use web_time::Instant;
 
 use crate::{
     geometry::{Point, Rect},
@@ -23,7 +24,7 @@ use crate::{
         Accessible, Base, EventCx, PointerEvent, PointerKind, Role, Wants, Widget,
         common_widget_methods, sealed::WidgetImpl,
     },
-    widgets::{Edit, list::row_height},
+    widgets::{Edit, list::TYPE_AHEAD_TIMEOUT, list::row_height},
 };
 
 slotmap::new_key_type! {
@@ -192,6 +193,12 @@ pub struct TreeView<M> {
     on_drop: Option<DropHandler<M>>,
     /// Whether the selected node can start an in-app drag.
     draggable: bool,
+    /// The letters typed in the current incremental search.
+    search: String,
+    /// When the last letter came; a pause starts a new search.
+    search_at: Option<Instant>,
+    /// The row the current search starts at.
+    search_start: usize,
 }
 
 impl<M> std::fmt::Debug for TreeView<M> {
@@ -234,6 +241,9 @@ impl<M: 'static> TreeView<M> {
             drop_position: DropPosition::On,
             on_drop: None,
             draggable: false,
+            search: String::new(),
+            search_at: None,
+            search_start: 0,
         }
     }
 
@@ -1393,19 +1403,30 @@ impl<M: 'static> WidgetImpl<M> for TreeView<M> {
         if c.is_control() || self.rows.is_empty() {
             return;
         }
-        // The next visible row starting with the letter, wrapping around.
-        let lower: String = c.to_lowercase().collect();
-        let start = self
-            .selected
-            .and_then(|id| self.row_of(id))
-            .map_or(0, |i| i + 1);
+        // Letters typed within the timeout build one prefix; a pause starts a new search
+        // after the selected row, as Win32's tree views do.
+        let now = Instant::now();
+        let continuing = self
+            .search_at
+            .is_some_and(|at| now.duration_since(at) <= TYPE_AHEAD_TIMEOUT);
+        if continuing {
+            self.search.extend(c.to_lowercase());
+        } else {
+            self.search = c.to_lowercase().collect();
+            self.search_start = self
+                .selected
+                .and_then(|id| self.row_of(id))
+                .map_or(0, |i| (i + 1) % self.rows.len());
+        }
+        self.search_at = Some(now);
+        let needle = self.search.to_lowercase();
         let len = self.rows.len();
-        let found = (0..len).map(|i| (start + i) % len).find(|i| {
+        let found = (0..len).map(|i| (self.search_start + i) % len).find(|i| {
             self.nodes[self.rows[*i].id]
                 .data
                 .caption
                 .to_lowercase()
-                .starts_with(&lower)
+                .starts_with(&needle)
         });
         if let Some(i) = found {
             let id = self.rows[i].id;

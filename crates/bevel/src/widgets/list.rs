@@ -4,6 +4,8 @@
 
 use std::{borrow::Cow, collections::BTreeSet, time::Duration};
 
+use web_time::Instant;
+
 use crate::{
     geometry::{Point, Rect},
     input::{Key, KeyEvent},
@@ -63,6 +65,9 @@ impl Rows {
 
 /// How long a drag above or below the list waits between scrolling a row.
 const DRAG_SCROLL: Duration = Duration::from_millis(50);
+/// How long typed characters build one incremental-search prefix (`LB_...`; Windows'
+/// list-view documentation fixes the interval at one second).
+pub(crate) const TYPE_AHEAD_TIMEOUT: Duration = Duration::from_millis(1000);
 
 /// Rows, selection and scrolling: everything of a list but its frame.
 pub(crate) struct ListCore {
@@ -78,6 +83,13 @@ pub(crate) struct ListCore {
     pub indents: Vec<i32>,
     /// Ctrl and Shift extend the selection (VCL's `MultiSelect` with `ExtendedSelect`).
     pub multi: bool,
+    /// The letters typed in the current incremental search.
+    search: String,
+    /// When the last letter came; a pause of [`TYPE_AHEAD_TIMEOUT`] starts a new search.
+    search_at: Option<Instant>,
+    /// The row the first letter of the current search started after, kept so later letters
+    /// match the whole prefix from there.
+    search_start: usize,
     /// The button is down over the rows.
     dragging: bool,
     /// The pointer during a drag, relative to the rows' area.
@@ -103,6 +115,9 @@ impl ListCore {
             caret: None,
             anchor: None,
             multi: false,
+            search: String::new(),
+            search_at: None,
+            search_start: 0,
             dragging: false,
             drag_point: Point::default(),
         }
@@ -268,15 +283,30 @@ impl ListCore {
 
     /// [`type_letter`](Self::type_letter) with the rows' text from `label`.
     pub fn type_letter_with(&mut self, text: &str, label: impl Fn(usize) -> String) -> Changed {
-        let Some(c) = text.chars().next().filter(|c| !c.is_control()) else {
+        let Some(c) = text.chars().find(|c| !c.is_control()) else {
             return Changed::default();
         };
         let len = self.len();
-        let start = self.caret.map_or(0, |c| c + 1);
-        let lower: String = c.to_lowercase().collect();
+        if len == 0 {
+            return Changed::default();
+        }
+        // Letters typed within the timeout build one prefix; a pause starts a new search
+        // after the caret, as Win32's list boxes and list views do.
+        let now = Instant::now();
+        let continuing = self
+            .search_at
+            .is_some_and(|at| now.duration_since(at) <= TYPE_AHEAD_TIMEOUT);
+        if continuing {
+            self.search.extend(c.to_lowercase());
+        } else {
+            self.search = c.to_lowercase().collect();
+            self.search_start = self.caret.map_or(0, |c| (c + 1) % len);
+        }
+        self.search_at = Some(now);
+        let needle = self.search.to_lowercase();
         let found = (0..len)
-            .map(|i| (start + i) % len.max(1))
-            .find(|row| label(*row).to_lowercase().starts_with(&lower));
+            .map(|i| (self.search_start + i) % len)
+            .find(|row| label(*row).to_lowercase().starts_with(&needle));
         match found {
             Some(row) => Changed {
                 selection: self.go_to(row, false, false, false),
@@ -802,7 +832,7 @@ mod tests {
     }
 
     #[test]
-    fn letters_cycle_through_matching_rows() {
+    fn letters_build_a_prefix_and_reset_after_a_pause() {
         let mut list = ListCore::new(Rows::Owned(
             ["apple", "Banana", "avocado", "cherry"]
                 .map(String::from)
@@ -811,12 +841,15 @@ mod tests {
         list.fit(100, 13);
         list.type_letter("a");
         assert_eq!(list.selection(), Some(0));
+        list.type_letter("v");
+        assert_eq!(list.selection(), Some(2), "'av' reaches avocado");
+        // A further letter extends the prefix; "ava" matches nothing, so the row stays.
         list.type_letter("a");
         assert_eq!(list.selection(), Some(2));
-        list.type_letter("A");
-        assert_eq!(list.selection(), Some(0), "wraps, ignoring case");
-        list.type_letter("b");
-        assert_eq!(list.selection(), Some(1));
+        // After the timeout the next letter starts a new search after the caret.
+        list.search_at = None;
+        list.type_letter("B");
+        assert_eq!(list.selection(), Some(1), "case is ignored");
     }
 
     #[test]

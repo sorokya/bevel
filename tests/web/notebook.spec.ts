@@ -25,7 +25,7 @@ test("notebook: cascaded MDI children and activation", async ({ page }) => {
     if (message.type() === "error") problems.push(`console error: ${message.text()}`);
   });
 
-  await page.goto("/notebook/");
+  await page.goto("/notebook/?noblink");
   await expect.poll(() => frames(page), { timeout: 15_000 }).toBeGreaterThan(0);
   await expect(page).toHaveScreenshot("notebook.png");
 

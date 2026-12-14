@@ -770,7 +770,7 @@ impl<M: Send + 'static> Ui<M> {
         self.open_menu(form, menu, anchor, placement, Some(owner));
     }
 
-    fn open_menu(
+    pub(crate) fn open_menu(
         &mut self,
         form: FormId,
         menu: Menu<M>,
@@ -1195,15 +1195,9 @@ impl<M: Send + 'static> Ui<M> {
             }
             Key::Escape | Key::Alt | Key::F(10) | Key::Tab => self.end_menu(),
             Key::Char(c) if !m.ctrl && !m.logo => {
-                let found = self.forms[form].menu.as_ref().and_then(|menu| {
-                    menu.items
-                        .iter()
-                        .position(|item| mnemonic_char(&item.caption) == Some(c))
-                });
-                // Win32 beeps when nothing matches; bevel ignores the key.
-                if let Some(index) = found {
-                    self.select_bar_item(form, index, true, true);
-                }
+                // Win32 beeps when nothing matches; bevel ignores the key. Duplicate
+                // mnemonics cycle the highlight without opening a menu.
+                self.menu_bar_letter(form, c);
             }
             _ => {}
         }
@@ -1505,23 +1499,49 @@ impl<M: Send + 'static> Ui<M> {
     }
 
     /// Alt+letter: opens the menu bar item with that `&` letter. Returns whether one did.
+    /// With several items sharing the letter, each press moves the highlight to the next
+    /// one without opening a menu, as Win32's menu loop does.
     pub(crate) fn menu_bar_accelerator(&mut self, form: FormId, c: char) -> bool {
-        let found = self
+        self.menu_bar_letter(form, c)
+    }
+
+    /// The menu bar's letter `c`: one match opens its menu; several cycle the highlight
+    /// without opening anything.
+    fn menu_bar_letter(&mut self, form: FormId, c: char) -> bool {
+        let matches: Vec<usize> = self
             .forms
             .get(form)
             .and_then(|f| f.menu.as_ref())
-            .and_then(|menu| {
+            .map(|menu| {
                 menu.items
                     .iter()
-                    .position(|item| mnemonic_char(&item.caption) == Some(c))
-            });
-        match found {
-            Some(index) => {
+                    .enumerate()
+                    .filter(|(_, item)| mnemonic_char(&item.caption) == Some(c))
+                    .map(|(index, _)| index)
+                    .collect()
+            })
+            .unwrap_or_default();
+        match matches.as_slice() {
+            [] => false,
+            [only] => {
                 self.close_all_popups();
-                self.select_bar_item(form, index, true, true);
+                self.select_bar_item(form, *only, true, true);
                 true
             }
-            None => false,
+            several => {
+                let current = self
+                    .menu
+                    .as_ref()
+                    .filter(|mode| mode.form == form)
+                    .and_then(|mode| mode.bar);
+                let next = several
+                    .iter()
+                    .copied()
+                    .find(|index| current.is_none_or(|current| *index > current))
+                    .unwrap_or(several[0]);
+                self.select_bar_item(form, next, false, true);
+                true
+            }
         }
     }
 }

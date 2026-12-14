@@ -75,13 +75,26 @@ impl<M: Send + 'static> Ui<M> {
             && (event.key == Key::ContextMenu
                 || (event.key == Key::F(10) && m == crate::input::Modifiers::SHIFT))
         {
-            let point = self.forms[form]
-                .focus
-                .and_then(|id| self.widgets.get(id))
-                .map_or(Point::new(0, 0), |e| {
-                    Point::new(e.rect.x + e.rect.width / 2, e.rect.y + e.rect.height / 2)
-                });
-            self.context_menu_request(form, point);
+            let focus = self.forms[form].focus.filter(|id| self.can_focus(*id));
+            let widget_point = focus.and_then(|id| {
+                let entry = self.widgets.get(id)?;
+                let local = entry.widget.caret().map_or_else(
+                    || Point::new(entry.rect.width / 2, entry.rect.height / 2),
+                    |caret| Point::new(caret.x, caret.bottom()),
+                );
+                Some((id, local, entry.rect.origin() + local))
+            });
+            let client_point = widget_point.map_or(Point::new(0, 0), |(_, _, client)| client);
+            // An app-set form handler keeps precedence (existing apps use it for every
+            // right click); otherwise the widget's own or built-in menu opens.
+            if self.context_menu_request(form, client_point) {
+                return;
+            }
+            if let Some((id, local, _)) = widget_point
+                && self.show_widget_context_menu(form, id, local)
+            {
+                return;
+            }
             return;
         }
         let focus = self.forms[form].focus.filter(|id| self.can_focus(*id));
@@ -221,14 +234,37 @@ impl<M: Send + 'static> Ui<M> {
                     }
                 }
             }
-            if (alt_only || (plain && !wants.chars))
-                && let Some(target) = self.find_mnemonic(form, c, focus)
-            {
-                if alt_only && let Some(f) = self.forms.get_mut(form) {
-                    f.cues.accel = true;
+            if alt_only || (plain && !wants.chars) {
+                let matches = self.mnemonic_matches(form, c, focus);
+                if let Some(target) = matches.first().copied() {
+                    if alt_only && let Some(f) = self.forms.get_mut(form) {
+                        f.cues.accel = true;
+                    }
+                    if matches.len() > 1 {
+                        // Duplicate controls sharing a letter cycle the focus without
+                        // activating anything; proxy mnemonics (labels, group boxes) keep
+                        // their first match's FocusNext action.
+                        let clicks = matches
+                            .iter()
+                            .filter(|id| {
+                                self.widgets[**id]
+                                    .widget
+                                    .mnemonic()
+                                    .is_some_and(|(_, action)| action == Mnemonic::Click)
+                            })
+                            .count();
+                        if clicks > 1 {
+                            if let Some(next) = matches.into_iter().find(|id| self.can_focus(*id)) {
+                                self.set_focus(form, Some(next), FocusReason::Keyboard);
+                            }
+                        } else {
+                            self.mnemonic(form, target);
+                        }
+                    } else {
+                        self.mnemonic(form, target);
+                    }
+                    return;
                 }
-                self.mnemonic(form, target);
-                return;
             }
             // No control has the letter: the menu bar might (VCL asks controls first).
             if alt_only && self.menu_bar_accelerator(form, c) {
@@ -323,8 +359,8 @@ impl<M: Send + 'static> Ui<M> {
         match widget.radio_checked() {
             Some(true) => true,
             Some(false) => {
-                let siblings = self.siblings_in_tab_order(entry.form, entry.parent);
-                let radios: Vec<WidgetId> = siblings
+                let radios: Vec<WidgetId> = self
+                    .sibling_group(entry.form, entry.parent, id)
                     .into_iter()
                     .filter(|s| {
                         self.widgets[*s].widget.radio_checked().is_some() && self.can_focus(*s)
@@ -359,10 +395,11 @@ impl<M: Send + 'static> Ui<M> {
             .find(|id| self.is_tab_stop(*id))
     }
 
-    /// The next (or previous) focusable sibling of `id`, wrapping around, for arrow keys.
+    /// The next (or previous) focusable sibling of `id` within its arrow-key group, wrapping
+    /// around inside the group only (Win32's `GetNextDlgGroupItem` and `WS_GROUP`).
     fn next_sibling(&self, id: WidgetId, back: bool) -> Option<WidgetId> {
         let entry = self.widgets.get(id)?;
-        let mut siblings = self.siblings_in_tab_order(entry.form, entry.parent);
+        let mut siblings = self.sibling_group(entry.form, entry.parent, id);
         siblings.retain(|s| *s == id || self.can_focus(*s));
         if back {
             siblings.reverse();
@@ -372,23 +409,44 @@ impl<M: Send + 'static> Ui<M> {
         (next != id).then_some(next)
     }
 
-    /// The widget whose `&` letter is `c`, searching in tab order after `from` and wrapping,
-    /// so repeated presses cycle through widgets that share a letter.
-    fn find_mnemonic(&self, form: FormId, c: char, from: Option<WidgetId>) -> Option<WidgetId> {
+    /// The siblings of `id` in tab order from its group's first control (the previous
+    /// `WS_GROUP` control, or the container's first) to the next group's start.
+    fn sibling_group(&self, form: FormId, parent: Option<WidgetId>, id: WidgetId) -> Vec<WidgetId> {
+        let siblings = self.siblings_in_tab_order(form, parent);
+        let Some(i) = siblings.iter().position(|s| *s == id) else {
+            return Vec::new();
+        };
+        let start = siblings[..=i]
+            .iter()
+            .rposition(|s| self.widgets[*s].widget.base().group)
+            .unwrap_or(0);
+        let end = siblings[i + 1..]
+            .iter()
+            .position(|s| self.widgets[*s].widget.base().group)
+            .map_or(siblings.len(), |offset| i + 1 + offset);
+        siblings[start..end].to_vec()
+    }
+
+    /// The widgets whose `&` letter is `c`, in tab order after `from` and wrapping, so
+    /// repeated presses cycle through widgets that share a letter.
+    fn mnemonic_matches(&self, form: FormId, c: char, from: Option<WidgetId>) -> Vec<WidgetId> {
         let sequence = self.tab_sequence(form);
         let start = from
             .and_then(|from| sequence.iter().position(|id| *id == from))
             .map_or(0, |i| i + 1);
         let n = sequence.len();
         let c = c.to_lowercase().next().unwrap_or(c);
-        (0..n).map(|i| sequence[(start + i) % n]).find(|id| {
-            self.is_usable(*id)
-                && self
-                    .widgets
-                    .get(*id)
-                    .and_then(|entry| entry.widget.mnemonic())
-                    .is_some_and(|(letter, _)| letter == c)
-        })
+        (0..n)
+            .map(|i| sequence[(start + i) % n])
+            .filter(|id| {
+                self.is_usable(*id)
+                    && self
+                        .widgets
+                        .get(*id)
+                        .and_then(|entry| entry.widget.mnemonic())
+                        .is_some_and(|(letter, _)| letter == c)
+            })
+            .collect()
     }
 
     /// Carries out a widget's accelerator.

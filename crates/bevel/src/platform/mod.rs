@@ -709,6 +709,7 @@ impl<A: Application> Runner<A> {
             let form = host.active_form(&self.ui)?;
             let focus = self.ui.forms.get(form)?.focus?;
             let blinks = host.focused
+                && self.ui.caret_blink
                 && self.ui.can_focus(focus)
                 && self.ui.widgets[focus].widget.has_caret();
             blinks.then_some(*id)
@@ -1715,8 +1716,19 @@ impl<A: Application> Runner<A> {
         if let Some((form, layout, Part::Client)) = hit_test(&self.ui, host, point)
             && self.ui.modal_for(form).is_none()
         {
-            self.ui
-                .context_menu_request(form, point - layout.client.origin());
+            let client = point - layout.client.origin();
+            // An app-set form handler keeps precedence, as it did before built-in menus.
+            if self.ui.context_menu_request(form, client) {
+                return;
+            }
+            let widget = widget_at(&self.ui, form, layout.client, point);
+            if let Some(widget) = widget
+                && let Some(entry) = self.ui.widgets.get(widget)
+            {
+                let local = client - entry.rect.origin();
+                self.sync_clipboard_state();
+                self.ui.show_widget_context_menu(form, widget, local);
+            }
         }
     }
 
@@ -1858,6 +1870,12 @@ impl<A: Application> Runner<A> {
 
     /// Delivers a key to the window's active form.
     fn key_input(&mut self, window_id: WindowId, event: &KeyEvent) {
+        if event.pressed
+            && (event.key == crate::input::Key::ContextMenu
+                || (event.key == crate::input::Key::F(10) && event.modifiers.shift))
+        {
+            self.sync_clipboard_state();
+        }
         self.ui.dismiss_tooltip();
         if event.pressed
             && matches!(
@@ -1874,6 +1892,20 @@ impl<A: Application> Runner<A> {
         };
         if let Some(form) = host.active_form(&self.ui) {
             self.ui.key_event(form, event);
+        }
+    }
+
+    /// Reads the clipboard now so a context menu's Paste item can be enabled from it. The
+    /// web's clipboard is asynchronous, so the item stays enabled there and a paste with
+    /// nothing in the clipboard does nothing.
+    fn sync_clipboard_state(&mut self) {
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.ui.clipboard_has_text = true;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.ui.clipboard_has_text = self.clipboard.get().is_some_and(|text| !text.is_empty());
         }
     }
 
@@ -2224,6 +2256,9 @@ impl<A: Application> Runner<A> {
             self.activate_form(id);
             return;
         }
+        // Using the mouse hides the focus cues until the keyboard is used again
+        // (`WM_UPDATEUISTATE`, `UISF_HIDEFOCUS`/`UISF_HIDEACCEL`).
+        self.ui.hide_focus_cues(id);
         let native = matches!(host.kind, HostKind::Native(_));
         let dock_children: Vec<FormId> = self
             .ui

@@ -109,6 +109,9 @@ pub struct Ui<M> {
     /// Theme textures uploaded (or cleared) so far; tests prove frames do no upload work.
     pub(crate) theme_uploads: u64,
     pub(crate) keyboard_cues: KeyboardCues,
+    /// Whether a focused text control's caret blinks. Apps can turn the blink off for
+    /// deterministic screenshots; the caret then stays on.
+    pub(crate) caret_blink: bool,
     /// Flat command bars, or the theme's native menus and toolbars (the default).
     pub(crate) command_bar_style: CommandBarStyle,
     /// The images menu items address with [`MenuItem::image`](crate::MenuItem::image).
@@ -120,6 +123,9 @@ pub struct Ui<M> {
     pub(crate) redraw: Vec<FormId>,
     /// Text a widget put on the clipboard; the platform layer writes it out.
     pub(crate) clipboard_out: Option<String>,
+    /// Whether the clipboard had text when the current context menu was opened: the
+    /// built-in text menus enable Paste from it.
+    pub(crate) clipboard_has_text: bool,
     /// A widget that asked for the clipboard's text.
     pub(crate) paste_request: Option<WidgetId>,
     /// The caret moved or the focus changed: restart the caret blink and update the IME.
@@ -188,6 +194,8 @@ pub(crate) struct WidgetEntry<M> {
     pub widget: Box<dyn Widget<M>>,
     /// Where the layout put the widget, relative to the form's client area.
     pub rect: Rect,
+    /// An app-set context menu for this widget, which replaces a widget's built-in one.
+    pub context_menu: Option<crate::menu::Menu<M>>,
 }
 
 /// A left-button press in a widget that may become a drag once the pointer moves past
@@ -447,11 +455,13 @@ impl<M: Send + 'static> Ui<M> {
             theme_changed: false,
             theme_uploads: 0,
             keyboard_cues: KeyboardCues::default(),
+            caret_blink: true,
             command_bar_style: CommandBarStyle::Native,
             menu_images: None,
             dirty: true,
             redraw: Vec::new(),
             clipboard_out: None,
+            clipboard_has_text: false,
             paste_request: None,
             caret_moved: false,
             lock_keys: LockKeys::default(),
@@ -954,6 +964,17 @@ impl<M: Send + 'static> Ui<M> {
         self.dirty = true;
     }
 
+    /// Turns the caret blink on (the default) or off. With it off the caret stays visible
+    /// while a text control has the focus, which makes screenshots deterministic.
+    pub fn set_caret_blink(&mut self, blink: bool) {
+        self.caret_blink = blink;
+    }
+
+    /// Whether the caret blinks while a text control has the focus.
+    pub fn caret_blink(&self) -> bool {
+        self.caret_blink
+    }
+
     /// Chooses how the app's menus and toolbars are drawn.
     ///
     /// The default is [`CommandBarStyle::Native`], the active theme's own drawing. The
@@ -998,6 +1019,20 @@ impl<M: Send + 'static> Ui<M> {
         }
     }
 
+    /// Sets or clears a widget's own context menu, replacing a widget's built-in one (an
+    /// edit's Undo/Cut/Copy/Paste/Delete/Select All). The items' `on_click` messages go to
+    /// the app, as with any other menu. A right click, the Apps key or Shift+F10 over the
+    /// widget opens it.
+    pub fn set_widget_context_menu<W: Widget<M>>(
+        &mut self,
+        widget: Handle<W>,
+        menu: Option<crate::menu::Menu<M>>,
+    ) {
+        if let Some(entry) = self.widgets.get_mut(widget.id) {
+            entry.context_menu = menu;
+        }
+    }
+
     pub fn set_menu_images(&mut self, images: ImageList) {
         self.menu_images = Some(images);
         self.dirty = true;
@@ -1037,6 +1072,7 @@ impl<M: Send + 'static> Ui<M> {
             children: Vec::new(),
             widget: Box::new(widget),
             rect: Rect::default(),
+            context_menu: None,
         });
         match parent {
             Some(parent) => {
@@ -2866,16 +2902,50 @@ impl<M: Send + 'static> Ui<M> {
             .min()
     }
 
-    /// Sends the form's context-menu message for `point` (client coordinates).
-    pub(crate) fn context_menu_request(&mut self, form: FormId, point: Point) {
-        if let Some(message) = self
+    /// Sends the form's context-menu message for `point` (client coordinates). Returns
+    /// whether the app has a handler; when it doesn't, a widget's own or built-in menu is
+    /// used.
+    pub(crate) fn context_menu_request(&mut self, form: FormId, point: Point) -> bool {
+        let message = self
             .forms
             .get(form)
             .and_then(|f| f.on_context_menu.as_ref())
-            .map(|make| make(point))
-        {
-            self.queue.push_back(message);
+            .map(|make| make(point));
+        match message {
+            Some(message) => {
+                self.queue.push_back(message);
+                true
+            }
+            None => false,
         }
+    }
+
+    /// Opens the context menu for `widget` at `point` (widget coordinates): the app's menu
+    /// set with [`set_widget_context_menu`](Self::set_widget_context_menu) if there is one,
+    /// else the widget's own built-in menu. Returns whether a menu opened.
+    pub(crate) fn show_widget_context_menu(
+        &mut self,
+        form: FormId,
+        widget: WidgetId,
+        point: Point,
+    ) -> bool {
+        if let Some(menu) = self
+            .widgets
+            .get(widget)
+            .and_then(|entry| entry.context_menu.clone())
+        {
+            let origin = self.widgets[widget].rect.origin();
+            self.open_menu(
+                form,
+                menu,
+                Rect::from_origin_size(origin + point, Size::new(0, 0)),
+                crate::popup::Placement::At,
+                None,
+            );
+            return true;
+        }
+        self.with_widget(widget, |widget, cx| widget.context_menu(point, cx))
+            .unwrap_or(false)
     }
 
     /// Runs `f` on a widget with an event context, then carries out what it asked for.
@@ -2899,6 +2969,11 @@ impl<M: Send + 'static> Ui<M> {
         cx.metrics = metrics;
         cx.frame = FrameSizes::resolve(&self.scheme, self.theme.as_ref());
         cx.command_bar_style = self.command_bar_style;
+        cx.clipboard_has_text = self.clipboard_has_text;
+        cx.vista = self
+            .theme
+            .as_ref()
+            .is_some_and(|theme| theme.name().contains("Vista"));
         let result = f(&mut *entry.widget, &mut cx);
         let EventCx {
             redraw,
@@ -3261,6 +3336,19 @@ impl<M: Send + 'static> Ui<M> {
                 focus: true,
             },
             KeyboardCues::WhenUsed => self.forms.get(form).map(|f| f.cues).unwrap_or_default(),
+        }
+    }
+
+    /// Hides the focus rectangles and accelerators after the mouse is used in `form`
+    /// (`WM_UPDATEUISTATE` with `UISF_HIDEFOCUS` and `UISF_HIDEACCEL`, Windows 2000 and
+    /// later). They come back with the next Tab, arrow key or Alt.
+    pub(crate) fn hide_focus_cues(&mut self, form: FormId) {
+        let Some(f) = self.forms.get_mut(form) else {
+            return;
+        };
+        if f.cues != Cues::default() {
+            f.cues = Cues::default();
+            self.request_redraw(form);
         }
     }
 }
