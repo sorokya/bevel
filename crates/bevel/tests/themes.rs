@@ -2451,6 +2451,32 @@ mod frame_geometry {
     app!(XpFrame, Theme::xp, 300, 200, BorderStyle::Sizeable);
     app!(XpDialog, Theme::xp, 300, 200, BorderStyle::Dialog);
     app!(VistaFrame, Theme::vista, 300, 200, BorderStyle::Sizeable);
+    app!(VistaDialog, Theme::vista, 300, 200, BorderStyle::Dialog);
+    app!(VistaTool, Theme::vista, 300, 200, BorderStyle::ToolWindow);
+
+    struct ClassicFrame {
+        form: bevel::FormId,
+    }
+
+    impl Application for ClassicFrame {
+        type Message = ();
+
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_font(Font::from_bytes(FONT).expect("valid font"));
+            let mut scheme = bevel::Scheme::windows_classic();
+            scheme.desktop = Color::rgb(0xff00ff);
+            ui.set_scheme(scheme);
+            let form = ui
+                .form()
+                .caption("Frame")
+                .position(0, 0)
+                .size(300, 200)
+                .id();
+            Self { form }
+        }
+
+        fn update(&mut self, _: (), _: &mut Ui<()>) {}
+    }
 
     fn frames<A: Application<Message = ()> + AppWithForm>(
         scale: u32,
@@ -2479,6 +2505,21 @@ mod frame_geometry {
             self.form
         }
     }
+    impl AppWithForm for VistaDialog {
+        fn form_id(&self) -> bevel::FormId {
+            self.form
+        }
+    }
+    impl AppWithForm for VistaTool {
+        fn form_id(&self) -> bevel::FormId {
+            self.form
+        }
+    }
+    impl AppWithForm for ClassicFrame {
+        fn form_id(&self) -> bevel::FormId {
+            self.form
+        }
+    }
 
     fn center(rect: Rect) -> Point {
         Point::new(rect.x + rect.width / 2, rect.y + rect.height / 2)
@@ -2501,6 +2542,130 @@ mod frame_geometry {
         let metrics = *h.ui().theme().expect("theme").metrics();
         let maximize = caption_button_cell(outer, &metrics, 1);
         h.click(center(maximize));
+    }
+
+    fn rgba(color: bevel::Color) -> [u8; 4] {
+        [color.r, color.g, color.b, 255]
+    }
+
+    /// Walks both vertical side edges and checks that the two outline columns (the outer
+    /// rim and the edge just inside it) never show the frame's face colour. The bottom
+    /// border band is skipped because its inner column is face by design.
+    fn assert_side_outline_has_no_face(
+        image: &bevel::testing::Image,
+        outer: Rect,
+        scale: i32,
+        border: i32,
+        faces: &[[u8; 4]],
+        what: &str,
+    ) {
+        for row in 0..outer.height - border {
+            for (side, column) in [
+                ("left outer", 0),
+                ("left inner", 1),
+                ("right inner", outer.width - 2),
+                ("right outer", outer.width - 1),
+            ] {
+                for dy in 0..scale {
+                    let y = (outer.y + row) * scale + dy;
+                    for dx in 0..scale {
+                        let x = (outer.x + column) * scale + dx;
+                        let pixel = image.pixel(x as u32, y as u32);
+                        assert!(
+                            !faces.contains(&pixel),
+                            "{what}: the {side} column ({column}) at row {row} is frame-face \
+                             coloured {pixel:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// The Vista caption's last row used to paint its face-coloured bottom line across the
+    /// whole window, notching the frame's dark rim at both sides. The measured VM seam keeps
+    /// the rim and the column inside it continuous through the caption, so both outline
+    /// columns are checked for every theme, every caption size and at 2×.
+    #[test]
+    fn frame_side_outline_never_shows_the_face_colour() {
+        for scale in [1, 2] {
+            let (mut h, form) = frames::<ClassicFrame>(scale);
+            let outer = h.form_rect(form).expect("the form's outer rect");
+            let scheme = h.ui().scheme().clone();
+            let face = rgba(scheme.button_face);
+            let border = scheme.metrics.border_width + 3;
+            let image = h.render();
+            assert_side_outline_has_no_face(
+                &image,
+                outer,
+                scale as i32,
+                border,
+                &[face],
+                "Classic resizable",
+            );
+
+            let (mut h, form) = frames::<XpFrame>(scale);
+            let outer = h.form_rect(form).expect("the form's outer rect");
+            let scheme = h.ui().scheme().clone();
+            let faces = [
+                rgba(scheme.roles["frame_inner"]),
+                rgba(scheme.roles["frame_right_inner"]),
+            ];
+            let border = Theme::xp().expect("XP theme").metrics().border_width + 3;
+            let image = h.render();
+            assert_side_outline_has_no_face(
+                &image,
+                outer,
+                scale as i32,
+                border,
+                &faces,
+                "XP resizable",
+            );
+
+            let (mut h, form) = frames::<XpDialog>(scale);
+            let outer = h.form_rect(form).expect("the form's outer rect");
+            let scheme = h.ui().scheme().clone();
+            let faces = [
+                rgba(scheme.roles["frame_inner"]),
+                rgba(scheme.roles["frame_right_inner"]),
+            ];
+            let border = Theme::xp().expect("XP theme").metrics().fixed_border_width;
+            let image = h.render();
+            assert_side_outline_has_no_face(
+                &image,
+                outer,
+                scale as i32,
+                border,
+                &faces,
+                "XP fixed dialog",
+            );
+
+            macro_rules! check_vista {
+                ($app:ty, $name:literal, $border:expr) => {{
+                    let (mut h, form) = frames::<$app>(scale);
+                    let outer = h.form_rect(form).expect("the form's outer rect");
+                    let scheme = h.ui().scheme().clone();
+                    let face = rgba(scheme.roles["frame_band_inner"]);
+                    let image = h.render();
+                    assert_side_outline_has_no_face(
+                        &image,
+                        outer,
+                        scale as i32,
+                        $border,
+                        &[face],
+                        $name,
+                    );
+                }};
+            }
+            let metrics = *Theme::vista().expect("Vista theme").metrics();
+            check_vista!(VistaFrame, "Vista resizable", metrics.border_width + 3);
+            check_vista!(
+                VistaDialog,
+                "Vista fixed dialog",
+                metrics.fixed_border_width
+            );
+            check_vista!(VistaTool, "Vista tool window", metrics.border_width + 3);
+        }
     }
 
     #[test]

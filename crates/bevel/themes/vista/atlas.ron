@@ -425,15 +425,20 @@ RoundedRect(
                 fill: Solid((role: "frame_white")),
             ),
 Gradient(
-                rect: (x: 94, y: 4, width: 1, height: 23),
+                rect: (x: 94, y: 4, width: 1, height: 24),
                 direction: Vertical,
                 stops: [
                     (at: 0.0000, role: "cap_tr_edge"),
                     (at: 1.0000, role: "frame_glow_right"),
                 ],
             ),
-RoundedRect(
-                rect: (x: 0, y: 27, width: 96, height: 1),
+// The face-coloured bottom row stops at the frame's inner edge: the frame's outer
+            // outline and second column (dark, white / glow, dark) run through the caption's
+            // last row, as the Vista VM's Notepad seam does. A full-width line notched the
+            // outline at x 0-1 and x 94-95 (measured: #343434/#ffffff and #41cff2/#343434
+            // with the face starting two pixels in).
+            RoundedRect(
+                rect: (x: 2, y: 27, width: 92, height: 1),
                 fill: Solid((role: "frame_band_inner")),
             ),
         ],
@@ -503,15 +508,20 @@ RoundedRect(
                 fill: Solid((role: "frame_white")),
             ),
 Gradient(
-                rect: (x: 94, y: 4, width: 1, height: 23),
+                rect: (x: 94, y: 4, width: 1, height: 24),
                 direction: Vertical,
                 stops: [
                     (at: 0.0000, role: "cap_tr_edge"),
                     (at: 1.0000, role: "frame_glow_right"),
                 ],
             ),
-RoundedRect(
-                rect: (x: 0, y: 27, width: 96, height: 1),
+// The face-coloured bottom row stops at the frame's inner edge: the frame's outer
+            // outline and second column (dark, white / glow, dark) run through the caption's
+            // last row, as the Vista VM's Notepad seam does. A full-width line notched the
+            // outline at x 0-1 and x 94-95 (measured: #343434/#ffffff and #41cff2/#343434
+            // with the face starting two pixels in).
+            RoundedRect(
+                rect: (x: 2, y: 27, width: 92, height: 1),
                 fill: Solid((role: "frame_band_inner")),
             ),
         ],
@@ -593,15 +603,20 @@ RoundedRect(
                 fill: Solid((role: "frame_white")),
             ),
 Gradient(
-                rect: (x: 94, y: 4, width: 1, height: 23),
+                rect: (x: 94, y: 4, width: 1, height: 24),
                 direction: Vertical,
                 stops: [
                     (at: 0.0000, role: "cap_tr_edge"),
                     (at: 1.0000, role: "frame_glow_right"),
                 ],
             ),
-RoundedRect(
-                rect: (x: 0, y: 27, width: 96, height: 1),
+// The face-coloured bottom row stops at the frame's inner edge: the frame's outer
+            // outline and second column (dark, white / glow, dark) run through the caption's
+            // last row, as the Vista VM's Notepad seam does. A full-width line notched the
+            // outline at x 0-1 and x 94-95 (measured: #343434/#ffffff and #41cff2/#343434
+            // with the face starting two pixels in).
+            RoundedRect(
+                rect: (x: 2, y: 27, width: 92, height: 1),
                 fill: Solid((role: "frame_band_inner")),
             ),
         ],
@@ -683,15 +698,20 @@ RoundedRect(
                 fill: Solid((role: "frame_white")),
             ),
 Gradient(
-                rect: (x: 94, y: 4, width: 1, height: 23),
+                rect: (x: 94, y: 4, width: 1, height: 24),
                 direction: Vertical,
                 stops: [
                     (at: 0.0000, role: "cap_tr_edge"),
                     (at: 1.0000, role: "frame_glow_right"),
                 ],
             ),
-RoundedRect(
-                rect: (x: 0, y: 27, width: 96, height: 1),
+// The face-coloured bottom row stops at the frame's inner edge: the frame's outer
+            // outline and second column (dark, white / glow, dark) run through the caption's
+            // last row, as the Vista VM's Notepad seam does. A full-width line notched the
+            // outline at x 0-1 and x 94-95 (measured: #343434/#ffffff and #41cff2/#343434
+            // with the face starting two pixels in).
+            RoundedRect(
+                rect: (x: 2, y: 27, width: 92, height: 1),
                 fill: Solid((role: "frame_band_inner")),
             ),
         ],
