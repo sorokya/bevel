@@ -599,6 +599,9 @@ pub enum Notify {
     /// A dock panel's caption or tab is dragged. The point is widget-relative; the UI
     /// translates it to the dock host's coordinates before the host sees it.
     Dock(crate::widgets::dock::DockEvent),
+    /// A toolbar's band gripper or overflow button asked its [`ToolBand`](crate::ToolBand)
+    /// host to act.
+    Band(crate::widgets::tool_band::BandEvent),
     /// The widget's children moved (a scroll box scrolled): lay them out again.
     Layout,
     /// A button with a modal result was clicked: close its modal form with it.
@@ -678,6 +681,8 @@ pub enum Role {
     Splitter,
     Image,
     ToolBar,
+    /// A toolbar band's drag gripper.
+    ToolBarGrip,
     StatusBar,
     Header,
     Table,
@@ -831,6 +836,24 @@ pub(crate) mod sealed {
             _metrics: &ThemeMetrics,
         ) -> Option<Vec<ChildPlacement>> {
             None
+        }
+        /// Whether [`custom_layout_sized`](Self::custom_layout_sized) wants every child's
+        /// preferred size. The modern toolbar band host sizes its rows from them.
+        fn needs_child_sizes(&self) -> bool {
+            false
+        }
+        /// [`custom_layout`](Self::custom_layout) with each child's preferred size in the
+        /// same order. The default calls `custom_layout`.
+        fn custom_layout_sized(
+            &mut self,
+            size: Size,
+            children: &[WidgetId],
+            _sizes: &[Size],
+            font: Option<&Font>,
+            style: TextStyle,
+            metrics: &ThemeMetrics,
+        ) -> Option<Vec<ChildPlacement>> {
+            self.custom_layout(size, children, font, style, metrics)
         }
         /// The custom layout made `active` the child's group state (a dock panel's active
         /// caption), `document` its pane kind and `pinned` its pushpin state; the layout also

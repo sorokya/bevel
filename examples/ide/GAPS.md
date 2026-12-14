@@ -441,8 +441,20 @@ is missing.
 check-list, customized with add/remove buttons, and show a chevron when their buttons don't
 fit.
 
-**Needed API.** `ToolBar::dockable`, `Float`, `customize`, overflow menus, and persistence.
-The demo only shows/hides the main toolbar from View → Toolbars.
+**Now (2026-12-14).** `bevel::ToolBand` is a top-edge host for named `ToolBar` bands. Drag a
+gripper along its row, before another band or into a new row below the last; drop it farther
+away to float it in the dock system's small-caption tool window (double-click the caption to
+dock it back). A narrow band draws the 13 px overflow chevron, whose menu lists the hidden
+buttons with images, an Add or Remove Buttons check-list and Customize…. Right-click a band or
+the empty row for the band check-list and Customize…; the modal dialog has Toolbars
+(check-list with New/Rename/Delete/Reset) and Commands (Categories, image-bearing Commands,
+and a band strip to drop a command on) tabs. `ToolBandLayout` is RON like `DockLayout`, and
+both examples reset and (under `BEVEL_DUMP_LAYOUT`) dump it beside the dock layout. Bevel
+Studio uses Standard, View, Debug and Custom bands; Bevel Workbench uses Standard, Build,
+Debug and a hidden Layout band. The default frames and all existing snapshots are unchanged.
+
+**Still wanted.** A modeless Customize dialog that can drag a command straight onto the live
+bands (the modal dialog supplies a band strip instead), and the Options tab (omitted).
 
 ## Lists, trees and messages
 

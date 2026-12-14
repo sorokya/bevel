@@ -29,6 +29,14 @@ tab to re-dock a pane, drop one outside a host to float it, pin a pane to collap
 View to reopen a closed pane, and Window → Reset Layout to restore the default arrangement. F6
 / Shift+F6 cycle panes.
 
+The flat top rows are a `ToolBand`: Standard, Build and (while broken) Debug, plus a hidden
+Layout band that View → Toolbars or Customize can show. Drag a band by its dotted gripper to
+reorder it or make a new row; drop it off the host (or double-click its gripper) to float it,
+and double-click the small caption to dock it back. Narrow bands draw the overflow chevron,
+whose menu holds the hidden buttons, Add or Remove Buttons and Customize…; right-click a band
+or the empty row for the band check-list. Customize's Toolbars and Commands tabs edit, hide,
+create and add commands, and Window → Reset Layout resets the bands with the panes.
+
 - **Start Page** is a [`Canvas`] drawing with an original banner, link column and recent
   project list. Clicking the first project row opens the designer; the other rows and links
   report in the status bar.

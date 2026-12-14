@@ -509,6 +509,17 @@ buttons with the same pale/deep/checked tints. Details and sources are in
 `Ui::set_menu_images` and `MenuItem::image`. No Microsoft artwork, names or icons enter the
 API or the crate.
 
+`ToolBand` is the 2001–2002 host around those toolbars. Named `ToolBar`s become bands in rows
+at the top edge; a band is dragged by its gripper along a row or into a new one, floats in the
+dock system's small-caption tool window, hides from a check-list, and draws a 13 px overflow
+chevron when its buttons do not fit. The chevron's popup lists the hidden buttons with menu
+images and an Add or Remove Buttons check-list. Right-clicking a band or the empty row lists
+every band and opens the modal two-tab Customize dialog. `ToolBandLayout` is RON, like
+`DockLayout`; `Ui::tool_band_layout`/`apply_tool_band_layout`/`save_tool_band_layout`/`reset_tool_band_layout`
+wrap it. Only user actions send `on_layout_change`/`on_customize` messages. The flat style keeps
+its measured dotted grip; Classic's raised grip is drawn on hover so existing 2002 frames stay
+pixel-identical. Measurements and Derived details are in M6.
+
 
 ### 7.7 Tooltips
 
@@ -787,6 +798,7 @@ ComboBox, **MonthCalendar** (`SysMonthCal32`), **DateTimePicker** (`SysDateTimeP
 short date, long date and time styles and `DTS_SHOWNONE`), ListBox, **ListView** (report
 mode, virtual data, image list), **TreeView**
 (virtual children, image list), PageControl/TabControl, MainMenu, PopupMenu, ToolBar,
+**ToolBand** (the 2001–2002 toolbar host: rows, drag, overflow, floating and customization),
 StatusBar, Splitter, ScrollBox, ProgressBar, TrackBar, SpinEdit, **PropertyGrid** (Object
 Inspector style), **Grid** (string-grid and DB-grid style, virtual data), Image, Canvas,
 Viewport, plus docking (DockHost, DockPanel, document tabs).

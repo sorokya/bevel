@@ -1149,7 +1149,7 @@ fn run_stops_at_the_breakpoint_and_steps_update_the_locals() {
             .is_some_and(|caption| caption.ends_with("[Stopped]")),
         "the caption says the program stopped"
     );
-    let toolbar = h.app().toolbar;
+    let toolbar = h.app().debug_bar;
     assert!(h.ui()[toolbar].is_button_enabled(super::runbar::RUN));
     assert!(h.ui()[toolbar].is_button_enabled(super::runbar::STEP));
     assert!(h.ui()[toolbar].is_button_enabled(super::runbar::STOP));

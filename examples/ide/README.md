@@ -26,6 +26,15 @@ an edge tab (hover for the flyout), and use View → Float/Dock Active Pane or V
 Layout. F6 / Shift+F6 cycle panes. Set `BEVEL_DUMP_LAYOUT=1` to log the RON layout instead of
 writing it to disk, including floating rectangles and auto-hide state.
 
+The top-left toolbars are bands of one `ToolBand`: Standard, View, Debug and Custom on one
+row, continuing the same 2002 toolbar pixels. Drag a band's gripper along the row or into a
+new row below it; drag it farther away (or double-click the gripper) to float it in a small
+tool window, and double-click that caption to dock it back. A narrow band shows the overflow
+chevron with its hidden buttons, an Add or Remove Buttons check-list and Customize….
+Right-click any band or the empty row area for the band check-list. The two-tab Customize
+dialog adds/renames/deletes/hides bands and drags commands onto a band strip. View → Reset
+Layout resets the bands with the panes, and `BEVEL_DUMP_LAYOUT` logs the band RON as well.
+
 - **Form1** is a real `bevel::DesignSurface`: a designed form with a dotted 8 px grid, a
   Button, Edit, Label, CheckBox and non-visual Timer, MainMenu, ImageList and ActionList
   components shown as CB5 component glyphs. The controls are the live bevel widgets painted

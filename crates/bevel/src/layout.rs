@@ -131,11 +131,34 @@ fn layout_content<M: 'static>(
     }
     let children = entry.children.clone();
     let rect = entry.rect;
+    let wants_sizes = entry.widget.needs_child_sizes();
+    let sizes: Vec<Size> = if wants_sizes {
+        children
+            .iter()
+            .map(|child| {
+                let child = &widgets[*child];
+                let base = child.widget.base();
+                let font = base.font.as_ref().or(text.font);
+                let style = base.text_style(text.style);
+                child
+                    .widget
+                    .preferred_size_themed(font, style, metrics)
+                    .unwrap_or_else(|| base.size())
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
     let custom = {
         let entry = widgets.get_mut(id).expect("the parent is still there");
-        entry
-            .widget
-            .custom_layout(rect.size(), &children, text.font, text.style, metrics)
+        entry.widget.custom_layout_sized(
+            rect.size(),
+            &children,
+            &sizes,
+            text.font,
+            text.style,
+            metrics,
+        )
     };
     if let Some(placements) = custom {
         for (index, child) in children.iter().enumerate() {

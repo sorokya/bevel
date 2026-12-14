@@ -100,8 +100,10 @@ pub use widgets::{
     MenuPreviewStyle, MonthCalendar, NodeId, PageControl, Panel, PanelBevel, PanelWidth,
     ProgressBar, ProgressStyle, PropertyGrid, PropertyId, PropertyKind, PropertyRow, PropertySort,
     RadioButton, ScrollBar, ScrollBars, ScrollBox, Signature, SignatureContext, Span, SpinEdit,
-    Splitter, StatusBar, StatusPanel, TabControl, TabSheet, TickMarks, ToolBar, ToolButton,
-    ToolButtonStyle, TrackBar, TreeNode, TreeView, Value, Viewport, ViewportCx, ViewportRenderer,
+    Splitter, StatusBar, StatusPanel, TabControl, TabSheet, TickMarks, ToolBand, ToolBandCommand,
+    ToolBandCustomize, ToolBandCustomizeModel, ToolBandCustomizeResult, ToolBandEntry,
+    ToolBandLayout, ToolBar, ToolButton, ToolButtonStyle, TrackBar, TreeNode, TreeView, Value,
+    Viewport, ViewportCx, ViewportRenderer,
 };
 
 /// Testing apps without a display: simulated input and snapshot tests.

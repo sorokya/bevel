@@ -47,7 +47,8 @@ use bevel::{
     Key, Label, ListItem, ListView, ListViewStyle, Memo, Menu, MenuItem, MenuPreviewEvent,
     Modifiers, NodeId, PageControl, Panel, Point, PropertyGrid, PropertyId, PropertyRow, Rect,
     ScrollBars, ScrollBox, Shortcut, Signature, SignatureContext, Size, Span, StatusBar,
-    StatusPanel, TabSheet, Theme, TimerId, ToolBar, ToolButton, TreeNode, TreeView, Ui, Value,
+    StatusPanel, TabSheet, Theme, TimerId, ToolBand, ToolBandCommand, ToolBandCustomizeResult,
+    ToolBar, ToolButton, TreeNode, TreeView, Ui, Value,
 };
 
 use build::BuildProgress;
@@ -172,12 +173,12 @@ mod edit {
     pub const DELETE: usize = 6;
 }
 
-/// Main toolbar button indices, for the debugger's Run/Pause/Step/Reset state.
+/// The Debug band's button indices, for the debugger's Run/Pause/Step/Reset state.
 mod runbar {
-    pub const RUN: usize = 12;
-    pub const PAUSE: usize = 13;
-    pub const STEP: usize = 14;
-    pub const STOP: usize = 15;
+    pub const RUN: usize = 1;
+    pub const PAUSE: usize = 2;
+    pub const STEP: usize = 3;
+    pub const STOP: usize = 4;
 }
 
 /// View menu item indices, for keeping check marks and themes in step.
@@ -588,6 +589,12 @@ pub enum Msg {
     /// The Breakpoint List row was double-clicked.
     BreakpointActivated(usize),
     ToggleToolbar,
+    /// A user dragged, floated, hid or re-buttoned a toolbar band.
+    ToolBandLayoutChanged,
+    /// Toolbar context menu → Customize...
+    CustomizeToolBands,
+    /// The Customize dialog closed with edits.
+    ToolBandCustomized(ToolBandCustomizeResult),
     TogglePalette,
     ToggleInspector,
     ToggleProject,
@@ -739,7 +746,13 @@ pub struct GrepTarget {
 pub struct Ide {
     form: FormId,
     theme: ThemeChoice,
-    toolbar: Handle<ToolBar<Msg>>,
+    bands: Handle<ToolBand<Msg>>,
+    standard_bar: Handle<ToolBar<Msg>>,
+    #[allow(dead_code)]
+    view_bar: Handle<ToolBar<Msg>>,
+    debug_bar: Handle<ToolBar<Msg>>,
+    #[allow(dead_code)]
+    custom_bar: Handle<ToolBar<Msg>>,
     palette: Handle<PageControl<Msg>>,
     dock: Handle<DockHost<Msg>>,
     inspector_panel: Handle<DockPanel>,
@@ -1239,7 +1252,7 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
                                 .on_click(Msg::ToggleToolbar),
                         )
                         .separator()
-                        .item(disabled("&Customize...")),
+                        .item(item("&Customize...", Msg::CustomizeToolBands)),
                 )
                 .submenu(
                     "&Theme",
@@ -2846,7 +2859,7 @@ impl Ide {
         ui.set_caption(self.form, caption);
         let debug = self.debugger.is_debugging();
         let stopped = self.debugger.is_stopped();
-        let bar = &mut ui[self.toolbar];
+        let bar = &mut ui[self.debug_bar];
         // Run starts when idle and continues when stopped; Pause needs a running program,
         // which this synchronous simulation never leaves visible; Step and Program Reset
         // need a stopped program.
@@ -5101,8 +5114,8 @@ impl Ide {
     }
 
     fn toggle_toolbar(&mut self, ui: &mut Ui<Msg>) {
-        let shown = !ui[self.toolbar].is_visible();
-        ui[self.toolbar].set_visible(shown);
+        let shown = !ui[self.standard_bar].is_visible();
+        ui.set_band_visible(self.standard_bar, shown);
         if let Some(main) = ui
             .menu_mut(self.form)
             .and_then(|menu| menu.items_mut().get_mut(3))
@@ -5206,6 +5219,7 @@ impl Ide {
 
     fn reset_layout(&mut self, ui: &mut Ui<Msg>) {
         ui.reset_dock_layout(self.dock);
+        ui.reset_tool_band_layout(self.bands);
         self.refresh_view_checks(ui);
         ui[self.status].set_text(3, "Layout reset");
     }
@@ -5306,9 +5320,142 @@ impl Application for Ide {
             .on_context_menu(Msg::ContextMenu)
             .on_close(Msg::Exit);
 
-        // The main toolbar.
-        let toolbar = form.add(
+        // The C++Builder-style top-left band area: Standard, View, Debug and Custom on one
+        // row. Adjacent bands and the host's row background continue the same 2002 toolbar
+        // pixels, so the default frame is unchanged from the single toolbar.
+        let bands = form.add(
+            ToolBand::new()
+                .align(Align::Top)
+                .images(images.clone())
+                .on_layout_change(|| Msg::ToolBandLayoutChanged)
+                .on_customize(|| Msg::CustomizeToolBands)
+                .command(
+                    ToolBandCommand::new("new-unit", "New Unit", "Standard").image(icon::NEW),
+                    || {
+                        ToolButton::new("New Unit")
+                            .image(icon::NEW)
+                            .on_click(|| Msg::NewUnit)
+                    },
+                )
+                .command(
+                    ToolBandCommand::new("open", "Open", "Standard").image(icon::OPEN),
+                    || {
+                        ToolButton::new("Open")
+                            .image(icon::OPEN)
+                            .on_click(|| Msg::Status("Open"))
+                    },
+                )
+                .command(
+                    ToolBandCommand::new("save", "Save", "Standard").image(icon::SAVE),
+                    || {
+                        ToolButton::new("Save")
+                            .image(icon::SAVE)
+                            .on_click(|| Msg::Save)
+                    },
+                )
+                .command(
+                    ToolBandCommand::new("cut", "Cut", "Standard").image(icon::CUT),
+                    || {
+                        ToolButton::new("Cut")
+                            .image(icon::CUT)
+                            .on_click(|| Msg::Status("Cut"))
+                    },
+                )
+                .command(
+                    ToolBandCommand::new("copy", "Copy", "Standard").image(icon::COPY),
+                    || {
+                        ToolButton::new("Copy")
+                            .image(icon::COPY)
+                            .on_click(|| Msg::Status("Copy"))
+                    },
+                )
+                .command(
+                    ToolBandCommand::new("paste", "Paste", "Standard").image(icon::PASTE),
+                    || {
+                        ToolButton::new("Paste")
+                            .image(icon::PASTE)
+                            .on_click(|| Msg::Status("Paste"))
+                    },
+                )
+                .command(
+                    ToolBandCommand::new("undo", "Undo", "Standard").image(icon::UNDO),
+                    || {
+                        ToolButton::new("Undo")
+                            .image(icon::UNDO)
+                            .on_click(|| Msg::Status("Undo"))
+                    },
+                )
+                .command(
+                    ToolBandCommand::new("redo", "Redo", "Standard").image(icon::REDO),
+                    || {
+                        ToolButton::new("Redo")
+                            .image(icon::REDO)
+                            .on_click(|| Msg::Status("Redo"))
+                    },
+                )
+                .command(
+                    ToolBandCommand::new("run", "Run", "Debug").image(icon::RUN),
+                    || {
+                        ToolButton::new("Run")
+                            .image(icon::RUN)
+                            .on_click(|| Msg::Run)
+                    },
+                )
+                .command(
+                    ToolBandCommand::new("pause", "Pause", "Debug").image(icon::PAUSE),
+                    || {
+                        ToolButton::new("Pause")
+                            .image(icon::PAUSE)
+                            .on_click(|| Msg::Pause)
+                    },
+                )
+                .command(
+                    ToolBandCommand::new("step-over", "Step Over", "Debug").image(icon::STEP),
+                    || {
+                        ToolButton::new("Step Over")
+                            .image(icon::STEP)
+                            .on_click(|| Msg::Step)
+                    },
+                )
+                .command(
+                    ToolBandCommand::new("stop", "Stop", "Debug").image(icon::STOP),
+                    || {
+                        ToolButton::new("Stop")
+                            .image(icon::STOP)
+                            .on_click(|| Msg::Stop)
+                    },
+                )
+                .command(
+                    ToolBandCommand::new("toggle-form", "Toggle Form/Unit", "View")
+                        .image(icon::FORM),
+                    || {
+                        ToolButton::new("Toggle Form/Unit")
+                            .image(icon::FORM)
+                            .on_click(|| Msg::Status("Toggle Form/Unit"))
+                    },
+                )
+                .command(
+                    ToolBandCommand::new("view-unit", "View Unit", "View").image(icon::UNIT),
+                    || {
+                        ToolButton::new("View Unit")
+                            .image(icon::UNIT)
+                            .on_click(|| Msg::Status("View Unit"))
+                    },
+                )
+                .command(
+                    ToolBandCommand::new("view-object", "View Object", "View").image(icon::OBJECT),
+                    || {
+                        ToolButton::new("View Object")
+                            .image(icon::OBJECT)
+                            .on_click(|| Msg::Status("View Object"))
+                    },
+                ),
+        );
+        let standard_bar = form.add_to(
+            bands,
             ToolBar::new()
+                .band("standard", "Standard")
+                .band_row(0)
                 .images(images.clone())
                 .button(
                     ToolButton::new("New Unit")
@@ -5358,7 +5505,14 @@ impl Application for Ide {
                         .image(icon::REDO)
                         .enabled(false)
                         .on_click(|| Msg::Status("Redo")),
-                )
+                ),
+        );
+        let debug_bar = form.add_to(
+            bands,
+            ToolBar::new()
+                .band("debug", "Debug")
+                .band_row(0)
+                .images(images.clone())
                 .button(ToolButton::separator())
                 .button(
                     ToolButton::new("Run")
@@ -5381,7 +5535,14 @@ impl Application for Ide {
                         .image(icon::STOP)
                         .enabled(false)
                         .on_click(|| Msg::Stop),
-                )
+                ),
+        );
+        let view_bar = form.add_to(
+            bands,
+            ToolBar::new()
+                .band("view", "View")
+                .band_row(0)
+                .images(images.clone())
                 .button(ToolButton::separator())
                 .button(
                     ToolButton::new("Toggle Form/Unit")
@@ -5398,6 +5559,13 @@ impl Application for Ide {
                         .image(icon::OBJECT)
                         .on_click(|| Msg::Status("View Object")),
                 ),
+        );
+        let custom_bar = form.add_to(
+            bands,
+            ToolBar::new()
+                .band("custom", "Custom")
+                .band_row(0)
+                .images(images.clone()),
         );
 
         // The component palette: a page control with one flat toolbar per category.
@@ -5736,7 +5904,11 @@ impl Application for Ide {
         let mut ide = Ide {
             form: form_id,
             theme: ThemeChoice::Classic,
-            toolbar,
+            bands,
+            standard_bar,
+            view_bar,
+            debug_bar,
+            custom_bar,
             palette,
             dock,
             inspector_panel,
@@ -6384,6 +6556,22 @@ impl Application for Ide {
                     log::info!(target: "ide", "dock layout:\n{text}");
                 }
                 ui[self.status].set_text(3, "Layout changed");
+            }
+            Msg::ToolBandLayoutChanged => {
+                #[cfg(not(target_arch = "wasm32"))]
+                if std::env::var_os("BEVEL_DUMP_LAYOUT").is_some()
+                    && let Some(text) = ui.save_tool_band_layout(self.bands)
+                {
+                    log::info!(target: "ide", "tool bar layout:\n{text}");
+                }
+                ui[self.status].set_text(3, "Toolbar layout changed");
+            }
+            Msg::CustomizeToolBands => {
+                ui.customize_tool_band(self.form, self.bands, Msg::ToolBandCustomized);
+            }
+            Msg::ToolBandCustomized(result) => {
+                ui.apply_tool_band_customization(self.bands, result);
+                ui[self.status].set_text(3, "Toolbars customized");
             }
             Msg::ResetLayout => self.reset_layout(ui),
             Msg::SelectComponent(index) => {

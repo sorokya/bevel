@@ -10,22 +10,51 @@ use crate::{
     command_bar::{self, CommandBarStyle, flat_colors},
     geometry::{Point, Rect, Size},
     image::ImageList,
-    menu::Menu,
+    menu::{Menu, MenuItem},
     paint::PaintCx,
     scroll::checker,
     text::{Font, TextStyle},
     theme::classic::frame_rect,
     theme::{Edge, ThemeMetrics},
     widget::{
-        Accessible, Align, Base, EventCx, PointerEvent, PointerKind, Role, Widget,
+        Accessible, Align, Base, EventCx, Notify, PointerEvent, PointerKind, Role, Widget,
         common_widget_methods, sealed::WidgetImpl,
     },
+    widgets::tool_band::{BandDragPhase, BandEvent},
 };
 
 /// The drop-down arrow part, kept as the Classic fallback glyph width.
 #[allow(dead_code)]
 const ARROW_PART: i32 = 11;
 const ARROW: [&str; 3] = ["#####", ".###.", "..#.."];
+/// The width of the overflow chevron button at a band's right end (`TBSTYLE_EX_DRAWDDARROWS`
+/// era toolbars reserve 13 px).
+const CHEVRON_WIDTH: i32 = 13;
+/// The overflow menu's Customize command.
+pub(crate) const CUSTOMIZE_COMMAND: u64 = 0xFFFF;
+/// Two stacked down chevrons, the VS2002/Office XP overflow glyph.
+const DOUBLE_CHEVRON: [&str; 7] = [
+    "#...#", ".#.#.", "..#..", ".....", "#...#", ".#.#.", "..#..",
+];
+/// A Classic band's raised drag bars: a two-column grip 7 px wide.
+const CLASSIC_GRIP_WIDTH: i32 = 7;
+
+/// What a [`ToolBar`] tells its [`ToolBand`](crate::ToolBand) host when it is added.
+#[derive(Debug, Clone)]
+pub(crate) struct BandSpec {
+    pub id: String,
+    pub title: String,
+    pub row: Option<u32>,
+    pub offset: Option<i32>,
+    pub visible: bool,
+    pub flat: bool,
+    pub button_height: i32,
+    /// Captions under the images (the tallest toolbar row).
+    pub captions: bool,
+    pub buttons: Vec<bool>,
+    /// The actual button index of each saved (non-separator) entry.
+    pub button_slots: Vec<usize>,
+}
 
 /// What a toolbar button is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,9 +81,13 @@ pub struct ToolButton<M> {
     down: bool,
     grouped: bool,
     allow_all_up: bool,
+    /// Whether the button is shown (the Customize dialog's per-button check).
+    visible: bool,
     /// A separator's width.
     width: i32,
     hint: String,
+    /// Its image in the app's shared menu image list, for the overflow menu.
+    menu_image: Option<usize>,
     on_click: Option<Box<dyn Fn() -> M>>,
     menu: Option<Menu<M>>,
 }
@@ -88,8 +121,10 @@ impl<M> ToolButton<M> {
             down: false,
             grouped: false,
             allow_all_up: false,
+            visible: true,
             width: 8,
             hint,
+            menu_image: None,
             on_click: None,
             menu: None,
         }
@@ -153,6 +188,22 @@ impl<M> ToolButton<M> {
         self
     }
 
+    /// Shows or hides the button (`TBSTATE_HIDDEN`).
+    pub fn visible(mut self, visible: bool) -> Self {
+        self.visible = visible;
+        self
+    }
+
+    /// The image shown in the overflow menu (the button's toolbar image by default).
+    pub fn menu_image(mut self, index: usize) -> Self {
+        self.menu_image = Some(index);
+        self
+    }
+
+    pub fn is_visible(&self) -> bool {
+        self.visible
+    }
+
     /// A separator's width (8 by default).
     pub fn width(mut self, width: i32) -> Self {
         self.width = width;
@@ -187,6 +238,13 @@ struct Hit {
     arrow: bool,
 }
 
+/// The parts of a band that fit in a given width.
+struct OverflowLayout {
+    rects: Vec<Option<Rect>>,
+    hidden: Vec<usize>,
+    chevron: Option<Rect>,
+}
+
 /// A row of buttons with images (VCL's `TToolBar`): aligned to the top of its parent,
 /// 29 px tall, with raised 23×22 buttons, or flat ones with `flat(true)`.
 pub struct ToolBar<M> {
@@ -205,6 +263,25 @@ pub struct ToolBar<M> {
     hot: Option<Hit>,
     /// The button held down by the mouse.
     pressed: Option<Hit>,
+    /// A band id in a [`ToolBand`](crate::ToolBand) host; `None` is an ordinary toolbar.
+    band_id: Option<String>,
+    band_title: Option<String>,
+    band_row: Option<u32>,
+    band_offset: Option<i32>,
+    /// The gripper is under the pointer (Classic draws the raised bars only then).
+    grip_hot: bool,
+    /// The overflow chevron is hot or held down.
+    chevron_hot: bool,
+    chevron_pressed: bool,
+    /// A band drag started on the gripper.
+    band_drag: Option<BandDrag>,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct BandDrag {
+    start: Point,
+    moved: bool,
+    clicks: u8,
 }
 
 impl<M> std::fmt::Debug for ToolBar<M> {
@@ -234,10 +311,155 @@ impl<M: 'static> ToolBar<M> {
             button_size: Size::new(23, 22),
             hot: None,
             pressed: None,
+            band_id: None,
+            band_title: None,
+            band_row: None,
+            band_offset: None,
+            grip_hot: false,
+            chevron_hot: false,
+            chevron_pressed: false,
+            band_drag: None,
         }
     }
 
     common_widget_methods!();
+
+    /// Makes this toolbar a named band in a [`ToolBand`](crate::ToolBand) host.
+    pub fn band(mut self, id: impl Into<String>, title: impl Into<String>) -> Self {
+        self.band_id = Some(id.into());
+        self.band_title = Some(title.into());
+        self
+    }
+
+    /// The band's initial row (0 is the first row). Without it a band starts a new row.
+    pub fn band_row(mut self, row: u32) -> Self {
+        self.band_row = Some(row);
+        self
+    }
+
+    /// The band's initial x offset within its row. Rows are packed after a drop.
+    pub fn band_offset(mut self, offset: i32) -> Self {
+        self.band_offset = Some(offset);
+        self
+    }
+
+    pub fn band_id(&self) -> Option<&str> {
+        self.band_id.as_deref()
+    }
+
+    pub fn band_title(&self) -> Option<&str> {
+        self.band_title.as_deref()
+    }
+
+    /// The band grip's accessible node. The retained tree exposes one node per widget, so
+    /// this is for the AccessKit wiring still to come; the band itself is the toolbar role.
+    pub fn grip_accessibility(&self) -> Option<Accessible> {
+        self.band_id.as_ref().map(|_| Accessible {
+            role: Role::ToolBarGrip,
+            name: format!("Move {}", self.band_title.as_deref().unwrap_or("toolbar")),
+            value: None,
+            checked: None,
+            description: Some("Drag the band or double-click to float it".to_owned()),
+        })
+    }
+
+    pub(crate) fn set_band_title(&mut self, title: impl Into<String>) {
+        self.band_title = Some(title.into());
+    }
+
+    pub(crate) fn band_spec(&self) -> Option<BandSpec> {
+        Some(BandSpec {
+            id: self.band_id.clone()?,
+            title: self
+                .band_title
+                .clone()
+                .unwrap_or_else(|| self.band_id.clone().unwrap_or_default()),
+            row: self.band_row,
+            offset: self.band_offset,
+            visible: self.base.visible,
+            flat: self.flat,
+            button_height: self.button_size.height,
+            captions: self.show_captions && !self.list,
+            buttons: self
+                .buttons
+                .iter()
+                .filter(|button| !button.is_gap())
+                .map(|button| button.visible)
+                .collect(),
+            button_slots: self
+                .buttons
+                .iter()
+                .enumerate()
+                .filter(|(_, button)| !button.is_gap())
+                .map(|(index, _)| index)
+                .collect(),
+        })
+    }
+
+    /// The overflow chevron's rectangle for a band `width` px wide, if buttons don't fit.
+    pub fn chevron_rect_at(
+        &self,
+        width: i32,
+        font: Option<&Font>,
+        style: TextStyle,
+        metrics: &ThemeMetrics,
+        command_bar: CommandBarStyle,
+    ) -> Option<Rect> {
+        self.overflow_layout(width, font, style, metrics, command_bar)
+            .chevron
+    }
+
+    /// The indices of the visible buttons the band is too narrow to show.
+    pub fn hidden_buttons_at(
+        &self,
+        width: i32,
+        font: Option<&Font>,
+        style: TextStyle,
+        metrics: &ThemeMetrics,
+        command_bar: CommandBarStyle,
+    ) -> Vec<usize> {
+        self.overflow_layout(width, font, style, metrics, command_bar)
+            .hidden
+    }
+
+    /// Whether the band `width` px wide would show the overflow chevron.
+    pub fn overflows_at(&self, width: i32) -> bool {
+        self.overflow_layout(
+            width,
+            None,
+            TextStyle::default(),
+            &ThemeMetrics::default(),
+            CommandBarStyle::Native,
+        )
+        .chevron
+        .is_some()
+    }
+
+    /// A button's visibility (the Customize dialog's check state).
+    pub fn is_button_visible(&self, index: usize) -> bool {
+        self.buttons.get(index).is_some_and(|button| button.visible)
+    }
+
+    /// Shows or hides a button without sending a message.
+    pub fn set_button_visible(&mut self, index: usize, visible: bool) {
+        if let Some(button) = self.buttons.get_mut(index) {
+            button.visible = visible;
+        }
+    }
+
+    pub fn insert_button(&mut self, index: usize, button: ToolButton<M>) {
+        let index = index.min(self.buttons.len());
+        self.buttons.insert(index, button);
+    }
+
+    pub fn remove_button(&mut self, index: usize) -> Option<ToolButton<M>> {
+        (index < self.buttons.len()).then(|| self.buttons.remove(index))
+    }
+
+    /// The app-supplied image list (new bands get it from their host).
+    pub fn image_list(&self) -> Option<&ImageList> {
+        self.images.as_ref()
+    }
 
     /// Leaves the parent's background showing through between the buttons (the common
     /// dialog toolbars sit directly on the dialog face).
@@ -410,6 +632,7 @@ impl<M: 'static> ToolBar<M> {
     }
 
     /// Each button's rectangle, relative to the toolbar.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))] // the test helper is native-only
     fn layout(
         &self,
         font: Option<&Font>,
@@ -438,6 +661,88 @@ impl<M: 'static> ToolBar<M> {
         metrics.toolbar_border + if self.flat { 0 } else { metrics.toolbar_margin }
     }
 
+    /// The visible buttons, hidden overflow and chevron rectangle for a band `width` wide.
+    fn overflow_layout(
+        &self,
+        width: i32,
+        font: Option<&Font>,
+        style: TextStyle,
+        metrics: &ThemeMetrics,
+        command_bar: CommandBarStyle,
+    ) -> OverflowLayout {
+        let (height, widths) = self.button_metrics(font, style, metrics);
+        let top = self.top(metrics);
+        let start = if command_bar.is_flat() {
+            command_bar::GRIP_WIDTH
+        } else {
+            0
+        };
+        let mut rects = vec![None; self.buttons.len()];
+        let available = (width - start).max(0);
+        let total: i32 = self
+            .buttons
+            .iter()
+            .zip(&widths)
+            .filter(|(button, _)| button.visible)
+            .map(|(_, width)| *width)
+            .sum();
+        // Only a band owns the overflow chevron. An ordinary toolbar keeps the pre-band
+        // behaviour: buttons past its width are simply clipped.
+        if total <= available || self.band_id.is_none() {
+            let mut x = start;
+            for (index, (button, w)) in self.buttons.iter().zip(&widths).enumerate() {
+                if !button.visible {
+                    continue;
+                }
+                rects[index] = Some(Rect::new(x, top, *w, height));
+                x += w;
+            }
+            return OverflowLayout {
+                rects,
+                hidden: Vec::new(),
+                chevron: None,
+            };
+        }
+        if width < CHEVRON_WIDTH {
+            return OverflowLayout {
+                rects,
+                hidden: self
+                    .buttons
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, button)| button.visible)
+                    .map(|(index, _)| index)
+                    .collect(),
+                chevron: None,
+            };
+        }
+        let limit = width - CHEVRON_WIDTH;
+        let mut x = start;
+        let mut hidden = Vec::new();
+        for (index, (button, w)) in self.buttons.iter().zip(&widths).enumerate() {
+            if !button.visible {
+                continue;
+            }
+            if x + w <= limit {
+                rects[index] = Some(Rect::new(x, top, *w, height));
+                x += w;
+            } else {
+                hidden.push(index);
+            }
+        }
+        let chevron = Some(Rect::new(
+            x.clamp(start, width - CHEVRON_WIDTH),
+            top,
+            CHEVRON_WIDTH,
+            height,
+        ));
+        OverflowLayout {
+            rects,
+            hidden,
+            chevron,
+        }
+    }
+
     fn hit(
         &self,
         point: Point,
@@ -446,14 +751,16 @@ impl<M: 'static> ToolBar<M> {
         metrics: &ThemeMetrics,
         command_bar: CommandBarStyle,
     ) -> Option<Hit> {
-        let rects = self.layout(font, style, metrics, command_bar);
-        let index = rects.iter().position(|r| r.contains(point))?;
+        let rects = self.overflow_layout(self.base.size().width, font, style, metrics, command_bar);
+        let (index, rect) = rects.rects.iter().enumerate().find_map(|(index, rect)| {
+            rect.filter(|rect| rect.contains(point)).map(|r| (index, r))
+        })?;
         let button = &self.buttons[index];
         if button.is_gap() || !button.enabled {
             return None;
         }
         let arrow = button.style == ToolButtonStyle::DropDown
-            && point.x >= rects[index].right() - metrics.toolbar_arrow_width;
+            && point.x >= rect.right() - metrics.toolbar_arrow_width;
         Some(Hit { index, arrow })
     }
 
@@ -469,6 +776,65 @@ impl<M: 'static> ToolBar<M> {
         }
         if let Some(message) = &self.buttons[index].on_click {
             cx.emit(message());
+        }
+        cx.request_redraw();
+    }
+
+    /// The overflow popup: the buttons the band is too narrow to show, an Add or Remove
+    /// Buttons check-list, and Customize.
+    fn open_overflow(&mut self, anchor: Rect, cx: &mut EventCx<'_, M>) {
+        let layout = self.overflow_layout(
+            self.base.size().width,
+            cx.font(),
+            cx.style,
+            &cx.metrics,
+            cx.command_bar_style,
+        );
+        let mut menu = Menu::new();
+        for (slot, &index) in layout.hidden.iter().enumerate() {
+            let button = &self.buttons[index];
+            let mut item = MenuItem::new(if button.caption.is_empty() {
+                "Button"
+            } else {
+                &button.caption
+            });
+            if let Some(image) = button.menu_image.or(button.image) {
+                item = item.image(image);
+            }
+            menu = menu.item(item.command(slot as u64));
+        }
+        if !layout.hidden.is_empty() {
+            menu = menu.separator();
+        }
+        let mut add_remove = Menu::new();
+        for (index, button) in self.buttons.iter().enumerate() {
+            if button.is_gap() {
+                continue;
+            }
+            add_remove = add_remove.item(
+                MenuItem::new(if button.caption.is_empty() {
+                    "Button"
+                } else {
+                    &button.caption
+                })
+                .checked(button.visible)
+                .command(0x1000 + index as u64),
+            );
+        }
+        menu = menu.submenu("Add or Remove Buttons", add_remove);
+        menu = menu.separator();
+        menu = menu.item(MenuItem::new("Customize...").command(CUSTOMIZE_COMMAND));
+        cx.popup_widget_menu(menu, anchor, crate::popup::Placement::BelowRight);
+        cx.request_redraw();
+    }
+
+    fn set_visible_user(&mut self, index: usize, visible: bool, cx: &mut EventCx<'_, M>) {
+        if index >= self.buttons.len() {
+            return;
+        }
+        self.buttons[index].visible = visible;
+        if self.band_id.is_some() {
+            cx.notify = Some(Notify::Band(BandEvent::ButtonVisibility { index, visible }));
         }
         cx.request_redraw();
     }
@@ -505,6 +871,71 @@ impl<M: 'static> ToolBar<M> {
             y += 2;
             row += 1;
         }
+    }
+
+    /// A Classic band's raised two-column grip. It is drawn while the pointer is on the
+    /// grip (or the band is being dragged) so the frame's at-rest pixels stay identical to
+    /// the pre-band toolbars.
+    fn paint_classic_grip(&self, cx: &mut PaintCx<'_>, rect: Rect, metrics: &ThemeMetrics) {
+        let s = cx.scheme;
+        let top = rect.y + self.top(metrics) + 4;
+        let bottom = rect.bottom() - 4;
+        let x0 = rect.x + 2;
+        let mut y = top;
+        while y < bottom {
+            for x in [x0, x0 + 2] {
+                cx.list()
+                    .fill_rect(Rect::new(x + 1, y + 1, 1, 1), s.button_shadow);
+                cx.list()
+                    .fill_rect(Rect::new(x, y, 1, 1), s.button_highlight);
+            }
+            y += 3;
+        }
+    }
+
+    /// The overflow chevron: a tiny raised button with two stacked down chevrons, or the
+    /// flat command bar's bare hot/pressed rectangle.
+    fn paint_chevron(
+        &self,
+        cx: &mut PaintCx<'_>,
+        rect: Rect,
+        metrics: &ThemeMetrics,
+        command_bar: CommandBarStyle,
+    ) {
+        let s = cx.scheme;
+        let themed = !command_bar.is_flat() && cx.part_named("ToolBar.Button.Normal").is_some();
+        let mut color = s.button_text;
+        if command_bar.is_flat() {
+            let colors = flat_colors(s);
+            if self.chevron_pressed {
+                cx.list().fill_rect(rect.inset(1), colors.pressed);
+                frame_rect(cx.list(), rect.inset(1), colors.hot_border);
+            } else if self.chevron_hot {
+                cx.list().fill_rect(rect.inset(1), colors.hot);
+                frame_rect(cx.list(), rect.inset(1), colors.hot_border);
+            }
+            color = colors.text;
+        } else if themed {
+            let name = if self.chevron_pressed {
+                "ToolBar.Button.Pressed"
+            } else if self.chevron_hot {
+                "ToolBar.Button.Hot"
+            } else {
+                "ToolBar.Button.Normal"
+            };
+            cx.nine_slice_named(name, rect);
+            color = cx.text_color_named("ToolBar.Button.Normal", s.button_text);
+        } else if self.chevron_pressed {
+            self.paint_frame(cx, rect, true, self.chevron_hot, false);
+        } else if self.chevron_hot {
+            self.paint_frame(cx, rect, false, true, false);
+        }
+        let origin = Point::new(
+            rect.x + (rect.width - 5) / 2 + i32::from(self.chevron_pressed),
+            rect.y + (rect.height - 7) / 2 + i32::from(self.chevron_pressed),
+        );
+        cx.list().pattern(origin, &DOUBLE_CHEVRON, color);
+        let _ = metrics;
     }
 
     /// An Office XP-era toolbar button: bare at rest, the pale highlight in a 1 px
@@ -831,10 +1262,54 @@ impl<M: 'static> WidgetImpl<M> for ToolBar<M> {
     fn accessible(&self) -> Accessible {
         Accessible {
             role: Role::ToolBar,
-            name: String::new(),
+            name: self
+                .band_title
+                .clone()
+                .or_else(|| self.band_id.clone())
+                .unwrap_or_default(),
             value: None,
             checked: None,
             description: None,
+        }
+    }
+
+    /// The band grip, for an accessibility tree that can show more than one node per
+    /// widget (the current one exposes only the toolbar).
+    fn wants_all_buttons(&self) -> bool {
+        self.band_id.is_some()
+    }
+
+    fn popup_closed(&mut self, cx: &mut EventCx<'_, M>) {
+        if self.chevron_pressed {
+            self.chevron_pressed = false;
+            cx.request_redraw();
+        }
+    }
+
+    fn menu_command(&mut self, command: u64, cx: &mut EventCx<'_, M>) {
+        if command == CUSTOMIZE_COMMAND {
+            if self.band_id.is_some() {
+                cx.notify = Some(Notify::Band(BandEvent::Customize));
+            }
+            return;
+        }
+        if command >= 0x1000 {
+            let index = (command - 0x1000) as usize;
+            if let Some(button) = self.buttons.get(index) {
+                let visible = !button.visible;
+                self.set_visible_user(index, visible, cx);
+            }
+            return;
+        }
+        let layout = self.overflow_layout(
+            self.base.size().width,
+            cx.font(),
+            cx.style,
+            &cx.metrics,
+            cx.command_bar_style,
+        );
+        if let Some(&index) = layout.hidden.get(command as usize) {
+            self.click(index, cx);
         }
     }
 
@@ -847,9 +1322,13 @@ impl<M: 'static> WidgetImpl<M> for ToolBar<M> {
         metrics: &ThemeMetrics,
         command_bar: CommandBarStyle,
     ) -> Option<&str> {
-        self.layout(font, style, metrics, command_bar)
+        let layout =
+            self.overflow_layout(self.base.size().width, font, style, metrics, command_bar);
+        layout
+            .rects
             .iter()
-            .position(|rect| rect.contains(point))
+            .enumerate()
+            .find_map(|(index, rect)| rect.filter(|rect| rect.contains(point)).map(|_| index))
             .and_then(|index| {
                 let hint = &self.buttons[index].hint;
                 (!hint.is_empty()).then_some(hint.as_str())
@@ -876,11 +1355,23 @@ impl<M: 'static> WidgetImpl<M> for ToolBar<M> {
         style: TextStyle,
         metrics: &ThemeMetrics,
     ) -> Option<Size> {
-        let (height, _) = self.button_metrics(font, style, metrics);
-        Some(Size::new(
-            self.base.bounds.width,
-            self.top(metrics) + height + 3,
-        ))
+        let (height, widths) = self.button_metrics(font, style, metrics);
+        let width = if self.band_id.is_some() {
+            (if self.flat {
+                command_bar::GRIP_WIDTH
+            } else {
+                0
+            }) + self
+                .buttons
+                .iter()
+                .zip(widths)
+                .filter(|(button, _)| button.visible)
+                .map(|(_, width)| width)
+                .sum::<i32>()
+        } else {
+            self.base.bounds.width
+        };
+        Some(Size::new(width, self.top(metrics) + height + 3))
     }
 
     fn paint(&self, cx: &mut PaintCx<'_>) {
@@ -909,12 +1400,27 @@ impl<M: 'static> WidgetImpl<M> for ToolBar<M> {
             );
         }
         cx.list().push_clip(rect);
-        for (index, r) in self
-            .layout(cx.text.font, cx.ui_style(), &metrics, command_bar)
-            .into_iter()
-            .enumerate()
+        let origin = rect.origin();
+        let overflow = self.overflow_layout(
+            rect.width,
+            cx.text.font,
+            cx.ui_style(),
+            &metrics,
+            command_bar,
+        );
+        if !command_bar.is_flat()
+            && self.band_id.is_some()
+            && (self.grip_hot || self.band_drag.is_some_and(|drag| drag.moved))
         {
-            self.paint_button(cx, index, r.translate(rect.origin()), &metrics, command_bar);
+            self.paint_classic_grip(cx, rect, &metrics);
+        }
+        for (index, r) in overflow.rects.iter().enumerate() {
+            if let Some(r) = r {
+                self.paint_button(cx, index, r.translate(origin), &metrics, command_bar);
+            }
+        }
+        if let Some(chevron) = overflow.chevron {
+            self.paint_chevron(cx, chevron.translate(origin), &metrics, command_bar);
         }
         cx.list().pop_clip();
     }
@@ -923,7 +1429,37 @@ impl<M: 'static> WidgetImpl<M> for ToolBar<M> {
         let font = cx.font();
         let metrics = cx.metrics;
         let command_bar = cx.command_bar_style;
-        let hit = if event.inside {
+        if event.button == crate::input::MouseButton::Right {
+            if event.kind == PointerKind::Down && event.inside && self.band_id.is_some() {
+                cx.notify = Some(Notify::Band(BandEvent::ContextMenu {
+                    point: event.position,
+                }));
+            }
+            return;
+        }
+        let width = self.base.size().width;
+        let overflow = self.overflow_layout(width, font, cx.style, &metrics, command_bar);
+        let grip = if event.inside && self.band_id.is_some() {
+            let grip_width = if command_bar.is_flat() {
+                command_bar::GRIP_WIDTH
+            } else {
+                CLASSIC_GRIP_WIDTH
+            };
+            Rect::new(0, self.top(&metrics), grip_width, self.base.size().height)
+                .contains(event.position)
+        } else {
+            false
+        };
+        let chevron = event.inside
+            && overflow
+                .chevron
+                .is_some_and(|rect| rect.contains(event.position));
+        if grip != self.grip_hot || chevron != self.chevron_hot {
+            self.grip_hot = grip;
+            self.chevron_hot = chevron;
+            cx.request_redraw();
+        }
+        let hit = if event.inside && !grip && !chevron {
             self.hit(event.position, font, cx.style, &metrics, command_bar)
         } else {
             None
@@ -935,13 +1471,39 @@ impl<M: 'static> WidgetImpl<M> for ToolBar<M> {
         }
         match event.kind {
             PointerKind::Down => {
+                if grip {
+                    if event.clicks >= 2 {
+                        cx.notify = Some(Notify::Band(BandEvent::DoubleClick));
+                        return;
+                    }
+                    self.band_drag = Some(BandDrag {
+                        start: event.position,
+                        moved: false,
+                        clicks: event.clicks,
+                    });
+                    cx.notify = Some(Notify::Band(BandEvent::Drag {
+                        phase: BandDragPhase::Start,
+                        point: event.position,
+                        clicks: event.clicks,
+                    }));
+                    cx.request_redraw();
+                    return;
+                }
+                if chevron {
+                    self.chevron_pressed = true;
+                    if let Some(anchor) = overflow.chevron {
+                        self.open_overflow(anchor, cx);
+                    }
+                    cx.request_redraw();
+                    return;
+                }
                 let Some(hit) = hit else {
                     return;
                 };
                 if hit.arrow {
                     // The arrow part drops the menu down at once, from the button's
                     // bottom-left corner.
-                    let rect = self.layout(font, cx.style, &metrics, command_bar)[hit.index];
+                    let rect = overflow.rects[hit.index].unwrap_or_default();
                     if let Some(menu) = self.buttons[hit.index].menu.clone() {
                         self.pressed = None;
                         self.hot = None;
@@ -953,6 +1515,16 @@ impl<M: 'static> WidgetImpl<M> for ToolBar<M> {
                 cx.request_redraw();
             }
             PointerKind::Up => {
+                self.chevron_pressed = false;
+                if let Some(drag) = self.band_drag.take() {
+                    cx.notify = Some(Notify::Band(BandEvent::Drag {
+                        phase: BandDragPhase::End,
+                        point: event.position,
+                        clicks: drag.clicks,
+                    }));
+                    cx.request_redraw();
+                    return;
+                }
                 if let Some(pressed) = self.pressed.take() {
                     if hot.is_some_and(|h| h.index == pressed.index) {
                         self.click(pressed.index, cx);
@@ -961,11 +1533,35 @@ impl<M: 'static> WidgetImpl<M> for ToolBar<M> {
                 }
             }
             PointerKind::Leave => {
-                if self.pressed.is_none() && self.hot.take().is_some() {
+                if let Some(drag) = self.band_drag.as_mut() {
+                    if !drag.moved && event.position != drag.start {
+                        drag.moved = true;
+                    }
+                    cx.notify = Some(Notify::Band(BandEvent::Drag {
+                        phase: BandDragPhase::Move,
+                        point: event.position,
+                        clicks: drag.clicks,
+                    }));
+                } else if self.pressed.is_none() && self.hot.take().is_some() {
                     cx.request_redraw();
                 }
             }
-            PointerKind::Enter | PointerKind::Move => {}
+            PointerKind::Enter | PointerKind::Move => {
+                if let Some(drag) = self.band_drag.as_mut() {
+                    if !drag.moved && (event.position.x - drag.start.x).abs() > 3
+                        || (event.position.y - drag.start.y).abs() > 3
+                    {
+                        drag.moved = true;
+                    }
+                    if drag.moved {
+                        cx.notify = Some(Notify::Band(BandEvent::Drag {
+                            phase: BandDragPhase::Move,
+                            point: event.position,
+                            clicks: drag.clicks,
+                        }));
+                    }
+                }
+            }
         }
     }
 }

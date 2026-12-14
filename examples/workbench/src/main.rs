@@ -58,8 +58,9 @@ use bevel::{
     GridColumn, Handle, ImageList, Key, Label, ListBox, ListItem, ListView, Memo, Menu, MenuItem,
     MenuPreviewEvent, Modifiers, MouseButton, MouseEvent, MouseKind, NodeId, Panel, Point,
     PropertyGrid, PropertyId, PropertyRow, Rect, ScrollBars, ScrollBox, Shortcut, Signature,
-    SignatureContext, Size, Span, StatusBar, StatusPanel, Theme, TimerId, ToolBar, ToolButton,
-    TreeNode, TreeView, Ui, Value,
+    SignatureContext, Size, Span, StatusBar, StatusPanel, Theme, TimerId, ToolBand,
+    ToolBandCommand, ToolBandCustomizeResult, ToolBandLayout, ToolBar, ToolButton, TreeNode,
+    TreeView, Ui, Value,
 };
 
 use check::{Diagnostic, Severity};
@@ -641,6 +642,12 @@ pub enum Msg {
     ToggleTabOrder,
     /// A Format menu or Layout toolbar command.
     Layout(layout_tools::Command),
+    /// A user dragged, floated, hid or re-buttoned a toolbar band.
+    ToolBandLayoutChanged,
+    /// Toolbar context menu → Customize...
+    CustomizeToolBands,
+    /// The Customize dialog closed with edits.
+    ToolBandCustomized(ToolBandCustomizeResult),
     ResetLayout,
     CloseAllDocuments,
     FloatActive,
@@ -810,6 +817,7 @@ pub enum Msg {
 pub struct Workbench {
     form: FormId,
     theme: ThemeChoice,
+    bands: Handle<ToolBand<Msg>>,
     standard: Handle<ToolBar<Msg>>,
     build_bar: Handle<ToolBar<Msg>>,
     /// The Layout toolbar, shown with the designer (View → Toolbars → Layout).
@@ -932,6 +940,8 @@ pub struct Workbench {
     current_error: Option<usize>,
     /// The arrangement Window → Reset Layout returns to.
     default_outer: Option<DockLayout>,
+    /// The toolbar band arrangement at the first layout.
+    default_bands: Option<ToolBandLayout>,
     /// What the gutter last drew, for the harness: its first display line and row count.
     /// The code editor's fixed-width face, when the app found it.
     mono_font: Option<Font>,
@@ -1060,7 +1070,6 @@ mod theme_fonts {
 
 fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
     let item = |caption: &str, message: Msg| MenuItem::new(caption).on_click(message);
-    let disabled = |caption: &str| MenuItem::new(caption).enabled(false);
     let theme_item = |caption: &str, choice: ThemeChoice| {
         MenuItem::new(caption)
             .radio(true)
@@ -1364,7 +1373,7 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                                 .on_click(Msg::ToggleLayoutBar),
                         )
                         .separator()
-                        .item(disabled("&Customize...")),
+                        .item(item("&Customize...", Msg::CustomizeToolBands)),
                 )
                 .submenu(
                     "&Theme",
@@ -3935,7 +3944,7 @@ impl Workbench {
             Self::set_toolbars_check(ui, self.form, 1, build);
             Self::set_toolbars_check(ui, self.form, 2, active && self.layout_bar_enabled);
         }
-        ui[self.layout_bar].set_visible(active && self.layout_bar_enabled);
+        ui.set_band_visible(self.layout_bar, active && self.layout_bar_enabled);
         self.refresh_layout_state(ui);
     }
 
@@ -4407,6 +4416,9 @@ impl Workbench {
     fn reset_layout(&mut self, ui: &mut Ui<Msg>) {
         if let Some(layout) = &self.default_outer {
             ui.apply_dock_layout(self.outer, layout);
+        }
+        if let Some(layout) = &self.default_bands {
+            ui.apply_tool_band_layout(self.bands, layout);
         }
         ui.activate_panel(self.start_doc);
         ui.activate_panel(self.output_panel);
@@ -5516,7 +5528,7 @@ impl Workbench {
         ui.set_caption(self.form, caption);
         let debugging = self.debugger.is_debugging();
         let stopped = self.debugger.is_stopped();
-        ui[self.debug_bar].set_visible(stopped);
+        ui.set_band_visible(self.debug_bar, stopped);
         let bar = &mut ui[self.debug_bar];
         bar.set_button_enabled(0, stopped);
         bar.set_button_enabled(1, debugging);
@@ -6072,10 +6084,152 @@ impl Application for Workbench {
             })
             .on_close(Msg::Exit);
 
-        // The standard and build toolbars, flat like the Office XP-era bars VS2002 used.
-        let standard = form.add(
+        // The standard, build and debug toolbars are bands of one top-edge host, flat like
+        // the Office XP-era bars VS2002 used.
+        let bands = form.add(
+            ToolBand::new()
+                .align(Align::Top)
+                .images(images.clone())
+                .on_layout_change(|| Msg::ToolBandLayoutChanged)
+                .on_customize(|| Msg::CustomizeToolBands)
+                .command(
+                    ToolBandCommand::new("new-project", "New Project", "File")
+                        .image(icon::NEW_PROJECT),
+                    || {
+                        ToolButton::new("New Project")
+                            .image(icon::NEW_PROJECT)
+                            .on_click(|| Msg::NewProject)
+                    },
+                )
+                .command(
+                    ToolBandCommand::new("new-file", "New File", "File").image(icon::NEW_FILE),
+                    || {
+                        ToolButton::new("New File")
+                            .image(icon::NEW_FILE)
+                            .on_click(|| Msg::NewFile)
+                    },
+                )
+                .command(
+                    ToolBandCommand::new("save-all", "Save All", "File").image(icon::SAVE_ALL),
+                    || {
+                        ToolButton::new("Save All")
+                            .image(icon::SAVE_ALL)
+                            .on_click(|| Msg::SaveAll)
+                    },
+                )
+                .command(
+                    ToolBandCommand::new("cut", "Cut", "Edit").image(icon::CUT),
+                    || {
+                        ToolButton::new("Cut")
+                            .image(icon::CUT)
+                            .on_click(|| Msg::Status("Cut"))
+                    },
+                )
+                .command(
+                    ToolBandCommand::new("copy", "Copy", "Edit").image(icon::COPY),
+                    || {
+                        ToolButton::new("Copy")
+                            .image(icon::COPY)
+                            .on_click(|| Msg::Status("Copy"))
+                    },
+                )
+                .command(
+                    ToolBandCommand::new("paste", "Paste", "Edit").image(icon::PASTE),
+                    || {
+                        ToolButton::new("Paste")
+                            .image(icon::PASTE)
+                            .on_click(|| Msg::Status("Paste"))
+                    },
+                )
+                .command(
+                    ToolBandCommand::new("undo", "Undo", "Edit").image(icon::UNDO),
+                    || {
+                        ToolButton::new("Undo")
+                            .image(icon::UNDO)
+                            .on_click(|| Msg::Status("Undo"))
+                    },
+                )
+                .command(
+                    ToolBandCommand::new("redo", "Redo", "Edit").image(icon::REDO),
+                    || {
+                        ToolButton::new("Redo")
+                            .image(icon::REDO)
+                            .on_click(|| Msg::Status("Redo"))
+                    },
+                )
+                .command(
+                    ToolBandCommand::new("build", "Build Solution", "Build").image(icon::BUILD),
+                    || {
+                        ToolButton::new("Build Solution")
+                            .image(icon::BUILD)
+                            .on_click(|| Msg::BuildSolution)
+                    },
+                )
+                .command(
+                    ToolBandCommand::new("cancel-build", "Cancel Build", "Build")
+                        .image(icon::CANCEL_BUILD),
+                    || {
+                        ToolButton::new("Cancel Build")
+                            .image(icon::CANCEL_BUILD)
+                            .on_click(|| Msg::Status("Cancel Build"))
+                    },
+                )
+                .command(
+                    ToolBandCommand::new("start", "Start", "Debug").image(icon::START),
+                    || {
+                        ToolButton::new("Start")
+                            .image(icon::START)
+                            .on_click(|| Msg::StartDebugging)
+                    },
+                )
+                .command(
+                    ToolBandCommand::new("break-all", "Break All", "Debug").image(icon::BREAK),
+                    || {
+                        ToolButton::new("Break All")
+                            .image(icon::BREAK)
+                            .on_click(|| Msg::BreakAll)
+                    },
+                )
+                .command(
+                    ToolBandCommand::new("step-over", "Step Over", "Debug").image(icon::STEP_OVER),
+                    || {
+                        ToolButton::new("Step Over")
+                            .image(icon::STEP_OVER)
+                            .on_click(|| Msg::StepOver)
+                    },
+                )
+                .command(
+                    ToolBandCommand::new("solution", "Solution Explorer", "View")
+                        .image(icon::SOLUTION),
+                    || {
+                        ToolButton::new("Solution Explorer")
+                            .image(icon::SOLUTION)
+                            .on_click(|| Msg::TogglePane("solution"))
+                    },
+                )
+                .command(
+                    ToolBandCommand::new("properties", "Properties", "View")
+                        .image(icon::PROPERTIES),
+                    || {
+                        ToolButton::new("Properties")
+                            .image(icon::PROPERTIES)
+                            .on_click(|| Msg::TogglePane("properties"))
+                    },
+                )
+                .command(
+                    ToolBandCommand::new("toolbox", "Toolbox", "View").image(icon::TOOLBOX),
+                    || {
+                        ToolButton::new("Toolbox")
+                            .image(icon::TOOLBOX)
+                            .on_click(|| Msg::TogglePane("toolbox"))
+                    },
+                ),
+        );
+        let standard = form.add_to(
+            bands,
             ToolBar::new()
                 .flat(true)
+                .band("standard", "Standard")
                 .images(images.clone())
                 .button(
                     ToolButton::new("New Project")
@@ -6149,9 +6303,11 @@ impl Application for Workbench {
                         .on_click(|| Msg::Help(HelpMsg::Forward)),
                 ),
         );
-        let build_bar = form.add(
+        let build_bar = form.add_to(
+            bands,
             ToolBar::new()
                 .flat(true)
+                .band("build", "Build")
                 .images(images.clone())
                 .button(
                     ToolButton::new("Build Solution")
@@ -6193,9 +6349,11 @@ impl Application for Workbench {
         );
 
         // The Debug toolbar appears when the simulated run breaks, like VS.NET's own.
-        let debug_bar = form.add(
+        let debug_bar = form.add_to(
+            bands,
             ToolBar::new()
                 .flat(true)
+                .band("debug", "Debug")
                 .visible(false)
                 .images(images.clone())
                 .button(
@@ -6257,9 +6415,12 @@ impl Application for Workbench {
                 ),
         );
 
-        // The Layout toolbar: flat, hidden until the designer becomes the active document.
-        let layout_bar = form.add(
+        // The Layout toolbar: a flat band, hidden until the designer becomes the active
+        // document.
+        let layout_bar = form.add_to(
+            bands,
             layout_tools::toolbar(images.clone())
+                .band("layout", "Layout")
                 .visible(false)
                 .hint("Layout"),
         );
@@ -6717,6 +6878,7 @@ impl Application for Workbench {
         let mut app = Workbench {
             form: form_id,
             theme: ThemeChoice::Classic,
+            bands,
             standard,
             build_bar,
             layout_bar,
@@ -6814,6 +6976,7 @@ impl Application for Workbench {
             build_output: Vec::new(),
             current_error: None,
             default_outer: None,
+            default_bands: None,
             mono_font: mono,
             find: None,
             replace: None,
@@ -6924,6 +7087,9 @@ impl Application for Workbench {
             }
             ui.apply_dock_layout(outer, &layout);
             app.default_outer = Some(layout);
+        }
+        if let Some(layout) = ui.tool_band_layout(bands) {
+            app.default_bands = Some(layout);
         }
         ui.activate_panel(solution_panel);
 
@@ -7153,7 +7319,7 @@ impl Workbench {
             }
             Msg::ToggleStandard => {
                 let shown = !ui[self.standard].is_visible();
-                ui[self.standard].set_visible(shown);
+                ui.set_band_visible(self.standard, shown);
                 if let Some(item) = ui
                     .menu_mut(self.form)
                     .and_then(|menu| menu.items_mut().get_mut(2))
@@ -7175,7 +7341,7 @@ impl Workbench {
             }
             Msg::ToggleBuildBar => {
                 let shown = !ui[self.build_bar].is_visible();
-                ui[self.build_bar].set_visible(shown);
+                ui.set_band_visible(self.build_bar, shown);
                 if let Some(item) = ui
                     .menu_mut(self.form)
                     .and_then(|menu| menu.items_mut().get_mut(2))
@@ -7261,6 +7427,16 @@ impl Workbench {
             }
             Msg::DockLayoutChanged => {
                 ui[self.status].set_text(0, "Layout changed");
+            }
+            Msg::ToolBandLayoutChanged => {
+                ui[self.status].set_text(0, "Toolbar layout changed");
+            }
+            Msg::CustomizeToolBands => {
+                ui.customize_tool_band(self.form, self.bands, Msg::ToolBandCustomized);
+            }
+            Msg::ToolBandCustomized(result) => {
+                ui.apply_tool_band_customization(self.bands, result);
+                ui[self.status].set_text(0, "Toolbars customized");
             }
             Msg::SelectObject(index) => {
                 if let Some(index) = index {

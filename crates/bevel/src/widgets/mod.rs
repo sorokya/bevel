@@ -26,6 +26,8 @@ mod spin;
 mod splitter;
 mod statusbar;
 mod tabs;
+pub(crate) mod tool_band;
+mod tool_band_customize;
 mod toolbar;
 mod trackbar;
 mod tree_view;
@@ -69,6 +71,11 @@ pub use splitter::Splitter;
 pub(crate) use statusbar::grip_area;
 pub use statusbar::{PanelBevel, PanelWidth, StatusBar, StatusPanel};
 pub use tabs::{PageControl, TabControl, TabSheet};
+pub use tool_band::{
+    BandDragPhase, BandEvent, ToolBand, ToolBandCommand, ToolBandCustomizeModel,
+    ToolBandCustomizeResult, ToolBandEntry, ToolBandLayout,
+};
+pub use tool_band_customize::ToolBandCustomize;
 pub use toolbar::{ToolBar, ToolButton, ToolButtonStyle};
 pub use trackbar::{TickMarks, TrackBar};
 pub use tree_view::{NodeId, TreeNode, TreeView};

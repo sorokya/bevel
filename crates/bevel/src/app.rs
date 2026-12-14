@@ -22,6 +22,7 @@ use crate::{
     theme::{Theme, ThemeMetrics, classic::Scheme},
     widget::{
         Align, Container, EventCx, Handle, Notify, Widget, WidgetId, downcast_mut, downcast_ref,
+        sealed::WidgetImpl,
     },
 };
 
@@ -804,6 +805,10 @@ impl<M: Send + 'static> Ui<M> {
             }
         };
         assert!(self.forms.contains_key(form), "the form was closed");
+        let any: &dyn std::any::Any = &widget;
+        let band = any
+            .downcast_ref::<crate::ToolBar<M>>()
+            .and_then(crate::ToolBar::band_spec);
         let id = self.widgets.insert(WidgetEntry {
             form,
             parent,
@@ -812,7 +817,15 @@ impl<M: Send + 'static> Ui<M> {
             rect: Rect::default(),
         });
         match parent {
-            Some(parent) => self.widgets[parent].children.push(id),
+            Some(parent) => {
+                self.widgets[parent].children.push(id);
+                if let Some(band) = band
+                    && let Some(host) =
+                        downcast_mut::<M, crate::ToolBand<M>>(&mut *self.widgets[parent].widget)
+                {
+                    host.register_band(id, band);
+                }
+            }
             None => self.forms[form].children.push(id),
         }
         self.invalidate(form);
@@ -984,7 +997,9 @@ impl<M: Send + 'static> Ui<M> {
     /// form to close. Keeps the pane's widgets alive for View → Show.
     fn detach_floating(&mut self, panel: WidgetId) -> Option<FormId> {
         let form = self.find_floating_form(panel)?;
-        let host = self.host_owning(panel)?;
+        let host = self
+            .band_owning(panel)
+            .or_else(|| self.host_owning(panel))?;
         let host_form = self.widgets.get(host).map(|entry| entry.form)?;
         self.reparent_widget(panel, Some(host), host_form);
         if let Some(form_entry) = self.forms.get_mut(form) {
@@ -1074,6 +1089,278 @@ impl<M: Send + 'static> Ui<M> {
         });
     }
 
+    /// The band host's current arrangement.
+    pub fn tool_band_layout(
+        &self,
+        host: Handle<crate::ToolBand<M>>,
+    ) -> Option<crate::ToolBandLayout> {
+        let entry = self.widgets.get(host.id)?;
+        downcast_ref::<M, crate::ToolBand<M>>(&*entry.widget).map(crate::ToolBand::layout)
+    }
+
+    /// Applies a saved band arrangement. Silent.
+    pub fn apply_tool_band_layout(
+        &mut self,
+        host: Handle<crate::ToolBand<M>>,
+        layout: &crate::ToolBandLayout,
+    ) {
+        let form = self.widgets.get(host.id).map(|entry| entry.form);
+        let Some(entry) = self.widgets.get_mut(host.id) else {
+            return;
+        };
+        if let Some(host) = downcast_mut::<M, crate::ToolBand<M>>(&mut *entry.widget) {
+            host.apply_layout(layout);
+        }
+        // Push the saved flags into the toolbars (the host cannot see their buttons).
+        for saved in &layout.bands {
+            let (widget, slots) = {
+                let Some(entry) = self.widgets.get(host.id) else {
+                    break;
+                };
+                let Some(host) = downcast_ref::<M, crate::ToolBand<M>>(&*entry.widget) else {
+                    break;
+                };
+                (host.band_widget(&saved.id), host.button_slots(&saved.id))
+            };
+            let Some(widget) = widget else { continue };
+            if let Some(entry) = self.widgets.get_mut(widget)
+                && let Some(bar) = downcast_mut::<M, crate::ToolBar<M>>(&mut *entry.widget)
+            {
+                bar.set_band_title(saved.title.clone());
+                bar.base_mut().visible = saved.visible;
+                for (visible, slot) in saved.buttons.iter().zip(slots) {
+                    bar.set_button_visible(slot, *visible);
+                }
+            }
+        }
+        if let Some(form) = form {
+            self.invalidate(form);
+        }
+    }
+
+    /// The band host's arrangement as RON.
+    pub fn save_tool_band_layout(&self, host: Handle<crate::ToolBand<M>>) -> Option<String> {
+        self.tool_band_layout(host).map(|layout| layout.save())
+    }
+
+    /// Restores the band arrangement at the host's first layout. Silent.
+    pub fn reset_tool_band_layout(&mut self, host: Handle<crate::ToolBand<M>>) {
+        let form = self.widgets.get(host.id).map(|entry| entry.form);
+        let Some(entry) = self.widgets.get_mut(host.id) else {
+            return;
+        };
+        if let Some(host) = downcast_mut::<M, crate::ToolBand<M>>(&mut *entry.widget) {
+            host.reset_layout();
+        }
+        if let Some(form) = form {
+            self.invalidate(form);
+        }
+    }
+
+    /// Shows or hides a band and keeps the host's layout in step.
+    pub fn set_band_visible(&mut self, band: Handle<crate::ToolBar<M>>, visible: bool) {
+        let Some(host) = self.band_parent(band.id) else {
+            if let Some(entry) = self.widgets.get_mut(band.id) {
+                entry.widget.base_mut().visible = visible;
+            }
+            return;
+        };
+        let form = self.widgets.get(host).map(|entry| entry.form);
+        let band_id = self
+            .widgets
+            .get(band.id)
+            .and_then(|entry| downcast_ref::<M, crate::ToolBar<M>>(&*entry.widget))
+            .and_then(|bar| bar.band_id().map(str::to_owned));
+        if let Some(entry) = self.widgets.get_mut(host)
+            && let Some(id) = &band_id
+            && let Some(host) = downcast_mut::<M, crate::ToolBand<M>>(&mut *entry.widget)
+        {
+            host.set_band_visible(id, visible);
+        }
+        if let Some(entry) = self.widgets.get_mut(band.id) {
+            entry.widget.base_mut().visible = visible;
+        }
+        if let Some(form) = form {
+            self.invalidate(form);
+        }
+    }
+
+    /// Shows or hides one of a band's buttons and keeps the host's saved flags in step.
+    pub fn set_band_button_visible(
+        &mut self,
+        band: Handle<crate::ToolBar<M>>,
+        index: usize,
+        visible: bool,
+    ) {
+        let band_id = self
+            .widgets
+            .get(band.id)
+            .and_then(|entry| downcast_ref::<M, crate::ToolBar<M>>(&*entry.widget))
+            .and_then(|bar| bar.band_id().map(str::to_owned));
+        if let Some(host) = self.band_parent(band.id)
+            && let Some(id) = &band_id
+            && let Some(entry) = self.widgets.get_mut(host)
+            && let Some(host) = downcast_mut::<M, crate::ToolBand<M>>(&mut *entry.widget)
+        {
+            host.set_button_visible(id, index, visible);
+        }
+        if let Some(entry) = self.widgets.get_mut(band.id)
+            && let Some(bar) = downcast_mut::<M, crate::ToolBar<M>>(&mut *entry.widget)
+        {
+            bar.set_button_visible(index, visible);
+            let form = entry.form;
+            self.invalidate(form);
+        }
+    }
+
+    fn band_parent(&self, band: WidgetId) -> Option<WidgetId> {
+        let mut current = self.widgets.get(band).and_then(|entry| entry.parent);
+        while let Some(id) = current {
+            let entry = self.widgets.get(id)?;
+            if downcast_ref::<M, crate::ToolBand<M>>(&*entry.widget).is_some() {
+                return Some(id);
+            }
+            current = entry.parent;
+        }
+        None
+    }
+
+    /// Shows the modal two-tab Customize dialog for `host`. OK sends the edits through
+    /// `message`; apply them with [`apply_tool_band_customization`](Self::apply_tool_band_customization).
+    pub fn customize_tool_band(
+        &mut self,
+        owner: FormId,
+        host: Handle<crate::ToolBand<M>>,
+        message: impl Fn(crate::ToolBandCustomizeResult) -> M + 'static,
+    ) -> FormId {
+        let model = self
+            .widgets
+            .get(host.id)
+            .and_then(|entry| downcast_ref::<M, crate::ToolBand<M>>(&*entry.widget))
+            .map(crate::ToolBand::customize_model)
+            .unwrap_or(crate::ToolBandCustomizeModel {
+                bands: Vec::new(),
+                commands: Vec::new(),
+                images: None,
+            });
+        let mut form = self
+            .form()
+            .caption("Customize")
+            .size(466, 350)
+            .border(crate::frame::BorderStyle::Dialog)
+            .modal(owner)
+            .centered();
+        form.add(
+            crate::ToolBandCustomize::new(model)
+                .align(Align::Client)
+                .on_ok(message),
+        );
+        form.id()
+    }
+
+    /// Applies a Customize dialog's result: new/deleted bands, titles and visibility,
+    /// command additions, and Reset.
+    pub fn apply_tool_band_customization(
+        &mut self,
+        host: Handle<crate::ToolBand<M>>,
+        result: crate::ToolBandCustomizeResult,
+    ) {
+        if result.reset {
+            self.reset_tool_band_layout(host);
+        }
+        let images = self
+            .widgets
+            .get(host.id)
+            .and_then(|entry| downcast_ref::<M, crate::ToolBand<M>>(&*entry.widget))
+            .and_then(crate::ToolBand::image_list);
+        for deleted in &result.deleted {
+            let id = self
+                .widgets
+                .get(host.id)
+                .and_then(|entry| downcast_ref::<M, crate::ToolBand<M>>(&*entry.widget))
+                .and_then(|host| host.band_widget(deleted));
+            let Some(id) = id else { continue };
+            if let Some(form) = self.find_floating_form(id) {
+                self.close(form);
+            }
+            self.remove(Handle::<crate::ToolBar<M>>::new(id));
+            if let Some(entry) = self.widgets.get_mut(host.id)
+                && let Some(host) = downcast_mut::<M, crate::ToolBand<M>>(&mut *entry.widget)
+            {
+                host.unregister_band(id);
+            }
+        }
+        for saved in &result.bands {
+            let existing = self
+                .widgets
+                .get(host.id)
+                .and_then(|e| downcast_ref::<M, crate::ToolBand<M>>(&*e.widget))
+                .and_then(|host| host.band_widget(&saved.id));
+            match existing {
+                Some(id) => {
+                    if let Some(widget) = self.widgets.get_mut(id)
+                        && let Some(bar) = downcast_mut::<M, crate::ToolBar<M>>(&mut *widget.widget)
+                    {
+                        bar.set_band_title(saved.title.clone());
+                        bar.base_mut().visible = saved.visible;
+                    }
+                    if let Some(host_entry) = self.widgets.get_mut(host.id)
+                        && let Some(host) =
+                            downcast_mut::<M, crate::ToolBand<M>>(&mut *host_entry.widget)
+                    {
+                        host.set_band_title(&saved.id, saved.title.clone());
+                        host.set_band_visible(&saved.id, saved.visible);
+                    }
+                }
+                None => {
+                    let mut bar = crate::ToolBar::new()
+                        .band(saved.id.clone(), saved.title.clone())
+                        .band_row(saved.row)
+                        .band_offset(saved.offset)
+                        .visible(saved.visible);
+                    if let Some(images) = images.clone() {
+                        bar = bar.images(images);
+                    }
+                    bar.base_mut().align = Align::None;
+                    self.add(host, bar);
+                }
+            }
+        }
+        for (band, command) in &result.additions {
+            let id = self
+                .widgets
+                .get(host.id)
+                .and_then(|entry| downcast_ref::<M, crate::ToolBand<M>>(&*entry.widget))
+                .and_then(|host| host.band_widget(band));
+            let Some(id) = id else { continue };
+            let button = self
+                .widgets
+                .get(host.id)
+                .and_then(|entry| downcast_ref::<M, crate::ToolBand<M>>(&*entry.widget))
+                .and_then(|host| host.command_button(command));
+            let Some(button) = button else { continue };
+            let slot = self
+                .widgets
+                .get(id)
+                .and_then(|entry| downcast_ref::<M, crate::ToolBar<M>>(&*entry.widget))
+                .map(crate::ToolBar::button_count)
+                .unwrap_or(0);
+            if let Some(entry) = self.widgets.get_mut(id)
+                && let Some(bar) = downcast_mut::<M, crate::ToolBar<M>>(&mut *entry.widget)
+            {
+                bar.insert_button(slot, button);
+            }
+            if let Some(entry) = self.widgets.get_mut(host.id)
+                && let Some(host) = downcast_mut::<M, crate::ToolBand<M>>(&mut *entry.widget)
+            {
+                host.push_button(band, slot, true);
+            }
+        }
+        if let Some(form) = self.widgets.get(host.id).map(|entry| entry.form) {
+            self.invalidate(form);
+        }
+    }
+
     /// Floats a dock panel in its own tool window at `rect` (host client coordinates; the
     /// rectangle includes the tool-window frame). Silent.
     pub fn float(&mut self, panel: Handle<crate::DockPanel>, rect: Rect) {
@@ -1098,6 +1385,11 @@ impl<M: Send + 'static> Ui<M> {
     /// The tool-window form a floating panel lives in.
     pub fn floating_form(&self, panel: Handle<crate::DockPanel>) -> Option<FormId> {
         self.find_floating_form(panel.id)
+    }
+
+    /// The tool-window form a floating toolbar band lives in.
+    pub fn floating_band_form(&self, band: Handle<crate::ToolBar<M>>) -> Option<FormId> {
+        self.find_floating_form(band.id)
     }
 
     fn find_floating_form(&self, panel: WidgetId) -> Option<FormId> {
@@ -1189,12 +1481,16 @@ impl<M: Send + 'static> Ui<M> {
     pub(crate) fn sync_dock_windows(&mut self) {
         let ids: Vec<WidgetId> = self.widgets.keys().collect();
         let mut actions = Vec::new();
+        let mut band_actions = Vec::new();
         for id in ids {
             let Some(entry) = self.widgets.get_mut(id) else {
                 continue;
             };
             if let Some(host) = downcast_mut::<M, crate::DockHost<M>>(&mut *entry.widget) {
                 actions.extend(host.take_actions().into_iter().map(|action| (id, action)));
+            }
+            if let Some(host) = downcast_mut::<M, crate::ToolBand<M>>(&mut *entry.widget) {
+                band_actions.extend(host.take_actions().into_iter().map(|action| (id, action)));
             }
         }
         for (host, action) in actions {
@@ -1210,6 +1506,25 @@ impl<M: Send + 'static> Ui<M> {
                 }
             }
         }
+        for (host, action) in band_actions {
+            match action {
+                crate::widgets::tool_band::ToolBandAction::Float { band, rect } => {
+                    self.float_window(host, band, rect);
+                }
+                crate::widgets::tool_band::ToolBandAction::Redock { band } => {
+                    self.redock_window(host, band);
+                }
+            }
+        }
+    }
+
+    /// The band host that owns `band`, if it floats or is docked in one.
+    pub(crate) fn band_owning(&self, band: WidgetId) -> Option<WidgetId> {
+        self.widgets.iter().find_map(|(id, entry)| {
+            downcast_ref::<M, crate::ToolBand<M>>(&*entry.widget)
+                .filter(|host| host.owns_band(band))
+                .map(|_| id)
+        })
     }
 
     /// Hides every open auto-hide flyout (the app or window lost the focus).
@@ -1409,6 +1724,19 @@ impl<M: Send + 'static> Ui<M> {
 
     /// Re-docks a floating pane after a user double-clicked its title bar.
     pub(crate) fn user_redock(&mut self, panel: WidgetId) {
+        if let Some(host) = self.band_owning(panel) {
+            let form = self.widgets.get(host).map(|entry| entry.form);
+            self.with_widget(host, |widget, cx| {
+                if let Some(host) = downcast_mut::<M, crate::ToolBand<M>>(widget) {
+                    host.redock_user(panel, cx);
+                }
+            });
+            if let Some(form) = form {
+                self.invalidate(form);
+            }
+            self.sync_dock_windows();
+            return;
+        }
         let Some(host) = self.host_owning(panel) else {
             return;
         };
@@ -1434,7 +1762,8 @@ impl<M: Send + 'static> Ui<M> {
         else {
             return;
         };
-        let Some(host) = self.host_owning(panel) else {
+        let host = self.band_owning(panel).or_else(|| self.host_owning(panel));
+        let Some(host) = host else {
             return;
         };
         let Some(host_entry) = self.widgets.get(host) else {
@@ -1456,9 +1785,21 @@ impl<M: Send + 'static> Ui<M> {
         };
         let rect = Rect::from_origin_size(origin - client, form.bounds.size());
         let host_form = host_entry.form;
-        self.with_dock(Handle::new(host), |host| {
-            host.set_floating_rect(panel, rect);
-        });
+        let band_host = self.band_owning(panel);
+        match band_host {
+            Some(band_host) => {
+                if let Some(entry) = self.widgets.get_mut(band_host)
+                    && let Some(host) = downcast_mut::<M, crate::ToolBand<M>>(&mut *entry.widget)
+                {
+                    host.set_floating_rect(panel, rect);
+                }
+            }
+            None => {
+                self.with_dock(Handle::new(host), |host| {
+                    host.set_floating_rect(panel, rect);
+                });
+            }
+        }
         self.request_redraw(host_form);
     }
 
@@ -1567,8 +1908,20 @@ impl<M: Send + 'static> Ui<M> {
         let Some(form) = self.forms.get(id) else {
             return;
         };
-        // Closing a floating tool window closes its dock panel, as VS2002 does.
+        // Closing a floating tool window closes its dock panel, as VS2002 does; a floating
+        // toolbar band just hides.
         if let Some(panel) = form.dock_panel {
+            if let Some(host) = self.band_owning(panel) {
+                if let Some(entry) = self.widgets.get_mut(host)
+                    && let Some(host) = downcast_mut::<M, crate::ToolBand<M>>(&mut *entry.widget)
+                {
+                    host.clear_floating(panel);
+                    host.set_band_visible_by_widget(panel, false);
+                }
+                self.detach_floating(panel);
+                self.close(id);
+                return;
+            }
             let host = self.host_owning(panel);
             if let Some(host) = host {
                 let form = self.widgets.get(host).map(|entry| entry.form);
@@ -2046,6 +2399,7 @@ impl<M: Send + 'static> Ui<M> {
             }
             Notify::Layout => self.invalidate(form),
             Notify::Dock(event) => self.dock_notify(id, event),
+            Notify::Band(event) => self.band_notify(id, event),
             Notify::ModalResult(result) => self.end_modal(form, result),
             Notify::Focus => {
                 if self.can_focus(id) {
@@ -2080,6 +2434,35 @@ impl<M: Send + 'static> Ui<M> {
                 }
                 self.request_redraw(form);
             }
+        }
+    }
+
+    /// Routes a band's gripper, overflow and context events to its
+    /// [`ToolBand`](crate::ToolBand) parent.
+    fn band_notify(&mut self, band: WidgetId, event: crate::widgets::tool_band::BandEvent) {
+        let mut current = self.widgets.get(band).and_then(|entry| entry.parent);
+        let mut host = None;
+        while let Some(id) = current {
+            let Some(entry) = self.widgets.get(id) else {
+                break;
+            };
+            if downcast_ref::<M, crate::ToolBand<M>>(&*entry.widget).is_some() {
+                host = Some(id);
+                break;
+            }
+            current = entry.parent;
+        }
+        let Some(host) = host else {
+            return;
+        };
+        let form = self.widgets.get(host).map(|entry| entry.form);
+        self.with_widget(host, |widget, cx| {
+            if let Some(host) = downcast_mut::<M, crate::ToolBand<M>>(widget) {
+                host.band_event(band, event, cx);
+            }
+        });
+        if let Some(form) = form {
+            self.request_redraw(form);
         }
     }
 
