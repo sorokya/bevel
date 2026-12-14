@@ -3,7 +3,9 @@
 
 use bevel::{DockSide, Key, MenuPreviewEvent, Modifiers, Point, testing::Harness};
 
-use super::{CPP_SOURCE, HEADER_SOURCE, Ide, Msg, ThemeChoice, WINDOW, dock_pins, outline};
+use super::{
+    CPP_SOURCE, HEADER_SOURCE, Ide, Msg, Severity, ThemeChoice, WINDOW, dock_pins, outline,
+};
 use std::time::Duration;
 
 fn harness() -> Harness<Ide> {
@@ -1361,6 +1363,13 @@ fn entering_a_code_explorer_node_jumps_and_selects_the_name() {
     let start = line_start(&text, line - 1) + column;
     assert_eq!(h.ui()[memo].selection(), (start, start + 7));
     assert_eq!(h.ui()[memo].selected_text(), "Button1");
+    let status = h.app().status;
+    let expected = format!("Ln {line}, Col {}", column + 1);
+    assert_eq!(
+        h.ui()[status].text(0),
+        Some(expected.as_str()),
+        "the position panel follows a Code Explorer jump"
+    );
 
     // A double-click on the .cpp definition follows the same path.
     let node = code_node(&mut h, "c:member:Form1:Button1Click");
@@ -1478,4 +1487,178 @@ fn code_explorer_snapshots() {
     h.assert_snapshot("ide_code_explorer_vista");
     h.send(Msg::Theme(ThemeChoice::Classic));
     assert_eq!(h.ui()[dock].active_panel_id(), Some("code_explorer"));
+}
+
+// ---------------------------------------------------------------------------------------
+// The simulated compiler, Messages jumps and squiggles.
+
+/// Advances the build timer until the compile has finished.
+fn finish_build(h: &mut Harness<Ide>) {
+    for _ in 0..32 {
+        if h.app().build_timer.is_none() {
+            break;
+        }
+        h.run_timers();
+    }
+    assert!(h.app().build_timer.is_none(), "the compile timer stopped");
+}
+
+/// Introduces the demo error and warning and compiles.
+fn failed_build(h: &mut Harness<Ide>) {
+    h.send(Msg::IntroduceErrors);
+    h.send(Msg::Make);
+}
+
+#[test]
+fn make_runs_the_checker_shows_messages_and_jumps_to_the_first_error() {
+    let mut h = harness();
+    failed_build(&mut h);
+    let progress = h
+        .app()
+        .build_progress
+        .as_ref()
+        .expect("the compile progress box is open");
+    let (form, status, ok, current) = (
+        progress.form,
+        progress.status,
+        progress.ok,
+        progress.current,
+    );
+    assert!(h.ui().form_rect(form).is_some());
+    assert_eq!(h.ui()[status].caption(), "Status: Compiling...");
+    assert!(!h.ui()[ok].is_enabled());
+    assert_eq!(h.ui()[current].caption(), "Current line: 0");
+
+    finish_build(&mut h);
+    let errors = h
+        .app()
+        .build_diagnostics
+        .iter()
+        .filter(|item| item.severity == Severity::Error)
+        .count();
+    let warnings = h
+        .app()
+        .build_diagnostics
+        .iter()
+        .filter(|item| item.severity == Severity::Warning)
+        .count();
+    assert_eq!((errors, warnings), (1, 1));
+    let progress = h.app().build_progress.as_ref().expect("it waits for OK");
+    let finished = progress.finished;
+    let (status, ok, counts) = (progress.status, progress.ok, progress.counts);
+    assert!(finished);
+    assert_eq!(h.ui()[status].caption(), "Status: Done");
+    assert!(h.ui()[ok].is_enabled());
+    assert!(h.ui()[counts].caption().contains("Warnings: 1"));
+    assert!(h.ui()[counts].caption().contains("Errors: 1"));
+
+    let memo = h.app().code_cpp;
+    let messages = h.app().messages;
+    let rows = h.app().build_message_rows.clone();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(h.ui()[messages].selection(), Some(rows[0]));
+    assert_eq!(
+        h.app().output.len(),
+        2,
+        "the old log rows were cleared by Make"
+    );
+    assert_eq!(
+        h.ui()[messages].item(0).text(0),
+        "[C++ Error] Unit1.cpp(13): E2451 Undefined symbol 'MissingMethod'"
+    );
+    assert_eq!(
+        h.ui()[messages].item(1).text(0),
+        "[C++ Warning] Unit1.cpp(14): W8004 'unused' is assigned a value that is never used"
+    );
+    assert!(
+        h.ui()[memo].decorations().is_empty(),
+        "C++Builder 5 has no squiggles"
+    );
+    let diagnostic = h.app().build_diagnostics[0].clone();
+    assert_eq!(diagnostic.severity, Severity::Error);
+    let index = line_start(h.ui()[memo].text(), diagnostic.line - 1) + diagnostic.column;
+    assert_eq!(h.ui()[memo].selection(), (index, index + diagnostic.length));
+    assert!(h.ui()[memo].line_highlight(diagnostic.line - 1).is_some());
+    let status_bar = h.app().status;
+    assert_eq!(h.ui()[status_bar].text(0), Some("Ln 13, Col 11"));
+
+    // Closing the box keeps the messages and the error row.
+    h.send(Msg::BuildProgressResult(bevel::ModalResult::Ok));
+    assert!(h.app().build_progress.is_none());
+    assert!(h.ui()[memo].decorations().is_empty());
+}
+
+#[test]
+fn f8_and_shift_f8_cycle_the_build_errors() {
+    let mut h = harness();
+    let memo = h.app().code_cpp;
+    let text = h.ui()[memo].text().to_owned().replace(
+        "    Message(\"Label1 clicked.\");",
+        "    Message(\"Label1 clicked.\");\n    this->AnotherMissing();",
+    );
+    h.ui()[memo].set_text(text);
+    failed_build(&mut h);
+    finish_build(&mut h);
+    h.send(Msg::BuildProgressResult(bevel::ModalResult::Ok));
+    assert_eq!(
+        h.app()
+            .build_diagnostics
+            .iter()
+            .filter(|item| item.severity == Severity::Error)
+            .count(),
+        2
+    );
+    let first = h.app().current_error.expect("the first error is current");
+    let first_line = h.app().build_diagnostics[first].line;
+    h.press_key(Key::F(8), Modifiers::ALT);
+    let next = h.app().current_error.expect("F8 selects the next error");
+    assert_ne!(next, first);
+    assert_ne!(h.app().build_diagnostics[next].line, first_line);
+    h.press_key(Key::F(7), Modifiers::ALT);
+    assert_eq!(h.app().current_error, Some(first));
+}
+
+#[test]
+fn fixing_the_source_and_rebuilding_clears_the_messages() {
+    let mut h = harness();
+    let memo = h.app().code_cpp;
+    let original = h.ui()[memo].text().to_owned();
+    failed_build(&mut h);
+    finish_build(&mut h);
+    h.send(Msg::BuildProgressResult(bevel::ModalResult::Ok));
+    assert_eq!(h.app().output.len(), 2);
+
+    h.ui()[memo].set_text(original);
+    h.send(Msg::Make);
+    finish_build(&mut h);
+    assert!(h.app().build_diagnostics.is_empty());
+    assert!(
+        h.app().build_progress.is_none(),
+        "a clean build closes by itself"
+    );
+    assert!(h.ui()[memo].decorations().is_empty());
+    let messages = h.app().messages;
+    assert_eq!(h.ui()[messages].len(), 1);
+    assert_eq!(
+        h.ui()[messages].item(0).text(0),
+        "[C++ Hint] Unit1.cpp(1): Compilation successful: 0 errors, 0 warnings"
+    );
+    assert!(h.app().build_message_rows.is_empty());
+}
+
+#[test]
+fn a_failed_build_in_every_theme() {
+    let mut h = harness();
+    failed_build(&mut h);
+    finish_build(&mut h);
+    h.send(Msg::BuildProgressResult(bevel::ModalResult::Ok));
+    h.render();
+    h.assert_snapshot("ide_build");
+    h.send(Msg::Theme(ThemeChoice::Xp));
+    h.render();
+    h.assert_snapshot("ide_build_xp");
+    h.send(Msg::Theme(ThemeChoice::Vista));
+    h.render();
+    h.assert_snapshot("ide_build_vista");
+    h.send(Msg::Theme(ThemeChoice::Classic));
 }

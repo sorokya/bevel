@@ -15,12 +15,16 @@
 //! code pages are live [`Memo`] widgets with the sample source, a line-number gutter and simple
 //! C++ colouring through [`Memo::highlighter`], in the fixed-width bevel Mono face.
 
+mod build;
 mod debug;
 mod env_options;
 mod glyphs;
 mod new_items;
 #[path = "../../shared/outline.rs"]
 mod outline;
+
+#[path = "../../shared/check.rs"]
+mod check;
 mod project_options;
 
 use bevel::{
@@ -34,6 +38,8 @@ use bevel::{
     StatusPanel, TabSheet, Theme, TimerId, ToolBar, ToolButton, TreeNode, TreeView, Ui, Value,
 };
 
+use build::BuildProgress;
+use check::{Diagnostic, Severity};
 use env_options::{EditorOptionsAction, EditorOptionsState, EnvironmentOptionsDialog};
 use new_items::{ItemKind, NewItemsAction, NewItemsDialog};
 use project_options::{ProjectOptionsAction, ProjectOptionsDialog, ProjectOptionsState};
@@ -467,6 +473,20 @@ pub enum Msg {
     ToggleInspector,
     ToggleProject,
     ToggleMessages,
+    /// Project → Make / Build Project (Ctrl+F9): run the simulated compiler.
+    Make,
+    /// One step of the compile progress box, from an app timer.
+    BuildTick,
+    /// The compile progress box closed (OK after errors, or its close box).
+    BuildProgressResult(bevel::ModalResult),
+    /// A Messages row was double-clicked.
+    MessageActivated(usize),
+    /// View → Next Error (Alt+F8).
+    NextBuildError,
+    /// View → Previous Error (Alt+F7).
+    PreviousBuildError,
+    /// Tools/Help → Introduce Errors (demo).
+    IntroduceErrors,
     /// A user closed a dock panel.
     DockClose(String),
     /// A user activated a tool panel or document tab.
@@ -532,6 +552,13 @@ pub enum Msg {
     Redo,
     /// Edit → Delete, with no message from a focused grid.
     DeleteSelection,
+}
+
+/// A jump target for a Messages row; other rows (find, save log lines) have none.
+#[derive(Debug, Clone)]
+pub struct MessageTarget {
+    pub line: usize,
+    pub column: usize,
 }
 
 pub struct Ide {
@@ -606,6 +633,17 @@ pub struct Ide {
     components: Vec<Component>,
     selected: usize,
     output: Vec<[String; 4]>,
+    /// A jump target for each Messages row, in the same order as `output`.
+    message_targets: Vec<Option<MessageTarget>>,
+    /// The last build's diagnostics, their Messages rows and the compiler progress box.
+    build_diagnostics: Vec<Diagnostic>,
+    build_message_rows: Vec<usize>,
+    build_progress: Option<BuildProgress>,
+    build_timer: Option<TimerId>,
+    /// The diagnostic the next/previous error commands are anchored on.
+    current_error: Option<usize>,
+    /// The editor line carrying the last jump's red build-error highlight.
+    build_highlight: Option<usize>,
     /// The code editor's fixed-width face, when the app found it. Fonts are not part of the
     /// MIT crate; the gutter measures its numbers with the same face.
     mono_font: Option<Font>,
@@ -984,7 +1022,16 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
                     )),
                 )
                 .item(item("&Next Tab", Msg::Status("Next Tab")))
-                .item(item("&Previous Tab", Msg::Status("Previous Tab"))),
+                .item(item("&Previous Tab", Msg::Status("Previous Tab")))
+                .separator()
+                .item(
+                    item("&Next Error", Msg::NextBuildError)
+                        .shortcut(Shortcut::new(Key::F(8), Modifiers::ALT)),
+                )
+                .item(
+                    item("&Previous Error", Msg::PreviousBuildError)
+                        .shortcut(Shortcut::new(Key::F(7), Modifiers::ALT)),
+                ),
         )
         .submenu(
             "&Project",
@@ -998,11 +1045,11 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
                 .item(disabled("&Remove from Project"))
                 .separator()
                 .item(
-                    item("&Compile Unit", Msg::Status("Compile Unit"))
+                    item("&Make Unit1.cpp", Msg::Make)
                         .shortcut(Shortcut::new(Key::F(9), Modifiers::CTRL)),
                 )
                 .item(
-                    item("&Build Project", Msg::Status("Build Project"))
+                    item("&Build Project", Msg::Make)
                         .shortcut(Shortcut::new(Key::F(9), Modifiers::SHIFT)),
                 )
                 .item(item("&Syntax Check", Msg::Status("Syntax Check")))
@@ -1065,6 +1112,8 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
                     Msg::Status("Debugger Options"),
                 ))
                 .item(item("&Repository...", Msg::Status("Repository")))
+                .separator()
+                .item(item("Introduce Errors (demo)", Msg::IntroduceErrors))
                 .separator()
                 .item(item("&Image Editor", Msg::Status("Image Editor")))
                 .item(item("&Database Desktop", Msg::Status("Database Desktop")))
@@ -1784,10 +1833,10 @@ impl Ide {
         ui.activate_panel(doc);
         let text = ui[memo].text().to_owned();
         let offset = Self::line_start(&text, line) + column;
-        let end = offset + length;
         ui[memo].set_caret(offset);
-        ui[memo].select(offset, end);
+        ui[memo].select(offset + length, offset);
         ui.focus(memo);
+        self.update_editor_position(ui, header);
         ui[self.status].set_text(
             3,
             format!(
@@ -2023,6 +2072,196 @@ impl Ide {
         );
     }
 
+    /// The colour C++Builder gives the source line of a compiler error. Derived from the
+    /// archived screenshots' pale red band (the text stays black and readable).
+    const BUILD_ERROR_BG: Color = Color::rgb(0xff_c8_c8);
+
+    /// Starts the simulated C++ compile: checks the real Unit1.cpp text and opens the
+    /// progress box. Every later step is driven by `BuildTick` on the app timer.
+    fn start_build(&mut self, ui: &mut Ui<Msg>) {
+        if self.build_progress.is_some() || self.build_timer.is_some() {
+            return;
+        }
+        let text = ui[self.code_cpp].text().to_owned();
+        self.build_diagnostics = check::check(outline::Language::Cpp, &text);
+        // C++Builder's Messages pane shows only the current Make's lines.
+        self.output.clear();
+        self.message_targets.clear();
+        self.build_message_rows.clear();
+        self.current_error = None;
+        self.highlight_build_line(ui, None);
+        ui[self.code_cpp].clear_decorations();
+        ui[self.code_h].clear_decorations();
+        self.refresh_messages(ui);
+        let total = text.split('\n').count().max(1);
+        self.build_progress = Some(BuildProgress::show(ui, self.form, "Project1", total));
+        self.build_timer = Some(ui.set_timer(Duration::from_millis(30), Msg::BuildTick));
+        ui[self.status].set_text(3, "Compiling Project1...");
+    }
+
+    /// Puts the build's diagnostics into the Messages pane and draws their squiggles.
+    fn finish_build(&mut self, ui: &mut Ui<Msg>) {
+        for diagnostic in self.build_diagnostics.clone().iter() {
+            let kind = if diagnostic.severity == Severity::Error {
+                "[C++ Error]"
+            } else {
+                "[C++ Warning]"
+            };
+            let row = self.output.len();
+            self.output.push([
+                kind.to_owned(),
+                format!("Unit1.cpp({}): {}", diagnostic.line, diagnostic.text()),
+                "Unit1.cpp".to_owned(),
+                diagnostic.line.to_string(),
+            ]);
+            self.message_targets.push(Some(MessageTarget {
+                line: diagnostic.line,
+                column: diagnostic.column,
+            }));
+            self.build_message_rows.push(row);
+        }
+        self.refresh_messages(ui);
+        if self.build_diagnostics.is_empty() {
+            // A clean Make still leaves its own line in the pane, as CB5 does.
+            self.output.push([
+                "[C++ Hint]".to_owned(),
+                "Unit1.cpp(1): Compilation successful: 0 errors, 0 warnings".to_owned(),
+                "Unit1.cpp".to_owned(),
+                "1".to_owned(),
+            ]);
+            self.message_targets.push(None);
+            self.refresh_messages(ui);
+            ui[self.status].set_text(3, "Compilation successful: 0 errors, 0 warnings");
+        } else if let Some(index) = self.first_error() {
+            self.jump_to_build_diagnostic(ui, index);
+        } else {
+            self.jump_to_build_diagnostic(ui, 0);
+        }
+    }
+
+    /// The first error's index in `build_diagnostics`, or the first warning when there is no
+    /// error.
+    fn first_error(&self) -> Option<usize> {
+        self.build_diagnostics
+            .iter()
+            .position(|diagnostic| diagnostic.severity == Severity::Error)
+            .or(if self.build_diagnostics.is_empty() {
+                None
+            } else {
+                Some(0)
+            })
+    }
+
+    /// Activates the Messages row, the editor line and the red build highlight for a
+    /// diagnostic.
+    fn jump_to_build_diagnostic(&mut self, ui: &mut Ui<Msg>, diagnostic: usize) {
+        let Some(item) = self.build_diagnostics.get(diagnostic).cloned() else {
+            return;
+        };
+        ui.show_panel(self.messages_panel);
+        ui.activate_panel(self.messages_panel);
+        if let Some(&row) = self.build_message_rows.get(diagnostic) {
+            ui[self.messages].select(Some(row));
+        }
+        ui.activate_panel(self.cpp_doc);
+        let index: usize = ui[self.code_cpp]
+            .text()
+            .split('\n')
+            .take(item.line.saturating_sub(1))
+            .map(|source| source.chars().count() + 1)
+            .sum::<usize>()
+            + item.column;
+        ui[self.code_cpp].set_caret(index);
+        ui[self.code_cpp].select(index + item.length.max(1), index);
+        ui.focus(self.code_cpp);
+        self.update_editor_position(ui, false);
+        self.highlight_build_line(ui, Some(item.line.saturating_sub(1)));
+        if item.severity == Severity::Error {
+            self.current_error = Some(diagnostic);
+        }
+        ui[self.status].set_text(3, format!("Unit1.cpp({}): {}", item.line, item.text()));
+    }
+
+    /// Clears the previous error row and puts the pale red band on `line`, after the
+    /// debugger's breakpoint rows have been restored.
+    fn highlight_build_line(&mut self, ui: &mut Ui<Msg>, line: Option<usize>) {
+        if let Some(old) = self.build_highlight.take() {
+            ui[self.code_cpp].set_line_highlight(old, None);
+        }
+        self.sync_debug(ui);
+        if let Some(line) = line {
+            ui[self.code_cpp]
+                .set_line_highlight(line, Some((Self::BUILD_ERROR_BG, Color::rgb(0x00_00_00))));
+            self.build_highlight = Some(line);
+        }
+    }
+
+    /// Cycles the build's errors (F8/Alt+F8 forward, Shift+F8/Alt+F7 back).
+    fn cycle_build_error(&mut self, ui: &mut Ui<Msg>, forward: bool) {
+        let errors: Vec<usize> = self
+            .build_diagnostics
+            .iter()
+            .enumerate()
+            .filter(|(_, diagnostic)| diagnostic.severity == Severity::Error)
+            .map(|(index, _)| index)
+            .collect();
+        if errors.is_empty() {
+            ui[self.status].set_text(3, "No build errors");
+            return;
+        }
+        let position = self
+            .current_error
+            .and_then(|current| errors.iter().position(|&index| index == current));
+        let next = match (position, forward) {
+            (Some(position), true) => errors[(position + 1) % errors.len()],
+            (Some(position), false) => errors[(position + errors.len() - 1) % errors.len()],
+            (None, true) => errors[0],
+            (None, false) => *errors.last().unwrap_or(&errors[0]),
+        };
+        self.jump_to_build_diagnostic(ui, next);
+    }
+
+    /// The demo command under Tools: puts one undefined call and one unused variable into
+    /// `Button1Click`, so the first build has an error and a warning.
+    fn introduce_errors(&mut self, ui: &mut Ui<Msg>) {
+        let text = ui[self.code_cpp].text().to_owned();
+        if text.contains("this->MissingMethod();") {
+            ui[self.status].set_text(3, "Demo errors are already in Unit1.cpp");
+            return;
+        }
+        let marker = "void Form1::Button1Click() {";
+        let Some(at) = text.find(marker) else {
+            ui[self.status].set_text(3, "Button1Click was not found in Unit1.cpp");
+            return;
+        };
+        let mut text = text;
+        text.insert_str(
+            at + marker.len(),
+            "\r\n    this->MissingMethod();\r\n    int unused = 42;",
+        );
+        ui[self.code_cpp].set_text(text);
+        ui.focus(self.code_cpp);
+        ui.activate_panel(self.cpp_doc);
+        ui.set_panel_dirty(self.cpp_doc, true);
+        self.schedule_outline(ui);
+        ui[self.status].set_text(3, "Demo errors introduced: Make (Ctrl+F9) to compile");
+    }
+
+    /// Updates the Ln/Col status panel from a code page's caret, for both user moves and
+    /// programmatic jumps.
+    fn update_editor_position(&self, ui: &mut Ui<Msg>, header: bool) {
+        let memo = if header { self.code_h } else { self.code_cpp };
+        let caret = ui[memo].caret();
+        let prefix: String = ui[memo].text().chars().take(caret).collect();
+        let line = prefix.matches('\n').count() + 1;
+        let column = prefix
+            .rsplit('\n')
+            .next()
+            .map_or(0, |line| line.chars().count())
+            + 1;
+        ui[self.status].set_text(0, format!("Ln {line}, Col {column}"));
+    }
+
     /// Activates the line's document and puts the caret there, as a Breakpoint List
     /// double-click does.
     fn jump_to_breakpoint(&mut self, ui: &mut Ui<Msg>, source: u8, line: usize) {
@@ -2041,6 +2280,7 @@ impl Ide {
         ui[memo].set_caret(index);
         ui[memo].select(index, index);
         ui.focus(memo);
+        self.update_editor_position(ui, source == 1);
         ui[self.status].set_text(3, format!("{} line {}", debug::file_name(source), line + 1));
     }
 
@@ -2904,14 +3144,22 @@ impl Ide {
             file.to_owned(),
             line.to_owned(),
         ]);
+        self.message_targets.push(None);
+        self.refresh_messages(ui);
+    }
+
+    /// Rebuilds the Messages ListView from `output`.
+    fn refresh_messages(&mut self, ui: &mut Ui<Msg>) {
         let items: Vec<ListItem> = self
             .output
             .iter()
-            .map(|[kind, text, file, line]| {
-                ListItem::new(kind.clone())
-                    .subitem(text.clone())
-                    .subitem(file.clone())
-                    .subitem(line.clone())
+            .map(|[kind, text, _file, _line]| {
+                let tag = if kind.starts_with('[') {
+                    kind.clone()
+                } else {
+                    format!("[{kind}]")
+                };
+                ListItem::new(format!("{tag} {text}"))
             })
             .collect();
         ui[self.messages].set_items(items);
@@ -3916,15 +4164,11 @@ impl Application for Ide {
                 .on_activate(|_| Msg::CodeExplorerActivated),
         );
 
-        let mut messages_view = ListView::new().row_select(true);
-        for (caption, width) in [
-            ("Type", 70),
-            ("Description", 390),
-            ("File", 110),
-            ("Line", 60),
-        ] {
-            messages_view = messages_view.column(Column::new(caption).width(width));
-        }
+        let messages_view = ListView::new()
+            .row_select(true)
+            .show_header(false)
+            .column(Column::new("Messages").width(720))
+            .on_activate(Msg::MessageActivated);
         let (messages_panel, messages) = form.ui().dock_tool(
             dock,
             DockPanel::new("Messages").id("messages"),
@@ -4080,32 +4324,15 @@ impl Application for Ide {
         ];
         // A new form's Color is clBtnFace.
         components[0].color = scheme.button_face;
-        let output = vec![
-            [
-                "Build".to_owned(),
-                "Compiling Unit1.cpp".to_owned(),
-                "Unit1.cpp".to_owned(),
-                "1".to_owned(),
-            ],
-            [
-                "Build".to_owned(),
-                "Linking Project1.exe".to_owned(),
-                "Project1".to_owned(),
-                "1".to_owned(),
-            ],
-            [
-                "Hint".to_owned(),
-                "Project1.exe built successfully.".to_owned(),
-                "Project1".to_owned(),
-                "1".to_owned(),
-            ],
-            [
-                "Hint".to_owned(),
-                "The designer is a real DesignSurface; the editor is a live Memo.".to_owned(),
-                "Unit1.cpp".to_owned(),
-                "4".to_owned(),
-            ],
-        ];
+        // C++Builder shows compile and link progress in its progress box, not in Messages.
+        // A fresh project's pane holds only the demo's own hint.
+        let output = vec![[
+            "Hint".to_owned(),
+            "The designer is a real DesignSurface; the editor is a live Memo.".to_owned(),
+            "Unit1.cpp".to_owned(),
+            "1".to_owned(),
+        ]];
+        let message_targets = vec![None; output.len()];
 
         let mut ide = Ide {
             form: form_id,
@@ -4166,6 +4393,13 @@ impl Application for Ide {
             components,
             selected: 0,
             output,
+            message_targets,
+            build_diagnostics: Vec::new(),
+            build_message_rows: Vec::new(),
+            build_progress: None,
+            build_timer: None,
+            current_error: None,
+            build_highlight: None,
             mono_font: mono,
             find: None,
             replace: None,
@@ -4225,6 +4459,7 @@ impl Application for Ide {
         ide.refresh_inspector(ui);
         let messages = ide.output.clone();
         ide.output.clear();
+        ide.message_targets.clear();
         for [kind, text, file, line] in messages {
             ide.log_message(ui, &kind, &text, &file, &line);
         }
@@ -4567,6 +4802,77 @@ impl Application for Ide {
             Msg::ToggleInspector => self.toggle_inspector(ui),
             Msg::ToggleProject => self.toggle_project(ui),
             Msg::ToggleMessages => self.toggle_messages(ui),
+            Msg::Make => self.start_build(ui),
+            Msg::BuildTick => {
+                let Some(mut progress) = self.build_progress.take() else {
+                    if let Some(timer) = self.build_timer.take() {
+                        ui.kill_timer(timer);
+                    }
+                    return;
+                };
+                let total = progress.total_lines.max(1);
+                let step = (total / 4).max(1);
+                let next = (progress.progress_line + step).min(total);
+                progress.progress_line = next;
+                let warnings = self
+                    .build_diagnostics
+                    .iter()
+                    .filter(|item| item.severity == Severity::Warning && item.line <= next)
+                    .count();
+                let errors = self
+                    .build_diagnostics
+                    .iter()
+                    .filter(|item| item.severity == Severity::Error && item.line <= next)
+                    .count();
+                progress.advance(ui, next, 0, warnings, errors);
+                if next < total {
+                    self.build_progress = Some(progress);
+                    return;
+                }
+                let warnings = self
+                    .build_diagnostics
+                    .iter()
+                    .filter(|item| item.severity == Severity::Warning)
+                    .count();
+                let errors = self
+                    .build_diagnostics
+                    .iter()
+                    .filter(|item| item.severity == Severity::Error)
+                    .count();
+                progress.finish(ui, 0, warnings, errors);
+                self.finish_build(ui);
+                if let Some(timer) = self.build_timer.take() {
+                    ui.kill_timer(timer);
+                }
+                if errors == 0 {
+                    ui.close(progress.form);
+                    self.build_progress = None;
+                } else {
+                    self.build_progress = Some(progress);
+                }
+            }
+            Msg::BuildProgressResult(_) => {
+                if let Some(progress) = self.build_progress.take() {
+                    // A raw message (the harness's OK) closes it too; the button path has
+                    // already ended the modal form.
+                    ui.close(progress.form);
+                }
+                if let Some(timer) = self.build_timer.take() {
+                    ui.kill_timer(timer);
+                }
+            }
+            Msg::MessageActivated(row) => {
+                if let Some(index) = self
+                    .build_message_rows
+                    .iter()
+                    .position(|&build_row| build_row == row)
+                {
+                    self.jump_to_build_diagnostic(ui, index);
+                }
+            }
+            Msg::NextBuildError => self.cycle_build_error(ui, true),
+            Msg::PreviousBuildError => self.cycle_build_error(ui, false),
+            Msg::IntroduceErrors => self.introduce_errors(ui),
             Msg::DockClose(id) => {
                 ui[self.status].set_text(3, format!("{id} closed"));
                 self.refresh_view_checks(ui);
@@ -4727,20 +5033,7 @@ impl Application for Ide {
             }
             Msg::ContextMenu(point) => self.code_explorer_menu(ui, point),
             Msg::EditorCaret(header, _) => {
-                let memo = if header == 1 {
-                    self.code_h
-                } else {
-                    self.code_cpp
-                };
-                let caret = ui[memo].caret();
-                let prefix: String = ui[memo].text().chars().take(caret).collect();
-                let line = prefix.matches('\n').count() + 1;
-                let column = prefix
-                    .rsplit('\n')
-                    .next()
-                    .map_or(0, |line| line.chars().count())
-                    + 1;
-                ui[self.status].set_text(0, format!("Ln {line}, Col {column}"));
+                self.update_editor_position(ui, header == 1);
                 self.sync_code_explorer_caret(ui, header == 1);
             }
             Msg::EditorScrolled => {}

@@ -293,6 +293,138 @@ impl From<u32> for MarkId {
 /// [`Memo::set_hover_hint`](crate::Memo::set_hover_hint).
 pub type HoverHint = Box<dyn Fn(&str, usize) -> Option<String> + Send + Sync>;
 
+/// How a [`Decoration`] marks its text: the 2002 IDEs' red compiler squiggle, a straight
+/// underline, or a one-pixel box.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DecorationStyle {
+    /// A one-pixel zigzag under the baseline, two pixels per period, as Visual Studio .NET
+    /// 2002 and C++Builder 5 draw compiler errors and warnings.
+    Squiggle(Color),
+    /// A one-pixel straight underline under the text.
+    Underline(Color),
+    /// A one-pixel box around the text, including its descenders.
+    Box(Color),
+}
+
+impl DecorationStyle {
+    /// The style's colour.
+    pub fn color(self) -> Color {
+        match self {
+            Self::Squiggle(color) | Self::Underline(color) | Self::Box(color) => color,
+        }
+    }
+}
+
+/// A compiler-style mark on a range of one logical line.
+///
+/// The range is `(line, column_start, column_end)` in the memo's own coordinates: a zero-based
+/// logical line (as in [`Memo::lines`](crate::Memo::lines)) and zero-based character columns,
+/// with `column_end` one past the last marked character. Decorations follow edits on the same
+/// line as text is inserted or deleted, and are dropped when the marked text itself is
+/// deleted. Set them with [`Memo::set_decorations`](crate::Memo::set_decorations).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Decoration {
+    /// `(logical line, first column, one past the last column)`.
+    pub range: (usize, usize, usize),
+    /// The shape and colour of the mark.
+    pub style: DecorationStyle,
+    /// The tooltip shown while the pointer rests over the marked text, through the memo's
+    /// existing hover-hint path. `None` shows no hint for this decoration.
+    pub hint: Option<String>,
+}
+
+impl Decoration {
+    /// A decoration over `range` in `style`, without a hint.
+    pub fn new(range: (usize, usize, usize), style: DecorationStyle) -> Self {
+        Self {
+            range,
+            style,
+            hint: None,
+        }
+    }
+
+    /// The same decoration with `hint` as its tooltip text.
+    pub fn hint(mut self, hint: impl Into<String>) -> Self {
+        self.hint = Some(hint.into());
+        self
+    }
+}
+
+/// The character offset of each logical line's start in `chars`.
+fn line_starts(chars: &[char]) -> Vec<usize> {
+    let mut starts = vec![0];
+    for (index, &c) in chars.iter().enumerate() {
+        if c == '\n' {
+            starts.push(index + 1);
+        }
+    }
+    starts
+}
+
+/// Shifts `decorations` through the edit that turned `old` into `new`. A decoration whose own
+/// text was removed is dropped; one after the edit shifts by the edit's length; one that
+/// contains an insertion grows. Ranges stay on their original logical line.
+fn shift_decorations(decorations: &mut Vec<Decoration>, old: &str, new: &str) {
+    if old == new {
+        return;
+    }
+    let old_chars: Vec<char> = old.chars().collect();
+    let new_chars: Vec<char> = new.chars().collect();
+    let mut prefix = 0;
+    while prefix < old_chars.len()
+        && prefix < new_chars.len()
+        && old_chars[prefix] == new_chars[prefix]
+    {
+        prefix += 1;
+    }
+    let mut suffix = 0;
+    while suffix < old_chars.len().saturating_sub(prefix)
+        && suffix < new_chars.len().saturating_sub(prefix)
+        && old_chars[old_chars.len() - 1 - suffix] == new_chars[new_chars.len() - 1 - suffix]
+    {
+        suffix += 1;
+    }
+    let removed = old_chars.len() - prefix - suffix;
+    let inserted = new_chars.len() - prefix - suffix;
+    let old_lines = line_starts(&old_chars);
+    let new_lines = line_starts(&new_chars);
+    decorations.retain_mut(|decoration| {
+        let (line, start, end) = decoration.range;
+        let Some(&line_start) = old_lines.get(line) else {
+            return false;
+        };
+        let line_end = old_lines
+            .get(line + 1)
+            .map_or(old_chars.len(), |next| next - 1);
+        let a = (line_start + start).min(line_end);
+        let b = (line_start + end).min(line_end);
+        if removed > 0 && a < prefix + removed && b > prefix {
+            // The marked text itself (or part of it) was deleted.
+            return false;
+        }
+        let (a, b) = if removed == 0 {
+            let start_after = if a >= prefix { a + inserted } else { a };
+            let end_after = if b > prefix { b + inserted } else { b };
+            (start_after, end_after)
+        } else if a >= prefix + removed {
+            (a + inserted - removed, b + inserted - removed)
+        } else {
+            (a, b)
+        };
+        let a = a.min(new_chars.len());
+        let b = b.min(new_chars.len()).max(a);
+        let new_line = new_lines.iter().rposition(|&start| start <= a).unwrap_or(0);
+        let new_line_start = new_lines[new_line];
+        let new_line_end = new_lines
+            .get(new_line + 1)
+            .map_or(new_chars.len(), |next| next - 1);
+        let column_start = a.saturating_sub(new_line_start);
+        let column_end = b.min(new_line_end).saturating_sub(new_line_start);
+        decoration.range = (new_line, column_start, column_end);
+        true
+    });
+}
+
 /// The memo's app-supplied candidate list for one completion request.
 type CompletionSource = Box<dyn Fn(&CompletionContext<'_>) -> Vec<CompletionItem> + Send + Sync>;
 
@@ -626,6 +758,57 @@ fn draw_range(
     }
 }
 
+/// Draws `line`'s compiler-style marks. The squiggle is the 2002 IDE shape: a one-pixel
+/// zigzag with a two-pixel period, in the two rows under the glyph baseline.
+fn draw_decorations(
+    cx: &mut PaintCx<'_>,
+    layout: &Layout,
+    line: &VisualLine,
+    origin: Point,
+    decorations: &[Decoration],
+) {
+    let (logical_start, _) = layout.logical[line.logical];
+    for decoration in decorations {
+        let (marked_line, start, end) = decoration.range;
+        if marked_line != line.logical {
+            continue;
+        }
+        let from = (logical_start + start).clamp(line.start, line.end);
+        let to = (logical_start + end).clamp(line.start, line.end);
+        if to <= from {
+            continue;
+        }
+        let x0 = origin.x + line.xs[from - line.start];
+        let x1 = origin.x + line.xs[to - line.start];
+        let width = x1 - x0;
+        if width <= 0 {
+            continue;
+        }
+        let color = decoration.style.color();
+        let bottom = origin.y + layout.line_height - 2;
+        match decoration.style {
+            DecorationStyle::Squiggle(_) => {
+                for x in x0..x1 {
+                    let y = bottom + ((x - x0) & 1);
+                    cx.list().fill_rect(Rect::new(x, y, 1, 1), color);
+                }
+            }
+            DecorationStyle::Underline(_) => {
+                cx.list().hline(x0, bottom, width, color);
+            }
+            DecorationStyle::Box(_) => {
+                let top = origin.y + 1;
+                cx.list().hline(x0, top, width, color);
+                cx.list().hline(x0, bottom, width, color);
+                cx.list()
+                    .fill_rect(Rect::new(x0, top, 1, bottom - top + 1), color);
+                cx.list()
+                    .fill_rect(Rect::new(x1 - 1, top, 1, bottom - top + 1), color);
+            }
+        }
+    }
+}
+
 /// How the field's content is inset: themed part margins, or Classic's 2 px border plus 1 px
 /// text margin. Kept from the last paint so input can compute the text area before the next
 /// frame is drawn.
@@ -843,6 +1026,10 @@ pub struct Memo<M> {
     mark_images: Vec<Option<crate::image::Image>>,
     /// One optional (background, text) pair per logical line, painted behind the whole row.
     line_highlights: Vec<Option<(Color, Color)>>,
+    /// Compiler-style marks (squiggles, underlines and boxes) over parts of logical lines.
+    decorations: RefCell<Vec<Decoration>>,
+    /// The text the decorations were last adjusted against, for shifting them through edits.
+    decorations_text: RefCell<String>,
     /// The app's per-point tooltip source.
     hover_hint: Option<HoverHint>,
     /// Tab stops, in space widths (Win32's edit control defaults to eight).
@@ -889,7 +1076,8 @@ impl<M: 'static> Memo<M> {
     /// size; its scroll bars default to `ssNone`).
     pub fn new(text: impl Into<String>) -> Self {
         let text: String = text.into();
-        let mut text = EditText::new(&normalize(&text));
+        let text_initial = normalize(&text);
+        let mut text = EditText::new(&text_initial);
         // Win32's WM_SETTEXT leaves the caret at the start; Edit puts it at the end.
         text.set_caret(0, false);
         let frame = Frame::classic(Size::new(185, 89), ScrollBars::None, true);
@@ -926,6 +1114,8 @@ impl<M: 'static> Memo<M> {
             line_marks: Vec::new(),
             mark_images: Vec::new(),
             line_highlights: Vec::new(),
+            decorations: RefCell::new(Vec::new()),
+            decorations_text: RefCell::new(text_initial),
             hover_hint: None,
             tab_stops: TAB_STOPS,
             highlighter: None,
@@ -1112,6 +1302,31 @@ impl<M: 'static> Memo<M> {
     /// Clears every line highlight.
     pub fn clear_line_highlights(&mut self) {
         self.line_highlights.clear();
+    }
+
+    /// Marks ranges of logical lines with compiler-style squiggles, underlines or boxes.
+    /// Replaces the previous set. Decorations follow inserts and deletes as the user edits
+    /// and are dropped when their text is deleted. A decoration with a hint supplies the
+    /// memo's hover tooltip over its range.
+    pub fn with_decorations(mut self, decorations: Vec<Decoration>) -> Self {
+        self.set_decorations(decorations);
+        self
+    }
+
+    /// Sets the compiler-style marks, silently.
+    pub fn set_decorations(&mut self, decorations: Vec<Decoration>) {
+        *self.decorations.get_mut() = decorations;
+        self.decorations_text.replace(self.text.text().to_owned());
+    }
+
+    /// A copy of the current marks, after any edits have shifted them.
+    pub fn decorations(&self) -> Vec<Decoration> {
+        self.decorations.borrow().clone()
+    }
+
+    /// Removes every compiler-style mark.
+    pub fn clear_decorations(&mut self) {
+        self.decorations.get_mut().clear();
     }
 
     /// Supplies a per-point tooltip: the callback receives the text and the character index
@@ -1351,7 +1566,10 @@ impl<M: 'static> Memo<M> {
     /// at the start. `\r\n` is normalized to `\n`.
     pub fn set_text(&mut self, text: impl Into<String>) {
         let text: String = text.into();
-        self.text.set_text(&normalize(&text));
+        let text = normalize(&text);
+        self.text.set_text(&text);
+        self.decorations.get_mut().clear();
+        self.decorations_text.replace(text);
         self.text.set_caret(0, false);
         self.sticky = None;
         self.preedit.clear();
@@ -1533,6 +1751,15 @@ impl<M: 'static> Memo<M> {
     }
 
     fn changed(&self, cx: &mut EventCx<'_, M>) {
+        let text = self.text.text().to_owned();
+        {
+            let old = self.decorations_text.borrow();
+            if *old != text {
+                let mut decorations = self.decorations.borrow_mut();
+                shift_decorations(&mut decorations, &old, &text);
+            }
+        }
+        self.decorations_text.replace(text);
         if let Some(message) = &self.on_change {
             cx.emit(message(self.text.text().to_owned()));
         }
@@ -2292,6 +2519,7 @@ impl<M: 'static> Memo<M> {
             cx.measure(&self.preedit, style).width
         };
         let text_width = frame.text.width.max(1);
+        let decorations = self.decorations.borrow();
 
         cx.list().push_clip(frame.text.translate(origin));
         for (index, line) in layout.lines.iter().enumerate().take(last).skip(first) {
@@ -2369,7 +2597,7 @@ impl<M: 'static> Memo<M> {
                 );
             }
 
-            if show_selection {
+            if show_selection && sel_start <= line.end && sel_end >= line.start {
                 let from = sel_start.max(line.start);
                 let to = sel_end.min(line.end);
                 let full_from = sel_start <= line.start && sel_end > line.end;
@@ -2407,6 +2635,7 @@ impl<M: 'static> Memo<M> {
                     }
                 }
             }
+            draw_decorations(cx, layout, line, origin_line, &decorations);
         }
 
         let caret = Rect::new(
@@ -2496,17 +2725,46 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
         &self,
         point: Point,
         font: Option<&Font>,
-        style: TextStyle,
+        _style: TextStyle,
         _metrics: &crate::theme::ThemeMetrics,
         _command_bar: crate::command_bar::CommandBarStyle,
     ) -> Option<String> {
-        if let Some(source) = &self.hover_hint {
-            self.refresh_frame();
-            let frame = self.frame.get();
-            if frame.text.contains(point) {
-                return source(self.text.text(), self.hit(point, font, style));
+        self.refresh_frame();
+        let frame = self.frame.get();
+        if frame.text.contains(point) {
+            // Hit-test with the face and style of the last paint, so the row under the
+            // pointer is the row the squiggles were drawn on (a memo's own font size can
+            // differ from the app's UI style the tooltip passes in).
+            let painted_font = self.paint_font.borrow();
+            let font = painted_font.as_ref().or(font);
+            let style = self.paint_style.get();
+            let index = self.hit(point, font, style);
+            let width = if self.word_wrap {
+                frame.text.width.max(1)
+            } else {
+                i32::MAX
+            };
+            let layout = self.layout_for(width, font, style);
+            let line = &layout.lines[layout.line_at(index).min(layout.lines.len() - 1)];
+            let logical = line.logical;
+            let column = index.saturating_sub(layout.logical[logical].0);
+            if let Some(hint) = self
+                .decorations
+                .borrow()
+                .iter()
+                .rev()
+                .find_map(|decoration| {
+                    let (marked, start, end) = decoration.range;
+                    (marked == logical && column >= start && column < end)
+                        .then(|| decoration.hint.clone())
+                        .flatten()
+                })
+            {
+                return Some(hint);
             }
-            return None;
+            if let Some(source) = &self.hover_hint {
+                return source(self.text.text(), index);
+            }
         }
         let hint = &self.base.hint;
         (!hint.is_empty()).then(|| hint.clone())
@@ -3068,6 +3326,36 @@ mod tests {
         memo.set_highlighter(None);
         assert!(memo.highlight_spans(&layout, 0).is_none());
         assert_eq!(calls.load(Ordering::Relaxed), 4);
+    }
+
+    #[test]
+    fn decorations_shift_through_inserts_and_deletes_and_drop_with_their_text() {
+        let mut decorations = vec![Decoration::new(
+            (0, 4, 7),
+            DecorationStyle::Squiggle(Color::rgb(0xff_00_00)),
+        )];
+        shift_decorations(&mut decorations, "abc def", "Xabc def");
+        assert_eq!(decorations[0].range, (0, 5, 8));
+        shift_decorations(&mut decorations, "Xabc def", "Xabc d,ef");
+        assert_eq!(decorations[0].range, (0, 5, 9), "typing inside grows it");
+        shift_decorations(&mut decorations, "Xabc d,ef", "abc d,ef");
+        assert_eq!(decorations[0].range, (0, 4, 8), "deleting before shifts it");
+        shift_decorations(&mut decorations, "abc d,ef", "abc ");
+        assert!(decorations.is_empty(), "deleting its text drops it");
+    }
+
+    #[test]
+    fn decorations_follow_lines_and_stay_on_their_logical_line() {
+        let mut decorations = vec![Decoration::new(
+            (1, 0, 3),
+            DecorationStyle::Underline(Color::rgb(0x00_80_00)),
+        )];
+        shift_decorations(&mut decorations, "one\ntwo", "X\none\ntwo");
+        assert_eq!(decorations[0].range, (2, 0, 3));
+        shift_decorations(&mut decorations, "X\none\ntwo", "X\ntwo");
+        assert_eq!(decorations[0].range, (1, 0, 3));
+        shift_decorations(&mut decorations, "X\ntwo", "X\ntw");
+        assert!(decorations.is_empty());
     }
 
     #[test]

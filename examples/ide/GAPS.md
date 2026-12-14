@@ -399,9 +399,22 @@ supports checkboxes, drag-and-drop and multi-column report mode.
 filtered, and double-clicking one opens the file at the line. A build progress bar and a
 cancel button appear in the status bar.
 
-**Needed API.** Per-row/per-cell colours and images in `ListView` (owner-draw rows), row
-double-click (already present via `on_activate`), and `StatusBar` progress panels. The demo's
-messages are one flat list with a Type column.
+**Now (2026-12-13).** Make (Ctrl+F9) and Project → Build run the example's simulated C++
+checker over the live Unit1.cpp text (undefined member calls, missing `;`, unbalanced braces,
+unused locals). Make clears the Messages list first, then adds one header-less single-column
+line per diagnostic (`[C++ Error] Unit1.cpp(13): E2451 …`, `[C++ Warning] …`); compile and link
+progress stays in the progress box, so a fresh pane holds only `[Hint] The designer …` and a
+clean Make only its `[C++ Hint]` line. `on_activate`
+jumps to the line, the first error is selected and the editor jumps there with its red line
+band and the caret. CB5 has no squiggles, so Studio paints none. The shared
+`examples/shared/check.rs` scanner supplies the diagnostics, the CB5 progress dialog
+(Project/Status/Current/Total/Hints/Warnings/Errors, progress bar, OK after errors) is driven by
+an app timer, and the Ln/Col panel follows the error, breakpoint and Code Explorer jumps.
+Alt+F8/Alt+F7 cycle errors. **Still wanted.** Per-row severity colours/icons in `ListView`, a
+message filter, a build progress panel in the status bar with Cancel, and grouping by file.
+
+**Needed API.** Per-row/per-cell colours and images in `ListView` (owner-draw rows), a
+filtered row model, and `StatusBar` progress panels.
 
 ### 23. List view details
 

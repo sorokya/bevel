@@ -83,11 +83,16 @@ View to reopen a closed pane, and Window → Reset Layout to restore the default
   jumps and Edit → Delete removes the selected row. The stopped row is yellow with black text
   and a yellow arrow over the maroon dot. Output gains the `'BevelApp1.exe': Loaded …` and
   breakpoint lines. The status bar keeps its normal colours.
-- **Output** is a read-only `Memo`. Build → Build Solution appends the log through an app timer
-  (not in `update`), then reports `Build succeeded`.
-- **Task List** is a `ListView` with `!/Description/File/Line` columns; double-clicking a row
-  opens Form1.cs and puts the caret on that line. **Find Results** is the same with search
-  hits.
+- **Output** is a read-only `Memo`. Build → Build Solution runs the shared
+  `examples/shared/check.rs` checker over the real Form1.cs and appends the `.NET` build
+  header, compile lines and `Build: 0 succeeded, 1 failed, 0 skipped` through an app timer
+  (not in `update`).
+- **Task List** is a `ListView` with `!/Description/File/Line` columns and a `Build Error
+  tasks` filter combo above them. Error and warning rows carry original red/yellow 16×16
+  glyphs; double-clicking a row opens Form1.cs and puts the caret on that line. Failed builds
+  tint the code with red error and green warning squiggles that show the compiler message on
+  hover; F8/Shift+F8 move to the next/previous error. **Find Results** is the same list with
+  search hits. Tools → Introduce Errors (demo) seeds one error and one warning.
 - **File → New → Project… / File…** are the 2002 two-pane creation dialogs: a 536×420 client
   modal with a project-types tree, a templates `ListView` (32×32 original glyphs and 16×16
   small icons toggled from the two small buttons), a description line, Name and Location,
@@ -229,6 +234,11 @@ and Vista UI faces and OFL-1.1 for the Vista menu/caption faces and bevel Mono. 
   documents, and the Task List jumps the code caret;
 - Build → Build Solution appends to Output on the timer and reaches the success line
   (`workbench_build`);
+- Tools → Introduce Errors then Build Solution writes the `.NET` header, the CS0103 error and
+  CS0219 warning, switches the Task List filter to Build Error tasks and fills it with the two
+  rows, draws the red/green squiggles with their hover hints, and jumps from a Task List row;
+  F8/Shift+F8 cycle two errors, and fixing/rebuilding clears the rows and squiggles
+  (`workbench_build_errors`, `_xp` and `_vista`);
 - Categorized/Alphabetic sorting keeps the selected row, categories collapse and expand, View
   reopens a closed pane, and Window → Reset Layout restores the auto-hidden left panes;
 - the two right groups are stacked with only their tab strip and splitter between them, the

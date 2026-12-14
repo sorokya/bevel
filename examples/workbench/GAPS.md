@@ -337,3 +337,26 @@ dragged and nested; the real Find Symbol scope list, recent-query combo and resu
 (Name/Assembly/Type/Member); and navigation for framework symbols into object-browser docs.
 The Class View's By Type grouping and the scanner's member kinds are deliberate
 approximations, recorded in `docs/milestones/M6.md`.
+
+### 17. Build errors, the Task List filter and editor squiggles (closed)
+
+**Real behaviour.** Build Solution writes the `.NET` build header, one line per compiler
+diagnostic and the `Build: n succeeded, n failed, n skipped` result to Output. The Task List
+filters to "Build Error tasks", shows error/warning glyphs with Description/File/Line, and
+double-clicking a row opens the file at the line. Failed diagnostics mark the editor with red
+and green squiggles whose tooltips carry the compiler message; F8/Shift+F8 visit the errors.
+
+**Now (closed 2026-12-13).** The workbench runs the shared `examples/shared/check.rs` checker
+over the real Form1.cs, writes the measured VS.NET output shape, fills the Task List from a
+filter combo (Build Error tasks, All Tasks, Comment, Task; default All Tasks, switched to Build
+Error tasks by a failed build), draws the red/green `Memo` decorations and puts the message in
+their tooltips. Task rows jump, F8/Shift+F8 cycle errors, and a rebuild clears the previous
+build's tasks, squiggles and filter rows. Tools → Introduce Errors (demo) supplies one error
+and one warning for the first build. The error/warning badges are original 16×16 drawings.
+
+**Still wanted.** A real compiler-backed error model (warnings from the project's actual
+options), column-based navigation rather than line/column text, a Task List toolbar with its
+Show Tasks and filter icons, severity glyphs inside the Output text, and a build progress
+indicator/Cancel in the status bar. The filter is a demo-level combo rather than the real
+Task List toolbar, and only the Workbench's Form1.cs is checked (designer-generated code is
+not).

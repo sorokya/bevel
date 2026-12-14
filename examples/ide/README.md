@@ -83,6 +83,17 @@ writing it to disk, including floating rectangles and auto-hide state.
   variable in the stopped editor shows its value through the memo's per-word tooltip. The
   script, locals and call stack live in `src/debug.rs`; it is a simulation, not an
   interpreter.
+- **Build errors** are a simulation over the real Unit1.cpp text. Ctrl+F9 (Make) or Project →
+  Build runs the shared `examples/shared/check.rs` checker: an undefined member call, a
+  missing `;`, an unbalanced brace or an unused local. The header-less single-column Messages
+  pane shows one full C++Builder-style line per diagnostic, `[C++ Error] Unit1.cpp(23): E2451 …`
+  or `[C++ Warning] …`; the first error is selected, the editor jumps to it and tints its row
+  (CB5 has no squiggles), and double-clicking any row jumps there.
+  A modal 368×176 compile box shows the project, `Compiling…`/`Done`, current and total
+  lines, hint/warning/error counts and a progress bar, all advanced by an app timer, with OK
+  enabled when errors remain. Alt+F8/Alt+F7 cycle the errors. Tools → Introduce Errors
+  (demo) inserts one error and one warning for the first build. Compile/link progress is only
+  in the box; the default Messages pane holds the single `[Hint] The designer …` note.
 - **File → New Items…** is the 2002 object-repository dialog: a 420×340 client modal with
   eight original tabs, a large-icon `ListView` (32×32 original glyphs, wrapped labels), the
   Large Icons/Small Icons/List/Details right-click menu, and Copy/Inherit/Use enabled by the
@@ -163,6 +174,11 @@ and Vista UI faces and OFL-1.1 for the Vista menu/caption faces and bevel Mono. 
   a watch; the stopped locals feed the editor's hover table; `ide_debug`, `ide_debug_xp` and
   `ide_debug_vista` show the stopped debugger in each theme;
 - the View menu's Theme submenu switches to XP (asserted through the status bar);
+- Tools → Introduce Errors then Ctrl+F9 Make runs the checker, clears and fills the
+  single-column Messages pane with one full line per diagnostic, opens and finishes the
+  progress box on its timer, selects and jumps to the first error with its red row, and leaves
+  no squiggles (as CB5 did); Alt+F8/Alt+F7 cycle two errors; fixing the text and rebuilding
+  clears the rows and leaves the clean-build hint (`ide_build`, `_xp` and `_vista`);
 - hiding the palette reflows the designer and showing it restores the layout;
 - the New Items dialog's page tabs switch the Copy/Inherit/Use enablement, the view menu
   changes every page's list style, and icon-view arrows move in two dimensions; Enter on Form

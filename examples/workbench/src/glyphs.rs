@@ -60,6 +60,10 @@ pub mod icon {
     pub const MEMBER_BASE: usize = 46;
     /// The Class View's Sort By drop-down glyph (a short list with a downward arrow).
     pub const SORT: usize = 64;
+    /// The Task List's red build-error badge.
+    pub const ERROR: usize = 65;
+    /// The Task List's yellow build-warning badge.
+    pub const WARNING: usize = 66;
 }
 
 /// The image for a browsable member: the kind's base symbol with an access overlay in the
@@ -245,6 +249,8 @@ fn glyphs() -> Vec<Image> {
         }
     }
     images.push(glyph_sort().image());
+    images.push(glyph_error().image());
+    images.push(glyph_warning().image());
     images
 }
 
@@ -260,6 +266,40 @@ fn glyph_sort() -> Glyph {
     g.fill(13, 2, 1, 9, BLACK);
     g.line((11, 9), (13, 12), BLACK);
     g.line((15, 9), (13, 12), BLACK);
+    g
+}
+
+/// A red round badge with a white cross: a build error.
+fn glyph_error() -> Glyph {
+    let mut g = Glyph::new();
+    let red = Color::rgb(0xb0_00_00);
+    let dark = Color::rgb(0x60_00_00);
+    for y in 1..15 {
+        for x in 1..15 {
+            let dx = x - 8;
+            let dy = y - 8;
+            let d2 = dx * dx + dy * dy;
+            if d2 <= 38 {
+                g.set(x, y, if d2 >= 26 { dark } else { red });
+            }
+        }
+    }
+    g.line((5, 5), (10, 10), WHITE);
+    g.line((10, 5), (5, 10), WHITE);
+    g
+}
+
+/// A yellow warning triangle with a black exclamation mark.
+fn glyph_warning() -> Glyph {
+    let mut g = Glyph::new();
+    let amber = Color::rgb(0xff_d0_00);
+    for row in 0..13 {
+        let width = row + 1;
+        let x = 8 - width / 2;
+        g.fill(x, 2 + row, width, 1, if row < 1 { BLACK } else { amber });
+    }
+    g.fill(7, 5, 2, 5, BLACK);
+    g.fill(7, 11, 2, 2, BLACK);
     g
 }
 

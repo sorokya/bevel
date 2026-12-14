@@ -2,9 +2,11 @@
 //! selection and the Properties grid, the Start Page and Solution Explorer, the Task List's
 //! jump, the build timer's Output log, sorting, and the View/Window layout commands.
 
-use bevel::{DockSide, Key, Modifiers, Point, PropertyKind, testing::Harness};
+use bevel::{DockSide, Key, Modifiers, Point, PropertyKind, TooltipOptions, testing::Harness};
 
-use super::{ClassSort, Msg, ThemeChoice, WINDOW, Workbench, line_of, line_offset, outline};
+use super::{
+    ClassSort, Msg, Severity, ThemeChoice, WINDOW, Workbench, line_of, line_offset, outline,
+};
 use std::time::Duration;
 
 fn harness() -> Harness<Workbench> {
@@ -180,9 +182,12 @@ fn build_solution_appends_to_the_output_on_a_timer() {
     h.send(Msg::BuildSolution);
     assert_eq!(
         h.ui()[output].lines().last(),
-        Some("------ Build started: Project: BevelApp1, Configuration: Debug ------")
+        Some("------ Build started: Project: BevelApp1, Configuration: Debug .NET ------")
     );
-    for _ in 0..5 {
+    for _ in 0..12 {
+        if h.app().build_timer.is_none() {
+            break;
+        }
         h.run_timers();
     }
     let text = h.ui()[output].text().to_owned();
@@ -1554,4 +1559,184 @@ fn code_browser_snapshots() {
     h.send(Msg::Theme(ThemeChoice::Vista));
     h.render();
     h.assert_snapshot("workbench_object_browser_vista");
+}
+
+// ---------------------------------------------------------------------------------------
+// The simulated compiler, Task List filter, squiggles and error navigation.
+
+/// Runs the build timer to completion.
+fn finish_build(h: &mut Harness<Workbench>) {
+    for _ in 0..32 {
+        if h.app().build_timer.is_none() {
+            break;
+        }
+        h.run_timers();
+    }
+    assert!(h.app().build_timer.is_none(), "the build timer stopped");
+}
+
+#[test]
+fn a_failed_build_fills_the_task_list_and_squiggles_the_editor() {
+    let mut h = harness();
+    h.send(Msg::IntroduceErrors);
+    h.send(Msg::BuildSolution);
+    finish_build(&mut h);
+    let output = h.app().output;
+    let text = h.ui()[output].text().to_owned();
+    assert!(
+        text.contains("error CS0103: The name 'MissingMethod'"),
+        "{text}"
+    );
+    assert!(text.contains("warning CS0219"), "{text}");
+    assert!(
+        text.contains("Build: 0 succeeded, 1 failed, 0 skipped"),
+        "{text}"
+    );
+    assert_eq!(
+        h.app().task_filter_index,
+        0,
+        "the Task List filters to build errors"
+    );
+    assert_eq!(h.app().task_rows.len(), 2);
+    let first = h.app().tasks[h.app().task_rows[0]].clone();
+    assert_eq!(first.kind, "Error");
+    assert!(first.description.starts_with("CS0103:"));
+    assert_eq!(first.file, "Form1.cs");
+    assert_eq!(h.app().tasks[h.app().task_rows[1]].kind, "Warning");
+
+    let code = h.app().code;
+    assert_eq!(h.ui()[code].decorations().len(), 2);
+    assert!(
+        h.ui()[code].decorations()[0]
+            .hint
+            .as_deref()
+            .unwrap_or("")
+            .contains("CS0103")
+    );
+
+    // Activating the first Task List row opens the code at the error.
+    let row = 0;
+    h.send(Msg::TaskActivated(row));
+    let caret = h.ui()[code].caret();
+    assert_eq!(caret, line_offset(first.line) + first.column);
+    assert_eq!(
+        h.app().current_error,
+        None,
+        "a task jump does not F8-select"
+    );
+}
+
+#[test]
+fn f8_and_shift_f8_cycle_the_build_errors() {
+    let mut h = harness();
+    let code = h.app().code;
+    let text = h.ui()[code].text().to_owned().replace(
+        "            label1.Text = checkBox1.Checked ? \"Checked\" : \"Unchecked\";",
+        "            this.AlsoMissing();\n            label1.Text = checkBox1.Checked ? \"Checked\" : \"Unchecked\";",
+    );
+    h.ui()[code].set_text(text);
+    h.send(Msg::IntroduceErrors);
+    h.send(Msg::BuildSolution);
+    finish_build(&mut h);
+    let errors: Vec<usize> = h
+        .app()
+        .build_diagnostics
+        .iter()
+        .enumerate()
+        .filter(|(_, item)| item.severity == Severity::Error)
+        .map(|(index, _)| index)
+        .collect();
+    assert_eq!(errors.len(), 2);
+    h.press_key(Key::F(8), Modifiers::NONE);
+    assert_eq!(h.app().current_error, Some(errors[0]));
+    let diagnostic = h.app().build_diagnostics[errors[0]].clone();
+    let status = h.app().status;
+    let expected = format!(
+        "Ln {}, Col {}, Ch {}",
+        diagnostic.line,
+        diagnostic.column + 1,
+        diagnostic.column + 1
+    );
+    assert_eq!(
+        h.ui()[status].text(1),
+        Some(expected.as_str()),
+        "F8 updates the position panel"
+    );
+    h.press_key(Key::F(8), Modifiers::NONE);
+    assert_eq!(h.app().current_error, Some(errors[1]));
+    h.press_key(Key::F(8), Modifiers::SHIFT);
+    assert_eq!(h.app().current_error, Some(errors[0]));
+}
+
+#[test]
+fn fixing_the_source_and_rebuilding_clears_the_task_list_and_squiggles() {
+    let mut h = harness();
+    let code = h.app().code;
+    let original = h.ui()[code].text().to_owned();
+    h.send(Msg::IntroduceErrors);
+    h.send(Msg::BuildSolution);
+    finish_build(&mut h);
+    assert_eq!(h.ui()[code].decorations().len(), 2);
+    assert!(h.app().tasks.iter().any(|task| task.build));
+
+    h.ui()[code].set_text(original);
+    h.send(Msg::BuildSolution);
+    finish_build(&mut h);
+    assert!(h.app().build_diagnostics.is_empty());
+    assert!(h.ui()[code].decorations().is_empty());
+    assert!(h.app().tasks.iter().all(|task| !task.build));
+    assert_eq!(
+        h.app().task_rows.len(),
+        0,
+        "the build-error filter is empty"
+    );
+    let status = h.app().status;
+    assert_eq!(h.ui()[status].text(0), Some("Build succeeded"));
+}
+
+#[test]
+fn hovering_a_build_squiggle_shows_the_compiler_message() {
+    let mut h = harness();
+    h.send(Msg::IntroduceErrors);
+    h.send(Msg::BuildSolution);
+    finish_build(&mut h);
+    h.ui().set_tooltip_options(TooltipOptions {
+        initial: Duration::ZERO,
+        reshow: Duration::ZERO,
+        autopop: Duration::ZERO,
+        max_width: 0,
+    });
+    let code = h.app().code;
+    let diagnostic = h.app().build_diagnostics[0].clone();
+    h.send(Msg::NextBuildError);
+    h.render();
+    let text = h.ui()[code].text().to_owned();
+    let index = line_start(&text, diagnostic.line - 1) + diagnostic.column;
+    let caret = h.ui()[code].caret_rect_at(index).expect("the error row");
+    let widget = h.widget_rect(code).expect("the editor is laid out");
+    h.pointer_move(Point::new(
+        widget.x + caret.x + 4,
+        widget.y + caret.y + caret.height / 2,
+    ));
+    h.run_timers_after(Duration::from_millis(1));
+    let expected = format!("{}: {}", diagnostic.code, diagnostic.message);
+    assert_eq!(h.ui().tooltip_text(), Some(expected.as_str()));
+}
+
+#[test]
+fn a_failed_build_in_every_theme() {
+    let mut h = harness();
+    h.send(Msg::IntroduceErrors);
+    h.send(Msg::BuildSolution);
+    finish_build(&mut h);
+    h.send(Msg::TaskActivated(0));
+    h.render();
+    h.assert_snapshot("workbench_build_errors");
+    h.send(Msg::Theme(ThemeChoice::Xp));
+    h.render();
+    h.assert_snapshot("workbench_build_errors_xp");
+    h.send(Msg::Theme(ThemeChoice::Vista));
+    h.render();
+    h.assert_snapshot("workbench_build_errors_vista");
+    h.send(Msg::Theme(ThemeChoice::Classic));
 }

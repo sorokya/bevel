@@ -23,6 +23,9 @@ mod options;
 #[path = "../../shared/outline.rs"]
 mod outline;
 
+#[path = "../../shared/check.rs"]
+mod check;
+
 use bevel::{
     FileDialog, FileDialogAction, FileDialogOptions, FileDialogResult, FileFilter, FileSystem,
     FileView, FindAction, FindDialog, FindDialogOptions, FindDirection, FindRequest,
@@ -34,14 +37,17 @@ use std::time::Duration;
 use bevel::{
     Align, Anchors, Application, Bevel, Button, Canvas, CheckBox, Color, Column, ComboBox,
     ComboStyle, CommandBarStyle, CompletionContext, CompletionItem, CompletionKind,
-    CompletionStyle, CompletionTrigger, DesignEvent, DesignId, DesignItem, DesignKeyboard,
-    DesignSurface, DirtyMarker, DockHost, DockLayout, DockPanel, DockPanelState, DockSide,
-    DockSizes, EdgeStyle, Edit, Font, FontChoice, FormId, Grid, GridColumn, Handle, ImageList, Key,
-    Label, ListItem, ListView, Memo, Menu, MenuItem, MenuPreviewEvent, Modifiers, MouseButton,
-    MouseEvent, MouseKind, NodeId, Panel, Point, PropertyGrid, PropertyId, PropertyRow, Rect,
-    ScrollBars, ScrollBox, Shortcut, Signature, SignatureContext, Size, Span, StatusBar,
-    StatusPanel, Theme, TimerId, ToolBar, ToolButton, TreeNode, TreeView, Ui, Value,
+    CompletionStyle, CompletionTrigger, Decoration, DecorationStyle, DesignEvent, DesignId,
+    DesignItem, DesignKeyboard, DesignSurface, DirtyMarker, DockHost, DockLayout, DockPanel,
+    DockPanelState, DockSide, DockSizes, EdgeStyle, Edit, Font, FontChoice, FormId, Grid,
+    GridColumn, Handle, ImageList, Key, Label, ListItem, ListView, Memo, Menu, MenuItem,
+    MenuPreviewEvent, Modifiers, MouseButton, MouseEvent, MouseKind, NodeId, Panel, Point,
+    PropertyGrid, PropertyId, PropertyRow, Rect, ScrollBars, ScrollBox, Shortcut, Signature,
+    SignatureContext, Size, Span, StatusBar, StatusPanel, Theme, TimerId, ToolBar, ToolButton,
+    TreeNode, TreeView, Ui, Value,
 };
+
+use check::{Diagnostic, Severity};
 
 use new_project::{Mode as NewItemMode, NewProjectAction, NewProjectDialog};
 use options::{OptionsAction, OptionsDialog, WorkbenchOptionsState};
@@ -520,6 +526,8 @@ pub struct Task {
     pub file: String,
     pub line: usize,
     pub column: usize,
+    /// A row produced by the last build, cleared by the next one.
+    pub build: bool,
 }
 
 /// One row of Find Results.
@@ -644,6 +652,14 @@ pub enum Msg {
     BuildSolution,
     /// One step of the build's output, from a timer.
     BuildTick,
+    /// View → Next Error (F8).
+    NextBuildError,
+    /// View → Previous Error (Shift+F8).
+    PreviousBuildError,
+    /// Tools/Help → Introduce Errors (demo).
+    IntroduceErrors,
+    /// The Task List's filter combo chose a row.
+    TaskFilter(usize),
     /// F5: start or continue the simulated run.
     StartDebugging,
     /// F9: add or remove a breakpoint on the code editor's caret line.
@@ -728,6 +744,10 @@ pub struct Workbench {
     symbol_list: Option<Handle<ListView<Msg>>>,
     symbol_hits: Vec<browser::Hit>,
     task_list: Handle<ListView<Msg>>,
+    task_filter: Option<Handle<ComboBox<Msg>>>,
+    task_filter_index: usize,
+    /// The indices in `tasks` the current filter shows, in ListView row order.
+    task_rows: Vec<usize>,
     find_list: Handle<ListView<Msg>>,
     output: Handle<Memo<Msg>>,
     /// The simulated run and its breakpoints and watches.
@@ -765,6 +785,11 @@ pub struct Workbench {
     finds: Vec<FindHit>,
     build_timer: Option<TimerId>,
     build_step: usize,
+    /// The last build's diagnostics and the exact output lines its timer feeds, in order.
+    build_diagnostics: Vec<Diagnostic>,
+    build_output: Vec<String>,
+    /// The diagnostic the next/previous error commands are anchored on.
+    current_error: Option<usize>,
     /// The arrangement Window → Reset Layout returns to.
     default_outer: Option<DockLayout>,
     /// What the gutter last drew, for the harness: its first display line and row count.
@@ -1151,6 +1176,17 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
                         .item(theme_item("&Classic", ThemeChoice::Classic))
                         .item(theme_item("&XP", ThemeChoice::Xp))
                         .item(theme_item("&Vista", ThemeChoice::Vista)),
+                )
+                .separator()
+                .item(
+                    MenuItem::new("&Next Error")
+                        .shortcut(Shortcut::key(Key::F(8)))
+                        .on_click(Msg::NextBuildError),
+                )
+                .item(
+                    MenuItem::new("&Previous Error")
+                        .shortcut(Shortcut::new(Key::F(8), Modifiers::SHIFT))
+                        .on_click(Msg::PreviousBuildError),
                 ),
         )
         .submenu(
@@ -1292,6 +1328,7 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
                 ))
                 .item(item("&Macros", Msg::Status("Macros")))
                 .separator()
+                .item(item("Introduce Errors (demo)", Msg::IntroduceErrors))
                 .item(item("&External Tools...", Msg::Status("External Tools"))),
         )
         .submenu(
@@ -3576,6 +3613,242 @@ impl Workbench {
         ui[self.output].set_text(text);
     }
 
+    /// Rebuilds the Task List from `tasks` and the filter combo. Build Error tasks shows
+    /// only the last build's errors and warnings; the other rows are the demo's own tasks.
+    fn refresh_task_list(&mut self, ui: &mut Ui<Msg>) {
+        let filter = self.task_filter_index;
+        self.task_rows = self
+            .tasks
+            .iter()
+            .enumerate()
+            .filter(|(_, task)| match filter {
+                0 => task.build,
+                2 => task.kind == "Comment",
+                3 => task.kind == "Task",
+                _ => true,
+            })
+            .map(|(index, _)| index)
+            .collect();
+        let items: Vec<ListItem> = self
+            .task_rows
+            .iter()
+            .filter_map(|&index| self.tasks.get(index))
+            .map(|task| {
+                let image = match (task.build, task.kind) {
+                    (true, "Error") => icon::ERROR,
+                    (true, "Warning") => icon::WARNING,
+                    (_, "Warning") => icon::EVENT,
+                    _ => icon::TASK,
+                };
+                ListItem::new("")
+                    .image(image)
+                    .subitem(task.description.clone())
+                    .subitem(task.file.clone())
+                    .subitem(task.line.to_string())
+            })
+            .collect();
+        ui[self.task_list].set_items(items);
+    }
+
+    /// Build → Build Solution: runs the simulated C# checker over Form1.cs and prepares the
+    /// Output lines. The timer appends them one at a time; nothing blocks `update`.
+    fn start_build(&mut self, ui: &mut Ui<Msg>) {
+        if self.build_timer.is_some() {
+            return;
+        }
+        let text = ui[self.code].text().to_owned();
+        self.build_diagnostics = check::check(outline::Language::CSharp, &text);
+        self.tasks.retain(|task| !task.build);
+        self.current_error = None;
+        ui[self.code].clear_decorations();
+        let errors = self
+            .build_diagnostics
+            .iter()
+            .filter(|item| item.severity == Severity::Error)
+            .count();
+        let warnings = self
+            .build_diagnostics
+            .iter()
+            .filter(|item| item.severity == Severity::Warning)
+            .count();
+        let mut lines = vec![
+            "------ Build started: Project: BevelApp1, Configuration: Debug .NET ------".to_owned(),
+            "Preparing resources...".to_owned(),
+            "Updating references...".to_owned(),
+            "Performing main compilation...".to_owned(),
+        ];
+        for diagnostic in &self.build_diagnostics {
+            let level = if diagnostic.severity == Severity::Error {
+                "error"
+            } else {
+                "warning"
+            };
+            lines.push(format!(
+                "Form1.cs({},{}): {level} {}: {}",
+                diagnostic.line,
+                diagnostic.column + 1,
+                diagnostic.code,
+                diagnostic.message
+            ));
+        }
+        lines.push(format!(
+            "Build complete -- {errors} errors, {warnings} warnings"
+        ));
+        lines.push("---------------------- Done ----------------------".to_owned());
+        let (succeeded, failed) = if errors == 0 { (1, 0) } else { (0, 1) };
+        lines.push(format!(
+            "Build: {succeeded} succeeded, {failed} failed, 0 skipped"
+        ));
+        self.build_output = lines;
+        self.build_step = 0;
+        self.log_output(ui, self.build_output[0].clone());
+        self.build_step = 1;
+        ui.show_panel(self.output_panel);
+        ui.activate_panel(self.output_panel);
+        ui[self.status].set_text(0, "Build started...");
+        self.build_timer = Some(ui.set_timer(Duration::from_millis(120), Msg::BuildTick));
+    }
+
+    /// After the last output line: fills the Task List, draws the editor squiggles and
+    /// reports success or failure.
+    fn finish_build(&mut self, ui: &mut Ui<Msg>) {
+        let errors = self
+            .build_diagnostics
+            .iter()
+            .filter(|item| item.severity == Severity::Error)
+            .count();
+        let decorations: Vec<Decoration> = self
+            .build_diagnostics
+            .iter()
+            .map(|diagnostic| {
+                Decoration::new(
+                    (
+                        diagnostic.line.saturating_sub(1),
+                        diagnostic.column,
+                        diagnostic.column + diagnostic.length.max(1),
+                    ),
+                    DecorationStyle::Squiggle(if diagnostic.severity == Severity::Error {
+                        Color::rgb(0xc0_00_00)
+                    } else {
+                        Color::rgb(0x00_80_00)
+                    }),
+                )
+                .hint(format!("{}: {}", diagnostic.code, diagnostic.message))
+            })
+            .collect();
+        ui[self.code].set_decorations(decorations);
+        for diagnostic in self.build_diagnostics.clone() {
+            self.tasks.push(Task {
+                kind: if diagnostic.severity == Severity::Error {
+                    "Error"
+                } else {
+                    "Warning"
+                },
+                description: format!("{}: {}", diagnostic.code, diagnostic.message),
+                file: "Form1.cs".to_owned(),
+                line: diagnostic.line,
+                column: diagnostic.column,
+                build: true,
+            });
+        }
+        if errors > 0 {
+            self.task_filter_index = 0;
+            if let Some(filter) = self.task_filter {
+                ui[filter].select(Some(0));
+            }
+        }
+        self.refresh_task_list(ui);
+        if errors > 0 {
+            ui.show_panel(self.task_panel);
+            ui.activate_panel(self.task_panel);
+            ui.focus(self.task_list);
+            if let Some(first) = self.task_rows.iter().position(|&index| {
+                self.tasks
+                    .get(index)
+                    .is_some_and(|task| task.build && task.kind == "Error")
+            }) {
+                ui[self.task_list].select(Some(first));
+            }
+            ui[self.status].set_text(0, "Build failed");
+        } else {
+            ui[self.status].set_text(0, "Build succeeded");
+        }
+    }
+
+    /// F8/Shift+F8: moves to the next or previous build error and jumps the editor there.
+    fn cycle_build_error(&mut self, ui: &mut Ui<Msg>, forward: bool) {
+        let errors: Vec<usize> = self
+            .build_diagnostics
+            .iter()
+            .enumerate()
+            .filter(|(_, diagnostic)| diagnostic.severity == Severity::Error)
+            .map(|(index, _)| index)
+            .collect();
+        if errors.is_empty() {
+            ui[self.status].set_text(0, "No build errors");
+            return;
+        }
+        let position = self
+            .current_error
+            .and_then(|current| errors.iter().position(|&index| index == current));
+        let next = match (position, forward) {
+            (Some(position), true) => errors[(position + 1) % errors.len()],
+            (Some(position), false) => errors[(position + errors.len() - 1) % errors.len()],
+            (None, true) => errors[0],
+            (None, false) => *errors.last().unwrap_or(&errors[0]),
+        };
+        self.current_error = Some(next);
+        let diagnostic = self.build_diagnostics[next].clone();
+        self.jump_to(ui, "Form1.cs", diagnostic.line, diagnostic.column);
+        if let Some(row) = self.task_rows.iter().position(|&index| {
+            self.tasks.get(index).is_some_and(|task| {
+                task.build && task.line == diagnostic.line && task.column == diagnostic.column
+            })
+        }) {
+            ui[self.task_list].select(Some(row));
+        }
+        ui[self.status].set_text(
+            0,
+            format!(
+                "Form1.cs ({}, {}): {}",
+                diagnostic.line,
+                diagnostic.column + 1,
+                diagnostic.code
+            ),
+        );
+    }
+
+    /// Tools → Introduce Errors (demo): one undefined call and one unused local in the
+    /// demo's click handler, so the first build has an error and a warning.
+    fn introduce_errors(&mut self, ui: &mut Ui<Msg>) {
+        let text = ui[self.code].text().to_owned();
+        if text.contains("this.MissingMethod();") {
+            ui[self.status].set_text(0, "Demo errors are already in Form1.cs");
+            return;
+        }
+        let marker = "private void button1_Click(object sender, EventArgs e)";
+        let Some(at) = text.find(marker) else {
+            ui[self.status].set_text(0, "button1_Click was not found in Form1.cs");
+            return;
+        };
+        let Some(brace) = text[at..].find('{') else {
+            ui[self.status].set_text(0, "button1_Click has no body in Form1.cs");
+            return;
+        };
+        let mut text = text;
+        text.insert_str(
+            at + brace + 1,
+            "\r\n            this.MissingMethod();\r\n            int unused = 42;",
+        );
+        ui[self.code].set_text(text);
+        ui.activate_panel(self.code_doc);
+        ui.focus(self.code);
+        ui.set_panel_dirty(self.code_doc, true);
+        self.update_position(ui);
+        self.schedule_outline(ui);
+        ui[self.status].set_text(0, "Demo errors introduced: Build Solution (Ctrl+Shift+B)");
+    }
+
     fn jump_to(&mut self, ui: &mut Ui<Msg>, file: &str, line: usize, column: usize) {
         if file != "Form1.cs" {
             ui[self.status].set_text(0, format!("{file}:{line}"));
@@ -4664,12 +4937,24 @@ impl Application for Workbench {
         for (caption, width) in [("!", 28), ("Description", 360), ("File", 300), ("Line", 60)] {
             task_view = task_view.column(Column::new(caption).width(width));
         }
-        let (task_panel, task_list) = form.ui().dock_tool(
+        // VS.NET's Task List has a filter row above its grid. The demo's own list is the
+        // grid; the combo is the "Build Error tasks" filter.
+        let (task_panel, task_content) = form.ui().dock_tool(
             outer,
             DockPanel::new("Task List").id("task"),
             DockSide::Bottom,
-            task_view,
+            Panel::new().bevel_outer(Bevel::None),
         );
+        let task_filter = form.add_to(
+            task_content,
+            ComboBox::new()
+                .style(ComboStyle::DropDownList)
+                .items(["Build Error tasks", "All Tasks", "Comment", "Task"])
+                .selected(1)
+                .align(Align::Top)
+                .on_change(|index| Msg::TaskFilter(index.unwrap_or(0))),
+        );
+        let task_list = form.add_to(task_content, task_view.align(Align::Client));
         let mut find_view = ListView::new()
             .row_select(true)
             .on_activate(Msg::FindActivated);
@@ -4762,6 +5047,7 @@ impl Application for Workbench {
                 file: "Form1.cs".to_owned(),
                 line: line_of("private System.ComponentModel"),
                 column: 0,
+                build: false,
             },
             Task {
                 kind: "Task",
@@ -4769,6 +5055,7 @@ impl Application for Workbench {
                 file: "Form1.cs".to_owned(),
                 line: line_of("checkBox1_CheckedChanged"),
                 column: 0,
+                build: false,
             },
             Task {
                 kind: "Warning",
@@ -4776,6 +5063,7 @@ impl Application for Workbench {
                 file: "Start Page".to_owned(),
                 line: 1,
                 column: 0,
+                build: false,
             },
         ];
         let finds = vec![
@@ -4855,6 +5143,9 @@ impl Application for Workbench {
             symbol_list: None,
             symbol_hits: Vec::new(),
             task_list,
+            task_filter: Some(task_filter),
+            task_filter_index: 1,
+            task_rows: Vec::new(),
             find_list,
             output,
             debugger: debug::Debugger::default(),
@@ -4883,6 +5174,9 @@ impl Application for Workbench {
             finds,
             build_timer: None,
             build_step: 0,
+            build_diagnostics: Vec::new(),
+            build_output: Vec::new(),
+            current_error: None,
             default_outer: None,
             mono_font: mono,
             find: None,
@@ -5013,22 +5307,7 @@ impl Application for Workbench {
         app.outline = outline::scan(outline::Language::CSharp, ui[app.code].text());
         app.refresh_class_view(ui);
 
-        let task_items: Vec<ListItem> = app
-            .tasks
-            .iter()
-            .map(|task| {
-                ListItem::new(task.kind)
-                    .image(if task.kind == "Warning" {
-                        icon::EVENT
-                    } else {
-                        icon::TASK
-                    })
-                    .subitem(task.description.clone())
-                    .subitem(task.file.clone())
-                    .subitem(task.line.to_string())
-            })
-            .collect();
-        ui[task_list].set_items(task_items);
+        app.refresh_task_list(ui);
         let find_items: Vec<ListItem> = app
             .finds
             .iter()
@@ -5042,7 +5321,7 @@ impl Application for Workbench {
 
         // The output the IDE shows before the first build.
         for line in [
-            "------ Build started: Project: BevelApp1, Configuration: Debug ------",
+            "------ Build started: Project: BevelApp1, Configuration: Debug .NET ------",
             "Preparing resources...",
             "Updating references...",
             "Performing main compilation...",
@@ -5602,11 +5881,20 @@ impl Application for Workbench {
                 }
             }
             Msg::SymbolActivated(index) => self.symbol_activated(ui, index),
-            Msg::TaskActivated(index) => {
-                ui[self.task_list].select(Some(index));
-                if let Some(task) = self.tasks.get(index).cloned() {
+            Msg::TaskActivated(row) => {
+                ui[self.task_list].select(Some(row));
+                if let Some(task) = self
+                    .task_rows
+                    .get(row)
+                    .and_then(|&index| self.tasks.get(index))
+                    .cloned()
+                {
                     self.jump_to(ui, &task.file, task.line, task.column);
                 }
+            }
+            Msg::TaskFilter(index) => {
+                self.task_filter_index = index;
+                self.refresh_task_list(ui);
             }
             Msg::FindActivated(index) => {
                 ui[self.find_list].select(Some(index));
@@ -5614,42 +5902,23 @@ impl Application for Workbench {
                     self.jump_to(ui, &hit.file, hit.line, hit.column);
                 }
             }
-            Msg::BuildSolution => {
-                if self.build_timer.is_some() {
-                    return;
-                }
-                self.build_step = 0;
-                self.log_output(
-                    ui,
-                    "------ Build started: Project: BevelApp1, Configuration: Debug ------",
-                );
-                ui.show_panel(self.output_panel);
-                ui.activate_panel(self.output_panel);
-                ui[self.status].set_text(0, "Build started...");
-                self.build_timer = Some(ui.set_timer(Duration::from_millis(120), Msg::BuildTick));
-            }
+            Msg::BuildSolution => self.start_build(ui),
             Msg::BuildTick => {
-                const LINES: [&str; 5] = [
-                    "Preparing resources...",
-                    "Updating references...",
-                    "Performing main compilation...",
-                    "Build complete -- 0 errors, 0 warnings",
-                    "---------------------- Done ----------------------",
-                ];
-                if let Some(line) = LINES.get(self.build_step).copied() {
+                if let Some(line) = self.build_output.get(self.build_step).cloned() {
                     self.log_output(ui, line);
                     self.build_step += 1;
-                    if self.build_step < LINES.len() {
+                    if self.build_step < self.build_output.len() {
                         return;
                     }
                 }
-                self.log_output(ui, "Build: 1 succeeded, 0 failed, 0 skipped");
+                self.finish_build(ui);
                 if let Some(timer) = self.build_timer.take() {
                     ui.kill_timer(timer);
                 }
-                ui[self.status].set_text(0, "Build succeeded");
-                log::info!(target: "workbench", "Build succeeded");
             }
+            Msg::NextBuildError => self.cycle_build_error(ui, true),
+            Msg::PreviousBuildError => self.cycle_build_error(ui, false),
+            Msg::IntroduceErrors => self.introduce_errors(ui),
             Msg::CodeChanged => {
                 ui.set_panel_dirty(self.code_doc, true);
                 self.update_position(ui);
