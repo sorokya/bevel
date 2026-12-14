@@ -16,6 +16,9 @@
 //! C++ colouring through [`Memo::highlighter`], in the fixed-width bevel Mono face.
 
 mod build;
+#[path = "../../shared/cpu.rs"]
+mod cpu;
+mod cpu_view;
 mod debug;
 mod env_options;
 #[path = "../../shared/eval.rs"]
@@ -466,6 +469,18 @@ pub enum Msg {
     Step,
     StepInto,
     Stop,
+    /// View → Debug Windows → CPU (Ctrl+Alt+C).
+    ShowCpu,
+    /// A right-click in the CPU window at this client point.
+    CpuContext(Point),
+    /// A CPU pane's context-menu command.
+    CpuCommand(cpu_view::Command),
+    /// The CPU window's Go to Address dialog closed.
+    CpuGotoResult(bevel::ModalResult),
+    /// The CPU window's Change Register dialog closed.
+    CpuChangeResult(bevel::ModalResult),
+    /// The CPU tool window closed.
+    CpuClosed,
     /// F5: add or remove a breakpoint on the active code pane's caret line.
     ToggleBreakpoint,
     /// A click in a code pane's gutter: 0 `.cpp`, 1 `.h`, and the zero-based line.
@@ -661,6 +676,8 @@ pub struct Ide {
     code_h: Handle<Memo<Msg>>,
     /// The simulated run and its breakpoints, watches and event log.
     debugger: debug::Debugger,
+    /// View → Debug Windows → CPU, while the tool window is open.
+    cpu: Option<cpu_view::CpuWindow>,
     watch_panel: Handle<DockPanel>,
     locals_panel: Handle<DockPanel>,
     stack_panel: Handle<DockPanel>,
@@ -1052,6 +1069,23 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
                     MenuItem::new("&Messages")
                         .checked(true)
                         .on_click(Msg::ToggleMessages),
+                )
+                .submenu(
+                    "&Debug Windows",
+                    Menu::new()
+                        .item(item("&CPU", Msg::ShowCpu).shortcut(Shortcut::new(
+                            Key::Char('c'),
+                            Modifiers {
+                                ctrl: true,
+                                alt: true,
+                                ..Modifiers::NONE
+                            },
+                        )))
+                        .item(disabled("&Watch List"))
+                        .item(disabled("&Local Variables"))
+                        .item(disabled("&Call Stack"))
+                        .item(disabled("&Breakpoints"))
+                        .item(disabled("&Event Log")),
                 )
                 .separator()
                 .submenu(
@@ -2676,6 +2710,9 @@ impl Ide {
         bar.set_button_enabled(runbar::STEP, stopped);
         bar.set_button_enabled(runbar::STOP, debug);
         self.refresh_debug_views(ui);
+        if let Some(cpu) = &mut self.cpu {
+            cpu.refresh(ui, &self.debugger);
+        }
     }
 
     fn refresh_debug_views(&mut self, ui: &mut Ui<Msg>) {
@@ -5147,6 +5184,7 @@ impl Application for Ide {
             code_cpp,
             code_h,
             debugger: debug::Debugger::default(),
+            cpu: None,
             watch_panel,
             locals_panel,
             stack_panel,
@@ -5516,6 +5554,50 @@ impl Application for Ide {
                 self.log_message(ui, "Run", "Program reset.", "Project1", "1");
                 ui[self.status].set_text(3, "Program reset");
             }
+            Msg::ShowCpu => {
+                cpu_view::open(
+                    ui,
+                    &mut self.cpu,
+                    self.form,
+                    self.mono_font.as_ref(),
+                    &self.debugger,
+                );
+                ui[self.status].set_text(3, "CPU");
+            }
+            Msg::CpuContext(point) => {
+                let Some(cpu) = &self.cpu else {
+                    return;
+                };
+                let Some(pane) = cpu.pane_at(ui, point) else {
+                    return;
+                };
+                if let Some(menu) = cpu_view::CpuWindow::menu(pane) {
+                    ui.popup_menu(cpu.form, menu, point);
+                }
+            }
+            Msg::CpuCommand(command) => {
+                let Some(window) = &mut self.cpu else {
+                    return;
+                };
+                let (changed, status) = cpu_view::apply(ui, window, &mut self.debugger, command);
+                if let Some(status) = status {
+                    ui[self.status].set_text(3, status);
+                }
+                if changed {
+                    self.sync_debug(ui);
+                }
+            }
+            Msg::CpuGotoResult(result) => {
+                if let Some(cpu) = &mut self.cpu {
+                    cpu.goto_result(ui, result, &self.debugger);
+                }
+            }
+            Msg::CpuChangeResult(result) => {
+                if let Some(cpu) = &mut self.cpu {
+                    cpu.change_result(ui, result, &self.debugger);
+                }
+            }
+            Msg::CpuClosed => self.cpu = None,
             Msg::ToggleBreakpoint => self.toggle_breakpoint_at_caret(ui),
             Msg::GutterClick(source, line) => {
                 self.toggle_breakpoint(ui, source, line);

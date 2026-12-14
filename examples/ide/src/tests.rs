@@ -309,11 +309,11 @@ fn project_manager_menu_renders_in_every_theme() {
 #[test]
 fn the_view_menu_switches_themes() {
     let mut h = harness();
-    // View's items: Object Inspector, Project Manager, Component Palette, Messages, Toolbars,
-    // Theme. Five Downs move the highlight to Theme (separators are skipped), Right opens the
-    // submenu, Down picks XP (past Classic) and Enter applies it.
+    // View's items: Object Inspector, Project Manager, Component Palette, Messages, Debug
+    // Windows, Toolbars, Theme. Six Downs move the highlight to Theme (separators are
+    // skipped), Right opens the submenu, Down picks XP (past Classic) and Enter applies it.
     h.press_key(Key::Char('v'), Modifiers::ALT);
-    for _ in 0..5 {
+    for _ in 0..6 {
         h.press_key(Key::Down, Modifiers::NONE);
     }
     h.press_key(Key::Right, Modifiers::NONE);
@@ -1267,6 +1267,123 @@ fn ctrl_f5_adds_a_watch() {
 }
 
 #[test]
+fn cpu_window_stepping_updates_registers_and_marks_changes() {
+    let mut h = harness();
+    let doc = h.app().cpp_doc;
+    h.ui().activate_panel(doc);
+    set_caret_line(&mut h, 21);
+    h.press_key(Key::F(5), Modifiers::NONE);
+    h.press_key(Key::F(9), Modifiers::NONE);
+    h.send(Msg::ShowCpu);
+    let (disassembly, registers, eax) = {
+        let cpu = h.app().cpu.as_ref().expect("the CPU window opened");
+        (cpu.disassembly, cpu.registers, cpu.register_value("EAX"))
+    };
+    assert!(
+        h.ui()[disassembly].text().contains("Unit1.cpp.22:"),
+        "the current source line heads the disassembly"
+    );
+    assert_eq!(eax, Some(0));
+    assert!(h.ui()[registers].text().contains("EAX=00000000"));
+
+    // F8 works while a CPU pane has the focus and steps every pane.
+    h.press_key(Key::F(8), Modifiers::NONE);
+    assert_eq!(h.app().debugger.current_line(), Some(22));
+    let (eax, changed) = {
+        let cpu = h.app().cpu.as_ref().expect("still open");
+        (cpu.register_value("EAX"), cpu.changed_registers.clone())
+    };
+    assert_eq!(eax, Some(0x00A4_1C80));
+    assert!(
+        changed.contains(&"EAX"),
+        "EAX changed since the previous step"
+    );
+    assert!(changed.contains(&"ECX"));
+    assert!(h.ui()[registers].text().contains("EAX=00A41C80"));
+    assert!(h.ui()[disassembly].text().contains("Unit1.cpp.23:"));
+    assert_eq!(h.app().debugger.state, super::debug::State::Stopped);
+
+    // F7 traces into the next script step and refreshes the panes too.
+    h.press_key(Key::F(7), Modifiers::NONE);
+    assert_eq!(h.app().debugger.current_line(), Some(26));
+    assert!(
+        h.ui()[disassembly].text().contains("Unit1.cpp.27:"),
+        "the disassembly followed the trace"
+    );
+}
+
+#[test]
+fn cpu_go_to_address_moves_the_memory_and_disassembly() {
+    let mut h = harness();
+    h.send(Msg::ShowCpu);
+
+    h.send(Msg::CpuCommand(super::cpu_view::Command::GoTo(
+        super::cpu_view::Pane::Memory,
+    )));
+    h.press_key(Key::Char('a'), Modifiers::CTRL);
+    h.type_text("12F5E0");
+    h.press_key(Key::Enter, Modifiers::NONE);
+    let (memory, base) = {
+        let cpu = h.app().cpu.as_ref().expect("the CPU window opened");
+        (cpu.memory, cpu.memory_base)
+    };
+    assert_eq!(base, 0x0012_F5E0);
+    assert!(h.ui()[memory].text().starts_with("0012F5E0"));
+
+    h.send(Msg::CpuCommand(super::cpu_view::Command::GoTo(
+        super::cpu_view::Pane::Disassembly,
+    )));
+    h.press_key(Key::Char('a'), Modifiers::CTRL);
+    h.type_text("401AAD");
+    h.press_key(Key::Enter, Modifiers::NONE);
+    let disassembly = h.app().cpu.as_ref().unwrap().disassembly;
+    assert!(
+        h.ui()[disassembly]
+            .selected_text()
+            .trim()
+            .starts_with("00401AAD"),
+        "the listing selected the requested instruction"
+    );
+}
+
+#[test]
+fn a_cpu_disassembly_breakpoint_hits_on_run() {
+    let mut h = harness();
+    h.send(Msg::ShowCpu);
+    let disassembly = h.app().cpu.as_ref().unwrap().disassembly;
+    let text = h.ui()[disassembly].text().to_owned();
+    let line = text
+        .lines()
+        .position(|line| line.starts_with("Unit1.cpp.27:"))
+        .expect("the line-26 header");
+    h.ui()[disassembly].set_caret(line_start(&text, line));
+    h.send(Msg::CpuCommand(super::cpu_view::Command::ToggleBreakpoint));
+    assert!(h.app().debugger.breakpoint(0, 26).is_some());
+
+    h.send(Msg::Run);
+    assert_eq!(
+        h.app().debugger.current_line(),
+        Some(26),
+        "the breakpoint set in the CPU window stopped the run"
+    );
+    let disassembly = h.app().cpu.as_ref().unwrap().disassembly;
+    let text = h.ui()[disassembly].text().to_owned();
+    let row = text
+        .lines()
+        .position(|line| line.contains("00401AB4"))
+        .expect("the stopped instruction");
+    assert!(
+        h.ui()[disassembly]
+            .line_marks(row)
+            .contains(&super::debug::BREAK_MARK)
+            || h.ui()[disassembly]
+                .line_marks(row)
+                .contains(&super::debug::EXEC_MARK),
+        "the stopped instruction carries the execution arrow"
+    );
+}
+
+#[test]
 fn debug_windows_are_tabs_beside_messages() {
     let mut h = harness();
     let dock = h.app().dock;
@@ -1277,6 +1394,29 @@ fn debug_windows_are_tabs_beside_messages() {
             "{id} is a bottom tool tab"
         );
     }
+}
+
+#[test]
+fn cpu_window_paused_in_every_theme() {
+    let mut h = harness();
+    let doc = h.app().cpp_doc;
+    h.ui().activate_panel(doc);
+    set_caret_line(&mut h, 21);
+    h.press_key(Key::F(5), Modifiers::NONE);
+    h.press_key(Key::F(9), Modifiers::NONE);
+    // Step off the breakpoint so the current instruction (not the breakpoint) is the row
+    // drawn with the selection colour; the red breakpoint row stays visible above it.
+    h.press_key(Key::F(8), Modifiers::NONE);
+    h.send(Msg::ShowCpu);
+    h.render();
+    h.assert_snapshot("ide_cpu");
+
+    h.send(Msg::Theme(ThemeChoice::Xp));
+    h.render();
+    h.assert_snapshot("ide_cpu_xp");
+    h.send(Msg::Theme(ThemeChoice::Vista));
+    h.render();
+    h.assert_snapshot("ide_cpu_vista");
 }
 
 #[test]

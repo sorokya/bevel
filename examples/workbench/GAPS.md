@@ -416,3 +416,26 @@ the VS2002 9×9 +/- boxes through `GridRowDetail`, but it is still a flat row mo
 owns the expansion state); and a context menu limited to the editor's own rectangle (the
 form-level registration also appears over other client areas). The object catalogue and .NET
 type names are representative demo data, not reflection over the sample program.
+
+### 19. Disassembly, Registers and Memory windows (done)
+
+**Real behaviour.** Debug → Windows opens VS.NET 2002's low-level views: Disassembly (Alt+8)
+as a document tab with black source lines, `00401A3C  push ebp` rows, a yellow
+current-statement arrow in the gutter, red breakpoint dots and an Address combo on its toolbar;
+Registers (Alt+5) as wrapped `EAX = 0012F5A0  EBX = …` text with changed values red; and
+Memory (Alt+6) → Memory 1 with an Address combo, rows of
+`0x0012F5A0  48 65 6c 6c 6f 00 … Hello.` and a Columns context menu.
+
+**Now (2026-12-14).** All three are real docked windows: Disassembly is a central document,
+Registers and Memory 1 are bottom tool tabs beside Autos, Locals, Watch 1, Call Stack and
+Breakpoints, and all start closed until Debug → Windows asks for them. They read the shared
+`examples/shared/cpu.rs` snapshot per script step, use 10 pt bevel Mono, the existing mark
+margin and the same yellow arrow/maroon dot drawings as the code editor. The Address combos
+jump to a script step or memory address; the memory context menu switches 8, 16 or 32 columns;
+the disassembly context menu toggles a breakpoint on the selected source line, opens a Go to
+Address dialog and follows ESP. Stepping refreshes all three and marks the changed registers.
+
+**Still wanted.** A real managed disassembly (JIT code or IL), a register edit mode, an
+editable memory pane, a memory search, and arbitrary-address browsing rather than the fixed
+sample listing. The source lines come from the example's C# text while the instruction rows
+are the shared sample x86 listing, which a real .NET debugger would not mix.

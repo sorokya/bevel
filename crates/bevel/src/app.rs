@@ -16,6 +16,7 @@ use crate::{
     frame::{FrameLayout, FrameSizes, WindowState},
     geometry::{Point, Rect, Size},
     image::{Image, ImageList},
+    input::KeyEvent,
     layout,
     text::Font,
     theme::{Theme, ThemeMetrics, classic::Scheme},
@@ -226,6 +227,9 @@ pub(crate) struct Form<M> {
     /// Builds the message for a right click or the context-menu key, from the point in
     /// client coordinates.
     pub on_context_menu: Option<Box<dyn Fn(Point) -> M>>,
+    /// A form-level key handler for accelerators a tool window needs even while one of its
+    /// controls has the focus. It runs after the focused widget declines the key.
+    pub on_key: Option<KeyHandler<M>>,
     pub border: crate::frame::BorderStyle,
     /// Whether the dialog frame has a help button (XP property sheets do).
     pub show_help: bool,
@@ -245,6 +249,9 @@ pub(crate) struct Form<M> {
     /// The main form that owns a floating dock window (it stays above it).
     pub(crate) dock_owner: Option<FormId>,
 }
+
+/// Builds the message for a form-level key handler (see [`FormBuilder::on_key`]).
+pub type KeyHandler<M> = Box<dyn Fn(&KeyEvent) -> Option<M>>;
 
 impl<M> Form<M> {
     /// The client size for an outer size, ignoring the window state (Classic geometry).
@@ -391,6 +398,7 @@ impl<M: Send + 'static> Ui<M> {
             menu: None,
             alt_alone: false,
             on_context_menu: None,
+            on_key: None,
             border: crate::frame::BorderStyle::default(),
             show_help: false,
             caption_buttons: None,
@@ -2304,6 +2312,15 @@ impl<M: Send + 'static> FormBuilder<'_, M> {
     /// keys, the middle of the focused widget). Show one with [`Ui::popup_menu`].
     pub fn on_context_menu(self, message: impl Fn(Point) -> M + 'static) -> Self {
         self.ui.forms[self.id].on_context_menu = Some(Box::new(message));
+        self
+    }
+
+    /// Sends a message for keys none of the form's controls took: the accelerators a tool
+    /// window needs even while one of its panes holds the focus (a debugger's F7 and F8).
+    /// Menu shortcuts run first; this handler runs only when they decline the key. It also
+    /// receives key releases, so the handler should check `KeyEvent::pressed` if it cares.
+    pub fn on_key(self, handler: impl Fn(&KeyEvent) -> Option<M> + 'static) -> Self {
+        self.ui.forms[self.id].on_key = Some(Box::new(handler));
         self
     }
 

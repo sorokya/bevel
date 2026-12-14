@@ -16,7 +16,10 @@
 //! and back.
 
 mod browser;
+#[path = "../../shared/cpu.rs"]
+mod cpu;
 mod debug;
+mod disasm;
 #[path = "../../shared/eval.rs"]
 mod eval;
 mod find_files;
@@ -743,6 +746,20 @@ pub enum Msg {
     ShowQuickWatch,
     /// A QuickWatch control asked for something.
     QuickWatch(QuickWatchAction),
+    /// Debug → Windows → Disassembly (Alt+8).
+    ShowDisassembly,
+    /// Debug → Windows → Registers (Alt+5).
+    ShowRegisters,
+    /// Debug → Windows → Memory → Memory 1 (Alt+6).
+    ShowMemory,
+    /// The Disassembly Address combo chose a step.
+    DisasmAddress(usize),
+    /// The Memory 1 Address combo chose a row.
+    MemoryAddress(usize),
+    /// A Disassembly or Memory context-menu command.
+    CpuCommand(disasm::Command),
+    /// The debug windows' Go to Address dialog closed.
+    CpuGotoResult(bevel::ModalResult),
     /// The code editor's context menu at this client point.
     EditorContextMenu(Point),
     /// The code editor's text changed.
@@ -816,6 +833,8 @@ pub struct Workbench {
     output: Handle<Memo<Msg>>,
     /// The simulated run and its breakpoints and watches.
     debugger: debug::Debugger,
+    /// Debug → Windows: the Disassembly document and the Registers and Memory 1 tool tabs.
+    cpu: disasm::CpuWindows,
     autos_panel: Handle<DockPanel>,
     locals_panel: Handle<DockPanel>,
     watch_panel: Handle<DockPanel>,
@@ -1420,6 +1439,26 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
                 .item(
                     item("&QuickWatch...", Msg::ShowQuickWatch)
                         .shortcut(Shortcut::new(Key::F(9), Modifiers::SHIFT)),
+                )
+                .separator()
+                .submenu(
+                    "&Windows",
+                    Menu::new()
+                        .item(
+                            item("&Disassembly", Msg::ShowDisassembly)
+                                .shortcut(Shortcut::new(Key::Char('8'), Modifiers::ALT)),
+                        )
+                        .item(
+                            item("&Registers", Msg::ShowRegisters)
+                                .shortcut(Shortcut::new(Key::Char('5'), Modifiers::ALT)),
+                        )
+                        .submenu(
+                            "&Memory",
+                            Menu::new().item(
+                                item("Memory &1", Msg::ShowMemory)
+                                    .shortcut(Shortcut::new(Key::Char('6'), Modifiers::ALT)),
+                            ),
+                        ),
                 )
                 .separator()
                 .item(item("&Exceptions...", Msg::Status("Exceptions"))),
@@ -5161,6 +5200,7 @@ impl Workbench {
         bar.set_button_enabled(8, debugging);
         bar.set_button_enabled(9, debugging);
         self.refresh_debug_views(ui);
+        self.cpu.refresh(ui, &self.debugger);
     }
 
     fn refresh_debug_views(&mut self, ui: &mut Ui<Msg>) {
@@ -6091,6 +6131,7 @@ impl Application for Workbench {
             DockSide::Bottom,
             breakpoints_grid,
         );
+        let cpu = disasm::CpuWindows::build(&mut form, outer, mono.as_ref());
 
         let mut components = vec![
             Component::new(Kind::Form, "Form1", "Form1", 0, 0, 460, 300).with_id(0),
@@ -6197,6 +6238,7 @@ impl Application for Workbench {
             find_total: String::new(),
             output,
             debugger: debug::Debugger::default(),
+            cpu,
             autos_panel,
             locals_panel,
             watch_panel,
@@ -6842,7 +6884,45 @@ impl Application for Workbench {
             }
             Msg::ShowQuickWatch => self.open_quick_watch(ui),
             Msg::QuickWatch(action) => self.quick_action(action, ui),
+            Msg::ShowDisassembly => {
+                ui.show_panel(self.cpu.doc);
+                ui.activate_panel(self.cpu.doc);
+                ui[self.status].set_text(0, "Disassembly");
+            }
+            Msg::ShowRegisters => {
+                ui.show_panel(self.cpu.registers_panel);
+                ui.activate_panel(self.cpu.registers_panel);
+                ui[self.status].set_text(0, "Registers");
+            }
+            Msg::ShowMemory => {
+                ui.show_panel(self.cpu.memory_panel);
+                ui.activate_panel(self.cpu.memory_panel);
+                ui[self.status].set_text(0, "Memory 1");
+            }
+            Msg::DisasmAddress(step) => self.cpu.disasm_address(ui, step),
+            Msg::MemoryAddress(row) => self.cpu.memory_address(ui, row, &self.debugger),
+            Msg::CpuCommand(command) => {
+                let (changed, status) =
+                    disasm::apply(ui, &mut self.cpu, &mut self.debugger, self.form, command);
+                if let Some(status) = status {
+                    ui[self.status].set_text(0, status);
+                }
+                if changed {
+                    self.sync_debug(ui);
+                }
+            }
+            Msg::CpuGotoResult(result) => self.cpu.goto_result(ui, result, &self.debugger),
             Msg::EditorContextMenu(point) => {
+                let origin = ui
+                    .widget_rect(self.standard)
+                    .map(|rect| rect.origin())
+                    .unwrap_or(Point::new(0, 0));
+                if let Some(pane) = self.cpu.pane_at(ui, point, origin)
+                    && let Some(menu) = disasm::CpuWindows::menu(pane)
+                {
+                    ui.popup_menu(self.form, menu, point);
+                    return;
+                }
                 let menu = Menu::new()
                     .item(
                         MenuItem::new("&QuickWatch...")

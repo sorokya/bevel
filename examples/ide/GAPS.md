@@ -610,6 +610,33 @@ editor's existing `Memo::hover_hint` supplies the data tip while the scripted ru
 
 **Still wanted.** A real debugger/type system instead of the demo catalogue: casts, pointer
 arithmetic, arrays/records, function calls, side effects, floating point, overloads and enum
-names; a separate Modify error state; expression breakpoint conditions; memory/register windows;
-and additional inspector pages (Events, nested object drill-down in the inspector grid). The
-catalogue's types and member lists are representative original demo data.
+names; a separate Modify error state; expression breakpoint conditions; and additional
+inspector pages (Events, nested object drill-down in the inspector grid). The catalogue's
+types and member lists are representative original demo data.
+
+### 36. CPU, disassembly, registers, flags, memory and stack windows (done)
+
+**Real behaviour.** View → Debug Windows → CPU (Ctrl+Alt+C) opens C++Builder's CPU window: a
+resizable tool window with Disassembly, Registers, Flags, Memory dump and Machine Stack panes
+separated by splitters. The Disassembly interleaves the program's source lines with address,
+instruction-byte and mnemonic rows and marks the current instruction with a green arrow and
+breakpoints with red rows. The Registers and Flags panes colour the values the last step
+changed; the Memory pane shows an address, eight hex bytes and ASCII, and the Stack pane an
+address and dword. Each pane has its real context menu, and F7/F8 step while the window has
+the focus.
+
+**Now (2026-12-14).** `examples/shared/cpu.rs` supplies a deterministic register snapshot, a
+short instruction listing, a memory image and a stack per debug-script step. The CPU window is
+an 800×520 `ToolWindow` form built from five read-only `Memo`s and ordinary `Splitter`s, with
+10 pt bevel Mono. `Memo::highlighter` colours changed register values and flags red through a
+shared changed set; the disassembly uses the same mark margin, dot/arrow images and row
+highlights as the code editor. The context menus run to the current line, open a small
+`Go to Address` dialog, toggle a breakpoint, follow ESP into the memory pane, increment,
+decrement, zero or change a register, and switch the memory between bytes, words and dwords.
+`FormBuilder::on_key` (new, generic) keeps F7/F8 working while a CPU pane holds the focus.
+
+**Still wanted.** A real decoder and process: the listing is fixed sample data, editing a
+register does not feed the source-level Locals or evaluator, Go to Address browses the fixed
+listing rather than arbitrary memory, and Run to Current/Follow use the script's source line
+and ESP instead of a decoded operand. The real window also offers a search in memory, a
+floating-point view and editable memory bytes; none is modelled.

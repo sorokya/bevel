@@ -741,6 +741,8 @@ programmatic setters, so a status bar can follow the caret.
 - The form's default button responds to Enter and its cancel button to Esc.
 - Dotted focus rectangle (Classic) or the theme's focus indicator.
 - Shortcut keys on menu items (`Ctrl+S`) dispatch their messages.
+- A form-level `on_key` handler receives keys no control or menu shortcut took, so a tool
+  window can keep an accelerator (a debugger's F7/F8) while one of its panes has the focus.
 - Mouse capture during drags, double-click detection, the context menu key.
 
 ## 11. Accessibility

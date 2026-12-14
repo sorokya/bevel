@@ -91,6 +91,18 @@ writing it to disk, including floating rectangles and auto-hide state.
   small expression language; nothing is stopped it reports `Process not accessible`. Hovering
   a variable in the stopped editor shows its value through the memo's per-word tooltip. The
   script, locals and call stack live in `src/debug.rs`; it is a simulation, not an interpreter.
+  **View → Debug Windows → CPU** (Ctrl+Alt+C) opens C++Builder's five-pane CPU window: a
+  resizable `CPU - Thread #0x0F2C` tool window split into Disassembly, Registers, Flags,
+  Memory and Machine Stack, all in 10 pt bevel Mono on the theme's white window background.
+  The Disassembly interleaves `Unit1.cpp.22: …` source headers with
+  address/bytes/mnemonic rows, a green arrow on the current instruction, a navy selection on
+  a non-breakpoint current row and red breakpoint rows; changed registers and flags are red;
+  the memory dump shows eight hex bytes and ASCII;
+  the stack shows addresses and dwords. Each pane's context menu runs to the selected line,
+  opens a Go to Address dialog, toggles a breakpoint, follows ESP, edits a register
+  (Increment/Decrement/Zero/Change) or switches the memory display. F7 and F8 step and refresh
+  every pane while the CPU window has the focus. The deterministic machine state per script
+  step is the shared `examples/shared/cpu.rs`.
 - **Build errors** are a simulation over the real Unit1.cpp text. Ctrl+F9 (Make) or Project →
   Build runs the shared `examples/shared/check.rs` checker: an undefined member call, a
   missing `;`, an unbalanced brace or an unused local. The header-less single-column Messages
@@ -197,6 +209,10 @@ and Vista UI faces and OFL-1.1 for the Vista menu/caption faces and bevel Mono. 
   opens the Debug Inspector's Data/Methods/Properties pages; the idle dialog says
   `Process not accessible`; `ide_debug`, `ide_debug_xp` and `ide_debug_vista` show the stopped
   debugger in each theme, `ide_evaluate*` the dialog and `ide_inspector*` the inspector;
+- View → Debug Windows → CPU opens the five panes, F8 steps and marks the changed registers,
+  Go to Address moves the memory/disassembly selection, a breakpoint toggled in the
+  disassembly stops the run, and `ide_cpu`, `ide_cpu_xp` and `ide_cpu_vista` show the paused
+  CPU window in each theme;
 - the View menu's Theme submenu switches to XP (asserted through the status bar);
 - Tools → Introduce Errors then Ctrl+F9 Make runs the checker, clears and fills the
   single-column Messages pane with one full line per diagnostic, opens and finishes the

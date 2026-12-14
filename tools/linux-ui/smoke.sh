@@ -617,7 +617,8 @@ CONF
     pointer move $((wx + 118)) $((wy + 32))
     pointer click
     sleep 0.3
-    pointer move $((wx + 160)) $((wy + 190))
+    # View → Float Active Pane, the row after Debug Windows (Classic menu rows are 17 px).
+    pointer move $((wx + 160)) $((wy + 207))
     pointer click
     sleep 0.5
     wait_for bash -c 'swaymsg -t get_tree | jq -e ".. | objects | select(.name? == \"Object Inspector\")" >/dev/null'

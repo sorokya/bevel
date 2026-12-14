@@ -1606,6 +1606,151 @@ fn debug_windows_are_bottom_tabs() {
     }
 }
 
+#[test]
+fn disassembly_registers_and_memory_are_real_debug_windows() {
+    let mut h = harness();
+    let outer = h.app().outer;
+    h.send(Msg::ShowDisassembly);
+    h.send(Msg::ShowRegisters);
+    h.send(Msg::ShowMemory);
+    assert_eq!(
+        h.ui()[outer].panel_side("disasm"),
+        Some(DockSide::Centre),
+        "Disassembly is a document tab"
+    );
+    for id in ["registers", "memory"] {
+        assert_eq!(
+            h.ui()[outer].panel_side(id),
+            Some(DockSide::Bottom),
+            "{id} is a bottom tool tab"
+        );
+    }
+}
+
+#[test]
+fn disassembly_stepping_updates_the_registers_and_marks_changes() {
+    let mut h = harness();
+    let doc = h.app().code_doc;
+    h.ui().activate_panel(doc);
+    set_caret_line(&mut h, 28);
+    h.press_key(Key::F(9), Modifiers::NONE);
+    h.press_key(Key::F(5), Modifiers::NONE);
+    h.send(Msg::ShowDisassembly);
+    h.send(Msg::ShowRegisters);
+    let (disassembly, registers, eax) = {
+        let cpu = &h.app().cpu;
+        (cpu.disassembly, cpu.registers, super::cpu::registers(6).eax)
+    };
+    assert!(
+        h.ui()[disassembly].text().contains("Form1.cs.29:"),
+        "the stopped source line heads the disassembly"
+    );
+    assert!(
+        h.ui()[registers]
+            .text()
+            .contains(&format!("EAX = {eax:08X}"))
+    );
+
+    h.press_key(Key::F(10), Modifiers::NONE);
+    assert_eq!(h.app().debugger.current_line(), Some(29));
+    let changed = h.app().cpu.changed.clone();
+    assert!(
+        changed.contains(&"EAX"),
+        "EAX changed between the two script steps"
+    );
+}
+
+#[test]
+fn workbench_go_to_address_moves_memory_and_disassembly() {
+    let mut h = harness();
+    h.send(Msg::ShowMemory);
+    h.send(Msg::MemoryAddress(2));
+    let (memory, base) = {
+        let cpu = &h.app().cpu;
+        (cpu.memory, cpu.memory_base)
+    };
+    assert_eq!(base, 0x0012_F5E0);
+    assert!(h.ui()[memory].text().starts_with("0x0012F5E0"));
+
+    h.send(Msg::ShowDisassembly);
+    h.send(Msg::DisasmAddress(9));
+    let disassembly = h.app().cpu.disassembly;
+    assert!(
+        h.ui()[disassembly]
+            .selected_text()
+            .trim()
+            .starts_with("00401A8E"),
+        "the combo selected the requested instruction"
+    );
+}
+
+#[test]
+fn a_workbench_disassembly_breakpoint_hits_on_run() {
+    let mut h = harness();
+    h.send(Msg::ShowDisassembly);
+    let disassembly = h.app().cpu.disassembly;
+    let text = h.ui()[disassembly].text().to_owned();
+    let line = text
+        .lines()
+        .position(|line| line.starts_with("Form1.cs.32:"))
+        .expect("the line-32 header");
+    h.ui()[disassembly].set_caret(line_start(&text, line));
+    h.send(Msg::CpuCommand(super::disasm::Command::ToggleBreakpoint));
+    assert!(h.app().debugger.breakpoint(31).is_some());
+
+    h.press_key(Key::F(5), Modifiers::NONE);
+    assert_eq!(
+        h.app().debugger.current_line(),
+        Some(31),
+        "the breakpoint set in Disassembly stopped the run"
+    );
+}
+
+#[test]
+fn memory_columns_switch_from_the_context_menu_commands() {
+    let mut h = harness();
+    h.send(Msg::ShowMemory);
+    h.send(Msg::CpuCommand(super::disasm::Command::MemoryColumns(8)));
+    let memory = h.app().cpu.memory;
+    let line = h.ui()[memory].text().lines().next().unwrap().to_owned();
+    assert!(
+        line.contains("48 65 6c 6c 6f 2c 20 64  "),
+        "eight byte columns: {line}"
+    );
+    assert!(
+        !line.contains("65 62 75 67"),
+        "the ninth byte is on the next row"
+    );
+
+    h.send(Msg::CpuCommand(super::disasm::Command::MemoryColumns(16)));
+    let line = h.ui()[memory].text().lines().next().unwrap().to_owned();
+    assert!(
+        line.contains("48 65 6c 6c 6f 2c 20 64 65 62 75 67 67 65 72 21"),
+        "sixteen byte columns: {line}"
+    );
+}
+
+#[test]
+fn disassembly_and_registers_snapshot_in_every_theme() {
+    let mut h = harness();
+    let doc = h.app().code_doc;
+    h.ui().activate_panel(doc);
+    set_caret_line(&mut h, 28);
+    h.press_key(Key::F(9), Modifiers::NONE);
+    h.press_key(Key::F(5), Modifiers::NONE);
+    h.send(Msg::ShowDisassembly);
+    h.send(Msg::ShowRegisters);
+    h.render();
+    h.assert_snapshot("workbench_disasm");
+
+    h.send(Msg::Theme(ThemeChoice::Xp));
+    h.render();
+    h.assert_snapshot("workbench_disasm_xp");
+    h.send(Msg::Theme(ThemeChoice::Vista));
+    h.render();
+    h.assert_snapshot("workbench_disasm_vista");
+}
+
 /// Selects the designed form's MainMenu component, which brings up the in-place menu strip.
 fn select_main_menu(h: &mut Harness<Workbench>) {
     let index = h

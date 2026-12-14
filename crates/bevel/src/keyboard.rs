@@ -173,6 +173,17 @@ impl<M: Send + 'static> Ui<M> {
         if typing && self.menu_shortcut(form, event) {
             return;
         }
+        // A form-level accelerator (a tool window's F7/F8) runs after the focused control
+        // and the menu shortcuts decline the key.
+        if let Some(message) = self
+            .forms
+            .get(form)
+            .and_then(|form| form.on_key.as_ref())
+            .and_then(|handler| handler(event))
+        {
+            self.queue.push_back(message);
+            return;
+        }
 
         if let Key::Char(c) = event.key {
             // On macOS Option+letter types characters (é, ñ, ©), so in a text box it types

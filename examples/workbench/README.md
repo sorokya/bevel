@@ -100,6 +100,14 @@ View to reopen a closed pane, and Window → Reset Layout to restore the default
   `name = value` data tip. The stopped
   row is yellow with black text and a yellow arrow over the maroon dot. Output gains the
   `'BevelApp1.exe': Loaded …` and breakpoint lines. The status bar keeps its normal colours.
+  **Debug → Windows** adds the low-level views: Disassembly (Alt+8) is a document tab with an
+  Address combo, black source lines on the theme's white window background,
+  `00401A3C  push ebp` rows, a yellow current-statement arrow and maroon breakpoint dots;
+  Registers (Alt+5) is wrapped `EAX = … EBX = …` text with
+  changed values red on the window colour; Memory (Alt+6) → Memory 1 has an Address combo,
+  `0x…  48 65 6c 6c 6f …`
+  rows and a Columns context menu (8/16/32). All three start closed and read the shared
+  deterministic `examples/shared/cpu.rs` snapshot per script step.
 - **Output** is a read-only `Memo`. Build → Build Solution runs the shared
   `examples/shared/check.rs` checker over the real Form1.cs and appends the `.NET` build
   header, compile lines and `Build: 0 succeeded, 1 failed, 0 skipped` through an app timer
@@ -291,6 +299,10 @@ and Vista UI faces and OFL-1.1 for the Vista menu/caption faces and bevel Mono. 
   `Unable to evaluate expression.`; `workbench_debug`, `workbench_debug_xp` and
   `workbench_debug_vista` show the broken debugger in each theme and `workbench_quick_watch*`
   the expanded QuickWatch;
+- Debug → Windows opens Disassembly, Registers and Memory 1; stepping marks the changed
+  registers, the Address combos jump the listing and dump, a breakpoint toggled in the
+  disassembly stops the run, the memory Columns command switches 8/16/32, and
+  `workbench_disasm`, `_xp` and `_vista` show Disassembly with Registers in each theme;
 - the New Project dialog updates its generated path as Name changes, More shows the extra
   solution row, and the second toolbar button switches the templates to small icons
   (`workbench_new_project`, `workbench_new_project_more`, `workbench_new_project_small`);

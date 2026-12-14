@@ -11,8 +11,8 @@ each README) and can be built for the browser with `cargo xtask web --example <n
 | `explorer` | M2 app widgets: menus, toolbar, tree, report list view (100 000 virtual rows), splitter, status bar, dialogs. |
 | `mapper` | M3 Canvas and Viewport custom rendering, background tasks and timers. |
 | `appearance` | M4 colour-scheme editor over the XP/Vista theme data. |
-| `ide` | The 2002 C++Builder-style IDE shell: docking, design surface, palette, code editor and the live Code Explorer. |
-| `workbench` | The VS.NET-2002-style IDE shell: flat command bars, docking, design surface, inspector, Class View, Object Browser and Find Symbol. |
+| `ide` | The 2002 C++Builder-style IDE shell: docking, design surface, palette, code editor, the live Code Explorer and the five-pane CPU window. |
+| `workbench` | The VS.NET-2002-style IDE shell: flat command bars, docking, design surface, inspector, Class View, Object Browser, Find Symbol and the Disassembly/Registers/Memory views. |
 | `datadesk` | M6 data grid: an alias/table tree, DB-style grid with indicator column, navigator, field properties, SQL page and theme switcher. |
 | `imagedit` | A 2002-era bitmap and icon editor: tools, palette, zoomed canvas with grid, actual-size preview, undo and BMP open/save. |
 | `helpview` | A 2002-era compiled-help viewer: Contents/Index/Search/Favorites, a rich-text topic pane with links and history, and 37 original bevel topics. |

@@ -18,6 +18,7 @@ enum Msg {
     Ok,
     Cancel,
     Apply,
+    FunctionKey,
 }
 
 struct Dialog {
@@ -39,6 +40,8 @@ impl Application for Dialog {
     fn init(ui: &mut Ui<Msg>) -> Self {
         ui.set_font(bevel::Font::from_bytes(FONT).expect("valid font"));
         let mut form = ui.form().caption("Font").position(10, 10).size(300, 200);
+        form = form
+            .on_key(|event| (event.pressed && event.key == Key::F(7)).then_some(Msg::FunctionKey));
         form.add(Label::new("&Name:").bounds(8, 11, 40, 13));
         let name = form.add(
             Edit::new("Arial")
@@ -136,6 +139,21 @@ fn the_first_tab_stop_has_the_focus_when_the_form_opens() {
     let harness = harness();
     let name = harness.app().name;
     assert!(harness.has_focus(name));
+}
+
+#[test]
+fn a_form_key_handler_runs_when_the_focused_control_declines_the_key() {
+    let mut h = harness();
+    let name = h.app().name;
+    h.focus_widget(name);
+    press(&mut h, Key::F(7));
+    assert_eq!(
+        h.app().log,
+        [Msg::FunctionKey],
+        "the tool window's accelerator works while the edit box has focus"
+    );
+    press(&mut h, Key::F(8));
+    assert_eq!(h.app().log, [Msg::FunctionKey], "other keys are declined");
 }
 
 #[test]

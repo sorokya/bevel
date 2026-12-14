@@ -42,7 +42,7 @@ test("ide: designer selection and theme switching", async ({ page }) => {
   // The status bar gives the form the focus, then the View menu's Theme submenu picks XP.
   await andFrame(page, () => page.mouse.click(600, 749));
   await page.keyboard.press("Alt+v");
-  for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowDown");
+  for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowDown");
   await andFrame(page, () => page.keyboard.press("Enter"));
@@ -52,7 +52,7 @@ test("ide: designer selection and theme switching", async ({ page }) => {
   // main one.
   await andFrame(page, () => page.mouse.click(600, 749));
   await page.keyboard.press("Alt+v");
-  for (let i = 0; i < 7; i++) await page.keyboard.press("ArrowDown");
+  for (let i = 0; i < 8; i++) await page.keyboard.press("ArrowDown");
   await andFrame(page, () => page.keyboard.press("Enter"));
   await expect(page).toHaveScreenshot("ide-floating.png");
 
