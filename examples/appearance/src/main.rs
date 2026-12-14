@@ -15,6 +15,9 @@ use bevel::{
     RadioButton, Scheme, StatusBar, StatusPanel, TabSheet, Theme, ToolBar, ToolButton, Ui,
 };
 
+#[path = "../../shared/app_icons.rs"]
+mod app_icons;
+
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
 
 /// The themes the editor can preview.
@@ -652,6 +655,7 @@ impl Application for Appearance {
         let mut form = ui
             .form()
             .caption("Display Properties - Appearance")
+            .icon(app_icons::appearance())
             .size(720, 600);
 
         // The toolbar: the three themes, then Load and Save. The theme buttons are grouped

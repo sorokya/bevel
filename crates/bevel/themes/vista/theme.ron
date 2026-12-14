@@ -292,6 +292,9 @@ ThemeManifest(
         caption_button_right: 10,
         fixed_caption_button_right: 10,
         caption_button_gap: 2,
+        // Vista Basic's Notepad: the 16 px icon cell starts 11 px from the outer edge (the
+        // 9 px frame plus 2), and its title cell starts 2 px after the cell.
+        caption_icon_gap: 2,
         group_box_caption_in_frame: true,
         group_box_line_offset: 5,
         scrollbar_size: 16,

@@ -18,6 +18,9 @@ use bevel::{
 };
 use fs::{Fs, Id, Kind};
 
+#[path = "../../shared/app_icons.rs"]
+mod app_icons;
+
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
 const ICONS: &[u8] = include_bytes!("../../../assets/icons/icons16.bmp");
 
@@ -441,6 +444,7 @@ impl Application for Explorer {
         let mut form = ui
             .form()
             .caption("Exploring - My Computer")
+            .icon(app_icons::explorer())
             .size(640, 460)
             .menu(main_menu())
             .on_context_menu(Msg::ContextMenu)

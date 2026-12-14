@@ -26,6 +26,9 @@ use model::{
     AccelRow, Control, ControlKind, Dialog, Kind, MenuNode, MenuTree, Resource, StringRow,
 };
 
+#[path = "../../shared/app_icons.rs"]
+mod app_icons;
+
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
 /// Where the numbered Ctrl+D badges' item ids start.
 const BADGE: u32 = 10_000;
@@ -1718,6 +1721,7 @@ impl Application for ResourceEditor {
         let mut form = ui
             .form()
             .caption("Bevel Resource Editor - Project1.rc")
+            .icon(app_icons::resedit())
             .size(900, 620)
             .menu(main_menu())
             .on_close(Msg::Exit);

@@ -36,6 +36,39 @@ fn caption_point(rect: Rect) -> Point {
 }
 
 #[test]
+fn a_childs_icon_opens_its_window_menu() {
+    let mut h = harness();
+    let index = windows(&mut h).iter().position(|w| w.active).unwrap();
+    let rect = child_rect(&h, index);
+    let before = windows(&mut h).len();
+    h.click(Point::new(rect.x + 10, rect.y + 10));
+    assert!(h.ui().has_popup());
+    let captions: Vec<String> = h
+        .menu_items()
+        .into_iter()
+        .map(|(caption, _)| caption)
+        .filter(|caption| !caption.is_empty())
+        .collect();
+    assert_eq!(
+        captions,
+        [
+            "&Restore",
+            "&Move",
+            "&Size",
+            "Mi&nimize",
+            "Ma&ximize",
+            "&Close",
+            "&Next"
+        ]
+    );
+    // End selects Next, Up moves to Close, Enter asks the app to close the child.
+    h.press_key(Key::End, Modifiers::NONE);
+    h.press_key(Key::Up, Modifiers::NONE);
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert_eq!(windows(&mut h).len(), before - 1);
+}
+
+#[test]
 fn cascade_and_tile_use_win32_geometry() {
     let mut h = harness();
     h.send(Msg::Cascade);

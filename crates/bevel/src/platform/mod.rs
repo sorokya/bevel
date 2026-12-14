@@ -128,6 +128,32 @@ fn physical(size: Size, scale: i32) -> PhysicalSize<u32> {
     )
 }
 
+/// The OS window icon (taskbar, Alt+Tab): the caption art doubled to 32×32 for the larger
+/// icon sizes Windows asks for. WASM has no OS icon, so this is native-only.
+#[cfg(not(target_arch = "wasm32"))]
+fn window_icon(image: &crate::image::Image) -> Option<winit::icon::Icon> {
+    let (width, height) = (image.width(), image.height());
+    let (width, height) = if width < 32 || height < 32 {
+        (width * 2, height * 2)
+    } else {
+        (width, height)
+    };
+    let source = image.rgba();
+    let mut rgba = Vec::with_capacity((width * height * 4) as usize);
+    let (sw, sh) = (image.width(), image.height());
+    for y in 0..height {
+        for x in 0..width {
+            let sx = x * sw / width;
+            let sy = y * sh / height;
+            let at = ((sy * sw + sx) * 4) as usize;
+            rgba.extend_from_slice(&source[at..at + 4]);
+        }
+    }
+    winit::icon::RgbaIcon::new(rgba, width, height)
+        .ok()
+        .map(Into::into)
+}
+
 /// The browser canvas's backing-store size in device pixels: its CSS content box times
 /// `ui_scale`.
 ///
@@ -317,6 +343,9 @@ struct Host {
     modifiers: Modifiers,
     /// The last left-button press: when, where and how many clicks in a row it made.
     last_click: Option<(Instant, Point, u8)>,
+    /// The press was the second of a double click on the system-menu icon: the release must
+    /// not open the menu the first click already showed.
+    icon_double: bool,
     /// Whether IME is enabled, and the caret rectangle it was last told about.
     ime: Option<Rect>,
 }
@@ -347,6 +376,7 @@ impl Host {
             maximized: None,
             modifiers: Modifiers::default(),
             last_click: None,
+            icon_double: false,
             ime: None,
             wheel_rest: (0.0, 0.0),
         }
@@ -545,6 +575,7 @@ impl<A: Application> Runner<A> {
             self.fail(event_loop, error);
             return;
         }
+        self.apply_window_commands();
         self.sync_popups(event_loop);
 
         match self.gpu_state {
@@ -1119,6 +1150,10 @@ impl<A: Application> Runner<A> {
             }
         }
         let window: Arc<dyn Window> = Arc::from(event_loop.create_window(attributes)?);
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(icon) = form.icon.as_ref().and_then(window_icon) {
+            window.set_window_icon(Some(icon));
+        }
         let mut host = Host::new(HostWindow::Winit(window.clone()), HostKind::Native(id));
         if host.scale != scale {
             // The window opened on a monitor with a different scale than the primary one.
@@ -1668,6 +1703,15 @@ impl<A: Application> Runner<A> {
             return;
         };
         let Some(point) = host.pointer else { return };
+        if let Some((form, layout, part)) = hit_test(&self.ui, host, point)
+            && matches!(part, Part::Caption | Part::Icon)
+            && self.ui.modal_for(form).is_none()
+            && self.ui.forms.get(form).is_some_and(|f| f.has_system_menu())
+        {
+            let at = point - layout.client.origin();
+            self.ui.open_system_menu(form, Some(at));
+            return;
+        }
         if let Some((form, layout, Part::Client)) = hit_test(&self.ui, host, point)
             && self.ui.modal_for(form).is_none()
         {
@@ -2132,6 +2176,36 @@ impl<A: Application> Runner<A> {
 
     fn pointer_pressed(&mut self, window_id: WindowId) {
         self.ui.dismiss_tooltip();
+        // A double click on the system-menu icon closes the window even when the first
+        // click already opened its menu (Win32 sends WM_NCLBUTTONDBLCLK on HTSYSMENU).
+        let icon_double = {
+            let host = self.hosts.get(&window_id);
+            let point = host.and_then(|host| host.pointer);
+            match (host, point) {
+                (Some(host), Some(point)) => {
+                    let now = Instant::now();
+                    let double = host.last_click.is_some_and(|(time, at, clicks)| {
+                        now.duration_since(time) <= DOUBLE_CLICK_TIME
+                            && (point.x - at.x).abs() <= DOUBLE_CLICK_DISTANCE
+                            && (point.y - at.y).abs() <= DOUBLE_CLICK_DISTANCE
+                            && clicks % 3 != 0
+                    });
+                    double
+                        .then(|| hit_test(&self.ui, host, point))
+                        .flatten()
+                        .and_then(|(form, _, part)| (part == Part::Icon).then_some(form))
+                }
+                _ => None,
+            }
+        };
+        if let Some(form) = icon_double {
+            if let Some(host) = self.hosts.get_mut(&window_id) {
+                host.icon_double = true;
+            }
+            self.ui.close_all_popups();
+            self.ui.request_close(form);
+            return;
+        }
         if self.popup_pointer(window_id, PointerKind::Down) {
             return;
         }
@@ -2291,7 +2365,10 @@ impl<A: Application> Runner<A> {
                 );
             }
             // Menu bar clicks went to `popup_pointer` already.
-            Part::Caption | Part::Icon | Part::Menu => {}
+            // The system menu opens on the release, as Win32's does; a double click (handled
+            // above) closes the window instead.
+            Part::Icon => {}
+            Part::Caption | Part::Menu => {}
         }
     }
 
@@ -2355,6 +2432,20 @@ impl<A: Application> Runner<A> {
             return;
         }
         host.held.left = false;
+        let icon_form = {
+            let double = host.icon_double;
+            host.icon_double = false;
+            if double {
+                None
+            } else {
+                host.pointer
+                    .and_then(|point| hit_test(&self.ui, host, point))
+                    .and_then(|(form, _, part)| (part == Part::Icon).then_some(form))
+            }
+        };
+        if let Some(form) = icon_form {
+            self.ui.open_system_menu_at_icon(form);
+        }
         // The capture ends when the last button is up.
         let capture = if host.held.is_empty() {
             host.capture.take()
@@ -2384,6 +2475,41 @@ impl<A: Application> Runner<A> {
         });
         if still_over {
             self.caption_button(window_id, id, button);
+        }
+    }
+
+    /// Carries out the system-menu commands chosen since the last event.
+    fn apply_window_commands(&mut self) {
+        for (form, item) in self.ui.take_window_commands() {
+            let window = self
+                .hosts
+                .iter()
+                .find_map(|(window_id, host)| match &host.kind {
+                    HostKind::Native(id) if *id == form => Some(*window_id),
+                    HostKind::Desktop { z_order } if z_order.contains(&form) => Some(*window_id),
+                    _ => None,
+                });
+            match item {
+                crate::frame::SystemMenuItem::Close => self.ui.request_close(form),
+                crate::frame::SystemMenuItem::Restore => {
+                    if let Some(window) = window {
+                        self.caption_button(window, form, CaptionButton::Restore);
+                    }
+                }
+                crate::frame::SystemMenuItem::Minimize => {
+                    if let Some(window) = window {
+                        self.caption_button(window, form, CaptionButton::Minimize);
+                    }
+                }
+                crate::frame::SystemMenuItem::Maximize => {
+                    if let Some(window) = window {
+                        self.caption_button(window, form, CaptionButton::Maximize);
+                    }
+                }
+                // Keyboard Move/Size are not implemented yet: the items stay enabled and
+                // do nothing, as recorded in M6's notes.
+                crate::frame::SystemMenuItem::Move | crate::frame::SystemMenuItem::Size => {}
+            }
         }
     }
 

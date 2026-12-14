@@ -198,6 +198,10 @@ pub struct ThemeMetrics {
     /// The gap between caption buttons.
     #[serde(default = "default_caption_button_margin")]
     pub caption_button_gap: i32,
+    /// The gap between the caption icon cell and the title text. XP measured 1 px; Vista's
+    /// Basic caption leaves 2. 0 uses 1.
+    #[serde(default = "default_caption_icon_gap")]
+    pub caption_icon_gap: i32,
     /// Whether a group box's top frame line runs through the vertical middle of its
     /// caption and is broken around the caption, as XP draws it. When false, the part's
     /// top edge is the frame line and the caption is painted over a face-colored gap
@@ -487,6 +491,7 @@ impl From<Metrics> for ThemeMetrics {
             caption_button_right: 2,
             fixed_caption_button_right: 0,
             caption_button_gap: 2,
+            caption_icon_gap: 1,
             group_box_caption_in_frame: false,
             group_box_line_offset: 0,
             group_box_caption_offset: 1,
@@ -570,6 +575,9 @@ const fn default_caption_button_height() -> i32 {
 }
 const fn default_caption_button_margin() -> i32 {
     2
+}
+const fn default_caption_icon_gap() -> i32 {
+    1
 }
 const fn default_field_border() -> i32 {
     2
@@ -1640,6 +1648,7 @@ fn validate_metrics(file: &str, metrics: &ThemeMetrics) -> Result<(), Error> {
             metrics.fixed_caption_button_right,
         ),
         ("caption_button_gap", metrics.caption_button_gap),
+        ("caption_icon_gap", metrics.caption_icon_gap),
         ("group_box_line_offset", metrics.group_box_line_offset),
         ("group_box_caption_offset", metrics.group_box_caption_offset),
         ("button_halo", metrics.button_halo),

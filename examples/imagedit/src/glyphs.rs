@@ -162,6 +162,22 @@ impl Glyph {
 }
 
 /// The image list the toolbar and the tool palette share.
+/// The editor's 16×16 caption icon: a framed picture with a pencil, original art.
+pub fn app_icon() -> Image {
+    let mut g = Glyph::new();
+    g.fill(1, 2, 14, 11, WHITE);
+    g.fill(2, 3, 12, 9, LIGHT_BLUE);
+    g.fill(2, 7, 12, 5, GREEN);
+    g.fill(4, 5, 2, 2, YELLOW);
+    g.line((2, 11), (6, 7), INK);
+    g.line((6, 7), (12, 11), INK);
+    g.frame(1, 2, 14, 11, INK);
+    g.fill(11, 6, 2, 7, BROWN);
+    g.set(11, 6, YELLOW);
+    g.frame(11, 6, 2, 7, INK);
+    g.image()
+}
+
 pub fn images() -> ImageList {
     let builders: [fn() -> Glyph; icon::COUNT] = [
         glyph_select,

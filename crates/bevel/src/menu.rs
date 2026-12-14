@@ -122,6 +122,7 @@ impl<M> Clone for MenuItem<M> {
                 Action::None => Action::None,
                 Action::Message(message) => Action::Message(message.clone()),
                 Action::Command(command) => Action::Command(*command),
+                Action::System(item) => Action::System(*item),
                 Action::Submenu(menu) => Action::Submenu(menu.clone()),
                 Action::Separator => Action::Separator,
             },
@@ -194,6 +195,9 @@ pub(crate) enum Action<M> {
     Message(Rc<dyn Fn() -> M>),
     /// A command reported to the widget that opened the menu.
     Command(u64),
+    /// A window command from the built-in system menu. The platform layer carries it out on
+    /// the form that owns the menu.
+    System(crate::frame::SystemMenuItem),
     Submenu(Menu<M>),
     Separator,
 }
@@ -240,6 +244,12 @@ impl<M> MenuItem<M> {
     /// this so a widget can act on its own item without the app relaying a message.
     pub fn command(mut self, command: u64) -> Self {
         self.action = Action::Command(command);
+        self
+    }
+
+    /// An item of the built-in window system menu.
+    pub(crate) fn system(mut self, item: crate::frame::SystemMenuItem) -> Self {
+        self.action = Action::System(item);
         self
     }
 
@@ -651,6 +661,101 @@ impl<M: Send + 'static> Ui<M> {
         );
     }
 
+    /// The system-menu icon's bottom-left corner in `form`'s client coordinates, or the
+    /// caption's left edge when the form shows no icon (Alt+Space still opens the menu).
+    pub(crate) fn system_menu_anchor(&self, form: FormId) -> Option<Point> {
+        let f = self.forms.get(form)?;
+        let layout = f.frame_layout(
+            Rect::from_origin_size(Point::default(), f.bounds.size()),
+            f.state,
+            &self.scheme,
+            self.theme.as_ref(),
+            self.ui_font(),
+            self.menu_text_style(),
+        );
+        let origin = layout.client.origin();
+        Some(match layout.icon_rect() {
+            Some(icon) => Point::new(icon.x - origin.x, icon.bottom() - origin.y),
+            None => Point::new(
+                layout.caption.x - origin.x,
+                layout.caption.bottom() - origin.y,
+            ),
+        })
+    }
+
+    /// Opens `form`'s window system menu below its icon (or at `at` for a caption
+    /// right-click). Items enable by the window state and its `WS_MINIMIZEBOX` /
+    /// `WS_MAXIMIZEBOX` style bits, as the real window menu does.
+    pub(crate) fn open_system_menu(&mut self, form: FormId, at: Option<Point>) {
+        let Some(f) = self.forms.get(form) else {
+            return;
+        };
+        if !f.has_system_menu() {
+            return;
+        }
+        let state = f.state;
+        let buttons = f.caption_button_set();
+        let resizable = f.border == crate::frame::BorderStyle::Sizeable;
+        let close_enabled = f.on_result.is_none() || f.close_result.is_some();
+        let normal = matches!(state, crate::frame::WindowState::Normal);
+        let minimized = matches!(state, crate::frame::WindowState::Minimized);
+        let maximized = matches!(state, crate::frame::WindowState::Maximized);
+
+        let menu = Menu::new()
+            .item(
+                MenuItem::new("&Restore")
+                    .system(crate::frame::SystemMenuItem::Restore)
+                    .enabled(!normal),
+            )
+            .item(
+                MenuItem::new("&Move")
+                    .system(crate::frame::SystemMenuItem::Move)
+                    .enabled(normal),
+            )
+            .item(
+                MenuItem::new("&Size")
+                    .system(crate::frame::SystemMenuItem::Size)
+                    .enabled(normal && resizable),
+            )
+            .item(
+                MenuItem::new("Mi&nimize")
+                    .system(crate::frame::SystemMenuItem::Minimize)
+                    .enabled(buttons.minimize && !minimized),
+            )
+            .item(
+                MenuItem::new("Ma&ximize")
+                    .system(crate::frame::SystemMenuItem::Maximize)
+                    .enabled(buttons.maximize && !maximized),
+            )
+            .separator()
+            .item(
+                MenuItem::new("&Close")
+                    .system(crate::frame::SystemMenuItem::Close)
+                    .shortcut(Shortcut::new(Key::F(4), Modifiers::ALT))
+                    .default(true)
+                    .enabled(close_enabled),
+            );
+
+        let anchor = match at {
+            Some(point) => Rect::from_origin_size(point, Size::new(0, 0)),
+            None => match self.system_menu_anchor(form) {
+                Some(point) => Rect::from_origin_size(point, Size::new(0, 0)),
+                None => return,
+            },
+        };
+        self.open_menu(form, menu, anchor, Placement::Below, None);
+    }
+
+    /// Opens the system menu below the icon, as Alt+Space and a click on the icon do.
+    pub(crate) fn open_system_menu_at_icon(&mut self, form: FormId) {
+        self.open_system_menu(form, None);
+    }
+
+    /// Takes the system-menu commands chosen since the last call.
+    pub(crate) fn take_window_commands(&mut self) -> Vec<(FormId, crate::frame::SystemMenuItem)> {
+        std::mem::take(&mut self.window_commands)
+    }
+
     /// Shows a popup menu against `anchor` for `owner`. The items carry
     /// [`MenuItem::command`](crate::MenuItem::command) values; choosing one calls the
     /// widget's `menu_command` instead of sending a message.
@@ -973,6 +1078,14 @@ impl<M: Send + 'static> Ui<M> {
                 self.close_all_popups();
                 if let Some(owner) = owner {
                     self.with_widget(owner, |widget, cx| widget.menu_command(command, cx));
+                }
+            }
+            Action::System(item) => {
+                let item = *item;
+                let form = self.menu.as_ref().map(|mode| mode.form);
+                self.close_all_popups();
+                if let Some(form) = form {
+                    self.window_commands.push((form, item));
                 }
             }
             Action::None | Action::Separator => self.close_all_popups(),

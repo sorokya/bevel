@@ -20,6 +20,9 @@ use bevel::{
 use glyphs::icon;
 use model::{DesktopModel, EDITOR_FRAME, FakeWindow, LogEntry, MessageGenerator, MessageGroup};
 
+#[path = "../../shared/app_icons.rs"]
+mod app_icons;
+
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
 const MONO_FILE: &str = "bevel-mono.bvf";
 
@@ -362,6 +365,7 @@ impl Application for Spy {
         let mut form = ui
             .form()
             .caption("Bevel Spy")
+            .icon(app_icons::spy())
             .size(CLIENT_SIZE.0, CLIENT_SIZE.1)
             .menu(main_menu())
             .on_close(Msg::Exit);

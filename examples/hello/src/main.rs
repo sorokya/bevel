@@ -5,6 +5,9 @@
 
 use bevel::{Application, Button, Font, Handle, Label, Ui};
 
+#[path = "../../shared/app_icons.rs"]
+mod app_icons;
+
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
 
 #[derive(Debug, Clone)]
@@ -22,7 +25,11 @@ impl Application for App {
 
     fn init(ui: &mut Ui<Msg>) -> Self {
         ui.set_font(Font::from_bytes(FONT).expect("the bundled font is valid"));
-        let mut form = ui.form().caption("Hello").size(300, 200);
+        let mut form = ui
+            .form()
+            .caption("Hello")
+            .icon(app_icons::hello())
+            .size(300, 200);
         let label = form.add(Label::new("0").bounds(10, 10, 100, 20));
         form.add(
             Button::new("&Increment")

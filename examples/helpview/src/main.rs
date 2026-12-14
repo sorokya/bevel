@@ -23,6 +23,9 @@ use content::{INDEX, TOPICS};
 use glyphs::{icon, tree_icon};
 use topic::{Doc, Layout, Style};
 
+#[path = "../../shared/app_icons.rs"]
+mod app_icons;
+
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
 const MONO_FILE: &str = "bevel-mono.bvf";
 
@@ -476,6 +479,7 @@ impl Application for HelpViewer {
         let mut form = ui
             .form()
             .caption("Bevel Help - Getting started")
+            .icon(app_icons::helpview())
             .size(740, 510)
             .menu(main_menu())
             .on_close(Msg::Exit);

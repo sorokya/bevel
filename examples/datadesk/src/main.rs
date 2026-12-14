@@ -18,6 +18,9 @@ use bevel::{
 };
 use data::{Dataset, Field, TABLES, Table};
 
+#[path = "../../shared/app_icons.rs"]
+mod app_icons;
+
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
 
 /// The themes the Data Desk can wear. Classic is the default, so its first frame is the
@@ -531,6 +534,7 @@ impl Application for DataDesk {
         let mut form = ui
             .form()
             .caption("Bevel Data Desk - Customers")
+            .icon(app_icons::datadesk())
             .size(960, 580)
             .menu(main_menu())
             .on_close(Msg::Exit);

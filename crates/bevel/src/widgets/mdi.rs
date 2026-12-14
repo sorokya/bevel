@@ -17,7 +17,7 @@ use crate::{
     geometry::{Point, Rect, Size},
     image::Image,
     input::{Key, KeyEvent},
-    menu::MenuItem,
+    menu::{Menu, MenuItem},
     paint::PaintCx,
     theme::{Edge, PartState, ThemeMetrics},
     widget::{
@@ -605,6 +605,22 @@ impl<M: 'static> MdiHost<M> {
                     MdiWindowState::Normal => {
                         let layout = frame_layout(rect, &self.frame);
                         match layout.hit_test(point) {
+                            Some(Part::Icon) => {
+                                if event.clicks >= 2 {
+                                    if let Some(message) = &self.on_close {
+                                        cx.emit(message(window));
+                                    }
+                                } else if let Some(icon) = layout.icon_rect() {
+                                    let menu = self.child_system_menu(window);
+                                    let anchor =
+                                        Rect::new(rect.x + icon.x, rect.y + icon.bottom(), 0, 0);
+                                    cx.popup_widget_menu(
+                                        menu,
+                                        anchor,
+                                        crate::popup::Placement::Below,
+                                    );
+                                }
+                            }
                             Some(Part::Caption) => {
                                 if event.clicks >= 2 {
                                     self.state_user(window, MdiWindowState::Maximized, cx);
@@ -875,6 +891,10 @@ impl<M: 'static> WidgetImpl<M> for MdiHost<M> {
         cx.edge(rect, Edge::Sunken);
     }
 
+    fn menu_command(&mut self, command: u64, cx: &mut EventCx<'_, M>) {
+        self.child_system_command(command, cx);
+    }
+
     fn dialog_key(&mut self, event: &KeyEvent, cx: &mut EventCx<'_, M>) -> bool {
         if !event.pressed || !event.modifiers.ctrl || event.modifiers.alt {
             return false;
@@ -902,6 +922,75 @@ impl<M: 'static> WidgetImpl<M> for MdiHost<M> {
 }
 
 impl<M: 'static> MdiHost<M> {
+    /// The system-menu command value for `window` and operation `op`.
+    fn system_command(window: MdiWindowId, op: u64) -> u64 {
+        (window.0 << 8) | op
+    }
+
+    /// The standard window menu an MDI child's icon opens.
+    fn child_system_menu(&self, window: MdiWindowId) -> Menu<M> {
+        let Some(entry) = self.entries.iter().find(|entry| entry.window == window) else {
+            return Menu::new();
+        };
+        let state = entry.state;
+        let item = |caption: &str, op: u64, enabled: bool| {
+            MenuItem::new(caption)
+                .command(Self::system_command(window, op))
+                .enabled(enabled)
+        };
+        Menu::new()
+            .item(item("&Restore", 0, state != MdiWindowState::Normal))
+            .item(item("&Move", 1, state == MdiWindowState::Normal))
+            .item(item("&Size", 2, state == MdiWindowState::Normal))
+            .item(item("Mi&nimize", 3, state != MdiWindowState::Minimized))
+            .item(item("Ma&ximize", 4, state != MdiWindowState::Maximized))
+            .separator()
+            .item(
+                MenuItem::new("&Close")
+                    .command(Self::system_command(window, 5))
+                    .shortcut(crate::menu::Shortcut::new(
+                        Key::F(4),
+                        crate::input::Modifiers::CTRL,
+                    ))
+                    .default(true),
+            )
+            .separator()
+            .item(
+                MenuItem::new("&Next")
+                    .command(Self::system_command(window, 6))
+                    .shortcut(crate::menu::Shortcut::new(
+                        Key::F(6),
+                        crate::input::Modifiers::CTRL,
+                    ))
+                    .enabled(self.entries.len() > 1),
+            )
+    }
+
+    /// Runs a command from a child's system menu.
+    fn child_system_command(&mut self, command: u64, cx: &mut EventCx<'_, M>) {
+        let window = MdiWindowId(command >> 8);
+        let Some(entry) = self.entries.iter().find(|entry| entry.window == window) else {
+            return;
+        };
+        let restore = match entry.state {
+            MdiWindowState::Minimized => entry.minimized_from,
+            _ => MdiWindowState::Normal,
+        };
+        match command & 0xff {
+            0 => self.state_user(window, restore, cx),
+            1 | 2 => {}
+            3 => self.state_user(window, MdiWindowState::Minimized, cx),
+            4 => self.state_user(window, MdiWindowState::Maximized, cx),
+            5 => {
+                if let Some(message) = &self.on_close {
+                    cx.emit(message(window));
+                }
+            }
+            6 => self.cycle(true, cx),
+            _ => {}
+        }
+    }
+
     fn cycle(&mut self, forward: bool, cx: &mut EventCx<'_, M>) {
         if self.entries.len() < 2 {
             return;

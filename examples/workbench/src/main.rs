@@ -77,6 +77,9 @@ use solution::{
 
 use glyphs::icon;
 
+#[path = "../../shared/app_icons.rs"]
+mod app_icons;
+
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
 
 /// The window's outer size. The snapshot harness and the browser test viewport match it.
@@ -6063,6 +6066,7 @@ impl Application for Workbench {
         let mut form = ui
             .form()
             .caption("Bevel Workbench - BevelApp1")
+            .icon(app_icons::workbench())
             .size(WINDOW.0, WINDOW.1)
             .menu(main_menu(ThemeChoice::Classic, false))
             .on_context_menu(Msg::ContextMenu)

@@ -17,13 +17,25 @@ use crate::{
 /// How far along an edge the diagonal resize zones extend from each corner.
 const CORNER: i32 = 16;
 
-/// A caption icon's cell: 16×16, inset 2 pixels from the caption's left edge and centered
+/// A caption icon's cell: 16×16, inset 2 pixels from the caption's content edge and centered
 /// vertically. Measured on XP's classic style: Notepad's icon art fills x 7–20 and the title
 /// text starts at x 24 with the caption at x 4 (the cell is x 6–21 and the text cell x 23).
 const ICON_SIZE: i32 = 16;
 const ICON_INSET: i32 = 2;
-/// Where the title text starts after the icon cell's right edge (one pixel gap).
+/// Where XP's title text starts after the icon cell's right edge. Vista adds a second pixel:
+/// its Notepad cell is x 16–31 with the text cell at x 34.
 const ICON_TEXT_GAP: i32 = 1;
+
+/// A command in a window's system menu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SystemMenuItem {
+    Restore,
+    Move,
+    Size,
+    Minimize,
+    Maximize,
+    Close,
+}
 
 /// The frame sizes a window lays out with: Classic's [`Metrics`] or a data theme's
 /// [`ThemeMetrics`]. Keeping both in one value lets the frame use a theme's measured caption
@@ -53,6 +65,10 @@ pub(crate) struct FrameSizes {
     client_separator: bool,
     /// Classic button insets are measured from the border, themed ones from the window.
     from_classic: bool,
+    /// The caption icon cell's inset from the caption's content edge.
+    icon_inset: i32,
+    /// The gap between the icon cell and the title text.
+    icon_text_gap: i32,
     /// A tool window's small caption height, close button and title weight.
     tool_caption_height: i32,
     tool_button: Size,
@@ -92,6 +108,8 @@ impl FrameSizes {
             button_gap: 0,
             client_separator: true,
             from_classic: true,
+            icon_inset: ICON_INSET,
+            icon_text_gap: ICON_TEXT_GAP,
             caption_at_top: false,
             caption_full_width: false,
             tool_caption_height: 15,
@@ -148,6 +166,12 @@ impl FrameSizes {
             button_gap: metrics.caption_button_gap.max(0),
             client_separator: false,
             from_classic: false,
+            icon_inset: ICON_INSET + metrics.border_width.max(0) + 3,
+            icon_text_gap: if metrics.caption_icon_gap > 0 {
+                metrics.caption_icon_gap
+            } else {
+                ICON_TEXT_GAP
+            },
             caption_at_top: true,
             caption_full_width: true,
             tool_caption_height: if metrics.tool_caption_height > 0 {
@@ -370,6 +394,10 @@ pub(crate) struct FrameLayout {
     pub buttons: Vec<(CaptionButton, Rect)>,
     /// Whether the form has a caption icon (the system-menu click area).
     pub icon: bool,
+    /// The caption icon cell's inset from the caption's content edge.
+    icon_inset: i32,
+    /// The gap between the icon cell and the title text.
+    icon_text_gap: i32,
     pub resizable: bool,
     /// Whether the close button works (a message box without Cancel grays it).
     pub close_enabled: bool,
@@ -515,6 +543,12 @@ impl FrameLayout {
             menu: None,
             buttons,
             icon: false,
+            icon_inset: sizes.icon_inset.saturating_sub(if hidden_frame {
+                sizes.resizable_border
+            } else {
+                0
+            }),
+            icon_text_gap: sizes.icon_text_gap,
             resizable: state == WindowState::Normal
                 && matches!(
                     style,
@@ -545,7 +579,7 @@ impl FrameLayout {
     pub(crate) fn icon_rect(&self) -> Option<Rect> {
         (self.icon && self.style != BorderStyle::ToolWindow).then(|| {
             Rect::new(
-                self.caption.x + ICON_INSET,
+                self.caption.x + self.icon_inset,
                 self.caption.y + (self.caption.height - ICON_SIZE).max(0) / 2,
                 ICON_SIZE,
                 ICON_SIZE,
@@ -901,7 +935,7 @@ pub(crate) fn paint(
     let height = cx.measure(caption, style).height;
     let content = cx.content_margins("Window", caption_part, caption_state);
     let x = if let Some(icon) = layout.icon_rect() {
-        icon.right() + ICON_TEXT_GAP
+        icon.right() + layout.icon_text_gap
     } else if themed_caption {
         outer.x + content.left
     } else {
@@ -1162,6 +1196,61 @@ mod tests {
         assert_eq!(layout.hit_test(Point::new(10, 10)), Some(Part::Icon));
         // Right of the cell is still the caption.
         assert_eq!(layout.hit_test(Point::new(25, 10)), Some(Part::Caption));
+    }
+
+    #[test]
+    fn themed_caption_icons_use_the_measured_luna_and_vista_cells() {
+        let xp = ThemeMetrics {
+            classic_frame: false,
+            border_width: 1,
+            caption_height: 30,
+            caption_button_width: 21,
+            caption_button_height: 21,
+            caption_button_top: 6,
+            caption_button_right: 6,
+            ..ThemeMetrics::default()
+        };
+        let mut layout = FrameLayout::new(
+            Rect::new(0, 0, 300, 200),
+            WindowState::Normal,
+            &FrameSizes::themed(&xp),
+            BorderStyle::Sizeable,
+        );
+        layout.icon = true;
+        // Luna Blue: the frame is 4 px, so the cell is at x 6; centered in 30 px gives y 7.
+        assert_eq!(layout.icon_rect(), Some(Rect::new(6, 7, 16, 16)));
+
+        let vista = ThemeMetrics {
+            classic_frame: false,
+            border_width: 6,
+            caption_height: 28,
+            caption_button_width: 28,
+            caption_button_height: 15,
+            caption_button_top: 10,
+            caption_button_right: 10,
+            caption_icon_gap: 2,
+            ..ThemeMetrics::default()
+        };
+        let mut layout = FrameLayout::new(
+            Rect::new(0, 0, 300, 200),
+            WindowState::Normal,
+            &FrameSizes::themed(&vista),
+            BorderStyle::Sizeable,
+        );
+        layout.icon = true;
+        // Vista Basic: the 9 px frame pushes the cell to x 11, centered in 28 px (y 6).
+        assert_eq!(layout.icon_rect(), Some(Rect::new(11, 6, 16, 16)));
+        assert_eq!(layout.icon_text_gap, 2);
+
+        // A maximized themed window's frame is off-screen, so the cell returns to 2 px in.
+        let mut layout = FrameLayout::new(
+            Rect::new(0, 0, 300, 200),
+            WindowState::Maximized,
+            &FrameSizes::themed(&xp),
+            BorderStyle::Sizeable,
+        );
+        layout.icon = true;
+        assert_eq!(layout.icon_rect(), Some(Rect::new(2, 5, 16, 16)));
     }
 
     #[test]

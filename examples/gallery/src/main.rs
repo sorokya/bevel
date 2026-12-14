@@ -15,6 +15,9 @@ use bevel::{
     RadioButton, Scheme, ScrollBars, Shortcut, SpinEdit, Theme, Time, Ui,
 };
 
+#[path = "../../shared/app_icons.rs"]
+mod app_icons;
+
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
 const SANDSTONE: &str = include_str!("../../../assets/schemes/sandstone.ron");
 
@@ -439,6 +442,7 @@ impl Application for Gallery {
         let mut form = ui
             .form()
             .caption("Bevel Gallery")
+            .icon(app_icons::gallery())
             .size(720, 400)
             .menu(menu_bar(
                 ThemeChoice::Classic,

@@ -217,9 +217,17 @@ The app normally doesn't choose. Each platform backend decides, and the app can 
 Virtual windows give us WASM, MDI and fallbacks for platform limits with one code path.
 
 A form may supply a 16×16 caption icon (`FormBuilder::icon(Image)`). The frame draws it in
-the caption's system-menu cell (the title text starts after it, as on Windows) and the cell is
-its own hit area; bevel ships no application icons and the system menu itself is not
-implemented yet. `FormBuilder::maximized` opens a form filling its work area: a native host
+the caption's system-menu cell (the title text starts after it), measured per theme (Classic x
+caption+2, XP x frame+2, Vista x frame+2) and the cell is its own hit area. A single click
+opens the standard window menu below the cell, a caption right-click opens it at the pointer,
+Alt+Space opens it from the keyboard, and a double click closes the window. The menu is the
+Win32 system menu: Restore, Move, Size, Minimize, Maximize, a separator and a bold Close
+(Alt+F4), with items enabled by the window state and `WS_MINIMIZEBOX`/`WS_MAXIMIZEBOX`; MDI
+children get the same menu with Ctrl+F4/Ctrl+F6. Dialog (`DS_MODALFRAME`) and tool-window
+frames show no icon. bevel ships no application icons, so the app supplies original art; on
+native windows the same art becomes the OS window icon (taskbar/Alt+Tab) as a 32×32 RGBA icon,
+and the conversion is a no-op on WASM. Keyboard Move/Size are the one recorded gap: the items
+are shown enabled but do nothing until the frame gains keyboard move/size. `FormBuilder::maximized` opens a form filling its work area: a native host
 asks the OS to maximize the window, while the virtual/headless desktop draws it at the desktop
 rectangle.
 

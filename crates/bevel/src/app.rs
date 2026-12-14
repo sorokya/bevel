@@ -162,6 +162,8 @@ pub struct Ui<M> {
     /// Native forms whose bounds the platform has to apply (a floated pane moved by the
     /// programmatic API or a restored layout).
     pub(crate) window_moves: Vec<FormId>,
+    /// System-menu commands chosen since the platform last carried them out.
+    pub(crate) window_commands: Vec<(FormId, crate::frame::SystemMenuItem)>,
 }
 
 slotmap::new_key_type! {
@@ -294,6 +296,44 @@ pub type KeyHandler<M> = Box<dyn Fn(&KeyEvent) -> Option<M>>;
 pub type LockKeysHandler<M> = Box<dyn Fn(LockKeys) -> M>;
 
 impl<M> Form<M> {
+    /// The caption buttons the form shows: its style-bit override, or the border's defaults.
+    pub(crate) fn caption_button_set(&self) -> crate::frame::CaptionButtons {
+        self.caption_buttons.unwrap_or(match self.border {
+            crate::frame::BorderStyle::Sizeable => crate::frame::CaptionButtons {
+                system_menu: true,
+                minimize: true,
+                maximize: true,
+                context_help: false,
+            },
+            crate::frame::BorderStyle::ResizableDialog => crate::frame::CaptionButtons {
+                system_menu: true,
+                minimize: false,
+                maximize: false,
+                context_help: false,
+            },
+            crate::frame::BorderStyle::Dialog | crate::frame::BorderStyle::ToolWindow => {
+                crate::frame::CaptionButtons {
+                    system_menu: true,
+                    minimize: false,
+                    maximize: false,
+                    context_help: false,
+                }
+            }
+        })
+    }
+
+    /// Whether the caption shows the system-menu icon. Win32 hides it on dialog and tool
+    /// window frames (`DS_MODALFRAME`) and when `WS_SYSMENU` is clear.
+    pub(crate) fn shows_caption_icon(&self) -> bool {
+        self.icon.is_some()
+            && self.border == crate::frame::BorderStyle::Sizeable
+            && self.caption_button_set().system_menu
+    }
+
+    /// Whether the window has a system menu at all (`WS_SYSMENU`).
+    pub(crate) fn has_system_menu(&self) -> bool {
+        self.caption_button_set().system_menu
+    }
     /// The client size for an outer size, ignoring the window state (Classic geometry).
     #[allow(dead_code)] // Part of the form API; `Ui` uses the theme-aware variant below.
     pub fn client_size_for(&self, outer: Size, scheme: &Scheme, font: Option<&Font>) -> Size {
@@ -333,7 +373,7 @@ impl<M> Form<M> {
     ) -> FrameLayout {
         let sizes = FrameSizes::resolve(scheme, theme);
         let mut layout = FrameLayout::new(outer, state, &sizes, self.border);
-        layout.icon = self.icon.is_some();
+        layout.icon = self.shows_caption_icon();
         layout.close_enabled = self.on_result.is_none() || self.close_result.is_some();
         if let Some(buttons) = self.caption_buttons {
             layout.set_caption_buttons(&sizes, buttons);
@@ -433,6 +473,7 @@ impl<M: Send + 'static> Ui<M> {
             virtual_desktop: true,
             form_origins: HashMap::new(),
             window_moves: Vec::new(),
+            window_commands: Vec::new(),
         }
     }
 
@@ -3243,7 +3284,9 @@ impl<M: Send + 'static> FormBuilder<'_, M> {
 
     /// The form's caption icon, drawn into the system-menu cell at the caption's left edge
     /// (16×16). bevel ships no application icons, so the app supplies original art. Clicking
-    /// the cell is its own hit area; no system menu opens yet.
+    /// the cell opens the window system menu; double-clicking closes the window. On native
+    /// windows the same art also becomes the OS window icon (taskbar and Alt+Tab), doubled
+    /// to 32×32. Tool and dialog frames show no icon, as Win32's do.
     pub fn icon(mut self, icon: Image) -> Self {
         self.form().icon = Some(icon);
         self

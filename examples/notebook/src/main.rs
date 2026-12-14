@@ -14,6 +14,9 @@ use bevel::{
     StatusPanel, ToolBar, ToolButton, Ui,
 };
 
+#[path = "../../shared/app_icons.rs"]
+mod app_icons;
+
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
 /// The client size the window asks for, as in the harness.
 pub const CLIENT_SIZE: (i32, i32) = (940, 600);
@@ -180,6 +183,7 @@ impl Application for Notebook {
         let mut form = ui
             .form()
             .caption("Bevel Notebook")
+            .icon(app_icons::notebook())
             .size(CLIENT_SIZE.0, CLIENT_SIZE.1)
             .menu(main_menu(Vec::new()))
             .on_close(Msg::Exit);

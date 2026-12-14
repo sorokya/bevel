@@ -602,6 +602,7 @@ impl Application for ImageEditor {
         let mut form = ui
             .form()
             .caption("Bevel Image Editor - untitled.bmp")
+            .icon(glyphs::app_icon())
             .size(960, 580)
             .menu(main_menu())
             .on_close(Msg::Exit);

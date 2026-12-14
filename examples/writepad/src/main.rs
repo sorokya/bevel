@@ -31,6 +31,9 @@ const SIZES: [u16; 14] = [8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 28, 32, 36];
 const TOOL_BUTTON: i32 = 23;
 const SEPARATOR: i32 = 8;
 /// Format bar positions, measured in XP content pixels.
+#[path = "../../shared/app_icons.rs"]
+mod app_icons;
+
 const FONT_COMBO: Rect = Rect::new(4, 3, 160, 21);
 const SIZE_COMBO: Rect = Rect::new(172, 3, 50, 21);
 const SCRIPT_COMBO: Rect = Rect::new(230, 3, 120, 21);
@@ -1422,6 +1425,7 @@ impl Application for WriteApp {
         let mut form = ui
             .form()
             .caption("Sample Memo - Bevel Write")
+            .icon(app_icons::writepad())
             .size(591, 400)
             .menu(main_menu(ThemeChoice::Classic))
             .on_key(|event| {

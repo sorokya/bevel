@@ -18,6 +18,9 @@ use bevel::{
 use map::{Generator, Map, Tile};
 use render::{MapRenderer, TILE};
 
+#[path = "../../shared/app_icons.rs"]
+mod app_icons;
+
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
 
 /// The size of generated maps, in tiles.
@@ -208,6 +211,7 @@ impl Application for Mapper {
         let mut form = ui
             .form()
             .caption("Mapper - sample.map")
+            .icon(app_icons::mapper())
             .size(640, 480)
             .menu(main_menu(true, false));
         let main = form.id();

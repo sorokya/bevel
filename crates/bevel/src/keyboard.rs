@@ -33,6 +33,18 @@ impl<M: Send + 'static> Ui<M> {
             }
             return;
         }
+        // Alt+Space opens the window system menu; Alt+F4 closes the window.
+        if event.pressed && event.modifiers.alt && !event.modifiers.ctrl {
+            if event.key == Key::Space && self.forms.get(form).is_some_and(|f| f.has_system_menu())
+            {
+                self.open_system_menu_at_icon(form);
+                return;
+            }
+            if event.key == Key::F(4) {
+                self.request_close(form);
+                return;
+            }
+        }
         let Some(f) = self.forms.get_mut(form) else {
             return;
         };

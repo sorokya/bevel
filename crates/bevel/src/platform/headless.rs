@@ -131,6 +131,7 @@ impl<A: Application> Harness<A> {
         self.runner.flush_clipboard();
         self.runner.ui.sync_dock_windows();
         self.runner.place_virtual_forms();
+        self.runner.apply_window_commands();
         self.runner.apply_changes();
         self.runner.ui.sync_dock_windows();
         self.runner.place_virtual_forms();
@@ -144,6 +145,35 @@ impl<A: Application> Harness<A> {
     /// The app's UI. Changes made here show up in the next render.
     pub fn ui(&mut self) -> &mut Ui<A::Message> {
         &mut self.runner.ui
+    }
+
+    /// The window state of `form` as a name (`"normal"`, `"maximized"`, `"minimized"`).
+    pub fn form_state(&self, form: FormId) -> Option<&'static str> {
+        Some(match self.runner.ui.forms.get(form)?.state {
+            crate::frame::WindowState::Normal => "normal",
+            crate::frame::WindowState::Maximized => "maximized",
+            crate::frame::WindowState::Minimized => "minimized",
+        })
+    }
+
+    /// The captions and enable states of the deepest open menu's items, for tests.
+    pub fn menu_items(&self) -> Vec<(String, bool)> {
+        let level = self
+            .runner
+            .ui
+            .menu
+            .as_ref()
+            .map_or(0, |menu| menu.levels.len().saturating_sub(1));
+        self.runner
+            .ui
+            .level_menu(level)
+            .map(|menu| {
+                menu.items
+                    .iter()
+                    .map(|item| (item.caption.clone(), item.enabled))
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     /// Sends a message to the app's `update`, as a background thread or widget would.

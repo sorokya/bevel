@@ -12,8 +12,9 @@ cargo run -p notebook
 - **The MDI client**: a sunken app-workspace area holding framed children with system-menu
   icons and Minimize / Maximize / Close buttons. One child is active; the rest draw their
   inactive captions.
-- **Mouse**: drag a caption, resize from an edge or corner, click to activate and raise, and
-  double-click a caption to maximize or restore.
+- **Mouse**: drag a caption, resize from an edge or corner, click to activate and raise,
+  double-click a caption to maximize or restore, and click the child's icon to open its window
+  menu (Restore, Move, Size, Minimize, Maximize, Close, Next; double-click closes the child).
 - **Maximized children** lose their frame. The child's icon moves to the left of the menu bar
   and its Minimize / Restore / Close buttons to the right, and the parent caption becomes
   `Bevel Notebook - [Title]`.
