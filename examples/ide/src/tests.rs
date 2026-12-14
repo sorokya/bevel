@@ -1662,3 +1662,173 @@ fn a_failed_build_in_every_theme() {
     h.assert_snapshot("ide_build_vista");
     h.send(Msg::Theme(ThemeChoice::Classic));
 }
+
+// ---------------------------------------------------------------------------------------
+// Find Text: the tabbed dialog, Find in Files results and the jump to the match.
+
+/// Runs Find in Files over the project for `text` and returns the number of result rows.
+fn find_in_files(h: &mut Harness<Ide>, text: &str) -> usize {
+    h.send(Msg::ShowFindInFiles);
+    let dialog = h
+        .app()
+        .find_text
+        .as_ref()
+        .expect("the Find Text dialog is open");
+    assert_eq!(dialog.page(), 1, "the command opens the Find in Files page");
+    let field = dialog.files_field();
+    h.ui()[field].set_text(text);
+    h.send(Msg::FindText(super::find_text::FindTextAction::FindInFiles));
+    h.app()
+        .grep_targets
+        .iter()
+        .filter(|target| target.is_some())
+        .count()
+}
+
+#[test]
+fn find_in_files_fills_messages_and_a_result_jumps_to_the_match() {
+    let mut h = harness();
+    let count = find_in_files(&mut h, "Hello from Bevel Studio");
+    assert_eq!(count, 1, "the phrase is unique in Unit1.cpp");
+    assert!(
+        h.app().find_text.is_none(),
+        "OK closes the Find Text dialog"
+    );
+
+    let summary = h.app().output.last().expect("a count line").clone();
+    assert_eq!(summary[0], "Grep");
+    assert_eq!(summary[1], "1 matching line(s) in 1 file(s)");
+    assert_eq!(
+        h.app().output[h.app().output.len() - 2][1],
+        "Unit1.cpp(13):     Message(\"Hello from Bevel Studio.\");"
+    );
+
+    let row = h
+        .app()
+        .grep_targets
+        .iter()
+        .position(|target| target.is_some())
+        .expect("the hit row");
+    let target = h.app().grep_targets[row].clone().unwrap();
+    h.send(Msg::MessageActivated(row));
+    let dock = h.app().dock;
+    assert_eq!(h.ui()[dock].active_document_id(), Some("cpp"));
+    let memo = h.app().code_cpp;
+    assert_eq!(
+        h.ui()[memo].selected_text(),
+        "Hello from Bevel Studio",
+        "the match is selected"
+    );
+    assert_eq!(h.ui()[memo].caret(), target.start);
+    let expected = format!("Ln {}, Col {}", target.line, target.column + 1);
+    let status = h.app().status;
+    assert_eq!(h.ui()[status].text(0), Some(expected.as_str()));
+    assert_eq!((target.line, target.column), (13, 13));
+}
+
+#[test]
+fn find_in_files_reports_no_matches() {
+    let mut h = harness();
+    let count = find_in_files(&mut h, "no_such_symbol_anywhere");
+    assert_eq!(count, 0);
+    assert!(
+        h.app().grep_targets.iter().all(|target| target.is_none()),
+        "header and summary rows are not jump targets"
+    );
+    let summary = h.app().output.last().expect("a count line").clone();
+    assert_eq!(summary[1], "0 matching line(s) in 0 file(s)");
+    let messages = h.app().messages;
+    let rows = h.ui()[messages].len();
+    assert!(rows > 1);
+    assert!(
+        h.ui()[messages]
+            .item(rows - 1)
+            .text(0)
+            .starts_with("[Grep] 0 matching line(s)")
+    );
+}
+
+#[test]
+fn the_find_page_selects_through_the_document() {
+    let mut h = harness();
+    h.send(Msg::ShowFind);
+    let dialog = h
+        .app()
+        .find_text
+        .as_ref()
+        .expect("the Find Text dialog is open");
+    assert_eq!(dialog.page(), 0);
+    let field = dialog.find_field();
+    h.ui()[field].set_text("Button1Click");
+    h.send(Msg::FindText(super::find_text::FindTextAction::FindNext));
+    let memo = h.app().code_cpp;
+    assert_eq!(h.ui()[memo].selected_text(), "Button1Click");
+    let form = h
+        .app()
+        .find_text
+        .as_ref()
+        .expect("Find Next leaves the dialog open")
+        .form();
+    assert!(h.ui().form_rect(form).is_some());
+    let first = h.ui()[memo].caret();
+    h.send(Msg::FindText(super::find_text::FindTextAction::FindNext));
+    assert_ne!(h.ui()[memo].caret(), first, "the next match moved on");
+    assert_eq!(h.ui()[memo].selected_text(), "Button1Click");
+}
+
+#[test]
+fn find_text_dialog_and_grep_results_snapshots() {
+    let mut h = harness();
+    h.send(Msg::ShowFindInFiles);
+    let field = h
+        .app()
+        .find_text
+        .as_ref()
+        .expect("the dialog is open")
+        .files_field();
+    h.ui()[field].set_text("Button");
+    h.render();
+    h.assert_snapshot("ide_find_files");
+    h.send(Msg::Theme(ThemeChoice::Xp));
+    h.render();
+    h.assert_snapshot("ide_find_files_xp");
+    h.send(Msg::Theme(ThemeChoice::Vista));
+    h.render();
+    h.assert_snapshot("ide_find_files_vista");
+    h.send(Msg::Theme(ThemeChoice::Classic));
+    h.send(Msg::FindText(super::find_text::FindTextAction::FindInFiles));
+    h.render();
+    h.assert_snapshot("ide_grep");
+    h.send(Msg::Theme(ThemeChoice::Xp));
+    h.render();
+    h.assert_snapshot("ide_grep_xp");
+    h.send(Msg::Theme(ThemeChoice::Vista));
+    h.render();
+    h.assert_snapshot("ide_grep_vista");
+    h.send(Msg::Theme(ThemeChoice::Classic));
+}
+
+#[test]
+fn the_find_in_files_page_shows_the_measured_controls() {
+    let mut h = harness();
+    h.send(Msg::ShowFindInFiles);
+    let dialog = h.app().find_text.as_ref().expect("the dialog is open");
+    let (project, masks, subfolders, case, regex) = (
+        dialog.project_radio(),
+        dialog.masks(),
+        dialog.subfolders(),
+        dialog.case_check(1),
+        dialog.regex_check(1),
+    );
+    assert!(
+        h.ui()[project].is_checked(),
+        "project search is the default"
+    );
+    assert!(
+        !h.ui()[masks].is_enabled(),
+        "the demo has no directory list"
+    );
+    assert!(!h.ui()[subfolders].is_enabled());
+    assert!(!h.ui()[case].is_checked());
+    assert!(!h.ui()[regex].is_checked());
+}

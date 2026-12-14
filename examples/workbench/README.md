@@ -2,7 +2,7 @@
 
 A 2002-era .NET-style IDE shell built from bevel's widgets: the flat menu and toolbar rows,
 auto-hidden Toolbox and Server Explorer, Start Page, form designer and C# code editor, tabbed
-Solution Explorer and Class View, categorized Properties window, Output/Task List/Find Results
+Solution Explorer and Class View, categorized Properties window, Output/Task List/Find Results 1
 tabs and status bar of a Visual Studio .NET 2002-era environment, under the original name
 **Bevel Workbench**. No product names, logos, icons or splash art are used; every glyph is an
 original 16×16 drawing in `src/glyphs.rs`, and the Start Page is an original `Canvas`
@@ -20,7 +20,7 @@ harness test checks.
 ## What is real and what is a stand-in
 
 The menus, two toolbars, dock hosts, Solution Explorer, Class View, Properties window, Output,
-Task List, Find Results, status bar, splitters and the code page are real bevel widgets. The
+Task List, Find Results 1, status bar, splitters and the code page are real bevel widgets. The
 left panes live in a `DockHost` and start **auto-hidden** (the two vertical edge strips);
 hover one for its flyout. The right column is a second `DockHost`: Solution Explorer and Class
 View share its top group, Properties is its bottom group. The centre documents (Start Page,
@@ -91,8 +91,17 @@ View to reopen a closed pane, and Window → Reset Layout to restore the default
   tasks` filter combo above them. Error and warning rows carry original red/yellow 16×16
   glyphs; double-clicking a row opens Form1.cs and puts the caret on that line. Failed builds
   tint the code with red error and green warning squiggles that show the compiler message on
-  hover; F8/Shift+F8 move to the next/previous error. **Find Results** is the same list with
-  search hits. Tools → Introduce Errors (demo) seeds one error and one warning.
+  hover; F8/Shift+F8 move to the next/previous error. **Find Results 1** is a read-only
+  `ListBox`, as VS.NET's result pane was a text window: Edit → Find and Replace → Find in Files
+  (Ctrl+Shift+F) writes `Find all "…", Match case, Current Project`, two-space-indented
+  `C:\Projects\BevelApp1\Form1.cs(23):  …` lines and the
+  `Total found: n    Matching files: n    Total files searched: n` line. Each matching source
+  line appears once even when it holds several matches; the totals count every match, while
+  F4/Shift+F4 step through the lines and select the first match on each. Double-click or
+  F4/Shift+F4 opens the file (a generated file opens as a read-only tab) and leaves the caret
+  there; the status bar just says `Search complete`, as VS kept the totals in the pane. The
+  dialog is sized from its content with an 8 px bottom margin in every theme. Tools →
+  Introduce Errors (demo) seeds one error and one warning.
 - **File → New → Project… / File…** are the 2002 two-pane creation dialogs: a 536×420 client
   modal with a project-types tree, a templates `ListView` (32×32 original glyphs and 16×16
   small icons toggled from the two small buttons), a description line, Name and Location,
@@ -230,6 +239,13 @@ and Vista UI faces and OFL-1.1 for the Vista menu/caption faces and bevel Mono. 
   the three assemblies, Button's members and the bold `PerformClick` description, and Find
   Symbol lists the `Button`/`button1` matches in its results window;
   `workbench_class_view` and `workbench_object_browser` (plus `_xp`/`_vista`) snapshot them;
+- Find in Files writes the criteria, one row per matching line and the totals to Find Results
+  1; a line with two matches is one row and the totals still count both; a result on
+  AssemblyInfo.cs opens the generated file as a read-only tab, selects the name and reports
+  Ln/Col; a miss writes the zero totals; F4/Shift+F4 cycle the lines and select their first
+  match; every child fits the dialog's client with an 8 px bottom margin in all three themes;
+  the dialog and results have Classic/XP/Vista snapshots (`workbench_find_files`,
+  `workbench_find_results`);
 - the Start Page's recent-project row opens the designer, the Solution Explorer switches
   documents, and the Task List jumps the code caret;
 - Build → Build Solution appends to Output on the timer and reaches the success line

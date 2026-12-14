@@ -217,10 +217,12 @@ from `CompletionStyle::IntelliSense`), and `(` shows parameter info with three
 `MessageBox.Show` overloads, the current argument bold and a `1 of n` counter. Ctrl+Space
 offers the file's types and keywords. Typing marks Form1.cs dirty in the document tab (`*`),
 and File > Save clears it. The symbol table is a small fake table in the example.
-There is still no outlining or find/replace in the editor.
+Edit → Find and Replace → Find in Files (Ctrl+Shift+F) searches Form1.cs,
+Form1.Designer.cs and AssemblyInfo.cs and puts the results in Find Results 1; the editor
+itself still has no in-editor find bar.
 
-**Still wanted.** A real semantic model (Roslyn/LSP), an outline/fold model, find/replace, a
-navigation bar, and a modified flag the document tab can draw.
+**Still wanted.** A real semantic model (Roslyn/LSP), an outline/fold model, an in-editor find
+bar, a navigation bar, and a modified flag the document tab can draw.
 
 ## Lists, trees and the start page
 
@@ -327,8 +329,14 @@ window shows read-only Name, Access, Type and Line rows (new `prop::CLASS_*` ids
 Browser is created on first use from View → Other Windows (Ctrl+Alt+J) and has a Browse combo
 (Active Project/Selected Components), the three demo assemblies from a hand-written catalogue,
 a member ListView and a bold-signature/indented-summary pane. Find Symbol (Alt+F12) searches
-that catalogue and fills a Find Symbol Results bottom tool window. The shared
-`TreeView::on_activate` is the only library API added.
+that catalogue and fills a Find Symbol Results bottom tool window. Find in Files
+(Ctrl+Shift+F) uses the shared `examples/shared/search.rs` matcher over Form1.cs and the two
+generated source files and writes VS2002's criteria/hit/total lines to Find Results 1.
+Each matching source line is one row (the totals count all matches, and F4/Shift+F4 jump to
+the first match on each line); double-click or F4/Shift+F4 opens the file, selects the match
+and leaves the caret there. The status bar acknowledges the search briefly and the dialog is
+sized from its content with the measured bottom margin. The shared `TreeView::on_activate` is
+the only library API added.
 
 **Still wanted.** A compiler/CodeDOM-backed symbol model and real metadata for referenced
 assemblies (the catalogue is original demo data); a full Browse combo with custom component

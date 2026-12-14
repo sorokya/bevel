@@ -3,7 +3,7 @@
 //! The window recreates the *shape* of Visual Studio .NET 2002 — flat menus and toolbars, an
 //! auto-hidden Toolbox and Server Explorer on the left, a Start Page and C# designer/code
 //! documents in the centre, a tabbed Solution Explorer and Class View above a categorized
-//! Properties window on the right, and Output, Task List and Find Results at the bottom —
+//! Properties window on the right, and Output, Task List and Find Results 1 at the bottom —
 //! without any product art or product names. It is deliberately a showcase and a gap finder:
 //! `GAPS.md` lists what bevel still lacks, and `README.md` records the measurements behind the
 //! layout.
@@ -17,6 +17,7 @@
 
 mod browser;
 mod debug;
+mod find_files;
 mod glyphs;
 mod new_project;
 mod options;
@@ -25,6 +26,8 @@ mod outline;
 
 #[path = "../../shared/check.rs"]
 mod check;
+#[path = "../../shared/search.rs"]
+mod search;
 
 use bevel::{
     FileDialog, FileDialogAction, FileDialogOptions, FileDialogResult, FileFilter, FileSystem,
@@ -40,7 +43,7 @@ use bevel::{
     CompletionStyle, CompletionTrigger, Decoration, DecorationStyle, DesignEvent, DesignId,
     DesignItem, DesignKeyboard, DesignSurface, DirtyMarker, DockHost, DockLayout, DockPanel,
     DockPanelState, DockSide, DockSizes, EdgeStyle, Edit, Font, FontChoice, FormId, Grid,
-    GridColumn, Handle, ImageList, Key, Label, ListItem, ListView, Memo, Menu, MenuItem,
+    GridColumn, Handle, ImageList, Key, Label, ListBox, ListItem, ListView, Memo, Menu, MenuItem,
     MenuPreviewEvent, Modifiers, MouseButton, MouseEvent, MouseKind, NodeId, Panel, Point,
     PropertyGrid, PropertyId, PropertyRow, Rect, ScrollBars, ScrollBox, Shortcut, Signature,
     SignatureContext, Size, Span, StatusBar, StatusPanel, Theme, TimerId, ToolBar, ToolButton,
@@ -48,6 +51,7 @@ use bevel::{
 };
 
 use check::{Diagnostic, Severity};
+use find_files::{FindFilesDialog, FindFilesState, LookIn};
 
 use new_project::{Mode as NewItemMode, NewProjectAction, NewProjectDialog};
 use options::{OptionsAction, OptionsDialog, WorkbenchOptionsState};
@@ -530,14 +534,28 @@ pub struct Task {
     pub build: bool,
 }
 
-/// One row of Find Results.
-#[derive(Debug, Clone)]
+/// One result line in the Find Results 1 window: a matching source line, with the position
+/// of its first match (F4 selects that one) and how many matches the line holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FindHit {
-    pub description: String,
     pub file: String,
     pub line: usize,
     pub column: usize,
+    pub length: usize,
+    pub text: String,
+    /// Every match on this line; the totals count these, not the rows.
+    pub matches: usize,
 }
+
+/// A project file that is only opened when a Find in Files result points at it.
+pub struct CompanionDoc {
+    pub name: String,
+    pub panel: Handle<DockPanel>,
+    pub memo: Handle<Memo<Msg>>,
+}
+
+/// The fake solution root the result lines show.
+pub const FIND_ROOT: &str = r"C:\Projects\BevelApp1\";
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Msg {
@@ -563,6 +581,13 @@ pub enum Msg {
     OpenProject,
     Save,
     ShowFind,
+    ShowFindInFiles,
+    /// The Find in Files dialog's Find button.
+    FindFilesSubmit,
+    /// The Find in Files dialog's Close button or Esc.
+    FindFilesCancel,
+    /// Next (F4) or previous (Shift+F4) Find Results line.
+    NextFindResult(bool),
     ShowReplace,
     Find(FindAction),
     Replace(FindAction),
@@ -646,7 +671,7 @@ pub enum Msg {
     SymbolActivated(usize),
     /// A Task List row activated.
     TaskActivated(usize),
-    /// A Find Results row activated.
+    /// A Find Results row activated (double-click or Enter).
     FindActivated(usize),
     /// Build → Build Solution.
     BuildSolution,
@@ -748,7 +773,14 @@ pub struct Workbench {
     task_filter_index: usize,
     /// The indices in `tasks` the current filter shows, in ListView row order.
     task_rows: Vec<usize>,
-    find_list: Handle<ListView<Msg>>,
+    find_list: Handle<ListBox<Msg>>,
+    /// A result row's index into `finds`, or None for the header and total rows.
+    find_rows: Vec<Option<usize>>,
+    /// The hit F4/Shift+F4 is anchored on.
+    find_index: Option<usize>,
+    /// The criteria and totals lines Find Results 1 starts and ends with.
+    find_header: String,
+    find_total: String,
     output: Handle<Memo<Msg>>,
     /// The simulated run and its breakpoints and watches.
     debugger: debug::Debugger,
@@ -783,6 +815,11 @@ pub struct Workbench {
     output_lines: Vec<String>,
     tasks: Vec<Task>,
     finds: Vec<FindHit>,
+    /// Project files a result can open on demand: Form1.Designer.cs and AssemblyInfo.cs.
+    companion_docs: Vec<CompanionDoc>,
+    /// Find in Files' remembered fields and the dialog while it is open.
+    find_files_state: FindFilesState,
+    find_files: Option<FindFilesDialog>,
     build_timer: Option<TimerId>,
     build_step: usize,
     /// The last build's diagnostics and the exact output lines its timer feeds, in order.
@@ -1018,22 +1055,41 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
                 .separator()
                 .item(item("Select &All", Msg::Status("Select All")).shortcut(Shortcut::ctrl('a')))
                 .separator()
-                .item(
-                    item("&Find...", Msg::ShowFind)
-                        .image(icon::FIND)
-                        .shortcut(Shortcut::ctrl('f')),
-                )
-                .item(
-                    item("Find in &Files...", Msg::Status("Find in Files"))
-                        .shortcut(Shortcut::new(Key::F(12), Modifiers::NONE)),
-                )
-                .item(item("&Replace...", Msg::ShowReplace).shortcut(Shortcut::ctrl('h')))
                 .item(item("&Go To...", Msg::Status("Go To")).shortcut(Shortcut::ctrl('g')))
                 .separator()
+                .submenu(
+                    "Find and &Replace",
+                    Menu::new()
+                        .item(
+                            item("&Find...", Msg::ShowFind)
+                                .image(icon::FIND)
+                                .shortcut(Shortcut::ctrl('f')),
+                        )
+                        .item(item("Find in &Files...", Msg::ShowFindInFiles).shortcut(
+                            Shortcut::new(
+                                Key::Char('f'),
+                                Modifiers {
+                                    ctrl: true,
+                                    shift: true,
+                                    ..Modifiers::NONE
+                                },
+                            ),
+                        ))
+                        .item(item("&Replace...", Msg::ShowReplace).shortcut(Shortcut::ctrl('h')))
+                        .separator()
+                        .item(
+                            MenuItem::new("Find &Symbol...")
+                                .shortcut(Shortcut::new(Key::F(12), Modifiers::ALT))
+                                .on_click(Msg::ShowFindSymbol),
+                        ),
+                )
                 .item(
-                    MenuItem::new("Find &Symbol...")
-                        .shortcut(Shortcut::new(Key::F(12), Modifiers::ALT))
-                        .on_click(Msg::ShowFindSymbol),
+                    item("Next Find &Result", Msg::NextFindResult(true))
+                        .shortcut(Shortcut::key(Key::F(4))),
+                )
+                .item(
+                    item("Previous Find Res&ult", Msg::NextFindResult(false))
+                        .shortcut(Shortcut::new(Key::F(4), Modifiers::SHIFT)),
                 ),
         )
         .submenu(
@@ -1092,7 +1148,6 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
                 .item(
                     MenuItem::new("&Properties Window")
                         .image(icon::PROPERTIES)
-                        .shortcut(Shortcut::key(Key::F(4)))
                         .checked(true)
                         .on_click(Msg::TogglePane("properties")),
                 )
@@ -1414,6 +1469,40 @@ const CODE_SOURCE: &[&str] = &[
     "        }",
     "    }",
     "}",
+];
+
+/// The generated designer half of the demo's form. It is not an open document until a Find
+/// in Files result points into it; then the demo opens a read-only tab.
+const DESIGNER_SOURCE: &[&str] = &[
+    "namespace BevelApp1",
+    "{",
+    "    partial class Form1",
+    "    {",
+    "        private System.ComponentModel.IContainer components = null;",
+    "",
+    "        protected override void Dispose(bool disposing)",
+    "        {",
+    "            if (disposing && (components != null))",
+    "            {",
+    "                components.Dispose();",
+    "            }",
+    "            base.Dispose(disposing);",
+    "        }",
+    "    }",
+    "}",
+];
+
+/// The demo's assembly attributes.
+const ASSEMBLY_SOURCE: &[&str] = &[
+    "using System.Reflection;",
+    "using System.Runtime.CompilerServices;",
+    "",
+    "[assembly: AssemblyTitle(\"BevelApp1\")]",
+    "[assembly: AssemblyDescription(\"A 2002-style form demo.\")]",
+    "[assembly: AssemblyCompany(\"Bevel\")]",
+    "[assembly: AssemblyProduct(\"BevelApp1\")]",
+    "[assembly: AssemblyCopyright(\"Original demo source\")]",
+    "[assembly: AssemblyVersion(\"1.0.0.0\")]",
 ];
 
 /// C# words for the editor's simple colouring. Not a parser: it covers the sample source
@@ -1814,6 +1903,33 @@ fn line_offset(line: usize) -> usize {
         .take(line.saturating_sub(1))
         .map(|text| text.len() + 1)
         .sum()
+}
+
+/// Whether a file name matches a VS.NET File types string such as `*.*; *.cs`.
+fn file_matches_types(name: &str, types: &str) -> bool {
+    let name = name.to_lowercase();
+    types.split(';').any(|pattern| {
+        let pattern = pattern.trim().to_lowercase();
+        if pattern.is_empty() {
+            return false;
+        }
+        if pattern == "*" || pattern == "*.*" {
+            return true;
+        }
+        match pattern.strip_prefix('*') {
+            Some(suffix) => name.ends_with(suffix),
+            None => name == pattern,
+        }
+    })
+}
+
+/// The character offset of a one-based line and zero-based column in arbitrary text.
+fn offset_of(text: &str, line: usize, column: usize) -> usize {
+    text.split('\n')
+        .take(line.saturating_sub(1))
+        .map(|source| source.chars().count() + 1)
+        .sum::<usize>()
+        + column
 }
 
 impl Workbench {
@@ -3851,6 +3967,252 @@ impl Workbench {
         ui[self.status].set_text(0, "Demo errors introduced: Build Solution (Ctrl+Shift+B)");
     }
 
+    /// Edit → Find and Replace → Find in Files.
+    fn show_find_files(&mut self, ui: &mut Ui<Msg>) {
+        if let Some(dialog) = &self.find_files {
+            if ui.form_rect(dialog.form()).is_some() {
+                return;
+            }
+            self.find_files = None;
+        }
+        let mut state = self.find_files_state.clone();
+        let selected = ui[self.code].selected_text();
+        if !selected.is_empty() {
+            state.what = selected;
+        }
+        self.find_files = Some(FindFilesDialog::show(ui, self.form, &state));
+    }
+
+    /// Runs the search the Find in Files dialog asked for and fills Find Results 1.
+    fn run_find_files(&mut self, ui: &mut Ui<Msg>) {
+        let Some(dialog) = self.find_files.take() else {
+            return;
+        };
+        let request = dialog.request(ui);
+        ui.close(dialog.form());
+        self.find_files_state = FindFilesState {
+            what: request.what.clone(),
+            match_case: request.match_case,
+            whole_word: request.whole_word,
+            regex: request.regex,
+            look_in: request.look_in,
+            subfolders: request.subfolders,
+            file_types: request.file_types.clone(),
+            display_find2: request.display_find2,
+            history: self.find_files_state.history.clone(),
+        };
+        if request.what.is_empty() {
+            ui[self.status].set_text(0, "Find in Files: enter text to find");
+            return;
+        }
+        let history = &mut self.find_files_state.history;
+        history.retain(|entry| entry != &request.what);
+        history.insert(0, request.what.clone());
+        history.truncate(10);
+        let options = search::Options {
+            match_case: request.match_case,
+            whole_word: request.whole_word,
+            regex: request.regex,
+        };
+        let files: Vec<(String, String)> = self
+            .project_files(ui)
+            .into_iter()
+            .filter(|(name, _)| request.look_in != LookIn::CurrentDocument || name == "Form1.cs")
+            .filter(|(name, _)| file_matches_types(name, &request.file_types))
+            .collect();
+        let mut finds: Vec<FindHit> = Vec::new();
+        let mut matching_files = 0;
+        for (name, text) in &files {
+            match search::find_all(text, &request.what, options) {
+                Ok(hits) => {
+                    if !hits.is_empty() {
+                        matching_files += 1;
+                    }
+                    for hit in hits {
+                        // VS.NET lists a matching line once even when it holds several
+                        // matches; keep the first match's position for the jump.
+                        if let Some(last) = finds.last_mut()
+                            && last.file == *name
+                            && last.line == hit.line
+                        {
+                            last.matches += 1;
+                        } else {
+                            finds.push(FindHit {
+                                file: name.clone(),
+                                line: hit.line,
+                                column: hit.column,
+                                length: hit.length,
+                                text: hit.text,
+                                matches: 1,
+                            });
+                        }
+                    }
+                }
+                Err(error) => {
+                    ui[self.status].set_text(0, error.text());
+                    return;
+                }
+            }
+        }
+        self.finds = finds;
+        self.find_index = None;
+        let mut header = format!("Find all \"{}\"", request.what);
+        for (checked, label) in [
+            (request.match_case, "Match case"),
+            (request.whole_word, "Match whole word"),
+            (request.regex, "Regular expressions"),
+            (request.subfolders, "Look in subfolders"),
+        ] {
+            if checked {
+                header.push_str(", ");
+                header.push_str(label);
+            }
+        }
+        header.push_str(", ");
+        header.push_str(request.look_in.name());
+        self.find_header = header;
+        let matches: usize = self.finds.iter().map(|hit| hit.matches).sum();
+        self.find_total = format!(
+            "Total found: {}    Matching files: {}    Total files searched: {}",
+            matches,
+            matching_files,
+            files.len()
+        );
+        self.refresh_find_results(ui);
+        ui.show_panel(self.find_panel);
+        ui.activate_panel(self.find_panel);
+        ui[self.find_list].select(None);
+        // The totals belong to the result pane; the status bar only acknowledges the search.
+        ui[self.status].set_text(0, "Search complete");
+    }
+
+    /// The project files Find in Files can search: the live Form1.cs plus the two generated
+    /// source files the solution lists but does not open by default.
+    fn project_files(&self, ui: &Ui<Msg>) -> Vec<(String, String)> {
+        vec![
+            ("Form1.cs".to_owned(), ui[self.code].text().to_owned()),
+            ("Form1.Designer.cs".to_owned(), DESIGNER_SOURCE.join("\r\n")),
+            ("AssemblyInfo.cs".to_owned(), ASSEMBLY_SOURCE.join("\r\n")),
+        ]
+    }
+
+    /// Opens (once) a read-only document for a generated project file a result points into.
+    fn companion_document(
+        &mut self,
+        file: &str,
+        ui: &mut Ui<Msg>,
+    ) -> Option<(Handle<DockPanel>, Handle<Memo<Msg>>)> {
+        if let Some(doc) = self.companion_docs.iter().find(|doc| doc.name == file) {
+            return Some((doc.panel, doc.memo));
+        }
+        let text = match file {
+            "Form1.Designer.cs" => DESIGNER_SOURCE.join("\r\n"),
+            "AssemblyInfo.cs" => ASSEMBLY_SOURCE.join("\r\n"),
+            _ => return None,
+        };
+        let key = format!("file_{}", file.replace('.', "_").to_lowercase());
+        let (panel, page) = ui.dock_document(
+            self.outer,
+            DockPanel::new(file).id(key),
+            Panel::new().bevel_outer(Bevel::None),
+        );
+        let memo = ui.add(
+            page,
+            Memo::new(text)
+                .read_only(true)
+                .align(Align::Client)
+                .word_wrap(false)
+                .scroll_bars(ScrollBars::Both)
+                .want_tab(true),
+        );
+        self.companion_docs.push(CompanionDoc {
+            name: file.to_owned(),
+            panel,
+            memo,
+        });
+        Some((panel, memo))
+    }
+
+    /// Rebuilds Find Results 1: the criteria line, one two-space-indented line per matching
+    /// source line and the totals line.
+    fn refresh_find_results(&mut self, ui: &mut Ui<Msg>) {
+        let mut rows = Vec::new();
+        let mut mapping = Vec::new();
+        if !self.find_header.is_empty() {
+            rows.push(self.find_header.clone());
+            mapping.push(None);
+        }
+        for (index, hit) in self.finds.iter().enumerate() {
+            rows.push(format!(
+                "  {}{}({}):  {}",
+                FIND_ROOT, hit.file, hit.line, hit.text
+            ));
+            mapping.push(Some(index));
+        }
+        if !self.find_total.is_empty() {
+            rows.push(self.find_total.clone());
+            mapping.push(None);
+        }
+        ui[self.find_list].set_items(rows);
+        self.find_rows = mapping;
+    }
+
+    /// Activates a result: its row in Find Results 1, then the document and selection.
+    fn activate_find(&mut self, index: usize, ui: &mut Ui<Msg>) {
+        let Some(hit) = self.finds.get(index).cloned() else {
+            return;
+        };
+        self.find_index = Some(index);
+        if let Some(row) = self
+            .find_rows
+            .iter()
+            .position(|mapped| *mapped == Some(index))
+        {
+            ui[self.find_list].select(Some(row));
+        }
+        if hit.file == "Form1.cs" {
+            let offset = offset_of(ui[self.code].text(), hit.line, hit.column);
+            ui.activate_panel(self.code_doc);
+            ui[self.code].set_caret(offset);
+            ui[self.code].select(offset + hit.length, offset);
+            ui.focus(self.code);
+            self.update_position(ui);
+            ui[self.status].set_text(0, format!("Form1.cs ({}, {})", hit.line, hit.column + 1));
+            return;
+        }
+        let Some((panel, memo)) = self.companion_document(&hit.file, ui) else {
+            ui[self.status].set_text(0, format!("{}:{}", hit.file, hit.line));
+            return;
+        };
+        let text = ui[memo].text().to_owned();
+        let offset = offset_of(&text, hit.line, hit.column);
+        ui.activate_panel(panel);
+        ui[memo].set_caret(offset);
+        ui[memo].select(offset + hit.length, offset);
+        ui.focus(memo);
+        ui[self.status].set_text(1, format!("Ln {}, Col {}", hit.line, hit.column + 1));
+        ui[self.status].set_text(
+            0,
+            format!("{} ({}, {})", hit.file, hit.line, hit.column + 1),
+        );
+    }
+
+    /// F4 / Shift+F4: the next or previous Find Results line, wrapping; each line jumps to
+    /// its first match.
+    fn cycle_find_result(&mut self, forward: bool, ui: &mut Ui<Msg>) {
+        if self.finds.is_empty() {
+            ui[self.status].set_text(0, "No find results");
+            return;
+        }
+        let index = match self.find_index {
+            None if forward => 0,
+            None => self.finds.len() - 1,
+            Some(index) if forward => (index + 1) % self.finds.len(),
+            Some(index) => (index + self.finds.len() - 1) % self.finds.len(),
+        };
+        self.activate_find(index, ui);
+    }
+
     fn jump_to(&mut self, ui: &mut Ui<Msg>, file: &str, line: usize, column: usize) {
         if file != "Form1.cs" {
             ui[self.status].set_text(0, format!("{file}:{line}"));
@@ -4957,17 +5319,13 @@ impl Application for Workbench {
                 .on_change(|index| Msg::TaskFilter(index.unwrap_or(0))),
         );
         let task_list = form.add_to(task_content, task_view.align(Align::Client));
-        let mut find_view = ListView::new()
-            .row_select(true)
-            .on_activate(Msg::FindActivated);
-        for (caption, width) in [("Description", 480), ("File", 240), ("Line", 60)] {
-            find_view = find_view.column(Column::new(caption).width(width));
-        }
+        // VS.NET's result pane is a read-only text window, not a grid: one criterion line,
+        // one two-space-indented line per hit and a totals line.
         let (find_panel, find_list) = form.ui().dock_tool(
             outer,
-            DockPanel::new("Find Results").id("find"),
+            DockPanel::new("Find Results 1").id("find"),
             DockSide::Bottom,
-            find_view,
+            ListBox::new().on_double_click(Msg::FindActivated),
         );
 
         // The debug windows are bottom tool tabs, as VS.NET puts them: Autos, Locals,
@@ -5068,26 +5426,7 @@ impl Application for Workbench {
                 build: false,
             },
         ];
-        let finds = vec![
-            FindHit {
-                description: "Form1.cs (9): public class Form1 : Form".to_owned(),
-                file: "Form1.cs".to_owned(),
-                line: line_of("public class Form1"),
-                column: 0,
-            },
-            FindHit {
-                description: "Form1.cs (46): this.Text = \"Form1\";".to_owned(),
-                file: "Form1.cs".to_owned(),
-                line: line_of("this.Text"),
-                column: 0,
-            },
-            FindHit {
-                description: "Form1.cs (50): private void button1_Click".to_owned(),
-                file: "Form1.cs".to_owned(),
-                line: line_of("button1_Click"),
-                column: 0,
-            },
-        ];
+        let finds = Vec::new();
 
         let form_id = form.id();
         {
@@ -5149,6 +5488,10 @@ impl Application for Workbench {
             task_filter_index: 1,
             task_rows: Vec::new(),
             find_list,
+            find_rows: Vec::new(),
+            find_index: None,
+            find_header: String::new(),
+            find_total: String::new(),
             output,
             debugger: debug::Debugger::default(),
             autos_panel,
@@ -5174,6 +5517,9 @@ impl Application for Workbench {
             output_lines: Vec::new(),
             tasks,
             finds,
+            companion_docs: Vec::new(),
+            find_files_state: FindFilesState::default(),
+            find_files: None,
             build_timer: None,
             build_step: 0,
             build_diagnostics: Vec::new(),
@@ -5310,16 +5656,7 @@ impl Application for Workbench {
         app.refresh_class_view(ui);
 
         app.refresh_task_list(ui);
-        let find_items: Vec<ListItem> = app
-            .finds
-            .iter()
-            .map(|hit| {
-                ListItem::new(hit.description.clone())
-                    .subitem(hit.file.clone())
-                    .subitem(hit.line.to_string())
-            })
-            .collect();
-        ui[find_list].set_items(find_items);
+        app.refresh_find_results(ui);
 
         // The output the IDE shows before the first build.
         for line in [
@@ -5477,6 +5814,14 @@ impl Application for Workbench {
                     dialog.focus_find(ui);
                 }
             }
+            Msg::ShowFindInFiles => self.show_find_files(ui),
+            Msg::FindFilesSubmit => self.run_find_files(ui),
+            Msg::FindFilesCancel => {
+                if let Some(dialog) = self.find_files.take() {
+                    ui.close(dialog.form());
+                }
+            }
+            Msg::NextFindResult(forward) => self.cycle_find_result(forward, ui),
             Msg::ShowReplace => {
                 if self
                     .replace
@@ -5898,10 +6243,9 @@ impl Application for Workbench {
                 self.task_filter_index = index;
                 self.refresh_task_list(ui);
             }
-            Msg::FindActivated(index) => {
-                ui[self.find_list].select(Some(index));
-                if let Some(hit) = self.finds.get(index).cloned() {
-                    self.jump_to(ui, &hit.file, hit.line, hit.column);
+            Msg::FindActivated(row) => {
+                if let Some(index) = self.find_rows.get(row).copied().flatten() {
+                    self.activate_find(index, ui);
                 }
             }
             Msg::BuildSolution => self.start_build(ui),

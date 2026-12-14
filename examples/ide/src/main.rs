@@ -18,6 +18,7 @@
 mod build;
 mod debug;
 mod env_options;
+mod find_text;
 mod glyphs;
 mod new_items;
 #[path = "../../shared/outline.rs"]
@@ -26,6 +27,8 @@ mod outline;
 #[path = "../../shared/check.rs"]
 mod check;
 mod project_options;
+#[path = "../../shared/search.rs"]
+mod search;
 
 use bevel::{
     Align, Anchors, Application, Bevel, Button, CheckBox, Color, Column, ComboBox, ComboStyle,
@@ -41,6 +44,7 @@ use bevel::{
 use build::BuildProgress;
 use check::{Diagnostic, Severity};
 use env_options::{EditorOptionsAction, EditorOptionsState, EnvironmentOptionsDialog};
+use find_text::{FindTextAction, FindTextDialog, FindTextRequest, FindTextState, Where};
 use new_items::{ItemKind, NewItemsAction, NewItemsDialog};
 use project_options::{ProjectOptionsAction, ProjectOptionsDialog, ProjectOptionsState};
 use std::time::Duration;
@@ -442,8 +446,10 @@ pub enum Msg {
     EditorOptionsResult(bevel::ModalResult),
     Save,
     ShowFind,
+    ShowFindInFiles,
     ShowReplace,
-    Find(FindAction),
+    /// A user action in the tabbed Find Text dialog.
+    FindText(FindTextAction),
     Replace(FindAction),
     ShowOpen,
     ShowSaveAs,
@@ -554,9 +560,29 @@ pub enum Msg {
     DeleteSelection,
 }
 
-/// A jump target for a Messages row; other rows (find, save log lines) have none.
+/// A jump target for a build's Messages row; other rows (find, save log lines) have none.
 #[derive(Debug, Clone)]
 pub struct MessageTarget {
+    pub line: usize,
+    pub column: usize,
+}
+
+/// One file the Find in Files page can search, in the project's order.
+pub struct SearchDoc {
+    pub name: String,
+    /// The dock panel's id, for "search all open files".
+    pub id: String,
+    pub memo: Handle<Memo<Msg>>,
+    pub doc: Handle<DockPanel>,
+}
+
+/// The jump target for one `[Grep]` Messages row.
+#[derive(Debug, Clone)]
+pub struct GrepTarget {
+    /// An index into `Ide::search_docs`.
+    pub doc: usize,
+    pub start: usize,
+    pub length: usize,
     pub line: usize,
     pub column: usize,
 }
@@ -633,8 +659,15 @@ pub struct Ide {
     components: Vec<Component>,
     selected: usize,
     output: Vec<[String; 4]>,
-    /// A jump target for each Messages row, in the same order as `output`.
+    /// A jump target for each build Messages row, in the same order as `output`.
     message_targets: Vec<Option<MessageTarget>>,
+    /// A jump target for each `[Grep]` result row, in the same order as `output`.
+    grep_targets: Vec<Option<GrepTarget>>,
+    /// The source files Find in Files searches: Unit1.cpp, Unit1.h and every unit the New
+    /// Items dialog has created.
+    search_docs: Vec<SearchDoc>,
+    /// The Find Text dialog's remembered text, options and history.
+    find_state: FindTextState,
     /// The last build's diagnostics, their Messages rows and the compiler progress box.
     build_diagnostics: Vec<Diagnostic>,
     build_message_rows: Vec<usize>,
@@ -647,8 +680,8 @@ pub struct Ide {
     /// The code editor's fixed-width face, when the app found it. Fonts are not part of the
     /// MIT crate; the gutter measures its numbers with the same face.
     mono_font: Option<Font>,
-    /// The modeless Find and Replace dialogs, and the modal file dialog.
-    find: Option<FindDialog<Msg>>,
+    /// The modeless Find Text dialog, the Replace dialog and the modal file dialog.
+    find_text: Option<FindTextDialog>,
     replace: Option<FindDialog<Msg>>,
     file: Option<FileDialog<Msg>>,
     /// File → New Items, while it is open.
@@ -941,10 +974,9 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
             "&Search",
             Menu::new()
                 .item(item("&Find...", Msg::ShowFind).shortcut(Shortcut::ctrl('f')))
-                .item(
-                    item("Find in &Files...", Msg::Status("Find in Files"))
-                        .shortcut(Shortcut::new(Key::F(12), Modifiers::NONE)),
-                )
+                // CB5's Ctrl+Shift+F is already the demo's Float Active Pane shortcut (M5);
+                // the command stays on the menu without a conflicting binding.
+                .item(item("Find in &Files...", Msg::ShowFindInFiles))
                 .item(item("&Replace...", Msg::ShowReplace).shortcut(Shortcut::ctrl('r')))
                 .item(
                     item("Search A&gain", Msg::Status("Search Again"))
@@ -2087,6 +2119,7 @@ impl Ide {
         // C++Builder's Messages pane shows only the current Make's lines.
         self.output.clear();
         self.message_targets.clear();
+        self.grep_targets.clear();
         self.build_message_rows.clear();
         self.current_error = None;
         self.highlight_build_line(ui, None);
@@ -2118,6 +2151,7 @@ impl Ide {
                 line: diagnostic.line,
                 column: diagnostic.column,
             }));
+            self.grep_targets.push(None);
             self.build_message_rows.push(row);
         }
         self.refresh_messages(ui);
@@ -2130,6 +2164,7 @@ impl Ide {
                 "1".to_owned(),
             ]);
             self.message_targets.push(None);
+            self.grep_targets.push(None);
             self.refresh_messages(ui);
             ui[self.status].set_text(3, "Compilation successful: 0 errors, 0 warnings");
         } else if let Some(index) = self.first_error() {
@@ -2996,6 +3031,206 @@ impl Ide {
         ui[self.status].set_text(3, format!("would create handler for {}", event_name(id)));
     }
 
+    /// Opens (or brings forward) the tabbed Find Text dialog on `page`.
+    fn open_find_text(&mut self, page: usize, ui: &mut Ui<Msg>) {
+        if let Some(dialog) = &mut self.find_text {
+            if ui.form_rect(dialog.form()).is_some() {
+                dialog.select_page(page, ui);
+                return;
+            }
+            self.find_text = None;
+        }
+        let mut state = self.find_state.clone();
+        let source = self.active_code(ui);
+        let selected = if source == 1 {
+            ui[self.code_h].selected_text()
+        } else {
+            ui[self.code_cpp].selected_text()
+        };
+        if !selected.is_empty() {
+            state.text = selected;
+        }
+        let mut dialog = FindTextDialog::show(ui, self.form, &state);
+        if page == 1 {
+            dialog.select_page(1, ui);
+        }
+        self.find_text = Some(dialog);
+    }
+
+    /// Runs whichever button the Find Text dialog sent and remembers its fields.
+    fn run_find_text(&mut self, action: FindTextAction, ui: &mut Ui<Msg>) {
+        let Some(request) = self.find_text.as_ref().map(|dialog| dialog.request(ui)) else {
+            return;
+        };
+        self.find_state.text = request.text.clone();
+        self.find_state.options = request.options;
+        self.find_state.where_to = request.where_to;
+        self.find_state.direction = request.direction;
+        if !request.text.is_empty() {
+            let history = &mut self.find_state.history;
+            history.retain(|entry| entry != &request.text);
+            history.insert(0, request.text.clone());
+            history.truncate(10);
+        }
+        if request.text.is_empty() {
+            ui[self.status].set_text(3, "Find Text: enter text to find");
+            return;
+        }
+        match action {
+            FindTextAction::FindNext => self.find_in_editor(&request, ui),
+            FindTextAction::FindInFiles => self.find_in_files(&request, ui),
+            _ => {}
+        }
+    }
+
+    /// The Find page: selects the next (or previous) match in the active code page.
+    fn find_in_editor(&mut self, request: &FindTextRequest, ui: &mut Ui<Msg>) {
+        let source = self.active_code(ui);
+        let (doc, memo) = if source == 1 {
+            (self.header_doc, self.code_h)
+        } else {
+            (self.cpp_doc, self.code_cpp)
+        };
+        let text = ui[memo].text().to_owned();
+        let hits = match search::find_all(&text, &request.text, request.options) {
+            Ok(hits) => hits,
+            Err(error) => {
+                ui[self.status].set_text(3, error.text());
+                return;
+            }
+        };
+        let (start, end) = ui[memo].selection();
+        let (hit, wrapped) = match request.direction {
+            FindDirection::Down => {
+                let from = if end > start { end } else { start };
+                match hits.iter().find(|hit| hit.start >= from) {
+                    Some(hit) => (hit.clone(), false),
+                    None => match hits.first() {
+                        Some(hit) => (hit.clone(), true),
+                        None => {
+                            ui[self.status]
+                                .set_text(3, format!("Cannot find \"{}\"", request.text));
+                            return;
+                        }
+                    },
+                }
+            }
+            FindDirection::Up => match hits.iter().rev().find(|hit| hit.end <= start) {
+                Some(hit) => (hit.clone(), false),
+                None => match hits.last() {
+                    Some(hit) => (hit.clone(), true),
+                    None => {
+                        ui[self.status].set_text(3, format!("Cannot find \"{}\"", request.text));
+                        return;
+                    }
+                },
+            },
+        };
+        ui.activate_panel(doc);
+        ui[memo].set_caret(hit.start);
+        ui[memo].select(hit.start + hit.length, hit.start);
+        ui.focus(memo);
+        self.update_editor_position(ui, source == 1);
+        let message = if wrapped {
+            "Find: search wrapped"
+        } else {
+            "Find: match selected"
+        };
+        ui[self.status].set_text(3, message);
+    }
+
+    /// The Find in Files page: searches the project's (or open documents') source text and
+    /// appends one `[Grep]` Messages row per matching line.
+    fn find_in_files(&mut self, request: &FindTextRequest, ui: &mut Ui<Msg>) {
+        if request.where_to == Where::Directories {
+            ui[self.status].set_text(
+                3,
+                format!(
+                    "Find in Files: {} is not simulated",
+                    request.where_to.name()
+                ),
+            );
+            return;
+        }
+        let open_only = request.where_to == Where::OpenFiles;
+        let mut results = Vec::new();
+        let mut matching_files = 0;
+        for (index, doc) in self.search_docs.iter().enumerate() {
+            if open_only && ui[self.dock].is_panel_closed(&doc.id).unwrap_or(false) {
+                continue;
+            }
+            let text = ui[doc.memo].text().to_owned();
+            match search::find_all(&text, &request.text, request.options) {
+                Ok(hits) => {
+                    if !hits.is_empty() {
+                        matching_files += 1;
+                    }
+                    for hit in hits {
+                        results.push((index, doc.name.clone(), hit));
+                    }
+                }
+                Err(error) => {
+                    ui[self.status].set_text(3, error.text());
+                    return;
+                }
+            }
+        }
+        self.log_message(
+            ui,
+            "Grep",
+            &format!("Searching for '{}'...", request.text),
+            "Project1",
+            "1",
+        );
+        for (index, name, hit) in &results {
+            self.output.push([
+                "Grep".to_owned(),
+                format!("{name}({}): {}", hit.line, hit.text),
+                name.clone(),
+                hit.line.to_string(),
+            ]);
+            self.message_targets.push(None);
+            self.grep_targets.push(Some(GrepTarget {
+                doc: *index,
+                start: hit.start,
+                length: hit.length,
+                line: hit.line,
+                column: hit.column,
+            }));
+        }
+        let summary = format!(
+            "{} matching line(s) in {} file(s)",
+            results.len(),
+            matching_files
+        );
+        self.log_message(ui, "Grep", &summary, "Project1", "1");
+        self.refresh_messages(ui);
+        ui.show_panel(self.messages_panel);
+        ui.activate_panel(self.messages_panel);
+        ui[self.status].set_text(3, summary);
+        if let Some(dialog) = &self.find_text {
+            ui.close(dialog.form());
+        }
+        self.find_text = None;
+    }
+
+    /// Activates the document and selection behind a `[Grep]` row.
+    fn jump_to_grep(&mut self, row: usize, ui: &mut Ui<Msg>) {
+        let Some(target) = self.grep_targets.get(row).cloned().flatten() else {
+            return;
+        };
+        let Some(doc) = self.search_docs.get(target.doc) else {
+            return;
+        };
+        let (name, panel, memo) = (doc.name.clone(), doc.doc, doc.memo);
+        ui.activate_panel(panel);
+        ui[memo].set_caret(target.start);
+        ui[memo].select(target.start + target.length, target.start);
+        ui.focus(memo);
+        ui[self.status].set_text(0, format!("Ln {}, Col {}", target.line, target.column + 1));
+        ui[self.status].set_text(3, format!("{name}({}): match selected", target.line));
+    }
+
     /// Search → Find: selects the match, wraps and says so, or shows the not-found box.
     fn find_request(&mut self, request: FindRequest, ui: &mut Ui<Msg>) {
         let text = ui[self.code_cpp].text().to_owned();
@@ -3145,6 +3380,7 @@ impl Ide {
             line.to_owned(),
         ]);
         self.message_targets.push(None);
+        self.grep_targets.push(None);
         self.refresh_messages(ui);
     }
 
@@ -3260,7 +3496,7 @@ impl Ide {
         );
         let (cpp_doc, cpp_page) = ui.dock_document(
             self.dock,
-            DockPanel::new(cpp.clone()).id(cpp_id),
+            DockPanel::new(cpp.clone()).id(cpp_id.clone()),
             Panel::new().bevel_outer(Bevel::None),
         );
         let mut cpp_editor = Memo::new(source)
@@ -3272,7 +3508,7 @@ impl Ide {
         if let Some(font) = &self.mono_font {
             cpp_editor = cpp_editor.font(font.clone()).font_size(10);
         }
-        ui.add(cpp_page, cpp_editor);
+        let cpp_memo = ui.add(cpp_page, cpp_editor);
 
         let (header_doc, header_page) = ui.dock_document(
             self.dock,
@@ -3294,7 +3530,19 @@ impl Ide {
         if let Some(font) = &self.mono_font {
             header_editor = header_editor.font(font.clone()).font_size(10);
         }
-        ui.add(header_page, header_editor);
+        let header_memo = ui.add(header_page, header_editor);
+        self.search_docs.push(SearchDoc {
+            name: cpp.clone(),
+            id: cpp_id,
+            memo: cpp_memo,
+            doc: cpp_doc,
+        });
+        self.search_docs.push(SearchDoc {
+            name: header.clone(),
+            id: header_id,
+            memo: header_memo,
+            doc: header_doc,
+        });
 
         if let Some(units) = { ui[self.project].find("units") } {
             ui[self.project].add_child(
@@ -4333,6 +4581,7 @@ impl Application for Ide {
             "1".to_owned(),
         ]];
         let message_targets = vec![None; output.len()];
+        let output_len = output.len();
 
         let mut ide = Ide {
             form: form_id,
@@ -4394,6 +4643,22 @@ impl Application for Ide {
             selected: 0,
             output,
             message_targets,
+            grep_targets: vec![None; output_len],
+            search_docs: vec![
+                SearchDoc {
+                    name: "Unit1.cpp".to_owned(),
+                    id: "cpp".to_owned(),
+                    memo: code_cpp,
+                    doc: cpp_doc,
+                },
+                SearchDoc {
+                    name: "Unit1.h".to_owned(),
+                    id: "header".to_owned(),
+                    memo: code_h,
+                    doc: header_doc,
+                },
+            ],
+            find_state: FindTextState::default(),
             build_diagnostics: Vec::new(),
             build_message_rows: Vec::new(),
             build_progress: None,
@@ -4401,7 +4666,7 @@ impl Application for Ide {
             current_error: None,
             build_highlight: None,
             mono_font: mono,
-            find: None,
+            find_text: None,
             replace: None,
             file: None,
             new_items: None,
@@ -4613,28 +4878,21 @@ impl Application for Ide {
                     self.run_new_item(item, ui);
                 }
             }
-            Msg::ShowFind => {
-                if self
-                    .find
-                    .as_ref()
-                    .is_some_and(|dialog| ui.form_rect(dialog.form()).is_none())
-                {
-                    self.find = None;
+            Msg::ShowFind => self.open_find_text(0, ui),
+            Msg::ShowFindInFiles => self.open_find_text(1, ui),
+            Msg::FindText(action) => {
+                if let Some(dialog) = &mut self.find_text {
+                    dialog.handle(action, ui);
                 }
-                if self.find.is_none() {
-                    let selected = ui[self.code_cpp].selected_text();
-                    self.find = Some(
-                        ui.find_dialog(
-                            self.form,
-                            FindDialogOptions::new()
-                                .find_what(selected)
-                                .show_whole_word(true)
-                                .direction(FindDirection::Down),
-                            Msg::Find,
-                        ),
-                    );
-                } else if let Some(dialog) = &self.find {
-                    dialog.focus_find(ui);
+                match action {
+                    FindTextAction::FindNext | FindTextAction::FindInFiles => {
+                        self.run_find_text(action, ui);
+                    }
+                    FindTextAction::Help => {
+                        ui[self.status].set_text(3, "Find Text Help");
+                    }
+                    FindTextAction::Close => self.find_text = None,
+                    FindTextAction::Page(_) | FindTextAction::Changed => {}
                 }
             }
             Msg::ShowReplace => {
@@ -4659,18 +4917,6 @@ impl Application for Ide {
                     );
                 } else if let Some(dialog) = &self.replace {
                     dialog.focus_find(ui);
-                }
-            }
-            Msg::Find(action) => {
-                let mut dialog = self.find.take();
-                let request = dialog.as_mut().and_then(|dialog| dialog.handle(action, ui));
-                if action != FindAction::Close {
-                    self.find = dialog;
-                } else {
-                    self.find = None;
-                }
-                if let Some(request) = request {
-                    self.find_request(request, ui);
                 }
             }
             Msg::Replace(action) => {
@@ -4862,7 +5108,13 @@ impl Application for Ide {
                 }
             }
             Msg::MessageActivated(row) => {
-                if let Some(index) = self
+                if self
+                    .grep_targets
+                    .get(row)
+                    .is_some_and(|target| target.is_some())
+                {
+                    self.jump_to_grep(row, ui);
+                } else if let Some(index) = self
                     .build_message_rows
                     .iter()
                     .position(|&build_row| build_row == row)

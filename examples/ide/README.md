@@ -58,8 +58,10 @@ writing it to disk, including floating rectangles and auto-hide state.
   and strings through `Memo::highlighter`. They also have 2002 Code Insight: `.`/`->` and
   Ctrl+Space list members from a fake symbol table (with CB5's coloured kind column), Ctrl+J
   inserts for/if/try templates, `(` shows the parameter list with the current argument bold,
-  and the Ln/Col status follows the caret through `Memo::on_caret`. Find/replace is still
-  missing.
+  and the Ln/Col status follows the caret through `Memo::on_caret`. Search → Find (Ctrl+F)
+  opens the tabbed Find Text dialog; its Find in Files page searches Unit1.cpp,
+  Unit1.h and any created units through the shared `examples/shared/search.rs` matcher, writes
+  `[Grep]` rows to Messages, and a result's double-click/Enter selects the match in its file.
 - **Code Explorer** is a real left `DockPanel` (docked beside the editor and movable like
   any pane) driven by the actual Unit1.h/Unit1.cpp text. `Unit1.h` shows Classes → Form1 →
   Published/Public/Private member groups and an Includes node; `Unit1.cpp` shows the
@@ -179,6 +181,10 @@ and Vista UI faces and OFL-1.1 for the Vista menu/caption faces and bevel Mono. 
   progress box on its timer, selects and jumps to the first error with its red row, and leaves
   no squiggles (as CB5 did); Alt+F8/Alt+F7 cycle two errors; fixing the text and rebuilding
   clears the rows and leaves the clean-build hint (`ide_build`, `_xp` and `_vista`);
+- the Find Text dialog's Find in Files page writes the searching/count lines and one `[Grep]`
+  row per match; activating a row opens its tab, selects the match and updates Ln/Col; a miss
+  writes the zero count; the Find page selects forward through the document; the dialog and
+  the grep pane have Classic/XP/Vista snapshots (`ide_find_files`, `ide_grep`);
 - hiding the palette reflows the designer and showing it restores the layout;
 - the New Items dialog's page tabs switch the Copy/Inherit/Use enablement, the view menu
   changes every page's list style, and icon-view arrows move in two dimensions; Enter on Form

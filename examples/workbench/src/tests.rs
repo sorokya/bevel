@@ -1751,3 +1751,263 @@ fn a_failed_build_in_every_theme() {
     h.assert_snapshot("workbench_build_errors_vista");
     h.send(Msg::Theme(ThemeChoice::Classic));
 }
+
+// ---------------------------------------------------------------------------------------
+// Find in Files, Find Results 1 and F4/Shift+F4.
+
+/// Opens Find in Files, types `text` and presses Find. Returns the result rows.
+fn find_in_files(h: &mut Harness<Workbench>, text: &str) {
+    h.send(Msg::ShowFindInFiles);
+    let what = h
+        .app()
+        .find_files
+        .as_ref()
+        .expect("the Find in Files dialog is open")
+        .what_field();
+    h.ui()[what].set_text(text);
+    h.send(Msg::FindFilesSubmit);
+}
+
+#[test]
+fn find_in_files_fills_find_results_1_and_a_result_jumps() {
+    let mut h = harness();
+    find_in_files(&mut h, "AssemblyTitle");
+    assert!(h.app().find_files.is_none(), "Find closes the dialog");
+    let status = h.app().status;
+    assert_eq!(h.ui()[status].text(0), Some("Search complete"));
+    let list = h.app().find_list;
+    assert_eq!(h.ui()[list].len(), 3, "criteria, one hit, totals");
+    assert_eq!(
+        h.ui()[list].text(0),
+        "Find all \"AssemblyTitle\", Look in subfolders, Current Project"
+    );
+    assert_eq!(
+        h.ui()[list].text(1),
+        "  C:\\Projects\\BevelApp1\\AssemblyInfo.cs(4):  [assembly: AssemblyTitle(\"BevelApp1\")]"
+    );
+    assert_eq!(
+        h.ui()[list].text(2),
+        "Total found: 1    Matching files: 1    Total files searched: 3"
+    );
+    let panel = h.app().find_panel;
+    assert_eq!(h.ui()[panel].title(), "Find Results 1");
+
+    h.send(Msg::FindActivated(1));
+    let outer = h.app().outer;
+    assert_eq!(
+        h.ui()[outer].active_document_id(),
+        Some("file_assemblyinfo_cs"),
+        "the generated file opens in its own tab"
+    );
+    let memo = h.app().companion_docs[0].memo;
+    assert_eq!(h.ui()[memo].selected_text(), "AssemblyTitle");
+    let expected = super::offset_of(h.ui()[memo].text(), 4, 11);
+    assert_eq!(h.ui()[memo].caret(), expected);
+    let status = h.app().status;
+    assert_eq!(h.ui()[status].text(0), Some("AssemblyInfo.cs (4, 12)"));
+    assert_eq!(h.ui()[status].text(1), Some("Ln 4, Col 12"));
+}
+
+#[test]
+fn find_in_files_reports_no_matches() {
+    let mut h = harness();
+    find_in_files(&mut h, "no_such_symbol_anywhere");
+    let list = h.app().find_list;
+    assert_eq!(h.ui()[list].len(), 2, "criteria and totals, no hit lines");
+    assert_eq!(
+        h.ui()[list].text(1),
+        "Total found: 0    Matching files: 0    Total files searched: 3"
+    );
+    assert!(h.app().find_rows.iter().all(|row| row.is_none()));
+    assert!(h.app().finds.is_empty());
+    let status = h.app().status;
+    assert_eq!(h.ui()[status].text(0), Some("Search complete"));
+}
+
+#[test]
+fn find_results_lists_each_line_once_and_counts_every_match() {
+    let mut h = harness();
+    find_in_files(&mut h, "button");
+    let finds = h.app().finds.clone();
+    assert!(finds.len() >= 2, "several lines match");
+    let mut seen = Vec::new();
+    for hit in &finds {
+        let key = (hit.file.clone(), hit.line);
+        assert!(!seen.contains(&key), "{} appears twice", hit.file);
+        seen.push(key);
+    }
+    let total: usize = finds.iter().map(|hit| hit.matches).sum();
+    assert!(total > finds.len(), "some lines hold two matches");
+    let index = finds
+        .iter()
+        .position(|hit| hit.text.contains("this.button1 = new Button();"))
+        .expect("the line with two matches");
+    let double = finds[index].clone();
+    assert_eq!(double.matches, 2);
+    h.send(Msg::FindActivated(index + 1));
+    let memo = h.app().code;
+    assert_eq!(h.ui()[memo].selected_text(), "button");
+    assert_eq!(
+        h.ui()[memo].caret(),
+        super::offset_of(h.ui()[memo].text(), double.line, double.column),
+        "F4/activation selects the line's first match"
+    );
+    assert_eq!(h.app().find_index, Some(index));
+    let list = h.app().find_list;
+    let rows_count = h.ui()[list].len();
+    assert_eq!(rows_count, finds.len() + 2);
+    let rows: Vec<String> = (1..rows_count - 1)
+        .map(|row| h.ui()[list].text(row))
+        .collect();
+    let mut unique = rows.clone();
+    unique.sort();
+    unique.dedup();
+    assert_eq!(unique.len(), rows.len(), "no duplicate result rows");
+    let rows_count = h.ui()[list].len();
+    let last = h.ui()[list].text(rows_count - 1);
+    assert!(
+        last.starts_with(&format!("Total found: {total}    ")),
+        "{last}"
+    );
+}
+
+#[test]
+fn f4_and_shift_f4_cycle_the_find_results() {
+    let mut h = harness();
+    find_in_files(&mut h, "button1");
+    assert!(h.app().finds.len() >= 2, "button1 appears several times");
+    let lines: Vec<(String, usize)> = h
+        .app()
+        .finds
+        .iter()
+        .map(|hit| (hit.file.clone(), hit.line))
+        .collect();
+    let mut unique = lines.clone();
+    unique.dedup();
+    assert_eq!(unique.len(), lines.len(), "F4 steps through lines once");
+    h.press_key(Key::F(4), Modifiers::NONE);
+    let first = h.app().find_index.expect("F4 selects the first result");
+    h.press_key(Key::F(4), Modifiers::NONE);
+    let second = h.app().find_index.expect("F4 moves on");
+    assert_ne!(first, second);
+    h.press_key(Key::F(4), Modifiers::SHIFT);
+    assert_eq!(h.app().find_index, Some(first), "Shift+F4 goes back");
+    let memo = h.app().code;
+    assert_eq!(h.ui()[memo].selected_text(), "button1");
+}
+
+#[test]
+fn the_find_in_files_dialog_shows_the_measured_controls() {
+    let mut h = harness();
+    h.send(Msg::ShowFindInFiles);
+    let dialog = h.app().find_files.as_ref().expect("the dialog is open");
+    let (look_in, syntax, regex, file_types) = (
+        dialog.look_in_field(),
+        dialog.syntax(),
+        dialog.regex_check(),
+        dialog.file_types_field(),
+    );
+    assert_eq!(h.ui()[look_in].selection(), Some(0), "Current Project");
+    assert_eq!(h.ui()[syntax].len(), 2);
+    assert!(!h.ui()[regex].is_checked());
+    assert_eq!(h.ui()[file_types].text(), "*.*; *.cs");
+    h.send(Msg::FindFilesCancel);
+    assert!(h.app().find_files.is_none());
+}
+
+#[test]
+fn the_find_in_files_dialog_fits_its_contents_in_every_theme() {
+    let mut h = harness();
+    for theme in [ThemeChoice::Classic, ThemeChoice::Xp, ThemeChoice::Vista] {
+        h.send(Msg::Theme(theme));
+        h.send(Msg::ShowFindInFiles);
+        h.render();
+        let (form, labels, groups, buttons, checks, combos) = {
+            let dialog = h.app().find_files.as_ref().expect("the dialog is open");
+            (
+                dialog.form(),
+                dialog.labels(),
+                dialog.groups(),
+                dialog.buttons(),
+                dialog.checkboxes(),
+                dialog.combos(),
+            )
+        };
+        let outer = h.form_rect(form).expect("the dialog is placed");
+        let client = super::find_files::client_rect(outer, h.ui().theme());
+        let mut rects = Vec::new();
+        for handle in labels {
+            rects.push(h.widget_rect(handle).expect("a label is laid out"));
+        }
+        for handle in groups {
+            rects.push(h.widget_rect(handle).expect("a group is laid out"));
+        }
+        for handle in buttons {
+            rects.push(h.widget_rect(handle).expect("a button is laid out"));
+        }
+        for handle in checks {
+            rects.push(h.widget_rect(handle).expect("a check box is laid out"));
+        }
+        for handle in combos {
+            rects.push(h.widget_rect(handle).expect("a combo box is laid out"));
+        }
+        for rect in &rects {
+            assert!(
+                rect.x >= client.x
+                    && rect.y >= client.y
+                    && rect.right() <= client.right()
+                    && rect.bottom() <= client.bottom(),
+                "{theme:?}: {rect:?} is outside the client {client:?}"
+            );
+        }
+        let bottom = rects.iter().map(|rect| rect.bottom()).max().unwrap();
+        assert!(
+            client.bottom() - bottom >= 7,
+            "{theme:?}: only {} px below the buttons",
+            client.bottom() - bottom
+        );
+        h.send(Msg::FindFilesCancel);
+    }
+}
+
+#[test]
+fn find_in_files_dialog_and_results_snapshots() {
+    let mut h = harness();
+    for (theme, name) in [
+        (ThemeChoice::Classic, "workbench_find_files"),
+        (ThemeChoice::Xp, "workbench_find_files_xp"),
+        (ThemeChoice::Vista, "workbench_find_files_vista"),
+    ] {
+        h.send(Msg::Theme(theme));
+        h.send(Msg::ShowFindInFiles);
+        let what = h
+            .app()
+            .find_files
+            .as_ref()
+            .expect("the dialog is open")
+            .what_field();
+        h.ui()[what].set_text("button");
+        h.render();
+        h.assert_snapshot(name);
+        h.send(Msg::FindFilesCancel);
+    }
+    h.send(Msg::Theme(ThemeChoice::Classic));
+    h.send(Msg::ShowFindInFiles);
+    let what = h
+        .app()
+        .find_files
+        .as_ref()
+        .expect("the dialog is open")
+        .what_field();
+    h.ui()[what].set_text("button");
+    h.send(Msg::FindFilesSubmit);
+    h.render();
+    h.assert_snapshot("workbench_find_results");
+    h.send(Msg::Theme(ThemeChoice::Xp));
+    h.render();
+    h.assert_snapshot("workbench_find_results_xp");
+    h.send(Msg::Theme(ThemeChoice::Vista));
+    h.render();
+    h.assert_snapshot("workbench_find_results_vista");
+    h.send(Msg::Theme(ThemeChoice::Classic));
+}
