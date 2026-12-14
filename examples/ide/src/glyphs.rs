@@ -56,6 +56,25 @@ pub mod icon {
     /// The first of the eighteen member glyphs (six kinds × three access overlays), in
     /// kind-major order: class, method, field, property, event, namespace.
     pub const MEMBER_BASE: usize = 44;
+    /// The Data Access and Data Controls palette glyphs and the ten navigator buttons. They
+    /// follow the eighteen member glyphs, so `MEMBER_BASE` stays put.
+    pub const DATA_SOURCE: usize = 62;
+    pub const DATA_TABLE: usize = 63;
+    pub const DATA_QUERY: usize = 64;
+    pub const DBGRID: usize = 65;
+    pub const NAVIGATOR: usize = 66;
+    pub const DBEDIT: usize = 67;
+    pub const DBTEXT: usize = 68;
+    pub const NAV_FIRST: usize = 69;
+    pub const NAV_PRIOR: usize = 70;
+    pub const NAV_NEXT: usize = 71;
+    pub const NAV_LAST: usize = 72;
+    pub const NAV_INSERT: usize = 73;
+    pub const NAV_DELETE: usize = 74;
+    pub const NAV_EDIT: usize = 75;
+    pub const NAV_POST: usize = 76;
+    pub const NAV_CANCEL: usize = 77;
+    pub const NAV_REFRESH: usize = 78;
 }
 
 /// The image for a browsable member: the kind's base symbol with an access overlay in the
@@ -237,7 +256,227 @@ fn glyphs() -> Vec<Image> {
             images.push(member_glyph(kind, access).image());
         }
     }
+    for build in [
+        glyph_data_source as fn() -> Glyph,
+        glyph_data_table,
+        glyph_data_query,
+        glyph_dbgrid,
+        glyph_navigator,
+        glyph_dbedit,
+        glyph_dbtext,
+        glyph_nav_first,
+        glyph_nav_prior,
+        glyph_nav_next,
+        glyph_nav_last,
+        glyph_nav_insert,
+        glyph_nav_delete,
+        glyph_nav_edit,
+        glyph_nav_post,
+        glyph_nav_cancel,
+        glyph_nav_refresh,
+    ] {
+        images.push(build().image());
+    }
     images
+}
+
+/// A database cylinder with a small link arrow: `TDataSource`.
+fn glyph_data_source() -> Glyph {
+    let mut g = Glyph::new();
+    // Cylinder body and its two ellipse bands.
+    g.fill(3, 3, 8, 8, WHITE);
+    g.frame(3, 2, 8, 10, NAVY);
+    g.fill(3, 2, 8, 1, NAVY);
+    g.fill(4, 3, 6, 1, NAVY);
+    g.fill(4, 6, 6, 1, NAVY);
+    g.fill(4, 9, 6, 1, NAVY);
+    // The link arrow to the right.
+    g.line((10, 6), (14, 6), GREEN);
+    g.line((12, 4), (14, 6), GREEN);
+    g.line((12, 8), (14, 6), GREEN);
+    g
+}
+
+/// A table with a header band and two data rows: `TTable`.
+fn glyph_data_table() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(1, 2, 14, 12, WHITE);
+    g.frame(1, 2, 14, 12, BLACK);
+    g.fill(2, 3, 12, 3, NAVY);
+    g.fill(2, 6, 12, 1, BLACK);
+    g.fill(2, 9, 12, 1, SILVER);
+    g.fill(2, 12, 12, 1, SILVER);
+    for x in [5, 9, 13] {
+        g.fill(x, 3, 1, 11, BLACK);
+    }
+    g.fill(3, 7, 2, 1, GRAY);
+    g.fill(7, 7, 2, 1, GRAY);
+    g.fill(10, 10, 2, 1, GRAY);
+    g
+}
+
+/// A table with a magnifier: `TQuery`.
+fn glyph_data_query() -> Glyph {
+    let mut g = glyph_data_table();
+    // Clear the lower-right corner for the lens.
+    g.fill(8, 7, 7, 8, CLEAR);
+    g.frame(7, 7, 7, 7, RED);
+    g.fill(8, 8, 5, 5, WHITE);
+    g.line((13, 13), (15, 15), RED);
+    g
+}
+
+/// A data grid: header, indicator strip and three cells.
+fn glyph_dbgrid() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(1, 2, 14, 12, WHITE);
+    g.frame(1, 2, 14, 12, BLACK);
+    g.fill(1, 2, 14, 3, SILVER);
+    g.fill(1, 5, 14, 1, BLACK);
+    g.fill(4, 2, 1, 12, BLACK);
+    g.fill(8, 2, 1, 12, BLACK);
+    g.fill(12, 2, 1, 12, BLACK);
+    g.fill(2, 8, 2, 1, GRAY);
+    g.fill(5, 11, 3, 1, GRAY);
+    g.fill(9, 8, 3, 1, GRAY);
+    g.fill(13, 11, 2, 1, GRAY);
+    // The current-row marker in the indicator column.
+    g.play(2, 7, 4, GREEN);
+    g
+}
+
+/// A navigator strip: ten tiny buttons in a raised frame.
+fn glyph_navigator() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(1, 4, 14, 8, SILVER);
+    g.frame(1, 4, 14, 8, BLACK);
+    for x in (3..14).step_by(2) {
+        g.fill(x, 5, 1, 6, GRAY);
+    }
+    g.play(2, 6, 4, NAVY);
+    g
+}
+
+/// A single-line edit box with a caret: `TDBEdit`.
+fn glyph_dbedit() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(1, 4, 14, 8, WHITE);
+    g.frame(1, 4, 14, 8, BLACK);
+    g.fill(4, 6, 1, 4, BLACK);
+    g.fill(6, 6, 5, 1, NAVY);
+    g.fill(6, 9, 3, 1, GRAY);
+    g
+}
+
+/// A text label with a data link dot: `TDBText`.
+fn glyph_dbtext() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(2, 3, 5, 1, NAVY);
+    g.fill(1, 6, 9, 1, BLACK);
+    g.fill(1, 9, 7, 1, BLACK);
+    g.fill(1, 12, 8, 1, BLACK);
+    g.fill(11, 9, 4, 4, GREEN);
+    g
+}
+
+fn glyph_nav_first() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(3, 4, 2, 8, NAVY);
+    g.fill(5, 4, 1, 8, NAVY);
+    g.play(7, 4, 8, NAVY);
+    g.play(11, 4, 8, NAVY);
+    g
+}
+
+fn glyph_nav_prior() -> Glyph {
+    let mut g = Glyph::new();
+    g.play(4, 4, 8, NAVY);
+    g.play(9, 4, 8, NAVY);
+    g
+}
+
+fn glyph_nav_next() -> Glyph {
+    let mut g = Glyph::new();
+    // Mirror the renderer's left-pointing triangle: draw rows from the right.
+    for row in 0..8i32 {
+        let inset = (row - 4).abs();
+        let width = (4 - inset).max(0) + 1;
+        g.fill(11 - width, 4 + row, width, 1, NAVY);
+        g.fill(6 - width, 4 + row, width, 1, NAVY);
+    }
+    g
+}
+
+fn glyph_nav_last() -> Glyph {
+    let mut g = Glyph::new();
+    g.play(3, 4, 8, NAVY);
+    g.play(7, 4, 8, NAVY);
+    g.fill(11, 4, 2, 8, NAVY);
+    g.fill(14, 4, 1, 8, NAVY);
+    g
+}
+
+fn glyph_nav_insert() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(7, 2, 2, 12, GREEN);
+    g.fill(2, 7, 12, 2, GREEN);
+    g
+}
+
+fn glyph_nav_delete() -> Glyph {
+    let mut g = Glyph::new();
+    g.line((3, 3), (12, 12), RED);
+    g.line((12, 3), (3, 12), RED);
+    g.line((4, 3), (13, 12), RED);
+    g.line((11, 3), (2, 12), RED);
+    g
+}
+
+fn glyph_nav_edit() -> Glyph {
+    let mut g = Glyph::new();
+    g.line((3, 13), (11, 5), NAVY);
+    g.line((4, 13), (12, 5), NAVY);
+    g.fill(11, 3, 2, 2, YELLOW);
+    g.fill(2, 13, 3, 2, BLACK);
+    g
+}
+
+fn glyph_nav_post() -> Glyph {
+    let mut g = Glyph::new();
+    g.line((2, 8), (6, 12), GREEN);
+    g.line((3, 8), (6, 11), GREEN);
+    g.line((6, 12), (13, 4), GREEN);
+    g.line((7, 12), (13, 5), GREEN);
+    g
+}
+
+fn glyph_nav_cancel() -> Glyph {
+    let mut g = Glyph::new();
+    g.line((4, 4), (11, 11), RED);
+    g.line((11, 4), (4, 11), RED);
+    g
+}
+
+fn glyph_nav_refresh() -> Glyph {
+    let mut g = Glyph::new();
+    // Two arcs with arrowheads, drawn from short line segments.
+    for (x, y) in [(4, 4), (5, 3), (6, 2), (7, 2), (8, 3), (9, 4)] {
+        g.set(x, y, TEAL);
+    }
+    for (x, y) in [(11, 4), (12, 5), (12, 6), (11, 7), (10, 8), (9, 9)] {
+        g.set(x, y, TEAL);
+    }
+    for (x, y) in [(4, 11), (5, 12), (6, 13), (7, 13), (8, 12), (9, 11)] {
+        g.set(x, y, TEAL);
+    }
+    for (x, y) in [(3, 10), (3, 9), (2, 8), (2, 7), (3, 6), (4, 5)] {
+        g.set(x, y, TEAL);
+    }
+    g.line((10, 2), (12, 3), TEAL);
+    g.line((10, 2), (11, 5), TEAL);
+    g.line((5, 13), (3, 12), TEAL);
+    g.line((5, 13), (4, 10), TEAL);
+    g
 }
 
 /// A member's 16×16 base symbol plus the access badge. Original shapes only: a class box, a

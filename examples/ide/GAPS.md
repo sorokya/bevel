@@ -9,7 +9,8 @@ edits and a CB5-style non-visual component glyph. The panes are real `DockHost`/
 breakpoint mark margin and simple C++ syntax colouring through `Memo::highlighter`. The Object
 Inspector is a real two-column `PropertyGrid` with inline editors, drop-down lists and nested
 rows (item 5). ImageList and ActionList component editors are real dialogs driven by app
-models (item 17b).
+models (item 17b), and the Data Access/Data Controls components, the live DBGrid and Fields
+Editor run on a fake dataset (item 17c).
 
 The suggestions keep the design rules in `DESIGN.md`: retained widgets, `Handle<W>`,
 messages from user actions only, no `Rc<RefCell<…>>` in app code, no new dependencies, and
@@ -387,6 +388,32 @@ as VCL does. The editors are app code on the public widgets, not new common dial
 `OnExecute` handler stubs in the generated source; action links to other live controls'
 properties; standard action classes beyond the Edit/Window/Help sample; ImageList overlay
 images; and a drag/move UI for images inside the strip.
+
+### 17c. Data access and data controls at design time
+
+**Real behaviour.** The Data Access palette page carries TDataSource, TTable and TQuery, and
+the Data Controls page TDBGrid, TDBNavigator, TDBEdit and TDBText. The Object Inspector edits
+TTable's DatabaseName, TableName and Active; activating the table at design time fills a
+connected DBGrid in the form designer. Double-clicking the table opens the Fields Editor
+(`Form1->Table1`) with its navigator bar, persistent-field list and Add fields…/New field…/
+Add all fields/Select All/Delete menu; a persistent TField exposes FieldName, DisplayLabel,
+DisplayWidth, Alignment, ReadOnly and Visible, and DisplayLabel/Visible change the grid's
+columns live. Run → Run shows the designed form with a live DBNavigator.
+
+**Now (closed 2026-12-14).** `src/data_access.rs` owns three original in-memory tables
+(`customer.db`, `orders.db`, `parts.db`, thirty deterministic rows each), the table's
+DatabaseName/TableName/Active state, the persistent fields and the Fields Editor/Add Fields
+dialogs. The Object Inspector lists the full alphabetic CB5 published rows for TTable,
+TDataSource and TDBGrid; only DatabaseName, TableName and Active (and the DataSet/DataSource
+links) are functional, the rest hold and display their values. The DBGrid is bevel's `Grid` (the Data Desk's widget) and the navigator is a
+`ToolBar` of ten raised original 16×16 glyphs, disabled by the browse/edit state. The designer and the running form rebuild from the
+same model, so Active, field edits and navigator buttons stay in step.
+
+**Still wanted.** A real BDE/provider and database file I/O; calculated/aggregate fields with
+their expression editor; lookup fields and their `LookupDataSet` links; DBGrid column
+reordering and the Fields Editor's drag-to-reorder; master/detail and parameterised queries;
+and dataset-state rules beyond the demo's browse/edit enablement (for example Insert/Delete
+on an empty or read-only table).
 
 ### 18. Component palette scrolling and multiple rows
 

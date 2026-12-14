@@ -66,6 +66,22 @@ writing it to disk, including floating rectangles and auto-hide state.
   action's Caption/Enabled/Hint. The models and dialogs are `src/comp_editors.rs`; the
   layout is measured where an archived CB5 screenshot showed it, with derived details noted
   in [docs/milestones/M6.md](../../docs/milestones/M6.md).
+- **Data access at design time**: the **Data Access** page carries DataSource, Table and Query,
+  and the new **Data Controls** page DBGrid, DBNavigator, DBEdit and DBText, each with an
+  original 16×16 glyph. Form1 starts with Table1, DataSource1, DBGrid1, DBNavigator1,
+  DBEdit1 and DBText1 already connected. Table1's Object Inspector shows DatabaseName
+  (`BevelDemo`/`Sales`), TableName (`customer.db`/`orders.db`/`parts.db`, ~30 deterministic
+  rows each) and Active; toggling Active fills the designer's live DBGrid immediately, with
+  column headers and the ▶ current-row marker. The DBNavigator's ten original glyph buttons
+  (First, Prior, Next, Last, Insert, Delete, Edit, Post, Cancel, Refresh) move the current
+  row at run time after **Run → Run** on the designer. Double-clicking Table1 opens the
+  resizable `Form1->Table1` Fields Editor: a navigator bar, the persistent-field list, and a
+  context menu with Add fields… (a multi-select dialog), New field…, Add all fields, Select
+  All and Delete. Selecting a field shows FieldName/DisplayLabel/DisplayWidth/Alignment/
+  ReadOnly/Visible; DisplayLabel and Visible change the designer grid's columns live.
+  **File → New Data Module** creates DataModule2 in Unit2: a white design surface with
+  non-visual component glyphs and captions, its own document tab and a Project Manager entry.
+  The model, dialogs and running form live in `src/data_access.rs`.
 - **Unit1.cpp / Unit1.h**: live [`Memo`] widgets with the sample source, a C++Builder-style
   face-coloured breakpoint margin (`Memo::mark_margin`) and no line numbers by default; the
   margin follows their scroll position through the Memo's user-action `on_scroll`

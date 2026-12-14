@@ -194,6 +194,9 @@ pub struct ToolBar<M> {
     buttons: Vec<ToolButton<M>>,
     images: Option<ImageList>,
     flat: bool,
+    /// Always draws a push-button face behind every button, as a row of VCL `TSpeedButton`s
+    /// (the DB navigator), instead of the toolbar's usually flat normal state.
+    button_faces: bool,
     transparent: bool,
     list: bool,
     show_captions: bool,
@@ -224,6 +227,7 @@ impl<M: 'static> ToolBar<M> {
             buttons: Vec::new(),
             images: None,
             flat: false,
+            button_faces: false,
             transparent: false,
             list: false,
             show_captions: false,
@@ -257,6 +261,15 @@ impl<M: 'static> ToolBar<M> {
     /// Flat buttons, framed only under the pointer (VCL's `Flat`, IE4 and later).
     pub fn flat(mut self, flat: bool) -> Self {
         self.flat = flat;
+        self
+    }
+
+    /// Draws a push-button face behind every button in every theme, using
+    /// `Button.PushButton.*` in XP/Vista and the raised Classic bevel in Classic. VCL's
+    /// `TToolBar` normally paints a flat normal state; a row of `TSpeedButton`s (the DB
+    /// navigator) always shows its faces.
+    pub fn button_faces(mut self, faces: bool) -> Self {
+        self.button_faces = faces;
         self
     }
 
@@ -626,7 +639,7 @@ impl<M: 'static> ToolBar<M> {
         command_bar: CommandBarStyle,
     ) {
         let s = cx.scheme;
-        if command_bar.is_flat() {
+        if command_bar.is_flat() && !self.button_faces {
             self.paint_flat_button(cx, index, rect, metrics);
             return;
         }
@@ -675,7 +688,20 @@ impl<M: 'static> ToolBar<M> {
         };
         let sunken = held_main || button.down;
         let themed = cx.part_named("ToolBar.Button.Normal").is_some();
-        if themed {
+        if self.button_faces {
+            let name = if !enabled {
+                "Button.PushButton.Disabled"
+            } else if held_main || button.down {
+                "Button.PushButton.Pressed"
+            } else if hot {
+                "Button.PushButton.Hot"
+            } else {
+                "Button.PushButton.Normal"
+            };
+            if !cx.nine_slice_named(name, main) {
+                crate::frame::paint_button_edge(cx.list(), main, sunken, s);
+            }
+        } else if themed {
             let name = if !enabled {
                 "ToolBar.Button.Disabled"
             } else if held_main {
@@ -997,6 +1023,12 @@ mod tests {
             .x,
             command_bar::GRIP_WIDTH
         );
+    }
+
+    #[test]
+    fn always_drawn_button_faces_are_opt_in() {
+        assert!(!bar().button_faces);
+        assert!(bar().button_faces(true).button_faces);
     }
 
     #[test]

@@ -20,6 +20,7 @@ mod comp_editors;
 #[path = "../../shared/cpu.rs"]
 mod cpu;
 mod cpu_view;
+mod data_access;
 mod debug;
 mod env_options;
 #[path = "../../shared/eval.rs"]
@@ -122,6 +123,19 @@ mod prop {
     pub const MENU_ENABLED: PropertyId = PropertyId::new(43);
     pub const MENU_SHORTCUT: PropertyId = PropertyId::new(44);
     pub const MENU_VISIBLE: PropertyId = PropertyId::new(45);
+    // The Data Access/Data Controls rows and a persistent TField's rows.
+    pub const DATA_DATABASE: PropertyId = PropertyId::new(80);
+    pub const DATA_TABLE: PropertyId = PropertyId::new(81);
+    pub const DATA_ACTIVE: PropertyId = PropertyId::new(82);
+    pub const DATA_DATASET: PropertyId = PropertyId::new(83);
+    pub const DATA_DATASOURCE: PropertyId = PropertyId::new(84);
+    pub const DATA_FIELD: PropertyId = PropertyId::new(85);
+    pub const FIELD_NAME: PropertyId = PropertyId::new(90);
+    pub const FIELD_LABEL: PropertyId = PropertyId::new(91);
+    pub const FIELD_WIDTH: PropertyId = PropertyId::new(92);
+    pub const FIELD_ALIGN: PropertyId = PropertyId::new(93);
+    pub const FIELD_READONLY: PropertyId = PropertyId::new(94);
+    pub const FIELD_VISIBLE: PropertyId = PropertyId::new(95);
 }
 
 /// The Events page's rows, in order.
@@ -243,6 +257,14 @@ pub enum Kind {
     ImageList,
     /// A non-visual `TActionList`; double-clicking its glyph opens its editor.
     ActionList,
+    /// The fake database's `TTable`; double-clicking its glyph opens the Fields Editor.
+    Table,
+    Query,
+    DataSource,
+    DBGrid,
+    DBNavigator,
+    DBEdit,
+    DBText,
 }
 
 /// One item of the designed `TMainMenu`, a tree the Menu Designer and Object Inspector edit.
@@ -389,6 +411,12 @@ pub struct Component {
     pub action: Option<String>,
     /// The control's hint; a linked action copies it on assignment.
     pub hint: String,
+    /// `TDataSource.DataSet`: the table component's name.
+    pub data_set: String,
+    /// `DBGrid`/`DBNavigator`/`DBEdit`/`DBText`'s `DataSource` link.
+    pub data_source: String,
+    /// `DBEdit`/`DBText`'s `DataField`.
+    pub data_field: String,
 }
 
 impl Component {
@@ -412,6 +440,9 @@ impl Component {
             cursor: 0,
             action: None,
             hint: String::new(),
+            data_set: String::new(),
+            data_source: String::new(),
+            data_field: String::new(),
         }
     }
 
@@ -438,6 +469,11 @@ impl Component {
             Kind::MainMenu => Size::new(32, 32),
             Kind::ImageList => Size::new(32, 32),
             Kind::ActionList => Size::new(32, 32),
+            Kind::Table | Kind::Query | Kind::DataSource => Size::new(32, 32),
+            Kind::DBGrid => Size::new(200, 80),
+            Kind::DBNavigator => Size::new(250, 25),
+            Kind::DBEdit => Size::new(120, 21),
+            Kind::DBText => Size::new(100, 14),
         }
     }
 
@@ -453,6 +489,13 @@ impl Component {
             Kind::MainMenu => "TMainMenu",
             Kind::ImageList => "TImageList",
             Kind::ActionList => "TActionList",
+            Kind::Table => "TTable",
+            Kind::Query => "TQuery",
+            Kind::DataSource => "TDataSource",
+            Kind::DBGrid => "TDBGrid",
+            Kind::DBNavigator => "TDBNavigator",
+            Kind::DBEdit => "TDBEdit",
+            Kind::DBText => "TDBText",
         }
     }
 
@@ -471,6 +514,8 @@ pub enum Msg {
     Exit,
     About,
     NewUnit,
+    /// File → New Data Module: a DataModule2 design surface in Unit2.
+    NewDataModule,
     /// File → New Items opened the object repository.
     ShowNewItems,
     /// A user action in the New Items dialog.
@@ -600,6 +645,26 @@ pub enum Msg {
     ActionList(comp_editors::ActionListAction),
     /// The Standard Action Classes dialog closed with OK or Cancel.
     StandardActionResult(bevel::ModalResult),
+    /// One of the DBNavigator's ten buttons (0 First … 9 Refresh).
+    DataNav(u8),
+    /// The design-time or running DBGrid selected a row.
+    DataGridSelect(usize),
+    /// A cell edited in the design-time or running DBGrid.
+    DataCellEdited(usize, usize, String),
+    /// The running form's DBEdit changed: post the current field's value.
+    DataDbEditChanged(String),
+    /// The Fields Editor's floating window: right-click.
+    FieldContext(Point),
+    /// Add fields.../New field.../Add all fields/Select All/Delete.
+    FieldAction(u8),
+    /// The Fields Editor's navigator (0 First … 3 Last).
+    FieldNav(u8),
+    /// The Fields Editor's field list selection.
+    FieldSelected(Option<usize>),
+    /// The Add Fields dialog closed with OK or Cancel.
+    AddFieldsResult(bevel::ModalResult),
+    /// The running data form closed.
+    RuntimeClosed,
     /// A user edit in the Menu Designer window.
     Menu(MenuPreviewEvent),
     /// Right-click in the Menu Designer window.
@@ -698,6 +763,12 @@ pub struct Ide {
     /// The row whose colour dialog is open.
     color_target: Option<PropertyId>,
     surface: Handle<DesignSurface<Msg>>,
+    /// The fake dataset, its Fields Editor and the running form.
+    data: data_access::DataModel,
+    /// The shared 16×16 glyph list, for the navigators and data-module glyphs.
+    images: bevel::ImageList,
+    /// The DataModule2 document tab, once File → New Data Module has created it.
+    data_module: Option<Handle<DockPanel>>,
     /// The designed form's main menu tree, and the Menu Designer's open/selected paths.
     menu_items: Vec<MenuItemModel>,
     menu_selection: Option<Vec<usize>>,
@@ -901,7 +972,7 @@ mod theme_fonts {
 
 /// The component palette's pages and their stand-in buttons. Real palettes have dozens of
 /// components per page and scroll arrows; these rows are representative, not exhaustive.
-const PALETTE_PAGES: [(&str, &[(&str, usize)]); 6] = [
+const PALETTE_PAGES: [(&str, &[(&str, usize)]); 7] = [
     (
         "Standard",
         &[
@@ -971,9 +1042,9 @@ const PALETTE_PAGES: [(&str, &[(&str, usize)]); 6] = [
         "Data Access",
         &[
             ("Pointer", icon::POINTER),
-            ("DataSource", icon::OBJECT),
-            ("Table", icon::LIST),
-            ("Query", icon::LIST),
+            ("DataSource", icon::DATA_SOURCE),
+            ("Table", icon::DATA_TABLE),
+            ("Query", icon::DATA_QUERY),
             ("StoredProc", icon::LIST),
             ("Database", icon::FOLDER),
             ("Session", icon::CLASS),
@@ -981,6 +1052,22 @@ const PALETTE_PAGES: [(&str, &[(&str, usize)]); 6] = [
             ("UpdateSQL", icon::EDIT),
             ("FieldDefs", icon::UNIT),
             ("Report", icon::MEMO),
+        ],
+    ),
+    (
+        "Data Controls",
+        &[
+            ("Pointer", icon::POINTER),
+            ("DBGrid", icon::DBGRID),
+            ("DBNavigator", icon::NAVIGATOR),
+            ("DBEdit", icon::DBEDIT),
+            ("DBText", icon::DBTEXT),
+            ("DBComboBox", icon::COMBO),
+            ("DBListBox", icon::LIST),
+            ("DBCheckBox", icon::CHECK),
+            ("DBMemo", icon::MEMO),
+            ("DBImage", icon::IMAGE),
+            ("DBLookupList", icon::TREE),
         ],
     ),
     (
@@ -1038,6 +1125,7 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
                         .default(true),
                 )
                 .item(item("New &Unit", Msg::NewUnit))
+                .item(item("New &Data Module", Msg::NewDataModule))
                 .item(item("New &Form", Msg::Status("New Form")))
                 .item(item("New &Application", Msg::Status("New Application")))
                 .separator()
@@ -3107,6 +3195,9 @@ impl Ide {
         if c.kind == Kind::ActionList {
             return comp_editors::action_list_rows(c, &self.editors.action_list);
         }
+        if let Some(rows) = data_access::property_rows(&self.data, c.kind, c) {
+            return rows;
+        }
         let mut rows = vec![
             PropertyRow::text("Name", c.name.clone()).id(prop::NAME),
             PropertyRow::text("Caption", c.caption.clone()).id(prop::CAPTION),
@@ -3167,6 +3258,10 @@ impl Ide {
             Kind::Timer => ("(none)", "Timer1Timer", "(none)"),
             Kind::MainMenu => ("(none)", "(none)", "(none)"),
             Kind::ImageList | Kind::ActionList => ("(none)", "(none)", "(none)"),
+            Kind::Table | Kind::Query | Kind::DataSource => ("(none)", "(none)", "(none)"),
+            Kind::DBGrid | Kind::DBNavigator | Kind::DBEdit | Kind::DBText => {
+                ("(none)", "(none)", "(none)")
+            }
         };
         let values = [
             click, change, create, "(none)", "(none)", "(none)", "(none)",
@@ -3218,6 +3313,7 @@ impl Ide {
         }
         self.menu_selection = None;
         self.editors.selected_action = None;
+        self.data.selected_field = None;
         self.selection = if self.components[index].kind == Kind::Form {
             Vec::new()
         } else {
@@ -3257,6 +3353,27 @@ impl Ide {
         }
         if id == prop::ACTION_IMAGES {
             self.apply_action_list_images(ui, value);
+            return;
+        }
+        if matches!(
+            id,
+            prop::DATA_DATABASE
+                | prop::DATA_TABLE
+                | prop::DATA_ACTIVE
+                | prop::DATA_DATASET
+                | prop::DATA_DATASOURCE
+                | prop::DATA_FIELD
+        ) || matches!(
+            id,
+            prop::FIELD_NAME
+                | prop::FIELD_LABEL
+                | prop::FIELD_WIDTH
+                | prop::FIELD_ALIGN
+                | prop::FIELD_READONLY
+                | prop::FIELD_VISIBLE
+        ) || id.get() >= 100
+        {
+            self.apply_data_property(ui, id, value);
             return;
         }
         self.push_undo(ui);
@@ -3390,6 +3507,85 @@ impl Ide {
         ui[self.status].set_text(3, format!("{name}.Font = {detail}"));
     }
 
+    /// Applies an Object Inspector edit to a data component or a persistent field, then
+    /// repaints the designer's DBGrid and the running form so they change live.
+    fn apply_data_property(&mut self, ui: &mut Ui<Msg>, id: PropertyId, value: &Value) {
+        self.push_undo(ui);
+        if id.get() >= 100 {
+            let component = self.components[self.selected].id;
+            self.data.set_extra(component, id, value.clone());
+        } else {
+            match id {
+                prop::DATA_DATABASE => {
+                    if let Some(index) = value.as_index() {
+                        self.data.database = index.min(data_access::ALIASES.len() - 1);
+                    }
+                }
+                prop::DATA_TABLE => {
+                    if let Some(index) = value.as_index() {
+                        self.data.select_table(index);
+                    }
+                }
+                prop::DATA_ACTIVE => {
+                    if let Some(active) = value.as_bool() {
+                        self.data.set_active(active);
+                    }
+                }
+                prop::DATA_DATASET => {
+                    if let Some(index) = value.as_index()
+                        && let Some(name) = self.data.table_names().get(index).cloned()
+                        && let Some(component) = self.components.get_mut(self.selected)
+                    {
+                        component.data_set = name;
+                    }
+                }
+                prop::DATA_DATASOURCE => {
+                    if let Some(index) = value.as_index()
+                        && let Some(component) = self.components.get_mut(self.selected)
+                    {
+                        component.data_source = if index == 0 {
+                            component.data_source.clone()
+                        } else {
+                            "DataSource1".to_owned()
+                        };
+                    }
+                }
+                prop::DATA_FIELD => {
+                    if let Some(index) = value.as_index()
+                        && let Some(name) = self.data.column_names().get(index).cloned()
+                        && let Some(component) = self.components.get_mut(self.selected)
+                    {
+                        component.data_field = name;
+                    }
+                }
+                _ => {
+                    if !data_access::apply_field_property(&mut self.data, id, value) {
+                        return;
+                    }
+                }
+            }
+        }
+        self.data.refresh_editor(ui);
+        self.refresh_inspector(ui);
+        self.sync_design(ui);
+        self.data.sync_running(ui);
+        let name = self.components[self.selected].name.clone();
+        let label = if matches!(
+            id,
+            prop::FIELD_NAME
+                | prop::FIELD_LABEL
+                | prop::FIELD_WIDTH
+                | prop::FIELD_ALIGN
+                | prop::FIELD_READONLY
+                | prop::FIELD_VISIBLE
+        ) {
+            format!("Table1.{}", data_access::field_label(id))
+        } else {
+            format!("{name}.{}", property_label(id))
+        };
+        ui[self.status].set_text(3, format!("{label} changed"));
+    }
+
     fn apply_color(&mut self, ui: &mut Ui<Msg>, color: Color) {
         let Some(target) = self.color_target.take() else {
             return;
@@ -3398,6 +3594,16 @@ impl Ide {
             self.editors.image_list.bk_color = color;
             self.refresh_inspector(ui);
             ui[self.status].set_text(3, format!("ImageList1.BkColor = {}", color.to_hex()));
+            return;
+        }
+        if target.get() >= 100 {
+            let component = self.components[self.selected].id;
+            self.data.set_extra(component, target, Value::Color(color));
+            self.refresh_inspector(ui);
+            self.sync_design(ui);
+            let name = self.components[self.selected].name.clone();
+            let label = data_access::extra_name(target).unwrap_or("Color");
+            ui[self.status].set_text(3, format!("{name}.{label} = {}", color.to_hex()));
             return;
         }
         let c = &mut self.components[self.selected];
@@ -3604,6 +3810,107 @@ impl Ide {
         }
     }
 
+    /// Opens (or brings forward) Table1's Fields Editor, a floating tool window with a
+    /// navigator bar and a field list.
+    fn open_fields_editor(&mut self, ui: &mut Ui<Msg>) {
+        if let Some(editor) = &self.data.editor {
+            ui.show_panel(editor.panel);
+            ui.activate_panel(editor.panel);
+            self.data.refresh_editor(ui);
+            ui[self.status].set_text(3, "Form1->Table1");
+            return;
+        }
+        let editor = data_access::show_fields_editor(ui, self.dock, &self.images, &self.data);
+        self.data.editor = Some(editor);
+        self.data.refresh_editor(ui);
+        ui[self.status].set_text(3, "Form1->Table1");
+    }
+
+    /// Handles the Fields Editor's context menu and its Add Fields dialog.
+    fn field_action(&mut self, action: u8, ui: &mut Ui<Msg>) {
+        match action {
+            0 => {
+                if self.data.add_fields.is_none() {
+                    self.data.add_fields =
+                        Some(data_access::show_add_fields(ui, self.form, &self.data));
+                }
+            }
+            1 => {
+                self.data.new_field();
+                self.data.refresh_editor(ui);
+                self.refresh_inspector(ui);
+                self.sync_design(ui);
+                ui[self.status].set_text(3, "New field added");
+            }
+            2 => {
+                self.data.add_all_fields();
+                self.data.refresh_editor(ui);
+                self.refresh_inspector(ui);
+                self.sync_design(ui);
+                ui[self.status].set_text(3, "All fields added");
+            }
+            3 => {
+                if let Some(editor) = &self.data.editor {
+                    let rows = self.data.fields.len();
+                    for row in 0..rows {
+                        ui[editor.list].set_row_selected(row, true);
+                    }
+                }
+            }
+            _ => {
+                let selected = self
+                    .data
+                    .editor
+                    .as_ref()
+                    .map(|editor| ui[editor.list].selected_rows())
+                    .unwrap_or_default();
+                self.data.delete_fields(&selected);
+                self.data.refresh_editor(ui);
+                self.refresh_inspector(ui);
+                self.sync_design(ui);
+                ui[self.status].set_text(3, "Fields deleted");
+            }
+        }
+    }
+
+    /// The Fields Editor's navigator buttons select a field row.
+    fn field_nav(&mut self, command: u8, ui: &mut Ui<Msg>) {
+        let Some(editor) = &mut self.data.editor else {
+            return;
+        };
+        if self.data.fields.is_empty() {
+            return;
+        }
+        let last = self.data.fields.len() - 1;
+        let current = editor.selected.unwrap_or(0);
+        editor.selected = Some(match command {
+            0 => 0,
+            1 => current.saturating_sub(1),
+            2 => (current + 1).min(last),
+            _ => last,
+        });
+        let row = editor.selected.unwrap_or(0);
+        ui[editor.list].select(Some(row));
+        ui[editor.list].set_row_selected(row, true);
+        self.data.selected_field = Some(row);
+        self.refresh_inspector(ui);
+    }
+
+    /// Applies one DBNavigator button at design time or on the running form.
+    fn data_navigate(&mut self, command: u8, ui: &mut Ui<Msg>) {
+        self.data.navigate(command);
+        self.data.refresh_editor(ui);
+        self.sync_design(ui);
+        self.data.sync_running(ui);
+        let name = data_access::NAV_BUTTONS
+            .get(command as usize)
+            .map_or("Refresh", |(label, _)| *label);
+        ui[self.status].set_text(
+            3,
+            format!("DBNavigator1: {name} (row {})", self.data.row + 1),
+        );
+    }
+
     /// Shows and activates the separate Menu Designer tool window.
     fn show_menu_designer(&mut self, ui: &mut Ui<Msg>) {
         let designer = match self.menu_designer {
@@ -3663,6 +3970,10 @@ impl Ide {
         }
         if self.editors.selected_action.is_some() {
             ui[self.status].set_text(3, comp_editors::action_property_label(id).to_owned());
+            return;
+        }
+        if self.data.selected_field.is_some() {
+            ui[self.status].set_text(3, format!("Table1.{}", data_access::field_label(id)));
             return;
         }
         let name = self.components[self.selected].name.clone();
@@ -4130,9 +4441,8 @@ impl Ide {
     fn run_new_item(&mut self, item: new_items::Item, ui: &mut Ui<Msg>) {
         match item.kind {
             ItemKind::Form | ItemKind::Frame => self.add_form_document(item.kind, ui),
-            ItemKind::Unit | ItemKind::DataModule | ItemKind::Thread => {
-                self.add_unit_document(item.kind, ui)
-            }
+            ItemKind::DataModule => self.add_data_module(ui),
+            ItemKind::Unit | ItemKind::Thread => self.add_unit_document(item.kind, ui),
             _ => {
                 let text = format!("{}: the demo does not build this item", item.description);
                 self.log_message(ui, "Hint", &text, "Project1", "1");
@@ -4231,6 +4541,50 @@ impl Ide {
         ui[self.status].set_text(3, &text);
     }
 
+    /// File → New Data Module: Unit2's DataModule2 design surface (a white form with CB5
+    /// non-visual component glyphs and their captions), its own document tab and a Project
+    /// Manager entry under Unit2.cpp.
+    fn add_data_module(&mut self, ui: &mut Ui<Msg>) {
+        if let Some(panel) = self.data_module {
+            ui.show_panel(panel);
+            ui.activate_panel(panel);
+            ui[self.status].set_text(3, "DataModule2");
+            return;
+        }
+        self.add_unit_document(ItemKind::DataModule, ui);
+        let (doc, scroll) = ui.dock_document(
+            self.dock,
+            DockPanel::new("DataModule2").id("datamodule2"),
+            ScrollBox::new().fill_viewport(true),
+        );
+        let surface = ui.add(
+            scroll,
+            DesignSurface::new()
+                .auto_size(true)
+                .form_caption("DataModule2")
+                .form_size(280, 160)
+                .grid(Some(8))
+                .snap(true)
+                .guides(false)
+                .keyboard_style(DesignKeyboard::Vcl)
+                .handle_style(bevel::HandleStyle::Solid)
+                .form_color(Some(data_access::data_module_color()))
+                .on_event(|_| Msg::Status("DataModule2")),
+        );
+        ui[surface].set_items(data_access::data_module_items(&self.images));
+        if let Some(unit) = self.project_model.units.last_mut() {
+            unit.form = "DataModule2".to_owned();
+            unit.form_key = "datamodule2".to_owned();
+            unit.form_doc = Some(doc);
+        }
+        self.project_model.refresh(&mut ui[self.project]);
+        self.data_module = Some(doc);
+        ui.activate_panel(doc);
+        let text = "Created DataModule2 in Unit2".to_owned();
+        self.log_message(ui, "Hint", &text, "Unit2.cpp", "1");
+        ui[self.status].set_text(3, &text);
+    }
+
     fn add_form_document(&mut self, kind: ItemKind, ui: &mut Ui<Msg>) {
         let number = self.next_form;
         self.next_form += 1;
@@ -4249,7 +4603,7 @@ impl Ide {
             DesignSurface::new()
                 .auto_size(true)
                 .form_caption(caption.clone())
-                .form_size(420, 220)
+                .form_size(560, 360)
                 .grid(Some(8))
                 .snap(true)
                 .guides(false)
@@ -4347,17 +4701,50 @@ impl Ide {
                     }
                     DesignItem::control(component.id, rect, widget)
                 }
-                Kind::Timer | Kind::MainMenu | Kind::ImageList | Kind::ActionList => {
+                Kind::DBGrid => DesignItem::control(
+                    component.id,
+                    rect,
+                    self.data
+                        .grid()
+                        .bounds(0, 0, component.width, component.height),
+                ),
+                Kind::DBNavigator => {
+                    DesignItem::control(component.id, rect, self.data.navigator(&self.images))
+                }
+                Kind::DBEdit => DesignItem::control(
+                    component.id,
+                    rect,
+                    Edit::new(self.data.current_field(&component.data_field))
+                        .enabled(component.enabled),
+                ),
+                Kind::DBText => DesignItem::control(
+                    component.id,
+                    rect,
+                    Label::new(self.data.current_field(&component.data_field))
+                        .enabled(component.enabled),
+                ),
+                Kind::Timer
+                | Kind::MainMenu
+                | Kind::ImageList
+                | Kind::ActionList
+                | Kind::Table
+                | Kind::Query
+                | Kind::DataSource => {
                     let mut item =
                         DesignItem::component(component.id, rect, component.name.clone());
                     let glyph = match component.kind {
-                        Kind::MainMenu => &self.menu_glyph,
-                        Kind::ImageList => &self.image_list_glyph,
-                        Kind::ActionList => &self.action_list_glyph,
-                        _ => &self.timer_glyph,
+                        Kind::MainMenu => self.menu_glyph.clone(),
+                        Kind::ImageList => self.image_list_glyph.clone(),
+                        Kind::ActionList => self.action_list_glyph.clone(),
+                        Kind::Table | Kind::Query | Kind::DataSource => {
+                            data_access::glyph_for(component.kind)
+                                .and_then(|glyph| self.images.get(glyph))
+                                .cloned()
+                        }
+                        _ => self.timer_glyph.clone(),
                     };
                     if let Some(glyph) = glyph {
-                        item = item.glyph(glyph.clone());
+                        item = item.glyph(glyph);
                     }
                     item
                 }
@@ -4520,6 +4907,13 @@ impl Ide {
             Kind::MainMenu => "MainMenu",
             Kind::ImageList => "ImageList",
             Kind::ActionList => "ActionList",
+            Kind::Table => "Table",
+            Kind::Query => "Query",
+            Kind::DataSource => "DataSource",
+            Kind::DBGrid => "DBGrid",
+            Kind::DBNavigator => "DBNavigator",
+            Kind::DBEdit => "DBEdit",
+            Kind::DBText => "DBText",
             _ => Component::type_name(kind),
         };
         let count = self
@@ -4538,7 +4932,13 @@ impl Ide {
         let name = self.next_name(kind);
         let size = if matches!(
             kind,
-            Kind::Timer | Kind::MainMenu | Kind::ImageList | Kind::ActionList
+            Kind::Timer
+                | Kind::MainMenu
+                | Kind::ImageList
+                | Kind::ActionList
+                | Kind::Table
+                | Kind::Query
+                | Kind::DataSource
         ) {
             Component::default_size(kind)
         } else {
@@ -4548,9 +4948,14 @@ impl Ide {
             kind,
             &name,
             match kind {
-                Kind::Edit | Kind::Timer | Kind::MainMenu | Kind::ImageList | Kind::ActionList => {
-                    ""
-                }
+                Kind::Edit
+                | Kind::Timer
+                | Kind::MainMenu
+                | Kind::ImageList
+                | Kind::ActionList
+                | Kind::Table
+                | Kind::Query
+                | Kind::DataSource => "",
                 _ => &name,
             },
             rect.x.max(0),
@@ -4559,6 +4964,14 @@ impl Ide {
             size.height.max(8),
         );
         component.id = self.next_id;
+        match kind {
+            Kind::DataSource => component.data_set = "Table1".to_owned(),
+            Kind::DBGrid | Kind::DBNavigator | Kind::DBEdit | Kind::DBText => {
+                component.data_source = "DataSource1".to_owned();
+                component.data_field = "CustNo".to_owned();
+            }
+            _ => {}
+        }
         self.next_id += 1;
         let id = component.id;
         self.components.push(component);
@@ -5282,18 +5695,33 @@ impl Application for Ide {
             memos.set_mark_image(debug::DISABLED_MARK, Some(debug::disabled_image()));
         }
         let mut components = vec![
-            Component::new(Kind::Form, "Form1", "Form1", 0, 0, 420, 220).with_id(0),
+            Component::new(Kind::Form, "Form1", "Form1", 0, 0, 560, 360).with_id(0),
             Component::new(Kind::Button, "Button1", "&OK", 16, 18, 104, 27).with_id(1),
             Component::new(Kind::Edit, "Edit1", "Design me", 16, 56, 160, 21).with_id(2),
             Component::new(Kind::Label, "Label1", "Name:", 16, 88, 90, 14).with_id(3),
             Component::new(Kind::CheckBox, "CheckBox1", "Show &grid", 16, 108, 130, 17).with_id(4),
-            Component::new(Kind::Timer, "Timer1", "", 232, 24, 32, 32).with_id(5),
-            Component::new(Kind::MainMenu, "MainMenu1", "", 232, 80, 32, 32).with_id(6),
-            Component::new(Kind::ImageList, "ImageList1", "", 232, 136, 32, 32).with_id(7),
-            Component::new(Kind::ActionList, "ActionList1", "", 232, 176, 32, 32).with_id(8),
+            Component::new(Kind::Timer, "Timer1", "", 340, 176, 32, 32).with_id(5),
+            Component::new(Kind::MainMenu, "MainMenu1", "", 420, 176, 32, 32).with_id(6),
+            Component::new(Kind::ImageList, "ImageList1", "", 500, 176, 32, 32).with_id(7),
+            Component::new(Kind::ActionList, "ActionList1", "", 340, 248, 32, 32).with_id(8),
+            Component::new(Kind::Table, "Table1", "", 420, 248, 32, 32).with_id(9),
+            Component::new(Kind::DataSource, "DataSource1", "", 500, 248, 32, 32).with_id(10),
+            Component::new(Kind::DBGrid, "DBGrid1", "", 16, 164, 300, 150).with_id(11),
+            Component::new(Kind::DBNavigator, "DBNavigator1", "", 16, 132, 250, 25).with_id(12),
+            Component::new(Kind::DBEdit, "DBEdit1", "", 276, 18, 128, 21).with_id(13),
+            Component::new(Kind::DBText, "DBText1", "", 276, 46, 128, 14).with_id(14),
         ];
         // A new form's Color is clBtnFace.
         components[0].color = scheme.button_face;
+        components[9].data_set = String::new();
+        components[10].data_set = "Table1".to_owned();
+        for component in &mut components[11..=12] {
+            component.data_source = "DataSource1".to_owned();
+        }
+        components[13].data_source = "DataSource1".to_owned();
+        components[13].data_field = "CustNo".to_owned();
+        components[14].data_source = "DataSource1".to_owned();
+        components[14].data_field = "Company".to_owned();
         // C++Builder shows compile and link progress in its progress box, not in Messages.
         // A fresh project's pane holds only the demo's own hint.
         let output = vec![[
@@ -5331,6 +5759,9 @@ impl Application for Ide {
             events,
             color_target: None,
             surface,
+            data: data_access::DataModel::new(),
+            images: images.clone(),
+            data_module: None,
             menu_items: Vec::new(),
             menu_selection: None,
             menu_open: Vec::new(),
@@ -5342,7 +5773,7 @@ impl Application for Ide {
             pending: None,
             undo: Vec::new(),
             redo: Vec::new(),
-            next_id: 9,
+            next_id: 15,
             timer_glyph: images.get(icon::TIMER).cloned(),
             image_list_glyph: images.get(icon::IMAGELIST).cloned(),
             action_list_glyph: images.get(icon::ACTIONLIST).cloned(),
@@ -5473,6 +5904,7 @@ impl Application for Ide {
                 );
             }
             Msg::NewUnit => self.add_unit_document(ItemKind::Unit, ui),
+            Msg::NewDataModule => self.add_data_module(ui),
             Msg::ShowNewItems => self.open_new_items(ui),
             Msg::ShowProjectOptions => self.open_project_options(ui),
             Msg::ProjectOptions(action) => {
@@ -5657,6 +6089,18 @@ impl Application for Ide {
                 ui[self.status].set_text(3, "Saved");
             }
             Msg::Run => {
+                // Running from the form designer shows the live data form, as CB5 ran the
+                // designed form. Running from a code page keeps the simulated debugger.
+                if ui[self.dock].active_document_id() == Some("form") {
+                    if let Some(running) = self.data.running.take() {
+                        ui.close(running.form);
+                    }
+                    let running =
+                        data_access::show_runtime(ui, &self.data, self.form, &self.images);
+                    self.data.running = Some(running);
+                    self.data.sync_running(ui);
+                    self.sync_design(ui);
+                }
                 let title = self.project_state.title.clone();
                 self.debugger
                     .events
@@ -5966,6 +6410,16 @@ impl Application for Ide {
                     Msg::ColorPicked,
                 );
             }
+            Msg::PropertyActivated(id) if data_access::extra_is_color(id) => {
+                let component = self.components[self.selected].id;
+                let color = self
+                    .data
+                    .extra(component, id)
+                    .and_then(Value::as_color)
+                    .unwrap_or(Color::rgb(0xffffff));
+                self.color_target = Some(id);
+                ui.color_dialog(self.form, color, Msg::ColorPicked);
+            }
             Msg::PropertyActivated(_) => {
                 ui[self.status].set_text(3, "would open a dialog");
             }
@@ -5993,6 +6447,79 @@ impl Application for Ide {
                 DesignEvent::TabOrder(_) | DesignEvent::TabOrderDone => {}
             },
             Msg::EditComponent(id) => self.edit_component(id, ui),
+            Msg::DataNav(command) => self.data_navigate(command, ui),
+            Msg::DataGridSelect(row) => {
+                self.data.set_row(row);
+                self.sync_design(ui);
+                self.data.sync_running(ui);
+            }
+            Msg::DataCellEdited(row, col, text) => {
+                if self.data.set_cell(row, col, text) {
+                    self.sync_design(ui);
+                    self.data.sync_running(ui);
+                }
+            }
+            Msg::DataDbEditChanged(text) => {
+                let field = self
+                    .components
+                    .iter()
+                    .find(|component| component.kind == Kind::DBEdit)
+                    .map(|component| component.data_field.clone())
+                    .unwrap_or_else(|| "CustNo".to_owned());
+                let column = self
+                    .data
+                    .columns()
+                    .iter()
+                    .position(|column| column.name == field);
+                if let Some(column) = column {
+                    let row = self.data.row;
+                    if self.data.set_cell(row, column, text) {
+                        self.sync_design(ui);
+                        self.data.sync_running(ui);
+                    }
+                }
+            }
+            Msg::FieldContext(point) => {
+                if let Some(editor) = &self.data.editor
+                    && let Some(form) = ui.floating_form(editor.panel)
+                {
+                    ui.popup_menu(form, data_access::context_menu(), point);
+                }
+            }
+            Msg::FieldAction(action) => self.field_action(action, ui),
+            Msg::FieldNav(command) => self.field_nav(command, ui),
+            Msg::FieldSelected(row) => {
+                let row = row.filter(|index| *index < self.data.fields.len());
+                if let Some(editor) = &mut self.data.editor {
+                    editor.selected = row;
+                }
+                if let Some(row) = row {
+                    self.data.selected_field = Some(row);
+                }
+                self.refresh_inspector(ui);
+            }
+            Msg::AddFieldsResult(result) => {
+                let Some(dialog) = self.data.add_fields.take() else {
+                    return;
+                };
+                if result == bevel::ModalResult::Ok {
+                    let names: Vec<String> = ui[dialog.list]
+                        .selected_rows()
+                        .into_iter()
+                        .filter_map(|row| dialog.candidates.get(row).cloned())
+                        .collect();
+                    self.data.add_fields(&names);
+                    self.data.refresh_editor(ui);
+                    self.refresh_inspector(ui);
+                    self.sync_design(ui);
+                    self.data.sync_running(ui);
+                    ui[self.status].set_text(3, format!("Added {} persistent fields", names.len()));
+                }
+                ui.close(dialog.form);
+            }
+            Msg::RuntimeClosed => {
+                self.data.running = None;
+            }
             Msg::ImageList(action) => self.handle_image_list_action(action, ui),
             Msg::ImageListResult(result) => self.finish_image_list_editor(result, ui),
             Msg::ActionList(action) => self.handle_action_list_action(action, ui),
@@ -6115,6 +6642,13 @@ impl Application for Ide {
                     "MainMenu" => Some(Kind::MainMenu),
                     "ImageList" => Some(Kind::ImageList),
                     "ActionList" => Some(Kind::ActionList),
+                    "Table" => Some(Kind::Table),
+                    "Query" => Some(Kind::Query),
+                    "DataSource" => Some(Kind::DataSource),
+                    "DBGrid" => Some(Kind::DBGrid),
+                    "DBNavigator" => Some(Kind::DBNavigator),
+                    "DBEdit" => Some(Kind::DBEdit),
+                    "DBText" => Some(Kind::DBText),
                     _ => None,
                 };
                 if name == "Pointer" {
@@ -6166,7 +6700,19 @@ fn property_label(id: PropertyId) -> &'static str {
         prop::MENU_ENABLED => "Enabled",
         prop::MENU_SHORTCUT => "ShortCut",
         prop::MENU_VISIBLE => "Visible",
-        _ => "Property",
+        prop::DATA_DATABASE => "DatabaseName",
+        prop::DATA_TABLE => "TableName",
+        prop::DATA_ACTIVE => "Active",
+        prop::DATA_DATASET => "DataSet",
+        prop::DATA_DATASOURCE => "DataSource",
+        prop::DATA_FIELD => "DataField",
+        prop::FIELD_NAME => "FieldName",
+        prop::FIELD_LABEL => "DisplayLabel",
+        prop::FIELD_WIDTH => "DisplayWidth",
+        prop::FIELD_ALIGN => "Alignment",
+        prop::FIELD_READONLY => "ReadOnly",
+        prop::FIELD_VISIBLE => "Visible",
+        _ => data_access::extra_name(id).unwrap_or("Property"),
     }
 }
 

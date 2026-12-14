@@ -1066,6 +1066,7 @@ impl Ide {
         match kind {
             Kind::ImageList => self.open_image_list_editor(ui),
             Kind::ActionList => self.open_action_list_editor(ui),
+            Kind::Table => self.open_fields_editor(ui),
             _ => {}
         }
     }

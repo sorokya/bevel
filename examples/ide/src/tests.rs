@@ -7,8 +7,8 @@ use bevel::{
 };
 
 use super::{
-    CPP_SOURCE, HEADER_SOURCE, Ide, Msg, Severity, ThemeChoice, WINDOW, dock_pins, outline,
-    project::ProjectCommand,
+    CPP_SOURCE, HEADER_SOURCE, Ide, Kind, Msg, Severity, ThemeChoice, WINDOW, dock_pins, outline,
+    project::ProjectCommand, prop,
 };
 use std::time::Duration;
 
@@ -592,10 +592,10 @@ fn a_palette_click_places_a_component_and_declares_it() {
     h.send(Msg::PaletteClick("Button"));
     let point = form_point(&mut h, 200, 150);
     h.click(point);
-    assert_eq!(h.app().components.len(), 10, "one new component");
+    assert_eq!(h.app().components.len(), 16, "one new component");
     let created = h.app().components.last().unwrap();
     assert_eq!(created.name, "Button2");
-    assert_eq!(h.app().selected, 9);
+    assert_eq!(h.app().selected, 15);
     let properties = h.app().properties;
     assert_eq!(
         h.ui()[properties].value(super::prop::NAME),
@@ -611,7 +611,7 @@ fn a_palette_click_places_a_component_and_declares_it() {
 
     // Undo removes it again, and the declaration goes with it.
     h.send(Msg::Undo);
-    assert_eq!(h.app().components.len(), 9);
+    assert_eq!(h.app().components.len(), 15);
     assert!(!h.ui()[code].text().contains("Button2;"));
 }
 
@@ -628,10 +628,14 @@ fn shift_click_multi_selects_and_delete_is_undoable() {
     assert_eq!(h.app().selected, 2, "the last clicked control is primary");
 
     h.send(Msg::DeleteSelection);
-    assert_eq!(h.app().components.len(), 7, "the two controls were deleted");
+    assert_eq!(
+        h.app().components.len(),
+        13,
+        "the two controls were deleted"
+    );
     assert_eq!(h.app().selected, 0, "the form is selected again");
     h.send(Msg::Undo);
-    assert_eq!(h.app().components.len(), 9, "undo brings both back");
+    assert_eq!(h.app().components.len(), 15, "undo brings both back");
 }
 
 #[test]
@@ -2550,4 +2554,348 @@ fn component_editor_snapshots() {
     h.ui()[list].set_row_selected(1, true);
     h.render();
     h.assert_snapshot("ide_action_list");
+}
+
+/// The default form's Table1 component.
+fn table_index(h: &Harness<Ide>) -> usize {
+    h.app()
+        .components
+        .iter()
+        .position(|component| component.kind == Kind::Table)
+        .expect("the default form has Table1")
+}
+
+#[test]
+fn the_active_property_fills_the_designer_grid_live() {
+    let mut h = harness();
+    let index = table_index(&h);
+    h.send(Msg::SelectComponent(Some(index)));
+    h.send(Msg::PropertyChanged(
+        prop::DATA_ACTIVE,
+        bevel::Value::Bool(false),
+    ));
+    assert!(!h.app().data.active);
+    assert_eq!(h.app().data.rows(), 0);
+    assert_eq!(h.app().data.grid().rows(), 0);
+
+    h.send(Msg::PropertyChanged(
+        prop::DATA_ACTIVE,
+        bevel::Value::Bool(true),
+    ));
+    assert!(h.app().data.active);
+    assert_eq!(h.app().data.rows(), 30);
+    assert_eq!(h.app().data.grid().rows(), 30);
+    assert_eq!(h.app().data.grid().cell(0, 0), "0001");
+    assert_eq!(h.app().data.grid().columns()[0].caption(), "CustNo");
+    h.assert_snapshot("ide_data");
+
+    h.send(Msg::Theme(ThemeChoice::Xp));
+    h.assert_snapshot("ide_data_xp");
+    h.send(Msg::Theme(ThemeChoice::Vista));
+    h.assert_snapshot("ide_data_vista");
+}
+
+#[test]
+fn the_fields_editor_adds_deletes_and_adds_all_fields() {
+    let mut h = harness();
+    let index = table_index(&h);
+    let point = design_point(&mut h, index);
+    h.double_click(point);
+    assert!(h.app().data.editor.is_some());
+
+    // Add fields...: CB5 starts every available field selected, so OK adds all four;
+    // deselect two to prove the multi-select still adds only the chosen rows.
+    h.send(Msg::FieldAction(0));
+    let dialog = h.app().data.add_fields.as_ref().expect("the dialog opened");
+    let list = dialog.list;
+    assert_eq!(
+        h.ui()[list].selected_rows().len(),
+        4,
+        "all available fields start selected"
+    );
+    h.ui()[list].set_row_selected(2, false);
+    h.ui()[list].set_row_selected(3, false);
+    h.send(Msg::AddFieldsResult(bevel::ModalResult::Ok));
+    assert_eq!(h.app().data.fields.len(), 2);
+
+    // Add all fields completes the set; New field... adds a calculated field.
+    h.send(Msg::FieldAction(2));
+    assert_eq!(h.app().data.fields.len(), 4);
+    h.send(Msg::FieldAction(1));
+    assert_eq!(h.app().data.fields.len(), 5);
+
+    // Delete the selected first field.
+    let list = h.app().data.editor.as_ref().unwrap().list;
+    h.ui()[list].select(Some(0));
+    h.ui()[list].set_row_selected(0, true);
+    h.send(Msg::FieldAction(4));
+    assert_eq!(h.app().data.fields.len(), 4);
+    assert_eq!(h.app().data.fields[0].name, "Company");
+}
+
+#[test]
+fn a_fields_display_label_and_visible_change_the_grid_columns() {
+    let mut h = harness();
+    let index = table_index(&h);
+    h.send(Msg::SelectComponent(Some(index)));
+    h.send(Msg::FieldAction(2));
+    h.send(Msg::FieldSelected(Some(0)));
+    assert_eq!(h.app().data.selected_field, Some(0));
+    h.send(Msg::PropertyChanged(
+        prop::FIELD_LABEL,
+        bevel::Value::Text("Customer No".to_owned()),
+    ));
+    assert_eq!(h.app().data.columns()[0].label, "Customer No");
+    assert_eq!(h.app().data.grid().columns()[0].caption(), "Customer No");
+
+    h.send(Msg::PropertyChanged(
+        prop::FIELD_VISIBLE,
+        bevel::Value::Bool(false),
+    ));
+    assert_eq!(h.app().data.grid().cols(), 3);
+    assert_eq!(h.app().data.grid().columns()[0].caption(), "Company");
+}
+
+#[test]
+fn the_running_navigator_moves_and_edit_post_changes_a_cell() {
+    let mut h = harness();
+    table_index(&h);
+    let tree = h.app().project;
+    let form = h.ui()[tree]
+        .find("form")
+        .expect("Form1 in the project tree");
+    h.send(Msg::Project(Some(form)));
+    let dock = h.app().dock;
+    assert_eq!(h.ui()[dock].active_document_id(), Some("form"));
+    h.send(Msg::Run);
+    let running = h.app().data.running.as_ref().expect("the running form");
+    let (grid, nav, edit, text) = (running.grid, running.nav, running.edit, running.text);
+    assert_eq!(h.ui()[grid].rows(), 30);
+    assert_eq!(h.ui()[edit].text(), "0001");
+
+    // Click the navigator's Next button in the running form.
+    let rects = h
+        .toolbar_button_rects(nav)
+        .expect("the navigator is laid out");
+    let next = rects[2];
+    h.click(Point::new(
+        next.x + next.width / 2,
+        next.y + next.height / 2,
+    ));
+    assert_eq!(h.app().data.row, 1);
+    assert_eq!(h.ui()[grid].caret(), Some((1, 0)));
+    assert_eq!(h.ui()[edit].text(), "0002");
+    assert_eq!(h.ui()[text].caption(), "Customer 02");
+
+    // Last, First and the row marker.
+    h.send(Msg::DataNav(3));
+    assert_eq!(h.app().data.row, 29);
+    h.send(Msg::DataNav(0));
+    assert_eq!(h.app().data.row, 0);
+
+    // Edit, change a cell, Post: DBEdit/DBText follow the posted value.
+    h.send(Msg::DataNav(6));
+    h.send(Msg::DataCellEdited(0, 1, "Acme Ltd".to_owned()));
+    h.send(Msg::DataNav(7));
+    assert_eq!(h.app().data.value(0, "Company"), "Acme Ltd");
+    assert_eq!(h.ui()[edit].text(), "0001");
+}
+
+#[test]
+fn new_data_module_adds_a_tab_and_a_project_manager_entry() {
+    let mut h = harness();
+    h.send(Msg::NewDataModule);
+    assert!(h.app().data_module.is_some());
+    let unit = h
+        .app()
+        .project_model
+        .units
+        .last()
+        .expect("the data module's unit");
+    assert_eq!(unit.cpp, "Unit2.cpp");
+    assert_eq!(unit.form, "DataModule2");
+    let tree = h.app().project;
+    assert!(h.ui()[tree].find("datamodule2").is_some());
+    h.assert_snapshot("ide_data_module");
+}
+
+#[test]
+fn non_visual_component_captions_do_not_overlap() {
+    let h = harness();
+    let mut rects = Vec::new();
+    for component in &h.app().components {
+        if !matches!(
+            component.kind,
+            Kind::Timer
+                | Kind::MainMenu
+                | Kind::ImageList
+                | Kind::ActionList
+                | Kind::Table
+                | Kind::Query
+                | Kind::DataSource
+        ) {
+            continue;
+        }
+        // The surface centres the caption under the 32×32 glyph. Seven px per character is
+        // wider than the 8 pt face draws, so this is a conservative overlap test.
+        let width = component.name.chars().count() as i32 * 7;
+        let icon = component.rect();
+        rects.push(bevel::Rect::new(
+            icon.x + (32 - width) / 2,
+            icon.y + 33,
+            width,
+            12,
+        ));
+    }
+    for (index, a) in rects.iter().enumerate() {
+        for b in &rects[index + 1..] {
+            let overlap =
+                a.x < b.right() && b.x < a.right() && a.y < b.bottom() && b.y < a.bottom();
+            assert!(
+                !overlap,
+                "non-visual component captions overlap: {a:?} and {b:?}"
+            );
+        }
+    }
+    // A caption must also stay clear of every visual control, or the control painted after
+    // the glyph would draw over it (the ImageList1/navigator bug).
+    for component in &h.app().components {
+        if !matches!(
+            component.kind,
+            Kind::Button
+                | Kind::Edit
+                | Kind::Label
+                | Kind::CheckBox
+                | Kind::DBGrid
+                | Kind::DBNavigator
+                | Kind::DBEdit
+                | Kind::DBText
+        ) {
+            continue;
+        }
+        let control = component.rect();
+        for caption in &rects {
+            let overlap = caption.x < control.right()
+                && control.x < caption.right()
+                && caption.y < control.bottom()
+                && control.y < caption.bottom();
+            assert!(
+                !overlap,
+                "{}'s caption {caption:?} intersects {:?}",
+                component.name, control
+            );
+        }
+    }
+}
+
+#[test]
+fn data_components_list_their_cb5_published_properties() {
+    let mut h = harness();
+    let table = table_index(&h);
+    h.send(Msg::SelectComponent(Some(table)));
+    let properties = h.app().properties;
+    let rows: Vec<String> = h.ui()[properties]
+        .rows()
+        .iter()
+        .map(|row| row.name().to_owned())
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            "Active",
+            "AutoCalcFields",
+            "CachedUpdates",
+            "DatabaseName",
+            "Exclusive",
+            "Filter",
+            "Filtered",
+            "IndexFieldNames",
+            "IndexName",
+            "MasterFields",
+            "MasterSource",
+            "Name",
+            "ReadOnly",
+            "TableName",
+            "TableType",
+            "Tag",
+        ]
+    );
+    // TableType is a combo; editing it stores the new value for the next inspector pass.
+    h.send(Msg::PropertyChanged(
+        bevel::PropertyId::new(110),
+        bevel::Value::Enum(2),
+    ));
+    assert_eq!(
+        h.ui()[properties].value(bevel::PropertyId::new(110)),
+        Some(&bevel::Value::Enum(2))
+    );
+    assert_eq!(
+        h.ui()[properties].value(prop::DATA_TABLE),
+        Some(&bevel::Value::Enum(0))
+    );
+
+    let data_source = h
+        .app()
+        .components
+        .iter()
+        .position(|component| component.kind == Kind::DataSource)
+        .unwrap();
+    h.send(Msg::SelectComponent(Some(data_source)));
+    let rows: Vec<String> = h.ui()[properties]
+        .rows()
+        .iter()
+        .map(|row| row.name().to_owned())
+        .collect();
+    assert_eq!(rows, ["AutoEdit", "DataSet", "Enabled", "Name", "Tag"]);
+
+    let grid = h
+        .app()
+        .components
+        .iter()
+        .position(|component| component.kind == Kind::DBGrid)
+        .unwrap();
+    h.send(Msg::SelectComponent(Some(grid)));
+    let rows: Vec<String> = h.ui()[properties]
+        .rows()
+        .iter()
+        .map(|row| row.name().to_owned())
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            "Align",
+            "Color",
+            "Columns",
+            "DataSource",
+            "Enabled",
+            "Font",
+            "Name",
+            "Options",
+            "ReadOnly",
+            "TabOrder",
+            "TitleFont",
+            "Visible",
+        ]
+    );
+}
+
+#[test]
+fn the_navigator_disables_by_row_and_edit_state() {
+    let h = harness();
+    let data = &h.app().data;
+    assert!(!data.nav_enabled(0), "First is disabled on the first row");
+    assert!(!data.nav_enabled(1), "Prior is disabled on the first row");
+    assert!(data.nav_enabled(2), "Next is enabled");
+    assert!(!data.nav_enabled(7), "Post is disabled while not editing");
+    assert!(!data.nav_enabled(8), "Cancel is disabled while not editing");
+}
+
+#[test]
+fn the_fields_editor_and_add_fields_dialog_snapshot() {
+    let mut h = harness();
+    let index = table_index(&h);
+    let point = design_point(&mut h, index);
+    h.double_click(point);
+    h.send(Msg::FieldAction(0));
+    h.assert_snapshot("ide_fields_add");
 }
