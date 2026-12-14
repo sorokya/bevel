@@ -208,6 +208,10 @@ pub struct ThemeMetrics {
     pub button_halo: i32,
     /// A scroll bar's width.
     pub scrollbar_size: i32,
+    /// The width of a themed field's border. Scroll bars sit flush against the inner edge
+    /// of this border; Classic's sunken field is 2 px and XP/Vista's is 1 px.
+    #[serde(default = "default_field_border")]
+    pub field_border: i32,
     /// The width of a scroll bar's gripper.
     #[serde(default = "default_scrollbar_gripper_width")]
     pub scrollbar_gripper_width: i32,
@@ -409,6 +413,7 @@ impl From<Metrics> for ThemeMetrics {
             caption_height: metrics.caption_height,
             caption_button_width: metrics.caption_button_width,
             scrollbar_size: metrics.scrollbar_size,
+            field_border: 2,
             scrollbar_gripper_width: 6,
             scrollbar_gripper_height: 7,
             menu_height: metrics.menu_height,
@@ -504,6 +509,9 @@ const fn default_caption_button_height() -> i32 {
     14
 }
 const fn default_caption_button_margin() -> i32 {
+    2
+}
+const fn default_field_border() -> i32 {
     2
 }
 const fn default_scrollbar_gripper_width() -> i32 {

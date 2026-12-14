@@ -31,7 +31,6 @@ slotmap::new_key_type! {
     pub struct NodeId;
 }
 
-const BORDER: i32 = 2;
 /// How far each level is indented (`TVM_GETINDENT` on Windows 2000).
 const INDENT: i32 = 19;
 /// The label starts this far after the image's left edge.
@@ -500,7 +499,8 @@ impl<M: 'static> TreeView<M> {
     ) -> (Rect, Option<Rect>, Option<Rect>) {
         let size = self.base.size();
         let bar = metrics.scrollbar_size;
-        let inner = Rect::from_origin_size(Point::default(), size).inset(BORDER);
+        let inner =
+            Rect::from_origin_size(Point::default(), size).inset(metrics.field_border.max(0));
         let row = self.row_height(font, metrics);
         let content = self.rows.len() as i64 * i64::from(row);
         let width = self.content_width(font);

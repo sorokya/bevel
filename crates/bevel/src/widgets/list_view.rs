@@ -29,7 +29,6 @@ use crate::{
     },
 };
 
-const BORDER: i32 = 2;
 /// The first column's image starts this far in.
 const IMAGE_X: i32 = 2;
 /// Text inside the label rectangle.
@@ -671,7 +670,8 @@ impl<M: 'static> ListView<M> {
     fn layout(&self, font: Option<&Font>, metrics: &ThemeMetrics) -> Layout {
         let size = self.base.size();
         let bar = metrics.scrollbar_size;
-        let inner = Rect::from_origin_size(Point::default(), size).inset(BORDER);
+        let inner =
+            Rect::from_origin_size(Point::default(), size).inset(metrics.field_border.max(0));
         let header_h = if self.show_header && self.style == ListViewStyle::Report {
             HeaderCore::height(font, metrics)
         } else {

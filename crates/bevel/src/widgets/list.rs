@@ -452,9 +452,6 @@ impl<M> std::fmt::Debug for ListBox<M> {
     }
 }
 
-/// The list's sunken edge.
-const BORDER: i32 = 2;
-
 impl<M: 'static> ListBox<M> {
     /// An empty 121×97 list box, VCL's default size.
     pub fn new() -> Self {
@@ -563,9 +560,9 @@ impl<M: 'static> ListBox<M> {
     }
 
     /// The rows' area and the scroll bar, in widget coordinates.
-    fn geometry(&self, row: i32, bar_size: i32) -> (Rect, Option<Rect>) {
+    fn geometry(&self, row: i32, bar_size: i32, border: i32) -> (Rect, Option<Rect>) {
         let size = self.base.size();
-        let inner = Rect::from_origin_size(Point::default(), size).inset(BORDER);
+        let inner = Rect::from_origin_size(Point::default(), size).inset(border.max(0));
         let fits = self.core.len() as i64 * i64::from(row) <= i64::from(inner.height);
         if fits {
             (inner, None)
@@ -576,8 +573,8 @@ impl<M: 'static> ListBox<M> {
         }
     }
 
-    fn sync(&mut self, row: i32, bar_size: i32) -> (Rect, Option<Rect>) {
-        let (area, bar) = self.geometry(row, bar_size);
+    fn sync(&mut self, row: i32, bar_size: i32, border: i32) -> (Rect, Option<Rect>) {
+        let (area, bar) = self.geometry(row, bar_size, border);
         self.core.fit(area.height, row);
         (area, bar)
     }
@@ -651,7 +648,7 @@ impl<M: 'static> WidgetImpl<M> for ListBox<M> {
             cx.list().fill_rect(rect, s.window);
             cx.edge(rect, Edge::Sunken);
         }
-        let (area, bar) = self.geometry(row, metrics.scrollbar_size);
+        let (area, bar) = self.geometry(row, metrics.scrollbar_size, metrics.field_border);
         let origin = rect.origin();
         // Paint from a copy synced to the current size: the range may be stale until the
         // next event.
@@ -677,7 +674,7 @@ impl<M: 'static> WidgetImpl<M> for ListBox<M> {
     fn pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {
         let metrics = cx.metrics;
         let row = themed_row_height(cx.font(), &metrics);
-        let (area, bar) = self.sync(row, metrics.scrollbar_size);
+        let (area, bar) = self.sync(row, metrics.scrollbar_size, metrics.field_border);
         if let Some(bar) = bar
             && (self.core.scroll.is_pressed()
                 || (event.kind == PointerKind::Down && bar.contains(event.position)))
@@ -697,7 +694,7 @@ impl<M: 'static> WidgetImpl<M> for ListBox<M> {
     fn timer(&mut self, cx: &mut EventCx<'_, M>) {
         let metrics = cx.metrics;
         let row = themed_row_height(cx.font(), &metrics);
-        let (area, bar) = self.sync(row, metrics.scrollbar_size);
+        let (area, bar) = self.sync(row, metrics.scrollbar_size, metrics.field_border);
         if let Some(bar) = bar
             && self.core.scroll.is_pressed()
         {
@@ -717,7 +714,7 @@ impl<M: 'static> WidgetImpl<M> for ListBox<M> {
         }
         let metrics = cx.metrics;
         let row = themed_row_height(cx.font(), &metrics);
-        self.sync(row, metrics.scrollbar_size);
+        self.sync(row, metrics.scrollbar_size, metrics.field_border);
         match self.core.key(event) {
             Some(changed) => {
                 self.report(changed, cx);
@@ -730,7 +727,7 @@ impl<M: 'static> WidgetImpl<M> for ListBox<M> {
     fn text(&mut self, text: &str, cx: &mut EventCx<'_, M>) {
         let metrics = cx.metrics;
         let row = themed_row_height(cx.font(), &metrics);
-        self.sync(row, metrics.scrollbar_size);
+        self.sync(row, metrics.scrollbar_size, metrics.field_border);
         let changed = self.core.type_letter(text);
         self.report(changed, cx);
     }
@@ -743,7 +740,7 @@ impl<M: 'static> WidgetImpl<M> for ListBox<M> {
         let lines = event.lines;
         let metrics = cx.metrics;
         let row = themed_row_height(cx.font(), &metrics);
-        self.sync(row, metrics.scrollbar_size);
+        self.sync(row, metrics.scrollbar_size, metrics.field_border);
         let pos = self.core.scroll.pos();
         let scrolled = self.core.scroll.set_pos(pos - lines);
         if scrolled {

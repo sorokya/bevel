@@ -540,10 +540,32 @@ fn scroll_bar_clicks_scroll_the_text() {
     h.ui()[memo].set_word_wrap(false);
     h.render();
     let rect = h.widget_rect(memo).expect("laid out");
-    // Classic: 2 px border, then a 16 px bar; its down arrow is the last 16 px.
-    let down = Point::new(rect.right() - 2 - 8, rect.bottom() - 2 - 8);
+    // Classic: 2 px border, then a 16 px bar; the vertical bar ends above the
+    // horizontal bar, so its down arrow is the last 16 px before that.
+    let down = Point::new(rect.right() - 2 - 8, rect.bottom() - 2 - 16 - 8);
     h.click(down);
     assert_eq!(h.ui()[memo].scroll_position().y, 1);
+}
+
+#[test]
+fn the_scroll_bar_corner_is_the_button_face() {
+    let mut h = harness();
+    let memo = h.app().memo;
+    let text: String = (0..50)
+        .map(|i| format!("line {i} with a deliberately long tail that scrolls sideways\n"))
+        .collect();
+    h.ui()[memo].set_text(text);
+    h.ui()[memo].set_word_wrap(false);
+    h.render();
+    let rect = h.widget_rect(memo).expect("laid out");
+    // Classic: the 2 px sunken border, then the 16 px bars meet in a 16 px size box.
+    let corner = Point::new(rect.right() - 2 - 8, rect.bottom() - 2 - 8);
+    let pixel = h.render().pixel(corner.x as u32, corner.y as u32);
+    assert_eq!(
+        pixel,
+        [0xd4, 0xd0, 0xc8, 0xff],
+        "the size box between the two bars is COLOR_3DFACE"
+    );
 }
 
 #[test]

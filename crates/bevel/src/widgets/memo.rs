@@ -633,6 +633,8 @@ fn draw_range(
 struct ContentStyle {
     margins: PartMargins,
     inset_text: bool,
+    /// The field border's width; scroll bars sit flush against its inner edge.
+    bar_border: i32,
 }
 
 impl ContentStyle {
@@ -640,6 +642,7 @@ impl ContentStyle {
         Self {
             margins: PartMargins::all(BORDER),
             inset_text: true,
+            bar_border: BORDER,
         }
     }
 }
@@ -667,6 +670,7 @@ impl Frame {
         word_wrap: bool,
         inset_text: bool,
         mark_width: i32,
+        bar_border: i32,
         gutter_width: i32,
     ) -> Self {
         let rect = Rect::new(0, 0, size.width.max(0), size.height.max(0));
@@ -679,12 +683,22 @@ impl Frame {
         let vertical = scroll_bars.vertical();
         let horizontal = scroll_bars.horizontal() && !word_wrap;
         let mut body = content;
+        // The bars sit flush against the inner edge of the field's border; the text keeps
+        // the part's content margins inside that.
+        let edge = bar_border.max(0).min(size.width.max(0) / 2);
+        let edge = edge.min(size.height.max(0) / 2);
+        let bar_area = Rect::new(
+            edge,
+            edge,
+            (size.width - 2 * edge).max(1),
+            (size.height - 2 * edge).max(1),
+        );
         let vbar = vertical.then(|| {
             Rect::new(
-                (content.right() - BAR).max(content.x),
-                content.y,
-                BAR.min(content.width.max(1)),
-                content.height.max(1),
+                (bar_area.right() - BAR).max(bar_area.x),
+                bar_area.y,
+                BAR.min(bar_area.width.max(1)),
+                (bar_area.height - if horizontal { BAR } else { 0 }).max(1),
             )
         });
         if vertical {
@@ -692,10 +706,10 @@ impl Frame {
         }
         let hbar = horizontal.then(|| {
             Rect::new(
-                content.x,
-                (content.bottom() - BAR).max(content.y),
-                body.width.max(1),
-                BAR.min(content.height.max(1)),
+                bar_area.x,
+                (bar_area.bottom() - BAR).max(bar_area.y),
+                (bar_area.width - if vertical { BAR } else { 0 }).max(1),
+                BAR.min(bar_area.height.max(1)),
             )
         });
         if horizontal {
@@ -758,6 +772,7 @@ impl Frame {
             word_wrap,
             style.inset_text,
             mark_width,
+            style.bar_border,
             gutter_width,
         )
     }
@@ -2512,6 +2527,7 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
             ContentStyle {
                 margins: cx.content_margins_named(part_name),
                 inset_text: false,
+                bar_border: cx.metrics().field_border,
             }
         } else {
             // Disabled and read-only boxes get the face color (`WM_CTLCOLORSTATIC`).
@@ -2587,6 +2603,12 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
             && !bar.is_empty()
         {
             self.hscroll.get().paint(cx, bar.translate(origin));
+        }
+        if let (Some(v), Some(h)) = (frame.vbar, frame.hbar) {
+            // Win32 fills the size box between the two bars with COLOR_3DFACE.
+            let corner = Rect::new(v.x, h.y, v.width, h.height).translate(origin);
+            let face = cx.scheme.button_face;
+            cx.list().fill_rect(corner, face);
         }
     }
 

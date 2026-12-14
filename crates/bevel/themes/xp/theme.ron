@@ -302,6 +302,7 @@ ThemeManifest(
         group_box_caption_offset: 0,
         button_halo: 1,
         scrollbar_size: 17,
+        field_border: 1,
         menu_height: 19,
         menu_bar_extra: 0,
         menu_bar_item_inset: 0,
@@ -343,7 +344,7 @@ ThemeManifest(
         combo_height: 22,
         combo_text_left: 4,
         combo_text_top: 3,
-        combo_button_width: 17,
+        combo_button_width: 15,
         splitter_size: 3,
         progress_gap: 2,
         track_tick_length: 1,
@@ -846,36 +847,36 @@ ThemeManifest(
             sizing: TrueSize,
         ),
         "ScrollBar.ThumbVert.Normal": (
-            rect: (x: 494, y: 77, width: 17, height: 22),
-            margins: (left: 8, top: 10, right: 8, bottom: 11),
+            rect: (x: 494, y: 77, width: 17, height: 11),
+            margins: (left: 8, top: 5, right: 8, bottom: 5),
         ),
         "ScrollBar.ThumbHorz.Normal": (
-            rect: (x: 285, y: 102, width: 17, height: 17),
-            margins: (left: 8, top: 8, right: 8, bottom: 8),
+            rect: (x: 285, y: 102, width: 11, height: 17),
+            margins: (left: 5, top: 8, right: 5, bottom: 8),
         ),
         "ScrollBar.ThumbVert.Hot": (
-            rect: (x: 342, y: 102, width: 17, height: 17),
-            margins: (left: 8, top: 8, right: 8, bottom: 8),
+            rect: (x: 342, y: 102, width: 17, height: 11),
+            margins: (left: 8, top: 5, right: 8, bottom: 5),
         ),
         "ScrollBar.ThumbHorz.Hot": (
-            rect: (x: 266, y: 102, width: 17, height: 17),
-            margins: (left: 8, top: 8, right: 8, bottom: 8),
+            rect: (x: 266, y: 102, width: 11, height: 17),
+            margins: (left: 5, top: 8, right: 5, bottom: 8),
         ),
         "ScrollBar.ThumbVert.Pressed": (
-            rect: (x: 380, y: 102, width: 17, height: 17),
-            margins: (left: 8, top: 8, right: 8, bottom: 8),
+            rect: (x: 380, y: 102, width: 17, height: 11),
+            margins: (left: 8, top: 5, right: 8, bottom: 5),
         ),
         "ScrollBar.ThumbHorz.Pressed": (
-            rect: (x: 304, y: 102, width: 17, height: 17),
-            margins: (left: 8, top: 8, right: 8, bottom: 8),
+            rect: (x: 304, y: 102, width: 11, height: 17),
+            margins: (left: 5, top: 8, right: 5, bottom: 8),
         ),
         "ScrollBar.ThumbVert.Disabled": (
-            rect: (x: 323, y: 102, width: 17, height: 17),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            rect: (x: 323, y: 102, width: 17, height: 11),
+            margins: (left: 8, top: 5, right: 8, bottom: 5),
         ),
         "ScrollBar.ThumbHorz.Disabled": (
-            rect: (x: 247, y: 102, width: 17, height: 17),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            rect: (x: 247, y: 102, width: 11, height: 17),
+            margins: (left: 5, top: 8, right: 5, bottom: 8),
         ),
         "ScrollBar.GripperVert.Normal": (
             rect: (x: 75, y: 139, width: 6, height: 7),
@@ -1013,20 +1014,20 @@ ThemeManifest(
             text: "#a6a6a6",
         ),
         "ComboBox.DropButton.Normal": (
-            rect: (x: 90, y: 32, width: 16, height: 19),
-            margins: (left: 7, top: 9, right: 8, bottom: 9),
+            rect: (x: 90, y: 32, width: 15, height: 17),
+            sizing: TrueSize,
         ),
         "ComboBox.DropButton.Hot": (
-            rect: (x: 71, y: 32, width: 17, height: 22),
-            margins: (left: 8, top: 10, right: 8, bottom: 11),
+            rect: (x: 71, y: 32, width: 15, height: 17),
+            sizing: TrueSize,
         ),
         "ComboBox.DropButton.Pressed": (
-            rect: (x: 109, y: 32, width: 17, height: 22),
-            margins: (left: 8, top: 10, right: 8, bottom: 11),
+            rect: (x: 109, y: 32, width: 15, height: 17),
+            sizing: TrueSize,
         ),
         "ComboBox.DropButton.Disabled": (
-            rect: (x: 52, y: 32, width: 17, height: 22),
-            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            rect: (x: 52, y: 32, width: 15, height: 17),
+            sizing: TrueSize,
         ),
         "Tab.TabItem.Normal": (
             rect: (x: 454, y: 32, width: 24, height: 21),
@@ -1231,19 +1232,19 @@ ThemeManifest(
             sizing: TrueSize,
         ),
         "ComboBox.Arrow.Normal": (
-            rect: (x: 0, y: 192, width: 9, height: 6),
+            rect: (x: 0, y: 192, width: 9, height: 7),
             sizing: TrueSize,
         ),
         "ComboBox.Arrow.Hot": (
-            rect: (x: 10, y: 192, width: 9, height: 4),
+            rect: (x: 10, y: 192, width: 9, height: 7),
             sizing: TrueSize,
         ),
         "ComboBox.Arrow.Pressed": (
-            rect: (x: 20, y: 192, width: 9, height: 4),
+            rect: (x: 20, y: 192, width: 9, height: 7),
             sizing: TrueSize,
         ),
         "ComboBox.Arrow.Disabled": (
-            rect: (x: 30, y: 192, width: 9, height: 4),
+            rect: (x: 30, y: 192, width: 9, height: 7),
             sizing: TrueSize,
         ),
         "Splitter.GripVert.Normal": (
@@ -1264,35 +1265,35 @@ ThemeManifest(
         ),
 
         "Spin.Up.Normal": (
-            rect: (x: 0, y: 244, width: 16, height: 10),
+            rect: (x: 0, y: 244, width: 16, height: 8),
             sizing: TrueSize,
         ),
         "Spin.Down.Normal": (
-            rect: (x: 0, y: 256, width: 16, height: 10),
+            rect: (x: 0, y: 256, width: 16, height: 9),
             sizing: TrueSize,
         ),
         "Spin.Up.Hot": (
-            rect: (x: 20, y: 244, width: 16, height: 10),
+            rect: (x: 20, y: 244, width: 16, height: 8),
             sizing: TrueSize,
         ),
         "Spin.Down.Hot": (
-            rect: (x: 20, y: 256, width: 16, height: 10),
+            rect: (x: 20, y: 256, width: 16, height: 9),
             sizing: TrueSize,
         ),
         "Spin.Up.Pressed": (
-            rect: (x: 40, y: 244, width: 16, height: 10),
+            rect: (x: 40, y: 244, width: 16, height: 8),
             sizing: TrueSize,
         ),
         "Spin.Down.Pressed": (
-            rect: (x: 40, y: 256, width: 16, height: 10),
+            rect: (x: 40, y: 256, width: 16, height: 9),
             sizing: TrueSize,
         ),
         "Spin.Up.Disabled": (
-            rect: (x: 60, y: 244, width: 16, height: 10),
+            rect: (x: 60, y: 244, width: 16, height: 8),
             sizing: TrueSize,
         ),
         "Spin.Down.Disabled": (
-            rect: (x: 60, y: 256, width: 16, height: 10),
+            rect: (x: 60, y: 256, width: 16, height: 9),
             sizing: TrueSize,
         ),
     },

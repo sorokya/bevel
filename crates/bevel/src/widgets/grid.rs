@@ -34,8 +34,6 @@ use crate::{
     },
 };
 
-/// The sunken field's border width (the same 2 px a list view uses).
-const BORDER: i32 = 2;
 /// Padding inside a cell before the text.
 const CELL_PADDING: i32 = 4;
 /// How near a row divider the pointer resizes the row.
@@ -685,7 +683,8 @@ impl<M: 'static> Grid<M> {
     fn layout(&self, font: Option<&Font>, metrics: &ThemeMetrics) -> Layout {
         let size = self.base.size();
         let bar = metrics.scrollbar_size;
-        let inner = Rect::from_origin_size(Point::default(), size).inset(BORDER);
+        let inner =
+            Rect::from_origin_size(Point::default(), size).inset(metrics.field_border.max(0));
         let header_h = if self.show_header {
             self.row_height_at(0)
                 .max(measure(font, "Ag", TextStyle::default()).height)
