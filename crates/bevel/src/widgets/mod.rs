@@ -65,7 +65,7 @@ pub use scrollbar::ScrollBar;
 pub use spin::SpinEdit;
 pub use splitter::Splitter;
 pub(crate) use statusbar::grip_area;
-pub use statusbar::{PanelBevel, StatusBar, StatusPanel};
+pub use statusbar::{PanelBevel, PanelWidth, StatusBar, StatusPanel};
 pub use tabs::{PageControl, TabControl, TabSheet};
 pub use toolbar::{ToolBar, ToolButton, ToolButtonStyle};
 pub use trackbar::{TickMarks, TrackBar};

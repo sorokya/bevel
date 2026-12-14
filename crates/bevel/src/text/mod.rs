@@ -19,6 +19,32 @@ use crate::{
     render::{Atlas, DrawList},
 };
 
+/// A quarter-turn rotation for text and glyph runs.
+///
+/// Only whole quarter turns are supported: the glyph bitmaps are transposed at whole-pixel
+/// positions, exactly as GDI draws a font with a 900 or 2700 escapement. There is no
+/// filtering; 1-bit and 8-bit coverage both stay crisp at every `ui_scale`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum TextRotation {
+    /// Normal, left-to-right text.
+    #[default]
+    None,
+    /// 90° clockwise: the run reads top to bottom and grows to the right.
+    Cw90,
+    /// 90° counter-clockwise: the run reads bottom to top and grows to the left.
+    Ccw90,
+}
+
+impl TextRotation {
+    /// Swaps the width and height of a measured run when the text is turned.
+    pub(crate) fn apply(self, size: Size) -> Size {
+        match self {
+            TextRotation::None => size,
+            TextRotation::Cw90 | TextRotation::Ccw90 => Size::new(size.height, size.width),
+        }
+    }
+}
+
 /// Which theme font role a piece of text is drawn with (`theme.ron`'s `fonts` table).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum TextRole {
@@ -273,6 +299,12 @@ impl TextPainter<'_> {
         measure(self.fonts.get(style.role), text, style)
     }
 
+    /// The size `text` occupies when turned by `rotation`: for a quarter turn the run's
+    /// width becomes its height and one text line becomes its width.
+    pub fn measure_rotated(&self, text: &str, style: TextStyle, rotation: TextRotation) -> Size {
+        measure_rotated(self.fonts.get(style.role), text, style, rotation)
+    }
+
     /// Draws `text` with its cell's top-left corner at `origin`, and underlines the
     /// `underline`th character. Returns the width drawn.
     pub fn draw(
@@ -334,16 +366,24 @@ impl TextPainter<'_> {
         convert(pen, 1, strike_scale)
     }
 
-    /// Draws `text` rotated 90° clockwise with its top-left corner at `origin`: the run
-    /// reads top-to-bottom and its thickness grows to the right. Used by the vertical
-    /// auto-hide tabs. Returns the run's length in logical pixels (the unrotated width).
-    pub fn draw_rotated_cw(
+    /// Draws `text` turned by `rotation` with the block's top-left corner at `origin`.
+    ///
+    /// [`TextRotation::Cw90`] reads top to bottom and grows to the right (the vertical
+    /// auto-hide tabs); [`TextRotation::Ccw90`] reads bottom to top and grows to the left.
+    /// Each glyph is placed on whole device pixels and its bitmap is transposed, so the
+    /// result at 1× is the exact pixel transpose of [`draw`](Self::draw). Returns the run's
+    /// length in logical pixels (the unrotated width).
+    pub fn draw_rotated(
         &mut self,
         origin: Point,
         text: &str,
         color: Color,
         style: TextStyle,
+        rotation: TextRotation,
     ) -> i32 {
+        if rotation == TextRotation::None {
+            return self.draw(origin, text, color, style, None);
+        }
         let Some(font) = self.fonts.get(style.role) else {
             return 0;
         };
@@ -355,7 +395,21 @@ impl TextPainter<'_> {
         let (origin_x, origin_y) = (origin.x * ui_scale, origin.y * ui_scale);
         let strike_scale = i32::from(strike.scale);
         // The rotated block's thickness is one text line; its length is the run width.
+        // Measure the run first: a counter-clockwise turn lays it out from the far end.
+        let mut run = 0;
+        let mut previous = None;
+        for c in text.chars() {
+            let Some((c, glyph)) = strike.glyph_or_fallback(c) else {
+                continue;
+            };
+            if let Some(previous) = previous {
+                run += i32::from(strike.kerning(previous, c));
+            }
+            run += i32::from(glyph.advance) + extra;
+            previous = Some(c);
+        }
         let thickness = convert(i32::from(strike.logical_height()), ui_scale, strike_scale);
+        let run_device = convert(run, ui_scale, strike_scale);
         let mut pen = 0;
         let mut previous = None;
         for c in text.chars() {
@@ -371,20 +425,30 @@ impl TextPainter<'_> {
                 let y = convert(i32::from(glyph.top), ui_scale, strike_scale);
                 let width = convert(region.width, ui_scale, strike_scale).max(1);
                 let height = convert(region.height, ui_scale, strike_scale).max(1);
-                // Clockwise: (x, y) becomes (thickness - y - height, x); the bitmap's
-                // axes swap.
-                let dest = Rect::new(
-                    origin_x + thickness - (y + height),
-                    origin_y + x,
-                    height,
-                    width,
-                );
-                self.list.image_device_rotated(dest, region, color, true);
+                // The block is thickness wide and run-long. Clockwise maps (x, y) to
+                // (thickness - y - height, x); counter-clockwise to (y, run - x - width).
+                let dest = match rotation {
+                    TextRotation::Cw90 => Rect::new(
+                        origin_x + thickness - (y + height),
+                        origin_y + x,
+                        height,
+                        width,
+                    ),
+                    TextRotation::Ccw90 => Rect::new(
+                        origin_x + y,
+                        origin_y + run_device - (x + width),
+                        height,
+                        width,
+                    ),
+                    TextRotation::None => unreachable!(),
+                };
+                self.list
+                    .image_device_rotated(dest, region, color, rotation);
             }
             pen += advance;
             previous = Some(c);
         }
-        convert(pen, 1, strike_scale)
+        convert(run, 1, strike_scale)
     }
 }
 
@@ -435,6 +499,16 @@ pub(crate) fn measure(font: Option<&Font>, text: &str, style: TextStyle) -> Size
         previous = Some(c);
     }
     Size::new(width, i32::from(strike.logical_height()))
+}
+
+/// The size of `text` turned by `rotation`; a quarter turn swaps the measured axes.
+pub(crate) fn measure_rotated(
+    font: Option<&Font>,
+    text: &str,
+    style: TextStyle,
+    rotation: TextRotation,
+) -> Size {
+    rotation.apply(measure(font, text, style))
 }
 
 /// The width of every prefix of `text` on one line, from the empty prefix to the whole text:
@@ -501,6 +575,169 @@ mod tests {
 
     fn v2_font(strikes: &[font::tests::TestStrike]) -> Font {
         Font::from_bytes(&font::tests::v2_font_bytes(strikes)).unwrap()
+    }
+
+    /// Samples the glyph quads in `list` from the atlas with nearest-neighbour filtering,
+    /// as the wgpu backend does, into a tightly packed coverage grid.
+    fn rasterize(list: &DrawList, pixels: &[u8], area: Rect) -> Vec<Vec<u8>> {
+        let stride = crate::render::ATLAS_SIZE as usize;
+        let mut out = vec![vec![0u8; area.width as usize]; area.height as usize];
+        for quad in list.vertices.as_chunks::<4>().0 {
+            let (x0, y0) = (quad[0].position[0], quad[0].position[1]);
+            let (x1, y1) = (quad[2].position[0], quad[2].position[1]);
+            let (w, h) = ((x1 - x0) as i32, (y1 - y0) as i32);
+            let uv = |i: usize| (quad[i].uv[0], quad[i].uv[1]);
+            let (tl, tr, bl) = (uv(0), uv(1), uv(3));
+            for py in y0 as i32..y1 as i32 {
+                for px in x0 as i32..x1 as i32 {
+                    if !area.contains(Point::new(px, py)) {
+                        continue;
+                    }
+                    let u = (px as f32 + 0.5 - x0) / w as f32;
+                    let v = (py as f32 + 0.5 - y0) / h as f32;
+                    let sx = tl.0 + (tr.0 - tl.0) * u + (bl.0 - tl.0) * v;
+                    let sy = tl.1 + (tr.1 - tl.1) * u + (bl.1 - tl.1) * v;
+                    let (tx, ty) = ((sx * stride as f32) as usize, (sy * stride as f32) as usize);
+                    out[(py - area.y) as usize][(px - area.x) as usize] =
+                        pixels[(ty * stride + tx) * 4 + 3];
+                }
+            }
+        }
+        out
+    }
+
+    fn render_glyph(
+        font: &Font,
+        rotation: TextRotation,
+        ui_scale: i32,
+        area: Size,
+    ) -> Vec<Vec<u8>> {
+        let (mut list, mut atlas, mut cache) =
+            (DrawList::new(), Atlas::new(), GlyphCache::default());
+        list.reset(ui_scale);
+        {
+            let mut painter = TextPainter {
+                list: &mut list,
+                atlas: &mut atlas,
+                cache: &mut cache,
+                font: Some(font),
+                fonts: TextFonts::uniform(Some(font)),
+            };
+            painter.draw_rotated(
+                Point::default(),
+                "A",
+                Color::rgb(0),
+                TextStyle::default(),
+                rotation,
+            );
+        }
+        let (_, pixels) = atlas.take_dirty().expect("the glyph is copied in");
+        rasterize(
+            &list,
+            pixels,
+            Rect::from_origin_size(Point::default(), area),
+        )
+    }
+
+    #[test]
+    fn rotated_glyphs_are_exact_pixel_transposes() {
+        for (bits, coverage) in [
+            (1, &[255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 0][..]),
+            (8, &[10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120][..]),
+        ] {
+            let font = v2_font(&[font::tests::TestStrike::new(8, 1, 400, 6, 4)
+                .bits(bits)
+                .bitmap('A', 5, 1, 1, 4, 3, coverage)]);
+            let size = measure(Some(&font), "A", TextStyle::default());
+            assert_eq!(size, Size::new(5, 6));
+            let normal = render_glyph(&font, TextRotation::None, 1, size);
+            let clockwise =
+                render_glyph(&font, TextRotation::Cw90, 1, TextRotation::Cw90.apply(size));
+            let counter_clockwise = render_glyph(
+                &font,
+                TextRotation::Ccw90,
+                1,
+                TextRotation::Ccw90.apply(size),
+            );
+            let (w, h) = (size.width as usize, size.height as usize);
+            for y in 0..h {
+                for x in 0..w {
+                    assert_eq!(
+                        clockwise[x][h - 1 - y],
+                        normal[y][x],
+                        "{bits}-bit clockwise pixel ({x}, {y})"
+                    );
+                    assert_eq!(
+                        counter_clockwise[w - 1 - x][y],
+                        normal[y][x],
+                        "{bits}-bit counter-clockwise pixel ({x}, {y})"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn rotated_glyphs_are_exact_transposes_at_two_times() {
+        let font = v2_font(&[font::tests::TestStrike::new(8, 1, 400, 6, 4).bitmap(
+            'A',
+            5,
+            1,
+            1,
+            4,
+            3,
+            &[10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120],
+        )]);
+        let size = measure(Some(&font), "A", TextStyle::default());
+        let device = Size::new(size.width * 2, size.height * 2);
+        let normal = render_glyph(&font, TextRotation::None, 2, device);
+        let clockwise = render_glyph(
+            &font,
+            TextRotation::Cw90,
+            2,
+            Size::new(device.height, device.width),
+        );
+        let counter_clockwise = render_glyph(
+            &font,
+            TextRotation::Ccw90,
+            2,
+            Size::new(device.height, device.width),
+        );
+        let (w, h) = (device.width as usize, device.height as usize);
+        for y in 0..h {
+            for x in 0..w {
+                assert_eq!(
+                    clockwise[x][h - 1 - y],
+                    normal[y][x],
+                    "2× clockwise pixel ({x}, {y})"
+                );
+                assert_eq!(
+                    counter_clockwise[w - 1 - x][y],
+                    normal[y][x],
+                    "2× counter-clockwise pixel ({x}, {y})"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn rotated_measurement_swaps_the_axes() {
+        let font =
+            v2_font(&[font::tests::TestStrike::new(8, 1, 400, 6, 4)
+                .bitmap('A', 5, 1, 1, 4, 3, &[255; 12])]);
+        let style = TextStyle::default();
+        assert_eq!(
+            measure_rotated(Some(&font), "A", style, TextRotation::None),
+            Size::new(5, 6)
+        );
+        assert_eq!(
+            measure_rotated(Some(&font), "A", style, TextRotation::Cw90),
+            Size::new(6, 5)
+        );
+        assert_eq!(
+            measure_rotated(Some(&font), "A", style, TextRotation::Ccw90),
+            Size::new(6, 5)
+        );
     }
 
     #[test]
@@ -609,8 +846,13 @@ mod tests {
             font: Some(&font),
             fonts: TextFonts::uniform(Some(&font)),
         };
-        let length =
-            painter.draw_rotated_cw(Point::new(10, 5), "A", Color::rgb(0), TextStyle::default());
+        let length = painter.draw_rotated(
+            Point::new(10, 5),
+            "A",
+            Color::rgb(0),
+            TextStyle::default(),
+            TextRotation::Cw90,
+        );
         assert_eq!(length, 4, "the unrotated advance is the run length");
         let positions: Vec<_> = painter
             .list

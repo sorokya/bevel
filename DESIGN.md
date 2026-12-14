@@ -300,7 +300,10 @@ widget tree ──paint──▶ draw list ──backend──▶ pixels
 ```
 
 - Widgets paint into a **backend-independent draw list**: solid rects, lines, 9-slice parts,
-  images, glyph runs, clip push/pop, and viewport texture references.
+  images, glyph runs, clip push/pop, and viewport texture references. Text and images can be
+  turned by a whole quarter (`TextRotation::{None, Cw90, Ccw90}`); the quad keeps its
+  pixel-aligned destination box and only its texture corners are permuted, so the turn is an
+  exact transpose at every `ui_scale` with nearest sampling.
 - The **wgpu backend** batches the list into as few draw calls as possible: textured quads
   from a small number of atlases (theme atlas, glyph atlas, image atlas or separate textures).
 - The backend sits behind a small trait so a CPU backend can be added if wgpu's startup time
@@ -590,6 +593,10 @@ Because UI scaling uses whole numbers only (§8), a theme needs only a few font 
   and `Ui::text_size` expose it.
 - Apps that need arbitrary sizes (for example text inside a map viewport) can later enable an
   optional runtime rasterizer feature (`fontdue` or `ab_glyph`).
+- Rotated text is a whole quarter turn (`TextRotation::{None, Cw90, Ccw90}`), not arbitrary
+  angles: each pre-drawn glyph bitmap is transposed on whole device pixels, like GDI's 900
+  and 2700 escapements, and `measure_rotated` swaps the run's width and one line's height.
+  Vertical auto-hide labels use `Cw90`. This needs no extra strikes or runtime rasterizer.
 - A widget can name its own face and point size (`font`, `font_size` on the shared widget
   base) instead of using the theme's UI face. The paint and event contexts, autosize and the
   memo's caret/scroll layout all use that face, while children keep the inherited one. This is

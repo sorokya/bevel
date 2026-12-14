@@ -449,6 +449,13 @@ pub(crate) mod tests {
             }
         }
 
+        /// Builds a 1-bit strike when `bits` is 1; coverage values are thresholded. The
+        /// default is 8-bit coverage.
+        pub fn bits(mut self, bits: u8) -> Self {
+            self.bits = bits;
+            self
+        }
+
         /// Adds a glyph whose coverage is `width * height` bytes, row-major.
         #[allow(clippy::too_many_arguments)]
         pub fn bitmap(

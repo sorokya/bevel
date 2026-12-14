@@ -148,12 +148,12 @@ rows look right.
 **Real behaviour.** A pinned-off pane collapses to a tab with its title rotated 90°; hovering
 opens a flyout over the client area.
 
-**Now.** M5 draws the strip and flyout; the label is stacked letters because the draw list has
-no glyph rotation. The workbench starts with both left panes auto-hidden and the pin/close/
-flyout gestures work.
+**Now.** M5 draws the strip and flyout; the title is rotated a quarter turn clockwise with
+the 8×8 window glyph above it, and the workbench starts with both left panes auto-hidden
+while the pin/close/flyout gestures work.
 
-**Still wanted.** Rotated text in the draw list (or a pre-rotated `.bvf`), the little
-pushpin/close buttons on the strip tab, and Alt+- for the window menu.
+**Still wanted.** The little pushpin/close buttons on the strip tab and Alt+- for the window
+menu.
 
 ## Properties and the object model
 
@@ -264,8 +264,8 @@ its project-node/document creation, and the New File dialog. The browser spec co
 frame, the designer, selection, the XP theme and a build.
 
 Known limits: the web spec waits 1.2 s for the build's five timer ticks (the harness drives
-`run_timers` directly). The status bar's first panel is 280 px because `StatusBar` only
-stretches its last panel; a flexible middle panel is still missing.
+`run_timers` directly). The status bar's message panel is a spring, with the fixed caret and
+insert panels at the right.
 
 ### 14. The New Project wizard's extra pages and folder picker
 

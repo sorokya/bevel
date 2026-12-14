@@ -6,7 +6,7 @@ use crate::{
     geometry::{Point, Rect, Size},
     image::Image,
     render::{DrawList, TextureSource},
-    text::{Font, TextFonts, TextPainter, TextRole, TextStyle, TextStyles},
+    text::{Font, TextFonts, TextPainter, TextRole, TextRotation, TextStyle, TextStyles},
     theme::{
         PartMargins, PartState, Theme, ThemeMetrics, ThemePart,
         classic::{Edge, Scheme, draw_edge},
@@ -95,6 +95,16 @@ impl<'a> PaintCx<'a> {
 
     pub(crate) fn measure(&self, text: &str, style: TextStyle) -> Size {
         self.text.measure(text, style)
+    }
+
+    /// The size `text` occupies when turned by `rotation`; a quarter turn swaps its axes.
+    pub(crate) fn measure_rotated(
+        &self,
+        text: &str,
+        style: TextStyle,
+        rotation: TextRotation,
+    ) -> Size {
+        self.text.measure_rotated(text, style, rotation)
     }
 
     /// The active data theme, or `None` when Classic painting is in effect.
@@ -276,16 +286,18 @@ impl<'a> PaintCx<'a> {
         self.text.draw(origin, text, color, style, underline)
     }
 
-    /// Draws `text` rotated 90° clockwise from `origin` (the block's top-left); the run
-    /// reads top-to-bottom. Returns its length in logical pixels.
-    pub(crate) fn text_rotated_cw(
+    /// Draws `text` turned by `rotation` from `origin` (the block's top-left); a quarter
+    /// turn reads top-to-bottom ([`TextRotation::Cw90`]) or bottom-to-top
+    /// ([`TextRotation::Ccw90`]). Returns its length in logical pixels.
+    pub(crate) fn text_rotated(
         &mut self,
         origin: Point,
         text: &str,
         color: Color,
         style: TextStyle,
+        rotation: TextRotation,
     ) -> i32 {
-        self.text.draw_rotated_cw(origin, text, color, style)
+        self.text.draw_rotated(origin, text, color, style, rotation)
     }
 
     /// Draws a caption the way the widget's enabled state calls for: normal, or embossed

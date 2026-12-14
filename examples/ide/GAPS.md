@@ -48,9 +48,9 @@ and closing emits `on_close`. The pin now collapses the pane to a tab on its edg
 strip; hovering the tab opens a flyout over the client area (400 ms delay), and pointer-leave
 (300 ms) or Esc hides it. Floating panes get a small resizable tool-window frame with a title
 and one close button; `DockPanelState { Docked, Floating, AutoHidden }` and
-`on_state_changed` report the state. The remaining gaps are cosmetic: the vertical strip
-labels are stacked letters because the draw list has no glyph rotation, and Alt+- (the system
-window menu) is not implemented.
+`on_state_changed` report the state. The vertical strip labels are rotated a quarter turn
+clockwise with the icon above, as VS2002 draws them. The remaining gaps are cosmetic:
+Alt+- (the system window menu) is not implemented.
 
 ### 3. Tabbed document groups
 

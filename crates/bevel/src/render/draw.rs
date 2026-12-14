@@ -8,6 +8,7 @@ use super::atlas::Atlas;
 use crate::{
     color::Color,
     geometry::{Point, Rect},
+    text::TextRotation,
     theme::PartMargins,
 };
 
@@ -187,24 +188,24 @@ impl DrawList {
         self.quad_at(dest, uvs, [tint; 4], TextureSource::Atlas, false);
     }
 
-    /// Draws the texels `source` into `dest`, rotated by a quarter turn: `clockwise`
-    /// chooses 90° clockwise (the first texel column ends up along the top edge) or 90°
-    /// counter-clockwise. Quarter turns swap the bitmap's axes exactly, so glyphs stay
-    /// pixel-exact at every `ui_scale`.
+    /// Draws the texels `source` into `dest`, rotated by a quarter turn: [`TextRotation`]
+    /// chooses 90° clockwise (the first texel column ends up along the top edge), 90°
+    /// counter-clockwise, or no turn. Quarter turns swap the bitmap's axes exactly, so
+    /// glyphs stay pixel-exact at every `ui_scale`.
     pub(crate) fn image_device_rotated(
         &mut self,
         dest: Rect,
         source: Rect,
         tint: Color,
-        clockwise: bool,
+        rotation: TextRotation,
     ) {
         let [tl, tr, br, bl] = image_uvs(source);
         // The destination's top-left, top-right, bottom-right and bottom-left sample the
         // source's corners in rotated order.
-        let uvs = if clockwise {
-            [bl, tl, tr, br]
-        } else {
-            [tr, br, bl, tl]
+        let uvs = match rotation {
+            TextRotation::None => [tl, tr, br, bl],
+            TextRotation::Cw90 => [bl, tl, tr, br],
+            TextRotation::Ccw90 => [tr, br, bl, tl],
         };
         self.quad_at(dest, uvs, [tint; 4], TextureSource::Atlas, false);
     }
@@ -461,7 +462,12 @@ mod tests {
         let mut list = DrawList::new();
         list.reset(1);
         let source = Rect::new(2, 4, 5, 3);
-        list.image_device_rotated(Rect::new(10, 20, 3, 5), source, Color::rgb(0), true);
+        list.image_device_rotated(
+            Rect::new(10, 20, 3, 5),
+            source,
+            Color::rgb(0),
+            TextRotation::Cw90,
+        );
         let positions: Vec<_> = list.vertices.iter().map(|v| v.position).collect();
         let uvs: Vec<_> = list.vertices.iter().map(|v| v.uv).collect();
         assert_eq!(
@@ -475,6 +481,29 @@ mod tests {
                 Atlas::uv(source.x, source.y),
                 Atlas::uv(source.right(), source.y),
                 Atlas::uv(source.right(), source.bottom()),
+            ]
+        );
+    }
+
+    #[test]
+    fn counter_clockwise_images_sample_the_opposite_corners() {
+        let mut list = DrawList::new();
+        list.reset(1);
+        let source = Rect::new(2, 4, 5, 3);
+        list.image_device_rotated(
+            Rect::new(10, 20, 3, 5),
+            source,
+            Color::rgb(0),
+            TextRotation::Ccw90,
+        );
+        let uvs: Vec<_> = list.vertices.iter().map(|v| v.uv).collect();
+        assert_eq!(
+            uvs,
+            [
+                Atlas::uv(source.right(), source.y),
+                Atlas::uv(source.right(), source.bottom()),
+                Atlas::uv(source.x, source.bottom()),
+                Atlas::uv(source.x, source.y),
             ]
         );
     }

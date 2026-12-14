@@ -388,6 +388,18 @@ fn the_gutter_follows_the_code_page() {
 fn the_status_panels_fit_every_theme() {
     let mut h = harness();
     let status = h.app().status;
+    assert_eq!(
+        h.ui()[status].panel_width_mode(0),
+        Some(bevel::PanelWidth::Spring),
+        "the message panel springs, with the caret and INS panels fixed at the right"
+    );
+    let bar = h
+        .widget_rect(status)
+        .expect("the status bar is laid out")
+        .width;
+    // Fixed Ln/Col (150) and INS (44) panels plus the two 2 px gaps; the first panel gets
+    // the rest.
+    let spring = bar - (150 - 2) - (44 - 2) - 4;
     let texts = [
         "Ready",
         "Selected: checkBox1",
@@ -403,12 +415,11 @@ fn the_status_panels_fit_every_theme() {
         bevel::Theme::vista().expect("Vista"),
     ] {
         h.ui().set_theme(theme);
-        let width = h.ui()[status].panel_width(0).expect("the status panel");
         for text in texts {
             let needed = h.ui().text_size(text, false).width + 8;
             assert!(
-                width >= needed,
-                "the {width}px status panel fits {text:?} ({needed}px)"
+                spring >= needed,
+                "the {spring}px spring fits {text:?} ({needed}px)"
             );
         }
     }

@@ -4640,9 +4640,9 @@ impl Application for Workbench {
 
         let status = form.add(
             StatusBar::new()
-                // The theme status is the longest first-panel text; leave room for it in the
-                // widest theme face ("Theme: Vista, scheme: Aero Basic").
-                .panel(StatusPanel::new("Ready").width(280))
+                // The first panel springs to fill the space left by the fixed caret and
+                // insert panels, as VS.NET's status bar does.
+                .panel(StatusPanel::new("Ready").spring())
                 .panel(StatusPanel::new("Ln 1, Col 1, Ch 1").width(150))
                 .panel(StatusPanel::new("INS").width(44)),
         );

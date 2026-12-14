@@ -19,7 +19,7 @@ use crate::{
     input::{Key, KeyEvent, MouseButton},
     menu::{Menu, MenuItem},
     paint::PaintCx,
-    text::{Font, TextStyle, measure},
+    text::{Font, TextRotation, TextStyle, measure, measure_rotated},
     theme::{Edge, ThemeMetrics},
     widget::{
         Accessible, Base, ChildPlacement, Container, EventCx, Notify, PointerEvent, PointerKind,
@@ -2593,8 +2593,9 @@ impl<M: 'static> DockHost<M> {
                 };
                 let title = crate::text::parse_mnemonic(&entry.title).0;
                 let length = if vertical {
-                    // The 8×8 window glyph, a gap and the rotated run.
-                    14 + measure(font, &title, style).width
+                    // The 8×8 window glyph, a gap and the rotated run (whose measured
+                    // width becomes its height).
+                    14 + measure_rotated(font, &title, style, TextRotation::Cw90).height
                 } else {
                     measure(font, &title, style).width + 18
                 };
@@ -4169,13 +4170,14 @@ fn paint_auto_tab(cx: &mut PaintCx<'_>, tab: &AutoTab, origin: Point, active: bo
     if vertical {
         // Text rotated a quarter turn clockwise, so it reads top-to-bottom on both the
         // left and right strips. The block's thickness is one line; centre it in the tab.
-        let size = cx.measure(&title, style);
-        let x = rect.x + (rect.width - size.height).max(0) / 2;
-        cx.text_rotated_cw(
+        let size = cx.measure_rotated(&title, style, TextRotation::Cw90);
+        let x = rect.x + (rect.width - size.width).max(0) / 2;
+        cx.text_rotated(
             Point::new(x, icon.bottom() + 2),
             &title,
             scheme.button_text,
             style,
+            TextRotation::Cw90,
         );
     } else {
         let text_area = Rect::new(
