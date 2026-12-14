@@ -153,7 +153,14 @@ impl<A: Application> Harness<A> {
 
     /// Moves the pointer to `point` (desktop logical pixels).
     pub fn pointer_move(&mut self, point: Point) {
-        self.runner.pointer_moved(self.window, point);
+        self.runner.pointer_moved(self.window, point, true);
+        self.settle();
+    }
+
+    /// The pointer ends up over `point` without moving: a window that opened under the
+    /// still pointer gets an enter, not a move, from the native backends.
+    pub fn pointer_enter(&mut self, point: Point) {
+        self.runner.pointer_moved(self.window, point, false);
         self.settle();
     }
 

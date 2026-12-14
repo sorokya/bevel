@@ -1275,15 +1275,22 @@ impl<A: Application> Runner<A> {
                 self.key_input(window_id, &event);
             }
             WindowEvent::Ime(ime) => self.ime_input(window_id, ime),
-            // Entering carries a position too: a click can follow without any motion (a
-            // window opening under a still pointer), so treat it as a move.
-            WindowEvent::PointerMoved { position, .. }
-            | WindowEvent::PointerEntered { position, .. } => {
+            WindowEvent::PointerMoved { position, .. } => {
                 let point = Point::new(
                     (position.x / f64::from(host.scale)).floor() as i32,
                     (position.y / f64::from(host.scale)).floor() as i32,
                 );
-                self.pointer_moved(window_id, point);
+                self.pointer_moved(window_id, point, true);
+            }
+            // Entering carries a position too: a click can follow without any motion (a
+            // window opening under a still pointer), so the position is recorded. It is
+            // not a real move over a popup; see `pointer_moved`.
+            WindowEvent::PointerEntered { position, .. } => {
+                let point = Point::new(
+                    (position.x / f64::from(host.scale)).floor() as i32,
+                    (position.y / f64::from(host.scale)).floor() as i32,
+                );
+                self.pointer_moved(window_id, point, false);
             }
             WindowEvent::PointerLeft { .. } => {
                 self.ui.pointer_leave();
@@ -1541,13 +1548,26 @@ impl<A: Application> Runner<A> {
         }
     }
 
-    fn pointer_moved(&mut self, window_id: WindowId, point: Point) {
+    /// Handles the pointer moving to `point` in `window_id`. `moved` is false for an enter
+    /// (the pointer ended up over the window without necessarily moving).
+    fn pointer_moved(&mut self, window_id: WindowId, point: Point, moved: bool) {
         let Some(host) = self.hosts.get_mut(&window_id) else {
             return;
         };
         host.pointer = Some(point);
-        if host.drag.is_none() && self.popup_pointer(window_id, PointerKind::Move) {
-            return;
+        if host.drag.is_none() {
+            // An enter that finds the pointer over a popup is not a move: X11 sends one when
+            // a popup window appears under the still pointer, while Win32 sends no
+            // WM_MOUSEMOVE then. Acting on it re-highlights the row or item under the
+            // pointer, undoing a keyboard pick made after the list opened but before the
+            // enter arrived. The position recorded above is all the popup takes from it, so
+            // a click that follows without motion still lands on the right row.
+            if !moved && self.popup_at(window_id, point).is_some() {
+                return;
+            }
+            if self.popup_pointer(window_id, PointerKind::Move) {
+                return;
+            }
         }
         let Some(host) = self.hosts.get_mut(&window_id) else {
             return;

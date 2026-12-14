@@ -182,8 +182,43 @@ gallery_themes() {
     status "Theme: Classic, scheme: Windows Classic"
 }
 
-# Waits for the explorer to log a message it handled.
-handled() { wait_for grep -qF "explorer] $1" "$log"; echo "$desktop: explorer -> $1"; }
+# Waits for the explorer to log a message it handled. On a timeout it reports what the app
+# last logged and which window had the focus, so a lost key (no message at all) and a click
+# that missed its popup can be told apart.
+handled() { wait_for_message "the explorer never handled $1" "explorer] $1"; echo "$desktop: explorer -> $1"; }
+
+# Waits until the log contains `$2` (a fixed string), printing diagnostics if it never does.
+wait_for_message() {
+    local what=$1 text=$2
+    for _ in $(seq 1 200); do
+        grep -qF "$text" "$log" && return 0
+        sleep 0.1
+    done
+    describe_input_failure "$what"
+    fail "$what"
+}
+
+# Explains a failed input wait: the app's last log lines, the focused window and the mapped
+# popup windows. On X11 xdotool can ask; on Wayland sway's tree names the focused one.
+describe_input_failure() {
+    echo "--- $1" >&2
+    case $desktop in
+        x11)
+            echo "--- focused window: $(timeout 2 xdotool getwindowfocus getwindowname 2>&1)" >&2
+            local popups
+            popups=$(timeout 2 xdotool search --onlyvisible --name '^popup$' 2>/dev/null | tr '\n' ' ')
+            echo "--- mapped popup windows: ${popups:-none}" >&2
+            ;;
+        wayland)
+            local focused
+            focused=$(swaymsg -t get_tree 2>/dev/null \
+                | jq -r '.. | objects | select(.focused? == true) | .name' 2>/dev/null | head -n 1)
+            echo "--- focused window: ${focused:-none}" >&2
+            ;;
+    esac
+    echo "--- the last 30 lines of $log:" >&2
+    tail -n 30 "$log" >&2 || true
+}
 
 # Counts the popup windows bevel reports as shown. The line is written once the popup's own
 # window exists, so waiting for one more is a readiness signal rather than a fixed sleep.
@@ -193,7 +228,14 @@ shown_menus() { grep -c "shown for Menu(" "$log" || true; }
 # Waits until the number of log lines matching `$1` exceeds `$2` (the count before the
 # action that should show the popup).
 more_shown() {
-    wait_for bash -c 'test "$(grep -c "$1" "$2" || true)" -gt "$3"' _ "$1" "$log" "$2"
+    local pattern=$1 before=$2 n
+    for _ in $(seq 1 200); do
+        n=$(grep -c "$pattern" "$log" || true)
+        [ "$n" -gt "$before" ] && return 0
+        sleep 0.1
+    done
+    describe_input_failure "no popup window was shown for $pattern (still $n lines)"
+    fail "no popup window was shown for $pattern"
 }
 
 # Drives the explorer's address box, a context menu and its Options dialog with `$1 x y`
@@ -625,9 +667,11 @@ CONF
     # Move the floating window to the top-left so the context menu, anchored at the window
     # point (400, 400), has room to open downwards; New Folder is then the window-relative
     # point (450, 522), below the 460 px window. sway's own placement could otherwise put
-    # the window low enough for the menu to flip up.
+    # the window low enough for the menu to flip up. Wait until the compositor has applied
+    # the move before reading the position: the click points are relative to it, and a
+    # sleep left them above the window if the move landed later.
     swaymsg '[title="^Exploring"] move position 0 0' >/dev/null
-    sleep 0.2
+    wait_for bash -c 'swaymsg -t get_tree | jq -e ".. | objects | select(.name? // \"\" | startswith(\"Exploring\")) | .rect | (.x == 0 and .y == 0)" >/dev/null'
     read -r wx wy <<<"$(explorer_rect)"
     wl_shot() { grim "$out/wayland-explorer-$1.png"; }
     menu_new_folder() { wl_click 450 522; }

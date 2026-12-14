@@ -195,7 +195,7 @@ impl<A: Application> Runner<A> {
     }
 
     /// The popup under the pointer in `window` and the point relative to it.
-    fn popup_at(&self, window: WindowId, point: Point) -> Option<(PopupId, Point)> {
+    pub(super) fn popup_at(&self, window: WindowId, point: Point) -> Option<(PopupId, Point)> {
         let host = self.hosts.get(&window)?;
         if let HostKind::Popup(id) = host.kind {
             let size = self.ui.popup(id)?.size;

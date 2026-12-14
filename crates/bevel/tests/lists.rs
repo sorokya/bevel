@@ -289,6 +289,31 @@ fn a_drop_down_list_from_the_keyboard() {
 }
 
 #[test]
+fn an_enter_over_the_open_list_keeps_the_keyboard_pick() {
+    let mut h = harness();
+    let size = h.app().size;
+    let r = rect(&h, size);
+    h.focus_widget(size);
+    h.press_key(Key::Down, Modifiers::ALT);
+    assert!(h.ui()[size].is_dropped_down());
+    h.press_key(Key::Down, Modifiers::NONE);
+    // The list's window maps under the still pointer, so the backend reports an enter over
+    // the row there, not a move. It must not put the highlight back on that row: the row
+    // Down chose is what Enter picks (a real mouse move over the list still highlights).
+    h.pointer_enter(Point::new(r.x + 20, r.bottom() + 1 + 6));
+    assert_eq!(h.ui()[size].selection(), Some(3));
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert!(!h.ui()[size].is_dropped_down());
+    assert_eq!(h.app().log.last(), Some(&Msg::Size(Some(3))));
+    // A real move over the list still highlights the row under the pointer.
+    h.press_key(Key::Down, Modifiers::ALT);
+    h.pointer_move(Point::new(r.x + 20, r.bottom() + 1 + 13 * 2 + 6));
+    assert_eq!(h.ui()[size].selection(), Some(5));
+    h.press_key(Key::Escape, Modifiers::NONE);
+    assert_eq!(h.ui()[size].selection(), Some(3));
+}
+
+#[test]
 fn a_click_outside_closes_the_list_without_picking() {
     let mut h = harness();
     let size = h.app().size;

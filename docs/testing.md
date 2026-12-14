@@ -163,8 +163,18 @@ shown (and for the dialog's window) before sending input: a fixed sleep raced th
 mapping on a loaded machine, and on X11 the New Folder point is clicked in the popup's own
 coordinates because a window-relative point misses when the window is placed low enough for
 the menu to flip up. On Wayland, where the popup has no window of its own to point at, the
-smoke moves the floating explorer window to the top-left first, so the menu always opens
-downward under the window-relative point.
+smoke moves the floating explorer window to the top-left first and waits for the compositor
+to report it there, so the menu always opens downward under the window-relative point.
+A wait that times out prints the app's last log lines and the focused window (and, on X11,
+the mapped popup windows), which tells a lost key from a click that missed its popup.
+
+A popup that appears under the still pointer gets a pointer enter from the backend, not a
+move (X11 sends `XI_Enter`, Wayland `wl_pointer.enter`; Win32 sends no `WM_MOUSEMOVE` there).
+Bevel records the position so a click that follows without motion lands on the right row, but
+does not pass the enter to the popup's contents: acting on it re-highlights the row or menu
+item under the pointer and can undo a keyboard selection made just after the list opened
+(the explorer's Alt+Down, Down, Enter then picked the row the pointer sat on). The harness
+covers this with `Harness::pointer_enter` in `crates/bevel/tests/lists.rs`.
 
 Then the ide example (`Bevel Studio`): View → Float Active Pane (Ctrl+Shift+F on X11; the
 menu on Wayland) opens a native floating tool window. On X11 the smoke drags its title bar
