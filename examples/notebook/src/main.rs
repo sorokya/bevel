@@ -8,10 +8,10 @@
 mod glyphs;
 
 use bevel::{
-    Align, Application, BorderStyle, Button, Font, FormId, Handle, Label, ListBox, MdiChild,
-    MdiHost, MdiWindowId, MdiWindowState, Memo, Menu, MenuBarButton, MenuBarButtonKind, MenuItem,
-    MessageButtons, MessageIcon, ModalResult, Rect, ScrollBars, Shortcut, StatusBar, StatusPanel,
-    ToolBar, ToolButton, Ui,
+    Align, Application, BorderStyle, Button, DroppedFile, Font, FormId, Handle, Label, ListBox,
+    MdiChild, MdiHost, MdiWindowId, MdiWindowState, Memo, Menu, MenuBarButton, MenuBarButtonKind,
+    MenuItem, MessageButtons, MessageIcon, ModalResult, Rect, ScrollBars, Shortcut, StatusBar,
+    StatusPanel, ToolBar, ToolButton, Ui,
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -92,6 +92,7 @@ pub enum Msg {
     New,
     Open,
     OpenDone(ModalResult),
+    FilesDropped(Vec<DroppedFile>),
     CloseDocument,
     Save,
     Exit,
@@ -158,7 +159,6 @@ pub struct Notebook {
     pub status: Handle<StatusBar>,
     pub toolbar: Handle<ToolBar<Msg>>,
     pub docs: Vec<Document>,
-    clipboard: String,
     next_document: usize,
     open: Option<OpenDialog>,
     more: Option<MoreDialog>,
@@ -265,7 +265,6 @@ impl Application for Notebook {
             status,
             toolbar,
             docs: Vec::new(),
-            clipboard: String::new(),
             next_document: STARTER.len() + 1,
             open: None,
             more: None,
@@ -288,6 +287,34 @@ impl Application for Notebook {
                 }
             }
             Msg::Open => self.show_open_dialog(ui),
+            Msg::FilesDropped(files) => {
+                let mut last = None;
+                for file in files {
+                    let text = if file.bytes.is_some() {
+                        file.text()
+                    } else {
+                        file.path
+                            .as_ref()
+                            .and_then(|path| std::fs::read_to_string(path).ok())
+                    };
+                    let Some(text) = text else {
+                        ui.message_box(
+                            self.main,
+                            &format!("Cannot open {} as text.", file.name),
+                            "Bevel Notebook",
+                            MessageIcon::Error,
+                            MessageButtons::Ok,
+                            |_| Msg::Ignore,
+                        );
+                        continue;
+                    };
+                    last = self.add_document(ui, &file.name, &text);
+                }
+                if let Some(id) = last {
+                    ui.mdi_activate(self.host, id);
+                }
+                self.refresh(ui);
+            }
             Msg::OpenDone(result) => {
                 let Some(dialog) = self.open.take() else {
                     return;
@@ -321,8 +348,8 @@ impl Application for Notebook {
                     ui[doc.memo].select_all();
                 }
             }
-            Msg::Cut => self.edit_memo(ui, true),
-            Msg::Copy => self.edit_memo(ui, false),
+            Msg::Cut => self.cut_memo(ui),
+            Msg::Copy => self.copy_memo(ui),
             Msg::Paste => self.paste_memo(ui),
             Msg::Cascade => {
                 ui[self.host].cascade();
@@ -390,8 +417,19 @@ impl Notebook {
         self.docs.iter().find(|doc| doc.id == active)
     }
 
-    /// Copies or cuts the active memo's selection into the sample's in-app clipboard.
-    fn edit_memo(&mut self, ui: &mut Ui<Msg>, cut: bool) {
+    /// Puts the active memo's selection on the system clipboard.
+    fn copy_memo(&mut self, ui: &mut Ui<Msg>) {
+        let Some(memo) = self.active_document(ui).map(|doc| doc.memo) else {
+            return;
+        };
+        let selected = ui[memo].selected_text();
+        if !selected.is_empty() {
+            ui.set_clipboard_text(selected);
+        }
+    }
+
+    /// Copies the active memo's selection to the system clipboard and deletes it.
+    fn cut_memo(&mut self, ui: &mut Ui<Msg>) {
         let Some(memo) = self.active_document(ui).map(|doc| doc.memo) else {
             return;
         };
@@ -399,44 +437,34 @@ impl Notebook {
         if selected.is_empty() {
             return;
         }
-        self.clipboard = selected;
-        if cut {
-            let text = ui[memo].text().to_owned();
-            let (start, end) = ui[memo].selection();
-            let chars: Vec<char> = text.chars().collect();
-            let mut kept: String = chars[..start].iter().collect();
-            kept.extend(chars[end..].iter());
-            ui[memo].set_text(kept);
-            ui[memo].select(start, start);
-            ui.focus(memo);
-        }
-    }
-
-    /// Inserts the sample's in-app clipboard text at the active memo's selection.
-    fn paste_memo(&mut self, ui: &mut Ui<Msg>) {
-        if self.clipboard.is_empty() {
-            return;
-        }
-        let Some(memo) = self.active_document(ui).map(|doc| doc.memo) else {
-            return;
-        };
+        ui.set_clipboard_text(selected);
         let text = ui[memo].text().to_owned();
         let (start, end) = ui[memo].selection();
         let chars: Vec<char> = text.chars().collect();
-        let mut joined: String = chars[..start].iter().collect();
-        joined.push_str(&self.clipboard);
-        joined.extend(chars[end..].iter());
-        ui[memo].set_text(joined);
-        let caret = start + self.clipboard.chars().count();
-        ui[memo].select(caret, caret);
+        let mut kept: String = chars[..start].iter().collect();
+        kept.extend(chars[end..].iter());
+        ui[memo].set_text(kept);
+        ui[memo].select(start, start);
         ui.focus(memo);
+    }
+
+    /// Reads the system clipboard into the active memo at its caret, through the widget's
+    /// own paste path (so the platform's asynchronous clipboard is used).
+    fn paste_memo(&mut self, ui: &mut Ui<Msg>) {
+        let Some(memo) = self.active_document(ui).map(|doc| doc.memo) else {
+            return;
+        };
+        ui.focus(memo);
+        ui.paste_into(memo);
     }
 
     fn add_document(&mut self, ui: &mut Ui<Msg>, title: &str, text: &str) -> Option<MdiWindowId> {
         let (child, memo) = ui.mdi_add(
             self.host,
             MdiChild::new(title),
-            Memo::new(text).scroll_bars(ScrollBars::Both),
+            Memo::new(text)
+                .scroll_bars(ScrollBars::Both)
+                .on_files_dropped(|files| Some(Msg::FilesDropped(files.to_vec()))),
         );
         let id = ui.mdi_windows(self.host).last()?.id;
         self.docs.push(Document { id, child, memo });

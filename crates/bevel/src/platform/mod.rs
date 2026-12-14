@@ -21,14 +21,15 @@ use web_time::{Duration, Instant};
 use winit::{
     application::ApplicationHandler,
     cursor::CursorIcon,
+    data_transfer::{DataTransferId, TypeHint},
     dpi::{PhysicalPosition, PhysicalSize},
     event::{ElementState, Ime, MouseButton, StartCause, WindowEvent},
-    event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
-    window::{
-        ImeCapabilities, ImeEnableRequest, ImeRequest, ImeRequestData, ResizeDirection, Window,
-        WindowAttributes, WindowId,
-    },
+    event_loop::{ActiveEventLoop, ControlFlow, DndAction, EventLoop},
+    window::{ResizeDirection, Window, WindowAttributes, WindowId},
 };
+
+#[cfg(not(target_arch = "wasm32"))]
+use winit::window::{ImeCapabilities, ImeEnableRequest, ImeRequest, ImeRequestData};
 
 use clipboard::Clipboard;
 
@@ -175,6 +176,19 @@ enum Drag {
     },
 }
 
+/// A file drag from another program, in progress (winit's `DragEntered` … `DragDropped`).
+struct NativeDnd {
+    id: DataTransferId,
+    window: WindowId,
+    /// The drag's position in the window's logical pixels, when the platform reports one.
+    position: Option<Point>,
+    /// The widget the drag is over, for enter/leave.
+    hover: Option<WidgetId>,
+    /// The drop was accepted and the data requested: the next `DataTransferReceived`
+    /// delivers it here.
+    dropped: bool,
+}
+
 /// The window a host draws into: a real winit window, or a stand-in for tests.
 #[derive(Clone)]
 enum HostWindow {
@@ -285,6 +299,9 @@ struct Host {
     hover: Option<(FormId, WidgetId)>,
     /// The widget the left button went down on: it gets every pointer event until release.
     capture: Option<(FormId, WidgetId)>,
+    /// Where the left button went down, in the window's logical pixels (for the drag
+    /// threshold).
+    press_origin: Option<Point>,
     /// The mouse buttons held down over this window.
     held: input::MouseButtons,
     /// The last frame showed an animating viewport: keep drawing frames.
@@ -320,6 +337,7 @@ impl Host {
             drag: None,
             hover: None,
             capture: None,
+            press_origin: None,
             held: input::MouseButtons::default(),
             animating: false,
             last_frame: None,
@@ -421,6 +439,17 @@ struct Runner<A: Application> {
     clipboard: Clipboard,
     #[cfg(target_arch = "wasm32")]
     paste_slot: web::PasteSlot,
+    /// Web: dropped files wait here for the event loop.
+    #[cfg(target_arch = "wasm32")]
+    file_slot: web::FileDropSlot,
+    /// Web: the browser's exact lock state waits here.
+    #[cfg(target_arch = "wasm32")]
+    lock_keys_slot: web::LockKeysSlot,
+    /// Web: the hidden textarea that bridges IME composition and key events.
+    #[cfg(target_arch = "wasm32")]
+    web_ime: Option<web::WebIme>,
+    /// Native: the file drag from another program in progress.
+    dnd: Option<NativeDnd>,
     /// Whether the caret is in the visible half of its blink.
     caret_on: bool,
     /// The window with a blinking caret, and when it next toggles.
@@ -455,6 +484,13 @@ impl<A: Application> Runner<A> {
             clipboard: Clipboard::system(),
             #[cfg(target_arch = "wasm32")]
             paste_slot: Default::default(),
+            #[cfg(target_arch = "wasm32")]
+            file_slot: Default::default(),
+            #[cfg(target_arch = "wasm32")]
+            lock_keys_slot: Default::default(),
+            #[cfg(target_arch = "wasm32")]
+            web_ime: None,
+            dnd: None,
             caret_on: true,
             caret: None,
             popup_windows: HashMap::new(),
@@ -495,11 +531,14 @@ impl<A: Application> Runner<A> {
 
     /// Runs pending messages through `update`, then brings windows in line with the forms.
     fn sync(&mut self, event_loop: &dyn ActiveEventLoop) {
+        #[cfg(target_arch = "wasm32")]
+        self.flush_web_input();
         self.flush_clipboard();
         if !self.update_forms() {
             event_loop.exit();
             return;
         }
+        self.flush_clipboard();
         self.ui.sync_dock_windows();
 
         if let Err(error) = self.create_hosts(event_loop) {
@@ -526,6 +565,52 @@ impl<A: Application> Runner<A> {
         self.apply_window_moves();
         self.update_caret(event_loop);
         self.update_ime();
+    }
+
+    /// Delivers files dropped on the browser canvas (read asynchronously by `web.rs`) and
+    /// the browser's reported lock state.
+    #[cfg(target_arch = "wasm32")]
+    fn flush_web_input(&mut self) {
+        let locks = self.lock_keys_slot.borrow_mut().take();
+        if let Some((caps, num, scroll)) = locks {
+            self.ui.report_lock_keys(caps, num, scroll);
+        }
+        let dropped = self.file_slot.borrow_mut().take();
+        if let Some((point, files)) = dropped
+            && !files.is_empty()
+            && let Some(window) = self.hosts.keys().copied().next()
+        {
+            self.deliver_files(window, point, &files);
+        }
+        let ime_events = self
+            .web_ime
+            .as_ref()
+            .map(web::WebIme::take_events)
+            .unwrap_or_default();
+        if let Some(window) = self.hosts.keys().copied().next() {
+            for event in ime_events {
+                self.ime_input(window, event);
+            }
+        }
+    }
+
+    /// Delivers files dropped on the widget at `point` (window logical). Returns whether a
+    /// widget took them.
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    fn deliver_files(
+        &mut self,
+        window: WindowId,
+        point: Point,
+        files: &[crate::DroppedFile],
+    ) -> bool {
+        let Some((_, widget, local)) = self.file_target(window, point) else {
+            return false;
+        };
+        let accepted = self.ui.files_dropped(widget, local, files);
+        if accepted {
+            self.ui.dirty = true;
+        }
+        accepted
     }
 
     /// Moves and resizes native windows whose forms the app or a restored dock layout
@@ -643,49 +728,71 @@ impl<A: Application> Runner<A> {
     /// Turns IME on while a widget with a caret has the focus, and keeps its candidate window
     /// next to the caret.
     fn update_ime(&mut self) {
-        let caret_window = self.caret_window();
-        let Self { hosts, ui, .. } = self;
-        for (id, host) in hosts.iter_mut() {
-            let Some(window) = host.window.winit().cloned() else {
-                continue;
+        #[cfg(target_arch = "wasm32")]
+        {
+            let caret_window = self.caret_window();
+            let Self {
+                hosts, ui, web_ime, ..
+            } = self;
+            let Some(ime) = web_ime.as_ref() else {
+                return;
             };
-            let caret = (Some(*id) == caret_window)
-                .then(|| caret_rect(ui, host))
-                .flatten();
-            match (host.ime, caret) {
-                (None, None) => {}
-                (Some(_), None) => {
-                    let _ = window.request_ime_update(ImeRequest::Disable);
-                    host.ime = None;
+            for (id, host) in hosts.iter_mut() {
+                let caret = (Some(*id) == caret_window)
+                    .then(|| caret_rect(ui, host))
+                    .flatten();
+                if host.ime != caret {
+                    web::set_ime_active(ime, caret);
+                    host.ime = caret;
                 }
-                (old, Some(rect)) if old != Some(rect) => {
-                    let s = f64::from(host.scale);
-                    let position = winit::dpi::LogicalPosition::new(
-                        f64::from(rect.x) * s,
-                        f64::from(rect.y) * s,
-                    );
-                    let position = winit::dpi::PhysicalPosition::new(position.x, position.y);
-                    let size = winit::dpi::PhysicalSize::new(
-                        f64::from(rect.width) * s,
-                        f64::from(rect.height) * s,
-                    );
-                    let data =
-                        ImeRequestData::default().with_cursor_area(position.into(), size.into());
-                    let request = if old.is_some() {
-                        ImeRequest::Update(data)
-                    } else {
-                        let caps = ImeCapabilities::new().with_cursor_area();
-                        match ImeEnableRequest::new(caps, data) {
-                            Some(request) => ImeRequest::Enable(request),
-                            None => continue,
-                        }
-                    };
-                    if let Err(error) = window.request_ime_update(request) {
-                        log::debug!("IME: {error}");
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let caret_window = self.caret_window();
+            let Self { hosts, ui, .. } = self;
+            for (id, host) in hosts.iter_mut() {
+                let Some(window) = host.window.winit().cloned() else {
+                    continue;
+                };
+                let caret = (Some(*id) == caret_window)
+                    .then(|| caret_rect(ui, host))
+                    .flatten();
+                match (host.ime, caret) {
+                    (None, None) => {}
+                    (Some(_), None) => {
+                        let _ = window.request_ime_update(ImeRequest::Disable);
+                        host.ime = None;
                     }
-                    host.ime = Some(rect);
+                    (old, Some(rect)) if old != Some(rect) => {
+                        let s = f64::from(host.scale);
+                        let position = winit::dpi::LogicalPosition::new(
+                            f64::from(rect.x) * s,
+                            f64::from(rect.y) * s,
+                        );
+                        let position = winit::dpi::PhysicalPosition::new(position.x, position.y);
+                        let size = winit::dpi::PhysicalSize::new(
+                            f64::from(rect.width) * s,
+                            f64::from(rect.height) * s,
+                        );
+                        let data = ImeRequestData::default()
+                            .with_cursor_area(position.into(), size.into());
+                        let request = if old.is_some() {
+                            ImeRequest::Update(data)
+                        } else {
+                            let caps = ImeCapabilities::new().with_cursor_area();
+                            match ImeEnableRequest::new(caps, data) {
+                                Some(request) => ImeRequest::Enable(request),
+                                None => continue,
+                            }
+                        };
+                        if let Err(error) = window.request_ime_update(request) {
+                            log::debug!("IME: {error}");
+                        }
+                        host.ime = Some(rect);
+                    }
+                    _ => {}
                 }
-                _ => {}
             }
         }
     }
@@ -869,6 +976,22 @@ impl<A: Application> Runner<A> {
                 },
             );
             self.hosts.insert(host.window.id(), host);
+            #[cfg(target_arch = "wasm32")]
+            {
+                use winit::platform::web::WindowExtWeb;
+                if let (Some(proxy), Some(window)) = (
+                    self.ui.proxy.clone(),
+                    self.hosts
+                        .values()
+                        .next()
+                        .and_then(|host| host.window.winit()),
+                ) && let Some(canvas) = window.canvas()
+                {
+                    web::install_file_drop(&canvas, self.file_slot.clone(), proxy.clone());
+                    self.web_ime = web::install_web_ime(&canvas, proxy.clone());
+                    web::install_lock_keys(&canvas, self.lock_keys_slot.clone(), proxy);
+                }
+            }
         }
         self.place_virtual_forms();
         Ok(())
@@ -1113,7 +1236,189 @@ impl<A: Application> Runner<A> {
         }
     }
 
-    fn handle_window_event(&mut self, window_id: WindowId, event: WindowEvent) {
+    /// The widget under a file drag at `point` (window logical), its form and the point
+    /// relative to it.
+    fn file_target(&self, window_id: WindowId, point: Point) -> Option<(FormId, WidgetId, Point)> {
+        let host = self.hosts.get(&window_id)?;
+        let Some((form, layout, Part::Client)) = hit_test(&self.ui, host, point) else {
+            return None;
+        };
+        let widget = widget_at(&self.ui, form, layout.client, point)?;
+        let client = form_client(&self.ui, host, form);
+        let entry = self.ui.widgets.get(widget)?;
+        Some((form, widget, point - client.origin() - entry.rect.origin()))
+    }
+
+    /// A file drag's position turned into window logical pixels.
+    fn dnd_point(&self, window_id: WindowId, position: PhysicalPosition<f64>) -> Option<Point> {
+        let host = self.hosts.get(&window_id)?;
+        Some(Point::new(
+            (position.x / host.scale as f64).floor() as i32,
+            (position.y / host.scale as f64).floor() as i32,
+        ))
+    }
+
+    fn dnd_entered(
+        &mut self,
+        event_loop: &dyn ActiveEventLoop,
+        window_id: WindowId,
+        id: DataTransferId,
+        position: Option<PhysicalPosition<f64>>,
+    ) {
+        let point = position.and_then(|position| self.dnd_point(window_id, position));
+        self.dnd = Some(NativeDnd {
+            id,
+            window: window_id,
+            position: point,
+            hover: None,
+            dropped: false,
+        });
+        self.dnd_hover(event_loop, id);
+    }
+
+    fn dnd_moved(
+        &mut self,
+        event_loop: &dyn ActiveEventLoop,
+        id: DataTransferId,
+        position: PhysicalPosition<f64>,
+    ) {
+        let Some(window) = self.dnd.as_ref().map(|dnd| dnd.window) else {
+            return;
+        };
+        if self.dnd.as_ref().is_none_or(|dnd| dnd.id != id) {
+            return;
+        }
+        if let Some(point) = self.dnd_point(window, position)
+            && let Some(dnd) = &mut self.dnd
+        {
+            dnd.position = Some(point);
+        }
+        self.dnd_hover(event_loop, id);
+    }
+
+    fn dnd_hover(&mut self, event_loop: &dyn ActiveEventLoop, id: DataTransferId) {
+        let Some(dnd) = &self.dnd else {
+            return;
+        };
+        if dnd.id != id {
+            return;
+        }
+        let (window, point) = (dnd.window, dnd.position);
+        let target = point.and_then(|point| self.file_target(window, point));
+        let widget = target.map(|(_, widget, _)| widget);
+        let accepted = widget.is_some_and(|widget| self.ui.accepts_files(widget));
+        let actions: &[DndAction] = if accepted { &[DndAction::Copy] } else { &[] };
+        let _ = event_loop.set_valid_dnd_actions(id, actions);
+        let old = self.dnd.as_ref().and_then(|dnd| dnd.hover);
+        if old != widget {
+            if let Some(old) = old {
+                self.ui.files_hover(old, Point::default(), false);
+            }
+            if let Some((_, widget, local)) = target {
+                self.ui.files_hover(widget, local, true);
+            }
+            if let Some(dnd) = &mut self.dnd {
+                dnd.hover = widget;
+            }
+            self.ui.dirty = true;
+        }
+    }
+
+    fn dnd_dropped(&mut self, event_loop: &dyn ActiveEventLoop, id: DataTransferId) {
+        let Some(dnd) = &mut self.dnd else {
+            return;
+        };
+        if dnd.id != id {
+            return;
+        }
+        dnd.dropped = true;
+        // The data arrives asynchronously; but the drag was accepted, so request it now.
+        if let Err(error) = event_loop.fetch_data_transfer(id, &TypeHint::UriList) {
+            log::debug!("couldn't fetch the dropped files: {error:?}");
+        }
+    }
+
+    fn dnd_received(
+        &mut self,
+        id: DataTransferId,
+        value: Arc<dyn winit::data_transfer::TypedData>,
+    ) {
+        let Some(dnd) = self.dnd.take() else {
+            return;
+        };
+        if dnd.id != id || !dnd.dropped {
+            self.dnd = Some(dnd);
+            return;
+        }
+        let uris = value.try_as_uris().or_else(|_| {
+            value
+                .try_as_string()
+                .map(|text| text.lines().map(str::to_owned).collect())
+        });
+        let files: Vec<crate::DroppedFile> = uris
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|uri| file_uri_path(uri))
+            .map(crate::DroppedFile::from_path)
+            .collect();
+        if let Some(old) = dnd.hover {
+            self.ui.files_hover(old, Point::default(), false);
+        }
+        if let Some(point) = dnd.position
+            && let Some((_, widget, local)) = self.file_target(dnd.window, point)
+            && !files.is_empty()
+            && self.ui.files_dropped(widget, local, &files)
+        {
+            log::debug!("dropped {} file(s) on a widget", files.len());
+        }
+        self.ui.dirty = true;
+    }
+
+    fn dnd_left(&mut self, id: DataTransferId) {
+        let Some(dnd) = self.dnd.take() else {
+            return;
+        };
+        if dnd.id != id {
+            self.dnd = Some(dnd);
+            return;
+        }
+        if let Some(old) = dnd.hover {
+            self.ui.files_hover(old, Point::default(), false);
+        }
+        self.ui.dirty = true;
+    }
+
+    fn handle_window_event(
+        &mut self,
+        event_loop: &dyn ActiveEventLoop,
+        window_id: WindowId,
+        event: WindowEvent,
+    ) {
+        // File drags from other programs (winit's data transfer API) come first: they need
+        // the event loop, not the window's pointer state.
+        match &event {
+            WindowEvent::DragEntered { id, position } => {
+                self.dnd_entered(event_loop, window_id, *id, *position);
+                return;
+            }
+            WindowEvent::DragPosition { id, position, .. } => {
+                self.dnd_moved(event_loop, *id, *position);
+                return;
+            }
+            WindowEvent::DragDropped { id, .. } => {
+                self.dnd_dropped(event_loop, *id);
+                return;
+            }
+            WindowEvent::DragLeft { id } => {
+                self.dnd_left(*id);
+                return;
+            }
+            WindowEvent::DataTransferReceived { id, value, .. } => {
+                self.dnd_received(*id, value.clone());
+                return;
+            }
+            _ => {}
+        }
         let Some(host) = self.hosts.get_mut(&window_id) else {
             return;
         };
@@ -1510,6 +1815,16 @@ impl<A: Application> Runner<A> {
     /// Delivers a key to the window's active form.
     fn key_input(&mut self, window_id: WindowId, event: &KeyEvent) {
         self.ui.dismiss_tooltip();
+        if event.pressed
+            && matches!(
+                event.key,
+                crate::input::Key::CapsLock
+                    | crate::input::Key::NumLock
+                    | crate::input::Key::ScrollLock
+            )
+        {
+            self.ui.note_lock_key(event.key);
+        }
         let Some(host) = self.hosts.get(&window_id) else {
             return;
         };
@@ -1688,6 +2003,27 @@ impl<A: Application> Runner<A> {
         let modifiers = host.modifiers;
         if let Some((form, widget)) = host.capture {
             let client = form_client(&self.ui, host, form);
+            let press = host.press_origin.unwrap_or(point);
+            let drag_target = match hit {
+                Some((f, layout, Part::Client)) => widget_at(&self.ui, f, layout.client, point)
+                    .and_then(|target| {
+                        let client = form_client(&self.ui, host, f);
+                        let entry = self.ui.widgets.get(target)?;
+                        Some((target, point - client.origin() - entry.rect.origin()))
+                    }),
+                _ => None,
+            };
+            if self.ui.drag_move(
+                form,
+                widget,
+                press - client.origin(),
+                point - client.origin(),
+                modifiers,
+                drag_target,
+            ) {
+                host.window.request_redraw();
+                return;
+            }
             send_pointer(
                 &mut self.ui,
                 client,
@@ -1770,12 +2106,24 @@ impl<A: Application> Runner<A> {
                         Cursor::ResizeVertical => CursorIcon::RowResize,
                         Cursor::ResizeNorthWestSouthEast => CursorIcon::NwseResize,
                         Cursor::ResizeNorthEastSouthWest => CursorIcon::NeswResize,
+                        Cursor::DragCopy => CursorIcon::Copy,
+                        Cursor::DragMove => CursorIcon::Move,
+                        Cursor::NoDrop => CursorIcon::NoDrop,
                     })
                 })
                 .unwrap_or(cursor),
             _ => cursor,
         };
         let host = self.hosts.get_mut(&window_id).expect("host exists");
+        let cursor = if self.ui.drag_active() {
+            match self.ui.drag_effect() {
+                crate::dnd::DropEffect::Move => CursorIcon::Move,
+                crate::dnd::DropEffect::Copy => CursorIcon::Copy,
+                crate::dnd::DropEffect::None => CursorIcon::NoDrop,
+            }
+        } else {
+            cursor
+        };
         host.set_cursor(cursor);
         if host.pressed.is_some() {
             host.window.request_redraw();
@@ -1791,6 +2139,7 @@ impl<A: Application> Runner<A> {
             return;
         };
         host.held.left = true;
+        host.press_origin = None;
         let Some(point) = host.pointer else { return };
         let clicks = host.count_click(point);
         let Some((id, layout, part)) = hit_test(&self.ui, host, point) else {
@@ -1921,9 +2270,11 @@ impl<A: Application> Runner<A> {
                     return;
                 };
                 host.capture = Some((id, widget));
+                host.press_origin = Some(point);
                 let modifiers = host.modifiers;
                 // An MDI child activates when its content is pressed.
                 self.ui.descendant_pointer_down(widget);
+                self.ui.note_drag_press(widget);
                 // Clicking a widget that takes the focus gives it the focus first.
                 if self.ui.can_focus(widget) {
                     self.ui
@@ -1981,7 +2332,28 @@ impl<A: Application> Runner<A> {
         let Some(host) = self.hosts.get_mut(&window_id) else {
             return;
         };
+        self.ui.drag_press = None;
         host.drag = None;
+        if self.ui.drag_active() {
+            let point = host.pointer.unwrap_or_default();
+            let target = match hit_test(&self.ui, host, point) {
+                Some((form, layout, Part::Client)) => {
+                    widget_at(&self.ui, form, layout.client, point).and_then(|widget| {
+                        let client = form_client(&self.ui, host, form);
+                        let entry = self.ui.widgets.get(widget)?;
+                        Some((widget, point - client.origin() - entry.rect.origin()))
+                    })
+                }
+                _ => None,
+            };
+            self.ui.drag_drop(target);
+            host.capture = None;
+            host.press_origin = None;
+            host.held.left = false;
+            host.set_cursor(CursorIcon::Default);
+            host.window.request_redraw();
+            return;
+        }
         host.held.left = false;
         // The capture ends when the last button is up.
         let capture = if host.held.is_empty() {
@@ -2850,6 +3222,56 @@ fn resize_cursor(edge: Edge) -> CursorIcon {
     }
 }
 
+/// A `file:` URI from a dropped `text/uri-list` as a local path.
+fn file_uri_path(uri: &str) -> Option<std::path::PathBuf> {
+    let uri = uri.trim();
+    if uri.is_empty() || uri.starts_with('#') {
+        return None;
+    }
+    let rest = uri.strip_prefix("file://")?;
+    let rest = rest.strip_prefix("localhost").unwrap_or(rest);
+    let decoded = percent_decode(rest);
+    #[cfg(target_os = "windows")]
+    {
+        // file:///C:/dir/file.txt
+        let path = decoded.strip_prefix('/').unwrap_or(&decoded);
+        Some(std::path::PathBuf::from(path.replace('/', "\\")))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Some(std::path::PathBuf::from(decoded))
+    }
+}
+
+/// Percent-decodes a URI path (`%20` and friends).
+fn percent_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let (Some(high), Some(low)) = (hex_value(bytes[i + 1]), hex_value(bytes[i + 2]))
+        {
+            out.push(high * 16 + low);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn hex_value(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
 impl<A: Application> ApplicationHandler for Runner<A> {
     fn new_events(&mut self, event_loop: &dyn ActiveEventLoop, cause: StartCause) {
         if let StartCause::ResumeTimeReached { .. } = cause {
@@ -2915,7 +3337,7 @@ impl<A: Application> ApplicationHandler for Runner<A> {
         window_id: WindowId,
         event: WindowEvent,
     ) {
-        self.handle_window_event(window_id, event);
+        self.handle_window_event(event_loop, window_id, event);
         self.sync(event_loop);
         #[cfg(not(target_arch = "wasm32"))]
         if self.dev.done(self.hosts.len()) {

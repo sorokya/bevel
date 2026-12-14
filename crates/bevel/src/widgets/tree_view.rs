@@ -31,6 +31,27 @@ slotmap::new_key_type! {
     pub struct NodeId;
 }
 
+/// Where a payload dropped on a tree node goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DropPosition {
+    /// Above the node: insert it as a sibling before it.
+    Before,
+    /// On the node: move it into the node (a folder).
+    On,
+    /// Below the node: insert it as a sibling after it.
+    After,
+}
+
+/// A tree view's dragged node, the default payload of a drag from a
+/// [`TreeView`] that allows dragging.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct TreeNodeDrag {
+    /// The node the drag started in.
+    pub node: NodeId,
+}
+
+type DropHandler<M> = Box<dyn Fn(&crate::DragData, NodeId, DropPosition) -> Option<M>>;
+
 /// How far each level is indented (`TVM_GETINDENT` on Windows 2000).
 const INDENT: i32 = 19;
 /// The label starts this far after the image's left edge.
@@ -163,6 +184,14 @@ pub struct TreeView<M> {
     on_expand: Option<Box<dyn Fn(NodeId) -> M>>,
     on_collapse: Option<Box<dyn Fn(NodeId) -> M>>,
     on_label_edit: Option<Box<dyn Fn(NodeId, String) -> M>>,
+    /// The node under a dragged payload, highlighted in the selection colour.
+    drop_target: Option<NodeId>,
+    /// Where a drop on that node would go.
+    drop_position: DropPosition,
+    /// Whether a payload dropped on a node is sent to [`on_drop`](Self::on_drop).
+    on_drop: Option<DropHandler<M>>,
+    /// Whether the selected node can start an in-app drag.
+    draggable: bool,
 }
 
 impl<M> std::fmt::Debug for TreeView<M> {
@@ -201,6 +230,10 @@ impl<M: 'static> TreeView<M> {
             on_expand: None,
             on_collapse: None,
             on_label_edit: None,
+            drop_target: None,
+            drop_position: DropPosition::On,
+            on_drop: None,
+            draggable: false,
         }
     }
 
@@ -279,6 +312,28 @@ impl<M: 'static> TreeView<M> {
     pub fn on_label_edit(mut self, message: impl Fn(NodeId, String) -> M + 'static) -> Self {
         self.on_label_edit = Some(Box::new(message));
         self.editable_labels = true;
+        self
+    }
+
+    /// Accepts in-app drops on nodes. The handler builds the message to deliver, or `None`
+    /// to ignore the drop; the payload's own type is downcast from
+    /// [`DragData::custom`](crate::DragData::custom) when the app put one there.
+    ///
+    /// While the pointer is over a node the node is highlighted in the selection colour; the
+    /// position is [`DropPosition::Before`] or [`DropPosition::After`] in a row's top or
+    /// bottom quarter (reordering) and [`DropPosition::On`] in the middle (moving into a folder).
+    pub fn on_drop(
+        mut self,
+        handler: impl Fn(&crate::DragData, NodeId, DropPosition) -> Option<M> + 'static,
+    ) -> Self {
+        self.on_drop = Some(Box::new(handler));
+        self
+    }
+
+    /// Lets the selected node start an in-app drag, with [`TreeNodeDrag`] as its payload.
+    /// Off by default: a tree that reorders uses this with [`on_drop`](Self::on_drop).
+    pub fn draggable(mut self, draggable: bool) -> Self {
+        self.draggable = draggable;
         self
     }
 
@@ -676,6 +731,31 @@ impl<M: 'static> TreeView<M> {
         )
     }
 
+    /// The row under a dragged payload and where a drop there would go.
+    fn drop_at(
+        &self,
+        point: Point,
+        font: Option<&Font>,
+        metrics: &ThemeMetrics,
+    ) -> Option<(NodeId, DropPosition)> {
+        let (area, _, _) = self.layout(font, metrics);
+        if !area.contains(point) {
+            return None;
+        }
+        let height = self.row_height(font, metrics).max(1);
+        let index = self.top_row() + ((point.y - area.y) / height) as usize;
+        let row = self.rows.get(index)?;
+        let y = (point.y - area.y).rem_euclid(height);
+        let position = if y < height / 4 {
+            DropPosition::Before
+        } else if y >= height * 3 / 4 {
+            DropPosition::After
+        } else {
+            DropPosition::On
+        };
+        Some((row.id, position))
+    }
+
     fn sync(
         &mut self,
         font: Option<&Font>,
@@ -874,6 +954,7 @@ impl<M: 'static> TreeView<M> {
                 Self::paint_box(cx, Point::new(column(row.level), mid), node.expanded);
             }
             let selected = show && self.selected == Some(row.id);
+            let drop_here = show && self.drop_target == Some(row.id);
             let (image, label) = self.parts(row, y, height, font);
             let label = label.translate(Point::new(x0, 0));
             if let (Some(image), Some(list)) = (image, &self.images) {
@@ -891,10 +972,10 @@ impl<M: 'static> TreeView<M> {
                     }
                 }
             }
-            if selected && !cx.nine_slice_named("TreeView.Item.Selected", label) {
+            if (selected || drop_here) && !cx.nine_slice_named("TreeView.Item.Selected", label) {
                 cx.list().fill_rect(label, sel_back);
             }
-            let color = if selected {
+            let color = if selected || drop_here {
                 sel_text
             } else if self.base.enabled {
                 s.window_text
@@ -1032,6 +1113,109 @@ impl<M: 'static> WidgetImpl<M> for TreeView<M> {
             let corner = Rect::new(v.x, h.y, bar, bar).translate(origin);
             cx.list().fill_rect(corner, s.button_face);
             crate::frame::paint_scroll_corner_grip(cx, corner);
+        }
+    }
+
+    fn drag_source(&self, _point: Point) -> Option<crate::DragData> {
+        if !self.draggable || !self.base.enabled {
+            return None;
+        }
+        let node = self.selected?;
+        let caption = self.caption(node)?.to_owned();
+        Some(crate::DragData::text(caption).custom(TreeNodeDrag { node }))
+    }
+
+    fn can_drop(&self, _data: &crate::DragData, point: Point) -> bool {
+        self.on_drop.is_some()
+            && self.base.enabled
+            && self
+                .drop_at(point, None, &ThemeMetrics::default())
+                .is_some()
+    }
+
+    fn drag_move(
+        &mut self,
+        _data: &crate::DragData,
+        point: Point,
+        _effect: crate::DropEffect,
+        cx: &mut EventCx<'_, M>,
+    ) {
+        let metrics = cx.metrics;
+        let Some((node, position)) = self.drop_at(point, cx.font(), &metrics) else {
+            if self.drop_target.take().is_some() {
+                cx.request_redraw();
+            }
+            return;
+        };
+        if self.drop_target != Some(node) || self.drop_position != position {
+            self.drop_target = Some(node);
+            self.drop_position = position;
+            cx.request_redraw();
+        }
+    }
+
+    fn accepts_files(&self) -> bool {
+        self.on_drop.is_some()
+    }
+
+    fn drag_leave(&mut self, cx: &mut EventCx<'_, M>) {
+        if self.drop_target.take().is_some() {
+            cx.request_redraw();
+        }
+    }
+
+    fn drop_data(
+        &mut self,
+        data: &crate::DragData,
+        point: Point,
+        effect: crate::DropEffect,
+        _from: Option<crate::widget::WidgetId>,
+        cx: &mut EventCx<'_, M>,
+    ) {
+        if !effect.is_allowed() {
+            return;
+        }
+        let metrics = cx.metrics;
+        let target = self
+            .drop_at(point, cx.font(), &metrics)
+            .or_else(|| self.drop_target.map(|node| (node, self.drop_position)));
+        self.drop_target = None;
+        let Some((node, position)) = target else {
+            return;
+        };
+        if let Some(handler) = &self.on_drop
+            && let Some(message) = handler(data, node, position)
+        {
+            cx.emit(message);
+        }
+        cx.request_redraw();
+    }
+
+    fn files_dropped(
+        &mut self,
+        files: &[crate::DroppedFile],
+        point: Point,
+        cx: &mut EventCx<'_, M>,
+    ) {
+        if self.on_drop.is_none() {
+            return;
+        }
+        let metrics = cx.metrics;
+        if let Some((node, position)) = self.drop_at(point, cx.font(), &metrics) {
+            self.drop_target = None;
+            if let Some(handler) = &self.on_drop {
+                let data = crate::DragData::text(
+                    files
+                        .iter()
+                        .map(|file| file.name.as_str())
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                );
+                if let Some(message) = handler(&data, node, position) {
+                    cx.emit(message);
+                }
+                cx.request_redraw();
+            }
         }
     }
 

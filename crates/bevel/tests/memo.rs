@@ -589,8 +589,10 @@ fn ime_composition_is_shown_then_committed() {
     h.focus_widget(memo);
     h.ime_preedit("ka");
     assert_eq!(h.ui()[memo].text(), "");
+    assert_eq!(h.ui()[memo].preedit_text(), "ka");
     h.ime_commit("漢");
     assert_eq!(h.ui()[memo].text(), "漢");
+    assert_eq!(h.ui()[memo].preedit_text(), "");
     assert_eq!(h.ui()[memo].caret(), 1);
 }
 

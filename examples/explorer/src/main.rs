@@ -11,10 +11,10 @@ mod fs;
 
 use bevel::{
     Align, Alignment, Application, Bevel, BorderStyle, Button, CheckBox, Column, ComboBox,
-    ComboStyle, Edit, Font, FormId, Handle, Image, ImageList, ImageView, Key, Label, ListBox,
-    ListGroup, ListItem, ListView, Menu, MenuItem, MessageButtons, MessageIcon, ModalResult,
-    Modifiers, NodeId, PageControl, Panel, Point, ScrollBox, Shortcut, Splitter, StatusBar,
-    StatusPanel, TabSheet, Theme, ToolBar, ToolButton, TreeNode, TreeView, Ui,
+    ComboStyle, DropPosition, Edit, Font, FormId, Handle, Image, ImageList, ImageView, Key, Label,
+    ListBox, ListGroup, ListItem, ListView, ListViewDrag, Menu, MenuItem, MessageButtons,
+    MessageIcon, ModalResult, Modifiers, NodeId, PageControl, Panel, Point, ScrollBox, Shortcut,
+    Splitter, StatusBar, StatusPanel, TabSheet, Theme, ToolBar, ToolButton, TreeNode, TreeView, Ui,
 };
 use fs::{Fs, Id, Kind};
 
@@ -179,6 +179,7 @@ pub enum Msg {
     SelectAll,
     Properties,
     Refresh,
+    TreeDrop(NodeId, Vec<usize>, DropPosition),
     ToggleToolbar,
     ToggleStatusBar,
     Theme(ThemeChoice),
@@ -524,13 +525,18 @@ impl Application for Explorer {
                 .align(Align::Left)
                 .bounds(0, 0, 180, 100)
                 .on_change(Msg::TreeSelect)
-                .on_expand(Msg::TreeExpand),
+                .on_expand(Msg::TreeExpand)
+                .on_drop(|data, node, position| {
+                    let rows = data.downcast_ref::<ListViewDrag>()?.rows.clone();
+                    Some(Msg::TreeDrop(node, rows, position))
+                }),
         );
         form.add(Splitter::new());
         let mut list_view = ListView::new()
             .images(images)
             .align(Align::Client)
             .multi_select(true)
+            .draggable(true)
             .on_change(|_| Msg::ListChange)
             .on_activate(Msg::Open)
             .on_column_click(Msg::ColumnClick);
@@ -724,6 +730,38 @@ impl Application for Explorer {
                     self.apply_properties(ui);
                 }
                 self.properties = None;
+            }
+            Msg::TreeDrop(node, rows, _position) => {
+                let Some(folder) = ui[self.tree]
+                    .key(node)
+                    .and_then(|key| key.parse::<Id>().ok())
+                else {
+                    return;
+                };
+                if !self.fs.get(folder).is_container() {
+                    return;
+                }
+                let ids: Vec<Id> = rows
+                    .iter()
+                    .filter_map(|row| self.rows.get(*row).copied())
+                    .collect();
+                for id in ids {
+                    if id == folder {
+                        continue;
+                    }
+                    if !self.fs.move_to(id, folder) {
+                        ui.message_box(
+                            self.main,
+                            "Cannot move a folder into itself.",
+                            "Error Moving File",
+                            MessageIcon::Error,
+                            MessageButtons::Ok,
+                            |_| Msg::Ignore,
+                        );
+                        break;
+                    }
+                }
+                self.refresh(ui);
             }
             Msg::Refresh => self.refresh(ui),
             Msg::ToggleToolbar | Msg::ToggleStatusBar => {

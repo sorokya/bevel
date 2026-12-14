@@ -728,6 +728,12 @@ pub enum Cursor {
     ResizeNorthWestSouthEast,
     /// Over a corner that resizes both ways, north-east to south-west.
     ResizeNorthEastSouthWest,
+    /// Over a drop target that will copy the dragged item (Ctrl is held).
+    DragCopy,
+    /// Over a drop target that will move the dragged item.
+    DragMove,
+    /// Over a target that refuses the dragged item.
+    NoDrop,
 }
 
 /// How a widget presents itself to assistive technology.
@@ -989,6 +995,55 @@ pub(crate) mod sealed {
         fn frame(&mut self, _since: std::time::Duration, _cx: &mut EventCx<'_, M>) {}
         fn take_notify(&mut self) -> Option<Notify> {
             None
+        }
+        /// What a press at `point` (widget-relative) can drag, once the pointer moves past
+        /// [`DRAG_THRESHOLD`](crate::DRAG_THRESHOLD). `None` for a widget that is not a drag
+        /// source (the default). A list view drags its selected rows; a memo its selection.
+        fn drag_source(&self, _point: crate::geometry::Point) -> Option<crate::dnd::DragData> {
+            None
+        }
+        /// Whether dropping `data` at `point` is accepted. The cursor shows Copy with Ctrl
+        /// held and Move otherwise; a refusal shows NoDrop. The default refuses everything.
+        fn can_drop(&self, _data: &crate::dnd::DragData, _point: crate::geometry::Point) -> bool {
+            false
+        }
+        /// The dragged payload came over the widget at `point` (or moved within it). The
+        /// widget shows its drop target (a highlighted tree node, an insertion caret).
+        fn drag_move(
+            &mut self,
+            _data: &crate::dnd::DragData,
+            _point: crate::geometry::Point,
+            _effect: crate::dnd::DropEffect,
+            _cx: &mut EventCx<'_, M>,
+        ) {
+        }
+        /// The drag left the widget or was cancelled.
+        fn drag_leave(&mut self, _cx: &mut EventCx<'_, M>) {}
+        /// The payload was dropped on the widget at `point`. `from` is the widget the drag
+        /// started in, so a text control can move its own selection rather than copy it.
+        fn drop_data(
+            &mut self,
+            _data: &crate::dnd::DragData,
+            _point: crate::geometry::Point,
+            _effect: crate::dnd::DropEffect,
+            _from: Option<WidgetId>,
+            _cx: &mut EventCx<'_, M>,
+        ) {
+        }
+        /// Whether files dropped from the operating system are accepted.
+        fn accepts_files(&self) -> bool {
+            false
+        }
+        /// A file drag entered the widget (`true`) or left it (`false`).
+        fn files_hover(&mut self, _hovered: bool, _cx: &mut EventCx<'_, M>) {}
+        /// Files were dropped on the widget. Desktop platforms give paths, the browser gives
+        /// names and bytes (see [`DroppedFile`](crate::DroppedFile)).
+        fn files_dropped(
+            &mut self,
+            _files: &[crate::DroppedFile],
+            _point: crate::geometry::Point,
+            _cx: &mut EventCx<'_, M>,
+        ) {
         }
         fn pointer(&mut self, _event: PointerEvent, _cx: &mut EventCx<'_, M>) {}
         /// A key went down or up while the widget had the focus. Returns whether it used it.

@@ -13,10 +13,11 @@ use winit::event_loop::EventLoopProxy;
 use crate::{
     color::Color,
     command_bar::CommandBarStyle,
+    dnd::{DragData, DropEffect},
     frame::{FrameLayout, FrameSizes, WindowState},
     geometry::{Point, Rect, Size},
     image::{Image, ImageList},
-    input::KeyEvent,
+    input::{KeyEvent, LockKeys},
     layout,
     text::Font,
     theme::{Theme, ThemeMetrics, classic::Scheme},
@@ -123,6 +124,12 @@ pub struct Ui<M> {
     pub(crate) paste_request: Option<WidgetId>,
     /// The caret moved or the focus changed: restart the caret blink and update the IME.
     pub(crate) caret_moved: bool,
+    /// Caps Lock, Num Lock and Scroll Lock, as well as bevel can tell (see [`LockKeys`]).
+    pub(crate) lock_keys: LockKeys,
+    /// A left-button press that might become an in-app drag.
+    pub(crate) drag_press: Option<DragPress>,
+    /// The in-app drag in progress.
+    pub(crate) drag: Option<DragSession>,
     /// Open popups, bottom first (`crate::popup`).
     pub(crate) popups: Vec<crate::popup::PopupEntry>,
     pub(crate) next_popup: u64,
@@ -179,6 +186,25 @@ pub(crate) struct WidgetEntry<M> {
     pub widget: Box<dyn Widget<M>>,
     /// Where the layout put the widget, relative to the form's client area.
     pub rect: Rect,
+}
+
+/// A left-button press in a widget that may become a drag once the pointer moves past
+/// [`DRAG_THRESHOLD`](crate::DRAG_THRESHOLD).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct DragPress {
+    pub widget: WidgetId,
+}
+
+/// An in-app drag (OLE's drag loop) that is under way.
+pub(crate) struct DragSession {
+    pub form: FormId,
+    /// The widget the drag started in.
+    pub source: WidgetId,
+    /// The widget that showed the drop target, if any.
+    pub target: Option<WidgetId>,
+    pub data: DragData,
+    /// What the current target would do with the payload.
+    pub effect: DropEffect,
 }
 
 /// How a widget got the focus.
@@ -239,6 +265,8 @@ pub(crate) struct Form<M> {
     /// A form-level key handler for accelerators a tool window needs even while one of its
     /// controls has the focus. It runs after the focused widget declines the key.
     pub on_key: Option<KeyHandler<M>>,
+    /// Sends a message when Caps Lock, Num Lock or Scroll Lock changes from user input.
+    pub on_lock_keys: Option<LockKeysHandler<M>>,
     pub border: crate::frame::BorderStyle,
     /// Whether the dialog frame has a help button (XP property sheets do).
     pub show_help: bool,
@@ -261,6 +289,9 @@ pub(crate) struct Form<M> {
 
 /// Builds the message for a form-level key handler (see [`FormBuilder::on_key`]).
 pub type KeyHandler<M> = Box<dyn Fn(&KeyEvent) -> Option<M>>;
+
+/// Builds the message for a lock-key change (see [`FormBuilder::on_lock_keys`]).
+pub type LockKeysHandler<M> = Box<dyn Fn(LockKeys) -> M>;
 
 impl<M> Form<M> {
     /// The client size for an outer size, ignoring the window state (Classic geometry).
@@ -383,6 +414,9 @@ impl<M: Send + 'static> Ui<M> {
             clipboard_out: None,
             paste_request: None,
             caret_moved: false,
+            lock_keys: LockKeys::default(),
+            drag_press: None,
+            drag: None,
             popups: Vec::new(),
             next_popup: 0,
             menu: None,
@@ -426,6 +460,7 @@ impl<M: Send + 'static> Ui<M> {
             alt_alone: false,
             on_context_menu: None,
             on_key: None,
+            on_lock_keys: None,
             border: crate::frame::BorderStyle::default(),
             show_help: false,
             caption_buttons: None,
@@ -476,6 +511,73 @@ impl<M: Send + 'static> Ui<M> {
     /// A form's caption, or `None` if the form was closed.
     pub fn form_caption(&self, form: FormId) -> Option<&str> {
         self.forms.get(form).map(|form| form.caption.as_str())
+    }
+
+    /// Caps Lock, Num Lock and Scroll Lock. See [`LockKeys`] for how exact each is on a
+    /// platform: the browser reports them; elsewhere bevel tracks the lock keys from startup.
+    pub fn lock_keys(&self) -> LockKeys {
+        self.lock_keys
+    }
+
+    /// Puts `text` on the system clipboard (the platform writes it out after this update).
+    /// Apps use it for Edit-menu commands over their own text; a text widget's Ctrl+C goes
+    /// through its own copy path.
+    pub fn set_clipboard_text(&mut self, text: impl Into<String>) {
+        self.clipboard_out = Some(text.into());
+    }
+
+    /// Asks the platform to read the system clipboard and deliver it to `target`'s
+    /// `paste`, as Ctrl+V does for a focused text widget.
+    pub fn paste_into<W: Widget<M>>(&mut self, target: Handle<W>) {
+        self.paste_request = Some(target.id);
+    }
+
+    /// A lock-key press from the platform. Locks the platform reports exactly (the browser)
+    /// are not toggled this way.
+    pub(crate) fn note_lock_key(&mut self, key: crate::input::Key) {
+        let mut locks = self.lock_keys;
+        if !locks.toggle(key) {
+            return;
+        }
+        // Never downgrade a lock the browser reported.
+        if key == crate::input::Key::CapsLock
+            && self.lock_keys.caps_state == crate::LockKeyState::Known
+        {
+            return;
+        }
+        if key == crate::input::Key::NumLock
+            && self.lock_keys.num_state == crate::LockKeyState::Known
+        {
+            return;
+        }
+        if key == crate::input::Key::ScrollLock
+            && self.lock_keys.scroll_state == crate::LockKeyState::Known
+        {
+            return;
+        }
+        self.apply_lock_keys(locks);
+    }
+
+    /// The browser's exact lock state.
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    pub(crate) fn report_lock_keys(&mut self, caps: bool, num: bool, scroll: bool) {
+        let mut locks = self.lock_keys;
+        locks.report(caps, num, scroll);
+        self.apply_lock_keys(locks);
+    }
+
+    fn apply_lock_keys(&mut self, locks: LockKeys) {
+        if locks == self.lock_keys {
+            return;
+        }
+        self.lock_keys = locks;
+        let messages: Vec<M> = self
+            .forms
+            .iter()
+            .filter_map(|(_, form)| form.on_lock_keys.as_ref().map(|handler| handler(locks)))
+            .collect();
+        self.queue.extend(messages);
+        self.dirty = true;
     }
 
     /// Sets (or clears) the icon at the left end of `form`'s menu bar.
@@ -2157,6 +2259,191 @@ impl<M: Send + 'static> Ui<M> {
         }
     }
 
+    /// Notes a left-button press in a widget, which may become an in-app drag.
+    pub(crate) fn note_drag_press(&mut self, widget: WidgetId) {
+        self.drag_press = Some(DragPress { widget });
+    }
+
+    /// Whether an in-app drag is under way.
+    pub(crate) fn drag_active(&self) -> bool {
+        self.drag.is_some()
+    }
+
+    /// What the drop target under the pointer would do, for the drag cursor.
+    pub(crate) fn drag_effect(&self) -> DropEffect {
+        self.drag.as_ref().map_or(DropEffect::None, |d| d.effect)
+    }
+
+    /// A captured pointer move over `source`: starts its drag once the pointer passes
+    /// [`DRAG_THRESHOLD`](crate::DRAG_THRESHOLD) or keeps the drag going. `press` and
+    /// `point` are in the form's client coordinates; `target` is the widget under the
+    /// pointer and the point relative to it. Returns whether the move belongs to a drag (the
+    /// source then gets no ordinary move).
+    pub(crate) fn drag_move(
+        &mut self,
+        form: FormId,
+        source: WidgetId,
+        press: Point,
+        point: Point,
+        modifiers: crate::input::Modifiers,
+        target: Option<(WidgetId, Point)>,
+    ) -> bool {
+        if self.drag.is_some() {
+            self.drag_hover(target, modifiers);
+            return true;
+        }
+        let Some(press_info) = self.drag_press else {
+            return false;
+        };
+        if press_info.widget != source {
+            return false;
+        }
+        if (point.x - press.x).abs() <= crate::DRAG_THRESHOLD
+            && (point.y - press.y).abs() <= crate::DRAG_THRESHOLD
+        {
+            return false;
+        }
+        let origin = self
+            .widgets
+            .get(source)
+            .map_or(Point::default(), |entry| entry.rect.origin());
+        let data = self
+            .with_widget(source, |widget, _| widget.drag_source(press - origin))
+            .flatten();
+        self.drag_press = None;
+        let Some(data) = data else {
+            return false;
+        };
+        self.drag = Some(DragSession {
+            form,
+            source,
+            target: None,
+            data,
+            effect: DropEffect::None,
+        });
+        self.drag_hover(target, modifiers);
+        self.request_redraw(form);
+        true
+    }
+
+    /// Routes the dragged payload to `target` (widget and widget-relative point).
+    fn drag_hover(
+        &mut self,
+        target: Option<(WidgetId, Point)>,
+        modifiers: crate::input::Modifiers,
+    ) {
+        let Some(mut session) = self.drag.take() else {
+            return;
+        };
+        let effect = match target {
+            Some((widget, point)) if self.widgets.contains_key(widget) => {
+                let accepted = self
+                    .with_widget(widget, |target, _| target.can_drop(&session.data, point))
+                    .unwrap_or(false);
+                if accepted {
+                    if modifiers.ctrl {
+                        DropEffect::Copy
+                    } else {
+                        DropEffect::Move
+                    }
+                } else {
+                    DropEffect::None
+                }
+            }
+            _ => DropEffect::None,
+        };
+        let changed =
+            session.target != target.map(|(widget, _)| widget) || session.effect != effect;
+        if let Some(old) = session.target
+            && target.map(|(widget, _)| widget) != Some(old)
+        {
+            self.with_widget(old, |widget, cx| widget.drag_leave(cx));
+        }
+        if let Some((widget, point)) = target
+            && self.widgets.contains_key(widget)
+        {
+            self.with_widget(widget, |target, cx| {
+                target.drag_move(&session.data, point, effect, cx);
+            });
+        }
+        session.target = target.map(|(widget, _)| widget);
+        session.effect = effect;
+        if changed {
+            self.request_redraw(session.form);
+        }
+        self.drag = Some(session);
+    }
+
+    /// Finishes a drag at `target`, delivering the payload when the target accepts it.
+    pub(crate) fn drag_drop(&mut self, target: Option<(WidgetId, Point)>) {
+        let Some(session) = self.drag.take() else {
+            return;
+        };
+        self.drag_press = None;
+        let effect = session.effect;
+        if let Some((widget, point)) = target
+            && effect.is_allowed()
+        {
+            let source = session.source;
+            self.with_widget(widget, |target, cx| {
+                target.drop_data(&session.data, point, effect, Some(source), cx);
+            });
+            self.request_redraw(session.form);
+        }
+        if let Some(old) = session.target {
+            self.with_widget(old, |widget, cx| widget.drag_leave(cx));
+        }
+        self.request_redraw(session.form);
+    }
+
+    /// Esc cancels the drag in progress. Returns whether one was under way.
+    pub(crate) fn cancel_drag(&mut self) -> bool {
+        let Some(session) = self.drag.take() else {
+            return false;
+        };
+        self.drag_press = None;
+        if let Some(target) = session.target {
+            self.with_widget(target, |widget, cx| widget.drag_leave(cx));
+        }
+        self.request_redraw(session.form);
+        true
+    }
+
+    /// While files from the OS are over a widget: tells it so, so it can show a drop look.
+    pub(crate) fn files_hover(&mut self, widget: WidgetId, _point: Point, hovered: bool) {
+        self.with_widget(widget, |target, cx| {
+            if hovered && !target.accepts_files() {
+                return;
+            }
+            target.files_hover(hovered, cx);
+        });
+    }
+
+    /// Whether a widget takes files dropped from the OS.
+    pub(crate) fn accepts_files(&self, widget: WidgetId) -> bool {
+        self.widgets
+            .get(widget)
+            .is_some_and(|entry| entry.widget.accepts_files())
+    }
+
+    /// Delivers files dropped from the OS to the widget under the pointer. Returns whether
+    /// the widget took them.
+    pub(crate) fn files_dropped(
+        &mut self,
+        widget: WidgetId,
+        point: Point,
+        files: &[crate::DroppedFile],
+    ) -> bool {
+        self.with_widget(widget, |target, cx| {
+            if !target.accepts_files() {
+                return false;
+            }
+            target.files_dropped(files, point, cx);
+            true
+        })
+        .unwrap_or(false)
+    }
+
     /// Asks to close `form`: sends its close message if it has one, otherwise closes it.
     pub(crate) fn request_close(&mut self, id: FormId) {
         let Some(form) = self.forms.get(id) else {
@@ -3004,6 +3291,14 @@ impl<M: Send + 'static> FormBuilder<'_, M> {
     /// receives key releases, so the handler should check `KeyEvent::pressed` if it cares.
     pub fn on_key(self, handler: impl Fn(&KeyEvent) -> Option<M> + 'static) -> Self {
         self.ui.forms[self.id].on_key = Some(Box::new(handler));
+        self
+    }
+
+    /// Sends a message when Caps Lock, Num Lock or Scroll Lock changes from user input (a
+    /// lock-key press, or the browser reporting its state). The form starts with
+    /// [`Ui::lock_keys`]; read the current value again there.
+    pub fn on_lock_keys(self, handler: impl Fn(LockKeys) -> M + 'static) -> Self {
+        self.ui.forms[self.id].on_lock_keys = Some(Box::new(handler));
         self
     }
 

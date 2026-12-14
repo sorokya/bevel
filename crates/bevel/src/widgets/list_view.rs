@@ -237,6 +237,8 @@ pub struct ListView<M> {
     on_change: Option<Box<dyn Fn(Option<usize>) -> M>>,
     on_activate: Option<Box<dyn Fn(usize) -> M>>,
     on_column_click: Option<Box<dyn Fn(usize) -> M>>,
+    /// Whether the selected rows can be dragged (the app supplies the drop targets).
+    draggable: bool,
 }
 
 impl<M> std::fmt::Debug for ListView<M> {
@@ -273,6 +275,7 @@ impl<M: 'static> ListView<M> {
             on_change: None,
             on_activate: None,
             on_column_click: None,
+            draggable: false,
         }
     }
 
@@ -425,6 +428,19 @@ impl<M: 'static> ListView<M> {
     pub fn on_column_click(mut self, message: impl Fn(usize) -> M + 'static) -> Self {
         self.on_column_click = Some(Box::new(message));
         self
+    }
+
+    /// Lets the selected rows start an in-app drag. The payload's
+    /// [`ListViewDrag`](crate::ListViewDrag) has the rows and their captions; a tree view or
+    /// another drop target takes it. Off by default.
+    pub fn draggable(mut self, draggable: bool) -> Self {
+        self.draggable = draggable;
+        self
+    }
+
+    /// [`draggable`](Self::draggable) without a builder.
+    pub fn set_draggable(&mut self, draggable: bool) {
+        self.draggable = draggable;
     }
 
     /// Replaces the rows, keeping the selection where it still fits.
@@ -1420,6 +1436,22 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
             cx.list().fill_rect(corner, s.button_face);
             crate::frame::paint_scroll_corner_grip(cx, corner);
         }
+    }
+
+    fn drag_source(&self, _point: Point) -> Option<crate::DragData> {
+        if !self.draggable || !self.base.enabled {
+            return None;
+        }
+        let rows = self.selected_rows();
+        if rows.is_empty() {
+            return None;
+        }
+        let text = rows
+            .iter()
+            .map(|row| self.item(*row).caption().to_owned())
+            .collect::<Vec<_>>()
+            .join("\n");
+        Some(crate::DragData::text(text.clone()).custom(crate::ListViewDrag { rows, text }))
     }
 
     fn pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {

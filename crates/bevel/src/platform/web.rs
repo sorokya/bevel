@@ -4,6 +4,7 @@ use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 use wasm_bindgen::JsCast;
 use winit::{
+    event::Ime,
     event_loop::EventLoopProxy,
     platform::web::WindowAttributesWeb,
     window::{Window, WindowAttributes, WindowId},
@@ -148,4 +149,333 @@ pub(super) fn clipboard_read(
             Err(error) => log::warn!("couldn't paste: {error:?}"),
         }
     });
+}
+
+/// Where dropped files wait for the event loop: the drop point in the canvas's CSS pixels,
+/// and the files with their bytes.
+pub(super) type FileDropSlot =
+    Rc<RefCell<Option<(crate::geometry::Point, Vec<crate::DroppedFile>)>>>;
+
+/// Accepts HTML5 file drops on the canvas. `dragover` must be cancelled for `drop` to fire;
+/// `drop` reads each file's bytes asynchronously and wakes the event loop.
+pub(super) fn install_file_drop(
+    canvas: &web_sys::HtmlCanvasElement,
+    slot: FileDropSlot,
+    proxy: EventLoopProxy,
+) {
+    use wasm_bindgen::{JsCast, closure::Closure};
+
+    let target: &web_sys::EventTarget = canvas.unchecked_ref();
+    let over = Closure::<dyn FnMut(web_sys::DragEvent)>::new(move |event: web_sys::DragEvent| {
+        event.prevent_default();
+        if let Some(transfer) = event.data_transfer() {
+            transfer.set_drop_effect("copy");
+        }
+    });
+    let _ = target.add_event_listener_with_callback("dragover", over.as_ref().unchecked_ref());
+    over.forget();
+
+    let drop = Closure::<dyn FnMut(web_sys::DragEvent)>::new(move |event: web_sys::DragEvent| {
+        event.prevent_default();
+        let point = event
+            .dyn_ref::<web_sys::MouseEvent>()
+            .map_or(crate::geometry::Point::default(), |mouse| {
+                crate::geometry::Point::new(mouse.offset_x(), mouse.offset_y())
+            });
+        let Some(files) = event.data_transfer().and_then(|transfer| transfer.files()) else {
+            return;
+        };
+        let slot = slot.clone();
+        let proxy = proxy.clone();
+        wasm_bindgen_futures::spawn_local(async move {
+            let mut dropped = Vec::new();
+            for index in 0..files.length() {
+                let Some(file) = files.get(index) else {
+                    continue;
+                };
+                let name = file.name();
+                let blob: web_sys::Blob = file.unchecked_into();
+                let promise = web_sys::Blob::array_buffer(&blob);
+                match wasm_bindgen_futures::JsFuture::from(promise).await {
+                    Ok(buffer) => {
+                        let bytes = js_sys::Uint8Array::new(&buffer).to_vec();
+                        dropped.push(crate::DroppedFile::from_bytes(name, bytes));
+                    }
+                    Err(error) => log::warn!("couldn't read a dropped file: {error:?}"),
+                }
+            }
+            *slot.borrow_mut() = Some((point, dropped));
+            proxy.wake_up();
+        });
+    });
+    let _ = target.add_event_listener_with_callback("drop", drop.as_ref().unchecked_ref());
+    drop.forget();
+}
+
+/// Where the browser's lock state waits for the event loop: Caps Lock, Num Lock and Scroll
+/// Lock, from `KeyboardEvent.getModifierState`.
+pub(super) type LockKeysSlot = Rc<RefCell<Option<(bool, bool, bool)>>>;
+
+/// Reads the lock keys from every key press. The browser is the one platform that reports
+/// them exactly.
+pub(super) fn install_lock_keys(
+    canvas: &web_sys::HtmlCanvasElement,
+    slot: LockKeysSlot,
+    proxy: EventLoopProxy,
+) {
+    use wasm_bindgen::{JsCast, closure::Closure};
+
+    let key =
+        Closure::<dyn FnMut(web_sys::KeyboardEvent)>::new(move |event: web_sys::KeyboardEvent| {
+            *slot.borrow_mut() = Some((
+                event.get_modifier_state("CapsLock"),
+                event.get_modifier_state("NumLock"),
+                event.get_modifier_state("ScrollLock"),
+            ));
+            proxy.wake_up();
+        });
+    let target: &web_sys::EventTarget = canvas.unchecked_ref();
+    let _ = target.add_event_listener_with_callback("keydown", key.as_ref().unchecked_ref());
+    let _ = target.add_event_listener_with_callback("keyup", key.as_ref().unchecked_ref());
+    key.forget();
+}
+
+/// Composition text waiting for the event loop.
+pub(super) type ImeSlot = Rc<RefCell<Vec<Ime>>>;
+
+/// The browser's IME bridge. winit 0.31.0-beta.5's web backend has no hidden input and
+/// reports `request_ime_update` as unsupported, so bevel supplies one: a transparent
+/// `<textarea>` at the caret. Its key events are re-dispatched on the canvas (so winit's
+/// keyboard pipeline keeps working) and its composition events become `Ime::Preedit` and
+/// `Ime::Commit`.
+#[derive(Clone)]
+pub(super) struct WebIme {
+    canvas: web_sys::HtmlCanvasElement,
+    input: web_sys::HtmlTextAreaElement,
+    slot: ImeSlot,
+    /// Set while `set_ime_active` moves focus into the textarea, so the canvas's `blur`
+    /// (which would tell winit the window lost focus) is swallowed.
+    suppress_blur: Rc<std::cell::Cell<bool>>,
+}
+
+impl WebIme {
+    /// Takes the composition events the listeners queued since the last call.
+    pub(super) fn take_events(&self) -> Vec<Ime> {
+        self.slot.borrow_mut().drain(..).collect()
+    }
+}
+
+/// Installs the hidden textarea; `None` if the page has no document or couldn't create one.
+pub(super) fn install_web_ime(
+    canvas: &web_sys::HtmlCanvasElement,
+    proxy: EventLoopProxy,
+) -> Option<WebIme> {
+    use wasm_bindgen::{JsCast, closure::Closure};
+
+    let document = canvas.owner_document()?;
+    let input = document
+        .create_element("textarea")
+        .ok()?
+        .dyn_into::<web_sys::HtmlTextAreaElement>()
+        .ok()?;
+    let style = input.style();
+    for (property, value) in [
+        ("position", "fixed"),
+        ("left", "0"),
+        ("top", "0"),
+        ("width", "1px"),
+        ("height", "1px"),
+        ("margin", "0"),
+        ("padding", "0"),
+        ("border", "0"),
+        ("resize", "none"),
+        ("overflow", "hidden"),
+        ("opacity", "0"),
+        ("background", "transparent"),
+        ("color", "transparent"),
+        ("caret-color", "transparent"),
+        ("pointer-events", "none"),
+        ("z-index", "0"),
+    ] {
+        let _ = style.set_property(property, value);
+    }
+    let _ = input.set_attribute("autocapitalize", "off");
+    let _ = input.set_attribute("autocomplete", "off");
+    let _ = input.set_attribute("spellcheck", "false");
+    let _ = input.set_attribute("tabindex", "-1");
+    let _ = input.set_attribute("aria-hidden", "true");
+    let body = document.body()?;
+    body.append_child(&input).ok()?;
+
+    let slot: ImeSlot = Default::default();
+    let suppress_blur = Rc::new(std::cell::Cell::new(false));
+    let input_target: &web_sys::EventTarget = input.unchecked_ref();
+
+    // A canvas `blur` is caused by focusing the hidden textarea, not by the window losing
+    // focus. Stop it before winit sees it, so menus stay open and the caret keeps blinking.
+    let window: web_sys::EventTarget = web_sys::window()?.unchecked_into();
+    let blur_flag = suppress_blur.clone();
+    let blur = Closure::<dyn FnMut(web_sys::Event)>::new(move |event: web_sys::Event| {
+        let target_is_canvas = event
+            .target()
+            .and_then(|target| target.dyn_into::<web_sys::HtmlCanvasElement>().ok())
+            .is_some();
+        if target_is_canvas && blur_flag.get() {
+            event.stop_propagation();
+            event.stop_immediate_propagation();
+        }
+    });
+    let _ = window.add_event_listener_with_callback_and_bool(
+        "blur",
+        blur.as_ref().unchecked_ref(),
+        true,
+    );
+    blur.forget();
+
+    let focus_flag = suppress_blur.clone();
+    let focus =
+        Closure::<dyn FnMut(web_sys::FocusEvent)>::new(move |_event: web_sys::FocusEvent| {
+            focus_flag.set(false);
+        });
+    let _ = input_target.add_event_listener_with_callback("focus", focus.as_ref().unchecked_ref());
+    focus.forget();
+
+    // Forward keydown/keyup to the canvas. Preventing the default stops the textarea from
+    // collecting the same text; composition keys are left alone for the IME.
+    for (kind, pressed) in [("keydown", true), ("keyup", false)] {
+        let canvas = canvas.clone();
+        let proxy = proxy.clone();
+        let key = Closure::<dyn FnMut(web_sys::KeyboardEvent)>::new(
+            move |event: web_sys::KeyboardEvent| {
+                if event.is_composing() {
+                    return;
+                }
+                let name = event.key();
+                if pressed && name != "Dead" && name != "Process" {
+                    event.prevent_default();
+                }
+                if name == "Process" {
+                    return;
+                }
+                forward_key(&canvas, &event, kind);
+                proxy.wake_up();
+            },
+        );
+        let _ = input_target.add_event_listener_with_callback(kind, key.as_ref().unchecked_ref());
+        key.forget();
+    }
+
+    let input_clear = input.clone();
+    let start = Closure::<dyn FnMut(web_sys::CompositionEvent)>::new(
+        move |_event: web_sys::CompositionEvent| {
+            input_clear.set_value("");
+        },
+    );
+    let _ = input_target
+        .add_event_listener_with_callback("compositionstart", start.as_ref().unchecked_ref());
+    start.forget();
+
+    let update_slot = slot.clone();
+    let update_proxy = proxy.clone();
+    let update = Closure::<dyn FnMut(web_sys::CompositionEvent)>::new(
+        move |event: web_sys::CompositionEvent| {
+            let text = event.data().unwrap_or_default();
+            update_slot.borrow_mut().push(Ime::Preedit(text, None));
+            update_proxy.wake_up();
+        },
+    );
+    let _ = input_target
+        .add_event_listener_with_callback("compositionupdate", update.as_ref().unchecked_ref());
+    update.forget();
+
+    let end_slot = slot.clone();
+    let end_proxy = proxy.clone();
+    let end_input = input.clone();
+    let end = Closure::<dyn FnMut(web_sys::CompositionEvent)>::new(
+        move |event: web_sys::CompositionEvent| {
+            let text = event.data().unwrap_or_default();
+            end_input.set_value("");
+            let mut events = end_slot.borrow_mut();
+            if text.is_empty() {
+                events.push(Ime::Preedit(String::new(), None));
+            } else {
+                events.push(Ime::Commit(text));
+            }
+            drop(events);
+            end_proxy.wake_up();
+        },
+    );
+    let _ = input_target
+        .add_event_listener_with_callback("compositionend", end.as_ref().unchecked_ref());
+    end.forget();
+
+    Some(WebIme {
+        canvas: canvas.clone(),
+        input,
+        slot,
+        suppress_blur,
+    })
+}
+
+fn forward_key(canvas: &web_sys::HtmlCanvasElement, event: &web_sys::KeyboardEvent, kind: &str) {
+    use wasm_bindgen::JsCast;
+
+    let init = web_sys::KeyboardEventInit::new();
+    init.set_bubbles(true);
+    init.set_cancelable(true);
+    init.set_composed(true);
+    init.set_key(&event.key());
+    init.set_code(&event.code());
+    init.set_location(event.location());
+    init.set_repeat(event.repeat());
+    init.set_ctrl_key(event.ctrl_key());
+    init.set_shift_key(event.shift_key());
+    init.set_alt_key(event.alt_key());
+    init.set_meta_key(event.meta_key());
+    init.set_is_composing(false);
+    let Ok(synthetic) = web_sys::KeyboardEvent::new_with_keyboard_event_init_dict(kind, &init)
+    else {
+        return;
+    };
+    let target: &web_sys::EventTarget = canvas.unchecked_ref();
+    let _ = target.dispatch_event(&synthetic);
+}
+
+/// Focuses the hidden textarea while a text widget has the caret and places it at `rect`
+/// (canvas logical pixels); otherwise returns the keyboard to the canvas.
+pub(super) fn set_ime_active(ime: &WebIme, rect: Option<crate::geometry::Rect>) {
+    use wasm_bindgen::JsCast;
+
+    let Some(document) = ime.canvas.owner_document() else {
+        return;
+    };
+    let active_is_input = document
+        .active_element()
+        .and_then(|element| element.dyn_into::<web_sys::HtmlTextAreaElement>().ok())
+        .is_some();
+    let input: &web_sys::HtmlElement = ime.input.unchecked_ref();
+    match rect {
+        Some(rect) => {
+            let canvas_element: &web_sys::Element = ime.canvas.unchecked_ref();
+            let bounds = canvas_element.get_bounding_client_rect();
+            let style = ime.input.style();
+            let _ = style.set_property("left", &format!("{}px", bounds.x() + f64::from(rect.x)));
+            let _ = style.set_property("top", &format!("{}px", bounds.y() + f64::from(rect.y)));
+            let _ = style.set_property("width", "1px");
+            let _ = style.set_property("height", &format!("{}px", rect.height.max(1)));
+            if !active_is_input {
+                ime.input.set_value("");
+                ime.suppress_blur.set(true);
+                let _ = input.focus();
+                ime.suppress_blur.set(false);
+            }
+        }
+        None => {
+            if active_is_input {
+                let _ = input.blur();
+                let canvas: &web_sys::HtmlElement = ime.canvas.unchecked_ref();
+                let _ = canvas.focus();
+            }
+        }
+    }
 }

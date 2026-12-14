@@ -15,6 +15,10 @@ const OPTION_TYPES: bool = cfg!(target_os = "macos");
 impl<M: Send + 'static> Ui<M> {
     /// Handles a key going down or up in `form`.
     pub(crate) fn key_event(&mut self, form: FormId, event: &KeyEvent) {
+        // Esc cancels an in-app drag.
+        if event.pressed && event.key == Key::Escape && self.cancel_drag() {
+            return;
+        }
         // Esc cancels a splitter drag.
         if event.pressed && event.key == Key::Escape && self.drag_bar.is_some() {
             self.drag_bar = None;

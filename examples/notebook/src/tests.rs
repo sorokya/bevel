@@ -366,3 +366,31 @@ fn the_client_area_matches_the_requested_size() {
     assert_eq!(host.width, CLIENT_SIZE.0 - 8);
     assert!(host.height > 300);
 }
+
+#[test]
+fn edit_menu_uses_the_system_clipboard() {
+    let mut h = harness();
+    let id = active(&mut h);
+    let memo = h.app().docs.iter().find(|doc| doc.id == id).unwrap().memo;
+    h.focus_widget(memo);
+    let text = h.ui()[memo].text().to_owned();
+    h.ui()[memo].select(0, 4);
+    h.send(Msg::Copy);
+    assert_eq!(h.clipboard(), text.chars().take(4).collect::<String>());
+
+    h.set_clipboard("PASTED");
+    h.ui()[memo].select(0, 0);
+    h.send(Msg::Paste);
+    assert!(
+        h.ui()[memo].text().starts_with("PASTED"),
+        "paste goes through the widget"
+    );
+
+    h.ui()[memo].select(0, 6);
+    h.send(Msg::Cut);
+    assert_eq!(h.clipboard(), "PASTED");
+    assert!(
+        !h.ui()[memo].text().starts_with("PASTED"),
+        "cut removes the selection"
+    );
+}

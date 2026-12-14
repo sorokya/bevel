@@ -6,7 +6,7 @@ use winit::{dpi::PhysicalSize, window::WindowId};
 
 use super::{
     GpuState, Headless, Host, HostKind, HostWindow, Mode, Runner, clipboard::Clipboard,
-    form_client, layouts,
+    form_client, hit_test, layouts, widget_at,
 };
 use crate::{
     Error,
@@ -128,6 +128,7 @@ impl<A: Application> Harness<A> {
     fn settle(&mut self) {
         self.runner.flush_clipboard();
         self.runner.update_forms();
+        self.runner.flush_clipboard();
         self.runner.ui.sync_dock_windows();
         self.runner.place_virtual_forms();
         self.runner.apply_changes();
@@ -317,6 +318,18 @@ impl<A: Application> Harness<A> {
         self.settle();
     }
 
+    /// Presses and releases `key` with the exact text the platform reports for it. A dead
+    /// key is `Key::Other` with no text; the composed character follows on the next key
+    /// (`Key::Char('e')` with `Some("é")`) or on Space for an accent alone.
+    pub fn press_key_text(&mut self, key: Key, text: Option<&str>) {
+        let mut press = KeyEvent::press(key, Modifiers::NONE);
+        press.text = text.map(str::to_owned);
+        self.runner.key_input(self.window, &press);
+        self.settle();
+        self.runner.key_input(self.window, &press.release());
+        self.settle();
+    }
+
     /// Types `text` one character at a time, as key presses (Shift for capitals).
     pub fn type_text(&mut self, text: &str) {
         for c in text.chars() {
@@ -420,6 +433,50 @@ impl<A: Application> Harness<A> {
         self.pointer_down();
         self.pointer_move(to);
         self.pointer_up();
+    }
+
+    /// Drops `files` on `point`, as the OS or browser does. Returns whether the widget under
+    /// the pointer took them.
+    pub fn files_dropped(&mut self, point: Point, files: Vec<crate::DroppedFile>) -> bool {
+        let Some(host) = self.runner.hosts.get(&self.window) else {
+            return false;
+        };
+        let Some((form, layout, crate::frame::Part::Client)) =
+            hit_test(&self.runner.ui, host, point)
+        else {
+            return false;
+        };
+        let Some(widget) = widget_at(&self.runner.ui, form, layout.client, point) else {
+            return false;
+        };
+        let client = form_client(&self.runner.ui, host, form);
+        let Some(entry) = self.runner.ui.widgets.get(widget) else {
+            return false;
+        };
+        let local = point - client.origin() - entry.rect.origin();
+        let accepted = self.runner.ui.files_dropped(widget, local, &files);
+        self.settle();
+        accepted
+    }
+
+    /// Drops one file from `path` on `point`.
+    pub fn file_dropped(&mut self, point: Point, path: impl Into<std::path::PathBuf>) -> bool {
+        self.files_dropped(point, vec![crate::DroppedFile::from_path(path.into())])
+    }
+
+    /// Whether an in-app drag is under way.
+    pub fn drag_active(&self) -> bool {
+        self.runner.ui.drag_active()
+    }
+
+    /// What the current drop target would do with the dragged payload.
+    pub fn drag_effect(&self) -> crate::DropEffect {
+        self.runner.ui.drag_effect()
+    }
+
+    /// The lock keys bevel currently reports.
+    pub fn lock_keys(&self) -> crate::LockKeys {
+        self.runner.ui.lock_keys()
     }
 
     /// Clicks the middle of a widget.

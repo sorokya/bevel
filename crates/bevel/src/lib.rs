@@ -34,6 +34,7 @@ mod command_bar;
 mod commdlg;
 mod date;
 mod dialog;
+mod dnd;
 mod error;
 mod font_dialog;
 mod frame;
@@ -69,12 +70,16 @@ pub use commdlg::{
 };
 pub use date::{Date, Time, Weekday, days_in_month, is_leap_year, month_name};
 pub use dialog::{MessageButtons, MessageIcon, ModalResult};
+pub use dnd::{DRAG_THRESHOLD, DragData, DropEffect, DroppedFile, ListViewDrag, TextDrag};
 pub use error::{Error, ErrorKind};
 pub use font_dialog::{FontChoice, FontDialog, FontFamily};
 pub use frame::BorderStyle;
 pub use geometry::{Point, Rect, Size};
 pub use image::{Image, ImageList};
-pub use input::{Key, KeyEvent, Modifiers, MouseButton, MouseButtons, MouseEvent, MouseKind};
+pub use input::{
+    Key, KeyEvent, LockKeyState, LockKeys, Modifiers, MouseButton, MouseButtons, MouseEvent,
+    MouseKind,
+};
 pub use menu::{Menu, MenuBarButton, MenuBarButtonKind, MenuItem, Shortcut};
 pub use platform::run;
 #[cfg(target_arch = "wasm32")]
@@ -94,18 +99,18 @@ pub use widgets::{
     ComponentPalette, DateTimePicker, DateTimeValue, Decoration, DecorationStyle, DesignChange,
     DesignCreate, DesignEvent, DesignId, DesignItem, DesignKeyboard, DesignSurface, DirtyMarker,
     DockGroupLayout, DockHost, DockLayout, DockPanel, DockPanelLayout, DockPanelState, DockRect,
-    DockSide, DockSizes, Drawing, DtpStyle, EdgeStyle, Edit, Grid, GridColumn, GridEdit,
-    GridRowDetail, GroupBox, HandleStyle, Header, Highlighter, HoverHint, ImageView, Label,
-    ListBox, ListGroup, ListItem, ListView, ListViewStyle, MarkId, MdiChild, MdiHost, MdiWindowId,
-    MdiWindowInfo, MdiWindowState, Memo, MenuBarPreview, MenuPreviewEvent, MenuPreviewStyle,
-    MonthCalendar, NodeId, PageControl, PaletteItem, PaletteLayout, PalettePage, PaletteProperties,
-    PalettePropertiesEvent, Panel, PanelBevel, PanelWidth, PointerStyle, ProgressBar,
-    ProgressStyle, PropertyGrid, PropertyId, PropertyKind, PropertyRow, PropertySort, RadioButton,
-    ScrollBar, ScrollBars, ScrollBox, Signature, SignatureContext, Span, SpinEdit, Splitter,
-    StatusBar, StatusPanel, TabControl, TabSheet, TickMarks, ToolBand, ToolBandCommand,
+    DockSide, DockSizes, Drawing, DropPosition, DtpStyle, EdgeStyle, Edit, Grid, GridColumn,
+    GridEdit, GridRowDetail, GroupBox, HandleStyle, Header, Highlighter, HoverHint, ImageView,
+    Label, ListBox, ListGroup, ListItem, ListView, ListViewStyle, MarkId, MdiChild, MdiHost,
+    MdiWindowId, MdiWindowInfo, MdiWindowState, Memo, MenuBarPreview, MenuPreviewEvent,
+    MenuPreviewStyle, MonthCalendar, NodeId, PageControl, PaletteItem, PaletteLayout, PalettePage,
+    PaletteProperties, PalettePropertiesEvent, Panel, PanelBevel, PanelWidth, PointerStyle,
+    ProgressBar, ProgressStyle, PropertyGrid, PropertyId, PropertyKind, PropertyRow, PropertySort,
+    RadioButton, ScrollBar, ScrollBars, ScrollBox, Signature, SignatureContext, Span, SpinEdit,
+    Splitter, StatusBar, StatusPanel, TabControl, TabSheet, TickMarks, ToolBand, ToolBandCommand,
     ToolBandCustomize, ToolBandCustomizeModel, ToolBandCustomizeResult, ToolBandEntry,
-    ToolBandLayout, ToolBar, ToolButton, ToolButtonStyle, TrackBar, TreeNode, TreeView, Value,
-    Viewport, ViewportCx, ViewportRenderer,
+    ToolBandLayout, ToolBar, ToolButton, ToolButtonStyle, TrackBar, TreeNode, TreeNodeDrag,
+    TreeView, Value, Viewport, ViewportCx, ViewportRenderer,
 };
 
 /// Testing apps without a display: simulated input and snapshot tests.

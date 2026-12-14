@@ -256,6 +256,7 @@ version = "0.0.1"
 dependencies = [
  "arboard",
  "bytemuck",
+ "js-sys",
  "log",
  "png",
  "pollster",

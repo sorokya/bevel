@@ -16,7 +16,9 @@ cargo run -p writepad
   original 16×16 glyphs, tooltips, 8 px separators and no gripper; a format bar with a font
   list, a size list and a script list, Bold/Italic/Underline toggles, a colour menu,
   Left/Centre/Right alignment and Bullets; a ruler; the page and a status bar ("For Help,
-  press F1", an empty NUM pane and the theme's size grip).
+  press F1", NUM/CAPS/SCRL lock panes and the theme's size grip). The lock panes come from
+  `Ui::lock_keys`: exact in the browser, inferred from lock-key presses on the desktop (see
+  the M6 notes).
 - **Measurements**: the toolbar and format bar are 28 px rows joined by full-width 2 px
   etched lines, toolbar cells are 23 px with 8 px separators, the font/size/script lists are
   160/50/120 px wide and 21 px high, the ruler is 19 px high with a white 12 px strip, 96 px
@@ -41,6 +43,8 @@ cargo run -p writepad
   Replace use bevel's common dialogs and search the paragraph/run text.
 - **Themes**: View → Theme switches Classic, XP Luna and Vista at run time. The document's
   own faces do not change with the theme; the chrome, ruler and status bar do.
+- **Files**: dropping a text file from the operating system (or the browser) on the page
+  replaces the document with its text.
 
 ## Keys
 

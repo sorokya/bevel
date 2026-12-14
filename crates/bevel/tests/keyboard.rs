@@ -406,8 +406,44 @@ fn ime_composition_shows_at_the_caret_and_commits() {
         "Arial",
         "composition text isn't committed"
     );
+    assert_eq!(h.ui()[name].preedit_text(), "ka", "the preedit is shown");
     h.ime_commit("か");
     assert_eq!(h.ui()[name].text(), "Arialか");
+    assert_eq!(h.ui()[name].preedit_text(), "", "the preedit is cleared");
+    assert_eq!(h.ui()[name].caret(), 6);
+}
+
+#[test]
+fn an_empty_preedit_cancels_composition() {
+    let mut h = harness();
+    let name = h.app().name;
+    h.press_key(Key::End, Modifiers::NONE);
+    h.ime_preedit("ka");
+    h.ime_preedit("");
+    assert_eq!(h.ui()[name].preedit_text(), "");
+    assert_eq!(h.ui()[name].text(), "Arial", "cancel commits nothing");
+}
+
+#[test]
+fn a_composed_dead_key_inserts_once() {
+    let mut h = harness();
+    let name = h.app().name;
+    h.press_key(Key::End, Modifiers::NONE);
+    // A dead acute has no text; the next key carries the composed character.
+    h.press_key_text(Key::Other, None);
+    h.press_key_text(Key::Char('e'), Some("é"));
+    assert_eq!(h.ui()[name].text(), "Arialé");
+    assert_eq!(h.ui()[name].caret(), 6);
+}
+
+#[test]
+fn a_dead_key_and_space_insert_the_accent() {
+    let mut h = harness();
+    let name = h.app().name;
+    h.press_key(Key::End, Modifiers::NONE);
+    h.press_key_text(Key::Other, None);
+    h.press_key_text(Key::Space, Some("´"));
+    assert_eq!(h.ui()[name].text(), "Arial´");
 }
 
 #[test]

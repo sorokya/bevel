@@ -23,8 +23,10 @@ cargo run -p notebook
   *More Windows...* once there are more than nine.
 - **Keyboard**: Ctrl+F6 and Ctrl+Shift+F6 cycle children, Ctrl+F4 closes the active one.
 - **Files**: New adds a document; Open shows a made-up file list in a modal dialog; Save
-  reports in the status bar. Edit → Select All selects the active memo's text; Cut, Copy and
-  Paste use a small in-app clipboard (the sample has no OS file or clipboard integration).
+  reports in the status bar. Dropping a text file from the operating system (or the browser)
+  on a document opens it as a new MDI child. Edit → Select All selects the active memo's text;
+  Cut, Copy and Paste use the system clipboard through the library (`Ui::set_clipboard_text`
+  and `Ui::paste_into`; the sample has no OS file integration).
 - **Toolbar**: 23×22 glyph buttons with hints for New, Open, Save, Cut, Copy, Paste and the
   three Window arrangements, in the same native `ToolBar` style as the other examples.
 

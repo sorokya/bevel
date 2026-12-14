@@ -30,6 +30,12 @@ pub enum Key {
     Super,
     /// The context-menu key (Win32's `VK_APPS`).
     ContextMenu,
+    /// Caps Lock (`VK_CAPITAL`). Pressing it toggles the lock.
+    CapsLock,
+    /// Num Lock (`VK_NUMLOCK`). Pressing it toggles the lock.
+    NumLock,
+    /// Scroll Lock (`VK_SCROLL`). Pressing it toggles the lock.
+    ScrollLock,
     /// F1 to F24.
     F(u8),
     /// Any other key.
@@ -82,6 +88,78 @@ impl Modifiers {
         } else {
             self.ctrl
         }
+    }
+}
+
+/// How a lock key's state is known.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum LockKeyState {
+    /// Nothing has reported this lock since the app started, and it has not been pressed.
+    #[default]
+    Unknown,
+    /// The app started with the lock off and has tracked its toggles since. The value is
+    /// bevel's best guess: the platform never reports the lock itself.
+    Inferred,
+    /// The platform reported the lock's state directly (the browser's
+    /// `KeyboardEvent.getModifierState`).
+    Known,
+}
+
+/// Caps Lock, Num Lock and Scroll Lock (`GetKeyboardState`'s `VK_CAPITAL`, `VK_NUMLOCK` and
+/// `VK_SCROLL` bits), with how well each one is known.
+///
+/// Windows and macOS do not expose their lock state to winit, so there bevel tracks presses of
+/// the lock keys from startup and reports [`LockKeyState::Inferred`] (off until the first
+/// press). The browser reports all three through `getModifierState` and gives
+/// [`LockKeyState::Known`]. A lock the platform has no key for (Num Lock and Scroll Lock on
+/// macOS) stays [`LockKeyState::Unknown`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub struct LockKeys {
+    /// Caps Lock is on.
+    pub caps: bool,
+    /// Num Lock is on.
+    pub num: bool,
+    /// Scroll Lock is on.
+    pub scroll: bool,
+    /// How well [`caps`](Self::caps) is known.
+    pub caps_state: LockKeyState,
+    /// How well [`num`](Self::num) is known.
+    pub num_state: LockKeyState,
+    /// How well [`scroll`](Self::scroll) is known.
+    pub scroll_state: LockKeyState,
+}
+
+impl LockKeys {
+    /// Whether any lock is known to be on.
+    pub fn any(self) -> bool {
+        self.caps || self.num || self.scroll
+    }
+
+    /// Toggles the lock a lock-key press changes, marking it inferred. Returns whether the
+    /// value changed.
+    pub(crate) fn toggle(&mut self, key: Key) -> bool {
+        let (value, state) = match key {
+            Key::CapsLock => (&mut self.caps, &mut self.caps_state),
+            Key::NumLock => (&mut self.num, &mut self.num_state),
+            Key::ScrollLock => (&mut self.scroll, &mut self.scroll_state),
+            _ => return false,
+        };
+        *value = !*value;
+        if *state == LockKeyState::Unknown {
+            *state = LockKeyState::Inferred;
+        }
+        true
+    }
+
+    /// Replaces the values the browser reports exactly, keeping keys it never mentions.
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    pub(crate) fn report(&mut self, caps: bool, num: bool, scroll: bool) {
+        self.caps = caps;
+        self.caps_state = LockKeyState::Known;
+        self.num = num;
+        self.num_state = LockKeyState::Known;
+        self.scroll = scroll;
+        self.scroll_state = LockKeyState::Known;
     }
 }
 
@@ -257,6 +335,9 @@ pub(crate) fn from_winit_key(event: &winit::event::KeyEvent, modifiers: Modifier
             NamedKey::Alt | NamedKey::AltGraph => Key::Alt,
             NamedKey::Meta => Key::Super,
             NamedKey::ContextMenu => Key::ContextMenu,
+            NamedKey::CapsLock => Key::CapsLock,
+            NamedKey::NumLock => Key::NumLock,
+            NamedKey::ScrollLock => Key::ScrollLock,
             NamedKey::F1 => Key::F(1),
             NamedKey::F2 => Key::F(2),
             NamedKey::F3 => Key::F(3),

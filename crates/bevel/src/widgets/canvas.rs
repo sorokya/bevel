@@ -189,6 +189,7 @@ impl Drawing {
 type MouseHandler<M> = Box<dyn Fn(MouseEvent) -> Option<M>>;
 type KeyHandler<M> = Box<dyn Fn(&KeyEvent) -> Option<M>>;
 type ResizeHandler<M> = Box<dyn Fn(Size) -> M>;
+type FilesHandler<M> = Box<dyn Fn(&[crate::DroppedFile]) -> Option<M>>;
 
 /// Mouse and key input turned into the app's messages: shared by Canvas and Viewport.
 pub(crate) struct Input<M> {
@@ -196,6 +197,7 @@ pub(crate) struct Input<M> {
     pub on_mouse: Option<MouseHandler<M>>,
     pub on_key: Option<KeyHandler<M>>,
     pub on_resize: Option<ResizeHandler<M>>,
+    pub on_files_dropped: Option<FilesHandler<M>>,
     /// The size last reported to `on_resize`.
     reported: Option<Size>,
     buttons: MouseButtons,
@@ -210,6 +212,7 @@ impl<M> Default for Input<M> {
             on_mouse: None,
             on_key: None,
             on_resize: None,
+            on_files_dropped: None,
             reported: None,
             buttons: MouseButtons::default(),
             pointer: Point::default(),
@@ -389,6 +392,16 @@ impl<M> Canvas<M> {
         self
     }
 
+    /// Sends a message when files are dropped on the canvas: paths on the desktop, names and
+    /// bytes in the browser. A handler also makes the canvas a drop target.
+    pub fn on_files_dropped(
+        mut self,
+        handler: impl Fn(&[crate::DroppedFile]) -> Option<M> + 'static,
+    ) -> Self {
+        self.input.on_files_dropped = Some(Box::new(handler));
+        self
+    }
+
     /// Replaces the drawing with what `draw` records, and repaints.
     pub fn draw(&mut self, draw: impl FnOnce(&mut Drawing)) {
         self.drawing = Drawing::default();
@@ -515,6 +528,23 @@ impl<M: 'static> WidgetImpl<M> for Canvas<M> {
 
     fn reports_size(&self) -> bool {
         self.input.on_resize.is_some()
+    }
+
+    fn accepts_files(&self) -> bool {
+        self.input.on_files_dropped.is_some()
+    }
+
+    fn files_dropped(
+        &mut self,
+        files: &[crate::DroppedFile],
+        _point: Point,
+        cx: &mut EventCx<'_, M>,
+    ) {
+        if let Some(handler) = &self.input.on_files_dropped
+            && let Some(message) = handler(files)
+        {
+            cx.emit(message);
+        }
     }
 
     fn after_layout(&mut self, cx: &mut EventCx<'_, M>) {

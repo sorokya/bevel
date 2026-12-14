@@ -799,6 +799,42 @@ programmatic setters, so a status bar can follow the caret.
 - A form-level `on_key` handler receives keys no control or menu shortcut took, so a tool
   window can keep an accelerator (a debugger's F7/F8) while one of its panes has the focus.
 - Mouse capture during drags, double-click detection, the context menu key.
+- **Lock keys:** `Ui::lock_keys()` reports Caps Lock, Num Lock and Scroll Lock with a
+  `LockKeyState` per key. The browser reports all three exactly
+  (`KeyboardEvent.getModifierState`); winit exposes nothing on Windows, macOS, X11 or
+  Wayland (`ModifiersState` and `KeyEvent` have only Shift/Ctrl/Alt/Meta and no lock
+  fields), so there bevel starts them off and toggles them on lock-key presses since startup,
+  marking them `Inferred`. macOS usually has no Num Lock or Scroll Lock key, so those stay
+  `Unknown` unless the keyboard sends one.
+  Windows' real lock state (`GetKeyState`/`GetKeyboardState`) can only be read with unsafe
+  FFI, which bevel avoids, so a lock already on at startup is reported off until its first
+  press. That is a known limitation, not a guess at being exact.
+  A form's `on_lock_keys` handler builds a message when the state changes from user input;
+  programmatic changes are not part of the API.
+- **Files from the OS:** winit's data-transfer events (`DragEntered` … `DragDropped`) become
+  `DroppedFile` values on the widget under the pointer (`WidgetImpl::files_dropped`), with the
+  hover enter/leave hook for a drop-allowed look. Desktop platforms carry paths; the browser's
+  HTML5 `drop` handler reads names and bytes asynchronously because it has no paths. The first
+  release accepts Copy only and requests `text/uri-list`.
+- **In-app drag and drop:** a widget's `drag_source` supplies a `DragData { text, custom }`
+  after Win32's `SM_CXDRAG`/`SM_CYDRAG` threshold (4 logical px). Drop targets answer
+  `can_drop` and receive `drop_data(data, point, effect, from)`; the pointer shows Copy with
+  Ctrl, Move otherwise, and NoDrop over a refusing target. Esc cancels. Moving is the default;
+  Ctrl copies. A text control moves its own selection and copies between controls.
+  Drop-target feedback uses the theme: the selection colour on a tree node, the insertion
+  caret in a memo or edit. List views and trees opt into dragging; a tree's `on_drop` reports
+  `Before`/`On`/`After` so an app can reorder. Memo (RichEdit-like) has text drag and drop on
+  by default; Edit is opt-in because a plain EDIT control had none.
+- **Dead keys and IME:** winit composes dead keys on X11/Wayland/Windows as `KeyEvent.text`
+  (a dead key alone has no text; the next key carries `é`, and Space carries the accent), and
+  macOS uses AppKit's marked text when IME is enabled. Bevel inserts `KeyEvent.text` once; an
+  active `Ime::Preedit` is painted inline with an underline at the caret, `Ime::Commit` clears
+  it and inserts the committed text once, and an empty preedit cancels. IME is enabled only
+  while a focused widget has a caret, and the candidate window follows the caret through the
+  window's IME cursor area on every caret move. The browser backend of winit 0.31.0-beta.5
+  has no hidden input and reports IME as unsupported; bevel adds a transparent `<textarea>`
+  at the caret, forwards its key events to the canvas and turns its composition events into
+  the same preedit/commit path.
 
 ## 11. Accessibility
 

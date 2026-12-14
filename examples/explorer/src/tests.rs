@@ -207,3 +207,19 @@ fn context_menu_and_new_folder() {
         .collect();
     assert!(names.contains(&"New Folder".to_string()), "{names:?}");
 }
+
+#[test]
+fn dropping_a_list_row_on_a_tree_node_moves_it() {
+    use super::{DropPosition, Fs, Kind, Msg};
+    let mut h = harness();
+    let list = h.app().list;
+    let tree = h.app().tree;
+    let row = (0..h.ui()[list].len())
+        .find(|row| h.app().fs.get(h.app().rows[*row]).kind == Kind::File)
+        .expect("C: has files");
+    let id = h.app().rows[row];
+    assert_ne!(h.app().fs.get(id).parent, Some(Fs::ROOT));
+    let root = h.ui()[tree].roots()[0];
+    h.send(Msg::TreeDrop(root, vec![row], DropPosition::On));
+    assert_eq!(h.app().fs.get(id).parent, Some(Fs::ROOT));
+}

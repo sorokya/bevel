@@ -14,6 +14,10 @@ its first frame and the committed Classic snapshots are unchanged. The switch is
 the status bar and in the `explorer` log target, which `cargo xtask linux-ui` and
 `cargo xtask desktop-test` assert.
 
+Dragging the selected list rows onto a folder node in the tree moves the fake files into it
+(a folder dropped into itself shows the move error). This is bevel's in-app drag and drop:
+the list is the drag source, the tree a drop target, and the app applies the move in `update`.
+
 ## Theme fonts
 
 bevel is MIT and ships no font data. This example enables `theme-xp` and `theme-vista` and

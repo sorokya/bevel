@@ -9,11 +9,11 @@ mod editor;
 mod glyphs;
 
 use bevel::{
-    Align, Application, Bevel, BorderStyle, Button, Canvas, Color, ComboBox, ComboStyle, Edit,
-    FindAction, FindDialog, FindDialogOptions, FindDirection, FindRequest, Font, FontChoice,
-    FormId, Handle, Key, KeyEvent, Label, ListBox, Menu, MenuItem, ModalResult, MouseButton,
-    MouseEvent, MouseKind, Panel, Point, RadioButton, Rect, Shortcut, Size, StatusBar, StatusPanel,
-    Theme, ToolBar, ToolButton, Ui, find_next,
+    Align, Application, Bevel, BorderStyle, Button, Canvas, Color, ComboBox, ComboStyle,
+    DroppedFile, Edit, FindAction, FindDialog, FindDialogOptions, FindDirection, FindRequest, Font,
+    FontChoice, FormId, Handle, Key, KeyEvent, Label, ListBox, LockKeys, Menu, MenuItem,
+    ModalResult, MouseButton, MouseEvent, MouseKind, Panel, Point, RadioButton, Rect, Shortcut,
+    Size, StatusBar, StatusPanel, Theme, ToolBar, ToolButton, Ui, find_next,
 };
 use editor::{
     Align as TextAlign, Bullet, Document, FACE_CAPTION, FACE_MONO, FACE_UI, FACE_XP, Face, INCH,
@@ -219,6 +219,8 @@ pub enum Msg {
     ToggleFormatBar,
     ToggleRuler,
     ToggleStatus,
+    LockKeys(LockKeys),
+    FilesDropped(Vec<DroppedFile>),
     Theme(ThemeChoice),
     NextTheme,
     ShowFont,
@@ -341,6 +343,20 @@ pub struct WriteApp {
 }
 
 impl WriteApp {
+    /// The lock-key indicators in the status bar.
+    fn apply_lock_keys(&mut self, locks: LockKeys, ui: &mut Ui<Msg>) {
+        let pane = |on: bool, caption: &str| {
+            if on {
+                caption.to_owned()
+            } else {
+                String::new()
+            }
+        };
+        ui[self.status].set_text(1, pane(locks.num, "NUM"));
+        ui[self.status].set_text(2, pane(locks.caps, "CAPS"));
+        ui[self.status].set_text(3, pane(locks.scroll, "SCRL"));
+    }
+
     fn snapshot(&mut self) {
         self.undo.push((self.doc.clone(), self.sel));
         if self.undo.len() > 64 {
@@ -1419,6 +1435,7 @@ impl Application for WriteApp {
                     None
                 }
             })
+            .on_lock_keys(Msg::LockKeys)
             .on_close(Msg::Exit);
         let main = form.id();
 
@@ -1525,8 +1542,11 @@ impl Application for WriteApp {
             StatusBar::new()
                 .size_grip(true)
                 .panel(StatusPanel::new("For Help, press F1").spring())
-                // bevel exposes no Num Lock state, so the capture's NUM pane stays empty;
-                // see the M6 Derived notes.
+                // The lock indicators, as Bevel Write's 2002 model shows them: NUM, CAPS
+                // and SCRL come on with the lock. The browser reports them exactly; on the
+                // desktop bevel tracks the lock keys (see the M6 notes).
+                .panel(StatusPanel::new("").width(46))
+                .panel(StatusPanel::new("").width(46))
                 .panel(StatusPanel::new("").width(46)),
         );
 
@@ -1536,10 +1556,11 @@ impl Application for WriteApp {
                 .focusable(true)
                 .on_mouse(|event| Some(Msg::EditorMouse(event)))
                 .on_key(editor_key_message)
-                .on_resize(Msg::EditorResize),
+                .on_resize(Msg::EditorResize)
+                .on_files_dropped(|files| Some(Msg::FilesDropped(files.to_vec()))),
         );
 
-        WriteApp {
+        let mut app = WriteApp {
             main,
             toolbar_panel,
             toolbar_edge,
@@ -1583,11 +1604,15 @@ impl Application for WriteApp {
             show_ruler: true,
             show_status: true,
             theme: ThemeChoice::Classic,
-        }
+        };
+        let locks = ui.lock_keys();
+        app.apply_lock_keys(locks, ui);
+        app
     }
 
     fn update(&mut self, message: Msg, ui: &mut Ui<Msg>) {
         match message {
+            Msg::LockKeys(locks) => self.apply_lock_keys(locks, ui),
             Msg::Tool(tool) => match tool {
                 Tool::New => {
                     self.snapshot();
@@ -1612,6 +1637,32 @@ impl Application for WriteApp {
                 self.doc = Document::new(self.doc.default);
                 self.sel = Selection::caret(Pos::new(0, 0));
                 self.typing = self.doc.default;
+                self.rebuild(ui);
+            }
+            Msg::FilesDropped(files) => {
+                let Some(file) = files.first() else {
+                    return;
+                };
+                let text = if file.bytes.is_some() {
+                    file.text()
+                } else {
+                    file.path
+                        .as_ref()
+                        .and_then(|path| std::fs::read_to_string(path).ok())
+                };
+                let Some(text) = text else {
+                    self.message = format!("Cannot open {}", file.name);
+                    return;
+                };
+                self.snapshot();
+                let default = self.doc.default;
+                self.doc = Document::new(default);
+                for line in text.lines() {
+                    self.doc.push(Document::paragraph(line, default));
+                }
+                self.sel = Selection::caret(Pos::new(0, 0));
+                self.typing = default;
+                self.message = format!("Opened {}", file.name);
                 self.rebuild(ui);
             }
             Msg::Open => self.unavailable("Opening files", ui),

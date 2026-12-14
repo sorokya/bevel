@@ -339,6 +339,11 @@ pub struct Edit<M> {
     on_change: Option<Box<dyn Fn(String) -> M>>,
     /// The left button is down: dragging extends the selection.
     selecting: bool,
+    /// Whether a selection can be dragged and text dropped in (a plain EDIT control had no
+    /// drag and drop, so this is off by default).
+    drag_and_drop: bool,
+    /// While a dragged payload is over the edit: where it would be inserted.
+    drop_caret: Option<usize>,
     /// IME composition text shown at the caret.
     preedit: String,
     focused: bool,
@@ -394,6 +399,8 @@ impl<M: 'static> Edit<M> {
             password: None,
             on_change: None,
             selecting: false,
+            drag_and_drop: false,
+            drop_caret: None,
             preedit: String::new(),
             focused: false,
             scroll: Cell::new(0),
@@ -418,6 +425,14 @@ impl<M: 'static> Edit<M> {
         self
     }
 
+    /// Lets the user drag the selection and drop text into the box. Off by default: a plain
+    /// Win32 EDIT control had no built-in drag and drop ([`Memo`](crate::widgets::Memo),
+    /// RichEdit, has it on by default).
+    pub fn drag_and_drop(mut self, enabled: bool) -> Self {
+        self.drag_and_drop = enabled;
+        self
+    }
+
     /// Shows this character in place of each typed one, and disables copying.
     pub fn password(mut self, c: char) -> Self {
         self.password = Some(c);
@@ -432,6 +447,11 @@ impl<M: 'static> Edit<M> {
 
     pub fn text(&self) -> &str {
         self.text.text()
+    }
+
+    /// The IME composition text shown at the caret, empty when no composition is active.
+    pub fn preedit_text(&self) -> &str {
+        &self.preedit
     }
 
     /// Replaces the text without sending a message, and clears the undo step.
@@ -463,6 +483,11 @@ impl<M: 'static> Edit<M> {
     /// The selected text.
     pub fn selected_text(&self) -> String {
         self.text.selected_text()
+    }
+
+    /// The caret's character index.
+    pub fn caret(&self) -> usize {
+        self.text.caret()
     }
 
     /// Selects chars `start..end`.
@@ -760,16 +785,114 @@ impl<M: 'static> WidgetImpl<M> for Edit<M> {
         let caret = Rect::new(origin.x + caret_x + preedit_width, origin.y, 1, height);
         self.caret_rect
             .set(Some(caret.translate(Point::new(-rect.x, -rect.y))));
+        if let Some(index) = self.drop_caret {
+            let x = positions[index.min(chars.len())];
+            if enabled {
+                cx.list()
+                    .fill_rect(Rect::new(origin.x + x, origin.y, 1, height), s.window_text);
+            }
+        }
         if cx.focused && cx.caret_on && enabled {
             cx.list().fill_rect(caret, s.window_text);
         }
         cx.list().pop_clip();
     }
 
+    fn drag_source(&self, _point: Point) -> Option<crate::DragData> {
+        if !self.drag_and_drop || !self.text.has_selection() || self.password.is_some() {
+            return None;
+        }
+        let range = self.text.selection();
+        let text = self.text.selected_text();
+        Some(crate::DragData::text(text.clone()).custom(crate::TextDrag { text, range }))
+    }
+
+    fn can_drop(&self, data: &crate::DragData, _point: Point) -> bool {
+        self.drag_and_drop
+            && !self.read_only
+            && self.password.is_none()
+            && !data.text.as_deref().unwrap_or("").is_empty()
+    }
+
+    fn drag_move(
+        &mut self,
+        data: &crate::DragData,
+        point: Point,
+        _effect: crate::DropEffect,
+        cx: &mut EventCx<'_, M>,
+    ) {
+        if !self.can_drop(data, point) {
+            return;
+        }
+        let index = self.hit(point, cx.font, cx.style);
+        if self.drop_caret != Some(index) {
+            self.drop_caret = Some(index);
+            cx.request_redraw();
+        }
+    }
+
+    fn drag_leave(&mut self, cx: &mut EventCx<'_, M>) {
+        if self.drop_caret.take().is_some() {
+            cx.request_redraw();
+        }
+    }
+
+    fn drop_data(
+        &mut self,
+        data: &crate::DragData,
+        point: Point,
+        effect: crate::DropEffect,
+        _from: Option<crate::widget::WidgetId>,
+        cx: &mut EventCx<'_, M>,
+    ) {
+        if !self.can_drop(data, point) {
+            return;
+        }
+        let Some(text) = data.text.clone() else {
+            return;
+        };
+        // A single-line edit takes the first line, as a paste does.
+        let text = text.split(['\r', '\n']).next().unwrap_or("").to_owned();
+        let index = self
+            .drop_caret
+            .take()
+            .unwrap_or_else(|| self.hit(point, cx.font, cx.style));
+        let drag = data.downcast_ref::<crate::TextDrag>();
+        let same = effect == crate::DropEffect::Move
+            && drag.is_some_and(|drag| {
+                drag.range == self.text.selection() && self.text.selected_text() == drag.text
+            });
+        let mut index = index;
+        if same {
+            let (start, end) = self.text.selection();
+            if index >= end {
+                index -= end - start;
+            } else if index > start {
+                index = start;
+            }
+            self.text.select(start, end);
+            self.text.delete(Motion::Left);
+        }
+        self.text.set_caret(index, false);
+        if self.text.insert(&text, self.max_length, false) {
+            self.changed(cx);
+            cx.request_redraw();
+        }
+    }
+
     fn pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {
         let index = self.hit(event.position, cx.font, cx.style);
         match event.kind {
             PointerKind::Down => {
+                let (start, end) = self.text.selection();
+                if event.clicks == 1
+                    && self.drag_and_drop
+                    && start != end
+                    && index >= start
+                    && index <= end
+                {
+                    return;
+                }
                 self.selecting = true;
                 match event.clicks {
                     2 => self.text.select_word(index),

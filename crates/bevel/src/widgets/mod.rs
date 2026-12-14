@@ -86,6 +86,6 @@ pub use tool_band::{
 pub use tool_band_customize::ToolBandCustomize;
 pub use toolbar::{ToolBar, ToolButton, ToolButtonStyle};
 pub use trackbar::{TickMarks, TrackBar};
-pub use tree_view::{NodeId, TreeNode, TreeView};
+pub use tree_view::{DropPosition, NodeId, TreeNode, TreeNodeDrag, TreeView};
 pub(crate) use viewport::ViewportSlot;
 pub use viewport::{Viewport, ViewportCx, ViewportRenderer};
