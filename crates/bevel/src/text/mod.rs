@@ -501,6 +501,128 @@ pub(crate) fn measure(font: Option<&Font>, text: &str, style: TextStyle) -> Size
     Size::new(width, i32::from(strike.logical_height()))
 }
 
+impl Font {
+    /// The size of one line of `text` in `size` points at 96 DPI, the same cell
+    /// [`render_line`](Self::render_line) rasterizes. Unlike
+    /// [`Ui::text_size`](crate::Ui::text_size), this measures a report's own face rather than
+    /// the active theme's UI role.
+    pub fn line_size(&self, text: &str, size: u16, bold: bool) -> Size {
+        measure(
+            Some(self),
+            text,
+            TextStyle {
+                role: TextRole::Ui,
+                size,
+                bold,
+            },
+        )
+    }
+
+    /// Rasterizes one line of `text` into a new transparent image at 96 DPI, for callers
+    /// that composite a page offscreen (a print preview rendering the page once and scaling
+    /// it). The image's top-left is the same cell origin a [`Canvas`](crate::Canvas) text
+    /// command uses and its size is [`Ui::text_size`](crate::Ui::text_size): the 1× strike
+    /// for `size` and `bold`, sampled back to 96 DPI when the face only has a 2× strike.
+    ///
+    /// Pixels carry `color`'s RGB and the strike's coverage in the alpha channel. Synthetic
+    /// bold (a face without a 700-weight strike) widens the glyph and advances by one pixel,
+    /// matching what the painter draws.
+    pub fn render_line(&self, text: &str, size: u16, bold: bool, color: Color) -> Image {
+        let style = TextStyle {
+            role: TextRole::Ui,
+            size,
+            bold,
+        };
+        let (index, synthetic_bold) = select_strike(self, style, 1);
+        let strike = &self.strikes[index];
+        let measured = measure(Some(self), text, style);
+        let extra = i32::from(synthetic_bold);
+        let strike_scale = i32::from(strike.scale).max(1);
+        let width = (measured.width * strike_scale).max(1);
+        let height = (measured.height * strike_scale).max(1);
+        let mut rgba = vec![0u8; (width * height * 4) as usize];
+        let mut pen = 0;
+        let mut previous = None;
+        for c in text.chars() {
+            let Some((c, glyph)) = strike.glyph_or_fallback(c) else {
+                continue;
+            };
+            if let Some(previous) = previous {
+                pen += i32::from(strike.kerning(previous, c));
+            }
+            let (gx, gy) = (pen + i32::from(glyph.left), i32::from(glyph.top));
+            let (gw, gh) = (i32::from(glyph.width), i32::from(glyph.height));
+            for y in 0..gh {
+                for x in 0..gw + extra {
+                    let mut coverage = if x < gw {
+                        strike.coverage(glyph, x as u16, y as u16)
+                    } else {
+                        0
+                    };
+                    if synthetic_bold && x > 0 {
+                        coverage = coverage.max(strike.coverage(glyph, (x - 1) as u16, y as u16));
+                    }
+                    if coverage == 0 {
+                        continue;
+                    }
+                    let (px, py) = (gx + x, gy + y);
+                    if px < 0 || py < 0 || px >= width || py >= height {
+                        continue;
+                    }
+                    let at = ((py * width + px) * 4) as usize;
+                    if coverage >= rgba[at + 3] {
+                        rgba[at..at + 4].copy_from_slice(&[color.r, color.g, color.b, coverage]);
+                    }
+                }
+            }
+            pen += i32::from(glyph.advance) + extra;
+            previous = Some(c);
+        }
+        let image =
+            Image::from_rgba(width as u32, height as u32, rgba).expect("the line's pixel count");
+        if strike_scale == 1 {
+            image
+        } else {
+            downscale(
+                &image,
+                measured.width.max(1) as u32,
+                measured.height.max(1) as u32,
+            )
+        }
+    }
+}
+
+/// Box-filters `source` to `width × height`; used to sample a 2× strike back to 96 DPI.
+fn downscale(source: &Image, width: u32, height: u32) -> Image {
+    let (sw, sh) = (source.width().max(1), source.height().max(1));
+    let mut rgba = Vec::with_capacity((width * height * 4) as usize);
+    for y in 0..height {
+        let y0 = y * sh / height;
+        let y1 = ((y + 1) * sh).div_ceil(height).max(y0 + 1).min(sh);
+        for x in 0..width {
+            let x0 = x * sw / width;
+            let x1 = ((x + 1) * sw).div_ceil(width).max(x0 + 1).min(sw);
+            let mut sum = [0u32; 4];
+            for sy in y0..y1 {
+                for sx in x0..x1 {
+                    let color = source.pixel(sx, sy);
+                    for (sum, channel) in sum.iter_mut().zip([color.r, color.g, color.b, color.a]) {
+                        *sum += u32::from(channel);
+                    }
+                }
+            }
+            let count = ((x1 - x0) * (y1 - y0)).max(1);
+            rgba.extend_from_slice(&[
+                (sum[0] / count) as u8,
+                (sum[1] / count) as u8,
+                (sum[2] / count) as u8,
+                (sum[3] / count) as u8,
+            ]);
+        }
+    }
+    Image::from_rgba(width, height, rgba).expect("the scaled line's pixel count")
+}
+
 /// The size of `text` turned by `rotation`; a quarter turn swaps the measured axes.
 pub(crate) fn measure_rotated(
     font: Option<&Font>,
@@ -948,6 +1070,24 @@ mod tests {
             None,
         );
         assert_eq!(width, 5);
+    }
+
+    #[test]
+    fn render_line_matches_the_measured_cell_and_carries_colour() {
+        let font = Font::from_bytes(&font::tests::tiny_font_bytes()).unwrap();
+        let color = Color::rgb(0x123456);
+        let image = font.render_line("AA", 8, false, color);
+        let measured = measure(Some(&font), "AA", TextStyle::default());
+        assert_eq!(image.width(), measured.width as u32);
+        assert_eq!(image.height(), measured.height as u32);
+        let mut painted = 0;
+        for pixel in image.rgba().chunks(4) {
+            if pixel[3] > 0 {
+                painted += 1;
+                assert_eq!(&pixel[..3], &[color.r, color.g, color.b]);
+            }
+        }
+        assert!(painted > 0);
     }
 
     #[test]

@@ -2999,6 +2999,13 @@ impl<M: Send + 'static> FormBuilder<'_, M> {
         self
     }
 
+    /// Makes the form open maximized (VCL's `WindowState = wsMaximized`), covering its
+    /// monitor's work area. On the headless and virtual desktops it fills the desktop.
+    pub fn maximized(mut self) -> Self {
+        self.form().state = crate::frame::WindowState::Maximized;
+        self
+    }
+
     /// Makes the form modal to `owner` (VCL's `ShowModal`): the owner takes no input until
     /// this form closes, and clicking it brings this one forward. Closing the owner closes
     /// this form too. Buttons with a [`Button::modal_result`](crate::widgets::Button::modal_result)

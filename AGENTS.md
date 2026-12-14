@@ -46,11 +46,12 @@ exactly to `=0.31.0-beta.5`.
   MDI-style trees, a finder preview and a message log), `notebook` (the SysEdit-style MDI
   editor on `MdiHost`), `setup` (the 2002-era installer
   wizard with Custom Setup, a progress timer and disk-space dialogs), `mail` (the 2002-era
-  three-pane mail and news client with compose, Send/Recv and Options), `spike-popup`
+  three-pane mail and news client with compose, Send/Recv and Options), `reports` (the
+  2002-era banded report designer and print preview), `spike-popup`
   (M0 research), and the measurement baselines
   `baseline-wgpu` / `baseline-softbuffer`. `gallery`, `explorer`, `appearance`, `ide`,
-  `workbench`, `datadesk`, `imagedit`, `helpview`, `writepad`, `resedit`, `spy`, `notebook`, `setup` and
-  `mail` enable
+  `workbench`, `datadesk`, `imagedit`, `helpview`, `writepad`, `resedit`, `spy`, `notebook`, `setup`,
+  `mail` and `reports` enable
   `theme-xp`/`theme-vista` in their own `Cargo.toml`.
 - `tools/` — workspace members `atlas-gen` (theme recipes → `atlas.png` + `atlas.roles.png`),
   `desktop-drive` (OS-level input on Windows/macOS), `fontgen` (`.fon`/TrueType → `.bvf`
@@ -99,8 +100,8 @@ untracked in `target/reference/`.
   (`CommandBarStyle::Flat`) with a menu icon gutter, attached open titles, flat toolbars and
   dotted grippers, used by the workbench; tooltips; the design surface; code insight; document
   tabs; property editing and the standard dialogs; the `Grid` data grid with
-  `examples/datadesk`; and the `MonthCalendar`/`DateTimePicker` common controls. The rest of
-  M6 is still open. See [docs/milestones/M6.md](docs/milestones/M6.md).
+  `examples/datadesk`; the `MonthCalendar`/`DateTimePicker` common controls; and the banded
+  report designer and preview with `examples/reports`. The rest of M6 is still open. See [docs/milestones/M6.md](docs/milestones/M6.md).
 - **Next on the roadmap**: the rest of M6 polish.
 
 A new milestone gets a `docs/milestones/Mn.md` following the existing files: a `**Goal:**` line,

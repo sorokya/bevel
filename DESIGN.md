@@ -169,7 +169,9 @@ Virtual windows give us WASM, MDI and fallbacks for platform limits with one cod
 A form may supply a 16×16 caption icon (`FormBuilder::icon(Image)`). The frame draws it in
 the caption's system-menu cell (the title text starts after it, as on Windows) and the cell is
 its own hit area; bevel ships no application icons and the system menu itself is not
-implemented yet.
+implemented yet. `FormBuilder::maximized` opens a form filling its work area: a native host
+asks the OS to maximize the window, while the virtual/headless desktop draws it at the desktop
+rectangle.
 
 ### 5.2 Popups
 
@@ -632,6 +634,11 @@ Because UI scaling uses whole numbers only (§8), a theme needs only a few font 
   angles: each pre-drawn glyph bitmap is transposed on whole device pixels, like GDI's 900
   and 2700 escapements, and `measure_rotated` swaps the run's width and one line's height.
   Vertical auto-hide labels use `Cw90`. This needs no extra strikes or runtime rasterizer.
+- `Font::line_size` and `Font::render_line` measure and rasterize one line of an app-supplied
+  face into an RGBA image at 96 DPI, with the same cell origin and glyph coverage the Canvas
+  text path uses. This exists for offscreen pages (the `reports` print preview): a page image
+  is too large for the 1024² glyph atlas, so the app renders it once, uploads it to a
+  `Viewport` and samples it with a linear filter for the zoom.
 - A widget can name its own face and point size (`font`, `font_size` on the shared widget
   base) instead of using the theme's UI face. The paint and event contexts, autosize and the
   memo's caret/scroll layout all use that face, while children keep the inherited one. This is

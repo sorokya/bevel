@@ -934,6 +934,9 @@ impl<A: Application> Runner<A> {
                 FrameSizes::resolve(&self.ui.scheme, self.ui.theme.as_ref()).min_window_size(),
                 scale,
             ));
+        if form.state == WindowState::Maximized {
+            attributes = attributes.with_maximized(true);
+        }
         if form.positioned {
             attributes = attributes.with_position(PhysicalPosition::new(
                 form.bounds.x * scale,
