@@ -15,11 +15,12 @@ each README) and can be built for the browser with `cargo xtask web --example <n
 | `workbench` | The VS.NET-2002-style IDE shell: flat command bars, docking, design surface, inspector, Class View, Object Browser and Find Symbol. |
 | `datadesk` | M6 data grid: an alias/table tree, DB-style grid with indicator column, navigator, field properties, SQL page and theme switcher. |
 | `imagedit` | A 2002-era bitmap and icon editor: tools, palette, zoomed canvas with grid, actual-size preview, undo and BMP open/save. |
+| `helpview` | A 2002-era compiled-help viewer: Contents/Index/Search/Favorites, a rich-text topic pane with links and history, and 37 original bevel topics. |
 | `spike-popup` | M0 research: popup and font spikes. |
 | `baseline-wgpu`, `baseline-softbuffer` | Measurement baselines, not demos. |
 
 The theme examples (`gallery`, `explorer`, `appearance`, `ide`, `workbench`, `datadesk`,
-`imagedit`)
+`imagedit`, `helpview`)
 enable `theme-xp`/`theme-vista` in their own `Cargo.toml` and switch themes at run time;
 Classic is always the default so the first frame and the Classic snapshots do not move.
 
