@@ -576,3 +576,32 @@ real multi-page Environment Options.
 **Still wanted.** Background/italic/underline spans in `Memo`, a painted right-margin guide,
 and the remaining Environment Options pages. Those are app/model work on top of the existing
 widgets.
+
+### 35. Expression evaluation and the Debug Inspector (done)
+
+**Real behaviour.** Run → Evaluate/Modify (Ctrl+F7) opens the small modeless
+Evaluate/Modify window: an expression combo with history, a read-only Result memo, a New value
+field and Evaluate / Modify / Watch / Inspect / Help. Evaluate shows a value or a compiler-like
+error; Modify writes the value back and every debug window follows; Watch appends the
+expression to the Watch List. Run → Inspect (Alt+F5) opens one Debug Inspector per object, with
+Data, Methods and Properties pages and the object's type in a status line. While the program is
+stopped, hovering an identifier in the editor shows a `name = value` data tip. When nothing is
+stopped the dialog says `Process not accessible`.
+
+**Now (2026-12-14).** `examples/shared/eval.rs` is the small shared evaluator: integer, boolean
+and quoted-string literals, `+ - * / % == != < > && || !`, parentheses, member paths
+(`Edit1->Text`, `this.button1.Text`), and a single assignment for Modify, with
+`Undefined symbol 'x'`, `Expression syntax` and `Division by zero` results. It is included by
+both examples and unit-tested. Bevel Studio's Evaluate/Modify window and Debug Inspector are
+built from `ComboBox`, `Memo`, `Edit`, `Button`, `PageControl`, `TabSheet` and `Grid`; the
+narrow inspector has a read-only `Edit1: TEdit $00A3F2C0`-style combo, Data/Methods/Properties
+tabs filled from the demo's original TEdit catalogue, a two-column grid and a type status line,
+and an object-valued row opens another inspector. Modify updates Local Variables, Watch List
+and the editor tips through one override list, and history survives closing the dialog. The
+editor's existing `Memo::hover_hint` supplies the data tip while the scripted run is stopped.
+
+**Still wanted.** A real debugger/type system instead of the demo catalogue: casts, pointer
+arithmetic, arrays/records, function calls, side effects, floating point, overloads and enum
+names; a separate Modify error state; expression breakpoint conditions; memory/register windows;
+and additional inspector pages (Events, nested object drill-down in the inspector grid). The
+catalogue's types and member lists are representative original demo data.

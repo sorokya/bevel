@@ -368,3 +368,30 @@ Show Tasks and filter icons, severity glyphs inside the Output text, and a build
 indicator/Cancel in the status bar. The filter is a demo-level combo rather than the real
 Task List toolbar, and only the Workbench's Form1.cs is checked (designer-generated code is
 not).
+
+### 18. QuickWatch, editable Watch 1 cells and data tips (done)
+
+**Real behaviour.** Debug → QuickWatch (Shift+F9, also on the editor's context menu) opens a
+small window with an expression combo, Recalculate / Add Watch / Close / Help and a
+"Current value:" Name / Value / Type grid. An object row expands with `+`/`-`; the Value cell
+can be edited to change the variable. Watch 1 lets the user type a new expression in the
+blank last row, and editing an expression or value re-evaluates it. While broken, hovering an
+identifier in the editor shows a `name = value` data tip.
+
+**Now (2026-12-14).** The workbench uses the shared `examples/shared/eval.rs` evaluator and
+`debug.rs`'s original object catalogue. QuickWatch is built from `ComboBox`, `Grid`, `Label`
+and `Button`; its expanded rows are app state, the Value cell edits through the same assignment
+path as the evaluator, and Add Watch fills Watch 1's first empty row. Watch 1's value cells are
+editable too, and both windows are fed by one override list so Locals, Autos, Watch and the data
+tips stay in step. The editor's `Memo::hover_hint` shows the data tip only while the scripted
+run is broken. A context menu with QuickWatch is registered on the form. When nothing is
+broken, QuickWatch's value row says `Unable to evaluate expression.`
+
+**Still wanted.** A real managed debugger/expression service (methods, properties with
+side effects, indexers, generics, casts, string interpolation, format specifiers and
+exception-aware evaluation); the real QuickWatch's group rows (`this`, static members), its
+modal frame and its Recent expressions list; a full tree-style value pane (the grid now draws
+the VS2002 9×9 +/- boxes through `GridRowDetail`, but it is still a flat row model and the app
+owns the expansion state); and a context menu limited to the editor's own rectangle (the
+form-level registration also appears over other client areas). The object catalogue and .NET
+type names are representative demo data, not reflection over the sample program.

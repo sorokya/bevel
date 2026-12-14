@@ -48,7 +48,7 @@ pub use dock::{
     DockRect, DockSide, DockSizes,
 };
 pub use edit::Edit;
-pub use grid::{Grid, GridColumn, GridEdit};
+pub use grid::{Grid, GridColumn, GridEdit, GridRowDetail};
 pub use header::{Column, Header};
 pub use image_view::ImageView;
 pub use label::{Alignment, Label};

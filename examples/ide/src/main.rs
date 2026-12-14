@@ -18,6 +18,9 @@
 mod build;
 mod debug;
 mod env_options;
+#[path = "../../shared/eval.rs"]
+mod eval;
+mod eval_dialog;
 mod find_text;
 mod glyphs;
 mod new_items;
@@ -44,6 +47,7 @@ use bevel::{
 use build::BuildProgress;
 use check::{Diagnostic, Severity};
 use env_options::{EditorOptionsAction, EditorOptionsState, EnvironmentOptionsDialog};
+use eval_dialog::{EvalAction, EvalDialog, InspectorWindow};
 use find_text::{FindTextAction, FindTextDialog, FindTextRequest, FindTextState, Where};
 use new_items::{ItemKind, NewItemsAction, NewItemsDialog};
 use project_options::{ProjectOptionsAction, ProjectOptionsDialog, ProjectOptionsState};
@@ -466,6 +470,17 @@ pub enum Msg {
     GutterClick(u8, usize),
     /// Run → Add Watch (Ctrl+F5) opened the dialog.
     AddWatch,
+    /// Run → Evaluate/Modify (Ctrl+F7) opened its modeless window.
+    ShowEvaluate,
+    /// A button or the close box in the Evaluate/Modify window.
+    EvalAction(EvalAction),
+    /// Run → Inspect (Alt+F5): inspect the selected text or the word at the caret.
+    ShowInspect,
+    /// A Debug Inspector window closed.
+    InspectorClosed(String),
+    /// A row in an inspector's Data/Methods/Properties grid was double-clicked:
+    /// `(form, page, row)`.
+    InspectRow(FormId, usize, usize),
     /// A watch value committed in the Add Watch dialog.
     WatchResult(bevel::ModalResult),
     /// The Breakpoint List's enabled check box changed.
@@ -653,6 +668,11 @@ pub struct Ide {
     breakpoint_selected: usize,
     /// The Add Watch dialog, while it is open.
     watch_dialog: Option<WatchDialog>,
+    /// The modeless Evaluate/Modify window and its expression history.
+    eval_dialog: Option<EvalDialog>,
+    eval_history: Vec<String>,
+    /// The open Debug Inspector windows, one per inspected object.
+    inspectors: Vec<InspectorWindow>,
     /// The names and values the editor's hover hint can offer, kept in step with the debugger.
     hover_values: Arc<Mutex<Vec<(String, String)>>>,
     /// What each gutter last drew, for the harness: its first display line and row count.
@@ -1108,6 +1128,15 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
                 .item(
                     item("&Add Watch...", Msg::AddWatch)
                         .shortcut(Shortcut::new(Key::F(5), Modifiers::CTRL)),
+                )
+                .separator()
+                .item(
+                    item("&Evaluate/Modify...", Msg::ShowEvaluate)
+                        .shortcut(Shortcut::new(Key::F(7), Modifiers::CTRL)),
+                )
+                .item(
+                    item("&Inspect...", Msg::ShowInspect)
+                        .shortcut(Shortcut::new(Key::F(5), Modifiers::ALT)),
                 )
                 .separator()
                 .item(item("&Parameters...", Msg::Status("Run Parameters")))
@@ -2392,9 +2421,9 @@ impl Ide {
         ui[self.watch_view].set_items(watches);
         let locals: Vec<ListItem> = self
             .debugger
-            .locals()
-            .iter()
-            .map(|(name, value)| ListItem::new(*name).subitem(*value))
+            .local_rows()
+            .into_iter()
+            .map(|(name, value)| ListItem::new(name).subitem(value))
             .collect();
         ui[self.locals_view].set_items(locals);
         let stack: Vec<ListItem> = self
@@ -2443,18 +2472,20 @@ impl Ide {
 
         if let Ok(mut values) = self.hover_values.lock() {
             values.clear();
-            for (name, value) in self.debugger.locals().iter().copied().chain(
-                self.debugger
-                    .watches
-                    .iter()
-                    .map(|watch| (watch.as_str(), "")),
-            ) {
-                let value = if value.is_empty() {
-                    self.debugger.value(name)
-                } else {
-                    value.to_owned()
-                };
-                values.push((name.to_owned(), value));
+            if self.debugger.is_stopped() {
+                for (name, value) in self.debugger.local_rows().into_iter().chain(
+                    self.debugger
+                        .watches
+                        .iter()
+                        .map(|watch| (watch.clone(), String::new())),
+                ) {
+                    let value = if value.is_empty() {
+                        self.debugger.value(&name)
+                    } else {
+                        value
+                    };
+                    values.push((name, value));
+                }
             }
         }
     }
@@ -2498,6 +2529,165 @@ impl Ide {
         let form = form.id();
         ui.focus(edit);
         self.watch_dialog = Some(WatchDialog { form, edit });
+    }
+
+    /// The selected text, else the identifier at the active pane's caret. The Inspect and
+    /// Evaluate commands use it when they open.
+    fn current_expression(&self, ui: &Ui<Msg>) -> String {
+        let memo = if self.active_code(ui) == 1 {
+            self.code_h
+        } else {
+            self.code_cpp
+        };
+        let selected = ui[memo].selected_text();
+        if !selected.trim().is_empty() {
+            return selected;
+        }
+        let text = ui[memo].text().to_owned();
+        let word = word_at(&text, ui[memo].caret());
+        if word.is_empty() {
+            "this".to_owned()
+        } else {
+            word
+        }
+    }
+
+    /// Opens (or brings forward) the modeless Evaluate/Modify window.
+    fn open_evaluate(&mut self, ui: &mut Ui<Msg>) {
+        if let Some(dialog) = &self.eval_dialog
+            && ui.form_rect(dialog.form()).is_some()
+        {
+            dialog.focus_expression(ui);
+            return;
+        }
+        let expression = self.current_expression(ui);
+        let dialog = EvalDialog::show(ui, self.form, &self.eval_history, &expression);
+        if !self.debugger.is_stopped() {
+            dialog.set_result(ui, "Process not accessible");
+        }
+        self.eval_dialog = Some(dialog);
+    }
+
+    fn push_eval_history(&mut self, expression: &str) {
+        let expression = expression.trim();
+        if expression.is_empty() {
+            return;
+        }
+        self.eval_history.retain(|entry| entry != expression);
+        self.eval_history.insert(0, expression.to_owned());
+        self.eval_history.truncate(12);
+    }
+
+    /// Runs one Evaluate/Modify command against the simulated program.
+    fn eval_action(&mut self, action: EvalAction, ui: &mut Ui<Msg>) {
+        let Some(dialog) = self.eval_dialog else {
+            return;
+        };
+        let expression = dialog.expression_text(ui);
+        match action {
+            EvalAction::Close => {
+                if let Some(dialog) = self.eval_dialog.take() {
+                    ui.close(dialog.form());
+                }
+            }
+            EvalAction::Evaluate => {
+                if !self.debugger.is_stopped() {
+                    dialog.set_result(ui, "Process not accessible");
+                    return;
+                }
+                let result = self.debugger.evaluate(&expression);
+                dialog.set_result(ui, result);
+                self.push_eval_history(&expression);
+                let history = self.eval_history.clone();
+                dialog.set_history(ui, &history);
+                ui[self.status].set_text(3, format!("Evaluate: {expression}"));
+            }
+            EvalAction::Modify => {
+                let value = dialog.new_value_text(ui);
+                if !self.debugger.is_stopped() {
+                    dialog.set_result(ui, "Process not accessible");
+                    return;
+                }
+                match self.debugger.modify(&expression, &value) {
+                    Ok((path, display)) => {
+                        dialog.set_result(ui, format!("{path} = {display}"));
+                        ui[self.status].set_text(3, format!("Modified {path}"));
+                    }
+                    Err(error) => dialog.set_result(ui, error),
+                }
+                self.push_eval_history(&expression);
+                let history = self.eval_history.clone();
+                dialog.set_history(ui, &history);
+                self.sync_debug(ui);
+            }
+            EvalAction::Watch => {
+                self.debugger.add_watch(expression.clone());
+                dialog.set_result(ui, format!("Watch added: {expression}"));
+                self.push_eval_history(&expression);
+                let history = self.eval_history.clone();
+                dialog.set_history(ui, &history);
+                self.sync_debug(ui);
+            }
+            EvalAction::Inspect => self.open_inspector(ui, &expression),
+            EvalAction::Help => {
+                ui[self.status].set_text(
+                    3,
+                    "Evaluate/Modify: evaluate and change a value while stopped",
+                );
+            }
+        }
+    }
+
+    /// Opens a Debug Inspector for the object `expression` names, or the object that owns its
+    /// last member. One window per object: asking again replaces the existing window.
+    fn open_inspector(&mut self, ui: &mut Ui<Msg>, expression: &str) {
+        if !self.debugger.is_stopped() {
+            ui[self.status].set_text(3, "Process not accessible");
+            return;
+        }
+        let expression = expression.trim();
+        let path = if expression.is_empty() {
+            "this".to_owned()
+        } else {
+            expression.to_owned()
+        };
+        let object = self.debugger.inspect(&path).or_else(|| {
+            let parent = path
+                .rsplit_once('.')
+                .or_else(|| path.rsplit_once("->"))
+                .map(|(parent, _)| parent)?;
+            self.debugger.inspect(parent)
+        });
+        let Some(object) = object else {
+            ui[self.status].set_text(3, format!("Inspect: {path} is not an object"));
+            return;
+        };
+        if let Some(index) = self
+            .inspectors
+            .iter()
+            .position(|window| window.path == object.path)
+        {
+            let old = self.inspectors.remove(index);
+            ui.close(old.form());
+        }
+        let cascade = self.inspectors.len();
+        let window = InspectorWindow::show(ui, &object, cascade);
+        ui[self.status].set_text(
+            3,
+            format!("Inspecting {} ({})", object.path, object.type_name),
+        );
+        self.inspectors.push(window);
+    }
+
+    fn inspector_closed(&mut self, path: &str, ui: &mut Ui<Msg>) {
+        if let Some(index) = self
+            .inspectors
+            .iter()
+            .position(|window| window.path == path)
+        {
+            let window = self.inspectors.remove(index);
+            ui.close(window.form());
+        }
     }
 
     fn component_names(&self) -> Vec<String> {
@@ -4638,6 +4828,9 @@ impl Application for Ide {
             events_view,
             breakpoint_selected: 0,
             watch_dialog: None,
+            eval_dialog: None,
+            eval_history: Vec::new(),
+            inspectors: Vec::new(),
             hover_values,
             components,
             selected: 0,
@@ -5019,6 +5212,23 @@ impl Application for Ide {
                 self.toggle_breakpoint(ui, source, line);
             }
             Msg::AddWatch => self.open_watch(ui),
+            Msg::ShowEvaluate => self.open_evaluate(ui),
+            Msg::EvalAction(action) => self.eval_action(action, ui),
+            Msg::ShowInspect => {
+                let expression = self.current_expression(ui);
+                self.open_inspector(ui, &expression);
+            }
+            Msg::InspectorClosed(path) => self.inspector_closed(&path, ui),
+            Msg::InspectRow(form, page, row) => {
+                let object = self
+                    .inspectors
+                    .iter()
+                    .find(|window| window.form == form)
+                    .and_then(|window| window.object_at(page, row).map(str::to_owned));
+                if let Some(path) = object {
+                    self.open_inspector(ui, &path);
+                }
+            }
             Msg::WatchResult(result) => {
                 let Some(dialog) = self.watch_dialog.take() else {
                     return;

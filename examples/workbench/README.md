@@ -79,10 +79,15 @@ View to reopen a closed pane, and Window → Reset Layout to restore the default
   toolbar appears while broken with distinct Step Into/Over/Out, Show Next Statement,
   Restart and Break All glyphs and tooltips. Autos, Locals, Watch 1, Call Stack (a yellow
   arrow on the current frame) and Breakpoints are real bottom tool tabs beside Output; Watch
-  1's Name cells are editable and the Breakpoints grid has enabled check boxes, double-click
-  jumps and Edit → Delete removes the selected row. The stopped row is yellow with black text
-  and a yellow arrow over the maroon dot. Output gains the `'BevelApp1.exe': Loaded …` and
-  breakpoint lines. The status bar keeps its normal colours.
+  1's Name and Value cells are editable (a new expression in the blank last row, and value
+  edits re-evaluate) and the Breakpoints grid has enabled check boxes, double-click jumps and
+  Edit → Delete removes the selected row. Debug → QuickWatch (Shift+F9, also the editor's
+  context menu) evaluates through the same shared `examples/shared/eval.rs`: its Current value
+  grid has Name/Value/Type columns with .NET type names, objects expand with the VS2002 9×9
+  +/- box, and its Value cell edits the variable. Hovering an identifier while broken shows a
+  `name = value` data tip. The stopped
+  row is yellow with black text and a yellow arrow over the maroon dot. Output gains the
+  `'BevelApp1.exe': Loaded …` and breakpoint lines. The status bar keeps its normal colours.
 - **Output** is a read-only `Memo`. Build → Build Solution runs the shared
   `examples/shared/check.rs` checker over the real Form1.cs and appends the `.NET` build
   header, compile lines and `Build: 0 succeeded, 1 failed, 0 skipped` through an app timer
@@ -263,8 +268,12 @@ and Vista UI faces and OFL-1.1 for the Vista menu/caption faces and bevel Mono. 
 - F9 and a gutter click toggle a breakpoint and render a maroon row; F5 stops at it and shows
   the Debug toolbar; F10/F11/Shift+F11 step and update Locals, Shift+F5 returns to the idle
   caption without changing the status bar's look; the Breakpoints grid jumps and deletes;
-  Watch 1's editable Name cell evaluates against the stopped locals; `workbench_debug`,
-  `workbench_debug_xp` and `workbench_debug_vista` show the broken debugger in each theme;
+  Watch 1's editable Name cell evaluates against the stopped locals and a new expression can
+  be typed in the blank last row; QuickWatch evaluates `this.button1`, expands its properties,
+  adds it to Watch 1 and edits its Text value; the untouched window reports
+  `Unable to evaluate expression.`; `workbench_debug`, `workbench_debug_xp` and
+  `workbench_debug_vista` show the broken debugger in each theme and `workbench_quick_watch*`
+  the expanded QuickWatch;
 - the New Project dialog updates its generated path as Name changes, More shows the extra
   solution row, and the second toolbar button switches the templates to small icons
   (`workbench_new_project`, `workbench_new_project_more`, `workbench_new_project_small`);

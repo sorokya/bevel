@@ -8,6 +8,8 @@
 
 use bevel::{Color, Image, MarkId};
 
+use crate::eval;
+
 /// One stopped point in the simulated run.
 #[derive(Debug, Clone, Copy)]
 pub struct Step {
@@ -164,6 +166,8 @@ pub struct Debugger {
     pub pc: Option<usize>,
     pub breakpoints: Vec<Breakpoint>,
     pub watches: Vec<String>,
+    /// Values a QuickWatch or Watch 1 edit changed, by path.
+    pub overrides: Vec<(String, String)>,
     pub events: Vec<String>,
 }
 
@@ -174,6 +178,7 @@ impl Default for Debugger {
             pc: None,
             breakpoints: Vec::new(),
             watches: vec!["this.Text".to_owned(), String::new(), String::new()],
+            overrides: Vec::new(),
             events: vec!["'BevelApp1.exe': Loaded 'BevelApp1.exe'.".to_owned()],
         }
     }
@@ -361,31 +366,88 @@ impl Debugger {
         self.current().map_or(&[], |step| step.stack)
     }
 
+    /// The Locals/Autos rows with QuickWatch's modifications applied.
+    pub fn local_rows(&self) -> Vec<(String, String)> {
+        let mut rows: Vec<(String, String)> = self
+            .locals()
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+            .collect();
+        for (path, value) in &self.overrides {
+            if let Some(row) = rows
+                .iter_mut()
+                .find(|(name, _)| canonical(name) == canonical(path))
+            {
+                row.1 = value.clone();
+            } else {
+                rows.push((path.clone(), value.clone()));
+            }
+        }
+        rows
+    }
+
     pub fn value(&self, expression: &str) -> String {
         let expression = expression.trim();
         if expression.is_empty() {
             return String::new();
         }
-        if let Some((_, value)) = self
-            .locals()
+        let rows = self.local_rows();
+        if let Some((_, value)) = rows
             .iter()
             .find(|(name, _)| name.eq_ignore_ascii_case(expression))
         {
-            return (*value).to_owned();
+            return value.clone();
         }
-        if let Some((_, value)) = self
-            .locals()
-            .iter()
-            .find(|(name, _)| name.ends_with(expression))
-        {
-            return (*value).to_owned();
+        if let Some((_, value)) = rows.iter().find(|(name, _)| name.ends_with(expression)) {
+            return value.clone();
+        }
+        if let Ok(value) = self.eval_context().evaluate(expression) {
+            return value.display(eval::Dialect::CSharp);
         }
         "<undefined>".to_owned()
     }
 
-    /// The Watch 1 grid's rows: the expressions plus the two blank rows VS always shows.
+    /// The symbols and demo objects one QuickWatch call sees.
+    pub fn eval_context(&self) -> eval::EvalContext {
+        eval::EvalContext::new(eval::Dialect::CSharp, self.local_rows(), objects())
+    }
+
+    /// Applies a QuickWatch or Watch 1 assignment.
+    pub fn modify(&mut self, target: &str, rhs: &str) -> Result<(String, String), String> {
+        let context = self.eval_context();
+        let (path, value) = context
+            .assign_text(target, rhs)
+            .map_err(|error| error.message)?;
+        let display = value.display(eval::Dialect::CSharp);
+        self.set_value(&path, &display);
+        Ok((path, display))
+    }
+
+    pub fn set_value(&mut self, path: &str, display: &str) {
+        let path = path.trim();
+        if path.is_empty() {
+            return;
+        }
+        if let Some(row) = self
+            .overrides
+            .iter_mut()
+            .find(|(name, _)| canonical(name) == canonical(path))
+        {
+            row.0 = path.to_owned();
+            row.1 = display.to_owned();
+        } else {
+            self.overrides.push((path.to_owned(), display.to_owned()));
+        }
+    }
+
+    /// The object QuickWatch can expand, when the broken program has it in scope.
+    pub fn inspect(&self, path: &str) -> Option<eval::ObjectInfo> {
+        self.eval_context().object(path).cloned()
+    }
+
+    /// The Watch 1 grid's rows: the expressions plus a blank row to type the next one into.
     pub fn watch_rows(&self) -> usize {
-        self.watches.len().max(3)
+        self.watches.len().max(3) + 1
     }
 
     pub fn set_watch(&mut self, row: usize, expression: String) {
@@ -394,6 +456,218 @@ impl Debugger {
         }
         self.watches[row] = expression;
     }
+
+    /// Adds an expression to Watch 1, using the first blank row the grid shows.
+    pub fn add_watch(&mut self, expression: String) {
+        let expression = expression.trim().to_owned();
+        if expression.is_empty() || self.watches.contains(&expression) {
+            return;
+        }
+        if let Some(row) = self.watches.iter_mut().find(|watch| watch.is_empty()) {
+            *row = expression;
+        } else {
+            self.watches.push(expression);
+        }
+    }
+}
+
+fn canonical(name: &str) -> String {
+    name.replace("->", ".")
+}
+
+/// The demo's managed objects and their Data, Methods and Properties. The workbench's script
+/// shows the same objects as locals once `InitializeComponent` has created them; a local with
+/// the matching path replaces the catalogue's default value.
+fn objects() -> Vec<eval::ObjectInfo> {
+    use eval::{Member, ObjectInfo, Value};
+
+    fn point(path: &str) -> ObjectInfo {
+        ObjectInfo::new(
+            path,
+            "System.Drawing.Point",
+            vec![
+                Member::data("X", Value::int(24)),
+                Member::data("Y", Value::int(24)),
+            ],
+        )
+    }
+
+    fn size(path: &str) -> ObjectInfo {
+        ObjectInfo::new(
+            path,
+            "System.Drawing.Size",
+            vec![
+                Member::data("Width", Value::int(120)),
+                Member::data("Height", Value::int(27)),
+            ],
+        )
+    }
+
+    fn button(path: &str) -> ObjectInfo {
+        ObjectInfo::new(
+            path,
+            "Button",
+            vec![
+                Member::data(
+                    "components",
+                    Value::object("System.ComponentModel.Container", "null"),
+                ),
+                Member::data("Site", Value::object("System.ComponentModel.ISite", "null")),
+                Member::method("Focus", Value::ident("void")),
+                Member::method("PerformClick", Value::ident("void")),
+                Member::method("Refresh", Value::ident("void")),
+                Member::property("Text", Value::text("button1")),
+                Member::property("Name", Value::text("button1")),
+                Member::property(
+                    "Location",
+                    Value::object("System.Drawing.Point", "{X=24,Y=24}"),
+                ),
+                Member::property(
+                    "Size",
+                    Value::object("System.Drawing.Size", "{Width=120, Height=27}"),
+                ),
+                Member::property(
+                    "Click",
+                    Value::object("System.EventHandler", "{System.EventHandler}"),
+                ),
+                Member::property("Enabled", Value::Bool(true)),
+                Member::property("Visible", Value::Bool(true)),
+                Member::property("TabIndex", Value::int(0)),
+            ],
+        )
+    }
+
+    fn label(path: &str) -> ObjectInfo {
+        ObjectInfo::new(
+            path,
+            "Label",
+            vec![
+                Member::data(
+                    "components",
+                    Value::object("System.ComponentModel.Container", "null"),
+                ),
+                Member::method("Refresh", Value::ident("void")),
+                Member::property("Text", Value::text("label1")),
+                Member::property("Name", Value::text("label1")),
+                Member::property(
+                    "Location",
+                    Value::object("System.Drawing.Point", "{X=24,Y=66}"),
+                ),
+                Member::property(
+                    "Size",
+                    Value::object("System.Drawing.Size", "{Width=120, Height=14}"),
+                ),
+                Member::property("Enabled", Value::Bool(true)),
+                Member::property("Visible", Value::Bool(true)),
+            ],
+        )
+    }
+
+    fn text_box(path: &str) -> ObjectInfo {
+        ObjectInfo::new(
+            path,
+            "TextBox",
+            vec![
+                Member::data(
+                    "components",
+                    Value::object("System.ComponentModel.Container", "null"),
+                ),
+                Member::method("Clear", Value::ident("void")),
+                Member::method("Focus", Value::ident("void")),
+                Member::property("Text", Value::text("textBox1")),
+                Member::property("Name", Value::text("textBox1")),
+                Member::property(
+                    "Location",
+                    Value::object("System.Drawing.Point", "{X=24,Y=90}"),
+                ),
+                Member::property(
+                    "Size",
+                    Value::object("System.Drawing.Size", "{Width=160, Height=21}"),
+                ),
+                Member::property("Enabled", Value::Bool(true)),
+                Member::property("Visible", Value::Bool(true)),
+            ],
+        )
+    }
+
+    fn check_box(path: &str) -> ObjectInfo {
+        ObjectInfo::new(
+            path,
+            "CheckBox",
+            vec![
+                Member::data(
+                    "components",
+                    Value::object("System.ComponentModel.Container", "null"),
+                ),
+                Member::method("Focus", Value::ident("void")),
+                Member::property("Text", Value::text("checkBox1")),
+                Member::property("Name", Value::text("checkBox1")),
+                Member::property("Checked", Value::Bool(false)),
+                Member::property(
+                    "Location",
+                    Value::object("System.Drawing.Point", "{X=24,Y=122}"),
+                ),
+                Member::property(
+                    "Size",
+                    Value::object("System.Drawing.Size", "{Width=160, Height=17}"),
+                ),
+                Member::property("Enabled", Value::Bool(true)),
+                Member::property("Visible", Value::Bool(true)),
+            ],
+        )
+    }
+
+    vec![
+        ObjectInfo::new(
+            "this",
+            "Form1",
+            vec![
+                Member::data(
+                    "components",
+                    Value::object("System.ComponentModel.Container", "{Container}"),
+                ),
+                Member::data("button1", Value::object("Button", "{Button}")),
+                Member::data("label1", Value::object("Label", "{Label}")),
+                Member::data("textBox1", Value::object("TextBox", "{TextBox}")),
+                Member::data("checkBox1", Value::object("CheckBox", "{CheckBox}")),
+                Member::method("Show", Value::ident("void")),
+                Member::method("Close", Value::ident("void")),
+                Member::method("Activate", Value::ident("void")),
+                Member::method("Refresh", Value::ident("void")),
+                Member::property("Text", Value::text("Form1")),
+                Member::property("Name", Value::text("Form1")),
+                Member::property(
+                    "ClientSize",
+                    Value::object("System.Drawing.Size", "{Width=460, Height=300}"),
+                ),
+                Member::property(
+                    "Controls",
+                    Value::object(
+                        "System.Windows.Forms.Control.ControlCollection",
+                        "{ControlCollection}",
+                    ),
+                ),
+                Member::property("BackColor", Value::ident("Control")),
+                Member::property("Font", Value::object("System.Drawing.Font", "{Font}")),
+            ],
+        ),
+        button("this.button1"),
+        label("this.label1"),
+        text_box("this.textBox1"),
+        check_box("this.checkBox1"),
+        point("this.button1.Location"),
+        size("this.button1.Size"),
+        point("this.label1.Location"),
+        size("this.label1.Size"),
+        point("this.textBox1.Location"),
+        size("this.textBox1.Size"),
+        point("this.checkBox1.Location"),
+        size("this.checkBox1.Size"),
+        button("button1"),
+        label("label1"),
+        text_box("textBox1"),
+        check_box("checkBox1"),
+    ]
 }
 
 /// The VS2002 breakpoint row: a dark maroon band with white text. The values are original

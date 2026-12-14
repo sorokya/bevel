@@ -1,7 +1,7 @@
 //! Bevel Studio through the harness: the default frame, the designer's selection and
 //! inspector, property editing, the project tree, and the View → Theme menu.
 
-use bevel::{DockSide, Key, MenuPreviewEvent, Modifiers, Point, testing::Harness};
+use bevel::{DockSide, Key, MenuPreviewEvent, Modifiers, Point, TooltipOptions, testing::Harness};
 
 use super::{
     CPP_SOURCE, HEADER_SOURCE, Ide, Msg, Severity, ThemeChoice, WINDOW, dock_pins, outline,
@@ -1158,6 +1158,201 @@ fn stopped_locals_feed_the_editor_hover_table() {
             .iter()
             .any(|(name, value)| name == "Edit1->Text" && value == "\"\""),
         "the stopped locals feed the editor's per-word tooltip"
+    );
+}
+
+#[test]
+fn evaluate_modify_and_watch_update_the_locals_and_watches() {
+    let mut h = harness();
+    let doc = h.app().cpp_doc;
+    h.ui().activate_panel(doc);
+    set_caret_line(&mut h, 16);
+    h.press_key(Key::F(5), Modifiers::NONE);
+    h.press_key(Key::F(9), Modifiers::NONE);
+    assert_eq!(h.app().debugger.current_line(), Some(16));
+
+    h.send(Msg::ShowEvaluate);
+    let dialog = *h.app().eval_dialog.as_ref().expect("the dialog is open");
+    let expression = dialog.expression();
+    h.ui()[expression].set_text("Edit1->Text");
+    h.send(Msg::EvalAction(super::EvalAction::Evaluate));
+    assert_eq!(dialog.result_text(h.ui()), "\"\"");
+    assert_eq!(
+        h.ui()[expression].text(),
+        "Edit1->Text",
+        "the expression stays in the combo"
+    );
+    assert!(
+        !h.ui()[expression].is_empty(),
+        "the evaluated expression is kept as history"
+    );
+
+    let value = dialog.new_value();
+    h.ui()[value].set_text("\"Changed\"");
+    h.send(Msg::EvalAction(super::EvalAction::Modify));
+    let locals = h.app().locals_view;
+    assert_eq!(h.ui()[locals].item(0).text(0), "Edit1->Text");
+    assert_eq!(h.ui()[locals].item(0).text(1), "\"Changed\"");
+    assert_eq!(dialog.result_text(h.ui()), "Edit1.Text = \"Changed\"");
+
+    h.send(Msg::EvalAction(super::EvalAction::Watch));
+    let watch = h.app().watch_view;
+    assert_eq!(h.ui()[watch].len(), 1);
+    assert_eq!(h.ui()[watch].item(0).text(0), "Edit1->Text");
+    assert_eq!(h.ui()[watch].item(0).text(1), "\"Changed\"");
+    // Evaluating again shows the modified value in the Result memo.
+    h.send(Msg::EvalAction(super::EvalAction::Evaluate));
+    assert_eq!(dialog.result_text(h.ui()), "\"Changed\"");
+
+    h.render();
+    h.assert_snapshot("ide_evaluate");
+    h.send(Msg::Theme(ThemeChoice::Xp));
+    h.render();
+    h.assert_snapshot("ide_evaluate_xp");
+    h.send(Msg::Theme(ThemeChoice::Vista));
+    h.render();
+    h.assert_snapshot("ide_evaluate_vista");
+    h.send(Msg::Theme(ThemeChoice::Classic));
+
+    h.send(Msg::EvalAction(super::EvalAction::Close));
+    h.render();
+    assert!(h.app().eval_dialog.is_none());
+}
+
+#[test]
+fn the_debug_inspector_shows_data_methods_and_properties() {
+    let mut h = harness();
+    let doc = h.app().cpp_doc;
+    h.ui().activate_panel(doc);
+    set_caret_line(&mut h, 15);
+    h.press_key(Key::F(5), Modifiers::NONE);
+    h.press_key(Key::F(9), Modifiers::NONE);
+    assert_eq!(h.app().debugger.current_line(), Some(15));
+
+    h.send(Msg::ShowEvaluate);
+    let dialog = *h.app().eval_dialog.as_ref().expect("the dialog is open");
+    h.ui()[dialog.expression()].set_text("Edit1");
+    h.send(Msg::EvalAction(super::EvalAction::Inspect));
+    assert_eq!(h.app().inspectors.len(), 1);
+    let (path, status, data, methods, properties, object_box, form) = {
+        let window = &h.app().inspectors[0];
+        (
+            window.path.clone(),
+            window.status,
+            window.data,
+            window.methods,
+            window.properties,
+            window.object_box,
+            window.form,
+        )
+    };
+    assert_eq!(path, "Edit1");
+    assert_eq!(
+        h.ui()[object_box].text(),
+        "Edit1: TEdit $00A3F2C0",
+        "the read-only combo names the object and its type"
+    );
+    let pages = h.app().inspectors[0].pages;
+    assert_eq!(
+        h.ui()[status].caption(),
+        "TEdit *",
+        "the status line names the object's type"
+    );
+    assert_eq!(h.ui()[data].cell(0, 0), "FText");
+    assert_eq!(h.ui()[data].cell(0, 1), "\"Design me\"");
+    assert_eq!(h.ui()[data].cell(1, 0), "FMaxLength");
+    assert_eq!(h.ui()[pages].active_page(), 0);
+    h.ui()[pages].set_active_page(1);
+    assert_eq!(h.ui()[methods].cell(0, 0), "Clear");
+    assert_eq!(h.ui()[methods].cell(0, 1), "$00A3D120");
+    h.ui()[pages].set_active_page(2);
+    let has_text =
+        (0..h.ui()[properties].rows()).any(|row| h.ui()[properties].cell(row, 0) == "Text");
+    assert!(has_text, "the Properties page has Text");
+    h.ui()[pages].set_active_page(0);
+
+    // An object-valued row opens another inspector for that object.
+    let font_row = (0..h.ui()[properties].rows())
+        .find(|row| h.ui()[properties].cell(*row, 0) == "Font")
+        .expect("Edit1.Font is a property row");
+    assert_eq!(
+        h.app().inspectors[0].object_at(2, font_row),
+        Some("Edit1.Font")
+    );
+    h.send(Msg::InspectRow(form, 2, font_row));
+    assert_eq!(h.app().inspectors.len(), 2);
+    assert_eq!(h.app().inspectors[1].path, "Edit1.Font");
+    let child = h.app().inspectors[1].path.clone();
+    h.send(Msg::InspectorClosed(child));
+    h.render();
+    assert_eq!(h.app().inspectors.len(), 1);
+
+    h.render();
+    h.assert_snapshot("ide_inspector");
+    h.send(Msg::Theme(ThemeChoice::Xp));
+    h.render();
+    h.assert_snapshot("ide_inspector_xp");
+    h.send(Msg::Theme(ThemeChoice::Vista));
+    h.render();
+    h.assert_snapshot("ide_inspector_vista");
+    h.send(Msg::Theme(ThemeChoice::Classic));
+
+    // Inspecting the same object again replaces its window instead of adding a second one.
+    h.send(Msg::EvalAction(super::EvalAction::Inspect));
+    assert_eq!(h.app().inspectors.len(), 1);
+    let path = h.app().inspectors[0].path.clone();
+    h.send(Msg::InspectorClosed(path));
+    h.render();
+    assert!(h.app().inspectors.is_empty());
+}
+
+#[test]
+fn evaluate_and_inspect_report_process_not_accessible_when_idle() {
+    let mut h = harness();
+    h.send(Msg::ShowEvaluate);
+    let dialog = *h.app().eval_dialog.as_ref().expect("the dialog is open");
+    assert_eq!(dialog.result_text(h.ui()), "Process not accessible");
+    h.send(Msg::EvalAction(super::EvalAction::Evaluate));
+    assert_eq!(dialog.result_text(h.ui()), "Process not accessible");
+    h.ui()[dialog.expression()].set_text("Edit1");
+    h.send(Msg::EvalAction(super::EvalAction::Inspect));
+    assert!(h.app().inspectors.is_empty());
+    let status = h.app().status;
+    assert_eq!(h.ui()[status].text(3), Some("Process not accessible"));
+}
+
+#[test]
+fn hovering_a_stopped_local_shows_a_data_tip() {
+    let mut h = harness();
+    let doc = h.app().cpp_doc;
+    h.ui().activate_panel(doc);
+    set_caret_line(&mut h, 16);
+    h.press_key(Key::F(5), Modifiers::NONE);
+    h.press_key(Key::F(9), Modifiers::NONE);
+    assert_eq!(h.app().debugger.current_line(), Some(16));
+    h.ui().set_tooltip_options(TooltipOptions {
+        initial: Duration::ZERO,
+        reshow: Duration::ZERO,
+        autopop: Duration::ZERO,
+        max_width: 0,
+    });
+    let memo = h.app().code_cpp;
+    h.render();
+    let text = h.ui()[memo].text().to_owned();
+    let line = super::CPP_SOURCE[16];
+    let start = line.find("Text").expect("the line names Text");
+    let index = line_start(&text, 16) + start + 2;
+    let caret = h.ui()[memo].caret_rect_at(index).expect("the Text token");
+    let widget = h.widget_rect(memo).expect("the editor is laid out");
+    h.pointer_move(Point::new(
+        widget.x + caret.x + 2,
+        widget.y + caret.y + caret.height / 2,
+    ));
+    h.run_timers_after(Duration::from_millis(1));
+    assert_eq!(
+        h.ui().tooltip_text(),
+        Some("Edit1->Text = \"\""),
+        "the stopped local appears as a CB5 data tip"
     );
 }
 

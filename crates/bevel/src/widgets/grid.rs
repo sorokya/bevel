@@ -183,6 +183,18 @@ struct Layout {
     corner_bar: Option<Rect>,
 }
 
+/// A row's optional tree-style indent and expander, for tree-shaped grids such as QuickWatch.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct GridRowDetail {
+    /// The first column's text inset in pixels.
+    pub indent: i32,
+    /// `Some(expanded)` draws the 9×9 +/- box before the text; `None` draws no box.
+    pub expander: Option<bool>,
+}
+
+/// The gap between the 9×9 box and the first column's text.
+const EXPANDER_STEP: i32 = 13;
+
 /// The `on_edit` callback's type.
 type EditCallback<M> = Box<dyn Fn(usize, usize, String) -> M>;
 
@@ -237,10 +249,13 @@ pub struct Grid<M> {
     editor_rect: std::cell::Cell<Rect>,
     /// The row drawn with the insertion marker, when the app is inserting (DBGrid's `*`).
     insert_row: Option<usize>,
+    /// Optional per-row text indents and tree-style +/- boxes in the first column.
+    row_details: Vec<GridRowDetail>,
     sort: Option<(usize, bool)>,
     on_select: Option<Box<dyn Fn(usize, usize) -> M>>,
     on_edit: Option<EditCallback<M>>,
     on_activate: Option<Box<dyn Fn(usize, usize) -> M>>,
+    on_expander: Option<Box<dyn Fn(usize) -> M>>,
     on_header_click: Option<Box<dyn Fn(usize) -> M>>,
     on_column_resized: Option<Box<dyn Fn(usize, i32) -> M>>,
 }
@@ -286,10 +301,12 @@ impl<M: 'static> Grid<M> {
             editor: Edit::new(""),
             editor_rect: std::cell::Cell::new(Rect::default()),
             insert_row: None,
+            row_details: Vec::new(),
             sort: None,
             on_select: None,
             on_edit: None,
             on_activate: None,
+            on_expander: None,
             on_header_click: None,
             on_column_resized: None,
         };
@@ -397,12 +414,23 @@ impl<M: 'static> Grid<M> {
         self
     }
 
-    /// Sends `message(row, col)` when the user double-clicks a cell, after moving the caret
+    /// Sends `message(row)` when the user double-clicks a cell, after moving the caret
     /// there and starting its editor if it has one. A breakpoint list jumps to the row; a
     /// check cell still toggles as well.
     pub fn on_activate(mut self, message: impl Fn(usize, usize) -> M + 'static) -> Self {
         self.on_activate = Some(Box::new(message));
         self
+    }
+
+    /// Sends `message(row)` when the user clicks a [`GridRowDetail`] expander box.
+    pub fn on_expander(mut self, message: impl Fn(usize) -> M + 'static) -> Self {
+        self.on_expander = Some(Box::new(message));
+        self
+    }
+
+    /// Sets the first column's per-row indents and +/- boxes (a tree-shaped grid).
+    pub fn set_row_details(&mut self, details: impl IntoIterator<Item = GridRowDetail>) {
+        self.row_details = details.into_iter().collect();
     }
 
     /// Sends `message(col)` when a column header is clicked.
@@ -1120,12 +1148,26 @@ impl<M: 'static> WidgetImpl<M> for Grid<M> {
                         );
                     }
                     let edit = &self.columns[col].edit;
+                    let detail = self.row_details.get(row).copied().unwrap_or_default();
+                    let expander = if col == 0 { detail.expander } else { None };
+                    let shift = if col == 0 { detail.indent.max(0) } else { 0 };
                     let bounds = Rect::new(
-                        cell.x + CELL_PADDING,
+                        cell.x + CELL_PADDING + shift,
                         cell.y,
-                        (cell.width - 2 * CELL_PADDING).max(0),
+                        (cell.width - 2 * CELL_PADDING - shift).max(0),
                         row_h,
                     );
+                    if let Some(expanded) = expander {
+                        let box_rect = Rect::new(
+                            cell.x + CELL_PADDING + shift - EXPANDER_STEP,
+                            cell.y + (row_h - 9) / 2,
+                            9,
+                            9,
+                        );
+                        if cells.contains(box_rect.origin()) {
+                            paint_expander(cx, box_rect, expanded);
+                        }
+                    }
                     let color = if in_selection(row, col) {
                         sel_text
                     } else {
@@ -1456,6 +1498,26 @@ impl<M: 'static> WidgetImpl<M> for Grid<M> {
             let y = self.scroll.pos() + event.position.y - layout.cells.y;
             let x = self.hscroll.pos() + event.position.x - layout.cells.x;
             if let (Some(row), Some(col)) = (self.row_at(y), self.column_at(x)) {
+                if col == 0
+                    && let Some(detail) = self.row_details.get(row).copied()
+                    && detail.expander.is_some()
+                {
+                    let cell = self.cell_rect(layout.cells, row, 0);
+                    let box_rect = Rect::new(
+                        cell.x + CELL_PADDING + detail.indent.max(0) - EXPANDER_STEP,
+                        cell.y + (cell.height - 9) / 2,
+                        9,
+                        9,
+                    );
+                    if box_rect.contains(event.position) {
+                        self.move_caret(row, col, event.shift, cx);
+                        if let Some(message) = &self.on_expander {
+                            cx.emit(message(row));
+                        }
+                        cx.request_redraw();
+                        return;
+                    }
+                }
                 if event.clicks == 2 {
                     self.move_caret(row, col, event.shift, cx);
                     self.begin_edit(row, col, None, cx);
@@ -1761,6 +1823,20 @@ fn paint_check(cx: &mut PaintCx<'_>, rect: Rect, checked: bool, color: Color, ba
         let x = rect.x + (rect.width - 7) / 2;
         let y = rect.y + (rect.height - 7) / 2;
         cx.list().pattern(Point::new(x, y), &CHECK, color);
+    }
+}
+
+/// The TreeView-style 9×9 +/- box a tree-shaped grid draws in its first column.
+fn paint_expander(cx: &mut PaintCx<'_>, rect: Rect, expanded: bool) {
+    let s = cx.scheme;
+    cx.list().fill_rect(rect, s.window);
+    cx.frame_rect(rect, s.button_shadow);
+    let center = Point::new(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    cx.list()
+        .fill_rect(Rect::new(center.x - 2, center.y, 5, 1), s.window_text);
+    if !expanded {
+        cx.list()
+            .fill_rect(Rect::new(center.x, center.y - 2, 1, 5), s.window_text);
     }
 }
 

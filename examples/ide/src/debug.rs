@@ -7,6 +7,8 @@
 
 use bevel::{Color, Image, MarkId};
 
+use crate::eval;
+
 /// One stopped point in the simulated run.
 #[derive(Debug, Clone, Copy)]
 pub struct Step {
@@ -168,6 +170,9 @@ pub struct Debugger {
     pub pc: Option<usize>,
     pub breakpoints: Vec<Breakpoint>,
     pub watches: Vec<String>,
+    /// Values the Evaluate/Modify or QuickWatch windows changed, by path, in the same order
+    /// they were added.
+    pub overrides: Vec<(String, String)>,
     /// The Event Log's lines, oldest first.
     pub events: Vec<String>,
 }
@@ -179,6 +184,7 @@ impl Default for Debugger {
             pc: None,
             breakpoints: Vec::new(),
             watches: Vec::new(),
+            overrides: Vec::new(),
             events: vec!["Bevel Studio debugger ready.".to_owned()],
         }
     }
@@ -356,25 +362,94 @@ impl Debugger {
         self.current().map_or(&[], |step| step.stack)
     }
 
+    /// The locals the Local Variables window shows: the script's rows with the debug windows'
+    /// modifications applied, then any symbol a Modify added.
+    pub fn local_rows(&self) -> Vec<(String, String)> {
+        let mut rows: Vec<(String, String)> = self
+            .locals()
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+            .collect();
+        for (path, value) in &self.overrides {
+            if let Some(row) = rows
+                .iter_mut()
+                .find(|(name, _)| canonical(name) == canonical(path))
+            {
+                row.1 = value.clone();
+            } else {
+                rows.push((path.clone(), value.clone()));
+            }
+        }
+        rows
+    }
+
     /// A value for an expression, from the current locals (exact, then by suffix), or
     /// `<not available>`.
     pub fn value(&self, expression: &str) -> String {
         let expression = expression.trim();
-        if let Some((_, value)) = self
-            .locals()
+        let rows = self.local_rows();
+        if let Some((_, value)) = rows
             .iter()
             .find(|(name, _)| name.eq_ignore_ascii_case(expression))
         {
-            return (*value).to_owned();
+            return value.clone();
         }
-        if let Some((_, value)) = self
-            .locals()
-            .iter()
-            .find(|(name, _)| name.ends_with(expression))
-        {
-            return (*value).to_owned();
+        if let Some((_, value)) = rows.iter().find(|(name, _)| name.ends_with(expression)) {
+            return value.clone();
+        }
+        if let Ok(value) = self.eval_context().evaluate(expression) {
+            return value.display(eval::Dialect::Cpp);
         }
         "<not available>".to_owned()
+    }
+
+    /// The symbols and demo objects one Evaluate/Modify call sees.
+    pub fn eval_context(&self) -> eval::EvalContext {
+        eval::EvalContext::new(eval::Dialect::Cpp, self.local_rows(), objects())
+    }
+
+    /// Evaluates an expression, returning the Result memo's text: the value or the error.
+    pub fn evaluate(&self, expression: &str) -> String {
+        match self.eval_context().evaluate(expression) {
+            Ok(value) => value.display(eval::Dialect::Cpp),
+            Err(error) => error.message,
+        }
+    }
+
+    /// Applies an Evaluate/Modify assignment and returns the target's display name and the
+    /// new value, or the evaluator's error.
+    pub fn modify(&mut self, target: &str, rhs: &str) -> Result<(String, String), String> {
+        let context = self.eval_context();
+        let (path, value) = context
+            .assign_text(target, rhs)
+            .map_err(|error| error.message)?;
+        let display = value.display(eval::Dialect::Cpp);
+        self.set_value(&path, &display);
+        Ok((path, display))
+    }
+
+    /// Records a value the user assigned, so Locals, Watches, the editor tips and later
+    /// evaluations all see it.
+    pub fn set_value(&mut self, path: &str, display: &str) {
+        let path = path.trim();
+        if path.is_empty() {
+            return;
+        }
+        if let Some(row) = self
+            .overrides
+            .iter_mut()
+            .find(|(name, _)| canonical(name) == canonical(path))
+        {
+            row.0 = path.to_owned();
+            row.1 = display.to_owned();
+        } else {
+            self.overrides.push((path.to_owned(), display.to_owned()));
+        }
+    }
+
+    /// The object the Debug Inspector shows, when the stopped program has it in scope.
+    pub fn inspect(&self, path: &str) -> Option<eval::ObjectInfo> {
+        self.eval_context().object(path).cloned()
     }
 
     pub fn add_watch(&mut self, expression: String) {
@@ -385,6 +460,148 @@ impl Debugger {
         self.events.push(format!("Watch added: {expression}"));
         self.watches.push(expression);
     }
+}
+
+fn canonical(name: &str) -> String {
+    name.replace("->", ".")
+}
+
+/// The demo's objects, with the Data, Methods and Properties the Debug Inspector shows.
+/// Types and member values follow the sample program's VCL controls; a stopped local with the
+/// same path replaces a property's default value (see `EvalContext::new`).
+fn objects() -> Vec<eval::ObjectInfo> {
+    use eval::{Member, ObjectInfo, Value};
+
+    vec![
+        ObjectInfo::new(
+            "this",
+            "TForm1 *",
+            vec![
+                Member::data("owner", Value::Address(0x0012_FF68)),
+                Member::data("Button1", Value::object("TButton *", "0x00A41B30")),
+                Member::data("Edit1", Value::object("TEdit *", "0x00A41C80")),
+                Member::data("CheckBox1", Value::object("TCheckBox *", "0x00A41D10")),
+                Member::data("MainMenu1", Value::object("TMainMenu *", "0x00A41E40")),
+                Member::method("Show", Value::ident("void")),
+                Member::method("Close", Value::ident("void")),
+                Member::method("Update", Value::ident("void")),
+                Member::property("Caption", Value::text("Form1")),
+                Member::property("Name", Value::text("Form1")),
+                Member::property("ClientWidth", Value::int(420)),
+                Member::property("ClientHeight", Value::int(220)),
+                Member::property("Visible", Value::Bool(true)),
+                Member::property("Enabled", Value::Bool(true)),
+                Member::property("Color", Value::ident("clBtnFace")),
+                Member::property("Font", Value::ident("{Font}")),
+            ],
+        ),
+        ObjectInfo::new(
+            "Button1",
+            "TButton *",
+            vec![
+                Member::data("Left", Value::int(16)),
+                Member::data("Top", Value::int(18)),
+                Member::data("Width", Value::int(104)),
+                Member::data("Height", Value::int(27)),
+                Member::data("OnClick", Value::ident("Button1Click")),
+                Member::data("ModalResult", Value::int(0)),
+                Member::method("Click", Value::ident("void")),
+                Member::method("SetFocus", Value::ident("void")),
+                Member::method("Repaint", Value::ident("void")),
+                Member::property("Caption", Value::text("OK")),
+                Member::property("Name", Value::text("Button1")),
+                Member::property("Enabled", Value::Bool(true)),
+                Member::property("Visible", Value::Bool(true)),
+                Member::property("Hint", Value::text("OK")),
+            ],
+        ),
+        ObjectInfo::new(
+            "Edit1",
+            "TEdit *",
+            vec![
+                Member::data("FText", Value::text("Design me")),
+                Member::data("FMaxLength", Value::int(0)),
+                Member::data("FModified", Value::Bool(false)),
+                Member::data("FReadOnly", Value::Bool(false)),
+                Member::data("FAutoSelect", Value::Bool(true)),
+                Member::data("FOnChange", Value::ident("Edit1Change")),
+                Member::method("Clear", Value::ident("$00A3D120")),
+                Member::method("SelectAll", Value::ident("$00A3D180")),
+                Member::method("SetFocus", Value::ident("$00A3D240")),
+                Member::method("GetTextLen", Value::ident("$00A3D2C0")),
+                Member::property("Text", Value::text("Design me")),
+                Member::property("MaxLength", Value::int(0)),
+                Member::property("ReadOnly", Value::Bool(false)),
+                Member::property("Enabled", Value::Bool(true)),
+                Member::property("Visible", Value::Bool(true)),
+                Member::property("Left", Value::int(16)),
+                Member::property("Top", Value::int(56)),
+                Member::property("Width", Value::int(160)),
+                Member::property("Height", Value::int(21)),
+                Member::property("Font", Value::object("TFont", "$00A3F5A0")),
+                Member::property("Color", Value::ident("clWindow")),
+            ],
+        ),
+        ObjectInfo::new(
+            "Edit1.Font",
+            "TFont",
+            vec![
+                Member::data("FName", Value::text("MS Sans Serif")),
+                Member::data("FSize", Value::int(8)),
+                Member::data("FStyle", Value::ident("[]")),
+                Member::property("Name", Value::text("MS Sans Serif")),
+                Member::property("Size", Value::int(8)),
+                Member::property("Style", Value::ident("[]")),
+                Member::property("Color", Value::ident("clWindowText")),
+            ],
+        ),
+        ObjectInfo::new(
+            "CheckBox1",
+            "TCheckBox *",
+            vec![
+                Member::data("State", Value::ident("cbUnchecked")),
+                Member::method("Click", Value::ident("void")),
+                Member::method("SetFocus", Value::ident("void")),
+                Member::property("Caption", Value::text("Show grid")),
+                Member::property("Checked", Value::Bool(false)),
+                Member::property("Name", Value::text("CheckBox1")),
+                Member::property("Enabled", Value::Bool(true)),
+                Member::property("Visible", Value::Bool(true)),
+            ],
+        ),
+        ObjectInfo::new(
+            "Label1",
+            "TLabel *",
+            vec![
+                Member::method("Update", Value::ident("void")),
+                Member::property("Caption", Value::text("Name:")),
+                Member::property("Name", Value::text("Label1")),
+                Member::property("Enabled", Value::Bool(true)),
+                Member::property("Visible", Value::Bool(true)),
+            ],
+        ),
+        ObjectInfo::new(
+            "Timer1",
+            "TTimer *",
+            vec![
+                Member::method("Timer", Value::ident("void")),
+                Member::property("Enabled", Value::Bool(false)),
+                Member::property("Interval", Value::int(1000)),
+                Member::property("Name", Value::text("Timer1")),
+            ],
+        ),
+        ObjectInfo::new(
+            "MainMenu1",
+            "TMainMenu *",
+            vec![
+                Member::data("Items", Value::ident("{TMenuItem}")),
+                Member::method("Update", Value::ident("void")),
+                Member::property("Name", Value::text("MainMenu1")),
+                Member::property("Enabled", Value::Bool(true)),
+                Member::property("Visible", Value::Bool(true)),
+            ],
+        ),
+    ]
 }
 
 pub fn file_name(source: u8) -> &'static str {

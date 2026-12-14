@@ -17,12 +17,15 @@
 
 mod browser;
 mod debug;
+#[path = "../../shared/eval.rs"]
+mod eval;
 mod find_files;
 mod glyphs;
 mod new_project;
 mod options;
 #[path = "../../shared/outline.rs"]
 mod outline;
+mod quick_watch;
 
 #[path = "../../shared/check.rs"]
 mod check;
@@ -52,6 +55,7 @@ use bevel::{
 
 use check::{Diagnostic, Severity};
 use find_files::{FindFilesDialog, FindFilesState, LookIn};
+use quick_watch::{QuickWatchAction, QuickWatchDialog, WatchRow};
 
 use new_project::{Mode as NewItemMode, NewProjectAction, NewProjectDialog};
 use options::{OptionsAction, OptionsDialog, WorkbenchOptionsState};
@@ -713,6 +717,12 @@ pub enum Msg {
     BreakpointActivated(usize),
     /// A Watch 1 cell was edited: `(row, column, text)`.
     WatchEdited(usize, usize, String),
+    /// Debug → QuickWatch (Shift+F9) opened its window.
+    ShowQuickWatch,
+    /// A QuickWatch control asked for something.
+    QuickWatch(QuickWatchAction),
+    /// The code editor's context menu at this client point.
+    EditorContextMenu(Point),
     /// The code editor's text changed.
     CodeChanged,
     /// The code editor scrolled.
@@ -795,6 +805,10 @@ pub struct Workbench {
     callstack_view: Handle<ListView<Msg>>,
     breakpoints_grid: Handle<Grid<Msg>>,
     breakpoint_selected: usize,
+    /// The modeless QuickWatch window, its remembered expressions and the editor hover table.
+    quick_watch: Option<QuickWatchDialog>,
+    quick_history: Vec<String>,
+    hover_values: std::sync::Arc<std::sync::Mutex<Vec<(String, String)>>>,
     properties: Handle<PropertyGrid<Msg>>,
     object_box: Handle<ComboBox<Msg>>,
     sort_bar: Handle<ToolBar<Msg>>,
@@ -1369,6 +1383,11 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
                         .shortcut(Shortcut::new(Key::F(5), Modifiers::SHIFT)),
                 )
                 .separator()
+                .item(
+                    item("&QuickWatch...", Msg::ShowQuickWatch)
+                        .shortcut(Shortcut::new(Key::F(9), Modifiers::SHIFT)),
+                )
+                .separator()
                 .item(item("&Exceptions...", Msg::Status("Exceptions"))),
         )
         .submenu(
@@ -1930,6 +1949,37 @@ fn offset_of(text: &str, line: usize, column: usize) -> usize {
         .map(|source| source.chars().count() + 1)
         .sum::<usize>()
         + column
+}
+
+/// The identifier at a character index, or an empty string.
+fn word_at(text: &str, index: usize) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut start = index.min(chars.len());
+    while start > 0 && (chars[start - 1].is_alphanumeric() || chars[start - 1] == '_') {
+        start -= 1;
+    }
+    let mut end = index.min(chars.len());
+    while end < chars.len() && (chars[end].is_alphanumeric() || chars[end] == '_') {
+        end += 1;
+    }
+    chars[start..end].iter().collect()
+}
+
+/// VS.NET's data tip: the value of the identifier under the pointer while the run is broken.
+fn debug_hover(
+    values: &std::sync::Mutex<Vec<(String, String)>>,
+    text: &str,
+    index: usize,
+) -> Option<String> {
+    let word = word_at(text, index);
+    if word.is_empty() {
+        return None;
+    }
+    let values = values.lock().ok()?;
+    values
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case(&word) || name.ends_with(&word))
+        .map(|(name, value)| format!("{name} = {value}"))
 }
 
 impl Workbench {
@@ -4746,9 +4796,9 @@ impl Workbench {
         ui[self.autos_view].set_items(autos);
         let locals: Vec<ListItem> = self
             .debugger
-            .locals()
-            .iter()
-            .map(|(name, value)| ListItem::new(*name).subitem(*value))
+            .local_rows()
+            .into_iter()
+            .map(|(name, value)| ListItem::new(name).subitem(value))
             .collect();
         ui[self.locals_view].set_items(locals);
         let stack: Vec<ListItem> = self
@@ -4767,7 +4817,11 @@ impl Workbench {
         let cells: Vec<Vec<String>> = (0..rows)
             .map(|row| {
                 let name = self.debugger.watches.get(row).cloned().unwrap_or_default();
-                let value = self.debugger.value(&name);
+                let value = if name.is_empty() {
+                    String::new()
+                } else {
+                    self.debugger.value(&name)
+                };
                 vec![name, value]
             })
             .collect();
@@ -4800,6 +4854,268 @@ impl Workbench {
         } else {
             ui[self.breakpoints_grid].select(Some((self.breakpoint_selected, 0)));
         }
+
+        if let Ok(mut values) = self.hover_values.lock() {
+            values.clear();
+            if self.debugger.is_stopped() {
+                for (name, value) in self.debugger.local_rows().into_iter().chain(
+                    self.debugger
+                        .watches
+                        .iter()
+                        .filter(|watch| !watch.is_empty())
+                        .map(|watch| (watch.clone(), String::new())),
+                ) {
+                    let value = if value.is_empty() {
+                        self.debugger.value(&name)
+                    } else {
+                        value
+                    };
+                    values.push((name, value));
+                }
+            }
+        }
+    }
+
+    /// The selected text, else the identifier at the caret, for QuickWatch's opening value.
+    fn current_expression(&self, ui: &Ui<Msg>) -> String {
+        let selected = ui[self.code].selected_text();
+        if !selected.trim().is_empty() {
+            return selected;
+        }
+        let text = ui[self.code].text().to_owned();
+        let word = word_at(&text, ui[self.code].caret());
+        if word.is_empty() {
+            "this".to_owned()
+        } else {
+            word
+        }
+    }
+
+    fn open_quick_watch(&mut self, ui: &mut Ui<Msg>) {
+        if let Some(dialog) = &self.quick_watch
+            && ui.form_rect(dialog.form()).is_some()
+        {
+            dialog.focus_expression(ui);
+            return;
+        }
+        let expression = self.current_expression(ui);
+        let dialog = QuickWatchDialog::show(ui, self.form, &self.quick_history, &expression);
+        self.quick_watch = Some(dialog);
+        self.refresh_quick_watch(ui);
+    }
+
+    fn push_quick_history(&mut self, expression: &str) {
+        let expression = expression.trim();
+        if expression.is_empty() {
+            return;
+        }
+        self.quick_history.retain(|entry| entry != expression);
+        self.quick_history.insert(0, expression.to_owned());
+        self.quick_history.truncate(12);
+    }
+
+    fn quick_action(&mut self, action: QuickWatchAction, ui: &mut Ui<Msg>) {
+        let Some(dialog) = &self.quick_watch else {
+            return;
+        };
+        let expression = dialog.expression_text(ui);
+        match action {
+            QuickWatchAction::Close => {
+                if let Some(dialog) = self.quick_watch.take() {
+                    ui.close(dialog.form());
+                }
+            }
+            QuickWatchAction::Recalculate => {
+                if let Some(dialog) = &mut self.quick_watch {
+                    dialog.reset_expansion();
+                }
+                self.push_quick_history(&expression);
+                let history = self.quick_history.clone();
+                if let Some(dialog) = &self.quick_watch {
+                    dialog.set_history(ui, &history);
+                }
+                self.refresh_quick_watch(ui);
+                ui[self.status].set_text(0, format!("QuickWatch: {expression}"));
+            }
+            QuickWatchAction::AddWatch => {
+                self.debugger.add_watch(expression.clone());
+                self.sync_debug(ui);
+                self.push_quick_history(&expression);
+                let history = self.quick_history.clone();
+                if let Some(dialog) = &self.quick_watch {
+                    dialog.set_history(ui, &history);
+                }
+                ui[self.status].set_text(0, format!("Watch added: {expression}"));
+            }
+            QuickWatchAction::Help => {
+                ui[self.status].set_text(
+                    0,
+                    "QuickWatch: expand a row with +, edit Value to change it",
+                );
+            }
+            QuickWatchAction::Toggle(row) => {
+                let path = self
+                    .quick_watch
+                    .as_ref()
+                    .and_then(|dialog| dialog.rows().get(row))
+                    .filter(|row| row.expandable)
+                    .map(|row| row.path.clone());
+                if let Some(path) = path
+                    && let Some(dialog) = &mut self.quick_watch
+                {
+                    dialog.toggle(&path);
+                }
+                self.refresh_quick_watch(ui);
+            }
+            QuickWatchAction::ValueEdited(row, text) => {
+                let path = self
+                    .quick_watch
+                    .as_ref()
+                    .and_then(|dialog| dialog.rows().get(row))
+                    .map(|row| row.path.clone());
+                let Some(path) = path.filter(|path| !path.is_empty()) else {
+                    return;
+                };
+                match self.debugger.modify(&path, &text) {
+                    Ok((_, display)) => {
+                        ui[self.status].set_text(0, format!("{path} = {display}"));
+                    }
+                    Err(error) => {
+                        ui[self.status].set_text(0, error);
+                        return;
+                    }
+                }
+                self.refresh_quick_watch(ui);
+                self.sync_debug(ui);
+            }
+        }
+    }
+
+    /// Rebuilds QuickWatch's Current value rows from the stopped program and the dialog's
+    /// expanded set. An object row expands into its fields and properties; methods stay out
+    /// of the value grid, as VS.NET's QuickWatch does.
+    fn refresh_quick_watch(&mut self, ui: &mut Ui<Msg>) {
+        let Some(dialog) = &self.quick_watch else {
+            return;
+        };
+        let expression = dialog.expression_text(ui);
+        let expanded = dialog.expanded().to_vec();
+        let rows = self.quick_rows(&expression, &expanded);
+        if let Some(dialog) = &mut self.quick_watch {
+            dialog.set_rows(ui, rows);
+        }
+    }
+
+    fn quick_rows(&self, expression: &str, expanded: &[String]) -> Vec<WatchRow> {
+        let expression = expression.trim();
+        let mut rows = Vec::new();
+        if expression.is_empty() {
+            return rows;
+        }
+        if !self.debugger.is_stopped() {
+            rows.push(WatchRow {
+                path: String::new(),
+                name: expression.to_owned(),
+                value: "Unable to evaluate expression.".to_owned(),
+                type_name: String::new(),
+                expandable: false,
+                indent: 0,
+                expander: None,
+            });
+            return rows;
+        }
+        let context = self.debugger.eval_context();
+        if let Some(object) = self.debugger.inspect(expression) {
+            let value = context
+                .value(expression)
+                .map(|value| value.display(eval::Dialect::CSharp))
+                .unwrap_or_else(|| format!("{{{}}}", object.type_name));
+            self.push_object_rows(
+                &context, &object, expression, expression, 0, &value, expanded, &mut rows,
+            );
+            return rows;
+        }
+        match context.evaluate(expression) {
+            Ok(value) => rows.push(WatchRow {
+                path: expression.to_owned(),
+                name: expression.to_owned(),
+                value: value.display(eval::Dialect::CSharp),
+                type_name: value.type_name(eval::Dialect::CSharp),
+                expandable: false,
+                indent: 0,
+                expander: None,
+            }),
+            Err(error) => rows.push(WatchRow {
+                path: expression.to_owned(),
+                name: expression.to_owned(),
+                value: error.message,
+                type_name: String::new(),
+                expandable: false,
+                indent: 0,
+                expander: None,
+            }),
+        }
+        rows
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn push_object_rows(
+        &self,
+        context: &eval::EvalContext,
+        object: &eval::ObjectInfo,
+        path: &str,
+        label: &str,
+        depth: usize,
+        value: &str,
+        expanded: &[String],
+        rows: &mut Vec<WatchRow>,
+    ) {
+        let open = expanded.iter().any(|entry| entry == path);
+        let indent = depth as i32 * 14 + 13;
+        rows.push(WatchRow {
+            path: path.to_owned(),
+            name: label.to_owned(),
+            value: value.to_owned(),
+            type_name: object.type_name.clone(),
+            expandable: true,
+            indent,
+            expander: Some(open),
+        });
+        if !open || depth >= 4 {
+            return;
+        }
+        for member in &object.members {
+            if !matches!(
+                member.kind,
+                eval::MemberKind::Data | eval::MemberKind::Property
+            ) {
+                continue;
+            }
+            let child_path = format!("{path}.{}", member.name);
+            let child = context.object(&child_path);
+            let child_value = member.value.display(eval::Dialect::CSharp);
+            match child {
+                Some(child) => self.push_object_rows(
+                    context,
+                    child,
+                    &child_path,
+                    &member.name,
+                    depth + 1,
+                    &child_value,
+                    expanded,
+                    rows,
+                ),
+                None => rows.push(WatchRow {
+                    path: child_path,
+                    name: member.name.clone(),
+                    value: member.value.display(eval::Dialect::CSharp),
+                    type_name: member.value.type_name(eval::Dialect::CSharp),
+                    expandable: false,
+                    indent: (depth as i32 + 1) * 14 + 13,
+                    expander: None,
+                }),
+            }
+        }
     }
 }
 
@@ -4828,6 +5144,7 @@ impl Application for Workbench {
             .caption("Bevel Workbench - BevelApp1")
             .size(WINDOW.0, WINDOW.1)
             .menu(main_menu(ThemeChoice::Classic))
+            .on_context_menu(Msg::EditorContextMenu)
             .on_close(Msg::Exit);
 
         // The standard and build toolbars, flat like the Office XP-era bars VS2002 used.
@@ -5091,6 +5408,9 @@ impl Application for Workbench {
             DockPanel::new("Form1.cs").id("code"),
             Panel::new().bevel_outer(Bevel::None),
         );
+        let hover_values: std::sync::Arc<std::sync::Mutex<Vec<(String, String)>>> =
+            std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let hover = hover_values.clone();
         let mut editor = Memo::new(code_text)
             .align(Align::Client)
             .word_wrap(false)
@@ -5103,6 +5423,7 @@ impl Application for Workbench {
             .on_change(|_| Msg::CodeChanged)
             .on_caret(Msg::CodeCaret)
             .on_gutter_click(Msg::GutterClick)
+            .hover_hint(move |text, index| debug_hover(&hover, text, index))
             .highlighter(cs_highlighter)
             .completion_style(CompletionStyle::IntelliSense)
             .completion_source(cs_completion)
@@ -5351,7 +5672,7 @@ impl Application for Workbench {
         );
         let watch_grid = Grid::new()
             .column(GridColumn::new("Name").width(190))
-            .column(GridColumn::new("Value").width(250).read_only())
+            .column(GridColumn::new("Value").width(250))
             .row_select(true)
             .on_edit(Msg::WatchEdited);
         let (watch_panel, watch_grid) = form.ui().dock_tool(
@@ -5505,6 +5826,9 @@ impl Application for Workbench {
             callstack_view,
             breakpoints_grid,
             breakpoint_selected: 0,
+            quick_watch: None,
+            quick_history: Vec::new(),
+            hover_values,
             properties,
             object_box,
             sort_bar,
@@ -6146,7 +6470,31 @@ impl Application for Workbench {
                 if col == 0 {
                     self.debugger.set_watch(row, text);
                     self.sync_debug(ui);
+                } else if col == 1 {
+                    let expression = self.debugger.watches.get(row).cloned().unwrap_or_default();
+                    if expression.trim().is_empty() {
+                        return;
+                    }
+                    match self.debugger.modify(&expression, &text) {
+                        Ok((path, display)) => {
+                            ui[self.status].set_text(0, format!("{path} = {display}"));
+                            self.sync_debug(ui);
+                        }
+                        Err(error) => ui[self.status].set_text(0, error),
+                    }
                 }
+            }
+            Msg::ShowQuickWatch => self.open_quick_watch(ui),
+            Msg::QuickWatch(action) => self.quick_action(action, ui),
+            Msg::EditorContextMenu(point) => {
+                let menu = Menu::new()
+                    .item(
+                        MenuItem::new("&QuickWatch...")
+                            .default(true)
+                            .on_click(Msg::ShowQuickWatch),
+                    )
+                    .item(MenuItem::new("&Add Watch").on_click(Msg::Status("Add Watch")));
+                ui.popup_menu(self.form, menu, point);
             }
             Msg::StartClick(point) => self.handle_start(ui, point),
             Msg::StartResize => self.redraw_start(ui),

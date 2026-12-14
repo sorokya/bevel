@@ -81,10 +81,16 @@ writing it to disk, including floating rectangles and auto-hide state.
   gains `[Stopped]`, and the Run/Pause/Step/Program Reset toolbar buttons follow the state.
   The Watch List, Local Variables, Call Stack, Breakpoints and Event Log are real bottom
   dock tabs. Ctrl+F5 opens an Add Watch dialog; the Breakpoints grid has enabled check boxes,
-  jumps on a double-click and deletes the selected row with Edit → Delete. Hovering a
-  variable in the stopped editor shows its value through the memo's per-word tooltip. The
-  script, locals and call stack live in `src/debug.rs`; it is a simulation, not an
-  interpreter.
+  jumps on a double-click and deletes the selected row with Edit → Delete. Run →
+  Evaluate/Modify (Ctrl+F7) opens the modeless CB5 window: an expression combo with history, a
+  read-only grey Result memo, a New value field and Evaluate / Modify / Watch / Inspect / Help.
+  Modify updates Local Variables, the Watch List and the editor tips; Inspect (Alt+F5) opens a
+  narrow Debug Inspector tool window per object with a read-only `Edit1: TEdit $00A3F2C0`
+  combo, Data/Methods/Properties tabs and its type in a status line, and double-clicking an
+  object-valued row opens another inspector. The shared `examples/shared/eval.rs` supplies the
+  small expression language; nothing is stopped it reports `Process not accessible`. Hovering
+  a variable in the stopped editor shows its value through the memo's per-word tooltip. The
+  script, locals and call stack live in `src/debug.rs`; it is a simulation, not an interpreter.
 - **Build errors** are a simulation over the real Unit1.cpp text. Ctrl+F9 (Make) or Project →
   Build runs the shared `examples/shared/check.rs` checker: an undefined member call, a
   missing `;`, an unbalanced brace or an unused local. The header-less single-column Messages
@@ -173,8 +179,11 @@ and Vista UI faces and OFL-1.1 for the Vista menu/caption faces and bevel Mono. 
 - F5 and a gutter click toggle a breakpoint, render a red row, and keep the caret still;
   F9 stops at the breakpoint, F8 updates Locals and the yellow execution row, and Ctrl+F2
   clears the caption and toolbar state; the Breakpoints grid jumps and deletes; Ctrl+F5 adds
-  a watch; the stopped locals feed the editor's hover table; `ide_debug`, `ide_debug_xp` and
-  `ide_debug_vista` show the stopped debugger in each theme;
+  a watch; the stopped locals feed the editor's hover table; Ctrl+F7 evaluates and modifies
+  `Edit1->Text` and updates Locals and the Watch List, Ctrl+F5/Add Watch appends, and Inspect
+  opens the Debug Inspector's Data/Methods/Properties pages; the idle dialog says
+  `Process not accessible`; `ide_debug`, `ide_debug_xp` and `ide_debug_vista` show the stopped
+  debugger in each theme, `ide_evaluate*` the dialog and `ide_inspector*` the inspector;
 - the View menu's Theme submenu switches to XP (asserted through the status bar);
 - Tools → Introduce Errors then Ctrl+F9 Make runs the checker, clears and fills the
   single-column Messages pane with one full line per diagnostic, opens and finishes the

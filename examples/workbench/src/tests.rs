@@ -1093,6 +1093,246 @@ fn watch_one_names_are_editable_and_show_values() {
 }
 
 #[test]
+fn quick_watch_evaluates_expands_adds_a_watch_and_edits_a_value() {
+    let mut h = harness();
+    let doc = h.app().code_doc;
+    h.ui().activate_panel(doc);
+    set_caret_line(&mut h, 28);
+    h.press_key(Key::F(9), Modifiers::NONE);
+    h.press_key(Key::F(5), Modifiers::NONE);
+    assert_eq!(h.app().debugger.current_line(), Some(28));
+
+    h.send(Msg::ShowQuickWatch);
+    let form = h
+        .app()
+        .quick_watch
+        .as_ref()
+        .expect("QuickWatch is open")
+        .form();
+    assert!(h.ui().form_rect(form).is_some());
+    h.send(Msg::QuickWatch(
+        super::quick_watch::QuickWatchAction::Recalculate,
+    ));
+    let rows = h
+        .app()
+        .quick_watch
+        .as_ref()
+        .expect("QuickWatch is open")
+        .rows();
+    assert_eq!(rows[0].name, "this");
+    assert_eq!(rows[0].value, "{Form1}");
+    assert_eq!(rows[0].type_name, "Form1");
+    assert_eq!(rows[0].expander, Some(false));
+
+    // Type an object expression through the combo's text and recalculate.
+    let dialog = h.app().quick_watch.as_ref().unwrap();
+    let expression = dialog.expression();
+    h.ui()[expression].set_text("this.button1");
+    h.send(Msg::QuickWatch(
+        super::quick_watch::QuickWatchAction::Recalculate,
+    ));
+    let rows = h
+        .app()
+        .quick_watch
+        .as_ref()
+        .expect("QuickWatch is open")
+        .rows()
+        .to_vec();
+    assert_eq!(rows[0].name, "this.button1");
+    assert_eq!(rows[0].value, "{Button}");
+    assert_eq!(rows[0].type_name, "Button");
+    assert_eq!(rows[0].expander, Some(false));
+
+    h.send(Msg::QuickWatch(
+        super::quick_watch::QuickWatchAction::Toggle(0),
+    ));
+    let rows = h
+        .app()
+        .quick_watch
+        .as_ref()
+        .expect("QuickWatch is open")
+        .rows()
+        .to_vec();
+    assert_eq!(rows[0].expander, Some(true));
+    assert!(rows.iter().any(|row| row.path == "this.button1.Location"));
+    let location = rows
+        .iter()
+        .find(|row| row.path == "this.button1.Location")
+        .expect("the expanded object shows Location");
+    assert_eq!(location.value, "{X=24,Y=24}");
+    assert_eq!(location.type_name, "System.Drawing.Point");
+    assert_eq!(location.expander, Some(false));
+    let component = rows
+        .iter()
+        .find(|row| row.path == "this.button1.components")
+        .expect("components is a row");
+    assert_eq!(component.type_name, "System.ComponentModel.Container");
+    let site = rows
+        .iter()
+        .find(|row| row.path == "this.button1.Site")
+        .expect("Site is a row");
+    assert_eq!(site.type_name, "System.ComponentModel.ISite");
+    let click = rows
+        .iter()
+        .find(|row| row.path == "this.button1.Click")
+        .expect("Click is a row");
+    assert_eq!(click.type_name, "System.EventHandler");
+
+    // The Point expands to X and Y as ints.
+    let location_row = rows
+        .iter()
+        .position(|row| row.path == "this.button1.Location")
+        .expect("Location has a row index");
+    h.send(Msg::QuickWatch(
+        super::quick_watch::QuickWatchAction::Toggle(location_row),
+    ));
+    let rows = h
+        .app()
+        .quick_watch
+        .as_ref()
+        .expect("QuickWatch is open")
+        .rows()
+        .to_vec();
+    let x = rows
+        .iter()
+        .find(|row| row.path == "this.button1.Location.X")
+        .expect("Point.X expands");
+    assert_eq!(x.name, "X");
+    assert_eq!(x.value, "24");
+    assert_eq!(x.type_name, "int");
+    // Collapse Location again so the object snapshot shows the object's own rows.
+    h.send(Msg::QuickWatch(
+        super::quick_watch::QuickWatchAction::Toggle(location_row),
+    ));
+
+    h.render();
+    h.assert_snapshot("workbench_quick_watch");
+    h.send(Msg::Theme(ThemeChoice::Xp));
+    h.render();
+    h.assert_snapshot("workbench_quick_watch_xp");
+    h.send(Msg::Theme(ThemeChoice::Vista));
+    h.render();
+    h.assert_snapshot("workbench_quick_watch_vista");
+    h.send(Msg::Theme(ThemeChoice::Classic));
+
+    // Add Watch puts the expression in Watch 1's first blank row.
+    h.send(Msg::QuickWatch(
+        super::quick_watch::QuickWatchAction::AddWatch,
+    ));
+    assert!(
+        h.app().debugger.watches.iter().any(|w| w == "this.button1"),
+        "QuickWatch's Add Watch fills Watch 1"
+    );
+
+    // Editing the Value cell changes the variable and re-evaluates the row.
+    let rows = h
+        .app()
+        .quick_watch
+        .as_ref()
+        .expect("QuickWatch is open")
+        .rows()
+        .to_vec();
+    let row = rows
+        .iter()
+        .position(|row| row.path == "this.button1.Text")
+        .expect("the expanded object has Text");
+    h.send(Msg::QuickWatch(
+        super::quick_watch::QuickWatchAction::ValueEdited(row, "Changed".to_owned()),
+    ));
+    let rows = h
+        .app()
+        .quick_watch
+        .as_ref()
+        .expect("QuickWatch is open")
+        .rows()
+        .to_vec();
+    let text = rows
+        .iter()
+        .find(|row| row.path == "this.button1.Text")
+        .expect("the Text row stays expanded");
+    assert_eq!(text.value, "\"Changed\"");
+    assert_eq!(h.app().debugger.value("this.button1.Text"), "\"Changed\"");
+}
+
+#[test]
+fn quick_watch_without_a_broken_program_reports_the_error() {
+    let mut h = harness();
+    h.send(Msg::ShowQuickWatch);
+    let dialog = h.app().quick_watch.as_ref().expect("QuickWatch is open");
+    let rows = dialog.rows();
+    assert_eq!(rows[0].value, "Unable to evaluate expression.");
+}
+
+#[test]
+fn watch_one_accepts_a_new_last_row_and_value_edits() {
+    let mut h = harness();
+    let doc = h.app().code_doc;
+    h.ui().activate_panel(doc);
+    set_caret_line(&mut h, 28);
+    h.press_key(Key::F(9), Modifiers::NONE);
+    h.press_key(Key::F(5), Modifiers::NONE);
+    let panel = h.app().watch_panel;
+    let grid = h.app().watch_grid;
+    h.ui().activate_panel(panel);
+    h.render();
+    let last = h.app().debugger.watch_rows() - 1;
+    h.ui()[grid].select(Some((last, 0)));
+    h.focus_widget(grid);
+    h.press_key(Key::Enter, Modifiers::NONE);
+    h.type_text("this.button1.Name");
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert_eq!(h.app().debugger.watches[last], "this.button1.Name");
+    assert_eq!(h.ui()[grid].cell(last, 1), "\"button1\"");
+
+    // The Value cell is editable and writes the modified value back to the debugger.
+    h.ui()[grid].select(Some((last, 1)));
+    h.press_key(Key::Enter, Modifiers::NONE);
+    h.type_text("Renamed");
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert_eq!(
+        h.app().debugger.value("this.button1.Name"),
+        "\"Renamed\"",
+        "editing the Value cell re-evaluates and modifies the variable"
+    );
+}
+
+#[test]
+fn hovering_a_stopped_local_shows_a_data_tip() {
+    let mut h = harness();
+    let doc = h.app().code_doc;
+    h.ui().activate_panel(doc);
+    set_caret_line(&mut h, 28);
+    h.press_key(Key::F(9), Modifiers::NONE);
+    h.press_key(Key::F(5), Modifiers::NONE);
+    h.ui().set_tooltip_options(TooltipOptions {
+        initial: Duration::ZERO,
+        reshow: Duration::ZERO,
+        autopop: Duration::ZERO,
+        max_width: 0,
+    });
+    let code = h.app().code;
+    h.render();
+    let text = h.ui()[code].text().to_owned();
+    let line = super::CODE_SOURCE[28];
+    let start = line.find("Location").expect("the line names Location");
+    let index = line_start(&text, 28) + start + 2;
+    let caret = h.ui()[code]
+        .caret_rect_at(index)
+        .expect("the Location token");
+    let widget = h.widget_rect(code).expect("the editor is laid out");
+    h.pointer_move(Point::new(
+        widget.x + caret.x + 2,
+        widget.y + caret.y + caret.height / 2,
+    ));
+    h.run_timers_after(Duration::from_millis(1));
+    assert_eq!(
+        h.ui().tooltip_text(),
+        Some("this.button1.Location = {X=24,Y=24}"),
+        "the broken program's local appears as a data tip"
+    );
+}
+
+#[test]
 fn debug_windows_are_bottom_tabs() {
     let mut h = harness();
     let outer = h.app().outer;
