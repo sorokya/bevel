@@ -25,6 +25,7 @@ cargo run -p hello                    # run an example natively
 cargo run -p ide                      # the Bevel Studio IDE shell (examples/ide)
 cargo run -p workbench                # the Bevel Workbench .NET-style IDE shell (examples/workbench)
 cargo run -p writepad                 # the Bevel Write rich-text word processor (examples/writepad)
+cargo run -p mail                     # the Bevel Mail three-pane mail and news client (examples/mail)
 cargo xtask web --serve               # build it for the browser, serve on http://127.0.0.1:8080/
 cargo xtask web --release --serve     # optimized browser build (runs wasm-opt if installed)
 cargo xtask size                      # report native and wasm artifact sizes

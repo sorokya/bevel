@@ -4,7 +4,8 @@
 //! what no screenshot shows: 23×22 buttons with a 16×16 image, raised like push buttons
 //! (VCL's default) or flat with a thin frame under the pointer, checked buttons sunken over
 //! a dither, disabled images embossed, 8 px separators (an etched line when flat), and an
-//! 11 px drop-down arrow part.
+//! 11 px drop-down arrow part. A larger image list grows captioned buttons (the 24×24
+//! labeled mail-client bars), and a toolbar without images centers text-only captions.
 
 use crate::{
     command_bar::{self, CommandBarStyle, flat_colors},
@@ -474,7 +475,9 @@ impl<M: 'static> ToolBar<M> {
         self
     }
 
-    /// The images the buttons show (VCL's `Images`).
+    /// The images the buttons show (VCL's `Images`). With captions shown, a 24×24 or 32×32
+    /// list makes the measured large labeled buttons; without a list the captions are
+    /// centered in text-only buttons.
     pub fn images(mut self, images: ImageList) -> Self {
         self.images = Some(images);
         self
@@ -581,9 +584,15 @@ impl<M: 'static> ToolBar<M> {
     ) -> (i32, Vec<i32>) {
         let measure = |text: &str| crate::text::measure(font, text, style).width;
         let captions = self.show_captions;
-        let height = if captions && !self.list {
-            // The image 3 px down, the caption 1 px below it, 3 px under the caption.
-            (3 + 16 + 1 + Self::text_height(font) + 3).max(self.button_size.height)
+        let has_images = self.images.is_some();
+        let image_height = self
+            .images
+            .as_ref()
+            .map_or(16, |list| list.image_size().height);
+        let height = if captions && !self.list && has_images {
+            // The image 3 px down, the caption 1 px below it, 3 px under the caption. Large
+            // 24×24 or 32×32 buttons (the 2001–2002 mail clients) grow with their images.
+            (3 + image_height + 1 + Self::text_height(font) + 3).max(self.button_size.height)
         } else {
             self.button_size.height
         };
@@ -1022,6 +1031,7 @@ impl<M: 'static> ToolBar<M> {
             .as_ref()
             .map_or(Size::new(16, 16), ImageList::image_size);
         let captions = self.show_captions && !button.caption.is_empty();
+        let has_image = image.is_some();
         let image_origin = if captions && self.list {
             Point::new(main.x + 3, main.y + (main.height - size.height) / 2)
         } else if captions {
@@ -1046,10 +1056,15 @@ impl<M: 'static> ToolBar<M> {
                     image_origin.x + size.width + 4,
                     main.y + (main.height - text.height) / 2 + shift.y,
                 )
-            } else {
+            } else if has_image {
                 Point::new(
                     main.x + (main.width - text.width) / 2 + shift.x,
                     image_origin.y + size.height + 1,
+                )
+            } else {
+                Point::new(
+                    main.x + (main.width - text.width) / 2 + shift.x,
+                    main.y + (main.height - text.height) / 2 + shift.y,
                 )
             };
             let color = if enabled {
@@ -1199,6 +1214,7 @@ impl<M: 'static> ToolBar<M> {
             .as_ref()
             .map_or(Size::new(16, 16), ImageList::image_size);
         let captions = self.show_captions && !button.caption.is_empty();
+        let has_image = image.is_some();
         let image_origin = if captions && self.list {
             Point::new(main.x + 3, main.y + (main.height - size.height) / 2)
         } else if captions {
@@ -1223,10 +1239,15 @@ impl<M: 'static> ToolBar<M> {
                     image_origin.x + size.width + 4,
                     main.y + (main.height - text.height) / 2 + shift.y,
                 )
-            } else {
+            } else if has_image {
                 Point::new(
                     main.x + (main.width - text.width) / 2 + shift.x,
                     image_origin.y + size.height + 1,
+                )
+            } else {
+                Point::new(
+                    main.x + (main.width - text.width) / 2 + shift.x,
+                    main.y + (main.height - text.height) / 2 + shift.y,
                 )
             };
             let caption = button.caption.clone();

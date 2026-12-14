@@ -1711,6 +1711,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fc04a4c58212d57930a24bf47d3fa87485264a3a054e9c10e042eb373573ad3c"
 
 [[package]]
+name = "mail"
+version = "0.0.0"
+dependencies = [
+ "bevel",
+ "env_logger",
+ "log",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
 name = "mapper"
 version = "0.0.0"
 dependencies = [

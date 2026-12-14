@@ -630,8 +630,11 @@ impl<M: 'static> TreeView<M> {
         });
         let label_x = if image.is_some() { x + IMAGE_STEP } else { x };
         let caption = &self.nodes[row.id].data.caption;
-        let width =
-            crate::text::measure(font, caption, TextStyle::default()).width + 2 * LABEL_TEXT;
+        let style = TextStyle {
+            bold: self.nodes[row.id].data.bold,
+            ..TextStyle::default()
+        };
+        let width = crate::text::measure(font, caption, style).width + 2 * LABEL_TEXT;
         (image, Rect::new(label_x, y, width, height))
     }
 
@@ -1298,6 +1301,30 @@ mod tests {
         assert_eq!(tree.visible_nodes(), [b]);
         assert_eq!(tree.find("b"), None);
         assert_eq!(tree.caption(b), Some("b"));
+    }
+
+    #[test]
+    fn a_bold_caption_gets_a_selection_rect_for_the_bold_face() {
+        const CLASSIC: &[u8] = include_bytes!("../../../../assets/fonts/wine-ms-sans-serif.bvf");
+        let font = crate::Font::from_bytes(CLASSIC).expect("the Classic strike");
+        let mut tree = TreeView::<u8>::new();
+        let node = tree.add_root(TreeNode::new("Inbox (7)").bold(true));
+        assert_eq!(tree.visible_nodes(), [node]);
+        let (_, label) = tree.parts(&tree.rows[0], 0, 16, Some(&font));
+
+        let bold = TextStyle {
+            bold: true,
+            ..TextStyle::default()
+        };
+        let bold_text = crate::text::measure(Some(&font), "Inbox (7)", bold).width;
+        let regular_text =
+            crate::text::measure(Some(&font), "Inbox (7)", TextStyle::default()).width;
+        assert!(bold_text > regular_text, "the bold face is wider");
+        assert_eq!(
+            label.width,
+            bold_text + 2 * LABEL_TEXT,
+            "the selection covers the full bold caption"
+        );
     }
 
     #[test]

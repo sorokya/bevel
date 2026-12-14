@@ -21,11 +21,12 @@ each README) and can be built for the browser with `cargo xtask web --example <n
 | `spy` | A 2002-era window and message inspector: MDI-style window/process/thread trees, a finder with a live preview, tabbed property pages and a timer-driven message log. |
 | `notebook` | A SysEdit-style MDI text editor on `MdiHost`: cascaded/tiled framed children, maximize into the menu bar, minimized icon bars, the Window list and Ctrl+F6/Ctrl+F4. |
 | `setup` | A 2002-era installer wizard: Welcome, Licence, Customer, Setup Type, Custom Setup with feature menus and disk-space dialogs, Installing and Finish. |
+| `mail` | A 2002-era three-pane mail and news client: large-button toolbar, folder tree, contacts, sortable message list with read timers, preview pane, compose window, Send/Recv progress, Find, Address Book and Options. |
 | `spike-popup` | M0 research: popup and font spikes. |
 | `baseline-wgpu`, `baseline-softbuffer` | Measurement baselines, not demos. |
 
 The theme examples (`gallery`, `explorer`, `appearance`, `ide`, `workbench`, `datadesk`,
-`imagedit`, `helpview`, `writepad`, `resedit`, `spy`, `notebook`, `setup`)
+`imagedit`, `helpview`, `writepad`, `resedit`, `spy`, `notebook`, `setup`, `mail`)
 enable `theme-xp`/`theme-vista` in their own `Cargo.toml` and switch themes at run time;
 Classic is always the default so the first frame and the Classic snapshots do not move.
 

@@ -60,12 +60,18 @@ pub enum ListViewStyle {
 }
 
 /// One row of a [`ListView`] (VCL's `TListItem`): a caption with an image in the first
-/// column, and text for the other columns.
+/// column, and text for the other columns. A row can be bold (an unread message) and a
+/// subitem column can carry an image (a paperclip or priority mark) without an app-side
+/// custom paint pass.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ListItem {
     pub(crate) caption: String,
     pub(crate) image: Option<usize>,
     pub(crate) subitems: Vec<String>,
+    /// Images for the subitem columns, indexed from column 1.
+    pub(crate) subitem_images: Vec<Option<usize>>,
+    /// Draws the row bold (an unread message in a mail client).
+    pub(crate) bold: bool,
 }
 
 impl ListItem {
@@ -85,6 +91,26 @@ impl ListItem {
     /// Adds the text of the next column.
     pub fn subitem(mut self, text: impl Into<String>) -> Self {
         self.subitems.push(text.into());
+        self
+    }
+
+    /// An image for a subitem column, drawn before its text. `column` is 1 or more: the
+    /// caption's image is [`image`](Self::image).
+    pub fn subitem_image(mut self, column: usize, index: usize) -> Self {
+        if column == 0 {
+            return self.image(index);
+        }
+        let slot = column - 1;
+        if self.subitem_images.len() <= slot {
+            self.subitem_images.resize(slot + 1, None);
+        }
+        self.subitem_images[slot] = Some(index);
+        self
+    }
+
+    /// Draws the row's text bold (an unread message in a mail client).
+    pub fn bold(mut self, bold: bool) -> Self {
+        self.bold = bold;
         self
     }
 
@@ -482,6 +508,18 @@ impl<M: 'static> ListView<M> {
         if let Some(c) = self.header.columns.get_mut(column) {
             c.caption = caption.into();
         }
+    }
+
+    /// Shows the sort arrow on `column`, pointing up when `ascending` (or hides it with
+    /// `None`). XP and later draw the arrow; Classic ignores it, like comctl32 5.
+    pub fn sort_indicator(mut self, sort: Option<(usize, bool)>) -> Self {
+        self.header.sort = sort;
+        self
+    }
+
+    /// Sets the sort arrow silently.
+    pub fn set_sort_indicator(&mut self, sort: Option<(usize, bool)>) {
+        self.header.sort = sort;
     }
 
     pub fn selection(&self) -> Option<usize> {
@@ -941,6 +979,8 @@ impl<M: 'static> ListView<M> {
                 DisplayRow::Item(item) => item,
             };
             let item = self.items.get(item_index);
+            let mut row_style = style;
+            row_style.bold = style.bold || item.bold;
             let selected = show && self.core.selected.contains(&index);
             let (image, label) = self.label_rect(&item, y, row, font);
             let label = label.translate(Point::new(x0, 0));
@@ -986,10 +1026,34 @@ impl<M: 'static> ListView<M> {
                         Rect::new(cell.x + CELL_LEFT, y, room, row),
                     )
                 };
-                let text = ellipsize(font, text, bounds.width.max(0), style);
-                let width = cx.measure(&text, style).width;
+                let mut icon_room = 0;
+                if column > 0
+                    && let Some(index) = item.subitem_images.get(column - 1).copied().flatten()
+                    && let Some(list) = self.active_images()
+                    && let Some(picture) = list.get(index)
+                {
+                    let size = list.image_size();
+                    let dest = Rect::new(
+                        cell.x + ((cell.width - size.width) / 2).max(0),
+                        y + (row - size.height) / 2,
+                        size.width,
+                        size.height,
+                    );
+                    cx.list().push_clip(cell);
+                    cx.image(dest, picture);
+                    if selected && self.focused {
+                        let mask = picture.silhouette().clone();
+                        let source = Rect::from_origin_size(Point::default(), mask.size());
+                        let tint = Color::new(sel_back.r, sel_back.g, sel_back.b, 0x80);
+                        cx.image_part(dest, &mask, source, tint);
+                    }
+                    cx.list().pop_clip();
+                    icon_room = size.width + 2;
+                }
+                let text = ellipsize(font, text, (bounds.width - icon_room).max(0), row_style);
+                let width = cx.measure(&text, row_style).width;
                 let x = match (column, c.alignment) {
-                    (0, _) | (_, Alignment::Left) => bounds.x,
+                    (0, _) | (_, Alignment::Left) => bounds.x + icon_room,
                     (_, Alignment::Center) => bounds.x + (bounds.width - width) / 2,
                     (_, Alignment::Right) => bounds.right() - width,
                 };
@@ -1003,7 +1067,7 @@ impl<M: 'static> ListView<M> {
                     Point::new(x, y + (row - row_height(font)) / 2),
                     &text,
                     color,
-                    style,
+                    row_style,
                     None,
                 );
                 cx.list().pop_clip();

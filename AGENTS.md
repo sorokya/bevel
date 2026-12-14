@@ -45,10 +45,12 @@ exactly to `=0.31.0-beta.5`.
   (the 2002-era resource editor), `spy` (the 2002-era window and message inspector with
   MDI-style trees, a finder preview and a message log), `notebook` (the SysEdit-style MDI
   editor on `MdiHost`), `setup` (the 2002-era installer
-  wizard with Custom Setup, a progress timer and disk-space dialogs), `spike-popup`
+  wizard with Custom Setup, a progress timer and disk-space dialogs), `mail` (the 2002-era
+  three-pane mail and news client with compose, Send/Recv and Options), `spike-popup`
   (M0 research), and the measurement baselines
   `baseline-wgpu` / `baseline-softbuffer`. `gallery`, `explorer`, `appearance`, `ide`,
-  `workbench`, `datadesk`, `imagedit`, `helpview`, `writepad`, `resedit`, `spy`, `notebook` and `setup` enable
+  `workbench`, `datadesk`, `imagedit`, `helpview`, `writepad`, `resedit`, `spy`, `notebook`, `setup` and
+  `mail` enable
   `theme-xp`/`theme-vista` in their own `Cargo.toml`.
 - `tools/` — workspace members `atlas-gen` (theme recipes → `atlas.png` + `atlas.roles.png`),
   `desktop-drive` (OS-level input on Windows/macOS), `fontgen` (`.fon`/TrueType → `.bvf`

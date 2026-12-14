@@ -18,6 +18,7 @@ pub struct Splitter {
     base: Base,
     min_size: i32,
     auto_snap: bool,
+    show_grip: bool,
     /// Where the drag started, in widget coordinates.
     start: Option<Point>,
 }
@@ -30,6 +31,7 @@ impl Splitter {
             base,
             min_size: 30,
             auto_snap: true,
+            show_grip: true,
             start: None,
         }
     }
@@ -39,6 +41,12 @@ impl Splitter {
     /// The smallest size the resized widget, and the space left over, can get (30).
     pub fn min_size(mut self, min: i32) -> Self {
         self.min_size = min.max(0);
+        self
+    }
+
+    /// Draws the theme's grip glyph on the bar (on by default). A plain bar turns it off.
+    pub fn grip(mut self, show: bool) -> Self {
+        self.show_grip = show;
         self
     }
 
@@ -96,7 +104,9 @@ impl<M> WidgetImpl<M> for Splitter {
         };
         if cx.nine_slice_named(name, rect) {
             // The grip is a TrueSize glyph centred on the stretched bar.
-            cx.nine_slice_named(grip, rect);
+            if self.show_grip {
+                cx.nine_slice_named(grip, rect);
+            }
         } else {
             let face = cx.scheme.button_face;
             cx.list().fill_rect(rect, face);
