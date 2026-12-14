@@ -38,9 +38,11 @@ exactly to `=0.31.0-beta.5`.
   switcher), `explorer` (M2 app widgets, fake file system), `mapper` (M3 Canvas/Viewport),
   `appearance` (M4 scheme editor), `ide` (the 2002-era IDE shell and widget-gap driver),
   `workbench` (the .NET-style IDE shell and property-grid driver), `datadesk` (the data-grid
-  table browser and SQL page), `spike-popup` (M0 research), and the measurement baselines
+  table browser and SQL page), `imagedit` (the 2002-era bitmap and icon editor), `spike-popup`
+  (M0 research), and the measurement baselines
   `baseline-wgpu` / `baseline-softbuffer`. `gallery`, `explorer`, `appearance`, `ide`,
-  `workbench` and `datadesk` enable `theme-xp`/`theme-vista` in their own `Cargo.toml`.
+  `workbench`, `datadesk` and `imagedit` enable `theme-xp`/`theme-vista` in their own
+  `Cargo.toml`.
 - `tools/` — workspace members `atlas-gen` (theme recipes → `atlas.png` + `atlas.roles.png`),
   `desktop-drive` (OS-level input on Windows/macOS), `fontgen` (`.fon`/TrueType → `.bvf`
   strikes), `wl-input` (Wayland virtual pointer); plus `tools/linux-ui/` (Dockerfile +

@@ -60,7 +60,9 @@ tests in `examples/hello`, `examples/gallery`, `examples/explorer`, `examples/ap
 `examples/ide` (including designer drag/undo, palette creation and inspector sync),
 `examples/workbench` (including designer drag/undo and Toolbox/tray creation) and
 `examples/datadesk` (navigator, insert/post/cancel, edit cancel, header sort, the SQL
-filter/order and a snapshot per theme). `tests/grid.rs` covers the data grid itself:
+filter/order and a snapshot per theme), and `examples/imagedit` (each tool's effect on the
+pixel buffer, the rubber-band preview, flood-fill bounds, selection move/copy/paste, undo,
+zoom and grid rendering, the BMP round trip, palette clicks and a snapshot per theme). `tests/grid.rs` covers the data grid itself:
 navigation, editing commit/cancel, check cells, column and row resizing, row selection,
 header clicks, silent setters, a 100 000-row virtual source and Classic/XP/Vista snapshots.
 
@@ -91,8 +93,8 @@ cargo test -p bevel --features theme-vista vista_fidelity -- --nocapture
 # the tables and ×4 side-by-side crops land under $CARGO_TARGET_DIR/m4-review/.
 ```
 
-The gallery, explorer, appearance, ide, workbench and datadesk examples enable the theme
-features themselves and load the strikes from `assets/fonts/` on desktop (their READMEs list
+The gallery, explorer, appearance, ide, workbench, datadesk and imagedit examples enable
+the theme features themselves and load the strikes from `assets/fonts/` on desktop (their READMEs list
 the paths); their snapshots include the XP and Vista frames and the switch back to Classic.
 
 The committed theme atlases and recipes have their own checks:
@@ -216,9 +218,9 @@ direct `npx playwright test` uses the old fixed defaults (8091, or 8092 for meas
 unless `BEVEL_WEB_PORT` is set.
 
 Installs Playwright and its browsers on first use (`tests/web/node_modules`), builds the hello,
-gallery, explorer, mapper, appearance, ide, workbench and datadesk examples for the web,
-serves them (hello at `/`, the others at `/gallery/`, `/explorer/`, `/mapper/`,
-`/appearance/`, `/ide/`, `/workbench/` and `/datadesk/`), and runs
+gallery, explorer, mapper, appearance, ide, workbench, datadesk and imagedit examples for the
+web, serves them (hello at `/`, the others at `/gallery/`, `/explorer/`, `/mapper/`,
+`/appearance/`, `/ide/`, `/workbench/`, `/datadesk/` and `/imagedit/`), and runs
 `tests/web/*.spec.ts` in three projects: Chromium (WebGL2), Chromium with WebGPU enabled, and
 `chromium-2x`, which runs only `gallery-2x.spec.ts`. That project sets `deviceScaleFactor: 2`
 and captures `gallery-2x.png` at device resolution (1080×840 rather than 540×420 CSS pixels) to
@@ -257,7 +259,9 @@ main one), pins the Project Manager and hovers its left auto-hide tab, capturing
 the Start Page, selects a control, switches to XP and back, and runs Build → Build Solution,
 capturing the Start Page, designer, selection, XP and build frames.
 `datadesk.spec.ts` moves to the next record through the navigator, sorts by the Name header
-and opens the SQL page, capturing each frame at the form's 980×610 size. `mapper.spec.ts`
+and opens the SQL page, capturing each frame at the form's 980×610 size. `imagedit.spec.ts`
+picks a palette colour and paints on the canvas, then zooms in and hides the pixel grid,
+capturing the opening window, a stroke, the zoom and the grid-off frame. `mapper.spec.ts`
 checks the map the app's own wgpu pipeline renders into the
 Viewport's texture (the WebGL2 and WebGPU screenshots are identical, and match the harness),
 paints with the mouse, loads a map through `ui.spawn`, generates one on a timer (there are no
@@ -270,7 +274,7 @@ clicks with real browser input, compares screenshots, and fails on any console e
 backend each browser used is attached to the test as an annotation.
 
 The examples that show XP and Vista (`gallery`, `explorer`, `appearance`, `ide`,
-`workbench`, `datadesk`) enable the `theme-xp` and `theme-vista` features in their own
+`workbench`, `datadesk`, `imagedit`) enable the `theme-xp` and `theme-vista` features in their own
 `Cargo.toml`;
 bevel's default feature set stays Classic-only. They load the `.bvf` strikes from
 `assets/fonts/` on desktop (see the
