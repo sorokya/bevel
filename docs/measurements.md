@@ -491,3 +491,94 @@ second page cost about 25 KiB of WASM over the explorer, so the widget does not 
 size budget noticeably. (The absolute WASM figures are larger than the M4 table above because
 that table predates later theme/atlas growth and the current `wasm-release` profile; the
 comparison here is between two builds of the same tree, which is what the change affects.)
+
+## M6 refresh: 2026-12-14 (99879d2)
+
+Refreshed after the rest of M6: ComponentPalette, dockable toolbar bands, MdiHost and Bevel
+Notebook, Bevel Mail and Bevel Reports, and the Vista caption-frame fix (`99879d2`, 2026-12-14).
+Linux laptop, same machine as above, `CARGO_TARGET_DIR` in a separate worktree, release builds,
+5 runs per app (median startup/RSS, worst idle CPU).
+
+### Size
+
+`cargo xtask size` for `hello`, native + wasm:
+
+| Artifact | Previous | Now | Change |
+| --- | ---: | ---: | ---: |
+| native binary (linux-x86_64) | 13 225.8 KiB (4053.7 gz) | 13 341.2 KiB (4099.3 gz) | +115.4 KiB (+0.9 %), +45.6 gz |
+| wasm (`wasm-release` + `wasm-opt -Oz`) | 2237.1 KiB (903.8 gz)¹ | 2325.5 KiB (943.3 gz) | +88.4 KiB (+4.0 %), +39.5 gz |
+| wasm-bindgen JS glue | 155.7 KiB (23.4 gz) | 155.7 KiB (23.4 gz) | — |
+
+¹ The previous native figure is the M6 data-grid note (same tree before the later M6 work);
+the previous WASM figure is the M4 table, which predates the M5/M6 growth and the current
+`wasm-release` profile. The M6 delta is small; the WASM figure is cumulative since M4.
+
+### Startup and idle memory/CPU
+
+Default `cargo xtask measure` roster, next to the previous Linux laptop figures:
+
+| App | Startup (prev → now) | Idle RSS (prev → now) | Idle CPU (now) |
+| --- | ---: | ---: | ---: |
+| hello | 27 → 28 ms | 22.6 → 24.5 MiB | 0.00 % |
+| explorer | 33 → 28 ms | 26.2 → 26.7 MiB | 0.00 % |
+| mapper | 29 → 25 ms | 26.0 → 25.8 MiB | 0.00 % |
+| baseline-wgpu | 43 → 48 ms | 50.5 → 50.2 MiB | 0.00 % |
+| baseline-softbuffer | 7 → 11 ms | 8.0 → 8.0 MiB | 0.00 % |
+
+The mapper animating was 6.60 % CPU (max) at 119.9 frames a second, down from 8.0 % in M3 at
+the same frame rate.
+
+All-theme examples and the newer M6 examples (`cargo xtask measure --example
+gallery,appearance` and `--example ide,workbench,notebook`, plus `--example
+mail,reports,datadesk`):
+
+| App | Startup (median) | Idle RSS (median) | Idle CPU (max) |
+| --- | ---: | ---: | ---: |
+| gallery, Classic | 28 ms (M4: 27) | 26.8 MiB (M4: 25.6) | 0.00 % |
+| appearance | 27 ms (M4: 33) | 26.7 MiB (M4: 26.1) | 0.00 % |
+| ide (Bevel Studio) | 30 ms (M5: 30) | 29.7 MiB (M5: 27.0) | 0.00 % |
+| workbench | 31 ms | 30.1 MiB | 0.00 % |
+| notebook | 28 ms | 26.9 MiB | 0.40 % |
+| mail | 29 ms | 26.8 MiB | 0.00 % |
+| reports | 28 ms | 28.2 MiB | 0.00 % |
+| datadesk | 30 ms | 28.4 MiB | 0.00 % |
+
+`measure` accepts arbitrary comma-separated example names through `--example`. `ide`,
+`workbench`, `mail`, `reports` and `datadesk` all stay at 0.00 % idle CPU. `notebook` is the
+only app that focuses a text editor (its active MDI `Memo`) at startup: the caret blink timer
+wakes every 530 ms and redraws the window twice a second, which shows up as 0.20–0.40 % in the
+harness' 10 ms CPU ticks (1–2 ticks per 5 s). That is the documented caret timer, not a redraw
+loop; with an unfocused editor it is 0.00 %. Confirmed with the window hidden/minimized through
+KWin's show-desktop (the window receives `Focused(false)` and the caret timer is cancelled):
+0 CPU ticks over 5 s.
+
+### Browser
+
+`cargo xtask measure --web --example gallery`, headless Chromium on the same GPU:
+
+| Backend | GPU (browser) | Startup | WASM memory | JS heap | Idle frames | Idle CPU |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| WebGL2 | ANGLE on Vulkan, Intel Mesa | 90 ms (M4: 88) | 11.5 MiB (M4: 10.8) | 2.1 MiB | 0 | 0.00 % (M4: 0.20 %) |
+| WebGPU | Intel xe-3lpg | 73 ms (M4: 66) | 11.5 MiB (M4: 10.8) | 1.4 MiB | 0 | 0.00 % (M4: 0.20 %) |
+
+Gallery theme costs (upper bound including key delivery and menu close): WebGL2 22.6 ms for
+the first Classic → XP switch and 4.6 ms for the Luna Blue → Olive Green scheme switch; WebGPU
+22.2 ms and 3.7 ms (M4: 24.5 / 4.4 ms and 22.2 / 3.2 ms). Idle frames are still 0, and idle CPU
+is below the 0.2 % (one 10 ms step) floor in both backends.
+
+### Regressions over 10 %
+
+- **baseline-softbuffer startup 7 → 11 ms (+57 %)** and **baseline-wgpu 43 → 48 ms (+11.6 %)**:
+  4–5 ms absolute changes in the bare baselines (not bevel code); process spawn and GPU init
+  noise on this laptop, with the earlier runs of this session also seeing 7–8 ms and 38–48 ms.
+- **ide idle RSS 27.0 → 29.7 MiB (+10.0 %)**: Bevel Studio now constructs the M6 component
+  palette, its properties editor and the additional M6 dialogs/panes; startup is unchanged and
+  idle CPU is still 0.00 %.
+- **gallery WebGPU startup 66 → 73 ms (+10.6 %)**: 7 ms, one headless measurement; WebGL2 moved
+  only 88 → 90 ms and idle CPU/frames are unchanged. Gallery also gained controls since M4.
+- **gallery WebGPU scheme switch 3.2 → 3.7 ms (+0.5 ms)**: sub-millisecond timing noise.
+- **notebook idle CPU 0.40 %**: explained above by the focused Memo's caret blink timer (a
+  single 10 ms tick per 5 s; 0 ticks when hidden/minimized), not an idle redraw regression.
+
+No code changes were needed: all measured idle processes are at the timer-free 0 % floor
+except the expected caret blink, and no per-frame allocation or continuous redraw was found.

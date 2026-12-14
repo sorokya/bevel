@@ -125,6 +125,56 @@ Why this model:
   thread. WASM uses `wasm-bindgen-futures`.
 - Long-running work is never done in `update`.
 
+### 3.5 API conventions
+
+These rules are normative for new and changed public APIs. The survey and the batched
+rename plan are in [docs/api-review.md](docs/api-review.md); renames are **hard renames**,
+not deprecated aliases, because the API is pre-1.0 and may change (see the crate docs).
+
+- **Constructors**: `new(args)` is normal; `from_*` converts/parses and returns `Result` when
+  fallible; named constructors exist only for real variants (`horizontal`/`vertical`,
+  `classic`/`xp`/`vista`). `with_*` is not an alternate constructor.
+- **Builders**: consume `self` and use the bare noun/adjective: `caption(...)`,
+  `enabled(true)`, `bounds(x, y, w, h)`, `selected(row)`, `items(...)`, `font(...)`; never
+  `set_*`.
+- **Runtime setters and getters**: silent `set_<noun>(value)` on handles (or `Ui` methods
+  taking the target); getters `noun()` or `is_<noun>()`; `has_<noun>()` only for
+  content/children. Do not use `get_*`, `_on`, `_value`; if builder and getter collide, keep
+  the bare getter and name the builder `with_<noun>`.
+- **Events**: zero-argument events take the message directly, `on_click(Msg::Save)` where
+  `Msg: Clone`; value events take a function, `on_change(|text| Msg::TextChanged(text))`;
+  a computed zero-argument message uses `on_click_with(|| Msg::Pick(item))`, never a `_msg`
+  suffix. Handlers are `impl Fn(...) -> M + 'static` (or `Option<M>`), never `fn` pointers,
+  so they can capture app state.
+- **Selection**: `selected() -> Option<T>`, `set_selected(Option<T>)`, and
+  `selected_rows() -> Vec<T>` for item selection; `selection()`/`set_selection` only for
+  text ranges and free-form sets. Always-one tab/page selectors use
+  `selected_index()`/`set_selected_index(usize)`.
+- **Indices**: positions are 0-based `usize`; use `Option<usize>` when no selection is
+  possible, a newtype (`NodeId`, `PropertyId`, `DesignId`, `MdiWindowId`, `MarkId`) for a
+  stable identity, and `i32 tab_order` (not `tab_index`) for desktop tab order.
+- **Labels**: `caption` for visible control/item/window captions; `text` for editable, cell,
+  and status content; `name` for identifiers; there is no `title` synonym for a caption.
+- **Images**: `Image` is a bitmap, `ImageList` an indexed strip, `icon` window/form/MDI
+  chrome, `image` content or an `ImageList` index; the headless frame is `testing::Screenshot`.
+- **Fonts**: a font is a `Font` plus a separate point size `u16`; pass `font`/`font_size`
+  (and `set_font`/`set_font_size`) rather than a `(Font, u16)` tuple.
+- **Errors**: every fallible public I/O, parse, or normalization API returns
+  `Result<T, bevel::Error>` with a meaningful `ErrorKind`; `Option` is for lookup/absence
+  only. Layout loaders use the same error type as themes and schemes.
+- **Layout persistence**: each persistable layout is `XxxLayout` with `save() -> String` and
+  `load(&str) -> Result<Self, bevel::Error>`; hosts expose
+  `layout()`/`apply_layout(&XxxLayout) -> bool`/`reset_layout() -> bool`, and `Ui` wrappers
+  follow the same `layout`/`apply_*_layout`/`save_*_layout`/`reset_*_layout` names.
+- **Dialogs**: `Ui::<name>_dialog` entry points with typed `...DialogOptions` and typed result
+  callbacks; a modal dialog returns `FormId`, a modeless controller is returned by value and
+  exposes `.form()`.
+- **Geometry**: widget/form rectangles use `bounds(x, y, width, height)`/`set_bounds`; scalar
+  range controls use `position(i32)`/`set_position`, `ScrollBox` uses `scroll_position`.
+- **Generics**: `M` appears only on widgets that actually emit messages (stored callbacks or
+  message-carrying menus). Widgets without events stay non-generic, and a preview that only
+  renders a menu does not carry the menu's message type.
+
 ## 4. Layout
 
 All positions are in **logical pixels at 96 DPI** (see §8).
