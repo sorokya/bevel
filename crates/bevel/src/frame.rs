@@ -324,6 +324,19 @@ pub enum BorderStyle {
     ToolWindow,
 }
 
+/// The caption buttons a frame shows when the app overrides its border's defaults.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct CaptionButtons {
+    /// `WS_SYSMENU`: the close button and the system menu.
+    pub system_menu: bool,
+    /// `WS_MINIMIZEBOX`: a minimize button.
+    pub minimize: bool,
+    /// `WS_MAXIMIZEBOX`: a maximize button.
+    pub maximize: bool,
+    /// `DS_CONTEXTHELP`: the "?" help button.
+    pub context_help: bool,
+}
+
 /// The computed frame geometry of one window.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct FrameLayout {
@@ -598,6 +611,43 @@ impl FrameLayout {
             (_, _, true, _) => Edge::West,
             _ => Edge::East,
         })
+    }
+
+    /// Rebuilds the caption buttons from an app's dialog-style flags. A fixed dialog keeps
+    /// its caption metrics; only the buttons change. No system menu means no buttons at all,
+    /// as Win32 hides them when `WS_SYSMENU` is clear.
+    pub(crate) fn set_caption_buttons(&mut self, sizes: &FrameSizes, buttons: CaptionButtons) {
+        let Some((_, close)) = self
+            .buttons
+            .iter()
+            .find(|(button, _)| *button == CaptionButton::Close)
+            .copied()
+        else {
+            self.buttons.clear();
+            return;
+        };
+        let middle = close.translate(Point::new(-(sizes.close_gap + close.width), 0));
+        let left = middle.translate(Point::new(-(sizes.button_gap + close.width), 0));
+        let help = Rect::new(
+            close.x - 2 - close.width,
+            close.y,
+            close.width,
+            close.height,
+        );
+        let mut rebuilt = Vec::new();
+        if buttons.context_help {
+            rebuilt.push((CaptionButton::Help, help));
+        }
+        if buttons.system_menu {
+            if buttons.minimize {
+                rebuilt.push((CaptionButton::Minimize, left));
+            }
+            if buttons.maximize {
+                rebuilt.push((CaptionButton::Maximize, middle));
+            }
+            rebuilt.push((CaptionButton::Close, close));
+        }
+        self.buttons = rebuilt;
     }
 
     /// Adds a help button left of the close button, as XP property sheets have.

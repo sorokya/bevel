@@ -229,6 +229,9 @@ pub(crate) struct Form<M> {
     pub border: crate::frame::BorderStyle,
     /// Whether the dialog frame has a help button (XP property sheets do).
     pub show_help: bool,
+    /// App-overridden caption buttons (a designed dialog's DS_MODALFRAME style bits), or
+    /// `None` for the border's default set.
+    pub caption_buttons: Option<crate::frame::CaptionButtons>,
     /// The form this one is modal to: the owner takes no input while this is open.
     pub owner: Option<FormId>,
     /// Opens centered on the screen (VCL's `poScreenCenter`).
@@ -285,7 +288,9 @@ impl<M> Form<M> {
         let mut layout = FrameLayout::new(outer, state, &sizes, self.border);
         layout.icon = self.icon.is_some();
         layout.close_enabled = self.on_result.is_none() || self.close_result.is_some();
-        if self.show_help
+        if let Some(buttons) = self.caption_buttons {
+            layout.set_caption_buttons(&sizes, buttons);
+        } else if self.show_help
             && matches!(
                 self.border,
                 crate::frame::BorderStyle::Dialog | crate::frame::BorderStyle::ResizableDialog
@@ -388,6 +393,7 @@ impl<M: Send + 'static> Ui<M> {
             on_context_menu: None,
             border: crate::frame::BorderStyle::default(),
             show_help: false,
+            caption_buttons: None,
             owner: None,
             centered: false,
             on_result: None,
@@ -2329,6 +2335,24 @@ impl<M: Send + 'static> FormBuilder<'_, M> {
     /// nothing yet; the art and hit test are in place for a help handler in a later item.
     pub fn help(mut self, show: bool) -> Self {
         self.form().show_help = show;
+        self
+    }
+
+    /// Overrides a dialog frame's caption buttons, for a form that mirrors a designed
+    /// dialog's `DS_MODALFRAME` style bits. No system menu hides the close button too.
+    pub fn caption_buttons(
+        mut self,
+        system_menu: bool,
+        minimize: bool,
+        maximize: bool,
+        context_help: bool,
+    ) -> Self {
+        self.form().caption_buttons = Some(crate::frame::CaptionButtons {
+            system_menu,
+            minimize,
+            maximize,
+            context_help,
+        });
         self
     }
 

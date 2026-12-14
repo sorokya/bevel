@@ -474,6 +474,21 @@ impl<M: 'static> TreeView<M> {
         Some(&self.nodes.get(id)?.data.key)
     }
 
+    /// Replaces a node's image (VCL's `ImageIndex`). Silent; the app changes it from an
+    /// expand/collapse message to show open and closed folders.
+    pub fn set_image(&mut self, id: NodeId, image: Option<usize>) {
+        if let Some(node) = self.nodes.get_mut(id) {
+            node.data.image = image;
+        }
+    }
+
+    /// Replaces a node's selected image (VCL's `SelectedIndex`). Silent.
+    pub fn set_selected_image(&mut self, id: NodeId, image: Option<usize>) {
+        if let Some(node) = self.nodes.get_mut(id) {
+            node.data.selected_image = image;
+        }
+    }
+
     /// The first node with `key`.
     pub fn find(&self, key: &str) -> Option<NodeId> {
         self.nodes

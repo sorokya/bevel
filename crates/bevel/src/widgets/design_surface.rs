@@ -358,6 +358,8 @@ pub struct DesignSurface<M> {
     base: Base,
     form: Size,
     caption: String,
+    frame_style: BorderStyle,
+    caption_buttons: Option<frame::CaptionButtons>,
     form_color: Option<Color>,
     grid: i32,
     show_grid: bool,
@@ -429,6 +431,8 @@ impl<M: 'static> DesignSurface<M> {
             base: Base::with_size(480, 360),
             form: Size::new(320, 200),
             caption: String::new(),
+            frame_style: BorderStyle::Sizeable,
+            caption_buttons: None,
             form_color: None,
             grid: GRID_STEP,
             show_grid: true,
@@ -462,6 +466,50 @@ impl<M: 'static> DesignSurface<M> {
 
     pub fn set_form_caption(&mut self, caption: impl Into<String>) {
         self.caption = caption.into();
+    }
+
+    /// The frame a designed dialog wears: a fixed dialog frame for a `DS_MODALFRAME`
+    /// template, sizeable for a form.
+    pub fn frame_style(mut self, style: BorderStyle) -> Self {
+        self.frame_style = style;
+        self
+    }
+
+    pub fn set_frame_style(&mut self, style: BorderStyle) {
+        self.frame_style = style;
+    }
+
+    /// The caption buttons a designed dialog's style bits request. `None` keeps the frame
+    /// style's default set.
+    pub fn caption_buttons(
+        mut self,
+        system_menu: bool,
+        minimize: bool,
+        maximize: bool,
+        context_help: bool,
+    ) -> Self {
+        self.caption_buttons = Some(frame::CaptionButtons {
+            system_menu,
+            minimize,
+            maximize,
+            context_help,
+        });
+        self
+    }
+
+    pub fn set_caption_buttons(
+        &mut self,
+        system_menu: bool,
+        minimize: bool,
+        maximize: bool,
+        context_help: bool,
+    ) {
+        self.caption_buttons = Some(frame::CaptionButtons {
+            system_menu,
+            minimize,
+            maximize,
+            context_help,
+        });
     }
 
     /// The designed form's client size in logical pixels; the frame is drawn around it.
@@ -1447,7 +1495,10 @@ impl<M: 'static> DesignSurface<M> {
         let client = logical_client.translate(origin);
         let sizes = FrameSizes::resolve(cx.scheme, cx.theme);
         let outer = sizes.outer_for_client(client);
-        let layout = FrameLayout::new(outer, WindowState::Normal, &sizes, BorderStyle::Sizeable);
+        let mut layout = FrameLayout::new(outer, WindowState::Normal, &sizes, self.frame_style);
+        if let Some(buttons) = self.caption_buttons {
+            layout.set_caption_buttons(&sizes, buttons);
+        }
         frame::paint(
             cx,
             &layout,
