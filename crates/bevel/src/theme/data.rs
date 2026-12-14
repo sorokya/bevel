@@ -129,6 +129,10 @@ pub struct ThemeMetrics {
     pub border_width: i32,
     /// A window caption's height.
     pub caption_height: i32,
+    /// A maximized window's visible caption height; 0 uses `caption_height` minus the
+    /// resizable frame width. Vista's 9 px frame hides 8 px of the caption, leaving 20.
+    #[serde(default)]
+    pub maximized_caption_height: i32,
     /// A fixed dialog's border width; Classic uses 3 pixels.
     #[serde(default = "default_fixed_border_width")]
     pub fixed_border_width: i32,
@@ -411,6 +415,7 @@ impl From<Metrics> for ThemeMetrics {
         Self {
             border_width: metrics.border_width,
             caption_height: metrics.caption_height,
+            maximized_caption_height: 0,
             caption_button_width: metrics.caption_button_width,
             scrollbar_size: metrics.scrollbar_size,
             field_border: 2,
@@ -1543,6 +1548,7 @@ fn validate_metrics(file: &str, metrics: &ThemeMetrics) -> Result<(), Error> {
             "tool_caption_button_right",
             metrics.tool_caption_button_right,
         ),
+        ("maximized_caption_height", metrics.maximized_caption_height),
         ("caption_button_width", metrics.caption_button_width),
         ("caption_button_height", metrics.caption_button_height),
         (

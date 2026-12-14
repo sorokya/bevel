@@ -1869,10 +1869,11 @@ mod vista_widgets {
     /// The ink rows of the first bar item's label.
     fn first_bar_item_ink(h: &mut Harness<Menus>) -> (i32, i32) {
         let form = h.form_rect(h.app().form).expect("the form is laid out");
-        let x0 = form.x + 4 + 2;
-        let x1 = form.x + 4 + 40;
-        let y0 = form.y + 4 + 19;
-        let y1 = y0 + 19;
+        // Stay inside the hot item's 1 px dark outline so its border is not counted as ink.
+        let x0 = form.x + 4 + 8;
+        let x1 = form.x + 4 + 32;
+        let y0 = form.y + 4 + 19 + 8;
+        let y1 = y0 + 7;
         let image = h.render();
         let mut top = i32::MAX;
         let mut bottom = i32::MIN;
@@ -2477,15 +2478,24 @@ mod frame_geometry {
             let outer = h.form_rect(form).expect("the form's outer rect");
             let image = h.render();
             let s = scale as i32;
-            for (x, y) in [(0, 0), (outer.width * s - s, 0)] {
-                for dx in 0..s {
-                    for dy in 0..s {
-                        assert_eq!(
-                            image.pixel((x + dx) as u32, (y + dy) as u32),
-                            DESKTOP,
-                            "scale {scale}: top corner ({x},{y}) must be transparent"
-                        );
-                    }
+            // The measured Vista Basic top-left corner is rounded (the desktop shows
+            // through); the top-right is square, with the cyan glow inside a dark corner.
+            for dx in 0..s {
+                for dy in 0..s {
+                    assert_eq!(
+                        image.pixel(dx as u32, dy as u32),
+                        DESKTOP,
+                        "scale {scale}: the top-left corner must be transparent"
+                    );
+                }
+            }
+            for dx in 0..s {
+                for dy in 0..s {
+                    assert_eq!(
+                        image.pixel((outer.width * s - s + dx) as u32, dy as u32),
+                        DESKTOP,
+                        "scale {scale}: the top-right corner must be transparent"
+                    );
                 }
             }
             assert_ne!(
@@ -2500,7 +2510,7 @@ mod frame_geometry {
             );
             // The Vista frame's 8 px bottom band starts below the side bands, which must
             // continue into their corners rather than stopping at the first bottom row.
-            let side_y = (outer.height - 9) * s;
+            let side_y = (outer.height - 10) * s;
             let corner_y = (outer.height - 8) * s;
             // Compare the band fills, not the outer glow lines, which the bottom band owns.
             for column in 2..4 {
@@ -2522,6 +2532,48 @@ mod frame_geometry {
                     assert!(
                         a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 2),
                         "scale {scale}: right border must continue through its bottom corner: {a:?} vs {b:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// Vista's top-right corner is the mirror of the top-left: both rims are a five-row
+    /// hard staircase (offsets 4, 2, 1, 1, 0) and everything outside either curve is
+    /// transparent, so a native alpha surface shows the desktop there too.
+    #[test]
+    fn vista_top_right_rim_mirrors_the_top_left() {
+        for scale in [1, 2] {
+            let (mut h, form) = frames::<VistaFrame>(scale);
+            let outer = h.form_rect(form).expect("the form's outer rect");
+            let image = h.render();
+            let s = scale as i32;
+            for row in 0..5 {
+                let y = (outer.y + row) as u32;
+                let left = (outer.x * s..outer.right() * s)
+                    .find(|&x| image.pixel(x as u32, y) != DESKTOP)
+                    .unwrap_or_else(|| panic!("scale {scale}: row {row} has no rim"));
+                let right = (outer.x * s..outer.right() * s)
+                    .rev()
+                    .find(|&x| image.pixel(x as u32, y) != DESKTOP)
+                    .unwrap_or_else(|| panic!("scale {scale}: row {row} has no rim"));
+                assert_eq!(
+                    left - outer.x * s,
+                    outer.right() * s - 1 - right,
+                    "scale {scale}: row {row} rim offsets differ (left {left}, right {right})"
+                );
+                for x in outer.x * s..left {
+                    assert_eq!(
+                        image.pixel(x as u32, y),
+                        DESKTOP,
+                        "scale {scale}: row {row} is not transparent left of the rim"
+                    );
+                }
+                for x in right + 1..outer.right() * s {
+                    assert_eq!(
+                        image.pixel(x as u32, y),
+                        DESKTOP,
+                        "scale {scale}: row {row} is not transparent right of the rim"
                     );
                 }
             }
@@ -2623,7 +2675,7 @@ mod frame_geometry {
     /// glyph on the caption; hot and pressed add the button face. The close button's red face
     /// is inset one pixel horizontally and its normal state is 26×12 inside a 28×15 cell.
     #[test]
-    fn vista_caption_buttons_are_glyphs_when_normal() {
+    fn vista_caption_buttons_have_glass_faces() {
         let (mut h, form) = frames::<VistaFrame>(1);
         let outer = h.form_rect(form).expect("the form's outer rect");
         let metrics = *h.ui().theme().expect("theme").metrics();
@@ -2631,17 +2683,18 @@ mod frame_geometry {
         let close = caption_button_cell(outer, &metrics, 2);
         let image = h.render();
         let caption_at = |y: i32| image.pixel((min.x - 2) as u32, y as u32);
-        // The cell's corner is caption, not a 28×15 button face.
-        assert_eq!(image.pixel(min.x as u32, min.y as u32), caption_at(min.y));
-        assert_eq!(
+        // The normal button is the full 28x15 glass plate measured on the VM capture, not
+        // just a glyph on the caption.
+        assert_ne!(image.pixel(min.x as u32, min.y as u32), caption_at(min.y));
+        assert_ne!(
             image.pixel((min.x + 2) as u32, (min.y + 2) as u32),
             caption_at(min.y + 2)
         );
-        // The glyph itself is present.
+        // The white minimise bar is present inside the plate.
         let glyph = (min.x + 14) as u32;
         assert_ne!(
-            image.pixel(glyph, (min.y + 9) as u32),
-            caption_at(min.y + 9)
+            image.pixel(glyph, (min.y + 8) as u32),
+            image.pixel((min.x + 4) as u32, (min.y + 8) as u32)
         );
 
         // The close face is 26×12 inside its 28×15 cell: one border pixel either side and a
@@ -2677,8 +2730,8 @@ mod frame_geometry {
         );
         assert_eq!(
             bottom,
-            Some(close.y + 12),
-            "the close face is 12 pixels tall"
+            Some(close.y + 13),
+            "the close face is 13 pixels tall"
         );
 
         // Hot draws the full cell face; pressed deepens it.

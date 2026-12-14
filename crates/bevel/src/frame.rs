@@ -33,6 +33,8 @@ pub(crate) struct FrameSizes {
     resizable_border: i32,
     fixed_border: i32,
     caption_height: i32,
+    /// The visible caption height when maximized; 0 derives it from the frame width.
+    maximized_caption_height: i32,
     fixed_caption_height: i32,
     button: Size,
     /// A fixed dialog's close button size (Vista's 42×15 single close).
@@ -75,6 +77,7 @@ impl FrameSizes {
             resizable_border: border,
             fixed_border: 3,
             caption_height: metrics.caption_height,
+            maximized_caption_height: 0,
             fixed_caption_height: metrics.caption_height,
             button: metrics.caption_button(),
             fixed_button: metrics.caption_button(),
@@ -103,6 +106,7 @@ impl FrameSizes {
             resizable_border: metrics.border_width.max(0) + 3,
             fixed_border: metrics.fixed_border_width.max(0),
             caption_height: metrics.caption_height.max(0),
+            maximized_caption_height: metrics.maximized_caption_height.max(0),
             fixed_caption_height: if metrics.fixed_caption_height > 0 {
                 metrics.fixed_caption_height
             } else {
@@ -360,7 +364,11 @@ impl FrameLayout {
             && !sizes.from_classic;
         let caption_height = match style {
             BorderStyle::Sizeable if hidden_frame => {
-                (sizes.caption_height - sizes.resizable_border).max(0)
+                if sizes.maximized_caption_height > 0 {
+                    sizes.maximized_caption_height
+                } else {
+                    (sizes.caption_height - sizes.resizable_border).max(0)
+                }
             }
             BorderStyle::Sizeable => sizes.caption_height,
             BorderStyle::Dialog | BorderStyle::ResizableDialog => sizes.fixed_caption_height,
