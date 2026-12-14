@@ -54,7 +54,20 @@ View to reopen a closed pane, and Window → Reset Layout to restore the default
   and `Memo::on_caret` keeps the Ln/Col/Ch status in step with the keyboard and mouse.
 - **Solution Explorer** is a `TreeView` with a small toolbar; selecting `Form1.cs` opens the
   designer and shows the form's properties, `AssemblyInfo.cs` opens the code page.
-  **Class View** is a second tree. The two are bottom tabs in the top-right group.
+- **Class View** is a real code browser next to Solution Explorer in the top-right group. Its
+  toolbar has a Sort By Type / Alphabetically / By Access dropdown and a New Folder button.
+  The tree comes from the actual `Form1.cs` text: `BevelApp1 → {} BevelApp1 → Form1 →
+  Bases and Interfaces → Form`, then the members with original access-badged 16×16 glyphs.
+  By Access groups them under Public/Protected/Private. Enter or a double-click opens a
+  member's line and selects its name; selecting one fills the Properties window with read-only
+  Name, Access, Type and Line rows. Typing in the editor rescans the tree after a 250 ms idle
+  timer. The scanner is the shared `examples/shared/outline.rs`.
+- **Object Browser** is a document opened by View → Other Windows → Object Browser
+  (Ctrl+Alt+J): a Browse combo (Active Project/Selected Components), the BevelApp1, System
+  and System.Windows.Forms assemblies with a hand-written catalogue of types, a member
+  ListView, and a description pane whose signature line is bold above an indented summary.
+  **Find Symbol** (Edit → Find Symbol, Alt+F12) has Find what, Look in, Match case and whole
+  word, and lists its matches in the Find Symbol Results bottom tool window.
 - **Properties** has the object combo, a Categorized/Alphabetic toolbar, a real
   [`PropertyGrid`] with category rows and a description pane, and the form/control properties.
   The grid uses the new categorized row API: category bands span both columns, expand and
@@ -205,6 +218,13 @@ and Vista UI faces and OFL-1.1 for the Vista menu/caption faces and bevel Mono. 
   window, and regenerates the C# `MenuItem` lines (`workbench_menu_designer` in each theme);
 - dragging a control updates X/Y and the grid follows, undo restores it; selecting Toolbox
   items places a control and a tray Timer, and undo/redo round-trip them;
+- the shared C# scanner finds the namespace, usings, Form1, its base and members; the Class
+  View tree shows BevelApp1/{} BevelApp1/Form1/Bases and Interfaces and the member captions,
+  opening a member selects `button1_Click`, and By Type/Alphabetically/By Access reorder it;
+- editing Form1.cs adds a Class View member after the 250 ms timer; the Object Browser lists
+  the three assemblies, Button's members and the bold `PerformClick` description, and Find
+  Symbol lists the `Button`/`button1` matches in its results window;
+  `workbench_class_view` and `workbench_object_browser` (plus `_xp`/`_vista`) snapshot them;
 - the Start Page's recent-project row opens the designer, the Solution Explorer switches
   documents, and the Task List jumps the code caret;
 - Build → Build Solution appends to Output on the timer and reaches the success line

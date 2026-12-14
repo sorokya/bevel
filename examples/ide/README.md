@@ -60,6 +60,17 @@ writing it to disk, including floating rectangles and auto-hide state.
   inserts for/if/try templates, `(` shows the parameter list with the current argument bold,
   and the Ln/Col status follows the caret through `Memo::on_caret`. Find/replace is still
   missing.
+- **Code Explorer** is a real left `DockPanel` (docked beside the editor and movable like
+  any pane) driven by the actual Unit1.h/Unit1.cpp text. `Unit1.h` shows Classes → Form1 →
+  Published/Public/Private member groups and an Includes node; `Unit1.cpp` shows the
+  definitions it contains and its Includes. Enter or a double-click jumps the matching code
+  page to the line and selects the name; moving the caret selects the matching node. A
+  250 ms idle timer rescans after typing, so a new method or field appears when you pause.
+  Right-click offers New Method (adds a declaration and an empty body to both files), Rename
+  (a small modal that rewrites the identifier in both files) and Refresh. The outline scanner
+  is the shared `examples/shared/outline.rs`; it is a small line recogniser, not a parser.
+  The 16×16 class/method/field/property/event/namespace glyphs and their public/protected/
+  private badges are original drawings in `src/glyphs.rs`.
 - **Debugging** is a scripted simulation over the same Unit1.cpp text. F5 or a gutter click
   toggles a red breakpoint dot in a 26 px mark margin; the breakpoint row is painted red with
   white text through `Memo::set_line_mark`/`set_line_highlight`, and a stopped line turns
@@ -133,6 +144,13 @@ and Vista UI faces and OFL-1.1 for the Vista menu/caption faces and bevel Mono. 
 - double-clicking `MainMenu1` opens the Menu Designer, its dotted slots create `File` and
   `Exit` through the Object Inspector, the context commands insert and delete, and Unit1.h
   gains the `TMenuItem` declarations (`ide_menu_designer` in each theme);
+- the shared scanner finds Form1, its access groups and the six .cpp definitions in the demo
+  sources, and the Code Explorer tree has the expected class/access/member/include keys;
+- Enter and a double-click on Code Explorer nodes open the right page and select the name,
+  the caret selects the matching node, and an edited header appears after the 250 ms timer;
+- New Method adds `NewMethod` to Unit1.h and Unit1.cpp, and Rename rewrites
+  `Button1Click`/`void Form1::Button1Click()` in both texts; `ide_code_explorer`,
+  `_xp` and `_vista` snapshot the pane in each theme;
 - the project tree switches the code pages and selects the form;
 - Project Options moves forms between the dual lists, applies the Application title to the
   Run status, and keeps the committed state across reopening while Cancel discards it;

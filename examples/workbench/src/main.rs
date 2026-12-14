@@ -15,10 +15,13 @@
 //! colouring). Classic is the default theme; View → Theme switches the window to XP or Vista
 //! and back.
 
+mod browser;
 mod debug;
 mod glyphs;
 mod new_project;
 mod options;
+#[path = "../../shared/outline.rs"]
+mod outline;
 
 use bevel::{
     FileDialog, FileDialogAction, FileDialogOptions, FileDialogResult, FileFilter, FileSystem,
@@ -104,6 +107,11 @@ mod prop {
     pub const MENU_ENABLED: PropertyId = PropertyId::new(43);
     pub const MENU_SHORTCUT: PropertyId = PropertyId::new(44);
     pub const MENU_VISIBLE: PropertyId = PropertyId::new(45);
+    // A Class View member's read-only attributes.
+    pub const CLASS_NAME: PropertyId = PropertyId::new(60);
+    pub const CLASS_ACCESS: PropertyId = PropertyId::new(61);
+    pub const CLASS_TYPE: PropertyId = PropertyId::new(62);
+    pub const CLASS_LINE: PropertyId = PropertyId::new(63);
 }
 
 /// Edit menu item indices (separators count), for Undo/Redo/Delete state.
@@ -124,8 +132,8 @@ mod view {
     pub const OUTPUT: usize = 5;
     pub const TASK: usize = 6;
     pub const FIND: usize = 7;
-    pub const TOOLBARS: usize = 9;
-    pub const THEME: usize = 10;
+    pub const TOOLBARS: usize = 10;
+    pub const THEME: usize = 11;
 }
 
 const BORDERS: [&str; 3] = ["None", "FixedSingle", "Fixed3D"];
@@ -163,6 +171,59 @@ impl ThemeChoice {
         }
     }
 }
+
+/// How the Class View orders a type's members.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClassSort {
+    /// Bases and Interfaces first, then members grouped by kind (VS.NET's default).
+    Type,
+    /// Members in alphabetical order.
+    Alphabetic,
+    /// Members under Public/Protected/Private group nodes.
+    Access,
+}
+
+impl ClassSort {
+    fn name(self) -> &'static str {
+        match self {
+            ClassSort::Type => "Sort By Type",
+            ClassSort::Alphabetic => "Alphabetically",
+            ClassSort::Access => "By Access",
+        }
+    }
+}
+
+/// The Class View member whose read-only attributes the Properties window shows.
+#[derive(Clone)]
+struct ClassSelection {
+    owner: String,
+    name: String,
+    kind: outline::Kind,
+    access: outline::Access,
+    type_name: String,
+    line: usize,
+}
+
+/// The Object Browser's widgets, created the first time the document is opened.
+struct ObjectBrowser {
+    doc: Handle<DockPanel>,
+    browse: Handle<ComboBox<Msg>>,
+    tree: Handle<TreeView<Msg>>,
+    members: Handle<ListView<Msg>>,
+    description: Handle<Memo<Msg>>,
+}
+
+/// The modal Find Symbol dialog's widgets.
+struct FindSymbolDialog {
+    form: FormId,
+    what: Handle<ComboBox<Msg>>,
+    look_in: Handle<ComboBox<Msg>>,
+    match_case: Handle<CheckBox<Msg>>,
+    whole_word: Handle<CheckBox<Msg>>,
+}
+
+/// How long after the last keystroke the C# outline rescans.
+const OUTLINE_DELAY: Duration = Duration::from_millis(250);
 
 /// What a placed design control is. `Form` is the designed form itself (index 0).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -553,6 +614,28 @@ pub enum Msg {
     Project(Option<NodeId>),
     /// A Class View selection.
     Class(Option<NodeId>),
+    /// A Class View node opened with Enter or a double-click.
+    ClassActivated,
+    /// The Class View toolbar's sort choice.
+    ClassSort(ClassSort),
+    /// The Class View toolbar's New Folder button.
+    ClassNewFolder,
+    /// The idle debounce elapsed: re-read Form1.cs and rebuild the Class View.
+    OutlineRefresh,
+    /// View → Other Windows → Object Browser.
+    ShowObjectBrowser,
+    /// The Object Browser's Browse combo changed.
+    BrowserScope(Option<usize>),
+    /// The Object Browser's tree selected an assembly or type.
+    BrowserTree(Option<NodeId>),
+    /// The Object Browser's member list selected a row.
+    BrowserMember(Option<usize>),
+    /// Edit → Find Symbol (Alt+F12).
+    ShowFindSymbol,
+    /// The Find Symbol dialog closed with OK or Cancel.
+    FindSymbolResult(bevel::ModalResult),
+    /// A Find Symbol Results row was activated.
+    SymbolActivated(usize),
     /// A Task List row activated.
     TaskActivated(usize),
     /// A Find Results row activated.
@@ -632,6 +715,18 @@ pub struct Workbench {
     toolbox: Handle<TreeView<Msg>>,
     solution: Handle<TreeView<Msg>>,
     class_view: Handle<TreeView<Msg>>,
+    class_sort: ClassSort,
+    class_selection: Option<ClassSelection>,
+    class_folders: Vec<String>,
+    outline: outline::Outline,
+    outline_timer: Option<TimerId>,
+    object_browser: Option<ObjectBrowser>,
+    browser_type: Option<&'static browser::Type>,
+    browser_scope: usize,
+    find_symbol_dialog: Option<FindSymbolDialog>,
+    symbol_panel: Option<Handle<DockPanel>>,
+    symbol_list: Option<Handle<ListView<Msg>>>,
+    symbol_hits: Vec<browser::Hit>,
     task_list: Handle<ListView<Msg>>,
     find_list: Handle<ListView<Msg>>,
     output: Handle<Memo<Msg>>,
@@ -908,7 +1003,13 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
                         .shortcut(Shortcut::new(Key::F(12), Modifiers::NONE)),
                 )
                 .item(item("&Replace...", Msg::ShowReplace).shortcut(Shortcut::ctrl('h')))
-                .item(item("&Go To...", Msg::Status("Go To")).shortcut(Shortcut::ctrl('g'))),
+                .item(item("&Go To...", Msg::Status("Go To")).shortcut(Shortcut::ctrl('g')))
+                .separator()
+                .item(
+                    MenuItem::new("Find &Symbol...")
+                        .shortcut(Shortcut::new(Key::F(12), Modifiers::ALT))
+                        .on_click(Msg::ShowFindSymbol),
+                ),
         )
         .submenu(
             "&View",
@@ -1011,6 +1112,21 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
                             },
                         ))
                         .on_click(Msg::TogglePane("find")),
+                )
+                .submenu(
+                    "&Other Windows",
+                    Menu::new().item(
+                        MenuItem::new("&Object Browser")
+                            .shortcut(Shortcut::new(
+                                Key::Char('j'),
+                                Modifiers {
+                                    ctrl: true,
+                                    alt: true,
+                                    ..Modifiers::NONE
+                                },
+                            ))
+                            .on_click(Msg::ShowObjectBrowser),
+                    ),
                 )
                 .separator()
                 .submenu(
@@ -1580,6 +1696,72 @@ fn cs_signatures(context: &SignatureContext<'_>) -> Vec<Signature> {
     }
 }
 
+fn class_kind_rank(kind: outline::Kind) -> u8 {
+    match kind {
+        outline::Kind::Class => 0,
+        outline::Kind::Namespace => 1,
+        outline::Kind::Method => 2,
+        outline::Kind::Property => 3,
+        outline::Kind::Field => 4,
+        outline::Kind::Event => 5,
+    }
+}
+
+/// Class View's caption for a member: a method shows its parameter list, a field/property
+/// its type. The node key carries the owner and name for navigation.
+fn add_class_member(
+    tree: &mut TreeView<Msg>,
+    parent: NodeId,
+    ty: &outline::Type,
+    member: &outline::Member,
+) {
+    let signature = &member.signature;
+    let caption = if member.kind == outline::Kind::Method {
+        signature
+            .find('(')
+            .map(|open| format!("{}{}", member.name, &signature[open..]))
+            .unwrap_or_else(|| member.name.clone())
+    } else if member.kind == outline::Kind::Field || member.kind == outline::Kind::Property {
+        format!("{} : {}", member.name, member.type_name)
+    } else {
+        member.name.clone()
+    };
+    tree.add_child(
+        parent,
+        TreeNode::new(caption)
+            .key(format!("member:{}:{}", ty.name, member.name))
+            .image(glyphs::member_image(member.kind, member.access)),
+    );
+}
+
+fn browser_kind(name: &str) -> outline::Kind {
+    match name {
+        "Field" => outline::Kind::Field,
+        "Property" => outline::Kind::Property,
+        "Event" => outline::Kind::Event,
+        "Class" => outline::Kind::Class,
+        "Namespace" => outline::Kind::Namespace,
+        _ => outline::Kind::Method,
+    }
+}
+
+fn browser_access(name: &str) -> outline::Access {
+    match name {
+        "Protected" => outline::Access::Protected,
+        "Private" => outline::Access::Private,
+        "Published" => outline::Access::Published,
+        _ => outline::Access::Public,
+    }
+}
+
+/// Bold signatures, ordinary summaries: the Object Browser indents the summary line, so
+/// the highlighter can tell the two apart without keeping state.
+fn browser_highlighter(line: &str, spans: &mut Vec<Span>) {
+    if !line.is_empty() && !line.starts_with(' ') {
+        spans.push(Span::new(0, line.chars().count(), Color::rgb(0x000080)).bold());
+    }
+}
+
 /// The line (1-based) containing `needle`, for the Task List's jumps.
 fn line_of(needle: &str) -> usize {
     CODE_SOURCE
@@ -1598,6 +1780,533 @@ fn line_offset(line: usize) -> usize {
 }
 
 impl Workbench {
+    /// Rebuilds the Class View from the live Form1.cs outline, keeping the selected key.
+    fn refresh_class_view(&mut self, ui: &mut Ui<Msg>) {
+        let selected = ui[self.class_view]
+            .selection()
+            .and_then(|node| ui[self.class_view].key(node).map(str::to_owned));
+        let tree = &mut ui[self.class_view];
+        tree.clear();
+        let project = tree.add_root(
+            TreeNode::new("BevelApp1")
+                .key("project")
+                .image(icon::SOLUTION),
+        );
+        for namespace in &self.outline.namespaces {
+            let namespace_node = tree.add_child(
+                project,
+                TreeNode::new(format!("{{}} {namespace}"))
+                    .key("namespace")
+                    .image(glyphs::member_image(
+                        outline::Kind::Namespace,
+                        outline::Access::Public,
+                    )),
+            );
+            if let Some(namespace_node) = namespace_node {
+                for ty in self
+                    .outline
+                    .types
+                    .iter()
+                    .filter(|ty| ty.namespace.as_deref() == Some(namespace.as_str()))
+                {
+                    let Some(class) = tree.add_child(
+                        namespace_node,
+                        TreeNode::new(&ty.name)
+                            .key(format!("type:{}", ty.name))
+                            .image(glyphs::member_image(outline::Kind::Class, ty.access)),
+                    ) else {
+                        continue;
+                    };
+                    if let Some(base) = &ty.base
+                        && let Some(bases) = tree.add_child(
+                            class,
+                            TreeNode::new("Bases and Interfaces")
+                                .key(format!("bases:{}", ty.name))
+                                .image(glyphs::icon::CLASS),
+                        )
+                    {
+                        tree.add_child(
+                            bases,
+                            TreeNode::new(base)
+                                .key(format!("base:{}:{}", ty.name, base))
+                                .image(glyphs::member_image(
+                                    outline::Kind::Class,
+                                    outline::Access::Public,
+                                )),
+                        );
+                        tree.expand(bases);
+                    }
+                    self.add_class_members(tree, class, ty);
+                    tree.expand(class);
+                }
+                for folder in &self.class_folders {
+                    tree.add_child(
+                        namespace_node,
+                        TreeNode::new(folder)
+                            .key(format!("folder:{folder}"))
+                            .image(icon::FOLDER),
+                    );
+                }
+                tree.expand(namespace_node);
+            }
+        }
+        tree.expand(project);
+        if let Some(key) = selected
+            && let Some(node) = tree.find(&key)
+        {
+            tree.select(Some(node));
+        }
+    }
+
+    /// Adds a type's members in the current Class View order.
+    fn add_class_members(&self, tree: &mut TreeView<Msg>, class: NodeId, ty: &outline::Type) {
+        let mut members: Vec<&outline::Member> = ty.members.iter().collect();
+        match self.class_sort {
+            ClassSort::Type => members.sort_by(|a, b| {
+                class_kind_rank(a.kind)
+                    .cmp(&class_kind_rank(b.kind))
+                    .then_with(|| a.name.cmp(&b.name))
+            }),
+            ClassSort::Alphabetic => members.sort_by(|a, b| a.name.cmp(&b.name)),
+            ClassSort::Access => {
+                for access in [
+                    outline::Access::Public,
+                    outline::Access::Protected,
+                    outline::Access::Private,
+                ] {
+                    let group_members: Vec<&outline::Member> = ty
+                        .members
+                        .iter()
+                        .filter(|member| member.access == access)
+                        .collect();
+                    if group_members.is_empty() {
+                        continue;
+                    }
+                    let Some(group) = tree.add_child(
+                        class,
+                        TreeNode::new(access.name())
+                            .key(format!("access:{}:{}", ty.name, access.name()))
+                            .image(icon::FOLDER),
+                    ) else {
+                        continue;
+                    };
+                    for member in group_members {
+                        add_class_member(tree, group, ty, member);
+                    }
+                    tree.expand(group);
+                }
+                return;
+            }
+        }
+        for member in members {
+            add_class_member(tree, class, ty, member);
+        }
+    }
+
+    /// The Class View selection: a member becomes the Properties window's read-only subject.
+    fn class_changed(&mut self, ui: &mut Ui<Msg>, node: Option<NodeId>) {
+        let key = node.and_then(|node| ui[self.class_view].key(node).map(str::to_owned));
+        let Some(key) = key else {
+            self.class_selection = None;
+            self.refresh_inspector(ui);
+            return;
+        };
+        if let Some(rest) = key.strip_prefix("member:")
+            && let Some((owner, name)) = rest.split_once(':')
+            && let Some(member) = self.outline.member(owner, name)
+        {
+            self.class_selection = Some(ClassSelection {
+                owner: owner.to_owned(),
+                name: member.name.clone(),
+                kind: member.kind,
+                access: member.access,
+                type_name: member.type_name.clone(),
+                line: member.line,
+            });
+        } else if let Some(name) = key.strip_prefix("type:")
+            && let Some(ty) = self.outline.type_named(name)
+        {
+            self.class_selection = Some(ClassSelection {
+                owner: ty.name.clone(),
+                name: ty.name.clone(),
+                kind: outline::Kind::Class,
+                access: ty.access,
+                type_name: ty.base.clone().unwrap_or_else(|| "Class".to_owned()),
+                line: ty.line,
+            });
+        } else {
+            self.class_selection = None;
+        }
+        self.refresh_inspector(ui);
+        if self.class_selection.is_some() {
+            ui[self.properties].select(prop::CLASS_NAME);
+        }
+        ui[self.status].set_text(
+            0,
+            self.class_selection
+                .as_ref()
+                .map_or_else(|| "Class View".to_owned(), |sel| sel.name.clone()),
+        );
+    }
+
+    /// Opens the selected Class View member in Form1.cs.
+    fn open_class_node(&mut self, ui: &mut Ui<Msg>) {
+        let Some(sel) = self.class_selection.clone() else {
+            return;
+        };
+        if sel.kind == outline::Kind::Class {
+            if let Some(ty) = self.outline.type_named(&sel.name) {
+                self.jump_code(ui, ty.line, ty.column, ty.name.chars().count());
+            }
+            return;
+        }
+        let Some(member) = self.outline.member(&sel.owner, &sel.name) else {
+            return;
+        };
+        self.jump_code(ui, member.line, member.column, member.name.chars().count());
+    }
+
+    /// Moves the code caret to a one-based line and selects the name there.
+    fn jump_code(&mut self, ui: &mut Ui<Msg>, line: usize, column: usize, length: usize) {
+        let text = ui[self.code].text().to_owned();
+        let offset: usize = text
+            .split('\n')
+            .take(line.saturating_sub(1))
+            .map(|source| source.chars().count() + 1)
+            .sum::<usize>()
+            + column;
+        ui.activate_panel(self.code_doc);
+        ui[self.code].set_caret(offset);
+        ui[self.code].select(offset, offset + length);
+        ui.focus(self.code);
+        self.update_position(ui);
+        ui[self.status].set_text(0, format!("Form1.cs ({line}, {})", column + 1));
+    }
+
+    fn schedule_outline(&mut self, ui: &mut Ui<Msg>) {
+        if let Some(timer) = self.outline_timer.take() {
+            ui.kill_timer(timer);
+        }
+        self.outline_timer = Some(ui.set_timer(OUTLINE_DELAY, Msg::OutlineRefresh));
+    }
+
+    /// Creates the Object Browser document on first use.
+    fn show_object_browser(&mut self, ui: &mut Ui<Msg>) {
+        if let Some(browser) = &self.object_browser {
+            ui.show_panel(browser.doc);
+            ui.activate_panel(browser.doc);
+            return;
+        }
+        let (doc, body) = ui.dock_document(
+            self.outer,
+            DockPanel::new("Object Browser").id("object_browser"),
+            Panel::new().bevel_outer(Bevel::None),
+        );
+        let browse_bar = ui.add(
+            body,
+            Panel::new()
+                .align(Align::Top)
+                .bounds(0, 0, 0, 28)
+                .bevel_outer(Bevel::None),
+        );
+        ui.add(browse_bar, Label::new("&Browse:").bounds(6, 7, 52, 14));
+        let browse = ui.add(
+            browse_bar,
+            ComboBox::new()
+                .style(ComboStyle::DropDownList)
+                .items(["Active Project", "Selected Components"])
+                .selected(self.browser_scope.min(1))
+                .bounds(62, 4, 190, 21)
+                .on_change(Msg::BrowserScope),
+        );
+        let description_bar = ui.add(
+            body,
+            Panel::new()
+                .align(Align::Bottom)
+                .bounds(0, 0, 0, 66)
+                .bevel_outer(Bevel::None),
+        );
+        let description = ui.add(
+            description_bar,
+            Memo::new("")
+                .read_only(true)
+                .align(Align::Client)
+                .word_wrap(true)
+                .scroll_bars(ScrollBars::Vertical)
+                .highlighter(browser_highlighter),
+        );
+        let split = ui.add(
+            body,
+            Panel::new().align(Align::Client).bevel_outer(Bevel::None),
+        );
+        let tree = ui.add(
+            split,
+            TreeView::new()
+                .align(Align::Left)
+                .bounds(0, 0, 210, 0)
+                .images(glyphs::images())
+                .hide_selection(false)
+                .on_change(Msg::BrowserTree),
+        );
+        let members = ui.add(
+            split,
+            ListView::new()
+                .align(Align::Client)
+                .images(glyphs::images())
+                .column(Column::new("Name").width(170))
+                .column(Column::new("Type").width(130))
+                .column(Column::new("Access").width(80))
+                .on_change(Msg::BrowserMember),
+        );
+        self.object_browser = Some(ObjectBrowser {
+            doc,
+            browse,
+            tree,
+            members,
+            description,
+        });
+        self.populate_browser_tree(ui);
+        ui.activate_panel(doc);
+        ui[self.status].set_text(0, "Object Browser");
+    }
+
+    fn populate_browser_tree(&mut self, ui: &mut Ui<Msg>) {
+        let Some(browser) = &self.object_browser else {
+            return;
+        };
+        let selected = ui[browser.tree]
+            .selection()
+            .and_then(|node| ui[browser.tree].key(node).map(str::to_owned));
+        let tree = &mut ui[browser.tree];
+        tree.clear();
+        for assembly in browser::ASSEMBLIES {
+            if self.browser_scope == 0 && assembly.name != "BevelApp1" {
+                continue;
+            }
+            let root = tree.add_root(
+                TreeNode::new(assembly.name)
+                    .key(format!("assembly:{}", assembly.name))
+                    .image(icon::SOLUTION),
+            );
+            for ty in assembly.types {
+                tree.add_child(
+                    root,
+                    TreeNode::new(ty.name)
+                        .key(format!("type:{}:{}", assembly.name, ty.full_name))
+                        .image(glyphs::member_image(
+                            outline::Kind::Class,
+                            outline::Access::Public,
+                        )),
+                );
+            }
+            tree.expand(root);
+        }
+        if let Some(key) = selected
+            && let Some(node) = tree.find(&key)
+        {
+            tree.select(Some(node));
+        }
+    }
+
+    fn browser_selected(&mut self, ui: &mut Ui<Msg>) {
+        let Some(browser) = &self.object_browser else {
+            return;
+        };
+        let key = ui[browser.tree]
+            .selection()
+            .and_then(|node| ui[browser.tree].key(node).map(str::to_owned));
+        let Some(key) = key else {
+            return;
+        };
+        let Some(rest) = key.strip_prefix("type:") else {
+            self.browser_type = None;
+            ui[browser.members].set_items(Vec::<ListItem>::new());
+            return;
+        };
+        let Some((assembly, full_name)) = rest.split_once(':') else {
+            return;
+        };
+        let ty = browser::ASSEMBLIES
+            .iter()
+            .find(|item| item.name == assembly)
+            .and_then(|item| item.types.iter().find(|ty| ty.full_name == full_name));
+        let Some(ty) = ty else {
+            return;
+        };
+        self.browser_type = Some(ty);
+        let items: Vec<ListItem> = ty
+            .members
+            .iter()
+            .map(|member| {
+                ListItem::new(member.name)
+                    .image(glyphs::member_image(
+                        browser_kind(member.kind),
+                        browser_access(member.access),
+                    ))
+                    .subitem(member.type_name)
+                    .subitem(member.access)
+            })
+            .collect();
+        ui[browser.members].set_items(items);
+        ui[browser.members].select(None);
+        self.show_browser_description(ui, ty.signature, ty.summary);
+        ui[self.status].set_text(0, ty.full_name);
+    }
+
+    fn browser_member_selected(&mut self, ui: &mut Ui<Msg>, row: Option<usize>) {
+        let (Some(ty), Some(row)) = (self.browser_type, row) else {
+            return;
+        };
+        let Some(member) = ty.members.get(row) else {
+            return;
+        };
+        self.show_browser_description(ui, member.signature, member.summary);
+        ui[self.status].set_text(0, format!("{}::{}", ty.full_name, member.name));
+    }
+
+    fn show_browser_description(&self, ui: &mut Ui<Msg>, signature: &str, summary: &str) {
+        let Some(browser) = &self.object_browser else {
+            return;
+        };
+        // The summary is indented so the description highlighter can tell it from the
+        // signature line without keeping any state.
+        ui[browser.description].set_text(format!("{signature}\r\n    {summary}"));
+        ui[browser.description].set_caret(0);
+    }
+
+    fn show_find_symbol(&mut self, ui: &mut Ui<Msg>) {
+        if self
+            .find_symbol_dialog
+            .as_ref()
+            .is_some_and(|dialog| ui.form_rect(dialog.form).is_some())
+        {
+            return;
+        }
+        let mut form = ui
+            .form()
+            .caption("Find Symbol")
+            .size(430, 210)
+            .border(bevel::BorderStyle::Dialog)
+            .modal(self.form)
+            .centered()
+            .on_result(Msg::FindSymbolResult);
+        form.add(Label::new("Find &what:").bounds(12, 12, 80, 14));
+        let what = form.add(
+            ComboBox::new()
+                .items(["Button", "Form", "Show", "Click"])
+                .bounds(12, 30, 396, 21),
+        );
+        form.add(Label::new("&Look in:").bounds(12, 60, 80, 14));
+        let look_in = form.add(
+            ComboBox::new()
+                .style(ComboStyle::DropDownList)
+                .items(["Active Project", "Selected Components", "All Components"])
+                .selected(2)
+                .bounds(12, 78, 396, 21),
+        );
+        let match_case = form.add(CheckBox::new("Match &case").bounds(12, 110, 120, 17));
+        let whole_word = form.add(CheckBox::new("Match &whole word").bounds(150, 110, 140, 17));
+        form.add(
+            Button::new("&Find")
+                .default(true)
+                .modal_result(bevel::ModalResult::Ok)
+                .bounds(250, 140, 75, 25),
+        );
+        form.add(
+            Button::new("Cancel")
+                .cancel(true)
+                .modal_result(bevel::ModalResult::Cancel)
+                .bounds(333, 140, 75, 25),
+        );
+        let form = form.id();
+        ui.focus(what);
+        self.find_symbol_dialog = Some(FindSymbolDialog {
+            form,
+            what,
+            look_in,
+            match_case,
+            whole_word,
+        });
+    }
+
+    fn run_find_symbol(&mut self, ui: &mut Ui<Msg>) {
+        let Some(dialog) = self.find_symbol_dialog.take() else {
+            return;
+        };
+        let query = ui[dialog.what].text().trim().to_owned();
+        let scope = ui[dialog.look_in].selection().unwrap_or(2);
+        let match_case = ui[dialog.match_case].is_checked();
+        let whole_word = ui[dialog.whole_word].is_checked();
+        if query.is_empty() {
+            ui[self.status].set_text(0, "Find Symbol: enter a name");
+            return;
+        }
+        self.symbol_hits = browser::find_symbols(&query, scope, match_case, whole_word);
+        if self.symbol_panel.is_none() {
+            let (panel, list) = ui.dock_tool(
+                self.outer,
+                DockPanel::new("Find Symbol Results").id("find_symbol"),
+                DockSide::Bottom,
+                ListView::new()
+                    .images(glyphs::images())
+                    .column(Column::new("Name").width(180))
+                    .column(Column::new("Kind").width(80))
+                    .column(Column::new("Assembly").width(130))
+                    .column(Column::new("Type").width(160))
+                    .on_activate(Msg::SymbolActivated),
+            );
+            self.symbol_panel = Some(panel);
+            self.symbol_list = Some(list);
+        }
+        let items: Vec<ListItem> = self
+            .symbol_hits
+            .iter()
+            .map(|hit| {
+                ListItem::new(hit.name)
+                    .image(glyphs::member_image(
+                        browser_kind(hit.kind),
+                        outline::Access::Public,
+                    ))
+                    .subitem(hit.kind)
+                    .subitem(hit.assembly)
+                    .subitem(hit.container)
+            })
+            .collect();
+        let count = items.len();
+        if let Some(list) = self.symbol_list {
+            ui[list].set_items(items);
+        }
+        if let Some(panel) = self.symbol_panel {
+            ui.show_panel(panel);
+            ui.activate_panel(panel);
+        }
+        ui[self.status].set_text(
+            0,
+            if count == 0 {
+                format!("Find Symbol: no matches for {query}")
+            } else {
+                format!("Find Symbol: {count} match(es)")
+            },
+        );
+    }
+
+    fn symbol_activated(&mut self, ui: &mut Ui<Msg>, index: usize) {
+        let Some(hit) = self.symbol_hits.get(index).cloned() else {
+            return;
+        };
+        if hit.assembly != "BevelApp1" {
+            ui[self.status].set_text(0, format!("{} - {}", hit.signature, hit.summary));
+            return;
+        }
+        if let Some(ty) = self.outline.type_named(hit.container) {
+            if let Some(member) = ty.members.iter().find(|member| member.name == hit.name) {
+                self.jump_code(ui, member.line, member.column, member.name.chars().count());
+                return;
+            }
+            self.jump_code(ui, ty.line, ty.column, ty.name.chars().count());
+        }
+    }
+
     fn component_names(&self) -> Vec<String> {
         self.components
             .iter()
@@ -1657,6 +2366,26 @@ impl Workbench {
     }
 
     fn property_rows(&self) -> Vec<PropertyRow> {
+        if let Some(selection) = &self.class_selection {
+            return vec![
+                PropertyRow::read_only("Name", selection.name.clone())
+                    .id(prop::CLASS_NAME)
+                    .category_of("Class View")
+                    .description(format!("The {} name in Form1.cs.", selection.kind.name())),
+                PropertyRow::read_only("Access", selection.access.name())
+                    .id(prop::CLASS_ACCESS)
+                    .category_of("Class View")
+                    .description("The declared access."),
+                PropertyRow::read_only("Type", selection.type_name.clone())
+                    .id(prop::CLASS_TYPE)
+                    .category_of("Class View")
+                    .description("The declared type or return type."),
+                PropertyRow::read_only("Line", selection.line.to_string())
+                    .id(prop::CLASS_LINE)
+                    .category_of("Class View")
+                    .description("The one-based line in Form1.cs."),
+            ];
+        }
         if self.menu_selection.is_some() {
             return self.menu_property_rows();
         }
@@ -1803,7 +2532,9 @@ impl Workbench {
             .components
             .iter()
             .position(|component| component.kind == Kind::MainMenu);
-        ui[self.object_box].select(if self.menu_selection.is_some() {
+        ui[self.object_box].select(if self.class_selection.is_some() {
+            None
+        } else if self.menu_selection.is_some() {
             menu_component
         } else {
             Some(self.selected)
@@ -1824,6 +2555,7 @@ impl Workbench {
             self.selected = index;
         }
         self.menu_selection = None;
+        self.class_selection = None;
         self.selection = if self.components[index].kind == Kind::Form {
             Vec::new()
         } else {
@@ -1832,6 +2564,7 @@ impl Workbench {
         self.refresh_inspector(ui);
         ui[self.properties].select(prop::NAME);
         self.sync_selection(ui);
+        self.sync_design(ui);
         self.refresh_edit_menu(ui);
         self.redraw_start(ui);
         let name = self.components[self.selected].name.clone();
@@ -2104,6 +2837,16 @@ impl Workbench {
     }
 
     fn show_property(&mut self, ui: &mut Ui<Msg>, id: PropertyId) {
+        if let Some(selection) = &self.class_selection {
+            let label = match id {
+                prop::CLASS_ACCESS => "Access",
+                prop::CLASS_TYPE => "Type",
+                prop::CLASS_LINE => "Line",
+                _ => "Name",
+            };
+            ui[self.status].set_text(0, format!("{}.{}", selection.name, label));
+            return;
+        }
         if self.menu_selection.is_some() {
             ui[self.status].set_text(0, menu_property_label(id).to_owned());
             return;
@@ -2265,9 +3008,19 @@ impl Workbench {
             .components
             .iter()
             .any(|component| component.kind == Kind::MainMenu);
-        let bar_height = if has_menu { ui.menu_bar_height() } else { 0 };
+        let menu_component_selected = has_menu
+            && self
+                .components
+                .get(self.selected)
+                .is_some_and(|component| component.kind == Kind::MainMenu);
+        let menu_editing = has_menu && (menu_component_selected || self.menu_selection.is_some());
+        let bar_height = if has_menu && (!self.menu_items.is_empty() || menu_editing) {
+            ui.menu_bar_height()
+        } else {
+            0
+        };
         ui[self.surface].set_menu_bar_height(bar_height);
-        ui[self.surface].set_menu_display_only(false);
+        ui[self.surface].set_menu_display_only(!menu_editing);
         let origin = ui[self.surface].form_client_origin();
         let families = ui.font_families();
         let mut items = Vec::new();
@@ -2501,6 +3254,7 @@ impl Workbench {
             .position(|component| component.id == primary)
             .unwrap_or(0);
         self.refresh_inspector(ui);
+        self.sync_design(ui);
         self.refresh_edit_menu(ui);
         if self.selected == 0 {
             ui[self.status].set_text(0, "Selected: Form1");
@@ -3772,11 +4526,53 @@ impl Application for Workbench {
                 .align(Align::Client)
                 .on_change(Msg::Project),
         );
-        let (class_panel, class_view) = form.ui().dock_tool(
+        let (class_panel, class_body) = form.ui().dock_tool(
             outer,
             DockPanel::new("Class View").id("class"),
             DockSide::Right,
-            TreeView::new().images(images.clone()).on_change(Msg::Class),
+            Panel::new().bevel_outer(Bevel::None),
+        );
+        form.add_to(
+            class_body,
+            ToolBar::new()
+                .flat(true)
+                .align(Align::Top)
+                .images(images.clone())
+                .button(
+                    ToolButton::drop_down(
+                        "Sort By Type",
+                        Menu::new()
+                            .item(
+                                MenuItem::new("Sort By &Type")
+                                    .on_click(Msg::ClassSort(ClassSort::Type)),
+                            )
+                            .item(
+                                MenuItem::new("Sort &Alphabetically")
+                                    .on_click(Msg::ClassSort(ClassSort::Alphabetic)),
+                            )
+                            .item(
+                                MenuItem::new("Sort By &Access")
+                                    .on_click(Msg::ClassSort(ClassSort::Access)),
+                            ),
+                    )
+                    .image(icon::SORT)
+                    .hint("Sort By Type"),
+                )
+                .button(
+                    ToolButton::new("New Folder")
+                        .image(icon::FOLDER)
+                        .hint("New Folder")
+                        .on_click(|| Msg::ClassNewFolder),
+                ),
+        );
+        let class_view = form.add_to(
+            class_body,
+            TreeView::new()
+                .images(images.clone())
+                .align(Align::Client)
+                .hide_selection(false)
+                .on_change(Msg::Class)
+                .on_activate(|_| Msg::ClassActivated),
         );
 
         // Right bottom: the Properties window.
@@ -4046,6 +4842,18 @@ impl Application for Workbench {
             toolbox,
             solution,
             class_view,
+            class_sort: ClassSort::Type,
+            class_selection: None,
+            class_folders: Vec::new(),
+            outline: outline::Outline::default(),
+            outline_timer: None,
+            object_browser: None,
+            browser_type: None,
+            browser_scope: 1,
+            find_symbol_dialog: None,
+            symbol_panel: None,
+            symbol_list: None,
+            symbol_hits: Vec::new(),
             task_list,
             find_list,
             output,
@@ -4201,39 +5009,9 @@ impl Application for Workbench {
             ui[solution].select(Some(form1));
         }
 
-        // Fill the Class View and Task List.
-        let namespace = ui[class_view].add_root(
-            TreeNode::new("BevelApp1")
-                .key("namespace")
-                .image(icon::SOLUTION),
-        );
-        let class = ui[class_view].add_child(
-            namespace,
-            TreeNode::new("Form1").key("class:Form1").image(icon::CLASS),
-        );
-        if let Some(class) = class {
-            for (key, caption, image) in [
-                (
-                    "method:button1_Click",
-                    "button1_Click(object, EventArgs)",
-                    icon::EVENT,
-                ),
-                ("method:Form1", "Form1()", icon::EVENT),
-                (
-                    "method:InitializeComponent",
-                    "InitializeComponent()",
-                    icon::EVENT,
-                ),
-                ("field:button1", "button1 : Button", icon::PROPERTIES),
-                ("field:label1", "label1 : Label", icon::PROPERTIES),
-                ("field:textBox1", "textBox1 : TextBox", icon::PROPERTIES),
-                ("field:checkBox1", "checkBox1 : CheckBox", icon::PROPERTIES),
-            ] {
-                ui[class_view].add_child(class, TreeNode::new(caption).key(key).image(image));
-            }
-            ui[class_view].expand(class);
-        }
-        ui[class_view].expand(namespace);
+        // The outline comes from the real Form1.cs text, and the Task List follows.
+        app.outline = outline::scan(outline::Language::CSharp, ui[app.code].text());
+        app.refresh_class_view(ui);
 
         let task_items: Vec<ListItem> = app
             .tasks
@@ -4768,10 +5546,62 @@ impl Application for Workbench {
                     }
                 }
             }
-            Msg::Class(node) => {
-                let key = node.and_then(|node| ui[self.class_view].key(node).map(str::to_owned));
-                ui[self.status].set_text(0, key.unwrap_or_else(|| "Class View".to_owned()));
+            Msg::Class(node) => self.class_changed(ui, node),
+            Msg::ClassActivated => self.open_class_node(ui),
+            Msg::ClassSort(sort) => {
+                self.class_sort = sort;
+                self.refresh_class_view(ui);
+                ui[self.status].set_text(0, format!("Class View: {}", sort.name()));
             }
+            Msg::ClassNewFolder => {
+                let name = format!("New Folder {}", self.class_folders.len() + 1);
+                self.class_folders.push(name.clone());
+                self.refresh_class_view(ui);
+                ui[self.status].set_text(0, format!("Class View: {name}"));
+            }
+            Msg::OutlineRefresh => {
+                self.outline_timer = None;
+                self.outline = outline::scan(outline::Language::CSharp, ui[self.code].text());
+                if let Some(selection) = self.class_selection.clone()
+                    && self
+                        .outline
+                        .member(&selection.owner, &selection.name)
+                        .is_none()
+                {
+                    self.class_selection = None;
+                }
+                self.refresh_class_view(ui);
+                self.refresh_inspector(ui);
+                log::info!(target: "workbench", "Class View re-scanned Form1.cs");
+            }
+            Msg::ShowObjectBrowser => self.show_object_browser(ui),
+            Msg::BrowserScope(scope) => {
+                self.browser_scope = scope.unwrap_or(0);
+                if let Some(browser) = &self.object_browser {
+                    ui[browser.browse].select(Some(self.browser_scope.min(1)));
+                }
+                self.populate_browser_tree(ui);
+                if let Some(browser) = &self.object_browser {
+                    ui[browser.members].set_items(Vec::<ListItem>::new());
+                    self.show_browser_description(ui, "", "Choose a type in the tree above.");
+                }
+            }
+            Msg::BrowserTree(node) => {
+                if let (Some(node), Some(browser)) = (node, &self.object_browser) {
+                    ui[browser.tree].select(Some(node));
+                }
+                self.browser_selected(ui);
+            }
+            Msg::BrowserMember(row) => self.browser_member_selected(ui, row),
+            Msg::ShowFindSymbol => self.show_find_symbol(ui),
+            Msg::FindSymbolResult(result) => {
+                if result == bevel::ModalResult::Ok {
+                    self.run_find_symbol(ui);
+                } else {
+                    self.find_symbol_dialog = None;
+                }
+            }
+            Msg::SymbolActivated(index) => self.symbol_activated(ui, index),
             Msg::TaskActivated(index) => {
                 ui[self.task_list].select(Some(index));
                 if let Some(task) = self.tasks.get(index).cloned() {
@@ -4823,6 +5653,7 @@ impl Application for Workbench {
             Msg::CodeChanged => {
                 ui.set_panel_dirty(self.code_doc, true);
                 self.update_position(ui);
+                self.schedule_outline(ui);
             }
             Msg::CodeScrolled => {}
             Msg::CodeCaret(_) => self.update_position(ui),

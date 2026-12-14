@@ -11,8 +11,8 @@ each README) and can be built for the browser with `cargo xtask web --example <n
 | `explorer` | M2 app widgets: menus, toolbar, tree, report list view (100 000 virtual rows), splitter, status bar, dialogs. |
 | `mapper` | M3 Canvas and Viewport custom rendering, background tasks and timers. |
 | `appearance` | M4 colour-scheme editor over the XP/Vista theme data. |
-| `ide` | The 2002 C++Builder-style IDE shell: docking, design surface, palette and code editor. |
-| `workbench` | The VS.NET-2002-style IDE shell: flat command bars, docking, design surface and inspector. |
+| `ide` | The 2002 C++Builder-style IDE shell: docking, design surface, palette, code editor and the live Code Explorer. |
+| `workbench` | The VS.NET-2002-style IDE shell: flat command bars, docking, design surface, inspector, Class View, Object Browser and Find Symbol. |
 | `datadesk` | M6 data grid: an alias/table tree, DB-style grid with indicator column, navigator, field properties, SQL page and theme switcher. |
 | `spike-popup` | M0 research: popup and font spikes. |
 | `baseline-wgpu`, `baseline-softbuffer` | Measurement baselines, not demos. |

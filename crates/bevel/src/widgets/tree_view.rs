@@ -131,6 +131,7 @@ pub struct TreeView<M> {
     hide_selection: bool,
     focused: bool,
     on_change: Option<Box<dyn Fn(Option<NodeId>) -> M>>,
+    on_activate: Option<Box<dyn Fn(NodeId) -> M>>,
     on_expand: Option<Box<dyn Fn(NodeId) -> M>>,
     on_collapse: Option<Box<dyn Fn(NodeId) -> M>>,
 }
@@ -164,6 +165,7 @@ impl<M: 'static> TreeView<M> {
             hide_selection: true,
             focused: false,
             on_change: None,
+            on_activate: None,
             on_expand: None,
             on_collapse: None,
         }
@@ -202,6 +204,14 @@ impl<M: 'static> TreeView<M> {
     /// on by default). Off, it shows in the face color.
     pub fn hide_selection(mut self, hide: bool) -> Self {
         self.hide_selection = hide;
+        self
+    }
+
+    /// Sends `message(node)` when the user opens a node: a double-click on its label or
+    /// Enter while it is selected. A tree without this message keeps the common-control
+    /// double-click toggle.
+    pub fn on_activate(mut self, message: impl Fn(NodeId) -> M + 'static) -> Self {
+        self.on_activate = Some(Box::new(message));
         self
     }
 
@@ -779,7 +789,7 @@ impl<M: 'static> WidgetImpl<M> for TreeView<M> {
             arrows: true,
             chars: true,
             all_keys: false,
-            enter: false,
+            enter: self.on_activate.is_some(),
             tabs: false,
         }
     }
@@ -867,8 +877,12 @@ impl<M: 'static> WidgetImpl<M> for TreeView<M> {
         if x >= left && x < label.right() {
             self.choose(Some(row.id), cx);
             if event.clicks == 2 {
-                let expand = !self.nodes[row.id].expanded;
-                self.set_expanded(row.id, expand, cx);
+                if let Some(message) = &self.on_activate {
+                    cx.emit(message(row.id));
+                } else {
+                    let expand = !self.nodes[row.id].expanded;
+                    self.set_expanded(row.id, expand, cx);
+                }
             }
         }
     }
@@ -893,6 +907,13 @@ impl<M: 'static> WidgetImpl<M> for TreeView<M> {
             return false;
         }
         self.sync(cx.font(), &cx.metrics);
+        if event.key == Key::Enter
+            && let Some(message) = &self.on_activate
+            && let Some(id) = self.selected
+        {
+            cx.emit(message(id));
+            return true;
+        }
         let index = self.selected.and_then(|id| self.row_of(id));
         let last = self.rows.len() - 1;
         let page = self.vscroll.page().max(1) as usize;

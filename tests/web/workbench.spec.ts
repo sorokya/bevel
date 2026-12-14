@@ -45,9 +45,9 @@ test("workbench: start page, designer selection, theme and build", async ({ page
   await andFrame(page, () => page.mouse.click(BUTTON1.x, BUTTON1.y));
   await expect(page).toHaveScreenshot("workbench-selected.png");
 
-  // View → Theme → XP. View's Theme item is the tenth (separators are skipped).
+  // View → Theme → XP. View's Theme item is the eleventh (separators are skipped).
   await page.keyboard.press("Alt+v");
-  for (let i = 0; i < 9; i++) await page.keyboard.press("ArrowDown");
+  for (let i = 0; i < 10; i++) await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowDown");
   await andFrame(page, () => page.keyboard.press("Enter"));
@@ -56,7 +56,7 @@ test("workbench: start page, designer selection, theme and build", async ({ page
   // Back to Classic (Theme's first item), then Build → Build Solution. The app appends the
   // log on a 120 ms timer, so wait for the last tick before taking the frame.
   await page.keyboard.press("Alt+v");
-  for (let i = 0; i < 9; i++) await page.keyboard.press("ArrowDown");
+  for (let i = 0; i < 10; i++) await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowRight");
   await andFrame(page, () => page.keyboard.press("Enter"));
   await page.mouse.click(600, 749);

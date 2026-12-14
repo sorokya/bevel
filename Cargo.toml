@@ -9,6 +9,9 @@ members = [
     "tools/wl-input",
     "xtask",
 ]
+# Shared example source, included with #[path] by Bevel Studio and the Workbench. It is not
+# a package; the examples/* member glob would otherwise look for a Cargo.toml here.
+exclude = ["examples/shared"]
 
 [workspace.package]
 version = "0.0.1"

@@ -19,6 +19,8 @@ mod debug;
 mod env_options;
 mod glyphs;
 mod new_items;
+#[path = "../../shared/outline.rs"]
+mod outline;
 mod project_options;
 
 use bevel::{
@@ -29,12 +31,13 @@ use bevel::{
     Key, Label, ListItem, ListView, ListViewStyle, Memo, Menu, MenuItem, MenuPreviewEvent,
     Modifiers, NodeId, PageControl, Panel, Point, PropertyGrid, PropertyId, PropertyRow, Rect,
     ScrollBars, ScrollBox, Shortcut, Signature, SignatureContext, Size, Span, StatusBar,
-    StatusPanel, TabSheet, Theme, ToolBar, ToolButton, TreeNode, TreeView, Ui, Value,
+    StatusPanel, TabSheet, Theme, TimerId, ToolBar, ToolButton, TreeNode, TreeView, Ui, Value,
 };
 
 use env_options::{EditorOptionsAction, EditorOptionsState, EnvironmentOptionsDialog};
 use new_items::{ItemKind, NewItemsAction, NewItemsDialog};
 use project_options::{ProjectOptionsAction, ProjectOptionsDialog, ProjectOptionsState};
+use std::time::Duration;
 
 use std::sync::{Arc, Mutex};
 
@@ -137,6 +140,17 @@ struct WatchDialog {
     form: FormId,
     edit: Handle<Edit<Msg>>,
 }
+
+/// The Code Explorer's Rename dialog and the identifier it is renaming.
+struct RenameDialog {
+    form: FormId,
+    edit: Handle<Edit<Msg>>,
+    old: String,
+}
+
+/// How long after the last keystroke the outline rescans, like the 2002 explorers' idle
+/// refresh.
+const OUTLINE_DELAY: Duration = Duration::from_millis(250);
 
 /// The component model before a change, for the demo's app-side undo stack.
 #[derive(Debug, Clone)]
@@ -490,6 +504,20 @@ pub enum Msg {
     MenuDesignerCommand(u8),
     /// A project tree selection.
     Project(Option<NodeId>),
+    /// A Code Explorer selection.
+    CodeExplorer(Option<NodeId>),
+    /// A Code Explorer node was opened with Enter or a double-click.
+    CodeExplorerActivated,
+    /// The idle debounce elapsed: re-read both code pages into the outline tree.
+    OutlineRefresh,
+    /// Code Explorer → New Method.
+    NewMethod,
+    /// Code Explorer → Rename opened its small modal dialog.
+    ShowRename,
+    /// The Rename dialog closed with OK or Cancel.
+    RenameResult(bevel::ModalResult),
+    /// A right-click at this client point (the Code Explorer shows its menu there).
+    ContextMenu(Point),
     /// A code pane scrolled from a key, the wheel or its scroll bars.
     EditorScrolled,
     /// A user action moved a code pane's caret: which pane (0 `.cpp`, 1 `.h`) and where.
@@ -519,6 +547,12 @@ pub struct Ide {
     cpp_doc: Handle<DockPanel>,
     header_doc: Handle<DockPanel>,
     project: Handle<TreeView<Msg>>,
+    code_explorer_panel: Handle<DockPanel>,
+    code_explorer: Handle<TreeView<Msg>>,
+    header_outline: outline::Outline,
+    cpp_outline: outline::Outline,
+    outline_timer: Option<TimerId>,
+    rename_dialog: Option<RenameDialog>,
     messages: Handle<ListView<Msg>>,
     status: Handle<StatusBar>,
     inspector_box: Handle<ComboBox<Msg>>,
@@ -1101,15 +1135,21 @@ const HEADER_SOURCE: &[&str] = &[
     "class Form1 : public Form {",
     "public:",
     "    explicit Form1(Widget* owner);",
-    "    void Button1Click();",
-    "    void FormCreate();",
     "",
-    "private:",
+    "__published:",
     "    TMainMenu* MainMenu1;",
     "    Button*   Button1;",
     "    Edit*     Edit1;",
     "    Label*    Label1;",
     "    CheckBox* CheckBox1;",
+    "",
+    "private:",
+    "    void Button1Click();",
+    "    void FormCreate();",
+    "    void Edit1Change();",
+    "    void CheckBox1Click();",
+    "    void Label1Click();",
+    "    void FormResize();",
     "};",
     "",
     "#endif",
@@ -1464,6 +1504,497 @@ fn cpp_signatures(context: &SignatureContext<'_>) -> Vec<Signature> {
 }
 
 impl Ide {
+    /// Re-reads both code pages and rebuilds the Code Explorer. The tree shows the header's
+    /// classes (grouped by access) and its includes, then the .cpp's out-of-line definitions
+    /// and its includes. It runs at start-up, after the idle debounce, and after New/Rename.
+    fn refresh_code_explorer(&mut self, ui: &mut Ui<Msg>) {
+        self.header_outline = outline::scan(outline::Language::Cpp, ui[self.code_h].text());
+        self.cpp_outline = outline::scan(outline::Language::Cpp, ui[self.code_cpp].text());
+        let selected = ui[self.code_explorer]
+            .selection()
+            .and_then(|node| ui[self.code_explorer].key(node).map(str::to_owned));
+        let tree = &mut ui[self.code_explorer];
+        tree.clear();
+
+        let header = tree.add_root(
+            TreeNode::new("Unit1.h")
+                .key("h")
+                .image(glyphs::icon::HEADER),
+        );
+        let classes = tree.add_child(
+            header,
+            TreeNode::new("Classes")
+                .key("h:classes")
+                .image(glyphs::icon::FOLDER),
+        );
+        if let Some(classes) = classes {
+            for ty in &self.header_outline.types {
+                let Some(type_node) = tree.add_child(
+                    classes,
+                    TreeNode::new(&ty.name)
+                        .key(format!("h:type:{}", ty.name))
+                        .image(glyphs::member_image(outline::Kind::Class, ty.access)),
+                ) else {
+                    continue;
+                };
+                for access in [
+                    outline::Access::Published,
+                    outline::Access::Public,
+                    outline::Access::Protected,
+                    outline::Access::Private,
+                ] {
+                    let members: Vec<&outline::Member> = ty
+                        .members
+                        .iter()
+                        .filter(|member| member.access == access)
+                        .collect();
+                    if members.is_empty() {
+                        continue;
+                    }
+                    let Some(group) = tree.add_child(
+                        type_node,
+                        TreeNode::new(access.name())
+                            .key(format!("h:access:{}:{}", ty.name, access.name()))
+                            .image(glyphs::icon::FOLDER),
+                    ) else {
+                        continue;
+                    };
+                    for member in members {
+                        tree.add_child(
+                            group,
+                            TreeNode::new(&member.name)
+                                .key(format!("h:member:{}:{}", ty.name, member.name))
+                                .image(glyphs::member_image(member.kind, member.access)),
+                        );
+                    }
+                    tree.expand(group);
+                }
+                tree.expand(type_node);
+            }
+            tree.expand(classes);
+        }
+        let includes = tree.add_child(
+            header,
+            TreeNode::new("Includes")
+                .key("h:includes")
+                .image(glyphs::icon::FOLDER),
+        );
+        if let Some(includes) = includes {
+            for (index, include) in self.header_outline.includes.iter().enumerate() {
+                tree.add_child(
+                    includes,
+                    TreeNode::new(&include.text)
+                        .key(format!("h:include:{index}"))
+                        .image(glyphs::icon::HEADER),
+                );
+            }
+            tree.expand(includes);
+        }
+        tree.expand(header);
+
+        let cpp = tree.add_root(TreeNode::new("Unit1.cpp").key("c").image(glyphs::icon::CPP));
+        let mut owners: Vec<&str> = Vec::new();
+        for member in &self.cpp_outline.functions {
+            if let Some(owner) = member.owner.as_deref()
+                && !owners.contains(&owner)
+            {
+                owners.push(owner);
+            }
+        }
+        for owner in owners {
+            let access = self
+                .header_outline
+                .type_named(owner)
+                .map_or(outline::Access::Public, |ty| ty.access);
+            let Some(type_node) = tree.add_child(
+                cpp,
+                TreeNode::new(owner)
+                    .key(format!("c:type:{owner}"))
+                    .image(glyphs::member_image(outline::Kind::Class, access)),
+            ) else {
+                continue;
+            };
+            for member in self
+                .cpp_outline
+                .functions
+                .iter()
+                .filter(|member| member.owner.as_deref() == Some(owner))
+            {
+                let access = self
+                    .header_outline
+                    .member(owner, &member.name)
+                    .map_or(outline::Access::Public, |member| member.access);
+                tree.add_child(
+                    type_node,
+                    TreeNode::new(&member.name)
+                        .key(format!("c:member:{owner}:{}", member.name))
+                        .image(glyphs::member_image(member.kind, access)),
+                );
+            }
+            tree.expand(type_node);
+        }
+        let free: Vec<&outline::Member> = self
+            .cpp_outline
+            .functions
+            .iter()
+            .filter(|member| member.owner.is_none())
+            .collect();
+        if !free.is_empty()
+            && let Some(functions) = tree.add_child(
+                cpp,
+                TreeNode::new("Functions")
+                    .key("c:functions")
+                    .image(glyphs::icon::FOLDER),
+            )
+        {
+            for member in free {
+                tree.add_child(
+                    functions,
+                    TreeNode::new(&member.name)
+                        .key(format!("c:func:{}", member.name))
+                        .image(glyphs::member_image(member.kind, member.access)),
+                );
+            }
+            tree.expand(functions);
+        }
+        let includes = tree.add_child(
+            cpp,
+            TreeNode::new("Includes")
+                .key("c:includes")
+                .image(glyphs::icon::FOLDER),
+        );
+        if let Some(includes) = includes {
+            for (index, include) in self.cpp_outline.includes.iter().enumerate() {
+                tree.add_child(
+                    includes,
+                    TreeNode::new(&include.text)
+                        .key(format!("c:include:{index}"))
+                        .image(glyphs::icon::CPP),
+                );
+            }
+            tree.expand(includes);
+        }
+        tree.expand(cpp);
+
+        // Re-select the node with the same key after the rebuild, so an idle refresh does
+        // not move the user's place.
+        if let Some(key) = selected
+            && let Some(node) = tree.find(&key)
+        {
+            tree.select(Some(node));
+        }
+    }
+
+    /// Starts (or restarts) the idle debounce that lets a burst of typing settle before the
+    /// outline rescans.
+    fn schedule_outline(&mut self, ui: &mut Ui<Msg>) {
+        if let Some(timer) = self.outline_timer.take() {
+            ui.kill_timer(timer);
+        }
+        self.outline_timer = Some(ui.set_timer(OUTLINE_DELAY, Msg::OutlineRefresh));
+    }
+
+    /// The character index of the start of `line` (one-based) in `text`.
+    fn line_start(text: &str, line: usize) -> usize {
+        text.split('\n')
+            .take(line.saturating_sub(1))
+            .map(|source| source.chars().count() + 1)
+            .sum()
+    }
+
+    /// Opens the node under the Code Explorer's selection.
+    fn open_code_explorer_node(&mut self, ui: &mut Ui<Msg>) {
+        let Some(key) = ui[self.code_explorer]
+            .selection()
+            .and_then(|node| ui[self.code_explorer].key(node).map(str::to_owned))
+        else {
+            return;
+        };
+        self.open_outline_key(ui, &key);
+    }
+
+    /// Navigates to a tree key: a member's declaration/definition line and name, a type's
+    /// line, or an include's line.
+    fn open_outline_key(&mut self, ui: &mut Ui<Msg>, key: &str) {
+        let (header, rest) = if let Some(rest) = key.strip_prefix("h:") {
+            (true, rest.to_owned())
+        } else if let Some(rest) = key.strip_prefix("c:") {
+            (false, rest.to_owned())
+        } else {
+            return;
+        };
+        let outline = if header {
+            &self.header_outline
+        } else {
+            &self.cpp_outline
+        };
+        let target = if let Some(rest) = rest.strip_prefix("member:") {
+            let Some((owner, name)) = rest.split_once(':') else {
+                return;
+            };
+            if header {
+                outline
+                    .types
+                    .iter()
+                    .find(|ty| ty.name == owner)
+                    .and_then(|ty| ty.members.iter().find(|member| member.name == name))
+                    .map(|member| (member.line, member.column, member.name.chars().count()))
+            } else {
+                outline
+                    .functions
+                    .iter()
+                    .find(|member| member.owner.as_deref() == Some(owner) && member.name == name)
+                    .map(|member| (member.line, member.column, member.name.chars().count()))
+            }
+        } else if let Some(name) = rest.strip_prefix("type:") {
+            outline
+                .types
+                .iter()
+                .find(|ty| ty.name == name)
+                .map(|ty| (ty.line, ty.column, ty.name.chars().count()))
+                .or_else(|| {
+                    outline.functions.iter().find_map(|member| {
+                        (member.owner.as_deref() == Some(name))
+                            .then(|| (member.line, member.column, name.chars().count()))
+                    })
+                })
+        } else if let Some(index) = rest.strip_prefix("include:") {
+            index
+                .parse::<usize>()
+                .ok()
+                .and_then(|index| outline.includes.get(index))
+                .map(|include| (include.line, 0, include.text.chars().count()))
+        } else if let Some(name) = rest.strip_prefix("func:") {
+            outline
+                .functions
+                .iter()
+                .find(|member| member.name == name && member.owner.is_none())
+                .map(|member| (member.line, member.column, member.name.chars().count()))
+        } else {
+            None
+        };
+        let Some((line, column, length)) = target else {
+            return;
+        };
+        let (doc, memo) = if header {
+            (self.header_doc, self.code_h)
+        } else {
+            (self.cpp_doc, self.code_cpp)
+        };
+        ui.activate_panel(doc);
+        let text = ui[memo].text().to_owned();
+        let offset = Self::line_start(&text, line) + column;
+        let end = offset + length;
+        ui[memo].set_caret(offset);
+        ui[memo].select(offset, end);
+        ui.focus(memo);
+        ui[self.status].set_text(
+            3,
+            format!(
+                "{} line {}",
+                if header { "Unit1.h" } else { "Unit1.cpp" },
+                line
+            ),
+        );
+    }
+
+    /// Selects the Code Explorer node for the caret's line in the active code page.
+    fn sync_code_explorer_caret(&mut self, ui: &mut Ui<Msg>, header: bool) {
+        let memo = if header { self.code_h } else { self.code_cpp };
+        let text = ui[memo].text().to_owned();
+        let line = text
+            .chars()
+            .take(ui[memo].caret())
+            .filter(|c| *c == '\n')
+            .count()
+            + 1;
+        let outline = if header {
+            &self.header_outline
+        } else {
+            &self.cpp_outline
+        };
+        let mut key = None;
+        if header {
+            'outer: for ty in &outline.types {
+                for member in &ty.members {
+                    if member.line <= line && line <= member.end_line {
+                        key = Some(format!("h:member:{}:{}", ty.name, member.name));
+                        break 'outer;
+                    }
+                }
+            }
+            if key.is_none()
+                && let Some(ty) = outline.type_at(line)
+            {
+                key = Some(format!("h:type:{}", ty.name));
+            }
+        } else {
+            if let Some(member) = outline.member_at(line)
+                && let Some(owner) = member.owner.as_deref()
+            {
+                key = Some(format!("c:member:{owner}:{}", member.name));
+            }
+            if key.is_none()
+                && let Some(member) = outline
+                    .functions
+                    .iter()
+                    .find(|member| member.line <= line && line <= member.end_line)
+            {
+                key = Some(format!("c:func:{}", member.name));
+            }
+        }
+        if let Some(key) = key
+            && let Some(node) = ui[self.code_explorer].find(&key)
+            && ui[self.code_explorer].selection() != Some(node)
+        {
+            ui[self.code_explorer].select(Some(node));
+        }
+    }
+
+    /// Code Explorer → New Method: inserts a declaration in the header and an empty body in
+    /// the .cpp, as C++Builder's class completion does.
+    fn new_method(&mut self, ui: &mut Ui<Msg>) {
+        let Some(ty) = self
+            .header_outline
+            .types
+            .iter()
+            .find(|ty| ty.kind == outline::Kind::Class)
+        else {
+            ui[self.status].set_text(3, "Open a class in Unit1.h first");
+            return;
+        };
+        let owner = ty.name.clone();
+        let mut name = "NewMethod".to_owned();
+        let mut counter = 2;
+        while self.header_outline.member(&owner, &name).is_some()
+            || self
+                .cpp_outline
+                .functions
+                .iter()
+                .any(|member| member.name == name)
+        {
+            name = format!("NewMethod{counter}");
+            counter += 1;
+        }
+        let mut lines: Vec<String> = ui[self.code_h].text().lines().map(str::to_owned).collect();
+        let at = lines
+            .iter()
+            .rposition(|line| line.trim() == "};")
+            .unwrap_or(lines.len());
+        lines.insert(at, format!("    void {name}();"));
+        ui[self.code_h].set_text(lines.join("\n"));
+        let cpp = ui[self.code_cpp].text().trim_end().to_owned();
+        ui[self.code_cpp].set_text(format!("{cpp}\r\n\r\nvoid {owner}::{name}() {{\r\n}}\r\n"));
+        ui.set_panel_dirty(self.header_doc, true);
+        ui.set_panel_dirty(self.cpp_doc, true);
+        self.refresh_code_explorer(ui);
+        if let Some(node) = ui[self.code_explorer].find(&format!("h:member:{owner}:{name}")) {
+            ui[self.code_explorer].select(Some(node));
+        }
+        ui[self.status].set_text(3, format!("Added {owner}::{name} to Unit1.h and Unit1.cpp"));
+    }
+
+    /// The identifier the Code Explorer would rename: a header declaration or a .cpp
+    /// definition.
+    fn selected_identifier(&self, ui: &Ui<Msg>) -> Option<(String, String)> {
+        let key = ui[self.code_explorer]
+            .selection()
+            .and_then(|node| ui[self.code_explorer].key(node))?;
+        let rest = key
+            .strip_prefix("h:member:")
+            .or_else(|| key.strip_prefix("c:member:"))?;
+        let (owner, name) = rest.split_once(':')?;
+        Some((owner.to_owned(), name.to_owned()))
+    }
+
+    /// Code Explorer → Rename: a small modal name editor.
+    fn show_rename(&mut self, ui: &mut Ui<Msg>) {
+        if self
+            .rename_dialog
+            .as_ref()
+            .is_some_and(|dialog| ui.form_rect(dialog.form).is_some())
+        {
+            return;
+        }
+        let Some((owner, old)) = self.selected_identifier(ui) else {
+            ui[self.status].set_text(3, "Select a member to rename");
+            return;
+        };
+        let mut form = ui
+            .form()
+            .caption(format!("Rename {owner}::{old}"))
+            .size(340, 124)
+            .border(bevel::BorderStyle::Dialog)
+            .modal(self.form)
+            .centered()
+            .on_result(Msg::RenameResult);
+        form.add(Label::new("New &name:").bounds(12, 12, 80, 14));
+        let edit = form.add(Edit::new(old.clone()).bounds(12, 30, 312, 21));
+        form.add(
+            Button::new("OK")
+                .default(true)
+                .modal_result(bevel::ModalResult::Ok)
+                .bounds(160, 64, 75, 25),
+        );
+        form.add(
+            Button::new("Cancel")
+                .cancel(true)
+                .modal_result(bevel::ModalResult::Cancel)
+                .bounds(243, 64, 75, 25),
+        );
+        let form = form.id();
+        ui.focus(edit);
+        self.rename_dialog = Some(RenameDialog { form, edit, old });
+    }
+
+    /// Applies a committed Rename to both code pages.
+    fn rename_selected(&mut self, ui: &mut Ui<Msg>, old: &str) {
+        let Some(dialog) = self.rename_dialog.take() else {
+            return;
+        };
+        let new = ui[dialog.edit].text().trim().to_owned();
+        if new.is_empty()
+            || !new
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_alphabetic() || c == '_')
+            || !new.chars().all(|c| c.is_alphanumeric() || c == '_')
+        {
+            ui[self.status].set_text(3, "The new name is not an identifier");
+            return;
+        }
+        if new == old {
+            ui[self.status].set_text(3, "The name is unchanged");
+            return;
+        }
+        let header = outline::rename_identifier(ui[self.code_h].text(), old, &new);
+        let cpp = outline::rename_identifier(ui[self.code_cpp].text(), old, &new);
+        ui[self.code_h].set_text(header);
+        ui[self.code_cpp].set_text(cpp);
+        ui.set_panel_dirty(self.header_doc, true);
+        ui.set_panel_dirty(self.cpp_doc, true);
+        self.refresh_code_explorer(ui);
+        ui[self.status].set_text(3, format!("Renamed {old} to {new} in both files"));
+    }
+
+    /// The Code Explorer's right-click menu.
+    fn code_explorer_menu(&mut self, ui: &mut Ui<Msg>, point: Point) {
+        let Some(rect) = ui.widget_rect(self.code_explorer) else {
+            return;
+        };
+        if ui[self.dock].panel_state("code_explorer").is_none() || !rect.contains(point) {
+            return;
+        }
+        let title = ui[self.code_explorer_panel].title().to_owned();
+        ui[self.status].set_text(3, title);
+        let menu = Menu::new()
+            .item(MenuItem::new("&New Method").on_click(Msg::NewMethod))
+            .item(MenuItem::new("&Rename...").on_click(Msg::ShowRename))
+            .separator()
+            .item(MenuItem::new("&Refresh").on_click(Msg::OutlineRefresh));
+        ui.popup_menu(self.form, menu, point);
+    }
+
     /// The active code page: 0 `.cpp`, 1 `.h`.
     fn active_code(&self, ui: &Ui<Msg>) -> u8 {
         if ui[self.dock].active_document_id() == Some("header") {
@@ -2594,7 +3125,11 @@ impl Ide {
             .components
             .iter()
             .any(|component| component.kind == Kind::MainMenu);
-        let bar_height = if has_menu { ui.menu_bar_height() } else { 0 };
+        let bar_height = if has_menu && !self.menu_items.is_empty() {
+            ui.menu_bar_height()
+        } else {
+            0
+        };
         ui[self.surface].set_menu_bar_height(bar_height);
         ui[self.surface].set_menu_display_only(true);
         let origin = ui[self.surface].form_client_origin();
@@ -3187,6 +3722,7 @@ impl Application for Ide {
             .caption("Bevel Studio - Project1")
             .size(WINDOW.0, WINDOW.1)
             .menu(main_menu(ThemeChoice::Classic))
+            .on_context_menu(Msg::ContextMenu)
             .on_close(Msg::Exit);
 
         // The main toolbar.
@@ -3364,6 +3900,20 @@ impl Application for Ide {
             TreeView::new()
                 .images(images.clone())
                 .on_change(Msg::Project),
+        );
+
+        // C++Builder's Code Explorer: a left tool pane beside the editor, showing the
+        // classes and their Published/Public/Private members, the file's includes and the
+        // .cpp's out-of-line definitions.
+        let (code_explorer_panel, code_explorer) = form.ui().dock_tool(
+            dock,
+            DockPanel::new("Code Explorer").id("code_explorer"),
+            DockSide::Left,
+            TreeView::new()
+                .images(images.clone())
+                .hide_selection(false)
+                .on_change(Msg::CodeExplorer)
+                .on_activate(|_| Msg::CodeExplorerActivated),
         );
 
         let mut messages_view = ListView::new().row_select(true);
@@ -3570,6 +4120,12 @@ impl Application for Ide {
             cpp_doc,
             header_doc,
             project,
+            code_explorer_panel,
+            code_explorer,
+            header_outline: outline::Outline::default(),
+            cpp_outline: outline::Outline::default(),
+            outline_timer: None,
+            rename_dialog: None,
             messages,
             status,
             inspector_box,
@@ -3676,6 +4232,7 @@ impl Application for Ide {
         ide.refresh_edit_menu(ui);
         ide.refresh_theme_menu(ui);
         ide.sync_debug(ui);
+        ide.refresh_code_explorer(ui);
         ide
     }
 
@@ -4145,6 +4702,30 @@ impl Application for Ide {
                     }
                 }
             }
+            Msg::CodeExplorer(node) => {
+                let key = node.and_then(|node| ui[self.code_explorer].key(node).map(str::to_owned));
+                if let Some(key) = key {
+                    ui[self.status].set_text(3, key);
+                }
+            }
+            Msg::CodeExplorerActivated => self.open_code_explorer_node(ui),
+            Msg::OutlineRefresh => {
+                self.outline_timer = None;
+                self.refresh_code_explorer(ui);
+            }
+            Msg::NewMethod => self.new_method(ui),
+            Msg::ShowRename => self.show_rename(ui),
+            Msg::RenameResult(result) => {
+                if result == bevel::ModalResult::Ok {
+                    let old = self.rename_dialog.as_ref().map(|dialog| dialog.old.clone());
+                    if let Some(old) = old {
+                        self.rename_selected(ui, &old);
+                    }
+                } else {
+                    self.rename_dialog = None;
+                }
+            }
+            Msg::ContextMenu(point) => self.code_explorer_menu(ui, point),
             Msg::EditorCaret(header, _) => {
                 let memo = if header == 1 {
                     self.code_h
@@ -4160,6 +4741,7 @@ impl Application for Ide {
                     .map_or(0, |line| line.chars().count())
                     + 1;
                 ui[self.status].set_text(0, format!("Ln {line}, Col {column}"));
+                self.sync_code_explorer_caret(ui, header == 1);
             }
             Msg::EditorScrolled => {}
             Msg::CodeChanged(header) => {
@@ -4169,6 +4751,7 @@ impl Application for Ide {
                     self.cpp_doc
                 };
                 ui.set_panel_dirty(doc, true);
+                self.schedule_outline(ui);
             }
             Msg::PaletteClick(name) => {
                 let kind = match name {

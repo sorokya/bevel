@@ -306,3 +306,34 @@ with a "(fixed width)" suffix because `ComboBox` has no per-item style), and tab
 management behind the General page's layout radio. No new widget API is required for the
 dialog shell: it is a `TreeView`, `Panel` pages, `ComboBox`, `ListBox`, `SpinEdit`, `CheckBox`,
 `RadioButton`, `Memo`, `Label`, `Button` and `Canvas` swatch.
+
+### 16. Code browsers and Find Symbol
+
+**Real behaviour.** The Class View is a solution-wide, namespace-categorised tree of classes,
+bases/interfaces and members with access badges; its toolbar sorts by type, alphabetically or
+by access and creates folders, double-click opens the source, and selecting a member fills the
+Properties window with its read-only attributes. The Object Browser is a document with a
+Browse combo, reference assemblies, an objects tree, a member list and a signature/summary
+pane. Find Symbol (Alt+F12) searches symbols with Find what, Look in, Match case and whole
+word and fills Find Symbol Results.
+
+**Now (closed 2026-12-13).** Both demos share a line-based outline scanner in
+`examples/shared/outline.rs`. The workbench's Class View reads the real `Form1.cs`, shows
+`BevelApp1 → {} BevelApp1 → Form1 → Bases and Interfaces`, groups members under
+Public/Protected/Private for By Access, and rescans on the same 250 ms idle timer after
+typing. The toolbar's dropdown switches the three sort orders and New Folder adds a folder
+node. Opening a member activates the code document and selects the name; the Properties
+window shows read-only Name, Access, Type and Line rows (new `prop::CLASS_*` ids). The Object
+Browser is created on first use from View → Other Windows (Ctrl+Alt+J) and has a Browse combo
+(Active Project/Selected Components), the three demo assemblies from a hand-written catalogue,
+a member ListView and a bold-signature/indented-summary pane. Find Symbol (Alt+F12) searches
+that catalogue and fills a Find Symbol Results bottom tool window. The shared
+`TreeView::on_activate` is the only library API added.
+
+**Still wanted.** A compiler/CodeDOM-backed symbol model and real metadata for referenced
+assemblies (the catalogue is original demo data); a full Browse combo with custom component
+sets; reference filters and "Browse:" persistence; Class View folders that can be renamed,
+dragged and nested; the real Find Symbol scope list, recent-query combo and result columns
+(Name/Assembly/Type/Member); and navigation for framework symbols into object-browser docs.
+The Class View's By Type grouping and the scanner's member kinds are deliberate
+approximations, recorded in `docs/milestones/M6.md`.

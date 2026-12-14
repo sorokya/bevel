@@ -3,7 +3,8 @@
 
 use bevel::{DockSide, Key, MenuPreviewEvent, Modifiers, Point, testing::Harness};
 
-use super::{Ide, Msg, ThemeChoice, WINDOW, dock_pins};
+use super::{CPP_SOURCE, HEADER_SOURCE, Ide, Msg, ThemeChoice, WINDOW, dock_pins, outline};
+use std::time::Duration;
 
 fn harness() -> Harness<Ide> {
     Harness::new(WINDOW.0 as u32 + 20, WINDOW.1 as u32 + 20).expect("a GPU adapter")
@@ -1267,4 +1268,214 @@ fn the_menu_designer_creates_items_and_updates_the_header() {
 
     // The live menu bar on the designed form follows the model.
     assert_eq!(h.app().menu_items[0].text, "&File");
+}
+
+#[test]
+fn the_outline_scans_the_demo_sources() {
+    let header = outline::scan(outline::Language::Cpp, &HEADER_SOURCE.join("\r\n"));
+    let form = header.type_named("Form1").expect("the header class");
+    assert_eq!(form.base.as_deref(), Some("Form"));
+    assert_eq!(
+        header.member("Form1", "Button1").map(|m| m.access),
+        Some(outline::Access::Published)
+    );
+    assert_eq!(
+        header.member("Form1", "Button1Click").map(|m| m.access),
+        Some(outline::Access::Private)
+    );
+    assert_eq!(header.member("Form1", "Button1").map(|m| m.line), Some(11));
+    let cpp = outline::scan(outline::Language::Cpp, &CPP_SOURCE.join("\r\n"));
+    assert_eq!(cpp.includes[0].text, "#include \"studio.h\"");
+    for name in [
+        "Button1Click",
+        "FormCreate",
+        "Edit1Change",
+        "CheckBox1Click",
+        "Label1Click",
+        "FormResize",
+    ] {
+        assert!(
+            cpp.member("Form1", name).is_some(),
+            "the .cpp defines {name}"
+        );
+    }
+}
+
+/// The tree key of the Code Explorer's node.
+fn code_node(h: &mut Harness<Ide>, key: &str) -> bevel::NodeId {
+    let explorer = h.app().code_explorer;
+    h.ui()[explorer]
+        .find(key)
+        .unwrap_or_else(|| panic!("the Code Explorer has {key}"))
+}
+
+#[test]
+fn the_code_explorer_shows_classes_access_groups_and_includes() {
+    let mut h = harness();
+    let explorer = h.app().code_explorer;
+    for key in [
+        "h:classes",
+        "h:type:Form1",
+        "h:access:Form1:Published",
+        "h:access:Form1:Public",
+        "h:access:Form1:Private",
+        "h:member:Form1:Button1",
+        "h:includes",
+        "c:type:Form1",
+        "c:member:Form1:Button1Click",
+        "c:includes",
+    ] {
+        let node = code_node(&mut h, key);
+        assert!(
+            h.ui()[explorer].visible_nodes().contains(&node),
+            "{key} is shown"
+        );
+    }
+    let button = code_node(&mut h, "h:member:Form1:Button1");
+    assert_eq!(h.ui()[explorer].caption(button), Some("Button1"));
+}
+
+#[test]
+fn entering_a_code_explorer_node_jumps_and_selects_the_name() {
+    let mut h = harness();
+    let (explorer, panel) = (h.app().code_explorer, h.app().code_explorer_panel);
+    h.ui().activate_panel(panel);
+    h.render();
+    let node = code_node(&mut h, "h:member:Form1:Button1");
+    h.ui()[explorer].select(Some(node));
+    h.focus_widget(explorer);
+    h.press_key(Key::Enter, Modifiers::NONE);
+    let dock = h.app().dock;
+    assert_eq!(h.ui()[dock].active_document_id(), Some("header"));
+    let memo = h.app().code_h;
+    let text = h.ui()[memo].text().to_owned();
+    let line = super::outline::scan(super::outline::Language::Cpp, &text)
+        .member("Form1", "Button1")
+        .expect("the scanned field")
+        .line;
+    let column = text
+        .lines()
+        .nth(line - 1)
+        .and_then(|source| source.find("Button1"))
+        .expect("the name is on its line");
+    let start = line_start(&text, line - 1) + column;
+    assert_eq!(h.ui()[memo].selection(), (start, start + 7));
+    assert_eq!(h.ui()[memo].selected_text(), "Button1");
+
+    // A double-click on the .cpp definition follows the same path.
+    let node = code_node(&mut h, "c:member:Form1:Button1Click");
+    h.ui()[explorer].select(Some(node));
+    h.render();
+    let rows = h.ui()[explorer].visible_nodes();
+    let row = rows
+        .iter()
+        .position(|id| *id == node)
+        .expect("the row is visible");
+    let rect = h.widget_rect(explorer).expect("the explorer is laid out");
+    let height = 16;
+    h.double_click(Point::new(
+        rect.x + 100,
+        rect.y + row as i32 * height + height / 2,
+    ));
+    assert_eq!(h.ui()[dock].active_document_id(), Some("cpp"));
+    let memo = h.app().code_cpp;
+    assert_eq!(h.ui()[memo].selected_text(), "Button1Click");
+}
+
+#[test]
+fn moving_the_caret_selects_the_code_explorer_node() {
+    let mut h = harness();
+    let memo = h.app().code_h;
+    let text = h.ui()[memo].text().to_owned();
+    let index = line_start(&text, 16);
+    h.ui()[memo].set_caret(index);
+    h.send(Msg::EditorCaret(1, index));
+    let explorer = h.app().code_explorer;
+    let node = h.ui()[explorer].selection().expect("a node is selected");
+    assert_eq!(
+        h.ui()[explorer].key(node),
+        Some("h:member:Form1:Button1Click")
+    );
+
+    let memo = h.app().code_cpp;
+    let text = h.ui()[memo].text().to_owned();
+    let index = line_start(&text, 15);
+    h.ui()[memo].set_caret(index);
+    h.send(Msg::EditorCaret(0, index));
+    let node = h.ui()[explorer].selection().expect("a node is selected");
+    assert_eq!(
+        h.ui()[explorer].key(node),
+        Some("c:member:Form1:FormCreate")
+    );
+}
+
+#[test]
+fn the_code_explorer_rescans_after_the_idle_debounce() {
+    let mut h = harness();
+    let memo = h.app().code_h;
+    let text = h.ui()[memo].text().to_owned();
+    let changed = text.replace("\n};", "\n    void Extra();\n};");
+    assert!(changed.contains("Extra"));
+    h.ui()[memo].set_text(changed);
+    h.send(Msg::CodeChanged(1));
+    let explorer = h.app().code_explorer;
+    assert!(h.ui()[explorer].find("h:member:Form1:Extra").is_none());
+    assert!(h.app().outline_timer.is_some(), "the debounce is armed");
+    h.run_timers_after(Duration::from_millis(300));
+    assert!(h.app().outline_timer.is_none());
+    assert!(h.ui()[explorer].find("h:member:Form1:Extra").is_some());
+}
+
+#[test]
+fn new_method_and_rename_edit_both_code_pages() {
+    let mut h = harness();
+    h.send(Msg::NewMethod);
+    let (header_handle, cpp_handle) = (h.app().code_h, h.app().code_cpp);
+    let header = h.ui()[header_handle].text().to_owned();
+    let cpp = h.ui()[cpp_handle].text().to_owned();
+    assert!(header.contains("void NewMethod();"), "{header}");
+    assert!(cpp.contains("void Form1::NewMethod()"), "{cpp}");
+    let explorer = h.app().code_explorer;
+    assert!(h.ui()[explorer].find("h:member:Form1:NewMethod").is_some());
+
+    let explorer = h.app().code_explorer;
+    let node = code_node(&mut h, "h:member:Form1:Button1Click");
+    h.ui()[explorer].select(Some(node));
+    h.send(Msg::ShowRename);
+    h.render();
+    let edit = h
+        .app()
+        .rename_dialog
+        .as_ref()
+        .expect("the Rename dialog is open")
+        .edit;
+    h.ui()[edit].set_text("Open");
+    h.send(Msg::RenameResult(bevel::ModalResult::Ok));
+    let header = h.ui()[header_handle].text().to_owned();
+    let cpp = h.ui()[cpp_handle].text().to_owned();
+    assert!(header.contains("void Open();"), "{header}");
+    assert!(!header.contains("Button1Click"));
+    assert!(cpp.contains("void Form1::Open()"), "{cpp}");
+    assert!(!cpp.contains("Button1Click"));
+}
+
+#[test]
+fn code_explorer_snapshots() {
+    let mut h = harness();
+    let dock = h.app().dock;
+    let explorer = h.app().code_explorer;
+    let node = code_node(&mut h, "h:member:Form1:Button1");
+    h.ui()[explorer].select(Some(node));
+    let explorer_panel = h.app().code_explorer_panel;
+    h.ui().activate_panel(explorer_panel);
+    h.render();
+    h.assert_snapshot("ide_code_explorer");
+    h.send(Msg::Theme(ThemeChoice::Xp));
+    h.render();
+    h.assert_snapshot("ide_code_explorer_xp");
+    h.send(Msg::Theme(ThemeChoice::Vista));
+    h.render();
+    h.assert_snapshot("ide_code_explorer_vista");
+    h.send(Msg::Theme(ThemeChoice::Classic));
+    assert_eq!(h.ui()[dock].active_panel_id(), Some("code_explorer"));
 }

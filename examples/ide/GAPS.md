@@ -225,6 +225,31 @@ completion, parentheses inserted with a method commit, sorting/scope options on 
 the symbol-insight tooltip (hover over an identifier). The list does not truncate a name that
 is wider than its column; it clips it under the kind word.
 
+### 12a. Code Explorer and source navigation
+
+**Real behaviour.** C++Builder's Class Explorer (Code Explorer) sits to the left of the
+editor and shows the active unit's classes, their `__published:`/`public:`/`protected:`/
+`private:` members, the unit's includes and the .cpp's definitions. Double-clicking or Enter
+opens the declaration/definition and selects the name, moving the caret in the editor selects
+the matching node, typing refreshes the tree after an idle pause, and the context menu adds a
+method or renames an identifier in both files.
+
+**Now.** Bevel Studio has a real Code Explorer `DockPanel` and the same interactions. The
+scanner is a shared example source file (`examples/shared/outline.rs`), not a parser: it
+recognises the demo's line shapes, brace ranges and access labels, and rescans on a 250 ms
+app timer after typing. The tree shows `Unit1.h` with Classes and Includes and `Unit1.cpp`
+with its out-of-line definitions and Includes; the member glyphs are original 16×16 drawings
+with public/protected/private overlays. `TreeView::on_activate` (new in bevel) reports Enter
+and a label double-click, and a tree without it keeps its double-click expand. The context
+menu's New Method appends a declaration and an empty body; Rename opens a small modal and
+rewrites whole identifiers in both Memos; Refresh rescans immediately.
+
+**Still wanted.** A real C++ parser/code model (macros, templates, attributes, conditional
+compilation, multi-line declarations), a class-completion dialog with parameters and access,
+true solution-wide rename (other units, strings and generated files), a filter/search box
+and toolbar on the explorer, call/inheritance graphs, and folding/outlining. The scanner
+ignores constructs outside the demo's shapes rather than guessing.
+
 ### 13. Monospace and mixed-font text
 
 **Real behaviour.** The editor uses a fixed-pitch font, bold for some keywords, and may mix

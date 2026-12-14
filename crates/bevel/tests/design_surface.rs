@@ -5,7 +5,7 @@
 
 use bevel::{
     Application, Button, CheckBox, DesignCreate, DesignEvent, DesignId, DesignItem, DesignKeyboard,
-    DesignSurface, Modifiers, Point, Rect, ScrollBox, Theme, Ui, testing::Harness,
+    DesignSurface, Menu, MenuItem, Modifiers, Point, Rect, ScrollBox, Theme, Ui, testing::Harness,
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -591,4 +591,32 @@ fn the_form_client_defaults_to_the_theme_face_with_black_grid_dots() {
         (0x12, 0x34, 0x56),
         "the app's form colour wins"
     );
+}
+
+#[test]
+fn an_empty_menu_reserves_no_bar_and_shifts_no_control() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    let before_origin = client_origin(&mut h);
+    let before_content = h.ui()[surface].form_content_rect();
+    let before_button = item_rect(&mut h, 1);
+
+    // A designed form with an empty menu model: the preview reserves no bar row, even when
+    // the app hands it the normal menu height.
+    h.ui()[surface].set_menu_display_only(true);
+    h.ui()[surface].set_menu(Menu::new());
+    let row = h.ui().menu_bar_height();
+    h.ui()[surface].set_menu_bar_height(row);
+    h.render();
+    assert_eq!(h.ui()[surface].menu_bar_height(), 0);
+    assert_eq!(client_origin(&mut h), before_origin);
+    assert_eq!(h.ui()[surface].form_content_rect(), before_content);
+    assert_eq!(item_rect(&mut h, 1), before_button);
+
+    // Once the first top-level item exists the bar appears and the controls move down by
+    // exactly its measured height.
+    h.ui()[surface].set_menu(Menu::new().item(MenuItem::new("&File")));
+    assert_eq!(h.ui()[surface].menu_bar_height(), row);
+    let after_origin = client_origin(&mut h);
+    assert_eq!(after_origin.y, before_origin.y + row);
 }

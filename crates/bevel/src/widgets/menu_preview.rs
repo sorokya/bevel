@@ -200,6 +200,12 @@ impl<M: 'static> MenuBarPreview<M> {
         self.show_panels
     }
 
+    /// Whether the preview reserves a bar row: a non-empty menu always does, and an empty
+    /// one only while its designer slots are shown (VS.NET's "Type Here" strip).
+    pub fn wants_bar(&self) -> bool {
+        !self.menu.items().is_empty() || self.show_slots
+    }
+
     /// The editable designer: slots and panels. Off is the display-only bar a designed form
     /// shows (C++Builder) or a bar whose slots stay in the form (VS.NET).
     pub fn set_slots_and_panels(&mut self, slots: bool, panels: bool) {
@@ -296,6 +302,19 @@ impl<M: 'static> MenuBarPreview<M> {
         metrics: &ThemeMetrics,
     ) -> (BarLayout, i32) {
         let line = Self::line_height(metrics);
+        // A form with no menu items shows no menu bar and its client area starts at the top;
+        // the VS.NET editor's "Type Here" slot is the one exception, controlled by
+        // `show_slots`.
+        if !self.wants_bar() {
+            return (
+                BarLayout {
+                    width,
+                    items: Vec::new(),
+                    height: 0,
+                },
+                0,
+            );
+        }
         let (items, height) = menu::bar_layout(&self.menu, width, line, font, style, metrics);
         let height = height.max(line + metrics.menu_bar_extra);
         (

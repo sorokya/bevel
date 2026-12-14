@@ -4,7 +4,8 @@
 
 use bevel::{DockSide, Key, Modifiers, Point, PropertyKind, testing::Harness};
 
-use super::{Msg, ThemeChoice, WINDOW, Workbench, line_of, line_offset};
+use super::{ClassSort, Msg, ThemeChoice, WINDOW, Workbench, line_of, line_offset, outline};
+use std::time::Duration;
 
 fn harness() -> Harness<Workbench> {
     Harness::new(WINDOW.0 as u32 + 20, WINDOW.1 as u32 + 20).expect("a GPU adapter")
@@ -1088,10 +1089,30 @@ fn debug_windows_are_bottom_tabs() {
     }
 }
 
+/// Selects the designed form's MainMenu component, which brings up the in-place menu strip.
+fn select_main_menu(h: &mut Harness<Workbench>) {
+    let index = h
+        .app()
+        .components
+        .iter()
+        .position(|component| component.kind == super::Kind::MainMenu)
+        .expect("the form has a MainMenu");
+    h.send(Msg::SelectObject(Some(index)));
+    h.render();
+}
+
 #[test]
 fn the_menu_strip_creates_renames_and_generates_code() {
     let mut h = harness();
     show_designer(&mut h);
+    // An empty menu that is not being edited reserves no bar row at all.
+    let surface = h.app().surface;
+    assert_eq!(
+        h.ui()[surface].form_client_origin().y,
+        h.ui()[surface].form_client_rect().y
+    );
+    // Selecting the MainMenu component shows VS.NET's in-place "Type Here" strip.
+    select_main_menu(&mut h);
     // The form's content starts below the menu strip, so the controls keep their client
     // coordinates and move down by the bar height.
     let surface = h.app().surface;
@@ -1161,6 +1182,7 @@ fn the_menu_strip_creates_renames_and_generates_code() {
 fn menu_items_delete_and_insert_and_edit_through_the_properties_window() {
     let mut h = harness();
     show_designer(&mut h);
+    select_main_menu(&mut h);
     let point = menu_point(&mut h, 34, 9);
     h.click(point);
     h.type_text("&File");
@@ -1240,4 +1262,296 @@ fn broken_at_a_breakpoint_in_every_theme() {
     h.send(Msg::Theme(ThemeChoice::Vista));
     h.render();
     h.assert_snapshot("workbench_debug_vista");
+}
+
+#[test]
+fn the_csharp_outline_scans_the_demo_source() {
+    let outline = outline::scan(outline::Language::CSharp, &super::CODE_SOURCE.join("\r\n"));
+    assert_eq!(outline.namespaces, ["BevelApp1"]);
+    assert_eq!(outline.includes.len(), 3);
+    let form = outline.type_named("Form1").expect("the class");
+    assert_eq!(form.namespace.as_deref(), Some("BevelApp1"));
+    assert_eq!(form.base.as_deref(), Some("Form"));
+    let click = outline
+        .member("Form1", "button1_Click")
+        .expect("the handler");
+    assert_eq!(click.kind, outline::Kind::Method);
+    assert_eq!(
+        (click.access, click.type_name.as_str()),
+        (outline::Access::Private, "void")
+    );
+    assert_eq!(click.line, line_of("private void button1_Click"));
+    assert!(outline.member("Form1", "button1").is_some());
+}
+
+fn class_node(h: &mut Harness<Workbench>, key: &str) -> bevel::NodeId {
+    let view = h.app().class_view;
+    h.ui()[view]
+        .find(key)
+        .unwrap_or_else(|| panic!("the Class View has {key}"))
+}
+
+#[test]
+fn the_class_view_shows_project_namespace_bases_and_members() {
+    let mut h = harness();
+    let view = h.app().class_view;
+    for key in [
+        "project",
+        "namespace",
+        "type:Form1",
+        "bases:Form1",
+        "base:Form1:Form",
+        "member:Form1:button1_Click",
+        "member:Form1:button1",
+        "member:Form1:InitializeComponent",
+    ] {
+        let node = class_node(&mut h, key);
+        assert!(
+            h.ui()[view].visible_nodes().contains(&node),
+            "{key} is visible"
+        );
+    }
+    let field = class_node(&mut h, "member:Form1:button1");
+    assert_eq!(h.ui()[view].caption(field), Some("button1 : Button"));
+    let method = class_node(&mut h, "member:Form1:button1_Click");
+    assert_eq!(
+        h.ui()[view].caption(method),
+        Some("button1_Click(object sender, EventArgs e)")
+    );
+}
+
+#[test]
+fn opening_a_class_view_member_jumps_and_selects_it() {
+    let mut h = harness();
+    let view = h.app().class_view;
+    let node = class_node(&mut h, "member:Form1:button1_Click");
+    h.ui()[view].select(Some(node));
+    h.send(Msg::Class(Some(node)));
+    let properties = h.app().properties;
+    assert_eq!(
+        h.ui()[properties]
+            .row_by_id(super::prop::CLASS_NAME)
+            .unwrap()
+            .display_text(),
+        "button1_Click"
+    );
+    assert_eq!(
+        h.ui()[properties]
+            .row_by_id(super::prop::CLASS_ACCESS)
+            .unwrap()
+            .display_text(),
+        "Private"
+    );
+    assert_eq!(
+        h.ui()[properties]
+            .row_by_id(super::prop::CLASS_TYPE)
+            .unwrap()
+            .display_text(),
+        "void"
+    );
+    let line = h
+        .app()
+        .outline
+        .member("Form1", "button1_Click")
+        .expect("the scanned handler")
+        .line
+        .to_string();
+    assert_eq!(
+        h.ui()[properties]
+            .row_by_id(super::prop::CLASS_LINE)
+            .unwrap()
+            .display_text(),
+        line
+    );
+    h.send(Msg::ClassActivated);
+    let dock = h.app().outer;
+    assert_eq!(h.ui()[dock].active_document_id(), Some("code"));
+    let code = h.app().code;
+    let text = h.ui()[code].text().to_owned();
+    let member = h
+        .app()
+        .outline
+        .member("Form1", "button1_Click")
+        .expect("the scanned handler")
+        .clone();
+    let start = text
+        .split('\n')
+        .take(member.line - 1)
+        .map(|line| line.chars().count() + 1)
+        .sum::<usize>()
+        + member.column;
+    assert_eq!(h.ui()[code].selection(), (start, start + member.name.len()));
+    assert_eq!(h.ui()[code].selected_text(), "button1_Click");
+}
+
+#[test]
+fn class_view_sort_modes_reorder_members() {
+    let mut h = harness();
+    let view = h.app().class_view;
+    let type_node = class_node(&mut h, "type:Form1");
+    let captions = |h: &mut Harness<Workbench>, parent: bevel::NodeId| -> Vec<String> {
+        let ids: Vec<bevel::NodeId> = h.ui()[view]
+            .children(parent)
+            .map(<[bevel::NodeId]>::to_vec)
+            .unwrap_or_default();
+        let mut out = Vec::new();
+        for child in ids {
+            if let Some(caption) = h.ui()[view].caption(child).map(str::to_owned) {
+                out.push(caption);
+            }
+        }
+        out
+    };
+    let by_type = captions(&mut h, type_node);
+    let init = by_type
+        .iter()
+        .position(|caption| caption == "InitializeComponent()")
+        .expect("the method");
+    let field = by_type
+        .iter()
+        .position(|caption| caption == "button1 : Button")
+        .expect("the field");
+    assert!(init < field, "Sort By Type puts methods before fields");
+
+    h.send(Msg::ClassSort(ClassSort::Alphabetic));
+    let type_node = class_node(&mut h, "type:Form1");
+    let alphabetic = captions(&mut h, type_node);
+    let field = alphabetic
+        .iter()
+        .position(|caption| caption == "button1 : Button")
+        .expect("the field");
+    let method = alphabetic
+        .iter()
+        .position(|caption| caption.starts_with("button1_Click("))
+        .expect("the method");
+    assert!(
+        field < method,
+        "Alphabetically puts button1 before button1_Click"
+    );
+
+    h.send(Msg::ClassSort(ClassSort::Access));
+    assert!(h.ui()[view].find("access:Form1:Public").is_some());
+    assert!(h.ui()[view].find("access:Form1:Private").is_some());
+    let public = h.ui()[view].find("access:Form1:Public").unwrap();
+    let captions = captions(&mut h, public);
+    assert!(captions.contains(&"Form1()".to_owned()));
+}
+
+#[test]
+fn the_class_view_rescans_after_the_idle_debounce() {
+    let mut h = harness();
+    let code = h.app().code;
+    let text = h.ui()[code].text().to_owned();
+    let changed = text.replace(
+        "        private void button1_Click",
+        "        private void Extra()\n        {\n        }\n\n        private void button1_Click",
+    );
+    h.ui()[code].set_text(changed);
+    h.send(Msg::CodeChanged);
+    let view = h.app().class_view;
+    assert!(h.ui()[view].find("member:Form1:Extra").is_none());
+    assert!(h.app().outline_timer.is_some());
+    h.run_timers_after(Duration::from_millis(300));
+    assert!(h.app().outline_timer.is_none());
+    assert!(h.ui()[view].find("member:Form1:Extra").is_some());
+}
+
+#[test]
+fn the_object_browser_lists_members_and_describes_them() {
+    let mut h = harness();
+    h.send(Msg::ShowObjectBrowser);
+    h.render();
+    let browser = h
+        .app()
+        .object_browser
+        .as_ref()
+        .expect("the document opened");
+    let (tree, members, description) = (browser.tree, browser.members, browser.description);
+    for assembly in ["BevelApp1", "System", "System.Windows.Forms"] {
+        assert!(
+            h.ui()[tree].find(&format!("assembly:{assembly}")).is_some(),
+            "{assembly} is in the tree"
+        );
+    }
+    let ty = h.ui()[tree]
+        .find("type:System.Windows.Forms:System.Windows.Forms.Button")
+        .expect("the Button type");
+    h.send(Msg::BrowserTree(Some(ty)));
+    assert_eq!(h.ui()[members].len(), 2);
+    assert_eq!(h.ui()[members].item(0).text(0), "Enabled");
+    assert!(
+        h.ui()[description]
+            .text()
+            .contains("public class Button : ButtonBase")
+    );
+    assert!(h.ui()[description].text().contains("A push button"));
+
+    h.send(Msg::BrowserMember(Some(1)));
+    let text = h.ui()[description].text().to_owned();
+    assert!(text.contains("public void PerformClick()"));
+    assert!(text.contains("Raises the Click event"));
+    assert_eq!(h.ui()[members].item(1).text(0), "PerformClick");
+}
+
+#[test]
+fn find_symbol_fills_the_results_window() {
+    let mut h = harness();
+    h.send(Msg::ShowFindSymbol);
+    h.render();
+    let what = h
+        .app()
+        .find_symbol_dialog
+        .as_ref()
+        .expect("the dialog is open")
+        .what;
+    h.ui()[what].set_text("Button");
+    h.send(Msg::FindSymbolResult(bevel::ModalResult::Ok));
+    assert!(h.app().symbol_panel.is_some(), "the results window exists");
+    let list = h.app().symbol_list.expect("the results list");
+    let count = h.ui()[list].len();
+    assert!(count >= 2, "Button matches several symbols");
+    let names: Vec<String> = (0..count)
+        .map(|row| h.ui()[list].item(row).text(0).to_owned())
+        .collect();
+    assert!(names.iter().any(|name| name == "Button"));
+    assert!(names.iter().any(|name| name == "button1"));
+    h.send(Msg::SymbolActivated(0));
+    let panel = h.app().symbol_panel.expect("the panel");
+    assert_eq!(h.ui()[panel].title(), "Find Symbol Results");
+}
+
+#[test]
+fn code_browser_snapshots() {
+    let mut h = harness();
+    let panel = h.app().class_panel;
+    h.ui().activate_panel(panel);
+    let node = class_node(&mut h, "member:Form1:button1_Click");
+    let view = h.app().class_view;
+    h.ui()[view].select(Some(node));
+    h.send(Msg::Class(Some(node)));
+    h.render();
+    h.assert_snapshot("workbench_class_view");
+    h.send(Msg::Theme(ThemeChoice::Xp));
+    h.render();
+    h.assert_snapshot("workbench_class_view_xp");
+    h.send(Msg::Theme(ThemeChoice::Vista));
+    h.render();
+    h.assert_snapshot("workbench_class_view_vista");
+    h.send(Msg::Theme(ThemeChoice::Classic));
+
+    h.send(Msg::ShowObjectBrowser);
+    let tree = h.app().object_browser.as_ref().expect("the document").tree;
+    let ty = h.ui()[tree]
+        .find("type:System.Windows.Forms:System.Windows.Forms.Button")
+        .expect("the Button type");
+    h.send(Msg::BrowserTree(Some(ty)));
+    h.send(Msg::BrowserMember(Some(1)));
+    h.render();
+    h.assert_snapshot("workbench_object_browser");
+    h.send(Msg::Theme(ThemeChoice::Xp));
+    h.render();
+    h.assert_snapshot("workbench_object_browser_xp");
+    h.send(Msg::Theme(ThemeChoice::Vista));
+    h.render();
+    h.assert_snapshot("workbench_object_browser_vista");
 }

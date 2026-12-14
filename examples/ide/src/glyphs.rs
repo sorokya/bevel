@@ -51,6 +51,28 @@ pub mod icon {
     pub const HEADER: usize = 39;
     pub const CLASS: usize = 40;
     pub const TIMER: usize = 41;
+    /// The first of the eighteen member glyphs (six kinds × three access overlays), in
+    /// kind-major order: class, method, field, property, event, namespace.
+    pub const MEMBER_BASE: usize = 42;
+}
+
+/// The image for a browsable member: the kind's base symbol with an access overlay in the
+/// lower-right corner. Published uses the public overlay.
+pub fn member_image(kind: crate::outline::Kind, access: crate::outline::Access) -> usize {
+    let kind = match kind {
+        crate::outline::Kind::Class => 0,
+        crate::outline::Kind::Method => 1,
+        crate::outline::Kind::Field => 2,
+        crate::outline::Kind::Property => 3,
+        crate::outline::Kind::Event => 4,
+        crate::outline::Kind::Namespace => 5,
+    };
+    let access = match access {
+        crate::outline::Access::Public | crate::outline::Access::Published => 0,
+        crate::outline::Access::Protected => 1,
+        crate::outline::Access::Private => 2,
+    };
+    icon::MEMBER_BASE + kind * 3 + access
 }
 
 const CLEAR: Color = Color::new(0, 0, 0, 0);
@@ -194,7 +216,93 @@ fn glyphs() -> Vec<Image> {
         glyph_class,
         glyph_timer,
     ];
-    builders.into_iter().map(|build| build().image()).collect()
+    let mut images: Vec<Image> = builders.into_iter().map(|build| build().image()).collect();
+    for kind in [
+        crate::outline::Kind::Class,
+        crate::outline::Kind::Method,
+        crate::outline::Kind::Field,
+        crate::outline::Kind::Property,
+        crate::outline::Kind::Event,
+        crate::outline::Kind::Namespace,
+    ] {
+        for access in [
+            crate::outline::Access::Public,
+            crate::outline::Access::Protected,
+            crate::outline::Access::Private,
+        ] {
+            images.push(member_glyph(kind, access).image());
+        }
+    }
+    images
+}
+
+/// A member's 16×16 base symbol plus the access badge. Original shapes only: a class box, a
+/// method box with a parameter slot, a field dot, a property key, an event bolt and a
+/// namespace folder, with a green public dot, yellow protected diamond or red private square.
+fn member_glyph(kind: crate::outline::Kind, access: crate::outline::Access) -> Glyph {
+    let mut g = Glyph::new();
+    match kind {
+        crate::outline::Kind::Class => {
+            g.frame(1, 2, 13, 11, BLACK);
+            g.fill(2, 3, 11, 9, WHITE);
+            g.fill(2, 3, 11, 2, NAVY);
+            g.fill(2, 8, 11, 1, SILVER);
+        }
+        crate::outline::Kind::Method => {
+            g.frame(2, 3, 12, 10, NAVY);
+            g.fill(3, 4, 10, 8, WHITE);
+            g.fill(4, 7, 8, 1, BLUE);
+            g.fill(4, 9, 5, 1, SILVER);
+        }
+        crate::outline::Kind::Field => {
+            g.frame(3, 3, 10, 10, GREEN);
+            g.fill(4, 4, 8, 8, WHITE);
+            g.fill(7, 7, 2, 2, GREEN);
+        }
+        crate::outline::Kind::Property => {
+            g.frame(2, 4, 10, 9, NAVY);
+            g.fill(3, 5, 8, 7, WHITE);
+            g.fill(4, 7, 6, 1, SILVER);
+            // A yellow key sticking out to the right.
+            g.fill(11, 9, 4, 1, YELLOW);
+            g.fill(11, 9, 1, 3, YELLOW);
+            g.fill(13, 10, 1, 1, YELLOW);
+        }
+        crate::outline::Kind::Event => {
+            g.line((9, 1), (4, 8), YELLOW);
+            g.line((4, 8), (8, 8), YELLOW);
+            g.line((8, 8), (6, 14), YELLOW);
+            g.line((6, 14), (12, 6), YELLOW);
+            g.line((12, 6), (8, 6), YELLOW);
+            g.line((8, 6), (9, 1), YELLOW);
+        }
+        crate::outline::Kind::Namespace => {
+            g.fill(1, 4, 14, 10, YELLOW);
+            g.frame(1, 4, 14, 10, BLACK);
+            g.fill(1, 2, 6, 3, YELLOW);
+            g.frame(1, 2, 6, 3, BLACK);
+            g.fill(2, 6, 12, 1, WHITE);
+        }
+    }
+    // The access badge sits over a white backing so it reads on every base.
+    g.fill(10, 10, 5, 5, WHITE);
+    match access {
+        crate::outline::Access::Public | crate::outline::Access::Published => {
+            g.fill(11, 11, 3, 3, GREEN);
+            g.set(11, 11, WHITE);
+        }
+        crate::outline::Access::Protected => {
+            g.fill(12, 10, 1, 1, YELLOW);
+            g.fill(11, 11, 3, 1, YELLOW);
+            g.fill(11, 12, 3, 1, YELLOW);
+            g.fill(12, 13, 1, 1, YELLOW);
+        }
+        crate::outline::Access::Private => {
+            g.fill(11, 11, 3, 3, RED);
+            g.fill(11, 11, 1, 1, WHITE);
+        }
+    }
+    g
 }
 
 fn page(glyph: &mut Glyph) {

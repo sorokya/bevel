@@ -636,7 +636,7 @@ impl<M: 'static> DesignSurface<M> {
     pub fn form_client_origin(&self) -> Point {
         Point::new(
             MARGIN + FRAME_SIDE,
-            MARGIN + FRAME_TOP + self.menu_bar_height,
+            MARGIN + FRAME_TOP + self.effective_menu_bar_height(),
         )
     }
 
@@ -654,7 +654,7 @@ impl<M: 'static> DesignSurface<M> {
     /// The area controls and the grid occupy: the client below the menu bar.
     pub fn form_content_rect(&self) -> Rect {
         let client = self.form_client_rect();
-        let bar = self.menu_bar_height.min(client.height);
+        let bar = self.effective_menu_bar_height().min(client.height);
         Rect::new(
             client.x,
             client.y + bar,
@@ -760,8 +760,18 @@ impl<M: 'static> DesignSurface<M> {
         self.menu_bar_height = height.max(0);
     }
 
+    /// The bar's effective height: zero when the menu has no top-level items and the preview
+    /// shows no designer slots, even if the app supplied the normal row height.
     pub fn menu_bar_height(&self) -> i32 {
-        self.menu_bar_height
+        self.effective_menu_bar_height()
+    }
+
+    fn effective_menu_bar_height(&self) -> i32 {
+        if self.menu.as_ref().is_some_and(MenuBarPreview::wants_bar) {
+            self.menu_bar_height
+        } else {
+            0
+        }
     }
 
     /// Show only the real menu bar (C++Builder's designed form), with no designer slots or
