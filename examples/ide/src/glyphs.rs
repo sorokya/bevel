@@ -51,9 +51,11 @@ pub mod icon {
     pub const HEADER: usize = 39;
     pub const CLASS: usize = 40;
     pub const TIMER: usize = 41;
+    pub const IMAGELIST: usize = 42;
+    pub const ACTIONLIST: usize = 43;
     /// The first of the eighteen member glyphs (six kinds × three access overlays), in
     /// kind-major order: class, method, field, property, event, namespace.
-    pub const MEMBER_BASE: usize = 42;
+    pub const MEMBER_BASE: usize = 44;
 }
 
 /// The image for a browsable member: the kind's base symbol with an access overlay in the
@@ -172,7 +174,7 @@ pub fn images() -> ImageList {
 }
 
 fn glyphs() -> Vec<Image> {
-    let builders: [fn() -> Glyph; 42] = [
+    let builders: [fn() -> Glyph; 44] = [
         glyph_new,
         glyph_open,
         glyph_save,
@@ -215,6 +217,8 @@ fn glyphs() -> Vec<Image> {
         glyph_header,
         glyph_class,
         glyph_timer,
+        glyph_image_list,
+        glyph_action_list,
     ];
     let mut images: Vec<Image> = builders.into_iter().map(|build| build().image()).collect();
     for kind in [
@@ -519,6 +523,41 @@ fn glyph_timer() -> Glyph {
     g.frame(1, 6, 2, 2, BLACK);
     g.fill(13, 6, 2, 2, SILVER);
     g.frame(13, 6, 2, 2, BLACK);
+    g
+}
+
+/// An original 16×16 image-list glyph: a stack of two framed pictures with a sun and a
+/// horizon, the VCL `TImageList` shape without copying any product art.
+fn glyph_image_list() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(3, 1, 11, 9, SILVER);
+    g.frame(3, 1, 11, 9, BLACK);
+    g.fill(1, 5, 11, 9, Color::rgb(0xa0c8f0));
+    g.frame(1, 5, 11, 9, BLACK);
+    g.fill(3, 7, 2, 2, YELLOW);
+    g.line((2, 12), (6, 8), GREEN);
+    g.line((6, 8), (10, 12), GREEN);
+    g.fill(8, 11, 3, 2, TEAL);
+    g
+}
+
+/// An original 16×16 action-list glyph: a clipboard with a yellow event bolt, matching the
+/// outline's event symbol.
+fn glyph_action_list() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(3, 2, 10, 13, WHITE);
+    g.frame(3, 2, 10, 13, BLACK);
+    g.fill(5, 1, 6, 2, SILVER);
+    g.frame(5, 1, 6, 2, BLACK);
+    g.fill(5, 5, 6, 1, GRAY);
+    g.fill(5, 7, 4, 1, GRAY);
+    g.fill(5, 9, 5, 1, GRAY);
+    g.line((11, 4), (7, 9), YELLOW);
+    g.line((7, 9), (10, 9), YELLOW);
+    g.line((10, 9), (8, 14), YELLOW);
+    g.line((8, 14), (13, 8), YELLOW);
+    g.line((13, 8), (10, 8), YELLOW);
+    g.line((10, 8), (11, 4), YELLOW);
     g
 }
 

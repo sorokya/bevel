@@ -16,6 +16,7 @@
 //! C++ colouring through [`Memo::highlighter`], in the fixed-width bevel Mono face.
 
 mod build;
+mod comp_editors;
 #[path = "../../shared/cpu.rs"]
 mod cpu;
 mod cpu_view;
@@ -92,6 +93,27 @@ mod prop {
     pub const FONT_STYLE: PropertyId = PropertyId::new(12);
     pub const ALIGN: PropertyId = PropertyId::new(13);
     pub const CURSOR: PropertyId = PropertyId::new(14);
+    pub const HINT: PropertyId = PropertyId::new(15);
+    /// The VCL `Action` link every control has.
+    pub const ACTION: PropertyId = PropertyId::new(16);
+    /// The selected `TImageList`'s rows.
+    pub const IMAGE_COUNT: PropertyId = PropertyId::new(20);
+    pub const IMAGE_HEIGHT: PropertyId = PropertyId::new(21);
+    pub const IMAGE_WIDTH: PropertyId = PropertyId::new(22);
+    pub const IMAGE_MASKED: PropertyId = PropertyId::new(23);
+    pub const IMAGE_BKCOLOR: PropertyId = PropertyId::new(24);
+    /// The selected `TActionList`'s `Images` link.
+    pub const ACTION_IMAGES: PropertyId = PropertyId::new(25);
+    /// The selected action's rows, in VCL order.
+    pub const ACTION_CAPTION: PropertyId = PropertyId::new(60);
+    pub const ACTION_CATEGORY: PropertyId = PropertyId::new(61);
+    pub const ACTION_CHECKED: PropertyId = PropertyId::new(62);
+    pub const ACTION_ENABLED: PropertyId = PropertyId::new(63);
+    pub const ACTION_HINT: PropertyId = PropertyId::new(64);
+    pub const ACTION_IMAGE_INDEX: PropertyId = PropertyId::new(65);
+    pub const ACTION_SHORTCUT: PropertyId = PropertyId::new(66);
+    pub const ACTION_VISIBLE: PropertyId = PropertyId::new(67);
+    pub const ACTION_ON_EXECUTE: PropertyId = PropertyId::new(68);
     // The selected menu item's rows (C++Builder's Caption/Name/Checked/Enabled/ShortCut/
     // Visible).
     pub const MENU_CAPTION: PropertyId = PropertyId::new(40);
@@ -217,6 +239,10 @@ pub enum Kind {
     Timer,
     /// The form's main menu; double-clicking its glyph opens the Menu Designer.
     MainMenu,
+    /// A non-visual `TImageList`; double-clicking its glyph opens its editor.
+    ImageList,
+    /// A non-visual `TActionList`; double-clicking its glyph opens its editor.
+    ActionList,
 }
 
 /// One item of the designed `TMainMenu`, a tree the Menu Designer and Object Inspector edit.
@@ -359,6 +385,10 @@ pub struct Component {
     pub font_style: Vec<String>,
     pub align: usize,
     pub cursor: usize,
+    /// The `TAction` linked to this control (its Name), as VCL's `Action` property.
+    pub action: Option<String>,
+    /// The control's hint; a linked action copies it on assignment.
+    pub hint: String,
 }
 
 impl Component {
@@ -380,6 +410,8 @@ impl Component {
             font_style: Vec::new(),
             align: 0,
             cursor: 0,
+            action: None,
+            hint: String::new(),
         }
     }
 
@@ -404,6 +436,8 @@ impl Component {
             Kind::CheckBox => Size::new(100, 17),
             Kind::Timer => Size::new(32, 32),
             Kind::MainMenu => Size::new(32, 32),
+            Kind::ImageList => Size::new(32, 32),
+            Kind::ActionList => Size::new(32, 32),
         }
     }
 
@@ -417,6 +451,8 @@ impl Component {
             Kind::CheckBox => "CheckBox",
             Kind::Timer => "Timer",
             Kind::MainMenu => "TMainMenu",
+            Kind::ImageList => "TImageList",
+            Kind::ActionList => "TActionList",
         }
     }
 
@@ -554,6 +590,16 @@ pub enum Msg {
     EventActivated(PropertyId),
     /// A user action on the design surface.
     Design(DesignEvent),
+    /// Open the component editor for this component id (double-click or context verb).
+    EditComponent(u32),
+    /// A user action in the ImageList editor.
+    ImageList(comp_editors::ImageListAction),
+    /// The ImageList editor closed with OK, Cancel or its close box.
+    ImageListResult(bevel::ModalResult),
+    /// A user action in the ActionList editor.
+    ActionList(comp_editors::ActionListAction),
+    /// The Standard Action Classes dialog closed with OK or Cancel.
+    StandardActionResult(bevel::ModalResult),
     /// A user edit in the Menu Designer window.
     Menu(MenuPreviewEvent),
     /// Right-click in the Menu Designer window.
@@ -672,6 +718,11 @@ pub struct Ide {
     next_id: u32,
     /// The non-visual component glyph.
     timer_glyph: Option<bevel::Image>,
+    /// The non-visual ImageList and ActionList glyphs.
+    image_list_glyph: Option<bevel::Image>,
+    action_list_glyph: Option<bevel::Image>,
+    /// The component editors' models and open dialogs.
+    editors: comp_editors::ComponentEditors,
     code_cpp: Handle<Memo<Msg>>,
     code_h: Handle<Memo<Msg>>,
     /// The simulated run and its breakpoints, watches and event log.
@@ -756,6 +807,7 @@ enum FilePurpose {
     Open,
     SaveAs,
     AddToProject,
+    AddImage,
 }
 
 /// The theme faces are not part of the MIT `bevel` crate. Native builds read the strikes
@@ -863,6 +915,7 @@ const PALETTE_PAGES: [(&str, &[(&str, usize)]); 6] = [
             ("GroupBox", icon::GROUP),
             ("Panel", icon::PANEL),
             ("Image", icon::IMAGE),
+            ("ActionList", icon::ACTIONLIST),
         ],
     ),
     (
@@ -895,6 +948,7 @@ const PALETTE_PAGES: [(&str, &[(&str, usize)]); 6] = [
             ("ProgressBar", icon::PROGRESS),
             ("TrackBar", icon::TRACK),
             ("ScrollBar", icon::SCROLL),
+            ("ImageList", icon::IMAGELIST),
         ],
     ),
     (
@@ -2167,6 +2221,9 @@ impl Ide {
     /// The Project Manager's right-click menu, or the Code Explorer's when the click is
     /// outside the project tree.
     fn context_menu(&mut self, ui: &mut Ui<Msg>, point: Point) {
+        if self.designer_context_menu(ui, point) {
+            return;
+        }
         if self.project_context_menu(ui, point) {
             return;
         }
@@ -3036,10 +3093,50 @@ impl Ide {
         if self.menu_selection.is_some() {
             return self.menu_property_rows();
         }
+        if let Some(action) = self
+            .editors
+            .selected_action
+            .and_then(|index| self.editors.action_list.actions.get(index))
+        {
+            return comp_editors::action_rows(action);
+        }
         let c = &self.components[self.selected];
-        vec![
+        if c.kind == Kind::ImageList {
+            return comp_editors::image_list_rows(c, &self.editors.image_list);
+        }
+        if c.kind == Kind::ActionList {
+            return comp_editors::action_list_rows(c, &self.editors.action_list);
+        }
+        let mut rows = vec![
             PropertyRow::text("Name", c.name.clone()).id(prop::NAME),
             PropertyRow::text("Caption", c.caption.clone()).id(prop::CAPTION),
+        ];
+        if matches!(
+            c.kind,
+            Kind::Button | Kind::Edit | Kind::Label | Kind::CheckBox
+        ) {
+            let mut choices = vec!["(none)".to_owned()];
+            choices.extend(
+                self.editors
+                    .action_list
+                    .actions
+                    .iter()
+                    .map(|action| action.name.clone()),
+            );
+            let selected = c
+                .action
+                .as_ref()
+                .and_then(|name| {
+                    self.editors
+                        .action_list
+                        .actions
+                        .iter()
+                        .position(|action| &action.name == name)
+                })
+                .map_or(0, |index| index + 1);
+            rows.push(PropertyRow::choice("Action", choices, selected).id(prop::ACTION));
+        }
+        rows.extend([
             PropertyRow::integer("Left", c.left, 0, 4000).id(prop::LEFT),
             PropertyRow::integer("Top", c.top, 0, 4000).id(prop::TOP),
             PropertyRow::integer("Width", c.width, 8, 4000).id(prop::WIDTH),
@@ -3056,7 +3153,8 @@ impl Ide {
                 .child(PropertyRow::set("Style", c.font_style.clone()).id(prop::FONT_STYLE)),
             PropertyRow::choice("Align", ALIGNMENTS, c.align).id(prop::ALIGN),
             PropertyRow::choice("Cursor", CURSORS, c.cursor).id(prop::CURSOR),
-        ]
+        ]);
+        rows
     }
 
     fn event_rows(&self) -> Vec<PropertyRow> {
@@ -3068,6 +3166,7 @@ impl Ide {
             Kind::CheckBox => ("CheckBox1Click", "CheckBox1Change", "(none)"),
             Kind::Timer => ("(none)", "Timer1Timer", "(none)"),
             Kind::MainMenu => ("(none)", "(none)", "(none)"),
+            Kind::ImageList | Kind::ActionList => ("(none)", "(none)", "(none)"),
         };
         let values = [
             click, change, create, "(none)", "(none)", "(none)", "(none)",
@@ -3091,7 +3190,13 @@ impl Ide {
             .components
             .iter()
             .position(|component| component.kind == Kind::MainMenu);
-        ui[self.inspector_box].select(if self.menu_selection.is_some() {
+        let action_component = self
+            .components
+            .iter()
+            .position(|component| component.kind == Kind::ActionList);
+        ui[self.inspector_box].select(if self.editors.selected_action.is_some() {
+            action_component
+        } else if self.menu_selection.is_some() {
             menu_component
         } else {
             Some(self.selected)
@@ -3112,6 +3217,7 @@ impl Ide {
             ui[self.inspector_pages].set_active_page(0);
         }
         self.menu_selection = None;
+        self.editors.selected_action = None;
         self.selection = if self.components[index].kind == Kind::Form {
             Vec::new()
         } else {
@@ -3131,7 +3237,26 @@ impl Ide {
             self.apply_menu_property(ui, id, value);
             return;
         }
+        if self.editors.selected_action.is_some() {
+            self.apply_action_property(ui, id, value);
+            return;
+        }
         if self.selected >= self.components.len() {
+            return;
+        }
+        if matches!(
+            id,
+            prop::IMAGE_COUNT
+                | prop::IMAGE_HEIGHT
+                | prop::IMAGE_WIDTH
+                | prop::IMAGE_MASKED
+                | prop::IMAGE_BKCOLOR
+        ) {
+            self.apply_image_list_property(ui, id, value);
+            return;
+        }
+        if id == prop::ACTION_IMAGES {
+            self.apply_action_list_images(ui, value);
             return;
         }
         self.push_undo(ui);
@@ -3146,6 +3271,19 @@ impl Ide {
             prop::CAPTION => {
                 if let Some(text) = value.as_text() {
                     c.caption = text.to_owned();
+                }
+            }
+            prop::ACTION => {
+                if let Some(index) = value.as_index() {
+                    let action = index
+                        .checked_sub(1)
+                        .and_then(|index| self.editors.action_list.actions.get(index).cloned());
+                    c.action = action.as_ref().map(|action| action.name.clone());
+                    if let Some(action) = action {
+                        c.caption = action.caption;
+                        c.enabled = action.enabled;
+                        c.hint = action.hint;
+                    }
                 }
             }
             prop::LEFT => {
@@ -3256,6 +3394,12 @@ impl Ide {
         let Some(target) = self.color_target.take() else {
             return;
         };
+        if target == prop::IMAGE_BKCOLOR {
+            self.editors.image_list.bk_color = color;
+            self.refresh_inspector(ui);
+            ui[self.status].set_text(3, format!("ImageList1.BkColor = {}", color.to_hex()));
+            return;
+        }
         let c = &mut self.components[self.selected];
         if target == prop::COLOR {
             c.color = color;
@@ -3515,6 +3659,10 @@ impl Ide {
     fn show_property(&mut self, ui: &mut Ui<Msg>, id: PropertyId) {
         if self.menu_selection.is_some() {
             ui[self.status].set_text(3, menu_property_label(id).to_owned());
+            return;
+        }
+        if self.editors.selected_action.is_some() {
+            ui[self.status].set_text(3, comp_editors::action_property_label(id).to_owned());
             return;
         }
         let name = self.components[self.selected].name.clone();
@@ -3836,6 +3984,10 @@ impl Ide {
 
     fn file_result(&mut self, result: FileDialogResult, ui: &mut Ui<Msg>) {
         match result {
+            FileDialogResult::Open { path, .. } if self.file_purpose == FilePurpose::AddImage => {
+                self.file_purpose = FilePurpose::Open;
+                self.add_image_from_file(&path, ui);
+            }
             FileDialogResult::Open { path, .. }
                 if self.file_purpose == FilePurpose::AddToProject =>
             {
@@ -4195,13 +4347,14 @@ impl Ide {
                     }
                     DesignItem::control(component.id, rect, widget)
                 }
-                Kind::Timer | Kind::MainMenu => {
+                Kind::Timer | Kind::MainMenu | Kind::ImageList | Kind::ActionList => {
                     let mut item =
                         DesignItem::component(component.id, rect, component.name.clone());
-                    let glyph = if component.kind == Kind::MainMenu {
-                        &self.menu_glyph
-                    } else {
-                        &self.timer_glyph
+                    let glyph = match component.kind {
+                        Kind::MainMenu => &self.menu_glyph,
+                        Kind::ImageList => &self.image_list_glyph,
+                        Kind::ActionList => &self.action_list_glyph,
+                        _ => &self.timer_glyph,
                     };
                     if let Some(glyph) = glyph {
                         item = item.glyph(glyph.clone());
@@ -4352,6 +4505,7 @@ impl Ide {
             .retain(|component| component.kind == Kind::Form || !ids.contains(&component.id));
         self.selection.clear();
         self.selected = 0;
+        self.editors.selected_action = None;
         self.sync_design(ui);
         self.refresh_inspector(ui);
         self.refresh_edit_menu(ui);
@@ -4364,6 +4518,8 @@ impl Ide {
     fn next_name(&self, kind: Kind) -> String {
         let base = match kind {
             Kind::MainMenu => "MainMenu",
+            Kind::ImageList => "ImageList",
+            Kind::ActionList => "ActionList",
             _ => Component::type_name(kind),
         };
         let count = self
@@ -4380,7 +4536,10 @@ impl Ide {
         };
         self.push_undo(ui);
         let name = self.next_name(kind);
-        let size = if matches!(kind, Kind::Timer | Kind::MainMenu) {
+        let size = if matches!(
+            kind,
+            Kind::Timer | Kind::MainMenu | Kind::ImageList | Kind::ActionList
+        ) {
             Component::default_size(kind)
         } else {
             rect.size()
@@ -4389,7 +4548,9 @@ impl Ide {
             kind,
             &name,
             match kind {
-                Kind::Edit | Kind::Timer | Kind::MainMenu => "",
+                Kind::Edit | Kind::Timer | Kind::MainMenu | Kind::ImageList | Kind::ActionList => {
+                    ""
+                }
                 _ => &name,
             },
             rect.x.max(0),
@@ -5127,7 +5288,9 @@ impl Application for Ide {
             Component::new(Kind::Label, "Label1", "Name:", 16, 88, 90, 14).with_id(3),
             Component::new(Kind::CheckBox, "CheckBox1", "Show &grid", 16, 108, 130, 17).with_id(4),
             Component::new(Kind::Timer, "Timer1", "", 232, 24, 32, 32).with_id(5),
-            Component::new(Kind::MainMenu, "MainMenu1", "", 232, 168, 32, 32).with_id(6),
+            Component::new(Kind::MainMenu, "MainMenu1", "", 232, 80, 32, 32).with_id(6),
+            Component::new(Kind::ImageList, "ImageList1", "", 232, 136, 32, 32).with_id(7),
+            Component::new(Kind::ActionList, "ActionList1", "", 232, 176, 32, 32).with_id(8),
         ];
         // A new form's Color is clBtnFace.
         components[0].color = scheme.button_face;
@@ -5179,8 +5342,11 @@ impl Application for Ide {
             pending: None,
             undo: Vec::new(),
             redo: Vec::new(),
-            next_id: 7,
+            next_id: 9,
             timer_glyph: images.get(icon::TIMER).cloned(),
+            image_list_glyph: images.get(icon::IMAGELIST).cloned(),
+            action_list_glyph: images.get(icon::ACTIONLIST).cloned(),
+            editors: comp_editors::ComponentEditors::default(),
             code_cpp,
             code_h,
             debugger: debug::Debugger::default(),
@@ -5479,7 +5645,9 @@ impl Application for Ide {
                 }
             }
             Msg::FileResult(result) => {
-                self.file = None;
+                if let Some(dialog) = self.file.take() {
+                    ui.close(dialog.form());
+                }
                 self.file_result(result, ui);
             }
             Msg::Save => {
@@ -5790,6 +5958,14 @@ impl Application for Ide {
                     Msg::ColorPicked,
                 );
             }
+            Msg::PropertyActivated(prop::IMAGE_BKCOLOR) => {
+                self.color_target = Some(prop::IMAGE_BKCOLOR);
+                ui.color_dialog(
+                    self.form,
+                    self.editors.image_list.bk_color,
+                    Msg::ColorPicked,
+                );
+            }
             Msg::PropertyActivated(_) => {
                 ui[self.status].set_text(3, "would open a dialog");
             }
@@ -5809,9 +5985,18 @@ impl Application for Ide {
                     });
                     if menu {
                         self.show_menu_designer(ui);
+                    } else if let Some(id) = ids.last() {
+                        self.edit_component(id.get(), ui);
                     }
                 }
             },
+            Msg::EditComponent(id) => self.edit_component(id, ui),
+            Msg::ImageList(action) => self.handle_image_list_action(action, ui),
+            Msg::ImageListResult(result) => self.finish_image_list_editor(result, ui),
+            Msg::ActionList(action) => self.handle_action_list_action(action, ui),
+            Msg::StandardActionResult(result) => {
+                self.finish_standard_actions(result, ui);
+            }
             Msg::Menu(event) => self.apply_menu_event(ui, event),
             Msg::MenuDesignerContext(point) => {
                 let menu = Menu::new()
@@ -5926,6 +6111,8 @@ impl Application for Ide {
                     "CheckBox" => Some(Kind::CheckBox),
                     "Timer" => Some(Kind::Timer),
                     "MainMenu" => Some(Kind::MainMenu),
+                    "ImageList" => Some(Kind::ImageList),
+                    "ActionList" => Some(Kind::ActionList),
                     _ => None,
                 };
                 if name == "Pointer" {
@@ -5963,6 +6150,14 @@ fn property_label(id: PropertyId) -> &'static str {
         prop::FONT_STYLE => "Font.Style",
         prop::ALIGN => "Align",
         prop::CURSOR => "Cursor",
+        prop::HINT => "Hint",
+        prop::ACTION => "Action",
+        prop::IMAGE_COUNT => "Count",
+        prop::IMAGE_HEIGHT => "Height",
+        prop::IMAGE_WIDTH => "Width",
+        prop::IMAGE_MASKED => "Masked",
+        prop::IMAGE_BKCOLOR => "BkColor",
+        prop::ACTION_IMAGES => "Images",
         prop::MENU_CAPTION => "Caption",
         prop::MENU_NAME => "Name",
         prop::MENU_CHECKED => "Checked",

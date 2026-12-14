@@ -592,10 +592,10 @@ fn a_palette_click_places_a_component_and_declares_it() {
     h.send(Msg::PaletteClick("Button"));
     let point = form_point(&mut h, 200, 150);
     h.click(point);
-    assert_eq!(h.app().components.len(), 8, "one new component");
+    assert_eq!(h.app().components.len(), 10, "one new component");
     let created = h.app().components.last().unwrap();
     assert_eq!(created.name, "Button2");
-    assert_eq!(h.app().selected, 7);
+    assert_eq!(h.app().selected, 9);
     let properties = h.app().properties;
     assert_eq!(
         h.ui()[properties].value(super::prop::NAME),
@@ -611,7 +611,7 @@ fn a_palette_click_places_a_component_and_declares_it() {
 
     // Undo removes it again, and the declaration goes with it.
     h.send(Msg::Undo);
-    assert_eq!(h.app().components.len(), 7);
+    assert_eq!(h.app().components.len(), 9);
     assert!(!h.ui()[code].text().contains("Button2;"));
 }
 
@@ -628,10 +628,10 @@ fn shift_click_multi_selects_and_delete_is_undoable() {
     assert_eq!(h.app().selected, 2, "the last clicked control is primary");
 
     h.send(Msg::DeleteSelection);
-    assert_eq!(h.app().components.len(), 5, "the two controls were deleted");
+    assert_eq!(h.app().components.len(), 7, "the two controls were deleted");
     assert_eq!(h.app().selected, 0, "the form is selected again");
     h.send(Msg::Undo);
-    assert_eq!(h.app().components.len(), 7, "undo brings both back");
+    assert_eq!(h.app().components.len(), 9, "undo brings both back");
 }
 
 #[test]
@@ -2323,4 +2323,231 @@ fn the_find_in_files_page_shows_the_measured_controls() {
     assert!(!h.ui()[subfolders].is_enabled());
     assert!(!h.ui()[case].is_checked());
     assert!(!h.ui()[regex].is_checked());
+}
+
+#[test]
+fn non_visual_components_open_their_editors_by_double_click_and_verb() {
+    let mut h = harness();
+    // ImageList1 is component 7; its glyph opens the fixed ImageList dialog.
+    let point = design_point(&mut h, 7);
+    h.double_click(point);
+    let editor = h
+        .app()
+        .editors
+        .image_editor
+        .as_ref()
+        .expect("the ImageList editor opened");
+    let form = editor.form();
+    assert!(h.ui().form_rect(form).is_some());
+    assert_eq!(
+        h.ui().form_caption(form),
+        Some("Form1->ImageList1 ImageList")
+    );
+    h.send(Msg::ImageListResult(bevel::ModalResult::Cancel));
+    assert!(h.app().editors.image_editor.is_none());
+
+    // ActionList1 is component 8. Its context menu carries the editor verb.
+    let point = design_point(&mut h, 8);
+    h.right_click(point);
+    h.render();
+    assert_eq!(h.ui().popup_count(), 1, "the component menu is open");
+    h.press_key(Key::Down, Modifiers::NONE);
+    h.press_key(Key::Enter, Modifiers::NONE);
+    let editor = h
+        .app()
+        .editors
+        .action_editor
+        .as_ref()
+        .expect("the context verb opened the ActionList editor");
+    let form = editor.form();
+    assert_eq!(
+        h.ui().form_caption(form),
+        Some("Editing Form1->ActionList1")
+    );
+}
+
+#[test]
+fn image_list_editor_adds_deletes_and_clears_with_the_count() {
+    let mut h = harness();
+    let point = design_point(&mut h, 7);
+    h.double_click(point);
+    for name in ["one.bmp", "two.bmp", "three.bmp"] {
+        h.send(Msg::ImageList(super::comp_editors::ImageListAction::Add));
+        assert!(h.app().file.is_some(), "Add... opens the Open dialog");
+        h.send(Msg::FileResult(bevel::FileDialogResult::Open {
+            path: format!("/Documents/Projects/{name}"),
+            filter: 0,
+            read_only: false,
+        }));
+    }
+    assert_eq!(h.app().editors.image_list.images.len(), 3);
+    let properties = h.app().properties;
+    assert_eq!(
+        h.ui()[properties]
+            .row_by_id(super::prop::IMAGE_COUNT)
+            .unwrap()
+            .display_text(),
+        "3"
+    );
+    let editor = h.app().editors.image_editor.as_ref().unwrap();
+    assert_eq!(editor.selection(), Some(2));
+
+    h.send(Msg::ImageList(
+        super::comp_editors::ImageListAction::Select(Some(1)),
+    ));
+    h.send(Msg::ImageList(super::comp_editors::ImageListAction::Delete));
+    assert_eq!(h.app().editors.image_list.images.len(), 2);
+    h.send(Msg::ImageList(super::comp_editors::ImageListAction::Clear));
+    assert_eq!(h.app().editors.image_list.images.len(), 0);
+    assert_eq!(
+        h.ui()[properties]
+            .row_by_id(super::prop::IMAGE_COUNT)
+            .unwrap()
+            .display_text(),
+        "0"
+    );
+    h.send(Msg::ImageList(super::comp_editors::ImageListAction::Apply));
+    let status = h.app().status;
+    assert_eq!(h.ui()[status].text(3), Some("ImageList1.Count = 0"));
+    h.send(Msg::ImageListResult(bevel::ModalResult::Ok));
+}
+
+#[test]
+fn action_list_editor_creates_standard_actions_and_moves_them() {
+    let mut h = harness();
+    let point = design_point(&mut h, 8);
+    h.double_click(point);
+    h.send(Msg::ActionList(super::comp_editors::ActionListAction::New));
+    h.send(Msg::ActionList(super::comp_editors::ActionListAction::New));
+    let names: Vec<String> = h
+        .app()
+        .editors
+        .action_list
+        .actions
+        .iter()
+        .map(|action| action.name.clone())
+        .collect();
+    assert_eq!(names, ["Action1", "Action2"]);
+    assert_eq!(h.app().editors.selected_action, Some(1));
+    let properties = h.app().properties;
+    assert_eq!(
+        h.ui()[properties]
+            .row_by_id(super::prop::ACTION_CAPTION)
+            .unwrap()
+            .display_text(),
+        "Action2"
+    );
+
+    h.send(Msg::ActionList(
+        super::comp_editors::ActionListAction::SelectAction(Some(0)),
+    ));
+    assert_eq!(h.app().editors.selected_action, Some(0));
+    h.send(Msg::ActionList(
+        super::comp_editors::ActionListAction::MoveDown,
+    ));
+    let names: Vec<String> = h
+        .app()
+        .editors
+        .action_list
+        .actions
+        .iter()
+        .map(|action| action.name.clone())
+        .collect();
+    assert_eq!(names, ["Action2", "Action1"]);
+    h.send(Msg::ActionList(
+        super::comp_editors::ActionListAction::MoveUp,
+    ));
+    assert_eq!(h.app().editors.action_list.actions[0].name, "Action1");
+
+    // Standard Action Classes: select the first two Edit classes, then OK.
+    h.send(Msg::ActionList(
+        super::comp_editors::ActionListAction::NewStandard,
+    ));
+    let list = h
+        .app()
+        .editors
+        .standard_dialog
+        .as_ref()
+        .expect("the Standard Action Classes dialog is open")
+        .list();
+    h.ui()[list].set_row_selected(0, true);
+    h.ui()[list].set_row_selected(1, true);
+    h.send(Msg::StandardActionResult(bevel::ModalResult::Ok));
+    let model = &h.app().editors.action_list;
+    let cut = model
+        .actions
+        .iter()
+        .find(|action| action.name == "TEditCut")
+        .expect("TEditCut was added");
+    assert_eq!(cut.category, "Edit");
+    assert_eq!(cut.caption, "Cut");
+    assert!(model.visible(2).len() >= 2, "the Edit category filters");
+    h.send(Msg::ActionList(
+        super::comp_editors::ActionListAction::SelectCategory(Some(2)),
+    ));
+    assert_eq!(
+        h.app().editors.action_editor.as_ref().unwrap().category(),
+        2
+    );
+
+    // Assigning the action to Button1 copies its Caption, Enabled and Hint.
+    h.send(Msg::SelectComponent(Some(1)));
+    let index = h
+        .app()
+        .editors
+        .action_list
+        .actions
+        .iter()
+        .position(|action| action.name == "TEditCut")
+        .unwrap();
+    h.send(Msg::PropertyChanged(
+        super::prop::ACTION,
+        bevel::Value::Enum(index + 1),
+    ));
+    assert_eq!(h.app().components[1].caption, "Cut");
+    assert_eq!(h.app().components[1].hint, "Cut the selection");
+    assert!(h.app().components[1].enabled);
+    assert_eq!(h.app().components[1].action.as_deref(), Some("TEditCut"));
+}
+
+#[test]
+fn component_editor_snapshots() {
+    let mut h = harness();
+    let point = design_point(&mut h, 7);
+    h.double_click(point);
+    for name in ["one.bmp", "two.bmp", "three.bmp"] {
+        h.send(Msg::ImageList(super::comp_editors::ImageListAction::Add));
+        h.send(Msg::FileResult(bevel::FileDialogResult::Open {
+            path: format!("/Documents/Projects/{name}"),
+            filter: 0,
+            read_only: false,
+        }));
+    }
+    h.render();
+    h.assert_snapshot("ide_image_list");
+    h.send(Msg::Theme(ThemeChoice::Xp));
+    h.assert_snapshot("ide_image_list_xp");
+    h.send(Msg::Theme(ThemeChoice::Vista));
+    h.assert_snapshot("ide_image_list_vista");
+    h.send(Msg::Theme(ThemeChoice::Classic));
+    h.send(Msg::ImageListResult(bevel::ModalResult::Ok));
+
+    let point = design_point(&mut h, 8);
+    h.double_click(point);
+    h.send(Msg::ActionList(
+        super::comp_editors::ActionListAction::NewStandard,
+    ));
+    let list = h.app().editors.standard_dialog.as_ref().unwrap().list();
+    h.ui()[list].set_row_selected(0, true);
+    h.ui()[list].set_row_selected(1, true);
+    h.send(Msg::StandardActionResult(bevel::ModalResult::Ok));
+    // Reopen the dialog so the snapshot shows the editor with it in front.
+    h.send(Msg::ActionList(
+        super::comp_editors::ActionListAction::NewStandard,
+    ));
+    let list = h.app().editors.standard_dialog.as_ref().unwrap().list();
+    h.ui()[list].set_row_selected(0, true);
+    h.ui()[list].set_row_selected(1, true);
+    h.render();
+    h.assert_snapshot("ide_action_list");
 }

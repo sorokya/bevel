@@ -8,7 +8,8 @@ edits and a CB5-style non-visual component glyph. The panes are real `DockHost`/
 (the remaining pane gaps are in items 1–4). The two code pages are live `Memo` widgets with a
 breakpoint mark margin and simple C++ syntax colouring through `Memo::highlighter`. The Object
 Inspector is a real two-column `PropertyGrid` with inline editors, drop-down lists and nested
-rows (item 5).
+rows (item 5). ImageList and ActionList component editors are real dialogs driven by app
+models (item 17b).
 
 The suggestions keep the design rules in `DESIGN.md`: retained widgets, `Handle<W>`,
 messages from user actions only, no `Rc<RefCell<…>>` in app code, no new dependencies, and
@@ -360,6 +361,32 @@ the header declarations are regenerated. The designed form paints only the real 
 slots or panels), and its controls start below it.
 
 **Still wanted.** Drag-to-reorder and template/RC import.
+
+### 17b. Non-visual component editors (ImageList and ActionList)
+
+**Real behaviour.** Double-clicking a non-visual component glyph, or choosing its editor verb
+in the designer's context menu, opens the component's editor. `TImageList` opens a fixed
+`Form1->ImageList1 ImageList` dialog with a selected-image preview, Transparent/Fill colour
+combos, Crop/Stretch/Center options, the image strip with its indexes, Add/Delete/Clear/
+Export and OK/Cancel/Apply/Help. `TActionList` opens a resizable
+`Editing Form1->ActionList1` tool window with New Action/New Standard Action, Delete, Move
+Up/Down, the category list and the action list; the Standard Action Classes dialog is a
+multi-select category tree. The Object Inspector shows the ImageList's Count/Height/Width/
+Masked/BkColor and the ActionList's Images link, gives every control an Action combo, and
+follows an action selection with Caption/Category/Checked/Enabled/Hint/ImageIndex/ShortCut/
+Visible/OnExecute.
+
+**Now (closed 2026-12-14).** `src/comp_editors.rs` contains the models and dialogs; the demo
+form carries `ImageList1` and `ActionList1` beside `Timer1`/`MainMenu1`, and the Win32 and
+Standard palette pages carry their original glyphs. Add… uses bevel's fake-file-system Open
+dialog and generates an original 16×16 sample picture; the framed picture strip is drawn by
+the app on a `Canvas`. Assigning Button1's Action copies Caption/Enabled/Hint from the action,
+as VCL does. The editors are app code on the public widgets, not new common dialogs.
+
+**Still wanted.** Real image decoding/export and a file-backed image list; action
+`OnExecute` handler stubs in the generated source; action links to other live controls'
+properties; standard action classes beyond the Edit/Window/Help sample; ImageList overlay
+images; and a drag/move UI for images inside the strip.
 
 ### 18. Component palette scrolling and multiple rows
 

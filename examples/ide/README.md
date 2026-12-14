@@ -27,8 +27,9 @@ Layout. F6 / Shift+F6 cycle panes. Set `BEVEL_DUMP_LAYOUT=1` to log the RON layo
 writing it to disk, including floating rectangles and auto-hide state.
 
 - **Form1** is a real `bevel::DesignSurface`: a designed form with a dotted 8 px grid, a
-  Button, Edit, Label, CheckBox and a non-visual Timer shown as a CB5 component glyph. The
-  controls are the live bevel widgets painted at design size. Click a control to select it,
+  Button, Edit, Label, CheckBox and non-visual Timer, MainMenu, ImageList and ActionList
+  components shown as CB5 component glyphs. The controls are the live bevel widgets painted
+  at design size. Click a control to select it,
   Shift/Ctrl+click to add or remove, drag on the empty grid for a marquee, drag a control to
   move it (snap to the grid; Alt bypasses), drag one of its eight black handles to resize,
   and press Delete, the arrow keys or Ctrl+arrows to edit from the keyboard. Escape cancels a
@@ -50,6 +51,21 @@ writing it to disk, including floating rectangles and auto-hide state.
   item and focuses the Object Inspector's Caption row; right-click offers
   Insert/Delete/Create Submenu; the selected item's Caption/Name/Checked/Enabled/ShortCut/
   Visible show in the Object Inspector, and Unit1.h gains `TMenuItem *File1;` declarations.
+- **Component editors**: double-click the `ImageList1` or `ActionList1` glyph (or choose its
+  editor verb in the designer's context menu). The ImageList editor is the fixed
+  `Form1->ImageList1 ImageList` dialog: a selected-image preview with Transparent/Fill colour
+  combos and Crop/Stretch/Center, the image strip with indexes, Add…/Delete/Clear/Export… and
+  OK/Cancel/Apply/Help. Add… uses bevel's fake-file-system Open dialog and generates an
+  original 16×16 picture. The ActionList editor is the resizable
+  `Editing Form1->ActionList1` tool window: New Action/New Standard Action…, Delete, Move
+  Up/Down, the category list and the action list with ImageList1 pictures. Standard Action
+  Classes is a multi-select category tree (Edit/Window/Help). The Object Inspector shows the
+  ImageList's Count/Height/Width/Masked/BkColor, the ActionList's Images link and, for the
+  selected action, Caption/Category/Checked/Enabled/Hint/ImageIndex/ShortCut/Visible/
+  OnExecute. Every control has an Action combo; assigning Button1's action copies the
+  action's Caption/Enabled/Hint. The models and dialogs are `src/comp_editors.rs`; the
+  layout is measured where an archived CB5 screenshot showed it, with derived details noted
+  in [docs/milestones/M6.md](../../docs/milestones/M6.md).
 - **Unit1.cpp / Unit1.h**: live [`Memo`] widgets with the sample source, a C++Builder-style
   face-coloured breakpoint margin (`Memo::mark_margin`) and no line numbers by default; the
   margin follows their scroll position through the Memo's user-action `on_scroll`
@@ -188,6 +204,12 @@ and Vista UI faces and OFL-1.1 for the Vista menu/caption faces and bevel Mono. 
 - double-clicking `MainMenu1` opens the Menu Designer, its dotted slots create `File` and
   `Exit` through the Object Inspector, the context commands insert and delete, and Unit1.h
   gains the `TMenuItem` declarations (`ide_menu_designer` in each theme);
+- double-clicking `ImageList1` opens its fixed dialog and the context verb opens the
+  ActionList tool window; ImageList Add/Delete/Clear update Count, Add uses the Open dialog
+  and generates original pictures; the ActionList editor creates plain and standard actions,
+  filters by category, moves rows and copies an action's Caption/Enabled/Hint to Button1;
+  `ide_image_list*` and `ide_action_list` snapshot both editors (the latter with the Standard
+  Action Classes dialog open);
 - the shared scanner finds Form1, its access groups and the six .cpp definitions in the demo
   sources, and the Code Explorer tree has the expected class/access/member/include keys;
 - Enter and a double-click on Code Explorer nodes open the right page and select the name,
