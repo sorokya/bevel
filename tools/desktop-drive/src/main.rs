@@ -15,6 +15,12 @@
 //!
 //! Screenshots land in `target/desktop-drive/`.
 
+/// The gallery form's logical width, which `keys` and `themes` use to map window positions
+/// to pointer positions through `at` (examples/gallery). It changed from 520 to 720 when
+/// the date controls were added, and a stale constant scales every point off the window.
+#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
+const GALLERY_WIDTH: i32 = 720;
+
 /// Parses the ide example's `dock pin <id> <x> <y>` line: a docked pane's pushpin centre in
 /// window logical pixels, logged when `BEVEL_DOCK_PIN` is set (examples/ide). The driver
 /// clicks that instead of guessing where the caption's buttons are.
@@ -97,6 +103,13 @@ fn activation_point(window: Rect, monitor: Rect) -> Result<(i32, i32), String> {
 fn main() {
     #[cfg(target_os = "macos")]
     responsibility::become_responsible();
+    // Without per-monitor DPI awareness Windows virtualises coordinates at 150% scaling:
+    // enigo moves the pointer in the scaled-down space while xcap reports physical window
+    // rects, so every computed click lands in the wrong place.
+    #[cfg(windows)]
+    if enigo::set_dpi_awareness().is_err() {
+        eprintln!("desktop-drive: could not make the process DPI-aware");
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args
         .iter()
@@ -780,7 +793,7 @@ mod drive {
     /// The gallery driven by the OS keyboard: accelerators, typing, the system clipboard,
     /// Enter, Esc and Space. The gallery logs its status bar text (`gallery] ...`).
     pub fn keys(exe: &str) -> Result {
-        const WIDTH: i32 = 520;
+        const WIDTH: i32 = crate::GALLERY_WIDTH;
         let mut input = permissions()?;
         let app = App::launch(exe)?;
         let rect = app.settled()?;
@@ -812,7 +825,14 @@ mod drive {
         input.key(&[Key::Alt], Key::Unicode('n'))?;
         input.type_text("Ada")?;
         status("Name: Ada")?;
-        input.key(&[command], Key::Unicode('a'))?;
+        // Select all: macOS uses Command+A, while Classic and XP single-line edits ignore
+        // Ctrl+A (ED-006), so Home then Shift+End selects the whole line there.
+        if cfg!(target_os = "macos") {
+            input.key(&[Key::Meta], Key::Unicode('a'))?;
+        } else {
+            input.key(&[], Key::Home)?;
+            input.key(&[Key::Shift], Key::End)?;
+        }
         input.key(&[command], Key::Unicode('c'))?;
         input.key(&[], Key::End)?;
         input.key(&[command], Key::Unicode('v'))?;
@@ -856,7 +876,7 @@ mod drive {
     /// XP (Luna Blue and Olive Green) → Vista → Classic. Each step is checked through the
     /// status line the gallery logs (`gallery] Theme: …`).
     pub fn themes(exe: &str) -> Result {
-        const WIDTH: i32 = 520;
+        const WIDTH: i32 = crate::GALLERY_WIDTH;
         let mut input = permissions()?;
         let app = App::launch(exe)?;
         let rect = app.settled()?;
@@ -1215,7 +1235,17 @@ mod drive {
 
 #[cfg(test)]
 mod tests {
-    use super::{Rect, activation_point, on_screen, parse_pin_line};
+    use super::{GALLERY_WIDTH, Rect, activation_point, on_screen, parse_pin_line};
+
+    #[test]
+    fn the_gallery_width_matches_the_example_form() {
+        let gallery = include_str!("../../../examples/gallery/src/main.rs");
+        assert!(
+            gallery.contains(&format!(".size({GALLERY_WIDTH}, 400)")),
+            "examples/gallery's form size changed; update GALLERY_WIDTH in desktop-drive so \
+             its window-relative points stay in the window"
+        );
+    }
 
     #[test]
     fn parses_the_ide_dock_pin_line() {
