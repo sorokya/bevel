@@ -8,7 +8,7 @@ use crate::{
     image::Image,
     input::{KeyEvent, MouseButtons, MouseEvent, MouseKind},
     paint::PaintCx,
-    text::TextStyle,
+    text::{Font, TextStyle},
     theme::classic::Edge,
     widget::{
         Accessible, Base, EventCx, PointerEvent, PointerKind, Role, Wants, Widget,
@@ -50,6 +50,15 @@ enum Command {
     Frame(Rect, Color),
     Line(Point, Point, Color),
     Text(Point, String, Color, bool),
+    /// Text in an app-supplied face and point size (GDI `SelectObject` then `TextOut`).
+    TextFont {
+        at: Point,
+        text: String,
+        color: Color,
+        font: Font,
+        size: u16,
+        bold: bool,
+    },
     Image(Rect, Image, Rect),
     Edge(Rect, EdgeStyle),
     PushClip(Rect),
@@ -107,6 +116,29 @@ impl Drawing {
     pub fn bold_text(&mut self, at: Point, text: impl Into<String>, color: Color) -> &mut Self {
         self.commands
             .push(Command::Text(at, text.into(), color, true));
+        self
+    }
+
+    /// Draws `text` on one line in `font` at `size` points with its cell's top-left corner at
+    /// `at` (GDI's `SelectObject` followed by `TextOut`). `bold` selects a bold strike when
+    /// the face has one, as [`Ui::text_size_with`](crate::Ui::text_size_with) measures.
+    pub fn text_with(
+        &mut self,
+        at: Point,
+        text: impl Into<String>,
+        color: Color,
+        font: &Font,
+        size: u16,
+        bold: bool,
+    ) -> &mut Self {
+        self.commands.push(Command::TextFont {
+            at,
+            text: text.into(),
+            color,
+            font: font.clone(),
+            size,
+            bold,
+        });
         self
     }
 
@@ -430,6 +462,24 @@ impl<M: 'static> WidgetImpl<M> for Canvas<M> {
                         ..cx.ui_style()
                     };
                     cx.text(*at + origin, text, *color, style, None);
+                }
+                Command::TextFont {
+                    at,
+                    text,
+                    color,
+                    font,
+                    size,
+                    bold,
+                } => {
+                    let at = *at + origin;
+                    let (text, color, size, bold) = (text.as_str(), *color, *size, *bold);
+                    cx.with_widget_font(Some(font), Some(size), |cx| {
+                        let style = TextStyle {
+                            bold,
+                            ..cx.ui_style()
+                        };
+                        cx.text(at, text, color, style, None);
+                    });
                 }
                 Command::Image(dest, image, source) => {
                     cx.image_part(dest.translate(origin), image, *source, Color::rgb(0xffffff));

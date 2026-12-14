@@ -16,6 +16,7 @@ each README) and can be built for the browser with `cargo xtask web --example <n
 | `datadesk` | M6 data grid: an alias/table tree, DB-style grid with indicator column, navigator, field properties, SQL page and theme switcher. |
 | `imagedit` | A 2002-era bitmap and icon editor: tools, palette, zoomed canvas with grid, actual-size preview, undo and BMP open/save. |
 | `helpview` | A 2002-era compiled-help viewer: Contents/Index/Search/Favorites, a rich-text topic pane with links and history, and 37 original bevel topics. |
+| `writepad` | A 2002-era rich-text word processor: standard toolbar, format bar, ruler with indent markers and tab stops, a styled page editor, Paragraph/Tabs/Date/Bullet and Font dialogs, and a sample memo. |
 | `resedit` | A 2002-era resource editor: Resource View, dialog designer with alignment and tab order, string/accelerator/menu/version/icon editors and a `.rc` dump. |
 | `spy` | A 2002-era window and message inspector: MDI-style window/process/thread trees, a finder with a live preview, tabbed property pages and a timer-driven message log. |
 | `setup` | A 2002-era installer wizard: Welcome, Licence, Customer, Setup Type, Custom Setup with feature menus and disk-space dialogs, Installing and Finish. |
@@ -23,7 +24,7 @@ each README) and can be built for the browser with `cargo xtask web --example <n
 | `baseline-wgpu`, `baseline-softbuffer` | Measurement baselines, not demos. |
 
 The theme examples (`gallery`, `explorer`, `appearance`, `ide`, `workbench`, `datadesk`,
-`imagedit`, `helpview`, `resedit`, `spy`, `setup`)
+`imagedit`, `helpview`, `writepad`, `resedit`, `spy`, `setup`)
 enable `theme-xp`/`theme-vista` in their own `Cargo.toml` and switch themes at run time;
 Classic is always the default so the first frame and the Classic snapshots do not move.
 
