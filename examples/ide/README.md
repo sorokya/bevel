@@ -190,7 +190,8 @@ Layout resets the bands with the panes, and `BEVEL_DUMP_LAYOUT` logs the band RO
 
 `GAPS.md` lists everything the real tools do that this demo cannot, with an API suggestion
 for each: document tab reordering, property grouping and sorting, modal font/colour pickers, a
-real code editor, toolbar customization, palette scrolling, designer zoom/rulers, and so on.
+real code editor, toolbar customization, palette packages and large icons, designer
+zoom/rulers, and so on.
 
 ## Theme fonts
 

@@ -463,6 +463,16 @@ impl<M: Send + 'static> Ui<M> {
         }
     }
 
+    /// Resizes a form's outer rectangle and lays it out again, as a window resize does.
+    pub fn set_form_size(&mut self, form: FormId, width: i32, height: i32) {
+        let size = Size::new(width.max(80), height.max(60));
+        if let Some(f) = self.forms.get_mut(form) {
+            f.bounds = Rect::from_origin_size(f.bounds.origin(), size);
+            self.invalidate(form);
+            self.dirty = true;
+        }
+    }
+
     /// A form's caption, or `None` if the form was closed.
     pub fn form_caption(&self, form: FormId) -> Option<&str> {
         self.forms.get(form).map(|form| form.caption.as_str())
@@ -1292,6 +1302,73 @@ impl<M: Send + 'static> Ui<M> {
             current = entry.parent;
         }
         None
+    }
+
+    /// The component palette's current arrangement.
+    pub fn palette_layout(
+        &self,
+        palette: Handle<crate::ComponentPalette<M>>,
+    ) -> Option<crate::PaletteLayout> {
+        let entry = self.widgets.get(palette.id)?;
+        downcast_ref::<M, crate::ComponentPalette<M>>(&*entry.widget).map(|p| p.layout())
+    }
+
+    /// Applies a saved palette arrangement. Silent.
+    pub fn apply_palette_layout(
+        &mut self,
+        palette: Handle<crate::ComponentPalette<M>>,
+        layout: &crate::PaletteLayout,
+    ) {
+        let form = self.widgets.get(palette.id).map(|entry| entry.form);
+        let Some(entry) = self.widgets.get_mut(palette.id) else {
+            return;
+        };
+        if let Some(palette) = downcast_mut::<M, crate::ComponentPalette<M>>(&mut *entry.widget) {
+            palette.set_layout(layout);
+        }
+        if let Some(form) = form {
+            self.invalidate(form);
+        }
+    }
+
+    /// The palette's arrangement as RON (see [`PaletteLayout::save`](crate::PaletteLayout::save)).
+    pub fn save_palette_layout(
+        &self,
+        palette: Handle<crate::ComponentPalette<M>>,
+    ) -> Option<String> {
+        self.palette_layout(palette).map(|layout| layout.save())
+    }
+
+    /// Shows the modal Palette Properties dialog for `palette`. Every edit sends
+    /// `PalettePropertiesEvent::Changed` through `message`; Cancel sends `Cancelled` so the
+    /// app can restore the arrangement the palette had.
+    pub fn palette_properties(
+        &mut self,
+        owner: FormId,
+        palette: Handle<crate::ComponentPalette<M>>,
+        message: impl Fn(crate::PalettePropertiesEvent) -> M + 'static,
+    ) -> FormId {
+        let layout = self.palette_layout(palette).unwrap_or_default();
+        let images = self
+            .widgets
+            .get(palette.id)
+            .and_then(|entry| downcast_ref::<M, crate::ComponentPalette<M>>(&*entry.widget))
+            .and_then(|palette| palette.images_list().cloned());
+        let mut dialog = crate::PaletteProperties::new(layout)
+            .align(Align::Client)
+            .on_event(message);
+        if let Some(images) = images {
+            dialog = dialog.images(images);
+        }
+        let mut form = self
+            .form()
+            .caption("Palette Properties")
+            .size(456, 480)
+            .border(crate::frame::BorderStyle::Dialog)
+            .modal(owner)
+            .centered();
+        form.add(dialog);
+        form.id()
     }
 
     /// Shows the modal two-tab Customize dialog for `host`. OK sends the edits through

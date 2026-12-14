@@ -420,10 +420,23 @@ on an empty or read-only table).
 **Real behaviour.** Each palette page is a multi-row, scrollable strip. Arrows scroll the
 strip sideways; drag the splitter above it to show more rows; hover shows the component name.
 
-**Needed API.** A `Palette` widget (or `ToolBar` overflow/scrolling) with
-`PalettePage { caption, components }`, scroll arrows, multi-row wrapping and `on_pick`.
-`PageControl` + `ToolBar` shows one row and clips anything past the width; the demo has ten
-buttons per page and no scrolling.
+**Now (closed 2026-12-14).** `bevel::ComponentPalette` is the CB5 palette: a tab row drawn
+by the existing tab strip (with the tab row's own scroll arrows) over a flat strip of 28×28
+component buttons, the fixed pointer at the left, and 11 px scroll arrows at the strip's ends
+when the buttons overflow. `on_pick(page, component)` arms a component; clicking the pointer
+clears it, and a Shift+click keeps the pick armed through `clear_pick` for repeated
+placement. `rows(n)` (or dragging the palette's bottom edge) wraps the strip into more rows
+instead of scrolling. A right-click menu has Properties… (the Palette Properties dialog:
+page Add/Delete/Rename/Move Up/Move Down, components with images, Hide/Show, drag to reorder
+or move to a page), Show Hints and Hide. `PaletteLayout` is RON; Bevel Studio applies edits
+live and dumps it beside the dock and band layouts under `BEVEL_DUMP_LAYOUT`. The widget's
+roles are the tab list, toolbar and buttons; arrow keys move between buttons. Hints go
+through the app-wide tooltip. The default Studio frame is pixel-identical (the pointer uses
+`PointerStyle::Flat` to keep the archived 2002 frames).
+
+**Still wanted.** Installing component packages, the large/small icon choice, and a real
+splitter row above the palette (the bottom-edge drag and `rows(n)` cover the behaviour; no
+extra 3 px row is inserted so the default frame stays pixel-identical).
 
 ### 19. Palette customization, component install and hints
 
@@ -431,9 +444,16 @@ buttons per page and no scrolling.
 components, install packages and choose between large/small icons. Tooltips name each
 component.
 
-**Needed API.** `ToolBar`/`Palette` item visibility and reordering APIs. Palette buttons do
-set hints and the app-wide tooltip system shows them (item 24), so only the customization UI
-is missing.
+**Now (closed 2026-12-14).** `ComponentPalette` buttons carry their own hints (the component
+name by default) and the app-wide tooltip shows them; Show Hints in the palette's context
+menu suppresses them. The right-click menu and the Palette Properties dialog
+(`PaletteProperties`, `Ui::palette_properties`) cover pages and components: Add/Delete/Rename
+and Move Up/Move Down for pages, Hide/Show and Move Up/Move Down for components, and dragging
+a component row onto a page row moves it there (onto the component list reorders it). Every
+edit applies live; Cancel restores the arrangement the dialog opened with. `PaletteLayout`
+persists pages, visibility, order, rows and hints as RON.
+
+**Still wanted.** Component packages and the large/small icon choice.
 
 ### 20. Toolbar customization, docking, floating and overflow
 

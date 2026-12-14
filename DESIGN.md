@@ -546,6 +546,19 @@ wrap it. Only user actions send `on_layout_change`/`on_customize` messages. The 
 its measured dotted grip; Classic's raised grip is drawn on hover so existing 2002 frames stay
 pixel-identical. Measurements and Derived details are in M6.
 
+`ComponentPalette` is the VCL component palette: page tabs (the tab strip's own painting and
+scroll arrows) over a flat strip of 28×28 component buttons with the fixed pointer at the
+left. A narrow strip shows 11 px scroll arrows at its ends; `rows(n)` or dragging the
+palette's bottom edge wraps buttons into more rows. `on_pick(page, component)` reports a
+choice, clicking the pointer clears it, and a Shift+click keeps it armed through `clear_pick`
+for repeated placement. The right-click menu has Properties… (the modal Palette Properties
+dialog with page and component editing, drag to reorder or move), Show Hints and Hide.
+`PaletteLayout` is RON and `Ui::palette_layout`/`apply_palette_layout`/`save_palette_layout`
+wrap it; only user actions send messages. Hints use the app-wide tooltip, and the widget
+exposes tab-list, toolbar and button roles. The default Bevel Studio frame stays
+pixel-identical by asking for `PointerStyle::Flat`; the widget's default draws the pointer
+pressed. Measurements and Derived details are in M6.
+
 
 ### 7.7 Tooltips
 
@@ -830,7 +843,9 @@ short date, long date and time styles and `DTS_SHOWNONE`), ListBox, **ListView**
 mode, virtual data, image list), **TreeView**
 (virtual children, image list), PageControl/TabControl, MainMenu, PopupMenu, ToolBar,
 **ToolBand** (the 2001–2002 toolbar host: rows, drag, overflow, floating and customization),
-StatusBar, Splitter, ScrollBox, ProgressBar, TrackBar, SpinEdit, **PropertyGrid** (Object
+**ComponentPalette** (C++Builder 5's tabbed strip: pages of 28×28 component buttons, the fixed
+pointer, strip and tab scrolling, multi-row wrapping, hints, a context menu and the Palette
+Properties dialog), StatusBar, Splitter, ScrollBox, ProgressBar, TrackBar, SpinEdit, **PropertyGrid** (Object
 Inspector style), **Grid** (string-grid and DB-grid style, virtual data), Image, Canvas,
 Viewport, plus docking (DockHost, DockPanel, document tabs).
 

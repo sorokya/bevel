@@ -5,6 +5,7 @@ mod canvas;
 mod check;
 mod combo;
 mod completion;
+mod component_palette;
 mod container;
 mod datetime;
 mod design_surface;
@@ -19,6 +20,7 @@ mod list_view;
 pub(crate) mod mdi;
 mod memo;
 mod menu_preview;
+mod palette_properties;
 mod progress;
 mod property_grid;
 mod scroll_box;
@@ -42,6 +44,9 @@ pub use completion::{
     CompletionContext, CompletionItem, CompletionKind, CompletionStyle, CompletionTrigger,
     Signature, SignatureContext,
 };
+pub use component_palette::{
+    ComponentPalette, PaletteItem, PaletteLayout, PalettePage, PointerStyle,
+};
 pub use container::{Bevel, GroupBox, Panel};
 pub use datetime::{DateTimePicker, DateTimeValue, DtpStyle, MonthCalendar};
 pub use design_surface::{
@@ -64,6 +69,7 @@ pub use memo::{
     Decoration, DecorationStyle, Highlighter, HoverHint, MarkId, Memo, ScrollBars, Span,
 };
 pub use menu_preview::{MenuBarPreview, MenuPreviewEvent, MenuPreviewStyle};
+pub use palette_properties::{PaletteProperties, PalettePropertiesEvent};
 pub use progress::{ProgressBar, ProgressStyle};
 pub use property_grid::{PropertyGrid, PropertyId, PropertyKind, PropertyRow, PropertySort, Value};
 pub use scroll_box::ScrollBox;

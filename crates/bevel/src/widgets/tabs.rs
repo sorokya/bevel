@@ -24,20 +24,25 @@ pub(crate) struct TabStrip {
     pub captions: Vec<String>,
     pub active: usize,
     /// The first tab shown, when they don't all fit.
-    first: usize,
+    pub(crate) first: usize,
     pub focused: bool,
     /// The tab under the pointer, for the XP hot look.
-    hovered: Option<usize>,
+    pub(crate) hovered: Option<usize>,
 }
 
 impl TabStrip {
-    fn width(caption: &str, font: Option<&Font>, style: TextStyle, metrics: &ThemeMetrics) -> i32 {
+    pub(crate) fn width(
+        caption: &str,
+        font: Option<&Font>,
+        style: TextStyle,
+        metrics: &ThemeMetrics,
+    ) -> i32 {
         let (text, _) = parse_mnemonic(caption);
         crate::text::measure(font, &text, style).width + 2 * metrics.tab_pad
     }
 
     /// Whether the tabs need the scroll arrows in a control `width` wide.
-    fn overflows(
+    pub(crate) fn overflows(
         &self,
         width: i32,
         font: Option<&Font>,
@@ -52,13 +57,13 @@ impl TabStrip {
         total > width - 2 * metrics.tab_top
     }
 
-    fn arrows(width: i32, metrics: &ThemeMetrics) -> Rect {
+    pub(crate) fn arrows(width: i32, metrics: &ThemeMetrics) -> Rect {
         let arrow = metrics.tab_scroll_arrow;
         Rect::new(width - 2 * arrow, 0, 2 * arrow, arrow)
     }
 
     /// The unselected rectangle of each shown tab: `(index, rect)`.
-    fn rects(
+    pub(crate) fn rects(
         &self,
         width: i32,
         font: Option<&Font>,
@@ -84,7 +89,7 @@ impl TabStrip {
     }
 
     /// The selected tab grows 2 px up and to each side.
-    fn selected_rect(rect: Rect, metrics: &ThemeMetrics) -> Rect {
+    pub(crate) fn selected_rect(rect: Rect, metrics: &ThemeMetrics) -> Rect {
         Rect::new(
             rect.x - 2,
             rect.y - metrics.tab_top,
@@ -93,7 +98,7 @@ impl TabStrip {
         )
     }
 
-    fn tab_at(
+    pub(crate) fn tab_at(
         &self,
         point: Point,
         width: i32,
@@ -132,7 +137,7 @@ impl TabStrip {
         true
     }
 
-    fn reveal(
+    pub(crate) fn reveal(
         &mut self,
         width: i32,
         font: Option<&Font>,
@@ -168,7 +173,7 @@ impl TabStrip {
     }
 
     /// A press on the tabs or the arrows: returns the tab to select.
-    fn pointer(
+    pub(crate) fn pointer(
         &mut self,
         point: Point,
         width: i32,
@@ -195,7 +200,7 @@ impl TabStrip {
     }
 
     /// Tracks the tab under the pointer. Returns whether the hot tab changed.
-    fn hover(
+    pub(crate) fn hover(
         &mut self,
         point: Point,
         width: i32,
@@ -218,7 +223,7 @@ impl TabStrip {
     }
 
     /// The keys of a focused tab control: Left/Up and Right/Down, no wrapping.
-    fn key(&self, event: &KeyEvent) -> Option<usize> {
+    pub(crate) fn key(&self, event: &KeyEvent) -> Option<usize> {
         let plain = !event.modifiers.ctrl && !event.modifiers.alt;
         if !event.pressed || !plain || self.captions.is_empty() {
             return None;
@@ -233,7 +238,7 @@ impl TabStrip {
     }
 
     /// Ctrl+Tab and Ctrl+Shift+Tab: the next or previous tab, wrapping.
-    fn cycle(&self, event: &KeyEvent) -> Option<usize> {
+    pub(crate) fn cycle(&self, event: &KeyEvent) -> Option<usize> {
         let m = event.modifiers;
         if !event.pressed || event.key != Key::Tab || !m.ctrl || m.alt || self.captions.is_empty() {
             return None;
@@ -246,7 +251,7 @@ impl TabStrip {
         })
     }
 
-    fn accelerator(&self, c: char) -> Option<usize> {
+    pub(crate) fn accelerator(&self, c: char) -> Option<usize> {
         let c = c.to_lowercase().next()?;
         self.captions
             .iter()
@@ -279,7 +284,7 @@ impl TabStrip {
         }
     }
 
-    fn paint(&self, cx: &mut PaintCx<'_>, rect: Rect, enabled: bool) {
+    pub(crate) fn paint(&self, cx: &mut PaintCx<'_>, rect: Rect, enabled: bool) {
         let s = cx.scheme;
         let metrics = *cx.metrics();
         let font = cx.text.font;
@@ -361,7 +366,7 @@ impl TabStrip {
 
     /// One tab: the theme's part, or the measured Classic pixel map (highlight on the left
     /// and top, light inside them, shadow and dark shadow on the right).
-    fn paint_tab(
+    pub(crate) fn paint_tab(
         &self,
         cx: &mut PaintCx<'_>,
         index: usize,

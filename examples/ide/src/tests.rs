@@ -589,7 +589,7 @@ fn dragging_moves_the_control_and_undo_restores_it() {
 #[test]
 fn a_palette_click_places_a_component_and_declares_it() {
     let mut h = harness();
-    h.send(Msg::PaletteClick("Button"));
+    h.send(Msg::PalettePick(0, 0));
     let point = form_point(&mut h, 200, 150);
     h.click(point);
     assert_eq!(h.app().components.len(), 16, "one new component");
@@ -2898,4 +2898,145 @@ fn the_fields_editor_and_add_fields_dialog_snapshot() {
     h.double_click(point);
     h.send(Msg::FieldAction(0));
     h.assert_snapshot("ide_fields_add");
+}
+
+/// A point at the centre of a palette component button (page, component in the layout).
+fn palette_point(h: &mut Harness<Ide>, component: usize) -> Point {
+    let palette = h.app().palette;
+    let rect = h.widget_rect(palette).expect("the palette is laid out");
+    let button = h.ui()[palette]
+        .button_rect(0, component)
+        .expect("the component button shows");
+    Point::new(
+        rect.x + button.x + button.width / 2,
+        rect.y + button.y + button.height / 2,
+    )
+}
+
+#[test]
+fn the_palette_picks_places_and_resets_to_the_pointer() {
+    let mut h = harness();
+    let (palette, surface) = (h.app().palette, h.app().surface);
+    let button = palette_point(&mut h, 0);
+    h.click(button);
+    assert_eq!(h.app().pending, Some(Kind::Button));
+    assert_eq!(h.ui()[palette].picked(), Some(0));
+    let point = form_point(&mut h, 250, 180);
+    h.click(point);
+    assert_eq!(h.app().components.len(), 16, "the pick placed a Button");
+    assert_eq!(h.app().pending, None, "a plain pick is spent");
+    assert!(h.ui()[palette].pointer_pressed());
+    let _ = surface;
+
+    // Shift+click keeps the tool armed for repeated placement.
+    h.hold(Modifiers::SHIFT);
+    let edit = palette_point(&mut h, 2);
+    h.click(edit);
+    h.hold(Modifiers::NONE);
+    assert_eq!(h.app().pending, Some(Kind::Edit));
+    let point = form_point(&mut h, 320, 180);
+    h.click(point);
+    assert_eq!(h.app().components.len(), 17);
+    assert_eq!(
+        h.app().pending,
+        Some(Kind::Edit),
+        "the shift pick stays armed"
+    );
+    assert_eq!(h.ui()[palette].picked(), Some(2));
+
+    // The fixed pointer clears the pick.
+    let rect = h.widget_rect(palette).expect("the palette is laid out");
+    h.click(Point::new(rect.x + 8, rect.y + 30));
+    assert_eq!(h.app().pending, None);
+    assert!(h.ui()[palette].pointer_pressed());
+}
+
+#[test]
+fn a_palette_hint_reaches_the_tooltip() {
+    use std::time::Duration;
+    let mut h = harness();
+    h.ui().set_tooltip_options(TooltipOptions {
+        initial: Duration::ZERO,
+        reshow: Duration::ZERO,
+        ..TooltipOptions::default()
+    });
+    let point = palette_point(&mut h, 1);
+    h.pointer_move(point);
+    h.run_timers_after(Duration::from_millis(1));
+    assert_eq!(h.ui().tooltip_text(), Some("Label"));
+}
+
+#[test]
+fn palette_scroll_arrows_at_a_narrow_width() {
+    let mut h = harness();
+    let (form, palette) = (h.app().form, h.app().palette);
+    h.ui().set_form_size(form, 300, 600);
+    h.render();
+    let rect = h.widget_rect(palette).expect("the palette is laid out");
+    assert!(rect.width < 300);
+    let more = h.ui()[palette]
+        .scroll_arrows()
+        .1
+        .expect("the strip overflows");
+    let point = Point::new(
+        rect.x + more.x + more.width / 2,
+        rect.y + more.y + more.height / 2,
+    );
+    h.click(point);
+    assert_eq!(h.ui()[palette].first_component(), 1);
+    h.assert_snapshot("ide_palette_scroll");
+}
+
+#[test]
+fn palette_tab_arrows_at_a_width_the_strip_fits() {
+    let mut h = harness();
+    let (form, palette) = (h.app().form, h.app().palette);
+    h.ui().set_form_size(form, 400, 600);
+    h.render();
+    let rect = h.widget_rect(palette).expect("the palette is laid out");
+    // The strip fits (no strip arrows), so the tab row scrolls alone.
+    assert!(h.ui()[palette].scroll_arrows().0.is_none());
+    let tabs = h.ui()[palette].tab_arrows();
+    assert!(tabs.x > 0);
+    let point = Point::new(rect.x + tabs.x + 24, rect.y + 3);
+    h.click(point);
+    assert!(h.ui()[palette].tab_first() > 0);
+    h.assert_snapshot("ide_palette_tabs");
+}
+
+#[test]
+fn palette_rows_wrap_and_hide_from_the_menu() {
+    let mut h = harness();
+    let (form, palette) = (h.app().form, h.app().palette);
+    h.ui().set_form_size(form, 300, 600);
+    let mut layout = h.ui()[palette].layout();
+    layout.rows = 2;
+    h.send(Msg::PaletteLayoutChanged(layout.clone()));
+    h.render();
+    assert_eq!(h.ui()[palette].row_count(), 2);
+    assert_eq!(h.widget_rect(palette).map(|rect| rect.height), Some(92));
+    // Ten components wrap into the second row at this width.
+    let first = h.ui()[palette].button_rect(0, 0).expect("the first button");
+    let last = h.ui()[palette].button_rect(0, 9).expect("the last button");
+    assert!(last.y >= first.y + 28, "a second row of buttons shows");
+    h.assert_snapshot("ide_palette_rows");
+
+    // The context menu's Hide hides the palette.
+    let rect = h.widget_rect(palette).expect("the palette is laid out");
+    h.right_click(Point::new(rect.x + 40, rect.y + 30));
+    h.assert_snapshot("ide_palette_menu");
+    h.press_key(Key::Down, Modifiers::NONE);
+    h.press_key(Key::Down, Modifiers::NONE);
+    h.press_key(Key::Down, Modifiers::NONE);
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert!(!h.ui()[palette].is_visible());
+}
+
+#[test]
+fn palette_properties_render_classic_and_xp() {
+    let mut h = harness();
+    h.send(Msg::ShowPaletteProperties);
+    h.assert_snapshot("ide_palette_properties");
+    h.send(Msg::Theme(ThemeChoice::Xp));
+    h.assert_snapshot("ide_palette_properties_xp");
 }

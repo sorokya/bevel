@@ -42,13 +42,14 @@ mod search;
 use bevel::{
     Align, Anchors, Application, Bevel, Button, CheckBox, Color, Column, ComboBox, ComboStyle,
     CompletionContext, CompletionItem, CompletionKind, CompletionStyle, CompletionTrigger,
-    DesignEvent, DesignId, DesignItem, DesignKeyboard, DesignSurface, DockHost, DockPanel,
-    DockPanelState, DockSide, DockSizes, Edit, Font, FontChoice, FormId, Grid, GridColumn, Handle,
-    Key, Label, ListItem, ListView, ListViewStyle, Memo, Menu, MenuItem, MenuPreviewEvent,
-    Modifiers, NodeId, PageControl, Panel, Point, PropertyGrid, PropertyId, PropertyRow, Rect,
-    ScrollBars, ScrollBox, Shortcut, Signature, SignatureContext, Size, Span, StatusBar,
-    StatusPanel, TabSheet, Theme, TimerId, ToolBand, ToolBandCommand, ToolBandCustomizeResult,
-    ToolBar, ToolButton, TreeNode, TreeView, Ui, Value,
+    ComponentPalette, DesignEvent, DesignId, DesignItem, DesignKeyboard, DesignSurface, DockHost,
+    DockPanel, DockPanelState, DockSide, DockSizes, Edit, Font, FontChoice, FormId, Grid,
+    GridColumn, Handle, Key, Label, ListItem, ListView, ListViewStyle, Memo, Menu, MenuItem,
+    MenuPreviewEvent, Modifiers, NodeId, PageControl, PaletteItem, PaletteLayout, PalettePage,
+    PalettePropertiesEvent, Panel, Point, PropertyGrid, PropertyId, PropertyRow, Rect, ScrollBars,
+    ScrollBox, Shortcut, Signature, SignatureContext, Size, Span, StatusBar, StatusPanel, TabSheet,
+    Theme, TimerId, ToolBand, ToolBandCommand, ToolBandCustomizeResult, ToolBar, ToolButton,
+    TreeNode, TreeView, Ui, Value,
 };
 
 use build::BuildProgress;
@@ -706,8 +707,18 @@ pub enum Msg {
     EditorCaret(u8, usize),
     /// The user typed in a code pane: which pane (0 `.cpp`, 1 `.h`).
     CodeChanged(u8),
-    /// A component palette button.
-    PaletteClick(&'static str),
+    /// A component palette button chose `(page, component)`.
+    PalettePick(usize, usize),
+    /// The component palette's pointer cleared the pick.
+    PaletteCleared,
+    /// The palette's context menu asked for its Properties dialog.
+    ShowPaletteProperties,
+    /// The Palette Properties dialog changed the arrangement.
+    PaletteProperties(PalettePropertiesEvent),
+    /// The palette hid itself from its context menu.
+    PaletteHidden,
+    /// A user changed the palette's pages, rows or hints.
+    PaletteLayoutChanged(PaletteLayout),
     /// Edit → Undo.
     Undo,
     /// Edit → Redo.
@@ -753,7 +764,11 @@ pub struct Ide {
     debug_bar: Handle<ToolBar<Msg>>,
     #[allow(dead_code)]
     custom_bar: Handle<ToolBar<Msg>>,
-    palette: Handle<PageControl<Msg>>,
+    palette: Handle<ComponentPalette<Msg>>,
+    /// The palette's pages as built, for View → Reset Layout and Cancel.
+    palette_default: PaletteLayout,
+    /// The palette arrangement when its Properties dialog opened (useful for Cancel).
+    palette_before: Option<PaletteLayout>,
     dock: Handle<DockHost<Msg>>,
     inspector_panel: Handle<DockPanel>,
     project_panel: Handle<DockPanel>,
@@ -1101,22 +1116,25 @@ const PALETTE_PAGES: [(&str, &[(&str, usize)]); 7] = [
     ),
 ];
 
-fn palette_toolbar(images: &bevel::ImageList, buttons: &[(&'static str, usize)]) -> ToolBar<Msg> {
-    let mut bar = ToolBar::new()
-        .flat(true)
-        .button_size(28, 28)
-        .images(images.clone());
-    for (caption, image) in buttons {
-        let caption = *caption;
-        let image = *image;
-        bar = bar.button(
-            ToolButton::new(caption)
-                .image(image)
-                .hint(caption)
-                .on_click(move || Msg::PaletteClick(caption)),
-        );
-    }
-    bar
+/// The palette's pages for [`ComponentPalette`]: the pointer is the widget's fixed first
+/// button, so it is not one of a page's components.
+fn palette_pages() -> Vec<PalettePage> {
+    PALETTE_PAGES
+        .iter()
+        .map(|(caption, buttons)| {
+            PalettePage::new(*caption).components(
+                buttons
+                    .iter()
+                    .filter(|(name, _)| *name != "Pointer")
+                    .map(|(name, image)| PaletteItem::new(*name).image(*image).hint(*name)),
+            )
+        })
+        .collect()
+}
+
+/// The palette arrangement Bevel Studio starts with.
+fn default_palette_layout() -> PaletteLayout {
+    PaletteLayout::new(palette_pages())
 }
 
 fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
@@ -4996,6 +5014,14 @@ impl Ide {
         self.declare_component(ui, kind, &name);
         ui[self.status].set_text(3, format!("Placed {name} on Form1"));
         log::info!(target: "ide", "Placed {name}");
+        // A Shift+click keeps the palette's pick and the tool armed for repeated placement;
+        // any other pick is spent, so the palette returns to the pointer.
+        if ui[self.palette].sticky() {
+            self.pending = Some(kind);
+        } else {
+            ui[self.palette].clear_pick();
+        }
+        self.sync_design(ui);
     }
 
     /// Adds the new component's declaration to the header page, as the two-way tools do.
@@ -5220,6 +5246,8 @@ impl Ide {
     fn reset_layout(&mut self, ui: &mut Ui<Msg>) {
         ui.reset_dock_layout(self.dock);
         ui.reset_tool_band_layout(self.bands);
+        let palette = self.palette_default.clone();
+        ui.apply_palette_layout(self.palette, &palette);
         self.refresh_view_checks(ui);
         ui[self.status].set_text(3, "Layout reset");
     }
@@ -5568,12 +5596,21 @@ impl Application for Ide {
                 .images(images.clone()),
         );
 
-        // The component palette: a page control with one flat toolbar per category.
-        let palette = form.add(PageControl::new().align(Align::Top).bounds(0, 0, 0, 64));
-        for (caption, buttons) in PALETTE_PAGES {
-            let sheet = form.add_to(palette, TabSheet::new(caption));
-            form.add_to(sheet, palette_toolbar(&images, buttons));
-        }
+        // The component palette: C++Builder 5's tabbed strip of flat component buttons.
+        let palette = form.add(
+            ComponentPalette::new()
+                .align(Align::Top)
+                .bounds(0, 0, 0, 64)
+                .pointer_image(icon::POINTER)
+                .pointer_style(bevel::PointerStyle::Flat)
+                .images(images.clone())
+                .pages(palette_pages())
+                .on_pick(Msg::PalettePick)
+                .on_clear(|| Msg::PaletteCleared)
+                .on_properties(|| Msg::ShowPaletteProperties)
+                .on_hide(|| Msg::PaletteHidden)
+                .on_changed(Msg::PaletteLayoutChanged),
+        );
 
         let status = form.add(
             StatusBar::new()
@@ -5910,6 +5947,8 @@ impl Application for Ide {
             debug_bar,
             custom_bar,
             palette,
+            palette_default: default_palette_layout(),
+            palette_before: None,
             dock,
             inspector_panel,
             project_panel,
@@ -6820,8 +6859,15 @@ impl Application for Ide {
                 self.mark_document_modified(ui, doc);
                 self.schedule_outline(ui);
             }
-            Msg::PaletteClick(name) => {
-                let kind = match name {
+            Msg::PalettePick(page, index) => {
+                let name = ui[self.palette]
+                    .page(page)
+                    .and_then(|page| page.components.get(index))
+                    .map(|item| item.name.clone());
+                let Some(name) = name else {
+                    return;
+                };
+                let kind = match name.as_str() {
                     "Button" => Some(Kind::Button),
                     "Label" => Some(Kind::Label),
                     "Edit" => Some(Kind::Edit),
@@ -6839,11 +6885,7 @@ impl Application for Ide {
                     "DBText" => Some(Kind::DBText),
                     _ => None,
                 };
-                if name == "Pointer" {
-                    self.pending = None;
-                    self.sync_design(ui);
-                    ui[self.status].set_text(3, "Cursor tool");
-                } else if let Some(kind) = kind {
+                if let Some(kind) = kind {
                     self.pending = Some(kind);
                     self.sync_design(ui);
                     ui[self.status].set_text(3, format!("Click the form to place a {name}"));
@@ -6852,6 +6894,55 @@ impl Application for Ide {
                     self.sync_design(ui);
                     ui[self.status].set_text(3, format!("{name} is not in the demo palette"));
                 }
+            }
+            Msg::PaletteCleared => {
+                self.pending = None;
+                self.sync_design(ui);
+                ui[self.status].set_text(3, "Cursor tool");
+            }
+            Msg::ShowPaletteProperties => {
+                self.palette_before = Some(ui[self.palette].layout());
+                ui.palette_properties(self.form, self.palette, Msg::PaletteProperties);
+            }
+            Msg::PaletteProperties(event) => {
+                match &event {
+                    PalettePropertiesEvent::Changed(layout)
+                    | PalettePropertiesEvent::Applied(layout) => {
+                        ui.apply_palette_layout(self.palette, layout);
+                    }
+                    PalettePropertiesEvent::Cancelled => {
+                        if let Some(layout) = self.palette_before.take() {
+                            ui.apply_palette_layout(self.palette, &layout);
+                        }
+                        ui[self.status].set_text(3, "Palette properties cancelled");
+                    }
+                }
+                if matches!(event, PalettePropertiesEvent::Applied(_)) {
+                    self.palette_before = None;
+                    #[cfg(not(target_arch = "wasm32"))]
+                    if std::env::var_os("BEVEL_DUMP_LAYOUT").is_some()
+                        && let Some(text) = ui.save_palette_layout(self.palette)
+                    {
+                        log::info!(target: "ide", "palette layout:\n{text}");
+                    }
+                    ui[self.status].set_text(3, "Palette properties applied");
+                }
+            }
+            Msg::PaletteHidden => {
+                self.pending = None;
+                self.sync_design(ui);
+                Self::set_view_check(ui, self.form, view::PALETTE, false);
+                ui[self.status].set_text(3, "Palette hidden");
+            }
+            Msg::PaletteLayoutChanged(layout) => {
+                ui.apply_palette_layout(self.palette, &layout);
+                #[cfg(not(target_arch = "wasm32"))]
+                if std::env::var_os("BEVEL_DUMP_LAYOUT").is_some()
+                    && let Some(text) = ui.save_palette_layout(self.palette)
+                {
+                    log::info!(target: "ide", "palette layout:\n{text}");
+                }
+                ui[self.status].set_text(3, "Palette layout changed");
             }
         }
     }
