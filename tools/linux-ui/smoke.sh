@@ -28,6 +28,37 @@ workbench=$CARGO_TARGET_DIR/debug/workbench
 
 fail() { echo "FAIL ($desktop): $*" >&2; exit 1; }
 
+# Explains a failed window search. The usual cause used to be the app not running, or its
+# window existing but not being viewable (an X11 window mapped while the WM was still
+# starting can stay unmapped forever), so print the app's own stderr, its state, the
+# matching windows' map states and the window tree. xdotool's search output is printed too:
+# an X error (BadWindow from a window dying mid-walk) makes it fail without finding one.
+describe_window_failure() {
+    local name=$1 id ids
+    if [ -n "${pid:-}" ]; then
+        if kill -0 "$pid" 2>/dev/null; then
+            echo "--- no window matching $name: the app (pid $pid) is still running" >&2
+        else
+            echo "--- no window matching $name: the app (pid $pid) has exited" >&2
+        fi
+    fi
+    echo "--- xdotool search --name $name (any map state):" >&2
+    if ids=$(timeout 2 xdotool search --name "$name" 2>&1); then
+        for id in $ids; do
+            echo "  $id: $(xwininfo -id "$id" 2>/dev/null \
+                | sed -n 's/^  *\(Map State: .*\)$/\1/p')" >&2
+        done
+    else
+        echo "  failed: $ids" >&2
+    fi
+    if [ -n "${log:-}" ] && [ -f "$log" ]; then
+        echo "--- the app's log ($log), last 30 lines:" >&2
+        tail -n 30 "$log" >&2 || true
+    fi
+    echo "--- xwininfo -root -tree:" >&2
+    xwininfo -root -tree 2>&1 | head -n 40 >&2 || true
+}
+
 # Finds a window by title. xdotool walks the window tree and an X window another client
 # destroys at that moment (the previous app's frame, say) makes the walk fail with
 # BadWindow, so retry rather than aborting the run.
@@ -45,6 +76,7 @@ find_window() {
         fi
         sleep 0.1
     done
+    describe_window_failure "$name"
     fail "no window matching $name appeared"
 }
 
@@ -255,8 +287,15 @@ x11() {
     export DISPLAY=:99
     Xvfb :99 -screen 0 1024x768x24 -nolisten tcp >"$out/xvfb.log" 2>&1 &
     wait_for xdpyinfo
-    openbox >"$out/openbox.log" 2>&1 &
-    sleep 0.5
+    # Wait until openbox has taken the root window over, rather than sleeping a fixed time.
+    # A window that maps while openbox is still initializing can have its MapRequest dropped:
+    # it stays unmapped for good, so xdotool (and --onlyvisible) never sees it. Openbox runs
+    # a --startup command only after xqueue_listen() and its initial window scan, so the
+    # marker below appears once it is safe to map windows. On a cold or loaded machine its
+    # startup can outlast any fixed sleep; that was the intermittent first-step failure.
+    rm -f "$out/wm-ready"
+    openbox --startup "touch $out/wm-ready" >"$out/openbox.log" 2>&1 &
+    wait_for test -f "$out/wm-ready"
 
     log=$out/x11.log
     "$app" >"$log" 2>&1 &

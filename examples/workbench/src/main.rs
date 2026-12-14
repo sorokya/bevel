@@ -3770,8 +3770,10 @@ impl Workbench {
                 ui[self.task_list].select(Some(first));
             }
             ui[self.status].set_text(0, "Build failed");
+            log::info!(target: "workbench", "Build failed");
         } else {
             ui[self.status].set_text(0, "Build succeeded");
+            log::info!(target: "workbench", "Build succeeded");
         }
     }
 

@@ -193,6 +193,16 @@ takes `right-down`, `right-up`, `wheel <notches>` and `hwheel <notches>` for thi
 | X11 | Xvfb | Openbox | xdotool (XTEST) | ImageMagick `import` |
 | Wayland | sway, headless backend | sway | `tools/wl-input`: a persistent wlroots virtual pointer; `wtype` for keys | grim |
 
+On X11 the smoke starts Xvfb, waits for `xdpyinfo`, then runs Openbox with
+`--startup "touch .../wm-ready"` and waits for that marker instead of sleeping a fixed time.
+Openbox drops the MapRequest of a window that maps while it is still initializing: the client
+stays unmapped for good, so `xdotool search --onlyvisible` never finds it (the first step then
+failed with `no window matching ^Hello$ appeared`). `--startup` runs after Openbox has taken the
+root window over and scanned it, so the marker is a real readiness signal rather than a longer
+timeout. If a window wait does fail, `find_window` prints the app's log tail, whether its
+process is still running, the map state of any windows with the title (an existing but
+`IsUnMapped` window is the WM race) and `xwininfo -root -tree`.
+
 Each `wtype` run creates a new virtual keyboard. After sway switches to it, the app never
 sees its first key press: sway re-enters the window with that key already held, and winit
 treats it as already down. `smoke.sh` therefore starts each run with a throwaway Shift tap,
