@@ -783,7 +783,9 @@ All drawn in the theme:
 ## 13. Widget set (v1)
 
 Form, Label, Button (with image), CheckBox, RadioButton, GroupBox, Panel, Edit, Memo,
-ComboBox, ListBox, **ListView** (report mode, virtual data, image list), **TreeView**
+ComboBox, **MonthCalendar** (`SysMonthCal32`), **DateTimePicker** (`SysDateTimePick32` with
+short date, long date and time styles and `DTS_SHOWNONE`), ListBox, **ListView** (report
+mode, virtual data, image list), **TreeView**
 (virtual children, image list), PageControl/TabControl, MainMenu, PopupMenu, ToolBar,
 StatusBar, Splitter, ScrollBox, ProgressBar, TrackBar, SpinEdit, **PropertyGrid** (Object
 Inspector style), **Grid** (string-grid and DB-grid style, virtual data), Image, Canvas,

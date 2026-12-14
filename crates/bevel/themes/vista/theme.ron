@@ -69,7 +69,6 @@ ThemeManifest(
         "push_disabled_border",
         "ring_outer",
         "ring_inner",
-        "focus",
         "check_border",
         "check_face",
         "check_hot_border",
@@ -109,8 +108,6 @@ ThemeManifest(
         "menu_bar_pressed_face",
         "menu_bar_pressed_bottom",
         "menu_arrow",
-        "sb_border",
-        "sb_track",
         "sb_thumb_top",
         "sb_thumb_bottom",
         "sb_thumb_border",
@@ -265,6 +262,9 @@ ThemeManifest(
         "cap_tr_hi",
         "cap_tr_light",
         "cap_tr_edge",
+        "calendar_selected",
+        "calendar_today_top",
+        "calendar_today_bottom",
     ],
     metrics: ThemeMetrics(
         // The measured resizable frame: outer dark line, white line, six band columns and
@@ -324,6 +324,18 @@ ThemeManifest(
         edit_height: 23,
         row_height: 24,
         tree_row_height: 18,
+        // The Vista calendar measured in 13-date-and-time-change: 176x143 border to border,
+        // a 25 px title (text rows 161..169), a 23 px weekday band and 15 px week rows.
+        calendar_inset: 1,
+        calendar_width: 176,
+        calendar_height: 143,
+        calendar_title_height: 25,
+        calendar_header_height: 23,
+        calendar_row_height: 15,
+        calendar_title_comma: true,
+        calendar_header_two_letters: true,
+        calendar_show_adjacent: true,
+        calendar_today_box: true,
     ),
     fonts: FontRoles(
         ui: FontRole(family: "bevel Vista UI Sans", point_size: 8, bold: false, color: "button_text"),
@@ -1324,6 +1336,48 @@ ThemeManifest(
         ),
         "Spin.Down.Disabled": (
             rect: (x: 60, y: 262, width: 16, height: 9),
+            sizing: TrueSize,
+        ),
+        // The Vista calendar (13-date-and-time-change): a one-pixel grey frame, a white
+        // title and weekday band, a light rule under the weekday names and a light blue
+        // today box.
+        "MonthCalendar.Field.Normal": (
+            rect: (x: 240, y: 138, width: 16, height: 16),
+            margins: (left: 2, top: 2, right: 1, bottom: 1),
+            content: (left: 3, top: 2, right: 2, bottom: 2),
+            text: "#000000",
+        ),
+        "MonthCalendar.Title.Normal": (
+            rect: (x: 258, y: 138, width: 16, height: 16),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            text: "#000000",
+        ),
+        "MonthCalendar.DayHeader.Normal": (
+            rect: (x: 276, y: 138, width: 16, height: 16),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            text: "#000000",
+        ),
+        "MonthCalendar.Day.Selected": (
+            rect: (x: 294, y: 138, width: 16, height: 16),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            text: "#000000",
+        ),
+        "MonthCalendar.Day.Hot": (
+            rect: (x: 312, y: 138, width: 16, height: 16),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            text: "#000000",
+        ),
+        "MonthCalendar.Day.Today": (
+            rect: (x: 330, y: 138, width: 16, height: 16),
+            margins: (left: 2, top: 2, right: 2, bottom: 2),
+            text: "#000000",
+        ),
+        "MonthCalendar.ArrowLeft.Normal": (
+            rect: (x: 348, y: 138, width: 4, height: 7),
+            sizing: TrueSize,
+        ),
+        "MonthCalendar.ArrowRight.Normal": (
+            rect: (x: 356, y: 138, width: 4, height: 7),
             sizing: TrueSize,
         ),
     },

@@ -110,7 +110,6 @@ Scheme(
         "push_disabled_border": "#adb2b5",
         "ring_outer": "#3c7fb1",
         "ring_inner": "#46d8fb",
-        "focus": "#000000",
         "check_border": "#8e8f8f",
         "check_face": "#f4f4f4",
         "check_hot_border": "#3b7fc4",
@@ -150,8 +149,6 @@ Scheme(
         "menu_bar_pressed_face": "#c2c8d9",
         "menu_bar_pressed_bottom": "#d5d9e9",
         "menu_arrow": "#4a4a4a",
-        "sb_border": "#979797",
-        "sb_track": "#e9e9eb",
         "sb_thumb_top": "#f5f5f7",
         "sb_thumb_bottom": "#c0c0c4",
         "sb_thumb_border": "#c8c8c8",
@@ -293,6 +290,11 @@ Scheme(
         "cap_tr_hi": "#d2f0f7",
         "cap_tr_light": "#dbe9ec",
         "cap_tr_edge": "#a6e7f4",
+        // The Vista calendar (13-date-and-time-change): grey frame, white title and
+        // weekday band, a pale rule, and the measured light-blue today gradient.
+        "calendar_selected": "#dff3fe",
+        "calendar_today_top": "#c9ecfe",
+        "calendar_today_bottom": "#e8f6fe",
     },
     metrics: Metrics(
         border_width: 5,

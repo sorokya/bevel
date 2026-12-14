@@ -12,7 +12,7 @@ async function andFrame(page: Page, action: () => Promise<void>) {
   await expect.poll(() => frames(page), { timeout: 15_000 }).toBeGreaterThan(seen);
 }
 
-test.use({ viewport: { width: 540, height: 420 } });
+test.use({ viewport: { width: 740, height: 420 } });
 
 test("gallery: keyboard, clipboard and schemes", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);

@@ -7,7 +7,7 @@ each README) and can be built for the browser with `cargo xtask web --example <n
 | Example | What it shows |
 |---|---|
 | `hello` | The smallest app: one form and a counter. |
-| `gallery` | The M1 widgets page by page, with the Classic/XP/Vista theme switcher. |
+| `gallery` | The M1 widgets page by page, the month calendar and date/time picker, with the Classic/XP/Vista theme switcher. |
 | `explorer` | M2 app widgets: menus, toolbar, tree, report list view (100 000 virtual rows), splitter, status bar, dialogs. |
 | `mapper` | M3 Canvas and Viewport custom rendering, background tasks and timers. |
 | `appearance` | M4 colour-scheme editor over the XP/Vista theme data. |

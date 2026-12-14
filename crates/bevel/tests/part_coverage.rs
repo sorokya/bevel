@@ -75,6 +75,12 @@ struct Widgets {
     horizontal_scroll: Handle<ScrollBar<()>>,
     trackbars: [Handle<TrackBar<()>>; 6],
     spin: Handle<SpinEdit<()>>,
+    #[allow(dead_code)]
+    calendar: Handle<bevel::MonthCalendar<()>>,
+    #[allow(dead_code)]
+    picker: Handle<bevel::DateTimePicker<()>>,
+    #[allow(dead_code)]
+    time_picker: Handle<bevel::DateTimePicker<()>>,
     toolbar: Handle<ToolBar<()>>,
     grid: Handle<PropertyGrid<()>>,
     form: bevel::FormId,
@@ -350,6 +356,23 @@ impl Application for Widgets {
                 .value(3)
                 .bounds(560, 480, 121, 21),
         );
+        let calendar = form.add(
+            bevel::MonthCalendar::new()
+                .date(bevel::Date::new(2026, 12, 12))
+                .today(bevel::Date::new(2026, 12, 12))
+                .bounds(8, 340, 160, 147),
+        );
+        let picker = form.add(
+            bevel::DateTimePicker::new(bevel::DtpStyle::ShortDate)
+                .date(Some(bevel::Date::new(2026, 12, 12)))
+                .show_none(true)
+                .bounds(180, 340, 92, 21),
+        );
+        let time_picker = form.add(
+            bevel::DateTimePicker::new(bevel::DtpStyle::Time)
+                .time(Some(bevel::Time::new(10, 4, 1)))
+                .bounds(180, 370, 92, 21),
+        );
 
         // A property grid: the field, the inline editor, the drop buttons, an ellipsis button,
         // an expander and a read-only row.
@@ -391,6 +414,9 @@ impl Application for Widgets {
             horizontal_scroll,
             trackbars,
             spin,
+            calendar,
+            picker,
+            time_picker,
             toolbar,
             grid,
             form: form.id(),

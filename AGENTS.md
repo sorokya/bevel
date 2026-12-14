@@ -95,9 +95,9 @@ untracked in `target/reference/`.
 - **M6 – polish (open)**: the opt-in 2001–2002 flat command-bar style
   (`CommandBarStyle::Flat`) with a menu icon gutter, attached open titles, flat toolbars and
   dotted grippers, used by the workbench; tooltips; the design surface; code insight; document
-  tabs; property editing and the standard dialogs; and the `Grid` data grid with
-  `examples/datadesk`. The rest of M6 is still open. See
-  [docs/milestones/M6.md](docs/milestones/M6.md).
+  tabs; property editing and the standard dialogs; the `Grid` data grid with
+  `examples/datadesk`; and the `MonthCalendar`/`DateTimePicker` common controls. The rest of
+  M6 is still open. See [docs/milestones/M6.md](docs/milestones/M6.md).
 - **Next on the roadmap**: the rest of M6 polish.
 
 A new milestone gets a `docs/milestones/Mn.md` following the existing files: a `**Goal:**` line,

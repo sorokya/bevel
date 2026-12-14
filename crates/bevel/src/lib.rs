@@ -32,6 +32,7 @@ mod color;
 mod color_dialog;
 mod command_bar;
 mod commdlg;
+mod date;
 mod dialog;
 mod error;
 mod font_dialog;
@@ -66,6 +67,7 @@ pub use commdlg::{
     FileFilter, FileSystem, FileView, FindAction, FindDialog, FindDialogOptions, FindDirection,
     FindMatch, FindRequest, MemoryFileSystem, Place, PlacesBar, find_next, replace_all,
 };
+pub use date::{Date, Time, Weekday, days_in_month, is_leap_year, month_name};
 pub use dialog::{MessageButtons, MessageIcon, ModalResult};
 pub use error::{Error, ErrorKind};
 pub use font_dialog::{FontChoice, FontDialog, FontFamily};
@@ -89,17 +91,17 @@ pub use widget::{Accessible, Align, Anchors, Constraints, Container, Handle, Rol
 pub use widgets::{
     Alignment, Bevel, Button, Canvas, CheckBox, CheckState, Column, ComboBox, ComboStyle,
     CompletionContext, CompletionItem, CompletionKind, CompletionStyle, CompletionTrigger,
-    Decoration, DecorationStyle, DesignChange, DesignCreate, DesignEvent, DesignId, DesignItem,
-    DesignKeyboard, DesignSurface, DirtyMarker, DockGroupLayout, DockHost, DockLayout, DockPanel,
-    DockPanelLayout, DockPanelState, DockRect, DockSide, DockSizes, Drawing, EdgeStyle, Edit, Grid,
-    GridColumn, GridEdit, GridRowDetail, GroupBox, HandleStyle, Header, Highlighter, HoverHint,
-    ImageView, Label, ListBox, ListGroup, ListItem, ListView, ListViewStyle, MarkId, Memo,
-    MenuBarPreview, MenuPreviewEvent, MenuPreviewStyle, NodeId, PageControl, Panel, PanelBevel,
-    PanelWidth, ProgressBar, ProgressStyle, PropertyGrid, PropertyId, PropertyKind, PropertyRow,
-    PropertySort, RadioButton, ScrollBar, ScrollBars, ScrollBox, Signature, SignatureContext, Span,
-    SpinEdit, Splitter, StatusBar, StatusPanel, TabControl, TabSheet, TickMarks, ToolBar,
-    ToolButton, ToolButtonStyle, TrackBar, TreeNode, TreeView, Value, Viewport, ViewportCx,
-    ViewportRenderer,
+    DateTimePicker, DateTimeValue, Decoration, DecorationStyle, DesignChange, DesignCreate,
+    DesignEvent, DesignId, DesignItem, DesignKeyboard, DesignSurface, DirtyMarker, DockGroupLayout,
+    DockHost, DockLayout, DockPanel, DockPanelLayout, DockPanelState, DockRect, DockSide,
+    DockSizes, Drawing, DtpStyle, EdgeStyle, Edit, Grid, GridColumn, GridEdit, GridRowDetail,
+    GroupBox, HandleStyle, Header, Highlighter, HoverHint, ImageView, Label, ListBox, ListGroup,
+    ListItem, ListView, ListViewStyle, MarkId, Memo, MenuBarPreview, MenuPreviewEvent,
+    MenuPreviewStyle, MonthCalendar, NodeId, PageControl, Panel, PanelBevel, PanelWidth,
+    ProgressBar, ProgressStyle, PropertyGrid, PropertyId, PropertyKind, PropertyRow, PropertySort,
+    RadioButton, ScrollBar, ScrollBars, ScrollBox, Signature, SignatureContext, Span, SpinEdit,
+    Splitter, StatusBar, StatusPanel, TabControl, TabSheet, TickMarks, ToolBar, ToolButton,
+    ToolButtonStyle, TrackBar, TreeNode, TreeView, Value, Viewport, ViewportCx, ViewportRenderer,
 };
 
 /// Testing apps without a display: simulated input and snapshot tests.

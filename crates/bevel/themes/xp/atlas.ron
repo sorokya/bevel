@@ -2131,7 +2131,7 @@ RoundedRect(
             Ellipse(
                 rect: (x: 0, y: 0, width: 13, height: 13),
                 fill: (role: "radio_face"),
-                border: (role: "radio_border", width: 1),
+                border: (role: "checkbox_border", width: 1),
             ),
         ],
         "Button.RadioButton.UncheckedHot": [
@@ -2167,7 +2167,7 @@ RoundedRect(
             Ellipse(
                 rect: (x: 0, y: 0, width: 13, height: 13),
                 fill: (role: "radio_face"),
-                border: (role: "radio_border", width: 1),
+                border: (role: "checkbox_border", width: 1),
             ),
             Ellipse(
                 rect: (x: 4, y: 4, width: 5, height: 5),
@@ -3331,7 +3331,7 @@ RoundedRect(
             RoundedRect(
                 rect: (x: 0, y: 0, width: 24, height: 22),
                 fill: Solid((role: "combo_disabled_face")),
-                border: (role: "combo_disabled_border", width: 1),
+                border: (role: "edit_disabled_border", width: 1),
             ),
         ],
         "ComboBox.DropButton.Normal": [
@@ -3421,7 +3421,7 @@ RoundedRect(
             RoundedRect(
                 rect: (x: 0, y: 0, width: 15, height: 17),
                 fill: Solid((role: "combo_disabled_face")),
-                border: (role: "combo_disabled_border", width: 1),
+                border: (role: "edit_disabled_border", width: 1),
             )
         ],
         "Tab.TabItem.Normal": [
@@ -5535,7 +5535,7 @@ Gradient(
             RoundedRect(
                 rect: (x: 0, y: 0, width: 15, height: 8),
                 fill: Solid((role: "combo_disabled_face")),
-                border: (role: "combo_disabled_border", width: 1),
+                border: (role: "edit_disabled_border", width: 1),
             ),
             RoundedRect(
                 rect: (x: 15, y: 0, width: 1, height: 8),
@@ -5551,7 +5551,7 @@ Gradient(
             RoundedRect(
                 rect: (x: 0, y: 0, width: 15, height: 9),
                 fill: Solid((role: "combo_disabled_face")),
-                border: (role: "combo_disabled_border", width: 1),
+                border: (role: "edit_disabled_border", width: 1),
             ),
             RoundedRect(
                 rect: (x: 15, y: 0, width: 1, height: 9),
@@ -5563,5 +5563,106 @@ Gradient(
                 colors: { "#": (role: "combo_arrow", shade: 170) },
             ),
         ],
+        // MonthCalendar (measured in 24-date-and-time). The field's top/left edge is two
+        // pixels (outer grey, dark inner); its bottom/right edge is one light pixel.
+        "MonthCalendar.Field.Normal": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 16, height: 16),
+                fill: Solid((role: "edit_face")),
+            ),
+            Gradient(
+                rect: (x: 0, y: 0, width: 16, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "menu_border"),
+                    (at: 1.000, role: "menu_border"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 1, width: 16, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "calendar_inner"),
+                    (at: 1.000, role: "calendar_inner"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 0, width: 1, height: 16),
+                direction: Vertical,
+                stops: [
+                    (at: 0.000, role: "menu_border"),
+                    (at: 1.000, role: "menu_border"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 1, y: 0, width: 1, height: 16),
+                direction: Vertical,
+                stops: [
+                    (at: 0.000, role: "calendar_inner"),
+                    (at: 1.000, role: "calendar_inner"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 15, y: 0, width: 1, height: 16),
+                direction: Vertical,
+                stops: [
+                    (at: 0.000, role: "calendar_light"),
+                    (at: 1.000, role: "calendar_light"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 15, width: 16, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "calendar_light"),
+                    (at: 1.000, role: "calendar_light"),
+                ],
+            ),
+        ],
+        "MonthCalendar.Title.Normal": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 16, height: 16),
+                fill: Solid((role: "calendar_title")),
+            ),
+        ],
+        "MonthCalendar.DayHeader.Normal": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 16, height: 16),
+                fill: Solid((role: "calendar_title")),
+            ),
+        ],
+        "MonthCalendar.Day.Selected": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 16, height: 16),
+                fill: Solid((role: "calendar_selected")),
+            ),
+        ],
+        "MonthCalendar.Day.Hot": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 16, height: 16),
+                fill: Solid((role: "edit_face")),
+            ),
+        ],
+        "MonthCalendar.Day.Today": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 16, height: 16),
+                fill: Solid((role: "edit_face")),
+            ),
+        ],
+        "MonthCalendar.ArrowLeft.Normal": [
+            Pattern(
+                at: (0, 0),
+                rows: ["..##", ".###", "####", "####", "####", ".###", "..##"],
+                colors: { "#": (role: "edit_face") },
+            ),
+        ],
+        "MonthCalendar.ArrowRight.Normal": [
+            Pattern(
+                at: (0, 0),
+                rows: ["##..", "###.", "####", "####", "####", "###.", "##.."],
+                colors: { "#": (role: "edit_face") },
+            ),
+        ],
+
     },
 )

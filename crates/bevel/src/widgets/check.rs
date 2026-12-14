@@ -581,6 +581,18 @@ fn paint_caption(cx: &mut PaintCx<'_>, caption: &str, enabled: bool, part_name: 
     }
 }
 
+/// Draws a 13×13 check box square for a widget that embeds one (the date picker's
+/// `DTS_SHOWNONE` box), with the same art as a [`CheckBox`].
+pub(crate) fn paint_embedded_check(
+    cx: &mut PaintCx<'_>,
+    rect: Rect,
+    state: CheckState,
+    hovered: bool,
+    enabled: bool,
+) {
+    paint_check_box(cx, rect, state, false, hovered, enabled);
+}
+
 /// Draws a 13×13 check box square: a sunken edge around a white well, with the check mark.
 fn paint_check_box(
     cx: &mut PaintCx<'_>,

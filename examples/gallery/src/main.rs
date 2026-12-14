@@ -8,10 +8,11 @@
 //! (`cargo run -p gallery -- my.ron`).
 
 use bevel::{
-    Align, Anchors, Application, Bevel, Button, CheckBox, CheckState, ComboBox, Constraints, Edit,
-    FileDialog, FileDialogAction, FileDialogOptions, FileDialogResult, FileFilter, FileSystem,
-    FileView, Font, FormId, GroupBox, Handle, KeyboardCues, Label, Memo, MemoryFileSystem, Menu,
-    MenuItem, Panel, Point, RadioButton, Scheme, ScrollBars, Shortcut, SpinEdit, Theme, Ui,
+    Align, Anchors, Application, Bevel, Button, CheckBox, CheckState, ComboBox, Constraints, Date,
+    DateTimePicker, DateTimeValue, DtpStyle, Edit, FileDialog, FileDialogAction, FileDialogOptions,
+    FileDialogResult, FileFilter, FileSystem, FileView, Font, FormId, GroupBox, Handle,
+    KeyboardCues, Label, Memo, MemoryFileSystem, Menu, MenuItem, MonthCalendar, Panel, Point,
+    RadioButton, Scheme, ScrollBars, Shortcut, SpinEdit, Theme, Time, Ui,
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -71,6 +72,8 @@ pub enum Msg {
     Name(String),
     Password(String),
     Spin(i32),
+    Calendar(Date),
+    Picked(DateTimeValue),
     Cues(bool),
     ContextMenu(Point),
     About,
@@ -436,7 +439,7 @@ impl Application for Gallery {
         let mut form = ui
             .form()
             .caption("Bevel Gallery")
-            .size(520, 400)
+            .size(720, 400)
             .menu(menu_bar(
                 ThemeChoice::Classic,
                 Which::Standard,
@@ -620,7 +623,7 @@ impl Application for Gallery {
         let edits = form.add_to(
             client,
             GroupBox::new("Edit boxes")
-                .anchors(stretch)
+                .anchors(Anchors::LEFT | Anchors::TOP)
                 .bounds(196, 4, 308, 150),
         );
         let rows = [
@@ -666,7 +669,7 @@ impl Application for Gallery {
         let panels = form.add_to(
             client,
             GroupBox::new("Panels and labels")
-                .anchors(Anchors::ALL)
+                .anchors(Anchors::LEFT | Anchors::TOP)
                 .bounds(196, 158, 308, 112),
         );
         form.add_to(
@@ -707,6 +710,53 @@ impl Application for Gallery {
             )
             .scroll_bars(ScrollBars::Vertical)
             .bounds(150, 60, 138, 48),
+        );
+
+        // Appended to the right of the M1 widgets so no existing control moves: the
+        // calendar at the measured 160x147, the three picker styles and a DTS_SHOWNONE box.
+        let dates = form.add_to(
+            client,
+            GroupBox::new("Date and &time").bounds(516, 4, 196, 300),
+        );
+        form.add_to(
+            dates,
+            MonthCalendar::new()
+                .today(Date::new(2026, 12, 12))
+                .date(Date::new(2026, 12, 12))
+                .bounds(18, 16, 160, 147)
+                .on_change(Msg::Calendar),
+        );
+        form.add_to(
+            dates,
+            DateTimePicker::new(DtpStyle::ShortDate)
+                .today(Date::new(2026, 12, 12))
+                .date(Some(Date::new(2026, 12, 12)))
+                .bounds(18, 172, 160, 21)
+                .on_change(Msg::Picked),
+        );
+        form.add_to(
+            dates,
+            DateTimePicker::new(DtpStyle::LongDate)
+                .today(Date::new(2026, 12, 12))
+                .date(Some(Date::new(2026, 12, 12)))
+                .bounds(18, 202, 160, 21)
+                .on_change(Msg::Picked),
+        );
+        form.add_to(
+            dates,
+            DateTimePicker::new(DtpStyle::Time)
+                .time(Some(Time::new(10, 4, 1)))
+                .bounds(18, 232, 160, 21)
+                .on_change(Msg::Picked),
+        );
+        form.add_to(
+            dates,
+            DateTimePicker::new(DtpStyle::ShortDate)
+                .today(Date::new(2026, 12, 12))
+                .date(Some(Date::new(2026, 12, 12)))
+                .show_none(true)
+                .bounds(18, 262, 160, 21)
+                .on_change(Msg::Picked),
         );
 
         form.add_to(
@@ -807,6 +857,12 @@ impl Application for Gallery {
             }
             Msg::Password(password) => format!("Password: {} characters", password.chars().count()),
             Msg::Spin(value) => format!("Spin: {value}"),
+            Msg::Calendar(date) => format!("Date: {}", date.short()),
+            Msg::Picked(DateTimeValue::Date(date)) => {
+                format!("Date and time: {}", date.long())
+            }
+            Msg::Picked(DateTimeValue::Time(time)) => format!("Time: {}", time.format()),
+            Msg::Picked(DateTimeValue::None) => "Date and time: none".to_string(),
             Msg::Cues(always) => {
                 ui.set_keyboard_cues(if *always {
                     KeyboardCues::Always
@@ -995,7 +1051,7 @@ mod tests {
     use super::{Gallery, Msg, ThemeChoice};
 
     fn harness() -> Harness<Gallery> {
-        Harness::<Gallery>::new(540, 420).expect("a GPU adapter")
+        Harness::<Gallery>::new(740, 420).expect("a GPU adapter")
     }
 
     #[test]

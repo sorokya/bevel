@@ -32,7 +32,6 @@ Scheme(
     info_background: "#ffffe1",
     info_text: "#000000",
     roles: {
-        "list_group_text": "#000000", // measured/derived: Explorer group heading
         "list_group_rule": "#9093a8", // measured/derived: group rule start
         "caption_edge": "#7b7d92", // derived, not seen
         "caption": "#9093a8", // derived, not seen
@@ -129,7 +128,6 @@ Scheme(
         "checkbox_disabled_border": "#b8b8b0",
         "checkbox_mark": "#21a121",
         "checkbox_mark_disabled": "#9a9a9a",
-        "radio_border": "#1c5180",
         "radio_face": "#ffffff",
         "radio_dot": "#3da129",
         "groupbox_border": "#bfb8bf",
@@ -168,7 +166,6 @@ Scheme(
         "caption_button_inactive_bottom": "#c98f95",
         "scrollbar_pressed_top": "#b8bcc8",
         "scrollbar_pressed_bottom": "#999daa",
-        "scrollbar_pressed_border": "#6f7482",
         "scrollbar_disabled_face": "#fafafd",
         "scrollbar_disabled_border": "#e5e6ee",
         "scrollbar_disabled_text": "#aaacba",
@@ -185,7 +182,6 @@ Scheme(
         "toolbar_checked_bottom": "#f3ead0",
         "toolbar_separator": "#c0bdb0",
         "toolbar_arrow": "#4a4a4a",
-        "caption_bevel_e": "#555667",
         "status_border": "#d6d2c2",
         "status_separator": "#aca899",
         "list_field_face": "#ffffff",
@@ -204,7 +200,6 @@ Scheme(
         "header_sort_arrow": "#4a4a4a",
         "tree_box_border": "#7f9db9",
         "tree_box_face": "#ffffff",
-        "tree_box_symbol": "#000000",
         "tree_line": "#aca899",
         "combo_field_face": "#ffffff",
         "combo_field_border": "#7f9db9",
@@ -218,7 +213,6 @@ Scheme(
         "combo_button_pressed_bottom": "#999daa",
         "combo_button_pressed_border": "#6f7482",
         "combo_disabled_face": "#ece9d8",
-        "combo_disabled_border": "#b8b6a8",
         "combo_arrow": "#202020",
         "tab_face_top": "#ffffff",
         "tab_face_bottom": "#d5d7e9",
@@ -292,6 +286,15 @@ Scheme(
         "edge_right_2": "#66667e",
         "edge_right_3": "#66667e",
         "edge_right_4": "#66667e",
+        // The classic month calendar drawn over Luna (measured in 24-date-and-time): a grey
+        // outer and dark inner top/left edge with a cream bottom/right, the periwinkle
+        // header and the #0054e3 selected day.
+        "calendar_title": "#7a96df",
+        "calendar_selected": "#0054e3",
+        "calendar_inner": "#716f64",
+        "calendar_light": "#f1efe2",
+        "tree_box_symbol": "#000000",
+        "caption_bevel_e": "#555667",
     },
     metrics: Metrics(
         border_width: 2,

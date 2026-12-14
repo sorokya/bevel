@@ -6,6 +6,7 @@ mod check;
 mod combo;
 mod completion;
 mod container;
+mod datetime;
 mod design_surface;
 pub(crate) mod dock;
 mod edit;
@@ -39,6 +40,7 @@ pub use completion::{
     Signature, SignatureContext,
 };
 pub use container::{Bevel, GroupBox, Panel};
+pub use datetime::{DateTimePicker, DateTimeValue, DtpStyle, MonthCalendar};
 pub use design_surface::{
     DesignChange, DesignCreate, DesignEvent, DesignId, DesignItem, DesignKeyboard, DesignSurface,
     HandleStyle,

@@ -161,7 +161,7 @@ function uniqueColours(png: DecodedPng): number {
 // M4 item 13: the gallery at a 2× device scale factor, in Chromium only. Its project
 // (`chromium-2x` in playwright.config.ts) sets deviceScaleFactor: 2 and the other projects
 // ignore this spec. The screenshot is taken at device resolution, so the committed image is
-// 1080×840 rather than the 540×420 CSS pixels: it proves bevel drew 2× pixels instead of a
+// 1480×840 rather than the 740×420 CSS pixels: it proves bevel drew 2× pixels instead of a
 // downsampled 1× frame.
 test("gallery: theme at device scale factor 2", async ({ page }, info) => {
   const problems: string[] = [];
@@ -196,7 +196,7 @@ test("gallery: theme at device scale factor 2", async ({ page }, info) => {
   // The baseline is what CI compares against; check it is crisp so a blurred 1×-canvas
   // regression cannot be accepted again.
   const png = decodePng(fs.readFileSync(info.snapshotPath("gallery-2x.png")));
-  expect([png.width, png.height]).toEqual([1080, 840]);
+  expect([png.width, png.height]).toEqual([1480, 840]);
   assertTwoTimesBlocks(png);
   expect(problems).toEqual([]);
 });
@@ -214,7 +214,7 @@ test("gallery: fractional device scale factor sizes the backing store", async ({
 }) => {
   const capture = async (dpr: number) => {
     const context = await browser.newContext({
-      viewport: { width: 540, height: 420 },
+      viewport: { width: 740, height: 420 },
       deviceScaleFactor: dpr,
     });
     const page = await context.newPage();

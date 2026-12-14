@@ -4963,5 +4963,118 @@ RoundedRect(
             Pattern(at: (6, 3), rows: ["#####", ".###.", "..#.."],
                 colors: { "#": (role: "cb_disabled_glyph") }),
         ],
+        // The Vista month calendar (13-date-and-time-change): a one-pixel grey frame,
+        // white bands, a pale rule under the weekday names, a rounded light-blue today
+        // box and black arrows.
+        "MonthCalendar.Field.Normal": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 16, height: 16),
+                fill: Solid((role: "edit_face")),
+            ),
+            Gradient(
+                rect: (x: 0, y: 0, width: 16, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "menu_border"),
+                    (at: 1.000, role: "menu_border"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 1, width: 16, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "menu_border"),
+                    (at: 1.000, role: "menu_border"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 0, width: 1, height: 16),
+                direction: Vertical,
+                stops: [
+                    (at: 0.000, role: "menu_border"),
+                    (at: 1.000, role: "menu_border"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 1, y: 0, width: 1, height: 16),
+                direction: Vertical,
+                stops: [
+                    (at: 0.000, role: "menu_border"),
+                    (at: 1.000, role: "menu_border"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 15, y: 0, width: 1, height: 16),
+                direction: Vertical,
+                stops: [
+                    (at: 0.000, role: "menu_border"),
+                    (at: 1.000, role: "menu_border"),
+                ],
+            ),
+            Gradient(
+                rect: (x: 0, y: 15, width: 16, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "menu_border"),
+                    (at: 1.000, role: "menu_border"),
+                ],
+            ),
+        ],
+        "MonthCalendar.Title.Normal": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 16, height: 16),
+                fill: Solid((role: "edit_face")),
+            ),
+        ],
+        "MonthCalendar.DayHeader.Normal": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 16, height: 16),
+                fill: Solid((role: "edit_face")),
+            ),
+            Gradient(
+                rect: (x: 0, y: 15, width: 16, height: 1),
+                direction: Horizontal,
+                stops: [
+                    (at: 0.000, role: "menu_border_light"),
+                    (at: 1.000, role: "menu_border_light"),
+                ],
+            ),
+        ],
+        "MonthCalendar.Day.Selected": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 16, height: 16),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Solid((role: "calendar_selected")),
+            ),
+        ],
+        "MonthCalendar.Day.Hot": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 16, height: 16),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Solid((role: "calendar_today_bottom")),
+            ),
+        ],
+        "MonthCalendar.Day.Today": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 16, height: 16),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Solid((role: "calendar_today_top")),
+            ),
+        ],
+        "MonthCalendar.ArrowLeft.Normal": [
+            Pattern(
+                at: (0, 0),
+                rows: ["..##", ".###", "####", "####", "####", ".###", "..##"],
+                colors: { "#": (role: "menu_text") },
+            ),
+        ],
+        "MonthCalendar.ArrowRight.Normal": [
+            Pattern(
+                at: (0, 0),
+                rows: ["##..", "###.", "####", "####", "####", "###.", "##.."],
+                colors: { "#": (role: "menu_text") },
+            ),
+        ],
+
     },
 )

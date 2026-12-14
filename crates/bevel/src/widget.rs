@@ -690,6 +690,11 @@ pub enum Role {
     DockPanel,
     /// A form-design surface.
     DesignSurface,
+    /// A month calendar (Win32's `SysMonthCal32`).
+    Calendar,
+    /// A date or time field with a drop-down calendar or an up-down buddy (Win32's
+    /// `SysDateTimePick32`).
+    DateTimePicker,
 }
 
 /// The mouse pointer's shape over a widget.

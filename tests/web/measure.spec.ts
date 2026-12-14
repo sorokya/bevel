@@ -23,7 +23,7 @@ const IDLE_MS = 5_000;
  * measured example at `/` and the rest at `/<name>/`. */
 const viewports: Record<string, { width: number; height: number }> = {
   hello: { width: 480, height: 320 },
-  gallery: { width: 540, height: 420 },
+  gallery: { width: 740, height: 420 },
   explorer: { width: 660, height: 480 },
   mapper: { width: 660, height: 500 },
   appearance: { width: 740, height: 620 },

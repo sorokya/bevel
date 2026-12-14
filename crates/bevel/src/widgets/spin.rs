@@ -33,7 +33,7 @@ const REPEAT_INTERVAL: Duration = Duration::from_millis(50);
 
 /// Which arrow is held or under the pointer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Arrow {
+pub(crate) enum Arrow {
     Up,
     Down,
 }
@@ -534,7 +534,13 @@ const DOWN_SMALL: [&str; 2] = ["###", ".#."];
 /// One of the spin buttons: a raised face with a one-pixel face margin, a white highlight
 /// inside it and a two-pixel dark shadow on the right and bottom, as measured in the VM's
 /// year field.
-fn paint_spin_button(cx: &mut PaintCx<'_>, rect: Rect, arrow: Arrow, pressed: bool, enabled: bool) {
+pub(crate) fn paint_spin_button(
+    cx: &mut PaintCx<'_>,
+    rect: Rect,
+    arrow: Arrow,
+    pressed: bool,
+    enabled: bool,
+) {
     use crate::theme::classic::ring;
     let s = cx.scheme;
     let list = cx.list();

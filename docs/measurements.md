@@ -319,15 +319,15 @@ Asset bytes embedded by the browser build (and by the native binary for the atla
 
 | Asset | Bytes |
 | --- | ---: |
-| XP `atlas.png` / `atlas.roles.png` | 3,858 / 12,808 |
-| Vista `atlas.png` / `atlas.roles.png` | 4,260 / 11,283 |
-| both atlases | 32,209 |
+| XP `atlas.png` / `atlas.roles.png` | 5,020 / 15,834 |
+| Vista `atlas.png` / `atlas.roles.png` | 6,228 / 13,726 |
+| both atlases | 40,808 |
 | `bevel-xp-sans.bvf` | 84,441 |
 | `bevel-ui-sans.bvf` | 207,450 |
 | `bevel-caption-sans.bvf` | 217,574 |
 | `bevel-mono.bvf` (Bevel Studio's editor face) | 199,359 |
 | three font strikes | 509,465 |
-| browser build total | 541,674 |
+| browser build total | 550,273 |
 
 The three strikes grew by 11,548 bytes when the Vista faces moved to unhinted outlines and
 the fitted grayscale curve (2026-12-13); the browser build's embedded assets grow by the same

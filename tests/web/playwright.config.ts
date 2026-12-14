@@ -82,7 +82,7 @@ export default defineConfig({
       fullyParallel: false,
       use: {
         ...devices["Desktop Chrome"],
-        viewport: { width: 540, height: 420 },
+        viewport: { width: 740, height: 420 },
         deviceScaleFactor: 2,
       },
     },

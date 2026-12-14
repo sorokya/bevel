@@ -369,6 +369,39 @@ pub struct ThemeMetrics {
     /// The width of a combo box's drop button.
     #[serde(default = "default_combo_button_width")]
     pub combo_button_width: i32,
+    /// How far the calendar's bands and day grid are inset from its frame (Classic and XP
+    /// draw a two-pixel top-left edge; Vista a one-pixel frame).
+    #[serde(default = "default_calendar_inset")]
+    pub calendar_inset: i32,
+    /// A month calendar's default width, border included.
+    #[serde(default = "default_calendar_width")]
+    pub calendar_width: i32,
+    /// A month calendar's default height with its title band shown.
+    #[serde(default = "default_calendar_height")]
+    pub calendar_height: i32,
+    /// The month title band's height.
+    #[serde(default = "default_calendar_title_height")]
+    pub calendar_title_height: i32,
+    /// The weekday header band's height.
+    #[serde(default = "default_calendar_header_height")]
+    pub calendar_header_height: i32,
+    /// One week row's height.
+    #[serde(default = "default_calendar_row_height")]
+    pub calendar_row_height: i32,
+    /// Whether the title reads `Month, YYYY` (Vista) rather than `Month YYYY`.
+    #[serde(default)]
+    pub calendar_title_comma: bool,
+    /// Whether the weekday header uses two letters (`Su Mo Tu`, Vista) or one (`S M T`).
+    #[serde(default)]
+    pub calendar_header_two_letters: bool,
+    /// Whether the month grid shows days of the neighbouring months in grey (Vista) or
+    /// leaves their cells blank (Classic and XP).
+    #[serde(default)]
+    pub calendar_show_adjacent: bool,
+    /// Whether today is marked with the light-blue box of `MonthCalendar.Day.Today`
+    /// (Vista) rather than the classic red ring drawn around the number.
+    #[serde(default)]
+    pub calendar_today_box: bool,
     /// A splitter's thickness.
     #[serde(default = "default_splitter_size")]
     pub splitter_size: i32,
@@ -494,6 +527,16 @@ impl From<Metrics> for ThemeMetrics {
             combo_text_left: default_combo_text_left(),
             combo_text_top: default_combo_text_top(),
             combo_button_width: default_combo_button_width(),
+            calendar_inset: default_calendar_inset(),
+            calendar_width: default_calendar_width(),
+            calendar_height: default_calendar_height(),
+            calendar_title_height: default_calendar_title_height(),
+            calendar_header_height: default_calendar_header_height(),
+            calendar_row_height: default_calendar_row_height(),
+            calendar_title_comma: false,
+            calendar_header_two_letters: false,
+            calendar_show_adjacent: false,
+            calendar_today_box: false,
             splitter_size: default_splitter_size(),
             progress_gap: default_progress_gap(),
             track_tick_length: default_track_tick_length(),
@@ -632,6 +675,24 @@ const fn default_combo_text_top() -> i32 {
 }
 const fn default_combo_button_width() -> i32 {
     16
+}
+const fn default_calendar_inset() -> i32 {
+    2
+}
+const fn default_calendar_width() -> i32 {
+    160
+}
+const fn default_calendar_height() -> i32 {
+    147
+}
+const fn default_calendar_title_height() -> i32 {
+    18
+}
+const fn default_calendar_header_height() -> i32 {
+    18
+}
+const fn default_calendar_row_height() -> i32 {
+    18
 }
 const fn default_splitter_size() -> i32 {
     3
@@ -1623,6 +1684,12 @@ fn validate_metrics(file: &str, metrics: &ThemeMetrics) -> Result<(), Error> {
         ("combo_text_left", metrics.combo_text_left),
         ("combo_text_top", metrics.combo_text_top),
         ("combo_button_width", metrics.combo_button_width),
+        ("calendar_inset", metrics.calendar_inset),
+        ("calendar_width", metrics.calendar_width),
+        ("calendar_height", metrics.calendar_height),
+        ("calendar_title_height", metrics.calendar_title_height),
+        ("calendar_header_height", metrics.calendar_header_height),
+        ("calendar_row_height", metrics.calendar_row_height),
         ("splitter_size", metrics.splitter_size),
         ("progress_gap", metrics.progress_gap),
         ("track_tick_length", metrics.track_tick_length),
