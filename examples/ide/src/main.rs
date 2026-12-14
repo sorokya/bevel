@@ -5989,6 +5989,8 @@ impl Application for Ide {
                         self.edit_component(id.get(), ui);
                     }
                 }
+                // The C++Builder-style studio has no Tab Order view.
+                DesignEvent::TabOrder(_) | DesignEvent::TabOrderDone => {}
             },
             Msg::EditComponent(id) => self.edit_component(id, ui),
             Msg::ImageList(action) => self.handle_image_list_action(action, ui),

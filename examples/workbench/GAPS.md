@@ -499,3 +499,47 @@ content, a contents tree with synchronization between topics and the selected pa
 ranking or stemming beyond the simple word rules. The Index and Search columns and the Dynamic
 Help row metrics are recorded as Derived in `docs/milestones/M6.md`; no lossless Dynamic Help
 capture was available.
+
+### 22. Form layout tools, Tab Order and Lock Controls (done)
+
+**Real behaviour.** VS.NET 2002's Windows Forms designer adds a Format menu between Debug and
+Tools and a flat Layout toolbar while a designer is active. Format → Align (Lefts, Centers,
+Rights, Tops, Middles, Bottoms, to Grid), Make Same Size (Width, Height, Both, Size to Grid),
+Horizontal/Vertical Spacing (Make Equal, Increase, Decrease, Remove), Center in Form,
+Order (Bring to Front, Send to Back) and Lock Controls act on the selection with the primary
+control as the reference. The Layout toolbar repeats the commands, disables those the
+selection cannot use, and View → Toolbars → Layout toggles it. View → Tab Order draws a small
+blue numbered box at each control's top-left corner; clicking in order assigns 0, 1, 2… and
+turns each box white, Esc leaves, and the control's TabIndex appears in the Properties window.
+A locked control shows a small padlock where its sizing handles were and cannot be moved or
+resized.
+
+**Now (2026-12-14).** `src/layout_tools.rs` owns the command enum, the alignment/size/spacing
+arithmetic, the Format menu and the Layout toolbar, and reuses the existing component model
+and app-side undo stack: each command that changes the model is one undo step, and the
+Properties window's Location/Size names follow immediately. The toolbar is built from 24
+original 16×16 glyphs in `src/glyphs.rs`, in VS2002's nine-group order, and ends with a
+pressed-in Tab Order check button that stays enabled while the layout commands are disabled
+in that view. The form's visual controls start with distinct creation-order `TabIndex`
+values (button1 0, label1 1, textBox1 2, checkBox1 3); a control created later takes the next
+value. `DesignSurface` gained the Tab Order view (`tab_order_view`,
+`DesignItem::tab_index`/`tab_assigned`, `DesignEvent::TabOrder`/`TabOrderDone`) and the
+locked-control padlock; a multi-selection now fills the primary's eight handles black and
+leaves the others hollow white, as the task's VS2002 reference describes.
+
+**Measured vs Derived.** Measured from archived VS.NET 2002 captures: the menu position
+between Debug and Tools, the toolbar's button order and grouping, the 5×5 handle boxes, the
+blue/white tab-order boxes and the padlock's place at the north-west handle. **Derived:** the
+single-grid-step (8 px) increase/decrease of spacing, nearest-grid rounding for Align to Grid
+and Size to Grid, integer truncation for centre alignment, keeping the leftmost/topmost
+control fixed for spacing, "Remove" closing the gap to touching edges, and the tab-order box
+measure: 13 px high, the number's measured width plus 4 px with a two-digit minimum, a 1 px
+inset, and the box clamped to stay inside the form client (the captures are too small to read
+exact pixel sizes).
+
+**Still wanted.** The real Format menu's temporary bitmap previews and toolbar overflow
+customisation; alignment snaplines (VS2005-and-later, deliberately absent here); Tab Order
+assignment for container controls and its numbered button strip; locking through the
+designer's context menu as well as Format; and the real `.resx`/`InitializeComponent`
+`TabIndex` emission (the demo updates the model and Properties window, not the generated
+code block). Per-control lock also remains only a demo property rather than serialized state.

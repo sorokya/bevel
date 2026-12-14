@@ -73,6 +73,32 @@ pub mod icon {
     /// Topic history: left and right arrows.
     pub const BACK: usize = 70;
     pub const FORWARD: usize = 71;
+    /// The Layout toolbar's glyphs, in the Format menu's command order.
+    pub const ALIGN_TO_GRID: usize = 72;
+    pub const ALIGN_LEFTS: usize = 73;
+    pub const ALIGN_CENTERS: usize = 74;
+    pub const ALIGN_RIGHTS: usize = 75;
+    pub const ALIGN_TOPS: usize = 76;
+    pub const ALIGN_MIDDLES: usize = 77;
+    pub const ALIGN_BOTTOMS: usize = 78;
+    pub const SAME_WIDTH: usize = 79;
+    pub const SAME_HEIGHT: usize = 80;
+    pub const SAME_SIZE: usize = 81;
+    pub const SIZE_TO_GRID: usize = 82;
+    pub const H_SPACE_EQUAL: usize = 83;
+    pub const H_SPACE_INCREASE: usize = 84;
+    pub const H_SPACE_DECREASE: usize = 85;
+    pub const H_SPACE_REMOVE: usize = 86;
+    pub const V_SPACE_EQUAL: usize = 87;
+    pub const V_SPACE_INCREASE: usize = 88;
+    pub const V_SPACE_DECREASE: usize = 89;
+    pub const V_SPACE_REMOVE: usize = 90;
+    pub const CENTER_HORIZONTALLY: usize = 91;
+    pub const CENTER_VERTICALLY: usize = 92;
+    pub const BRING_TO_FRONT: usize = 93;
+    pub const SEND_TO_BACK: usize = 94;
+    /// The Layout toolbar's Tab Order check button.
+    pub const TAB_ORDER: usize = 95;
 }
 
 /// The image for a browsable member: the kind's base symbol with an access overlay in the
@@ -265,6 +291,34 @@ fn glyphs() -> Vec<Image> {
     images.push(glyph_search().image());
     images.push(glyph_back().image());
     images.push(glyph_forward().image());
+    for build in [
+        glyph_align_to_grid,
+        glyph_align_lefts,
+        glyph_align_centers,
+        glyph_align_rights,
+        glyph_align_tops,
+        glyph_align_middles,
+        glyph_align_bottoms,
+        glyph_same_width,
+        glyph_same_height,
+        glyph_same_size,
+        glyph_size_to_grid,
+        glyph_h_space_equal,
+        glyph_h_space_increase,
+        glyph_h_space_decrease,
+        glyph_h_space_remove,
+        glyph_v_space_equal,
+        glyph_v_space_increase,
+        glyph_v_space_decrease,
+        glyph_v_space_remove,
+        glyph_center_horizontally,
+        glyph_center_vertically,
+        glyph_bring_to_front,
+        glyph_send_to_back,
+        glyph_tab_order,
+    ] {
+        images.push(build().image());
+    }
     images
 }
 
@@ -280,6 +334,279 @@ fn glyph_sort() -> Glyph {
     g.fill(13, 2, 1, 9, BLACK);
     g.line((11, 9), (13, 12), BLACK);
     g.line((15, 9), (13, 12), BLACK);
+    g
+}
+
+/// A small rectangle for the layout glyphs: a blue frame around a silver face.
+fn layout_box(g: &mut Glyph, x: i32, y: i32, width: i32, height: i32) {
+    g.frame(x, y, width, height, BLUE);
+    if width > 2 && height > 2 {
+        g.fill(x + 1, y + 1, width - 2, height - 2, SILVER);
+    }
+}
+
+/// A double-headed horizontal arrow between two x positions.
+fn layout_h_arrow(g: &mut Glyph, y: i32, from: i32, to: i32) {
+    if to <= from {
+        return;
+    }
+    g.fill(from, y, to - from + 1, 1, BLACK);
+    g.set(from + 1, y - 1, BLACK);
+    g.set(from + 1, y + 1, BLACK);
+    g.set(to - 1, y - 1, BLACK);
+    g.set(to - 1, y + 1, BLACK);
+}
+
+/// A double-headed vertical arrow between two y positions.
+fn layout_v_arrow(g: &mut Glyph, x: i32, from: i32, to: i32) {
+    if to <= from {
+        return;
+    }
+    g.fill(x, from, 1, to - from + 1, BLACK);
+    g.set(x - 1, from + 1, BLACK);
+    g.set(x + 1, from + 1, BLACK);
+    g.set(x - 1, to - 1, BLACK);
+    g.set(x + 1, to - 1, BLACK);
+}
+
+fn glyph_align_to_grid() -> Glyph {
+    let mut g = Glyph::new();
+    for y in [1, 6, 11] {
+        for x in [1, 6, 11] {
+            g.fill(x, y, 1, 1, SILVER);
+        }
+    }
+    layout_box(&mut g, 6, 6, 7, 5);
+    g.fill(2, 12, 2, 2, BLUE);
+    g.line((4, 12), (7, 9), BLUE);
+    g
+}
+
+fn glyph_align_lefts() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(2, 2, 1, 12, BLUE);
+    layout_box(&mut g, 5, 3, 9, 4);
+    layout_box(&mut g, 5, 9, 6, 4);
+    g
+}
+
+fn glyph_align_centers() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(8, 2, 1, 12, BLUE);
+    layout_box(&mut g, 3, 3, 11, 4);
+    layout_box(&mut g, 5, 9, 7, 4);
+    g
+}
+
+fn glyph_align_rights() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(14, 2, 1, 12, BLUE);
+    layout_box(&mut g, 5, 3, 9, 4);
+    layout_box(&mut g, 8, 9, 6, 4);
+    g
+}
+
+fn glyph_align_tops() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(2, 2, 12, 1, BLUE);
+    layout_box(&mut g, 3, 5, 4, 9);
+    layout_box(&mut g, 9, 5, 4, 6);
+    g
+}
+
+fn glyph_align_middles() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(2, 8, 12, 1, BLUE);
+    layout_box(&mut g, 3, 4, 4, 9);
+    layout_box(&mut g, 9, 6, 4, 5);
+    g
+}
+
+fn glyph_align_bottoms() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(2, 14, 12, 1, BLUE);
+    layout_box(&mut g, 3, 3, 4, 11);
+    layout_box(&mut g, 9, 8, 4, 6);
+    g
+}
+
+fn glyph_same_width() -> Glyph {
+    let mut g = Glyph::new();
+    layout_box(&mut g, 2, 2, 12, 4);
+    layout_box(&mut g, 2, 10, 12, 4);
+    layout_h_arrow(&mut g, 8, 2, 13);
+    g
+}
+
+fn glyph_same_height() -> Glyph {
+    let mut g = Glyph::new();
+    layout_box(&mut g, 2, 2, 4, 12);
+    layout_box(&mut g, 10, 2, 4, 12);
+    layout_v_arrow(&mut g, 8, 2, 13);
+    g
+}
+
+fn glyph_same_size() -> Glyph {
+    let mut g = Glyph::new();
+    layout_box(&mut g, 1, 4, 6, 6);
+    layout_box(&mut g, 9, 4, 6, 6);
+    layout_h_arrow(&mut g, 13, 1, 14);
+    g
+}
+
+fn glyph_size_to_grid() -> Glyph {
+    let mut g = Glyph::new();
+    for y in [2, 7, 12] {
+        for x in [2, 7, 12] {
+            g.set(x, y, SILVER);
+        }
+    }
+    layout_box(&mut g, 2, 2, 11, 6);
+    g.fill(2, 10, 11, 1, BLUE);
+    g.fill(12, 2, 1, 10, BLUE);
+    g
+}
+
+fn glyph_h_space_equal() -> Glyph {
+    let mut g = Glyph::new();
+    layout_box(&mut g, 1, 2, 4, 8);
+    layout_box(&mut g, 6, 2, 4, 8);
+    layout_box(&mut g, 11, 2, 4, 8);
+    layout_h_arrow(&mut g, 13, 1, 14);
+    g
+}
+
+fn glyph_h_space_increase() -> Glyph {
+    let mut g = Glyph::new();
+    layout_box(&mut g, 1, 2, 4, 8);
+    layout_box(&mut g, 11, 2, 4, 8);
+    layout_h_arrow(&mut g, 13, 3, 12);
+    g.fill(7, 9, 1, 2, BLACK);
+    g
+}
+
+fn glyph_h_space_decrease() -> Glyph {
+    let mut g = Glyph::new();
+    layout_box(&mut g, 1, 2, 4, 8);
+    layout_box(&mut g, 11, 2, 4, 8);
+    g.fill(5, 13, 2, 1, BLACK);
+    g.set(5, 12, BLACK);
+    g.set(5, 14, BLACK);
+    g.fill(9, 13, 2, 1, BLACK);
+    g.set(10, 12, BLACK);
+    g.set(10, 14, BLACK);
+    g.fill(7, 13, 1, 1, BLACK);
+    g
+}
+
+fn glyph_h_space_remove() -> Glyph {
+    let mut g = Glyph::new();
+    layout_box(&mut g, 1, 2, 6, 8);
+    layout_box(&mut g, 9, 2, 6, 8);
+    g.fill(7, 5, 2, 1, BLUE);
+    g
+}
+
+fn glyph_v_space_equal() -> Glyph {
+    let mut g = Glyph::new();
+    layout_box(&mut g, 2, 1, 8, 4);
+    layout_box(&mut g, 2, 6, 8, 4);
+    layout_box(&mut g, 2, 11, 8, 4);
+    layout_v_arrow(&mut g, 13, 1, 14);
+    g
+}
+
+fn glyph_v_space_increase() -> Glyph {
+    let mut g = Glyph::new();
+    layout_box(&mut g, 2, 1, 8, 4);
+    layout_box(&mut g, 2, 11, 8, 4);
+    layout_v_arrow(&mut g, 13, 3, 12);
+    g.fill(9, 7, 2, 1, BLACK);
+    g
+}
+
+fn glyph_v_space_decrease() -> Glyph {
+    let mut g = Glyph::new();
+    layout_box(&mut g, 2, 1, 8, 4);
+    layout_box(&mut g, 2, 11, 8, 4);
+    g.fill(13, 5, 1, 2, BLACK);
+    g.set(12, 5, BLACK);
+    g.set(14, 5, BLACK);
+    g.fill(13, 9, 1, 2, BLACK);
+    g.set(12, 10, BLACK);
+    g.set(14, 10, BLACK);
+    g.set(13, 7, BLACK);
+    g
+}
+
+fn glyph_v_space_remove() -> Glyph {
+    let mut g = Glyph::new();
+    layout_box(&mut g, 2, 1, 8, 6);
+    layout_box(&mut g, 2, 9, 8, 6);
+    g.fill(5, 7, 1, 2, BLUE);
+    g
+}
+
+fn glyph_center_horizontally() -> Glyph {
+    let mut g = Glyph::new();
+    g.frame(1, 2, 14, 12, GRAY);
+    g.fill(7, 4, 3, 8, BLUE);
+    g.fill(3, 8, 2, 1, BLACK);
+    g.set(3, 7, BLACK);
+    g.set(3, 9, BLACK);
+    g.fill(11, 8, 2, 1, BLACK);
+    g.set(12, 7, BLACK);
+    g.set(12, 9, BLACK);
+    g
+}
+
+fn glyph_center_vertically() -> Glyph {
+    let mut g = Glyph::new();
+    g.frame(1, 2, 14, 12, GRAY);
+    g.fill(4, 7, 8, 3, BLUE);
+    g.fill(8, 4, 1, 1, BLACK);
+    g.set(7, 4, BLACK);
+    g.set(9, 4, BLACK);
+    g.fill(8, 11, 1, 1, BLACK);
+    g.set(7, 11, BLACK);
+    g.set(9, 11, BLACK);
+    g
+}
+
+fn glyph_bring_to_front() -> Glyph {
+    let mut g = Glyph::new();
+    g.frame(2, 3, 9, 8, GRAY);
+    g.frame(6, 6, 8, 8, GRAY);
+    layout_box(&mut g, 4, 4, 9, 8);
+    g.fill(10, 1, 2, 3, BLACK);
+    g.line((11, 1), (8, 4), BLACK);
+    g.line((11, 1), (14, 4), BLACK);
+    g
+}
+
+fn glyph_send_to_back() -> Glyph {
+    let mut g = Glyph::new();
+    layout_box(&mut g, 2, 2, 9, 8);
+    g.frame(5, 5, 9, 8, GRAY);
+    g.frame(9, 8, 6, 6, GRAY);
+    g.fill(10, 12, 2, 3, BLACK);
+    g.line((11, 12), (8, 9), BLACK);
+    g.line((11, 12), (14, 9), BLACK);
+    g
+}
+
+/// The Tab Order button: a form outline with three small numbered (dot-counted) boxes.
+fn glyph_tab_order() -> Glyph {
+    let mut g = Glyph::new();
+    g.frame(1, 2, 14, 12, GRAY);
+    g.fill(2, 3, 12, 2, SILVER);
+    for (index, (x, y)) in [(2, 5), (7, 8), (11, 11)].into_iter().enumerate() {
+        g.fill(x, y, 4, 4, BLUE);
+        g.frame(x, y, 4, 4, BLACK);
+        for dot in 0..=index {
+            g.set(x + 1 + dot as i32 % 2, y + 1 + dot as i32 / 2, WHITE);
+        }
+    }
     g
 }
 

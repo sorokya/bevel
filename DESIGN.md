@@ -817,10 +817,14 @@ changes (`set_items`, like `PropertyGrid::set_rows`, sends no message).
 - Non-visual components are `DesignItem::component` (CB5's 32×32 glyph with its name on the
   form) or `DesignItem::tray` (VS.NET's strip under the form). Both are selectable; the
   former moves, neither resizes.
-- `DesignEvent::{Select, Move, Resize, Delete, Create, Activate}` are user actions only.
-  Geometry events carry before/after rectangles in the designed form's client coordinates and
-  are sent after mouse-up (or a key press); the live drag/size rectangle during a drag is
-  painted by the surface, so no message is sent per mouse move. Undo is app-side.
+- `DesignEvent::{Select, Move, Resize, Delete, Create, Activate, TabOrder, TabOrderDone}` are
+  user actions only. Geometry events carry before/after rectangles in the designed form's
+  client coordinates and are sent after mouse-up (or a key press); the live drag/size
+  rectangle during a drag is painted by the surface, so no message is sent per mouse move.
+  Undo is app-side. `TabOrder`/`TabOrderDone` belong to the Tab Order view: the surface draws
+  each control's `TabIndex` in a box sized to its number (with a two-digit minimum) and
+  clamped inside the form client (`DesignItem::tab_index`, `tab_assigned`), reports the
+  control clicked, and Esc leaves the view.
 - A designed form's main menu is a `MenuBarPreview` hosted by the surface (`set_menu`,
   `menu_style`, `on_menu_event`). It paints the runtime menu bar and its open panels with the
   same `menu::paint_bar_state`/`menu::paint_popup_state` code the running program uses, and
@@ -833,7 +837,9 @@ changes (`set_items`, like `PropertyGrid::set_rows`, sends no message).
   snaps the primary item's edges to the dotted 8 px grid; Alt bypasses snapping. The
   C++Builder handle style is eight solid black squares (four gray corner marks and no group
   resize on a multi-selection); the VS.NET style is eight 5×5 white squares with a 1 px black
-  border, the primary selection white and the rest black.
+  border; in a multi-selection the primary's handles are filled black and the rest stay
+  hollow white. A locked item keeps its dotted outline but shows a small padlock at the
+  north-west handle and ignores moves and resizes.
 - Keyboard conventions are per style (`DesignKeyboard::Vcl` / `Windows`); see the widget
   docs for the exact Ctrl/Shift combinations. Optional alignment guides are off by default
   because snaplines arrived with VS2005. The surface sizes itself to the form plus margins

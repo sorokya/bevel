@@ -51,8 +51,16 @@
 //!   control (Delphi 4/5 documentation: "eight black sizing handles"; multi-selection uses
 //!   four gray squares instead and cannot be resized by dragging). VS.NET 2002 draws eight
 //!   5×5 white squares with a 1 px black border (measured on the archived
-//!   `mvs_0711.gif`/`winf_0903.gif` figures); in a multi-selection the primary control keeps
-//!   the white handles and the others are black (FunctionX's WinForms designer lesson).
+//!   `mvs_0711.gif`/`winf_0903.gif` figures); in a multi-selection the primary control's
+//!   handles are filled black and the other controls keep hollow white handles (the archived
+//!   multi-selection figure and FunctionX's WinForms designer lesson). A locked control
+//!   shows one small padlock at its north-west handle.
+//! - **Tab Order view**: VS.NET 2002's View → Tab Order replaces the handles with a small
+//!   numbered box at each control's top-left corner. The box is blue (the selection
+//!   highlight) with a white number until a click assigns that control the next index; it
+//!   then turns white with a black number and border. The pack's measurements are the
+//!   `taborder*.gif` figures listed in the milestone notes; the 13 px box and 1 px inset
+//!   are derived from them.
 //! - **Rubber band**: a one-pixel broken/dotted rectangle that includes every control it
 //!   touches (Delphi/C++Builder documentation and the archived `design8.gif`).
 //! - **Component tray**: VS.NET 2002 puts non-visual components in a strip below the form;
@@ -152,7 +160,8 @@ pub enum HandleStyle {
     #[default]
     Solid,
     /// Eight 5×5 white squares with a 1 px black border, VS.NET 2002's look; in a
-    /// multi-selection the primary (last selected) control keeps the white handles.
+    /// multi-selection the primary (last selected) control's handles are filled black and
+    /// the others stay hollow.
     Outline,
 }
 
@@ -195,6 +204,8 @@ pub struct DesignItem<M> {
     locked: bool,
     movable: bool,
     resizable: bool,
+    tab_index: i32,
+    tab_assigned: bool,
     content: Content<M>,
 }
 
@@ -227,6 +238,8 @@ impl<M: 'static> DesignItem<M> {
             locked: false,
             movable: true,
             resizable: true,
+            tab_index: 0,
+            tab_assigned: false,
             content: Content::Control(Box::new(widget)),
         }
     }
@@ -241,6 +254,8 @@ impl<M: 'static> DesignItem<M> {
             locked: false,
             movable: true,
             resizable: false,
+            tab_index: 0,
+            tab_assigned: false,
             content: Content::Component {
                 name: name.into(),
                 glyph: None,
@@ -258,6 +273,8 @@ impl<M: 'static> DesignItem<M> {
             locked: false,
             movable: false,
             resizable: false,
+            tab_index: 0,
+            tab_assigned: false,
             content: Content::Tray {
                 name: name.into(),
                 glyph: None,
@@ -286,6 +303,24 @@ impl<M: 'static> DesignItem<M> {
     pub fn locked(mut self, locked: bool) -> Self {
         self.locked = locked;
         self
+    }
+
+    /// The control's `TabIndex`, shown in the Tab Order view's numbered box.
+    pub fn tab_index(mut self, index: i32) -> Self {
+        self.tab_index = index;
+        self
+    }
+
+    /// Whether this pass of the Tab Order view has assigned the control's index yet. An
+    /// assigned control's box is white; an unassigned one keeps the blue box.
+    pub fn tab_assigned(mut self, assigned: bool) -> Self {
+        self.tab_assigned = assigned;
+        self
+    }
+
+    /// The control's `TabIndex` as last set.
+    pub fn tab_order_value(&self) -> i32 {
+        self.tab_index
     }
 
     pub fn id(&self) -> DesignId {
@@ -349,6 +384,11 @@ pub enum DesignEvent {
     /// An item was double-clicked (C++Builder opens its editor, a menu's designer or a
     /// button's event handler).
     Activate(Vec<DesignId>),
+    /// A click in the Tab Order view chose this control: the app assigns it the next
+    /// `TabIndex` and pushes the items back in.
+    TabOrder(DesignId),
+    /// Esc left the Tab Order view (the app also leaves it from the menu command).
+    TabOrderDone,
 }
 
 type EventHandler<M> = Box<dyn Fn(DesignEvent) -> M>;
@@ -370,6 +410,8 @@ pub struct DesignSurface<M> {
     tray_visible: bool,
     creation_size: Size,
     creating: bool,
+    /// The VS.NET Tab Order view: numbered boxes instead of handles, clicks assign order.
+    tab_order: bool,
     items: Vec<DesignItem<M>>,
     selection: Vec<DesignId>,
     drag: Option<DragState>,
@@ -443,6 +485,7 @@ impl<M: 'static> DesignSurface<M> {
             tray_visible: false,
             creation_size: Size::new(75, 25),
             creating: false,
+            tab_order: false,
             items: Vec::new(),
             selection: Vec::new(),
             drag: None,
@@ -648,6 +691,23 @@ impl<M: 'static> DesignSurface<M> {
 
     pub fn is_creating(&self) -> bool {
         self.creating
+    }
+
+    /// Shows VS.NET 2002's Tab Order view: each control gets a blue numbered box, a click
+    /// sends [`DesignEvent::TabOrder`] for that control, and Esc sends
+    /// [`DesignEvent::TabOrderDone`]. The app assigns the next `TabIndex` and pushes items
+    /// back with [`DesignItem::tab_index`]/[`DesignItem::tab_assigned`].
+    pub fn tab_order_view(mut self, on: bool) -> Self {
+        self.tab_order = on;
+        self
+    }
+
+    pub fn set_tab_order_view(&mut self, on: bool) {
+        self.tab_order = on;
+    }
+
+    pub fn is_tab_order_view(&self) -> bool {
+        self.tab_order
     }
 
     /// Replaces the items. This is the app's model being pushed in; it sends no message.
@@ -994,6 +1054,18 @@ impl<M: 'static> DesignSurface<M> {
             }
         }
         self.menu_focus = false;
+
+        if self.tab_order {
+            if client.contains(point)
+                && let Some(id) = self
+                    .item_at(point)
+                    .filter(|item| matches!(item.content, Content::Control(_)))
+                    .map(|item| item.id)
+            {
+                self.emit(DesignEvent::TabOrder(id), cx);
+            }
+            return;
+        }
 
         if self.creating && client.contains(point) {
             self.drag = Some(DragState {
@@ -1434,6 +1506,12 @@ impl<M: 'static> DesignSurface<M> {
             return true;
         }
         if event.key == Key::Escape {
+            if self.tab_order {
+                self.tab_order = false;
+                self.emit(DesignEvent::TabOrderDone, cx);
+                cx.request_redraw();
+                return true;
+            }
             if self.drag.take().is_some() {
                 cx.request_redraw();
             }
@@ -1614,14 +1692,20 @@ impl<M: 'static> DesignSurface<M> {
                 }
                 continue;
             }
-            if item.resizable && !item.locked {
+            if item.locked {
+                // A locked control keeps its dotted outline but shows one small padlock at
+                // the north-west handle instead of sizing handles (VS.NET 2002).
+                self.paint_lock(cx, rect);
+            } else if item.resizable {
                 if !multiple {
                     for (_, handle) in Self::handle_rects(rect) {
                         self.paint_handle(cx, handle, true, false);
                     }
                 } else if self.handle_style == HandleStyle::Outline {
+                    // VS.NET 2002: the primary control's handles are filled black and the
+                    // others are hollow (white with a black border).
                     for (_, handle) in Self::handle_rects(rect) {
-                        self.paint_handle(cx, handle, is_primary, !is_primary);
+                        self.paint_handle(cx, handle, is_primary, false);
                     }
                 } else {
                     for corner in Self::corner_rects(rect) {
@@ -1630,10 +1714,72 @@ impl<M: 'static> DesignSurface<M> {
                 }
             } else {
                 for corner in Self::corner_rects(rect) {
-                    self.paint_handle(cx, corner, is_primary && !item.locked, item.locked);
+                    self.paint_handle(cx, corner, is_primary, !is_primary);
                 }
             }
         }
+    }
+
+    /// The VS.NET Tab Order view: a small box in each control's top-left corner with its
+    /// `TabIndex`. An unassigned control keeps the blue box and white number; an assigned one
+    /// turns white with a black number and border.
+    fn paint_tab_order(&self, cx: &mut PaintCx<'_>, origin: Point) {
+        let style = cx.ui_style();
+        let content = self.form_content_rect().translate(origin);
+        // Two digits stay readable: the minimum width is "00" plus ~2 px of padding on each
+        // side. A box near the form's right or bottom edge slides inside the client.
+        let two_digits = cx.measure("00", style).width + 4;
+        for item in self.items.iter().filter(|item| !item.is_tray()) {
+            if !matches!(item.content, Content::Control(_)) {
+                continue;
+            }
+            let rect = item.rect.translate(origin);
+            let label = item.tab_index.to_string();
+            let text_width = cx.measure(&label, style).width;
+            let box_rect = tab_box_rect(rect, text_width, two_digits, content);
+            let (fill, border, text) = if item.tab_assigned {
+                (
+                    Color::rgb(0xffffff),
+                    Color::rgb(0x000000),
+                    Color::rgb(0x000000),
+                )
+            } else {
+                (
+                    cx.scheme.highlight,
+                    cx.scheme.highlight,
+                    Color::rgb(0xffffff),
+                )
+            };
+            cx.list().fill_rect(box_rect, fill);
+            cx.frame_rect(box_rect, border);
+            cx.text(
+                Point::new(
+                    box_rect.x + (box_rect.width - text_width) / 2,
+                    box_rect.y + 2,
+                ),
+                &label,
+                text,
+                style,
+                None,
+            );
+        }
+    }
+
+    /// A small padlock centred on the north-west handle, drawn from primitives.
+    fn paint_lock(&self, cx: &mut PaintCx<'_>, rect: Rect) {
+        let black = Color::rgb(0x000000);
+        let white = Color::rgb(0xffffff);
+        let x = rect.x - HANDLE / 2;
+        let y = rect.y - HANDLE / 2;
+        // The shackle: a 5×3 hollow arch above the body.
+        let shackle = Rect::new(x + 1, y, 5, 3);
+        cx.list().fill_rect(shackle, white);
+        cx.frame_rect(shackle, black);
+        // The body: a 7×5 white box with a black border and a keyhole.
+        let body = Rect::new(x, y + 3, 7, 5);
+        cx.list().fill_rect(body, white);
+        cx.frame_rect(body, black);
+        cx.list().fill_rect(Rect::new(x + 3, y + 5, 1, 2), black);
     }
 
     fn paint_handle(&self, cx: &mut PaintCx<'_>, rect: Rect, primary: bool, gray: bool) {
@@ -1648,7 +1794,7 @@ impl<M: 'static> DesignSurface<M> {
                 cx.list().fill_rect(rect, color);
             }
             HandleStyle::Outline => {
-                if gray || !primary {
+                if primary && !gray {
                     cx.list().fill_rect(rect, Color::rgb(0x000000));
                 } else {
                     cx.list().fill_rect(rect, Color::rgb(0xffffff));
@@ -1734,6 +1880,9 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
         Wants {
             arrows: true,
             chars: self.menu_focus,
+            // The surface handles Esc itself (cancelling a drag, leaving the Tab Order
+            // view) instead of a dialog's cancel button taking it.
+            all_keys: true,
             ..Wants::default()
         }
     }
@@ -1817,7 +1966,11 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
             cx.rect = widget_rect;
             cx.list().pop_clip();
         }
-        self.paint_selection(cx, origin);
+        if self.tab_order {
+            self.paint_tab_order(cx, origin);
+        } else {
+            self.paint_selection(cx, origin);
+        }
         self.paint_drag(cx, origin);
         cx.list().pop_clip();
     }
@@ -1853,6 +2006,23 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
 }
 
 impl<M: 'static> Widget<M> for DesignSurface<M> {}
+
+/// The Tab Order box: at the control's top-left, at least two digits wide, and slid inside
+/// `content` when the control sits at the form's right or bottom edge.
+fn tab_box_rect(item: Rect, text_width: i32, two_digits: i32, content: Rect) -> Rect {
+    let height = 13;
+    let width = (text_width + 4)
+        .max(two_digits)
+        .max(13)
+        .min(content.width.max(1));
+    let x = (item.x + 1)
+        .min((content.right() - width - 1).max(content.x))
+        .max(content.x);
+    let y = (item.y + 1)
+        .min((content.bottom() - height - 1).max(content.y))
+        .max(content.y);
+    Rect::new(x, y, width, height)
+}
 
 /// The rectangle between two points, normalized.
 fn normalized(a: Point, b: Point) -> Rect {
@@ -1916,5 +2086,24 @@ fn dotted_line(cx: &mut PaintCx<'_>, from: Point, to: Point) {
             cx.list().fill_rect(Rect::new(x, from.y, 1, 1), color);
             x += 2;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tab_box_rect;
+    use crate::Rect;
+
+    #[test]
+    fn a_tab_order_box_fits_two_digits_and_stays_inside_the_form() {
+        let content = Rect::new(0, 0, 200, 100);
+        // A one-digit number still reserves room for "00".
+        let one = tab_box_rect(Rect::new(10, 20, 50, 20), 5, 14, content);
+        assert_eq!(one, Rect::new(11, 21, 14, 13));
+        // At the right and bottom edges the box slides inside the client.
+        let edge = tab_box_rect(Rect::new(195, 95, 20, 20), 9, 14, content);
+        assert_eq!(edge.width, 14);
+        assert!(edge.right() <= content.right());
+        assert!(edge.bottom() <= content.bottom());
     }
 }

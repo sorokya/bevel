@@ -40,7 +40,18 @@ View to reopen a closed pane, and Window → Reset Layout to restore the default
   Ctrl+arrows, Shift+arrows or Delete. Selecting a Toolbox item arms a creation tool; the next
   click or drag on the form places a component. The object box and Properties window follow
   the primary selection in both directions, and Edit → Undo/Redo uses an app-side snapshot
-  stack. The form has a `mainMenu1` in its tray: its "Type Here" strip edits the main menu in
+  stack. The primary selection has black filled handles and the others keep white outline
+  handles, as in VS.NET 2002. While the designer is the active document the menu bar gains
+  Format between Debug and Tools and a flat Layout toolbar appears below Build (View →
+  Toolbars → Layout): Align, Make Same Size, horizontal and vertical spacing, Center in Form,
+  Order and Lock Controls act on the app's component model, with the primary selection as the
+  reference and one undo step per command. View → Tab Order replaces the handles with blue
+  numbered boxes sized to their numbers; the controls start with distinct creation-order
+  TabIndex values (0, 1, 2, 3), and clicking assigns 0, 1, 2… in click order and turns each
+  box white. Esc, the menu item or the Layout toolbar's pressed Tab Order check button leaves
+  the view, and the Properties window shows the new TabIndex. Locked controls show a
+  padlock at the north-west handle and cannot be moved. The form has a `mainMenu1` in its
+  tray: its "Type Here" strip edits the main menu in
   place (typing, Enter, F2, Insert/Delete, `-` separators and `&` access keys), opens the
   selected item's drop panel, and shows Text/(Name)/Checked/Enabled/Shortcut/Visible in the
   Properties window. The strip is the general `bevel::MenuBarPreview`, painted with the same
@@ -281,6 +292,18 @@ and Vista UI faces and OFL-1.1 for the Vista menu/caption faces and bevel Mono. 
   and its menu icons/grippers, so they are the style's integration check;
 - selecting button1 fills the object box and Properties grid, and the description pane follows
   the selected `Text` row (`workbench_selected`);
+- Ctrl+clicking button1, label1 and textBox1 leaves three selected controls with black
+  primary handles and white hollow handles on the others, shows the Layout toolbar and the
+  Format menu, and snapshots them in Classic/XP/Vista (`workbench_layout_multiselect`);
+- the Format families act on three controls (the unit tests cover every align, same-size and
+  spacing command), Align Rights/Make Same Width/Center in Form update the Properties
+  Location and Size, each command is one undo step, and toolbar buttons disable with fewer
+  than two controls;
+- View → Tab Order shows blue numbered boxes with distinct creation-order defaults (0, 1,
+  2, 3), clicks assign in click order and turn the boxes white, the TabIndex row follows, and
+  Esc or the Layout toolbar's pressed Tab Order button leaves (`workbench_tab_order`);
+- Lock Controls locks a control, its padlock replaces the sizing handles, a drag leaves its
+  Location alone, and undo unlocks it;
 - editing `Text` through the grid's inline editor updates the component and the status line;
 - the menu strip creates `&File` and `E&xit` from its Type Here boxes, renames with F2,
   inserts and deletes, turns `-` into a separator, edits Checked/Shortcut in the Properties

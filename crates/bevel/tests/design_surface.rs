@@ -559,6 +559,71 @@ fn a_filled_scroll_box_keeps_the_surface_at_least_viewport_sized() {
     );
 }
 
+#[test]
+fn a_multi_selection_fills_the_primarys_handles_black() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    h.ui()[surface].set_handle_style(bevel::HandleStyle::Outline);
+    let point = item_point(&mut h, 1);
+    h.click(point);
+    h.hold(Modifiers::SHIFT);
+    let point = item_point(&mut h, 2);
+    h.click(point);
+    h.hold(Modifiers::NONE);
+    assert_eq!(selection(&mut h), [DesignId::new(1), DesignId::new(2)]);
+    // Both controls use 5×5 outline handles. The primary (item 2, selected last) is filled
+    // black; item 1 stays hollow: a white centre with a black border.
+    assert_eq!(pixel_at(&mut h, Point::new(142, 60)), (0, 0, 0));
+    assert_eq!(pixel_at(&mut h, Point::new(46, 60)), (0xff, 0xff, 0xff));
+    assert_eq!(pixel_at(&mut h, Point::new(44, 58)), (0, 0, 0));
+}
+
+#[test]
+fn tab_order_view_reports_clicks_and_escape() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    h.ui()[surface].set_tab_order_view(true);
+    h.render();
+    let point = item_point(&mut h, 1);
+    h.click(point);
+    assert_eq!(
+        last_event(&h),
+        Some(&DesignEvent::TabOrder(DesignId::new(1)))
+    );
+
+    h.focus_widget(surface);
+    h.press_key(bevel::Key::Escape, Modifiers::NONE);
+    assert_eq!(last_event(&h), Some(&DesignEvent::TabOrderDone));
+    assert!(!h.ui()[surface].is_tab_order_view());
+}
+
+#[test]
+fn a_locked_control_shows_a_padlock_and_does_not_move() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    h.ui()[surface].set_items(vec![
+        DesignItem::control(1, Rect::new(46, 60, 64, 40), Button::new("OK")).locked(true),
+        DesignItem::control(2, Rect::new(142, 60, 64, 40), CheckBox::new("Show grid")),
+    ]);
+    let point = item_point(&mut h, 1);
+    h.click(point);
+    let events = h.app().events.len();
+    let start = item_point(&mut h, 1);
+    h.drag(start, Point::new(start.x + 20, start.y + 20));
+    assert!(
+        h.app().events[events..]
+            .iter()
+            .all(|event| !matches!(event, DesignEvent::Move(_) | DesignEvent::Resize(_))),
+        "a locked control sends no move: {:?}",
+        &h.app().events[events..]
+    );
+    assert_eq!(item_rect(&mut h, 1), Rect::new(46, 60, 64, 40));
+    // The lock glyph occupies the north-west handle: black outline, white body, keyhole.
+    assert_eq!(pixel_at(&mut h, Point::new(46, 58)), (0, 0, 0));
+    assert_eq!(pixel_at(&mut h, Point::new(45, 62)), (0xff, 0xff, 0xff));
+    assert_eq!(pixel_at(&mut h, Point::new(47, 63)), (0, 0, 0));
+}
+
 fn pixel_at(h: &mut Harness<Design>, surface_local: Point) -> (u8, u8, u8) {
     let origin = surface_rect(h).origin();
     let image = h.render();

@@ -8,7 +8,7 @@ use super::{
     ClassSort, Msg, Severity, ThemeChoice, WINDOW, Workbench,
     dynamic_help::HelpMsg,
     dynamic_help::HelpWindow,
-    line_of, line_offset, outline,
+    layout_tools, line_of, line_offset, outline,
     solution::{ProjectCommand as SolutionCommand, ReferenceAction},
 };
 use std::time::Duration;
@@ -71,10 +71,11 @@ fn renders_in_every_theme() {
     assert_eq!(classic, h.render(), "Classic comes back pixel for pixel");
 }
 
-/// Makes the designer the active document, so its canvas is laid out.
+/// Makes the designer the active document, so its canvas and the Layout toolbar are shown.
 fn show_designer(h: &mut Harness<Workbench>) {
     let designer = h.app().designer_doc;
     h.ui().activate_panel(designer);
+    h.send(Msg::DockActivate("designer".to_owned()));
     h.render();
 }
 
@@ -2617,6 +2618,226 @@ fn the_find_in_files_dialog_fits_its_contents_in_every_theme() {
         );
         h.send(Msg::FindFilesCancel);
     }
+}
+
+#[test]
+fn format_commands_align_and_size_a_three_control_selection() {
+    let mut h = harness();
+    show_designer(&mut h);
+    let point = design_point(&mut h, 1);
+    h.click(point);
+    h.hold(Modifiers::CTRL);
+    for index in [2, 3] {
+        let point = design_point(&mut h, index);
+        h.click(point);
+    }
+    h.hold(Modifiers::NONE);
+    assert_eq!(h.app().selection.len(), 3);
+    assert_eq!(h.app().selection.last(), Some(&3));
+
+    // Align Rights copies the primary's right edge (x 24 + width 160).
+    h.send(Msg::Layout(layout_tools::Command::AlignRights));
+    assert_eq!(h.app().components[1].left, 64);
+    assert_eq!(h.app().components[2].left, 64);
+    assert_eq!(h.app().components[3].left, 24);
+
+    // Make Same Width copies the primary text box's 160 px width.
+    h.send(Msg::Layout(layout_tools::Command::SameWidth));
+    assert_eq!(h.app().components[1].width, 160);
+    assert_eq!(h.app().components[2].width, 160);
+
+    // Center in Form moves the primary too; the Properties window shows the new Location.
+    h.send(Msg::Layout(layout_tools::Command::CenterHorizontally));
+    let properties = h.app().properties;
+    assert_eq!(
+        h.ui()[properties]
+            .row_by_id(super::prop::LOCATION)
+            .expect("the Location row")
+            .display_text(),
+        "150, 90"
+    );
+
+    // Each command is one undo step; three undos put the original model back.
+    h.send(Msg::Undo);
+    h.send(Msg::Undo);
+    h.send(Msg::Undo);
+    assert_eq!(h.app().components[1].left, 24);
+    assert_eq!(h.app().components[2].left, 24);
+    assert_eq!(h.app().components[3].left, 24);
+    assert_eq!(h.app().components[1].width, 120);
+}
+
+#[test]
+fn layout_toolbar_buttons_enable_with_the_selection() {
+    let mut h = harness();
+    show_designer(&mut h);
+    let bar = h.app().layout_bar;
+    assert!(
+        h.ui()[bar].is_visible(),
+        "the Layout toolbar shows with the designer"
+    );
+    let align = layout_tools::button_index(layout_tools::Command::AlignLefts).expect("a button");
+    let same = layout_tools::button_index(layout_tools::Command::SameWidth).expect("a button");
+    let spacing =
+        layout_tools::button_index(layout_tools::Command::SpaceHorizontalEqual).expect("a button");
+    let grid = layout_tools::button_index(layout_tools::Command::AlignToGrid).expect("a button");
+
+    let point = design_point(&mut h, 1);
+    h.click(point);
+    assert!(!h.ui()[bar].is_button_enabled(align));
+    assert!(!h.ui()[bar].is_button_enabled(same));
+    assert!(!h.ui()[bar].is_button_enabled(spacing));
+    assert!(
+        h.ui()[bar].is_button_enabled(grid),
+        "one control can align to the grid"
+    );
+
+    h.hold(Modifiers::CTRL);
+    for index in [2, 3] {
+        let point = design_point(&mut h, index);
+        h.click(point);
+    }
+    h.hold(Modifiers::NONE);
+    assert!(h.ui()[bar].is_button_enabled(align));
+    assert!(h.ui()[bar].is_button_enabled(same));
+    assert!(h.ui()[bar].is_button_enabled(spacing));
+
+    // View → Toolbars → Layout hides and shows the bar again.
+    h.send(Msg::ToggleLayoutBar);
+    assert!(!h.ui()[bar].is_visible());
+    h.send(Msg::ToggleLayoutBar);
+    assert!(h.ui()[bar].is_visible());
+
+    // The Tab Order check button stays enabled and down in that view; the layout commands
+    // are disabled while it is open.
+    let tab = layout_tools::tab_order_button_index();
+    assert!(h.ui()[bar].is_button_enabled(tab));
+    assert!(!h.ui()[bar].is_down(tab));
+    h.send(Msg::ToggleTabOrder);
+    assert!(h.ui()[bar].is_button_enabled(tab));
+    assert!(h.ui()[bar].is_down(tab));
+    assert!(!h.ui()[bar].is_button_enabled(align));
+    assert!(!h.ui()[bar].is_button_enabled(grid));
+    h.send(Msg::ToggleTabOrder);
+    assert!(!h.ui()[bar].is_down(tab));
+    assert!(h.ui()[bar].is_button_enabled(align));
+}
+
+#[test]
+fn tab_indexes_are_distinct_in_creation_order() {
+    let mut h = harness();
+    show_designer(&mut h);
+    let indexes: Vec<i32> = h.app().components[1..=4]
+        .iter()
+        .map(|component| component.tab_index)
+        .collect();
+    assert_eq!(indexes, [0, 1, 2, 3]);
+    let properties = h.app().properties;
+
+    let point = design_point(&mut h, 1);
+    h.click(point);
+    assert_eq!(
+        h.ui()[properties]
+            .row_by_id(super::prop::TAB_INDEX)
+            .expect("the TabIndex row")
+            .display_text(),
+        "0"
+    );
+    let point = design_point(&mut h, 4);
+    h.click(point);
+    assert_eq!(
+        h.ui()[properties]
+            .row_by_id(super::prop::TAB_INDEX)
+            .expect("the TabIndex row")
+            .display_text(),
+        "3"
+    );
+}
+
+#[test]
+fn tab_order_view_assigns_indexes_in_click_order() {
+    let mut h = harness();
+    show_designer(&mut h);
+    h.send(Msg::ToggleTabOrder);
+    assert!(h.app().tab_order);
+    let surface = h.app().surface;
+    assert!(h.ui()[surface].is_tab_order_view());
+
+    let point = design_point(&mut h, 1);
+    h.click(point);
+    let point = design_point(&mut h, 2);
+    h.click(point);
+    assert_eq!(h.app().components[1].tab_index, 0);
+    assert_eq!(h.app().components[2].tab_index, 1);
+    assert_eq!(h.app().components[3].tab_index, 2);
+    assert_eq!(h.app().components[4].tab_index, 3);
+    let properties = h.app().properties;
+    assert_eq!(
+        h.ui()[properties]
+            .row_by_id(super::prop::TAB_INDEX)
+            .expect("the TabIndex row")
+            .display_text(),
+        "1"
+    );
+    h.render();
+    h.assert_snapshot("workbench_tab_order");
+
+    h.press_key(Key::Escape, Modifiers::NONE);
+    assert!(!h.app().tab_order);
+    assert!(!h.ui()[surface].is_tab_order_view());
+}
+
+#[test]
+fn tab_order_clicks_use_click_order_not_creation_order() {
+    let mut h = harness();
+    show_designer(&mut h);
+    h.send(Msg::ToggleTabOrder);
+    let point = design_point(&mut h, 3);
+    h.click(point);
+    assert_eq!(h.app().components[3].tab_index, 0);
+    let point = design_point(&mut h, 4);
+    h.click(point);
+    assert_eq!(h.app().components[4].tab_index, 1);
+    assert_eq!(h.app().components[1].tab_index, 0);
+}
+
+#[test]
+fn a_locked_control_cannot_be_dragged() {
+    let mut h = harness();
+    show_designer(&mut h);
+    let point = design_point(&mut h, 1);
+    h.click(point);
+    h.send(Msg::Layout(layout_tools::Command::LockControls));
+    assert!(h.app().components[1].locked);
+
+    let before = h.app().components[1].rect();
+    let start = design_point(&mut h, 1);
+    h.drag(start, Point::new(start.x + 20, start.y + 20));
+    assert_eq!(h.app().components[1].rect(), before);
+
+    h.send(Msg::Undo);
+    assert!(!h.app().components[1].locked);
+}
+
+#[test]
+fn the_designer_shows_three_selected_controls_and_the_layout_toolbar() {
+    let mut h = harness();
+    show_designer(&mut h);
+    let point = design_point(&mut h, 1);
+    h.click(point);
+    h.hold(Modifiers::CTRL);
+    for index in [2, 3] {
+        let point = design_point(&mut h, index);
+        h.click(point);
+    }
+    h.hold(Modifiers::NONE);
+    assert_eq!(h.app().selection.len(), 3);
+    h.assert_snapshot("workbench_layout_multiselect");
+    h.send(Msg::Theme(ThemeChoice::Xp));
+    h.assert_snapshot("workbench_layout_multiselect_xp");
+    h.send(Msg::Theme(ThemeChoice::Vista));
+    h.assert_snapshot("workbench_layout_multiselect_vista");
+    h.send(Msg::Theme(ThemeChoice::Classic));
 }
 
 #[test]

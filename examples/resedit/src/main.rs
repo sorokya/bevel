@@ -1125,6 +1125,9 @@ impl ResourceEditor {
                 }
             }
             DesignEvent::Activate(_) => {}
+            // Tab Order is a VS.NET workbench feature; the C++Builder-style tools leave it
+            // off.
+            DesignEvent::TabOrder(_) | DesignEvent::TabOrderDone => {}
         }
     }
 

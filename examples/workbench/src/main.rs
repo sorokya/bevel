@@ -26,6 +26,7 @@ mod dynamic_help;
 mod eval;
 mod find_files;
 mod glyphs;
+mod layout_tools;
 mod macro_explorer;
 mod new_project;
 mod options;
@@ -166,6 +167,7 @@ mod view {
     pub const FIND: usize = 7;
     pub const TOOLBARS: usize = 10;
     pub const THEME: usize = 11;
+    pub const TAB_ORDER: usize = 12;
 }
 
 const BORDERS: [&str; 3] = ["None", "FixedSingle", "Fixed3D"];
@@ -634,6 +636,11 @@ pub enum Msg {
     TogglePane(&'static str),
     ToggleStandard,
     ToggleBuildBar,
+    ToggleLayoutBar,
+    /// View → Tab Order.
+    ToggleTabOrder,
+    /// A Format menu or Layout toolbar command.
+    Layout(layout_tools::Command),
     ResetLayout,
     CloseAllDocuments,
     FloatActive,
@@ -805,6 +812,17 @@ pub struct Workbench {
     theme: ThemeChoice,
     standard: Handle<ToolBar<Msg>>,
     build_bar: Handle<ToolBar<Msg>>,
+    /// The Layout toolbar, shown with the designer (View → Toolbars → Layout).
+    layout_bar: Handle<ToolBar<Msg>>,
+    /// Whether the user's View → Toolbars → Layout choice is on.
+    layout_bar_enabled: bool,
+    /// Whether the designer document is the active one (the Format menu is shown then).
+    designer_active: bool,
+    /// View → Tab Order is on.
+    tab_order: bool,
+    /// The controls this Tab Order pass has assigned and the next index.
+    tab_assigned: Vec<u32>,
+    tab_next: i32,
     /// The Debug toolbar, shown only while a simulated run is broken into the debugger.
     debug_bar: Handle<ToolBar<Msg>>,
     outer: Handle<DockHost<Msg>>,
@@ -1040,7 +1058,7 @@ mod theme_fonts {
     }
 }
 
-fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
+fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
     let item = |caption: &str, message: Msg| MenuItem::new(caption).on_click(message);
     let disabled = |caption: &str| MenuItem::new(caption).enabled(false);
     let theme_item = |caption: &str, choice: ThemeChoice| {
@@ -1049,7 +1067,7 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
             .checked(theme == choice)
             .on_click(Msg::Theme(choice))
     };
-    Menu::new()
+    let menu = Menu::new()
         .submenu(
             "&File",
             Menu::new()
@@ -1340,6 +1358,11 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
                                 .checked(true)
                                 .on_click(Msg::ToggleBuildBar),
                         )
+                        .item(
+                            MenuItem::new("&Layout")
+                                .checked(false)
+                                .on_click(Msg::ToggleLayoutBar),
+                        )
                         .separator()
                         .item(disabled("&Customize...")),
                 )
@@ -1349,6 +1372,11 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
                         .item(theme_item("&Classic", ThemeChoice::Classic))
                         .item(theme_item("&XP", ThemeChoice::Xp))
                         .item(theme_item("&Vista", ThemeChoice::Vista)),
+                )
+                .item(
+                    MenuItem::new("Tab Or&der")
+                        .enabled(false)
+                        .on_click(Msg::ToggleTabOrder),
                 )
                 .separator()
                 .item(
@@ -1513,65 +1541,71 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
                 )
                 .separator()
                 .item(item("&Exceptions...", Msg::Status("Exceptions"))),
-        )
-        .submenu(
-            "&Tools",
-            Menu::new()
-                .item(item("&Options...", Msg::ShowOptions))
-                .item(item("&Debug Processes...", Msg::Status("Debug Processes")))
-                .separator()
-                .item(item(
-                    "&Customize Toolbox...",
-                    Msg::Status("Customize Toolbox"),
-                ))
-                .submenu(
-                    "&Macros",
-                    Menu::new()
-                        .item(
-                            MenuItem::new("&Macro Explorer")
-                                .shortcut(Shortcut::new(Key::F(8), Modifiers::ALT))
-                                .on_click(Msg::ShowMacroExplorer),
-                        )
-                        .separator()
-                        .item(item("&Record Temporary Macro", Msg::Status("Record Macro")))
-                        .item(item("&Stop Recording", Msg::Status("Stop Recording")))
-                        .item(item("&Run Macro...", Msg::Status("Run Macro"))),
-                )
-                .separator()
-                .item(item("Introduce Errors (demo)", Msg::IntroduceErrors))
-                .item(item("&External Tools...", Msg::Status("External Tools"))),
-        )
-        .submenu(
-            "&Window",
-            Menu::new()
-                .item(item("&Reset Layout", Msg::ResetLayout))
-                .item(item("&Close All Documents", Msg::CloseAllDocuments))
-                .separator()
-                .item(item("&Next Document Window", Msg::NextDocument))
-                .item(item("&Previous Document Window", Msg::PreviousDocument)),
-        )
-        .submenu(
-            "&Help",
-            Menu::new()
-                .item(
-                    item("&Contents", Msg::Help(HelpMsg::Show(HelpWindow::Contents)))
-                        .shortcut(Shortcut::key(Key::F(1))),
-                )
-                .item(item("&Index", Msg::Help(HelpMsg::Show(HelpWindow::Index))))
-                .item(item(
-                    "&Search",
-                    Msg::Help(HelpMsg::Show(HelpWindow::Search)),
-                ))
-                .item(
-                    item(
-                        "&Dynamic Help",
-                        Msg::Help(HelpMsg::Show(HelpWindow::Dynamic)),
+        );
+    // VS.NET 2002 shows Format between Debug and Tools while a designer is active.
+    let menu = if designer {
+        menu.submenu("F&ormat", layout_tools::format_menu())
+    } else {
+        menu
+    };
+    menu.submenu(
+        "&Tools",
+        Menu::new()
+            .item(item("&Options...", Msg::ShowOptions))
+            .item(item("&Debug Processes...", Msg::Status("Debug Processes")))
+            .separator()
+            .item(item(
+                "&Customize Toolbox...",
+                Msg::Status("Customize Toolbox"),
+            ))
+            .submenu(
+                "&Macros",
+                Menu::new()
+                    .item(
+                        MenuItem::new("&Macro Explorer")
+                            .shortcut(Shortcut::new(Key::F(8), Modifiers::ALT))
+                            .on_click(Msg::ShowMacroExplorer),
                     )
-                    .shortcut(Shortcut::new(Key::F(1), Modifiers::CTRL)),
+                    .separator()
+                    .item(item("&Record Temporary Macro", Msg::Status("Record Macro")))
+                    .item(item("&Stop Recording", Msg::Status("Stop Recording")))
+                    .item(item("&Run Macro...", Msg::Status("Run Macro"))),
+            )
+            .separator()
+            .item(item("Introduce Errors (demo)", Msg::IntroduceErrors))
+            .item(item("&External Tools...", Msg::Status("External Tools"))),
+    )
+    .submenu(
+        "&Window",
+        Menu::new()
+            .item(item("&Reset Layout", Msg::ResetLayout))
+            .item(item("&Close All Documents", Msg::CloseAllDocuments))
+            .separator()
+            .item(item("&Next Document Window", Msg::NextDocument))
+            .item(item("&Previous Document Window", Msg::PreviousDocument)),
+    )
+    .submenu(
+        "&Help",
+        Menu::new()
+            .item(
+                item("&Contents", Msg::Help(HelpMsg::Show(HelpWindow::Contents)))
+                    .shortcut(Shortcut::key(Key::F(1))),
+            )
+            .item(item("&Index", Msg::Help(HelpMsg::Show(HelpWindow::Index))))
+            .item(item(
+                "&Search",
+                Msg::Help(HelpMsg::Show(HelpWindow::Search)),
+            ))
+            .item(
+                item(
+                    "&Dynamic Help",
+                    Msg::Help(HelpMsg::Show(HelpWindow::Dynamic)),
                 )
-                .separator()
-                .item(item("&About Bevel Workbench", Msg::About).image(icon::HELP)),
-        )
+                .shortcut(Shortcut::new(Key::F(1), Modifiers::CTRL)),
+            )
+            .separator()
+            .item(item("&About Bevel Workbench", Msg::About).image(icon::HELP)),
+    )
 }
 
 /// The C# page of the editor.
@@ -2762,7 +2796,7 @@ impl Workbench {
             return self.menu_property_rows();
         }
         let c = &self.components[self.selected];
-        let d = self.defaults.get(self.selected).unwrap_or(c);
+        let d = self.defaults.iter().find(|d| d.id == c.id).unwrap_or(c);
         let mut rows = vec![
             PropertyRow::text("(Name)", c.name.clone())
                 .id(prop::NAME)
@@ -3059,7 +3093,7 @@ impl Workbench {
             }
             SolutionCommand::Add(1) => {
                 if key == "solution" {
-                    self.update(Msg::OpenProject, ui);
+                    self.update_inner(Msg::OpenProject, ui);
                 } else {
                     self.add_item_file = true;
                     self.show_file_dialog(false, ui);
@@ -3767,6 +3801,8 @@ impl Workbench {
                     DesignItem::control(component.id, rect, widget)
                 }
             }
+            .tab_index(component.tab_index)
+            .tab_assigned(self.tab_assigned.contains(&component.id))
             .locked(component.locked);
             items.push(item);
         }
@@ -3795,6 +3831,154 @@ impl Workbench {
     fn sync_selection(&self, ui: &mut Ui<Msg>) {
         let ids = self.selection.iter().map(|id| DesignId::new(*id)).collect();
         ui[self.surface].set_selection(ids);
+    }
+
+    /// Applies a Format/Layout command as one undo step when it changes the model.
+    fn apply_layout(&mut self, ui: &mut Ui<Msg>, command: layout_tools::Command) {
+        if !layout_tools::enabled(command, &self.components, &self.selection) {
+            ui[self.status].set_text(0, format!("{}: not available", command.label()));
+            return;
+        }
+        let before = self.snapshot();
+        let form = self
+            .components
+            .first()
+            .map_or((460, 300), |form| (form.width, form.height));
+        let grid = ui[self.surface].grid_value();
+        let outcome =
+            layout_tools::apply(command, &mut self.components, &self.selection, form, grid);
+        if !outcome.changed {
+            ui[self.status].set_text(0, format!("{}: no change", command.label()));
+            return;
+        }
+        self.undo.push(before);
+        self.redo.clear();
+        if let Some(primary) = self.selection.last() {
+            self.selected = self
+                .components
+                .iter()
+                .position(|component| component.id == *primary)
+                .unwrap_or(0);
+        }
+        self.sync_design(ui);
+        self.refresh_inspector(ui);
+        self.refresh_edit_menu(ui);
+        self.refresh_layout_state(ui);
+        ui[self.status].set_text(0, outcome.description.clone());
+        log::info!(target: "workbench", "{}", outcome.description);
+    }
+
+    /// Starts or leaves the Tab Order view.
+    fn toggle_tab_order(&mut self, ui: &mut Ui<Msg>, on: bool) {
+        self.tab_order = on;
+        self.tab_assigned.clear();
+        self.tab_next = 0;
+        ui[self.surface].set_tab_order_view(on);
+        self.sync_design(ui);
+        Self::set_view_check(ui, self.form, view::TAB_ORDER, on);
+        ui[self.status].set_text(
+            0,
+            if on {
+                "Tab Order: click each control in order; Esc exits"
+            } else {
+                "Tab Order: off"
+            },
+        );
+        log::info!(
+            target: "workbench",
+            "Tab Order {}",
+            if on { "on" } else { "off" }
+        );
+    }
+
+    /// A click in the Tab Order view assigns the next index.
+    fn assign_tab_order(&mut self, ui: &mut Ui<Msg>, id: DesignId) {
+        let Some(index) = self
+            .components
+            .iter()
+            .position(|component| component.id == id.get())
+        else {
+            return;
+        };
+        let value = self.tab_next;
+        self.tab_next += 1;
+        self.components[index].tab_index = value;
+        if !self.tab_assigned.contains(&id.get()) {
+            self.tab_assigned.push(id.get());
+        }
+        self.selected = index;
+        self.refresh_inspector(ui);
+        self.sync_design(ui);
+        let name = self.components[index].name.clone();
+        ui[self.status].set_text(0, format!("TabIndex {value} = {name}"));
+        log::info!(target: "workbench", "TabIndex {value} = {name}");
+    }
+
+    /// Keeps the designer-only menu and toolbar (Format, Layout toolbar, Tab Order) in step
+    /// with the active document and the selection.
+    fn sync_designer_chrome(&mut self, ui: &mut Ui<Msg>) {
+        let active = ui[self.outer].active_document_id() == Some("designer");
+        if active != self.designer_active {
+            self.designer_active = active;
+            if !active {
+                self.tab_order = false;
+                ui[self.surface].set_tab_order_view(false);
+            }
+            let theme = self.theme;
+            ui.set_menu(self.form, Some(main_menu(theme, active)));
+            self.refresh_theme_menu(ui);
+            self.refresh_edit_menu(ui);
+            self.refresh_view_checks(ui);
+            let standard = ui[self.standard].is_visible();
+            let build = ui[self.build_bar].is_visible();
+            Self::set_toolbars_check(ui, self.form, 0, standard);
+            Self::set_toolbars_check(ui, self.form, 1, build);
+            Self::set_toolbars_check(ui, self.form, 2, active && self.layout_bar_enabled);
+        }
+        ui[self.layout_bar].set_visible(active && self.layout_bar_enabled);
+        self.refresh_layout_state(ui);
+    }
+
+    /// The menus' and toolbar's enabled/checked states for the current selection.
+    fn refresh_layout_state(&self, ui: &mut Ui<Msg>) {
+        if !self.designer_active {
+            return;
+        }
+        let components = &self.components;
+        let selection = &self.selection;
+        if let Some(format) = ui
+            .menu_mut(self.form)
+            .and_then(|menu| {
+                menu.items_mut()
+                    .iter_mut()
+                    .find(|item| item.caption() == "F&ormat")
+            })
+            .and_then(MenuItem::submenu_mut)
+        {
+            layout_tools::refresh_menu(format, components, selection);
+        }
+        layout_tools::refresh_toolbar(
+            &mut ui[self.layout_bar],
+            components,
+            selection,
+            self.tab_order,
+        );
+        Self::set_toolbars_check(
+            ui,
+            self.form,
+            2,
+            self.designer_active && self.layout_bar_enabled,
+        );
+        if let Some(menu) = ui.menu_mut(self.form)
+            && let Some(item) = menu
+                .items_mut()
+                .get_mut(2)
+                .and_then(MenuItem::submenu_mut)
+                .and_then(|view| view.items_mut().get_mut(view::TAB_ORDER))
+        {
+            item.set_enabled(self.designer_active);
+            item.set_checked(self.tab_order);
+        }
     }
 
     fn snapshot(&self) -> Snapshot {
@@ -4017,6 +4201,9 @@ impl Workbench {
         );
         component.id = self.next_id;
         self.next_id += 1;
+        if layout_tools::is_visual(kind) {
+            component.tab_index = layout_tools::next_tab_index(&self.components);
+        }
         let id = component.id;
         self.defaults.push(component.clone());
         self.components.push(component);
@@ -4131,6 +4318,19 @@ impl Workbench {
             .and_then(|menu| menu.items_mut().get_mut(2))
             .and_then(|item| item.submenu_mut())
             && let Some(entry) = view.items_mut().get_mut(item)
+        {
+            entry.set_checked(checked);
+        }
+    }
+
+    fn set_toolbars_check(ui: &mut Ui<Msg>, form: FormId, index: usize, checked: bool) {
+        if let Some(bar) = ui
+            .menu_mut(form)
+            .and_then(|menu| menu.items_mut().get_mut(2))
+            .and_then(|item| item.submenu_mut())
+            .and_then(|view| view.items_mut().get_mut(view::TOOLBARS))
+            .and_then(MenuItem::submenu_mut)
+            && let Some(entry) = bar.items_mut().get_mut(index)
         {
             entry.set_checked(checked);
         }
@@ -5852,7 +6052,7 @@ impl Application for Workbench {
             .form()
             .caption("Bevel Workbench - BevelApp1")
             .size(WINDOW.0, WINDOW.1)
-            .menu(main_menu(ThemeChoice::Classic))
+            .menu(main_menu(ThemeChoice::Classic, false))
             .on_context_menu(Msg::ContextMenu)
             .on_key(|event| {
                 if !event.pressed {
@@ -6055,6 +6255,13 @@ impl Application for Workbench {
                         .hint("Toggle Breakpoint (F9)")
                         .on_click(|| Msg::ToggleBreakpoint),
                 ),
+        );
+
+        // The Layout toolbar: flat, hidden until the designer becomes the active document.
+        let layout_bar = form.add(
+            layout_tools::toolbar(images.clone())
+                .visible(false)
+                .hint("Layout"),
         );
 
         let status = form.add(
@@ -6467,8 +6674,10 @@ impl Application for Workbench {
             Component::new(Kind::Timer, "timer1", "timer1", 0, 0, 16, 16).with_id(5),
             Component::new(Kind::MainMenu, "mainMenu1", "", 0, 0, 16, 16).with_id(6),
         ];
-        // A new form's BackColor is Control (the theme face).
+        // A new form's BackColor is Control (the theme face), and its controls number their
+        // TabIndex in creation order (button1 0, label1 1, textBox1 2, checkBox1 3).
         components[0].back_color = scheme.button_face;
+        layout_tools::assign_default_tab_order(&mut components);
         let tasks = vec![
             Task {
                 kind: "Comment",
@@ -6510,6 +6719,12 @@ impl Application for Workbench {
             theme: ThemeChoice::Classic,
             standard,
             build_bar,
+            layout_bar,
+            layout_bar_enabled: true,
+            designer_active: false,
+            tab_order: false,
+            tab_assigned: Vec::new(),
+            tab_next: 0,
             debug_bar,
             outer,
             toolbox_panel,
@@ -6716,6 +6931,7 @@ impl Application for Workbench {
         ui[properties].select(prop::NAME);
         app.redraw_start(ui);
         app.sync_design(ui);
+        app.sync_designer_chrome(ui);
         app.refresh_edit_menu(ui);
         app.refresh_theme_menu(ui);
         app.sync_debug(ui);
@@ -6723,6 +6939,13 @@ impl Application for Workbench {
     }
 
     fn update(&mut self, message: Msg, ui: &mut Ui<Msg>) {
+        self.update_inner(message, ui);
+        self.sync_designer_chrome(ui);
+    }
+}
+
+impl Workbench {
+    fn update_inner(&mut self, message: Msg, ui: &mut Ui<Msg>) {
         log::debug!(target: "workbench", "{message:?}");
         match message {
             Msg::Status(what) => {
@@ -6972,6 +7195,28 @@ impl Application for Workbench {
                     },
                 );
             }
+            Msg::ToggleLayoutBar => {
+                self.layout_bar_enabled = !self.layout_bar_enabled;
+                Self::set_toolbars_check(ui, self.form, 2, self.layout_bar_enabled);
+                self.refresh_layout_state(ui);
+                ui[self.status].set_text(
+                    0,
+                    if self.layout_bar_enabled {
+                        "Layout toolbar shown"
+                    } else {
+                        "Layout toolbar hidden"
+                    },
+                );
+            }
+            Msg::ToggleTabOrder => {
+                if !self.designer_active {
+                    ui[self.status].set_text(0, "Tab Order: open Form1.cs [Design] first");
+                } else {
+                    let on = !self.tab_order;
+                    self.toggle_tab_order(ui, on);
+                }
+            }
+            Msg::Layout(command) => self.apply_layout(ui, command),
             Msg::ResetLayout => self.reset_layout(ui),
             Msg::CloseAllDocuments => {
                 ui.close_panel(self.designer_doc);
@@ -7047,6 +7292,8 @@ impl Application for Workbench {
                 DesignEvent::Delete(_) => self.delete_selection(ui),
                 DesignEvent::Create(create) => self.create_component(ui, create.rect),
                 DesignEvent::Activate(_) => {}
+                DesignEvent::TabOrder(id) => self.assign_tab_order(ui, id),
+                DesignEvent::TabOrderDone => self.toggle_tab_order(ui, false),
             },
             Msg::Menu(event) => self.apply_menu_event(ui, event),
             Msg::ToolboxPick(node) => {
@@ -7313,7 +7560,7 @@ impl Application for Workbench {
                     return;
                 }
                 if !self.solution_context_menu(ui, point) {
-                    self.update(Msg::EditorContextMenu(point), ui);
+                    self.update_inner(Msg::EditorContextMenu(point), ui);
                 }
             }
             Msg::Class(node) => {
