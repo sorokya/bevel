@@ -335,6 +335,10 @@ pub struct ThemeMetrics {
     /// Space before a right-aligned header caption's right edge.
     #[serde(default = "default_header_text_right")]
     pub header_text_right: i32,
+    /// Whether a sorted header draws its 7×4 arrow at the top centre of the column, above
+    /// the caption (Vista), instead of to the right of the caption (Classic and XP).
+    #[serde(default)]
+    pub header_sort_arrow_top_center: bool,
     /// Where list text starts inside its row.
     #[serde(default = "default_list_text_left")]
     pub list_text_left: i32,
@@ -527,6 +531,7 @@ impl From<Metrics> for ThemeMetrics {
             header_height: default_header_height(),
             header_text_left: default_header_text_left(),
             header_text_right: default_header_text_right(),
+            header_sort_arrow_top_center: false,
             list_text_left: default_list_text_left(),
             list_row_extra: 0,
             list_view_row_extra: default_list_view_row_extra(),

@@ -7,7 +7,7 @@
 // bright bottom highlight, never transparency (Decisions: "Vista look").
 AtlasRecipe(
     width: 768,
-    height: 274,
+    height: 324,
     parts: {
         "Window.Frame.Resizable": [
             // Measured on the Vista VM's Notepad: from the outer black line a white line,
@@ -1845,33 +1845,39 @@ RoundedRect(
         "Button.CheckBox.UncheckedNormal": [
             RoundedRect(
                 rect: (x: 0, y: 0, width: 13, height: 13),
-                fill: Solid((role: "check_face", shade: 255)),
+                fill: Solid((role: "check_face")),
                 border: (role: "check_border", width: 1),
-            )
-            ,
-            // The unchecked box has an embossed 9x9 face: measured from the Mouse
-            // Properties checkbox as #aeb3b9 at the top-left to #f6f6f6 at the
-            // bottom-right.
+            ),
             RoundedRect(
                 rect: (x: 2, y: 2, width: 9, height: 9),
                 fill: Gradient(
                     rect: (x: 2, y: 2, width: 9, height: 9),
                     direction: Diagonal,
                     stops: [
-                        (at: 0.0000, role: "menu_bar_line"),
+                        (at: 0.0000, role: "check_inner"),
                         (at: 1.0000, role: "check_face"),
                     ],
                 ),
-            )
-            ,
+            ),
         ],
         "Button.CheckBox.CheckedNormal": [
-RoundedRect(
+            RoundedRect(
                 rect: (x: 0, y: 0, width: 13, height: 13),
                 fill: Solid((role: "check_face")),
                 border: (role: "check_border", width: 1),
             ),
-Pattern(
+            RoundedRect(
+                rect: (x: 2, y: 2, width: 9, height: 9),
+                fill: Gradient(
+                    rect: (x: 2, y: 2, width: 9, height: 9),
+                    direction: Diagonal,
+                    stops: [
+                        (at: 0.0000, role: "check_inner"),
+                        (at: 1.0000, role: "check_face"),
+                    ],
+                ),
+            ),
+            Pattern(
                 at: (2, 2),
                 rows: [
                     ".........",
@@ -1892,26 +1898,42 @@ Pattern(
         ],
         "Button.CheckBox.UncheckedHot": [
             RoundedRect(
-                                rect: (x: 0, y: 0, width: 13, height: 13),
-                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                                fill: Solid((role: "check_hot_face", shade: 255)),
-                                border: (role: "check_hot_border", width: 1),
-                            )
-            ,
-            RoundedRect(
-                                rect: (x: 1, y: 1, width: 11, height: 11),
-                                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
-                                border: (role: "check_hot_border", width: 1),
-                            )
-            ,
-        ],
-        "Button.CheckBox.CheckedHot": [
-RoundedRect(
                 rect: (x: 0, y: 0, width: 13, height: 13),
-                fill: Solid((role: "check_hot_face")),
+                fill: Solid((role: "check_hot_ring")),
                 border: (role: "check_hot_border", width: 1),
             ),
-Pattern(
+            RoundedRect(
+                rect: (x: 2, y: 2, width: 9, height: 9),
+                fill: Gradient(
+                    rect: (x: 2, y: 2, width: 9, height: 9),
+                    direction: Diagonal,
+                    stops: [
+                        (at: 0.0000, role: "check_hot_face"),
+                        (at: 1.0000, role: "check_hot_ring"),
+                    ],
+                ),
+                border: (role: "check_hot_face", width: 1),
+            ),
+        ],
+        "Button.CheckBox.CheckedHot": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 13, height: 13),
+                fill: Solid((role: "check_hot_ring")),
+                border: (role: "check_hot_border", width: 1),
+            ),
+            RoundedRect(
+                rect: (x: 2, y: 2, width: 9, height: 9),
+                fill: Gradient(
+                    rect: (x: 2, y: 2, width: 9, height: 9),
+                    direction: Diagonal,
+                    stops: [
+                        (at: 0.0000, role: "check_hot_face"),
+                        (at: 1.0000, role: "check_hot_ring"),
+                    ],
+                ),
+                border: (role: "check_hot_face", width: 1),
+            ),
+            Pattern(
                 at: (2, 2),
                 rows: [
                     ".........",
@@ -1932,26 +1954,42 @@ Pattern(
         ],
         "Button.CheckBox.UncheckedPressed": [
             RoundedRect(
-                                rect: (x: 0, y: 0, width: 13, height: 13),
-                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                                fill: Solid((role: "check_pressed_face", shade: 255)),
-                                border: (role: "check_hot_border", width: 1),
-                            )
-            ,
+                rect: (x: 0, y: 0, width: 13, height: 13),
+                fill: Solid((role: "check_hot_ring")),
+                border: (role: "check_pressed_border", width: 1),
+            ),
             RoundedRect(
-                                rect: (x: 1, y: 1, width: 11, height: 11),
-                                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
-                                border: (role: "check_hot_border", width: 1),
-                            )
-            ,
+                rect: (x: 2, y: 2, width: 9, height: 9),
+                fill: Gradient(
+                    rect: (x: 2, y: 2, width: 9, height: 9),
+                    direction: Diagonal,
+                    stops: [
+                        (at: 0.0000, role: "check_pressed_face"),
+                        (at: 1.0000, role: "check_hot_ring"),
+                    ],
+                ),
+                border: (role: "check_pressed_face", width: 1),
+            ),
         ],
         "Button.CheckBox.CheckedPressed": [
-RoundedRect(
+            RoundedRect(
                 rect: (x: 0, y: 0, width: 13, height: 13),
-                fill: Solid((role: "check_pressed_face")),
-                border: (role: "check_hot_border", width: 1),
+                fill: Solid((role: "check_hot_ring")),
+                border: (role: "check_pressed_border", width: 1),
             ),
-Pattern(
+            RoundedRect(
+                rect: (x: 2, y: 2, width: 9, height: 9),
+                fill: Gradient(
+                    rect: (x: 2, y: 2, width: 9, height: 9),
+                    direction: Diagonal,
+                    stops: [
+                        (at: 0.0000, role: "check_pressed_face"),
+                        (at: 1.0000, role: "check_hot_ring"),
+                    ],
+                ),
+                border: (role: "check_pressed_face", width: 1),
+            ),
+            Pattern(
                 at: (2, 2),
                 rows: [
                     ".........",
@@ -1972,20 +2010,18 @@ Pattern(
         ],
         "Button.CheckBox.UncheckedDisabled": [
             RoundedRect(
-                                rect: (x: 0, y: 0, width: 13, height: 13),
-                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                                fill: Solid((role: "check_disabled_face", shade: 255)),
-                                border: (role: "check_disabled_border", width: 1),
-                            )
-            ,
-        ],
-        "Button.CheckBox.CheckedDisabled": [
-RoundedRect(
                 rect: (x: 0, y: 0, width: 13, height: 13),
                 fill: Solid((role: "check_disabled_face")),
                 border: (role: "check_disabled_border", width: 1),
             ),
-Pattern(
+        ],
+        "Button.CheckBox.CheckedDisabled": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 13, height: 13),
+                fill: Solid((role: "check_disabled_face")),
+                border: (role: "check_disabled_border", width: 1),
+            ),
+            Pattern(
                 at: (2, 2),
                 rows: [
                     ".........",
@@ -3390,6 +3426,38 @@ Pattern(
             )
             ,
         ],
+        "ListView.Item.Hot": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 16, height: 18),
+                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                fill: Gradient(
+                    rect: (x: 0, y: 0, width: 16, height: 18),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.0000, role: "list_sel_top", shade: 255),
+                        (at: 1.0000, role: "calendar_today_bottom", shade: 255),
+                    ],
+                ),
+                border: (role: "list_sel_bottom", width: 1),
+            )
+            ,
+        ],
+        "TreeView.Item.Hot": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 16, height: 18),
+                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                fill: Gradient(
+                    rect: (x: 0, y: 0, width: 16, height: 18),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.0000, role: "list_sel_top", shade: 255),
+                        (at: 1.0000, role: "calendar_today_bottom", shade: 255),
+                    ],
+                ),
+                border: (role: "list_sel_bottom", width: 1),
+            )
+            ,
+        ],
         "TreeView.Glyph.Closed": [
 Polygon(
                 points: [(3.0, 0.0), (3.0, 9.0), (8.4, 4.5)],
@@ -3440,13 +3508,8 @@ RoundedRect(
                                                         (at: 1.0000, role: "header_hot_bottom", shade: 255),
                                                     ],
                                                 ),
-                                border: (role: "header_border", width: 1),
+                                border: (role: "header_hot_line", width: 1),
                             )
-            ,
-            RoundedRect(
-                rect: (x: 0, y: 21, width: 24, height: 1),
-                fill: Solid((role: "header_hot_line")),
-            )
             ,
         ],
         "Header.Item.Pressed": [
@@ -3465,34 +3528,51 @@ RoundedRect(
                             )
             ,
         ],
+        "Header.Item.Sorted": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 24, height: 22),
+                fill: Gradient(
+                    rect: (x: 0, y: 0, width: 24, height: 22),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.0000, role: "list_sel_top", shade: 255),
+                        (at: 1.0000, role: "list_sel_bottom", shade: 255),
+                    ],
+                ),
+                border: (role: "list_sel_border", width: 1),
+            )
+            ,
+        ],
         "Header.SortArrow.Up": [
             Pattern(
-                                at: (0, 0),
-                                rows: [
-                                    "...#...",
-                                    "..###..",
-                                    ".#####.",
-                                    "#######",
-                                ],
-                                colors: {
-                                    "#": (role: "header_sort"),
-                                },
-                            )
+                at: (0, 0),
+                rows: [
+                    "...#...",
+                    "..#+#..",
+                    ".#+++#.",
+                    "#+++++#",
+                ],
+                colors: {
+                    "#": (role: "header_sort"),
+                    "+": (role: "combo_btn_bottom"),
+                },
+            )
             ,
         ],
         "Header.SortArrow.Down": [
             Pattern(
-                                at: (0, 0),
-                                rows: [
-                                    "######",
-                                    ".####.",
-                                    "..##..",
-                                    "...#..",
-                                ],
-                                colors: {
-                                    "#": (role: "header_sort"),
-                                },
-                            )
+                at: (0, 0),
+                rows: [
+                    "#+++++#",
+                    ".#+++#.",
+                    "..#+#..",
+                    "...#...",
+                ],
+                colors: {
+                    "#": (role: "header_sort"),
+                    "+": (role: "combo_btn_bottom"),
+                },
+            )
             ,
         ],
         "ComboBox.Field.Normal": [
@@ -3661,7 +3741,7 @@ RoundedRect(
                         (at: 1.0000, role: "combo_open_bottom"),
                     ],
                 ),
-                border: (role: "combo_open_border", width: 1),
+                border: (role: "check_pressed_border", width: 1),
             )
             ,
         ],

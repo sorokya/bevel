@@ -122,7 +122,9 @@ fn every_xp_part_has_a_vista_counterpart() {
     // Vista-only names: the fixed dialog's single close button (XP resolves it to its
     // CloseButton part, the fallback documented in `theme::data`), the icon/check gutter
     // line its menus draw (XP's menus have no gutter line and `paint_popup` skips the
-    // part), and the focused-field and open-button combo states measured on Vista.
+    // part), the focused-field and open-button combo states measured on Vista, the
+    // Details-row hot cell (XP has no Details hot-tracking) and the sorted-column header
+    // highlight measured on Vista (`Header.Item.Sorted`; XP's sorted header stays normal).
     let xp_names: std::collections::BTreeSet<&str> = xp.parts().map(|part| part.name()).collect();
     let vista_only: Vec<&str> = vista
         .parts()
@@ -132,6 +134,8 @@ fn every_xp_part_has_a_vista_counterpart() {
     let expected_vista_only = [
         "ComboBox.DropButton.Open",
         "ComboBox.Field.Focused",
+        "Header.Item.Sorted",
+        "ListView.Item.Hot",
         "Menu.Gutter.Normal",
         "Window.CloseButtonSingle.Normal",
         "Window.CloseButtonSingle.Hot",

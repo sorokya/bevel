@@ -215,10 +215,13 @@ impl HeaderCore {
                 continue;
             }
             let pushed = self.pressed == Some((i, true));
+            let sorted = self.sort.is_some_and(|(c, _)| c == i);
             let state = if pushed {
                 "Header.Item.Pressed"
             } else if self.hovered == Some(i) {
                 "Header.Item.Hot"
+            } else if sorted && cx.part_named("Header.Item.Sorted").is_some() {
+                "Header.Item.Sorted"
             } else {
                 "Header.Item.Normal"
             };
@@ -233,7 +236,8 @@ impl HeaderCore {
             let room = item.width - metrics.header_text_left - metrics.header_text_right;
             let text = ellipsize(cx.text.font, &column.caption, room.max(0), style);
             let width = cx.measure(&text, style).width;
-            let arrow_room = if self.sort.is_some_and(|(c, _)| c == i) {
+            let top_center = metrics.header_sort_arrow_top_center;
+            let arrow_room = if !top_center && self.sort.is_some_and(|(c, _)| c == i) {
                 11
             } else {
                 0
@@ -263,12 +267,16 @@ impl HeaderCore {
                 } else {
                     "Header.SortArrow.Down"
                 };
-                let arrow = Rect::new(
-                    item.right() - metrics.header_text_right - 7,
-                    item.y + (item.height - 4) / 2,
-                    7,
-                    4,
-                );
+                let arrow = if metrics.header_sort_arrow_top_center {
+                    Rect::new(item.x + (item.width - 7) / 2, item.y + 1, 7, 4)
+                } else {
+                    Rect::new(
+                        item.right() - metrics.header_text_right - 7,
+                        item.y + (item.height - 4) / 2,
+                        7,
+                        4,
+                    )
+                };
                 cx.nine_slice_named(name, arrow);
             }
         }

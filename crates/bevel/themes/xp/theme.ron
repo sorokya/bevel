@@ -979,6 +979,11 @@ ThemeManifest(
             rect: (x: 94, y: 121, width: 16, height: 14),
             margins: (left: 7, top: 6, right: 8, bottom: 7),
         ),
+        "TreeView.Item.Hot": (
+            rect: (x: 0, y: 272, width: 16, height: 14),
+            margins: (left: 7, top: 6, right: 8, bottom: 7),
+            text: "#000080",
+        ),
         "TreeView.Glyph.Closed": (
             rect: (x: 23, y: 139, width: 9, height: 9),
             sizing: TrueSize,

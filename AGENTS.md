@@ -62,6 +62,7 @@ exactly to `=0.31.0-beta.5`.
   `playwright.config.ts`, snapshots and `package.json`.
 - `assets/` — `fonts/` (the `.bvf` strikes and their licenses), `icons/`, `schemes/` (Classic).
 - `docs/` — [behavior.md](docs/behavior.md) (the Win32/VCL behaviour rule catalogue),
+  [parity.md](docs/parity.md) (the widget/state appearance parity matrix),
   [testing.md](docs/testing.md), [measurements.md](docs/measurements.md),
   [milestones/](docs/milestones/), and [book/](docs/book/src/SUMMARY.md), the mdBook-layout
   user guide (chapters in `docs/book/src/`, no mdBook build dependency). The crate guide is
@@ -187,22 +188,27 @@ X11/Wayland (`cargo xtask linux-ui`), browsers (`cargo xtask web-test`), and rea
 Windows/macOS via `cargo xtask remote <host> ... -- cargo xtask desktop-test`.
 
 Reference VM captures ([docs/testing.md](docs/testing.md) §5) follow a strict session
-workflow, so the XP/Vista guests stay usable for the next person:
+workflow, so the XP/Vista guests stay usable for the next person. The guests are shared, so an
+exclusive session lock is required:
 
 ```sh
-cargo xtask vm start xp                # or `vista`; resumes a suspended guest
-cargo xtask vm shot xp target/reference/xp/<name>.png
-cargo xtask vm input xp move 540 300 click left
+BEVEL_VM_DIR=~/VMs/bevel cargo xtask vm lock <owner> --wait 1800
+BEVEL_VM_OWNER=<owner> cargo xtask vm start xp     # or `vista`; resumes a suspended guest
+BEVEL_VM_OWNER=<owner> cargo xtask vm shot xp target/reference/xp/<name>.png
+BEVEL_VM_OWNER=<owner> cargo xtask vm input xp move 540 300 click left
 # ... restore the guest to how you found it: close every window you opened and put the
 # scheme back to the default (XP Luna Blue / Vista Basic) ...
-cargo xtask vm suspend xp              # saves the desktop and quits QEMU
+BEVEL_VM_OWNER=<owner> cargo xtask vm suspend xp   # saves the desktop and quits QEMU
+BEVEL_VM_DIR=~/VMs/bevel cargo xtask vm unlock <owner>
 ```
 
-Never leave a reference VM running and never leave the guest in a modified state. Do not boot,
-stop or suspend the guests while another capture session may be using them. When the VMs live
-outside the repository, set `BEVEL_VM_DIR`, e.g.
-`BEVEL_VM_DIR=~/VMs/bevel cargo xtask vm start xp` (the same commands work through
-`cargo xtask vm …`).
+Only one agent may hold the lock; `lock-status` shows the holder and a lock older than two
+hours is stale (only `unlock --force` or `lock --force` breaks it). `create`, `start`, `shot`,
+`input`, `stop`, `suspend` and `driver` refuse to run unless `BEVEL_VM_OWNER` matches the lock
+holder; `help`, `status`, `list` and `lock-status` are read-only. `cargo xtask vm session <owner> -- <command...>`
+takes the lock, runs the command with `BEVEL_VM_OWNER` set, and releases it on exit. A run must
+restore the guest before suspending and unlocking. When the VMs live outside the repository, set
+`BEVEL_VM_DIR`, e.g. `BEVEL_VM_DIR=~/VMs/bevel cargo xtask vm start xp`.
 
 CI runs the in-process harness, Linux desktops and browser tests, plus formatting, clippy,
 docs, wasm clippy, MSRV and size. Exact CI commands:
@@ -277,9 +283,9 @@ recorded first.
 
 ## Fidelity to real Win32/VCL
 
-bevel targets "faithful enough that a screenshot passes at a glance" (DESIGN.md §1) and iterates art by comparing reference screenshots side by side (§7.4). M2/M3 snapshot tests compare widgets against archived Windows 98/2000 screenshots (their "Done when"); M3 measures against GUIdebook's lossless screenshots and marks details no screenshot shows as "Derived, not seen". M4 adds the XP/Vista matrix and the `xp_fidelity`/`vista_fidelity` harnesses, which print per-region pixel error as guidance: the art rule is original primitives, not copied pixels.
+bevel targets "faithful enough that a screenshot passes at a glance" (DESIGN.md §1) and iterates art by comparing reference screenshots side by side (§7.4). M2/M3 snapshot tests compare widgets against archived Windows 98/2000 screenshots (their "Done when"); M3 measures against GUIdebook's lossless screenshots and marks details no screenshot shows as "Derived, not seen". M4 adds the XP/Vista matrix and the `xp_fidelity`/`vista_fidelity` harnesses, which print per-region pixel error as guidance: the art rule is original primitives, not copied pixels. [docs/parity.md](docs/parity.md) is the single source of truth for per-widget/state parity and the ranked gap worklist; promote a cell to "measured" only with a capture file named there.
 New or changed widgets must match the look and behaviour of real Win32 common controls, VCL (C++ Builder 5) or VS2002 controls — keyboard, mouse and metrics — be measured against archived screenshots, and have measurements plus derived/guessed details recorded in the milestone's "Notes from the work".
-Reference captures come from the QEMU guests in [docs/testing.md](docs/testing.md) §5. An agent using them must start the VM, capture, restore the guest to how it found it, and `cargo xtask vm suspend` it again; never leave a guest running or in a changed state (see "Reference VM captures" in Build, run, test).
+Reference captures come from the QEMU guests in [docs/testing.md](docs/testing.md) §5. An agent using them must take the session lock, start the VM, capture, restore the guest to how it found it, suspend, and unlock again; never leave a guest running or in a changed state (see "Reference VM captures" in Build, run, test).
 
 ## Conventions
 

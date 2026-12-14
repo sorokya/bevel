@@ -237,6 +237,8 @@ pub struct ListView<M> {
     hide_selection: bool,
     show_header: bool,
     focused: bool,
+    /// The item under the pointer (Vista hot tracking; XP has no list hot state).
+    hovered: Option<usize>,
     /// The header has the mouse (a press or a divider drag started there).
     header_mouse: bool,
     on_change: Option<Box<dyn Fn(Option<usize>) -> M>>,
@@ -290,6 +292,7 @@ impl<M: 'static> ListView<M> {
             hide_selection: true,
             show_header: true,
             focused: false,
+            hovered: None,
             header_mouse: false,
             on_change: None,
             on_activate: None,
@@ -1036,14 +1039,36 @@ impl<M: 'static> ListView<M> {
             let (image, label) = self.label_rect(&item, y, row, font);
             let label = label.translate(Point::new(x0, 0));
             let full = Rect::new(x0, y, total, row);
-            if selected
-                && !cx.nine_slice_named(
-                    "ListView.Item.Selected",
-                    if self.row_select { full } else { label },
+            // Vista Explorer highlights the whole first-column cell (and has a hot
+            // row); XP highlights the icon and label and has no hot row. The theme's
+            // `ListView.Item.Hot` part marks the Vista behaviour.
+            let vista_cell = !self.row_select && cx.part_named("ListView.Item.Hot").is_some();
+            let themed = cx.part_named("ListView.Item.Selected").is_some();
+            let cell = if self.row_select {
+                full
+            } else if vista_cell {
+                Rect::new(
+                    x0,
+                    y,
+                    self.header.columns.first().map_or(total, |c| c.width),
+                    row,
                 )
-            {
-                cx.list()
-                    .fill_rect(if self.row_select { full } else { label }, sel_back);
+            } else if themed {
+                Rect::new(
+                    image.map_or(label.x, |r| r.x + x0),
+                    label.y,
+                    label.right() - image.map_or(label.x, |r| r.x + x0),
+                    label.height,
+                )
+            } else {
+                // Classic keeps its existing label-only fill rect.
+                label
+            };
+            let hovered = !selected && self.hovered == Some(item_index);
+            if selected && !cx.nine_slice_named("ListView.Item.Selected", cell) {
+                cx.list().fill_rect(cell, sel_back);
+            } else if hovered && !cx.nine_slice_named("ListView.Item.Hot", cell) {
+                // No hot art in this theme: leave the row normal.
             }
             if let (Some(image_rect), Some(list), Some(index)) =
                 (image, self.active_images(), item.image)
@@ -1510,13 +1535,20 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
                 return;
             }
         }
+        let over_header = self.style == ListViewStyle::Report
+            && self.show_header
+            && layout.header.contains(event.position);
         if self.header_mouse
-            || (down
-                && self.style == ListViewStyle::Report
-                && self.show_header
-                && layout.header.contains(event.position))
+            || (over_header
+                && (down || matches!(event.kind, PointerKind::Enter | PointerKind::Move)))
+            || (matches!(event.kind, PointerKind::Leave) && self.header.hovered.is_some())
         {
-            self.header_mouse = event.kind != PointerKind::Up;
+            if down && over_header {
+                self.header_mouse = true;
+            } else if event.kind == PointerKind::Up || (!down && !self.header_mouse && !over_header)
+            {
+                self.header_mouse = false;
+            }
             let mut local = event;
             local.position = event.position - layout.header.origin();
             let hovered = self.header.hovered;
@@ -1524,7 +1556,6 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
             if hovered != self.header.hovered {
                 cx.request_redraw();
             }
-            cx.request_redraw();
             if let Some(HeaderAction::Click(column)) = action
                 && let Some(message) = &self.on_column_click
             {
@@ -1533,7 +1564,31 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
             if matches!(action, Some(HeaderAction::Resize(_))) {
                 self.sync(font, &metrics);
             }
-            return;
+            if self.header_mouse || down || over_header {
+                return;
+            }
+        }
+        if matches!(
+            event.kind,
+            PointerKind::Enter | PointerKind::Move | PointerKind::Leave
+        ) {
+            let hovered = if event.kind != PointerKind::Leave
+                && event.inside
+                && layout.rows.contains(event.position)
+            {
+                let y = event.position.y - layout.rows.y;
+                let index = self.core.top() + (y / row) as usize;
+                match self.display_row(index) {
+                    Some(DisplayRow::Item(item)) => Some(item),
+                    _ => None,
+                }
+            } else {
+                None
+            };
+            if hovered != self.hovered {
+                self.hovered = hovered;
+                cx.request_redraw();
+            }
         }
         if self.style != ListViewStyle::Report {
             if !down {

@@ -168,6 +168,8 @@ pub struct TreeView<M> {
     roots: Vec<NodeId>,
     rows: Vec<Row>,
     selected: Option<NodeId>,
+    /// The node under the pointer (hot tracking; no hover painting in Classic).
+    hovered: Option<NodeId>,
     vscroll: Scroll,
     hscroll: Scroll,
     images: Option<ImageList>,
@@ -233,6 +235,7 @@ impl<M: 'static> TreeView<M> {
             roots: Vec::new(),
             rows: Vec::new(),
             selected: None,
+            hovered: None,
             vscroll: Scroll::new(Orientation::Vertical),
             hscroll: Scroll::new(Orientation::Horizontal),
             images: None,
@@ -992,8 +995,23 @@ impl<M: 'static> TreeView<M> {
             }
             let selected = show && self.selected == Some(row.id);
             let drop_here = show && self.drop_target == Some(row.id);
+            let has_hot = cx.part_named("TreeView.Item.Hot").is_some();
+            let hovered = has_hot && !selected && !drop_here && self.hovered == Some(row.id);
+            let hot_text = cx.text_color_named("TreeView.Item.Hot", s.window_text);
+            // XP Explorer's tree hot state is a link (navy and underlined); Vista's is
+            // a pale blue rounded box with the normal text colour.
+            let hot_link = hot_text != s.window_text;
             let (image, label) = self.parts(row, y, height, font);
             let label = label.translate(Point::new(x0, 0));
+            let image = image.map(|r| r.translate(Point::new(x0, 0)));
+            let left = image.map_or(label.x, |r| r.x);
+            let sel_rect = Rect::new(left, label.y, label.right() - left, label.height);
+            // Classic has no selection part and keeps its label-only fill rect.
+            let selection_rect = if cx.part_named("TreeView.Item.Selected").is_some() {
+                sel_rect
+            } else {
+                label
+            };
             if let (Some(image), Some(list)) = (image, &self.images) {
                 let index = if self.selected == Some(row.id) {
                     node.data.selected_image.or(node.data.image)
@@ -1001,19 +1019,27 @@ impl<M: 'static> TreeView<M> {
                     node.data.image
                 };
                 if let Some(picture) = index.and_then(|i| list.get(i)) {
-                    let dest = image.translate(Point::new(x0, 0));
                     if node.data.dimmed {
-                        cx.disabled_image(dest.origin(), picture);
+                        cx.disabled_image(image.origin(), picture);
                     } else {
-                        cx.image(dest, picture);
+                        cx.image(image, picture);
                     }
                 }
             }
-            if (selected || drop_here) && !cx.nine_slice_named("TreeView.Item.Selected", label) {
-                cx.list().fill_rect(label, sel_back);
+            let fallback = if selected || drop_here {
+                !cx.nine_slice_named("TreeView.Item.Selected", selection_rect)
+            } else if hovered && !hot_link {
+                !cx.nine_slice_named("TreeView.Item.Hot", sel_rect)
+            } else {
+                false
+            };
+            if fallback {
+                cx.list().fill_rect(selection_rect, sel_back);
             }
             let color = if selected || drop_here {
                 sel_text
+            } else if hovered {
+                hot_text
             } else if self.base.enabled {
                 s.window_text
             } else {
@@ -1034,13 +1060,20 @@ impl<M: 'static> TreeView<M> {
             } else {
                 let mut style = cx.ui_style();
                 style.bold = node.data.bold;
+                let text_x = label.x + LABEL_TEXT;
+                let text_width = cx.measure(&node.data.caption, style).width;
                 cx.text(
-                    Point::new(label.x + LABEL_TEXT, text_y),
+                    Point::new(text_x, text_y),
                     &node.data.caption,
                     color,
                     style,
                     None,
                 );
+                if hovered && hot_link {
+                    let underline_y = text_y + row_height(font) - 3;
+                    cx.list()
+                        .fill_rect(Rect::new(text_x, underline_y, text_width, 1), hot_text);
+                }
             }
             if self.focused
                 && self.selected == Some(row.id)
@@ -1261,6 +1294,25 @@ impl<M: 'static> WidgetImpl<M> for TreeView<M> {
         let metrics = cx.metrics;
         let (area, vbar, hbar) = self.sync(font, &metrics);
         let down = event.kind == PointerKind::Down;
+        if matches!(
+            event.kind,
+            PointerKind::Enter | PointerKind::Move | PointerKind::Leave
+        ) {
+            let hovered = if event.kind != PointerKind::Leave
+                && event.inside
+                && area.contains(event.position)
+            {
+                let height = self.row_height(font, &metrics);
+                let index = self.top_row() + ((event.position.y - area.y) / height) as usize;
+                self.rows.get(index).map(|row| row.id)
+            } else {
+                None
+            };
+            if hovered != self.hovered {
+                self.hovered = hovered;
+                cx.request_redraw();
+            }
+        }
         if down && self.editing.is_some() {
             self.commit_edit(cx);
         }

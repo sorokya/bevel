@@ -16,13 +16,13 @@ pub use imp::run;
 mod imp {
     use std::{
         env, fs,
-        io::{BufRead as _, BufReader, Write as _},
+        io::{BufRead as _, BufReader, ErrorKind, Write as _},
         net::Shutdown,
         os::unix::{net::UnixStream, process::CommandExt as _},
         path::{Path, PathBuf},
-        process::{Child, Command, Stdio},
+        process::{Child, Command, ExitStatus, Stdio},
         thread,
-        time::{Duration, Instant},
+        time::{Duration, Instant, SystemTime, UNIX_EPOCH},
     };
 
     use crate::{Result, target_dir};
@@ -66,10 +66,36 @@ commands:
           download the pinned official QXL 0.1-21 XPDM package (SHA-256 checked)
           and extract its XP/Vista x86 driver into target/vm/drivers/<guest>/
 
+session lock (docs/testing.md §5):
+  lock <owner> [--wait <seconds>] [--force]
+          take the exclusive session lock for every guest. It is created atomically
+          as <vm dir>/session.lock and records the owner, the UTC time and the host.
+          If another owner holds it, wait up to --wait seconds (default 0) and then
+          fail with the holder and when it was taken. A lock older than 2 hours is
+          reported as stale; --force breaks only a stale lock.
+  unlock <owner> [--force]
+          release the lock, but only if <owner> holds it; --force releases any
+          holder with a warning.
+  lock-status
+          print the holder (and its age and staleness) or `free`.
+  session <owner> [--wait <seconds>] -- <command...>
+          take the lock, run the command with BEVEL_VM_OWNER=<owner>, and release
+          the lock when it exits (including on error).
+  status [xp|vista]
+          read-only: print whether each guest (or one guest) is running, suspended or
+          stopped, and who holds the session lock
+  list
+          read-only: list the guests created under the VM directory and their state
+
+  create, start, shot, input, stop, suspend and driver need the lock and read the
+  owner from BEVEL_VM_OWNER; they refuse to run unless that matches the holder.
+  `help`, `status`, `list` and `lock-status` are read-only and need no lock.
+
 environment:
   BEVEL_VM_DIR     VM directory (default: <target>/vm); set it when the VMs live
                    elsewhere, e.g. BEVEL_VM_DIR=~/VMs/bevel
   BEVEL_VM_DISPLAY display backend for `start` (default: gtk; `sdl` or `none` also work)
+  BEVEL_VM_OWNER   the session-lock owner required by the commands that change a guest
 
 a suspended guest keeps its open desktop, so captures can continue after a resume.";
 
@@ -101,6 +127,12 @@ a suspended guest keeps its open desktop, so captures can continue after a resum
             Some(("stop", rest)) => stop(rest),
             Some(("suspend", rest)) => suspend(rest),
             Some(("driver", rest)) => driver(rest),
+            Some(("lock", rest)) => lock(rest),
+            Some(("unlock", rest)) => unlock(rest),
+            Some(("lock-status", rest)) => lock_status(rest),
+            Some(("session", rest)) => session(rest),
+            Some(("status", rest)) => status(rest),
+            Some(("list", rest)) => list(rest),
             Some(("-h" | "--help" | "help", _)) => {
                 println!("{USAGE}");
                 Ok(())
@@ -216,7 +248,604 @@ a suspended guest keeps its open desktop, so captures can continue after a resum
         }
     }
 
+    /// The exclusive session lock shared by every guest. It lives in the VM root, not in a
+    /// guest directory, because two agents must not drive XP and Vista at the same time.
+    const SESSION_LOCK: &str = "session.lock";
+    /// A lock older than this is reported as stale. It is never broken automatically: only an
+    /// explicit `--force` does that, so a slow capture session cannot lose its lock.
+    const STALE_SECS: u64 = 2 * 60 * 60;
+    /// The owner name a mutating command must match. `vm session` sets it for its child.
+    const OWNER_ENV: &str = "BEVEL_VM_OWNER";
+
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    struct SessionLock {
+        owner: String,
+        /// Unix seconds (UTC), so an age and a readable time need no clock API beyond
+        /// `SystemTime`; no PID is recorded, so host reboots do not invalidate the file.
+        taken: u64,
+        host: String,
+    }
+
+    impl SessionLock {
+        fn read(dir: &Path) -> Result<Option<Self>> {
+            let path = dir.join(SESSION_LOCK);
+            let text = match fs::read_to_string(&path) {
+                Ok(text) => text,
+                Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+                Err(error) => {
+                    return Err(format!("cannot read {}: {error}", path.display()).into());
+                }
+            };
+            match Self::parse(&text) {
+                Some(lock) => Ok(Some(lock)),
+                None => Err(format!(
+                    "{} is unreadable (another process may be creating it, or it is corrupt); \
+                     retry, or remove it with `cargo xtask vm unlock <owner> --force`",
+                    path.display()
+                )
+                .into()),
+            }
+        }
+
+        fn parse(text: &str) -> Option<Self> {
+            let mut owner = None;
+            let mut taken = None;
+            let mut host = None;
+            for line in text.lines() {
+                let Some((key, value)) = line.split_once('=') else {
+                    continue;
+                };
+                match key.trim() {
+                    "owner" => owner = Some(value.trim().to_owned()),
+                    "taken" => taken = value.trim().parse::<u64>().ok(),
+                    "host" => host = Some(value.trim().to_owned()),
+                    _ => {}
+                }
+            }
+            Some(Self {
+                owner: owner.filter(|owner| !owner.is_empty())?,
+                taken: taken?,
+                host: host.filter(|host| !host.is_empty())?,
+            })
+        }
+
+        fn age(&self, now: u64) -> u64 {
+            now.saturating_sub(self.taken)
+        }
+
+        fn is_stale(&self, now: u64) -> bool {
+            self.age(now) >= STALE_SECS
+        }
+
+        /// "held by `alice` on host since 2026-12-14 10:22:31 UTC (12 minutes ago)", plus the
+        /// stale warning. Used by every refusal and by `lock-status`.
+        fn describe(&self, now: u64) -> String {
+            let age = self.age(now);
+            let mut text = format!(
+                "held by `{}` on {} since {} ({})",
+                self.owner,
+                self.host,
+                format_utc(self.taken),
+                human_age(age)
+            );
+            if age >= STALE_SECS {
+                text.push_str(
+                    "; STALE: older than 2 hours, so `cargo xtask vm unlock <owner> --force` \
+                     or `lock <owner> --force` breaks it",
+                );
+            }
+            text
+        }
+    }
+
+    fn now_secs() -> u64 {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_secs())
+            .unwrap_or(0)
+    }
+
+    fn hostname() -> String {
+        env::var("HOSTNAME")
+            .ok()
+            .or_else(|| fs::read_to_string("/proc/sys/kernel/hostname").ok())
+            .map(|name| name.trim().to_owned())
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| "unknown-host".to_owned())
+    }
+
+    /// A readable UTC time for the lock file. Days-to-civil is Howard Hinnant's algorithm,
+    /// which avoids a date crate for one line of output.
+    fn format_utc(seconds: u64) -> String {
+        let days = (seconds / 86_400) as i64;
+        let day_seconds = seconds % 86_400;
+        let (year, month, day) = civil_from_days(days);
+        format!(
+            "{year:04}-{month:02}-{day:02} {:02}:{:02}:{:02} UTC",
+            day_seconds / 3_600,
+            (day_seconds % 3_600) / 60,
+            day_seconds % 60
+        )
+    }
+
+    fn civil_from_days(days: i64) -> (i64, u32, u32) {
+        let z = days + 719_468;
+        let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+        let doe = (z - era * 146_097) as u64;
+        let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+        let year = yoe as i64 + era * 400;
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        let mp = (5 * doy + 2) / 153;
+        let day = (doy - (153 * mp + 2) / 5 + 1) as u32;
+        let month = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+        (if month <= 2 { year + 1 } else { year }, month, day)
+    }
+
+    fn human_age(seconds: u64) -> String {
+        match seconds {
+            0..=5 => "just now".to_owned(),
+            6..=59 => format!("{seconds} seconds ago"),
+            60..=3_599 => {
+                let minutes = seconds / 60;
+                format!(
+                    "{minutes} minute{} ago",
+                    if minutes == 1 { "" } else { "s" }
+                )
+            }
+            3_600..=172_799 => {
+                let hours = seconds / 3_600;
+                let minutes = (seconds % 3_600) / 60;
+                format!(
+                    "{hours} hour{}{} ago",
+                    if hours == 1 { "" } else { "s" },
+                    if minutes == 0 {
+                        String::new()
+                    } else {
+                        format!(" {minutes} min")
+                    }
+                )
+            }
+            _ => {
+                let days = seconds / 86_400;
+                format!("{days} day{} ago", if days == 1 { "" } else { "s" })
+            }
+        }
+    }
+
+    fn validate_owner(owner: &str) -> Result {
+        if owner.is_empty() {
+            return Err("the session-lock owner cannot be empty".into());
+        }
+        if owner.chars().any(char::is_whitespace) {
+            return Err(format!(
+                "the session-lock owner `{owner}` contains whitespace; use one word, e.g. \
+                 `agent-a`"
+            )
+            .into());
+        }
+        if owner.contains('=') {
+            return Err(format!("the session-lock owner `{owner}` cannot contain `=`").into());
+        }
+        Ok(())
+    }
+
+    fn write_lock(dir: &Path, lock: &SessionLock) -> std::io::Result<()> {
+        let path = dir.join(SESSION_LOCK);
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)?;
+        write!(
+            file,
+            "owner={}\ntaken={}\nhost={}\n",
+            lock.owner, lock.taken, lock.host
+        )?;
+        file.sync_all()?;
+        Ok(())
+    }
+
+    /// Take the lock, or wait for the current holder. `force` breaks a stale lock only; a fresh
+    /// holder must be released with `unlock <owner> --force`, which warns.
+    fn acquire_lock(dir: &Path, owner: &str, wait: Duration, force: bool) -> Result<SessionLock> {
+        validate_owner(owner)?;
+        fs::create_dir_all(dir)?;
+        let deadline = Instant::now() + wait;
+        loop {
+            let lock = SessionLock {
+                owner: owner.to_owned(),
+                taken: now_secs(),
+                host: hostname(),
+            };
+            match write_lock(dir, &lock) {
+                Ok(()) => return Ok(lock),
+                Err(error) if error.kind() == ErrorKind::AlreadyExists => {
+                    let now = now_secs();
+                    let Some(held) = SessionLock::read(dir)? else {
+                        // The holder released between the failed create and the read; retry.
+                        continue;
+                    };
+                    if force {
+                        if !held.is_stale(now) {
+                            return Err(format!(
+                                "the session lock is {}. It is not stale, so --force will not \
+                                 break it; wait for that session, or use `cargo xtask vm unlock \
+                                 {} --force` when you know it is gone",
+                                held.describe(now),
+                                held.owner
+                            )
+                            .into());
+                        }
+                        eprintln!(
+                            "warning: breaking the stale session lock {}",
+                            held.describe(now)
+                        );
+                        match fs::remove_file(dir.join(SESSION_LOCK)) {
+                            Ok(()) => continue,
+                            Err(error) if error.kind() == ErrorKind::NotFound => continue,
+                            Err(error) => {
+                                return Err(format!(
+                                    "cannot break {}: {error}",
+                                    dir.join(SESSION_LOCK).display()
+                                )
+                                .into());
+                            }
+                        }
+                    }
+                    if Instant::now() >= deadline {
+                        return Err(format!(
+                            "the session lock is {}.\n\
+                             Wait for that session to finish, or take it with `--wait <seconds>`:\n\
+                             \x20 cargo xtask vm lock {owner} --wait 1800",
+                            held.describe(now)
+                        )
+                        .into());
+                    }
+                    let remaining = deadline.saturating_duration_since(Instant::now());
+                    thread::sleep(remaining.min(Duration::from_millis(200)));
+                }
+                Err(error) => {
+                    return Err(format!(
+                        "cannot create {}: {error}",
+                        dir.join(SESSION_LOCK).display()
+                    )
+                    .into());
+                }
+            }
+        }
+    }
+
+    /// Release the lock if `owner` holds it (or any holder with `force`, after a warning).
+    fn release_lock(dir: &Path, owner: &str, force: bool) -> Result {
+        let held = match SessionLock::read(dir) {
+            Ok(Some(held)) => held,
+            Ok(None) => {
+                println!("the session lock is free; nothing to unlock");
+                return Ok(());
+            }
+            Err(error) if force => {
+                eprintln!("warning: {error}; removing the unreadable lock with --force");
+                match fs::remove_file(dir.join(SESSION_LOCK)) {
+                    Ok(()) => {
+                        println!("removed the unreadable session lock");
+                        return Ok(());
+                    }
+                    Err(error) if error.kind() == ErrorKind::NotFound => {
+                        println!("the session lock is free; nothing to unlock");
+                        return Ok(());
+                    }
+                    Err(error) => return Err(error.into()),
+                }
+            }
+            Err(error) => return Err(error),
+        };
+        let now = now_secs();
+        if held.owner != owner {
+            if !force {
+                return Err(format!(
+                    "the session lock is {}; you are `{owner}`. Run `cargo xtask vm unlock {}` \
+                     as that owner, or `cargo xtask vm unlock {owner} --force` only if that \
+                     session is gone",
+                    held.describe(now),
+                    held.owner
+                )
+                .into());
+            }
+            eprintln!(
+                "warning: `{owner}` is force-releasing the session lock {}",
+                held.describe(now)
+            );
+        }
+        fs::remove_file(dir.join(SESSION_LOCK))?;
+        println!("released the session lock held by `{}`", held.owner);
+        Ok(())
+    }
+
+    /// Every command that changes a guest (creation, install, boot, input, screenshot, stop,
+    /// suspend) calls this before it touches QEMU. The owner comes from `BEVEL_VM_OWNER`, which
+    /// `vm session` sets for its child.
+    fn require_lock(command: &str) -> Result {
+        let dir = vm_root()?;
+        let owner = env::var(OWNER_ENV).ok();
+        require_lock_in(&dir, command, owner.as_deref())
+    }
+
+    fn require_lock_in(dir: &Path, command: &str, owner: Option<&str>) -> Result {
+        let Some(owner) = owner.filter(|owner| !owner.trim().is_empty()) else {
+            return Err(format!(
+                "`cargo xtask vm {command}` changes a guest, so it needs the exclusive session \
+                 lock, but {OWNER_ENV} is not set.\n\
+                 Take the lock and run inside it:\n\
+                 \x20 cargo xtask vm lock <owner> --wait 1800\n\
+                 \x20 {OWNER_ENV}=<owner> cargo xtask vm {command} ...\n\
+                 or: cargo xtask vm session <owner> -- cargo xtask vm {command} ...\n\
+                 (docs/testing.md §5)"
+            )
+            .into());
+        };
+        let now = now_secs();
+        match SessionLock::read(dir)? {
+            None => Err(format!(
+                "`cargo xtask vm {command}` is refused: no session lock is held. Take it first:\n\
+                 \x20 cargo xtask vm lock {owner} --wait 1800"
+            )
+            .into()),
+            Some(held) if held.owner == owner => Ok(()),
+            Some(held) => Err(format!(
+                "`cargo xtask vm {command}` is refused: the session lock is {}, not `{owner}`. \
+                 Only the holder may drive the guests; wait for it to finish, or use \
+                 `cargo xtask vm session {owner} -- ...` instead of a separate lock",
+                held.describe(now)
+            )
+            .into()),
+        }
+    }
+
+    fn parse_seconds(value: &str, what: &str) -> Result<Duration> {
+        value
+            .parse::<u64>()
+            .map(Duration::from_secs)
+            .map_err(|_| format!("{what} needs a number of seconds, not `{value}`").into())
+    }
+
+    fn lock(args: &[String]) -> Result {
+        let mut rest = args.iter();
+        let owner = rest
+            .next()
+            .ok_or("usage: cargo xtask vm lock <owner> [--wait <seconds>] [--force]")?;
+        let mut wait = Duration::ZERO;
+        let mut force = false;
+        while let Some(arg) = rest.next() {
+            match arg.as_str() {
+                "--wait" => {
+                    wait = parse_seconds(rest.next().ok_or("--wait needs seconds")?, "--wait")?;
+                }
+                "--force" => force = true,
+                other => {
+                    return Err(format!(
+                        "unexpected `{other}`\n\nusage: cargo xtask vm lock <owner> \
+                         [--wait <seconds>] [--force]"
+                    )
+                    .into());
+                }
+            }
+        }
+        let dir = vm_root()?;
+        let held = acquire_lock(&dir, owner, wait, force)?;
+        println!(
+            "session lock taken by `{}` on {} at {}; release it with `cargo xtask vm unlock {}`",
+            held.owner,
+            held.host,
+            format_utc(held.taken),
+            held.owner
+        );
+        Ok(())
+    }
+
+    fn unlock(args: &[String]) -> Result {
+        let mut rest = args.iter();
+        let owner = rest
+            .next()
+            .ok_or("usage: cargo xtask vm unlock <owner> [--force]")?;
+        let mut force = false;
+        for arg in rest {
+            match arg.as_str() {
+                "--force" => force = true,
+                other => {
+                    return Err(format!(
+                        "unexpected `{other}`\n\nusage: cargo xtask vm unlock <owner> [--force]"
+                    )
+                    .into());
+                }
+            }
+        }
+        let dir = vm_root()?;
+        release_lock(&dir, owner, force)
+    }
+
+    fn lock_status(args: &[String]) -> Result {
+        if let Some(other) = args.first() {
+            return Err(
+                format!("unexpected `{other}`\n\nusage: cargo xtask vm lock-status").into(),
+            );
+        }
+        let dir = vm_root()?;
+        match SessionLock::read(&dir)? {
+            Some(held) => println!("session lock {}", held.describe(now_secs())),
+            None => println!("free"),
+        }
+        Ok(())
+    }
+
+    /// Read-only guest state, for deciding whether a lock is even needed.
+    fn guest_state(vm: &Vm) -> String {
+        if let Some(pid) = read_pid(vm)
+            && Path::new(&format!("/proc/{pid}")).exists()
+        {
+            return format!("running (pid {pid})");
+        }
+        if vm.marker().is_file() {
+            "suspended".to_owned()
+        } else {
+            "stopped".to_owned()
+        }
+    }
+
+    fn status(args: &[String]) -> Result {
+        let guests: Vec<Guest> = match args {
+            [] => vec![Guest::Xp, Guest::Vista],
+            [name] => vec![Guest::parse(name)?],
+            _ => return Err("usage: cargo xtask vm status [xp|vista]".into()),
+        };
+        let root = vm_root()?;
+        let held = SessionLock::read(&root)?;
+        for guest in guests {
+            let vm = Vm::new(guest)?;
+            if vm.disk().is_file() {
+                println!(
+                    "{}: {} ({})",
+                    guest.name(),
+                    guest_state(&vm),
+                    vm.dir.display()
+                );
+            } else {
+                println!(
+                    "{}: not created (no {}; run `cargo xtask vm create {} --iso <path>`)",
+                    guest.name(),
+                    vm.disk().display(),
+                    guest.name()
+                );
+            }
+        }
+        match held {
+            Some(held) => println!("session lock {}", held.describe(now_secs())),
+            None => println!("session lock free"),
+        }
+        Ok(())
+    }
+
+    fn list(args: &[String]) -> Result {
+        if let Some(other) = args.first() {
+            return Err(format!("unexpected `{other}`\n\nusage: cargo xtask vm list").into());
+        }
+        let root = vm_root()?;
+        let mut guests = Vec::new();
+        if root.is_dir() {
+            for entry in fs::read_dir(&root)? {
+                let entry = entry?;
+                if !entry.file_type()?.is_dir() {
+                    continue;
+                }
+                let Ok(guest) = Guest::parse(&entry.file_name().to_string_lossy()) else {
+                    continue;
+                };
+                let vm = Vm::new(guest)?;
+                if vm.disk().is_file() {
+                    guests.push(vm);
+                }
+            }
+        }
+        guests.sort_by_key(|vm| vm.guest.name());
+        if guests.is_empty() {
+            println!(
+                "no reference VMs in {}; run `cargo xtask vm create` first",
+                root.display()
+            );
+            return Ok(());
+        }
+        for vm in guests {
+            println!("{}: {}", vm.guest.name(), guest_state(&vm));
+        }
+        Ok(())
+    }
+
+    /// `vm session` holds the lock across a whole scripted session and always releases it on a
+    /// normal return or an error. Ctrl+C kills this process (and its child) before a Rust
+    /// destructor can run, so the lock can survive a hard interrupt; `unlock <owner>` clears it.
+    fn session(args: &[String]) -> Result {
+        let mut rest = args.iter();
+        let owner = rest
+            .next()
+            .ok_or("usage: cargo xtask vm session <owner> [--wait <seconds>] -- <command...>")?;
+        let mut wait = Duration::ZERO;
+        let mut command = Vec::new();
+        while let Some(arg) = rest.next() {
+            match arg.as_str() {
+                "--wait" => {
+                    wait = parse_seconds(rest.next().ok_or("--wait needs seconds")?, "--wait")?;
+                }
+                "--" => {
+                    command.extend(rest.by_ref());
+                    break;
+                }
+                other => {
+                    return Err(format!(
+                        "unexpected `{other}` before `--`\n\nusage: cargo xtask vm session \
+                         <owner> [--wait <seconds>] -- <command...>"
+                    )
+                    .into());
+                }
+            }
+        }
+        let (program, command) = command
+            .split_first()
+            .ok_or("vm session needs a command after `--`")?;
+
+        let dir = vm_root()?;
+        let held = acquire_lock(&dir, owner, wait, false)?;
+        println!(
+            "session lock taken by `{}` on {} at {}; running `{}` with {OWNER_ENV}={}",
+            held.owner,
+            held.host,
+            format_utc(held.taken),
+            program,
+            held.owner
+        );
+
+        struct Guard {
+            dir: PathBuf,
+            owner: String,
+            active: bool,
+        }
+        impl Guard {
+            fn release(&mut self) -> Result {
+                if !self.active {
+                    return Ok(());
+                }
+                self.active = false;
+                release_lock(&self.dir, &self.owner, false)
+            }
+        }
+        impl Drop for Guard {
+            fn drop(&mut self) {
+                if self.active {
+                    self.active = false;
+                    if let Err(error) = release_lock(&self.dir, &self.owner, false) {
+                        eprintln!("warning: could not release the session lock: {error}");
+                    }
+                }
+            }
+        }
+
+        let mut guard = Guard {
+            dir,
+            owner: held.owner,
+            active: true,
+        };
+        let status: std::io::Result<ExitStatus> = Command::new(program)
+            .args(command)
+            .env(OWNER_ENV, &guard.owner)
+            .status();
+        let released = guard.release();
+        let status = status.map_err(|error| format!("cannot run `{program}`: {error}"))?;
+        released?;
+        if !status.success() {
+            return Err(format!("`{program}` exited with {status}").into());
+        }
+        Ok(())
+    }
+
     fn create(args: &[String]) -> Result {
+        require_lock("create")?;
         let mut rest = args.iter();
         let name = rest
             .next()
@@ -286,6 +915,7 @@ a suspended guest keeps its open desktop, so captures can continue after a resum
     }
 
     fn start(args: &[String]) -> Result {
+        require_lock("start")?;
         let (vm, options) = StartOptions::parse(args)?;
         if !vm.disk().is_file() {
             return Err(format!(
@@ -907,6 +1537,7 @@ a suspended guest keeps its open desktop, so captures can continue after a resum
     }
 
     fn shot(args: &[String]) -> Result {
+        require_lock("shot")?;
         let mut rest = args.iter();
         let name = rest
             .next()
@@ -1106,6 +1737,7 @@ a suspended guest keeps its open desktop, so captures can continue after a resum
     }
 
     fn input(args: &[String]) -> Result {
+        require_lock("input")?;
         let mut rest = args.iter();
         let name = rest
             .next()
@@ -1250,13 +1882,19 @@ a suspended guest keeps its open desktop, so captures can continue after a resum
     }
 
     fn click(qmp: &mut Qmp, button: &str) -> Result {
-        let events = [true, false].map(|down| {
-            format!(
+        // A down/up pair in one QMP batch can be coalesced by the XP tablet stack and
+        // never becomes a click; send the press and release as separate events.
+        for down in [true, false] {
+            let event = format!(
                 "{{\"type\":\"btn\",\"data\":{{\"down\":{down},\"button\":{}}}}}",
                 json(button)
-            )
-        });
-        send_events(qmp, &events)
+            );
+            send_events(qmp, &[event])?;
+            if down {
+                thread::sleep(Duration::from_millis(80));
+            }
+        }
+        Ok(())
     }
 
     fn send_keys(qmp: &mut Qmp, codes: &[String]) -> Result {
@@ -1399,6 +2037,7 @@ a suspended guest keeps its open desktop, so captures can continue after a resum
     }
 
     fn stop(args: &[String]) -> Result {
+        require_lock("stop")?;
         let mut rest = args.iter();
         let name = rest.next().ok_or("usage: cargo xtask vm stop <xp|vista>")?;
         let vm = Vm::load(name)?;
@@ -1481,6 +2120,7 @@ a suspended guest keeps its open desktop, so captures can continue after a resum
     }
 
     fn suspend(args: &[String]) -> Result {
+        require_lock("suspend")?;
         let mut rest = args.iter();
         let name = rest
             .next()
@@ -1761,6 +2401,7 @@ a suspended guest keeps its open desktop, so captures can continue after a resum
     }
 
     fn driver(args: &[String]) -> Result {
+        require_lock("driver")?;
         let mut rest = args.iter();
         let name = rest
             .next()
@@ -2455,6 +3096,283 @@ a suspended guest keeps its open desktop, so captures can continue after a resum
             fs::write(dir.join("qxl.inf"), "[Version]\nDriverVer = x\n[q.NTx86]\n")
                 .expect("inf without Vista");
             assert!(verify_driver_dir(&dir, Guest::Vista).is_err());
+            let _ = fs::remove_dir_all(dir);
+        }
+
+        // --- Session lock -----------------------------------------------------------
+
+        /// The child half of the command-path tests below. It runs the real command
+        /// dispatcher in a fresh process (so `BEVEL_VM_DIR` and `BEVEL_VM_OWNER` can be
+        /// set without the unsafe-in-edition-2024 `env::set_var`) and records the result
+        /// for the parent to assert. `qemu-img` is a shell script, so no QEMU is needed.
+        const LOCK_PROBE: &str = "BEVEL_VM_LOCK_TEST";
+
+        #[test]
+        fn lock_probe_child() {
+            let Ok(scenario) = env::var(LOCK_PROBE) else {
+                return;
+            };
+            let dir = PathBuf::from(env::var("BEVEL_VM_DIR").expect("BEVEL_VM_DIR"));
+            let iso = PathBuf::from(env::var("BEVEL_VM_TEST_ISO").expect("installer ISO"));
+            let create = || {
+                run(&[
+                    "create".to_owned(),
+                    "xp".to_owned(),
+                    "--iso".to_owned(),
+                    iso.to_string_lossy().into_owned(),
+                ])
+            };
+            let result = match scenario.as_str() {
+                "create_refused" | "create_wrong_owner" => create()
+                    .expect_err("create must be refused without the matching lock")
+                    .to_string(),
+                "start_refused" => run(&["start".to_owned(), "xp".to_owned()])
+                    .expect_err("start must be refused without the lock")
+                    .to_string(),
+                "create_allowed" => {
+                    create().expect("create inside the matching lock");
+                    assert!(
+                        dir.join("xp").join("disk.qcow2").is_file(),
+                        "the fake qemu-img wrote the disk"
+                    );
+                    String::new()
+                }
+                other => panic!("unknown lock probe scenario `{other}`"),
+            };
+            fs::write(dir.join("probe-result"), result).expect("record the probe result");
+        }
+
+        fn probe(
+            dir: &Path,
+            scenario: &str,
+            owner: Option<&str>,
+            path_prefix: Option<&Path>,
+        ) -> std::process::Output {
+            let iso = dir.join("installer.iso");
+            fs::write(&iso, b"not a real ISO").expect("fake installer ISO");
+            let mut command = Command::new(env::current_exe().expect("test binary"));
+            command
+                .arg("lock_probe_child")
+                .arg("--test-threads=1")
+                .env(LOCK_PROBE, scenario)
+                .env("BEVEL_VM_DIR", dir)
+                .env("BEVEL_VM_TEST_ISO", &iso)
+                .env_remove("BEVEL_VM_OWNER");
+            if let Some(owner) = owner {
+                command.env(OWNER_ENV, owner);
+            }
+            if let Some(prefix) = path_prefix {
+                let path = env::var("PATH").unwrap_or_default();
+                command.env("PATH", format!("{}:{path}", prefix.display()));
+            }
+            command.output().expect("run the lock probe")
+        }
+
+        fn fake_qemu_img(dir: &Path) -> PathBuf {
+            use std::os::unix::fs::PermissionsExt as _;
+
+            let bin = dir.join("bin");
+            fs::create_dir_all(&bin).expect("fake bin directory");
+            let script = bin.join("qemu-img");
+            fs::write(
+                &script,
+                "#!/bin/sh\nfor arg in \"$@\"; do case \"$arg\" in *.qcow2) out=$arg;; esac; done\n\
+                 : > \"$out\"\n",
+            )
+            .expect("fake qemu-img");
+            let mut permissions = fs::metadata(&script).expect("script").permissions();
+            permissions.set_mode(0o755);
+            fs::set_permissions(&script, permissions).expect("executable script");
+            bin
+        }
+
+        fn probe_result(dir: &Path, output: &std::process::Output) -> String {
+            assert!(
+                output.status.success(),
+                "probe failed:\nstdout: {}\nstderr: {}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            fs::read_to_string(dir.join("probe-result")).expect("probe result")
+        }
+
+        #[test]
+        fn lock_create_hold_wait_and_unlock() {
+            let dir = test_dir("lock-basic");
+            let taken = acquire_lock(&dir, "alice", Duration::ZERO, false).expect("take");
+            assert_eq!(taken.owner, "alice");
+            assert!(!taken.host.is_empty());
+            let read = SessionLock::read(&dir).expect("read").expect("held");
+            assert_eq!(read, taken);
+            assert!(read.age(now_secs()) < 60);
+
+            let error = acquire_lock(&dir, "bob", Duration::ZERO, false)
+                .expect_err("a second owner is refused")
+                .to_string();
+            assert!(error.contains("alice"), "{error}");
+            assert!(error.contains("since"), "{error}");
+
+            let started = Instant::now();
+            let error = acquire_lock(&dir, "bob", Duration::from_millis(300), false)
+                .expect_err("the wait expires")
+                .to_string();
+            assert!(started.elapsed() >= Duration::from_millis(250), "{error}");
+            assert!(error.contains("alice"), "{error}");
+
+            let error = release_lock(&dir, "bob", false)
+                .expect_err("only the holder releases")
+                .to_string();
+            assert!(error.contains("alice") && error.contains("bob"), "{error}");
+
+            release_lock(&dir, "alice", false).expect("release");
+            assert!(SessionLock::read(&dir).expect("read").is_none());
+            let _ = fs::remove_dir_all(dir);
+        }
+
+        #[test]
+        fn lock_wait_succeeds_when_the_holder_releases() {
+            let dir = test_dir("lock-wait");
+            acquire_lock(&dir, "alice", Duration::ZERO, false).expect("take");
+            let holder = dir.clone();
+            let release = thread::spawn(move || {
+                thread::sleep(Duration::from_millis(150));
+                release_lock(&holder, "alice", false).expect("release");
+            });
+            let taken = acquire_lock(&dir, "bob", Duration::from_secs(3), false)
+                .expect("the waiter takes the lock after the release");
+            assert_eq!(taken.owner, "bob");
+            release.join().expect("holder thread");
+            release_lock(&dir, "bob", false).expect("release bob");
+            let _ = fs::remove_dir_all(dir);
+        }
+
+        #[test]
+        fn stale_locks_are_reported_and_only_force_breaks_them() {
+            let dir = test_dir("lock-stale");
+            let old = now_secs() - STALE_SECS - 60;
+            write_lock(
+                &dir,
+                &SessionLock {
+                    owner: "alice".to_owned(),
+                    taken: old,
+                    host: "test-host".to_owned(),
+                },
+            )
+            .expect("write an old lock");
+            let now = now_secs();
+            let held = SessionLock::read(&dir).expect("read").expect("held");
+            assert!(held.is_stale(now));
+            assert!(
+                held.describe(now).contains("STALE"),
+                "{}",
+                held.describe(now)
+            );
+
+            let error = acquire_lock(&dir, "bob", Duration::ZERO, false)
+                .expect_err("a stale lock is not broken automatically")
+                .to_string();
+            assert!(error.contains("STALE"), "{error}");
+            assert!(error.contains("alice"), "{error}");
+
+            let taken = acquire_lock(&dir, "bob", Duration::ZERO, true).expect("--force breaks");
+            assert_eq!(taken.owner, "bob");
+            release_lock(&dir, "bob", false).expect("release");
+            let _ = fs::remove_dir_all(dir);
+        }
+
+        #[test]
+        fn force_does_not_break_a_fresh_lock() {
+            let dir = test_dir("lock-force-fresh");
+            acquire_lock(&dir, "alice", Duration::ZERO, false).expect("take");
+            let error = acquire_lock(&dir, "bob", Duration::ZERO, true)
+                .expect_err("--force only breaks stale locks")
+                .to_string();
+            assert!(error.contains("not stale"), "{error}");
+            release_lock(&dir, "alice", false).expect("release");
+            let _ = fs::remove_dir_all(dir);
+        }
+
+        #[test]
+        fn unlock_force_releases_another_holder_or_a_corrupt_file() {
+            let dir = test_dir("lock-unlock-force");
+            acquire_lock(&dir, "alice", Duration::ZERO, false).expect("take");
+            release_lock(&dir, "bob", true).expect("--force releases any holder");
+            assert!(SessionLock::read(&dir).expect("read").is_none());
+
+            fs::write(dir.join(SESSION_LOCK), "owner=alice\nnot a complete lock\n")
+                .expect("corrupt lock");
+            release_lock(&dir, "bob", true).expect("--force removes a corrupt file");
+            assert!(!dir.join(SESSION_LOCK).exists());
+            let _ = fs::remove_dir_all(dir);
+        }
+
+        #[test]
+        fn lock_owner_must_be_one_word() {
+            let dir = test_dir("lock-owner");
+            assert!(acquire_lock(&dir, "", Duration::ZERO, false).is_err());
+            let error = acquire_lock(&dir, "two words", Duration::ZERO, false)
+                .expect_err("whitespace is refused")
+                .to_string();
+            assert!(error.contains("whitespace"), "{error}");
+            let _ = fs::remove_dir_all(dir);
+        }
+
+        #[test]
+        fn mutating_commands_require_the_matching_owner() {
+            let dir = test_dir("lock-enforce");
+            let error = require_lock_in(&dir, "shot", None)
+                .expect_err("no owner is refused")
+                .to_string();
+            assert!(error.contains(OWNER_ENV), "{error}");
+            let error = require_lock_in(&dir, "shot", Some("alice"))
+                .expect_err("no lock is refused")
+                .to_string();
+            assert!(error.contains("no session lock"), "{error}");
+
+            acquire_lock(&dir, "alice", Duration::ZERO, false).expect("take");
+            let error = require_lock_in(&dir, "shot", Some("bob"))
+                .expect_err("the wrong owner is refused")
+                .to_string();
+            assert!(error.contains("alice"), "{error}");
+            require_lock_in(&dir, "shot", Some("alice")).expect("the holder may shoot");
+            release_lock(&dir, "alice", false).expect("release");
+            let _ = fs::remove_dir_all(dir);
+        }
+
+        #[test]
+        fn command_paths_refuse_without_the_lock_and_create_runs_with_it() {
+            let dir = test_dir("lock-command");
+            let bin = fake_qemu_img(&dir);
+
+            let output = probe(&dir, "create_refused", Some("alice"), Some(&bin));
+            let result = probe_result(&dir, &output);
+            assert!(result.contains("no session lock"), "{result}");
+            assert!(!dir.join("xp").exists(), "create did not run qemu-img");
+
+            let output = probe(&dir, "start_refused", Some("alice"), Some(&bin));
+            let result = probe_result(&dir, &output);
+            assert!(result.contains("no session lock"), "{result}");
+
+            acquire_lock(&dir, "alice", Duration::ZERO, false).expect("take");
+            let output = probe(&dir, "create_wrong_owner", Some("bob"), Some(&bin));
+            let result = probe_result(&dir, &output);
+            assert!(result.contains("alice"), "{result}");
+            assert!(
+                !dir.join("xp").exists(),
+                "the wrong owner did not run qemu-img"
+            );
+
+            let output = probe(&dir, "create_allowed", Some("alice"), Some(&bin));
+            let result = probe_result(&dir, &output);
+            assert!(result.is_empty(), "{result}");
+            assert!(dir.join("xp").join("disk.qcow2").is_file());
+            assert_eq!(
+                SessionLock::read(&dir).expect("read").expect("held").owner,
+                "alice",
+                "the child does not release the parent's lock"
+            );
+
+            release_lock(&dir, "alice", false).expect("release");
             let _ = fs::remove_dir_all(dir);
         }
     }

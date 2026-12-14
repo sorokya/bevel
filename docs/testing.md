@@ -745,6 +745,46 @@ Keep an untracked `target/reference/INDEX.md` beside the images saying what each
 archived references. Then compare the theme's output with those images side by side; the images
 themselves stay out of git.
 
+### The exclusive session lock
+
+The XP and Vista guests are shared, so only one capture session may drive them at a time. Every
+command that changes guest state or sends input — `create`, `start`, `shot`, `input`, `stop`,
+`suspend` and `driver` (it writes the shared driver directory) — requires the exclusive session
+lock. Read-only commands (`help`, `status`, `list`, `lock-status`) do not. The lock is
+`<VM dir>/session.lock`, created atomically in the VM root (not per guest), and records the
+owner, the UTC time it was taken and the host.
+
+```sh
+BEVEL_VM_DIR=~/VMs/bevel cargo xtask vm lock <owner> --wait 1800
+BEVEL_VM_DIR=~/VMs/bevel BEVEL_VM_OWNER=<owner> cargo xtask vm start xp
+# ... vm shot / vm input ...
+# restore the guest to how you found it (below)
+BEVEL_VM_DIR=~/VMs/bevel BEVEL_VM_OWNER=<owner> cargo xtask vm suspend xp
+BEVEL_VM_DIR=~/VMs/bevel cargo xtask vm unlock <owner>
+```
+
+`lock <owner> [--wait <secs>]` waits for the holder for up to `--wait` seconds (default 0) and
+then fails with the holder's name, host and when it was taken. `lock-status` prints the holder
+or `free`. `unlock <owner>` releases it only if the owner matches; `unlock <owner> --force`
+releases any holder and prints a warning. A lock older than two hours is reported as **stale**,
+but it is never broken automatically: break it with `lock <owner> --force` (stale locks only)
+or `unlock <owner> --force`.
+
+The mutating commands read the owner from `BEVEL_VM_OWNER` and refuse unless it matches the
+holder. The shorthand for a whole session is:
+
+```sh
+cargo xtask vm session <owner> -- cargo xtask vm shot xp target/reference/xp/start-menu.png
+```
+
+`vm session` takes the lock, sets `BEVEL_VM_OWNER=<owner>` for the child, and releases the lock
+when the command exits, including on an error. Ctrl+C kills the process before a destructor
+runs, so after a hard interrupt check `lock-status` and `unlock <owner>` if needed.
+
+A run must restore the guest before it suspends and unlocks: close every window it opened and
+put the scheme back to the default (XP Luna Blue / Vista Basic). The next agent must find the
+desktop it would have found at the start, not the previous agent's capture state.
+
 ### Suspend and resume
 
 A reference session leaves the guest's desktop open, so the VMs are suspended instead of shut
@@ -785,9 +825,11 @@ same QEMU version. If a resume fails after a QEMU upgrade, `cargo xtask vm start
 boots normally from the disk as the suspended guest left it. `vm start` waits about a second
 after a resume, so `vm shot` and `vm input` immediately afterwards see the repainted desktop.
 
-Agents capturing references must follow the whole session workflow: `cargo xtask vm start
-<vm>` → capture with `vm shot`/`vm input` → restore the guest to how they found it (close every
-window they opened, put the scheme back to the default Luna Blue / Vista Basic) → `cargo xtask
-vm suspend <vm>`. Never leave a guest running or modified. When the VMs live outside the
-repository, set `BEVEL_VM_DIR`, e.g. `BEVEL_VM_DIR=~/VMs/bevel cargo xtask vm suspend xp`;
-`cargo xtask vm …` works the same way with it set.
+Agents capturing references must follow the whole session workflow: take the session lock →
+`cargo xtask vm start <vm>` → capture with `vm shot`/`vm input` → restore the guest to how they
+found it (close every window they opened, put the scheme back to the default Luna Blue / Vista
+Basic) → `cargo xtask vm suspend <vm>` → `cargo xtask vm unlock <owner>`. Never leave a guest
+running or modified, and never unlock before the guest is suspended and restored. When the VMs
+live outside the repository, set `BEVEL_VM_DIR`, e.g.
+`BEVEL_VM_DIR=~/VMs/bevel cargo xtask vm suspend xp`; `cargo xtask vm …` works the same way
+with it set.

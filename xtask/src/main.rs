@@ -59,6 +59,22 @@ reference VMs (docs/testing.md; Linux only):
           CPU or RAM and resumes with its desktop intact
   vm driver <xp|vista> [--out <dir>] [--force]
           download and verify the pinned QXL XPDM driver for the guest
+  vm lock <owner> [--wait <seconds>] [--force]
+          take the exclusive session lock for both guests; waits for the holder if already
+          taken, reports a lock older than 2 hours as stale, and --force breaks a stale lock
+  vm unlock <owner> [--force]
+          release the lock if <owner> holds it; --force releases any holder with a warning
+  vm lock-status
+          print the session-lock holder (with its age and staleness) or `free`
+  vm session <owner> [--wait <seconds>] -- <command...>
+          take the lock, run the command with BEVEL_VM_OWNER set, and release it on exit
+  vm status [xp|vista]
+          read-only: running, suspended or stopped, plus the session-lock holder
+  vm list
+          read-only: list the created guests and their state
+
+  create, start, shot, input, stop, suspend and driver need the session lock and refuse
+  unless BEVEL_VM_OWNER matches the holder (docs/testing.md §5).
 
 options:
   --example <names>  example packages to build, comma-separated (default: hello); web
@@ -75,7 +91,8 @@ environment:
   GITHUB_STEP_SUMMARY  size: the report is also appended to this file
   BEVEL_VM_DIR       VM directory (default: target/vm); set it when the VMs live elsewhere,
                      e.g. BEVEL_VM_DIR=~/VMs/bevel
-  BEVEL_VM_DISPLAY   display backend for `vm start` (default: gtk; sdl or none also work)";
+  BEVEL_VM_DISPLAY   display backend for `vm start` (default: gtk; sdl or none also work)
+  BEVEL_VM_OWNER     session-lock owner required by the commands that change a guest";
 
 /// wasm-opt flags for the WebAssembly features rustc enables by default on wasm32.
 const WASM_OPT_FEATURES: &[&str] = &[

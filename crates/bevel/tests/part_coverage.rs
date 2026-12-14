@@ -875,6 +875,9 @@ const PART_FALLBACKS: &[&str] = &[
     // Vista separates its icon/check gutter with an etched line; XP's menus have no gutter
     // line, and `paint_popup` draws it only when the active theme defines the part.
     "Menu.Gutter.Normal",
+    // XP Explorer has no hot row in Details view; ListView draws it only when the theme
+    // defines the part (Vista's Aero Basic pale-blue hot cell).
+    "ListView.Item.Hot",
 ];
 
 #[test]

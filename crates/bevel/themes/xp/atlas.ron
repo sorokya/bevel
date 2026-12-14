@@ -8,7 +8,7 @@
 // exactly what runtime recoloring understands: lerp(role A, role B, blend) * shade.
 AtlasRecipe(
     width: 512,
-    height: 268,
+    height: 286,
     parts: {
         "Window.Frame.Resizable": [
             // 4 px resizable-window frame. The top slices stay transparent so the
@@ -1996,18 +1996,35 @@ RoundedRect(
                 rect: (x: 0, y: 0, width: 13, height: 13),
                 fill: Gradient(
                     rect: (x: 0, y: 0, width: 13, height: 13),
-                    direction: Vertical,
+                    direction: Diagonal,
                     stops: [
-                        (at: 0.200, role: "checkbox_hot_top"),
-                        (at: 0.730, role: "checkbox_hot_bottom"),
+                        (at: 0.200, role: "checkbox_face_top"),
+                        (at: 0.730, role: "checkbox_face_bottom"),
                     ],
                 ),
-                border: (role: "checkbox_hot_border", width: 1),
+                border: (role: "checkbox_border", width: 1),
             ),
             RoundedRect(
                 rect: (x: 1, y: 1, width: 11, height: 11),
-                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
-                border: (role: "checkbox_hot_ring", width: 1),
+                fill: Gradient(
+                    rect: (x: 1, y: 1, width: 11, height: 11),
+                    direction: Diagonal,
+                    stops: [
+                        (at: 0.000, role: "checkbox_hot_top"),
+                        (at: 1.000, role: "checkbox_hot_bottom"),
+                    ],
+                ),
+            ),
+            RoundedRect(
+                rect: (x: 3, y: 3, width: 7, height: 7),
+                fill: Gradient(
+                    rect: (x: 3, y: 3, width: 7, height: 7),
+                    direction: Diagonal,
+                    stops: [
+                        (at: 0.200, role: "checkbox_face_top"),
+                        (at: 0.730, role: "checkbox_face_bottom"),
+                    ],
+                ),
             ),
         ],
         "Button.CheckBox.UncheckedPressed": [
@@ -2015,18 +2032,13 @@ RoundedRect(
                 rect: (x: 0, y: 0, width: 13, height: 13),
                 fill: Gradient(
                     rect: (x: 0, y: 0, width: 13, height: 13),
-                    direction: Vertical,
+                    direction: Diagonal,
                     stops: [
-                        (at: 0.200, role: "checkbox_pressed_top"),
-                        (at: 0.730, role: "checkbox_pressed_bottom"),
+                        (at: 0.000, role: "checkbox_pressed_top"),
+                        (at: 1.000, role: "checkbox_pressed_bottom"),
                     ],
                 ),
-                border: (role: "checkbox_hot_border", width: 1),
-            ),
-            RoundedRect(
-                rect: (x: 1, y: 1, width: 11, height: 11),
-                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
-                border: (role: "checkbox_hot_ring", width: 1),
+                border: (role: "checkbox_border", width: 1),
             ),
         ],
         "Button.CheckBox.UncheckedDisabled": [
@@ -2066,20 +2078,37 @@ RoundedRect(
                 rect: (x: 0, y: 0, width: 13, height: 13),
                 fill: Gradient(
                     rect: (x: 0, y: 0, width: 13, height: 13),
-                    direction: Vertical,
+                    direction: Diagonal,
                     stops: [
-                        (at: 0.200, role: "checkbox_hot_top"),
-                        (at: 0.730, role: "checkbox_hot_bottom"),
+                        (at: 0.200, role: "checkbox_face_top"),
+                        (at: 0.730, role: "checkbox_face_bottom"),
                     ],
                 ),
-                border: (role: "checkbox_hot_border", width: 1),
+                border: (role: "checkbox_border", width: 1),
             ),
             RoundedRect(
                 rect: (x: 1, y: 1, width: 11, height: 11),
-                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
-                border: (role: "checkbox_hot_ring", width: 1),
+                fill: Gradient(
+                    rect: (x: 1, y: 1, width: 11, height: 11),
+                    direction: Diagonal,
+                    stops: [
+                        (at: 0.000, role: "checkbox_hot_top"),
+                        (at: 1.000, role: "checkbox_hot_bottom"),
+                    ],
+                ),
             ),
-            Pattern(
+            RoundedRect(
+                rect: (x: 3, y: 3, width: 7, height: 7),
+                fill: Gradient(
+                    rect: (x: 3, y: 3, width: 7, height: 7),
+                    direction: Diagonal,
+                    stops: [
+                        (at: 0.200, role: "checkbox_face_top"),
+                        (at: 0.730, role: "checkbox_face_bottom"),
+                    ],
+                ),
+            ),
+                    Pattern(
                 at: (2, 2),
                 rows: ["........c", ".......cc", "......cc.", "a....cc..", "aa..cc...", ".aacc....", "..bb.....", "...b.....", "........."],
                 colors: { "a": (role: "checkbox_mark_dark"), "b": (role: "checkbox_mark"), "c": (role: "checkbox_mark_light") },
@@ -2090,20 +2119,15 @@ RoundedRect(
                 rect: (x: 0, y: 0, width: 13, height: 13),
                 fill: Gradient(
                     rect: (x: 0, y: 0, width: 13, height: 13),
-                    direction: Vertical,
+                    direction: Diagonal,
                     stops: [
-                        (at: 0.200, role: "checkbox_pressed_top"),
-                        (at: 0.730, role: "checkbox_pressed_bottom"),
+                        (at: 0.000, role: "checkbox_pressed_top"),
+                        (at: 1.000, role: "checkbox_pressed_bottom"),
                     ],
                 ),
-                border: (role: "checkbox_hot_border", width: 1),
+                border: (role: "checkbox_border", width: 1),
             ),
-            RoundedRect(
-                rect: (x: 1, y: 1, width: 11, height: 11),
-                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
-                border: (role: "checkbox_hot_ring", width: 1),
-            ),
-            Pattern(
+                    Pattern(
                 at: (2, 2),
                 rows: ["........c", ".......cc", "......cc.", "a....cc..", "aa..cc...", ".aacc....", "..bb.....", "...b.....", "........."],
                 colors: { "a": (role: "checkbox_mark_dark"), "b": (role: "checkbox_mark"), "c": (role: "checkbox_mark_light") },
@@ -3221,6 +3245,12 @@ RoundedRect(
                 ),
             ),
         ],
+        "TreeView.Item.Hot": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 16, height: 14),
+                fill: Solid((role: "window")),
+            ),
+        ],
         "TreeView.Glyph.Closed": [
             RoundedRect(
                 rect: (x: 0, y: 0, width: 9, height: 9),
@@ -3253,7 +3283,6 @@ RoundedRect(
         "Header.Item.Normal": [
             RoundedRect(
                 rect: (x: 0, y: 0, width: 24, height: 18),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Gradient(
                     rect: (x: 0, y: 0, width: 24, height: 18),
                     direction: Vertical,
@@ -3268,7 +3297,6 @@ RoundedRect(
         "Header.Item.Hot": [
             RoundedRect(
                 rect: (x: 0, y: 0, width: 24, height: 18),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Gradient(
                     rect: (x: 0, y: 0, width: 24, height: 18),
                     direction: Vertical,
@@ -3287,7 +3315,6 @@ RoundedRect(
         "Header.Item.Pressed": [
             RoundedRect(
                 rect: (x: 0, y: 0, width: 24, height: 18),
-                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Gradient(
                     rect: (x: 0, y: 0, width: 24, height: 18),
                     direction: Vertical,
