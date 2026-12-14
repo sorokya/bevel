@@ -6,6 +6,7 @@
 //! toolbar, menus and topics are original; the window's shape is the only historical
 //! reference.
 
+#[path = "../../shared/help_content.rs"]
 mod content;
 mod glyphs;
 mod topic;

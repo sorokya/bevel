@@ -1,6 +1,6 @@
 //! The bundled help topics: an original, hand-written guide to bevel.
 //!
-//! The bodies use a tiny markup that [`crate::topic`] parses:
+//! The bodies use a tiny markup that the topic renderer parses:
 //!
 //! - a blank line separates paragraphs;
 //! - `## ` starts a subheading, `- ` a bullet and a fenced block (three backticks) a code

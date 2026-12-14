@@ -21,6 +21,7 @@ mod command_window;
 mod cpu;
 mod debug;
 mod disasm;
+mod dynamic_help;
 #[path = "../../shared/eval.rs"]
 mod eval;
 mod find_files;
@@ -64,6 +65,7 @@ use check::{Diagnostic, Severity};
 use find_files::{FindFilesDialog, FindFilesState, LookIn};
 use quick_watch::{QuickWatchAction, QuickWatchDialog, WatchRow};
 
+use dynamic_help::{HelpMsg, HelpSystem, HelpWindow};
 use new_project::{Mode as NewItemMode, NewProjectAction, NewProjectDialog};
 use options::{OptionsAction, OptionsDialog, WorkbenchOptionsState};
 use solution::{
@@ -279,6 +281,19 @@ impl Kind {
             Kind::CheckBox => "System.Windows.Forms.CheckBox",
             Kind::Timer => "System.Windows.Forms.Timer",
             Kind::MainMenu => "System.Windows.Forms.MainMenu",
+        }
+    }
+
+    /// The Dynamic Help component name for this kind.
+    fn help_key(self) -> &'static str {
+        match self {
+            Kind::Form => "Form",
+            Kind::Button => "Button",
+            Kind::Label => "Label",
+            Kind::TextBox => "TextBox",
+            Kind::CheckBox => "CheckBox",
+            Kind::Timer => "Timer",
+            Kind::MainMenu => "MainMenu",
         }
     }
 }
@@ -781,6 +796,8 @@ pub enum Msg {
     Server(server_explorer::Event),
     /// A user action in the Macro Explorer.
     Macro(macro_explorer::Event),
+    /// A help window action: Dynamic Help, Contents/Index/Search, topic tabs or history.
+    Help(HelpMsg),
 }
 
 pub struct Workbench {
@@ -918,6 +935,8 @@ pub struct Workbench {
     solution_model: SolutionModel,
     /// The Add Reference dialog, while it is open.
     reference_dialog: Option<AddReferenceDialog>,
+    /// The VS2002 help system: Dynamic Help, Contents/Index/Search and topic tabs.
+    help: HelpSystem,
     /// The file the Properties window describes, when a file is selected.
     property_file: Option<String>,
     /// A file dialog opened by Add Reference's Browse button.
@@ -1535,11 +1554,21 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
             "&Help",
             Menu::new()
                 .item(
-                    item("&Contents", Msg::Status("Help Contents"))
+                    item("&Contents", Msg::Help(HelpMsg::Show(HelpWindow::Contents)))
                         .shortcut(Shortcut::key(Key::F(1))),
                 )
-                .item(item("&Index", Msg::Status("Help Index")))
-                .item(item("&Search", Msg::Status("Help Search")))
+                .item(item("&Index", Msg::Help(HelpMsg::Show(HelpWindow::Index))))
+                .item(item(
+                    "&Search",
+                    Msg::Help(HelpMsg::Show(HelpWindow::Search)),
+                ))
+                .item(
+                    item(
+                        "&Dynamic Help",
+                        Msg::Help(HelpMsg::Show(HelpWindow::Dynamic)),
+                    )
+                    .shortcut(Shortcut::new(Key::F(1), Modifiers::CTRL)),
+                )
                 .separator()
                 .item(item("&About Bevel Workbench", Msg::About).image(icon::HELP)),
         )
@@ -3214,6 +3243,8 @@ impl Workbench {
         self.redraw_start(ui);
         let name = self.components[self.selected].name.clone();
         ui[self.status].set_text(0, format!("Selected: {name}"));
+        let kind = self.components[self.selected].kind.help_key();
+        self.help.set_component(ui, kind);
     }
 
     fn apply_property(&mut self, ui: &mut Ui<Msg>, id: PropertyId, value: &Value) {
@@ -3909,6 +3940,8 @@ impl Workbench {
             let name = self.components[self.selected].name.clone();
             ui[self.status].set_text(0, format!("Selected: {name}"));
         }
+        let kind = self.components[self.selected].kind.help_key();
+        self.help.set_component(ui, kind);
     }
 
     fn delete_selection(&mut self, ui: &mut Ui<Msg>) {
@@ -3935,6 +3968,8 @@ impl Workbench {
         let what = names.join(", ");
         ui[self.status].set_text(0, format!("Deleted {what}"));
         log::info!(target: "workbench", "Deleted {what}");
+        let kind = self.components[self.selected].kind.help_key();
+        self.help.set_component(ui, kind);
     }
 
     fn next_name(&self, kind: Kind) -> String {
@@ -3992,6 +4027,8 @@ impl Workbench {
         self.refresh_edit_menu(ui);
         ui[self.status].set_text(0, format!("Placed {name} on Form1"));
         log::info!(target: "workbench", "Placed {name}");
+        let kind = self.components[self.selected].kind.help_key();
+        self.help.set_component(ui, kind);
     }
 
     fn restore(&mut self, ui: &mut Ui<Msg>, snapshot: Snapshot) {
@@ -4021,6 +4058,8 @@ impl Workbench {
         self.sync_design(ui);
         self.refresh_inspector(ui);
         self.refresh_edit_menu(ui);
+        let kind = self.components[self.selected].kind.help_key();
+        self.help.set_component(ui, kind);
     }
 
     fn undo(&mut self, ui: &mut Ui<Msg>) {
@@ -4061,6 +4100,7 @@ impl Workbench {
         self.sync_design(ui);
         self.refresh_inspector(ui);
         self.refresh_theme_menu(ui);
+        self.help.retheme(ui);
         let text = if choice == ThemeChoice::Classic {
             // The fresh window's first status line, so switching back matches it.
             "Ready".to_owned()
@@ -4115,6 +4155,11 @@ impl Workbench {
             "watch" => self.watch_panel,
             "callstack" => self.callstack_panel,
             "breakpoints" => self.breakpoints_panel,
+            "dynamic_help" => self.help.dynamic_panel(),
+            "help_contents" => self.help.contents_panel(),
+            "help_index" => self.help.index_panel(),
+            "help_search" => self.help.search_panel(),
+            "help_search_results" => self.help.results_panel(),
             _ => return None,
         })
     }
@@ -4190,6 +4235,11 @@ impl Workbench {
             "watch",
             "callstack",
             "breakpoints",
+            "dynamic_help",
+            "help_contents",
+            "help_index",
+            "help_search",
+            "help_search_results",
         ] {
             let host = self.pane_host(id);
             if ui[host].panel_state(id) == Some(DockPanelState::Floating)
@@ -4731,6 +4781,37 @@ impl Workbench {
         ui[self.status].set_text(1, format!("Ln {line}, Col {column}, Ch {ch}"));
     }
 
+    /// The Dynamic Help context for a document or tool-window activation.
+    fn update_help_context(&mut self, ui: &mut Ui<Msg>, id: &str) {
+        match id {
+            "designer" => {
+                let kind = self.components[self.selected].kind.help_key();
+                self.help.set_component(ui, kind);
+            }
+            "code" => self.update_help_word(ui),
+            "start" => self.help.set_page(ui, "start"),
+            "solution" => self.help.set_window(ui, "solution"),
+            "class" => self.help.set_window(ui, "class"),
+            "task" => self.help.set_window(ui, "task"),
+            "output" => self.help.set_window(ui, "output"),
+            "properties" => self.help.set_window(ui, "properties"),
+            _ => {
+                if id.starts_with("help_") {
+                    self.help.set_page(ui, "help");
+                }
+            }
+        }
+    }
+
+    /// Reads the editor's caret word; a caret move is the user action that changes the
+    /// Dynamic Help links.
+    fn update_help_word(&mut self, ui: &mut Ui<Msg>) {
+        let text = ui[self.code].text().to_owned();
+        let caret = ui[self.code].caret();
+        let word = dynamic_help::word_at(&text, caret);
+        self.help.set_word(ui, &word);
+    }
+
     /// Activates the next (or previous) open document, skipping closed ones.
     fn cycle_document(&self, ui: &mut Ui<Msg>, forward: bool) {
         let documents = [
@@ -4786,6 +4867,7 @@ impl Workbench {
             }
             _ => {}
         }
+        self.help.set_page(ui, "start");
     }
 
     /// Logs the pushpin of every docked left pane, in window pixels, for `desktop-drive`
@@ -5772,6 +5854,22 @@ impl Application for Workbench {
             .size(WINDOW.0, WINDOW.1)
             .menu(main_menu(ThemeChoice::Classic))
             .on_context_menu(Msg::ContextMenu)
+            .on_key(|event| {
+                if !event.pressed {
+                    return None;
+                }
+                if event.modifiers.alt && !event.modifiers.ctrl {
+                    return match event.key {
+                        Key::Left => Some(Msg::Help(HelpMsg::Back)),
+                        Key::Right => Some(Msg::Help(HelpMsg::Forward)),
+                        _ => None,
+                    };
+                }
+                if event.key == Key::Enter && !event.modifiers.ctrl {
+                    return Some(Msg::Help(HelpMsg::Enter));
+                }
+                None
+            })
             .on_close(Msg::Exit);
 
         // The standard and build toolbars, flat like the Office XP-era bars VS2002 used.
@@ -5836,6 +5934,19 @@ impl Application for Workbench {
                     ToolButton::new("Help")
                         .image(icon::HELP)
                         .on_click(|| Msg::Status("Help")),
+                )
+                .button(ToolButton::separator())
+                .button(
+                    ToolButton::new("Back")
+                        .image(icon::BACK)
+                        .hint("Back (Alt+Left)")
+                        .on_click(|| Msg::Help(HelpMsg::Back)),
+                )
+                .button(
+                    ToolButton::new("Forward")
+                        .image(icon::FORWARD)
+                        .hint("Forward (Alt+Right)")
+                        .on_click(|| Msg::Help(HelpMsg::Forward)),
                 ),
         );
         let build_bar = form.add(
@@ -6235,6 +6346,10 @@ impl Application for Workbench {
         );
         form.ui().dock_new_group(properties_panel, DockSide::Right);
 
+        // Help: Dynamic Help joins the Properties group; Contents/Index/Search join the
+        // top-right group and start closed until the Help menu opens them.
+        let help = HelpSystem::build(form.ui(), outer, solution_panel, images.clone());
+
         // Bottom: Output, Task List and Find Results.
         let (output_panel, output) = form.ui().dock_tool(
             outer,
@@ -6501,6 +6616,7 @@ impl Application for Workbench {
             property_file: None,
             reference_browse: false,
             reference_file: false,
+            help,
             add_item_file: false,
             command,
             server: server_explorer,
@@ -6890,7 +7006,8 @@ impl Application for Workbench {
                 self.refresh_view_checks(ui);
             }
             Msg::DockActivate(id) => {
-                ui[self.status].set_text(0, id);
+                ui[self.status].set_text(0, id.clone());
+                self.update_help_context(ui, &id);
             }
             Msg::DockState(id, state) => {
                 ui[self.status].set_text(0, format!("{id} {}", state.name()));
@@ -7132,6 +7249,7 @@ impl Application for Workbench {
                     self.solution_model.selected = Some(key.clone());
                     self.open_solution_entry(ui, &key, true);
                 }
+                self.help.set_window(ui, "solution");
             }
             Msg::ProjectMenu(command, key) => self.solution_menu_command(ui, command, &key),
             Msg::ShowAllFiles => {
@@ -7198,7 +7316,10 @@ impl Application for Workbench {
                     self.update(Msg::EditorContextMenu(point), ui);
                 }
             }
-            Msg::Class(node) => self.class_changed(ui, node),
+            Msg::Class(node) => {
+                self.class_changed(ui, node);
+                self.help.set_window(ui, "class");
+            }
             Msg::ClassActivated => self.open_class_node(ui),
             Msg::ClassSort(sort) => {
                 self.class_sort = sort;
@@ -7302,7 +7423,11 @@ impl Application for Workbench {
                 self.schedule_outline(ui);
             }
             Msg::CodeScrolled => {}
-            Msg::CodeCaret(_) => self.update_position(ui),
+            Msg::CodeCaret(_) => {
+                self.update_position(ui);
+                self.update_help_word(ui);
+            }
+            Msg::Help(message) => self.help.handle(message, ui),
         }
     }
 }

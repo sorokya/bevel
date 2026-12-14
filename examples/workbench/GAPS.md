@@ -469,3 +469,33 @@ aliases, command-line editing beyond the last line), a live data provider (the d
 schema and rows are fake), a Data Link advanced property editor and validation, and a real
 macro language/runtime (recording, editing and persistence are placeholders). The macro tree's
 Rename/Delete/New commands change only the demo model.
+
+### 21. Dynamic Help and the help tool windows (done)
+
+**Real behaviour.** Help → Dynamic Help (Ctrl+F1) opens a tool window tabbed with Properties.
+It lists context links under Help, Samples and Getting Started headings; the links follow the
+selected designer control, the word under the editor caret, the active tool window or the Start
+Page, and clicking one opens its topic in a document tab. Help → Contents, Index and Search
+open the remaining help windows beside Solution Explorer and Class View: a book tree with a
+collection filter, an incremental Look for list, and a word search with its filter, options
+and a Search Results pane (Title, Location, Rank). Topic tabs and the Web toolbar's Back and
+Forward walk the history.
+
+**Now (done 2026-12-14).** The workbench builds all of it from real widgets: a `Canvas` paints
+Dynamic Help's bold headers, original book glyphs and blue hot-underlined links and stores the
+hit rectangles it drew; `ComboBox`/`TreeView`/`Edit`/`ListBox`/`ListView`/`CheckBox`/`Button`
+fill the other windows, and every topic is a dock document. The topic renderer and the help
+viewer's original guide moved to `examples/shared/topic.rs` and
+`examples/shared/help_content.rs`; the workbench adds its own IDE topic table, so Contents and
+Search show both collections while the viewer keeps its exact contents and snapshots. The
+context is updated only from selection, caret and dock-activation messages, so the window does
+not poll or redraw when idle. Back/Forward are appended to the Standard toolbar, with
+Alt+Left/Right as the document shortcut.
+
+**Still wanted.** A compiled `.chm`-style help collection or a real F1 context map (the demo
+links are a small hand-written table), a documentation build over the actual API, filters
+derived from the project's language and references, external help providers and online
+content, a contents tree with synchronization between topics and the selected page, and search
+ranking or stemming beyond the simple word rules. The Index and Search columns and the Dynamic
+Help row metrics are recorded as Derived in `docs/milestones/M6.md`; no lossless Dynamic Help
+capture was available.

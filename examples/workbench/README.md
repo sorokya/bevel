@@ -97,6 +97,19 @@ View to reopen a closed pane, and Window → Reset Layout to restore the default
   (Macros → MyMacros → Module1 → RecordingModule / Samples → VSDebugger / Utilities). Its
   context menu has Run, Edit, Rename, Delete, New Module… and New Macro Project…; running a
   macro writes its sample output to Output.
+- **Help** is VS.NET 2002's help system. Help → Dynamic Help (Ctrl+F1) is a tab beside
+  Properties in the bottom-right group: a small Contents/Index/Search toolbar over bold **Help**,
+  **Samples** and **Getting Started** link groups, each link an original book glyph, blue text
+  and a hot underline. The links follow the selected designer control (Button → Button Class,
+  Button Members, Handling Button Events), the word under the code editor's caret (`Form` →
+  Form Class and friends), the active tool window (Solution Explorer, Class View, Task List,
+  Output, Properties) or the Start Page. Clicking a link opens a topic document with an original
+  body rendered by the shared `examples/shared/topic.rs` renderer. Contents, Index and Search
+  are tabs beside Solution Explorer and Class View: Contents filters a book tree by
+  `(no filter)`/`Visual C#`/`.NET Framework`, Index narrows its Look for list as the user types,
+  and Search has Look for, the filter, Search and the four options, filling a Search Results
+  bottom tool window with Title/Location/Rank. Back/Forward on the Standard toolbar (or
+  Alt+Left/Right) walk the topic history. All help context changes come from user actions.
 - **Properties** has the object combo, a Categorized/Alphabetic toolbar, a real
   [`PropertyGrid`] with category rows and a description pane, and the form/control properties.
   The grid uses the new categorized row API: category bands span both columns, expand and
@@ -327,6 +340,11 @@ and Vista UI faces and OFL-1.1 for the Vista menu/caption faces and bevel Mono. 
   a second connection through the four-page dialog, and `workbench_server_explorer*` and
   `workbench_datalink` snapshot the expanded tree and Classic dialog;
 - the Macro Explorer runs RecordingModule into Output and adds a module from its context menu;
+- Help → Dynamic Help follows a selected Button and the editor word `Form`, and clicking its
+  Button Class link opens the topic tab; the Index narrows as the user types and opens its
+  row; Search over `button` fills the Search Results window; the topic tabs walk Back and
+  Forward. `workbench_dynamic_help`, `_xp` and `_vista` show Dynamic Help with a Button Class
+  topic, and `workbench_search` shows Classic Search with results;
 - the New Project dialog updates its generated path as Name changes, More shows the extra
   solution row, and the second toolbar button switches the templates to small icons
   (`workbench_new_project`, `workbench_new_project_more`, `workbench_new_project_small`);

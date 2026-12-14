@@ -5,7 +5,10 @@
 use bevel::{DockSide, Key, Modifiers, Point, PropertyKind, TooltipOptions, testing::Harness};
 
 use super::{
-    ClassSort, Msg, Severity, ThemeChoice, WINDOW, Workbench, line_of, line_offset, outline,
+    ClassSort, Msg, Severity, ThemeChoice, WINDOW, Workbench,
+    dynamic_help::HelpMsg,
+    dynamic_help::HelpWindow,
+    line_of, line_offset, outline,
     solution::{ProjectCommand as SolutionCommand, ReferenceAction},
 };
 use std::time::Duration;
@@ -3008,4 +3011,157 @@ fn data_link_connection_controls_fit_the_page() {
     h.send(Msg::Server(super::server_explorer::Event::DataLinkResult(
         bevel::ModalResult::Cancel,
     )));
+}
+
+#[test]
+fn dynamic_help_follows_the_button_selection_and_opens_a_topic() {
+    let mut h = harness();
+    h.send(Msg::Help(HelpMsg::Show(HelpWindow::Dynamic)));
+    show_designer(&mut h);
+    let button = design_point(&mut h, 1);
+    h.click(button);
+    let titles = h.app().help.dynamic_titles();
+    assert!(titles.contains(&"Button Class"), "Button links: {titles:?}");
+    assert!(titles.contains(&"Button Members"));
+    assert!(titles.contains(&"Handling Button Events"));
+
+    // The link's own rectangle opens its topic document.
+    h.render();
+    let canvas = h.app().help.dynamic_canvas();
+    let rect = h.widget_rect(canvas).expect("Dynamic Help is laid out");
+    let link = h
+        .app()
+        .help
+        .link_rect(rect, "Button Class")
+        .expect("the Button Class link");
+    h.click(Point::new(
+        link.x + link.width / 2,
+        link.y + link.height / 2,
+    ));
+    h.render();
+    let active = h.app().help.current_topic().map(str::to_owned);
+    assert_eq!(active.as_deref(), Some("button-class"));
+}
+
+#[test]
+fn dynamic_help_follows_the_editor_word_form() {
+    let mut h = harness();
+    h.send(Msg::Help(HelpMsg::Show(HelpWindow::Dynamic)));
+    let doc = h.app().code_doc;
+    h.ui().activate_panel(doc);
+    let memo = h.app().code;
+    let text = h.ui()[memo].text().to_owned();
+    let index = line_start(&text, 7) + 18;
+    h.ui()[memo].set_caret(index);
+    h.ui()[memo].select(index, index);
+    h.focus_widget(memo);
+    h.send(Msg::CodeCaret(index));
+    assert_eq!(h.app().help.context_label(), "Form");
+    let titles = h.app().help.dynamic_titles();
+    assert!(titles.contains(&"Form Class"), "Form links: {titles:?}");
+    assert!(titles.contains(&"Form Members"));
+    h.send(Msg::Help(HelpMsg::Open("form-class")));
+    h.render();
+    assert_eq!(
+        h.app().help.current_topic(),
+        Some("form-class"),
+        "the Form Class tab is active"
+    );
+}
+
+#[test]
+fn index_narrows_as_the_user_types_and_opens_a_row() {
+    let mut h = harness();
+    h.send(Msg::Help(HelpMsg::Show(HelpWindow::Index)));
+    h.send(Msg::Help(HelpMsg::IndexTyped("Button Class".to_owned())));
+    let labels = h.app().help.index_labels();
+    assert!(
+        labels.iter().any(|label| label == "Button Class"),
+        "{labels:?}"
+    );
+    assert!(
+        !labels.iter().any(|label| label == "Docking"),
+        "the list narrows: {labels:?}"
+    );
+    h.press_key(Key::Enter, Modifiers::NONE);
+    h.render();
+    assert_eq!(
+        h.app().help.current_topic(),
+        Some("button-class"),
+        "the chosen row opens"
+    );
+}
+
+#[test]
+fn search_lists_results_in_the_search_results_window() {
+    let mut h = harness();
+    h.send(Msg::Help(HelpMsg::Show(HelpWindow::Search)));
+    let edit = h.app().help.search_edit();
+    h.ui()[edit].set_text("button");
+    h.send(Msg::Help(HelpMsg::SearchRun));
+    h.render();
+    let titles = h.app().help.search_titles();
+    assert!(titles.contains(&"Button Class"), "results: {titles:?}");
+    assert!(!titles.is_empty(), "the Search Results window has rows");
+    let results = h.app().help.results_panel();
+    let outer = h.app().outer;
+    assert!(
+        h.ui()[outer]
+            .active_panel_id()
+            .is_some_and(|id| id == "help_search_results"),
+        "Search Results is the active bottom tool window ({results:?})"
+    );
+    h.assert_snapshot("workbench_search");
+}
+
+#[test]
+fn topic_documents_walk_back_and_forward() {
+    let mut h = harness();
+    h.send(Msg::Help(HelpMsg::Open("button-class")));
+    h.send(Msg::Help(HelpMsg::Open("button-members")));
+    h.render();
+    assert_eq!(h.app().help.current_topic(), Some("button-members"));
+    h.send(Msg::Help(HelpMsg::Back));
+    h.render();
+    assert_eq!(h.app().help.current_topic(), Some("button-class"));
+    h.send(Msg::Help(HelpMsg::Forward));
+    h.render();
+    assert_eq!(h.app().help.current_topic(), Some("button-members"));
+}
+
+#[test]
+fn dynamic_help_and_a_topic_render_in_every_theme() {
+    let mut h = harness();
+    h.send(Msg::Help(HelpMsg::Show(HelpWindow::Dynamic)));
+    show_designer(&mut h);
+    let button = design_point(&mut h, 1);
+    h.click(button);
+    h.send(Msg::Help(HelpMsg::Open("button-class")));
+    for (theme, name) in [
+        (ThemeChoice::Classic, "workbench_dynamic_help"),
+        (ThemeChoice::Xp, "workbench_dynamic_help_xp"),
+        (ThemeChoice::Vista, "workbench_dynamic_help_vista"),
+    ] {
+        h.send(Msg::Theme(theme));
+        h.render();
+        h.assert_snapshot(name);
+    }
+    h.send(Msg::Theme(ThemeChoice::Classic));
+}
+
+#[test]
+fn contents_filters_the_book_tree_and_opens_a_page() {
+    let mut h = harness();
+    h.send(Msg::Help(HelpMsg::Show(HelpWindow::Contents)));
+    let tree = h.app().help.contents_tree();
+    assert!(h.ui()[tree].find("button-class").is_some());
+    h.send(Msg::Help(HelpMsg::ContentsFilter(Some(1))));
+    assert!(h.ui()[tree].find("button-class").is_some());
+    let button = h.ui()[tree].find("button-class").unwrap();
+    h.send(Msg::Help(HelpMsg::ContentsPicked(Some(button))));
+    h.render();
+    assert_eq!(h.app().help.current_topic(), Some("button-class"));
+    h.send(Msg::Help(HelpMsg::ContentsFilter(Some(2))));
+    assert!(h.ui()[tree].find("button-class").is_none());
+    assert!(h.ui()[tree].find("getting-started").is_some());
 }

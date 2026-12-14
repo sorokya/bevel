@@ -64,6 +64,15 @@ pub mod icon {
     pub const ERROR: usize = 65;
     /// The Task List's yellow build-warning badge.
     pub const WARNING: usize = 66;
+    /// Dynamic Help's Contents button: an open book.
+    pub const BOOK: usize = 67;
+    /// Dynamic Help's Index button: a short list.
+    pub const INDEX_LIST: usize = 68;
+    /// Search: a magnifier.
+    pub const SEARCH: usize = 69;
+    /// Topic history: left and right arrows.
+    pub const BACK: usize = 70;
+    pub const FORWARD: usize = 71;
 }
 
 /// The image for a browsable member: the kind's base symbol with an access overlay in the
@@ -251,6 +260,11 @@ fn glyphs() -> Vec<Image> {
     images.push(glyph_sort().image());
     images.push(glyph_error().image());
     images.push(glyph_warning().image());
+    images.push(glyph_book().image());
+    images.push(glyph_index_list().image());
+    images.push(glyph_search().image());
+    images.push(glyph_back().image());
+    images.push(glyph_forward().image());
     images
 }
 
@@ -1129,5 +1143,69 @@ fn glyph_break_all() -> Glyph {
         g.frame(x, 3, 4, 11, BLACK);
         g.fill(x + 1, 4, 2, 9, BLUE);
     }
+    g
+}
+
+/// An open book: two white pages either side of a dark spine.
+fn glyph_book() -> Glyph {
+    let mut g = Glyph::new();
+    g.frame(1, 3, 14, 10, DARK);
+    g.fill(2, 4, 12, 8, WHITE);
+    g.fill(7, 3, 2, 11, NAVY);
+    for row in [6, 8, 10] {
+        g.fill(3, row, 3, 1, SILVER);
+        g.fill(10, row, 3, 1, SILVER);
+    }
+    g
+}
+
+/// An index: bullet boxes beside three text rows.
+fn glyph_index_list() -> Glyph {
+    let mut g = Glyph::new();
+    for row in [2, 7, 12] {
+        g.fill(1, row, 2, 2, NAVY);
+        g.fill(5, row, 10, 1, BLACK);
+        g.fill(5, row + 2, 7, 1, SILVER);
+    }
+    g
+}
+
+/// A magnifier: a round lens with a short handle.
+fn glyph_search() -> Glyph {
+    let mut g = Glyph::new();
+    for y in 1..11 {
+        for x in 1..11 {
+            let dx = x - 5;
+            let dy = y - 5;
+            let d2 = dx * dx + dy * dy;
+            if (12..=20).contains(&d2) {
+                g.set(x, y, NAVY);
+            } else if d2 < 12 {
+                g.set(x, y, WHITE);
+            }
+        }
+    }
+    g.line((9, 9), (14, 14), DARK);
+    g.line((10, 9), (15, 14), DARK);
+    g
+}
+
+/// A left arrow with a stop bar: the topic history's Back command.
+fn glyph_back() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(2, 3, 2, 10, NAVY);
+    g.play(12, 3, 10, GREEN);
+    g.line((12, 3), (5, 8), DARK);
+    g.line((5, 8), (12, 13), DARK);
+    g
+}
+
+/// A right arrow with a stop bar: the topic history's Forward command.
+fn glyph_forward() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(12, 3, 2, 10, NAVY);
+    g.play(2, 3, 10, GREEN);
+    g.line((3, 3), (10, 8), DARK);
+    g.line((10, 8), (3, 13), DARK);
     g
 }
