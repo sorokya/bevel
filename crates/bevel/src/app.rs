@@ -2845,7 +2845,7 @@ impl<M: Send + 'static> Ui<M> {
     }
 
     /// Scrolls the widget's scroll box parents to show it (VCL's `AutoScrollInView`).
-    fn scroll_into_view(&mut self, form: FormId, id: WidgetId) {
+    pub(crate) fn scroll_into_view(&mut self, form: FormId, id: WidgetId) {
         let Some(mut rect) = self.widgets.get(id).map(|e| e.rect) else {
             return;
         };

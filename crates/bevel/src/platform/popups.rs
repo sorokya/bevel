@@ -153,6 +153,11 @@ impl<A: Application> Runner<A> {
                 let mut host =
                     Host::new(HostWindow::Winit(window.into()), HostKind::Popup(entry.id));
                 host.scale = scale;
+                #[cfg(all(feature = "accessibility", not(target_arch = "wasm32")))]
+                self.init_host_a11y(&mut host);
+                if let Some(window) = host.window.winit() {
+                    window.set_visible(true);
+                }
                 Some(host)
             }
             Err(error) => {
@@ -162,6 +167,11 @@ impl<A: Application> Runner<A> {
                 let mut host =
                     Host::new(HostWindow::Winit(window.into()), HostKind::Popup(entry.id));
                 host.scale = scale;
+                #[cfg(all(feature = "accessibility", not(target_arch = "wasm32")))]
+                self.init_host_a11y(&mut host);
+                if let Some(window) = host.window.winit() {
+                    window.set_visible(true);
+                }
                 Some(host)
             }
         }
@@ -418,6 +428,7 @@ fn native_popup(
     let attributes = unsafe {
         WindowAttributes::default()
             .with_title("popup")
+            .with_visible(false)
             .with_decorations(false)
             .with_surface_size(physical(entry.size, scale))
             .with_parent_window(handle)
@@ -477,6 +488,7 @@ fn fallback_popup(
         .with_x11_window_type(vec![WindowType::PopupMenu]);
     let attributes = WindowAttributes::default()
         .with_title("popup")
+        .with_visible(false)
         .with_decorations(false)
         .with_surface_size(size)
         .with_position(PhysicalPosition::new(rect.x * scale, rect.y * scale))

@@ -25,8 +25,8 @@ use crate::{
     text::{Font, TextStyle, ellipsize, measure},
     theme::{Edge, ThemeMetrics},
     widget::{
-        Accessible, Base, Cursor, EventCx, PointerEvent, PointerKind, Role, Wants, Widget,
-        common_widget_methods, sealed::WidgetImpl,
+        AccessibilityCx, Accessible, AccessibleChild, Base, Cursor, EventCx, PointerEvent,
+        PointerKind, Role, Wants, Widget, common_widget_methods, sealed::WidgetImpl,
     },
     widgets::{
         Alignment, Edit,
@@ -1018,6 +1018,84 @@ impl<M: 'static> WidgetImpl<M> for Grid<M> {
             checked: None,
             description: None,
         }
+    }
+
+    fn accessible_children(&self, cx: &AccessibilityCx<'_>) -> Vec<AccessibleChild> {
+        let layout = self.layout(cx.font, cx.metrics);
+        let rows = self.rows();
+        let cols = self.cols();
+        let mut out = Vec::new();
+        if rows == 0 || cols == 0 || layout.cells.width <= 0 || layout.cells.height <= 0 {
+            return out;
+        }
+        let selection = self.selection();
+        let in_selection = |row: usize, col: usize| {
+            selection.is_some_and(|((r0, c0), (r1, c1))| {
+                let (row_ok, col_ok) = if self.row_select {
+                    (row >= r0 && row <= r1, true)
+                } else {
+                    (row >= r0 && row <= r1, col >= c0 && col <= c1)
+                };
+                row_ok && col_ok
+            })
+        };
+        let start = self.row_at(self.scroll.pos()).unwrap_or(0);
+        let mut count = 0usize;
+        for row in start..rows {
+            let top = self.row_top(row);
+            let height = self.row_height_at(row);
+            let y = layout.cells.y + top - self.scroll.pos();
+            if y >= layout.cells.bottom() || y + height <= layout.cells.y {
+                if y >= layout.cells.bottom() {
+                    break;
+                }
+                continue;
+            }
+            for col in 0..cols {
+                let bounds = self.cell_rect(layout.cells, row, col);
+                if bounds.right() <= layout.cells.x || bounds.x >= layout.cells.right() {
+                    continue;
+                }
+                out.push(AccessibleChild {
+                    role: Role::Cell,
+                    name: self.cells.text(row, col).into_owned(),
+                    value: None,
+                    checked: None,
+                    selected: Some(in_selection(row, col)),
+                    expanded: None,
+                    disabled: false,
+                    bounds,
+                    id: ((row as u64) << 32) | col as u64,
+                });
+                count += 1;
+                if count >= 1000 {
+                    return out;
+                }
+            }
+        }
+        out
+    }
+
+    fn a11y_click(&mut self, id: u64, cx: &mut EventCx<'_, M>) -> bool {
+        let row = (id >> 32) as usize;
+        let col = (id & 0xffff_ffff) as usize;
+        if row >= self.rows() || col >= self.cols() {
+            return false;
+        }
+        self.move_caret(row, col, false, cx);
+        true
+    }
+
+    fn a11y_scroll_into_view(&mut self, id: u64) -> bool {
+        let row = (id >> 32) as usize;
+        let col = (id & 0xffff_ffff) as usize;
+        if row >= self.rows() || col >= self.cols() {
+            return false;
+        }
+        let metrics = crate::theme::ThemeMetrics::default();
+        let layout = self.layout(None, &metrics);
+        self.ensure_visible(row, col, layout.cells);
+        true
     }
 
     fn focusable(&self) -> bool {

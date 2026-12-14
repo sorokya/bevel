@@ -282,6 +282,21 @@ impl<M: 'static> WidgetImpl<M> for SpinEdit<M> {
         }
     }
 
+    fn a11y_set_value(&mut self, value: &str, cx: &mut EventCx<'_, M>) -> bool {
+        let Ok(value) = value.trim().parse::<i32>() else {
+            return false;
+        };
+        let value = value.clamp(self.min, self.max);
+        if value == self.value {
+            return true;
+        }
+        self.value = value;
+        self.edit.set_text(self.value.to_string());
+        self.edit.select_all();
+        self.report(cx);
+        true
+    }
+
     fn focusable(&self) -> bool {
         true
     }

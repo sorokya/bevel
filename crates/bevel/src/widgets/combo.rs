@@ -13,8 +13,8 @@ use crate::{
     text::{Font, TextStyle},
     theme::{Edge, ThemeMetrics},
     widget::{
-        Accessible, Base, EventCx, PointerEvent, PointerKind, Role, Wants, Widget,
-        common_widget_methods, sealed::WidgetImpl,
+        AccessibilityCx, Accessible, AccessibleChild, Base, EventCx, PointerEvent, PointerKind,
+        Role, Wants, Widget, common_widget_methods, sealed::WidgetImpl,
     },
     widgets::{
         Edit,
@@ -369,6 +369,67 @@ impl<M: 'static> WidgetImpl<M> for ComboBox<M> {
             value: Some(self.text()),
             checked: None,
             description: None,
+        }
+    }
+
+    fn accessible_children(&self, cx: &AccessibilityCx<'_>) -> Vec<AccessibleChild> {
+        if !cx.in_popup || !self.open {
+            return Vec::new();
+        }
+        let row = themed_row_height(cx.font, cx.metrics);
+        let (_, rows) = self.list_size(row);
+        let (area, _) = self.list_geometry(row, cx.metrics.scrollbar_size);
+        let top = self.core.scroll.pos() as usize;
+        let len = self.core.len();
+        let mut out = Vec::new();
+        for index in top..(top + rows.max(0) as usize).min(len) {
+            out.push(AccessibleChild {
+                role: Role::ListItem,
+                name: self.core.rows.text(index).into_owned(),
+                value: None,
+                checked: None,
+                selected: Some(self.core.selected.contains(&index)),
+                expanded: None,
+                disabled: false,
+                bounds: Rect::new(area.x, area.y + (index - top) as i32 * row, area.width, row),
+                id: index as u64,
+            });
+        }
+        out
+    }
+
+    fn a11y_click(&mut self, id: u64, cx: &mut EventCx<'_, M>) -> bool {
+        let row = id as usize;
+        if row >= self.core.len() {
+            return false;
+        }
+        self.core.select(Some(row));
+        if self.open {
+            self.close_up(true, cx);
+        } else {
+            self.picked(cx);
+        }
+        true
+    }
+
+    fn a11y_set_value(&mut self, value: &str, cx: &mut EventCx<'_, M>) -> bool {
+        match self.style {
+            ComboStyle::DropDown => {
+                self.with_edit(cx, |edit, cx| {
+                    <Edit<M> as WidgetImpl<M>>::a11y_set_value(edit, value, cx);
+                });
+                true
+            }
+            ComboStyle::DropDownList => {
+                let found = (0..self.core.len()).find(|row| self.core.rows.text(*row) == value);
+                let Some(row) = found else { return false };
+                if self.core.selection() == Some(row) {
+                    return true;
+                }
+                self.core.select(Some(row));
+                self.picked(cx);
+                true
+            }
         }
     }
 

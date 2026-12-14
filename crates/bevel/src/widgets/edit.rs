@@ -729,6 +729,20 @@ impl<M: 'static> WidgetImpl<M> for Edit<M> {
         }
     }
 
+    fn a11y_set_value(&mut self, value: &str, cx: &mut EventCx<'_, M>) -> bool {
+        if self.read_only || self.password.is_some() {
+            return false;
+        }
+        if self.text.text() == value {
+            return true;
+        }
+        self.text.set_text(value);
+        self.selecting = false;
+        self.preedit.clear();
+        self.changed(cx);
+        true
+    }
+
     fn focusable(&self) -> bool {
         true
     }

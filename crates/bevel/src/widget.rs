@@ -785,6 +785,20 @@ pub enum Role {
     /// A date or time field with a drop-down calendar or an up-down buddy (Win32's
     /// `SysDateTimePick32`).
     DateTimePicker,
+    /// A row of a list box or list view.
+    ListItem,
+    /// A visible node of a tree view.
+    TreeItem,
+    /// One tab of a tab or page control.
+    Tab,
+    /// One cell of a data grid or property grid.
+    Cell,
+    /// A form's menu bar.
+    MenuBar,
+    /// A popup or submenu menu.
+    Menu,
+    /// One item of a menu bar, menu or submenu.
+    MenuItem,
 }
 
 /// The mouse pointer's shape over a widget.
@@ -827,17 +841,50 @@ pub struct Accessible {
 
 impl Accessible {
     /// The accessible data with the widget's hint as its description.
-    #[allow(dead_code)] // The headless harness uses it; the browser has no accessibility tree yet.
+    #[cfg_attr(
+        not(all(feature = "accessibility", not(target_arch = "wasm32"))),
+        allow(dead_code)
+    )]
     pub(crate) fn with_hint(mut self, hint: &str) -> Self {
         self.description = (!hint.is_empty()).then(|| hint.to_owned());
         self
     }
 }
 
+/// Layout data a composite widget needs to describe its accessible children (rows, tree
+/// nodes, tabs, cells, toolbar buttons).
+#[derive(Clone, Copy)]
+pub struct AccessibilityCx<'a> {
+    pub font: Option<&'a Font>,
+    pub style: crate::text::TextStyle,
+    pub metrics: &'a ThemeMetrics,
+    pub command_bar: CommandBarStyle,
+    /// Whether the caller is building a widget's popup window rather than the widget's own
+    /// node in its form.
+    pub in_popup: bool,
+}
+
+/// One child of a composite widget in the accessible tree. Bounds are relative to the
+/// widget (or, in a popup window, to the popup) in logical pixels.
+#[derive(Debug, Clone)]
+pub struct AccessibleChild {
+    pub role: Role,
+    pub name: String,
+    pub value: Option<String>,
+    pub checked: Option<crate::widgets::CheckState>,
+    pub selected: Option<bool>,
+    pub expanded: Option<bool>,
+    pub disabled: bool,
+    pub bounds: Rect,
+    /// The widget's own identifier for the child (a row, a tree node key, a tab index, an
+    /// encoded grid cell, a toolbar button). Action requests pass it back to the widget.
+    pub id: u64,
+}
+
 pub(crate) mod sealed {
     use super::{
-        Accessible, Base, ChildPlacement, EventCx, Font, KeyEvent, Mnemonic, Notify, PointerEvent,
-        Rect, Size, Wants, WidgetId,
+        AccessibilityCx, Accessible, AccessibleChild, Base, ChildPlacement, EventCx, Font,
+        KeyEvent, Mnemonic, Notify, PointerEvent, Rect, Size, Wants, WidgetId,
     };
     use crate::command_bar::CommandBarStyle;
     use crate::paint::PaintCx;
@@ -850,6 +897,28 @@ pub(crate) mod sealed {
         fn base(&self) -> &Base;
         fn base_mut(&mut self) -> &mut Base;
         fn accessible(&self) -> Accessible;
+        /// The accessible children of a composite widget (list rows, tree nodes, tabs,
+        /// cells, toolbar buttons). Simple widgets return none.
+        fn accessible_children(&self, _cx: &AccessibilityCx<'_>) -> Vec<AccessibleChild> {
+            Vec::new()
+        }
+        /// Performs an accessibility Click on one of [`accessible_children`](Self::accessible_children):
+        /// selects or activates it as user input does, emitting the widget's messages.
+        fn a11y_click(&mut self, _id: u64, _cx: &mut EventCx<'_, M>) -> bool {
+            false
+        }
+        /// Replaces a text/number value as user input does (SetValue action).
+        fn a11y_set_value(&mut self, _value: &str, _cx: &mut EventCx<'_, M>) -> bool {
+            false
+        }
+        /// Expands or collapses a child (Expand/Collapse actions on tree items).
+        fn a11y_expand(&mut self, _id: u64, _expand: bool, _cx: &mut EventCx<'_, M>) -> bool {
+            false
+        }
+        /// Scrolls a composite widget so child `id` is visible, without changing selection.
+        fn a11y_scroll_into_view(&mut self, _id: u64) -> bool {
+            false
+        }
         /// The tooltip text for the pointer at `point` (widget-relative), with the active
         /// font, text style and theme metrics. The default is the widget's [`Base`] hint; a
         /// toolbar returns its button's hint.

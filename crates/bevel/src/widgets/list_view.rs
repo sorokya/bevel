@@ -19,8 +19,8 @@ use crate::{
     text::{Font, TextStyle, ellipsize},
     theme::{Edge, ThemeMetrics},
     widget::{
-        Accessible, Base, Cursor, EventCx, PointerEvent, PointerKind, Role, Wants, Widget,
-        common_widget_methods, sealed::WidgetImpl,
+        AccessibilityCx, Accessible, AccessibleChild, Base, Cursor, EventCx, PointerEvent,
+        PointerKind, Role, Wants, Widget, common_widget_methods, sealed::WidgetImpl,
     },
     widgets::{
         Alignment,
@@ -1427,6 +1427,150 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
             checked: None,
             description: None,
         }
+    }
+
+    fn accessible_children(&self, cx: &AccessibilityCx<'_>) -> Vec<AccessibleChild> {
+        let layout = self.layout(cx.font, cx.metrics);
+        let mut out = Vec::new();
+        let push = |out: &mut Vec<AccessibleChild>, item: usize, bounds: Rect, selected: bool| {
+            let data = self.items.get(item);
+            out.push(AccessibleChild {
+                role: Role::ListItem,
+                name: data.caption.clone(),
+                value: None,
+                checked: None,
+                selected: Some(selected),
+                expanded: None,
+                disabled: false,
+                bounds,
+                id: item as u64,
+            });
+        };
+        match self.style {
+            ListViewStyle::Report => {
+                let row = self.row_height(cx.font);
+                let top = self.core.top();
+                let visible = ((layout.rows.height + row - 1) / row).max(0) as usize;
+                let count = self.display_len();
+                for display in top..(top + visible).min(count) {
+                    if let Some(DisplayRow::Item(item)) = self.display_row(display) {
+                        let bounds = Rect::new(
+                            layout.rows.x,
+                            layout.rows.y + (display - top) as i32 * row,
+                            layout.rows.width,
+                            row,
+                        );
+                        push(
+                            &mut out,
+                            item,
+                            bounds,
+                            self.core.selected.contains(&display),
+                        );
+                    }
+                }
+            }
+            ListViewStyle::List => {
+                let row = self.small_row_height(cx.font);
+                let top = self.core.top();
+                let visible = ((layout.rows.height + row - 1) / row).max(0) as usize;
+                let count = self.display_len();
+                for display in top..(top + visible).min(count) {
+                    if let Some(DisplayRow::Item(item)) = self.display_row(display) {
+                        let bounds = Rect::new(
+                            layout.rows.x,
+                            layout.rows.y + (display - top) as i32 * row,
+                            layout.rows.width,
+                            row,
+                        );
+                        push(
+                            &mut out,
+                            item,
+                            bounds,
+                            self.core.selected.contains(&display),
+                        );
+                    }
+                }
+            }
+            ListViewStyle::LargeIcon => {
+                let cell_h = LARGE_CELL.max(self.small_icon_height() + 8);
+                let cell_w = self.large_cell_width();
+                let columns = self.icon_columns(layout.rows.width).max(1);
+                let top = self.core.scroll.pos().max(0) as usize;
+                let bands = ((layout.rows.height + cell_h - 1) / cell_h).max(0) as usize;
+                let count = self.items.len();
+                for band in top..top + bands {
+                    for column in 0..columns {
+                        let item = band * columns + column;
+                        if item >= count {
+                            break;
+                        }
+                        let bounds = Rect::new(
+                            layout.rows.x + column as i32 * cell_w,
+                            layout.rows.y + (band - top) as i32 * cell_h,
+                            cell_w,
+                            cell_h,
+                        );
+                        push(&mut out, item, bounds, self.core.selected.contains(&item));
+                    }
+                }
+            }
+            ListViewStyle::SmallIcon => {
+                let row = self.small_row_height(cx.font);
+                let cell_w = self.small_cell_width(cx.font).max(1);
+                let per_column = (layout.rows.height / row).max(1) as usize;
+                let left = (self.hscroll.pos() / cell_w).max(0) as usize;
+                let visible_cols = (layout.rows.width / cell_w + 1).max(1) as usize;
+                let count = self.items.len();
+                for column in left..left + visible_cols {
+                    for r in 0..per_column {
+                        let item = column * per_column + r;
+                        if item >= count {
+                            break;
+                        }
+                        let bounds = Rect::new(
+                            layout.rows.x + column as i32 * cell_w - self.hscroll.pos(),
+                            layout.rows.y + r as i32 * row,
+                            cell_w,
+                            row,
+                        );
+                        push(&mut out, item, bounds, self.core.selected.contains(&item));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    fn a11y_click(&mut self, id: u64, cx: &mut EventCx<'_, M>) -> bool {
+        let item = id as usize;
+        if item >= self.items.len() {
+            return false;
+        }
+        let Some(display) = self.display_of_item(item) else {
+            return false;
+        };
+        let changed = self.core.go_to(display, false, false, false);
+        let layout = self.layout(cx.font(), &cx.metrics);
+        self.ensure_icon_visible(item, layout.rows, cx.font());
+        self.report(
+            Changed {
+                selection: changed,
+                redraw: true,
+            },
+            cx,
+        );
+        true
+    }
+
+    fn a11y_scroll_into_view(&mut self, id: u64) -> bool {
+        let item = id as usize;
+        if item >= self.items.len() {
+            return false;
+        }
+        let metrics = crate::theme::ThemeMetrics::default();
+        let layout = self.layout(None, &metrics);
+        self.ensure_icon_visible(item, layout.rows, None);
+        true
     }
 
     fn focusable(&self) -> bool {

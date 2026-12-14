@@ -2882,6 +2882,18 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
         }
     }
 
+    fn a11y_set_value(&mut self, value: &str, cx: &mut EventCx<'_, M>) -> bool {
+        if self.read_only {
+            return false;
+        }
+        if self.text.text() == value {
+            return true;
+        }
+        self.set_text(value);
+        self.changed(cx);
+        true
+    }
+
     fn focusable(&self) -> bool {
         true
     }

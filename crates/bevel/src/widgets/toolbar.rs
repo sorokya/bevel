@@ -18,8 +18,8 @@ use crate::{
     theme::classic::frame_rect,
     theme::{Edge, ThemeMetrics},
     widget::{
-        Accessible, Align, Base, EventCx, Notify, PointerEvent, PointerKind, Role, Widget,
-        common_widget_methods, sealed::WidgetImpl,
+        AccessibilityCx, Accessible, AccessibleChild, Align, Base, EventCx, Notify, PointerEvent,
+        PointerKind, Role, Widget, common_widget_methods, sealed::WidgetImpl,
     },
     widgets::tool_band::{BandDragPhase, BandEvent},
 };
@@ -1317,6 +1317,62 @@ impl<M: 'static> WidgetImpl<M> for ToolBar<M> {
             checked: None,
             description: None,
         }
+    }
+
+    fn accessible_children(&self, cx: &AccessibilityCx<'_>) -> Vec<AccessibleChild> {
+        let layout = self.overflow_layout(
+            self.base.size().width,
+            cx.font,
+            cx.style,
+            cx.metrics,
+            cx.command_bar,
+        );
+        let mut out = Vec::new();
+        for (index, button) in self.buttons.iter().enumerate() {
+            if button.is_gap() || !button.visible {
+                continue;
+            }
+            let Some(rect) = layout.rects.get(index).and_then(|r| *r) else {
+                continue;
+            };
+            let name = if button.caption.is_empty() {
+                button.hint.clone()
+            } else {
+                button.caption.clone()
+            };
+            out.push(AccessibleChild {
+                role: if button.style == ToolButtonStyle::Check {
+                    Role::CheckBox
+                } else {
+                    Role::Button
+                },
+                name,
+                value: None,
+                checked: (button.style == ToolButtonStyle::Check).then_some(if button.down {
+                    crate::widgets::CheckState::Checked
+                } else {
+                    crate::widgets::CheckState::Unchecked
+                }),
+                selected: None,
+                expanded: None,
+                disabled: !button.enabled,
+                bounds: rect,
+                id: index as u64,
+            });
+        }
+        out
+    }
+
+    fn a11y_click(&mut self, id: u64, cx: &mut EventCx<'_, M>) -> bool {
+        let index = id as usize;
+        let Some(button) = self.buttons.get(index) else {
+            return false;
+        };
+        if button.is_gap() || !button.visible || !button.enabled {
+            return false;
+        }
+        self.click(index, cx);
+        true
     }
 
     /// The band grip, for an accessibility tree that can show more than one node per

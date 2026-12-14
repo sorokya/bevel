@@ -16,8 +16,12 @@ restores it pixel for pixel.
 
 ## Theme fonts
 
-bevel is MIT and ships no font data. This example enables the `theme-xp` and `theme-vista`
-features and loads the strikes from `assets/fonts/`:
+bevel is MIT and ships no font data. This example enables the `theme-xp`, `theme-vista`
+and opt-in `accessibility` (AccessKit) features and loads the strikes from
+`assets/fonts/`:
+
+The `accessibility` feature is bevel's opt-in AccessKit wiring (gallery is the showcase app);
+other examples stay on the default features.
 
 - `bevel-xp-sans.bvf` (XP UI text),
 - `bevel-vista-sans.bvf` (Vista dialog/control text),

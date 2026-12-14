@@ -351,6 +351,24 @@ Mono for its C# page. Measured 2026-12-13 with `cargo xtask size --example workb
 (23.4 KiB gzipped) of `wasm-bindgen` glue. The extra docking host and categorized property
 grid do not change the atlas or add a dependency.
 
+### Accessibility feature size
+
+AccessKit is behind the opt-in `accessibility` feature (desktop targets only; no WASM code
+or dependencies), so the default build's size is unchanged. `cargo xtask size --no-web` for
+`hello` on Linux x86_64:
+
+| Config | Native | Gzipped |
+| --- | ---: | ---: |
+| default (no `accessibility`; effectively the pre-AccessKit size) | 13306.4 KiB | 4082.5 KiB |
+| `--features accessibility` (`accesskit` 0.25.2 + `accesskit_unix` 0.24.2) | 17253.8 KiB | 5268.8 KiB |
+| delta (opt-in cost) | +3947.4 KiB (about 3.95 MB) | +1186.3 KiB |
+
+The default is within 2.7 KiB (0.02%) of the 13303.7 KiB pre-AccessKit baseline; the
+AccessKit dependency is not in it. The opt-in growth is the AccessKit tree/diff core plus the
+Linux AT-SPI/zbus stack; the Windows
+adapter (`accesskit_windows` 0.35.3) is target-specific and was not measured here. `gallery`
+enables the feature as the showcase; the other examples and `hello` use the default features.
+
 ### Startup, idle memory and idle CPU
 
 Linux laptop, 5 runs each, median startup and RSS, worst idle CPU. `gallery` and `appearance`

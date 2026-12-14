@@ -23,6 +23,9 @@ default = ["theme-classic"]
 theme-classic = []
 theme-xp = []
 theme-vista = []
+# AccessKit wiring (DESIGN.md §11, docs/milestones/M6.md). Opt-in for now (about 3.95 MB
+# native on Linux, and macOS is not wired yet); desktop only, cfg-gated off wasm32.
+accessibility = ["dep:accesskit", "dep:accesskit_unix", "dep:accesskit_windows"]
 
 [lints]
 workspace = true
@@ -47,6 +50,15 @@ winit = { version = "=0.31.0-beta.5", default-features = false, features = ["x11
 # The system clipboard. No default features: they add image support.
 arboard = { version = "3", default-features = false, features = ["wayland-data-control"] }
 pollster = "1"
+# The AccessKit tree/diff core, shared by the per-platform adapters. No serialization
+# features: bevel builds and sends TreeUpdates directly.
+accesskit = { version = "0.25.2", optional = true, default-features = false }
+
+[target.'cfg(any(target_os = "linux", target_os = "dragonfly", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd"))'.dependencies]
+accesskit_unix = { version = "0.24.2", optional = true, default-features = false, features = ["async-io"] }
+
+[target.'cfg(windows)'.dependencies]
+accesskit_windows = { version = "0.35.3", optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen.workspace = true

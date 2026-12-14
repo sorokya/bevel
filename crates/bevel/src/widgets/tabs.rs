@@ -13,8 +13,8 @@ use crate::{
     text::{Font, TextStyle, mnemonic_char, parse_mnemonic},
     theme::ThemeMetrics,
     widget::{
-        Accessible, Align, Base, Container, EventCx, Notify, PointerEvent, PointerKind, Role,
-        Wants, Widget, common_widget_methods, sealed::WidgetImpl,
+        AccessibilityCx, Accessible, AccessibleChild, Align, Base, Container, EventCx, Notify,
+        PointerEvent, PointerKind, Role, Wants, Widget, common_widget_methods, sealed::WidgetImpl,
     },
 };
 
@@ -161,6 +161,32 @@ impl TabStrip {
 
     /// The area inside the page frame where pages go (VCL's `DisplayRect` plus 2 at the
     /// top).
+    fn accessible_children(
+        &self,
+        width: i32,
+        font: Option<&Font>,
+        style: TextStyle,
+        metrics: &ThemeMetrics,
+    ) -> Vec<AccessibleChild> {
+        self.rects(width, font, style, metrics)
+            .into_iter()
+            .map(|(index, rect)| {
+                let caption = &self.captions[index];
+                AccessibleChild {
+                    role: Role::Tab,
+                    name: parse_mnemonic(caption).0,
+                    value: None,
+                    checked: None,
+                    selected: Some(index == self.active),
+                    expanded: None,
+                    disabled: false,
+                    bounds: rect,
+                    id: index as u64,
+                }
+            })
+            .collect()
+    }
+
     pub fn page_area(size: Size, metrics: &ThemeMetrics) -> Rect {
         let page_top = metrics.tab_top + metrics.tab_height;
         let inset = metrics.tab_page_inset;
@@ -563,6 +589,20 @@ impl<M: 'static> WidgetImpl<M> for TabControl<M> {
         }
     }
 
+    fn accessible_children(&self, cx: &AccessibilityCx<'_>) -> Vec<AccessibleChild> {
+        self.strip
+            .accessible_children(self.base.size().width, cx.font, cx.style, cx.metrics)
+    }
+
+    fn a11y_click(&mut self, id: u64, cx: &mut EventCx<'_, M>) -> bool {
+        let index = id as usize;
+        if index >= self.strip.captions.len() {
+            return false;
+        }
+        self.change(index, cx);
+        true
+    }
+
     fn is_container(&self) -> bool {
         true
     }
@@ -854,6 +894,20 @@ impl<M: 'static> WidgetImpl<M> for PageControl<M> {
             checked: None,
             description: None,
         }
+    }
+
+    fn accessible_children(&self, cx: &AccessibilityCx<'_>) -> Vec<AccessibleChild> {
+        self.strip
+            .accessible_children(self.base.size().width, cx.font, cx.style, cx.metrics)
+    }
+
+    fn a11y_click(&mut self, id: u64, cx: &mut EventCx<'_, M>) -> bool {
+        let index = id as usize;
+        if index >= self.strip.captions.len() {
+            return false;
+        }
+        self.change(index, false, cx);
+        true
     }
 
     fn is_container(&self) -> bool {

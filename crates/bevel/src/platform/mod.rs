@@ -6,6 +6,8 @@
 //! - **Desktop**: one window (the browser canvas, or an OS window when `BEVEL_VIRTUAL_WINDOWS=1`
 //!   is set) holding any number of *virtual* windows that bevel manages itself.
 
+#[cfg(all(feature = "accessibility", not(target_arch = "wasm32")))]
+pub(crate) mod a11y;
 mod clipboard;
 #[cfg(not(target_arch = "wasm32"))]
 mod dev;
@@ -15,6 +17,8 @@ mod popups;
 #[cfg(target_arch = "wasm32")]
 mod web;
 
+#[cfg(all(feature = "accessibility", not(target_arch = "wasm32")))]
+use std::sync::Mutex;
 use std::{cell::RefCell, collections::HashMap, rc::Rc, sync::Arc};
 
 use web_time::{Duration, Instant};
@@ -348,6 +352,9 @@ struct Host {
     icon_double: bool,
     /// Whether IME is enabled, and the caret rectangle it was last told about.
     ime: Option<Rect>,
+    /// AccessKit adapter, node ids and previous tree for this window.
+    #[cfg(all(feature = "accessibility", not(target_arch = "wasm32")))]
+    a11y: a11y::HostA11y,
 }
 
 impl Host {
@@ -379,6 +386,8 @@ impl Host {
             icon_double: false,
             ime: None,
             wheel_rest: (0.0, 0.0),
+            #[cfg(all(feature = "accessibility", not(target_arch = "wasm32")))]
+            a11y: a11y::HostA11y::default(),
         }
     }
 
@@ -489,6 +498,9 @@ struct Runner<A: Application> {
     /// A window lost the focus: close popups unless another bevel window has it now.
     focus_lost: bool,
     error: Rc<RefCell<Option<Error>>>,
+    /// Events from the platform accessibility adapters, drained on the main thread.
+    #[cfg(all(feature = "accessibility", not(target_arch = "wasm32")))]
+    a11y_events: Arc<Mutex<Vec<a11y::A11yEvent>>>,
     #[cfg(not(target_arch = "wasm32"))]
     dev: dev::DevHooks,
 }
@@ -526,6 +538,8 @@ impl<A: Application> Runner<A> {
             popup_windows: HashMap::new(),
             focus_lost: false,
             error,
+            #[cfg(all(feature = "accessibility", not(target_arch = "wasm32")))]
+            a11y_events: Arc::new(Mutex::new(Vec::new())),
             #[cfg(not(target_arch = "wasm32"))]
             dev: dev::DevHooks::from_env(std::time::Instant::now()),
         };
@@ -564,6 +578,8 @@ impl<A: Application> Runner<A> {
         #[cfg(target_arch = "wasm32")]
         self.flush_web_input();
         self.flush_clipboard();
+        #[cfg(all(feature = "accessibility", not(target_arch = "wasm32")))]
+        self.process_a11y_events();
         if !self.update_forms() {
             event_loop.exit();
             return;
@@ -584,6 +600,8 @@ impl<A: Application> Runner<A> {
             GpuState::Pending | GpuState::Failed => {}
         }
 
+        #[cfg(all(feature = "accessibility", not(target_arch = "wasm32")))]
+        let a11y_changed = self.ui.dirty || !self.ui.redraw.is_empty() || self.ui.caret_moved;
         self.apply_changes();
         // Docking may have created or closed floating windows while messages were handled.
         self.ui.sync_dock_windows();
@@ -596,6 +614,86 @@ impl<A: Application> Runner<A> {
         self.apply_window_moves();
         self.update_caret(event_loop);
         self.update_ime();
+        #[cfg(all(feature = "accessibility", not(target_arch = "wasm32")))]
+        {
+            if a11y_changed {
+                for host in self.hosts.values_mut() {
+                    host.a11y.mark_dirty();
+                }
+            }
+            self.sync_a11y();
+        }
+    }
+
+    #[cfg(all(feature = "accessibility", not(target_arch = "wasm32")))]
+    fn init_host_a11y(&self, host: &mut Host) {
+        let window = host.window.clone();
+        let proxy = self.ui.proxy.clone();
+        let events = self.a11y_events.clone();
+        let mut a11y = std::mem::take(&mut host.a11y);
+        a11y.attach(&window, proxy, events);
+        host.a11y = a11y;
+    }
+
+    #[cfg(all(feature = "accessibility", not(target_arch = "wasm32")))]
+    fn process_a11y_events(&mut self) {
+        let events = {
+            let mut queue = self
+                .a11y_events
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            std::mem::take(&mut *queue)
+        };
+        let mut actions = Vec::new();
+        for event in events {
+            match event {
+                a11y::A11yEvent::Activate(window) => {
+                    if let Some(host) = self.hosts.get_mut(&window) {
+                        host.a11y.reset_for_activation();
+                    }
+                }
+                #[cfg(any(
+                    target_os = "linux",
+                    target_os = "dragonfly",
+                    target_os = "freebsd",
+                    target_os = "openbsd",
+                    target_os = "netbsd"
+                ))]
+                a11y::A11yEvent::Deactivate(window) => {
+                    if let Some(host) = self.hosts.get_mut(&window) {
+                        host.a11y.deactivate();
+                    }
+                }
+                a11y::A11yEvent::Action(window, request) => actions.push((window, request)),
+            }
+        }
+        for (window, request) in actions {
+            let target = self
+                .hosts
+                .get(&window)
+                .and_then(|host| host.a11y.target(request.target_node));
+            if let Some(target) = target
+                && a11y::perform_action(&mut self.ui, &target, &request)
+                && let Some(host) = self.hosts.get_mut(&window)
+            {
+                host.a11y.mark_dirty_always();
+            }
+        }
+    }
+
+    #[cfg(all(feature = "accessibility", not(target_arch = "wasm32")))]
+    fn sync_a11y(&mut self) {
+        let Self {
+            ui,
+            hosts,
+            popup_windows,
+            ..
+        } = self;
+        for host in hosts.values_mut() {
+            let mut a11y = std::mem::take(&mut host.a11y);
+            a11y.flush(ui, host, popup_windows);
+            host.a11y = a11y;
+        }
     }
 
     /// Delivers files dropped on the browser canvas (read asynchronously by `web.rs`) and
@@ -1001,12 +1099,20 @@ impl<A: Application> Runner<A> {
         if self.hosts.is_empty() {
             let attributes = self.desktop_attributes()?;
             let window: Arc<dyn Window> = Arc::from(event_loop.create_window(attributes)?);
-            let host = Host::new(
-                HostWindow::Winit(window),
+            #[cfg_attr(
+                not(all(feature = "accessibility", not(target_arch = "wasm32"))),
+                allow(unused_mut)
+            )]
+            let mut host = Host::new(
+                HostWindow::Winit(window.clone()),
                 HostKind::Desktop {
                     z_order: Vec::new(),
                 },
             );
+            #[cfg(all(feature = "accessibility", not(target_arch = "wasm32")))]
+            self.init_host_a11y(&mut host);
+            #[cfg(not(target_arch = "wasm32"))]
+            window.set_visible(true);
             self.hosts.insert(host.window.id(), host);
             #[cfg(target_arch = "wasm32")]
             {
@@ -1079,6 +1185,7 @@ impl<A: Application> Runner<A> {
             .unwrap_or(1);
         let mut attributes = WindowAttributes::default()
             .with_title(form.caption.clone())
+            .with_visible(false)
             .with_decorations(false)
             // XP and Vista frames round their top corners, so outside the frame the window has
             // to be transparent (or the OS gives us no alpha-capable surface). Classic fills
@@ -1156,11 +1263,14 @@ impl<A: Application> Runner<A> {
             window.set_window_icon(Some(icon));
         }
         let mut host = Host::new(HostWindow::Winit(window.clone()), HostKind::Native(id));
+        #[cfg(all(feature = "accessibility", not(target_arch = "wasm32")))]
+        self.init_host_a11y(&mut host);
         if host.scale != scale {
             // The window opened on a monitor with a different scale than the primary one.
             let _ = window.request_surface_size(physical(form.bounds.size(), host.scale).into());
         }
         host.title.clone_from(&form.caption);
+        window.set_visible(true);
         Ok(host)
     }
 
@@ -1169,6 +1279,7 @@ impl<A: Application> Runner<A> {
             #[cfg(not(target_arch = "wasm32"))]
             Mode::Native | Mode::Virtual | Mode::Headless => Ok(WindowAttributes::default()
                 .with_title("bevel")
+                .with_visible(false)
                 .with_surface_size(winit::dpi::LogicalSize::new(1024.0, 768.0))),
             #[cfg(target_arch = "wasm32")]
             Mode::Web(element) => web::canvas_attributes(element),
@@ -1458,6 +1569,23 @@ impl<A: Application> Runner<A> {
         let Some(host) = self.hosts.get_mut(&window_id) else {
             return;
         };
+        #[cfg(all(feature = "accessibility", not(target_arch = "wasm32")))]
+        if matches!(
+            event,
+            WindowEvent::Moved(_)
+                | WindowEvent::SurfaceResized(_)
+                | WindowEvent::ScaleFactorChanged { .. }
+                | WindowEvent::Focused(_)
+        ) {
+            let focused = match &event {
+                WindowEvent::Focused(focused) => *focused,
+                _ => host.focused,
+            };
+            let window = host.window.clone();
+            let mut a11y = std::mem::take(&mut host.a11y);
+            a11y.process_event(focused, &window, &event);
+            host.a11y = a11y;
+        }
         match event {
             WindowEvent::CloseRequested | WindowEvent::Destroyed
                 if matches!(host.kind, HostKind::Popup(_)) =>

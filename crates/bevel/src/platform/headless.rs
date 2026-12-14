@@ -139,6 +139,10 @@ impl<A: Application> Harness<A> {
         self.runner.ui.sync_dock_windows();
         self.runner.place_virtual_forms();
         self.runner.apply_changes();
+        #[cfg(all(feature = "accessibility", not(target_arch = "wasm32")))]
+        if let Some(host) = self.runner.hosts.get_mut(&self.window) {
+            host.a11y.mark_dirty_always();
+        }
     }
 
     /// The app's state.
@@ -448,6 +452,51 @@ impl<A: Application> Harness<A> {
         let ime = winit::event::Ime::Commit(text.to_owned());
         self.runner.ime_input(self.window, ime);
         self.settle();
+    }
+
+    /// Builds a complete AccessKit tree for the harness's desktop. Useful in tests without
+    /// an OS accessibility adapter; the app's own state and widget tree supply the nodes.
+    #[cfg(all(feature = "accessibility", not(target_arch = "wasm32")))]
+    pub fn accessibility_tree(&self) -> Option<accesskit::TreeUpdate> {
+        let host = self.runner.hosts.get(&self.window)?;
+        Some(super::a11y::full_tree_update(
+            &self.runner.ui,
+            host,
+            &self.runner.popup_windows,
+        ))
+    }
+
+    /// Returns the next incremental accessibility update, if the tree changed since the
+    /// last call. Idle frames produce `None`.
+    #[cfg(all(feature = "accessibility", not(target_arch = "wasm32")))]
+    pub fn accessibility_update(&mut self) -> Option<accesskit::TreeUpdate> {
+        let host = self.runner.hosts.get_mut(&self.window)?;
+        let mut a11y = std::mem::take(&mut host.a11y);
+        let update = a11y.poll_update(&self.runner.ui, host, &self.runner.popup_windows);
+        host.a11y = a11y;
+        update
+    }
+
+    /// Routes an AccessKit action to the last built tree's node, as the platform adapter
+    /// does. Returns whether the action changed something.
+    #[cfg(all(feature = "accessibility", not(target_arch = "wasm32")))]
+    pub fn accessibility_action(&mut self, request: &accesskit::ActionRequest) -> bool {
+        let Some(target) = self
+            .runner
+            .hosts
+            .get(&self.window)
+            .and_then(|host| host.a11y.target(request.target_node))
+        else {
+            return false;
+        };
+        let handled = super::a11y::perform_action(&mut self.runner.ui, &target, request);
+        if handled {
+            self.settle();
+            if let Some(host) = self.runner.hosts.get_mut(&self.window) {
+                host.a11y.mark_dirty_always();
+            }
+        }
+        handled
     }
 
     /// The text on the harness's clipboard (tests never touch the system clipboard).

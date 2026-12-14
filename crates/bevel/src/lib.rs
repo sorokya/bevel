@@ -254,6 +254,15 @@
 //!   [`ColorDialog`], [`FontDialog`], [`TooltipOptions`], [`CommandBarStyle`].
 //! - Images and text: [`Image`], [`ImageList`], [`Font`], [`TextStyle`], [`TextRole`],
 //!   [`StrikeInfo`], [`TextRotation`].
+//!
+//! ## Features
+//!
+//! - `theme-classic` (default): Classic's color-scheme data.
+//! - `theme-xp`: the XP Luna theme data and `Theme::xp()`.
+//! - `theme-vista`: the Vista Aero Basic theme data and `Theme::vista()`.
+//! - `accessibility` (opt-in, desktop only): AccessKit wiring for screen readers. It adds
+//!   about 3.95 MB to a native Linux binary and is not yet wired on macOS, so apps enable
+//!   it explicitly (`features = ["accessibility"]`); `gallery` is the showcase.
 
 #![warn(missing_docs)]
 
@@ -286,6 +295,9 @@ mod tooltip;
 mod widget;
 pub mod widgets;
 
+/// The AccessKit version bevel's accessibility integration builds (DESIGN.md §11).
+#[cfg(all(feature = "accessibility", not(target_arch = "wasm32")))]
+pub use accesskit;
 pub use app::{Application, FormBuilder, FormId, KeyboardCues, Parent, Sender, TimerId, Ui};
 pub use color::Color;
 pub use color::{color_to_hsl, hsl_to_color};

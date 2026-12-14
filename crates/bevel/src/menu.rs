@@ -1110,6 +1110,105 @@ impl<M: Send + 'static> Ui<M> {
         }
     }
 
+    /// Chooses a top-level item of `form`'s menu bar for an accessibility Click/Expand:
+    /// opens a submenu like a click on the bar, or sends a direct item's message.
+    #[cfg(all(feature = "accessibility", not(target_arch = "wasm32")))]
+    pub(crate) fn accessible_bar_menu_item(&mut self, form: FormId, index: usize) -> bool {
+        let Some(item) = self
+            .forms
+            .get(form)
+            .and_then(|f| f.menu.as_ref())
+            .and_then(|m| m.items.get(index))
+        else {
+            return false;
+        };
+        if !item.enabled || item.is_separator() {
+            return false;
+        }
+        let has_submenu = item.submenu().is_some_and(|m| !m.items.is_empty());
+        if has_submenu {
+            self.select_bar_item(form, index, true, true);
+            return true;
+        }
+        let message = match &item.action {
+            Action::Message(message) => Some(message()),
+            _ => None,
+        };
+        self.close_all_popups();
+        if let Some(message) = message {
+            self.queue.push_back(message);
+        }
+        true
+    }
+
+    /// Chooses menu item `item` of the open popup `level` for an accessibility Click.
+    #[cfg(all(feature = "accessibility", not(target_arch = "wasm32")))]
+    pub(crate) fn accessible_open_menu_item(&mut self, level: usize, item: usize) -> bool {
+        enum Act<M> {
+            Submenu,
+            Message(M),
+            Command(u64),
+            System(crate::frame::SystemMenuItem),
+            None,
+        }
+        let act = {
+            let Some(menu) = self.level_menu(level) else {
+                return false;
+            };
+            let Some(entry) = menu.items.get(item) else {
+                return false;
+            };
+            if !entry.enabled || entry.is_separator() {
+                return false;
+            }
+            match &entry.action {
+                Action::Submenu(_) => Act::Submenu,
+                Action::Message(message) => Act::Message(message()),
+                Action::Command(command) => Act::Command(*command),
+                Action::System(item) => Act::System(*item),
+                Action::None | Action::Separator => Act::None,
+            }
+        };
+        match act {
+            Act::Submenu => {
+                if let Some(mode) = self.menu.as_mut()
+                    && let Some(entry) = mode.levels.get_mut(level)
+                {
+                    entry.hot = Some(item);
+                    mode.keyboard = true;
+                    self.open_submenu(level);
+                    return true;
+                }
+                false
+            }
+            Act::Message(message) => {
+                self.close_all_popups();
+                self.queue.push_back(message);
+                true
+            }
+            Act::Command(command) => {
+                let owner = self.menu.as_ref().and_then(|mode| mode.owner);
+                self.close_all_popups();
+                if let Some(owner) = owner {
+                    self.with_widget(owner, |widget, cx| widget.menu_command(command, cx));
+                }
+                true
+            }
+            Act::System(item) => {
+                let form = self.menu.as_ref().map(|mode| mode.form);
+                self.close_all_popups();
+                if let Some(form) = form {
+                    self.window_commands.push((form, item));
+                }
+                true
+            }
+            Act::None => {
+                self.close_all_popups();
+                true
+            }
+        }
+    }
+
     /// Runs a menu shortcut (Ctrl+S) of `form`'s menu bar. Returns whether one matched.
     pub(crate) fn menu_shortcut(&mut self, form: FormId, event: &KeyEvent) -> bool {
         let shortcut = Shortcut::from_event(event);

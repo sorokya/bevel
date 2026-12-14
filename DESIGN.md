@@ -900,7 +900,31 @@ programmatic setters, so a status bar can follow the caret.
 ## 11. Accessibility
 
 Every widget exposes role, name, value, state (focused, checked, disabled, expanded,
-selected) and bounds from day one. Wiring this to **AccessKit** later is then a contained job.
+selected) and bounds from day one (DESIGN.md §3.2). On desktop the retained widget tree is
+wired to **AccessKit** (`accesskit` 0.25.2) behind the opt-in `accessibility` feature (the
+gallery is the showcase); WASM builds compile no AccessKit code or dependencies. The feature
+stays opt-in until macOS is wired and screen readers are verified, then it becomes default.
+Composite widgets expose their list items, tree items, tabs, grid cells, toolbar buttons and combo items as accessible children;
+menus expose their menu bar and popup/submenu items.
+
+Each window (a native form, the virtual desktop, or a desktop popup/menu window) has its own
+AccessKit adapter and tree. Roles map to AccessKit roles (button, check box, radio, text
+input, multiline text input, list/list item, tree/tree item, tab list/tab, menu bar/menu/menu
+item, toolbar, status, dialog/window, grid/cell, slider, progress indicator, scroll bar,
+group, and the remaining bevel roles), with name, value, checked/toggled, selected, expanded,
+disabled states, bounds in physical pixels and the focused node in `TreeUpdate::focus`.
+Popups drawn inside a host (headless tests and the browser's virtual desktop) are attached
+to their owner form's tree; desktop popup windows get their own trees.
+
+The tree is built lazily on the adapter's first request and only rebuilt when the UI changed;
+each update is a diff against the previous node map, so idle frames send nothing and do no tree
+work. Actions route as user input: Focus, Click/Default, SetValue for edits, memos, spin
+edits and combo boxes, Expand/Collapse for tree items and submenus, and ScrollIntoView where
+feasible, so they emit the same messages as clicks, typing and keys. Per-platform adapters
+are used directly because `accesskit_winit` 0.34.3 requires winit 0.30.5 while bevel pins
+0.31.0-beta.5: Linux uses `accesskit_unix` 0.24.2 and Windows `accesskit_windows` 0.35.3 with
+no unsafe code in bevel. macOS's adapter requires an unsafe constructor call; the blocker and
+options are recorded in docs/milestones/M6.md.
 
 ## 12. Dialogs
 

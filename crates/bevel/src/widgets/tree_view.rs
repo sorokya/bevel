@@ -21,8 +21,8 @@ use crate::{
     text::{Font, TextStyle},
     theme::{Edge, ThemeMetrics},
     widget::{
-        Accessible, Base, EventCx, PointerEvent, PointerKind, Role, Wants, Widget,
-        common_widget_methods, sealed::WidgetImpl,
+        AccessibilityCx, Accessible, AccessibleChild, Base, EventCx, PointerEvent, PointerKind,
+        Role, Wants, Widget, common_widget_methods, sealed::WidgetImpl,
     },
     widgets::{Edit, list::TYPE_AHEAD_TIMEOUT, list::row_height},
 };
@@ -1132,6 +1132,71 @@ impl<M: 'static> WidgetImpl<M> for TreeView<M> {
             checked: None,
             description: None,
         }
+    }
+
+    fn accessible_children(&self, cx: &AccessibilityCx<'_>) -> Vec<AccessibleChild> {
+        let (area, _, _) = self.layout(cx.font, cx.metrics);
+        let row_h = self.row_height(cx.font, cx.metrics);
+        let top = self.top_row();
+        let visible = ((area.height + row_h - 1) / row_h).max(0) as usize;
+        let mut out = Vec::new();
+        for index in top..(top + visible).min(self.rows.len()) {
+            let row = self.rows[index];
+            let node = &self.nodes[row.id];
+            out.push(AccessibleChild {
+                role: Role::TreeItem,
+                name: node.data.caption.clone(),
+                value: None,
+                checked: None,
+                selected: Some(self.selected == Some(row.id)),
+                expanded: node.has_children().then_some(node.expanded),
+                disabled: false,
+                bounds: Rect::new(
+                    area.x,
+                    area.y + (index - top) as i32 * row_h,
+                    area.width,
+                    row_h,
+                ),
+                id: slotmap::Key::data(&row.id).as_ffi(),
+            });
+        }
+        out
+    }
+
+    fn a11y_click(&mut self, id: u64, cx: &mut EventCx<'_, M>) -> bool {
+        let node: NodeId = slotmap::KeyData::from_ffi(id).into();
+        if !self.nodes.contains_key(node) {
+            return false;
+        }
+        self.choose(Some(node), cx);
+        true
+    }
+
+    fn a11y_expand(&mut self, id: u64, expand: bool, cx: &mut EventCx<'_, M>) -> bool {
+        let node: NodeId = slotmap::KeyData::from_ffi(id).into();
+        let Some(data) = self.nodes.get(node) else {
+            return false;
+        };
+        if expand && !data.has_children() {
+            return false;
+        }
+        self.set_expanded(node, expand, cx);
+        true
+    }
+
+    fn a11y_scroll_into_view(&mut self, id: u64) -> bool {
+        let node: NodeId = slotmap::KeyData::from_ffi(id).into();
+        let Some(index) = self.row_of(node) else {
+            return false;
+        };
+        let page = self.vscroll.page().max(1) as usize;
+        let top = self.top_row();
+        if index < top {
+            self.vscroll.set_pos(index as i32);
+        } else if index >= top + page {
+            self.vscroll.set_pos((index + 1 - page) as i32);
+        }
+        true
     }
 
     fn focusable(&self) -> bool {

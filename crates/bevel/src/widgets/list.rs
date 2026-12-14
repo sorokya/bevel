@@ -14,8 +14,8 @@ use crate::{
     text::{Font, TextStyle, measure},
     theme::{Edge, ThemeMetrics},
     widget::{
-        Accessible, Base, EventCx, PointerEvent, PointerKind, Role, Wants, Widget,
-        common_widget_methods, sealed::WidgetImpl,
+        AccessibilityCx, Accessible, AccessibleChild, Base, EventCx, PointerEvent, PointerKind,
+        Role, Wants, Widget, common_widget_methods, sealed::WidgetImpl,
     },
 };
 
@@ -655,6 +655,52 @@ impl<M: 'static> WidgetImpl<M> for ListBox<M> {
             checked: None,
             description: None,
         }
+    }
+
+    fn accessible_children(&self, cx: &AccessibilityCx<'_>) -> Vec<AccessibleChild> {
+        let row = themed_row_height(cx.font, cx.metrics);
+        let (area, _) = self.geometry(row, cx.metrics.scrollbar_size, cx.metrics.field_border);
+        let top = self.core.top();
+        let visible = (area.height / row).max(0) as usize;
+        let len = self.core.len();
+        let mut out = Vec::new();
+        for index in top..(top + visible).min(len) {
+            out.push(AccessibleChild {
+                role: Role::ListItem,
+                name: self.text(index),
+                value: None,
+                checked: None,
+                selected: Some(self.core.selected.contains(&index)),
+                expanded: None,
+                disabled: false,
+                bounds: Rect::new(area.x, area.y + (index - top) as i32 * row, area.width, row),
+                id: index as u64,
+            });
+        }
+        out
+    }
+
+    fn a11y_click(&mut self, id: u64, cx: &mut EventCx<'_, M>) -> bool {
+        let row = id as usize;
+        if row >= self.core.len() {
+            return false;
+        }
+        let changed = self.core.go_to(row, false, false, false);
+        self.report(
+            Changed {
+                selection: changed,
+                redraw: true,
+            },
+            cx,
+        );
+        true
+    }
+
+    fn a11y_scroll_into_view(&mut self, id: u64) -> bool {
+        let row = id as usize;
+        (row < self.core.len())
+            .then(|| self.core.ensure_visible(row))
+            .is_some()
     }
 
     fn focusable(&self) -> bool {
