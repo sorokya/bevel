@@ -46,6 +46,11 @@ impl<M: Send + 'static> Ui<M> {
             return;
         }
         if event.pressed && event.key == Key::F(10) && m == crate::input::Modifiers::NONE {
+            // An explicit F10 menu shortcut (a debugger's Step Over, as in VS) wins over
+            // the Windows menu-bar convention.
+            if self.menu_shortcut(form, event) {
+                return;
+            }
             self.toggle_menu_bar(form);
             return;
         }

@@ -41,7 +41,8 @@ View to reopen a closed pane, and Window → Reset Layout to restore the default
   click or drag on the form places a component. The object box and Properties window follow
   the primary selection in both directions, and Edit → Undo/Redo uses an app-side snapshot
   stack.
-- **Form1.cs** is a live [`Memo`] with a line-number gutter, 10 pt bevel Mono (Courier New
+- **Form1.cs** is a live [`Memo`] with a VS-style 20 px indicator margin left of its
+  line-number gutter, 10 pt bevel Mono (Courier New
   metrics), and a C# token pass: keywords blue, comments green, strings dark red (VS2002's
   defaults, marked **Derived** below). Member lists on `.` use the VS.NET-style 16×16 kind
   glyphs and grey type column, `(` shows parameter info (three `MessageBox.Show` overloads),
@@ -54,6 +55,16 @@ View to reopen a closed pane, and Window → Reset Layout to restore the default
   The grid uses the new categorized row API: category bands span both columns, expand and
   collapse, and the pane under the grid shows the selected row's description. Alphabetic sort
   flattens the same rows and sorts them by name.
+- **Debugging** uses VS.NET 2002's bindings over a scripted `Form1.cs` run in `src/debug.rs`:
+  F9 toggles a maroon breakpoint dot and row, F5 starts/continues, F10 steps over, F11 steps
+  into, Shift+F11 steps out and Shift+F5 stops. The caption gains `[break]` and a flat Debug
+  toolbar appears while broken with distinct Step Into/Over/Out, Show Next Statement,
+  Restart and Break All glyphs and tooltips. Autos, Locals, Watch 1, Call Stack (a yellow
+  arrow on the current frame) and Breakpoints are real bottom tool tabs beside Output; Watch
+  1's Name cells are editable and the Breakpoints grid has enabled check boxes, double-click
+  jumps and Edit → Delete removes the selected row. The stopped row is yellow with black text
+  and a yellow arrow over the maroon dot. Output gains the `'BevelApp1.exe': Loaded …` and
+  breakpoint lines. The status bar keeps its normal colours.
 - **Output** is a read-only `Memo`. Build → Build Solution appends the log through an app timer
   (not in `update`), then reports `Build succeeded`.
 - **Task List** is a `ListView` with `!/Description/File/Line` columns; double-clicking a row
@@ -195,6 +206,11 @@ and Vista UI faces and OFL-1.1 for the Vista menu/caption faces and bevel Mono. 
 - the two right groups are stacked with only their tab strip and splitter between them, the
   status panel fits the longest theme text in every face, the auto-hidden strips leave the
   designer room, and the gutter follows the code page;
+- F9 and a gutter click toggle a breakpoint and render a maroon row; F5 stops at it and shows
+  the Debug toolbar; F10/F11/Shift+F11 step and update Locals, Shift+F5 returns to the idle
+  caption without changing the status bar's look; the Breakpoints grid jumps and deletes;
+  Watch 1's editable Name cell evaluates against the stopped locals; `workbench_debug`,
+  `workbench_debug_xp` and `workbench_debug_vista` show the broken debugger in each theme;
 - the New Project dialog updates its generated path as Name changes, More shows the extra
   solution row, and the second toolbar button switches the templates to small icons
   (`workbench_new_project`, `workbench_new_project_more`, `workbench_new_project_small`);

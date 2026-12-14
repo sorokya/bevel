@@ -45,8 +45,9 @@ writing it to disk, including floating rectangles and auto-hide state.
   would create the handler. Picking Button, Label, Edit, CheckBox or Timer on the palette
   arms the designer; the next click or drag on the form places a component and adds its
   declaration to Unit1.h.
-- **Unit1.cpp / Unit1.h**: live [`Memo`] widgets with the sample source and a line-number
-  gutter that follows their scroll position through the Memo's user-action `on_scroll`
+- **Unit1.cpp / Unit1.h**: live [`Memo`] widgets with the sample source, a C++Builder-style
+  face-coloured breakpoint margin (`Memo::mark_margin`) and no line numbers by default; the
+  margin follows their scroll position through the Memo's user-action `on_scroll`
   message. They edit, select, scroll and undo like a Win32 multiline edit, use 10 pt bevel
   Mono (a fixed-width strike with Courier New metrics), and colour C++ keywords, comments
   and strings through `Memo::highlighter`. They also have 2002 Code Insight: `.`/`->` and
@@ -54,6 +55,18 @@ writing it to disk, including floating rectangles and auto-hide state.
   inserts for/if/try templates, `(` shows the parameter list with the current argument bold,
   and the Ln/Col status follows the caret through `Memo::on_caret`. Find/replace is still
   missing.
+- **Debugging** is a scripted simulation over the same Unit1.cpp text. F5 or a gutter click
+  toggles a red breakpoint dot in a 26 px mark margin; the breakpoint row is painted red with
+  white text through `Memo::set_line_mark`/`set_line_highlight`, and a stopped line turns
+  navy with a green arrow drawn over the dot. F9 runs to the first enabled breakpoint, F8
+  steps over and F7 traces into the scripted line sequence, and Ctrl+F2 resets; the caption
+  gains `[Stopped]`, and the Run/Pause/Step/Program Reset toolbar buttons follow the state.
+  The Watch List, Local Variables, Call Stack, Breakpoints and Event Log are real bottom
+  dock tabs. Ctrl+F5 opens an Add Watch dialog; the Breakpoints grid has enabled check boxes,
+  jumps on a double-click and deletes the selected row with Edit → Delete. Hovering a
+  variable in the stopped editor shows its value through the memo's per-word tooltip. The
+  script, locals and call stack live in `src/debug.rs`; it is a simulation, not an
+  interpreter.
 - **File → New Items…** is the 2002 object-repository dialog: a 420×340 client modal with
   eight original tabs, a large-icon `ListView` (32×32 original glyphs, wrapped labels), the
   Large Icons/Small Icons/List/Details right-click menu, and Copy/Inherit/Use enabled by the
@@ -118,6 +131,11 @@ and Vista UI faces and OFL-1.1 for the Vista menu/caption faces and bevel Mono. 
 - Environment Options switches Display/Colors, selects an element, picks a foreground swatch
   and Bold, applies the face/size/gutter to the code Memo on OK, and discards on Cancel;
 - the line-number gutter follows a scroll to the end of the code (`ide_scrolled`);
+- F5 and a gutter click toggle a breakpoint, render a red row, and keep the caret still;
+  F9 stops at the breakpoint, F8 updates Locals and the yellow execution row, and Ctrl+F2
+  clears the caption and toolbar state; the Breakpoints grid jumps and deletes; Ctrl+F5 adds
+  a watch; the stopped locals feed the editor's hover table; `ide_debug`, `ide_debug_xp` and
+  `ide_debug_vista` show the stopped debugger in each theme;
 - the View menu's Theme submenu switches to XP (asserted through the status bar);
 - hiding the palette reflows the designer and showing it restores the layout;
 - the New Items dialog's page tabs switch the Copy/Inherit/Use enablement, the view menu

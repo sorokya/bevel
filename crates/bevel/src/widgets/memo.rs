@@ -263,6 +263,36 @@ impl Span {
 /// [`Memo::set_highlighter`](crate::Memo::set_highlighter).
 pub type Highlighter = Box<dyn Fn(&str, &mut Vec<Span>) + Send + Sync>;
 
+/// An identifier for a gutter mark image registered with
+/// [`Memo::set_mark_image`]. The memo knows nothing about what a mark means; an app might
+/// use one for a breakpoint, another for its disabled form, and another for a bookmark.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct MarkId(u32);
+
+impl MarkId {
+    /// A mark id; the app chooses the number.
+    pub const fn new(id: u32) -> Self {
+        Self(id)
+    }
+
+    /// The number this id was made from.
+    pub const fn get(self) -> u32 {
+        self.0
+    }
+}
+
+impl From<u32> for MarkId {
+    fn from(id: u32) -> Self {
+        Self::new(id)
+    }
+}
+
+/// A per-point hint callback: the text and a character index, and the tooltip to show while
+/// the pointer rests over the character at that index (or `None`). Shared by
+/// [`Memo::hover_hint`](crate::Memo::hover_hint) and
+/// [`Memo::set_hover_hint`](crate::Memo::set_hover_hint).
+pub type HoverHint = Box<dyn Fn(&str, usize) -> Option<String> + Send + Sync>;
+
 /// The memo's app-supplied candidate list for one completion request.
 type CompletionSource = Box<dyn Fn(&CompletionContext<'_>) -> Vec<CompletionItem> + Send + Sync>;
 
@@ -619,6 +649,8 @@ impl ContentStyle {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Frame {
     rect: Rect,
+    /// The app's mark margin at the far left, when it has one.
+    marks: Option<Rect>,
     /// The line-number gutter, when the memo has one.
     gutter: Option<Rect>,
     text: Rect,
@@ -627,12 +659,14 @@ struct Frame {
 }
 
 impl Frame {
+    #[allow(clippy::too_many_arguments)]
     fn new(
         size: Size,
         content: Rect,
         scroll_bars: ScrollBars,
         word_wrap: bool,
         inset_text: bool,
+        mark_width: i32,
         gutter_width: i32,
     ) -> Self {
         let rect = Rect::new(0, 0, size.width.max(0), size.height.max(0));
@@ -667,6 +701,14 @@ impl Frame {
         if horizontal {
             body.height -= BAR;
         }
+        let marks = (mark_width > 0).then(|| {
+            let width = mark_width.min(body.width.max(1));
+            Rect::new(body.x, body.y, width, body.height.max(1))
+        });
+        if let Some(marks) = marks {
+            body.x += marks.width;
+            body.width = (body.width - marks.width).max(1);
+        }
         let gutter = (gutter_width > 0).then(|| {
             let width = gutter_width.min(body.width.max(1));
             Rect::new(body.x, body.y, width, body.height.max(1))
@@ -687,6 +729,7 @@ impl Frame {
         };
         Self {
             rect,
+            marks,
             gutter,
             text,
             vbar,
@@ -699,6 +742,7 @@ impl Frame {
         style: ContentStyle,
         scroll_bars: ScrollBars,
         word_wrap: bool,
+        mark_width: i32,
         gutter_width: i32,
     ) -> Self {
         let m = style.margins;
@@ -713,12 +757,13 @@ impl Frame {
             scroll_bars,
             word_wrap,
             style.inset_text,
+            mark_width,
             gutter_width,
         )
     }
 
     fn classic(size: Size, scroll_bars: ScrollBars, word_wrap: bool) -> Self {
-        Self::styled(size, ContentStyle::classic(), scroll_bars, word_wrap, 0)
+        Self::styled(size, ContentStyle::classic(), scroll_bars, word_wrap, 0, 0)
     }
 }
 
@@ -743,6 +788,8 @@ pub struct Memo<M> {
     /// position, so an app can keep a gutter or ruler in step. Not sent for programmatic
     /// setter calls.
     on_scroll: Option<Box<dyn Fn() -> M>>,
+    /// Sent with the logical line (zero-based) after a click in the line-number gutter.
+    on_gutter_click: Option<Box<dyn Fn(usize) -> M>>,
     /// The left button is down: dragging extends the selection.
     selecting: bool,
     /// IME composition text shown at the caret.
@@ -770,6 +817,19 @@ pub struct Memo<M> {
     line_numbers: bool,
     /// The gutter's width from the last paint, in logical pixels; zero when it is off.
     gutter_width: Cell<i32>,
+    /// A face-coloured margin at the far left for the app's mark pictures. Zero is off.
+    mark_margin: i32,
+    /// The mark margin's width from the last paint, in logical pixels.
+    mark_margin_width: Cell<i32>,
+    /// The marks on each logical line, painted in order (a later mark draws over an earlier
+    /// one), in the mark margin.
+    line_marks: Vec<Vec<MarkId>>,
+    /// The pictures for registered mark ids, indexed by id.
+    mark_images: Vec<Option<crate::image::Image>>,
+    /// One optional (background, text) pair per logical line, painted behind the whole row.
+    line_highlights: Vec<Option<(Color, Color)>>,
+    /// The app's per-point tooltip source.
+    hover_hint: Option<HoverHint>,
     /// Tab stops, in space widths (Win32's edit control defaults to eight).
     tab_stops: i32,
     /// Optional per-line syntax highlighting, called once per logical line when it is first
@@ -831,6 +891,7 @@ impl<M: 'static> Memo<M> {
             want_return: true,
             on_change: None,
             on_scroll: None,
+            on_gutter_click: None,
             selecting: false,
             preedit: String::new(),
             focused: false,
@@ -845,6 +906,12 @@ impl<M: 'static> Memo<M> {
             line_pitch: None,
             line_numbers: false,
             gutter_width: Cell::new(0),
+            mark_margin: 0,
+            mark_margin_width: Cell::new(0),
+            line_marks: Vec::new(),
+            mark_images: Vec::new(),
+            line_highlights: Vec::new(),
+            hover_hint: None,
             tab_stops: TAB_STOPS,
             highlighter: None,
             highlight: RefCell::new(HighlightCache::default()),
@@ -904,6 +971,28 @@ impl<M: 'static> Memo<M> {
         self.caret_dirty.set(true);
     }
 
+    /// Reserves a face-coloured mark margin at the far left, `width` logical pixels wide,
+    /// with a separator on its right. Mark pictures are centred in it and the line numbers,
+    /// when on, sit to its right. Off by default.
+    pub fn mark_margin(mut self, width: i32) -> Self {
+        self.mark_margin = width.max(0);
+        self.caret_dirty.set(true);
+        self
+    }
+
+    /// Sets the mark margin width, silently.
+    pub fn set_mark_margin(&mut self, width: i32) {
+        if self.mark_margin != width.max(0) {
+            self.mark_margin = width.max(0);
+            self.caret_dirty.set(true);
+        }
+    }
+
+    /// The mark margin's width from the last paint (zero when it is off).
+    pub fn mark_margin_width(&self) -> i32 {
+        self.mark_margin_width.get()
+    }
+
     /// Draws a right-aligned line-number gutter in the left margin, as the 2002 IDE
     /// editors do. Off by default. The gutter follows the vertical scroll position, uses
     /// the memo's own face, and widens with the document's line count.
@@ -929,6 +1018,105 @@ impl<M: 'static> Memo<M> {
     /// The width of the line-number gutter from the last paint (zero when it is off).
     pub fn gutter_width(&self) -> i32 {
         self.gutter_width.get()
+    }
+
+    /// Sends the logical line (zero-based, as in [`lines`](Self::lines)) when the user presses
+    /// the left button in the line-number gutter. The caret does not move. Not sent for
+    /// programmatic calls.
+    pub fn on_gutter_click(mut self, message: impl Fn(usize) -> M + 'static) -> Self {
+        self.on_gutter_click = Some(Box::new(message));
+        self
+    }
+
+    /// Registers the picture a [`MarkId`] draws in the gutter, or clears it with `None`.
+    /// Marks are generic: the app decides what each id means.
+    pub fn set_mark_image(&mut self, mark: MarkId, image: Option<crate::image::Image>) {
+        let index = mark.get() as usize;
+        if self.mark_images.len() <= index {
+            self.mark_images.resize_with(index + 1, || None);
+        }
+        self.mark_images[index] = image;
+    }
+
+    /// Puts a mark in the mark margin beside `line` (a zero-based logical line), replacing
+    /// any mark there; `None` clears the line.
+    pub fn set_line_mark(&mut self, line: usize, mark: Option<MarkId>) {
+        if self.line_marks.len() <= line {
+            self.line_marks.resize_with(line + 1, Vec::new);
+        }
+        self.line_marks[line].clear();
+        if let Some(mark) = mark {
+            self.line_marks[line].push(mark);
+        }
+    }
+
+    /// Adds a mark to `line` without removing the marks already there. Marks paint in the
+    /// order they were added, so a later mark (an execution arrow) draws over an earlier
+    /// one (a breakpoint dot).
+    pub fn add_line_mark(&mut self, line: usize, mark: MarkId) {
+        if self.line_marks.len() <= line {
+            self.line_marks.resize_with(line + 1, Vec::new);
+        }
+        if !self.line_marks[line].contains(&mark) {
+            self.line_marks[line].push(mark);
+        }
+    }
+
+    /// The first mark on `line`, if any.
+    pub fn line_mark(&self, line: usize) -> Option<MarkId> {
+        self.line_marks
+            .get(line)
+            .and_then(|marks| marks.first().copied())
+    }
+
+    /// Every mark on `line`, in painting order.
+    pub fn line_marks(&self, line: usize) -> &[MarkId] {
+        self.line_marks.get(line).map_or(&[], Vec::as_slice)
+    }
+
+    /// Clears every mark margin mark.
+    pub fn clear_line_marks(&mut self) {
+        self.line_marks.clear();
+    }
+
+    /// Paints `line`'s whole row in `background` with `text` as the text colour; `None`
+    /// clears the highlight. Works on logical lines, so a wrapped line highlights all its
+    /// display rows.
+    pub fn set_line_highlight(&mut self, line: usize, colors: Option<(Color, Color)>) {
+        if self.line_highlights.len() <= line {
+            self.line_highlights.resize(line + 1, None);
+        }
+        self.line_highlights[line] = colors;
+    }
+
+    /// The highlight on `line`, if any.
+    pub fn line_highlight(&self, line: usize) -> Option<(Color, Color)> {
+        self.line_highlights.get(line).copied().flatten()
+    }
+
+    /// Clears every line highlight.
+    pub fn clear_line_highlights(&mut self) {
+        self.line_highlights.clear();
+    }
+
+    /// Supplies a per-point tooltip: the callback receives the text and the character index
+    /// under the pointer and returns the hint to show, or `None`. It replaces the widget's
+    /// plain [`hint`](Self::hint) while the pointer is over the text. The memo knows nothing
+    /// about the meaning of the text; an editor might use it to show a value under the word.
+    pub fn hover_hint(
+        mut self,
+        source: impl Fn(&str, usize) -> Option<String> + Send + Sync + 'static,
+    ) -> Self {
+        self.hover_hint = Some(Box::new(source));
+        self
+    }
+
+    /// Replaces the per-point tooltip source, silently.
+    pub fn set_hover_hint(
+        &mut self,
+        source: Option<impl Fn(&str, usize) -> Option<String> + Send + Sync + 'static>,
+    ) {
+        self.hover_hint = source.map(|source| Box::new(source) as HoverHint);
     }
 
     /// Sets the tab stops, in space widths (the default is eight, as in Win32's edit).
@@ -1614,6 +1802,7 @@ impl<M: 'static> Memo<M> {
             self.content_style.get(),
             self.scroll_bars,
             self.word_wrap,
+            self.mark_margin_width.get(),
             self.gutter_width.get(),
         );
         if self.frame.get() != frame {
@@ -1984,6 +2173,56 @@ impl<M: 'static> Memo<M> {
         true
     }
 
+    /// Paints the app's mark margin: the face colour, a separator on its right edge and each
+    /// logical line's mark pictures centred in the margin. A later mark draws over an earlier
+    /// one, so an execution arrow can sit on a breakpoint dot.
+    fn paint_mark_margin(&self, cx: &mut PaintCx<'_>, layout: &Layout, marks: Rect) {
+        let origin = cx.rect.origin();
+        let scheme = cx.scheme;
+        cx.list()
+            .fill_rect(marks.translate(origin), scheme.button_face);
+        cx.list().fill_rect(
+            Rect::new(
+                origin.x + marks.right() - 1,
+                origin.y + marks.y,
+                1,
+                marks.height,
+            ),
+            scheme.button_shadow,
+        );
+        let pos = self.vscroll.get().pos().max(0) as usize;
+        let visible = (marks.height / layout.line_height).max(1) as usize;
+        cx.list().push_clip(marks.translate(origin));
+        for index in pos..(pos + visible).min(layout.lines.len()) {
+            let line = &layout.lines[index];
+            // A mark belongs to a logical line; the first display row keeps a wrapped line
+            // from repeating its breakpoint dot.
+            if index > 0 && layout.lines[index - 1].logical == line.logical {
+                continue;
+            }
+            let y = origin.y + marks.y + (index - pos) as i32 * layout.line_height;
+            for mark in self.line_marks(line.logical) {
+                let Some(image) = self
+                    .mark_images
+                    .get(mark.get() as usize)
+                    .and_then(Option::as_ref)
+                else {
+                    continue;
+                };
+                let size = image.size();
+                let width = size.width.min((marks.width - 2).max(1));
+                let height = size.height.min((layout.line_height - 1).max(1));
+                let x = origin.x + marks.x + (marks.width - width) / 2;
+                let y = y + ((layout.line_height - height) / 2).max(0);
+                cx.image(
+                    Rect::from_origin_size(Point::new(x, y), Size::new(width, height)),
+                    image,
+                );
+            }
+        }
+        cx.list().pop_clip();
+    }
+
     /// Paints the line-number gutter: a separator on its right edge and one right-aligned
     /// logical line number for each visible display line, following the vertical scroll.
     fn paint_gutter(&self, cx: &mut PaintCx<'_>, layout: &Layout, gutter: Rect) {
@@ -2043,8 +2282,29 @@ impl<M: 'static> Memo<M> {
         for (index, line) in layout.lines.iter().enumerate().take(last).skip(first) {
             let y = frame.text.y + (index as i32 - pos) * line_height;
             let origin_line = Point::new(origin.x + frame.text.x - scroll_x, origin.y + y);
+            // An app line highlight (a debugger's breakpoint or execution row) covers the
+            // whole text area first and replaces the text colour, spans included.
+            let line_highlight = self.line_highlight(line.logical);
+            let color = if let Some((background, text)) = line_highlight {
+                cx.list().fill_rect(
+                    Rect::new(
+                        origin.x + frame.text.x,
+                        origin.y + y,
+                        text_width,
+                        line_height,
+                    ),
+                    background,
+                );
+                text
+            } else {
+                color
+            };
             let spans = self.highlight_spans(layout, line.logical);
-            let spans = spans.as_deref();
+            let spans = if line_highlight.is_some() {
+                None
+            } else {
+                spans.as_deref()
+            };
             if !self.preedit.is_empty() && index == caret_line {
                 let local = self.text.caret().min(line.end).saturating_sub(line.start);
                 draw_range(
@@ -2208,11 +2468,33 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
         let frame = self.frame.get();
         let over_bar = frame.vbar.is_some_and(|bar| bar.contains(point))
             || frame.hbar.is_some_and(|bar| bar.contains(point));
-        if over_bar {
+        let over_margin = frame.marks.is_some_and(|marks| marks.contains(point))
+            || frame.gutter.is_some_and(|gutter| gutter.contains(point));
+        if over_bar || over_margin {
             crate::widget::Cursor::Arrow
         } else {
             crate::widget::Cursor::Text
         }
+    }
+
+    fn hint_at_owned(
+        &self,
+        point: Point,
+        font: Option<&Font>,
+        style: TextStyle,
+        _metrics: &crate::theme::ThemeMetrics,
+        _command_bar: crate::command_bar::CommandBarStyle,
+    ) -> Option<String> {
+        if let Some(source) = &self.hover_hint {
+            self.refresh_frame();
+            let frame = self.frame.get();
+            if frame.text.contains(point) {
+                return source(self.text.text(), self.hit(point, font, style));
+            }
+            return None;
+        }
+        let hint = &self.base.hint;
+        (!hint.is_empty()).then(|| hint.clone())
     }
 
     fn paint(&self, cx: &mut PaintCx<'_>) {
@@ -2263,14 +2545,18 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
             0
         };
         self.gutter_width.set(gutter_width);
+        let mark_width = self.mark_margin.max(0);
+        self.mark_margin_width.set(mark_width);
         if self.frame.get().rect.size() != rect.size()
             || self.frame.get().gutter.is_some() != (gutter_width > 0)
+            || self.frame.get().marks.is_some() != (mark_width > 0)
         {
             self.frame.set(Frame::styled(
                 rect.size(),
                 style,
                 self.scroll_bars,
                 self.word_wrap,
+                mark_width,
                 gutter_width,
             ));
         }
@@ -2279,6 +2565,9 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
         }
         let frame = self.frame.get();
         let layout = self.sync_scrolls(cx.text.font, cx.ui_style());
+        if let Some(marks) = frame.marks {
+            self.paint_mark_margin(cx, &layout, marks);
+        }
         if let Some(gutter) = frame.gutter {
             self.paint_gutter(cx, &layout, gutter);
         }
@@ -2380,6 +2669,27 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
         let mut h = self.hscroll.get();
         let over_v = frame.vbar.is_some_and(|bar| bar.contains(point));
         let over_h = frame.hbar.is_some_and(|bar| bar.contains(point));
+        // A click in the gutter is the app's (breakpoints, bookmarks); it does not move the
+        // caret or start a selection. A double click is left alone so a quick pair toggles
+        // once, not twice.
+        if event.kind == PointerKind::Down
+            && event.clicks == 1
+            && !over_v
+            && !over_h
+            && let Some(strip) = frame.marks.or(frame.gutter)
+            && strip.contains(point)
+            && let Some(message) = &self.on_gutter_click
+        {
+            let layout = self.sync_scrolls(cx.font, cx.style);
+            let row = self.vscroll.get().pos().max(0) + (point.y - strip.y) / layout.line_height;
+            let row = row.max(0) as usize;
+            if row < layout.lines.len() {
+                let line = layout.lines[row].logical;
+                cx.emit(message(line));
+            }
+            cx.request_redraw();
+            return;
+        }
         // A held arrow or thumb keeps the pointer until the button is up.
         if v.is_pressed() {
             let changed = frame.vbar.is_some_and(|bar| v.pointer(bar, event, cx));

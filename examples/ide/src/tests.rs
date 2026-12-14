@@ -165,17 +165,17 @@ fn the_view_menu_switches_themes() {
     assert_eq!(h.ui()[status].text(3), Some("Theme: XP, scheme: Luna Blue"));
 }
 
-/// Repaints, then checks that the Memo really reserved its line-number gutter. The gutter's
-/// scroll position is the Memo's own vertical scroll, so it cannot drift from the text.
+/// Repaints, then checks that the C++Builder code pane reserved its breakpoint mark margin.
+/// The margin and numbers follow the Memo's own vertical scroll, so they cannot drift.
 fn assert_gutter_matches(h: &mut Harness<Ide>, memo: bevel::Handle<bevel::Memo<Msg>>) {
     h.render();
     assert!(
-        h.ui()[memo].line_numbers_on(),
-        "the code pane shows numbers"
+        !h.ui()[memo].line_numbers_on(),
+        "the C++Builder pane hides line numbers by default"
     );
     assert!(
-        h.ui()[memo].gutter_width() > 0,
-        "the Memo reserved a gutter column"
+        h.ui()[memo].mark_margin_width() > 0,
+        "the Memo reserved its mark margin"
     );
 }
 
@@ -260,10 +260,9 @@ fn the_grids_and_trees_fill_their_docked_panes() {
         "the message list fills the bottom pane"
     );
     let host = h.widget_rect(dock).expect("the host is laid out");
-    assert_eq!(
-        list.bottom(),
-        host.bottom(),
-        "the list reaches the host bottom"
+    assert!(
+        list.bottom() <= host.bottom() && list.bottom() > host.bottom() - 30,
+        "the list fills the bottom pane above its tool tab strip"
     );
 }
 
@@ -773,7 +772,10 @@ fn project_options_moves_forms_and_applies_the_title() {
     assert_eq!(h.app().project_state.title, "Widget Studio");
     h.send(Msg::Run);
     let status = h.app().status;
-    assert_eq!(h.ui()[status].text(3), Some("Running Widget Studio..."));
+    assert_eq!(
+        h.ui()[status].text(3),
+        Some("Widget Studio exited with code 0")
+    );
 
     // Reopening shows the committed state, in every theme.
     h.send(Msg::ShowProjectOptions);
@@ -797,7 +799,7 @@ fn cancelling_project_options_discards_the_changes() {
     assert_eq!(h.app().project_state, before);
     h.send(Msg::Run);
     let status = h.app().status;
-    assert_eq!(h.ui()[status].text(3), Some("Running Project1..."));
+    assert_eq!(h.ui()[status].text(3), Some("Project1 exited with code 0"));
 }
 
 #[test]
@@ -876,4 +878,303 @@ fn escape_cancels_the_new_items_dialog() {
     h.press_key(Key::Escape, Modifiers::NONE);
     assert!(h.app().new_items.is_none());
     assert!(h.app().created_docs.is_empty());
+}
+
+/// The zero-based caret index at the start of `line`.
+fn line_start(text: &str, line: usize) -> usize {
+    text.split('\n')
+        .take(line)
+        .map(|source| source.chars().count() + 1)
+        .sum()
+}
+
+/// A window point in the middle of `line`'s text row, `dx` pixels in.
+fn code_point(h: &mut Harness<Ide>, line: usize, _dx: i32) -> Point {
+    h.render();
+    let memo = h.app().code_cpp;
+    let text = h.ui()[memo].text().to_owned();
+    let index = line_start(&text, line);
+    let caret = h.ui()[memo]
+        .caret_rect_at(index)
+        .expect("the line is in the code");
+    let widget = h.widget_rect(memo).expect("the code pane is laid out");
+    Point::new(
+        widget.x + widget.width - 40,
+        widget.y + caret.y + caret.height / 2,
+    )
+}
+
+fn pixel(h: &mut Harness<Ide>, point: Point) -> (u8, u8, u8) {
+    let image = h.render();
+    let [r, g, b, _] = image.pixel(point.x.max(0) as u32, point.y.max(0) as u32);
+    (r, g, b)
+}
+
+fn set_caret_line(h: &mut Harness<Ide>, line: usize) {
+    let memo = h.app().code_cpp;
+    let text = h.ui()[memo].text().to_owned();
+    let index = line_start(&text, line);
+    h.ui()[memo].set_caret(index);
+    h.ui()[memo].select(index, index);
+    h.focus_widget(memo);
+}
+
+#[test]
+fn f5_and_a_gutter_click_toggle_a_breakpoint_and_colour_the_line() {
+    let mut h = harness();
+    let doc = h.app().cpp_doc;
+    h.ui().activate_panel(doc);
+    set_caret_line(&mut h, 21);
+
+    h.press_key(Key::F(5), Modifiers::NONE);
+    assert!(
+        h.app().debugger.breakpoint(0, 21).is_some(),
+        "F5 sets a breakpoint on the caret line"
+    );
+    let point = code_point(&mut h, 21, 5);
+    assert_eq!(
+        pixel(&mut h, point),
+        (
+            super::debug::BREAK_BG.r,
+            super::debug::BREAK_BG.g,
+            super::debug::BREAK_BG.b
+        ),
+        "the breakpoint row is red"
+    );
+
+    // A click in the gutter of line 26 toggles that line and leaves the caret alone.
+    let memo = h.app().code_cpp;
+    let caret = h.ui()[memo].caret();
+    let widget = h.widget_rect(memo).expect("the code pane is laid out");
+    let height = h.ui()[memo].line_height();
+    let gutter = h.ui()[memo].gutter_width();
+    let point = Point::new(
+        widget.x + 2 + gutter / 2,
+        widget.y + 2 + 26 * height + height / 2,
+    );
+    h.click(point);
+    assert!(h.app().debugger.breakpoint(0, 26).is_some());
+    assert_eq!(
+        h.ui()[memo].caret(),
+        caret,
+        "the gutter click keeps the caret"
+    );
+
+    h.press_key(Key::F(5), Modifiers::NONE);
+    assert!(
+        h.app().debugger.breakpoint(0, 21).is_none(),
+        "a second F5 clears the caret's breakpoint"
+    );
+    assert!(h.app().debugger.breakpoint(0, 26).is_some());
+}
+
+#[test]
+fn run_stops_at_the_breakpoint_and_steps_update_the_locals() {
+    let mut h = harness();
+    let form = h.app().form;
+    let doc = h.app().cpp_doc;
+    h.ui().activate_panel(doc);
+    set_caret_line(&mut h, 21);
+    h.press_key(Key::F(5), Modifiers::NONE);
+    h.press_key(Key::F(9), Modifiers::NONE);
+
+    assert!(h.app().debugger.is_stopped());
+    assert!(
+        h.ui()
+            .form_caption(form)
+            .is_some_and(|caption| caption.ends_with("[Stopped]")),
+        "the caption says the program stopped"
+    );
+    let toolbar = h.app().toolbar;
+    assert!(h.ui()[toolbar].is_button_enabled(super::runbar::RUN));
+    assert!(h.ui()[toolbar].is_button_enabled(super::runbar::STEP));
+    assert!(h.ui()[toolbar].is_button_enabled(super::runbar::STOP));
+    let locals = h.app().locals_view;
+    assert_eq!(h.ui()[locals].len(), 2);
+    assert_eq!(h.ui()[locals].item(0).text(0), "Edit1->Text");
+    assert_eq!(h.ui()[locals].item(0).text(1), "\"Design me\"");
+
+    // The execution point and the breakpoint dot share the line; the execution (highlight
+    // navy) row wins over the breakpoint red.
+    let memo = h.app().code_cpp;
+    assert!(
+        h.ui()[memo]
+            .line_marks(21)
+            .contains(&super::debug::BREAK_MARK)
+            && h.ui()[memo]
+                .line_marks(21)
+                .contains(&super::debug::EXEC_MARK),
+        "both the dot and the arrow are on the stopped line"
+    );
+    let point = code_point(&mut h, 21, 5);
+    assert_eq!(
+        pixel(&mut h, point),
+        (
+            super::debug::EXEC_BG.r,
+            super::debug::EXEC_BG.g,
+            super::debug::EXEC_BG.b
+        ),
+        "the execution row colour takes precedence"
+    );
+
+    h.press_key(Key::F(8), Modifiers::NONE);
+    assert_eq!(h.app().debugger.current_line(), Some(22));
+    assert_eq!(h.ui()[locals].item(0).text(0), "Edit1->Text");
+    assert_eq!(h.ui()[locals].item(1).text(0), "Button1->Enabled");
+    assert_eq!(h.ui()[locals].item(1).text(1), "true");
+    let point = code_point(&mut h, 22, 5);
+    assert_eq!(
+        pixel(&mut h, point),
+        (
+            super::debug::EXEC_BG.r,
+            super::debug::EXEC_BG.g,
+            super::debug::EXEC_BG.b
+        ),
+        "a stepped-to line without a breakpoint uses the execution colour"
+    );
+
+    h.press_key(Key::F(2), Modifiers::CTRL);
+    assert_eq!(h.app().debugger.state, super::debug::State::Idle);
+    assert!(
+        !h.ui()
+            .form_caption(form)
+            .is_some_and(|caption| caption.contains("[Stopped]"))
+    );
+    assert!(h.ui()[toolbar].is_button_enabled(super::runbar::RUN));
+    assert!(!h.ui()[toolbar].is_button_enabled(super::runbar::STOP));
+    assert_eq!(h.ui()[locals].len(), 0);
+}
+
+#[test]
+fn the_breakpoint_list_jumps_and_deletes() {
+    let mut h = harness();
+    let doc = h.app().cpp_doc;
+    h.ui().activate_panel(doc);
+    set_caret_line(&mut h, 21);
+    h.press_key(Key::F(5), Modifiers::NONE);
+    set_caret_line(&mut h, 26);
+    h.press_key(Key::F(5), Modifiers::NONE);
+    assert_eq!(h.app().debugger.breakpoints.len(), 2);
+
+    let panel = h.app().breakpoints_panel;
+    let grid = h.app().breakpoints_grid;
+    h.ui().activate_panel(panel);
+    h.render();
+    let rect = h
+        .widget_rect(grid)
+        .expect("the breakpoint grid is laid out");
+    // The header row is one 24 px row; row 0's cell centre is below it.
+    h.double_click(Point::new(rect.x + 2 + 18 + 30, rect.y + 2 + 24 + 12));
+    let memo = h.app().code_cpp;
+    let text = h.ui()[memo].text().to_owned();
+    assert_eq!(
+        h.ui()[memo].caret(),
+        line_start(&text, 21),
+        "double-clicking the first row jumps to its line"
+    );
+    let dock = h.app().dock;
+    assert_eq!(h.ui()[dock].active_document_id(), Some("cpp"));
+    h.ui().activate_panel(panel);
+
+    h.send(Msg::BreakpointSelected(1));
+    h.send(Msg::DeleteSelection);
+    assert_eq!(h.app().debugger.breakpoints.len(), 1);
+    assert_eq!(h.app().debugger.breakpoints[0].line, 21);
+}
+
+#[test]
+fn ctrl_f5_adds_a_watch() {
+    let mut h = harness();
+    let doc = h.app().cpp_doc;
+    h.ui().activate_panel(doc);
+    let memo = h.app().code_cpp;
+    let text = h.ui()[memo].text().to_owned();
+    let start = text.find("Button1->Caption").expect("the source names it");
+    let start = text[..start].chars().count();
+    h.ui()[memo].select(start, start + "Button1->Caption".chars().count());
+    h.focus_widget(memo);
+    h.press_key(Key::F(5), Modifiers::CTRL);
+    h.render();
+    assert!(
+        h.app().watch_dialog.is_some(),
+        "the Add Watch dialog opened"
+    );
+    h.press_key(Key::Enter, Modifiers::NONE);
+    let watch = h.app().watch_view;
+    assert_eq!(h.ui()[watch].len(), 1);
+    assert_eq!(h.ui()[watch].item(0).text(0), "Button1->Caption");
+    assert_eq!(h.ui()[watch].item(0).text(1), "<not available>");
+}
+
+#[test]
+fn debug_windows_are_tabs_beside_messages() {
+    let mut h = harness();
+    let dock = h.app().dock;
+    for id in ["watch", "locals", "stack", "breakpoints", "events"] {
+        assert_eq!(
+            h.ui()[dock].panel_side(id),
+            Some(DockSide::Bottom),
+            "{id} is a bottom tool tab"
+        );
+    }
+}
+
+#[test]
+fn stopped_at_a_breakpoint_in_every_theme() {
+    let mut h = harness();
+    let doc = h.app().cpp_doc;
+    h.ui().activate_panel(doc);
+    set_caret_line(&mut h, 21);
+    h.press_key(Key::F(5), Modifiers::NONE);
+    h.press_key(Key::F(9), Modifiers::NONE);
+    let panel = h.app().locals_panel;
+    h.ui().activate_panel(panel);
+    h.render();
+    h.assert_snapshot("ide_debug");
+
+    h.send(Msg::Theme(ThemeChoice::Xp));
+    h.render();
+    h.assert_snapshot("ide_debug_xp");
+    h.send(Msg::Theme(ThemeChoice::Vista));
+    h.render();
+    h.assert_snapshot("ide_debug_vista");
+}
+
+#[test]
+fn stopped_locals_feed_the_editor_hover_table() {
+    let mut h = harness();
+    let doc = h.app().cpp_doc;
+    h.ui().activate_panel(doc);
+    set_caret_line(&mut h, 16);
+    h.press_key(Key::F(5), Modifiers::NONE);
+    h.press_key(Key::F(9), Modifiers::NONE);
+    assert_eq!(h.app().debugger.current_line(), Some(16));
+    let values = h.app().hover_values.lock().unwrap();
+    assert!(
+        values
+            .iter()
+            .any(|(name, value)| name == "Edit1->Text" && value == "\"\""),
+        "the stopped locals feed the editor's per-word tooltip"
+    );
+}
+
+#[test]
+fn f8_steps_while_the_breakpoints_window_has_focus() {
+    let mut h = harness();
+    let doc = h.app().cpp_doc;
+    h.ui().activate_panel(doc);
+    set_caret_line(&mut h, 21);
+    h.press_key(Key::F(5), Modifiers::NONE);
+    h.press_key(Key::F(9), Modifiers::NONE);
+    assert_eq!(h.app().debugger.current_line(), Some(21));
+    let panel = h.app().breakpoints_panel;
+    let grid = h.app().breakpoints_grid;
+    h.ui().activate_panel(panel);
+    h.focus_widget(grid);
+    h.press_key(Key::F(8), Modifiers::NONE);
+    assert_eq!(
+        h.app().debugger.current_line(),
+        Some(22),
+        "the Run menu's F8 still works with the Breakpoints grid focused"
+    );
 }

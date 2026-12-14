@@ -242,6 +242,7 @@ pub struct Grid<M> {
     sort: Option<(usize, bool)>,
     on_select: Option<Box<dyn Fn(usize, usize) -> M>>,
     on_edit: Option<EditCallback<M>>,
+    on_activate: Option<Box<dyn Fn(usize, usize) -> M>>,
     on_header_click: Option<Box<dyn Fn(usize) -> M>>,
     on_column_resized: Option<Box<dyn Fn(usize, i32) -> M>>,
 }
@@ -290,6 +291,7 @@ impl<M: 'static> Grid<M> {
             sort: None,
             on_select: None,
             on_edit: None,
+            on_activate: None,
             on_header_click: None,
             on_column_resized: None,
         };
@@ -394,6 +396,14 @@ impl<M: 'static> Grid<M> {
     /// cell toggled from the keyboard).
     pub fn on_edit(mut self, message: impl Fn(usize, usize, String) -> M + 'static) -> Self {
         self.on_edit = Some(Box::new(message));
+        self
+    }
+
+    /// Sends `message(row, col)` when the user double-clicks a cell, after moving the caret
+    /// there and starting its editor if it has one. A breakpoint list jumps to the row; a
+    /// check cell still toggles as well.
+    pub fn on_activate(mut self, message: impl Fn(usize, usize) -> M + 'static) -> Self {
+        self.on_activate = Some(Box::new(message));
         self
     }
 
@@ -1449,6 +1459,9 @@ impl<M: 'static> WidgetImpl<M> for Grid<M> {
                 if event.clicks == 2 {
                     self.move_caret(row, col, event.shift, cx);
                     self.begin_edit(row, col, None, cx);
+                    if let Some(message) = &self.on_activate {
+                        cx.emit(message(row, col));
+                    }
                 } else {
                     self.move_caret(row, col, event.shift, cx);
                 }

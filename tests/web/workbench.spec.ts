@@ -67,3 +67,38 @@ test("workbench: start page, designer selection, theme and build", async ({ page
 
   expect(problems).toEqual([]);
 });
+
+test("workbench: breakpoint, debug toolbar and step", async ({ page }) => {
+  const problems: string[] = [];
+  page.on("pageerror", (error) => problems.push(`page error: ${error.message}`));
+  page.on("console", (message) => {
+    if (
+      message.type() === "error" ||
+      (message.type() === "warning" && message.text().startsWith("bevel"))
+    ) {
+      problems.push(`console ${message.type()}: ${message.text()}`);
+    }
+  });
+
+  await page.goto("/workbench/");
+  await expect.poll(() => frames(page), { timeout: 15_000 }).toBeGreaterThan(0);
+
+  // The Form1.cs code tab, then the caret to the button's Location assignment.
+  await andFrame(page, () => page.mouse.click(230, 152));
+  await andFrame(page, () => page.mouse.click(400, 230));
+  await page.keyboard.press("Control+Home");
+  for (let i = 0; i < 28; i++) await page.keyboard.press("ArrowDown");
+  await andFrame(page, () => page.keyboard.press("F9"));
+  await andFrame(page, () => page.keyboard.press("F5"));
+
+  // Locals is one of the bottom tool tabs beside Output and the debug windows.
+  await andFrame(page, () => page.mouse.click(293, 730));
+  await expect(page).toHaveScreenshot("workbench-debug.png");
+
+  await andFrame(page, () => page.keyboard.press("F10"));
+  await expect(page).toHaveScreenshot("workbench-debug-step.png");
+
+  await andFrame(page, () => page.keyboard.press("Shift+F5"));
+  await expect(page).toHaveScreenshot("workbench-debug-stopped.png");
+  expect(problems).toEqual([]);
+});

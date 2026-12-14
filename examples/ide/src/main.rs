@@ -15,6 +15,7 @@
 //! code pages are live [`Memo`] widgets with the sample source, a line-number gutter and simple
 //! C++ colouring through [`Memo::highlighter`], in the fixed-width bevel Mono face.
 
+mod debug;
 mod env_options;
 mod glyphs;
 mod new_items;
@@ -24,16 +25,18 @@ use bevel::{
     Align, Anchors, Application, Bevel, Button, CheckBox, Color, Column, ComboBox, ComboStyle,
     CompletionContext, CompletionItem, CompletionKind, CompletionStyle, CompletionTrigger,
     DesignEvent, DesignId, DesignItem, DesignKeyboard, DesignSurface, DockHost, DockPanel,
-    DockPanelState, DockSide, DockSizes, Edit, Font, FontChoice, FormId, Handle, Key, Label,
-    ListItem, ListView, ListViewStyle, Memo, Menu, MenuItem, Modifiers, NodeId, PageControl, Panel,
-    Point, PropertyGrid, PropertyId, PropertyRow, Rect, ScrollBars, ScrollBox, Shortcut, Signature,
-    SignatureContext, Size, Span, StatusBar, StatusPanel, TabSheet, Theme, ToolBar, ToolButton,
-    TreeNode, TreeView, Ui, Value,
+    DockPanelState, DockSide, DockSizes, Edit, Font, FontChoice, FormId, Grid, GridColumn, Handle,
+    Key, Label, ListItem, ListView, ListViewStyle, Memo, Menu, MenuItem, Modifiers, NodeId,
+    PageControl, Panel, Point, PropertyGrid, PropertyId, PropertyRow, Rect, ScrollBars, ScrollBox,
+    Shortcut, Signature, SignatureContext, Size, Span, StatusBar, StatusPanel, TabSheet, Theme,
+    ToolBar, ToolButton, TreeNode, TreeView, Ui, Value,
 };
 
 use env_options::{EditorOptionsAction, EditorOptionsState, EnvironmentOptionsDialog};
 use new_items::{ItemKind, NewItemsAction, NewItemsDialog};
 use project_options::{ProjectOptionsAction, ProjectOptionsDialog, ProjectOptionsState};
+
+use std::sync::{Arc, Mutex};
 
 use bevel::{
     FileDialog, FileDialogAction, FileDialogOptions, FileDialogResult, FileFilter, FileSystem,
@@ -103,6 +106,14 @@ mod edit {
     pub const DELETE: usize = 6;
 }
 
+/// Main toolbar button indices, for the debugger's Run/Pause/Step/Reset state.
+mod runbar {
+    pub const RUN: usize = 12;
+    pub const PAUSE: usize = 13;
+    pub const STEP: usize = 14;
+    pub const STOP: usize = 15;
+}
+
 /// View menu item indices, for keeping check marks and themes in step.
 mod view {
     pub const INSPECTOR: usize = 0;
@@ -111,6 +122,12 @@ mod view {
     pub const MESSAGES: usize = 3;
     pub const TOOLBARS: usize = 5;
     pub const THEME: usize = 6;
+}
+
+/// The little modal Run → Add Watch dialog: its form and the edit that holds the expression.
+struct WatchDialog {
+    form: FormId,
+    edit: Handle<Edit<Msg>>,
 }
 
 /// The component model before a change, for the demo's app-side undo stack.
@@ -283,7 +300,22 @@ pub enum Msg {
     Run,
     Pause,
     Step,
+    StepInto,
     Stop,
+    /// F5: add or remove a breakpoint on the active code pane's caret line.
+    ToggleBreakpoint,
+    /// A click in a code pane's gutter: 0 `.cpp`, 1 `.h`, and the zero-based line.
+    GutterClick(u8, usize),
+    /// Run → Add Watch (Ctrl+F5) opened the dialog.
+    AddWatch,
+    /// A watch value committed in the Add Watch dialog.
+    WatchResult(bevel::ModalResult),
+    /// The Breakpoint List's enabled check box changed.
+    BreakpointEnabled(usize, bool),
+    /// The Breakpoint List selected a row.
+    BreakpointSelected(usize),
+    /// The Breakpoint List row was double-clicked.
+    BreakpointActivated(usize),
     ToggleToolbar,
     TogglePalette,
     ToggleInspector,
@@ -370,6 +402,24 @@ pub struct Ide {
     timer_glyph: Option<bevel::Image>,
     code_cpp: Handle<Memo<Msg>>,
     code_h: Handle<Memo<Msg>>,
+    /// The simulated run and its breakpoints, watches and event log.
+    debugger: debug::Debugger,
+    watch_panel: Handle<DockPanel>,
+    locals_panel: Handle<DockPanel>,
+    stack_panel: Handle<DockPanel>,
+    breakpoints_panel: Handle<DockPanel>,
+    events_panel: Handle<DockPanel>,
+    watch_view: Handle<ListView<Msg>>,
+    locals_view: Handle<ListView<Msg>>,
+    stack_view: Handle<ListView<Msg>>,
+    breakpoints_grid: Handle<Grid<Msg>>,
+    events_view: Handle<ListView<Msg>>,
+    /// The selected Breakpoint List row, for Delete and the check box.
+    breakpoint_selected: usize,
+    /// The Add Watch dialog, while it is open.
+    watch_dialog: Option<WatchDialog>,
+    /// The names and values the editor's hover hint can offer, kept in step with the debugger.
+    hover_values: Arc<Mutex<Vec<(String, String)>>>,
     /// What each gutter last drew, for the harness: its first display line and row count.
     components: Vec<Component>,
     selected: usize,
@@ -782,14 +832,28 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
             "&Run",
             Menu::new()
                 .item(item("&Run", Msg::Run).shortcut(Shortcut::key(Key::F(9))))
-                .item(disabled("&Pause").shortcut(Shortcut::key(Key::F(9))))
+                .item(
+                    item("&Pause", Msg::Pause).shortcut(Shortcut::new(Key::F(9), Modifiers::CTRL)),
+                )
                 .separator()
                 .item(item("&Step Over", Msg::Step).shortcut(Shortcut::key(Key::F(8))))
-                .item(item("&Trace Into", Msg::Step).shortcut(Shortcut::key(Key::F(7))))
+                .item(item("&Trace Into", Msg::StepInto).shortcut(Shortcut::key(Key::F(7))))
                 .item(item("Run to &Cursor", Msg::Step).shortcut(Shortcut::key(Key::F(4))))
                 .separator()
+                .item(
+                    item("&Toggle Breakpoint", Msg::ToggleBreakpoint)
+                        .shortcut(Shortcut::key(Key::F(5))),
+                )
+                .item(
+                    item("&Add Watch...", Msg::AddWatch)
+                        .shortcut(Shortcut::new(Key::F(5), Modifiers::CTRL)),
+                )
+                .separator()
                 .item(item("&Parameters...", Msg::Status("Run Parameters")))
-                .item(disabled("Program &Reset")),
+                .item(
+                    item("Program &Reset", Msg::Stop)
+                        .shortcut(Shortcut::new(Key::F(2), Modifiers::CTRL)),
+                ),
         )
         .submenu(
             "&Component",
@@ -1193,6 +1257,34 @@ fn cpp_completion(context: &CompletionContext<'_>) -> Vec<CompletionItem> {
 
 /// The last segment of a qualified name: `Form1::SetBounds` and `Button1->SetBounds` both
 /// become `SetBounds`.
+/// The identifier at a character index, or an empty string.
+fn word_at(text: &str, index: usize) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut start = index.min(chars.len());
+    while start > 0 && (chars[start - 1].is_alphanumeric() || chars[start - 1] == '_') {
+        start -= 1;
+    }
+    let mut end = index.min(chars.len());
+    while end < chars.len() && (chars[end].is_alphanumeric() || chars[end] == '_') {
+        end += 1;
+    }
+    chars[start..end].iter().collect()
+}
+
+/// The editor's hover tooltip: the value of the identifier under the pointer, while the
+/// simulated run is stopped.
+fn debug_hover(values: &Mutex<Vec<(String, String)>>, text: &str, index: usize) -> Option<String> {
+    let word = word_at(text, index);
+    if word.is_empty() {
+        return None;
+    }
+    let values = values.lock().ok()?;
+    values
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case(&word) || name.ends_with(&word))
+        .map(|(name, value)| format!("{name} = {value}"))
+}
+
 fn last_segment(name: &str) -> &str {
     name.rsplit([':', '.', '>', '~']).next().unwrap_or(name)
 }
@@ -1223,6 +1315,236 @@ fn cpp_signatures(context: &SignatureContext<'_>) -> Vec<Signature> {
 }
 
 impl Ide {
+    /// The active code page: 0 `.cpp`, 1 `.h`.
+    fn active_code(&self, ui: &Ui<Msg>) -> u8 {
+        if ui[self.dock].active_document_id() == Some("header") {
+            1
+        } else {
+            0
+        }
+    }
+
+    /// F5 or a gutter click on the given source line.
+    fn toggle_breakpoint(&mut self, ui: &mut Ui<Msg>, source: u8, line: usize) {
+        self.debugger.toggle_breakpoint(source, line);
+        self.sync_debug(ui);
+        ui[self.status].set_text(
+            3,
+            format!(
+                "Breakpoint {} at {} line {}",
+                if self.debugger.breakpoint(source, line).is_some() {
+                    "set"
+                } else {
+                    "removed"
+                },
+                debug::file_name(source),
+                line + 1
+            ),
+        );
+    }
+
+    /// Activates the line's document and puts the caret there, as a Breakpoint List
+    /// double-click does.
+    fn jump_to_breakpoint(&mut self, ui: &mut Ui<Msg>, source: u8, line: usize) {
+        let (doc, memo) = if source == 1 {
+            (self.header_doc, self.code_h)
+        } else {
+            (self.cpp_doc, self.code_cpp)
+        };
+        ui.activate_panel(doc);
+        let index: usize = ui[memo]
+            .text()
+            .split('\n')
+            .take(line)
+            .map(|source| source.chars().count() + 1)
+            .sum();
+        ui[memo].set_caret(index);
+        ui[memo].select(index, index);
+        ui.focus(memo);
+        ui[self.status].set_text(3, format!("{} line {}", debug::file_name(source), line + 1));
+    }
+
+    fn toggle_breakpoint_at_caret(&mut self, ui: &mut Ui<Msg>) {
+        let source = self.active_code(ui);
+        let memo = if source == 1 {
+            self.code_h
+        } else {
+            self.code_cpp
+        };
+        let caret = ui[memo].caret();
+        let prefix: String = ui[memo].text().chars().take(caret).collect();
+        let line = prefix.matches('\n').count();
+        self.toggle_breakpoint(ui, source, line);
+    }
+
+    /// Pushes the simulated run into the caption, the toolbar, the code gutters and the five
+    /// debug windows.
+    fn sync_debug(&mut self, ui: &mut Ui<Msg>) {
+        let current = self
+            .debugger
+            .current_line()
+            .filter(|_| self.debugger.is_stopped());
+        for (source, memo) in [(0u8, self.code_cpp), (1u8, self.code_h)] {
+            let code = &mut ui[memo];
+            code.clear_line_marks();
+            code.clear_line_highlights();
+            for bp in self
+                .debugger
+                .breakpoints
+                .iter()
+                .filter(|bp| bp.source == source)
+            {
+                if bp.enabled {
+                    code.set_line_mark(bp.line, Some(debug::BREAK_MARK));
+                } else {
+                    code.set_line_mark(bp.line, Some(debug::DISABLED_MARK));
+                }
+                if bp.enabled {
+                    code.set_line_highlight(bp.line, Some((debug::BREAK_BG, debug::BREAK_FG)));
+                }
+            }
+            if source == 0
+                && let Some(line) = current
+            {
+                // The arrow draws over a breakpoint dot, and the execution colour wins the
+                // row, as C++Builder's stopped line does.
+                code.add_line_mark(line, debug::EXEC_MARK);
+                code.set_line_highlight(line, Some((debug::EXEC_BG, debug::EXEC_FG)));
+            }
+        }
+        let caption = format!("Bevel Studio - Project1{}", self.debugger.caption_suffix());
+        ui.set_caption(self.form, caption);
+        let debug = self.debugger.is_debugging();
+        let stopped = self.debugger.is_stopped();
+        let bar = &mut ui[self.toolbar];
+        // Run starts when idle and continues when stopped; Pause needs a running program,
+        // which this synchronous simulation never leaves visible; Step and Program Reset
+        // need a stopped program.
+        bar.set_button_enabled(runbar::RUN, true);
+        bar.set_button_enabled(runbar::PAUSE, false);
+        bar.set_button_enabled(runbar::STEP, stopped);
+        bar.set_button_enabled(runbar::STOP, debug);
+        self.refresh_debug_views(ui);
+    }
+
+    fn refresh_debug_views(&mut self, ui: &mut Ui<Msg>) {
+        let watches: Vec<ListItem> = self
+            .debugger
+            .watches
+            .iter()
+            .map(|watch| ListItem::new(watch.clone()).subitem(self.debugger.value(watch)))
+            .collect();
+        ui[self.watch_view].set_items(watches);
+        let locals: Vec<ListItem> = self
+            .debugger
+            .locals()
+            .iter()
+            .map(|(name, value)| ListItem::new(*name).subitem(*value))
+            .collect();
+        ui[self.locals_view].set_items(locals);
+        let stack: Vec<ListItem> = self
+            .debugger
+            .stack()
+            .iter()
+            .map(|(name, line)| ListItem::new(*name).subitem((line + 1).to_string()))
+            .collect();
+        ui[self.stack_view].set_items(stack);
+
+        let cells: Vec<Vec<String>> = self
+            .debugger
+            .breakpoints
+            .iter()
+            .map(|bp| {
+                vec![
+                    if bp.enabled { "True" } else { "False" }.to_owned(),
+                    bp.file().to_owned(),
+                    bp.display_line().to_string(),
+                    if bp.condition.is_empty() {
+                        "(none)".to_owned()
+                    } else {
+                        bp.condition.clone()
+                    },
+                    bp.pass.to_string(),
+                ]
+            })
+            .collect();
+        ui[self.breakpoints_grid].set_cells(cells);
+        self.breakpoint_selected = self
+            .breakpoint_selected
+            .min(self.debugger.breakpoints.len().saturating_sub(1));
+        if !self.debugger.breakpoints.is_empty() {
+            ui[self.breakpoints_grid].select(Some((self.breakpoint_selected, 0)));
+        } else {
+            ui[self.breakpoints_grid].select(None);
+        }
+
+        let events: Vec<ListItem> = self
+            .debugger
+            .events
+            .iter()
+            .map(|event| ListItem::new(event.clone()))
+            .collect();
+        ui[self.events_view].set_items(events);
+
+        if let Ok(mut values) = self.hover_values.lock() {
+            values.clear();
+            for (name, value) in self.debugger.locals().iter().copied().chain(
+                self.debugger
+                    .watches
+                    .iter()
+                    .map(|watch| (watch.as_str(), "")),
+            ) {
+                let value = if value.is_empty() {
+                    self.debugger.value(name)
+                } else {
+                    value.to_owned()
+                };
+                values.push((name.to_owned(), value));
+            }
+        }
+    }
+
+    fn open_watch(&mut self, ui: &mut Ui<Msg>) {
+        if self
+            .watch_dialog
+            .as_ref()
+            .is_some_and(|dialog| ui.form_rect(dialog.form).is_some())
+        {
+            return;
+        }
+        let selected = ui[self.code_cpp].selected_text();
+        let initial = if selected.trim().is_empty() {
+            "Caption".to_owned()
+        } else {
+            selected
+        };
+        let mut form = ui
+            .form()
+            .caption("Add Watch")
+            .size(320, 132)
+            .border(bevel::BorderStyle::Dialog)
+            .modal(self.form)
+            .centered()
+            .on_result(Msg::WatchResult);
+        form.add(Label::new("&Expression:").bounds(12, 12, 70, 14));
+        let edit = form.add(Edit::new(initial).bounds(12, 30, 294, 21));
+        form.add(
+            Button::new("OK")
+                .default(true)
+                .modal_result(bevel::ModalResult::Ok)
+                .bounds(140, 64, 75, 25),
+        );
+        form.add(
+            Button::new("Cancel")
+                .cancel(true)
+                .modal_result(bevel::ModalResult::Cancel)
+                .bounds(223, 64, 75, 25),
+        );
+        let form = form.id();
+        ui.focus(edit);
+        self.watch_dialog = Some(WatchDialog { form, edit });
+    }
+
     fn component_names(&self) -> Vec<String> {
         self.components.iter().map(|c| c.name.clone()).collect()
     }
@@ -2296,6 +2618,11 @@ impl Ide {
             "inspector" => Some(self.inspector_panel),
             "project" => Some(self.project_panel),
             "messages" => Some(self.messages_panel),
+            "watch" => Some(self.watch_panel),
+            "locals" => Some(self.locals_panel),
+            "stack" => Some(self.stack_panel),
+            "breakpoints" => Some(self.breakpoints_panel),
+            "events" => Some(self.events_panel),
             _ => None,
         }
     }
@@ -2306,6 +2633,11 @@ impl Ide {
             ("inspector", self.inspector_panel),
             ("project", self.project_panel),
             ("messages", self.messages_panel),
+            ("watch", self.watch_panel),
+            ("locals", self.locals_panel),
+            ("stack", self.stack_panel),
+            ("breakpoints", self.breakpoints_panel),
+            ("events", self.events_panel),
         ] {
             if ui[self.dock].panel_state(id) == Some(bevel::DockPanelState::Floating) {
                 return Some(panel);
@@ -2568,6 +2900,59 @@ impl Application for Ide {
             messages_view,
         );
 
+        // The debugger windows are ordinary bottom tool tabs: Watch List, Local Variables,
+        // Call Stack, Breakpoints and Event Log, as C++Builder's debug desktop had.
+        let watch_view = ListView::new()
+            .column(Column::new("Expression").width(160))
+            .column(Column::new("Value").width(220));
+        let (watch_panel, watch_view) = form.ui().dock_tool(
+            dock,
+            DockPanel::new("Watch List").id("watch"),
+            DockSide::Bottom,
+            watch_view,
+        );
+        let locals_view = ListView::new()
+            .column(Column::new("Name").width(170))
+            .column(Column::new("Value").width(210));
+        let (locals_panel, locals_view) = form.ui().dock_tool(
+            dock,
+            DockPanel::new("Local Variables").id("locals"),
+            DockSide::Bottom,
+            locals_view,
+        );
+        let stack_view = ListView::new()
+            .column(Column::new("Function").width(230))
+            .column(Column::new("Line").width(90));
+        let (stack_panel, stack_view) = form.ui().dock_tool(
+            dock,
+            DockPanel::new("Call Stack").id("stack"),
+            DockSide::Bottom,
+            stack_view,
+        );
+        let breakpoints_grid = Grid::new()
+            .column(GridColumn::new("Enabled").width(58).check())
+            .column(GridColumn::new("Filename").width(110).read_only())
+            .column(GridColumn::new("Line").width(56).read_only())
+            .column(GridColumn::new("Condition").width(150).read_only())
+            .column(GridColumn::new("Pass Count").width(80).read_only())
+            .row_select(true)
+            .on_select(|row, _| Msg::BreakpointSelected(row))
+            .on_edit(|row, col, text| Msg::BreakpointEnabled(row, col == 0 && text != "False"))
+            .on_activate(|row, _| Msg::BreakpointActivated(row));
+        let (breakpoints_panel, breakpoints_grid) = form.ui().dock_tool(
+            dock,
+            DockPanel::new("Breakpoints").id("breakpoints"),
+            DockSide::Bottom,
+            breakpoints_grid,
+        );
+        let events_view = ListView::new().column(Column::new("Event").width(480));
+        let (events_panel, events_view) = form.ui().dock_tool(
+            dock,
+            DockPanel::new("Event Log").id("events"),
+            DockSide::Bottom,
+            events_view,
+        );
+
         let (form_doc, design_view) = form.ui().dock_document(
             dock,
             DockPanel::new("Form1").id("form"),
@@ -2587,21 +2972,26 @@ impl Application for Ide {
                 .on_event(Msg::Design),
         );
 
+        let hover_values: Arc<Mutex<Vec<(String, String)>>> = Arc::new(Mutex::new(Vec::new()));
         let (cpp_doc, cpp_page) = form.ui().dock_document(
             dock,
             DockPanel::new("Unit1.cpp").id("cpp"),
             Panel::new().bevel_outer(Bevel::None),
         );
+        let hover = hover_values.clone();
         let mut editor = Memo::new(CPP_SOURCE.join("\r\n"))
             .align(Align::Client)
             .word_wrap(false)
-            .line_numbers(true)
+            .mark_margin(26)
+            .line_numbers(false)
             .tab_stops(8)
             .scroll_bars(ScrollBars::Both)
             .want_tab(true)
             .on_scroll(|| Msg::EditorScrolled)
             .on_caret(|caret| Msg::EditorCaret(0, caret))
             .on_change(|_| Msg::CodeChanged(0))
+            .on_gutter_click(|line| Msg::GutterClick(0, line))
+            .hover_hint(move |text, index| debug_hover(&hover, text, index))
             .highlighter(cpp_highlighter)
             .completion_style(CompletionStyle::CodeInsight)
             .completion_source(cpp_completion)
@@ -2619,13 +3009,19 @@ impl Application for Ide {
         let mut editor = Memo::new(HEADER_SOURCE.join("\r\n"))
             .align(Align::Client)
             .word_wrap(false)
-            .line_numbers(true)
+            .mark_margin(26)
+            .line_numbers(false)
             .tab_stops(8)
             .scroll_bars(ScrollBars::Both)
             .want_tab(true)
             .on_scroll(|| Msg::EditorScrolled)
             .on_caret(|caret| Msg::EditorCaret(1, caret))
             .on_change(|_| Msg::CodeChanged(1))
+            .on_gutter_click(|line| Msg::GutterClick(1, line))
+            .hover_hint({
+                let hover = hover_values.clone();
+                move |text, index| debug_hover(&hover, text, index)
+            })
             .highlighter(cpp_highlighter)
             .completion_style(CompletionStyle::CodeInsight)
             .completion_source(cpp_completion)
@@ -2634,8 +3030,13 @@ impl Application for Ide {
             editor = editor.font(font.clone()).font_size(10);
         }
         let code_h = form.add_to(header_page, editor);
-
         let form_id = form.id();
+        for memo in [code_cpp, code_h] {
+            let memos = &mut ui[memo];
+            memos.set_mark_image(debug::BREAK_MARK, Some(debug::breakpoint_image()));
+            memos.set_mark_image(debug::EXEC_MARK, Some(debug::execution_image()));
+            memos.set_mark_image(debug::DISABLED_MARK, Some(debug::disabled_image()));
+        }
         let mut components = vec![
             Component::new(Kind::Form, "Form1", "Form1", 0, 0, 420, 220).with_id(0),
             Component::new(Kind::Button, "Button1", "&OK", 16, 18, 104, 27).with_id(1),
@@ -2702,6 +3103,20 @@ impl Application for Ide {
             timer_glyph: images.get(icon::TIMER).cloned(),
             code_cpp,
             code_h,
+            debugger: debug::Debugger::default(),
+            watch_panel,
+            locals_panel,
+            stack_panel,
+            breakpoints_panel,
+            events_panel,
+            watch_view,
+            locals_view,
+            stack_view,
+            breakpoints_grid,
+            events_view,
+            breakpoint_selected: 0,
+            watch_dialog: None,
+            hover_values,
             components,
             selected: 0,
             output,
@@ -2770,6 +3185,7 @@ impl Application for Ide {
         ide.sync_design(ui);
         ide.refresh_edit_menu(ui);
         ide.refresh_theme_menu(ui);
+        ide.sync_debug(ui);
         ide
     }
 
@@ -3006,21 +3422,98 @@ impl Application for Ide {
             }
             Msg::Run => {
                 let title = self.project_state.title.clone();
-                let text = format!("{title}.exe is running.");
-                self.log_message(ui, "Run", &text, &title, "1");
-                ui[self.status].set_text(3, format!("Running {title}..."));
+                self.debugger
+                    .events
+                    .push(format!("{title}.exe is running."));
+                let stopped = self.debugger.run();
+                self.sync_debug(ui);
+                if stopped {
+                    let line = self.debugger.current_line().map_or(1, |line| line + 1);
+                    self.log_message(
+                        ui,
+                        "Run",
+                        &format!("Breakpoint hit at Unit1.cpp({line})."),
+                        "Unit1.cpp",
+                        &line.to_string(),
+                    );
+                    ui[self.status].set_text(3, format!("Stopped at Unit1.cpp({line})"));
+                } else {
+                    self.log_message(ui, "Run", "Program complete.", &title, "1");
+                    ui[self.status].set_text(3, format!("{title} exited with code 0"));
+                }
             }
             Msg::Pause => {
-                self.log_message(ui, "Run", "Paused at Unit1.cpp(12).", "Unit1.cpp", "12");
-                ui[self.status].set_text(3, "Paused");
+                if self.debugger.is_stopped() {
+                    self.log_message(ui, "Run", "Paused.", "Unit1.cpp", "1");
+                    ui[self.status].set_text(3, "Paused");
+                } else {
+                    ui[self.status].set_text(3, "Nothing to pause");
+                }
             }
             Msg::Step => {
-                self.log_message(ui, "Run", "Stepped to Unit1.cpp(13).", "Unit1.cpp", "13");
-                ui[self.status].set_text(3, "Stepped");
+                if self.debugger.is_stopped() || !self.debugger.is_debugging() {
+                    self.debugger.step_over();
+                    self.sync_debug(ui);
+                    let line = self.debugger.current_line().map_or(1, |line| line + 1);
+                    self.log_message(
+                        ui,
+                        "Run",
+                        &format!("Stepped to Unit1.cpp({line})."),
+                        "Unit1.cpp",
+                        &line.to_string(),
+                    );
+                    ui[self.status].set_text(3, format!("Stepped to Unit1.cpp({line})"));
+                }
+            }
+            Msg::StepInto => {
+                if self.debugger.is_stopped() || !self.debugger.is_debugging() {
+                    self.debugger.step_into();
+                    self.sync_debug(ui);
+                    let line = self.debugger.current_line().map_or(1, |line| line + 1);
+                    self.log_message(
+                        ui,
+                        "Run",
+                        &format!("Traced to Unit1.cpp({line})."),
+                        "Unit1.cpp",
+                        &line.to_string(),
+                    );
+                    ui[self.status].set_text(3, format!("Traced to Unit1.cpp({line})"));
+                }
             }
             Msg::Stop => {
+                self.debugger.reset();
+                self.sync_debug(ui);
                 self.log_message(ui, "Run", "Program reset.", "Project1", "1");
                 ui[self.status].set_text(3, "Program reset");
+            }
+            Msg::ToggleBreakpoint => self.toggle_breakpoint_at_caret(ui),
+            Msg::GutterClick(source, line) => {
+                self.toggle_breakpoint(ui, source, line);
+            }
+            Msg::AddWatch => self.open_watch(ui),
+            Msg::WatchResult(result) => {
+                let Some(dialog) = self.watch_dialog.take() else {
+                    return;
+                };
+                if result == bevel::ModalResult::Ok {
+                    let text = ui[dialog.edit].text().to_owned();
+                    self.debugger.add_watch(text);
+                    self.sync_debug(ui);
+                }
+                ui.close(dialog.form);
+            }
+            Msg::BreakpointEnabled(index, enabled) => {
+                self.debugger.set_enabled(index, enabled);
+                self.sync_debug(ui);
+            }
+            Msg::BreakpointSelected(index) => self.breakpoint_selected = index,
+            Msg::BreakpointActivated(index) => {
+                let Some(bp) = self.debugger.breakpoints.get(index) else {
+                    return;
+                };
+                let (source, line) = (bp.source, bp.line);
+                self.breakpoint_selected = index;
+                self.jump_to_breakpoint(ui, source, line);
             }
             Msg::ToggleToolbar => self.toggle_toolbar(ui),
             Msg::TogglePalette => self.toggle_palette(ui),
@@ -3106,7 +3599,20 @@ impl Application for Ide {
             },
             Msg::Undo => self.undo(ui),
             Msg::Redo => self.redo(ui),
-            Msg::DeleteSelection => self.delete_selection(ui),
+            Msg::DeleteSelection => {
+                if ui[self.dock].active_panel_id() == Some("breakpoints") {
+                    if self
+                        .debugger
+                        .remove_breakpoint(self.breakpoint_selected)
+                        .is_some()
+                    {
+                        self.sync_debug(ui);
+                        ui[self.status].set_text(3, "Breakpoint deleted");
+                    }
+                } else {
+                    self.delete_selection(ui);
+                }
+            }
             Msg::Project(node) => {
                 // The tree's keys carry the app's own meaning.
                 let key = node.and_then(|node| ui[self.project].key(node).map(str::to_owned));

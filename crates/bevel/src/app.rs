@@ -422,6 +422,11 @@ impl<M: Send + 'static> Ui<M> {
         }
     }
 
+    /// A form's caption, or `None` if the form was closed.
+    pub fn form_caption(&self, form: FormId) -> Option<&str> {
+        self.forms.get(form).map(|form| form.caption.as_str())
+    }
+
     /// Switches the color scheme for the whole app.
     ///
     /// With a data theme active its atlas is recolored for the new scheme's roles (once per

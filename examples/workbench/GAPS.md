@@ -116,6 +116,9 @@ Configurations and a Start/Continue drop-down with a green arrow.
 
 **Now.** `ToolBar` has push, check, separator and drop-down (menu) buttons and a fixed 16×16
 icon slot. The workbench's build toolbar uses ordinary buttons; there is no embedded combo.
+The separate Debug toolbar appears while the simulation is broken (`[break]`) and carries
+Continue, Stop, Step Into/Over/Out and Toggle Breakpoint, using the same original glyphs; it
+still has no Solution Configurations or Start drop-down.
 
 **Still wanted.** `ToolBar::control(ComboBox::new())` (or a general child slot) and
 `ToolButton::drop_down` with a split arrow. This is the last piece that makes the two toolbar

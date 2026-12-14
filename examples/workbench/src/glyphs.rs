@@ -48,6 +48,12 @@ pub mod icon {
     pub const TIMER: usize = 36;
     pub const VIEW_LARGE: usize = 37;
     pub const VIEW_SMALL: usize = 38;
+    pub const STEP_INTO: usize = 39;
+    pub const STEP_OVER: usize = 40;
+    pub const STEP_OUT: usize = 41;
+    pub const NEXT_STATEMENT: usize = 42;
+    pub const RESTART: usize = 43;
+    pub const BREAK_ALL: usize = 44;
 }
 
 const CLEAR: Color = Color::new(0, 0, 0, 0);
@@ -148,7 +154,7 @@ pub fn images() -> ImageList {
 }
 
 fn glyphs() -> Vec<Image> {
-    let builders: [fn() -> Glyph; 39] = [
+    let builders: [fn() -> Glyph; 45] = [
         glyph_new_project,
         glyph_new_file,
         glyph_open,
@@ -188,6 +194,12 @@ fn glyphs() -> Vec<Image> {
         glyph_timer,
         glyph_view_large,
         glyph_view_small,
+        glyph_step_into,
+        glyph_step_over,
+        glyph_step_out,
+        glyph_next_statement,
+        glyph_restart,
+        glyph_break_all,
     ];
     builders.into_iter().map(|build| build().image()).collect()
 }
@@ -852,6 +864,85 @@ fn glyph_view_small() -> Glyph {
         g.fill(2, y, 3, 2, NAVY);
         g.frame(2, y, 3, 2, BLACK);
         g.fill(7, y, 7, 1, GRAY);
+    }
+    g
+}
+
+/// Step Into: a down arrow entering a bracket.
+fn glyph_step_into() -> Glyph {
+    let mut g = Glyph::new();
+    g.line((3, 8), (3, 13), DARK);
+    g.line((3, 13), (12, 13), DARK);
+    g.line((12, 13), (12, 8), DARK);
+    g.fill(7, 1, 2, 7, GREEN);
+    g.line((5, 7), (7, 10), GREEN);
+    g.line((9, 7), (7, 10), GREEN);
+    g
+}
+
+/// Step Over: an arrow arching over a bracket.
+fn glyph_step_over() -> Glyph {
+    let mut g = Glyph::new();
+    g.line((3, 13), (3, 9), DARK);
+    g.line((3, 13), (12, 13), DARK);
+    g.line((12, 13), (12, 9), DARK);
+    g.line((2, 10), (3, 6), GREEN);
+    g.line((3, 6), (12, 6), GREEN);
+    g.line((12, 6), (13, 10), GREEN);
+    g.line((10, 8), (13, 10), GREEN);
+    g.line((11, 12), (13, 10), GREEN);
+    g
+}
+
+/// Step Out: an arrow leaving a bracket upwards.
+fn glyph_step_out() -> Glyph {
+    let mut g = Glyph::new();
+    g.line((3, 3), (3, 8), DARK);
+    g.line((3, 8), (12, 8), DARK);
+    g.line((12, 8), (12, 3), DARK);
+    g.fill(7, 8, 2, 7, GREEN);
+    g.line((5, 6), (7, 3), GREEN);
+    g.line((9, 6), (7, 3), GREEN);
+    g
+}
+
+/// Show Next Statement: a yellow arrow.
+fn glyph_next_statement() -> Glyph {
+    let mut g = Glyph::new();
+    g.play(3, 3, 10, YELLOW);
+    g.line((3, 2), (11, 8), DARK);
+    g.line((11, 8), (3, 14), DARK);
+    g
+}
+
+/// Restart: an open circular arrow.
+fn glyph_restart() -> Glyph {
+    let mut g = Glyph::new();
+    let points = [
+        (11, 3),
+        (7, 2),
+        (4, 3),
+        (2, 6),
+        (2, 9),
+        (4, 12),
+        (7, 13),
+        (10, 12),
+        (12, 9),
+    ];
+    for pair in points.windows(2) {
+        g.line(pair[0], pair[1], GREEN);
+    }
+    g.line((8, 1), (11, 3), GREEN);
+    g.line((11, 6), (11, 3), GREEN);
+    g
+}
+
+/// Break All: the pause bars.
+fn glyph_break_all() -> Glyph {
+    let mut g = Glyph::new();
+    for x in [4, 9] {
+        g.frame(x, 3, 4, 11, BLACK);
+        g.fill(x + 1, 4, 2, 9, BLUE);
     }
     g
 }

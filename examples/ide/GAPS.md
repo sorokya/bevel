@@ -6,7 +6,7 @@ form designer is now the general `DesignSurface` widget (items 15–17): live be
 painted at design size, a real 8 px grid, selection, dragging, resizing, snapping, keyboard
 edits and a CB5-style non-visual component glyph. The panes are real `DockHost`/`DockPanel`s
 (the remaining pane gaps are in items 1–4). The two code pages are live `Memo` widgets with a
-line-number gutter and simple C++ syntax colouring through `Memo::highlighter`. The Object
+breakpoint mark margin and simple C++ syntax colouring through `Memo::highlighter`. The Object
 Inspector is a real two-column `PropertyGrid` with inline editors, drop-down lists and nested
 rows (item 5).
 
@@ -166,10 +166,22 @@ still wanted; the demo has no find/replace, and long files are stored as one str
 **Real behaviour.** A gutter shows line numbers, breakpoint dots, the current execution line
 and folding markers; clicking the gutter toggles a breakpoint.
 
-**Needed API.** `CodeEditor::gutter(Gutter::Numbers | Breakpoints | Folding)`,
-`on_gutter_click(line, kind)` and `set_line_marker(line, Marker::Breakpoint | Current |
-Error)`. The demo has a plain line-number `Canvas` that follows the Memo's scroll through
-`on_scroll`; breakpoints, folding, the current-line marker and gutter clicks are missing.
+**Now.** `Memo` has the generic pieces (2026-12-13): `mark_margin(width)` reserves a
+face-coloured strip for `set_mark_image(MarkId, Image)` and `set_line_mark`/
+`add_line_mark`, separate from the optional line-number gutter; `set_line_highlight(line,
+Option<(bg, fg)>)` paints a whole logical line; and `on_gutter_click(line)` reports the
+zero-based line without moving the caret. Bevel Studio uses a 26 px C++Builder-style margin
+with no line numbers by default, a red filled dot for an enabled breakpoint, a hollow dot for
+a disabled one, and a green execution arrow drawn over the dot. The execution row is highlight
+navy with white text, while a plain breakpoint is red/white; F5 and a margin click toggle the
+breakpoint, F9 runs to the first one, and the Breakpoints window's check boxes disable a row.
+Hovering a variable while stopped shows its value through `Memo::hover_hint` and the
+app-wide tooltip.
+
+**Still wanted.** Folding markers and folding state (a display-line collapse model), and a
+dedicated `CodeEditor` that packages the margin, gutter, highlighter, insight and debugger
+hooks so apps do not repeat these calls. The margin is generic rather than a kinded `Gutter`
+API; conditional breakpoint editing and per-mark hit kinds are not modelled.
 
 ### 11. Syntax colouring and a tokenizer hook
 

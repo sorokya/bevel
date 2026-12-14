@@ -65,3 +65,38 @@ test("ide: designer selection and theme switching", async ({ page }) => {
   await expect(page).toHaveScreenshot("ide-flyout.png");
   expect(problems).toEqual([]);
 });
+
+test("ide: debugger keys, breakpoints and step", async ({ page }) => {
+  const problems: string[] = [];
+  page.on("pageerror", (error) => problems.push(`page error: ${error.message}`));
+  page.on("console", (message) => {
+    if (
+      message.type() === "error" ||
+      (message.type() === "warning" && message.text().startsWith("bevel"))
+    ) {
+      problems.push(`console ${message.type()}: ${message.text()}`);
+    }
+  });
+
+  await page.goto("/ide/");
+  await expect.poll(() => frames(page), { timeout: 15_000 }).toBeGreaterThan(0);
+
+  // The Unit1.cpp document tab, then the caret down to the caption assignment.
+  await andFrame(page, () => page.mouse.click(335, 152));
+  await andFrame(page, () => page.mouse.click(420, 220));
+  await page.keyboard.press("Control+Home");
+  for (let i = 0; i < 21; i++) await page.keyboard.press("ArrowDown");
+  await andFrame(page, () => page.keyboard.press("F5"));
+  await andFrame(page, () => page.keyboard.press("F9"));
+
+  // Local Variables is one of the bottom debug tabs beside Messages.
+  await andFrame(page, () => page.mouse.click(440, 730));
+  await expect(page).toHaveScreenshot("ide-debug.png");
+
+  await andFrame(page, () => page.keyboard.press("F8"));
+  await expect(page).toHaveScreenshot("ide-debug-step.png");
+
+  await andFrame(page, () => page.keyboard.press("Control+F2"));
+  await expect(page).toHaveScreenshot("ide-debug-reset.png");
+  expect(problems).toEqual([]);
+});

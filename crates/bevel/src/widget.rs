@@ -753,6 +753,19 @@ pub(crate) mod sealed {
             let hint = &self.base().hint;
             (!hint.is_empty()).then_some(hint.as_str())
         }
+        /// [`hint_at`](Self::hint_at) for a widget that computes its hint text (a memo's
+        /// per-word tooltip, say) and cannot lend it from a field.
+        fn hint_at_owned(
+            &self,
+            point: crate::geometry::Point,
+            font: Option<&Font>,
+            style: TextStyle,
+            metrics: &ThemeMetrics,
+            command_bar: CommandBarStyle,
+        ) -> Option<String> {
+            self.hint_at(point, font, style, metrics, command_bar)
+                .map(str::to_owned)
+        }
         /// Paints the widget into `cx.rect`.
         fn paint(&self, cx: &mut PaintCx<'_>);
         /// Paints over the widget's children, still clipped to the widget. The dock host

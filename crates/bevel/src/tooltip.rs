@@ -203,9 +203,8 @@ impl<M: Send + 'static> Ui<M> {
         let command_bar = self.command_bar_style;
         let hint = entry
             .widget
-            .hint_at(local, ui_font.as_ref(), style, &metrics, command_bar)
-            .filter(|hint| !hint.is_empty())
-            .map(str::to_owned);
+            .hint_at_owned(local, ui_font.as_ref(), style, &metrics, command_bar)
+            .filter(|hint| !hint.is_empty());
         // A disabled tool controls still show their hint in Win32; only a hidden one does not.
         let text = hint.filter(|_| self.is_shown(widget));
         let Some(text) = text else {
