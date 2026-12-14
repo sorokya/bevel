@@ -22,9 +22,11 @@ use super::search::{FindDirection, FindRequest};
 pub enum FindAction {
     /// The text changed: update the enabled buttons.
     Changed,
+    /// Find Next was pressed.
     FindNext,
     /// Only the Replace dialog sends these.
     Replace,
+    /// Replace All was pressed.
     ReplaceAll,
     /// Esc, Cancel or the close button.
     Close,
@@ -33,12 +35,17 @@ pub enum FindAction {
 /// The options a Find or Replace dialog opens with.
 #[derive(Debug, Clone)]
 pub struct FindDialogOptions {
+    /// The text in the Find what field.
     pub find_what: String,
+    /// The text in the Replace with field.
     pub replace_what: String,
+    /// Whether Match case starts checked.
     pub match_case: bool,
+    /// Whether Whole word starts checked.
     pub whole_word: bool,
     /// Draw the whole-word row. Notepad's own dialog has none; WordPad's does.
     pub show_whole_word: bool,
+    /// The direction the dialog starts on.
     pub direction: FindDirection,
 }
 
@@ -56,35 +63,42 @@ impl Default for FindDialogOptions {
 }
 
 impl FindDialogOptions {
+    /// The Win32 defaults: no text, Match case off, whole-word row shown, search down.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Sets the text in the Find what field.
     pub fn find_what(mut self, text: impl Into<String>) -> Self {
         self.find_what = text.into();
         self
     }
 
+    /// Sets the text in the Replace with field.
     pub fn replace_what(mut self, text: impl Into<String>) -> Self {
         self.replace_what = text.into();
         self
     }
 
+    /// Chooses whether Match case starts checked.
     pub fn match_case(mut self, match_case: bool) -> Self {
         self.match_case = match_case;
         self
     }
 
+    /// Chooses whether Whole word starts checked.
     pub fn whole_word(mut self, whole_word: bool) -> Self {
         self.whole_word = whole_word;
         self
     }
 
+    /// Chooses whether the whole-word row is drawn.
     pub fn show_whole_word(mut self, show: bool) -> Self {
         self.show_whole_word = show;
         self
     }
 
+    /// Sets the direction the dialog starts on.
     pub fn direction(mut self, direction: FindDirection) -> Self {
         self.direction = direction;
         self
@@ -106,6 +120,7 @@ pub struct FindDialog<M> {
 }
 
 impl<M: Send + Clone + 'static> FindDialog<M> {
+    /// The dialog's form.
     pub fn form(&self) -> FormId {
         self.form
     }

@@ -34,8 +34,10 @@ pub trait Application: Sized + 'static {
     /// The app's message type: everything that can happen, as values.
     type Message: Send + 'static;
 
+    /// Builds the app: creates its forms and widgets and returns its state.
     fn init(ui: &mut Ui<Self::Message>) -> Self;
 
+    /// Handles one message, usually from a widget the app wired to it.
     fn update(&mut self, message: Self::Message, ui: &mut Ui<Self::Message>);
 }
 
@@ -906,6 +908,7 @@ impl<M: Send + 'static> Ui<M> {
         self.metrics()
     }
 
+    /// The active color scheme.
     pub fn scheme(&self) -> &Scheme {
         &self.scheme
     }
@@ -923,6 +926,7 @@ impl<M: Send + 'static> Ui<M> {
         }
     }
 
+    /// The fallback font set with [`Ui::set_font`], if any.
     pub fn font(&self) -> Option<&Font> {
         self.font.as_ref()
     }
@@ -975,6 +979,12 @@ impl<M: Send + 'static> Ui<M> {
         self.caret_blink
     }
 
+    /// The active theme's menu-bar height: a designed form's content starts below it.
+    pub fn menu_bar_height(&self) -> i32 {
+        let metrics = self.metrics();
+        metrics.menu_height.max(1) + metrics.menu_bar_extra
+    }
+
     /// Chooses how the app's menus and toolbars are drawn.
     ///
     /// The default is [`CommandBarStyle::Native`], the active theme's own drawing. The
@@ -987,12 +997,6 @@ impl<M: Send + 'static> Ui<M> {
     /// Menu items show their icon when the app also supplies a shared image list with
     /// [`Ui::set_menu_images`] and the item calls
     /// [`MenuItem::image`](crate::MenuItem::image).
-    /// The active theme's menu-bar height: a designed form's content starts below it.
-    pub fn menu_bar_height(&self) -> i32 {
-        let metrics = self.metrics();
-        metrics.menu_height.max(1) + metrics.menu_bar_extra
-    }
-
     pub fn set_command_bar_style(&mut self, style: CommandBarStyle) {
         if self.command_bar_style == style {
             return;
@@ -1010,8 +1014,6 @@ impl<M: Send + 'static> Ui<M> {
         self.command_bar_style
     }
 
-    /// The image list menu items address by index (`MenuItem::image`). Cloning shares the
-    /// pictures.
     /// Sets an existing form's context-menu message (a floating tool window's, say).
     pub fn set_form_context_menu(&mut self, form: FormId, message: impl Fn(Point) -> M + 'static) {
         if let Some(f) = self.forms.get_mut(form) {
@@ -1033,6 +1035,8 @@ impl<M: Send + 'static> Ui<M> {
         }
     }
 
+    /// The image list menu items address by index (`MenuItem::image`). Cloning shares the
+    /// pictures.
     pub fn set_menu_images(&mut self, images: ImageList) {
         self.menu_images = Some(images);
         self.dirty = true;

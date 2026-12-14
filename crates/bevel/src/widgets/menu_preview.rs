@@ -42,19 +42,32 @@ pub enum MenuPreviewEvent {
     /// A new item should be inserted at `index` in `parent` with `text` (empty when the app
     /// should insert a blank placeholder, as C++Builder's Menu Designer does).
     Create {
+        /// The path of the menu that should get the item.
         parent: Vec<usize>,
+        /// Where in that menu the item goes.
         index: usize,
+        /// The typed text (empty for a blank placeholder).
         text: String,
     },
     /// An item's caption changed.
-    Rename { path: Vec<usize>, text: String },
+    Rename {
+        /// The path of the renamed item.
+        path: Vec<usize>,
+        /// Its new caption.
+        text: String,
+    },
     /// A blank item should be inserted before `path`.
     Insert(Vec<usize>),
     /// `path` and its children should be removed.
     Delete(Vec<usize>),
     /// The user selected an empty slot: the app should create a blank placeholder and let its
     /// Object Inspector/Properties window edit the caption, as C++Builder 5 does.
-    SelectEmpty { parent: Vec<usize>, index: usize },
+    SelectEmpty {
+        /// The path of the menu whose slot was clicked.
+        parent: Vec<usize>,
+        /// The slot's index.
+        index: usize,
+    },
     /// The user activated an item with the pointer or Enter (double click).
     Activate(Vec<usize>),
 }
@@ -163,10 +176,12 @@ impl<M: 'static> MenuBarPreview<M> {
         self
     }
 
+    /// Sets the empty-slot drawing style.
     pub fn set_style(&mut self, style: MenuPreviewStyle) {
         self.style = style;
     }
 
+    /// The empty-slot drawing style.
     pub fn preview_style(&self) -> MenuPreviewStyle {
         self.style
     }
@@ -177,6 +192,7 @@ impl<M: 'static> MenuBarPreview<M> {
         self
     }
 
+    /// Sets the text in the Windows-style empty slot.
     pub fn set_type_here(&mut self, text: impl Into<String>) {
         self.type_here = text.into();
     }
@@ -187,6 +203,7 @@ impl<M: 'static> MenuBarPreview<M> {
         self.show_slots = visible;
     }
 
+    /// Whether the empty slots show.
     pub fn slots_visible(&self) -> bool {
         self.show_slots
     }
@@ -196,6 +213,7 @@ impl<M: 'static> MenuBarPreview<M> {
         self.show_panels = visible;
     }
 
+    /// Whether the open drop panels show.
     pub fn panels_visible(&self) -> bool {
         self.show_panels
     }
@@ -234,18 +252,22 @@ impl<M: 'static> MenuBarPreview<M> {
         self.selection = selection;
     }
 
+    /// The path of open panels.
     pub fn open_path(&self) -> &[usize] {
         &self.open
     }
 
+    /// The path of the selected item.
     pub fn selection(&self) -> Option<&[usize]> {
         self.selection.as_deref()
     }
 
+    /// Opens the panels at `open`, silently.
     pub fn set_open(&mut self, open: Vec<usize>) {
         self.open = open;
     }
 
+    /// Selects the item at `selection`, silently.
     pub fn set_selection(&mut self, selection: Option<Vec<usize>>) {
         self.selection = selection;
     }

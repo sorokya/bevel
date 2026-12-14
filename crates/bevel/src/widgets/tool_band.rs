@@ -30,8 +30,11 @@ use crate::{
 /// A drag the user started on a band's gripper.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BandDragPhase {
+    /// The drag began.
     Start,
+    /// The pointer moved during the drag.
     Move,
+    /// The drag ended (the drop).
     End,
 }
 
@@ -40,16 +43,27 @@ pub enum BandDragPhase {
 pub enum BandEvent {
     /// The gripper is dragged (the point is toolbar-relative).
     Drag {
+        /// Where the drag is.
         phase: BandDragPhase,
+        /// The pointer, in the band's coordinates.
         point: Point,
+        /// The click count of the press that started it.
         clicks: u8,
     },
     /// The gripper was double-clicked: float or dock the band.
     DoubleClick,
     /// The user right-clicked the band.
-    ContextMenu { point: Point },
+    ContextMenu {
+        /// Where the click was, in the band's coordinates.
+        point: Point,
+    },
     /// The overflow menu's Add or Remove Buttons changed a button.
-    ButtonVisibility { index: usize, visible: bool },
+    ButtonVisibility {
+        /// The button's index in the band.
+        index: usize,
+        /// Whether it should show.
+        visible: bool,
+    },
     /// The overflow or context menu chose Customize...
     Customize,
 }
@@ -57,13 +71,18 @@ pub enum BandEvent {
 /// One button the Customize dialog can add, with the app's shared menu image index.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ToolBandCommand {
+    /// The command's stable id.
     pub id: String,
+    /// The caption the Customize dialog shows.
     pub caption: String,
+    /// The category it appears under.
     pub category: String,
+    /// The index of its image in the shared image list.
     pub image: Option<usize>,
 }
 
 impl ToolBandCommand {
+    /// A command named `caption` in `category`, with the stable `id`.
     pub fn new(
         id: impl Into<String>,
         caption: impl Into<String>,
@@ -77,6 +96,7 @@ impl ToolBandCommand {
         }
     }
 
+    /// Sets the command's image index in the shared image list.
     pub fn image(mut self, index: usize) -> Self {
         self.image = Some(index);
         self
@@ -87,10 +107,15 @@ impl ToolBandCommand {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ToolBandEntry {
+    /// The band's stable id.
     pub id: String,
+    /// The band's title.
     pub title: String,
+    /// The row it sits in (0 is the first).
     pub row: u32,
+    /// Its x offset within the row.
     pub offset: i32,
+    /// Whether it is shown.
     pub visible: bool,
     /// The tool window's outer rectangle, in the host's client coordinates.
     #[serde(default)]
@@ -101,6 +126,7 @@ pub struct ToolBandEntry {
 }
 
 impl ToolBandEntry {
+    /// Whether the band is shown and docked.
     pub fn visible(&self) -> bool {
         self.visible && self.floating.is_none()
     }
@@ -110,6 +136,7 @@ impl ToolBandEntry {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ToolBandLayout {
+    /// The bands, in host order.
     pub bands: Vec<ToolBandEntry>,
 }
 
@@ -125,6 +152,7 @@ impl ToolBandLayout {
         ron::from_str(text).map_err(|error| format!("tool band layout: {error}"))
     }
 
+    /// The saved entry for band `id`.
     pub fn band(&self, id: &str) -> Option<&ToolBandEntry> {
         self.bands.iter().find(|band| band.id == id)
     }
@@ -133,8 +161,11 @@ impl ToolBandLayout {
 /// The bands and commands the Customize dialog edits.
 #[derive(Debug, Clone)]
 pub struct ToolBandCustomizeModel {
+    /// The bands to list.
     pub bands: Vec<ToolBandEntry>,
+    /// The commands the user can add.
     pub commands: Vec<ToolBandCommand>,
+    /// The images the commands and bands show.
     pub images: Option<ImageList>,
 }
 
@@ -142,10 +173,13 @@ pub struct ToolBandCustomizeModel {
 /// [`Ui::apply_tool_band_customization`](crate::Ui::apply_tool_band_customization).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ToolBandCustomizeResult {
+    /// The bands with their edited titles and visibility.
     pub bands: Vec<ToolBandEntry>,
     /// `(band id, command id)` pairs, in the order the user added them.
     pub additions: Vec<(String, String)>,
+    /// The ids of bands the user deleted.
     pub deleted: Vec<String>,
+    /// Whether the user asked to restore the default arrangement.
     pub reset: bool,
 }
 
@@ -213,6 +247,20 @@ impl<M> std::fmt::Debug for ToolBand<M> {
 }
 
 impl<M: 'static> ToolBand<M> {
+    /// An empty band host, auto-sized and aligned to the top.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # use bevel::{ToolBand, ToolBar, ToolButton, Ui};
+    /// # fn build(ui: &mut Ui<()>) {
+    /// let bands = ui.form().add(ToolBand::new());
+    /// ui.form().add_to(
+    ///     bands,
+    ///     ToolBar::new().band("standard", "Standard").button(ToolButton::new("&Open")),
+    /// );
+    /// # }
+    /// ```
     pub fn new() -> Self {
         let mut base = Base::with_size(400, 29);
         base.align = Align::Top;
@@ -282,6 +330,7 @@ impl<M: 'static> ToolBand<M> {
             .map(|command| (command.make)())
     }
 
+    /// The ids of the host's bands.
     pub fn band_ids(&self) -> Vec<&str> {
         self.bands
             .iter()
@@ -293,6 +342,7 @@ impl<M: 'static> ToolBand<M> {
         self.bands.iter().any(|band| band.id == id)
     }
 
+    /// The toolbar widget behind band `id`.
     pub fn band_widget(&self, id: &str) -> Option<WidgetId> {
         self.bands
             .iter()
@@ -300,6 +350,7 @@ impl<M: 'static> ToolBand<M> {
             .map(|band| band.id)
     }
 
+    /// Whether band `id` is shown, if it exists.
     pub fn is_band_visible(&self, id: &str) -> Option<bool> {
         self.bands
             .iter()
@@ -307,6 +358,7 @@ impl<M: 'static> ToolBand<M> {
             .map(|band| band.visible)
     }
 
+    /// Whether band `id` is in a floating tool window.
     pub fn is_band_floating(&self, id: &str) -> Option<bool> {
         self.bands
             .iter()
@@ -314,6 +366,7 @@ impl<M: 'static> ToolBand<M> {
             .map(|band| band.floating.is_some())
     }
 
+    /// Band `id`'s title.
     pub fn band_title(&self, id: &str) -> Option<&str> {
         self.bands
             .iter()
@@ -341,6 +394,7 @@ impl<M: 'static> ToolBand<M> {
         }
     }
 
+    /// Renames band `id`, silently.
     pub fn set_band_title(&mut self, id: &str, title: impl Into<String>) {
         if let Some(band) = self.bands.iter_mut().find(|band| band.band_id == id) {
             band.title = title.into();
@@ -358,6 +412,7 @@ impl<M: 'static> ToolBand<M> {
         }
     }
 
+    /// Whether button `index` of band `id` is set to show.
     pub fn is_button_visible(&self, id: &str, index: usize) -> Option<bool> {
         self.bands
             .iter()
@@ -441,6 +496,7 @@ impl<M: 'static> ToolBand<M> {
         }
     }
 
+    /// The bands, commands and images a Customize dialog edits.
     pub fn customize_model(&self) -> ToolBandCustomizeModel {
         ToolBandCustomizeModel {
             bands: self.layout().bands,

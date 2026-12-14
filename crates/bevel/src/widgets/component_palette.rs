@@ -29,6 +29,7 @@ use crate::{
 /// One component button's data.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PaletteItem {
+    /// The component's name, shown by the properties dialog and accessibility.
     pub name: String,
     /// An index in the palette's image list.
     #[serde(default)]
@@ -42,6 +43,7 @@ pub struct PaletteItem {
 }
 
 impl PaletteItem {
+    /// A visible component named `name`, with `name` as its hint and no image.
     pub fn new(name: impl Into<String>) -> Self {
         let name = name.into();
         Self {
@@ -52,16 +54,19 @@ impl PaletteItem {
         }
     }
 
+    /// Sets the index of the component's image in the palette's image list.
     pub fn image(mut self, index: usize) -> Self {
         self.image = Some(index);
         self
     }
 
+    /// Sets the component's tooltip text.
     pub fn hint(mut self, hint: impl Into<String>) -> Self {
         self.hint = hint.into();
         self
     }
 
+    /// Shows or hides the component in the strip.
     pub fn visible(mut self, visible: bool) -> Self {
         self.visible = visible;
         self
@@ -71,13 +76,17 @@ impl PaletteItem {
 /// One palette page: its tab caption and component buttons.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PalettePage {
+    /// The page's tab caption.
     pub caption: String,
+    /// The page's components, in strip order.
     pub components: Vec<PaletteItem>,
+    /// Whether the page's tab shows. Hidden pages keep their components.
     #[serde(default = "yes")]
     pub visible: bool,
 }
 
 impl PalettePage {
+    /// A visible, empty page with the tab caption `caption`.
     pub fn new(caption: impl Into<String>) -> Self {
         Self {
             caption: caption.into(),
@@ -86,16 +95,19 @@ impl PalettePage {
         }
     }
 
+    /// Adds one component to the page.
     pub fn component(mut self, item: PaletteItem) -> Self {
         self.components.push(item);
         self
     }
 
+    /// Adds components to the page.
     pub fn components(mut self, items: impl IntoIterator<Item = PaletteItem>) -> Self {
         self.components.extend(items);
         self
     }
 
+    /// Shows or hides the page.
     pub fn visible(mut self, visible: bool) -> Self {
         self.visible = visible;
         self
@@ -111,11 +123,15 @@ fn yes() -> bool {
 /// hidden ones kept, plus the row count and the palette's visibility and hint setting.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PaletteLayout {
+    /// The pages, in tab order, including hidden pages.
     pub pages: Vec<PalettePage>,
+    /// The palette strip's row count (1–8).
     #[serde(default = "one")]
     pub rows: i32,
+    /// Whether the palette itself shows.
     #[serde(default = "yes")]
     pub visible: bool,
+    /// Whether hovering a component shows its hint.
     #[serde(default = "yes")]
     pub show_hints: bool,
 }
@@ -125,6 +141,7 @@ fn one() -> i32 {
 }
 
 impl PaletteLayout {
+    /// A layout with `pages`, one row, visible and showing hints.
     pub fn new(pages: impl IntoIterator<Item = PalettePage>) -> Self {
         Self {
             pages: pages.into_iter().collect(),
@@ -134,11 +151,13 @@ impl PaletteLayout {
         }
     }
 
+    /// The layout as pretty-printed RON text (a `//` comment if serialization fails).
     pub fn save(&self) -> String {
         ron::ser::to_string_pretty(self, ron::ser::PrettyConfig::default())
             .unwrap_or_else(|error| format!("// the palette layout could not be saved: {error}"))
     }
 
+    /// Parses a layout saved with [`save`](Self::save).
     pub fn load(text: &str) -> Result<Self, String> {
         ron::from_str(text).map_err(|error| error.to_string())
     }
@@ -214,6 +233,7 @@ impl PaletteLayout {
         true
     }
 
+    /// The page at `index` in [`pages`](Self::pages).
     pub fn page(&self, index: usize) -> Option<&PalettePage> {
         self.pages.get(index)
     }
@@ -287,6 +307,23 @@ struct StripLayout {
 }
 
 /// The component palette: tabs over a flat strip of component buttons.
+///
+/// # Examples
+///
+/// ```no_run
+/// # use bevel::{ComponentPalette, PaletteItem, PalettePage, Ui};
+/// # fn build(ui: &mut Ui<()>) {
+/// let palette = ui.form().add(
+///     ComponentPalette::new().pages([
+///         PalettePage::new("Standard")
+///             .component(PaletteItem::new("Button"))
+///             .component(PaletteItem::new("Edit")),
+///         PalettePage::new("Dialogs"),
+///     ]),
+/// );
+/// # let _ = palette;
+/// # }
+/// ```
 pub struct ComponentPalette<M> {
     base: Base,
     pages: Vec<PalettePage>,
@@ -432,14 +469,17 @@ impl<M: 'static> ComponentPalette<M> {
         self
     }
 
+    /// The image list supplied with [`images`](Self::images), if any.
     pub fn images_list(&self) -> Option<&ImageList> {
         self.images.as_ref()
     }
 
+    /// The page at `index`, or `None` if there is none.
     pub fn page(&self, index: usize) -> Option<&PalettePage> {
         self.pages.get(index)
     }
 
+    /// All pages, including hidden ones, in tab order.
     pub fn pages_ref(&self) -> &[PalettePage] {
         &self.pages
     }
@@ -530,10 +570,13 @@ impl<M: 'static> ComponentPalette<M> {
         }
     }
 
+    /// The strip's configured row count.
     pub fn row_count(&self) -> i32 {
         self.rows
     }
 
+    /// Sets the strip's row count (clamped to 1–8), resizes the palette to match and stops it
+    /// following its height. Sends no message.
     pub fn set_rows(&mut self, rows: i32) {
         self.rows = rows.clamp(1, 8);
         self.auto_rows = false;
@@ -566,14 +609,18 @@ impl<M: 'static> ComponentPalette<M> {
         self.first
     }
 
+    /// Scrolls the strip to start at component `first` (clamped so the last screenful stays
+    /// shown).
     pub fn set_first_component(&mut self, first: usize) {
         self.first = first.min(self.max_first());
     }
 
+    /// Whether hovering the palette shows component hints.
     pub fn show_hints(&self) -> bool {
         self.show_hints
     }
 
+    /// Shows or hides hover hints without sending a message.
     pub fn set_show_hints(&mut self, show: bool) {
         self.show_hints = show;
     }

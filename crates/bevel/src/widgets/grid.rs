@@ -87,16 +87,19 @@ impl GridColumn {
         }
     }
 
+    /// Sets the column's width.
     pub fn width(mut self, width: i32) -> Self {
         self.width = width.max(0);
         self
     }
 
+    /// Sets the text alignment inside the column.
     pub fn alignment(mut self, alignment: Alignment) -> Self {
         self.alignment = alignment;
         self
     }
 
+    /// Sets how cells in the column are edited.
     pub fn edit(mut self, edit: GridEdit) -> Self {
         self.edit = edit;
         self
@@ -120,18 +123,22 @@ impl GridColumn {
         self
     }
 
+    /// The column's caption.
     pub fn caption(&self) -> &str {
         &self.caption
     }
 
+    /// The column's width.
     pub fn get_width(&self) -> i32 {
         self.width
     }
 
+    /// The column's text alignment.
     pub fn get_alignment(&self) -> Alignment {
         self.alignment
     }
 
+    /// How cells in the column are edited.
     pub fn get_edit(&self) -> &GridEdit {
         &self.edit
     }
@@ -275,6 +282,16 @@ impl<M> std::fmt::Debug for Grid<M> {
 impl<M: 'static> Grid<M> {
     /// An empty grid with five empty 24 px rows, a header row and an indicator column. Add
     /// columns with [`column`](Self::column).
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # use bevel::{Grid, GridColumn, Ui};
+    /// # fn build(ui: &mut Ui<()>) {
+    /// let grid = ui.form().add(Grid::new().column(GridColumn::new("Name").width(160)));
+    /// ui[grid].set_cells([vec!["readme.txt".into()]]);
+    /// # }
+    /// ```
     pub fn new() -> Self {
         let mut grid = Self {
             base: Base::with_size(250, 150),
@@ -351,6 +368,7 @@ impl<M: 'static> Grid<M> {
         self.clamp_caret();
     }
 
+    /// The grid's columns.
     pub fn columns(&self) -> &[GridColumn] {
         &self.columns
     }
@@ -367,6 +385,7 @@ impl<M: 'static> Grid<M> {
         self
     }
 
+    /// Sets the indicator column's width.
     pub fn indicator_width(mut self, width: i32) -> Self {
         self.indicator_width = width.max(0);
         self
@@ -384,6 +403,7 @@ impl<M: 'static> Grid<M> {
         self
     }
 
+    /// Selects whole rows instead of one cell, silently.
     pub fn set_row_select(&mut self, row_select: bool) {
         self.row_select = row_select;
     }
@@ -507,10 +527,12 @@ impl<M: 'static> Grid<M> {
         }
     }
 
+    /// How many rows the grid holds.
     pub fn rows(&self) -> usize {
         self.cells.rows()
     }
 
+    /// How many columns the grid has.
     pub fn cols(&self) -> usize {
         self.columns.len()
     }
@@ -520,6 +542,7 @@ impl<M: 'static> Grid<M> {
         self.cells.text(row, col).into_owned()
     }
 
+    /// The focused cell, if the grid has one.
     pub fn caret(&self) -> Option<(usize, usize)> {
         self.caret
     }
@@ -538,10 +561,12 @@ impl<M: 'static> Grid<M> {
         self.insert_row
     }
 
+    /// Marks `row` as the insertion row (or clears it), silently.
     pub fn set_insert_row(&mut self, row: Option<usize>) {
         self.insert_row = row.filter(|row| *row < self.rows());
     }
 
+    /// The cell whose editor is open, if any.
     pub fn editing(&self) -> Option<(usize, usize)> {
         self.editing.as_ref().map(|edit| (edit.row, edit.col))
     }
@@ -559,6 +584,7 @@ impl<M: 'static> Grid<M> {
         self.anchor = cell;
     }
 
+    /// Sets a column's width, silently.
     pub fn set_column_width(&mut self, col: usize, width: i32) {
         if let (Some(column), Some(header)) =
             (self.columns.get_mut(col), self.header.columns.get_mut(col))
@@ -568,6 +594,7 @@ impl<M: 'static> Grid<M> {
         }
     }
 
+    /// Sets a column's caption, silently.
     pub fn set_column_caption(&mut self, col: usize, caption: impl Into<String>) {
         if let (Some(column), Some(header)) =
             (self.columns.get_mut(col), self.header.columns.get_mut(col))
@@ -598,11 +625,13 @@ impl<M: 'static> Grid<M> {
         self
     }
 
+    /// Shows the header sort arrow on a column, silently.
     pub fn set_sort_indicator(&mut self, sort: Option<(usize, bool)>) {
         self.header.sort = sort;
         self.sort = sort;
     }
 
+    /// The column with the sort arrow and whether it points up.
     pub fn sort(&self) -> Option<(usize, bool)> {
         self.sort
     }

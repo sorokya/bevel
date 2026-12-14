@@ -37,9 +37,13 @@ pub struct Menu<M> {
 /// child's minimize, restore and close there while the child is maximized).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum MenuBarButtonKind {
+    /// Minimize the MDI child.
     Minimize,
+    /// Maximize the MDI child.
     Maximize,
+    /// Restore the MDI child to its previous size.
     Restore,
+    /// Close the MDI child.
     Close,
 }
 
@@ -50,6 +54,7 @@ pub struct MenuBarButton<M> {
 }
 
 impl<M> MenuBarButton<M> {
+    /// A button of `kind` that sends the message `message` returns when clicked.
     pub fn new(kind: MenuBarButtonKind, message: impl Fn() -> M + 'static) -> Self {
         Self {
             kind,
@@ -57,6 +62,7 @@ impl<M> MenuBarButton<M> {
         }
     }
 
+    /// What the button does.
     pub fn kind(&self) -> MenuBarButtonKind {
         self.kind
     }
@@ -137,6 +143,7 @@ impl<M> Default for Menu<M> {
 }
 
 impl<M> Menu<M> {
+    /// An empty menu.
     pub fn new() -> Self {
         Self::default()
     }
@@ -165,10 +172,12 @@ impl<M> Menu<M> {
         self
     }
 
+    /// The menu's items, in display order.
     pub fn items(&self) -> &[MenuItem<M>] {
         &self.items
     }
 
+    /// The menu's items, to change in place.
     pub fn items_mut(&mut self) -> &mut [MenuItem<M>] {
         &mut self.items
     }
@@ -272,6 +281,7 @@ impl<M> MenuItem<M> {
         self
     }
 
+    /// Chooses whether the item can be picked.
     pub fn enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;
         self
@@ -296,22 +306,27 @@ impl<M> MenuItem<M> {
         self
     }
 
+    /// The item's caption, with its `&` accelerator marker.
     pub fn caption(&self) -> &str {
         &self.caption
     }
 
+    /// Whether the item shows a check mark (or, for a radio item, a bullet).
     pub fn is_checked(&self) -> bool {
         self.checked
     }
 
+    /// Shows or clears the item's check mark.
     pub fn set_checked(&mut self, checked: bool) {
         self.checked = checked;
     }
 
+    /// Chooses whether the item can be picked.
     pub fn set_enabled(&mut self, enabled: bool) {
         self.enabled = enabled;
     }
 
+    /// Whether the item can be picked.
     pub fn is_enabled(&self) -> bool {
         self.enabled
     }
@@ -356,11 +371,14 @@ impl<M> MenuItem<M> {
 /// A key combination for a menu item, such as Ctrl+S.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Shortcut {
+    /// The key to press.
     pub key: Key,
+    /// The modifiers held with it.
     pub modifiers: Modifiers,
 }
 
 impl Shortcut {
+    /// A shortcut of `key` with `modifiers` held.
     pub const fn new(key: Key, modifiers: Modifiers) -> Self {
         Self { key, modifiers }
     }

@@ -1,0 +1,139 @@
+# Lists, trees and grids
+
+bevel has four data views. `ListBox` is the simple single-column list; `ListView` is the
+Win32 report/icon control; `TreeView` is the hierarchical tree; `Grid` is a full table with
+an optional row indicator, header sorting and in-place editing. `PropertyGrid` is the
+two-column name/value inspector used by IDE-style apps.
+
+## ListBox
+
+```rust,ignore
+let list = form.add(
+    ListBox::new()
+        .items(["Alpha", "Beta", "Gamma"])
+        .selected(0)
+        .bounds(8, 8, 200, 140)
+        .on_change(Msg::Picked)
+        .on_double_click(Msg::Opened),
+);
+```
+
+`on_change` receives `Option<usize>` (`None` when the selection is cleared) and
+`on_double_click` the row. `multi_select(true)` adds check boxes; `selected_rows()` reports
+them. For large data sets use `virtual_rows(count, |row| text)`: the list asks for the text
+of visible rows only.
+
+## ListView
+
+`ListView` rows are `ListItem`s with a caption and per-column `subitem`s. Columns are
+`Column`s from the header module; `ImageView`-style images come from an `ImageList`.
+
+```rust,ignore
+let mut list = ListView::new()
+    .style(ListViewStyle::Report)
+    .images(images.clone())
+    .multi_select(true)
+    .bounds(8, 8, 400, 200)
+    .on_change(Msg::Selected)
+    .on_activate(Msg::Open)
+    .on_column_click(Msg::SortBy);
+for (i, title) in ["Name", "Size", "Type"].iter().enumerate() {
+    list = list.column(Column::new(*title).width([180, 80, 120][i]));
+}
+let list = form.add(list);
+ui[list].set_items([
+    ListItem::new("readme.txt").image(0).subitem("1 KB").subitem("Text Document"),
+    ListItem::new("photo.bmp").image(1).subitem("48 KB").subitem("Bitmap Image"),
+]);
+ui[list].select(Some(0));
+```
+
+Styles are `Report` (default), `LargeIcon`, `SmallIcon` and `List`. `set_sort_indicator`
+shows the header arrow; `selected_rows` and `selection` report the selection. Rows can also
+carry an image in a subitem column (`subitem_image`) and a bold caption (`bold`).
+
+## TreeView
+
+```rust,ignore
+let tree = form.add(
+    TreeView::new()
+        .images(images.clone())
+        .show_lines(true)
+        .show_buttons(true)
+        .bounds(8, 8, 200, 240)
+        .on_change(Msg::NodePicked)
+        .on_expand(Msg::ExpandNode)
+        .on_activate(Msg::OpenNode),
+);
+let root = ui[tree].add_root(TreeNode::new("Workspace").key("root").has_children(true));
+for name in ["src", "tests", "Cargo.toml"] {
+    ui[tree].add_child(root, TreeNode::new(name).key(name));
+}
+ui[tree].expand(root);
+```
+
+`TreeNode` carries a caption, an optional app key, image indices, bold/dimmed state and
+`has_children` for lazy loading: a node with `has_children(true)` shows a `+` before its
+children arrive, and expanding it sends `on_expand`. Use `set_children` to fill it,
+`key(id)` and `find(key)` to map back to app data, `selection`/`select` for the selection and
+`on_label_edit` for in-place renaming.
+
+## Grid
+
+`Grid` is the data grid: headers, an optional row indicator, a caret, in-place editors and
+sorting hooks. The app owns the data and pushes a rectangular block of strings; the grid
+never holds model objects.
+
+```rust,ignore
+let grid = form.add(
+    Grid::new()
+        .row_select(true)
+        .bounds(8, 8, 500, 260)
+        .on_select(Msg::Selected)
+        .on_edit(Msg::CellEdited)
+        .on_header_click(Msg::SortBy),
+);
+ui[grid].set_columns([
+    GridColumn::new("Name").width(180),
+    GridColumn::new("Size").width(80).alignment(Alignment::Right),
+]);
+ui[grid].set_cells([
+    vec!["readme.txt".into(), "1024".into()],
+    vec!["photo.bmp".into(), "49152".into()],
+]);
+ui[grid].select(Some((0, 0)));
+ui[grid].set_sort_indicator(Some((1, false)));
+```
+
+`GridColumn` controls width, alignment and edit style (`GridEdit::Text`, `None`, `Check` or
+`Combo`; `.check()`, `.read_only()` and `.edit(...)` are the shortcuts). `set_cells` takes any iterator of rows (`Vec<String>` per row); `rows`,
+`cols`, `caret`, `selection` and `select` are the query/setter pair. `on_select` receives
+`(row, column)`, `on_edit` `(row, column, text)` and `on_header_click` the column.
+`set_insert_row` draws the insert row and `GridRowDetail` supplies an expandable detail row.
+
+## PropertyGrid
+
+```rust,ignore
+ui[props].set_rows([
+    PropertyRow::category(
+        "Appearance",
+        [
+            PropertyRow::color("Back color", Color::rgb(0xffffff)),
+            PropertyRow::bool("Visible", true),
+            PropertyRow::choice("Border style", ["None", "Fixed", "Sizeable"], 1),
+            PropertyRow::integer("Width", 320, 0, 4096).description("Width in pixels."),
+        ],
+    ),
+    PropertyRow::read_only("Name", "Form1"),
+]);
+```
+
+`on_change(id, value)` reports edits and `on_activate(id)` the `…` buttons.
+`PropertySort::Name` and `PropertySort::Category` give the VS2002 alphabetic and categorized
+views; `selected` and `selected_description` query the current row.
+
+The [gallery](../../../examples/gallery/src/main.rs), [explorer](../../../examples/explorer/src/main.rs)
+and [datadesk](../../../examples/datadesk/src/main.rs) examples exercise these controls with
+thousands of rows.
+
+Next: [docking and MDI](docking.md).

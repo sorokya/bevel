@@ -1,0 +1,144 @@
+# Dialogs and common dialogs
+
+A dialog is an ordinary form with a dialog border, made modal to its owner, usually centered
+on the screen. Its buttons carry a `ModalResult`; when one is clicked the form closes and its
+owner gets the result. bevel also provides the standard message box and the Win32-style
+common dialogs (file, find/replace, colour and font).
+
+## A custom modal dialog
+
+```rust,ignore
+fn show_options(ui: &mut Ui<Msg>, owner: FormId) -> FormId {
+    let mut form = ui
+        .form()
+        .caption("Options")
+        .size(320, 180)
+        .border(BorderStyle::Dialog)
+        .modal(owner)
+        .centered()
+        .on_result(Msg::OptionsClosed);
+    let body = form.add(Panel::new().align(Align::Client));
+    form.add_to(body, CheckBox::new("&Show hidden files").bounds(12, 12, 240, 17));
+    form.add_to(
+        body,
+        Button::new("OK")
+            .modal_result(ModalResult::Ok)
+            .bounds(150, 140, 75, 23),
+    );
+    form.add_to(
+        body,
+        Button::new("Cancel")
+            .cancel(true)
+            .modal_result(ModalResult::Cancel)
+            .bounds(232, 140, 75, 23),
+    );
+    form.id()
+}
+```
+
+- `border(BorderStyle::Dialog)` gives the fixed-size dialog frame; use
+  `BorderStyle::ResizableDialog` for a resizable one.
+- `modal(owner)` blocks input to the owner (and closes its menus and popups).
+- `centered()` centers it on the screen.
+- `on_result(message)` receives the `ModalResult` that closed the form. The close button and
+  Esc give `Cancel` unless the form set a different `close_result`.
+- `Button::modal_result` closes the nearest modal form with that result. `.cancel(true)` makes
+  Esc press the button; `.default(true)` makes Enter press it.
+
+A modeless dialog is just a form without `.modal`; keep its `FormId` to close it with
+`Ui::close`.
+
+## Message boxes
+
+`Ui::message_box` sizes itself to its text, centers on the screen and takes no input to its
+owner until it closes:
+
+```rust,ignore
+ui.message_box(
+    self.main,
+    "Save changes before closing?",
+    "Editor",
+    MessageIcon::Question,
+    MessageButtons::YesNoCancel,
+    Msg::SaveAnswer,
+);
+```
+
+The message closure receives the chosen `ModalResult`. `MessageIcon` is `None`, `Error`,
+`Warning`, `Information` or `Question`; `MessageButtons` is `Ok`, `OkCancel`,
+`AbortRetryIgnore`, `YesNoCancel`, `YesNo` or `RetryCancel`. `MessageButtons::cancel` says
+what Esc gives.
+
+## File dialogs
+
+`FileDialog` implements the Win32 open/save dialog with a `PlacesBar`, a file list, a name
+field, filters and a view switch. The app supplies a `FileSystem`; `StdFileSystem` uses the
+real disk, and `MemoryFileSystem` backs the examples and tests.
+
+```rust,ignore
+use bevel::{FileDialog, FileDialogOptions, FileDialogResult, FileFilter, FileView, StdFileSystem};
+
+let options = FileDialogOptions::new()
+    .title("Open")
+    .initial_dir("/Documents")
+    .initial_name("notes.txt")
+    .view(FileView::List)
+    .filters([
+        FileFilter::new("Text Documents (*.txt)", ["*.txt"]),
+        FileFilter::new("All Files (*.*)", ["*.*"]),
+    ]);
+self.file = Some(FileDialog::open(
+    ui,
+    self.main,
+    options,
+    Box::new(StdFileSystem::new()),
+    Msg::FileDialog,
+    Msg::FileResult,
+));
+
+// Later:
+match result {
+    FileDialogResult::Open { path, .. } => self.open(ui, &path),
+    FileDialogResult::Save { path, .. } => self.save(ui, &path),
+    FileDialogResult::Cancelled => {}
+}
+```
+
+`FileDialog::save` takes the same arguments. The dialog stays alive while the user navigates:
+feed its own messages back by keeping the `FileDialog` value (as the gallery does) and close
+it when the result arrives.
+
+## Find and replace
+
+`Ui::find_dialog` and `Ui::replace_dialog` show the modeless Win32 dialogs. They are driven
+from the app's messages and return a `FindRequest` when the user asks to search:
+
+```rust,ignore
+let options = FindDialogOptions::new()
+    .find_what("")
+    .match_case(false)
+    .show_whole_word(true);
+self.find = Some(ui.find_dialog(self.main, options, Msg::Find));
+
+// In update:
+if let Some(request) = self.find.as_mut().and_then(|dialog| dialog.handle(action, ui)) {
+    self.search(ui, request);
+}
+```
+
+`FindRequest` carries the text, direction and options; `find_next` and `replace_all` are
+helpers for a memo or editor's text.
+
+## Colour and font dialogs
+
+```rust,ignore
+ui.color_dialog(self.main, self.color, Msg::ColorChosen);
+ui.font_dialog(self.main, self.choice.clone(), Msg::FontChosen);
+```
+
+`color_dialog` shows the Windows ChooseColor sheet (basic and custom colours, an expanded
+definition area) and sends the chosen `Color`. `font_dialog` shows ChooseFont over the faces
+the app supplied (`Ui::font_families` reports the default and theme fonts with their strike
+sizes) and sends a `FontChoice`.
+
+Next: [lists, trees and grids](lists.md).

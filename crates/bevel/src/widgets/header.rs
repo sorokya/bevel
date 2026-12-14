@@ -39,24 +39,29 @@ impl Column {
         }
     }
 
+    /// Sets the column's width.
     pub fn width(mut self, width: i32) -> Self {
         self.width = width.max(0);
         self
     }
 
+    /// Sets the text alignment inside the column.
     pub fn alignment(mut self, alignment: Alignment) -> Self {
         self.alignment = alignment;
         self
     }
 
+    /// The column's caption.
     pub fn caption(&self) -> &str {
         &self.caption
     }
 
+    /// The column's width.
     pub fn get_width(&self) -> i32 {
         self.width
     }
 
+    /// The column's text alignment.
     pub fn get_alignment(&self) -> Alignment {
         self.alignment
     }
@@ -312,6 +317,7 @@ impl<M: 'static> Header<M> {
 
     common_widget_methods!();
 
+    /// Adds a column.
     pub fn column(mut self, column: Column) -> Self {
         self.core.columns.push(column);
         self
@@ -329,16 +335,19 @@ impl<M: 'static> Header<M> {
         self
     }
 
+    /// The header's columns.
     pub fn columns(&self) -> &[Column] {
         &self.core.columns
     }
 
+    /// Sets a column's width without sending a message.
     pub fn set_column_width(&mut self, column: usize, width: i32) {
         if let Some(c) = self.core.columns.get_mut(column) {
             c.width = width.max(0);
         }
     }
 
+    /// Sets a column's caption.
     pub fn set_caption(&mut self, column: usize, caption: impl Into<String>) {
         if let Some(c) = self.core.columns.get_mut(column) {
             c.caption = caption.into();

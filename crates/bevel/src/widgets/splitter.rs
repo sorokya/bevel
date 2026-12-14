@@ -24,6 +24,16 @@ pub struct Splitter {
 }
 
 impl Splitter {
+    /// A vertical splitter with a grip.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # use bevel::{Splitter, Ui};
+    /// # fn build(ui: &mut Ui<()>) {
+    /// ui.form().add(Splitter::new());
+    /// # }
+    /// ```
     pub fn new() -> Self {
         let mut base = Base::with_size(3, 100);
         base.align = Align::Left;

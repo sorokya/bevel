@@ -20,7 +20,9 @@ use crate::{
 /// What a [`Viewport`] gives its renderer: the device and queue bevel draws with, and the
 /// texture's format and size.
 pub struct ViewportCx<'a> {
+    /// The device to create pipelines and buffers on.
     pub device: &'a wgpu::Device,
+    /// The queue to upload data with.
     pub queue: &'a wgpu::Queue,
     /// The texture's format: colors are written as they are, with no sRGB conversion, like
     /// the rest of bevel's drawing.
@@ -102,6 +104,27 @@ impl<M, R> fmt::Debug for Viewport<M, R> {
 
 impl<M, R: ViewportRenderer> Viewport<M, R> {
     /// A 105 × 105 viewport rendered by `renderer`.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # use bevel::{wgpu, Ui, Viewport, ViewportCx, ViewportRenderer};
+    /// struct Clear;
+    ///
+    /// impl ViewportRenderer for Clear {
+    ///     fn render(
+    ///         &mut self,
+    ///         _cx: &ViewportCx<'_>,
+    ///         _encoder: &mut wgpu::CommandEncoder,
+    ///         _target: &wgpu::TextureView,
+    ///     ) {
+    ///     }
+    /// }
+    ///
+    /// # fn build(ui: &mut Ui<()>) {
+    /// ui.form().add(Viewport::new(Clear));
+    /// # }
+    /// ```
     pub fn new(renderer: R) -> Self {
         Self {
             base: Base::with_size(105, 105),
@@ -178,6 +201,7 @@ impl<M, R: ViewportRenderer> Viewport<M, R> {
         self.animating = animating;
     }
 
+    /// Whether the viewport keeps animating and rendering.
     pub fn is_animating(&self) -> bool {
         self.animating
     }

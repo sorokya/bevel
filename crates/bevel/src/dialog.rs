@@ -19,12 +19,19 @@ use crate::{
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ModalResult {
+    /// The OK button.
     Ok,
+    /// The Cancel button, Esc or the close button.
     Cancel,
+    /// The Abort button.
     Abort,
+    /// The Retry button.
     Retry,
+    /// The Ignore button.
     Ignore,
+    /// The Yes button.
     Yes,
+    /// The No button.
     No,
 }
 
@@ -47,6 +54,7 @@ impl ModalResult {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum MessageIcon {
+    /// No icon.
     #[default]
     None,
     /// A red disc with a white cross (`MB_ICONERROR`).
@@ -86,16 +94,23 @@ impl MessageIcon {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum MessageButtons {
+    /// One OK button.
     #[default]
     Ok,
+    /// OK and Cancel.
     OkCancel,
+    /// Abort, Retry and Ignore.
     AbortRetryIgnore,
+    /// Yes, No and Cancel.
     YesNoCancel,
+    /// Yes and No.
     YesNo,
+    /// Retry and Cancel.
     RetryCancel,
 }
 
 impl MessageButtons {
+    /// The results of the buttons, in Win32's left-to-right order.
     pub fn results(self) -> &'static [ModalResult] {
         use ModalResult::*;
         match self {

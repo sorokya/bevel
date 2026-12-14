@@ -63,7 +63,9 @@ exactly to `=0.31.0-beta.5`.
 - `assets/` — `fonts/` (the `.bvf` strikes and their licenses), `icons/`, `schemes/` (Classic).
 - `docs/` — [behavior.md](docs/behavior.md) (the Win32/VCL behaviour rule catalogue),
   [testing.md](docs/testing.md), [measurements.md](docs/measurements.md),
-  [milestones/](docs/milestones/).
+  [milestones/](docs/milestones/), and [book/](docs/book/src/SUMMARY.md), the mdBook-layout
+  user guide (chapters in `docs/book/src/`, no mdBook build dependency). The crate guide is
+  the `//!` documentation in `crates/bevel/src/lib.rs`; keep both accurate against the code.
 - `.github/workflows/ci.yml` — CI definitions.
 
 Do not assume the multi-crate layout sketched in [DESIGN.md](DESIGN.md) §14 exists. Per the

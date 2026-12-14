@@ -31,6 +31,16 @@ impl ImageView {
     }
 
     /// An empty view.
+    /// A 105×105 view with no image yet.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # use bevel::{ImageView, Ui};
+    /// # fn build(ui: &mut Ui<()>) {
+    /// ui.form().add(ImageView::empty().center(true));
+    /// # }
+    /// ```
     pub fn empty() -> Self {
         Self {
             image: None,
@@ -58,22 +68,27 @@ impl ImageView {
         self
     }
 
+    /// The image shown, if any.
     pub fn image(&self) -> Option<&Image> {
         self.image.as_ref()
     }
 
+    /// Shows `image`, or nothing.
     pub fn set_image(&mut self, image: Option<Image>) {
         self.image = image;
     }
 
+    /// Centers the image instead of placing it at the top left.
     pub fn set_center(&mut self, center: bool) {
         self.center = center;
     }
 
+    /// Stretches the image to fill the widget.
     pub fn set_stretch(&mut self, stretch: bool) {
         self.stretch = stretch;
     }
 
+    /// Keeps the image's aspect ratio when stretching.
     pub fn set_proportional(&mut self, proportional: bool) {
         self.proportional = proportional;
     }

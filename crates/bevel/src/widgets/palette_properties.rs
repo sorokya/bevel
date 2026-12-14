@@ -127,6 +127,20 @@ impl Layout {
 }
 
 /// The modal Palette Properties dialog's client widget.
+///
+/// # Examples
+///
+/// ```no_run
+/// # use bevel::{PaletteItem, PaletteLayout, PalettePage, PaletteProperties, Ui};
+/// # fn build(ui: &mut Ui<()>) {
+/// let layout = PaletteLayout::new([PalettePage::new("Standard")
+///     .component(PaletteItem::new("Button"))]);
+/// let dialog = ui
+///     .form()
+///     .add(PaletteProperties::new(layout).on_event(|_event| ()));
+/// # let _ = dialog;
+/// # }
+/// ```
 pub struct PaletteProperties<M> {
     base: Base,
     layout: PaletteLayout,
@@ -152,6 +166,7 @@ impl<M> std::fmt::Debug for PaletteProperties<M> {
 }
 
 impl<M: 'static> PaletteProperties<M> {
+    /// A properties widget editing `layout`, starting on its first visible page.
     pub fn new(layout: PaletteLayout) -> Self {
         let page = layout
             .pages
@@ -187,18 +202,22 @@ impl<M: 'static> PaletteProperties<M> {
         self
     }
 
+    /// The arrangement being edited, with the user's changes so far.
     pub fn layout(&self) -> &PaletteLayout {
         &self.layout
     }
 
+    /// The selected page's index in `pages`.
     pub fn selected_page(&self) -> usize {
         self.page
     }
 
+    /// The selected component's index on the selected page, if any.
     pub fn selected_component(&self) -> Option<usize> {
         self.component
     }
 
+    /// Selects `page` if it exists and clears the component selection and rename buffer.
     pub fn select_page(&mut self, page: usize) {
         if page < self.layout.pages.len() {
             self.page = page;
@@ -207,6 +226,7 @@ impl<M: 'static> PaletteProperties<M> {
         }
     }
 
+    /// Selects `component` if it exists on the selected page.
     pub fn select_component(&mut self, component: usize) {
         if self
             .layout
@@ -271,6 +291,8 @@ impl<M: 'static> PaletteProperties<M> {
         true
     }
 
+    /// Moves the selected page by `delta` places (the Move Up/Move Down buttons). Returns
+    /// whether it moved.
     pub fn move_page(&mut self, delta: i32) -> bool {
         let from = self.page;
         if !self.layout.move_page(from, delta) {
@@ -337,6 +359,7 @@ impl<M: 'static> PaletteProperties<M> {
         true
     }
 
+    /// The page caption being edited, while a rename is in progress.
     pub fn editing(&self) -> Option<&str> {
         self.editing.as_deref()
     }

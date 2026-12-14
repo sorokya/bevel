@@ -10,12 +10,19 @@
 /// A weekday, Sunday first as Win32's `SYSTEMTIME.wDayOfWeek`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Weekday {
+    /// Sunday.
     Sunday,
+    /// Monday.
     Monday,
+    /// Tuesday.
     Tuesday,
+    /// Wednesday.
     Wednesday,
+    /// Thursday.
     Thursday,
+    /// Friday.
     Friday,
+    /// Saturday.
     Saturday,
 }
 
@@ -122,8 +129,11 @@ pub const fn month_name(month: u32) -> &'static str {
 /// A civil date: a year, a month (1–12) and a day (1–31).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Date {
+    /// The year, 1–9999.
     pub year: i32,
+    /// The month, 1–12.
     pub month: u32,
+    /// The day of the month, 1–31.
     pub day: u32,
 }
 
@@ -278,8 +288,11 @@ impl Default for Date {
 /// A time of day, hour 0–23.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Time {
+    /// The hour, 0–23.
     pub hour: u32,
+    /// The minute, 0–59.
     pub minute: u32,
+    /// The second, 0–59.
     pub second: u32,
 }
 

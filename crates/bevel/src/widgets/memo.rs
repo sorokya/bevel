@@ -1105,6 +1105,20 @@ impl<M> std::fmt::Debug for Memo<M> {
 impl<M: 'static> Memo<M> {
     /// An empty memo with word wrap on, no bars and a 185×89 box (VCL's `TMemo` default
     /// size; its scroll bars default to `ssNone`).
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # use bevel::{Memo, ScrollBars, Ui};
+    /// # fn build(ui: &mut Ui<()>) {
+    /// ui.form().add(
+    ///     Memo::new("Notes")
+    ///         .word_wrap(true)
+    ///         .scroll_bars(ScrollBars::Both)
+    ///         .bounds(10, 10, 240, 120),
+    /// );
+    /// # }
+    /// ```
     pub fn new(text: impl Into<String>) -> Self {
         let text: String = text.into();
         let text_initial = normalize(&text);
@@ -1509,6 +1523,7 @@ impl<M: 'static> Memo<M> {
         self
     }
 
+    /// Sets the completion list's look.
     pub fn set_completion_style(&mut self, style: CompletionStyle) {
         self.completion_style = style;
     }
@@ -1519,6 +1534,7 @@ impl<M: 'static> Memo<M> {
         self
     }
 
+    /// Sets how many completion rows show before the list scrolls.
     pub fn set_completion_rows(&mut self, rows: usize) {
         self.completion_rows = rows.max(1);
     }
@@ -1530,6 +1546,7 @@ impl<M: 'static> Memo<M> {
         self
     }
 
+    /// Sets the completion list's face and size, or `None` for the memo's own.
     pub fn set_completion_font(&mut self, font: Option<(Font, u16)>) {
         self.completion_font = font.map(|(font, size)| (font, size.max(1)));
     }
@@ -1541,6 +1558,7 @@ impl<M: 'static> Memo<M> {
         self
     }
 
+    /// Chooses whether typing an identifier opens the completion list.
     pub fn set_auto_completion(&mut self, auto: bool) {
         self.auto_completion = auto;
     }
@@ -1553,6 +1571,7 @@ impl<M: 'static> Memo<M> {
         self
     }
 
+    /// Chooses whether Enter accepts the selected completion item.
     pub fn set_completion_enter(&mut self, accepts: bool) {
         self.completion_enter = accepts;
     }
@@ -1698,6 +1717,7 @@ impl<M: 'static> Memo<M> {
         self.hint = None;
     }
 
+    /// Makes the memo read-only or editable again.
     pub fn set_read_only(&mut self, read_only: bool) {
         self.read_only = read_only;
     }
@@ -1707,6 +1727,7 @@ impl<M: 'static> Memo<M> {
         self.window_background = window_background;
     }
 
+    /// Whether the memo is read-only.
     pub fn is_read_only(&self) -> bool {
         self.read_only
     }
@@ -1716,6 +1737,7 @@ impl<M: 'static> Memo<M> {
         self.window_background
     }
 
+    /// Chooses whether long lines wrap.
     pub fn set_word_wrap(&mut self, word_wrap: bool) {
         self.word_wrap = word_wrap;
         if word_wrap {
@@ -1726,27 +1748,33 @@ impl<M: 'static> Memo<M> {
         self.caret_dirty.set(true);
     }
 
+    /// Whether long lines wrap.
     pub fn word_wrap_on(&self) -> bool {
         self.word_wrap
     }
 
+    /// Chooses which scroll bars the memo shows.
     pub fn set_scroll_bars(&mut self, scroll_bars: ScrollBars) {
         self.scroll_bars = scroll_bars;
         self.caret_dirty.set(true);
     }
 
+    /// Which scroll bars the memo shows.
     pub fn scroll_bars_value(&self) -> ScrollBars {
         self.scroll_bars
     }
 
+    /// Sets the longest text the memo accepts, in bytes; zero means no limit.
     pub fn set_max_length(&mut self, max_length: usize) {
         self.max_length = max_length;
     }
 
+    /// Chooses whether Tab inserts a tab instead of moving the focus.
     pub fn set_want_tab(&mut self, want_tab: bool) {
         self.want_tab = want_tab;
     }
 
+    /// Chooses whether Enter inserts a line break instead of pressing the default button.
     pub fn set_want_return(&mut self, want_return: bool) {
         self.want_return = want_return;
     }
@@ -1790,6 +1818,7 @@ impl<M: 'static> Memo<M> {
         self.hint = None;
     }
 
+    /// Selects the whole text.
     pub fn select_all(&mut self) {
         self.text.select_all();
         self.sticky = None;

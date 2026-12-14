@@ -157,6 +157,7 @@ impl<M> std::fmt::Debug for ToolBandCustomize<M> {
 }
 
 impl<M: 'static> ToolBandCustomize<M> {
+    /// The Customize dialog for `model` (a host's current bands and commands).
     pub fn new(model: ToolBandCustomizeModel) -> Self {
         let original = model.clone();
         Self {
@@ -180,15 +181,18 @@ impl<M: 'static> ToolBandCustomize<M> {
 
     common_widget_methods!();
 
+    /// Sends `message(result)` when OK is pressed.
     pub fn on_ok(mut self, message: impl Fn(ToolBandCustomizeResult) -> M + 'static) -> Self {
         self.on_ok = Some(Box::new(message));
         self
     }
 
+    /// The visible tab: 0 for Toolbars, 1 for Commands.
     pub fn tab(&self) -> usize {
         self.tab
     }
 
+    /// Shows the Toolbars (0) or Commands (1) tab.
     pub fn set_tab(&mut self, tab: usize) {
         self.tab = tab.min(1);
         if self.tab == 0 {
@@ -196,10 +200,12 @@ impl<M: 'static> ToolBandCustomize<M> {
         }
     }
 
+    /// The host model the dialog edits.
     pub fn model(&self) -> &ToolBandCustomizeModel {
         &self.model
     }
 
+    /// The edits OK would apply.
     pub fn result(&self) -> ToolBandCustomizeResult {
         ToolBandCustomizeResult {
             bands: self.model.bands.clone(),
@@ -209,23 +215,27 @@ impl<M: 'static> ToolBandCustomize<M> {
         }
     }
 
+    /// Shows or hides the band at `index`.
     pub fn toggle_band(&mut self, index: usize) {
         if let Some(band) = self.model.bands.get_mut(index) {
             band.visible = !band.visible;
         }
     }
 
+    /// Selects the band at `index`.
     pub fn select_band(&mut self, index: usize) {
         if index < self.model.bands.len() {
             self.selected_band = Some(index);
         }
     }
 
+    /// Selects the command category at `index`.
     pub fn select_category(&mut self, index: usize) {
         self.selected_category = index;
         self.selected_command = None;
     }
 
+    /// Selects the command at `index` in the category.
     pub fn select_command(&mut self, index: usize) {
         if self.commands().get(index).is_some() {
             self.selected_command = Some(index);
@@ -253,10 +263,12 @@ impl<M: 'static> ToolBandCustomize<M> {
         true
     }
 
+    /// Adds `command` to `band`'s end when OK applies the result.
     pub fn add_command_to(&mut self, band: &str, command: &str) {
         self.additions.push((band.to_owned(), command.to_owned()));
     }
 
+    /// Starts renaming the selected band.
     pub fn edit_selected_band(&mut self) {
         if let Some(index) = self.selected_band
             && let Some(band) = self.model.bands.get_mut(index)

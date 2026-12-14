@@ -346,6 +346,18 @@ impl<M> Default for Canvas<M> {
 
 impl<M> Canvas<M> {
     /// An empty, transparent 105 × 105 canvas (`TPaintBox`'s default size).
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # use bevel::{Canvas, Color, Rect, Ui};
+    /// # fn build(ui: &mut Ui<()>) {
+    /// let canvas = ui.form().add(Canvas::new());
+    /// ui[canvas].draw(|d| {
+    ///     d.fill_rect(Rect::new(0, 0, 100, 100), Color::rgb(0xffffff));
+    /// });
+    /// # }
+    /// ```
     pub fn new() -> Self {
         Self {
             base: Base::with_size(105, 105),
@@ -418,6 +430,7 @@ impl<M> Canvas<M> {
         self.drawing = Drawing::default();
     }
 
+    /// Sets the color under the drawing, or `None` for a transparent canvas.
     pub fn set_color(&mut self, color: Option<Color>) {
         self.color = color;
     }

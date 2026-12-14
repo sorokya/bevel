@@ -35,22 +35,28 @@ use super::{
 /// Which dialog this is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FileDialogMode {
+    /// The Open dialog.
     Open,
+    /// The Save As dialog.
     Save,
 }
 
 /// How the file list shows its entries.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum FileView {
+    /// Names in a single-column list.
     #[default]
     List,
+    /// Names with size, type and modified columns.
     Details,
 }
 
 /// One entry of a Files of type list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileFilter {
+    /// The text shown in the Files of type list, such as `Text Documents (*.txt)`.
     pub label: String,
+    /// The wildcard patterns that match, such as `*.txt`.
     pub patterns: Vec<String>,
 }
 
@@ -77,12 +83,19 @@ impl FileFilter {
 /// What an Open or Save As dialog opens with.
 #[derive(Debug, Clone)]
 pub struct FileDialogOptions {
+    /// The dialog's caption.
     pub title: String,
+    /// The folder it opens in.
     pub initial_dir: Option<String>,
+    /// The name shown in File name when it opens.
     pub initial_name: String,
+    /// The entries of the Files of type list.
     pub filters: Vec<FileFilter>,
+    /// The filter selected when it opens.
     pub filter_index: usize,
+    /// How the file list starts: a list or details.
     pub view: FileView,
+    /// Whether hidden and system files show at first.
     pub show_hidden: bool,
     /// Show "Open as read-only" (Open only).
     pub allow_read_only: bool,
@@ -108,25 +121,30 @@ impl Default for FileDialogOptions {
 }
 
 impl FileDialogOptions {
+    /// The default options: the current folder, no name and an "All Files" filter.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Sets the dialog's caption.
     pub fn title(mut self, title: impl Into<String>) -> Self {
         self.title = title.into();
         self
     }
 
+    /// Sets the folder the dialog opens in.
     pub fn initial_dir(mut self, dir: impl Into<String>) -> Self {
         self.initial_dir = Some(dir.into());
         self
     }
 
+    /// Sets the name shown in File name when the dialog opens.
     pub fn initial_name(mut self, name: impl Into<String>) -> Self {
         self.initial_name = name.into();
         self
     }
 
+    /// Sets the entries of the Files of type list.
     pub fn filters(mut self, filters: impl IntoIterator<Item = FileFilter>) -> Self {
         self.filters = filters.into_iter().collect();
         if self.filter_index >= self.filters.len() {
@@ -135,21 +153,25 @@ impl FileDialogOptions {
         self
     }
 
+    /// Selects the filter at `index` when the dialog opens.
     pub fn filter_index(mut self, index: usize) -> Self {
         self.filter_index = index;
         self
     }
 
+    /// Sets how the file list starts: a list or details.
     pub fn view(mut self, view: FileView) -> Self {
         self.view = view;
         self
     }
 
+    /// Chooses whether hidden and system files show at first.
     pub fn show_hidden(mut self, show: bool) -> Self {
         self.show_hidden = show;
         self
     }
 
+    /// Shows "Open as read-only" in an Open dialog.
     pub fn allow_read_only(mut self, allow: bool) -> Self {
         self.allow_read_only = allow;
         self
@@ -169,8 +191,11 @@ pub enum FileDialogAction {
     Select(Option<usize>),
     /// A row was double-clicked: open it, or go into a folder.
     Activate(usize),
+    /// Up one folder.
     Up,
+    /// The New Folder command.
     NewFolder,
+    /// A different file list view.
     View(FileView),
     /// A places-bar shortcut was chosen.
     Place(usize),
@@ -178,10 +203,13 @@ pub enum FileDialogAction {
     LookIn(usize),
     /// The File name text changed (for apps that want to mirror it).
     NameChanged,
+    /// A different Files of type entry was chosen.
     FilterChanged(usize),
+    /// Open or Save was pressed.
     Accept,
     /// The overwrite prompt's answer.
     Overwrite(bool),
+    /// Cancel, Esc or the close button.
     Cancel,
     /// The internal message boxes' OK.
     Noop,
@@ -190,15 +218,23 @@ pub enum FileDialogAction {
 /// How the dialog ended; the typed result message the app receives.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FileDialogResult {
+    /// The user chose a file to open.
     Open {
+        /// The chosen path.
         path: String,
+        /// The filter that was selected.
         filter: usize,
+        /// Whether the read-only box was checked.
         read_only: bool,
     },
+    /// The user chose a path to save to.
     Save {
+        /// The chosen path.
         path: String,
+        /// The filter that was selected.
         filter: usize,
     },
+    /// The dialog was cancelled or closed.
     Cancelled,
 }
 
@@ -563,6 +599,7 @@ impl<M: Send + Clone + 'static> FileDialog<M> {
         dialog
     }
 
+    /// The dialog's form, for example to close it.
     pub fn form(&self) -> FormId {
         self.form
     }
@@ -1052,6 +1089,7 @@ impl<M> std::fmt::Debug for PlacesBar<M> {
 }
 
 impl<M> PlacesBar<M> {
+    /// A places bar with `places`, starting on `selected`.
     pub fn new(places: Vec<Place>, selected: usize) -> Self {
         Self {
             base: Base::with_size(92, 300),
@@ -1064,15 +1102,18 @@ impl<M> PlacesBar<M> {
 
     common_widget_methods!();
 
+    /// Sends `message(index)` when the user chooses a place.
     pub fn on_select(mut self, message: impl Fn(usize) -> M + 'static) -> Self {
         self.on_select = Some(Box::new(message));
         self
     }
 
+    /// Replaces the places the bar shows.
     pub fn set_places(&mut self, places: Vec<Place>) {
         self.places = places;
     }
 
+    /// Highlights the place at `selected`, or none.
     pub fn set_selected(&mut self, selected: Option<usize>) {
         self.selected = selected;
     }

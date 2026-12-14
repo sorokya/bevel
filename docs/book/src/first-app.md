@@ -1,0 +1,131 @@
+# Your first app
+
+This chapter walks through `examples/hello`, the counter from `DESIGN.md` §3.1, line by line.
+It is the smallest complete bevel app: one form, a label, a button and one message.
+
+```rust
+use bevel::{Application, Button, Font, Handle, Label, Ui};
+
+const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
+
+#[derive(Debug, Clone)]
+enum Msg {
+    Increment,
+}
+
+struct App {
+    count: i32,
+    label: Handle<Label>,
+}
+
+impl Application for App {
+    type Message = Msg;
+
+    fn init(ui: &mut Ui<Msg>) -> Self {
+        ui.set_font(Font::from_bytes(FONT).expect("the bundled font is valid"));
+        let mut form = ui.form().caption("Hello").size(300, 200);
+        let label = form.add(Label::new("0").bounds(10, 10, 100, 20));
+        form.add(
+            Button::new("&Increment")
+                .bounds(10, 40, 75, 23)
+                .on_click(Msg::Increment),
+        );
+        App { count: 0, label }
+    }
+
+    fn update(&mut self, msg: Msg, ui: &mut Ui<Msg>) {
+        match msg {
+            Msg::Increment => {
+                self.count += 1;
+                ui[self.label].set_caption(self.count.to_string());
+            }
+        }
+    }
+}
+
+fn main() -> Result<(), bevel::Error> {
+    bevel::run::<App>()
+}
+```
+
+## The pieces
+
+**`Application`** is the app. `init` builds the initial UI and returns the app's state;
+`update` receives every message. `type Message` is the set of everything that can happen,
+as an enum. The app owns ordinary fields (`count`, `label`) — no shared mutable state and no
+`Rc<RefCell<…>>`.
+
+**The font.** bevel ships no fonts (DESIGN.md §9.2). `set_font` installs the default face
+used for all text until the app supplies a theme family with `set_theme_font`. This example
+embeds Wine's LGPL MS Sans Serif replacement; `assets/fonts/README.md` lists the licenses.
+Without a font, no text is drawn.
+
+**`ui.form()`** creates a top-level window and returns a `FormBuilder`. `caption` sets the
+title; `size` sets the outer size in logical pixels at 96 DPI. `add` places a widget in the
+form's client area and returns a typed `Handle<W>`.
+
+**`Label::new("0")`** is a static text widget. `.bounds(10, 10, 100, 20)` is its position and
+size relative to the client area. `Button::new("&Increment")` is a push button: the `&` marks
+the `I` accelerator, and `.on_click(Msg::Increment)` makes a click (or Alt+I) send that
+message.
+
+**`Handle<Label>`** is the app's reference to the label. It is `Copy`, so `update` can use it
+without borrowing the UI. `ui[self.label]` borrows the widget; `set_caption` is a setter: it
+changes the text and repaints, but it never sends a message, so `update` cannot loop back
+into itself.
+
+**`bevel::run`** starts the platform event loop and opens a native window per form on
+desktop. In the browser it fills the page body; `bevel::run_in` mounts into a specific
+element.
+
+## An application icon
+
+A sizeable form can show a 16×16 icon in the caption's system-menu cell. bevel ships no
+application icons, so the app supplies original art as an `Image`:
+
+```rust
+use bevel::{Image, Ui};
+
+fn icon() -> Image {
+    // 16×16 RGBA pixels, top row first (for example a decoded `.png` with
+    // Image::from_png). This one is a solid blue square.
+    Image::from_rgba(16, 16, [0x0a, 0x24, 0x6a, 0xff].repeat(256)).expect("16×16 RGBA")
+}
+
+fn build(ui: &mut Ui<()>) {
+    ui.form()
+        .caption("Hello")
+        .icon(icon())
+        .size(300, 200);
+}
+```
+
+Clicking the icon opens the window's system menu (Restore, Move, Size, Minimize, Maximize,
+Close); double-clicking it closes the window. Dialog and tool-window frames show no
+caption icon, as Win32's `DS_MODALFRAME` and small tool captions do. On native Windows the
+same art becomes the taskbar and Alt+Tab icon (doubled to 32×32); the browser has no native
+window icon. MDI child frames use `MdiChild::icon` for the same caption cell and system
+menu.
+
+## The headless test
+
+The example also tests itself without a display:
+
+```rust,ignore
+use bevel::testing::Harness;
+
+let mut harness = Harness::<App>::new(320, 240).expect("a GPU adapter");
+let label = harness.app().label;
+let center = bevel::Point::new(8 + 4 + 10 + 37, 8 + 4 + 19 + 40 + 11);
+for _ in 0..3 {
+    harness.click(center);
+}
+assert_eq!(harness.app().count, 3);
+assert_eq!(harness.ui()[label].caption(), "3");
+harness.assert_snapshot("counter_3");
+```
+
+The harness lays out forms and injects input, then renders through a GPU adapter for
+snapshot comparisons. See [testing](testing.md).
+
+Next: [the widgets tour](widgets.md).

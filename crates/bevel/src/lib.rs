@@ -3,29 +3,259 @@
 //! A cross-platform (desktop + WASM) GUI library for building apps that look and feel like
 //! classic 2002-era Win32 applications, with Classic, XP and Vista themes.
 //!
+//! bevel keeps a tree of widgets in a [`Ui`]. [`Application::init`] builds the forms and
+//! widgets, user actions become messages, and [`Application::update`] handles each message
+//! by reaching the widgets through typed [`Handle`]s. Layout is explicit (bounds, anchors,
+//! align and autosize), drawing is bevel's own, and nothing repaints or animates unless an
+//! event, a change or an explicit request asks it to.
+//!
 //! **Early development:** the API is incomplete and will change. See the
-//! [repository](https://github.com/sorokya/bevel) for the design and progress.
+//! [repository](https://github.com/sorokya/bevel) for the design, the progress and the
+//! [book](https://github.com/sorokya/bevel/tree/master/docs/book).
+//!
+//! ## A minimal app
 //!
 //! ```no_run
-//! use bevel::{Application, Ui};
+//! use bevel::{Application, Button, Ui};
 //!
-//! struct Hello;
+//! #[derive(Clone)]
+//! enum Msg {
+//!     Clicked,
+//! }
+//!
+//! struct Hello {
+//!     clicks: u32,
+//! }
 //!
 //! impl Application for Hello {
-//!     type Message = ();
+//!     type Message = Msg;
 //!
-//!     fn init(ui: &mut Ui<()>) -> Self {
-//!         ui.form().caption("Hello").size(300, 200);
-//!         Hello
+//!     fn init(ui: &mut Ui<Msg>) -> Self {
+//!         let mut form = ui.form().caption("Hello").size(300, 200);
+//!         form.add(
+//!             Button::new("&Click me")
+//!                 .bounds(10, 10, 100, 25)
+//!                 .on_click(Msg::Clicked),
+//!         );
+//!         Hello { clicks: 0 }
 //!     }
 //!
-//!     fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+//!     fn update(&mut self, message: Msg, _ui: &mut Ui<Msg>) {
+//!         match message {
+//!             Msg::Clicked => self.clicks += 1,
+//!         }
+//!     }
 //! }
 //!
 //! fn main() -> Result<(), bevel::Error> {
 //!     bevel::run::<Hello>()
 //! }
 //! ```
+//!
+//! # Messages and handles
+//!
+//! Every event a widget reports is a value of the app's [`Application::Message`] type. An
+//! [`Application`] has one `update` method and no callbacks: widgets are built with
+//! `on_click`, `on_change` and the like, which carry messages, and `update` decides what a
+//! message means. Long work never happens inside `update`.
+//!
+//! Widgets are addressed by [`Handle<W>`](Handle), a copyable, typed key returned by
+//! [`Ui::add`] (or [`FormBuilder::add`]). `ui[handle]` borrows the widget; programmatic
+//! setters on it change state without sending a message, so an `update` that sets a caption
+//! can never loop back into itself.
+//!
+//! ```no_run
+//! use bevel::{Application, Button, Handle, Label, Ui};
+//!
+//! #[derive(Clone)]
+//! enum Msg {
+//!     Increment,
+//! }
+//!
+//! struct Counter {
+//!     count: i32,
+//!     label: Handle<Label>,
+//! }
+//!
+//! impl Application for Counter {
+//!     type Message = Msg;
+//!
+//!     fn init(ui: &mut Ui<Msg>) -> Self {
+//!         let mut form = ui.form().caption("Counter").size(300, 200);
+//!         let label = form.add(Label::new("0").bounds(10, 10, 100, 20));
+//!         form.add(
+//!             Button::new("&Increment")
+//!                 .bounds(10, 40, 75, 23)
+//!                 .on_click(Msg::Increment),
+//!         );
+//!         Counter { count: 0, label }
+//!     }
+//!
+//!     fn update(&mut self, message: Msg, ui: &mut Ui<Msg>) {
+//!         match message {
+//!             Msg::Increment => {
+//!                 self.count += 1;
+//!                 // A setter: changes the label, sends no message.
+//!                 ui[self.label].set_caption(self.count.to_string());
+//!             }
+//!         }
+//!     }
+//! }
+//! # fn main() {}
+//! ```
+//!
+//! # Layout
+//!
+//! A widget is placed by its bounds (`x`, `y`, width, height) in the parent's logical
+//! pixels, then kept in place by [`Anchors`]: a widget anchored left and top stays put, one
+//! anchored to opposite edges stretches with its parent. [`Align`] instead docks a widget to
+//! an edge and takes its space from what is left: `Top`, `Bottom`, `Left` and `Right` share
+//! the parent's client area in creation order and `Client` fills the rest. `auto_size(true)`
+//! sizes a widget to its content and [`Constraints`] clamps it. Layout runs only when
+//! something changes; it never runs per frame.
+//!
+//! ```no_run
+//! # use bevel::{Align, Anchors, Button, Panel, Ui};
+//! # fn build(ui: &mut Ui<()>) {
+//! let mut form = ui.form().caption("Layout").size(400, 300);
+//! form.add(Panel::new().align(Align::Top).bounds(0, 0, 0, 25));
+//! form.add(Panel::new().align(Align::Client));
+//! form.add(
+//!     Button::new("Stretch")
+//!         .anchors(Anchors::LEFT | Anchors::RIGHT)
+//!         .bounds(8, 8, 100, 23),
+//! );
+//! # }
+//! ```
+//!
+//! # Themes and schemes
+//!
+//! Classic is drawn in code from a [`Scheme`]: a table of Win32 system colors plus
+//! [`Metrics`]. [`Ui::set_scheme`] switches colors and relayouts. The `theme-xp` and
+//! `theme-vista` features compile in data-driven themes (`Theme::xp`, `Theme::vista`),
+//! which the app turns on with [`Ui::set_theme`]. A data theme recolors
+//! its atlas once per distinct palette and falls back to Classic for parts it does not
+//! define.
+//!
+//! bevel ships no fonts: the app embeds `.bvf` strikes it has licensed and sets them with
+//! [`Ui::set_font`], or supplies a theme's families with [`Ui::set_theme_font`]. The bundled
+//! examples use Wine's LGPL MS Sans Serif replacement for Classic; XP and Vista use faces
+//! built from Droid Sans and Selawik (see `assets/fonts/README.md`). Apps that embed a font
+//! ship its license.
+//!
+//! ```no_run
+//! # use bevel::{Font, Theme, Ui};
+//! # fn fonts(ui: &mut Ui<()>, bytes: &[u8]) -> Result<(), bevel::Error> {
+//! ui.set_font(Font::from_bytes(bytes)?);
+//! #[cfg(feature = "theme-xp")]
+//! ui.set_theme(Theme::xp()?);
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! # Timers and background work
+//!
+//! [`Ui::set_timer`] sends a message every interval and [`Ui::kill_timer`] stops it.
+//! [`Ui::spawn`] runs a future in the background (on its own thread on desktop, on the page's
+//! event loop in the browser) and delivers its output as a message; the returned [`Task`]
+//! can be aborted. [`Ui::sender`] gives a thread-safe [`Sender`] for work that is not a
+//! future. Ticks do not pile up and tasks do not keep the app alive after its last form
+//! closes.
+//!
+//! ```no_run
+//! # use std::time::Duration;
+//! # use bevel::{Ui, Sender};
+//! # #[derive(Clone)] enum Msg { Tick, Loaded(Vec<u8>) }
+//! # fn work(ui: &mut Ui<Msg>) {
+//! let timer = ui.set_timer(Duration::from_millis(250), Msg::Tick);
+//! ui.kill_timer(timer);
+//!
+//! let task = ui.spawn(async { Msg::Loaded(std::fs::read("data.bin").unwrap_or_default()) });
+//! task.abort();
+//!
+//! let sender: Sender<Msg> = ui.sender();
+//! std::thread::spawn(move || sender.send(Msg::Tick));
+//! # }
+//! ```
+//!
+//! # Canvas and Viewport
+//!
+//! [`Canvas`] is a GDI-shaped drawing surface: [`Canvas::draw`] records fills, lines, text,
+//! images and edges in logical pixels, and mouse and key handlers turn input into messages.
+//! For GPU content, [`Viewport`] owns a [`ViewportRenderer`] and shows its texture in the
+//! widget tree, clipped and covered like any other widget; bevel re-exports the matching
+//! [`wgpu`] so versions cannot drift. Neither redraws continuously unless asked:
+//! [`Viewport::animate`] and [`Viewport::on_frame`] opt in to animation.
+//!
+//! ```no_run
+//! # use bevel::{Canvas, Color, Point, Rect, Ui};
+//! # fn paint(ui: &mut Ui<()>) {
+//! let canvas = ui.form().add(Canvas::new().bounds(0, 0, 200, 100));
+//! ui[canvas].draw(|draw| {
+//!     draw.fill_rect(Rect::new(0, 0, 200, 100), Color::rgb(0xffffff));
+//!     draw.line(Point::new(0, 0), Point::new(200, 100), Color::rgb(0x000080));
+//! });
+//! # }
+//! ```
+//!
+//! # Testing
+//!
+//! With `cfg(not(target_arch = "wasm32"))`, the [`testing`] module runs an app without a
+//! display: [`Harness`](testing::Harness) lays out the forms, injects pointer, keyboard,
+//! timer and clipboard input, and renders frames through a real GPU adapter (or the
+//! software fallback) for [`assert_snapshot`](testing::Harness::assert_snapshot) comparisons.
+//! Set `BEVEL_UPDATE_SNAPSHOTS=1` to write changed snapshots; review the new images before
+//! committing them.
+//!
+//! ```no_run
+//! # use bevel::{Application, Button, Ui};
+//! # use bevel::testing::Harness;
+//! # use bevel::Point;
+//! # #[derive(Clone)] enum Msg { Clicked }
+//! # struct App;
+//! # impl Application for App {
+//! #     type Message = Msg;
+//! #     fn init(ui: &mut Ui<Msg>) -> Self {
+//! #         ui.form().add(Button::new("&Go").bounds(10, 10, 75, 25).on_click(Msg::Clicked));
+//! #         App
+//! #     }
+//! #     fn update(&mut self, _: Msg, _: &mut Ui<Msg>) {}
+//! # }
+//! let mut harness = Harness::<App>::new(320, 240).expect("a GPU adapter");
+//! harness.click(Point::new(50, 50));
+//! harness.assert_snapshot("app");
+//! ```
+//!
+//! # Module map
+//!
+//! Most types are re-exported at the crate root; the modules add the data-driven theme
+//! loader and the testing harness.
+//!
+//! - [`widgets`]: all widgets. Containers and layout: [`Panel`], [`GroupBox`],
+//!   [`ScrollBox`], [`Splitter`]. Buttons and input: [`Button`], [`CheckBox`],
+//!   [`RadioButton`], [`Edit`], [`SpinEdit`], [`Memo`], [`ComboBox`], [`ScrollBar`],
+//!   [`TrackBar`], [`DateTimePicker`], [`MonthCalendar`]. Lists and tables: [`ListBox`],
+//!   [`ListView`], [`TreeView`], [`Grid`], [`PropertyGrid`], [`Header`]. Shell: [`Menu`],
+//!   [`MenuItem`], [`ToolBar`], [`ToolButton`], [`StatusBar`], [`TabControl`],
+//!   [`PageControl`], [`ToolBand`]. Partitioning: [`DockHost`], [`DockPanel`], [`MdiHost`],
+//!   [`MdiChild`]. Drawing: [`Canvas`], [`ImageView`], [`Viewport`], [`ViewportRenderer`],
+//!   [`ProgressBar`]. Design: [`DesignSurface`], [`MenuBarPreview`].
+//! - [`theme`]: [`Theme`], [`ThemePart`], [`PartState`], [`ThemeMetrics`], [`FontRole`],
+//!   [`FontRoles`], [`PartMargins`], and Classic's [`Scheme`] and [`Metrics`].
+//! - [`testing`]: [`Harness`](testing::Harness) and its rendered [`Image`](testing::Image).
+//! - Application: [`Application`], [`Ui`], [`FormBuilder`], [`FormId`], [`TimerId`],
+//!   [`Sender`], [`Parent`], [`KeyboardCues`].
+//! - Geometry and input: [`Point`], [`Rect`], [`Size`], [`Color`], [`Key`], [`KeyEvent`],
+//!   [`Modifiers`], [`MouseButton`], [`MouseButtons`], [`MouseEvent`], [`MouseKind`].
+//! - Widget model: [`Handle`], [`Widget`], [`Container`], [`Align`], [`Anchors`],
+//!   [`Constraints`], [`Role`], [`Accessible`].
+//! - Shell and dialogs: [`Menu`], [`MenuItem`], [`Shortcut`], [`MessageButtons`],
+//!   [`MessageIcon`], [`ModalResult`], [`FileDialog`], [`FileDialogOptions`], [`FindDialog`],
+//!   [`ColorDialog`], [`FontDialog`], [`TooltipOptions`], [`CommandBarStyle`].
+//! - Images and text: [`Image`], [`ImageList`], [`Font`], [`TextStyle`], [`TextRole`],
+//!   [`StrikeInfo`], [`TextRotation`].
+
+#![warn(missing_docs)]
 
 mod app;
 mod color;

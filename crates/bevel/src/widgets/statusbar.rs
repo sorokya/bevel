@@ -97,11 +97,13 @@ impl StatusPanel {
         self
     }
 
+    /// Sets the panel's bevel style.
     pub fn bevel(mut self, bevel: PanelBevel) -> Self {
         self.bevel = bevel;
         self
     }
 
+    /// Sets the text's alignment inside the panel.
     pub fn alignment(mut self, alignment: Alignment) -> Self {
         self.alignment = alignment;
         self
@@ -121,6 +123,19 @@ pub struct StatusBar {
 
 impl StatusBar {
     /// An empty bar aligned to the bottom, with a size grip.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # use bevel::{StatusBar, StatusPanel, Ui};
+    /// # fn build(ui: &mut Ui<()>) {
+    /// ui.form().add(
+    ///     StatusBar::new()
+    ///         .panel(StatusPanel::new("Ready").width(240))
+    ///         .panel(StatusPanel::new("Ln 1, Col 1")),
+    /// );
+    /// # }
+    /// ```
     pub fn new() -> Self {
         let mut base = Base::with_size(150, 20);
         base.align = Align::Bottom;
@@ -154,20 +169,24 @@ impl StatusBar {
         self
     }
 
+    /// How many panels the bar has.
     pub fn panel_count(&self) -> usize {
         self.panels.len()
     }
 
+    /// The text of panel `panel`, if it exists.
     pub fn text(&self, panel: usize) -> Option<&str> {
         self.panels.get(panel).map(|p| p.text.as_str())
     }
 
+    /// Sets panel `panel`'s text without sending a message.
     pub fn set_text(&mut self, panel: usize, text: impl Into<String>) {
         if let Some(p) = self.panels.get_mut(panel) {
             p.text = text.into();
         }
     }
 
+    /// Sets a panel's width.
     pub fn set_panel_width(&mut self, panel: usize, width: i32) {
         if let Some(p) = self.panels.get_mut(panel) {
             p.width = PanelWidth::Fixed(width);
@@ -200,6 +219,7 @@ impl StatusBar {
         self.simple = text;
     }
 
+    /// The simple text shown over every panel, if set.
     pub fn simple(&self) -> Option<&str> {
         self.simple.as_deref()
     }

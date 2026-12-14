@@ -46,6 +46,16 @@ pub struct ProgressBar {
 
 impl ProgressBar {
     /// A horizontal bar, 150×16, filling from the left.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # use bevel::{ProgressBar, Ui};
+    /// # fn build(ui: &mut Ui<()>) {
+    /// let bar = ui.form().add(ProgressBar::horizontal().range(0, 100));
+    /// ui[bar].set_position(40);
+    /// # }
+    /// ```
     pub fn horizontal() -> Self {
         Self::new(Orientation::Horizontal)
     }
@@ -80,6 +90,7 @@ impl ProgressBar {
         self
     }
 
+    /// Starts the bar at `position`.
     pub fn position(mut self, position: i32) -> Self {
         self.set_position(position);
         self
@@ -103,10 +114,12 @@ impl ProgressBar {
         self
     }
 
+    /// The bar's drawing style.
     pub fn get_style(&self) -> ProgressStyle {
         self.style
     }
 
+    /// The bar's current position.
     pub fn get_position(&self) -> i32 {
         self.position
     }
@@ -116,12 +129,14 @@ impl ProgressBar {
         self.position = position.clamp(self.min, self.max);
     }
 
+    /// Sets the smallest and largest positions.
     pub fn set_range(&mut self, min: i32, max: i32) {
         self.min = min;
         self.max = max.max(min);
         self.set_position(self.position);
     }
 
+    /// The smallest and largest positions.
     pub fn get_range(&self) -> (i32, i32) {
         (self.min, self.max)
     }

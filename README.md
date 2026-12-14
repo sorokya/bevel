@@ -8,6 +8,19 @@ classic 2002-era Win32 applications, the kind built with:
 
 **Early development:** there is no usable API yet. See [DESIGN.md](DESIGN.md) for the plan.
 
+# Documentation
+
+- [The bevel book](docs/book/src/SUMMARY.md) — a guided tour from the first app to themes,
+  docking, custom drawing, testing and the browser. It is an [mdBook](https://rust-lang.github.io/mdBook/)
+  layout; run `mdbook serve docs/book` from the repository root, or read the Markdown.
+- The crate guide: `cargo doc --open -p bevel` covers the message model, layout, themes and
+  the module map.
+- [DESIGN.md](DESIGN.md) — the architecture and the design rules.
+- [docs/milestones/](docs/milestones/) — what each milestone built, its decisions and its
+  measurements.
+- [docs/testing.md](docs/testing.md) — the test matrix and how to run it.
+- The [examples](examples/README.md) are the executable reference.
+
 # Requirements
 
 - Themes: The entire GUI should be customizable with some built in theme options (Classic, XP, Vista) and color schemes for each.

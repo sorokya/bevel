@@ -165,6 +165,7 @@ impl<M> ToolButton<M> {
         self
     }
 
+    /// Enables or disables the button.
     pub fn enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;
         self
@@ -201,6 +202,7 @@ impl<M> ToolButton<M> {
         self
     }
 
+    /// Whether the button shows.
     pub fn is_visible(&self) -> bool {
         self.visible
     }
@@ -296,6 +298,21 @@ impl<M> std::fmt::Debug for ToolBar<M> {
 }
 
 impl<M: 'static> ToolBar<M> {
+    /// An empty, auto-sized toolbar aligned to the top.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # use bevel::{ToolBar, ToolButton, Ui};
+    /// # fn build(ui: &mut Ui<()>) {
+    /// ui.form().add(
+    ///     ToolBar::new()
+    ///         .button(ToolButton::new("&Open"))
+    ///         .button(ToolButton::separator())
+    ///         .button(ToolButton::check("&Grid")),
+    /// );
+    /// # }
+    /// ```
     pub fn new() -> Self {
         let mut base = Base::with_size(150, 29);
         base.align = Align::Top;
@@ -344,10 +361,12 @@ impl<M: 'static> ToolBar<M> {
         self
     }
 
+    /// The band's stable id, when it is a named band.
     pub fn band_id(&self) -> Option<&str> {
         self.band_id.as_deref()
     }
 
+    /// The band's title, when it is a named band.
     pub fn band_title(&self) -> Option<&str> {
         self.band_title.as_deref()
     }
@@ -448,11 +467,13 @@ impl<M: 'static> ToolBar<M> {
         }
     }
 
+    /// Inserts `button` at `index` (clamped to the end).
     pub fn insert_button(&mut self, index: usize, button: ToolButton<M>) {
         let index = index.min(self.buttons.len());
         self.buttons.insert(index, button);
     }
 
+    /// Removes and returns the button at `index`, if it exists.
     pub fn remove_button(&mut self, index: usize) -> Option<ToolButton<M>> {
         (index < self.buttons.len()).then(|| self.buttons.remove(index))
     }
@@ -516,10 +537,12 @@ impl<M: 'static> ToolBar<M> {
         self
     }
 
+    /// How many buttons (separators included) the bar has.
     pub fn button_count(&self) -> usize {
         self.buttons.len()
     }
 
+    /// Whether the button at `index` is down (checked).
     pub fn is_down(&self, index: usize) -> bool {
         self.buttons.get(index).is_some_and(|b| b.down)
     }
@@ -538,10 +561,12 @@ impl<M: 'static> ToolBar<M> {
         self.buttons[index].down = down;
     }
 
+    /// Whether the button at `index` is enabled.
     pub fn is_button_enabled(&self, index: usize) -> bool {
         self.buttons.get(index).is_some_and(|b| b.enabled)
     }
 
+    /// Enables or disables the button at `index`, silently.
     pub fn set_button_enabled(&mut self, index: usize, enabled: bool) {
         if let Some(button) = self.buttons.get_mut(index) {
             button.enabled = enabled;

@@ -61,13 +61,20 @@ impl<W> fmt::Debug for Handle<W> {
 pub struct Anchors(u8);
 
 impl Anchors {
+    /// Anchored to no edge: the widget keeps its size and relative position.
     pub const NONE: Anchors = Anchors(0);
+    /// Keeps the distance to the parent's left edge.
     pub const LEFT: Anchors = Anchors(1);
+    /// Keeps the distance to the parent's top edge.
     pub const TOP: Anchors = Anchors(2);
+    /// Keeps the distance to the parent's right edge.
     pub const RIGHT: Anchors = Anchors(4);
+    /// Keeps the distance to the parent's bottom edge.
     pub const BOTTOM: Anchors = Anchors(8);
+    /// All four edges: the widget resizes with its parent.
     pub const ALL: Anchors = Anchors(15);
 
+    /// Whether every edge in `other` is anchored.
     pub const fn contains(self, other: Anchors) -> bool {
         self.0 & other.0 == other.0
     }
@@ -112,9 +119,13 @@ pub enum Align {
 /// Limits on a widget's size (VCL's `Constraints`). Zero means no limit.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct Constraints {
+    /// The smallest width, in logical pixels.
     pub min_width: i32,
+    /// The smallest height, in logical pixels.
     pub min_height: i32,
+    /// The largest width, in logical pixels; zero means no limit.
     pub max_width: i32,
+    /// The largest height, in logical pixels; zero means no limit.
     pub max_height: i32,
 }
 
@@ -276,11 +287,13 @@ macro_rules! common_widget_methods {
             self
         }
 
+        /// Enables or disables the widget: a disabled widget ignores input and draws grayed.
         pub fn enabled(mut self, enabled: bool) -> Self {
             self.base.enabled = enabled;
             self
         }
 
+        /// Shows or hides the widget.
         pub fn visible(mut self, visible: bool) -> Self {
             self.base.visible = visible;
             self
@@ -313,6 +326,7 @@ macro_rules! common_widget_methods {
             self.base.group
         }
 
+        /// [`start_group`](Self::start_group) without a builder.
         pub fn set_start_group(&mut self, group: bool) {
             self.base.group = group;
         }
@@ -324,43 +338,53 @@ macro_rules! common_widget_methods {
             self.base.design_parent = None;
         }
 
+        /// Sets which parent edges the widget follows when the parent resizes.
         pub fn set_anchors(&mut self, anchors: $crate::widget::Anchors) {
             self.base.anchors = anchors;
             self.base.design_parent = None;
         }
 
+        /// Sets the parent edge the widget docks to.
         pub fn set_align(&mut self, align: $crate::widget::Align) {
             self.base.align = align;
         }
 
+        /// Sets whether the widget is sized to its content.
         pub fn set_auto_size(&mut self, auto_size: bool) {
             self.base.auto_size = auto_size;
         }
 
+        /// Sets the minimum and maximum sizes the layout may give the widget.
         pub fn set_constraints(&mut self, constraints: $crate::widget::Constraints) {
             self.base.constraints = constraints;
         }
 
+        /// Enables or disables the widget.
         pub fn set_enabled(&mut self, enabled: bool) {
             self.base.enabled = enabled;
         }
 
+        /// Whether the widget is enabled.
         pub fn is_enabled(&self) -> bool {
             self.base.enabled
         }
 
+        /// Shows or hides the widget.
         pub fn set_visible(&mut self, visible: bool) {
             self.base.visible = visible;
         }
 
+        /// Whether the widget is visible.
         pub fn is_visible(&self) -> bool {
             self.base.visible
         }
 
+        /// Sets the widget's position among its siblings when tabbing.
         pub fn set_tab_order(&mut self, tab_order: i32) {
             self.base.tab_order = Some(tab_order);
         }
 
+        /// Sets whether the Tab key stops at the widget.
         pub fn set_tab_stop(&mut self, tab_stop: bool) {
             self.base.tab_stop = Some(tab_stop);
         }
@@ -379,10 +403,12 @@ macro_rules! common_widget_methods {
             self
         }
 
+        /// Draws this widget's text with `font` instead of the app or theme UI face.
         pub fn set_font(&mut self, font: $crate::Font) {
             self.base.font = Some(font);
         }
 
+        /// Sets the point size of the widget's own font.
         pub fn set_font_size(&mut self, size: u16) {
             self.base.font_size = Some(size);
         }
@@ -696,31 +722,51 @@ pub enum Mnemonic {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Role {
+    /// Static text.
     Label,
+    /// A push button.
     Button,
+    /// A check box.
     CheckBox,
+    /// A radio button.
     RadioButton,
+    /// A group box around related controls.
     GroupBox,
+    /// A plain container.
     Panel,
+    /// A single-line text input (Win32 `ES_EDIT`).
     Edit,
     /// A number edit with an up-down buddy.
     SpinButton,
     /// A multiline text input (Win32 `ES_MULTILINE`, VCL's `TMemo`).
     Memo,
+    /// A scroll bar with a thumb.
     ScrollBar,
+    /// A track bar (Win32's trackbar common control).
     Slider,
+    /// A progress bar.
     ProgressBar,
+    /// A single-column list box.
     List,
+    /// An edit with a drop-down list (Win32's combo box).
     ComboBox,
+    /// A tab control or page control.
     Tabs,
+    /// A bar that resizes two neighbors.
     Splitter,
+    /// A bitmap.
     Image,
+    /// A row of command buttons (Win32's toolbar common control).
     ToolBar,
     /// A toolbar band's drag gripper.
     ToolBarGrip,
+    /// A row of status panels at a form's foot.
     StatusBar,
+    /// A column header above a table or list.
     Header,
+    /// A tabular data grid.
     Table,
+    /// A tree view.
     Tree,
     /// A two-column name/value property grid (the Object Inspector's grid).
     PropertyGrid,
@@ -767,11 +813,13 @@ pub enum Cursor {
 /// How a widget presents itself to assistive technology.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Accessible {
+    /// What the widget is, for accessibility.
     pub role: Role,
     /// The caption without its `&`, or the text of a label next to an edit box.
     pub name: String,
     /// An edit box's text (empty for password boxes).
     pub value: Option<String>,
+    /// A check box's or radio button's state.
     pub checked: Option<crate::widgets::CheckState>,
     /// The widget's tooltip, used as its accessible description.
     pub description: Option<String>,

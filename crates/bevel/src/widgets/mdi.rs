@@ -33,9 +33,12 @@ pub struct MdiWindowId(u64);
 /// A child window's state (Win32's `WS_NORMAL`, `WS_MAXIMIZE` and `WS_MINIMIZE`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum MdiWindowState {
+    /// A framed window.
     #[default]
     Normal,
+    /// Filling the client area, with its caption in the menu bar.
     Maximized,
+    /// Collapsed to an icon-title bar.
     Minimized,
 }
 
@@ -53,8 +56,11 @@ impl MdiWindowState {
 /// One child window, as [`MdiHost::windows`] reports it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MdiWindowInfo {
+    /// The child's id.
     pub id: MdiWindowId,
+    /// The child's caption.
     pub title: String,
+    /// The child's window state.
     pub state: MdiWindowState,
     /// Whether this is the active child (the one with the active caption).
     pub active: bool,
@@ -174,6 +180,16 @@ impl<M> std::fmt::Debug for MdiHost<M> {
 
 impl<M: 'static> MdiHost<M> {
     /// An empty MDI client filling its parent.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # use bevel::{MdiChild, MdiHost, Memo, Ui};
+    /// # fn build(ui: &mut Ui<()>) {
+    /// let host = ui.form().add(MdiHost::new());
+    /// ui.mdi_add(host, MdiChild::new("Untitled"), Memo::new(""));
+    /// # }
+    /// ```
     pub fn new() -> Self {
         let mut base = Base::with_size(640, 420);
         base.align = crate::Align::Client;
@@ -1051,6 +1067,16 @@ pub struct MdiChild {
 
 impl MdiChild {
     /// A normal child window titled `title`.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # use bevel::{MdiChild, MdiHost, Memo, Ui};
+    /// # fn build(ui: &mut Ui<()>) {
+    /// let host = ui.form().add(MdiHost::new());
+    /// ui.mdi_add(host, MdiChild::new("Notes.txt"), Memo::new(""));
+    /// # }
+    /// ```
     pub fn new(title: impl Into<String>) -> Self {
         Self {
             base: Base::with_size(320, 220),

@@ -1,0 +1,10 @@
+[book]
+title = "The bevel book"
+description = "Building classic 2002-era desktop apps in Rust with bevel"
+authors = ["the bevel authors"]
+language = "en"
+src = "src"
+
+[build]
+build-dir = "book"
+create-missing = false

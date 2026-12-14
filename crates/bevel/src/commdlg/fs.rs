@@ -9,13 +9,17 @@
 /// One entry in a folder, as the dialog lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileEntry {
+    /// The entry's name, without its folder.
     pub name: String,
+    /// Whether the entry is a folder.
     pub is_dir: bool,
     /// Bytes; ignored for folders.
     pub size: u64,
     /// A display date, e.g. `12/13/2026 9:41 AM`.
     pub modified: String,
+    /// Whether the entry is read-only.
     pub read_only: bool,
+    /// Whether the entry is hidden.
     pub hidden: bool,
 }
 
@@ -44,16 +48,19 @@ impl FileEntry {
         }
     }
 
+    /// Sets the display date the Details view shows.
     pub fn modified(mut self, text: impl Into<String>) -> Self {
         self.modified = text.into();
         self
     }
 
+    /// Marks the entry read-only.
     pub fn read_only(mut self, read_only: bool) -> Self {
         self.read_only = read_only;
         self
     }
 
+    /// Marks the entry hidden.
     pub fn hidden(mut self, hidden: bool) -> Self {
         self.hidden = hidden;
         self
@@ -86,11 +93,14 @@ impl FileEntry {
 /// A places-bar shortcut: an original bevel label and a provider path.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Place {
+    /// The original label the places bar shows.
     pub label: String,
+    /// The provider path the shortcut goes to.
     pub path: String,
 }
 
 impl Place {
+    /// A shortcut named `label` that goes to `path`.
     pub fn new(label: impl Into<String>, path: impl Into<String>) -> Self {
         Self {
             label: label.into(),
@@ -111,13 +121,17 @@ pub trait FileSystem {
     /// The folder's entries, unsorted (the dialog sorts them).
     fn list(&self, dir: &str) -> Result<Vec<FileEntry>, String>;
 
+    /// Whether `path` exists.
     fn exists(&self, path: &str) -> bool;
+    /// Whether `path` is a folder.
     fn is_dir(&self, path: &str) -> bool;
 
     /// Creates `name` inside `parent` and returns the new path.
     fn create_dir(&mut self, parent: &str, name: &str) -> Result<String, String>;
 
+    /// Reads a file as text.
     fn read(&self, path: &str) -> Result<String, String>;
+    /// Writes a file's text, creating it if needed.
     fn write(&mut self, path: &str, contents: &str) -> Result<(), String>;
 
     /// `dir` + `name`, with this provider's separator.
@@ -290,6 +304,7 @@ impl MemoryFileSystem {
         self
     }
 
+    /// Uses `separator` between path segments (useful to mimic Windows backslashes).
     pub fn set_separator(&mut self, separator: &'static str) {
         self.separator = separator;
     }
@@ -400,6 +415,7 @@ impl StdFileSystem {
         Self { root, places }
     }
 
+    /// The folder the places are relative to (the user's home directory).
     pub fn root(&self) -> &std::path::Path {
         &self.root
     }

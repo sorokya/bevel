@@ -72,6 +72,15 @@ impl<M> std::fmt::Debug for SpinEdit<M> {
 
 impl<M: 'static> SpinEdit<M> {
     /// An empty 121×21 spin edit with the range `0..=100`.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # use bevel::{SpinEdit, Ui};
+    /// # fn build(ui: &mut Ui<()>) {
+    /// ui.form().add(SpinEdit::new().range(0, 100).value(25));
+    /// # }
+    /// ```
     pub fn new() -> Self {
         let mut edit = Edit::new("0").frameless(Point::new(1, 2));
         edit.set_text("0");
@@ -122,14 +131,17 @@ impl<M: 'static> SpinEdit<M> {
         self
     }
 
+    /// The current value.
     pub fn get_value(&self) -> i32 {
         self.value
     }
 
+    /// The smallest value.
     pub fn min(&self) -> i32 {
         self.min
     }
 
+    /// The largest value.
     pub fn max(&self) -> i32 {
         self.max
     }

@@ -51,6 +51,7 @@ impl Error {
         }
     }
 
+    /// What sort of error this is.
     pub fn kind(&self) -> ErrorKind {
         self.kind
     }

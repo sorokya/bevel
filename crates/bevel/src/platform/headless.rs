@@ -46,8 +46,11 @@ pub struct Harness<A: Application> {
 /// Pixels rendered by a [`Harness`]: tightly packed RGBA rows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Image {
+    /// The image's width in pixels.
     pub width: u32,
+    /// The image's height in pixels.
     pub height: u32,
+    /// RGBA bytes, top row first.
     pub pixels: Vec<u8>,
 }
 
@@ -138,6 +141,7 @@ impl<A: Application> Harness<A> {
         self.runner.apply_changes();
     }
 
+    /// The app's state.
     pub fn app(&self) -> &A {
         self.runner.app.as_ref().expect("the app is running")
     }
@@ -455,6 +459,7 @@ impl<A: Application> Harness<A> {
         }
     }
 
+    /// Puts `text` on the harness's clipboard.
     pub fn set_clipboard(&mut self, text: &str) {
         self.runner.clipboard = Clipboard::Memory(text.to_owned());
     }

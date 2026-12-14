@@ -27,8 +27,10 @@ pub(crate) const WHEEL_LINES: i32 = 3;
 /// Which way a scroll bar runs.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum Orientation {
+    /// Left to right.
     #[default]
     Horizontal,
+    /// Top to bottom.
     Vertical,
 }
 

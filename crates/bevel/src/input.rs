@@ -8,23 +8,41 @@ pub enum Key {
     /// A key that produces a character, lowercase and without modifiers applied (Shift+A is
     /// `Char('a')` with `shift`).
     Char(char),
+    /// The Tab key.
     Tab,
+    /// The Enter or Return key.
     Enter,
+    /// The Escape key.
     Escape,
+    /// The space bar.
     Space,
+    /// The Backspace key.
     Backspace,
+    /// The Delete key.
     Delete,
+    /// The Insert key.
     Insert,
+    /// The left arrow key.
     Left,
+    /// The right arrow key.
     Right,
+    /// The up arrow key.
     Up,
+    /// The down arrow key.
     Down,
+    /// The Home key.
     Home,
+    /// The End key.
     End,
+    /// The Page Up key.
     PageUp,
+    /// The Page Down key.
     PageDown,
+    /// The Shift key itself.
     Shift,
+    /// The Ctrl key itself.
     Control,
+    /// The Alt key itself.
     Alt,
     /// The Windows, Command or Super key.
     Super,
@@ -45,28 +63,35 @@ pub enum Key {
 /// Modifier keys held during an event.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct Modifiers {
+    /// Whether Shift was held.
     pub shift: bool,
+    /// Whether Ctrl was held.
     pub ctrl: bool,
+    /// Whether Alt was held.
     pub alt: bool,
     /// The Windows, Command or Super key.
     pub logo: bool,
 }
 
 impl Modifiers {
+    /// No modifier held.
     pub const NONE: Modifiers = Modifiers {
         shift: false,
         ctrl: false,
         alt: false,
         logo: false,
     };
+    /// Shift held.
     pub const SHIFT: Modifiers = Modifiers {
         shift: true,
         ..Modifiers::NONE
     };
+    /// Ctrl held.
     pub const CTRL: Modifiers = Modifiers {
         ctrl: true,
         ..Modifiers::NONE
     };
+    /// Alt held.
     pub const ALT: Modifiers = Modifiers {
         alt: true,
         ..Modifiers::NONE
@@ -113,6 +138,19 @@ pub enum LockKeyState {
 /// press). The browser reports all three through `getModifierState` and gives
 /// [`LockKeyState::Known`]. A lock the platform has no key for (Num Lock and Scroll Lock on
 /// macOS) stays [`LockKeyState::Unknown`].
+///
+/// # Examples
+///
+/// ```rust
+/// use bevel::{LockKeyState, LockKeys};
+///
+/// let mut locks = LockKeys::default();
+/// assert!(!locks.any());
+/// assert_eq!(locks.caps_state, LockKeyState::Unknown);
+///
+/// locks.caps = true;
+/// assert!(locks.any());
+/// ```
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct LockKeys {
     /// Caps Lock is on.
@@ -166,17 +204,23 @@ impl LockKeys {
 /// A mouse button.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum MouseButton {
+    /// The primary (left) button.
     #[default]
     Left,
+    /// The secondary (right) button.
     Right,
+    /// The middle button or wheel click.
     Middle,
 }
 
 /// The mouse buttons held down.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct MouseButtons {
+    /// Whether the left button is held.
     pub left: bool,
+    /// Whether the right button is held.
     pub right: bool,
+    /// Whether the middle button is held.
     pub middle: bool,
 }
 
@@ -231,10 +275,13 @@ pub enum MouseKind {
 /// widget's logical pixels from its top-left corner.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MouseEvent {
+    /// What happened.
     pub kind: MouseKind,
+    /// The pointer's position relative to the widget's top-left corner.
     pub position: crate::geometry::Point,
     /// The buttons held after the event.
     pub buttons: MouseButtons,
+    /// The modifier keys held.
     pub modifiers: Modifiers,
     /// For `Down`: 1 for a single click, 2 for a double click, 3 for a triple click.
     pub clicks: u8,
@@ -243,9 +290,13 @@ pub struct MouseEvent {
 /// A key going down or up.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeyEvent {
+    /// The key involved.
     pub key: Key,
+    /// The modifier keys held.
     pub modifiers: Modifiers,
+    /// Whether the key went down (`true`) or up.
     pub pressed: bool,
+    /// Whether this is an auto-repeat while the key is held.
     pub repeat: bool,
     /// The text the key types, if it types any with these modifiers.
     pub text: Option<String>,
@@ -275,6 +326,7 @@ impl KeyEvent {
         }
     }
 
+    /// The key-up event that releases the key this event pressed.
     pub fn release(&self) -> Self {
         Self {
             pressed: false,

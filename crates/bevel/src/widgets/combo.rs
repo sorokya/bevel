@@ -75,6 +75,19 @@ impl<M> std::fmt::Debug for ComboBox<M> {
 
 impl<M: 'static> ComboBox<M> {
     /// An empty 145×21 combo box with an edit box (VCL's defaults).
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # use bevel::{ComboBox, ComboStyle, Ui};
+    /// # fn build(ui: &mut Ui<()>) {
+    /// ui.form().add(
+    ///     ComboBox::new()
+    ///         .style(ComboStyle::DropDownList)
+    ///         .items(["Small", "Medium", "Large"]),
+    /// );
+    /// # }
+    /// ```
     pub fn new() -> Self {
         Self {
             base: Base::with_size(145, 21),
@@ -97,6 +110,7 @@ impl<M: 'static> ComboBox<M> {
 
     common_widget_methods!();
 
+    /// Sets the Win32 combo box style.
     pub fn style(mut self, style: ComboStyle) -> Self {
         self.style = style;
         self
@@ -132,6 +146,7 @@ impl<M: 'static> ComboBox<M> {
         self
     }
 
+    /// Replaces the list's items without sending a message.
     pub fn set_items<S: Into<String>>(&mut self, items: impl IntoIterator<Item = S>) {
         self.core.rows = Rows::Owned(items.into_iter().map(Into::into).collect());
         self.core.indents.clear();
@@ -154,10 +169,12 @@ impl<M: 'static> ComboBox<M> {
         });
     }
 
+    /// How many items the list holds.
     pub fn len(&self) -> usize {
         self.core.len()
     }
 
+    /// Whether the list holds no items.
     pub fn is_empty(&self) -> bool {
         self.core.len() == 0
     }

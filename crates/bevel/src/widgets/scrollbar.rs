@@ -35,6 +35,15 @@ impl<M: 'static> ScrollBar<M> {
     }
 
     /// A vertical bar, 16×121, with a range of 100 and a page of 10.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # use bevel::{ScrollBar, Ui};
+    /// # fn build(ui: &mut Ui<()>) {
+    /// ui.form().add(ScrollBar::vertical().range(0, 500).position(0));
+    /// # }
+    /// ```
     pub fn vertical() -> Self {
         Self::new(Orientation::Vertical)
     }
@@ -61,6 +70,7 @@ impl<M: 'static> ScrollBar<M> {
         self
     }
 
+    /// Starts the thumb at `position`.
     pub fn position(mut self, position: i32) -> Self {
         self.scroll.set_pos(position);
         self
@@ -84,6 +94,7 @@ impl<M: 'static> ScrollBar<M> {
         self
     }
 
+    /// The thumb's current position.
     pub fn get_position(&self) -> i32 {
         self.scroll.pos()
     }

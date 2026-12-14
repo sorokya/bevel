@@ -34,6 +34,16 @@ pub struct ScrollBox {
 
 impl ScrollBox {
     /// A 185×41 scroll box (VCL's default size).
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # use bevel::{Label, ScrollBox, Ui};
+    /// # fn build(ui: &mut Ui<()>) {
+    /// let scroll = ui.form().add(ScrollBox::new());
+    /// ui.form().add_to(scroll, Label::new("A tall page"));
+    /// # }
+    /// ```
     pub fn new() -> Self {
         let mut vscroll = Scroll::new(Orientation::Vertical);
         let mut hscroll = Scroll::new(Orientation::Horizontal);
@@ -59,6 +69,7 @@ impl ScrollBox {
         self
     }
 
+    /// Chooses whether the content stretches to the box's client size.
     pub fn set_fill_viewport(&mut self, fill: bool) {
         self.fill_viewport = fill;
     }

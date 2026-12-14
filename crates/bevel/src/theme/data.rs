@@ -101,9 +101,13 @@ impl PartState {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PartMargins {
+    /// The left margin, in logical pixels.
     pub left: i32,
+    /// The top margin, in logical pixels.
     pub top: i32,
+    /// The right margin, in logical pixels.
     pub right: i32,
+    /// The bottom margin, in logical pixels.
     pub bottom: i32,
 }
 
@@ -777,8 +781,11 @@ impl Default for FontRole {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FontRoles {
+    /// The face for labels, buttons and other body text.
     pub ui: FontRole,
+    /// The face for menu bars and popup menus.
     pub menu: FontRole,
+    /// The face for window captions.
     pub caption: FontRole,
 }
 

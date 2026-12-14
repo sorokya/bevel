@@ -1,0 +1,104 @@
+# Docking and MDI
+
+bevel has two ways to partition a form: a `DockHost` with dockable tool windows and document
+tabs (the Visual Studio 2002 shell) and an `MdiHost` with classic multiple-document child
+windows (the SysEdit/Word 97 model). Both are ordinary widgets added to a form.
+
+## A docking shell
+
+Add a `DockHost` that fills the form, then add panels with `Ui::dock_tool` (a tool window
+with a small caption, pinnable and closable) or `Ui::dock_document` (a document tab in the
+centre group, no tool caption). Each call returns the panel handle and the content handle.
+
+```rust,ignore
+let mut form = ui.form().caption("Workbench").size(1024, 700);
+let dock = form.add(
+    DockHost::new()
+        .align(Align::Client)
+        .dirty_marker(DirtyMarker::Star)
+        .on_close(|id| Msg::ClosePanel(id.to_owned()))
+        .on_layout_changed(|| Msg::LayoutChanged),
+);
+
+let (project_panel, project_tree) = form.ui().dock_tool(
+    dock,
+    DockPanel::new("Project Manager").id("project"),
+    DockSide::Right,
+    TreeView::new(),
+);
+let (inspector_panel, inspector) = form.ui().dock_tool(
+    dock,
+    DockPanel::new("Object Inspector").id("inspector"),
+    DockSide::Right,
+    PropertyGrid::new(),
+);
+ui.dock_new_group(inspector_panel, DockSide::Right); // a second group below the first
+
+let (doc_panel, editor) = form.ui().dock_document(
+    dock,
+    DockPanel::new("Unit1.cpp").id("unit1").dirty(true),
+    Memo::new("// ..."),
+);
+```
+
+The tool panes live in four zones (`DockSide::Left`, `Right`, `Top`, `Bottom`); documents
+live in the central tabbed group. The user can drag captions and tabs to re-dock, float,
+auto-hide and close panes, and drag the splitters between groups. `DockPanel` options are
+`id`, `closable`, `pinnable`, `document` and `dirty`; a panel's title and state can be changed
+later with `Ui::set_panel_dirty`, `Ui::close_panel`, `Ui::show_panel` and
+`Ui::activate_panel`.
+
+Results of user actions arrive as messages:
+
+- `on_close(|id| ...)` where `id` is the panel's stable string id.
+- `on_activate(|id| ...)` when a pane or document is activated.
+- `on_state_changed(|id, state| ...)` with `DockPanelState::Docked`, `Floating` or
+  `AutoHidden`.
+- `on_layout_changed(|| ...)` after a drop, splitter drag, close or pin, for persistence.
+- `on_document_order_changed(|ids| ...)` after the user reorders document tabs.
+
+Programmatic moves are silent: `Ui::dock_to`, `Ui::dock_new_group`, `Ui::float`,
+`Ui::redock`, `Ui::close_panel`, `Ui::show_panel`, `Ui::activate_panel`.
+
+## Saving and restoring the layout
+
+`Ui::dock_layout` returns a `DockLayout`; `save`/`load` turn it into RON text. Apply it with
+`Ui::apply_dock_layout`, or reset to the arrangement at the host's first layout with
+`Ui::reset_dock_layout`.
+
+```rust,ignore
+if let Some(text) = ui.save_dock_layout(dock) {
+    std::fs::write("layout.ron", text).ok();
+}
+// On startup:
+if let Ok(text) = std::fs::read_to_string("layout.ron") {
+    if let Ok(layout) = DockLayout::load(&text) {
+        ui.apply_dock_layout(dock, &layout);
+    }
+}
+```
+
+`DockLayout` is `Serialize`/`Deserialize` (RON), so the app can store it in its own settings
+instead of using the string helpers.
+
+## MDI
+
+`MdiHost` is the Win32 `MDICLIENT`: a sunken client area holding framed child windows that
+can be cascaded, tiled, minimized to icon bars and maximized into the form's menu bar.
+
+```rust,ignore
+let mdi = form.add(MdiHost::new().on_activate(Msg::Activate).on_close(Msg::CloseDocument));
+let (child, editor) = ui.mdi_add(
+    mdi,
+    MdiChild::new("Untitled"),
+    Memo::new("").scroll_bars(ScrollBars::Both),
+);
+ui.mdi_set_title(mdi, child, "Notes.txt");
+```
+
+`Ui::mdi_add` returns the `MdiChild` frame and its content widget (aligned `Client`).
+`MdiWindowId` is the stable id used by `Ui::mdi_activate`, `Ui::mdi_close`,
+`Ui::mdi_set_window_state`, `Ui::mdi_set_title` and `Ui::mdi_windows`; `MdiHost::cascade`,
+`tile_horizontal` and `tile_vertical` arrange the children.
+
+Next: [custom drawing](custom-drawing.md).

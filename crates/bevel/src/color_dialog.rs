@@ -220,6 +220,7 @@ impl<M: 'static> ColorDialog<M> {
         self
     }
 
+    /// The dialog's current colour.
     pub fn color(&self) -> Color {
         self.current
     }
@@ -239,10 +240,12 @@ impl<M: 'static> ColorDialog<M> {
         self.expanded = expanded;
     }
 
+    /// The sixteen custom colours shown in the dialog.
     pub fn custom_colors(&self) -> &[Color; 16] {
         &self.custom
     }
 
+    /// Replaces the sixteen custom colours.
     pub fn set_custom_colors(&mut self, colors: [Color; 16]) {
         self.custom = colors;
     }

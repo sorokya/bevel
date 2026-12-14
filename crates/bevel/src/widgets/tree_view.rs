@@ -75,6 +75,7 @@ pub struct TreeNode {
 }
 
 impl TreeNode {
+    /// A node whose caption reads `caption`.
     pub fn new(caption: impl Into<String>) -> Self {
         Self {
             caption: caption.into(),
@@ -214,6 +215,17 @@ impl<M> std::fmt::Debug for TreeView<M> {
 
 impl<M: 'static> TreeView<M> {
     /// An empty 121×97 tree with lines, buttons and lines at the root (VCL's defaults).
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # use bevel::{TreeNode, TreeView, Ui};
+    /// # fn build(ui: &mut Ui<()>) {
+    /// let tree = ui.form().add(TreeView::new());
+    /// let root = ui[tree].add_root(TreeNode::new("Workspace"));
+    /// ui[tree].add_child(root, TreeNode::new("src"));
+    /// # }
+    /// ```
     pub fn new() -> Self {
         Self {
             base: Base::with_size(121, 97),
@@ -255,16 +267,19 @@ impl<M: 'static> TreeView<M> {
         self
     }
 
+    /// Sets the image list the nodes' image indices address.
     pub fn images(mut self, images: ImageList) -> Self {
         self.images = Some(images);
         self
     }
 
+    /// Shows or hides the lines linking parents and children.
     pub fn show_lines(mut self, show: bool) -> Self {
         self.show_lines = show;
         self
     }
 
+    /// Shows or hides the `+`/`−` expand buttons.
     pub fn show_buttons(mut self, show: bool) -> Self {
         self.show_buttons = show;
         self
@@ -305,6 +320,7 @@ impl<M: 'static> TreeView<M> {
         self
     }
 
+    /// Sends `message(node)` when the user collapses a node.
     pub fn on_collapse(mut self, message: impl Fn(NodeId) -> M + 'static) -> Self {
         self.on_collapse = Some(Box::new(message));
         self
@@ -385,12 +401,14 @@ impl<M: 'static> TreeView<M> {
         self.nodes.get(id).is_some_and(|node| node.data.bold)
     }
 
+    /// Draws the node's caption bold or not, silently.
     pub fn set_bold(&mut self, id: NodeId, bold: bool) {
         if let Some(node) = self.nodes.get_mut(id) {
             node.data.bold = bold;
         }
     }
 
+    /// Draws the node's image grayed out or not, silently.
     pub fn set_dimmed(&mut self, id: NodeId, dimmed: bool) {
         if let Some(node) = self.nodes.get_mut(id) {
             node.data.dimmed = dimmed;
@@ -429,6 +447,7 @@ impl<M: 'static> TreeView<M> {
         })
     }
 
+    /// Adds a top-level node and returns its id.
     pub fn add_root(&mut self, node: TreeNode) -> NodeId {
         let id = self.insert(node, None);
         self.roots.push(id);
@@ -512,6 +531,7 @@ impl<M: 'static> TreeView<M> {
         }
     }
 
+    /// The top-level nodes, in creation order.
     pub fn roots(&self) -> &[NodeId] {
         &self.roots
     }
@@ -521,20 +541,24 @@ impl<M: 'static> TreeView<M> {
         self.nodes.get(id)?.children.as_deref()
     }
 
+    /// The node's parent, or `None` for a root.
     pub fn parent(&self, id: NodeId) -> Option<NodeId> {
         self.nodes.get(id)?.parent
     }
 
+    /// The node's caption.
     pub fn caption(&self, id: NodeId) -> Option<&str> {
         Some(&self.nodes.get(id)?.data.caption)
     }
 
+    /// Sets a node's caption, silently.
     pub fn set_caption(&mut self, id: NodeId, caption: impl Into<String>) {
         if let Some(node) = self.nodes.get_mut(id) {
             node.data.caption = caption.into();
         }
     }
 
+    /// The app's key for the node, if it set one.
     pub fn key(&self, id: NodeId) -> Option<&str> {
         Some(&self.nodes.get(id)?.data.key)
     }
@@ -562,6 +586,7 @@ impl<M: 'static> TreeView<M> {
             .map(|(id, _)| id)
     }
 
+    /// Whether the node's children show.
     pub fn is_expanded(&self, id: NodeId) -> bool {
         self.nodes.get(id).is_some_and(|n| n.expanded)
     }
@@ -583,6 +608,7 @@ impl<M: 'static> TreeView<M> {
         }
     }
 
+    /// The selected node.
     pub fn selection(&self) -> Option<NodeId> {
         self.selected
     }
@@ -608,6 +634,7 @@ impl<M: 'static> TreeView<M> {
         self.rows.iter().map(|r| r.id).collect()
     }
 
+    /// The first visible display row.
     pub fn top_row(&self) -> usize {
         self.vscroll.pos() as usize
     }

@@ -43,6 +43,15 @@ impl<M> std::fmt::Debug for Button<M> {
 
 impl<M: 'static> Button<M> {
     /// A 75×25 button, VCL's default size.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # use bevel::{Button, Ui};
+    /// # fn build(ui: &mut Ui<()>) {
+    /// ui.form().add(Button::new("&OK").bounds(10, 10, 75, 25));
+    /// # }
+    /// ```
     pub fn new(caption: impl Into<String>) -> Self {
         Self {
             base: Base::with_size(75, 25),
@@ -89,18 +98,22 @@ impl<M: 'static> Button<M> {
         self
     }
 
+    /// The caption, with its `&` accelerator marker.
     pub fn caption(&self) -> &str {
         &self.caption
     }
 
+    /// Sets the caption without sending a message.
     pub fn set_caption(&mut self, caption: impl Into<String>) {
         self.caption = caption.into();
     }
 
+    /// Makes the button the form's default (Enter) button, or not.
     pub fn set_default(&mut self, default: bool) {
         self.default = default;
     }
 
+    /// Makes the button the form's cancel (Esc) button, or not.
     pub fn set_cancel(&mut self, cancel: bool) {
         self.cancel = cancel;
     }

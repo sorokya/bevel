@@ -1,13 +1,18 @@
 /// An 8-bit-per-channel sRGB color with straight alpha.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct Color {
+    /// Red.
     pub r: u8,
+    /// Green.
     pub g: u8,
+    /// Blue.
     pub b: u8,
+    /// Alpha; `0xff` is opaque.
     pub a: u8,
 }
 
 impl Color {
+    /// A colour from its four channels.
     pub const fn new(r: u8, g: u8, b: u8, a: u8) -> Self {
         Self { r, g, b, a }
     }
@@ -38,12 +43,12 @@ impl Color {
         })
     }
 
-    /// `"#rrggbb"`, or `"#rrggbbaa"` if the color isn't opaque.
     /// The color with its red, green and blue inverted (what XOR drawing with white gives).
     pub(crate) fn inverted(self) -> Self {
         Self::new(!self.r, !self.g, !self.b, self.a)
     }
 
+    /// `"#rrggbb"`, or `"#rrggbbaa"` if the color isn't opaque.
     pub fn to_hex(self) -> String {
         if self.a == 0xff {
             format!("#{:02x}{:02x}{:02x}", self.r, self.g, self.b)

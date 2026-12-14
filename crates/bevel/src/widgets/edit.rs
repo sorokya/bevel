@@ -61,6 +61,7 @@ impl EditText {
         }
     }
 
+    /// The field's text.
     pub fn text(&self) -> &str {
         &self.text
     }
@@ -118,6 +119,7 @@ impl EditText {
         self.typing = false;
     }
 
+    /// Selects the whole text.
     pub fn select_all(&mut self) {
         self.select(0, self.len());
     }
@@ -455,6 +457,15 @@ fn caret_positions(text: &str, font: Option<&Font>, style: TextStyle) -> Vec<i32
 impl<M: 'static> Edit<M> {
     /// A 121-pixel-wide edit box, VCL's default. It is AutoSize like VCL's: its height
     /// follows the font (21 pixels for 8-point MS Sans Serif).
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # use bevel::{Edit, Ui};
+    /// # fn build(ui: &mut Ui<()>) {
+    /// ui.form().add(Edit::new("").bounds(10, 10, 180, 21));
+    /// # }
+    /// ```
     pub fn new(text: impl Into<String>) -> Self {
         let text = text.into();
         Self {
@@ -514,6 +525,7 @@ impl<M: 'static> Edit<M> {
         self
     }
 
+    /// The field's text.
     pub fn text(&self) -> &str {
         self.text.text()
     }
@@ -541,10 +553,12 @@ impl<M: 'static> Edit<M> {
         self.preedit.clear();
     }
 
+    /// Makes the field read-only or editable again.
     pub fn set_read_only(&mut self, read_only: bool) {
         self.read_only = read_only;
     }
 
+    /// Whether the field is read-only.
     pub fn is_read_only(&self) -> bool {
         self.read_only
     }
@@ -564,6 +578,7 @@ impl<M: 'static> Edit<M> {
         self.text.select(start, end);
     }
 
+    /// Selects the whole text.
     pub fn select_all(&mut self) {
         self.text.select_all();
     }

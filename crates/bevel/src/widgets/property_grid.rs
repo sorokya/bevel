@@ -89,10 +89,12 @@ impl PropertyId {
     /// it.
     pub const AUTO: PropertyId = PropertyId(u32::MAX);
 
+    /// An id from an app-chosen number.
     pub const fn new(value: u32) -> Self {
         Self(value)
     }
 
+    /// The app-chosen number.
     pub const fn get(self) -> u32 {
         self.0
     }
@@ -122,6 +124,7 @@ pub enum Value {
 }
 
 impl Value {
+    /// The text, if this is a text value.
     pub fn as_text(&self) -> Option<&str> {
         match self {
             Value::Text(text) => Some(text),
@@ -129,6 +132,7 @@ impl Value {
         }
     }
 
+    /// The number, if this is an integer value.
     pub fn as_integer(&self) -> Option<i32> {
         match self {
             Value::Integer(value) => Some(*value),
@@ -136,6 +140,7 @@ impl Value {
         }
     }
 
+    /// The flag, if this is a boolean value.
     pub fn as_bool(&self) -> Option<bool> {
         match self {
             Value::Bool(value) => Some(*value),
@@ -143,6 +148,7 @@ impl Value {
         }
     }
 
+    /// The selected option's index, if this is an enum value.
     pub fn as_index(&self) -> Option<usize> {
         match self {
             Value::Enum(index) => Some(*index),
@@ -150,6 +156,7 @@ impl Value {
         }
     }
 
+    /// The colour, if this is a colour value.
     pub fn as_color(&self) -> Option<Color> {
         match self {
             Value::Color(color) => Some(*color),
@@ -157,6 +164,7 @@ impl Value {
         }
     }
 
+    /// The names, if this is a set value.
     pub fn as_set(&self) -> Option<&[String]> {
         match self {
             Value::Set(items) => Some(items),
@@ -171,7 +179,12 @@ pub enum PropertyKind {
     /// Typed text in an inline edit.
     Text,
     /// Digits only, clamped to `min..=max` when the edit commits.
-    Integer { min: i32, max: i32 },
+    Integer {
+        /// The smallest accepted value.
+        min: i32,
+        /// The largest accepted value.
+        max: i32,
+    },
     /// True/False in a two-row drop-down; a double-click toggles it.
     Bool,
     /// One of `options` in a drop-down list; a double-click cycles to the next.
@@ -353,6 +366,7 @@ impl PropertyRow {
             .is_some_and(|default| *default != self.value)
     }
 
+    /// Whether the row shows an up-down buddy for its integer value.
     pub fn has_spin(&self) -> bool {
         self.spin && matches!(self.kind, PropertyKind::Integer { .. })
     }
@@ -388,26 +402,32 @@ impl PropertyRow {
         self
     }
 
+    /// The row's id (its automatic one once it is in a grid).
     pub fn property_id(&self) -> PropertyId {
         self.id
     }
 
+    /// The row's name.
     pub fn name(&self) -> &str {
         &self.name
     }
 
+    /// The row's current value.
     pub fn value(&self) -> &Value {
         &self.value
     }
 
+    /// How the row edits and draws its value.
     pub fn kind(&self) -> &PropertyKind {
         &self.kind
     }
 
+    /// The row's child rows.
     pub fn children_rows(&self) -> &[PropertyRow] {
         &self.children
     }
 
+    /// Whether the row's children show.
     pub fn is_expanded(&self) -> bool {
         self.expanded
     }
@@ -567,6 +587,16 @@ fn row_height(font: Option<&Font>, style: TextStyle) -> i32 {
 
 impl<M: 'static> PropertyGrid<M> {
     /// An empty 200×150 grid.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # use bevel::{PropertyGrid, PropertyRow, Ui};
+    /// # fn build(ui: &mut Ui<()>) {
+    /// let grid = ui.form().add(PropertyGrid::new());
+    /// ui[grid].set_rows([PropertyRow::bool("Visible", true)]);
+    /// # }
+    /// ```
     pub fn new() -> Self {
         Self {
             base: Base::with_size(200, 150),
@@ -699,6 +729,7 @@ impl<M: 'static> PropertyGrid<M> {
         self.sync_editor_text();
     }
 
+    /// Whether the row `id` is expanded, if it exists.
     pub fn is_expanded(&self, id: PropertyId) -> Option<bool> {
         self.row_by_id(id).map(PropertyRow::is_expanded)
     }

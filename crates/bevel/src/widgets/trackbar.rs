@@ -89,6 +89,15 @@ impl<M> std::fmt::Debug for TrackBar<M> {
 
 impl<M: 'static> TrackBar<M> {
     /// A horizontal track bar, 150×45: minimum at the left.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # use bevel::{TrackBar, Ui};
+    /// # fn build(ui: &mut Ui<()>) {
+    /// ui.form().add(TrackBar::horizontal().range(0, 100).position(50));
+    /// # }
+    /// ```
     pub fn horizontal() -> Self {
         Self::new(Orientation::Horizontal)
     }
@@ -129,6 +138,7 @@ impl<M: 'static> TrackBar<M> {
         self
     }
 
+    /// Starts the thumb at `position`.
     pub fn position(mut self, position: i32) -> Self {
         self.set_position(position);
         self
@@ -153,6 +163,7 @@ impl<M: 'static> TrackBar<M> {
         self
     }
 
+    /// Sets where tick marks are drawn.
     pub fn tick_marks(mut self, ticks: TickMarks) -> Self {
         self.ticks = ticks;
         self
@@ -171,6 +182,7 @@ impl<M: 'static> TrackBar<M> {
         self
     }
 
+    /// The thumb's current position.
     pub fn get_position(&self) -> i32 {
         self.position
     }
@@ -187,6 +199,7 @@ impl<M: 'static> TrackBar<M> {
         self.set_position(self.position);
     }
 
+    /// The smallest and largest positions.
     pub fn get_range(&self) -> (i32, i32) {
         (self.min, self.max)
     }

@@ -484,6 +484,15 @@ impl<M> std::fmt::Debug for ListBox<M> {
 
 impl<M: 'static> ListBox<M> {
     /// An empty 121×97 list box, VCL's default size.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # use bevel::{ListBox, Ui};
+    /// # fn build(ui: &mut Ui<()>) {
+    /// ui.form().add(ListBox::new().items(["Alpha", "Beta", "Gamma"]).selected(0));
+    /// # }
+    /// ```
     pub fn new() -> Self {
         Self {
             base: Base::with_size(121, 97),
@@ -552,10 +561,12 @@ impl<M: 'static> ListBox<M> {
         self.core.clamp();
     }
 
+    /// How many rows the list holds.
     pub fn len(&self) -> usize {
         self.core.len()
     }
 
+    /// Whether the list holds no rows.
     pub fn is_empty(&self) -> bool {
         self.core.len() == 0
     }

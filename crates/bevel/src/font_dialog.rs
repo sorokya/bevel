@@ -27,6 +27,7 @@ use crate::{
 /// One face the app supplied, with its strike and the point sizes its `.bvf` file contains.
 #[derive(Debug, Clone)]
 pub struct FontFamily {
+    /// The family name the app registered.
     pub name: String,
     /// The pre-drawn point sizes, ascending.
     pub sizes: Vec<u16>,
@@ -38,6 +39,8 @@ pub struct FontFamily {
 }
 
 impl FontFamily {
+    /// A face named `name` with its font file, its point sizes and whether it has a bold
+    /// strike.
     pub fn new(
         name: impl Into<String>,
         font: crate::Font,
@@ -60,11 +63,17 @@ impl FontFamily {
 /// the sample's colour.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FontChoice {
+    /// The chosen family.
     pub family: String,
+    /// The chosen point size.
     pub point_size: u16,
+    /// Whether Bold is checked.
     pub bold: bool,
+    /// Whether Underline is checked.
     pub underline: bool,
+    /// Whether Strikeout is checked.
     pub strikeout: bool,
+    /// The sample's colour.
     pub color: Color,
 }
 
@@ -82,6 +91,7 @@ impl Default for FontChoice {
 }
 
 impl FontChoice {
+    /// A choice of `family` at `point_size`, with no effects and black text.
     pub fn new(family: impl Into<String>, point_size: u16) -> Self {
         Self {
             family: family.into(),
@@ -255,6 +265,7 @@ impl<M: 'static> FontDialog<M> {
         self
     }
 
+    /// The dialog's current choice.
     pub fn choice(&self) -> FontChoice {
         FontChoice {
             family: self
@@ -270,6 +281,7 @@ impl<M: 'static> FontDialog<M> {
         }
     }
 
+    /// Shows `choice` in the dialog's controls, silently.
     pub fn set_choice(&mut self, choice: FontChoice) {
         if let Some(index) = self.families.iter().position(|f| f.name == choice.family) {
             self.family = index;

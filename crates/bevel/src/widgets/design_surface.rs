@@ -137,10 +137,12 @@ const TRAY_SIDE: i32 = 8;
 pub struct DesignId(u32);
 
 impl DesignId {
+    /// An id from an app-chosen number.
     pub const fn new(value: u32) -> Self {
         Self(value)
     }
 
+    /// The app-chosen number.
     pub const fn get(self) -> u32 {
         self.0
     }
@@ -323,6 +325,7 @@ impl<M: 'static> DesignItem<M> {
         self.tab_index
     }
 
+    /// The item's stable id.
     pub fn id(&self) -> DesignId {
         self.id
     }
@@ -350,8 +353,11 @@ impl<M: 'static> DesignItem<M> {
 /// [`DesignEvent::Resize`], in the designed form's client coordinates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DesignChange {
+    /// The item that changed.
     pub id: DesignId,
+    /// Its rectangle before the change.
     pub before: Rect,
+    /// Its rectangle after the change.
     pub after: Rect,
 }
 
@@ -359,6 +365,7 @@ pub struct DesignChange {
 /// coordinates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DesignCreate {
+    /// The new item's rectangle.
     pub rect: Rect,
     /// True when the user clicked instead of dragging: `rect` is then the app's
     /// [`creation_size`](DesignSurface::creation_size).
@@ -507,6 +514,7 @@ impl<M: 'static> DesignSurface<M> {
         self
     }
 
+    /// Sets the designed form's caption, silently.
     pub fn set_form_caption(&mut self, caption: impl Into<String>) {
         self.caption = caption.into();
     }
@@ -518,6 +526,7 @@ impl<M: 'static> DesignSurface<M> {
         self
     }
 
+    /// Sets the frame a designed dialog wears.
     pub fn set_frame_style(&mut self, style: BorderStyle) {
         self.frame_style = style;
     }
@@ -540,6 +549,7 @@ impl<M: 'static> DesignSurface<M> {
         self
     }
 
+    /// Sets which caption buttons a designed dialog requests, silently.
     pub fn set_caption_buttons(
         &mut self,
         system_menu: bool,
@@ -561,6 +571,7 @@ impl<M: 'static> DesignSurface<M> {
         self
     }
 
+    /// Sets the designed form's client size, silently.
     pub fn set_form_size(&mut self, width: i32, height: i32) {
         self.form = Size::new(width.max(16), height.max(16));
         self.reflow_tray();
@@ -574,6 +585,7 @@ impl<M: 'static> DesignSurface<M> {
         self
     }
 
+    /// Sets the designed form's client colour, silently.
     pub fn set_form_color(&mut self, color: Option<Color>) {
         self.form_color = color;
     }
@@ -595,6 +607,7 @@ impl<M: 'static> DesignSurface<M> {
         self
     }
 
+    /// Sets the grid step, or hides the dots with `None`.
     pub fn set_grid(&mut self, step: Option<i32>) {
         match step {
             Some(step) => {
@@ -611,6 +624,7 @@ impl<M: 'static> DesignSurface<M> {
         self
     }
 
+    /// Chooses whether dragging snaps to the grid.
     pub fn set_snap(&mut self, snap: bool) {
         self.snap = snap;
     }
@@ -632,6 +646,7 @@ impl<M: 'static> DesignSurface<M> {
         self
     }
 
+    /// Shows or hides the alignment guides.
     pub fn set_guides(&mut self, guides: bool) {
         self.guides = guides;
     }
@@ -642,6 +657,7 @@ impl<M: 'static> DesignSurface<M> {
         self
     }
 
+    /// Sets the selection handles' C++Builder or VS.NET look.
     pub fn set_handle_style(&mut self, style: HandleStyle) {
         self.handle_style = style;
     }
@@ -652,6 +668,7 @@ impl<M: 'static> DesignSurface<M> {
         self
     }
 
+    /// Sets the tool's keyboard conventions for nudging and resizing.
     pub fn set_keyboard_style(&mut self, keyboard: DesignKeyboard) {
         self.keyboard = keyboard;
     }
@@ -662,6 +679,7 @@ impl<M: 'static> DesignSurface<M> {
         self
     }
 
+    /// Shows or hides the component tray strip.
     pub fn set_tray(&mut self, visible: bool) {
         self.tray_visible = visible;
         self.reflow_tray();
@@ -673,6 +691,7 @@ impl<M: 'static> DesignSurface<M> {
         self
     }
 
+    /// Sets the size a click (rather than a drag) gives a new component.
     pub fn set_creation_size(&mut self, width: i32, height: i32) {
         self.creation_size = Size::new(width.max(1), height.max(1));
     }
@@ -685,10 +704,12 @@ impl<M: 'static> DesignSurface<M> {
         self
     }
 
+    /// Arms or disarms the creation tool.
     pub fn set_creating(&mut self, creating: bool) {
         self.creating = creating;
     }
 
+    /// Whether the creation tool is armed.
     pub fn is_creating(&self) -> bool {
         self.creating
     }
@@ -702,10 +723,12 @@ impl<M: 'static> DesignSurface<M> {
         self
     }
 
+    /// Shows or hides the numbered Tab Order view.
     pub fn set_tab_order_view(&mut self, on: bool) {
         self.tab_order = on;
     }
 
+    /// Whether the numbered Tab Order view shows.
     pub fn is_tab_order_view(&self) -> bool {
         self.tab_order
     }
@@ -842,10 +865,12 @@ impl<M: 'static> DesignSurface<M> {
         self.menu_focus = false;
     }
 
+    /// The design-time menu bar, if the surface has one.
     pub fn menu_preview(&self) -> Option<&MenuBarPreview<M>> {
         self.menu.as_ref()
     }
 
+    /// The design-time menu bar, to change it.
     pub fn menu_preview_mut(&mut self) -> Option<&mut MenuBarPreview<M>> {
         self.menu.as_mut()
     }

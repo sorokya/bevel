@@ -27,6 +27,16 @@ const GROUP_TEXT_X: i32 = 9;
 
 impl GroupBox {
     /// A 185×105 group box, VCL's default size.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # use bevel::{CheckBox, GroupBox, Ui};
+    /// # fn build(ui: &mut Ui<()>) {
+    /// let group = ui.form().add(GroupBox::new("Options"));
+    /// ui.form().add_to(group, CheckBox::new("&Word wrap"));
+    /// # }
+    /// ```
     pub fn new(caption: impl Into<String>) -> Self {
         Self {
             base: Base::with_size(185, 105),
@@ -36,10 +46,12 @@ impl GroupBox {
 
     common_widget_methods!();
 
+    /// The group box's caption.
     pub fn caption(&self) -> &str {
         &self.caption
     }
 
+    /// Sets the caption without sending a message.
     pub fn set_caption(&mut self, caption: impl Into<String>) {
         self.caption = caption.into();
     }
@@ -185,6 +197,7 @@ impl<M: 'static> Widget<M> for GroupBox {}
 /// A panel's bevel (VCL's `TPanelBevel`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum Bevel {
+    /// No bevel.
     #[default]
     None,
     /// Light at the top left, dark at the bottom right.
@@ -213,6 +226,16 @@ impl Default for Panel {
 
 impl Panel {
     /// A 185×41 panel with a raised outer bevel, VCL's defaults.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # use bevel::{Align, Label, Panel, Ui};
+    /// # fn build(ui: &mut Ui<()>) {
+    /// let panel = ui.form().add(Panel::new().align(Align::Top));
+    /// ui.form().add_to(panel, Label::new("Status"));
+    /// # }
+    /// ```
     pub fn new() -> Self {
         Self {
             base: Base::with_size(185, 41),
@@ -232,11 +255,13 @@ impl Panel {
         self
     }
 
+    /// Sets the bevel around the panel's outer edge.
     pub fn bevel_outer(mut self, bevel: Bevel) -> Self {
         self.bevel_outer = bevel;
         self
     }
 
+    /// Sets the bevel around the panel's inner edge.
     pub fn bevel_inner(mut self, bevel: Bevel) -> Self {
         self.bevel_inner = bevel;
         self
@@ -254,18 +279,22 @@ impl Panel {
         self
     }
 
+    /// The panel's caption.
     pub fn get_caption(&self) -> &str {
         &self.caption
     }
 
+    /// Sets the caption without sending a message.
     pub fn set_caption(&mut self, caption: impl Into<String>) {
         self.caption = caption.into();
     }
 
+    /// Sets the bevel around the panel's outer edge.
     pub fn set_bevel_outer(&mut self, bevel: Bevel) {
         self.bevel_outer = bevel;
     }
 
+    /// Sets the bevel around the panel's inner edge.
     pub fn set_bevel_inner(&mut self, bevel: Bevel) {
         self.bevel_inner = bevel;
     }

@@ -143,14 +143,17 @@ impl Image {
         self.with_color_key(key)
     }
 
+    /// The image's width in pixels.
     pub fn width(&self) -> u32 {
         self.0.width
     }
 
+    /// The image's height in pixels.
     pub fn height(&self) -> u32 {
         self.0.height
     }
 
+    /// The image's size in pixels.
     pub fn size(&self) -> Size {
         Size::new(self.0.width as i32, self.0.height as i32)
     }
@@ -282,10 +285,12 @@ impl ImageList {
         first
     }
 
+    /// How many images the list holds.
     pub fn len(&self) -> usize {
         self.images.len()
     }
 
+    /// Whether the list holds no images.
     pub fn is_empty(&self) -> bool {
         self.images.is_empty()
     }
@@ -295,6 +300,7 @@ impl ImageList {
         self.size
     }
 
+    /// The image at `index`, if the list is that long.
     pub fn get(&self, index: usize) -> Option<&Image> {
         self.images.get(index)
     }

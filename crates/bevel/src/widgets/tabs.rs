@@ -462,6 +462,16 @@ impl<M> std::fmt::Debug for TabControl<M> {
 
 impl<M: 'static> TabControl<M> {
     /// A 289×193 tab control (VCL's default size).
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # use bevel::{TabControl, Ui};
+    /// # fn build(ui: &mut Ui<()>) {
+    /// let tabs = ui.form().add(TabControl::new().tabs(["One", "Two"]));
+    /// ui[tabs].set_tab_index(1);
+    /// # }
+    /// ```
     pub fn new() -> Self {
         Self {
             base: Base::with_size(289, 193),
@@ -484,6 +494,7 @@ impl<M: 'static> TabControl<M> {
         self
     }
 
+    /// The selected tab's index.
     pub fn tab_index(&self) -> usize {
         self.strip.active
     }
@@ -496,6 +507,7 @@ impl<M: 'static> TabControl<M> {
         }
     }
 
+    /// Replaces the tab captions without sending a message.
     pub fn set_tabs<S: Into<String>>(&mut self, tabs: impl IntoIterator<Item = S>) {
         self.strip.captions = tabs.into_iter().map(Into::into).collect();
         self.strip.active = self
@@ -652,6 +664,17 @@ pub struct TabSheet {
 }
 
 impl TabSheet {
+    /// A sheet whose tab reads `caption`; `&` marks its accelerator.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # use bevel::{PageControl, TabSheet, Ui};
+    /// # fn build(ui: &mut Ui<()>) {
+    /// let pages = ui.form().add(PageControl::new());
+    /// ui.form().add_to(pages, TabSheet::new("&General"));
+    /// # }
+    /// ```
     pub fn new(caption: impl Into<String>) -> Self {
         Self {
             base: Base {
@@ -664,10 +687,12 @@ impl TabSheet {
 
     common_widget_methods!();
 
+    /// The sheet's tab caption.
     pub fn caption(&self) -> &str {
         &self.caption
     }
 
+    /// Sets the sheet's tab caption.
     pub fn set_caption(&mut self, caption: impl Into<String>) {
         self.caption = caption.into();
     }
@@ -734,6 +759,17 @@ impl<M> std::fmt::Debug for PageControl<M> {
 
 impl<M: 'static> PageControl<M> {
     /// A 289×193 page control (VCL's default size).
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # use bevel::{PageControl, TabSheet, Ui};
+    /// # fn build(ui: &mut Ui<()>) {
+    /// let pages = ui.form().add(PageControl::new());
+    /// ui.form().add_to(pages, TabSheet::new("&General"));
+    /// ui.form().add_to(pages, TabSheet::new("&Details"));
+    /// # }
+    /// ```
     pub fn new() -> Self {
         Self {
             base: Base::with_size(289, 193),
@@ -763,6 +799,7 @@ impl<M: 'static> PageControl<M> {
         self.pending = true;
     }
 
+    /// How many pages (tab sheets) the control has.
     pub fn page_count(&self) -> usize {
         self.strip.captions.len()
     }

@@ -31,11 +31,16 @@ use crate::{
 /// joins the target panel's group; `Float` makes it a floating tool window.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum DockSide {
+    /// The left tool zone.
     #[default]
     Left,
+    /// The right tool zone.
     Right,
+    /// The top tool zone.
     Top,
+    /// The bottom tool zone.
     Bottom,
+    /// The central document area.
     Centre,
     /// Join the target panel's tabbed group.
     Tabbed,
@@ -93,9 +98,13 @@ pub enum DirtyMarker {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DockRect {
+    /// The left edge.
     pub x: i32,
+    /// The top edge.
     pub y: i32,
+    /// The width.
     pub width: i32,
+    /// The height.
     pub height: i32,
 }
 
@@ -189,6 +198,21 @@ pub struct DockPanel {
 
 impl DockPanel {
     /// A tool window titled `title`; its stable layout id defaults to the title.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # use bevel::{DockHost, DockPanel, DockSide, TreeView, Ui};
+    /// # fn build(ui: &mut Ui<()>) {
+    /// let dock = ui.form().add(DockHost::new());
+    /// ui.dock_tool(
+    ///     dock,
+    ///     DockPanel::new("Project").id("project"),
+    ///     DockSide::Left,
+    ///     TreeView::new(),
+    /// );
+    /// # }
+    /// ```
     pub fn new(title: impl Into<String>) -> Self {
         let title = title.into();
         Self {
@@ -212,11 +236,13 @@ impl DockPanel {
         self
     }
 
+    /// Chooses whether the caption has a close button.
     pub fn closable(mut self, closable: bool) -> Self {
         self.closable = closable;
         self
     }
 
+    /// Chooses whether the caption has a pushpin.
     pub fn pinnable(mut self, pinnable: bool) -> Self {
         self.pinnable = pinnable;
         self
@@ -235,26 +261,32 @@ impl DockPanel {
         self
     }
 
+    /// The panel's caption or tab text.
     pub fn title(&self) -> &str {
         &self.title
     }
 
+    /// The panel's stable layout id.
     pub fn panel_id(&self) -> &str {
         &self.panel_id
     }
 
+    /// Sets the caption or tab text, silently.
     pub fn set_title(&mut self, title: impl Into<String>) {
         self.title = title.into();
     }
 
+    /// Shows or hides the caption's close button.
     pub fn set_closable(&mut self, closable: bool) {
         self.closable = closable;
     }
 
+    /// Shows or hides the caption's pushpin.
     pub fn set_pinnable(&mut self, pinnable: bool) {
         self.pinnable = pinnable;
     }
 
+    /// Whether the panel is a document tab.
     pub fn is_document(&self) -> bool {
         self.document
     }
@@ -264,14 +296,17 @@ impl DockPanel {
         self.dirty
     }
 
+    /// Marks the document modified or saved, silently.
     pub fn set_dirty(&mut self, dirty: bool) {
         self.dirty = dirty;
     }
 
+    /// Whether the caption has a close button.
     pub fn is_closable(&self) -> bool {
         self.closable
     }
 
+    /// Whether the caption has a pushpin.
     pub fn is_pinnable(&self) -> bool {
         self.pinnable
     }
@@ -724,11 +759,17 @@ enum FlyoutTimer {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DockPanelLayout {
+    /// The panel's stable id.
     pub id: String,
+    /// The zone or the centre it docks to.
     pub side: DockSide,
+    /// Whether it is a document tab.
     pub document: bool,
+    /// Whether it is closed.
     pub closed: bool,
+    /// Whether it is the active pane of its group.
     pub active: bool,
+    /// Its position within the group.
     pub order: u32,
     /// The zone group the pane belongs to, from top to bottom (left/right zones) or left to
     /// right (top/bottom zones). Old layouts without it are one group.
@@ -747,8 +788,11 @@ pub struct DockPanelLayout {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DockGroupLayout {
+    /// The zone the group belongs to.
     pub side: DockSide,
+    /// The group's index within the zone.
     pub group: u32,
+    /// The group's share of the zone's split axis.
     #[serde(default = "default_group_weight")]
     pub weight: i32,
     /// Whether this is the zone group the user last activated.
@@ -764,9 +808,13 @@ fn default_group_weight() -> i32 {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DockSizes {
+    /// The left zone's width.
     pub left: i32,
+    /// The right zone's width.
     pub right: i32,
+    /// The top zone's height.
     pub top: i32,
+    /// The bottom zone's height.
     pub bottom: i32,
 }
 
@@ -785,7 +833,9 @@ impl Default for DockSizes {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DockLayout {
+    /// The panels, in host order.
     pub panels: Vec<DockPanelLayout>,
+    /// The zone sizes.
     pub sizes: DockSizes,
     /// The zone groups and their weights. Empty in layouts saved before groups existed.
     #[serde(default)]
@@ -890,6 +940,16 @@ impl<M> std::fmt::Debug for DockHost<M> {
 impl<M: 'static> DockHost<M> {
     /// A host filling its parent; add panels with [`Ui::dock_tool`](crate::Ui::dock_tool) and
     /// [`Ui::dock_document`](crate::Ui::dock_document).
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # use bevel::{DockHost, DockPanel, Memo, Ui};
+    /// # fn build(ui: &mut Ui<()>) {
+    /// let dock = ui.form().add(DockHost::new());
+    /// ui.dock_document(dock, DockPanel::new("Untitled"), Memo::new(""));
+    /// # }
+    /// ```
     pub fn new() -> Self {
         let mut base = Base::with_size(640, 480);
         base.align = crate::Align::Client;
@@ -1629,6 +1689,7 @@ impl<M: 'static> DockHost<M> {
         self.queue_action(DockAction::Redock { panel });
     }
 
+    /// Whether the panel `panel` is closed, if it exists.
     pub fn is_panel_closed(&self, panel: &str) -> Option<bool> {
         self.state
             .entries
@@ -1637,6 +1698,7 @@ impl<M: 'static> DockHost<M> {
             .map(|entry| entry.closed)
     }
 
+    /// Whether the panel `panel` is its group's active pane.
     pub fn is_panel_active(&self, panel: &str) -> Option<bool> {
         let entry = self
             .state
@@ -1690,6 +1752,7 @@ impl<M: 'static> DockHost<M> {
             .collect()
     }
 
+    /// Whether the user is dragging a panel.
     pub fn is_dragging(&self) -> bool {
         self.drag.panel.is_some()
     }

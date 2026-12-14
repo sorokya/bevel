@@ -9,8 +9,11 @@ use crate::{
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum Alignment {
     #[default]
+    /// Text at the left edge.
     Left,
+    /// Text centered.
     Center,
+    /// Text at the right edge.
     Right,
 }
 
@@ -29,6 +32,16 @@ pub struct Label {
 }
 
 impl Label {
+    /// A label showing `caption`; `&` marks its accelerator letter.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # use bevel::{Label, Ui};
+    /// # fn build(ui: &mut Ui<()>) {
+    /// ui.form().add(Label::new("&Name:").bounds(10, 12, 60, 14));
+    /// # }
+    /// ```
     pub fn new(caption: impl Into<String>) -> Self {
         Self {
             base: Base {
@@ -73,18 +86,22 @@ impl Label {
         }
     }
 
+    /// The caption, with its `&` accelerator marker.
     pub fn caption(&self) -> &str {
         &self.caption
     }
 
+    /// Sets the caption without sending a message.
     pub fn set_caption(&mut self, caption: impl Into<String>) {
         self.caption = caption.into();
     }
 
+    /// Sets the text alignment.
     pub fn set_alignment(&mut self, alignment: Alignment) {
         self.alignment = alignment;
     }
 
+    /// Chooses whether long text wraps onto more lines.
     pub fn set_word_wrap(&mut self, word_wrap: bool) {
         self.word_wrap = word_wrap;
     }

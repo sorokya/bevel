@@ -88,6 +88,15 @@ impl<M> std::fmt::Debug for MonthCalendar<M> {
 
 impl<M: 'static> MonthCalendar<M> {
     /// A 160×147 calendar showing today's month with its title band.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # use bevel::{Date, MonthCalendar, Ui};
+    /// # fn build(ui: &mut Ui<()>) {
+    /// ui.form().add(MonthCalendar::new().date(Date::new(2026, 12, 14)));
+    /// # }
+    /// ```
     pub fn new() -> Self {
         let today = Date::today();
         Self {
@@ -718,7 +727,9 @@ pub enum DtpStyle {
 /// What a [`DateTimePicker`] reports when the user changes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DateTimeValue {
+    /// A date.
     Date(Date),
+    /// A time of day.
     Time(Time),
     /// The `DTS_SHOWNONE` box was cleared.
     None,
@@ -797,6 +808,15 @@ impl<M> std::fmt::Debug for DateTimePicker<M> {
 
 impl<M: 'static> DateTimePicker<M> {
     /// A 145×21 picker in `style`, set to today at midnight.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # use bevel::{DateTimePicker, DtpStyle, Ui};
+    /// # fn build(ui: &mut Ui<()>) {
+    /// ui.form().add(DateTimePicker::new(DtpStyle::ShortDate));
+    /// # }
+    /// ```
     pub fn new(style: DtpStyle) -> Self {
         let today = Date::today();
         let mut calendar = MonthCalendar::new().today(today);
@@ -903,6 +923,7 @@ impl<M: 'static> DateTimePicker<M> {
         self.typed.clear();
     }
 
+    /// The field's date or time style.
     pub fn style(&self) -> DtpStyle {
         self.style
     }

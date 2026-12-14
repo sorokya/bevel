@@ -19,6 +19,20 @@ use std::{any::Any, path::PathBuf};
 pub const DRAG_THRESHOLD: i32 = 4;
 
 /// A file dropped onto a widget.
+///
+/// # Examples
+///
+/// ```rust
+/// use std::path::PathBuf;
+/// use bevel::DroppedFile;
+///
+/// let file = DroppedFile::from_path(PathBuf::from("report.txt"));
+/// assert_eq!(file.name, "report.txt");
+/// assert_eq!(file.text(), None); // desktop drops carry a path, not bytes
+///
+/// let browser = DroppedFile::from_bytes("notes.txt", b"hello".to_vec());
+/// assert_eq!(browser.text().as_deref(), Some("hello"));
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DroppedFile {
     /// The file name, including its extension.
@@ -65,6 +79,19 @@ impl DroppedFile {
 ///
 /// Widgets that drag text and files set [`text`](Self::text); an app puts anything else in
 /// [`custom`](Self::custom), which a drop target downcasts to its own type.
+///
+/// # Examples
+///
+/// ```rust
+/// use bevel::DragData;
+///
+/// #[derive(Debug, PartialEq)]
+/// struct Row(usize);
+///
+/// let data = DragData::text("row 2").custom(Row(2));
+/// assert_eq!(data.text.as_deref(), Some("row 2"));
+/// assert_eq!(data.downcast_ref::<Row>(), Some(&Row(2)));
+/// ```
 pub struct DragData {
     /// Plain text, for drop targets that take text.
     pub text: Option<String>,

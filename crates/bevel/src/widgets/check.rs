@@ -18,8 +18,10 @@ use crate::{
 /// The state of a check box.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum CheckState {
+    /// Off.
     #[default]
     Unchecked,
+    /// On.
     Checked,
     /// Neither: some of what the box stands for is on (`BST_INDETERMINATE`).
     Grayed,
@@ -129,6 +131,15 @@ impl<M> std::fmt::Debug for CheckBox<M> {
 
 impl<M: 'static> CheckBox<M> {
     /// A 97×17 check box, VCL's default size.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # use bevel::{CheckBox, Ui};
+    /// # fn build(ui: &mut Ui<()>) {
+    /// ui.form().add(CheckBox::new("&Word wrap").checked(true));
+    /// # }
+    /// ```
     pub fn new(caption: impl Into<String>) -> Self {
         Self {
             base: Base::with_size(97, 17),
@@ -143,11 +154,13 @@ impl<M: 'static> CheckBox<M> {
 
     common_widget_methods!();
 
+    /// Starts checked or not.
     pub fn checked(mut self, checked: bool) -> Self {
         self.set_checked(checked);
         self
     }
 
+    /// Starts the box in `state`.
     pub fn state(mut self, state: CheckState) -> Self {
         self.state = state;
         self
@@ -172,18 +185,22 @@ impl<M: 'static> CheckBox<M> {
         self
     }
 
+    /// The caption, with its `&` accelerator marker.
     pub fn caption(&self) -> &str {
         &self.caption
     }
 
+    /// Sets the caption without sending a message.
     pub fn set_caption(&mut self, caption: impl Into<String>) {
         self.caption = caption.into();
     }
 
+    /// Whether the control is checked.
     pub fn is_checked(&self) -> bool {
         self.state == CheckState::Checked
     }
 
+    /// The box's three-way state.
     pub fn check_state(&self) -> CheckState {
         self.state
     }
@@ -331,6 +348,15 @@ impl<M> std::fmt::Debug for RadioButton<M> {
 
 impl<M: 'static> RadioButton<M> {
     /// A 113×17 radio button, VCL's default size.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # use bevel::{RadioButton, Ui};
+    /// # fn build(ui: &mut Ui<()>) {
+    /// ui.form().add(RadioButton::new("&Small").checked(true));
+    /// # }
+    /// ```
     pub fn new(caption: impl Into<String>) -> Self {
         Self {
             base: Base::with_size(113, 17),
@@ -344,6 +370,7 @@ impl<M: 'static> RadioButton<M> {
 
     common_widget_methods!();
 
+    /// Starts checked or not.
     pub fn checked(mut self, checked: bool) -> Self {
         self.set_checked(checked);
         self
@@ -358,14 +385,17 @@ impl<M: 'static> RadioButton<M> {
         self
     }
 
+    /// The caption, with its `&` accelerator marker.
     pub fn caption(&self) -> &str {
         &self.caption
     }
 
+    /// Sets the caption without sending a message.
     pub fn set_caption(&mut self, caption: impl Into<String>) {
         self.caption = caption.into();
     }
 
+    /// Whether the control is checked.
     pub fn is_checked(&self) -> bool {
         self.checked
     }

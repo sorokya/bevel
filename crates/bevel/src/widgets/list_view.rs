@@ -75,6 +75,7 @@ pub struct ListItem {
 }
 
 impl ListItem {
+    /// A row whose first column reads `caption`.
     pub fn new(caption: impl Into<String>) -> Self {
         Self {
             caption: caption.into(),
@@ -114,6 +115,7 @@ impl ListItem {
         self
     }
 
+    /// The row's first-column text.
     pub fn caption(&self) -> &str {
         &self.caption
     }
@@ -150,14 +152,17 @@ impl ListGroup {
         self
     }
 
+    /// The group's heading.
     pub fn title(&self) -> &str {
         &self.title
     }
 
+    /// How many rows the group holds.
     pub fn len(&self) -> usize {
         self.items
     }
 
+    /// Whether the group holds no rows.
     pub fn is_empty(&self) -> bool {
         self.items == 0
     }
@@ -254,6 +259,20 @@ impl<M> std::fmt::Debug for ListView<M> {
 
 impl<M: 'static> ListView<M> {
     /// An empty 250×150 list view (VCL's default size).
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # use bevel::{Column, ListItem, ListView, Ui};
+    /// # fn build(ui: &mut Ui<()>) {
+    /// ui.form().add(
+    ///     ListView::new()
+    ///         .column(Column::new("Name").width(160))
+    ///         .column(Column::new("Size"))
+    ///         .items([ListItem::new("readme.txt").subitem("1 KB")]),
+    /// );
+    /// # }
+    /// ```
     pub fn new() -> Self {
         Self {
             base: Base::with_size(250, 150),
@@ -281,11 +300,13 @@ impl<M: 'static> ListView<M> {
 
     common_widget_methods!();
 
+    /// Adds a column.
     pub fn column(mut self, column: Column) -> Self {
         self.header.columns.push(column);
         self
     }
 
+    /// Sets the rows.
     pub fn items(mut self, items: impl IntoIterator<Item = ListItem>) -> Self {
         self.set_items(items);
         self
@@ -357,6 +378,7 @@ impl<M: 'static> ListView<M> {
         self
     }
 
+    /// Sets the 16×16 images used by the report, list and small-icon views.
     pub fn set_small_images(&mut self, images: ImageList) {
         self.small_images = Some(images);
     }
@@ -379,6 +401,7 @@ impl<M: 'static> ListView<M> {
         self.core.scroll.set_pos(0);
     }
 
+    /// How the rows show: report, large icons, small icons or a plain list.
     pub fn view_style(&self) -> ListViewStyle {
         self.style
     }
@@ -396,6 +419,7 @@ impl<M: 'static> ListView<M> {
         self
     }
 
+    /// Shows or hides the column headers.
     pub fn show_header(mut self, show: bool) -> Self {
         self.show_header = show;
         self
@@ -406,6 +430,7 @@ impl<M: 'static> ListView<M> {
         self.show_header = show;
     }
 
+    /// Lets more than one row be selected.
     pub fn multi_select(mut self, multi: bool) -> Self {
         self.core.multi = multi;
         self
@@ -498,28 +523,34 @@ impl<M: 'static> ListView<M> {
         }
     }
 
+    /// How many rows the list holds.
     pub fn len(&self) -> usize {
         self.items.len()
     }
 
+    /// Whether the list holds no rows.
     pub fn is_empty(&self) -> bool {
         self.items.len() == 0
     }
 
+    /// The row at `row`, or an empty one past the end.
     pub fn item(&self, row: usize) -> ListItem {
         self.items.get(row).into_owned()
     }
 
+    /// The header's columns.
     pub fn columns(&self) -> &[Column] {
         &self.header.columns
     }
 
+    /// Sets a column's width without sending a message.
     pub fn set_column_width(&mut self, column: usize, width: i32) {
         if let Some(c) = self.header.columns.get_mut(column) {
             c.width = width.max(0);
         }
     }
 
+    /// Sets a column's caption without sending a message.
     pub fn set_column_caption(&mut self, column: usize, caption: impl Into<String>) {
         if let Some(c) = self.header.columns.get_mut(column) {
             c.caption = caption.into();
@@ -538,12 +569,14 @@ impl<M: 'static> ListView<M> {
         self.header.sort = sort;
     }
 
+    /// The selected row, if exactly one is selected.
     pub fn selection(&self) -> Option<usize> {
         self.core
             .selection()
             .and_then(|display| self.item_of_display(display))
     }
 
+    /// Every selected row, in display order.
     pub fn selected_rows(&self) -> Vec<usize> {
         self.core
             .selected
@@ -577,6 +610,7 @@ impl<M: 'static> ListView<M> {
         self.row_select = row_select;
     }
 
+    /// Whether the selection covers whole rows.
     pub fn is_row_select(&self) -> bool {
         self.row_select
     }
@@ -592,6 +626,7 @@ impl<M: 'static> ListView<M> {
         }
     }
 
+    /// The first visible row.
     pub fn top_row(&self) -> usize {
         self.item_of_display(self.core.top()).unwrap_or(0)
     }

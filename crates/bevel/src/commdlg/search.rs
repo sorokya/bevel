@@ -8,7 +8,9 @@
 /// Which way the Find dialog searches from the caret or selection.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum FindDirection {
+    /// Toward the start of the text.
     Up,
+    /// Toward the end of the text.
     #[default]
     Down,
 }
@@ -16,10 +18,15 @@ pub enum FindDirection {
 /// What the user asked the Find or Replace dialog for.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FindRequest {
+    /// The text to find.
     pub what: String,
+    /// The replacement text (Replace only).
     pub replace: String,
+    /// Whether case must match.
     pub match_case: bool,
+    /// Whether only whole words match.
     pub whole_word: bool,
+    /// Which way to search.
     pub direction: FindDirection,
 }
 
@@ -32,21 +39,25 @@ impl FindRequest {
         }
     }
 
+    /// Sets whether case must match.
     pub fn match_case(mut self, match_case: bool) -> Self {
         self.match_case = match_case;
         self
     }
 
+    /// Sets whether only whole words match.
     pub fn whole_word(mut self, whole_word: bool) -> Self {
         self.whole_word = whole_word;
         self
     }
 
+    /// Sets which way to search.
     pub fn direction(mut self, direction: FindDirection) -> Self {
         self.direction = direction;
         self
     }
 
+    /// Sets the replacement text.
     pub fn replace(mut self, replace: impl Into<String>) -> Self {
         self.replace = replace.into();
         self
@@ -56,7 +67,9 @@ impl FindRequest {
 /// One match in the text, as byte offsets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FindMatch {
+    /// The match's first byte offset.
     pub start: usize,
+    /// The byte offset just past the match.
     pub end: usize,
     /// The search passed the end (or the beginning, when searching up) and wrapped.
     pub wrapped: bool,

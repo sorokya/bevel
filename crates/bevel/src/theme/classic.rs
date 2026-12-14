@@ -21,25 +21,43 @@ use crate::{
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Scheme {
+    /// The scheme's display name, as the Appearance dialog shows it.
     pub name: String,
+    /// `COLOR_DESKTOP`: the desktop's background.
     pub desktop: Color,
     /// `COLOR_APPWORKSPACE`: the background behind MDI windows.
     pub app_workspace: Color,
+    /// `COLOR_ACTIVEBORDER`: the frame of the active window.
     pub active_border: Color,
+    /// `COLOR_INACTIVEBORDER`: the frame of other windows.
     pub inactive_border: Color,
+    /// `COLOR_ACTIVECAPTION`: the active window's title bar.
     pub active_caption: Color,
+    /// The light end of the active caption's gradient (Windows 98/2000 title bars).
     pub gradient_active_caption: Color,
+    /// `COLOR_INACTIVECAPTION`: an inactive window's title bar.
     pub inactive_caption: Color,
+    /// The light end of an inactive caption's gradient.
     pub gradient_inactive_caption: Color,
+    /// `COLOR_CAPTIONTEXT`: the active caption's text.
     pub caption_text: Color,
+    /// `COLOR_INACTIVECAPTIONTEXT`: an inactive caption's text.
     pub inactive_caption_text: Color,
+    /// `COLOR_BTNFACE`: buttons, dialogs and other raised surfaces.
     pub button_face: Color,
+    /// `COLOR_BTNHIGHLIGHT`: the outer highlight of a raised bevel.
     pub button_highlight: Color,
+    /// `COLOR_BTNLIGHT`: the inner light edge of a button.
     pub button_light: Color,
+    /// `COLOR_BTNSHADOW`: the outer shadow of a raised bevel.
     pub button_shadow: Color,
+    /// `COLOR_3DDKSHADOW`: the darkest shadow edge.
     pub button_dark_shadow: Color,
+    /// `COLOR_BTNTEXT`: text on buttons and in dialogs.
     pub button_text: Color,
+    /// `COLOR_WINDOW`: the background of edit boxes, lists and other fields.
     pub window: Color,
+    /// `COLOR_WINDOWTEXT`: text in fields.
     pub window_text: Color,
     /// `COLOR_WINDOWFRAME`: the outline of default buttons.
     pub window_frame: Color,
@@ -47,21 +65,26 @@ pub struct Scheme {
     pub gray_text: Color,
     /// Selected text and items.
     pub highlight: Color,
+    /// `COLOR_HIGHLIGHTTEXT`: text on a selected item.
     pub highlight_text: Color,
     /// `COLOR_HOTLIGHT`: hot-tracked items.
     pub hot_light: Color,
+    /// `COLOR_MENU`: the menu bar and popup menus.
     pub menu: Color,
+    /// `COLOR_MENUTEXT`: menu captions.
     pub menu_text: Color,
     /// `COLOR_SCROLLBAR`: the track of a scroll bar.
     pub scrollbar: Color,
     /// `COLOR_INFOBK`: tooltips.
     pub info_background: Color,
+    /// `COLOR_INFOTEXT`: tooltip text.
     pub info_text: Color,
     /// Named colors a data-driven theme's atlas is recolored from (DESIGN.md §7.3). Classic
     /// schemes leave this empty; XP and Vista schemes fill in names the theme declares in its
     /// manifest. The name is the role's name, not an index.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub roles: BTreeMap<String, Color>,
+    /// The sizes the scheme's windows use.
     pub metrics: Metrics,
 }
 
