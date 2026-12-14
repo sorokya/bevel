@@ -976,6 +976,9 @@ pub struct Memo<M> {
     base: Base,
     text: EditText,
     read_only: bool,
+    /// A read-only memo that keeps the window background (a log or output pane) rather than
+    /// Win32's grey read-only face.
+    window_background: bool,
     word_wrap: bool,
     scroll_bars: ScrollBars,
     max_length: usize,
@@ -1065,6 +1068,7 @@ impl<M> std::fmt::Debug for Memo<M> {
             .field("base", &self.base)
             .field("text", &self.text.text())
             .field("read_only", &self.read_only)
+            .field("window_background", &self.window_background)
             .field("word_wrap", &self.word_wrap)
             .field("scroll_bars", &self.scroll_bars)
             .finish_non_exhaustive()
@@ -1087,6 +1091,7 @@ impl<M: 'static> Memo<M> {
             base: Base::with_size(185, 89),
             text,
             read_only: false,
+            window_background: false,
             word_wrap: true,
             scroll_bars: ScrollBars::None,
             max_length: 0,
@@ -1157,6 +1162,15 @@ impl<M: 'static> Memo<M> {
     /// The user can select and copy the text but not change it.
     pub fn read_only(mut self, read_only: bool) -> Self {
         self.read_only = read_only;
+        self
+    }
+
+    /// Keeps a read-only memo's background in the window colour instead of the grey read-only
+    /// face. Log and output panes use this so their text sits on the same paper as an editable
+    /// field and follows the theme's `COLOR_WINDOW` through Classic, XP, Vista and scheme
+    /// changes.
+    pub fn window_background(mut self, window_background: bool) -> Self {
+        self.window_background = window_background;
         self
     }
 
@@ -1583,8 +1597,18 @@ impl<M: 'static> Memo<M> {
         self.read_only = read_only;
     }
 
+    /// Turns [`window_background`](Self::window_background) on or off silently.
+    pub fn set_window_background(&mut self, window_background: bool) {
+        self.window_background = window_background;
+    }
+
     pub fn is_read_only(&self) -> bool {
         self.read_only
+    }
+
+    /// Whether a read-only memo keeps the window background.
+    pub fn has_window_background(&self) -> bool {
+        self.window_background
     }
 
     pub fn set_word_wrap(&mut self, word_wrap: bool) {
@@ -2789,7 +2813,7 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
             }
         } else {
             // Disabled and read-only boxes get the face color (`WM_CTLCOLORSTATIC`).
-            let background = if enabled && !self.read_only {
+            let background = if enabled && (!self.read_only || self.window_background) {
                 cx.scheme.window
             } else {
                 cx.scheme.button_face

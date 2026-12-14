@@ -2852,6 +2852,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "spy"
+version = "0.0.0"
+dependencies = [
+ "bevel",
+ "env_logger",
+ "log",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
 name = "stable_deref_trait"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

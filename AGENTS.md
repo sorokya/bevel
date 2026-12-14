@@ -39,11 +39,14 @@ exactly to `=0.31.0-beta.5`.
   `appearance` (M4 scheme editor), `ide` (the 2002-era IDE shell and widget-gap driver),
   `workbench` (the .NET-style IDE shell and property-grid driver), `datadesk` (the data-grid
   table browser and SQL page), `imagedit` (the 2002-era bitmap and icon editor), `helpview` (the
+  table browser and SQL page), `imagedit` (the 2002-era bitmap and icon editor), `helpview` (the
   compiled-help viewer with Contents/Index/Search/Favorites and a rich-text topic pane), `resedit`
-  (the 2002-era resource editor), `spike-popup`
+  (the 2002-era resource editor), `spy` (the 2002-era window and message inspector with
+  MDI-style trees, a finder preview and a message log), `spike-popup`
   (M0 research), and the measurement baselines
   `baseline-wgpu` / `baseline-softbuffer`. `gallery`, `explorer`, `appearance`, `ide`,
-  `workbench`, `datadesk`, `imagedit`, `helpview` and `resedit` enable `theme-xp`/`theme-vista` in
+  `workbench`, `datadesk`, `imagedit`, `helpview`, `resedit` and `spy` enable
+  `theme-xp`/`theme-vista` in their own `Cargo.toml`.
   their own `Cargo.toml`.
 - `tools/` — workspace members `atlas-gen` (theme recipes → `atlas.png` + `atlas.roles.png`),
   `desktop-drive` (OS-level input on Windows/macOS), `fontgen` (`.fon`/TrueType → `.bvf`

@@ -17,11 +17,12 @@ each README) and can be built for the browser with `cargo xtask web --example <n
 | `imagedit` | A 2002-era bitmap and icon editor: tools, palette, zoomed canvas with grid, actual-size preview, undo and BMP open/save. |
 | `helpview` | A 2002-era compiled-help viewer: Contents/Index/Search/Favorites, a rich-text topic pane with links and history, and 37 original bevel topics. |
 | `resedit` | A 2002-era resource editor: Resource View, dialog designer with alignment and tab order, string/accelerator/menu/version/icon editors and a `.rc` dump. |
+| `spy` | A 2002-era window and message inspector: MDI-style window/process/thread trees, a finder with a live preview, tabbed property pages and a timer-driven message log. |
 | `spike-popup` | M0 research: popup and font spikes. |
 | `baseline-wgpu`, `baseline-softbuffer` | Measurement baselines, not demos. |
 
 The theme examples (`gallery`, `explorer`, `appearance`, `ide`, `workbench`, `datadesk`,
-`imagedit`, `helpview`, `resedit`)
+`imagedit`, `helpview`, `resedit`, `spy`)
 enable `theme-xp`/`theme-vista` in their own `Cargo.toml` and switch themes at run time;
 Classic is always the default so the first frame and the Classic snapshots do not move.
 
