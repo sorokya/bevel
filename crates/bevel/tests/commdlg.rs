@@ -54,6 +54,7 @@ enum Msg {
     ShowFind,
     ShowReplace,
     ShowOpen,
+    ShowOpenReadOnly,
     ShowSaveAs,
     FocusName,
     Find(FindAction),
@@ -106,7 +107,7 @@ impl Dialogs {
             ui.find_dialog(
                 self.main,
                 FindDialogOptions::new()
-                    .show_whole_word(true)
+                    .show_whole_word(false)
                     .direction(FindDirection::Down),
                 Msg::Find,
             ),
@@ -122,19 +123,20 @@ impl Dialogs {
             ui.replace_dialog(
                 self.main,
                 FindDialogOptions::new()
-                    .show_whole_word(true)
+                    .show_whole_word(false)
                     .direction(FindDirection::Down),
                 Msg::Replace,
             ),
         );
     }
 
-    fn show_open(&mut self, ui: &mut Ui<Msg>) {
+    fn show_open(&mut self, ui: &mut Ui<Msg>, read_only: bool) {
         let options = FileDialogOptions::new()
             .title("Open")
             .initial_dir("/Documents")
             .filters(tests_file_filters())
-            .allow_read_only(true);
+            .allow_read_only(read_only)
+            .show_encoding(true);
         self.file = Some(FileDialog::open(
             ui,
             self.main,
@@ -150,7 +152,8 @@ impl Dialogs {
             .title("Save As")
             .initial_dir("/Documents")
             .initial_name("letter.txt")
-            .filters(tests_file_filters());
+            .filters(tests_file_filters())
+            .show_encoding(true);
         self.file = Some(FileDialog::save(
             ui,
             self.main,
@@ -192,7 +195,8 @@ macro_rules! dialog_app {
                 match message {
                     Msg::ShowFind => dialogs.show_find(ui),
                     Msg::ShowReplace => dialogs.show_replace(ui),
-                    Msg::ShowOpen => dialogs.show_open(ui),
+                    Msg::ShowOpen => dialogs.show_open(ui, false),
+                    Msg::ShowOpenReadOnly => dialogs.show_open(ui, true),
                     Msg::ShowSaveAs => dialogs.show_save_as(ui),
                     Msg::Find(action) => {
                         if let Some(dialog) = &mut dialogs.find {
@@ -456,7 +460,7 @@ fn open_accepts_a_typed_path_and_sends_the_result() {
 #[test]
 fn open_as_read_only_and_escape_cancel() {
     let mut h = harness::<ClassicDialogs>();
-    h.send(Msg::ShowOpen);
+    h.send(Msg::ShowOpenReadOnly);
     // The checkbox is on the last row, left of the buttons.
     h.click(Point::new(225, 480));
     h.send(Msg::FocusName);
@@ -548,5 +552,380 @@ fn file_name_accelerator_focuses_the_field() {
     match h.app().dialogs.results.first() {
         Some(FileDialogResult::Open { path, .. }) => assert_eq!(path, "/Documents/letter.txt"),
         other => panic!("expected Open from the File name accelerator, got {other:?}"),
+    }
+}
+
+fn assert_outer<A: Application<Message = Msg>, W: bevel::Widget<Msg>>(
+    h: &Harness<A>,
+    form: FormId,
+    handle: bevel::Handle<W>,
+    label: &str,
+    expected: bevel::Rect,
+) {
+    let outer = h.form_rect(form).expect("the dialog has an outer rect");
+    let rect = h.widget_rect(handle).expect("the control is shown");
+    let actual = bevel::Rect::new(rect.x - outer.x, rect.y - outer.y, rect.width, rect.height);
+    let delta = |a: i32, b: i32| (a - b).abs();
+    assert!(
+        delta(actual.x, expected.x) <= 1
+            && delta(actual.y, expected.y) <= 1
+            && delta(actual.width, expected.width) <= 1
+            && delta(actual.height, expected.height) <= 1,
+        "{label}: got {actual:?}, expected {expected:?} (dialog-outer coordinates)"
+    );
+}
+
+fn assert_find_geometry<A: Application<Message = Msg>>(
+    h: &mut Harness<A>,
+    form: FormId,
+    classic: bool,
+) {
+    use bevel::widgets::{Button, CheckBox, Edit, GroupBox, Label, RadioButton};
+    let (label_y, edit_y, next_y, cancel_y, match_y, up, down, group_y) = if classic {
+        (32, 33, 30, 59, 91, (171, 86), (209, 86), 68)
+    } else {
+        (40, 41, 39, 67, 99, (170, 93), (210, 93), 73)
+    };
+    let label = h.find::<Label>("Find what:").expect("the Find what label");
+    assert_outer(
+        h,
+        form,
+        label,
+        "Find what label",
+        bevel::Rect::new(8, label_y, 49, 13),
+    );
+    let edit = h.widgets::<Edit<Msg>>()[0];
+    assert_outer(
+        h,
+        form,
+        edit,
+        "Find what edit",
+        bevel::Rect::new(74, edit_y, 192, 21),
+    );
+    let next = h.find::<Button<Msg>>("Find Next").expect("Find Next");
+    assert_outer(
+        h,
+        form,
+        next,
+        "Find Next",
+        bevel::Rect::new(276, next_y, 75, 23),
+    );
+    let cancel = h.find::<Button<Msg>>("Cancel").expect("Cancel");
+    assert_outer(
+        h,
+        form,
+        cancel,
+        "Find Cancel",
+        bevel::Rect::new(276, cancel_y, 75, 23),
+    );
+    let match_case = h.find::<CheckBox<Msg>>("Match case").expect("Match case");
+    assert_outer(
+        h,
+        form,
+        match_case,
+        "Find Match case",
+        bevel::Rect::new(9, match_y, 120, 17),
+    );
+    let up_radio = h.find::<RadioButton<Msg>>("Up").expect("Up");
+    assert_outer(
+        h,
+        form,
+        up_radio,
+        "Find Up",
+        bevel::Rect::new(up.0, up.1, 40, 17),
+    );
+    let down_radio = h.find::<RadioButton<Msg>>("Down").expect("Down");
+    assert_outer(
+        h,
+        form,
+        down_radio,
+        "Find Down",
+        bevel::Rect::new(down.0, down.1, 48, 17),
+    );
+    let group = h.find::<GroupBox>("Direction").expect("Direction");
+    assert_outer(
+        h,
+        form,
+        group,
+        "Find Direction",
+        bevel::Rect::new(164, group_y, 102, 45),
+    );
+}
+
+#[test]
+fn find_control_rects_match_the_xp_captures() {
+    let mut h = harness::<XpDialogs>();
+    h.send(Msg::ShowFind);
+    let form = h.app().dialogs.find.as_ref().expect("Find").form();
+    assert_find_geometry(&mut h, form, false);
+
+    let mut h = harness::<ClassicDialogs>();
+    h.send(Msg::ShowFind);
+    let form = h.app().dialogs.find.as_ref().expect("Find").form();
+    assert_find_geometry(&mut h, form, true);
+}
+
+#[test]
+fn replace_control_rects_match_the_xp_captures() {
+    let mut h = harness::<XpDialogs>();
+    h.send(Msg::ShowReplace);
+    let form = h.app().dialogs.replace.as_ref().expect("Replace").form();
+    assert_replace_geometry(&mut h, form, false);
+
+    let mut h = harness::<ClassicDialogs>();
+    h.send(Msg::ShowReplace);
+    let form = h.app().dialogs.replace.as_ref().expect("Replace").form();
+    assert_replace_geometry(&mut h, form, true);
+}
+
+fn assert_replace_geometry<A: Application<Message = Msg>>(
+    h: &mut Harness<A>,
+    form: FormId,
+    classic: bool,
+) {
+    use bevel::widgets::{Button, CheckBox, Edit, Label};
+    let (label_y, replace_label_y, edit_y, replace_edit_y, match_y, buttons, button_x) = if classic
+    {
+        (32, 61, 33, 61, 124, [30, 57, 85, 111], 266)
+    } else {
+        (40, 69, 41, 69, 132, [38, 65, 93, 119], 265)
+    };
+    let label = h.find::<Label>("Find what:").expect("Find what");
+    assert_outer(
+        h,
+        form,
+        label,
+        "Replace Find what",
+        bevel::Rect::new(if classic { 9 } else { 8 }, label_y, 49, 13),
+    );
+    let label = h.find::<Label>("Replace with:").expect("Replace with");
+    assert_outer(
+        h,
+        form,
+        label,
+        "Replace with label",
+        bevel::Rect::new(if classic { 8 } else { 7 }, replace_label_y, 65, 13),
+    );
+    let edits = h.widgets::<Edit<Msg>>();
+    assert_outer(
+        h,
+        form,
+        edits[0],
+        "Replace Find what edit",
+        bevel::Rect::new(if classic { 85 } else { 84 }, edit_y, 171, 21),
+    );
+    assert_outer(
+        h,
+        form,
+        edits[1],
+        "Replace with edit",
+        bevel::Rect::new(if classic { 85 } else { 84 }, replace_edit_y, 171, 21),
+    );
+    for (index, title) in ["Find Next", "Replace", "Replace All", "Cancel"]
+        .into_iter()
+        .enumerate()
+    {
+        let button = h.find::<Button<Msg>>(title).expect("Replace button");
+        assert_outer(
+            h,
+            form,
+            button,
+            title,
+            bevel::Rect::new(button_x, buttons[index], 73, 23),
+        );
+    }
+    let match_case = h.find::<CheckBox<Msg>>("Match case").expect("Match case");
+    assert_outer(
+        h,
+        form,
+        match_case,
+        "Replace Match case",
+        bevel::Rect::new(if classic { 12 } else { 11 }, match_y, 120, 17),
+    );
+}
+
+#[test]
+fn open_and_save_control_rects_match_the_xp_captures() {
+    for save_as in [false, true] {
+        let mut h = harness::<XpDialogs>();
+        h.send(if save_as {
+            Msg::ShowSaveAs
+        } else {
+            Msg::ShowOpen
+        });
+        let form = h.app().dialogs.file.as_ref().expect("file dialog").form();
+        assert_open_geometry(&mut h, form, false, save_as);
+
+        let mut h = harness::<ClassicDialogs>();
+        h.send(if save_as {
+            Msg::ShowSaveAs
+        } else {
+            Msg::ShowOpen
+        });
+        let form = h.app().dialogs.file.as_ref().expect("file dialog").form();
+        assert_open_geometry(&mut h, form, true, save_as);
+    }
+}
+
+fn assert_open_geometry<A: Application<Message = Msg>>(
+    h: &mut Harness<A>,
+    form: FormId,
+    classic: bool,
+    save_as: bool,
+) {
+    use bevel::widgets::{Button, ComboBox, Label, ListView, ToolBar};
+    let (look_label, combo_y, name_y, filter_y, encoding_y, button_y, label_x) = if classic {
+        (33, 27, 357, 385, 413, 357, 106)
+    } else {
+        (39, 34, 355, 383, 412, 355, 106)
+    };
+    let title = if save_as { "Save in:" } else { "Look in:" };
+    let label = h.find::<Label>(title).expect("the Look in label");
+    assert_outer(
+        h,
+        form,
+        label,
+        title,
+        bevel::Rect::new(59, look_label, 38, 13),
+    );
+    let combos = h.widgets::<ComboBox<Msg>>();
+    assert_outer(
+        h,
+        form,
+        combos[0],
+        "Look in combo",
+        bevel::Rect::new(103, combo_y, 261, 22),
+    );
+    assert_outer(
+        h,
+        form,
+        combos[1],
+        "File name combo",
+        bevel::Rect::new(199, name_y, 246, 22),
+    );
+    assert_outer(
+        h,
+        form,
+        combos[2],
+        "Type combo",
+        bevel::Rect::new(199, filter_y, 246, 22),
+    );
+    assert_outer(
+        h,
+        form,
+        combos[3],
+        "Encoding combo",
+        bevel::Rect::new(199, encoding_y, 246, 22),
+    );
+    let name = h.find::<Label>("File name:").expect("File name label");
+    assert_outer(
+        h,
+        form,
+        name,
+        "File name label",
+        bevel::Rect::new(label_x, name_y + 3, 48, 13),
+    );
+    let kind = h
+        .find::<Label>(if save_as {
+            "Save as type:"
+        } else {
+            "Files of type:"
+        })
+        .expect("type label");
+    assert_outer(
+        h,
+        form,
+        kind,
+        "Type label",
+        bevel::Rect::new(label_x, filter_y + 3, if save_as { 65 } else { 59 }, 13),
+    );
+    let encoding = h.find::<Label>("Encoding:").expect("Encoding label");
+    assert_outer(
+        h,
+        form,
+        encoding,
+        "Encoding label",
+        bevel::Rect::new(label_x, encoding_y + 3, 48, 13),
+    );
+    let accept = h
+        .find::<Button<Msg>>(if save_as { "Save" } else { "Open" })
+        .expect("accept");
+    assert_outer(
+        h,
+        form,
+        accept,
+        "accept",
+        bevel::Rect::new(478, button_y, 75, 22),
+    );
+    let cancel = h.find::<Button<Msg>>("Cancel").expect("Cancel");
+    assert_outer(
+        h,
+        form,
+        cancel,
+        "Open Cancel",
+        bevel::Rect::new(478, filter_y, 75, 22),
+    );
+    let list = h.widgets::<ListView<Msg>>()[0];
+    assert_outer(
+        h,
+        form,
+        list,
+        "file list",
+        bevel::Rect::new(
+            if classic { 102 } else { 103 },
+            if classic { 56 } else { 62 },
+            if classic { 450 } else { 449 },
+            if classic { 292 } else { 284 },
+        ),
+    );
+    let places = h.widgets::<bevel::PlacesBar<Msg>>()[0];
+    assert_outer(
+        h,
+        form,
+        places,
+        "places",
+        bevel::Rect::new(
+            9,
+            if classic { 55 } else { 65 },
+            if classic { 88 } else { 85 },
+            if classic { 344 } else { 338 },
+        ),
+    );
+    let toolbar = h.widgets::<ToolBar<Msg>>()[0];
+    assert_outer(
+        h,
+        form,
+        toolbar,
+        "toolbar",
+        bevel::Rect::new(
+            if classic { 375 } else { 371 },
+            if classic { 25 } else { 32 },
+            108,
+            if classic { 27 } else { 29 },
+        ),
+    );
+    if classic {
+        let outer = h.form_rect(form).unwrap();
+        let rects = h
+            .toolbar_button_rects(toolbar)
+            .expect("the toolbar's buttons");
+        let expected = [
+            bevel::Rect::new(375, 27, 23, 22),
+            bevel::Rect::new(398, 27, 23, 22),
+            bevel::Rect::new(421, 27, 23, 22),
+            bevel::Rect::new(444, 27, 34, 22),
+        ];
+        for (index, (rect, expected)) in rects.into_iter().zip(expected).enumerate() {
+            let actual =
+                bevel::Rect::new(rect.x - outer.x, rect.y - outer.y, rect.width, rect.height);
+            let delta = |a: i32, b: i32| (a - b).abs();
+            assert!(
+                delta(actual.x, expected.x) <= 1
+                    && delta(actual.y, expected.y) <= 1
+                    && delta(actual.width, expected.width) <= 1
+                    && delta(actual.height, expected.height) <= 1,
+                "toolbar button {index}: got {actual:?}, expected {expected:?}"
+            );
+        }
     }
 }

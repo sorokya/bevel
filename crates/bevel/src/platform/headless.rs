@@ -400,6 +400,20 @@ impl<A: Application> Harness<A> {
         })
     }
 
+    /// Every widget of type `W`, in creation order. Useful for controls whose accessible
+    /// name is empty (an `Edit` or `ComboBox`): index them the way the form built them.
+    pub fn widgets<W: Widget<A::Message>>(&self) -> Vec<Handle<W>> {
+        self.runner
+            .ui
+            .widgets
+            .iter()
+            .filter_map(|(id, entry)| {
+                let any: &dyn std::any::Any = &*entry.widget;
+                any.is::<W>().then(|| Handle::new(id))
+            })
+            .collect()
+    }
+
     /// Presses at `from`, moves to `to` and releases: dragging a caption, border or widget.
     pub fn drag(&mut self, from: Point, to: Point) {
         self.pointer_move(from);
@@ -441,6 +455,41 @@ impl<A: Application> Harness<A> {
             .into_iter()
             .find(|(id, _)| *id == form)
             .map(|(_, layout)| layout.outer)
+    }
+
+    /// A form's client rectangle on the desktop, in logical pixels. Widget rectangles from
+    /// [`widget_rect`](Self::widget_rect) are relative to this origin, so subtract it to get
+    /// the bounds a form's builder laid out.
+    pub fn form_client_rect(&self, form: FormId) -> Option<Rect> {
+        let host = self.runner.hosts.get(&self.window)?;
+        Some(form_client(&self.runner.ui, host, form))
+    }
+
+    /// The desktop rectangles of a toolbar's buttons, in logical pixels. Buttons are not
+    /// widgets, so tests use this to assert a measured toolbar's button layout.
+    pub fn toolbar_button_rects(
+        &self,
+        toolbar: Handle<crate::widgets::ToolBar<A::Message>>,
+    ) -> Option<Vec<Rect>> {
+        let ui = &self.runner.ui;
+        let entry = ui.widgets.get(toolbar.id)?;
+        let bar = (&*entry.widget as &dyn std::any::Any)
+            .downcast_ref::<crate::widgets::ToolBar<A::Message>>()?;
+        let host = self.runner.hosts.get(&self.window)?;
+        let client = form_client(ui, host, entry.form);
+        let origin = Point::new(entry.rect.x + client.x, entry.rect.y + client.y);
+        let rects = bar.button_rects(
+            ui.ui_font(),
+            ui.ui_text_style(),
+            &ui.metrics(),
+            ui.command_bar_style,
+        );
+        Some(
+            rects
+                .into_iter()
+                .map(|rect| rect.translate(origin))
+                .collect(),
+        )
     }
 
     /// The last frame's draw-list buffer capacities: vertices, indices and batches.

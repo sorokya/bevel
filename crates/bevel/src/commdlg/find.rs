@@ -1,10 +1,11 @@
 //! Find and Replace: the modeless common dialogs.
 //!
 //! Measured from Notepad on Windows XP (Luna Blue and Windows Classic) and laid out in
-//! logical pixels: the Find client is 354×100 with its fields at y 8, the button column at
-//! x 270 and the Direction group at (162, 30) 99×55. The Replace client is 345×151. The
-//! Notepad template has only "Match case"; the whole-word row is WordPad's and sits above it.
-//! The dialogs stay open and send typed actions; they never search a document themselves.
+//! logical pixels: the Find client is 354×100, the fields start on the second row and the
+//! Direction group sits in a 99×55 frame. The Replace client is 345×151. The Notepad
+//! template has only "Match case"; the whole-word row is WordPad's and sits above it, and
+//! Replace has no Direction group in either template. The dialogs stay open and send typed
+//! actions; they never search a document themselves.
 
 use crate::Handle;
 use crate::{
@@ -98,7 +99,7 @@ pub struct FindDialog<M> {
     replace: Option<Handle<Edit<M>>>,
     whole_word: Option<Handle<CheckBox<M>>>,
     match_case: Handle<CheckBox<M>>,
-    up: Handle<RadioButton<M>>,
+    up: Option<Handle<RadioButton<M>>>,
     next: Handle<Button<M>>,
     replace_button: Option<Handle<Button<M>>>,
     replace_all: Option<Handle<Button<M>>>,
@@ -132,7 +133,11 @@ impl<M: Send + Clone + 'static> FindDialog<M> {
             .whole_word
             .and_then(|handle| ui.get(handle))
             .is_some_and(|check| check.is_checked());
-        let direction = if ui.get(self.up).is_some_and(|radio| radio.is_checked()) {
+        let direction = if self
+            .up
+            .and_then(|handle| ui.get(handle))
+            .is_some_and(|radio| radio.is_checked())
+        {
             FindDirection::Up
         } else {
             FindDirection::Down
@@ -234,10 +239,10 @@ impl<M: Send + Clone + 'static> Ui<M> {
             .border(BorderStyle::Dialog)
             .help(true);
 
-        let (case_y, word_y, group, up_pos, down_pos) = if themed {
-            ((7, 64), (7, 46), (161, 43, 102, 45), (167, 65), (208, 65))
+        let (word_pos, group, up_pos, down_pos) = if themed {
+            ((7, 46), (161, 43, 102, 45), (167, 63), (207, 63))
         } else {
-            ((8, 71), (8, 49), (161, 46, 103, 45), (173, 66), (205, 66))
+            ((8, 49), (161, 46, 103, 45), (168, 64), (206, 64))
         };
         let dy = if themed { 1 } else { 0 };
         let dx = if !themed && replace { 1 } else { 0 };
@@ -266,48 +271,70 @@ impl<M: Send + Clone + 'static> Ui<M> {
             replace_field = Some(field);
         }
 
-        let (case_x, case_y_single) = if options.show_whole_word {
-            case_y
-        } else {
-            (case_y.0, 69)
-        };
         let whole_word = options.show_whole_word.then(|| {
             form.add(
                 CheckBox::new("Match &whole word only")
                     .checked(options.whole_word)
-                    .bounds(word_y.0, if replace { 86 } else { word_y.1 }, 155, 17),
+                    .bounds(word_pos.0, if replace { 86 } else { word_pos.1 }, 155, 17),
             )
         });
+        // The Notepad template has one check row; the WordPad template adds the whole-word
+        // row above it and moves Match case down by the extra row.
+        let (case_x, case_y) = if replace {
+            let y = if options.show_whole_word {
+                if themed { 105 } else { 104 }
+            } else if themed {
+                103
+            } else {
+                102
+            };
+            (if themed { 8 } else { 9 }, y)
+        } else if options.show_whole_word {
+            (6, if themed { 65 } else { 71 })
+        } else {
+            (6, if themed { 70 } else { 69 })
+        };
         let match_case = form.add(
             CheckBox::new("Match &case")
                 .checked(options.match_case)
-                .bounds(
-                    case_x + dx,
-                    (if replace { 104 } else { case_y_single }) + dy,
-                    120,
-                    17,
-                ),
+                .bounds(case_x, case_y, 120, 17),
         );
 
-        form.add(GroupBox::new("Direction").bounds(group.0 + dx, group.1 + dy, group.2, group.3));
-        let up = form.add(
-            RadioButton::new("&Up")
-                .checked(options.direction == FindDirection::Up)
-                .bounds(up_pos.0 + dx, up_pos.1 + dy, 40, 17),
-        );
-        let _down = form.add(
-            RadioButton::new("&Down")
-                .checked(options.direction == FindDirection::Down)
-                .bounds(down_pos.0 + dx, down_pos.1 + dy, 45, 17),
-        );
+        let up = if replace {
+            None
+        } else {
+            form.add(GroupBox::new("Direction").bounds(
+                group.0 + dx,
+                group.1 + dy,
+                group.2,
+                group.3,
+            ));
+            let up = form.add(
+                RadioButton::new("&Up")
+                    .checked(options.direction == FindDirection::Up)
+                    .bounds(up_pos.0 + dx, up_pos.1 + dy, 40, 17),
+            );
+            let _down = form.add(
+                RadioButton::new("&Down")
+                    .checked(options.direction == FindDirection::Down)
+                    .bounds(down_pos.0 + dx, down_pos.1 + dy, 48, 17),
+            );
+            Some(up)
+        };
 
         let (button_x, button_width) = if replace { (262, 73) } else { (273, 75) };
-        let next_y = if replace { 8 } else { 9 };
+        let next_y = if replace {
+            8
+        } else if themed {
+            9
+        } else {
+            8
+        };
         let next = form.add(
             Button::new("&Find Next")
                 .default(true)
                 .enabled(!options.find_what.is_empty())
-                .bounds(button_x + dx, next_y + dy, button_width, 21)
+                .bounds(button_x + dx, next_y + dy, button_width, 23)
                 .on_click(message(FindAction::FindNext)),
         );
         if replace {
@@ -315,7 +342,7 @@ impl<M: Send + Clone + 'static> Ui<M> {
                 form.add(
                     Button::new("&Replace")
                         .enabled(!options.find_what.is_empty())
-                        .bounds(button_x + dx, 35 + dy, button_width, 21)
+                        .bounds(button_x + dx, 35 + dy, button_width, 23)
                         .on_click(message(FindAction::Replace)),
                 ),
             );
@@ -323,7 +350,7 @@ impl<M: Send + Clone + 'static> Ui<M> {
                 form.add(
                     Button::new("Replace &All")
                         .enabled(!options.find_what.is_empty())
-                        .bounds(button_x + dx, 63 + dy, button_width, 21)
+                        .bounds(button_x + dx, 63 + dy, button_width, 23)
                         .on_click(message(FindAction::ReplaceAll)),
                 ),
             );
@@ -331,7 +358,20 @@ impl<M: Send + Clone + 'static> Ui<M> {
         form.add(
             Button::new("Cancel")
                 .cancel(true)
-                .bounds(button_x, if replace { 89 } else { 37 }, button_width, 21)
+                .bounds(
+                    button_x,
+                    if themed && replace {
+                        90
+                    } else if themed {
+                        38
+                    } else if replace {
+                        89
+                    } else {
+                        37
+                    },
+                    button_width,
+                    23,
+                )
                 .on_click(message(FindAction::Close)),
         );
         let form = form.id();

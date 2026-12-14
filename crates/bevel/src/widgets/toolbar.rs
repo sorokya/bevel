@@ -383,6 +383,19 @@ impl<M: 'static> ToolBar<M> {
         (height, widths)
     }
 
+    /// Each button's rectangle, relative to the toolbar. Exposed inside the crate so the
+    /// test harness can assert the measured common-dialog toolbar geometry.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn button_rects(
+        &self,
+        font: Option<&Font>,
+        style: TextStyle,
+        metrics: &ThemeMetrics,
+        command_bar: CommandBarStyle,
+    ) -> Vec<Rect> {
+        self.layout(font, style, metrics, command_bar)
+    }
+
     /// Each button's rectangle, relative to the toolbar.
     fn layout(
         &self,

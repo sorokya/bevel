@@ -86,6 +86,9 @@ pub struct FileDialogOptions {
     pub show_hidden: bool,
     /// Show "Open as read-only" (Open only).
     pub allow_read_only: bool,
+    /// Show Notepad's text-encoding row under the type row. Off by default: the row is the
+    /// app's own, not part of the Win32 template.
+    pub show_encoding: bool,
 }
 
 impl Default for FileDialogOptions {
@@ -99,6 +102,7 @@ impl Default for FileDialogOptions {
             view: FileView::List,
             show_hidden: false,
             allow_read_only: false,
+            show_encoding: false,
         }
     }
 }
@@ -148,6 +152,12 @@ impl FileDialogOptions {
 
     pub fn allow_read_only(mut self, allow: bool) -> Self {
         self.allow_read_only = allow;
+        self
+    }
+
+    /// Draws the application-specific Encoding row under the type row.
+    pub fn show_encoding(mut self, show: bool) -> Self {
+        self.show_encoding = show;
         self
     }
 }
@@ -321,9 +331,9 @@ impl<M: Send + Clone + 'static> FileDialog<M> {
             button_w,
             button_right,
         ) = if themed {
-            (4, 3, 32, 91, 63, 79, 36, 5, 85, 99, 195, 246, 75, 81)
+            (5, 3, 33, 91, 63, 79, 36, 5, 85, 99, 195, 246, 75, 80)
         } else {
-            (5, 4, 33, 89, 61, 79, 32, 5, 88, 98, 195, 246, 75, 81)
+            (4, 4, 33, 89, 61, 79, 32, 5, 88, 98, 195, 246, 75, 80)
         };
 
         let mut form = ui
@@ -376,8 +386,14 @@ impl<M: Send + Clone + 'static> FileDialog<M> {
         let toolbar = ToolBar::<M>::new()
             .align(crate::Align::None)
             .transparent(true)
+            .flat(!themed)
             .images(icons::toolbar_images())
-            .bounds(367, toolbar_y, 108, 22)
+            .bounds(
+                if themed { 367 } else { 371 },
+                if themed { toolbar_y } else { toolbar_y - 2 },
+                108,
+                22,
+            )
             .anchors(Anchors::LEFT | Anchors::TOP)
             .button(ToolButton::new("Back").image(0).hint("Back").enabled(false))
             .button(
@@ -431,7 +447,7 @@ impl<M: Send + Clone + 'static> FileDialog<M> {
 
         form.add(
             Label::new("File &name:")
-                .bounds(103, name_y + 3, 80, 17)
+                .bounds(102, name_y + 3, 80, 17)
                 .anchors(Anchors::LEFT | Anchors::BOTTOM),
         );
         let name = form.add(
@@ -452,7 +468,7 @@ impl<M: Send + Clone + 'static> FileDialog<M> {
             } else {
                 "Save as &type:"
             })
-            .bounds(103, filter_y + 3, 88, 17)
+            .bounds(102, filter_y + 3, 88, 17)
             .anchors(Anchors::LEFT | Anchors::BOTTOM),
         );
         let filters: Vec<String> = options.filters.iter().map(|f| f.label.clone()).collect();
@@ -468,6 +484,23 @@ impl<M: Send + Clone + 'static> FileDialog<M> {
                     message(FileDialogAction::FilterChanged(index.unwrap_or(0)))
                 }),
         );
+        if options.show_encoding {
+            let encoding_y = filter_y + if themed { 29 } else { 28 };
+            form.add(
+                Label::new("&Encoding:")
+                    .bounds(102, encoding_y + 3, 88, 17)
+                    .anchors(Anchors::LEFT | Anchors::BOTTOM),
+            );
+            form.add(
+                ComboBox::<M>::new()
+                    .style(ComboStyle::DropDownList)
+                    .items(["ANSI", "Unicode", "Unicode big endian", "UTF-8"])
+                    .selected(0)
+                    .drop_down_count(4)
+                    .bounds(field_x, encoding_y, field_w, 22)
+                    .anchors(Anchors::LEFT | Anchors::RIGHT | Anchors::BOTTOM),
+            );
+        }
 
         let read_only = options.allow_read_only.then(|| {
             form.add(
@@ -1045,15 +1078,12 @@ impl<M> PlacesBar<M> {
     }
 
     fn row(&self, index: usize, rect: Rect) -> Rect {
-        let count = self.places.len().max(1) as i32;
+        // The measured XP places toolbar uses fixed 71 px buttons with the fifth row
+        // clipped by the bar: the labels sit 71 px apart (105, 176, 247, 318, 389 on the
+        // 450 px dialog), not an even division of the column.
         let top = 4.min(rect.height / 4);
-        let height = ((rect.height - top) / count).max(1);
-        Rect::new(
-            rect.x,
-            rect.y + top + index as i32 * height,
-            rect.width,
-            height,
-        )
+        const ROW: i32 = 71;
+        Rect::new(rect.x, rect.y + top + index as i32 * ROW, rect.width, ROW)
     }
 
     fn index_at(&self, point: Point, rect: Rect) -> Option<usize> {
@@ -1115,9 +1145,12 @@ impl<M: 'static> WidgetImpl<M> for PlacesBar<M> {
                 } else {
                     cx.scheme.button_shadow
                 };
-                cx.list().fill_rect(row.inset(2), fill);
+                // The measured selection is one pixel wider on each side than the row and
+                // starts four rows above it, so its icon and label sit inside the box.
+                let panel = Rect::new(row.x + 2, row.y - 4, row.width, 69);
+                cx.list().fill_rect(panel.inset(2), fill);
                 cx.frame_rect(
-                    row.inset(1),
+                    panel.inset(1),
                     if themed {
                         crate::Color::rgb(0x7a98af)
                     } else {
@@ -1135,12 +1168,12 @@ impl<M: 'static> WidgetImpl<M> for PlacesBar<M> {
             if let Some(image) = images.get(index.min(images.len() - 1)) {
                 let x = row.x + (row.width - image.width() as i32) / 2;
                 cx.image(
-                    Rect::new(x, row.y + 8, image.width() as i32, image.height() as i32),
+                    Rect::new(x, row.y + 1, image.width() as i32, image.height() as i32),
                     image,
                 );
             }
             let lines = wrap_label(&place.label, 13);
-            let mut y = row.y + 46;
+            let mut y = row.y + 34;
             for line in lines.iter().take(2) {
                 let size = cx.measure(line, style);
                 cx.text(
