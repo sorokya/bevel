@@ -503,6 +503,16 @@ impl<M: 'static> DesignSurface<M> {
         self.snap = snap;
     }
 
+    /// The grid step in logical pixels.
+    pub fn grid_value(&self) -> i32 {
+        self.grid
+    }
+
+    /// Whether dragging and resizing round to the grid.
+    pub fn snap_on(&self) -> bool {
+        self.snap
+    }
+
     /// VS2005-style alignment guides against the other controls. Off by default: snaplines
     /// did not exist in 2002.
     pub fn guides(mut self, guides: bool) -> Self {

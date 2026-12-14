@@ -17,6 +17,7 @@
 
 mod glyphs;
 mod new_project;
+mod options;
 
 use bevel::{
     FileDialog, FileDialogAction, FileDialogOptions, FileDialogResult, FileFilter, FileSystem,
@@ -39,6 +40,7 @@ use bevel::{
 };
 
 use new_project::{Mode as NewItemMode, NewProjectAction, NewProjectDialog};
+use options::{OptionsAction, OptionsDialog, WorkbenchOptionsState};
 
 use glyphs::icon;
 
@@ -49,10 +51,6 @@ pub const WINDOW: (i32, i32) = (1120, 760);
 
 /// The right column's width (Solution Explorer above, Properties below).
 const RIGHT_WIDTH: i32 = 288;
-
-/// The code editor's line-number gutter.
-const GUTTER_WIDTH: i32 = 42;
-const GUTTER_TEXT_TOP: i32 = 3;
 
 /// The Start Page's fixed hit rectangles, in canvas coordinates: (x, y, width, height, key).
 const START_HITS: [(i32, i32, i32, i32, &str); 13] = [
@@ -294,6 +292,14 @@ pub enum Msg {
     NewItemAction(NewProjectAction),
     /// The New Project or New File dialog closed.
     NewItemResult(bevel::ModalResult),
+    /// Tools → Options opened the Options dialog.
+    ShowOptions,
+    /// A user action in the Options dialog.
+    Options(OptionsAction),
+    /// The Options dialog closed with OK or Cancel.
+    OptionsResult(bevel::ModalResult),
+    /// The nested Color dialog picked a colour for the Options dialog.
+    OptionsColorPicked(Color),
     OpenProject,
     Save,
     ShowFind,
@@ -399,7 +405,6 @@ pub struct Workbench {
     next_id: u32,
     /// The toolbar and tray glyph for a non-visual component.
     timer_glyph: Option<bevel::Image>,
-    gutter: Handle<Canvas<Msg>>,
     code: Handle<Memo<Msg>>,
     toolbox: Handle<TreeView<Msg>>,
     solution: Handle<TreeView<Msg>>,
@@ -426,8 +431,6 @@ pub struct Workbench {
     /// The arrangement Window → Reset Layout returns to.
     default_outer: Option<DockLayout>,
     /// What the gutter last drew, for the harness: its first display line and row count.
-    gutter_first: usize,
-    gutter_rows: usize,
     /// The code editor's fixed-width face, when the app found it.
     mono_font: Option<Font>,
     find: Option<FindDialog<Msg>>,
@@ -435,6 +438,11 @@ pub struct Workbench {
     file: Option<FileDialog<Msg>>,
     /// File → New → Project/File, while it is open.
     new_item: Option<NewProjectDialog>,
+    /// The committed Options settings and the modal dialog editing a copy.
+    options_state: WorkbenchOptionsState,
+    options: Option<OptionsDialog>,
+    /// The Options colour target: true for the foreground, false for the background.
+    options_color: Option<bool>,
     created_docs: Vec<Handle<DockPanel>>,
     next_project: u32,
     next_file: u32,
@@ -917,7 +925,7 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
         .submenu(
             "&Tools",
             Menu::new()
-                .item(item("&Options...", Msg::Status("Options")))
+                .item(item("&Options...", Msg::ShowOptions))
                 .item(item("&Debug Processes...", Msg::Status("Debug Processes")))
                 .separator()
                 .item(item(
@@ -2085,44 +2093,6 @@ impl Workbench {
         ui[self.status].set_text(0, "Redo");
     }
 
-    /// Repaints the code page's line-number gutter from the Memo's scroll position.
-    fn redraw_gutter(&mut self, ui: &mut Ui<Msg>) {
-        let scheme = ui.scheme().clone();
-        let first = ui[self.code].first_visible_line();
-        let line_height = ui[self.code].line_height().max(1);
-        let visible = ui[self.code].visible_lines().max(1) as usize;
-        let total = ui[self.code].lines().count().max(1);
-        let last = (first + visible - 1).min(total - 1);
-        let rows = if first <= last { last - first + 1 } else { 0 };
-        self.gutter_first = first;
-        self.gutter_rows = rows;
-        let digits = total.to_string().len().max(3);
-        let mut numbers = Vec::new();
-        if first <= last {
-            for line in first..=last {
-                let number = format!("{:>digits$}", line + 1);
-                let width = match &self.mono_font {
-                    Some(font) => ui.text_size_with(font, &number, 10, false).width,
-                    None => ui.text_size(&number, false).width,
-                };
-                numbers.push((
-                    GUTTER_TEXT_TOP + (line - first) as i32 * line_height,
-                    GUTTER_WIDTH - 6 - width,
-                    number,
-                ));
-            }
-        }
-        ui[self.gutter].draw(move |d| {
-            d.fill_rect(
-                Rect::new(GUTTER_WIDTH - 1, 0, 1, 10_000),
-                scheme.button_shadow,
-            );
-            for (y, x, number) in &numbers {
-                d.text(Point::new(*x, *y), number, scheme.gray_text);
-            }
-        });
-    }
-
     fn apply_theme(&mut self, ui: &mut Ui<Msg>, choice: ThemeChoice) {
         self.theme = choice;
         let old_face = ui.scheme().button_face;
@@ -2136,10 +2106,8 @@ impl Workbench {
             self.components[0].back_color = scheme.button_face;
         }
         ui[self.start].set_color(Some(scheme.window));
-        ui[self.gutter].set_color(Some(scheme.window));
         self.redraw_start(ui);
         self.sync_design(ui);
-        self.redraw_gutter(ui);
         self.refresh_inspector(ui);
         self.refresh_theme_menu(ui);
         let text = if choice == ThemeChoice::Classic {
@@ -2303,7 +2271,6 @@ impl Workbench {
         ui[self.code].set_caret(offset);
         ui[self.code].select(offset, offset);
         ui.focus(self.code);
-        self.redraw_gutter(ui);
         self.update_position(ui);
         ui[self.status].set_text(0, format!("Form1.cs ({line}, {})", column + 1));
     }
@@ -2365,7 +2332,6 @@ impl Workbench {
             }
             "project2" => {
                 ui.activate_panel(self.code_doc);
-                self.redraw_gutter(ui);
                 ui[self.status].set_text(0, "Opened MyFirstApp");
             }
             "open" => ui[self.status].set_text(0, "Open Project: not available in the demo"),
@@ -2504,6 +2470,60 @@ impl Workbench {
             return;
         }
         self.new_item = Some(NewProjectDialog::show(ui, self.form, mode));
+    }
+
+    fn show_options(&mut self, ui: &mut Ui<Msg>) {
+        if let Some(dialog) = &self.options
+            && ui.form_rect(dialog.form()).is_some()
+        {
+            return;
+        }
+        self.options = Some(OptionsDialog::show(
+            ui,
+            self.form,
+            &self.options_state,
+            self.mono_font.clone(),
+        ));
+    }
+
+    /// Opens the Color dialog for the selected element's foreground or background.
+    fn open_options_color(&mut self, ui: &mut Ui<Msg>, foreground: bool) {
+        let Some(dialog) = &self.options else {
+            return;
+        };
+        let style = dialog.state().elements[dialog.selected()];
+        self.options_color = Some(foreground);
+        ui.color_dialog(
+            dialog.form(),
+            if foreground { style.fg } else { style.bg },
+            Msg::OptionsColorPicked,
+        );
+    }
+
+    /// Applies the Options dialog's committed pages.
+    fn apply_options(
+        &mut self,
+        ui: &mut Ui<Msg>,
+        state: WorkbenchOptionsState,
+        font: Option<Font>,
+    ) {
+        self.options_state = state.clone();
+        ui[self.status].set_visible(state.show_status);
+        if let Some(memo) = ui.get(self.code) {
+            if let Some(font) = &font {
+                memo.set_font(font.clone());
+            }
+            memo.set_font_size(state.font_size);
+            memo.set_line_numbers(state.line_numbers);
+            memo.set_word_wrap(state.word_wrap);
+            memo.set_tab_stops(state.tab_size);
+            memo.set_highlighter(Some(options::highlighter(&state)));
+        }
+        if let Some(surface) = ui.get(self.surface) {
+            surface.set_grid(Some(state.grid));
+            surface.set_snap(state.snap);
+        }
+        ui[self.status].set_text(0, "Options applied");
     }
 
     fn create_project(
@@ -2883,18 +2903,11 @@ impl Application for Workbench {
             DockPanel::new("Form1.cs").id("code"),
             Panel::new().bevel_outer(Bevel::None),
         );
-        let mut gutter = Canvas::new()
-            .align(Align::Left)
-            .bounds(0, 0, GUTTER_WIDTH, 0)
-            .color(scheme.window)
-            .on_resize(|_| Msg::CodeScrolled);
-        if let Some(font) = &mono {
-            gutter = gutter.font(font.clone()).font_size(10);
-        }
-        let gutter = form.add_to(code_page, gutter);
         let mut editor = Memo::new(code_text)
             .align(Align::Client)
             .word_wrap(false)
+            .line_numbers(true)
+            .tab_stops(8)
             .scroll_bars(ScrollBars::Both)
             .want_tab(true)
             .on_scroll(|| Msg::CodeScrolled)
@@ -3156,7 +3169,6 @@ impl Application for Workbench {
             redo: Vec::new(),
             next_id: 6,
             timer_glyph: images.get(icon::TIMER).cloned(),
-            gutter,
             code,
             toolbox,
             solution,
@@ -3179,13 +3191,14 @@ impl Application for Workbench {
             build_timer: None,
             build_step: 0,
             default_outer: None,
-            gutter_first: 0,
-            gutter_rows: 0,
             mono_font: mono,
             find: None,
             replace: None,
             file: None,
             new_item: None,
+            options_state: WorkbenchOptionsState::default(),
+            options: None,
+            options_color: None,
             created_docs: Vec::new(),
             next_project: 2,
             next_file: 2,
@@ -3400,7 +3413,6 @@ impl Application for Workbench {
         app.redraw_start(ui);
         app.sync_design(ui);
         app.refresh_edit_menu(ui);
-        app.redraw_gutter(ui);
         app.refresh_theme_menu(ui);
         app
     }
@@ -3454,6 +3466,42 @@ impl Application for Workbench {
                         NewItemMode::Project => self.create_project(template, &name, &location, ui),
                         NewItemMode::File => self.create_file(template, &name, ui),
                     }
+                }
+            }
+            Msg::ShowOptions => self.show_options(ui),
+            Msg::Options(action) => {
+                match &action {
+                    OptionsAction::CustomForeground => self.open_options_color(ui, true),
+                    OptionsAction::CustomBackground => self.open_options_color(ui, false),
+                    OptionsAction::Foreground(Some(row)) if *row >= options::PALETTE.len() => {
+                        self.open_options_color(ui, true);
+                    }
+                    OptionsAction::Background(Some(row)) if *row >= options::PALETTE.len() => {
+                        self.open_options_color(ui, false);
+                    }
+                    _ => {}
+                }
+                if let Some(dialog) = &mut self.options {
+                    dialog.handle(action, ui);
+                    if let Some(message) = options::take_message(dialog) {
+                        ui[self.status].set_text(0, format!("Options: {message}"));
+                    }
+                }
+            }
+            Msg::OptionsResult(result) => {
+                let Some(dialog) = self.options.take() else {
+                    return;
+                };
+                if result == bevel::ModalResult::Ok {
+                    let state = dialog.state().clone();
+                    let font = dialog.chosen_font();
+                    self.apply_options(ui, state, font);
+                }
+            }
+            Msg::OptionsColorPicked(color) => {
+                let target = self.options_color.take();
+                if let (Some(dialog), Some(foreground)) = (&mut self.options, target) {
+                    dialog.set_custom_color(foreground, color, ui);
                 }
             }
             Msg::OpenProject => {
@@ -3637,9 +3685,6 @@ impl Application for Workbench {
                 self.refresh_view_checks(ui);
             }
             Msg::DockActivate(id) => {
-                if id == "code" {
-                    self.redraw_gutter(ui);
-                }
                 ui[self.status].set_text(0, id);
             }
             Msg::DockState(id, state) => {
@@ -3727,7 +3772,6 @@ impl Application for Workbench {
                         }
                         "assembly" | "config" => {
                             ui.activate_panel(self.code_doc);
-                            self.redraw_gutter(ui);
                             ui[self.status].set_text(0, key);
                         }
                         _ => ui[self.status].set_text(0, "Solution Explorer"),
@@ -3789,9 +3833,8 @@ impl Application for Workbench {
             Msg::CodeChanged => {
                 ui.set_panel_dirty(self.code_doc, true);
                 self.update_position(ui);
-                self.redraw_gutter(ui);
             }
-            Msg::CodeScrolled => self.redraw_gutter(ui),
+            Msg::CodeScrolled => {}
             Msg::CodeCaret(_) => self.update_position(ui),
         }
     }

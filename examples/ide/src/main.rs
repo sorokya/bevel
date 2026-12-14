@@ -15,21 +15,25 @@
 //! code pages are live [`Memo`] widgets with the sample source, a line-number gutter and simple
 //! C++ colouring through [`Memo::highlighter`], in the fixed-width bevel Mono face.
 
+mod env_options;
 mod glyphs;
 mod new_items;
+mod project_options;
 
 use bevel::{
-    Align, Anchors, Application, Bevel, Button, Canvas, CheckBox, Color, Column, ComboBox,
-    ComboStyle, CompletionContext, CompletionItem, CompletionKind, CompletionStyle,
-    CompletionTrigger, DesignEvent, DesignId, DesignItem, DesignKeyboard, DesignSurface, DockHost,
-    DockPanel, DockPanelState, DockSide, DockSizes, Edit, Font, FontChoice, FormId, Handle, Key,
-    Label, ListItem, ListView, ListViewStyle, Memo, Menu, MenuItem, Modifiers, NodeId, PageControl,
-    Panel, Point, PropertyGrid, PropertyId, PropertyRow, Rect, ScrollBars, ScrollBox, Shortcut,
-    Signature, SignatureContext, Size, Span, StatusBar, StatusPanel, TabSheet, Theme, ToolBar,
-    ToolButton, TreeNode, TreeView, Ui, Value,
+    Align, Anchors, Application, Bevel, Button, CheckBox, Color, Column, ComboBox, ComboStyle,
+    CompletionContext, CompletionItem, CompletionKind, CompletionStyle, CompletionTrigger,
+    DesignEvent, DesignId, DesignItem, DesignKeyboard, DesignSurface, DockHost, DockPanel,
+    DockPanelState, DockSide, DockSizes, Edit, Font, FontChoice, FormId, Handle, Key, Label,
+    ListItem, ListView, ListViewStyle, Memo, Menu, MenuItem, Modifiers, NodeId, PageControl, Panel,
+    Point, PropertyGrid, PropertyId, PropertyRow, Rect, ScrollBars, ScrollBox, Shortcut, Signature,
+    SignatureContext, Size, Span, StatusBar, StatusPanel, TabSheet, Theme, ToolBar, ToolButton,
+    TreeNode, TreeView, Ui, Value,
 };
 
+use env_options::{EditorOptionsAction, EditorOptionsState, EnvironmentOptionsDialog};
 use new_items::{ItemKind, NewItemsAction, NewItemsDialog};
+use project_options::{ProjectOptionsAction, ProjectOptionsDialog, ProjectOptionsState};
 
 use bevel::{
     FileDialog, FileDialogAction, FileDialogOptions, FileDialogResult, FileFilter, FileSystem,
@@ -43,11 +47,6 @@ const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf
 
 /// The window's outer size. The snapshot harness and the browser test viewport match it.
 pub const WINDOW: (i32, i32) = (1040, 760);
-
-/// The code editor's line-number gutter: old IDE width, and the first text row. The built-in
-/// themes all put a Memo's first text line 3 px below its top.
-const GUTTER_WIDTH: i32 = 38;
-const GUTTER_TEXT_TOP: i32 = 3;
 
 /// The property rows the Object Inspector's Properties page shows, by id.
 mod prop {
@@ -260,6 +259,18 @@ pub enum Msg {
     NewItems(NewItemsAction),
     /// The New Items dialog closed with OK or Cancel.
     NewItemsResult(bevel::ModalResult),
+    /// Project → Options opened the Project Options dialog.
+    ShowProjectOptions,
+    /// A user action in the Project Options dialog.
+    ProjectOptions(ProjectOptionsAction),
+    /// The Project Options dialog closed with OK or Cancel.
+    ProjectOptionsResult(bevel::ModalResult),
+    /// Tools → Environment Options opened the Editor page.
+    ShowEditorOptions,
+    /// A user action in the Environment Options dialog.
+    EditorOptions(EditorOptionsAction),
+    /// The Environment Options dialog closed with OK or Cancel.
+    EditorOptionsResult(bevel::ModalResult),
     Save,
     ShowFind,
     ShowReplace,
@@ -357,13 +368,9 @@ pub struct Ide {
     next_id: u32,
     /// The non-visual component glyph.
     timer_glyph: Option<bevel::Image>,
-    code_gutter_cpp: Handle<Canvas<Msg>>,
-    code_gutter_h: Handle<Canvas<Msg>>,
     code_cpp: Handle<Memo<Msg>>,
     code_h: Handle<Memo<Msg>>,
     /// What each gutter last drew, for the harness: its first display line and row count.
-    gutter_first: [usize; 2],
-    gutter_rows: [usize; 2],
     components: Vec<Component>,
     selected: usize,
     output: Vec<[String; 4]>,
@@ -376,6 +383,12 @@ pub struct Ide {
     file: Option<FileDialog<Msg>>,
     /// File → New Items, while it is open.
     new_items: Option<NewItemsDialog>,
+    /// The committed project settings and the modal dialog editing a copy.
+    project_state: ProjectOptionsState,
+    project_options: Option<ProjectOptionsDialog>,
+    /// The committed editor colours/face and the modal dialog editing a copy.
+    editor_state: EditorOptionsState,
+    editor_options: Option<EnvironmentOptionsDialog>,
     /// Documents created by the New Items dialog, for the harness and the project tree.
     created_docs: Vec<Handle<DockPanel>>,
     next_unit: u32,
@@ -761,7 +774,9 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
                         .shortcut(Shortcut::new(Key::F(9), Modifiers::SHIFT)),
                 )
                 .item(item("&Syntax Check", Msg::Status("Syntax Check")))
-                .item(item("&Information", Msg::Status("Project Information"))),
+                .item(item("&Information", Msg::Status("Project Information")))
+                .separator()
+                .item(item("&Options...", Msg::ShowProjectOptions)),
         )
         .submenu(
             "&Run",
@@ -797,11 +812,8 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
         .submenu(
             "&Tools",
             Menu::new()
-                .item(item(
-                    "&Environment Options...",
-                    Msg::Status("Environment Options"),
-                ))
-                .item(item("&Editor Options...", Msg::Status("Editor Options")))
+                .item(item("&Environment Options...", Msg::ShowEditorOptions))
+                .item(item("&Editor Options...", Msg::ShowEditorOptions))
                 .item(item(
                     "&Debugger Options...",
                     Msg::Status("Debugger Options"),
@@ -1610,6 +1622,56 @@ impl Ide {
         self.new_items = Some(NewItemsDialog::show(ui, self.form));
     }
 
+    /// Opens Project → Options unless it is already up.
+    fn open_project_options(&mut self, ui: &mut Ui<Msg>) {
+        if let Some(dialog) = &self.project_options
+            && ui.form_rect(dialog.form()).is_some()
+        {
+            return;
+        }
+        self.project_options = Some(ProjectOptionsDialog::show(
+            ui,
+            self.form,
+            &self.project_state,
+        ));
+    }
+
+    /// Opens Tools → Environment Options on the Editor page unless it is already up.
+    fn open_editor_options(&mut self, ui: &mut Ui<Msg>) {
+        if let Some(dialog) = &self.editor_options
+            && ui.form_rect(dialog.form()).is_some()
+        {
+            return;
+        }
+        self.editor_options = Some(EnvironmentOptionsDialog::show(
+            ui,
+            self.form,
+            &self.editor_state,
+            self.mono_font.clone(),
+        ));
+    }
+
+    /// Applies the pending editor face, gutter and element colours to both live code panes.
+    fn apply_editor_options(
+        &mut self,
+        ui: &mut Ui<Msg>,
+        state: EditorOptionsState,
+        font: Option<Font>,
+    ) {
+        self.editor_state = state.clone();
+        for handle in [self.code_cpp, self.code_h] {
+            if let Some(memo) = ui.get(handle) {
+                if let Some(font) = &font {
+                    memo.set_font(font.clone());
+                }
+                memo.set_font_size(state.font_size);
+                memo.set_line_numbers(state.gutter);
+                memo.set_highlighter(Some(env_options::highlighter(&state)));
+            }
+        }
+        ui[self.status].set_text(3, "Editor options applied");
+    }
+
     /// Runs an object-repository item: design items add a document tab, code items add a
     /// `UnitN.cpp`/`UnitN.h` pair, and the wizards only report a status line.
     fn run_new_item(&mut self, item: new_items::Item, ui: &mut Ui<Msg>) {
@@ -1953,7 +2015,6 @@ impl Ide {
         let what = names.join(", ");
         ui[self.status].set_text(3, format!("Deleted {what}"));
         log::info!(target: "ide", "Deleted {what}");
-        self.redraw_gutters(ui);
     }
 
     /// The next free `Button1`-style name for a kind.
@@ -2016,7 +2077,6 @@ impl Ide {
             None => format!("{text}\n{line}"),
         };
         ui[self.code_h].set_text(new);
-        self.redraw_gutters(ui);
     }
 
     fn remove_declaration(&mut self, ui: &mut Ui<Msg>, name: &str) {
@@ -2048,7 +2108,6 @@ impl Ide {
         self.sync_design(ui);
         self.refresh_inspector(ui);
         self.refresh_edit_menu(ui);
-        self.redraw_gutters(ui);
     }
 
     fn undo(&mut self, ui: &mut Ui<Msg>) {
@@ -2071,57 +2130,6 @@ impl Ide {
         ui[self.status].set_text(3, "Redo");
     }
 
-    /// Repaints both line-number gutters from each Memo's current scroll position. Called on
-    /// the user-action `EditorScrolled` message, a page/theme change and at start-up.
-    fn redraw_gutters(&mut self, ui: &mut Ui<Msg>) {
-        self.redraw_gutter(ui, 0, self.code_gutter_cpp, self.code_cpp);
-        self.redraw_gutter(ui, 1, self.code_gutter_h, self.code_h);
-    }
-
-    fn redraw_gutter(
-        &mut self,
-        ui: &mut Ui<Msg>,
-        index: usize,
-        gutter: Handle<Canvas<Msg>>,
-        memo: Handle<Memo<Msg>>,
-    ) {
-        let scheme = ui.scheme().clone();
-        let first = ui[memo].first_visible_line();
-        let line_height = ui[memo].line_height().max(1);
-        let visible = ui[memo].visible_lines().max(1) as usize;
-        let total = ui[memo].lines().count().max(1);
-        // One number for each line the text area shows, never past the document's last line.
-        let last = (first + visible - 1).min(total - 1);
-        let rows = if first <= last { last - first + 1 } else { 0 };
-        self.gutter_first[index] = first;
-        self.gutter_rows[index] = rows;
-        let digits = total.to_string().len().max(3);
-        let mut numbers = Vec::new();
-        if first <= last {
-            for line in first..=last {
-                let number = format!("{:>digits$}", line + 1);
-                let width = match &self.mono_font {
-                    Some(font) => ui.text_size_with(font, &number, 10, false).width,
-                    None => ui.text_size(&number, false).width,
-                };
-                numbers.push((
-                    GUTTER_TEXT_TOP + (line - first) as i32 * line_height,
-                    GUTTER_WIDTH - 6 - width,
-                    number,
-                ));
-            }
-        }
-        ui[gutter].draw(move |d| {
-            d.fill_rect(
-                bevel::Rect::new(GUTTER_WIDTH - 1, 0, 1, 10_000),
-                scheme.button_shadow,
-            );
-            for (y, x, number) in &numbers {
-                d.text(Point::new(*x, *y), number, scheme.gray_text);
-            }
-        });
-    }
-
     fn apply_theme(&mut self, ui: &mut Ui<Msg>, choice: ThemeChoice) {
         self.theme = choice;
         let old_face = ui.scheme().button_face;
@@ -2134,11 +2142,8 @@ impl Ide {
         {
             self.components[0].color = scheme.button_face;
         }
-        ui[self.code_gutter_cpp].set_color(Some(scheme.window));
-        ui[self.code_gutter_h].set_color(Some(scheme.window));
         self.refresh_inspector(ui);
         self.sync_design(ui);
-        self.redraw_gutters(ui);
         self.refresh_theme_menu(ui);
         let text = if choice == ThemeChoice::Classic {
             // The initial status line, so switching back is pixel-identical to a fresh window.
@@ -2587,18 +2592,11 @@ impl Application for Ide {
             DockPanel::new("Unit1.cpp").id("cpp"),
             Panel::new().bevel_outer(Bevel::None),
         );
-        let mut gutter = Canvas::new()
-            .align(Align::Left)
-            .bounds(0, 0, GUTTER_WIDTH, 0)
-            .color(scheme.window)
-            .on_resize(|_| Msg::EditorScrolled);
-        if let Some(font) = &mono {
-            gutter = gutter.font(font.clone()).font_size(10);
-        }
-        let code_gutter_cpp = form.add_to(cpp_page, gutter);
         let mut editor = Memo::new(CPP_SOURCE.join("\r\n"))
             .align(Align::Client)
             .word_wrap(false)
+            .line_numbers(true)
+            .tab_stops(8)
             .scroll_bars(ScrollBars::Both)
             .want_tab(true)
             .on_scroll(|| Msg::EditorScrolled)
@@ -2618,18 +2616,11 @@ impl Application for Ide {
             DockPanel::new("Unit1.h").id("header"),
             Panel::new().bevel_outer(Bevel::None),
         );
-        let mut gutter = Canvas::new()
-            .align(Align::Left)
-            .bounds(0, 0, GUTTER_WIDTH, 0)
-            .color(scheme.window)
-            .on_resize(|_| Msg::EditorScrolled);
-        if let Some(font) = &mono {
-            gutter = gutter.font(font.clone()).font_size(10);
-        }
-        let code_gutter_h = form.add_to(header_page, gutter);
         let mut editor = Memo::new(HEADER_SOURCE.join("\r\n"))
             .align(Align::Client)
             .word_wrap(false)
+            .line_numbers(true)
+            .tab_stops(8)
             .scroll_bars(ScrollBars::Both)
             .want_tab(true)
             .on_scroll(|| Msg::EditorScrolled)
@@ -2709,12 +2700,8 @@ impl Application for Ide {
             redo: Vec::new(),
             next_id: 6,
             timer_glyph: images.get(icon::TIMER).cloned(),
-            code_gutter_cpp,
-            code_gutter_h,
             code_cpp,
             code_h,
-            gutter_first: [0; 2],
-            gutter_rows: [0; 2],
             components,
             selected: 0,
             output,
@@ -2723,6 +2710,10 @@ impl Application for Ide {
             replace: None,
             file: None,
             new_items: None,
+            project_state: ProjectOptionsState::default(),
+            project_options: None,
+            editor_state: EditorOptionsState::default(),
+            editor_options: None,
             created_docs: Vec::new(),
             next_unit: 2,
             next_form: 2,
@@ -2778,7 +2769,6 @@ impl Application for Ide {
         }
         ide.sync_design(ui);
         ide.refresh_edit_menu(ui);
-        ide.redraw_gutters(ui);
         ide.refresh_theme_menu(ui);
         ide
     }
@@ -2821,6 +2811,42 @@ impl Application for Ide {
                 ui[self.status].set_text(3, "New Unit");
             }
             Msg::ShowNewItems => self.open_new_items(ui),
+            Msg::ShowProjectOptions => self.open_project_options(ui),
+            Msg::ProjectOptions(action) => {
+                if let Some(dialog) = &mut self.project_options {
+                    dialog.handle(action, ui);
+                    if let Some(message) = dialog.message.take() {
+                        ui[self.status].set_text(3, message);
+                    }
+                }
+            }
+            Msg::ProjectOptionsResult(result) => {
+                let Some(dialog) = self.project_options.take() else {
+                    return;
+                };
+                if result == bevel::ModalResult::Ok {
+                    let state = dialog.state().clone();
+                    let summary = project_options::summary(&state);
+                    self.project_state = state;
+                    ui[self.status].set_text(3, summary);
+                }
+            }
+            Msg::ShowEditorOptions => self.open_editor_options(ui),
+            Msg::EditorOptions(action) => {
+                if let Some(dialog) = &mut self.editor_options {
+                    dialog.handle(action, ui);
+                }
+            }
+            Msg::EditorOptionsResult(result) => {
+                let Some(dialog) = self.editor_options.take() else {
+                    return;
+                };
+                if result == bevel::ModalResult::Ok {
+                    let state = dialog.state().clone();
+                    let font = dialog.chosen_font();
+                    self.apply_editor_options(ui, state, font);
+                }
+            }
             Msg::NewItems(action) => {
                 let Some(dialog) = &mut self.new_items else {
                     return;
@@ -2979,8 +3005,10 @@ impl Application for Ide {
                 ui[self.status].set_text(3, "Saved");
             }
             Msg::Run => {
-                self.log_message(ui, "Run", "Project1.exe is running.", "Project1", "1");
-                ui[self.status].set_text(3, "Running Project1...");
+                let title = self.project_state.title.clone();
+                let text = format!("{title}.exe is running.");
+                self.log_message(ui, "Run", &text, &title, "1");
+                ui[self.status].set_text(3, format!("Running {title}..."));
             }
             Msg::Pause => {
                 self.log_message(ui, "Run", "Paused at Unit1.cpp(12).", "Unit1.cpp", "12");
@@ -3004,9 +3032,6 @@ impl Application for Ide {
                 self.refresh_view_checks(ui);
             }
             Msg::DockActivate(id) => {
-                if id == "cpp" || id == "header" {
-                    self.redraw_gutters(ui);
-                }
                 ui[self.status].set_text(3, id);
             }
             Msg::DockState(id, state) => {
@@ -3093,12 +3118,10 @@ impl Application for Ide {
                         }
                         "cpp" => {
                             ui.activate_panel(self.cpp_doc);
-                            self.redraw_gutters(ui);
                             ui[self.status].set_text(3, "Unit1.cpp");
                         }
                         "header" => {
                             ui.activate_panel(self.header_doc);
-                            self.redraw_gutters(ui);
                             ui[self.status].set_text(3, "Unit1.h");
                         }
                         _ => ui[self.status].set_text(3, "Project Manager"),
@@ -3121,7 +3144,7 @@ impl Application for Ide {
                     + 1;
                 ui[self.status].set_text(0, format!("Ln {line}, Col {column}"));
             }
-            Msg::EditorScrolled => self.redraw_gutters(ui),
+            Msg::EditorScrolled => {}
             Msg::CodeChanged(header) => {
                 let doc = if header == 1 {
                     self.header_doc

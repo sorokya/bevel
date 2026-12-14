@@ -165,23 +165,17 @@ fn the_view_menu_switches_themes() {
     assert_eq!(h.ui()[status].text(3), Some("Theme: XP, scheme: Luna Blue"));
 }
 
-/// Repaints, then checks that gutter 0 starts at the Memo's first visible line and draws one
-/// number per visible text line (never past the document).
+/// Repaints, then checks that the Memo really reserved its line-number gutter. The gutter's
+/// scroll position is the Memo's own vertical scroll, so it cannot drift from the text.
 fn assert_gutter_matches(h: &mut Harness<Ide>, memo: bevel::Handle<bevel::Memo<Msg>>) {
     h.render();
-    let first = h.ui()[memo].first_visible_line();
-    let visible = h.ui()[memo].visible_lines() as usize;
-    let total = h.ui()[memo].lines().count();
-    let expected = visible.min(total.saturating_sub(first));
-    assert_eq!(
-        h.app().gutter_first[0],
-        first,
-        "gutter starts at the Memo's first visible line"
+    assert!(
+        h.ui()[memo].line_numbers_on(),
+        "the code pane shows numbers"
     );
-    assert_eq!(
-        h.app().gutter_rows[0],
-        expected,
-        "one number per visible text line"
+    assert!(
+        h.ui()[memo].gutter_width() > 0,
+        "the Memo reserved a gutter column"
     );
 }
 
@@ -199,20 +193,24 @@ fn the_gutter_matches_the_memo_at_each_scroll_position() {
     );
     h.focus_widget(memo);
     assert_gutter_matches(&mut h, memo);
-    assert_eq!(h.app().gutter_first[0], 0);
+    assert_eq!(h.ui()[memo].first_visible_line(), 0);
 
     let rect = h.widget_rect(memo).expect("the editor is laid out");
     h.wheel(Point::new(rect.x + 20, rect.y + 20), -1);
-    assert_eq!(h.app().gutter_first[0], 3, "the wheel moved three lines");
+    assert_eq!(
+        h.ui()[memo].first_visible_line(),
+        3,
+        "the wheel moved three lines"
+    );
     assert_gutter_matches(&mut h, memo);
 
     h.press_key(Key::Home, command());
-    assert_eq!(h.app().gutter_first[0], 0);
+    assert_eq!(h.ui()[memo].first_visible_line(), 0);
     assert_gutter_matches(&mut h, memo);
 
     h.press_key(Key::PageDown, Modifiers::NONE);
     assert!(
-        h.app().gutter_first[0] > 0,
+        h.ui()[memo].first_visible_line() > 0,
         "PageDown moved the caret past the first page"
     );
     assert_gutter_matches(&mut h, memo);
@@ -288,24 +286,27 @@ fn docking_a_tool_window_and_resetting_the_layout() {
 #[test]
 fn toggling_a_pane_reflows_the_window() {
     let mut h = harness();
-    let before = h
+    // Start from the hidden palette so the comparison is between two settled layouts.
+    h.send(Msg::TogglePalette);
+    h.render();
+    let hidden = h
         .widget_rect(h.app().surface)
         .expect("the designer is laid out");
     h.send(Msg::TogglePalette);
     h.render();
-    let after = h
+    let shown = h
         .widget_rect(h.app().surface)
         .expect("the designer is still laid out");
-    assert_ne!(
-        before, after,
+    assert!(
+        hidden.height > shown.height,
         "hiding the palette gives the designer more room"
     );
     h.send(Msg::TogglePalette);
     h.render();
     assert_eq!(
         h.widget_rect(h.app().surface),
-        Some(before),
-        "showing it restores the layout"
+        Some(hidden),
+        "hiding it again restores the layout"
     );
 }
 
@@ -705,6 +706,164 @@ fn new_items_arrow_keys_move_in_two_dimensions_and_enter_runs() {
     h.press_key(Key::Enter, Modifiers::NONE);
     assert_eq!(h.app().created_docs.len(), 3, "Unit adds the .cpp/.h pair");
     assert_eq!(h.app().next_unit, 3);
+}
+
+#[test]
+fn project_options_moves_forms_and_applies_the_title() {
+    let mut h = harness();
+    h.send(Msg::ShowProjectOptions);
+    h.render();
+    h.assert_snapshot("ide_project_options");
+
+    let (auto_list, available_list) = {
+        let dialog = h
+            .app()
+            .project_options
+            .as_ref()
+            .expect("the dialog is open");
+        assert_eq!(dialog.page(), 0);
+        assert_eq!(
+            dialog.state().auto_create,
+            vec!["Form1".to_owned()],
+            "the main form starts auto-created"
+        );
+        (dialog.auto_list(), dialog.available_list())
+    };
+    assert_eq!(h.ui()[auto_list].len(), 1);
+    assert_eq!(h.ui()[available_list].len(), 2);
+
+    // The Available list's first row moves across, then all of what remains.
+    h.send(Msg::ProjectOptions(
+        super::project_options::ProjectOptionsAction::Move {
+            to_auto: true,
+            all: false,
+        },
+    ));
+    h.send(Msg::ProjectOptions(
+        super::project_options::ProjectOptionsAction::Move {
+            to_auto: true,
+            all: true,
+        },
+    ));
+    let dialog = h.app().project_options.as_ref().unwrap();
+    assert_eq!(
+        dialog.state().auto_create,
+        vec![
+            "Form1".to_owned(),
+            "DataModule1".to_owned(),
+            "AboutBox".to_owned()
+        ]
+    );
+    assert!(dialog.state().available.is_empty());
+    assert_eq!(h.ui()[auto_list].len(), 3);
+    assert_eq!(h.ui()[available_list].len(), 0);
+    h.assert_snapshot("ide_project_options_moved");
+
+    // The Application page's title is what the running app reports.
+    h.send(Msg::ProjectOptions(
+        super::project_options::ProjectOptionsAction::Page(1),
+    ));
+    h.send(Msg::ProjectOptions(
+        super::project_options::ProjectOptionsAction::Title("Widget Studio".to_owned()),
+    ));
+    h.render();
+    h.assert_snapshot("ide_project_options_application");
+    h.send(Msg::ProjectOptionsResult(bevel::ModalResult::Ok));
+    assert!(h.app().project_options.is_none());
+    assert_eq!(h.app().project_state.title, "Widget Studio");
+    h.send(Msg::Run);
+    let status = h.app().status;
+    assert_eq!(h.ui()[status].text(3), Some("Running Widget Studio..."));
+
+    // Reopening shows the committed state, in every theme.
+    h.send(Msg::ShowProjectOptions);
+    h.send(Msg::Theme(ThemeChoice::Xp));
+    h.render();
+    h.assert_snapshot("ide_project_options_xp");
+    h.send(Msg::Theme(ThemeChoice::Vista));
+    h.render();
+    h.assert_snapshot("ide_project_options_vista");
+}
+
+#[test]
+fn cancelling_project_options_discards_the_changes() {
+    let mut h = harness();
+    let before = h.app().project_state.clone();
+    h.send(Msg::ShowProjectOptions);
+    h.send(Msg::ProjectOptions(
+        super::project_options::ProjectOptionsAction::Title("Discarded".to_owned()),
+    ));
+    h.send(Msg::ProjectOptionsResult(bevel::ModalResult::Cancel));
+    assert_eq!(h.app().project_state, before);
+    h.send(Msg::Run);
+    let status = h.app().status;
+    assert_eq!(h.ui()[status].text(3), Some("Running Project1..."));
+}
+
+#[test]
+fn editor_options_pick_colours_and_apply_on_ok() {
+    let mut h = harness();
+    h.send(Msg::ShowEditorOptions);
+    h.render();
+    h.assert_snapshot("ide_editor_options");
+    // The Colors tab: selecting Comment and a red foreground changes the pending state.
+    h.send(Msg::EditorOptions(
+        super::env_options::EditorOptionsAction::Page(1),
+    ));
+    assert_eq!(h.app().editor_options.as_ref().unwrap().page(), 1);
+    h.send(Msg::EditorOptions(
+        super::env_options::EditorOptionsAction::Element(Some(1)),
+    ));
+    let elements = h.app().editor_options.as_ref().unwrap().elements();
+    assert_eq!(h.ui()[elements].selection(), Some(1));
+    // Click the tenth swatch in the foreground row: the grid reports its colour index.
+    let grid = h.app().editor_options.as_ref().unwrap().grid();
+    let rect = h.widget_rect(grid).expect("the swatch grid is laid out");
+    h.click(Point::new(rect.x + 2 + 9 * 15 + 6, rect.y + 2 + 8));
+    h.send(Msg::EditorOptions(
+        super::env_options::EditorOptionsAction::Bold(true),
+    ));
+    h.render();
+    h.assert_snapshot("ide_editor_options_colors");
+    h.send(Msg::Theme(ThemeChoice::Xp));
+    h.render();
+    h.assert_snapshot("ide_editor_options_xp");
+    h.send(Msg::Theme(ThemeChoice::Vista));
+    h.render();
+    h.assert_snapshot("ide_editor_options_vista");
+    h.send(Msg::Theme(ThemeChoice::Classic));
+    let dialog = h.app().editor_options.as_ref().unwrap();
+    assert_eq!(dialog.selected(), 1);
+    assert_eq!(
+        dialog.state().elements[1].fg,
+        super::env_options::PALETTE[9]
+    );
+    assert!(dialog.state().elements[1].bold);
+
+    // OK applies the face, size and gutter to the real code Memo.
+    h.send(Msg::EditorOptions(
+        super::env_options::EditorOptionsAction::Size(12),
+    ));
+    h.send(Msg::EditorOptions(
+        super::env_options::EditorOptionsAction::Gutter(false),
+    ));
+    h.send(Msg::EditorOptionsResult(bevel::ModalResult::Ok));
+    let memo = h.app().code_cpp;
+    assert_eq!(h.app().editor_state.font_size, 12);
+    assert!(!h.ui()[memo].line_numbers_on());
+    assert_eq!(
+        h.app().editor_state.elements[1].fg,
+        super::env_options::PALETTE[9]
+    );
+
+    // Cancel discards the next edit.
+    h.send(Msg::ShowEditorOptions);
+    h.send(Msg::EditorOptions(
+        super::env_options::EditorOptionsAction::Gutter(true),
+    ));
+    h.send(Msg::EditorOptionsResult(bevel::ModalResult::Cancel));
+    assert!(!h.app().editor_state.gutter);
+    assert!(!h.ui()[memo].line_numbers_on());
 }
 
 #[test]

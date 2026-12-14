@@ -52,6 +52,9 @@ const BORDER: i32 = 2;
 const MARGIN: i32 = 1;
 /// Default tab stops, in space widths (Win32's edit control uses eight average characters).
 const TAB_STOPS: i32 = 8;
+/// The minimum and maximum width of the line-number gutter, in logical pixels.
+const GUTTER_MIN: i32 = 24;
+const GUTTER_MAX: i32 = 64;
 
 /// Makes input text use `\n` line breaks: `\r\n` and a lone `\r` become `\n`.
 fn normalize(text: &str) -> String {
@@ -323,11 +326,6 @@ fn advance(c: char, x: i32, tab: i32, font: Option<&Font>, style: TextStyle) -> 
     }
 }
 
-/// The width of a space, and the width of one tab stop.
-fn tab_width(font: Option<&Font>, style: TextStyle) -> i32 {
-    (measure(font, " ", style).width.max(1)) * TAB_STOPS
-}
-
 /// The caret x positions in `chars`, starting at 0. Tabs advance to the next stop.
 fn line_xs(chars: &[char], tab: i32, font: Option<&Font>, style: TextStyle) -> Vec<i32> {
     let mut xs = Vec::with_capacity(chars.len() + 1);
@@ -387,9 +385,21 @@ fn wrap_ranges(
 }
 
 impl Layout {
+    #[cfg(test)]
     fn new(text: &str, width: i32, word_wrap: bool, font: Option<&Font>, style: TextStyle) -> Self {
+        Self::with_tab_stops(text, width, word_wrap, font, style, TAB_STOPS)
+    }
+
+    fn with_tab_stops(
+        text: &str,
+        width: i32,
+        word_wrap: bool,
+        font: Option<&Font>,
+        style: TextStyle,
+        tab_stops: i32,
+    ) -> Self {
         let chars: Vec<char> = text.chars().collect();
-        let tab = tab_width(font, style);
+        let tab = (measure(font, " ", style).width.max(1)) * tab_stops.max(1);
         let mut lines = Vec::new();
         let mut logical = Vec::new();
         let mut logical_start = 0;
@@ -609,6 +619,8 @@ impl ContentStyle {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Frame {
     rect: Rect,
+    /// The line-number gutter, when the memo has one.
+    gutter: Option<Rect>,
     text: Rect,
     vbar: Option<Rect>,
     hbar: Option<Rect>,
@@ -621,6 +633,7 @@ impl Frame {
         scroll_bars: ScrollBars,
         word_wrap: bool,
         inset_text: bool,
+        gutter_width: i32,
     ) -> Self {
         let rect = Rect::new(0, 0, size.width.max(0), size.height.max(0));
         let content = Rect::new(
@@ -654,6 +667,14 @@ impl Frame {
         if horizontal {
             body.height -= BAR;
         }
+        let gutter = (gutter_width > 0).then(|| {
+            let width = gutter_width.min(body.width.max(1));
+            Rect::new(body.x, body.y, width, body.height.max(1))
+        });
+        if let Some(gutter) = gutter {
+            body.x += gutter.width;
+            body.width = (body.width - gutter.width).max(1);
+        }
         let text = if inset_text {
             Rect::new(
                 body.x + MARGIN,
@@ -666,13 +687,20 @@ impl Frame {
         };
         Self {
             rect,
+            gutter,
             text,
             vbar,
             hbar,
         }
     }
 
-    fn styled(size: Size, style: ContentStyle, scroll_bars: ScrollBars, word_wrap: bool) -> Self {
+    fn styled(
+        size: Size,
+        style: ContentStyle,
+        scroll_bars: ScrollBars,
+        word_wrap: bool,
+        gutter_width: i32,
+    ) -> Self {
         let m = style.margins;
         Self::new(
             size,
@@ -685,11 +713,12 @@ impl Frame {
             scroll_bars,
             word_wrap,
             style.inset_text,
+            gutter_width,
         )
     }
 
     fn classic(size: Size, scroll_bars: ScrollBars, word_wrap: bool) -> Self {
-        Self::styled(size, ContentStyle::classic(), scroll_bars, word_wrap)
+        Self::styled(size, ContentStyle::classic(), scroll_bars, word_wrap, 0)
     }
 }
 
@@ -737,6 +766,12 @@ pub struct Memo<M> {
     /// An app-chosen line pitch that replaces the face's cell height (a document font with
     /// tighter leading than its em metrics, say).
     line_pitch: Option<i32>,
+    /// Draw a right-aligned line-number gutter beside the text (VCL editors' gutter).
+    line_numbers: bool,
+    /// The gutter's width from the last paint, in logical pixels; zero when it is off.
+    gutter_width: Cell<i32>,
+    /// Tab stops, in space widths (Win32's edit control defaults to eight).
+    tab_stops: i32,
     /// Optional per-line syntax highlighting, called once per logical line when it is first
     /// painted after an edit.
     highlighter: Option<Highlighter>,
@@ -808,6 +843,9 @@ impl<M: 'static> Memo<M> {
             caret_rect: Cell::new(None),
             line_height: Cell::new(13),
             line_pitch: None,
+            line_numbers: false,
+            gutter_width: Cell::new(0),
+            tab_stops: TAB_STOPS,
             highlighter: None,
             highlight: RefCell::new(HighlightCache::default()),
             completion_source: None,
@@ -864,6 +902,51 @@ impl<M: 'static> Memo<M> {
     pub fn clear_line_pitch(&mut self) {
         self.line_pitch = None;
         self.caret_dirty.set(true);
+    }
+
+    /// Draws a right-aligned line-number gutter in the left margin, as the 2002 IDE
+    /// editors do. Off by default. The gutter follows the vertical scroll position, uses
+    /// the memo's own face, and widens with the document's line count.
+    pub fn line_numbers(mut self, show: bool) -> Self {
+        self.line_numbers = show;
+        self.caret_dirty.set(true);
+        self
+    }
+
+    /// Turns the line-number gutter on or off, silently.
+    pub fn set_line_numbers(&mut self, show: bool) {
+        if self.line_numbers != show {
+            self.line_numbers = show;
+            self.caret_dirty.set(true);
+        }
+    }
+
+    /// Whether the line-number gutter is on.
+    pub fn line_numbers_on(&self) -> bool {
+        self.line_numbers
+    }
+
+    /// The width of the line-number gutter from the last paint (zero when it is off).
+    pub fn gutter_width(&self) -> i32 {
+        self.gutter_width.get()
+    }
+
+    /// Sets the tab stops, in space widths (the default is eight, as in Win32's edit).
+    pub fn tab_stops(mut self, stops: i32) -> Self {
+        self.tab_stops = stops.max(1);
+        self.caret_dirty.set(true);
+        self
+    }
+
+    /// Sets the tab stops, silently.
+    pub fn set_tab_stops(&mut self, stops: i32) {
+        self.tab_stops = stops.max(1);
+        self.caret_dirty.set(true);
+    }
+
+    /// The tab stops, in space widths.
+    pub fn tab_stops_value(&self) -> i32 {
+        self.tab_stops
     }
 
     /// Whether Tab inserts a tab (VCL's `TMemo.WantTabs`). Off by default: Tab moves the
@@ -1508,7 +1591,14 @@ impl<M: 'static> Memo<M> {
     }
 
     fn layout_for(&self, width: i32, font: Option<&Font>, style: TextStyle) -> Layout {
-        let mut layout = Layout::new(self.text.text(), width, self.word_wrap, font, style);
+        let mut layout = Layout::with_tab_stops(
+            self.text.text(),
+            width,
+            self.word_wrap,
+            font,
+            style,
+            self.tab_stops,
+        );
         if let Some(pitch) = self.line_pitch {
             layout.line_height = pitch.max(1);
         }
@@ -1524,6 +1614,7 @@ impl<M: 'static> Memo<M> {
             self.content_style.get(),
             self.scroll_bars,
             self.word_wrap,
+            self.gutter_width.get(),
         );
         if self.frame.get() != frame {
             self.frame.set(frame);
@@ -1893,6 +1984,34 @@ impl<M: 'static> Memo<M> {
         true
     }
 
+    /// Paints the line-number gutter: a separator on its right edge and one right-aligned
+    /// logical line number for each visible display line, following the vertical scroll.
+    fn paint_gutter(&self, cx: &mut PaintCx<'_>, layout: &Layout, gutter: Rect) {
+        let origin = cx.rect.origin();
+        let scheme = cx.scheme;
+        cx.list().fill_rect(gutter.translate(origin), scheme.window);
+        cx.list().fill_rect(
+            Rect::new(
+                origin.x + gutter.right() - 1,
+                origin.y + gutter.y,
+                1,
+                gutter.height,
+            ),
+            scheme.button_shadow,
+        );
+        let pos = self.vscroll.get().pos().max(0) as usize;
+        let visible = (gutter.height / layout.line_height).max(1) as usize;
+        for index in pos..(pos + visible).min(layout.lines.len()) {
+            let number = (index + 1).to_string();
+            let width = cx.measure(&number, cx.ui_style()).width;
+            let point = Point::new(
+                origin.x + gutter.right() - 5 - width,
+                origin.y + gutter.y + (index - pos) as i32 * layout.line_height + 1,
+            );
+            cx.text(point, &number, scheme.gray_text, cx.ui_style(), None);
+        }
+    }
+
     /// Paints the text, its selection and the composition text, then the bars and caret.
     fn paint_text(&self, cx: &mut PaintCx<'_>, layout: &Layout) {
         self.paint_font.replace(cx.text.font.cloned());
@@ -2126,12 +2245,33 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
         let before = self.frame.get();
         self.content_style.set(style);
         self.refresh_frame();
-        if self.frame.get().rect.size() != rect.size() {
+        // The gutter width follows the document's line count and the memo's face, so it is
+        // computed here, once per paint, rather than per frame.
+        let gutter_width = if self.line_numbers {
+            let digits = self
+                .text
+                .text()
+                .split('\n')
+                .count()
+                .to_string()
+                .len()
+                .max(2);
+            let sample = "0".repeat(digits);
+            let width = cx.measure(&sample, cx.ui_style()).width + 12;
+            width.clamp(GUTTER_MIN, GUTTER_MAX)
+        } else {
+            0
+        };
+        self.gutter_width.set(gutter_width);
+        if self.frame.get().rect.size() != rect.size()
+            || self.frame.get().gutter.is_some() != (gutter_width > 0)
+        {
             self.frame.set(Frame::styled(
                 rect.size(),
                 style,
                 self.scroll_bars,
                 self.word_wrap,
+                gutter_width,
             ));
         }
         if self.frame.get() != before {
@@ -2139,6 +2279,9 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
         }
         let frame = self.frame.get();
         let layout = self.sync_scrolls(cx.text.font, cx.ui_style());
+        if let Some(gutter) = frame.gutter {
+            self.paint_gutter(cx, &layout, gutter);
+        }
         if self.caret_dirty.get() {
             self.ensure_caret_visible(&layout, cx.text.font, cx.ui_style());
             self.caret_dirty.set(false);

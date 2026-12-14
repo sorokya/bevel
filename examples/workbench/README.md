@@ -67,6 +67,18 @@ View to reopen a closed pane, and Window → Reset Layout to restore the default
   document; New File opens the chosen file kind. The measurements and derived details are in
   [docs/milestones/M6.md](../../docs/milestones/M6.md).
 
+- **Tools → Options…** is the VS.NET 2002 category-tree dialog: Environment (General,
+  Documents, Dynamic Help, Fonts and Colors, Help, International Settings, Keyboard, Projects
+  and Solutions, Task List, Web Browser), Source Control, Text Editor (All Languages, C#),
+  Debugging, HTML Designer, Projects and Windows Forms Designer. The right page follows the
+  tree. General, Fonts and Colors, All Languages and Windows Forms Designer are real:
+  tabbed/MDI, status bar and recent-files settings; Show settings for, the fixed-width-marked
+  font and size, Display items, Item foreground/background with Custom… opening the Color
+  dialog, Bold and a live sample; line numbers, word wrap, tab/indent size and spaces/tabs;
+  and the grid size plus snap-to-grid. OK applies the status bar, code face/colours, gutter,
+  word wrap, tab stops and designer grid/snap; every other leaf is a titled placeholder, and
+  Cancel discards.
+
 `GAPS.md` lists everything the real environment does that this demo cannot, with an API
 suggestion for each, and separates the gaps this example closed in bevel from the ones it only
 documents.
@@ -187,7 +199,10 @@ and Vista UI faces and OFL-1.1 for the Vista menu/caption faces and bevel Mono. 
   solution row, and the second toolbar button switches the templates to small icons
   (`workbench_new_project`, `workbench_new_project_more`, `workbench_new_project_small`);
   OK adds a project node with its files and opens `Form1.cs`; the New File dialog opens a
-  document (`workbench_new_file`).
+  document (`workbench_new_file`);
+- Tools → Options switches pages through the category tree, selects an element and sets its
+  foreground and Bold, shows a placeholder page title, applies line numbers/word wrap/tab
+  stops and the designer grid/snap on OK, and discards on Cancel (snapshots in every theme).
 
 `cargo xtask web-test` runs `tests/web/workbench.spec.ts` in Chromium (WebGL2 and WebGPU): the
 first frame, opening the designer from the Start Page, selecting button1, View → Theme → XP,

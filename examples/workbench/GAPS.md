@@ -263,3 +263,24 @@ and there is no on-disk project writer or template wizard.
 **Needed API.** No new widget API for the dialog shape. The missing pieces are a folder-picker
 common dialog, a form-resize request (the same gap as the expanding Color dialog), and app
 model work for a real project system.
+
+### 15. The rest of the VS.NET Options tree
+
+**Real behaviour.** The Options dialog's tree holds dozens of pages across Environment,
+Source Control, Text Editor, Debugging, HTML Designer, Projects, Windows Forms Designer and
+more. Each page persists independently, some pages have nested sub-pages, and a "Show all
+settings" check reveals the full list.
+
+**Now.** `examples/workbench/src/options.rs` builds the category tree with the generic
+descriptive names and implements Environment > General, Environment > Fonts and Colors, Text
+Editor > All Languages and Windows Forms Designer. OK applies the status bar, the code Memo's
+face/colours/gutter/word wrap/tab stops and the `DesignSurface` grid/snap; Custom… opens the
+real Color dialog, and Use Defaults restores the original text-editor palette. Every other
+leaf selects a placeholder page titled after its node.
+
+**Still wanted.** A settings store with per-page persistence (and the real pages behind the
+placeholders), bold fixed-width entries inside the font ComboBox (the demo marks the mono face
+with a "(fixed width)" suffix because `ComboBox` has no per-item style), and tabbed/MDI window
+management behind the General page's layout radio. No new widget API is required for the
+dialog shell: it is a `TreeView`, `Panel` pages, `ComboBox`, `ListBox`, `SpinEdit`, `CheckBox`,
+`RadioButton`, `Memo`, `Label`, `Button` and `Canvas` swatch.

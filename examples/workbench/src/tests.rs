@@ -352,20 +352,22 @@ fn the_gutter_follows_the_code_page() {
     h.ui().activate_panel(code_doc);
     h.render();
     assert_eq!(h.ui()[code].line_height(), 15, "10 pt bevel Mono");
-    let first = h.ui()[code].first_visible_line();
-    let visible = h.ui()[code].visible_lines() as usize;
-    let total = h.ui()[code].lines().count();
-    assert_eq!(h.app().gutter_first, first);
-    assert_eq!(
-        h.app().gutter_rows,
-        visible.min(total.saturating_sub(first))
+    assert!(
+        h.ui()[code].line_numbers_on(),
+        "the code pane shows numbers"
+    );
+    assert!(
+        h.ui()[code].gutter_width() > 0,
+        "the Memo reserved a gutter column"
     );
     h.focus_widget(code);
     h.press_key(Key::End, command());
-    assert!(h.app().gutter_first > 0, "the end scrolls the page");
+    assert!(
+        h.ui()[code].first_visible_line() > 0,
+        "the end scrolls the page"
+    );
     h.render();
-    let first = h.ui()[code].first_visible_line();
-    assert_eq!(h.app().gutter_first, first);
+    assert!(h.ui()[code].gutter_width() > 0);
 }
 
 #[test]
@@ -732,6 +734,119 @@ fn new_project_creates_a_solution_node_and_opens_the_main_file() {
         h.ui()[status].text(0),
         Some("Created project MyApp at C:\\Projects")
     );
+}
+
+#[test]
+fn options_tree_switches_pages_and_swatches_the_selected_element() {
+    let mut h = harness();
+    h.send(Msg::ShowOptions);
+    h.render();
+    h.assert_snapshot("workbench_options");
+    let tree = h.app().options.as_ref().unwrap().tree();
+    assert_eq!(
+        h.app().options.as_ref().unwrap().page(),
+        super::options::Page::General
+    );
+    let fonts = h.ui()[tree].find("fonts").expect("Fonts and Colors node");
+    h.send(Msg::Options(super::options::OptionsAction::Tree(Some(
+        fonts,
+    ))));
+    h.render();
+    h.assert_snapshot("workbench_options_fonts");
+    let dialog = h.app().options.as_ref().unwrap();
+    assert_eq!(dialog.page(), super::options::Page::Fonts);
+
+    // Keyword is the third row; a grey foreground and bold affect the pending state and
+    // the live sample.
+    h.send(Msg::Options(super::options::OptionsAction::Element(Some(
+        2,
+    ))));
+    let elements = h.app().options.as_ref().unwrap().elements();
+    assert_eq!(h.ui()[elements].selection(), Some(2));
+    h.send(Msg::Options(super::options::OptionsAction::Foreground(
+        Some(8),
+    )));
+    h.send(Msg::Options(super::options::OptionsAction::Bold(true)));
+    let dialog = h.app().options.as_ref().unwrap();
+    assert_eq!(dialog.selected(), 2);
+    let keyword = dialog.state().elements[2];
+    assert_eq!(keyword.fg, super::options::PALETTE[8].1);
+    assert!(keyword.bold);
+    h.send(Msg::Theme(ThemeChoice::Xp));
+    h.render();
+    h.assert_snapshot("workbench_options_xp");
+    h.send(Msg::Theme(ThemeChoice::Vista));
+    h.render();
+    h.assert_snapshot("workbench_options_vista");
+    h.send(Msg::Theme(ThemeChoice::Classic));
+    h.render();
+
+    // A placeholder page shows its own title.
+    let documents = h.ui()[tree].find("documents").expect("Documents node");
+    h.send(Msg::Options(super::options::OptionsAction::Tree(Some(
+        documents,
+    ))));
+    h.render();
+    assert_eq!(
+        h.app().options.as_ref().unwrap().page(),
+        super::options::Page::Placeholder
+    );
+    h.assert_snapshot("workbench_options_placeholder");
+    h.send(Msg::OptionsResult(bevel::ModalResult::Cancel));
+}
+
+#[test]
+fn options_apply_on_ok_and_discard_on_cancel() {
+    let mut h = harness();
+    let before = h.app().options_state.clone();
+    h.send(Msg::ShowOptions);
+    h.send(Msg::Options(super::options::OptionsAction::Page(2)));
+    h.send(Msg::Options(super::options::OptionsAction::LineNumbers(
+        false,
+    )));
+    h.send(Msg::Options(super::options::OptionsAction::WordWrap(true)));
+    h.send(Msg::Options(super::options::OptionsAction::TabSize(4)));
+    h.send(Msg::OptionsResult(bevel::ModalResult::Ok));
+    let code = h.app().code;
+    assert!(!h.ui()[code].line_numbers_on());
+    assert!(h.ui()[code].word_wrap_on());
+    assert_eq!(h.ui()[code].tab_stops_value(), 4);
+    assert!(!h.app().options_state.line_numbers);
+
+    // The status bar follows Environment > General.
+    let status = h.app().status;
+    h.send(Msg::ShowOptions);
+    h.send(Msg::Options(super::options::OptionsAction::ShowStatus(
+        false,
+    )));
+    h.send(Msg::OptionsResult(bevel::ModalResult::Ok));
+    assert!(!h.ui()[status].is_visible());
+    h.send(Msg::ShowOptions);
+    h.send(Msg::Options(super::options::OptionsAction::ShowStatus(
+        true,
+    )));
+    h.send(Msg::OptionsResult(bevel::ModalResult::Ok));
+    assert!(h.ui()[status].is_visible());
+
+    // The designer page drives the surface's grid and snapping.
+    h.send(Msg::ShowOptions);
+    h.send(Msg::Options(super::options::OptionsAction::Page(3)));
+    h.send(Msg::Options(super::options::OptionsAction::Grid(12)));
+    h.send(Msg::Options(super::options::OptionsAction::Snap(false)));
+    h.send(Msg::OptionsResult(bevel::ModalResult::Ok));
+    let surface = h.app().surface;
+    assert_eq!(h.ui()[surface].grid_value(), 12);
+    assert!(!h.ui()[surface].snap_on());
+
+    // Cancel leaves the committed state alone.
+    h.send(Msg::ShowOptions);
+    h.send(Msg::Options(super::options::OptionsAction::LineNumbers(
+        true,
+    )));
+    h.send(Msg::OptionsResult(bevel::ModalResult::Cancel));
+    assert!(!h.app().options_state.line_numbers);
+    assert!(!h.ui()[code].line_numbers_on());
+    assert_ne!(h.app().options_state, before);
 }
 
 #[test]

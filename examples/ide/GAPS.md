@@ -462,3 +462,42 @@ open.
 `ListView`, `RadioButton`, `Button` and `Menu`. The missing pieces are app/model work (a
 repository store and wizard pages) and `ListView` Details sorting (column clicks are exposed
 through `on_column_click`, but sorting is app-side).
+
+### 33. Project Options beyond the demo's model
+
+**Real behaviour.** C++Builder's Project Options dialog writes every page into the project
+file: the Forms page's main form and auto-create list, Application title/help/icon, compiler
+and linker switches, include/lib/object/output paths, conditional defines, version resource
+keys, runtime packages and IDL/assembler settings. The Default check box also writes the
+current pages to the default-project template, and node-level options override individual
+units.
+
+**Now.** `examples/ide/src/project_options.rs` recreates the dialog with twelve neutral tabs,
+the Forms page's real dual-list mover and main-form combo, and an Application title that
+reaches the demo's Run message. Every other page is representative: the compiler radios and
+warning checks, paths and package list are editable controls with no build behind them, Load
+Icon and the path Browse buttons report a status line, and Default is a check box only.
+
+**Still wanted.** A project model and writer for every page, a node-level override dialog, an
+icon picker, and a folder picker for the directory rows. The dialog itself needs no new widget
+API; it uses `PageControl`, `ComboBox`, `ListBox`, `Edit`, `CheckBox`, `RadioButton`, `Label`,
+`GroupBox` and `Button`.
+
+### 34. Environment Options beyond the Editor page
+
+**Real behaviour.** C++Builder's Environment Options has pages for editor display and colours,
+code insight, form designer, palette, library, environment variables, explorer, international
+settings and more. The editor's colour page can set foreground and background per element, and
+the font picker previews the fixed-width face.
+
+**Now.** `examples/ide/src/env_options.rs` implements the Editor page: Display (face, size,
+gutter, right margin) and Colors (element list, 16-colour foreground/background grid,
+Bold/Italic/Underline and a live sample). OK applies the face, size, gutter, foreground colours
+and bold to the real code Memos. The **Derived** limits are: `Span` has a foreground colour and
+bold only, so background and italic/underline are stored but not painted; the right margin is a
+stored guide rather than a painted column; and the dialog covers only the Editor page of the
+real multi-page Environment Options.
+
+**Still wanted.** Background/italic/underline spans in `Memo`, a painted right-margin guide,
+and the remaining Environment Options pages. Those are app/model work on top of the existing
+widgets.

@@ -63,6 +63,21 @@ writing it to disk, including floating rectangles and auto-hide state.
   measurements and the details derived from the archived screenshots are in
   [docs/milestones/M6.md](../../docs/milestones/M6.md).
 
+- **Project → Options…** is a 440×390-class modal with twelve original tabs. The Forms page
+  has the Main form combo and the Auto-create/Available dual lists; the four mover buttons
+  really move the selected form (or all forms) between them, and the main-form choice
+  follows. The Application page edits the title, help file and icon; OK makes the title the
+  running app's name in the Run message and status, and reopening the dialog keeps it along
+  with the main-form and list state. Cancel discards. Compiler, Advanced, C++, Pascal,
+  Linker, Directories, Version Info, Packages, Assembler and IDL pages show representative
+  controls with product-neutral tab names.
+- **Tools → Environment Options…** opens the Editor page with Display and Colors tabs. Display
+  chooses the editor face and size, the line-number gutter and a right-margin guide. Colors
+  edits seven elements (Whitespace, Comment, Reserved word, String, Number, Symbol, Plain
+  text) through the element list, a 16-colour foreground/background grid, and Bold/Italic/
+  Underline checks, with a live sample Memo. OK applies the face, size, gutter and element
+  colours to both real code Memos and their highlighter; Cancel leaves them alone.
+
 `GAPS.md` lists everything the real tools do that this demo cannot, with an API suggestion
 for each: document tab reordering, property grouping and sorting, modal font/colour pickers, a
 real code editor, toolbar customization, palette scrolling, designer zoom/rulers, and so on.
@@ -98,6 +113,10 @@ and Vista UI faces and OFL-1.1 for the Vista menu/caption faces and bevel Mono. 
   declaration; Shift+click multi-selects, Delete removes both controls, and Undo restores
   them;
 - the project tree switches the code pages and selects the form;
+- Project Options moves forms between the dual lists, applies the Application title to the
+  Run status, and keeps the committed state across reopening while Cancel discards it;
+- Environment Options switches Display/Colors, selects an element, picks a foreground swatch
+  and Bold, applies the face/size/gutter to the code Memo on OK, and discards on Cancel;
 - the line-number gutter follows a scroll to the end of the code (`ide_scrolled`);
 - the View menu's Theme submenu switches to XP (asserted through the status bar);
 - hiding the palette reflows the designer and showing it restores the layout;
