@@ -42,10 +42,11 @@ exactly to `=0.31.0-beta.5`.
   table browser and SQL page), `imagedit` (the 2002-era bitmap and icon editor), `helpview` (the
   compiled-help viewer with Contents/Index/Search/Favorites and a rich-text topic pane), `resedit`
   (the 2002-era resource editor), `spy` (the 2002-era window and message inspector with
-  MDI-style trees, a finder preview and a message log), `spike-popup`
+  MDI-style trees, a finder preview and a message log), `setup` (the 2002-era installer
+  wizard with Custom Setup, a progress timer and disk-space dialogs), `spike-popup`
   (M0 research), and the measurement baselines
   `baseline-wgpu` / `baseline-softbuffer`. `gallery`, `explorer`, `appearance`, `ide`,
-  `workbench`, `datadesk`, `imagedit`, `helpview`, `resedit` and `spy` enable
+  `workbench`, `datadesk`, `imagedit`, `helpview`, `resedit`, `spy` and `setup` enable
   `theme-xp`/`theme-vista` in their own `Cargo.toml`.
   their own `Cargo.toml`.
 - `tools/` — workspace members `atlas-gen` (theme recipes → `atlas.png` + `atlas.roles.png`),

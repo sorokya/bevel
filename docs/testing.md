@@ -68,9 +68,12 @@ with each option, link clicks, Hide/Show, favorites, wheel and scroll bar, and a
 theme plus the Search view with highlight), `examples/resedit` (the Resource View tree and
 document opening, dialog properties and Format alignment, Ctrl+D tab order, the modal Test
 Dialog, string and accelerator edits with key capture, the `.rc` dump, and Classic/XP/Vista
-dialog snapshots plus the string table), and `examples/spy` (window-tree labels and expansion,
+dialog snapshots plus the string table), `examples/spy` (window-tree labels and expansion,
 the finder drag and its live fields, the property tabs, logging start/stop with the timer
-stopping, the message filter and Clear, and the frame/finder/options snapshots).
+stopping, the message filter and Clear, and the frame/finder/options snapshots), and `examples/setup` (the
+page flow and skipped Custom page, the licence gate, feature-menu state and required space, the
+folder and disk-space dialogs, the install timer stopping, cancel confirmation, Enter/Esc, the
+hidden theme accelerator, and Welcome/Custom Setup/Installing/Disk Space snapshots).
 `tests/grid.rs` covers the data grid itself:
 navigation, editing commit/cancel, check cells, column and row resizing, row selection,
 header clicks, silent setters, a 100 000-row virtual source and Classic/XP/Vista snapshots.
@@ -102,9 +105,10 @@ cargo test -p bevel --features theme-vista vista_fidelity -- --nocapture
 # the tables and ×4 side-by-side crops land under $CARGO_TARGET_DIR/m4-review/.
 ```
 
-The gallery, explorer, appearance, ide, workbench, datadesk, imagedit and helpview examples
-enable the theme features themselves and load the strikes from `assets/fonts/` on desktop (their READMEs list
-the paths); their snapshots include the XP and Vista frames and the switch back to Classic.
+The gallery, explorer, appearance, ide, workbench, datadesk, imagedit, helpview and setup
+examples enable the theme features themselves and load the strikes from `assets/fonts/` on
+desktop (their READMEs list the paths); their snapshots include the XP and Vista frames and
+the switch back to Classic.
 
 The committed theme atlases and recipes have their own checks:
 
@@ -247,10 +251,10 @@ direct `npx playwright test` uses the old fixed defaults (8091, or 8092 for meas
 unless `BEVEL_WEB_PORT` is set.
 
 Installs Playwright and its browsers on first use (`tests/web/node_modules`), builds the hello,
-gallery, explorer, mapper, appearance, ide, workbench, datadesk, imagedit, helpview, resedit
-and spy examples for the web, serves them (hello at `/`, the others at `/gallery/`,
+gallery, explorer, mapper, appearance, ide, workbench, datadesk, imagedit, helpview, resedit,
+spy and setup examples for the web, serves them (hello at `/`, the others at `/gallery/`,
 `/explorer/`, `/mapper/`, `/appearance/`, `/ide/`, `/workbench/`, `/datadesk/`, `/imagedit/`,
-`/helpview/`, `/resedit/` and `/spy/`), and runs
+`/helpview/`, `/resedit/`, `/spy/` and `/setup/`), and runs
 `tests/web/*.spec.ts` in three projects: Chromium (WebGL2), Chromium with WebGPU enabled, and
 `chromium-2x`, which runs only `gallery-2x.spec.ts`. That project sets `deviceScaleFactor: 2`
 and captures `gallery-2x.png` at device resolution (1080×840 rather than 540×420 CSS pixels) to
@@ -297,7 +301,8 @@ Contents, the linked page and the return. `resedit.spec.ts` opens the string tab
 Resource View tree and captures the dialog editor and the table at the form's 900×620 size.
 `spy.spec.ts` expands the Shell Window tree node, opens the message log from the toolbar and
 drags the finder over its preview, capturing the frame, the expanded tree, the log and the
-finder mid-drag. `mapper.spec.ts`
+finder mid-drag. `setup.spec.ts` clicks Next on Welcome, accepts the licence and clicks Next
+again, capturing Welcome, License Agreement and Customer Information. `mapper.spec.ts`
 checks the map the app's own wgpu pipeline renders into the
 Viewport's texture (the WebGL2 and WebGPU screenshots are identical, and match the harness),
 paints with the mouse, loads a map through `ui.spawn`, generates one on a timer (there are no
@@ -310,8 +315,8 @@ clicks with real browser input, compares screenshots, and fails on any console e
 backend each browser used is attached to the test as an annotation.
 
 The examples that show XP and Vista (`gallery`, `explorer`, `appearance`, `ide`,
-`workbench`, `datadesk`, `imagedit`, `helpview`, `resedit`, `spy`) enable the `theme-xp` and
-`theme-vista` features in their own `Cargo.toml`;
+`workbench`, `datadesk`, `imagedit`, `helpview`, `resedit`, `spy`, `setup`) enable the
+`theme-xp` and `theme-vista` features in their own `Cargo.toml`;
 bevel's default feature set stays Classic-only. They load the `.bvf` strikes from
 `assets/fonts/` on desktop (see the
 examples' READMEs) and embed them with `include_bytes!` for the browser, because the fonts are
