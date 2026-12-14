@@ -158,6 +158,47 @@ fn finder_drag_updates_the_fields_live() {
 }
 
 #[test]
+fn finder_focus_stays_on_the_default_button() {
+    let mut h = harness();
+    h.send(Msg::FindOpen);
+    let (canvas, handle, ok) = {
+        let find = h.app().find.as_ref().expect("the finder is open");
+        (find.canvas, find.handle, find.buttons[0])
+    };
+    assert!(
+        h.has_focus(ok),
+        "the OK button starts focused, not the read-only Handle field"
+    );
+    assert!(
+        !h.has_focus(handle),
+        "the read-only Handle field must not take the focus"
+    );
+
+    let rect = h.widget_rect(canvas).expect("the finder canvas is shown");
+    let finder = Point::new(
+        rect.x + FINDER_BOX.x + FINDER_BOX.width / 2,
+        rect.y + FINDER_BOX.y + FINDER_BOX.height / 2,
+    );
+    let preview = map_preview(bevel::Rect::new(64, 48, 700, 520));
+    let editor = Point::new(
+        rect.x + preview.x + preview.width / 2,
+        rect.y + preview.y + preview.height / 2,
+    );
+    h.pointer_move(finder);
+    h.pointer_down();
+    h.pointer_move(editor);
+    assert!(
+        h.has_focus(ok),
+        "the finder drag keeps the OK button focused"
+    );
+    assert!(
+        !h.has_focus(handle),
+        "no caret appears in the read-only Handle field after the drag"
+    );
+    h.pointer_up();
+}
+
+#[test]
 fn finder_children_fit_the_client_in_every_theme() {
     let mut h = harness();
     for theme in [ThemeChoice::Classic, ThemeChoice::Xp, ThemeChoice::Vista] {

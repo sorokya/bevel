@@ -1397,6 +1397,9 @@ impl Spy {
                     .on_click(Msg::FindHelp),
             ),
         ];
+        // The dialog opens with its default button focused, as a Win32 dialog does when its
+        // first tab stop is a read-only field: the Handle edit must not blink a caret.
+        let ok = buttons[0];
         self.find = Some(FindDialog {
             form: form_id,
             canvas,
@@ -1415,6 +1418,7 @@ impl Spy {
             check,
             buttons,
         });
+        ui.focus(ok);
         self.render_finder(ui);
         self.sync_finder(ui);
     }
