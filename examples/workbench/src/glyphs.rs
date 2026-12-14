@@ -54,6 +54,7 @@ pub mod icon {
     pub const NEXT_STATEMENT: usize = 42;
     pub const RESTART: usize = 43;
     pub const BREAK_ALL: usize = 44;
+    pub const MENU: usize = 45;
 }
 
 const CLEAR: Color = Color::new(0, 0, 0, 0);
@@ -154,7 +155,7 @@ pub fn images() -> ImageList {
 }
 
 fn glyphs() -> Vec<Image> {
-    let builders: [fn() -> Glyph; 45] = [
+    let builders: [fn() -> Glyph; 46] = [
         glyph_new_project,
         glyph_new_file,
         glyph_open,
@@ -200,6 +201,7 @@ fn glyphs() -> Vec<Image> {
         glyph_next_statement,
         glyph_restart,
         glyph_break_all,
+        glyph_menu,
     ];
     builders.into_iter().map(|build| build().image()).collect()
 }
@@ -580,6 +582,25 @@ fn glyph_link() -> Glyph {
 
 /// An original 16×16 stopwatch: a stem, a round face and two hands. Used for a non-visual
 /// timer component so it reads as a clock rather than a help or question mark.
+/// A menu bar: a framed strip with three caption blocks, and one open drop panel.
+fn glyph_menu() -> Glyph {
+    let mut g = Glyph::new();
+    g.fill(1, 2, 14, 3, SILVER);
+    g.frame(0, 1, 16, 4, BLACK);
+    g.fill(2, 2, 3, 1, NAVY);
+    g.fill(6, 2, 3, 1, DARK);
+    g.fill(10, 2, 3, 1, DARK);
+    g.fill(2, 5, 8, 1, BLACK);
+    g.fill(2, 6, 8, 1, WHITE);
+    g.fill(3, 6, 5, 1, SILVER);
+    g.fill(2, 7, 8, 6, WHITE);
+    g.frame(1, 5, 10, 8, BLACK);
+    g.fill(3, 7, 6, 1, NAVY);
+    g.fill(3, 9, 4, 1, SILVER);
+    g.fill(3, 11, 5, 1, SILVER);
+    g
+}
+
 fn glyph_timer() -> Glyph {
     let mut g = Glyph::new();
     // Stem.

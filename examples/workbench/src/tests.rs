@@ -42,6 +42,14 @@ fn form_point(h: &mut Harness<Workbench>, x: i32, y: i32) -> Point {
     Point::new(surface.x + origin.x + x, surface.y + origin.y + y)
 }
 
+/// A point in the designed form's frame client, where the menu bar and its panels are.
+fn menu_point(h: &mut Harness<Workbench>, x: i32, y: i32) -> Point {
+    let handle = h.app().surface;
+    let surface = h.widget_rect(handle).expect("the designer is laid out");
+    let origin = h.ui()[handle].form_client_rect().origin();
+    Point::new(surface.x + origin.x + x, surface.y + origin.y + y)
+}
+
 #[test]
 fn renders_in_every_theme() {
     let mut h = harness();
@@ -442,7 +450,7 @@ fn the_toolbox_places_a_component_and_a_timer_lands_in_the_tray() {
     h.send(Msg::ToolboxPick(Some(button)));
     let point = form_point(&mut h, 220, 190);
     h.click(point);
-    assert_eq!(h.app().components.len(), 7);
+    assert_eq!(h.app().components.len(), 8);
     assert_eq!(h.app().components.last().unwrap().name, "button2");
     let properties = h.app().properties;
     assert_eq!(
@@ -455,7 +463,7 @@ fn the_toolbox_places_a_component_and_a_timer_lands_in_the_tray() {
     h.send(Msg::ToolboxPick(Some(timer)));
     let point = form_point(&mut h, 260, 150);
     h.click(point);
-    assert_eq!(h.app().components.len(), 8);
+    assert_eq!(h.app().components.len(), 9);
     let created = h.app().components.last().unwrap();
     assert_eq!(created.kind, super::Kind::Timer);
     assert_eq!(created.name, "timer2");
@@ -466,12 +474,12 @@ fn the_toolbox_places_a_component_and_a_timer_lands_in_the_tray() {
         .item_rect(bevel::DesignId::new(id))
         .expect("the timer is in the tray");
     assert!(rect.y >= tray.y && rect.bottom() <= tray.bottom());
-    assert_eq!(h.app().selected, 7);
+    assert_eq!(h.app().selected, 8);
 
     h.send(Msg::Undo);
-    assert_eq!(h.app().components.len(), 7);
-    h.send(Msg::Redo);
     assert_eq!(h.app().components.len(), 8);
+    h.send(Msg::Redo);
+    assert_eq!(h.app().components.len(), 9);
 }
 
 #[test]
@@ -1078,6 +1086,139 @@ fn debug_windows_are_bottom_tabs() {
             "{id} is a bottom tool tab"
         );
     }
+}
+
+#[test]
+fn the_menu_strip_creates_renames_and_generates_code() {
+    let mut h = harness();
+    show_designer(&mut h);
+    // The form's content starts below the menu strip, so the controls keep their client
+    // coordinates and move down by the bar height.
+    let surface = h.app().surface;
+    let content = h.ui()[surface].form_client_origin();
+    let frame = h.ui()[surface].form_client_rect();
+    assert_eq!(content.y - frame.y, h.ui().menu_bar_height());
+    // The grey-bordered "Type Here" box starts the first top-level item.
+    let point = menu_point(&mut h, 34, 9);
+    h.click(point);
+    assert!(
+        h.ui()[surface]
+            .menu_preview()
+            .expect("the menu strip")
+            .editing_text()
+            .is_some()
+    );
+    h.type_text("&File");
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert_eq!(h.app().menu_items.len(), 1);
+    assert_eq!(h.app().menu_items[0].text, "&File");
+    assert_eq!(h.app().menu_items[0].name, "menuItem1");
+    assert_eq!(h.app().menu_selection, Some(vec![0]));
+    assert_eq!(h.app().menu_open, vec![0]);
+    let properties = h.app().properties;
+    assert_eq!(
+        h.ui()[properties].value(super::prop::MENU_TEXT),
+        Some(&bevel::Value::Text("&File".to_owned()))
+    );
+
+    // The selected top-level item drops a submenu panel; its bottom Type Here starts Exit.
+    let point = menu_point(&mut h, 20, 30);
+    h.click(point);
+    h.type_text("E&xit");
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert_eq!(h.app().menu_items[0].children.len(), 1);
+    assert_eq!(h.app().menu_items[0].children[0].text, "E&xit");
+    assert_eq!(h.app().menu_items[0].children[0].name, "menuItem2");
+
+    // Arrow Left returns to File; F2 renames it in place.
+    h.press_key(Key::Left, Modifiers::NONE);
+    assert_eq!(h.app().menu_selection, Some(vec![0]));
+    h.press_key(Key::F(2), Modifiers::NONE);
+    h.type_text("&Reports");
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert_eq!(h.app().menu_items[0].text, "&Reports");
+    // Back to Exit for the snapshot, with File's submenu open.
+    h.press_key(Key::Down, Modifiers::NONE);
+    h.assert_snapshot("workbench_menu_designer");
+    h.send(Msg::Theme(ThemeChoice::Xp));
+    h.assert_snapshot("workbench_menu_designer_xp");
+    h.send(Msg::Theme(ThemeChoice::Vista));
+    h.assert_snapshot("workbench_menu_designer_vista");
+    h.send(Msg::Theme(ThemeChoice::Classic));
+
+    // The generated InitializeComponent lines follow the model.
+    let code_doc = h.app().code_doc;
+    let code = h.app().code;
+    h.ui().activate_panel(code_doc);
+    h.render();
+    let source = h.ui()[code].text().to_owned();
+    assert!(source.contains("this.menuItem1 = new MenuItem();"));
+    assert!(source.contains("this.menuItem1.Text = \"&Reports\";"));
+    assert!(source.contains("this.menuItem2.Text = \"E&xit\";"));
+}
+
+#[test]
+fn menu_items_delete_and_insert_and_edit_through_the_properties_window() {
+    let mut h = harness();
+    show_designer(&mut h);
+    let point = menu_point(&mut h, 34, 9);
+    h.click(point);
+    h.type_text("&File");
+    h.press_key(Key::Enter, Modifiers::NONE);
+    let point = menu_point(&mut h, 20, 30);
+    h.click(point);
+    h.type_text("&Open");
+    h.press_key(Key::Enter, Modifiers::NONE);
+
+    // The selected item's rows and the Text edit round-trip both ways.
+    let properties = h.app().properties;
+    h.ui()[properties].select(super::prop::MENU_TEXT);
+    h.focus_widget(properties);
+    h.press_key(Key::Enter, Modifiers::NONE);
+    h.type_text("&Load");
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert_eq!(h.app().menu_items[0].children[0].text, "&Load");
+
+    // Checked and Shortcut edit the model and the runtime menu the strip paints.
+    h.send(Msg::PropertyChanged(
+        super::prop::MENU_CHECKED,
+        bevel::Value::Bool(true),
+    ));
+    assert!(h.app().menu_items[0].children[0].checked);
+    h.send(Msg::PropertyChanged(
+        super::prop::MENU_SHORTCUT,
+        bevel::Value::Enum(1),
+    ));
+    assert_eq!(
+        h.app().menu_items[0].children[0].shortcut,
+        Some(bevel::Shortcut::ctrl('n'))
+    );
+    let surface = h.app().surface;
+    let menu = h.ui()[surface].menu_preview().expect("the strip").menu();
+    let load = &menu.items()[0]
+        .submenu()
+        .expect("File has a submenu")
+        .items()[0];
+    assert!(load.is_checked());
+    assert_eq!(load.shortcut_value(), Some(bevel::Shortcut::ctrl('n')));
+
+    // Click the submenu item to give the strip the keyboard, then Insert/Delete.
+    let point = menu_point(&mut h, 20, 28);
+    h.click(point);
+    h.press_key(Key::Insert, Modifiers::NONE);
+    assert_eq!(h.app().menu_items[0].children.len(), 2);
+    h.press_key(Key::Delete, Modifiers::NONE);
+    assert_eq!(h.app().menu_items[0].children.len(), 1);
+
+    // A '-' caption becomes a separator in the model and the runtime menu.
+    let point = menu_point(&mut h, 20, 28);
+    h.click(point);
+    h.ui()[properties].select(super::prop::MENU_TEXT);
+    h.focus_widget(properties);
+    h.press_key(Key::Enter, Modifiers::NONE);
+    h.type_text("-");
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert_eq!(h.app().menu_items[0].children[0].text, "-");
 }
 
 #[test]

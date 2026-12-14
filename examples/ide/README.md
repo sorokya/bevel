@@ -44,7 +44,12 @@ writing it to disk, including floating rectangles and auto-hide state.
   dialog. The Events page is a second grid; double-clicking a handler row reports that it
   would create the handler. Picking Button, Label, Edit, CheckBox or Timer on the palette
   arms the designer; the next click or drag on the form places a component and adds its
-  declaration to Unit1.h.
+  declaration to Unit1.h. The form's `MainMenu1` glyph double-clicks open the floating
+  300×200 `Form1->MainMenu1` Menu Designer tool window: a menu bar and drop panels painted by the
+  shared `bevel::MenuBarPreview`, with dotted empty slots. Selecting a slot creates a blank
+  item and focuses the Object Inspector's Caption row; right-click offers
+  Insert/Delete/Create Submenu; the selected item's Caption/Name/Checked/Enabled/ShortCut/
+  Visible show in the Object Inspector, and Unit1.h gains `TMenuItem *File1;` declarations.
 - **Unit1.cpp / Unit1.h**: live [`Memo`] widgets with the sample source, a C++Builder-style
   face-coloured breakpoint margin (`Memo::mark_margin`) and no line numbers by default; the
   margin follows their scroll position through the Memo's user-action `on_scroll`
@@ -125,6 +130,9 @@ and Vista UI faces and OFL-1.1 for the Vista menu/caption faces and bevel Mono. 
 - a palette tool places a Button, selects it, fills the inspector and adds its header
   declaration; Shift+click multi-selects, Delete removes both controls, and Undo restores
   them;
+- double-clicking `MainMenu1` opens the Menu Designer, its dotted slots create `File` and
+  `Exit` through the Object Inspector, the context commands insert and delete, and Unit1.h
+  gains the `TMenuItem` declarations (`ide_menu_designer` in each theme);
 - the project tree switches the code pages and selects the form;
 - Project Options moves forms between the dual lists, applies the Application title to the
   Run status, and keeps the committed state across reopening while Cancel discards it;

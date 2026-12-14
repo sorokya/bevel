@@ -235,7 +235,17 @@ impl<M> MenuItem<M> {
         self.enabled = enabled;
     }
 
-    fn is_separator(&self) -> bool {
+    pub fn is_enabled(&self) -> bool {
+        self.enabled
+    }
+
+    /// The shortcut shown at the right of the item, if it has one.
+    pub fn shortcut_value(&self) -> Option<Shortcut> {
+        self.shortcut
+    }
+
+    /// A separator (its caption is `-`).
+    pub fn is_separator(&self) -> bool {
         matches!(self.action, Action::Separator)
     }
 
@@ -245,6 +255,11 @@ impl<M> MenuItem<M> {
             Action::Submenu(menu) => Some(menu),
             _ => None,
         }
+    }
+
+    /// Makes the item open `menu`.
+    pub fn set_submenu(&mut self, menu: Menu<M>) {
+        self.action = Action::Submenu(menu);
     }
 
     /// The item's submenu, to change it.
@@ -1303,20 +1318,65 @@ impl<M: Send + 'static> Ui<M> {
 
 // --- Painting --------------------------------------------------------------------------------
 
+/// The state a static popup painting needs.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct PopupState {
+    pub hot: Option<usize>,
+    pub selected: Option<usize>,
+    pub keyboard: bool,
+    /// The open bar item a flat popup joins to.
+    pub join: Option<Rect>,
+}
+
 /// Paints popup level `level` of the open menu into `cx.rect`.
 pub(crate) fn paint_popup<M: Send + 'static>(cx: &mut PaintCx<'_>, ui: &Ui<M>, level: usize) {
     let Some(menu) = ui.level_menu(level) else {
         return;
     };
     let Some(mode) = &ui.menu else { return };
-    let hot = mode.levels.get(level).and_then(|l| l.hot);
-    let rect = cx.rect;
+    let join = (mode.source == Source::Bar && mode.bar_open && level == 0)
+        .then(|| {
+            mode.bar
+                .and_then(|index| ui.bar_item_rect(mode.form, index))
+        })
+        .flatten();
+    let state = PopupState {
+        hot: mode.levels.get(level).and_then(|l| l.hot),
+        selected: None,
+        keyboard: mode.keyboard,
+        join,
+    };
+    let show_accel = cx.show_accel;
+    cx.show_accel = show_accel || state.keyboard;
+    paint_popup_state(
+        cx,
+        menu,
+        cx.rect,
+        state,
+        ui.menu_font(),
+        ui.menu_text_style(),
+        &|index| ui.menu_image(index),
+    );
+    cx.show_accel = show_accel;
+}
+
+/// Paints a popup from a state, shared by the live menu loop and the design-time preview.
+/// The caller has already set `cx.show_accel`.
+pub(crate) fn paint_popup_state<'a, M>(
+    cx: &mut PaintCx<'_>,
+    menu: &Menu<M>,
+    rect: Rect,
+    state: PopupState,
+    font: Option<&Font>,
+    style: TextStyle,
+    image_for: &dyn Fn(usize) -> Option<&'a crate::image::Image>,
+) {
     let s = cx.scheme;
     // The soft shadow both XP and Vista draw to the right and below a menu (the Windows
     // "show shadows under menus" effect). The alpha ramp is the measured 5-pixel falloff
     // over white: 113, 84, 43, 14, 3 of 255. Classic has no shadow, but the opt-in flat
     // command-bar look draws one at every theme, as VS2002 did on XP.
-    let shadow = if ui.command_bar_style.is_flat() {
+    let shadow = if cx.command_bar_style.is_flat() {
         command_bar::SHADOW
     } else {
         cx.metrics().menu_shadow.max(0)
@@ -1339,26 +1399,18 @@ pub(crate) fn paint_popup<M: Send + 'static>(cx: &mut PaintCx<'_>, ui: &Ui<M>, l
             );
         }
     }
-    if ui.command_bar_style.is_flat() {
-        paint_flat_popup(cx, ui, menu, mode, level, rect);
+    if cx.command_bar_style.is_flat() {
+        paint_flat_popup(cx, menu, rect, state, font, style, image_for);
         return;
     }
     if !cx.nine_slice_named("Menu.PopupFrame.Normal", rect) {
         cx.list().fill_rect(rect, s.menu);
         cx.edge(rect, Edge::Raised);
     }
-    let (rects, _) = popup_layout(
-        menu,
-        ui.menu_font(),
-        ui.menu_text_style(),
-        &ui.metrics(),
-        false,
-    );
-    let show_accel = cx.show_accel;
-    cx.show_accel = show_accel || mode.keyboard;
+    let (rects, _) = popup_layout(menu, font, style, &cx.metrics, false);
     for (i, (item, item_rect)) in menu.items.iter().zip(&rects).enumerate() {
         let r = item_rect.translate(rect.origin());
-        paint_item(cx, item, r, hot == Some(i));
+        paint_item(cx, item, r, state.hot == Some(i));
     }
     // Vista reserves a 32 px icon/check gutter and separates it from the captions with a
     // two-pixel etched line (dark then white). XP has no gutter line.
@@ -1368,16 +1420,21 @@ pub(crate) fn paint_popup<M: Send + 'static>(cx: &mut PaintCx<'_>, ui: &Ui<M>, l
         let bottom = rect.y + last.bottom();
         cx.nine_slice_named("Menu.Gutter.Normal", Rect::new(x, top, 2, bottom - top));
     }
-    cx.show_accel = show_accel;
+    if let Some(index) = state.selected
+        && let Some(item_rect) = rects.get(index)
+    {
+        designer_focus(cx, item_rect.translate(rect.origin()).inset(1));
+    }
 }
 
-fn paint_flat_popup<M: Send + 'static>(
+fn paint_flat_popup<'a, M>(
     cx: &mut PaintCx<'_>,
-    ui: &Ui<M>,
     menu: &Menu<M>,
-    mode: &MenuMode,
-    level: usize,
     rect: Rect,
+    state: PopupState,
+    font: Option<&Font>,
+    style: TextStyle,
+    image_for: &dyn Fn(usize) -> Option<&'a crate::image::Image>,
 ) {
     let colors = flat_colors(cx.scheme);
     cx.list().fill_rect(rect, colors.body);
@@ -1398,41 +1455,31 @@ fn paint_flat_popup<M: Send + 'static>(
     );
     // An open menu bar title joins the popup: its fill continues through the frame's top
     // row under the title, so the title has no bottom border.
-    if mode.source == Source::Bar
-        && mode.bar_open
-        && level == 0
-        && let Some(item) = mode
-            .bar
-            .and_then(|index| ui.bar_item_rect(mode.form, index))
-    {
+    if let Some(item) = state.join {
         let width = (item.width - 1).clamp(0, (rect.width - 2).max(0));
         cx.list()
             .fill_rect(Rect::new(rect.x + 1, rect.y, width, 1), colors.gutter);
     }
-    let (rects, _) = popup_layout(
-        menu,
-        ui.menu_font(),
-        ui.menu_text_style(),
-        &ui.metrics(),
-        true,
-    );
-    let hot = mode.levels.get(level).and_then(|entry| entry.hot);
-    let show_accel = cx.show_accel;
-    cx.show_accel = show_accel || mode.keyboard;
+    let (rects, _) = popup_layout(menu, font, style, &cx.metrics, true);
     for (index, (item, item_rect)) in menu.items.iter().zip(&rects).enumerate() {
         let r = item_rect.translate(rect.origin());
-        paint_flat_item(cx, ui, item, r, hot == Some(index), &colors);
+        let image = item.image.and_then(image_for);
+        paint_flat_item(cx, item, r, state.hot == Some(index), &colors, image);
     }
-    cx.show_accel = show_accel;
+    if let Some(index) = state.selected
+        && let Some(item_rect) = rects.get(index)
+    {
+        designer_focus(cx, item_rect.translate(rect.origin()).inset(1));
+    }
 }
 
-fn paint_flat_item<M: Send + 'static>(
+fn paint_flat_item<M>(
     cx: &mut PaintCx<'_>,
-    ui: &Ui<M>,
     item: &MenuItem<M>,
     r: Rect,
     hot: bool,
     colors: &FlatColors,
+    image: Option<&crate::image::Image>,
 ) {
     if item.is_separator() {
         let y = r.y + (r.height / 2).max(0);
@@ -1454,7 +1501,7 @@ fn paint_flat_item<M: Send + 'static>(
         frame_rect(cx.list(), box_rect, colors.hot_border);
     }
     let cell = Rect::new(r.x + 4, r.y + (r.height - 16).max(0) / 2, 16, 16);
-    if let Some(image) = item.image.and_then(|index| ui.menu_image(index)) {
+    if let Some(image) = image {
         if enabled {
             cx.image(cell, image);
         } else {
@@ -1649,6 +1696,16 @@ fn paint_pattern(
     }
 }
 
+/// The state a static menu-bar painting needs: the hot item, the open item, an optional
+/// designer selection, and whether accel underlines show.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct BarState {
+    pub hot: Option<usize>,
+    pub open: Option<usize>,
+    pub selected: Option<usize>,
+    pub keyboard: bool,
+}
+
 /// Paints `form`'s menu bar into `bar` (host coordinates).
 pub(crate) fn paint_bar<M: Send + 'static>(
     cx: &mut PaintCx<'_>,
@@ -1668,29 +1725,51 @@ pub(crate) fn paint_bar<M: Send + 'static>(
     ) else {
         return;
     };
-    let s = cx.scheme;
-    if ui.command_bar_style.is_flat() {
-        paint_flat_bar(cx, ui, form, menu, &layout, bar);
+    let mode = ui
+        .menu
+        .as_ref()
+        .filter(|m| m.form == form && m.source == Source::Bar);
+    let hover = ui
+        .menu_hover
+        .filter(|(hover_form, _)| *hover_form == form)
+        .map(|(_, index)| index)
+        .filter(|_| ui.menu.is_none());
+    let state = BarState {
+        hot: mode.and_then(|m| m.bar).or(hover),
+        open: mode.filter(|m| m.bar_open).and_then(|m| m.bar),
+        selected: None,
+        keyboard: mode.is_some_and(|m| m.keyboard),
+    };
+    let show_accel = cx.show_accel;
+    cx.show_accel = show_accel || state.keyboard;
+    paint_bar_state(cx, menu, &layout, bar, state);
+    cx.show_accel = show_accel;
+}
+
+/// Paints a menu bar from a state, shared by the live menu loop and the design-time
+/// preview. The caller has already set `cx.show_accel`.
+pub(crate) fn paint_bar_state<M>(
+    cx: &mut PaintCx<'_>,
+    menu: &Menu<M>,
+    layout: &BarLayout,
+    bar: Rect,
+    state: BarState,
+) {
+    if cx.command_bar_style.is_flat() {
+        paint_flat_bar(cx, menu, layout, bar, state);
         return;
     }
+    let s = cx.scheme;
     let themed_bar = cx.nine_slice_named("Menu.Bar.Normal", bar);
     if !themed_bar {
         cx.list().fill_rect(bar, s.menu);
     }
     let bar_text = cx.text_color_named("Menu.Bar.Normal", s.menu_text);
     let metrics = *cx.metrics();
-    let mode = ui
-        .menu
-        .as_ref()
-        .filter(|m| m.form == form && m.source == Source::Bar);
-    let show_accel = cx.show_accel;
-    cx.show_accel = show_accel || mode.is_some_and(|m| m.keyboard);
     for (i, (item, rect)) in menu.items.iter().zip(&layout.items).enumerate() {
         let r = rect.translate(bar.origin());
-        let selected = mode.is_some_and(|m| m.bar == Some(i));
-        let open = selected && mode.is_some_and(|m| m.bar_open);
-        let hover = !selected && ui.menu_hover == Some((form, i)) && ui.menu.is_none();
-        let hot = selected || hover;
+        let hot = state.hot == Some(i);
+        let open = state.open == Some(i);
         // Win98/2000: a thin raised frame on the hot item, sunken while its menu is open.
         // XP paints the measured flat blue highlight over the item. Vista shows the
         // rounded light-blue glow on hover and a pressed box while the menu is open.
@@ -1729,31 +1808,29 @@ pub(crate) fn paint_bar<M: Send + 'static>(
             cx.caption_text(origin, &text, color, item.enabled, underline);
         }
     }
-    cx.show_accel = show_accel;
+    if let Some(index) = state.selected
+        && let Some(rect) = layout.items.get(index)
+    {
+        designer_focus(cx, rect.translate(bar.origin()));
+    }
 }
 
 /// Paints a flat menu bar: a command-bar tint, a pale highlight with a selection border on
 /// the hot item, and an open title framed on three sides and joined to its popup.
-fn paint_flat_bar<M: Send + 'static>(
+fn paint_flat_bar<M>(
     cx: &mut PaintCx<'_>,
-    ui: &Ui<M>,
-    form: FormId,
     menu: &Menu<M>,
     layout: &BarLayout,
     bar: Rect,
+    state: BarState,
 ) {
     let colors = flat_colors(cx.scheme);
     cx.list().fill_rect(bar, colors.bar);
     let metrics = *cx.metrics();
-    let mode = ui.menu.as_ref().filter(|mode| mode.source == Source::Bar);
-    let show_accel = cx.show_accel;
-    cx.show_accel = show_accel || mode.is_some_and(|mode| mode.keyboard);
     for (index, (item, rect)) in menu.items.iter().zip(&layout.items).enumerate() {
         let r = rect.translate(bar.origin());
-        let selected = mode.is_some_and(|mode| mode.bar == Some(index));
-        let open = selected && mode.is_some_and(|mode| mode.bar_open);
-        let hover = !selected && ui.menu_hover == Some((form, index)) && ui.menu.is_none();
-        let hot = selected || hover;
+        let hot = state.hot == Some(index);
+        let open = state.open == Some(index);
         if open {
             let body = Rect::new(r.x, r.y, r.width, (bar.bottom() - r.y).max(1));
             cx.list().fill_rect(body, colors.gutter);
@@ -1783,7 +1860,20 @@ fn paint_flat_bar<M: Send + 'static>(
         };
         cx.text(origin, &text, color, st, underline);
     }
-    cx.show_accel = show_accel;
+    if let Some(index) = state.selected
+        && let Some(rect) = layout.items.get(index)
+    {
+        designer_focus(cx, rect.translate(bar.origin()));
+    }
+}
+
+/// A dotted designer selection outline, drawn even when the window is not showing focus
+/// rectangles.
+fn designer_focus(cx: &mut PaintCx<'_>, rect: Rect) {
+    let show = cx.show_focus;
+    cx.show_focus = true;
+    cx.focus_rect(rect);
+    cx.show_focus = show;
 }
 
 /// A form's menu bar layout, cached per width.

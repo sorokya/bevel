@@ -40,7 +40,12 @@ View to reopen a closed pane, and Window → Reset Layout to restore the default
   Ctrl+arrows, Shift+arrows or Delete. Selecting a Toolbox item arms a creation tool; the next
   click or drag on the form places a component. The object box and Properties window follow
   the primary selection in both directions, and Edit → Undo/Redo uses an app-side snapshot
-  stack.
+  stack. The form has a `mainMenu1` in its tray: its "Type Here" strip edits the main menu in
+  place (typing, Enter, F2, Insert/Delete, `-` separators and `&` access keys), opens the
+  selected item's drop panel, and shows Text/(Name)/Checked/Enabled/Shortcut/Visible in the
+  Properties window. The strip is the general `bevel::MenuBarPreview`, painted with the same
+  flat or native menu code the running app uses, and its edits regenerate the
+  `InitializeComponent` lines in Form1.cs.
 - **Form1.cs** is a live [`Memo`] with a VS-style 20 px indicator margin left of its
   line-number gutter, 10 pt bevel Mono (Courier New
   metrics), and a C# token pass: keywords blue, comments green, strings dark red (VS2002's
@@ -195,6 +200,9 @@ and Vista UI faces and OFL-1.1 for the Vista menu/caption faces and bevel Mono. 
 - selecting button1 fills the object box and Properties grid, and the description pane follows
   the selected `Text` row (`workbench_selected`);
 - editing `Text` through the grid's inline editor updates the component and the status line;
+- the menu strip creates `&File` and `E&xit` from its Type Here boxes, renames with F2,
+  inserts and deletes, turns `-` into a separator, edits Checked/Shortcut in the Properties
+  window, and regenerates the C# `MenuItem` lines (`workbench_menu_designer` in each theme);
 - dragging a control updates X/Y and the grid follows, undo restores it; selecting Toolbox
   items places a control and a tray Timer, and undo/redo round-trip them;
 - the Start Page's recent-project row opens the designer, the Solution Explorer switches

@@ -442,6 +442,8 @@ pub struct EventCx<'a, M> {
     pub(crate) font: Option<&'a Font>,
     /// The active theme's UI text style (face role, point size, weight).
     pub(crate) style: crate::text::TextStyle,
+    /// The active theme's menu text style, for a widget that measures menu items.
+    pub(crate) menu_style: crate::text::TextStyle,
     /// What the widget asked for about its popup.
     pub(crate) popup: Option<crate::popup::PopupRequest>,
     /// A timer to start (`Some(None)` stops it).
@@ -467,6 +469,7 @@ impl<'a, M> EventCx<'a, M> {
             notify: None,
             font: None,
             style: crate::text::TextStyle::default(),
+            menu_style: crate::text::TextStyle::default(),
             popup: None,
             timer: None,
             menu: None,
@@ -563,6 +566,11 @@ impl<'a, M> EventCx<'a, M> {
     /// The font text is drawn with.
     pub(crate) fn font(&self) -> Option<&'a Font> {
         self.font
+    }
+
+    /// The active menu text style, for measuring menu items.
+    pub(crate) fn menu_style(&self) -> crate::text::TextStyle {
+        self.menu_style
     }
 }
 

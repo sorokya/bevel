@@ -62,7 +62,7 @@ pub(crate) struct FlatColors {
     pub hot: Color,
     /// A hot item's 1 px selection border.
     pub hot_border: Color,
-    /// A hot item's text (white on the pale highlight).
+    /// A hot item's text: the normal menu colour, which stays readable on the pale fill.
     pub hot_text: Color,
     /// A pressed toolbar button's deeper fill.
     pub pressed: Color,
@@ -96,7 +96,7 @@ pub(crate) fn flat_colors(s: &Scheme) -> FlatColors {
         border: frame,
         hot: lerp(s.highlight, s.window, 179),
         hot_border: s.highlight,
-        hot_text: s.highlight_text,
+        hot_text: s.menu_text,
         pressed: lerp(s.highlight, s.window, 128),
         checked: lerp(s.highlight, s.window, 222),
         separator: lerp(frame, body, 110),

@@ -48,6 +48,25 @@ without a message.
 **Still wanted.** A draggable divider between grid and pane, a context-menu toggle, rich text
 (or at least a second line of help), and `F1` linking the selected property to Help.
 
+### 3. The menu designer
+
+**Real behaviour.** Adding a `MainMenu` puts a "Type Here" strip under the form's caption
+and `mainMenu1` in the component tray. Clicking a "Type Here" box edits in place; Enter
+creates the item and adds boxes to its right and below. Selecting a top-level item opens its
+drop panel, arrow keys move between items, F2/typing renames, Insert/Delete edit, `-` makes a
+separator, and the Properties window edits Text/(Name)/Checked/Enabled/Shortcut/Visible.
+The designer paints the same bar, items, separators and popup as the running menu.
+
+**Now (closed 2026-12-13).** `MenuBarPreview` is the general design-time painter. The
+workbench's `DesignSurface` hosts it inside the designed form, with VS.NET's "Type Here"
+boxes, in-place text entry, keyboard navigation and the Properties-window round trip; the C#
+`InitializeComponent` lines are regenerated from the item tree. The same widget serves the
+Menu Designer tool window (`MenuPreviewStyle::Vcl`).
+
+**Still wanted.** Drag-to-reorder menu items, the context menu's Insert New/Separator and
+Cut/Copy/Paste, and the real `.resx`/`InitializeComponent` order (the demo keeps a compact
+generated block).
+
 ### 4. Tooltips on the toolbars
 
 **Real behaviour.** Resting on a toolbar button shows its caption in a small delayed tooltip.

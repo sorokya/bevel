@@ -723,6 +723,12 @@ impl<M: Send + 'static> Ui<M> {
     /// Menu items show their icon when the app also supplies a shared image list with
     /// [`Ui::set_menu_images`] and the item calls
     /// [`MenuItem::image`](crate::MenuItem::image).
+    /// The active theme's menu-bar height: a designed form's content starts below it.
+    pub fn menu_bar_height(&self) -> i32 {
+        let metrics = self.metrics();
+        metrics.menu_height.max(1) + metrics.menu_bar_extra
+    }
+
     pub fn set_command_bar_style(&mut self, style: CommandBarStyle) {
         if self.command_bar_style == style {
             return;
@@ -742,6 +748,13 @@ impl<M: Send + 'static> Ui<M> {
 
     /// The image list menu items address by index (`MenuItem::image`). Cloning shares the
     /// pictures.
+    /// Sets an existing form's context-menu message (a floating tool window's, say).
+    pub fn set_form_context_menu(&mut self, form: FormId, message: impl Fn(Point) -> M + 'static) {
+        if let Some(f) = self.forms.get_mut(form) {
+            f.on_context_menu = Some(Box::new(message));
+        }
+    }
+
     pub fn set_menu_images(&mut self, images: ImageList) {
         self.menu_images = Some(images);
         self.dirty = true;
@@ -1917,6 +1930,7 @@ impl<M: Send + 'static> Ui<M> {
         let metrics = self.metrics();
         let ui_font = self.ui_font().cloned();
         let ui_style = self.ui_text_style();
+        let menu_style = self.menu_text_style();
         let entry = self.widgets.get_mut(id)?;
         let (form, parent) = (entry.form, entry.parent);
         let font = entry.widget.base().font.clone().or(ui_font);
@@ -1924,6 +1938,7 @@ impl<M: Send + 'static> Ui<M> {
         let mut cx = EventCx::new(&mut self.queue);
         cx.font = font.as_ref();
         cx.style = style;
+        cx.menu_style = menu_style;
         cx.metrics = metrics;
         cx.command_bar_style = self.command_bar_style;
         let result = f(&mut *entry.widget, &mut cx);

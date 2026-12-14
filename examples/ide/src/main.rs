@@ -26,10 +26,10 @@ use bevel::{
     CompletionContext, CompletionItem, CompletionKind, CompletionStyle, CompletionTrigger,
     DesignEvent, DesignId, DesignItem, DesignKeyboard, DesignSurface, DockHost, DockPanel,
     DockPanelState, DockSide, DockSizes, Edit, Font, FontChoice, FormId, Grid, GridColumn, Handle,
-    Key, Label, ListItem, ListView, ListViewStyle, Memo, Menu, MenuItem, Modifiers, NodeId,
-    PageControl, Panel, Point, PropertyGrid, PropertyId, PropertyRow, Rect, ScrollBars, ScrollBox,
-    Shortcut, Signature, SignatureContext, Size, Span, StatusBar, StatusPanel, TabSheet, Theme,
-    ToolBar, ToolButton, TreeNode, TreeView, Ui, Value,
+    Key, Label, ListItem, ListView, ListViewStyle, Memo, Menu, MenuItem, MenuPreviewEvent,
+    Modifiers, NodeId, PageControl, Panel, Point, PropertyGrid, PropertyId, PropertyRow, Rect,
+    ScrollBars, ScrollBox, Shortcut, Signature, SignatureContext, Size, Span, StatusBar,
+    StatusPanel, TabSheet, Theme, ToolBar, ToolButton, TreeNode, TreeView, Ui, Value,
 };
 
 use env_options::{EditorOptionsAction, EditorOptionsState, EnvironmentOptionsDialog};
@@ -70,6 +70,14 @@ mod prop {
     pub const FONT_STYLE: PropertyId = PropertyId::new(12);
     pub const ALIGN: PropertyId = PropertyId::new(13);
     pub const CURSOR: PropertyId = PropertyId::new(14);
+    // The selected menu item's rows (C++Builder's Caption/Name/Checked/Enabled/ShortCut/
+    // Visible).
+    pub const MENU_CAPTION: PropertyId = PropertyId::new(40);
+    pub const MENU_NAME: PropertyId = PropertyId::new(41);
+    pub const MENU_CHECKED: PropertyId = PropertyId::new(42);
+    pub const MENU_ENABLED: PropertyId = PropertyId::new(43);
+    pub const MENU_SHORTCUT: PropertyId = PropertyId::new(44);
+    pub const MENU_VISIBLE: PropertyId = PropertyId::new(45);
 }
 
 /// The Events page's rows, in order.
@@ -174,7 +182,129 @@ pub enum Kind {
     CheckBox,
     /// A non-visual component drawn as a glyph on the form (CB5), not a widget.
     Timer,
+    /// The form's main menu; double-clicking its glyph opens the Menu Designer.
+    MainMenu,
 }
+
+/// One item of the designed `TMainMenu`, a tree the Menu Designer and Object Inspector edit.
+#[derive(Debug, Clone, Default)]
+pub struct MenuItemModel {
+    pub text: String,
+    pub name: String,
+    pub checked: bool,
+    pub enabled: bool,
+    pub visible: bool,
+    pub shortcut: Option<Shortcut>,
+    pub children: Vec<MenuItemModel>,
+}
+
+impl MenuItemModel {
+    fn new(text: impl Into<String>, name: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            name: name.into(),
+            checked: false,
+            enabled: true,
+            visible: true,
+            shortcut: None,
+            children: Vec::new(),
+        }
+    }
+}
+
+/// Builds the runtime menu the designer paints from the app's tree.
+fn build_menu(items: &[MenuItemModel]) -> Menu<Msg> {
+    let mut menu = Menu::new();
+    for item in items {
+        if item.text == "-" {
+            menu = menu.separator();
+            continue;
+        }
+        let mut entry = MenuItem::new(item.text.clone())
+            .checked(item.checked)
+            .enabled(item.enabled);
+        if let Some(shortcut) = item.shortcut {
+            entry = entry.shortcut(shortcut);
+        }
+        if !item.children.is_empty() {
+            entry.set_submenu(build_menu(&item.children));
+        }
+        menu = menu.item(entry);
+    }
+    menu
+}
+
+/// `TMenuItem *Name;` lines for an item and its children.
+fn menu_declarations(item: &MenuItemModel) -> Vec<String> {
+    let mut lines = Vec::new();
+    if !item.name.is_empty() {
+        lines.push(format!("    TMenuItem *{};", item.name));
+    }
+    for child in &item.children {
+        lines.extend(menu_declarations(child));
+    }
+    lines
+}
+
+fn menu_item_at<'a>(items: &'a [MenuItemModel], path: &[usize]) -> Option<&'a MenuItemModel> {
+    let (last, parent) = path.split_last()?;
+    let mut current = items;
+    for &index in parent {
+        current = &current.get(index)?.children;
+    }
+    current.get(*last)
+}
+
+fn menu_item_at_mut<'a>(
+    items: &'a mut Vec<MenuItemModel>,
+    path: &[usize],
+) -> Option<&'a mut MenuItemModel> {
+    let (last, parent) = path.split_last()?;
+    menu_children_at(items, parent)?.get_mut(*last)
+}
+
+fn menu_children_at<'a>(
+    items: &'a mut Vec<MenuItemModel>,
+    parent: &[usize],
+) -> Option<&'a mut Vec<MenuItemModel>> {
+    let mut current = items;
+    for &index in parent {
+        current = &mut current.get_mut(index)?.children;
+    }
+    Some(current)
+}
+
+/// C++Builder derives a member name from the caption (`&File` → `File1`).
+fn menu_name(text: &str, number: usize) -> String {
+    let mut base: String = text.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+    if base.is_empty() || base.chars().next().is_some_and(|c| c.is_ascii_digit()) {
+        base = "MenuItem".to_owned();
+    }
+    let mut chars = base.chars();
+    if let Some(first) = chars.next() {
+        base = first.to_uppercase().chain(chars).collect();
+    }
+    format!("{base}{number}")
+}
+
+fn parse_shortcut(text: &str) -> Option<Shortcut> {
+    match text {
+        "Ctrl+N" => Some(Shortcut::ctrl('n')),
+        "Ctrl+O" => Some(Shortcut::ctrl('o')),
+        "Ctrl+S" => Some(Shortcut::ctrl('s')),
+        "Ctrl+P" => Some(Shortcut::ctrl('p')),
+        "Ctrl+X" => Some(Shortcut::ctrl('x')),
+        "Ctrl+C" => Some(Shortcut::ctrl('c')),
+        "Ctrl+V" => Some(Shortcut::ctrl('v')),
+        "F2" => Some(Shortcut::key(Key::F(2))),
+        _ => None,
+    }
+}
+
+/// The `ShortCut` property's choices (the common part of C++Builder's shortcut editor).
+const SHORTCUTS: [&str; 9] = [
+    "(none)", "Ctrl+N", "Ctrl+O", "Ctrl+S", "Ctrl+P", "Ctrl+X", "Ctrl+C", "Ctrl+V", "F2",
+];
 
 /// One component the inspector can edit.
 #[derive(Debug, Clone)]
@@ -240,6 +370,7 @@ impl Component {
             Kind::Label => Size::new(60, 14),
             Kind::CheckBox => Size::new(100, 17),
             Kind::Timer => Size::new(32, 32),
+            Kind::MainMenu => Size::new(32, 32),
         }
     }
 
@@ -252,6 +383,7 @@ impl Component {
             Kind::Label => "Label",
             Kind::CheckBox => "CheckBox",
             Kind::Timer => "Timer",
+            Kind::MainMenu => "TMainMenu",
         }
     }
 
@@ -350,6 +482,12 @@ pub enum Msg {
     EventActivated(PropertyId),
     /// A user action on the design surface.
     Design(DesignEvent),
+    /// A user edit in the Menu Designer window.
+    Menu(MenuPreviewEvent),
+    /// Right-click in the Menu Designer window.
+    MenuDesignerContext(Point),
+    /// Insert, Delete or Create Submenu from the Menu Designer's context menu.
+    MenuDesignerCommand(u8),
     /// A project tree selection.
     Project(Option<NodeId>),
     /// A code pane scrolled from a key, the wheel or its scroll bars.
@@ -390,6 +528,16 @@ pub struct Ide {
     /// The row whose colour dialog is open.
     color_target: Option<PropertyId>,
     surface: Handle<DesignSurface<Msg>>,
+    /// The designed form's main menu tree, and the Menu Designer's open/selected paths.
+    menu_items: Vec<MenuItemModel>,
+    menu_selection: Option<Vec<usize>>,
+    menu_open: Vec<usize>,
+    menu_item_count: usize,
+    menu_glyph: Option<bevel::Image>,
+    /// The separate "Form1->MainMenu1" Menu Designer tool window and its preview, created
+    /// the first time the menu component is opened.
+    menu_designer: Option<Handle<DockPanel>>,
+    menu_preview: Option<Handle<bevel::MenuBarPreview<Msg>>>,
     /// The selected components' ids, in selection order (the last is the primary).
     selection: Vec<u32>,
     /// The component the palette has armed for the next drop.
@@ -957,6 +1105,7 @@ const HEADER_SOURCE: &[&str] = &[
     "    void FormCreate();",
     "",
     "private:",
+    "    TMainMenu* MainMenu1;",
     "    Button*   Button1;",
     "    Edit*     Edit1;",
     "    Label*    Label1;",
@@ -1549,7 +1698,44 @@ impl Ide {
         self.components.iter().map(|c| c.name.clone()).collect()
     }
 
+    /// The selected menu item's Object Inspector rows (C++Builder's Caption, Name, Checked,
+    /// Enabled, ShortCut and Visible).
+    fn menu_property_rows(&self) -> Vec<PropertyRow> {
+        let Some(path) = &self.menu_selection else {
+            return Vec::new();
+        };
+        let Some(item) = menu_item_at(&self.menu_items, path) else {
+            return Vec::new();
+        };
+        vec![
+            PropertyRow::text("Caption", item.text.clone()).id(prop::MENU_CAPTION),
+            PropertyRow::text("Name", item.name.clone()).id(prop::MENU_NAME),
+            PropertyRow::bool("Checked", item.checked).id(prop::MENU_CHECKED),
+            PropertyRow::bool("Enabled", item.enabled).id(prop::MENU_ENABLED),
+            PropertyRow::choice(
+                "ShortCut",
+                SHORTCUTS,
+                SHORTCUTS
+                    .iter()
+                    .position(|text| {
+                        let value = if *text == "(none)" {
+                            None
+                        } else {
+                            parse_shortcut(text)
+                        };
+                        value == item.shortcut
+                    })
+                    .unwrap_or(0),
+            )
+            .id(prop::MENU_SHORTCUT),
+            PropertyRow::bool("Visible", item.visible).id(prop::MENU_VISIBLE),
+        ]
+    }
+
     fn property_rows(&self) -> Vec<PropertyRow> {
+        if self.menu_selection.is_some() {
+            return self.menu_property_rows();
+        }
         let c = &self.components[self.selected];
         vec![
             PropertyRow::text("Name", c.name.clone()).id(prop::NAME),
@@ -1581,6 +1767,7 @@ impl Ide {
             Kind::Label => ("Label1Click", "(none)", "(none)"),
             Kind::CheckBox => ("CheckBox1Click", "CheckBox1Change", "(none)"),
             Kind::Timer => ("(none)", "Timer1Timer", "(none)"),
+            Kind::MainMenu => ("(none)", "(none)", "(none)"),
         };
         let values = [
             click, change, create, "(none)", "(none)", "(none)", "(none)",
@@ -1600,9 +1787,19 @@ impl Ide {
     fn refresh_inspector(&mut self, ui: &mut Ui<Msg>) {
         let names = self.component_names();
         ui[self.inspector_box].set_items(names);
-        ui[self.inspector_box].select(Some(self.selected));
+        let menu_component = self
+            .components
+            .iter()
+            .position(|component| component.kind == Kind::MainMenu);
+        ui[self.inspector_box].select(if self.menu_selection.is_some() {
+            menu_component
+        } else {
+            Some(self.selected)
+        });
         ui[self.properties].set_rows(self.property_rows());
-        ui[self.events].set_rows(self.event_rows());
+        if self.menu_selection.is_none() {
+            ui[self.events].set_rows(self.event_rows());
+        }
     }
 
     fn select_component(&mut self, ui: &mut Ui<Msg>, index: usize) {
@@ -1614,6 +1811,7 @@ impl Ide {
             // A new component shows its properties; the Events page is one tab away.
             ui[self.inspector_pages].set_active_page(0);
         }
+        self.menu_selection = None;
         self.selection = if self.components[index].kind == Kind::Form {
             Vec::new()
         } else {
@@ -1629,6 +1827,10 @@ impl Ide {
 
     /// Applies a value committed in the Properties grid to the selected component.
     fn apply_property(&mut self, ui: &mut Ui<Msg>, id: PropertyId, value: &Value) {
+        if self.menu_selection.is_some() {
+            self.apply_menu_property(ui, id, value);
+            return;
+        }
         if self.selected >= self.components.len() {
             return;
         }
@@ -1764,7 +1966,257 @@ impl Ide {
         ui[self.status].set_text(3, format!("{name}.Color = {}", color.to_hex()));
     }
 
+    /// Applies an Object Inspector edit to the selected menu item, then repaints the form's
+    /// live menu bar, the Menu Designer and the generated `Unit1.h` declarations.
+    fn apply_menu_property(&mut self, ui: &mut Ui<Msg>, id: PropertyId, value: &Value) {
+        let Some(path) = self.menu_selection.clone() else {
+            return;
+        };
+        let Some(mut item) = menu_item_at(&self.menu_items, &path).cloned() else {
+            return;
+        };
+        match id {
+            prop::MENU_CAPTION => {
+                if let Some(text) = value.as_text() {
+                    item.text = text.to_owned();
+                    if item.name.is_empty() {
+                        self.menu_item_count += 1;
+                        item.name = menu_name(&item.text, self.menu_item_count);
+                    }
+                }
+            }
+            prop::MENU_NAME => {
+                if let Some(text) = value.as_text() {
+                    item.name = text.trim().to_owned();
+                }
+            }
+            prop::MENU_CHECKED => {
+                if let Some(value) = value.as_bool() {
+                    item.checked = value;
+                }
+            }
+            prop::MENU_ENABLED => {
+                if let Some(value) = value.as_bool() {
+                    item.enabled = value;
+                }
+            }
+            prop::MENU_VISIBLE => {
+                if let Some(value) = value.as_bool() {
+                    item.visible = value;
+                }
+            }
+            prop::MENU_SHORTCUT => {
+                if let Some(index) = value.as_index() {
+                    item.shortcut = SHORTCUTS.get(index).and_then(|text| parse_shortcut(text));
+                }
+            }
+            _ => return,
+        }
+        if let Some(current) = menu_item_at_mut(&mut self.menu_items, &path) {
+            *current = item;
+        }
+        self.refresh_inspector(ui);
+        self.sync_design(ui);
+        self.sync_menu_header(ui);
+        ui[self.status].set_text(3, format!("{} changed", menu_property_label(id)));
+    }
+
+    /// A user edit in the Menu Designer.
+    fn apply_menu_event(&mut self, ui: &mut Ui<Msg>, event: MenuPreviewEvent) {
+        match event {
+            MenuPreviewEvent::Select(path) => {
+                self.menu_selection = path.clone();
+                if let Some(path) = path {
+                    self.menu_open = if path.len() == 1 {
+                        path.clone()
+                    } else {
+                        path[..path.len() - 1].to_vec()
+                    };
+                }
+                self.refresh_inspector(ui);
+                self.sync_design(ui);
+            }
+            MenuPreviewEvent::Create {
+                parent,
+                index,
+                text,
+            } => {
+                self.menu_item_count += 1;
+                let name = menu_name(&text, self.menu_item_count);
+                let item = MenuItemModel::new(text, name);
+                if let Some(children) = menu_children_at(&mut self.menu_items, &parent) {
+                    let index = index.min(children.len());
+                    children.insert(index, item);
+                    let mut path = parent.clone();
+                    path.push(index);
+                    self.menu_selection = Some(path.clone());
+                    self.menu_open = if path.len() == 1 {
+                        path
+                    } else {
+                        path[..path.len() - 1].to_vec()
+                    };
+                }
+                self.refresh_inspector(ui);
+                self.sync_design(ui);
+                self.sync_menu_header(ui);
+                if let Some(item) = self
+                    .menu_selection
+                    .as_ref()
+                    .and_then(|path| menu_item_at(&self.menu_items, path))
+                {
+                    ui[self.status].set_text(3, format!("{} added", item.name));
+                }
+            }
+            MenuPreviewEvent::Rename { path, text } => {
+                if let Some(item) = menu_item_at_mut(&mut self.menu_items, &path) {
+                    item.text = text;
+                    if item.name.is_empty() {
+                        self.menu_item_count += 1;
+                        item.name = menu_name(&item.text, self.menu_item_count);
+                    }
+                }
+                self.refresh_inspector(ui);
+                self.sync_design(ui);
+                self.sync_menu_header(ui);
+            }
+            MenuPreviewEvent::Insert(path) => {
+                self.menu_item_count += 1;
+                let name = menu_name("", self.menu_item_count);
+                let parent = &path[..path.len().saturating_sub(1)];
+                let index = path.last().copied().unwrap_or(0);
+                if let Some(children) = menu_children_at(&mut self.menu_items, parent) {
+                    children.insert(index.min(children.len()), MenuItemModel::new("", name));
+                    self.menu_selection = Some(path.clone());
+                }
+                self.refresh_inspector(ui);
+                self.sync_design(ui);
+                self.sync_menu_header(ui);
+            }
+            MenuPreviewEvent::Delete(path) => {
+                let parent = &path[..path.len().saturating_sub(1)];
+                let index = path.last().copied().unwrap_or(0);
+                if let Some(children) = menu_children_at(&mut self.menu_items, parent)
+                    && index < children.len()
+                {
+                    children.remove(index);
+                }
+                self.menu_selection = (!parent.is_empty()).then(|| parent.to_vec());
+                self.menu_open = parent.to_vec();
+                self.refresh_inspector(ui);
+                self.sync_design(ui);
+                self.sync_menu_header(ui);
+            }
+            MenuPreviewEvent::SelectEmpty { parent, index } => {
+                // C++Builder creates the blank item and puts the caret in the Object
+                // Inspector's Caption row; the Name is derived from the caption then.
+                if let Some(children) = menu_children_at(&mut self.menu_items, &parent) {
+                    let index = index.min(children.len());
+                    children.insert(index, MenuItemModel::new("", ""));
+                    let mut path = parent.clone();
+                    path.push(index);
+                    self.menu_open = if parent.is_empty() {
+                        path.clone()
+                    } else {
+                        parent.clone()
+                    };
+                    self.menu_selection = Some(path);
+                }
+                self.refresh_inspector(ui);
+                self.sync_design(ui);
+                ui[self.properties].select(prop::MENU_CAPTION);
+                ui[self.status].set_text(3, "Menu item placeholder: type its Caption");
+            }
+            MenuPreviewEvent::Activate(_) => {}
+        }
+        if let Some(preview) = self.menu_preview {
+            ui[preview].set_state(self.menu_open.clone(), self.menu_selection.clone());
+        }
+    }
+
+    /// The Menu Designer's context-menu commands: Insert, Delete, Create Submenu.
+    fn menu_designer_command(&mut self, ui: &mut Ui<Msg>, command: u8) {
+        let Some(path) = self.menu_selection.clone() else {
+            return;
+        };
+        match command {
+            0 => self.apply_menu_event(ui, MenuPreviewEvent::Insert(path)),
+            1 => self.apply_menu_event(ui, MenuPreviewEvent::Delete(path)),
+            2 => {
+                if let Some(item) = menu_item_at_mut(&mut self.menu_items, &path) {
+                    item.children.insert(0, MenuItemModel::new("", ""));
+                    let mut child = path.clone();
+                    child.push(0);
+                    self.menu_selection = Some(child);
+                    self.menu_open = path;
+                }
+                self.refresh_inspector(ui);
+                self.sync_design(ui);
+                self.sync_menu_header(ui);
+                ui[self.properties].select(prop::MENU_CAPTION);
+                ui.focus(self.properties);
+                ui[self.status].set_text(3, "Create Submenu: type the Caption");
+            }
+            _ => {}
+        }
+    }
+
+    /// Shows and activates the separate Menu Designer tool window.
+    fn show_menu_designer(&mut self, ui: &mut Ui<Msg>) {
+        let designer = match self.menu_designer {
+            Some(designer) => {
+                ui.show_panel(designer);
+                designer
+            }
+            None => {
+                let (designer, preview) = ui.dock_tool(
+                    self.dock,
+                    DockPanel::new("Form1->MainMenu1").id("menu_designer"),
+                    DockSide::Bottom,
+                    bevel::MenuBarPreview::new()
+                        .style(bevel::MenuPreviewStyle::Vcl)
+                        .on_event(Msg::Menu),
+                );
+                ui[preview].set_menu(build_menu(&self.menu_items));
+                ui[preview].set_state(self.menu_open.clone(), self.menu_selection.clone());
+                self.menu_designer = Some(designer);
+                self.menu_preview = Some(preview);
+                designer
+            }
+        };
+        ui.float(designer, Rect::new(220, 120, 300, 200));
+        ui.activate_panel(designer);
+        if let Some(form) = ui.floating_form(designer) {
+            ui.set_form_context_menu(form, Msg::MenuDesignerContext);
+        }
+        ui[self.status].set_text(3, "Menu Designer: Form1->MainMenu1");
+    }
+
+    /// Inserts the menu items' `TMenuItem *Name;` declarations in Unit1.h.
+    fn sync_menu_header(&self, ui: &mut Ui<Msg>) {
+        let text = ui[self.code_h].text().to_owned();
+        let mut lines: Vec<String> = text
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("TMenuItem *"))
+            .map(str::to_owned)
+            .collect();
+        let mut declarations: Vec<String> =
+            self.menu_items.iter().flat_map(menu_declarations).collect();
+        if !lines.iter().any(|line| line.contains("MainMenu1;")) {
+            declarations.insert(0, "    TMainMenu *MainMenu1;".to_owned());
+        }
+        if let Some(at) = lines.iter().rposition(|line| line.trim() == "};") {
+            lines.splice(at..at, declarations);
+        } else {
+            lines.extend(declarations);
+        }
+        ui[self.code_h].set_text(lines.join("\n"));
+    }
+
     fn show_property(&mut self, ui: &mut Ui<Msg>, id: PropertyId) {
+        if self.menu_selection.is_some() {
+            ui[self.status].set_text(3, menu_property_label(id).to_owned());
+            return;
+        }
         let name = self.components[self.selected].name.clone();
         ui[self.status].set_text(3, format!("{name}.{}", property_label(id)));
     }
@@ -2138,6 +2590,13 @@ impl Ide {
         let Some(form) = self.components.first() else {
             return;
         };
+        let has_menu = self
+            .components
+            .iter()
+            .any(|component| component.kind == Kind::MainMenu);
+        let bar_height = if has_menu { ui.menu_bar_height() } else { 0 };
+        ui[self.surface].set_menu_bar_height(bar_height);
+        ui[self.surface].set_menu_display_only(true);
         let origin = ui[self.surface].form_client_origin();
         let families = ui.font_families();
         let mut items = Vec::new();
@@ -2194,10 +2653,15 @@ impl Ide {
                     }
                     DesignItem::control(component.id, rect, widget)
                 }
-                Kind::Timer => {
+                Kind::Timer | Kind::MainMenu => {
                     let mut item =
                         DesignItem::component(component.id, rect, component.name.clone());
-                    if let Some(glyph) = &self.timer_glyph {
+                    let glyph = if component.kind == Kind::MainMenu {
+                        &self.menu_glyph
+                    } else {
+                        &self.timer_glyph
+                    };
+                    if let Some(glyph) = glyph {
                         item = item.glyph(glyph.clone());
                     }
                     item
@@ -2209,6 +2673,20 @@ impl Ide {
         ui[self.surface].set_form_size(form.width, form.height);
         ui[self.surface].set_form_color(Some(form.color));
         ui[self.surface].set_items(items);
+        if self
+            .components
+            .iter()
+            .any(|component| component.kind == Kind::MainMenu)
+        {
+            ui[self.surface].set_menu(build_menu(&self.menu_items));
+            ui[self.surface].set_menu_state(self.menu_open.clone(), self.menu_selection.clone());
+            if let Some(preview) = self.menu_preview {
+                ui[preview].set_menu(build_menu(&self.menu_items));
+                ui[preview].set_state(self.menu_open.clone(), self.menu_selection.clone());
+            }
+        } else {
+            ui[self.surface].clear_menu();
+        }
         self.sync_selection(ui);
         if let Some(kind) = self.pending {
             let size = Component::default_size(kind);
@@ -2293,6 +2771,7 @@ impl Ide {
     }
 
     fn select_from_surface(&mut self, ui: &mut Ui<Msg>, ids: &[DesignId]) {
+        self.menu_selection = None;
         self.selection = ids.iter().map(|id| id.get()).collect();
         let primary = ids.last().map_or(0, |id| id.get());
         self.selected = self
@@ -2341,7 +2820,10 @@ impl Ide {
 
     /// The next free `Button1`-style name for a kind.
     fn next_name(&self, kind: Kind) -> String {
-        let base = Component::type_name(kind);
+        let base = match kind {
+            Kind::MainMenu => "MainMenu",
+            _ => Component::type_name(kind),
+        };
         let count = self
             .components
             .iter()
@@ -2356,7 +2838,7 @@ impl Ide {
         };
         self.push_undo(ui);
         let name = self.next_name(kind);
-        let size = if kind == Kind::Timer {
+        let size = if matches!(kind, Kind::Timer | Kind::MainMenu) {
             Component::default_size(kind)
         } else {
             rect.size()
@@ -2365,7 +2847,7 @@ impl Ide {
             kind,
             &name,
             match kind {
-                Kind::Edit | Kind::Timer => "",
+                Kind::Edit | Kind::Timer | Kind::MainMenu => "",
                 _ => &name,
             },
             rect.x.max(0),
@@ -2969,9 +3451,9 @@ impl Application for Ide {
                 .guides(false)
                 .keyboard_style(DesignKeyboard::Vcl)
                 .handle_style(bevel::HandleStyle::Solid)
-                .on_event(Msg::Design),
+                .on_event(Msg::Design)
+                .on_menu_event(Msg::Menu),
         );
-
         let hover_values: Arc<Mutex<Vec<(String, String)>>> = Arc::new(Mutex::new(Vec::new()));
         let (cpp_doc, cpp_page) = form.ui().dock_document(
             dock,
@@ -3044,6 +3526,7 @@ impl Application for Ide {
             Component::new(Kind::Label, "Label1", "Name:", 16, 88, 90, 14).with_id(3),
             Component::new(Kind::CheckBox, "CheckBox1", "Show &grid", 16, 108, 130, 17).with_id(4),
             Component::new(Kind::Timer, "Timer1", "", 232, 24, 32, 32).with_id(5),
+            Component::new(Kind::MainMenu, "MainMenu1", "", 232, 168, 32, 32).with_id(6),
         ];
         // A new form's Color is clBtnFace.
         components[0].color = scheme.button_face;
@@ -3095,11 +3578,18 @@ impl Application for Ide {
             events,
             color_target: None,
             surface,
+            menu_items: Vec::new(),
+            menu_selection: None,
+            menu_open: Vec::new(),
+            menu_item_count: 0,
+            menu_glyph: images.get(icon::MENU).cloned(),
+            menu_designer: None,
+            menu_preview: None,
             selection: Vec::new(),
             pending: None,
             undo: Vec::new(),
             redo: Vec::new(),
-            next_id: 6,
+            next_id: 7,
             timer_glyph: images.get(icon::TIMER).cloned(),
             code_cpp,
             code_h,
@@ -3596,7 +4086,28 @@ impl Application for Ide {
                 DesignEvent::Resize(changes) => self.apply_design_changes(ui, changes, false),
                 DesignEvent::Delete(_) => self.delete_selection(ui),
                 DesignEvent::Create(create) => self.create_component(ui, create.rect),
+                DesignEvent::Activate(ids) => {
+                    let menu = self.components.iter().any(|component| {
+                        component.kind == Kind::MainMenu
+                            && ids.iter().any(|id| id.get() == component.id)
+                    });
+                    if menu {
+                        self.show_menu_designer(ui);
+                    }
+                }
             },
+            Msg::Menu(event) => self.apply_menu_event(ui, event),
+            Msg::MenuDesignerContext(point) => {
+                let menu = Menu::new()
+                    .item(MenuItem::new("&Insert").on_click(Msg::MenuDesignerCommand(0)))
+                    .item(MenuItem::new("&Delete").on_click(Msg::MenuDesignerCommand(1)))
+                    .separator()
+                    .item(MenuItem::new("&Create Submenu").on_click(Msg::MenuDesignerCommand(2)));
+                if let Some(form) = self.menu_designer.and_then(|panel| ui.floating_form(panel)) {
+                    ui.popup_menu(form, menu, point);
+                }
+            }
+            Msg::MenuDesignerCommand(command) => self.menu_designer_command(ui, command),
             Msg::Undo => self.undo(ui),
             Msg::Redo => self.redo(ui),
             Msg::DeleteSelection => {
@@ -3666,6 +4177,7 @@ impl Application for Ide {
                     "Edit" => Some(Kind::Edit),
                     "CheckBox" => Some(Kind::CheckBox),
                     "Timer" => Some(Kind::Timer),
+                    "MainMenu" => Some(Kind::MainMenu),
                     _ => None,
                 };
                 if name == "Pointer" {
@@ -3703,6 +4215,24 @@ fn property_label(id: PropertyId) -> &'static str {
         prop::FONT_STYLE => "Font.Style",
         prop::ALIGN => "Align",
         prop::CURSOR => "Cursor",
+        prop::MENU_CAPTION => "Caption",
+        prop::MENU_NAME => "Name",
+        prop::MENU_CHECKED => "Checked",
+        prop::MENU_ENABLED => "Enabled",
+        prop::MENU_SHORTCUT => "ShortCut",
+        prop::MENU_VISIBLE => "Visible",
+        _ => "Property",
+    }
+}
+
+fn menu_property_label(id: PropertyId) -> &'static str {
+    match id {
+        prop::MENU_CAPTION => "Caption",
+        prop::MENU_NAME => "Name",
+        prop::MENU_CHECKED => "Checked",
+        prop::MENU_ENABLED => "Enabled",
+        prop::MENU_SHORTCUT => "ShortCut",
+        prop::MENU_VISIBLE => "Visible",
         _ => "Property",
     }
 }

@@ -806,10 +806,17 @@ changes (`set_items`, like `PropertyGrid::set_rows`, sends no message).
 - Non-visual components are `DesignItem::component` (CB5's 32×32 glyph with its name on the
   form) or `DesignItem::tray` (VS.NET's strip under the form). Both are selectable; the
   former moves, neither resizes.
-- `DesignEvent::{Select, Move, Resize, Delete, Create}` are user actions only. Geometry
-  events carry before/after rectangles in the designed form's client coordinates and are
-  sent after mouse-up (or a key press); the live drag/size rectangle during a drag is painted
-  by the surface, so no message is sent per mouse move. Undo is app-side.
+- `DesignEvent::{Select, Move, Resize, Delete, Create, Activate}` are user actions only.
+  Geometry events carry before/after rectangles in the designed form's client coordinates and
+  are sent after mouse-up (or a key press); the live drag/size rectangle during a drag is
+  painted by the surface, so no message is sent per mouse move. Undo is app-side.
+- A designed form's main menu is a `MenuBarPreview` hosted by the surface (`set_menu`,
+  `menu_style`, `on_menu_event`). It paints the runtime menu bar and its open panels with the
+  same `menu::paint_bar_state`/`menu::paint_popup_state` code the running program uses, and
+  draws the designer-only empty slots: VS.NET's "Type Here" boxes or C++Builder's dotted
+  placeholders. The app still owns the item tree; the preview sends `MenuPreviewEvent`s and
+  keeps only the open path, the selected item and an in-place edit. The same widget is the
+  body of Bevel Studio's Menu Designer tool window.
 - Geometry is app-owned: the surface applies its own preview when the button comes up so its
   handles are correct immediately, then the app's `set_items` reasserts the model. A drag
   snaps the primary item's edges to the dotted 8 px grid; Alt bypasses snapping. The

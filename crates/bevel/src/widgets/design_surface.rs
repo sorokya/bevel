@@ -80,12 +80,14 @@
 
 use std::fmt;
 
+use super::menu_preview::{MenuBarPreview, MenuPreviewEvent, MenuPreviewStyle};
 use crate::{
     color::Color,
     frame::{self, BorderStyle, FrameLayout, FrameLook, FrameSizes, WindowState},
     geometry::{Point, Rect, Size},
     image::Image,
     input::{Key, KeyEvent},
+    menu::Menu,
     paint::PaintCx,
     theme::classic::Edge,
     widget::{
@@ -344,6 +346,9 @@ pub enum DesignEvent {
     Delete(Vec<DesignId>),
     /// A click or drag on the form with a creation tool armed.
     Create(DesignCreate),
+    /// An item was double-clicked (C++Builder opens its editor, a menu's designer or a
+    /// button's event handler).
+    Activate(Vec<DesignId>),
 }
 
 type EventHandler<M> = Box<dyn Fn(DesignEvent) -> M>;
@@ -367,6 +372,16 @@ pub struct DesignSurface<M> {
     selection: Vec<DesignId>,
     drag: Option<DragState>,
     on_event: Option<EventHandler<M>>,
+    /// A design-time menu bar drawn inside the form client, with its in-place editor.
+    menu: Option<MenuBarPreview<M>>,
+    menu_style: MenuPreviewStyle,
+    /// The menu bar's height: the form's content (grid and controls) starts below it.
+    menu_bar_height: i32,
+    /// Show only the real menu bar, without designer slots or panels (C++Builder's form).
+    menu_display_only: bool,
+    /// The menu preview had the last press inside its bar or an open panel.
+    menu_focus: bool,
+    on_menu_event: Option<std::rc::Rc<dyn Fn(MenuPreviewEvent) -> M>>,
 }
 
 struct DragState {
@@ -428,6 +443,12 @@ impl<M: 'static> DesignSurface<M> {
             selection: Vec::new(),
             drag: None,
             on_event: None,
+            menu: None,
+            menu_style: MenuPreviewStyle::Windows,
+            menu_bar_height: 0,
+            menu_display_only: false,
+            menu_focus: false,
+            on_menu_event: None,
         }
     }
 
@@ -608,22 +629,37 @@ impl<M: 'static> DesignSurface<M> {
         self.items.iter().find(|item| item.id == id).map(|i| i.rect)
     }
 
-    /// Where the designed form's client area starts, in surface coordinates. Add a
-    /// component's Left/Top to this to get an item rectangle. It is fixed across themes so
-    /// the app's Left/Top values never move when the theme changes; the real frame is drawn
-    /// around it.
+    /// Where the designed form's content starts, in surface coordinates: the client area
+    /// below its menu bar. Add a component's Left/Top to this to get an item rectangle. It is
+    /// fixed across themes so the app's Left/Top values never move when the theme changes;
+    /// the real frame is drawn around it.
     pub fn form_client_origin(&self) -> Point {
-        Point::new(MARGIN + FRAME_SIDE, MARGIN + FRAME_TOP)
+        Point::new(
+            MARGIN + FRAME_SIDE,
+            MARGIN + FRAME_TOP + self.menu_bar_height,
+        )
     }
 
-    /// The designed form's client rectangle, in surface coordinates.
+    /// The designed form's frame client rectangle, in surface coordinates. It includes the
+    /// menu bar; controls live in [`form_content_rect`](Self::form_content_rect).
     pub fn form_client_rect(&self) -> Rect {
-        let origin = self.form_client_origin();
         Rect::new(
-            origin.x,
-            origin.y,
+            MARGIN + FRAME_SIDE,
+            MARGIN + FRAME_TOP,
             self.form.width.max(1),
             self.form.height.max(1),
+        )
+    }
+
+    /// The area controls and the grid occupy: the client below the menu bar.
+    pub fn form_content_rect(&self) -> Rect {
+        let client = self.form_client_rect();
+        let bar = self.menu_bar_height.min(client.height);
+        Rect::new(
+            client.x,
+            client.y + bar,
+            client.width,
+            (client.height - bar).max(1),
         )
     }
 
@@ -662,6 +698,96 @@ impl<M: 'static> DesignSurface<M> {
         self
     }
 
+    /// Shows a design-time menu bar inside the form client, with its open panels and empty
+    /// slots. The bar is painted with the runtime menu code.
+    pub fn menu(mut self, menu: Menu<M>) -> Self {
+        self.set_menu(menu);
+        self
+    }
+
+    /// Replaces the design-time menu, keeping the open panel and selection.
+    pub fn set_menu(&mut self, menu: Menu<M>) {
+        match &mut self.menu {
+            Some(preview) => preview.set_menu(menu),
+            None => {
+                let mut preview = MenuBarPreview::new().style(self.menu_style);
+                preview.set_menu(menu);
+                preview.set_slots_and_panels(!self.menu_display_only, !self.menu_display_only);
+                self.menu = Some(preview);
+                self.install_menu_handler();
+            }
+        }
+    }
+
+    fn install_menu_handler(&mut self) {
+        let Some(handler) = self.on_menu_event.clone() else {
+            return;
+        };
+        if let Some(preview) = &mut self.menu {
+            preview.set_on_event(move |event| handler(event));
+        }
+    }
+
+    /// Removes the design-time menu bar.
+    pub fn clear_menu(&mut self) {
+        self.menu = None;
+        self.menu_focus = false;
+    }
+
+    pub fn menu_preview(&self) -> Option<&MenuBarPreview<M>> {
+        self.menu.as_ref()
+    }
+
+    pub fn menu_preview_mut(&mut self) -> Option<&mut MenuBarPreview<M>> {
+        self.menu.as_mut()
+    }
+
+    /// The open panel path and selected item path.
+    pub fn set_menu_state(&mut self, open: Vec<usize>, selection: Option<Vec<usize>>) {
+        if let Some(preview) = &mut self.menu {
+            preview.set_state(open, selection);
+        }
+    }
+
+    /// Whether the menu preview took the last press, so keys go to it.
+    pub fn menu_has_focus(&self) -> bool {
+        self.menu_focus
+    }
+
+    /// The menu bar's height. Set it before `set_items` so `form_client_origin` can put the
+    /// controls below the bar.
+    pub fn set_menu_bar_height(&mut self, height: i32) {
+        self.menu_bar_height = height.max(0);
+    }
+
+    pub fn menu_bar_height(&self) -> i32 {
+        self.menu_bar_height
+    }
+
+    /// Show only the real menu bar (C++Builder's designed form), with no designer slots or
+    /// drop panels.
+    pub fn set_menu_display_only(&mut self, display_only: bool) {
+        self.menu_display_only = display_only;
+        if let Some(preview) = &mut self.menu {
+            preview.set_slots_and_panels(!display_only, !display_only);
+        }
+    }
+
+    /// The empty-slot drawing style.
+    pub fn set_menu_style(&mut self, style: MenuPreviewStyle) {
+        self.menu_style = style;
+        if let Some(preview) = &mut self.menu {
+            preview.set_style(style);
+        }
+    }
+
+    /// Sends menu edits as [`MenuPreviewEvent`]s.
+    pub fn on_menu_event(mut self, handler: impl Fn(MenuPreviewEvent) -> M + 'static) -> Self {
+        self.on_menu_event = Some(std::rc::Rc::new(handler));
+        self.install_menu_handler();
+        self
+    }
+
     fn tray_shown(&self) -> bool {
         self.tray_visible && self.items.iter().any(DesignItem::is_tray)
     }
@@ -685,7 +811,7 @@ impl<M: 'static> DesignSurface<M> {
     }
 
     fn grid_origin(&self) -> Point {
-        let client = self.form_client_rect();
+        let client = self.form_content_rect();
         Point::new(client.x + GRID_INSET, client.y + GRID_INSET)
     }
 
@@ -786,8 +912,30 @@ impl<M: 'static> DesignSurface<M> {
 
     fn pointer_down(&mut self, event: &PointerEvent, cx: &mut EventCx<'_, M>) {
         let point = event.position;
-        let client = self.form_client_rect();
+        let client = self.form_content_rect();
+        let frame_client = self.form_client_rect();
         let modifiers = event.shift || event.ctrl;
+
+        // The design-time menu bar and its panels sit over the form's client. They take the
+        // press first; anything outside them still selects and drags controls.
+        if let Some(preview) = &mut self.menu {
+            let local = Point::new(point.x - frame_client.x, point.y - frame_client.y);
+            let font = cx.font().cloned();
+            if local.x >= 0
+                && local.y >= 0
+                && preview.interactive(local, font.as_ref(), cx.menu_style(), &cx.metrics)
+            {
+                self.menu_focus = true;
+                let local_event = PointerEvent {
+                    position: local,
+                    ..*event
+                };
+                preview.pointer(local_event, cx);
+                cx.request_redraw();
+                return;
+            }
+        }
+        self.menu_focus = false;
 
         if self.creating && client.contains(point) {
             self.drag = Some(DragState {
@@ -827,6 +975,9 @@ impl<M: 'static> DesignSurface<M> {
         }
 
         if let Some(id) = self.item_at(point).map(|item| item.id) {
+            if event.clicks >= 2 {
+                self.emit(DesignEvent::Activate(vec![id]), cx);
+            }
             let mut changed = false;
             if modifiers {
                 if let Some(index) = self.selection.iter().position(|s| *s == id) {
@@ -934,7 +1085,7 @@ impl<M: 'static> DesignSurface<M> {
                         drag.guide_y = Some(guide);
                     }
                 }
-                let client = self.form_client_rect();
+                let client = self.form_content_rect();
                 if primary_rect.x + dx < client.x {
                     dx += client.x - (primary_rect.x + dx);
                 }
@@ -1004,7 +1155,7 @@ impl<M: 'static> DesignSurface<M> {
         let Some(drag) = self.drag.take() else {
             return;
         };
-        let client = self.form_client_rect();
+        let client = self.form_content_rect();
         match drag.kind {
             DragKind::Create => {
                 let mut rect = drag.preview_rect;
@@ -1154,7 +1305,7 @@ impl<M: 'static> DesignSurface<M> {
     }
 
     fn move_selection(&mut self, dx: i32, dy: i32, cx: &mut EventCx<'_, M>) {
-        let client = self.form_client_rect();
+        let client = self.form_content_rect();
         let mut changes = Vec::new();
         for item in self
             .items
@@ -1188,7 +1339,7 @@ impl<M: 'static> DesignSurface<M> {
     }
 
     fn resize_selection(&mut self, dx: i32, dy: i32, cx: &mut EventCx<'_, M>) {
-        let client = self.form_client_rect();
+        let client = self.form_content_rect();
         let mut changes = Vec::new();
         for item in self
             .items
@@ -1471,7 +1622,7 @@ impl<M: 'static> DesignSurface<M> {
             }
         }
         if self.guides {
-            let client = self.form_client_rect().translate(origin);
+            let client = self.form_content_rect().translate(origin);
             if let Some(x) = drag.guide_x {
                 dotted_line(
                     cx,
@@ -1520,6 +1671,7 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
     fn wants(&self) -> Wants {
         Wants {
             arrows: true,
+            chars: self.menu_focus,
             ..Wants::default()
         }
     }
@@ -1571,8 +1723,8 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
         let workspace = cx.scheme.app_workspace;
         cx.list().fill_rect(area, workspace);
         self.paint_form(cx, origin);
-        let client = self.form_client_rect().translate(origin);
-        cx.list().push_clip(client);
+        let content = self.form_content_rect().translate(origin);
+        cx.list().push_clip(content);
         for item in &self.items {
             if !item.is_tray() {
                 self.paint_item(cx, item, origin);
@@ -1593,6 +1745,16 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
         for item in self.items.iter().filter(|item| item.is_tray()) {
             self.paint_item(cx, item, origin);
         }
+        if let Some(preview) = &self.menu {
+            let client = self.form_client_rect().translate(origin);
+            cx.list().push_clip(client);
+            let widget_rect = cx.rect;
+            cx.rect = client;
+            cx.focused = self.menu_focus;
+            preview.paint(cx);
+            cx.rect = widget_rect;
+            cx.list().pop_clip();
+        }
         self.paint_selection(cx, origin);
         self.paint_drag(cx, origin);
         cx.list().pop_clip();
@@ -1608,7 +1770,23 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
     }
 
     fn key(&mut self, event: &KeyEvent, cx: &mut EventCx<'_, M>) -> bool {
+        if self.menu_focus
+            && let Some(preview) = &mut self.menu
+            && preview.key(event, cx)
+        {
+            cx.request_redraw();
+            return true;
+        }
         self.key_edit(event, cx)
+    }
+
+    fn text(&mut self, text: &str, cx: &mut EventCx<'_, M>) {
+        if self.menu_focus
+            && let Some(preview) = &mut self.menu
+        {
+            preview.text(text, cx);
+            cx.request_redraw();
+        }
     }
 }
 

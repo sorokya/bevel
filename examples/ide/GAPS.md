@@ -311,6 +311,24 @@ workspace colour covers the whole document and workspace clicks reach the surfac
 handles and hit tests stay in logical pixels.
 **Still wanted.** `zoom` (50–200%), optional rulers and the alignment palette window.
 
+### 17a. Main menu and the Menu Designer
+
+**Real behaviour.** A `TMainMenu` component is a non-visual 32×32 glyph on the form.
+Double-clicking it opens a sizable Menu Designer window titled `Form1->MainMenu1`, with a
+menu bar, drop panels and a dotted placeholder at the end of each list. Selecting a
+placeholder and typing fills the Object Inspector's `Caption`; Name is derived from it.
+`Ins` inserts, `Del` deletes, the context menu offers Insert/Delete/Create Submenu, `-` is a
+separator, and Unit1.h gains `TMenuItem *File1;` declarations. The form shows the menu live.
+
+**Now (closed 2026-12-13).** The example has a `MainMenu1` glyph; double-clicking it opens a
+floating 300×200 `Form1->MainMenu1` Menu Designer tool window containing the shared
+`MenuBarPreview` (`MenuPreviewStyle::Vcl`). Its dotted slots create blank items and focus the
+Object Inspector's Caption row; right-click shows the real Insert/Delete/Create Submenu menu;
+the header declarations are regenerated. The designed form paints only the real menu bar (no
+slots or panels), and its controls start below it.
+
+**Still wanted.** Drag-to-reorder and template/RC import.
+
 ### 18. Component palette scrolling and multiple rows
 
 **Real behaviour.** Each palette page is a multi-row, scrollable strip. Arrows scroll the

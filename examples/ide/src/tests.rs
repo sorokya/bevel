@@ -1,7 +1,7 @@
 //! Bevel Studio through the harness: the default frame, the designer's selection and
 //! inspector, property editing, the project tree, and the View → Theme menu.
 
-use bevel::{DockSide, Key, Modifiers, Point, testing::Harness};
+use bevel::{DockSide, Key, MenuPreviewEvent, Modifiers, Point, testing::Harness};
 
 use super::{Ide, Msg, ThemeChoice, WINDOW, dock_pins};
 
@@ -434,10 +434,10 @@ fn a_palette_click_places_a_component_and_declares_it() {
     h.send(Msg::PaletteClick("Button"));
     let point = form_point(&mut h, 200, 150);
     h.click(point);
-    assert_eq!(h.app().components.len(), 7, "one new component");
+    assert_eq!(h.app().components.len(), 8, "one new component");
     let created = h.app().components.last().unwrap();
     assert_eq!(created.name, "Button2");
-    assert_eq!(h.app().selected, 6);
+    assert_eq!(h.app().selected, 7);
     let properties = h.app().properties;
     assert_eq!(
         h.ui()[properties].value(super::prop::NAME),
@@ -453,7 +453,7 @@ fn a_palette_click_places_a_component_and_declares_it() {
 
     // Undo removes it again, and the declaration goes with it.
     h.send(Msg::Undo);
-    assert_eq!(h.app().components.len(), 6);
+    assert_eq!(h.app().components.len(), 7);
     assert!(!h.ui()[code].text().contains("Button2;"));
 }
 
@@ -470,10 +470,10 @@ fn shift_click_multi_selects_and_delete_is_undoable() {
     assert_eq!(h.app().selected, 2, "the last clicked control is primary");
 
     h.send(Msg::DeleteSelection);
-    assert_eq!(h.app().components.len(), 4, "the two controls were deleted");
+    assert_eq!(h.app().components.len(), 5, "the two controls were deleted");
     assert_eq!(h.app().selected, 0, "the form is selected again");
     h.send(Msg::Undo);
-    assert_eq!(h.app().components.len(), 6, "undo brings both back");
+    assert_eq!(h.app().components.len(), 7, "undo brings both back");
 }
 
 #[test]
@@ -1177,4 +1177,94 @@ fn f8_steps_while_the_breakpoints_window_has_focus() {
         Some(22),
         "the Run menu's F8 still works with the Breakpoints grid focused"
     );
+}
+
+#[test]
+fn the_menu_designer_creates_items_and_updates_the_header() {
+    let mut h = harness();
+    // MainMenu1 is component 6; double-clicking its glyph opens the Menu Designer.
+    let point = design_point(&mut h, 6);
+    h.double_click(point);
+    let dock = h.app().dock;
+    assert_eq!(
+        h.ui()[dock].panel_state("menu_designer"),
+        Some(bevel::DockPanelState::Floating),
+        "the Form1->MainMenu1 tool window floats"
+    );
+    let designer = h
+        .app()
+        .menu_designer
+        .expect("the Menu Designer was created");
+    let menu_form = h.ui().floating_form(designer).unwrap();
+    let rect = h.ui().form_rect(menu_form).expect("the tool window");
+    assert_eq!((rect.width, rect.height), (300, 200));
+    h.render();
+
+    // The first dotted slot creates a placeholder and puts the caption in the Object
+    // Inspector, as C++Builder 5 does.
+    let preview = h.app().menu_preview.expect("the designer preview");
+    assert!(h.ui()[preview].is_visible());
+    h.send(Msg::Menu(MenuPreviewEvent::SelectEmpty {
+        parent: Vec::new(),
+        index: 0,
+    }));
+    assert_eq!(h.app().menu_items.len(), 1);
+    let properties = h.app().properties;
+    assert_eq!(
+        h.ui()[properties].selected(),
+        Some(super::prop::MENU_CAPTION)
+    );
+    h.send(Msg::Menu(MenuPreviewEvent::Rename {
+        path: vec![0],
+        text: "&File".to_owned(),
+    }));
+    assert_eq!(h.app().menu_items[0].text, "&File");
+    assert_eq!(h.app().menu_items[0].name, "File1");
+    assert_eq!(
+        h.ui()[properties].value(super::prop::MENU_CAPTION),
+        Some(&bevel::Value::Text("&File".to_owned()))
+    );
+
+    // The panel under File has its own dotted slot: a child item, Exit.
+    h.send(Msg::Menu(MenuPreviewEvent::SelectEmpty {
+        parent: vec![0],
+        index: 0,
+    }));
+    assert_eq!(h.app().menu_items[0].children.len(), 1);
+    h.send(Msg::Menu(MenuPreviewEvent::Rename {
+        path: vec![0, 0],
+        text: "E&xit".to_owned(),
+    }));
+    assert_eq!(h.app().menu_items[0].children[0].text, "E&xit");
+    assert_eq!(h.app().menu_items[0].children[0].name, "Exit2");
+
+    // The header gained the declarations.
+    let code = h.app().code_h;
+    let header = h.ui()[code].text().to_owned();
+    assert!(header.contains("TMenuItem *File1;"));
+    assert!(header.contains("TMenuItem *Exit2;"));
+    let surface = h.app().surface;
+    let preview = h.ui()[surface]
+        .menu_preview()
+        .expect("the designed form's bar");
+    assert!(!preview.slots_visible());
+    assert!(!preview.panels_visible());
+    let content = h.ui()[surface].form_client_origin();
+    let frame = h.ui()[surface].form_client_rect();
+    assert_eq!(content.y - frame.y, h.ui().menu_bar_height());
+    h.assert_snapshot("ide_menu_designer");
+    h.send(Msg::Theme(ThemeChoice::Xp));
+    h.assert_snapshot("ide_menu_designer_xp");
+    h.send(Msg::Theme(ThemeChoice::Vista));
+    h.assert_snapshot("ide_menu_designer_vista");
+    h.send(Msg::Theme(ThemeChoice::Classic));
+
+    // The context menu's Insert/Delete commands edit the same selected item.
+    h.send(Msg::MenuDesignerCommand(0));
+    assert_eq!(h.app().menu_items[0].children.len(), 2);
+    h.send(Msg::MenuDesignerCommand(1));
+    assert_eq!(h.app().menu_items[0].children.len(), 1);
+
+    // The live menu bar on the designed form follows the model.
+    assert_eq!(h.app().menu_items[0].text, "&File");
 }

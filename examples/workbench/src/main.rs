@@ -34,10 +34,10 @@ use bevel::{
     CompletionStyle, CompletionTrigger, DesignEvent, DesignId, DesignItem, DesignKeyboard,
     DesignSurface, DirtyMarker, DockHost, DockLayout, DockPanel, DockPanelState, DockSide,
     DockSizes, EdgeStyle, Edit, Font, FontChoice, FormId, Grid, GridColumn, Handle, ImageList, Key,
-    Label, ListItem, ListView, Memo, Menu, MenuItem, Modifiers, MouseButton, MouseEvent, MouseKind,
-    NodeId, Panel, Point, PropertyGrid, PropertyId, PropertyRow, Rect, ScrollBars, ScrollBox,
-    Shortcut, Signature, SignatureContext, Size, Span, StatusBar, StatusPanel, Theme, TimerId,
-    ToolBar, ToolButton, TreeNode, TreeView, Ui, Value,
+    Label, ListItem, ListView, Memo, Menu, MenuItem, MenuPreviewEvent, Modifiers, MouseButton,
+    MouseEvent, MouseKind, NodeId, Panel, Point, PropertyGrid, PropertyId, PropertyRow, Rect,
+    ScrollBars, ScrollBox, Shortcut, Signature, SignatureContext, Size, Span, StatusBar,
+    StatusPanel, Theme, TimerId, ToolBar, ToolButton, TreeNode, TreeView, Ui, Value,
 };
 
 use new_project::{Mode as NewItemMode, NewProjectAction, NewProjectDialog};
@@ -97,6 +97,13 @@ mod prop {
     pub const DOCK: PropertyId = PropertyId::new(20);
     pub const DATA_BINDINGS: PropertyId = PropertyId::new(21);
     pub const TAG: PropertyId = PropertyId::new(22);
+    // The selected menu item's rows (a separate range from the component rows).
+    pub const MENU_TEXT: PropertyId = PropertyId::new(40);
+    pub const MENU_NAME: PropertyId = PropertyId::new(41);
+    pub const MENU_CHECKED: PropertyId = PropertyId::new(42);
+    pub const MENU_ENABLED: PropertyId = PropertyId::new(43);
+    pub const MENU_SHORTCUT: PropertyId = PropertyId::new(44);
+    pub const MENU_VISIBLE: PropertyId = PropertyId::new(45);
 }
 
 /// Edit menu item indices (separators count), for Undo/Redo/Delete state.
@@ -167,6 +174,8 @@ pub enum Kind {
     CheckBox,
     /// A non-visual component, shown in the VS.NET component tray.
     Timer,
+    /// The form's main menu, shown in the tray and edited in the form's menu strip.
+    MainMenu,
 }
 
 impl Kind {
@@ -178,9 +187,189 @@ impl Kind {
             Kind::TextBox => "System.Windows.Forms.TextBox",
             Kind::CheckBox => "System.Windows.Forms.CheckBox",
             Kind::Timer => "System.Windows.Forms.Timer",
+            Kind::MainMenu => "System.Windows.Forms.MainMenu",
         }
     }
 }
+
+/// One item of the designed main menu. The menu is a tree of these; the designer and the
+/// runtime [`Menu`] are both built from it.
+#[derive(Debug, Clone, Default)]
+pub struct MenuItemModel {
+    pub text: String,
+    pub name: String,
+    pub checked: bool,
+    pub enabled: bool,
+    pub visible: bool,
+    pub shortcut: Option<Shortcut>,
+    pub children: Vec<MenuItemModel>,
+}
+
+impl MenuItemModel {
+    fn new(text: impl Into<String>, name: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            name: name.into(),
+            checked: false,
+            enabled: true,
+            visible: true,
+            shortcut: None,
+            children: Vec::new(),
+        }
+    }
+}
+
+/// Builds the runtime menu the designer paints from the app's tree.
+fn build_menu(items: &[MenuItemModel]) -> Menu<Msg> {
+    let mut menu = Menu::new();
+    for item in items {
+        if item.text == "-" {
+            menu = menu.separator();
+            continue;
+        }
+        let mut entry = MenuItem::new(item.text.clone())
+            .checked(item.checked)
+            .enabled(item.enabled);
+        if let Some(shortcut) = item.shortcut {
+            entry = entry.shortcut(shortcut);
+        }
+        if !item.children.is_empty() {
+            entry.set_submenu(build_menu(&item.children));
+        }
+        menu = menu.item(entry);
+    }
+    menu
+}
+
+/// The item at `path`, or `None` when an edit removed it.
+fn menu_item_at<'a>(items: &'a [MenuItemModel], path: &[usize]) -> Option<&'a MenuItemModel> {
+    let (last, parent) = path.split_last()?;
+    let mut current = items;
+    for &index in parent {
+        current = &current.get(index)?.children;
+    }
+    current.get(*last)
+}
+
+fn menu_item_at_mut<'a>(
+    items: &'a mut Vec<MenuItemModel>,
+    path: &[usize],
+) -> Option<&'a mut MenuItemModel> {
+    let (last, parent) = path.split_last()?;
+    menu_children_at(items, parent)?.get_mut(*last)
+}
+
+/// The children list at `path` (an empty path is the menu bar).
+fn menu_children_at<'a>(
+    items: &'a mut Vec<MenuItemModel>,
+    parent: &[usize],
+) -> Option<&'a mut Vec<MenuItemModel>> {
+    let mut current = items;
+    for &index in parent {
+        current = &mut current.get_mut(index)?.children;
+    }
+    Some(current)
+}
+
+/// A VS.NET-style member name derived from the item's caption (`&File` → `menuItem1`).
+fn menu_name(_text: &str, number: usize) -> String {
+    format!("menuItem{number}")
+}
+
+/// Emits the C# constructor and field lines for a list of menu items, in order. `roots`
+/// receives the member references of this level.
+fn menu_code_items(
+    items: &[MenuItemModel],
+    fields: &mut Vec<String>,
+    init: &mut Vec<String>,
+    roots: &mut Vec<String>,
+) {
+    for item in items {
+        let name = if item.name.is_empty() {
+            "menuItem".to_owned()
+        } else {
+            item.name.clone()
+        };
+        if item.text == "-" {
+            fields.push(format!("        private MenuItem {name};"));
+            init.push(format!("            this.{name} = new MenuItem(\"-\");"));
+        } else {
+            fields.push(format!("        private MenuItem {name};"));
+            init.push(format!("            this.{name} = new MenuItem();"));
+            init.push(format!(
+                "            this.{name}.Text = \"{}\";",
+                escape_cs(&item.text)
+            ));
+            if item.checked {
+                init.push(format!("            this.{name}.Checked = true;"));
+            }
+            if !item.enabled {
+                init.push(format!("            this.{name}.Enabled = false;"));
+            }
+            if let Some(shortcut) = item.shortcut {
+                let shortcut = shortcut_cs(shortcut);
+                init.push(format!(
+                    "            this.{name}.Shortcut = Shortcut.{shortcut};"
+                ));
+            }
+        }
+        if !item.children.is_empty() {
+            let mut children = Vec::new();
+            menu_code_items(&item.children, fields, init, &mut children);
+            if !children.is_empty() {
+                init.push(format!(
+                    "            this.{name}.MenuItems.AddRange(new MenuItem[] {{ {} }});",
+                    children.join(", ")
+                ));
+            }
+        }
+        roots.push(format!("this.{name}"));
+    }
+}
+
+fn escape_cs(text: &str) -> String {
+    text.replace('\\', "\\\\").replace('"', "\\\"")
+}
+
+fn shortcut_cs(shortcut: Shortcut) -> String {
+    let mut out = String::new();
+    if shortcut.modifiers.ctrl {
+        out.push_str("Ctrl");
+    }
+    if shortcut.modifiers.shift {
+        out.push_str("Shift");
+    }
+    if shortcut.modifiers.alt {
+        out.push_str("Alt");
+    }
+    match shortcut.key {
+        Key::Char(c) => out.push(c.to_ascii_uppercase()),
+        Key::F(n) => out.push_str(&format!("F{n}")),
+        _ => out.push_str("F2"),
+    }
+    out
+}
+
+/// The ShortCut list's text as a shortcut. The list is deliberately small, as the
+/// Properties window's drop-down is in this demo.
+fn parse_shortcut(text: &str) -> Option<Shortcut> {
+    match text {
+        "Ctrl+N" => Some(Shortcut::ctrl('n')),
+        "Ctrl+O" => Some(Shortcut::ctrl('o')),
+        "Ctrl+S" => Some(Shortcut::ctrl('s')),
+        "Ctrl+P" => Some(Shortcut::ctrl('p')),
+        "Ctrl+X" => Some(Shortcut::ctrl('x')),
+        "Ctrl+C" => Some(Shortcut::ctrl('c')),
+        "Ctrl+V" => Some(Shortcut::ctrl('v')),
+        "F2" => Some(Shortcut::key(Key::F(2))),
+        _ => None,
+    }
+}
+
+/// The `ShortCut` property's choices, as the VS.NET Properties window lists them.
+const SHORTCUTS: [&str; 9] = [
+    "(none)", "Ctrl+N", "Ctrl+O", "Ctrl+S", "Ctrl+P", "Ctrl+X", "Ctrl+C", "Ctrl+V", "F2",
+];
 
 /// One component the designer and Properties window can edit.
 #[derive(Debug, Clone)]
@@ -252,6 +441,7 @@ impl Component {
             Kind::TextBox => Size::new(121, 20),
             Kind::CheckBox => Size::new(100, 17),
             Kind::Timer => Size::new(16, 16),
+            Kind::MainMenu => Size::new(16, 16),
         }
     }
 
@@ -345,6 +535,8 @@ pub enum Msg {
     Sort(bool),
     /// A user action on the design surface.
     Design(DesignEvent),
+    /// A user edit in the designed form's menu strip.
+    Menu(MenuPreviewEvent),
     /// A Toolbox item was selected.
     ToolboxPick(Option<NodeId>),
     /// Edit → Undo.
@@ -463,6 +655,12 @@ pub struct Workbench {
     components: Vec<Component>,
     /// The component model as created, for the "changed" bold attributes.
     defaults: Vec<Component>,
+    /// The designed form's main menu, a tree of items with the selection path and open path.
+    menu_items: Vec<MenuItemModel>,
+    menu_selection: Option<Vec<usize>>,
+    menu_open: Vec<usize>,
+    menu_item_count: usize,
+    menu_glyph: Option<bevel::Image>,
     selected: usize,
     /// The row whose colour dialog is open.
     color_target: Option<PropertyId>,
@@ -1407,7 +1605,61 @@ impl Workbench {
             .collect()
     }
 
+    /// The selected menu item's rows (VS.NET's Properties window shows Text, (Name),
+    /// Checked, Enabled, Shortcut and Visible).
+    fn menu_property_rows(&self) -> Vec<PropertyRow> {
+        let Some(path) = &self.menu_selection else {
+            return Vec::new();
+        };
+        let Some(item) = menu_item_at(&self.menu_items, path) else {
+            return Vec::new();
+        };
+        vec![
+            PropertyRow::text("Text", item.text.clone())
+                .id(prop::MENU_TEXT)
+                .category_of("Design")
+                .description("The caption shown on the menu item."),
+            PropertyRow::text("(Name)", item.name.clone())
+                .id(prop::MENU_NAME)
+                .category_of("Design")
+                .description("The name used in code to refer to the menu item."),
+            PropertyRow::bool("Checked", item.checked)
+                .id(prop::MENU_CHECKED)
+                .category_of("Appearance")
+                .description("Determines whether a check mark appears beside the item."),
+            PropertyRow::bool("Enabled", item.enabled)
+                .id(prop::MENU_ENABLED)
+                .category_of("Behavior")
+                .description("Determines whether the item can be chosen."),
+            PropertyRow::choice(
+                "Shortcut",
+                SHORTCUTS,
+                SHORTCUTS
+                    .iter()
+                    .position(|text| {
+                        let value = if *text == "(none)" {
+                            None
+                        } else {
+                            parse_shortcut(text)
+                        };
+                        value == item.shortcut
+                    })
+                    .unwrap_or(0),
+            )
+            .id(prop::MENU_SHORTCUT)
+            .category_of("Misc")
+            .description("The key combination that chooses the item."),
+            PropertyRow::bool("Visible", item.visible)
+                .id(prop::MENU_VISIBLE)
+                .category_of("Behavior")
+                .description("Determines whether the item is shown."),
+        ]
+    }
+
     fn property_rows(&self) -> Vec<PropertyRow> {
+        if self.menu_selection.is_some() {
+            return self.menu_property_rows();
+        }
         let c = &self.components[self.selected];
         let d = self.defaults.get(self.selected).unwrap_or(c);
         let mut rows = vec![
@@ -1547,7 +1799,15 @@ impl Workbench {
     fn refresh_inspector(&mut self, ui: &mut Ui<Msg>) {
         let names = self.component_names();
         ui[self.object_box].set_items(names);
-        ui[self.object_box].select(Some(self.selected));
+        let menu_component = self
+            .components
+            .iter()
+            .position(|component| component.kind == Kind::MainMenu);
+        ui[self.object_box].select(if self.menu_selection.is_some() {
+            menu_component
+        } else {
+            Some(self.selected)
+        });
         ui[self.properties].set_sort(if self.categorized {
             bevel::PropertySort::Category
         } else {
@@ -1563,6 +1823,7 @@ impl Workbench {
         if index != self.selected {
             self.selected = index;
         }
+        self.menu_selection = None;
         self.selection = if self.components[index].kind == Kind::Form {
             Vec::new()
         } else {
@@ -1578,6 +1839,10 @@ impl Workbench {
     }
 
     fn apply_property(&mut self, ui: &mut Ui<Msg>, id: PropertyId, value: &Value) {
+        if self.menu_selection.is_some() {
+            self.apply_menu_property(ui, id, value);
+            return;
+        }
         let selected = self.selected;
         self.push_undo(ui);
         let c = &mut self.components[selected];
@@ -1685,7 +1950,164 @@ impl Workbench {
         ui[self.status].set_text(0, format!("{name}.{} = {display}", property_label(id)));
     }
 
+    /// Applies a Properties-window edit to the selected menu item, then refreshes the
+    /// designer's live menu bar and the generated `InitializeComponent` lines.
+    fn apply_menu_property(&mut self, ui: &mut Ui<Msg>, id: PropertyId, value: &Value) {
+        let Some(path) = self.menu_selection.clone() else {
+            return;
+        };
+        let Some(item) = menu_item_at(&self.menu_items, &path).cloned() else {
+            return;
+        };
+        let mut item = item;
+        match id {
+            prop::MENU_TEXT => {
+                if let Some(text) = value.as_text() {
+                    item.text = text.to_owned();
+                    if item.name.is_empty() {
+                        self.menu_item_count += 1;
+                        item.name = menu_name(&item.text, self.menu_item_count);
+                    }
+                }
+            }
+            prop::MENU_NAME => {
+                if let Some(text) = value.as_text() {
+                    item.name = text.trim().to_owned();
+                }
+            }
+            prop::MENU_CHECKED => {
+                if let Some(value) = value.as_bool() {
+                    item.checked = value;
+                }
+            }
+            prop::MENU_ENABLED => {
+                if let Some(value) = value.as_bool() {
+                    item.enabled = value;
+                }
+            }
+            prop::MENU_VISIBLE => {
+                if let Some(value) = value.as_bool() {
+                    item.visible = value;
+                }
+            }
+            prop::MENU_SHORTCUT => {
+                if let Some(index) = value.as_index() {
+                    item.shortcut = SHORTCUTS.get(index).and_then(|text| parse_shortcut(text));
+                }
+            }
+            _ => return,
+        }
+        if let Some(current) = menu_item_at_mut(&mut self.menu_items, &path) {
+            *current = item;
+        }
+        self.refresh_inspector(ui);
+        self.sync_design(ui);
+        self.sync_menu_code(ui);
+        let name = menu_item_at(&self.menu_items, &path)
+            .map(|item| item.name.clone())
+            .unwrap_or_default();
+        let display = ui[self.properties]
+            .row_by_id(id)
+            .map(|row| row.display_text().to_owned())
+            .unwrap_or_default();
+        ui[self.status].set_text(0, format!("{name}.{} = {display}", menu_property_label(id)));
+    }
+
+    /// A user edit in the live menu strip.
+    fn apply_menu_event(&mut self, ui: &mut Ui<Msg>, event: MenuPreviewEvent) {
+        match event {
+            MenuPreviewEvent::Select(path) => {
+                self.menu_selection = path.clone();
+                if let Some(path) = path {
+                    let depth = path.len();
+                    self.menu_open = path[..depth.saturating_sub(1)].to_vec();
+                    if depth == 1 {
+                        self.menu_open = path.clone();
+                    }
+                }
+                self.refresh_inspector(ui);
+                self.sync_design(ui);
+            }
+            MenuPreviewEvent::Create {
+                parent,
+                index,
+                text,
+            } => {
+                self.menu_item_count += 1;
+                let name = menu_name(&text, self.menu_item_count);
+                let item = MenuItemModel::new(text, name);
+                if let Some(children) = menu_children_at(&mut self.menu_items, &parent) {
+                    let index = index.min(children.len());
+                    children.insert(index, item);
+                    let mut path = parent.clone();
+                    path.push(index);
+                    self.menu_selection = Some(path.clone());
+                    self.menu_open = if path.len() == 1 {
+                        path.clone()
+                    } else {
+                        path[..path.len() - 1].to_vec()
+                    };
+                }
+                self.refresh_inspector(ui);
+                self.sync_design(ui);
+                self.sync_menu_code(ui);
+                if let Some(path) = &self.menu_selection
+                    && let Some(item) = menu_item_at(&self.menu_items, path)
+                {
+                    ui[self.status].set_text(0, format!("{} added", item.name));
+                }
+            }
+            MenuPreviewEvent::Rename { path, text } => {
+                if let Some(item) = menu_item_at_mut(&mut self.menu_items, &path) {
+                    item.text = text;
+                }
+                self.refresh_inspector(ui);
+                self.sync_design(ui);
+                self.sync_menu_code(ui);
+            }
+            MenuPreviewEvent::Insert(path) => {
+                self.menu_item_count += 1;
+                let name = menu_name("", self.menu_item_count);
+                let item = MenuItemModel::new("", name);
+                let parent = &path[..path.len().saturating_sub(1)];
+                let index = path.last().copied().unwrap_or(0);
+                if let Some(children) = menu_children_at(&mut self.menu_items, parent) {
+                    children.insert(index.min(children.len()), item);
+                    self.menu_selection = Some(path.clone());
+                }
+                self.refresh_inspector(ui);
+                self.sync_design(ui);
+                self.sync_menu_code(ui);
+            }
+            MenuPreviewEvent::Delete(path) => {
+                let parent = &path[..path.len().saturating_sub(1)];
+                let index = path.last().copied().unwrap_or(0);
+                if let Some(children) = menu_children_at(&mut self.menu_items, parent)
+                    && index < children.len()
+                {
+                    children.remove(index);
+                }
+                self.menu_selection = (!parent.is_empty()).then(|| parent.to_vec());
+                self.menu_open = parent.to_vec();
+                self.refresh_inspector(ui);
+                self.sync_design(ui);
+                self.sync_menu_code(ui);
+            }
+            MenuPreviewEvent::SelectEmpty { .. } => {}
+            MenuPreviewEvent::Activate(_) => {}
+        }
+        // The preview's own state may have opened a new panel; keep it after the model
+        // refresh.
+        if let Some(preview) = ui[self.surface].menu_preview_mut() {
+            preview.set_state(self.menu_open.clone(), self.menu_selection.clone());
+        }
+    }
+
     fn show_property(&mut self, ui: &mut Ui<Msg>, id: PropertyId) {
+        if self.menu_selection.is_some() {
+            ui[self.status].set_text(0, menu_property_label(id).to_owned());
+            return;
+        }
         let name = self.components[self.selected].name.clone();
         ui[self.status].set_text(0, format!("{name}.{}", property_label(id)));
     }
@@ -1839,13 +2261,25 @@ impl Workbench {
         let Some(form) = self.components.first() else {
             return;
         };
+        let has_menu = self
+            .components
+            .iter()
+            .any(|component| component.kind == Kind::MainMenu);
+        let bar_height = if has_menu { ui.menu_bar_height() } else { 0 };
+        ui[self.surface].set_menu_bar_height(bar_height);
+        ui[self.surface].set_menu_display_only(false);
         let origin = ui[self.surface].form_client_origin();
         let families = ui.font_families();
         let mut items = Vec::new();
         for component in self.components.iter().skip(1) {
-            if component.kind == Kind::Timer {
+            if matches!(component.kind, Kind::Timer | Kind::MainMenu) {
                 let mut item = DesignItem::tray(component.id, component.name.clone());
-                if let Some(glyph) = &self.timer_glyph {
+                let glyph = if component.kind == Kind::MainMenu {
+                    &self.menu_glyph
+                } else {
+                    &self.timer_glyph
+                };
+                if let Some(glyph) = glyph {
                     item = item.glyph(glyph.clone());
                 }
                 items.push(item);
@@ -1862,7 +2296,7 @@ impl Workbench {
                 .map(|family| family.font.clone());
             let size = u16::try_from(component.font_size.clamp(1, 1638)).ok();
             let item = match component.kind {
-                Kind::Form | Kind::Timer => continue,
+                Kind::Form | Kind::Timer | Kind::MainMenu => continue,
                 Kind::Button => {
                     let mut widget = Button::new(text).enabled(component.enabled);
                     if let Some(font) = &font {
@@ -1911,6 +2345,16 @@ impl Workbench {
         ui[self.surface].set_form_size(form.width, form.height);
         ui[self.surface].set_form_color(Some(form.back_color));
         ui[self.surface].set_items(items);
+        if self
+            .components
+            .iter()
+            .any(|component| component.kind == Kind::MainMenu)
+        {
+            ui[self.surface].set_menu(build_menu(&self.menu_items));
+            ui[self.surface].set_menu_state(self.menu_open.clone(), self.menu_selection.clone());
+        } else {
+            ui[self.surface].clear_menu();
+        }
         self.sync_selection(ui);
         if let Some(kind) = self.pending {
             let size = Component::default_size(kind);
@@ -1938,6 +2382,62 @@ impl Workbench {
         self.undo.push(self.snapshot());
         self.redo.clear();
         self.refresh_edit_menu(ui);
+    }
+
+    /// Rewrites the generated menu fields and `InitializeComponent` lines in the code page,
+    /// keeping the hand-written demo code around them.
+    fn sync_menu_code(&self, ui: &mut Ui<Msg>) {
+        let text = ui[self.code].text().to_owned();
+        let mut lines: Vec<String> = text
+            .lines()
+            .filter(|line| {
+                let trimmed = line.trim_start();
+                !(trimmed.starts_with("this.menuItem")
+                    || trimmed.starts_with("this.mainMenu1")
+                    || trimmed.starts_with("private MenuItem ")
+                    || trimmed.starts_with("private MainMenu ")
+                    || trimmed == "// menu items")
+            })
+            .map(str::to_owned)
+            .collect();
+        let (fields, init) = self.menu_code();
+        let mut out = Vec::with_capacity(lines.len() + fields.len() + init.len());
+        for line in lines.drain(..) {
+            let insert_fields =
+                line.trim() == "private System.ComponentModel.IContainer components;";
+            let insert_init = line.trim() == "this.SuspendLayout();";
+            out.push(line);
+            if insert_fields {
+                out.extend(fields.iter().cloned());
+            }
+            if insert_init {
+                out.extend(init.iter().cloned());
+            }
+        }
+        ui[self.code].set_text(out.join("\n"));
+    }
+
+    /// The C# field and `InitializeComponent` lines for the menu tree, or empty lines when
+    /// the menu has no items.
+    fn menu_code(&self) -> (Vec<String>, Vec<String>) {
+        if self.menu_items.is_empty() {
+            return (Vec::new(), Vec::new());
+        }
+        let mut fields = vec!["        private MainMenu mainMenu1;".to_owned()];
+        let mut init = vec![
+            "            // menu items".to_owned(),
+            "            this.mainMenu1 = new MainMenu();".to_owned(),
+        ];
+        let mut roots = Vec::new();
+        menu_code_items(&self.menu_items, &mut fields, &mut init, &mut roots);
+        if !roots.is_empty() {
+            init.push(format!(
+                "            this.mainMenu1.MenuItems.AddRange(new MenuItem[] {{ {} }});",
+                roots.join(", ")
+            ));
+        }
+        init.push("            this.Menu = this.mainMenu1;".to_owned());
+        (fields, init)
     }
 
     fn refresh_edit_menu(&self, ui: &mut Ui<Msg>) {
@@ -1992,6 +2492,7 @@ impl Workbench {
     }
 
     fn select_from_surface(&mut self, ui: &mut Ui<Msg>, ids: &[DesignId]) {
+        self.menu_selection = None;
         self.selection = ids.iter().map(|id| id.get()).collect();
         let primary = ids.last().map_or(0, |id| id.get());
         self.selected = self
@@ -2044,6 +2545,7 @@ impl Workbench {
             Kind::TextBox => "textBox",
             Kind::CheckBox => "checkBox",
             Kind::Timer => "timer",
+            Kind::MainMenu => "mainMenu",
             Kind::Form => "form",
         };
         let count = self
@@ -2060,15 +2562,20 @@ impl Workbench {
         };
         self.push_undo(ui);
         let name = self.next_name(kind);
-        let size = if kind == Kind::Timer {
+        let size = if matches!(kind, Kind::Timer | Kind::MainMenu) {
             Component::default_size(kind)
         } else {
             rect.size()
         };
+        let text = if matches!(kind, Kind::Timer | Kind::MainMenu) {
+            ""
+        } else {
+            &name
+        };
         let mut component = Component::new(
             kind,
             &name,
-            &name,
+            text,
             rect.x.max(0),
             rect.y.max(0),
             size.width.max(8),
@@ -2449,6 +2956,24 @@ fn property_label(id: PropertyId) -> &'static str {
         prop::DOCK => "Dock",
         prop::DATA_BINDINGS => "(DataBindings)",
         prop::TAG => "Tag",
+        prop::MENU_TEXT => "Text",
+        prop::MENU_NAME => "(Name)",
+        prop::MENU_CHECKED => "Checked",
+        prop::MENU_ENABLED => "Enabled",
+        prop::MENU_SHORTCUT => "Shortcut",
+        prop::MENU_VISIBLE => "Visible",
+        _ => "Property",
+    }
+}
+
+fn menu_property_label(id: PropertyId) -> &'static str {
+    match id {
+        prop::MENU_TEXT => "Text",
+        prop::MENU_NAME => "(Name)",
+        prop::MENU_CHECKED => "Checked",
+        prop::MENU_ENABLED => "Enabled",
+        prop::MENU_SHORTCUT => "Shortcut",
+        prop::MENU_VISIBLE => "Visible",
         _ => "Property",
     }
 }
@@ -3167,7 +3692,8 @@ impl Application for Workbench {
                 .keyboard_style(DesignKeyboard::Windows)
                 .handle_style(bevel::HandleStyle::Outline)
                 .tray(true)
-                .on_event(Msg::Design),
+                .on_event(Msg::Design)
+                .on_menu_event(Msg::Menu),
         );
         let (code_doc, code_page) = form.ui().dock_document(
             outer,
@@ -3429,6 +3955,7 @@ impl Application for Workbench {
             Component::new(Kind::TextBox, "textBox1", "textBox1", 24, 90, 160, 21).with_id(3),
             Component::new(Kind::CheckBox, "checkBox1", "checkBox1", 24, 122, 160, 17).with_id(4),
             Component::new(Kind::Timer, "timer1", "timer1", 0, 0, 16, 16).with_id(5),
+            Component::new(Kind::MainMenu, "mainMenu1", "", 0, 0, 16, 16).with_id(6),
         ];
         // A new form's BackColor is Control (the theme face).
         components[0].back_color = scheme.button_face;
@@ -3508,8 +4035,13 @@ impl Application for Workbench {
             pending: None,
             undo: Vec::new(),
             redo: Vec::new(),
-            next_id: 6,
+            next_id: 7,
             timer_glyph: images.get(icon::TIMER).cloned(),
+            menu_glyph: images.get(icon::MENU).cloned(),
+            menu_items: Vec::new(),
+            menu_selection: None,
+            menu_open: Vec::new(),
+            menu_item_count: 0,
             code,
             toolbox,
             solution,
@@ -3573,6 +4105,7 @@ impl Application for Workbench {
             ("listbox", "ListBox", icon::OUTPUT),
             ("panel", "Panel", icon::FORM),
             ("timer", "Timer", icon::TIMER),
+            ("mainmenu", "MainMenu", icon::MENU),
         ] {
             ui[toolbox].add_child(root, TreeNode::new(caption).key(key).image(image));
         }
@@ -4078,7 +4611,9 @@ impl Application for Workbench {
                 DesignEvent::Resize(changes) => self.apply_design_changes(ui, changes, false),
                 DesignEvent::Delete(_) => self.delete_selection(ui),
                 DesignEvent::Create(create) => self.create_component(ui, create.rect),
+                DesignEvent::Activate(_) => {}
             },
+            Msg::Menu(event) => self.apply_menu_event(ui, event),
             Msg::ToolboxPick(node) => {
                 let key = node.and_then(|node| ui[self.toolbox].key(node).map(str::to_owned));
                 let kind = match key.as_deref() {
@@ -4087,6 +4622,7 @@ impl Application for Workbench {
                     Some("textbox") => Some(Kind::TextBox),
                     Some("checkbox") => Some(Kind::CheckBox),
                     Some("timer") => Some(Kind::Timer),
+                    Some("mainmenu") => Some(Kind::MainMenu),
                     _ => None,
                 };
                 self.pending = kind;
