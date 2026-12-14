@@ -439,3 +439,33 @@ Address dialog and follows ESP. Stepping refreshes all three and marks the chang
 editable memory pane, a memory search, and arbitrary-address browsing rather than the fixed
 sample listing. The source lines come from the example's C# text while the instruction rows
 are the shared sample x86 listing, which a real .NET debugger would not mix.
+
+### 20. Command Window, Server Explorer and Macro Explorer (done)
+
+**Real behaviour.** View → Other Windows → Command Window (Ctrl+Alt+A) is a console-like
+`Memo` with a `>` prompt: typing a command opens the IntelliSense list, Enter runs it, `bld`
+and `of` are aliases, `immed` switches to the Immediate window (whose caption becomes
+"Command Window - Immediate"), `>cmd` returns, `? expression` evaluates while broken, and
+Up/Down recall earlier lines. View → Server Explorer (Ctrl+Alt+S) is a machine/database tree
+with Refresh, Stop Refresh, Connect to Database and Connect to Server; Data Link Properties
+is a four-page modal that adds a connection; expanding a table lists columns and opening one
+shows its rows. Tools → Macros → Macro Explorer (Alt+F8) is the Macros → MyMacros → Module1
+tree with Run, Edit, Rename, Delete, New Module… and New Macro Project…; running a macro writes
+its output.
+
+**Now (2026-12-14).** `src/command_window.rs`, `src/server_explorer.rs` and
+`src/macro_explorer.rs` own the new windows. The Command Window reuses `Memo`'s
+IntelliSense-style completion popup over a 74-name command table, showing eight scrolling rows
+in the UI face with no descriptions; mapped commands reach the real app actions, and the rest
+report that they are unavailable. Aliases reach Open, Find, Build, Start, Output, Close All
+Documents, Options and About.
+Server Explorer's connections and servers are original sample data, and a table opens a
+read-only `Grid` in a document tab. Macro Explorer's macros are fixed sample scripts that log
+to Output. The Data Link dialog's Provider, Connection, Advanced and All pages are real
+widgets; Test Connection only checks that a server name is present.
+
+**Still wanted.** A real command parser and shell/IDE command catalogue (arguments, named
+aliases, command-line editing beyond the last line), a live data provider (the database, its
+schema and rows are fake), a Data Link advanced property editor and validation, and a real
+macro language/runtime (recording, editing and persistence are placeholders). The macro tree's
+Rename/Delete/New commands change only the demo model.

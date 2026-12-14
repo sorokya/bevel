@@ -2657,3 +2657,355 @@ fn find_in_files_dialog_and_results_snapshots() {
     h.assert_snapshot("workbench_find_results_vista");
     h.send(Msg::Theme(ThemeChoice::Classic));
 }
+
+#[test]
+fn data_link_radios_have_defaults_groups_and_credential_states() {
+    let mut h = harness();
+    h.send(Msg::Server(super::server_explorer::Event::ConnectDatabase));
+    let (integrated, specific, database, attach, user, password, blank, save) = {
+        let dialog = h.app().server.data_link.as_ref().expect("dialog open");
+        (
+            dialog.integrated_radio(),
+            dialog.specific_radio(),
+            dialog.database_radio(),
+            dialog.attach_radio(),
+            dialog.user_edit(),
+            dialog.password_edit(),
+            dialog.blank_password_box(),
+            dialog.save_password_box(),
+        )
+    };
+    assert!(h.ui()[integrated].is_checked());
+    assert!(!h.ui()[specific].is_checked());
+    assert!(h.ui()[database].is_checked());
+    assert!(!h.ui()[attach].is_checked());
+    assert!(!h.ui()[user].is_enabled());
+    assert!(!h.ui()[password].is_enabled());
+    assert!(!h.ui()[blank].is_enabled());
+    assert!(!h.ui()[save].is_enabled());
+
+    // Choosing the specific log-on clears only its partner and enables the credentials.
+    let rect = h
+        .widget_rect(specific)
+        .expect("the specific radio is laid out");
+    h.click(Point::new(rect.x + 8, rect.y + 8));
+    assert!(!h.ui()[integrated].is_checked());
+    assert!(h.ui()[specific].is_checked());
+    assert!(h.ui()[user].is_enabled());
+    assert!(h.ui()[password].is_enabled());
+    assert!(h.ui()[blank].is_enabled());
+    assert!(h.ui()[save].is_enabled());
+    assert!(
+        h.ui()[database].is_checked(),
+        "the other group is untouched"
+    );
+
+    // The database pair is independent of the log-on pair.
+    let rect = h.widget_rect(attach).expect("the attach radio is laid out");
+    h.click(Point::new(rect.x + 8, rect.y + 8));
+    assert!(!h.ui()[database].is_checked());
+    assert!(h.ui()[attach].is_checked());
+    assert!(
+        h.ui()[specific].is_checked(),
+        "the log-on choice is untouched"
+    );
+
+    let rect = h
+        .widget_rect(integrated)
+        .expect("the integrated radio is laid out");
+    h.click(Point::new(rect.x + 8, rect.y + 8));
+    assert!(h.ui()[integrated].is_checked());
+    assert!(!h.ui()[specific].is_checked());
+    assert!(!h.ui()[user].is_enabled());
+    assert!(!h.ui()[password].is_enabled());
+    assert!(!h.ui()[blank].is_enabled());
+    assert!(!h.ui()[save].is_enabled());
+    assert!(
+        h.ui()[attach].is_checked(),
+        "the database choice is untouched"
+    );
+    h.send(Msg::Server(super::server_explorer::Event::DataLinkResult(
+        bevel::ModalResult::Cancel,
+    )));
+}
+
+#[test]
+fn command_window_completes_runs_aliases_and_recalls_history() {
+    let mut h = harness();
+    h.send(Msg::ShowCommandWindow);
+    let (memo, panel) = (h.app().command.memo, h.app().command.panel);
+    h.focus_widget(memo);
+    h.type_text("Fil");
+    assert!(
+        h.ui()[memo].completion_open(),
+        "typing opens the command list"
+    );
+    let selected = h.ui()[memo].completion_selected().map(str::to_owned);
+    let rows = h.ui()[memo].completion_visible_rows();
+    let text = h.ui()[memo].text().to_owned();
+    assert_eq!(text, "> Fil");
+    assert_eq!(rows, 15, "all File.* commands match the prefix");
+    assert_eq!(selected.as_deref(), Some("File.Exit"));
+    h.press_key(Key::Escape, Modifiers::NONE);
+    for _ in 0..3 {
+        h.press_key(Key::Backspace, Modifiers::NONE);
+    }
+    h.type_text("bld");
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert!(
+        h.app().build_timer.is_some(),
+        "the bld alias runs Build.BuildSolution"
+    );
+    // Build switches to Output, as the real IDE does; come back before recalling history.
+    h.send(Msg::ShowCommandWindow);
+    h.focus_widget(memo);
+    // The memo keeps the typed line and starts a fresh prompt.
+    assert!(h.ui()[memo].text().contains("> bld"));
+    h.press_key(Key::Up, Modifiers::NONE);
+    assert_eq!(h.ui()[memo].text(), "> bld\n> bld");
+    h.press_key(Key::Down, Modifiers::NONE);
+    assert_eq!(h.ui()[memo].text(), "> bld\n> ");
+    assert_eq!(h.ui()[panel].title(), "Command Window");
+}
+
+#[test]
+fn command_window_immediate_mode_evaluates_and_switches_back() {
+    let mut h = harness();
+    h.send(Msg::GutterClick(17));
+    h.send(Msg::StartDebugging);
+    assert!(h.app().debugger.is_stopped());
+    h.send(Msg::ShowCommandWindow);
+    let (memo, panel) = (h.app().command.memo, h.app().command.panel);
+    h.focus_widget(memo);
+    h.type_text("immed");
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert_eq!(h.app().command.mode, super::command_window::Mode::Immediate);
+    assert_eq!(h.ui()[panel].title(), "Command Window - Immediate");
+    h.type_text("? 1 + 2");
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert_eq!(h.app().command.lines.last().map(String::as_str), Some("3"));
+    h.type_text(">cmd");
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert_eq!(h.app().command.mode, super::command_window::Mode::Command);
+    assert_eq!(h.ui()[panel].title(), "Command Window");
+}
+
+#[test]
+fn server_explorer_expands_tables_and_connects_a_database() {
+    let mut h = harness();
+    let tree = h.app().server.tree;
+    h.send(Msg::Server(super::server_explorer::Event::Refresh));
+    let tables = h.ui()[tree]
+        .find("conn:0:tables")
+        .expect("the fake database has Tables");
+    h.ui()[tree].expand(tables);
+    let table = h.ui()[tree]
+        .find("conn:0:table:0")
+        .expect("Customers is listed");
+    assert_eq!(h.ui()[tree].caption(table), Some("Customers"));
+    h.ui()[tree].expand(table);
+    let columns = h.ui()[tree].children(table).unwrap();
+    assert_eq!(columns.len(), 4, "the table lists its columns");
+
+    h.send(Msg::Server(super::server_explorer::Event::ConnectDatabase));
+    let dialog = h.app().server.data_link.as_ref().expect("dialog open");
+    let pages = dialog.pages();
+    let advanced = dialog.advanced_list();
+    let all = dialog.all_list();
+    assert_eq!(h.ui()[pages].page_count(), 4);
+    assert_eq!(h.ui()[pages].active_page(), 1, "Connection is the default");
+    assert_eq!(h.ui()[advanced].columns().len(), 2);
+    assert_eq!(h.ui()[all].len(), 4);
+    h.send(Msg::Server(super::server_explorer::Event::DataLink(
+        super::server_explorer::DataLinkAction::Test,
+    )));
+    h.send(Msg::Server(super::server_explorer::Event::DataLinkResult(
+        bevel::ModalResult::Ok,
+    )));
+    assert!(h.app().server.data_link.is_none());
+    assert_eq!(h.app().server.connections.len(), 2);
+    assert!(h.ui()[tree].find("conn:1").is_some());
+}
+
+#[test]
+fn macro_explorer_runs_a_macro_into_output() {
+    let mut h = harness();
+    h.send(Msg::ShowMacroExplorer);
+    let tree = h.app().macro_explorer.tree;
+    let node = h.ui()[tree]
+        .find("macro:RecordingModule")
+        .expect("RecordingModule is in MyMacros");
+    h.ui()[tree].select(Some(node));
+    h.send(Msg::Macro(super::macro_explorer::Event::Activate));
+    let output = h.app().output;
+    assert!(h.ui()[output].text().contains("Macro RecordingModule"));
+    h.send(Msg::Macro(super::macro_explorer::Event::Command(
+        super::macro_explorer::Command::NewModule,
+        String::new(),
+    )));
+    assert!(h.ui()[tree].find("module:Module2").is_some());
+}
+
+#[test]
+fn command_window_snapshots_in_every_theme() {
+    for (theme, name) in [
+        (ThemeChoice::Classic, "workbench_command"),
+        (ThemeChoice::Xp, "workbench_command_xp"),
+        (ThemeChoice::Vista, "workbench_command_vista"),
+    ] {
+        let mut h = harness();
+        h.send(Msg::Theme(theme));
+        h.send(Msg::ShowCommandWindow);
+        let memo = h.app().command.memo;
+        h.focus_widget(memo);
+        h.type_text("Fil");
+        assert!(h.ui()[memo].completion_open());
+        h.assert_snapshot(name);
+    }
+}
+
+#[test]
+fn server_explorer_snapshots_in_every_theme() {
+    for (theme, name) in [
+        (ThemeChoice::Classic, "workbench_server_explorer"),
+        (ThemeChoice::Xp, "workbench_server_explorer_xp"),
+        (ThemeChoice::Vista, "workbench_server_explorer_vista"),
+    ] {
+        let mut h = harness();
+        h.send(Msg::Theme(theme));
+        let outer = h.app().outer;
+        let server = h.app().server.panel;
+        if let Some(mut layout) = h.ui().dock_layout(outer) {
+            for panel in &mut layout.panels {
+                if panel.id == "server" {
+                    panel.auto_hidden = false;
+                }
+            }
+            h.ui().apply_dock_layout(outer, &layout);
+        }
+        h.ui().activate_panel(server);
+        let tree = h.app().server.tree;
+        let connection = h.ui()[tree].find("conn:0").unwrap();
+        let tables = h.ui()[tree].find("conn:0:tables").unwrap();
+        let table = h.ui()[tree].find("conn:0:table:0").unwrap();
+        h.ui()[tree].expand(connection);
+        h.ui()[tree].expand(tables);
+        h.ui()[tree].expand(table);
+        h.ui()[tree].select(Some(table));
+        h.assert_snapshot(name);
+    }
+}
+
+#[test]
+fn data_link_dialog_snapshot() {
+    let mut h = harness();
+    h.send(Msg::Server(super::server_explorer::Event::ConnectDatabase));
+    h.render();
+    h.assert_snapshot("workbench_datalink");
+    h.send(Msg::Server(super::server_explorer::Event::DataLinkResult(
+        bevel::ModalResult::Cancel,
+    )));
+}
+
+#[test]
+fn data_link_connection_controls_fit_the_page() {
+    let mut h = harness();
+    h.send(Msg::Server(super::server_explorer::Event::ConnectDatabase));
+    h.render();
+    let (
+        form,
+        sheet,
+        server,
+        refresh,
+        integrated,
+        specific,
+        blank_password,
+        save_password,
+        user,
+        password,
+        database_radio,
+        database,
+        attach_radio,
+        attach_name,
+        attach_file,
+        attach_browse,
+        buttons,
+    ) = {
+        let dialog = h.app().server.data_link.as_ref().expect("dialog open");
+        (
+            dialog.form(),
+            dialog.connection_sheet(),
+            dialog.server_combo(),
+            dialog.refresh_button(),
+            dialog.integrated_radio(),
+            dialog.specific_radio(),
+            dialog.blank_password_box(),
+            dialog.save_password_box(),
+            dialog.user_edit(),
+            dialog.password_edit(),
+            dialog.database_radio(),
+            dialog.database_combo(),
+            dialog.attach_radio(),
+            dialog.attach_name_edit(),
+            dialog.attach_file_edit(),
+            dialog.attach_browse_button(),
+            dialog.buttons(),
+        )
+    };
+    let outer = h.form_rect(form).expect("the dialog is placed");
+    let client = super::find_files::client_rect(outer, h.ui().theme());
+    let page = h
+        .widget_rect(sheet)
+        .expect("the connection page is laid out");
+    let rects = [
+        h.widget_rect(server),
+        h.widget_rect(refresh),
+        h.widget_rect(integrated),
+        h.widget_rect(specific),
+        h.widget_rect(blank_password),
+        h.widget_rect(save_password),
+        h.widget_rect(user),
+        h.widget_rect(password),
+        h.widget_rect(database_radio),
+        h.widget_rect(database),
+        h.widget_rect(attach_radio),
+        h.widget_rect(attach_name),
+        h.widget_rect(attach_file),
+        h.widget_rect(attach_browse),
+    ];
+    for rect in rects.into_iter().flatten() {
+        assert!(
+            rect.x >= page.x
+                && rect.y >= page.y
+                && rect.right() <= page.right()
+                && rect.bottom() <= page.bottom(),
+            "{rect:?} is outside the connection page {page:?}"
+        );
+    }
+    let mut bottoms = Vec::new();
+    for handle in buttons {
+        let rect = h.widget_rect(handle).expect("a button is laid out");
+        assert!(
+            rect.x >= client.x
+                && rect.y >= client.y
+                && rect.right() <= client.right()
+                && rect.bottom() <= client.bottom(),
+            "{rect:?} is outside the client {client:?}"
+        );
+        bottoms.push(rect.bottom());
+    }
+    assert_eq!(bottoms[0], bottoms[1]);
+    assert_eq!(bottoms[1], bottoms[2]);
+    assert!(!h.ui()[attach_name].is_enabled());
+    assert!(!h.ui()[attach_file].is_enabled());
+    assert!(!h.ui()[attach_browse].is_enabled());
+    h.send(Msg::Server(super::server_explorer::Event::DataLink(
+        super::server_explorer::DataLinkAction::Attach(true),
+    )));
+    assert!(h.ui()[attach_name].is_enabled());
+    assert!(h.ui()[attach_file].is_enabled());
+    assert!(h.ui()[attach_browse].is_enabled());
+    h.send(Msg::Server(super::server_explorer::Event::DataLinkResult(
+        bevel::ModalResult::Cancel,
+    )));
+}

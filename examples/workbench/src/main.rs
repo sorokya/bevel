@@ -16,6 +16,7 @@
 //! and back.
 
 mod browser;
+mod command_window;
 #[path = "../../shared/cpu.rs"]
 mod cpu;
 mod debug;
@@ -24,11 +25,13 @@ mod disasm;
 mod eval;
 mod find_files;
 mod glyphs;
+mod macro_explorer;
 mod new_project;
 mod options;
 #[path = "../../shared/outline.rs"]
 mod outline;
 mod quick_watch;
+mod server_explorer;
 mod solution;
 
 #[path = "../../shared/check.rs"]
@@ -686,6 +689,10 @@ pub enum Msg {
     OutlineRefresh,
     /// View → Other Windows → Object Browser.
     ShowObjectBrowser,
+    /// View → Other Windows → Command Window.
+    ShowCommandWindow,
+    /// Tools → Macros → Macro Explorer.
+    ShowMacroExplorer,
     /// The Object Browser's Browse combo changed.
     BrowserScope(Option<usize>),
     /// The Object Browser's tree selected an assembly or type.
@@ -768,6 +775,12 @@ pub enum Msg {
     CodeScrolled,
     /// A user action moved the code editor's caret.
     CodeCaret(usize),
+    /// A user action in the Command Window.
+    Command(command_window::Event),
+    /// A user action in the Server Explorer or its Data Link dialog.
+    Server(server_explorer::Event),
+    /// A user action in the Macro Explorer.
+    Macro(macro_explorer::Event),
 }
 
 pub struct Workbench {
@@ -913,6 +926,12 @@ pub struct Workbench {
     reference_file: bool,
     /// The next FileDialog result is an Add → Add Existing Item file.
     add_item_file: bool,
+    /// The Command Window's text, mode and history.
+    command: command_window::CommandWindow,
+    /// The Server Explorer's fake database/machine model and Data Link dialog.
+    server: server_explorer::ServerExplorer,
+    /// The Macro Explorer tree and its sample macros.
+    macro_explorer: macro_explorer::MacroExplorer,
 }
 
 /// The theme faces are not part of the MIT `bevel` crate. Native builds read the strikes
@@ -1173,7 +1192,7 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
                     MenuItem::new("&Server Explorer")
                         .image(icon::SERVER)
                         .shortcut(Shortcut::new(
-                            Key::F(11),
+                            Key::Char('s'),
                             Modifiers {
                                 ctrl: true,
                                 alt: true,
@@ -1262,18 +1281,31 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
                 )
                 .submenu(
                     "&Other Windows",
-                    Menu::new().item(
-                        MenuItem::new("&Object Browser")
-                            .shortcut(Shortcut::new(
-                                Key::Char('j'),
-                                Modifiers {
-                                    ctrl: true,
-                                    alt: true,
-                                    ..Modifiers::NONE
-                                },
-                            ))
-                            .on_click(Msg::ShowObjectBrowser),
-                    ),
+                    Menu::new()
+                        .item(
+                            MenuItem::new("&Object Browser")
+                                .shortcut(Shortcut::new(
+                                    Key::Char('j'),
+                                    Modifiers {
+                                        ctrl: true,
+                                        alt: true,
+                                        ..Modifiers::NONE
+                                    },
+                                ))
+                                .on_click(Msg::ShowObjectBrowser),
+                        )
+                        .item(
+                            MenuItem::new("&Command Window")
+                                .shortcut(Shortcut::new(
+                                    Key::Char('a'),
+                                    Modifiers {
+                                        ctrl: true,
+                                        alt: true,
+                                        ..Modifiers::NONE
+                                    },
+                                ))
+                                .on_click(Msg::ShowCommandWindow),
+                        ),
                 )
                 .separator()
                 .submenu(
@@ -1473,7 +1505,19 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
                     "&Customize Toolbox...",
                     Msg::Status("Customize Toolbox"),
                 ))
-                .item(item("&Macros", Msg::Status("Macros")))
+                .submenu(
+                    "&Macros",
+                    Menu::new()
+                        .item(
+                            MenuItem::new("&Macro Explorer")
+                                .shortcut(Shortcut::new(Key::F(8), Modifiers::ALT))
+                                .on_click(Msg::ShowMacroExplorer),
+                        )
+                        .separator()
+                        .item(item("&Record Temporary Macro", Msg::Status("Record Macro")))
+                        .item(item("&Stop Recording", Msg::Status("Stop Recording")))
+                        .item(item("&Run Macro...", Msg::Status("Run Macro"))),
+                )
                 .separator()
                 .item(item("Introduce Errors (demo)", Msg::IntroduceErrors))
                 .item(item("&External Tools...", Msg::Status("External Tools"))),
@@ -4003,6 +4047,7 @@ impl Workbench {
         self.theme = choice;
         let old_face = ui.scheme().button_face;
         ui.set_theme(choice.build());
+        self.command.apply_ui_font(ui);
         let scheme = ui.scheme().clone();
         if self
             .components
@@ -5537,6 +5582,170 @@ impl Workbench {
     }
 }
 
+impl Workbench {
+    fn show_command_window(&mut self, ui: &mut Ui<Msg>) {
+        self.command.apply_ui_font(ui);
+        ui.show_panel(self.command.panel);
+        ui.activate_panel(self.command.panel);
+        ui.focus(self.command.memo);
+        ui[self.status].set_text(0, "Command Window");
+    }
+
+    fn show_macro_explorer(&mut self, ui: &mut Ui<Msg>) {
+        ui.show_panel(self.macro_explorer.panel);
+        ui.activate_panel(self.macro_explorer.panel);
+        ui.focus(self.macro_explorer.tree);
+        ui[self.status].set_text(0, "Macro Explorer");
+    }
+
+    fn run_command(&mut self, action: command_window::Action, ui: &mut Ui<Msg>) {
+        match action {
+            command_window::Action::ShowPane(id) => {
+                if let Some(panel) = self.pane_handle(id) {
+                    ui.show_panel(panel);
+                    ui.activate_panel(panel);
+                }
+                ui[self.status].set_text(0, id);
+            }
+            command_window::Action::Run(message) => self.update(message, ui),
+        }
+    }
+
+    fn handle_command(&mut self, event: command_window::Event, ui: &mut Ui<Msg>) {
+        match event {
+            command_window::Event::Changed(text) => self.command.changed(ui, text),
+            command_window::Event::Submit => {
+                let action = self.command.submit(ui, &self.debugger);
+                if let Some(action) = action {
+                    self.run_command(action, ui);
+                }
+                ui.focus(self.command.memo);
+                ui[self.status].set_text(0, self.command.mode.caption());
+            }
+            command_window::Event::Recall(forward) => self.command.recall(ui, forward),
+        }
+    }
+
+    fn handle_server(&mut self, event: server_explorer::Event, ui: &mut Ui<Msg>) {
+        match event {
+            server_explorer::Event::Select(node) => {
+                let key = node.and_then(|node| ui[self.server.tree].key(node).map(str::to_owned));
+                let what = key
+                    .as_deref()
+                    .map_or("Server Explorer", |key| self.server.describe(key));
+                ui[self.status].set_text(0, what);
+            }
+            server_explorer::Event::Activate => self.open_server_table(ui),
+            server_explorer::Event::Refresh => {
+                self.server.refreshing = true;
+                self.server.populate(ui);
+                ui[self.status].set_text(0, "Server Explorer refreshed");
+            }
+            server_explorer::Event::StopRefresh => {
+                self.server.refreshing = false;
+                ui[self.status].set_text(0, "Server Explorer refresh stopped");
+            }
+            server_explorer::Event::ConnectDatabase => {
+                self.server.open_data_link(ui, self.form);
+            }
+            server_explorer::Event::ConnectServer => {
+                self.server.connect_server(ui);
+                ui[self.status].set_text(0, "Connected to server");
+            }
+            server_explorer::Event::DataLink(action) => {
+                if let Some(dialog) = &mut self.server.data_link {
+                    dialog.handle(action, ui);
+                }
+            }
+            server_explorer::Event::DataLinkResult(result) => {
+                let Some(dialog) = self.server.data_link.take() else {
+                    return;
+                };
+                let server = dialog.server(ui);
+                let database = dialog.database(ui);
+                let provider = dialog.provider().to_owned();
+                let windows_auth = dialog.windows_auth();
+                let user = dialog.user(ui);
+                ui.close(dialog.form());
+                if result == bevel::ModalResult::Ok {
+                    let name = if database.trim().is_empty() {
+                        "BevelApp1".to_owned()
+                    } else {
+                        database.trim().to_owned()
+                    };
+                    self.server.connect_database(
+                        ui,
+                        server,
+                        database,
+                        provider,
+                        windows_auth,
+                        user,
+                    );
+                    ui[self.status].set_text(0, format!("Connected to {name}"));
+                }
+            }
+        }
+    }
+
+    /// Opens the table under the selected Server Explorer node in a read-only grid document.
+    fn open_server_table(&mut self, ui: &mut Ui<Msg>) {
+        let key = ui[self.server.tree]
+            .selection()
+            .and_then(|node| ui[self.server.tree].key(node).map(str::to_owned));
+        let Some(table) = key
+            .as_deref()
+            .and_then(|key| self.server.table(key))
+            .cloned()
+        else {
+            return;
+        };
+        let rows = table.rows.clone();
+        let grid = server_explorer::table_grid(&table);
+        let id = format!("table:{}", self.created_docs.len());
+        let (doc, grid) =
+            ui.dock_document(self.outer, DockPanel::new(table.name.clone()).id(id), grid);
+        ui[grid].set_cells(rows);
+        self.created_docs.push(doc);
+        ui.activate_panel(doc);
+        ui[self.status].set_text(0, format!("Opened table {}", table.name));
+    }
+
+    fn handle_macro(&mut self, event: macro_explorer::Event, ui: &mut Ui<Msg>) {
+        match event {
+            macro_explorer::Event::Select(_) => {
+                ui[self.status].set_text(0, "Macro Explorer");
+            }
+            macro_explorer::Event::Activate => {
+                let Some(node) = ui[self.macro_explorer.tree].selection() else {
+                    return;
+                };
+                if let Some(lines) = self.macro_explorer.run(ui, node) {
+                    for line in lines {
+                        self.log_output(ui, line);
+                    }
+                    ui[self.status].set_text(0, "Macro completed");
+                }
+            }
+            macro_explorer::Event::Renamed(node, text) => {
+                self.macro_explorer.renamed(ui, node, &text);
+            }
+            macro_explorer::Event::Command(macro_explorer::Command::Run, key) => {
+                if let Some(lines) = self.macro_explorer.run_key(ui, &key) {
+                    for line in lines {
+                        self.log_output(ui, line);
+                    }
+                    ui[self.status].set_text(0, "Macro completed");
+                }
+            }
+            macro_explorer::Event::Command(command, key) => {
+                if let Some(status) = self.macro_explorer.command(ui, command, &key) {
+                    ui[self.status].set_text(0, status);
+                }
+            }
+        }
+    }
+}
+
 impl Application for Workbench {
     type Message = Msg;
 
@@ -5778,14 +5987,9 @@ impl Application for Workbench {
                 .images(images.clone())
                 .on_change(Msg::ToolboxPick),
         );
-        let (server_panel, server) = form.ui().dock_tool(
-            outer,
-            DockPanel::new("Server Explorer").id("server"),
-            DockSide::Left,
-            TreeView::new()
-                .images(images.clone())
-                .on_change(|_| Msg::Status("Server Explorer item")),
-        );
+        let server_explorer =
+            server_explorer::ServerExplorer::build(&mut form, outer, images.clone());
+        let server_panel = server_explorer.panel;
         // Centre: Start Page, Form1.cs [Design] and Form1.cs.
         let (start_doc, start) = form.ui().dock_document(
             outer,
@@ -5954,6 +6158,10 @@ impl Application for Workbench {
                 .on_change(Msg::Class)
                 .on_activate(|_| Msg::ClassActivated),
         );
+        // The Macro Explorer shares the right top group but starts closed, as VS.NET leaves it
+        // until Tools → Macros → Macro Explorer is used.
+        let macro_explorer = macro_explorer::MacroExplorer::build(&mut form, outer, images.clone());
+        form.ui().close_panel(macro_explorer.panel);
 
         // Right bottom: the Properties window.
         let (properties_panel, properties_body) = form.ui().dock_tool(
@@ -6132,6 +6340,8 @@ impl Application for Workbench {
             breakpoints_grid,
         );
         let cpu = disasm::CpuWindows::build(&mut form, outer, mono.as_ref());
+        // The Command Window is another bottom tool tab, next to Output and the debug panes.
+        let command = command_window::CommandWindow::build(&mut form, outer, mono.as_ref());
 
         let mut components = vec![
             Component::new(Kind::Form, "Form1", "Form1", 0, 0, 460, 300).with_id(0),
@@ -6292,6 +6502,9 @@ impl Application for Workbench {
             reference_browse: false,
             reference_file: false,
             add_item_file: false,
+            command,
+            server: server_explorer,
+            macro_explorer,
         };
 
         let root = ui[toolbox].add_root(
@@ -6327,27 +6540,6 @@ impl Application for Workbench {
                 .key("dataview")
                 .image(icon::PROPERTIES),
         );
-
-        let servers =
-            ui[server].add_root(TreeNode::new("Servers").key("servers").image(icon::SERVER));
-        ui[server].add_child(
-            servers,
-            TreeNode::new("My Computer")
-                .key("computer")
-                .image(icon::SERVER),
-        );
-        let connections = ui[server].add_root(
-            TreeNode::new("Data Connections")
-                .key("connections")
-                .image(icon::REFERENCE),
-        );
-        ui[server].add_child(
-            connections,
-            TreeNode::new("BevelApp1.mdf")
-                .key("mdf")
-                .image(icon::REFERENCE),
-        );
-        ui[server].expand(servers);
 
         // The Solution Explorer keeps its documents in the model, so Open and View Code
         // activate the same tabs the tree names.
@@ -6996,8 +7188,12 @@ impl Application for Workbench {
                 }
             }
             Msg::ContextMenu(point) => {
-                // The Solution Explorer takes clicks on its own nodes; anything else gets
-                // the editor's debugging menu.
+                // Each explorer takes clicks on its own nodes; anything else gets the editor's
+                // debugging menu.
+                let macros_open = !ui[self.outer].is_panel_closed("macros").unwrap_or(true);
+                if macros_open && self.macro_explorer.context_menu(ui, self.form, point) {
+                    return;
+                }
                 if !self.solution_context_menu(ui, point) {
                     self.update(Msg::EditorContextMenu(point), ui);
                 }
@@ -7031,6 +7227,11 @@ impl Application for Workbench {
                 log::info!(target: "workbench", "Class View re-scanned Form1.cs");
             }
             Msg::ShowObjectBrowser => self.show_object_browser(ui),
+            Msg::ShowCommandWindow => self.show_command_window(ui),
+            Msg::ShowMacroExplorer => self.show_macro_explorer(ui),
+            Msg::Command(event) => self.handle_command(event, ui),
+            Msg::Server(event) => self.handle_server(event, ui),
+            Msg::Macro(event) => self.handle_macro(event, ui),
             Msg::BrowserScope(scope) => {
                 self.browser_scope = scope.unwrap_or(0);
                 if let Some(browser) = &self.object_browser {

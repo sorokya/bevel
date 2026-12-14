@@ -80,6 +80,23 @@ View to reopen a closed pane, and Window → Reset Layout to restore the default
   ListView, and a description pane whose signature line is bold above an indented summary.
   **Find Symbol** (Edit → Find Symbol, Alt+F12) has Find what, Look in, Match case and whole
   word, and lists its matches in the Find Symbol Results bottom tool window.
+- **Command Window** (View → Other Windows → Command Window, Ctrl+Alt+A) is a bottom tool
+  tab beside Output: a `Memo` console with a `>` prompt, IntelliSense-style completion of a
+  realistic File/Edit/View/Project/Build/Debug/Tools/Window/Help command table (command names
+  only, eight scrolling rows in the UI face), Enter to run it, `bld`/`of` aliases, `immed` and
+  `>cmd` mode switches, `? expression` through the shared evaluator while broken, and Up/Down
+  history. Commands without a demo action report that they are not available.
+- **Server Explorer** (View → Server Explorer, Ctrl+Alt+S) is a left-zone `TreeView` with
+  Refresh, Stop Refresh, Connect to Database and Connect to Server. Its Data Connections and
+  Servers are original fake data; expanding a table lists its columns, double-clicking one
+  opens a read-only result `Grid` document, and Connect to Database shows a four-page Data Link
+  Properties dialog (Provider, Connection, Advanced, All). Connection has a server combo and
+  Refresh, the log-on radios with indented credentials and password check boxes, and two
+  database radios (server database plus an attach-file row), with Test Connection.
+- **Macro Explorer** (Tools → Macros → Macro Explorer, Alt+F8) is a right-zone tree
+  (Macros → MyMacros → Module1 → RecordingModule / Samples → VSDebugger / Utilities). Its
+  context menu has Run, Edit, Rename, Delete, New Module… and New Macro Project…; running a
+  macro writes its sample output to Output.
 - **Properties** has the object combo, a Categorized/Alphabetic toolbar, a real
   [`PropertyGrid`] with category rows and a description pane, and the form/control properties.
   The grid uses the new categorized row API: category bands span both columns, expand and
@@ -303,6 +320,13 @@ and Vista UI faces and OFL-1.1 for the Vista menu/caption faces and bevel Mono. 
   registers, the Address combos jump the listing and dump, a breakpoint toggled in the
   disassembly stops the run, the memory Columns command switches 8/16/32, and
   `workbench_disasm`, `_xp` and `_vista` show Disassembly with Registers in each theme;
+- the Command Window opens its completion list as a command name is typed, runs `bld`
+  through Build Solution, recalls history with Up/Down, switches to Immediate mode and
+  evaluates `? 1 + 2` while broken; `workbench_command`, `_xp` and `_vista` snapshot the list;
+- Server Explorer refreshes and expands a table to its four columns, Connect to Database adds
+  a second connection through the four-page dialog, and `workbench_server_explorer*` and
+  `workbench_datalink` snapshot the expanded tree and Classic dialog;
+- the Macro Explorer runs RecordingModule into Output and adds a module from its context menu;
 - the New Project dialog updates its generated path as Name changes, More shows the extra
   solution row, and the second toolbar button switches the templates to small icons
   (`workbench_new_project`, `workbench_new_project_more`, `workbench_new_project_small`);

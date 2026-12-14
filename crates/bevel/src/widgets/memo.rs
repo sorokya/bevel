@@ -431,6 +431,10 @@ type CompletionSource = Box<dyn Fn(&CompletionContext<'_>) -> Vec<CompletionItem
 /// The memo's app-supplied overloads for one parameter hint.
 type SignatureSource = Box<dyn Fn(&SignatureContext<'_>) -> Vec<Signature> + Send + Sync>;
 
+/// An app key handler that runs after the completion popup and before editing: a console's
+/// Enter and history keys.
+type KeyHook<M> = Box<dyn Fn(&KeyEvent) -> Option<M>>;
+
 /// The highlighter's cached spans, one entry per logical line. Cleared when the text changes;
 /// lines that have scrolled into view are computed lazily and kept until the next edit.
 #[derive(Default)]
@@ -1045,6 +1049,15 @@ pub struct Memo<M> {
     completion_source: Option<CompletionSource>,
     completion_style: CompletionStyle,
     completion_rows: usize,
+    /// The face and point size for an open candidate list, when it differs from the memo's
+    /// text (a console's UI-face command list).
+    completion_font: Option<(Font, u16)>,
+    /// Open the candidate list after typing an identifier character, not only on '.' or
+    /// Ctrl+Space. Off by default.
+    auto_completion: bool,
+    /// Whether Enter accepts the selected completion item (on by default; a command line
+    /// turns it off so Enter can run the command).
+    completion_enter: bool,
     /// The open completion list, when there is one.
     completion: Option<CompletionState>,
     /// Sent with the committed text after the user accepts a completion item.
@@ -1056,6 +1069,8 @@ pub struct Memo<M> {
     hint: Option<HintState>,
     /// Sent with the caret's character index after a user action moves the caret.
     on_caret: Option<Box<dyn Fn(usize) -> M>>,
+    /// App keys that take precedence over editing but not over the completion popup.
+    key_hook: Option<KeyHook<M>>,
     /// The face and style of the last paint, so the public caret geometry works before the
     /// next event (the memo does not otherwise hold the app/theme UI face).
     paint_font: RefCell<Option<Font>>,
@@ -1128,11 +1143,15 @@ impl<M: 'static> Memo<M> {
             completion_source: None,
             completion_style: CompletionStyle::default(),
             completion_rows: DEFAULT_ROWS,
+            completion_font: None,
+            auto_completion: false,
+            completion_enter: true,
             completion: None,
             on_completion: None,
             signature_source: None,
             hint: None,
             on_caret: None,
+            key_hook: None,
             paint_font: RefCell::new(None),
             paint_style: Cell::new(TextStyle::default()),
         }
@@ -1418,6 +1437,14 @@ impl<M: 'static> Memo<M> {
         self
     }
 
+    /// Handles a key the memo would otherwise edit or navigate with. The completion popup
+    /// gets its keys first, so Up/Down still navigate an open list; then this handler runs,
+    /// and returning a message consumes the key. `None` lets the memo handle it normally.
+    pub fn on_key(mut self, handler: impl Fn(&KeyEvent) -> Option<M> + 'static) -> Self {
+        self.key_hook = Some(Box::new(handler));
+        self
+    }
+
     /// Supplies the candidates for a code-completion list. The source is called only for a
     /// user action: Ctrl+Space, Ctrl+J, or typing `.` or `->`. It gets the text, the caret,
     /// the word being typed and the receiver before a `.`/`->`, and returns the candidates;
@@ -1455,6 +1482,40 @@ impl<M: 'static> Memo<M> {
 
     pub fn set_completion_rows(&mut self, rows: usize) {
         self.completion_rows = rows.max(1);
+    }
+
+    /// Draws the completion list in `font` at `size` instead of the memo's own face. A
+    /// command console keeps its fixed-pitch text but shows command names in the UI face.
+    pub fn completion_font(mut self, font: Font, size: u16) -> Self {
+        self.completion_font = Some((font, size.max(1)));
+        self
+    }
+
+    pub fn set_completion_font(&mut self, font: Option<(Font, u16)>) {
+        self.completion_font = font.map(|(font, size)| (font, size.max(1)));
+    }
+
+    /// Opens the candidate list after typing an identifier character as well as after `.`,
+    /// `->` and Ctrl+Space. Off by default, so a code editor keeps IntelliSense's behaviour.
+    pub fn auto_completion(mut self, auto: bool) -> Self {
+        self.auto_completion = auto;
+        self
+    }
+
+    pub fn set_auto_completion(&mut self, auto: bool) {
+        self.auto_completion = auto;
+    }
+
+    /// Whether Enter accepts the selected completion item (the default). A command line
+    /// turns this off so Enter runs the typed command; Tab, a double-click and the arrow
+    /// keys still navigate and accept the list.
+    pub fn completion_enter(mut self, accepts: bool) -> Self {
+        self.completion_enter = accepts;
+        self
+    }
+
+    pub fn set_completion_enter(&mut self, accepts: bool) {
+        self.completion_enter = accepts;
     }
 
     /// Sends `message(text)` after the user accepts a completion item with Enter, Tab or a
@@ -1826,12 +1887,22 @@ impl<M: 'static> Memo<M> {
             self.close_completion(cx);
             return;
         }
+        let (font, style) = match &self.completion_font {
+            Some((font, size)) => (
+                Some(font),
+                crate::text::TextStyle {
+                    size: *size,
+                    ..cx.style
+                },
+            ),
+            None => (cx.font, cx.style),
+        };
         let (size, row_height, rows) = completion::popup_size(
             &items,
             self.completion_style,
             self.completion_rows,
-            cx.font,
-            cx.style,
+            font,
+            style,
             &cx.metrics,
         );
         let anchor = self.caret_rect_with(caret, cx.font, cx.style);
@@ -2222,6 +2293,9 @@ impl<M: 'static> Memo<M> {
         let plain = !m.ctrl && !m.alt && !m.logo;
         if self.completion.is_some() {
             match event.key {
+                Key::Enter if !m.shift && !self.completion_enter => {
+                    self.close_completion(cx);
+                }
                 Key::Enter | Key::Tab if !m.shift => {
                     self.commit_completion(cx);
                     return true;
@@ -2270,6 +2344,12 @@ impl<M: 'static> Memo<M> {
         }
         if m.ctrl && event.key == Key::Char('j') && self.completion_source.is_some() {
             self.open_completion(CompletionTrigger::Template, cx);
+            return true;
+        }
+        if let Some(handler) = &self.key_hook
+            && let Some(message) = handler(event)
+        {
+            cx.emit(message);
             return true;
         }
         let completion_was_open = self.completion.is_some();
@@ -2898,7 +2978,13 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
 
     fn paint_popup(&self, cx: &mut PaintCx<'_>) {
         if let Some(state) = &self.completion {
-            completion::paint_completion(state, cx);
+            if let Some((font, size)) = &self.completion_font {
+                cx.with_widget_font(Some(font), Some(*size), |cx| {
+                    completion::paint_completion(state, cx);
+                });
+            } else {
+                completion::paint_completion(state, cx);
+            }
         }
     }
 
@@ -3122,6 +3208,8 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
         } else if typed && last.is_some_and(|c| !(c.is_alphanumeric() || c == '_')) {
             // A non-identifier character ends the word: the list goes away, as CB5's does.
             self.close_completion(cx);
+        } else if typed && self.auto_completion && self.completion.is_none() {
+            self.open_completion(CompletionTrigger::Explicit, cx);
         } else {
             self.update_completion(cx);
         }
