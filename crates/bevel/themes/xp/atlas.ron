@@ -1442,12 +1442,12 @@ Gradient(
                     direction: Diagonal,
                     stops: [
                         (at: 0.000000, role: "close_button_hot_top"),
+                        (at: 0.060000, role: "close_button_hot_top"),
                         (at: 0.220000, role: "close_button_hot_mid"),
                         (at: 0.550000, role: "close_button_hot_deep"),
                         (at: 0.850000, role: "close_button_hot_bottom"),
                     ],
                 ),
-                border: (role: "close_button_border", width: 1),
             ),
             Pattern(
                 at: (5, 5),
@@ -1470,12 +1470,12 @@ Gradient(
                     direction: Diagonal,
                     stops: [
                         (at: 0.000000, role: "close_button_pressed_top"),
+                        (at: 0.060000, role: "close_button_pressed_top"),
                         (at: 0.220000, role: "close_button_pressed_mid"),
                         (at: 0.550000, role: "close_button_pressed_deep"),
                         (at: 0.850000, role: "close_button_pressed_bottom"),
                     ],
                 ),
-                border: (role: "close_button_border", width: 1),
             ),
             Pattern(
                 at: (5, 5),
@@ -1619,6 +1619,130 @@ Gradient(
                 at: (6, 5),
                 rows: ["..#####..", ".##...##.", "##.....##", ".......##", "......##.", ".....##..", "....##...", "....##...", ".........", "....##...", "....##..."],
                 colors: { "#": (role: "glyph_disabled") },
+            ),
+        ],
+        // Inactive caption buttons. Luna draws the plates in the inactive caption's own
+        // light periwinkle/olive/grey palette; the close keeps a muted red. Measured on the
+        // inactive preview window in 40-display-properties-active.png: the min/max plates
+        // run bdccf0 into 5580ec and the close plate b29aa8 into af7589.
+        "Window.MinimizeButton.Inactive": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 21, height: 21),
+                radius: (top_left: 4, top_right: 4, bottom_right: 4, bottom_left: 4),
+                fill: Solid((role: "glyph_light")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 19, height: 19),
+                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                fill: Gradient(
+                    rect: (x: 1, y: 1, width: 19, height: 19),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.050, role: "caption_inactive_light"),
+                        (at: 0.950, role: "caption_inactive_edge"),
+                    ],
+                ),
+            ),
+            Pattern(
+                at: (5, 13),
+                rows: ["#######", "#######", "#######"],
+                colors: { "#": (role: "glyph_light") },
+            ),
+        ],
+        "Window.MaximizeButton.Inactive": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 21, height: 21),
+                radius: (top_left: 4, top_right: 4, bottom_right: 4, bottom_left: 4),
+                fill: Solid((role: "glyph_light")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 19, height: 19),
+                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                fill: Gradient(
+                    rect: (x: 1, y: 1, width: 19, height: 19),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.050, role: "caption_inactive_light"),
+                        (at: 0.950, role: "caption_inactive_edge"),
+                    ],
+                ),
+            ),
+            Pattern(
+                at: (5, 5),
+                rows: ["###########", "###########", "###########", "#.........#", "#.........#", "#.........#", "#.........#", "#.........#", "#.........#", "#.........#", "###########"],
+                colors: { "#": (role: "glyph_light") },
+            ),
+        ],
+        "Window.RestoreButton.Inactive": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 21, height: 21),
+                radius: (top_left: 4, top_right: 4, bottom_right: 4, bottom_left: 4),
+                fill: Solid((role: "glyph_light")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 19, height: 19),
+                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                fill: Gradient(
+                    rect: (x: 1, y: 1, width: 19, height: 19),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.050, role: "caption_inactive_light"),
+                        (at: 0.950, role: "caption_inactive_edge"),
+                    ],
+                ),
+            ),
+            Pattern(
+                at: (5, 5),
+                rows: ["...#######", "...#######", ".........#", "#######..#", "#######..#", "#.....#..#", "#.....#.##", "#.....#...", "#.....#...", "#######..."],
+                colors: { "#": (role: "glyph_light") },
+            ),
+        ],
+        "Window.HelpButton.Inactive": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 21, height: 21),
+                radius: (top_left: 4, top_right: 4, bottom_right: 4, bottom_left: 4),
+                fill: Solid((role: "glyph_light")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 19, height: 19),
+                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                fill: Gradient(
+                    rect: (x: 1, y: 1, width: 19, height: 19),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.050, role: "caption_inactive_light"),
+                        (at: 0.950, role: "caption_inactive_edge"),
+                    ],
+                ),
+            ),
+            Pattern(
+                at: (6, 5),
+                rows: ["..#####..", ".##...##.", "##.....##", ".......##", "......##.", ".....##..", "....##...", "....##...", ".........", "....##...", "....##..."],
+                colors: { "#": (role: "glyph_light") },
+            ),
+        ],
+        "Window.CloseButton.Inactive": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 21, height: 21),
+                radius: (top_left: 4, top_right: 4, bottom_right: 4, bottom_left: 4),
+                fill: Solid((role: "glyph_light")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 19, height: 19),
+                radius: (top_left: 3, top_right: 3, bottom_right: 3, bottom_left: 3),
+                fill: Gradient(
+                    rect: (x: 1, y: 1, width: 19, height: 19),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.050, role: "caption_button_inactive_top"),
+                        (at: 0.950, role: "caption_button_inactive_bottom"),
+                    ],
+                ),
+            ),
+            Pattern(
+                at: (5, 5),
+                rows: [".#.......#.", "###.....###", ".###...###.", "..###.###..", "...#####...", "....###....", "...#####...", "..###.###..", ".###...###.", "###.....###", ".#.......#."],
+                colors: { "#": (role: "glyph_light") },
             ),
         ],
         "Button.PushButton.Normal": [
@@ -2150,6 +2274,8 @@ RoundedRect(
             ),
         ],
         "ToolTip.Background.Normal": [
+            // XP Luna keeps the Classic yellow tooltip: the measured 47-wordpad-tooltip-new
+            // box is #ffffe1 inside a 1 px black frame with the shared soft shadow.
             RoundedRect(
                 rect: (x: 0, y: 0, width: 16, height: 16),
                 fill: Solid((role: "info_background")),

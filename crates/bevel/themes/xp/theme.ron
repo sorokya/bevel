@@ -120,11 +120,11 @@ ThemeManifest(
         "menu_arrow",
         "scrollbar_face_top",
         "scrollbar_face_bottom",
-        "scrollbar_face_border",
+        "caption_button_inactive_top",
         "scrollbar_arrow",
         "scrollbar_hot_top",
         "scrollbar_hot_bottom",
-        "scrollbar_hot_border",
+        "caption_button_inactive_bottom",
         "scrollbar_pressed_top",
         "scrollbar_pressed_bottom",
         "scrollbar_pressed_border",
@@ -542,6 +542,28 @@ ThemeManifest(
             rect: (x: 248, y: 56, width: 21, height: 21),
             sizing: TrueSize,
         ),
+        // Inactive caption buttons: Luna mutes the blue plates on a light inactive caption.
+        // Measured on the inactive preview in 40-display-properties-active.png.
+        "Window.MinimizeButton.Inactive": (
+            rect: (x: 436, y: 132, width: 21, height: 21),
+            sizing: TrueSize,
+        ),
+        "Window.MaximizeButton.Inactive": (
+            rect: (x: 436, y: 153, width: 21, height: 21),
+            sizing: TrueSize,
+        ),
+        "Window.RestoreButton.Inactive": (
+            rect: (x: 436, y: 174, width: 21, height: 21),
+            sizing: TrueSize,
+        ),
+        "Window.HelpButton.Inactive": (
+            rect: (x: 436, y: 195, width: 21, height: 21),
+            sizing: TrueSize,
+        ),
+        "Window.CloseButton.Inactive": (
+            rect: (x: 436, y: 216, width: 21, height: 21),
+            sizing: TrueSize,
+        ),
         "Button.PushButton.Normal": (
             rect: (x: 328, y: 32, width: 48, height: 21),
             margins: (left: 23, top: 10, right: 24, bottom: 10),
@@ -704,8 +726,9 @@ ThemeManifest(
             content: (left: 4, top: 3, right: 4, bottom: 3),
             text: "#000000",
         ),
-        // M6: the tooltip box. XP keeps the Classic #ffffe1 face with a black frame; Vista
-        // Basic draws its light rounded gradient with a grey frame (measured from the VMs).
+        // M6: the tooltip box. XP keeps the Classic #ffffe1 face with a black frame and the
+        // shared soft shadow (47-wordpad-tooltip-new/save); Vista Basic draws its light rounded
+        // gradient with a grey frame.
         "ToolTip.Background.Normal": (
             rect: (x: 359, y: 97, width: 16, height: 16),
             margins: (left: 4, top: 4, right: 4, bottom: 4),
@@ -736,19 +759,16 @@ ThemeManifest(
             rect: (x: 403, y: 79, width: 16, height: 18),
             margins: (left: 0, top: 0, right: 0, bottom: 0),
             content: (left: 2, top: 0, right: 2, bottom: 0),
-            text: "#ffffff",
         ),
         "Menu.BarItem.Hot": (
             rect: (x: 207, y: 79, width: 16, height: 19),
             margins: (left: 0, top: 0, right: 0, bottom: 0),
             content: (left: 2, top: 0, right: 2, bottom: 0),
-            text: "#ffffff",
         ),
         "Menu.BarItem.Pressed": (
             rect: (x: 496, y: 0, width: 16, height: 19),
             margins: (left: 0, top: 0, right: 0, bottom: 0),
             content: (left: 2, top: 0, right: 2, bottom: 0),
-            text: "#ffffff",
         ),
         "Menu.Separator.Normal": (
             rect: (x: 176, y: 139, width: 8, height: 2),

@@ -764,7 +764,7 @@ pub(crate) fn paint(
         } else {
             button.part()
         };
-        paint_caption_button(cx, *rect, *button, part, pressed, hot, enabled);
+        paint_caption_button(cx, *rect, *button, part, pressed, hot, enabled, look.active);
     }
 
     // The caption icon in the system-menu cell, then the title text, left-aligned and
@@ -891,6 +891,7 @@ pub(crate) fn paint_scroll_corner_grip(cx: &mut PaintCx<'_>, corner: Rect) {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn paint_caption_button(
     cx: &mut PaintCx<'_>,
     rect: Rect,
@@ -899,9 +900,15 @@ fn paint_caption_button(
     pressed: bool,
     hot: bool,
     enabled: bool,
+    active: bool,
 ) {
     let state = if !enabled {
         PartState::Disabled
+    } else if !active {
+        // An inactive window draws the muted plates Luna keeps for its inactive captions;
+        // there are no separate hot/pressed inactive captures, so all of them share the
+        // measured inactive normal art.
+        PartState::Inactive
     } else if pressed {
         PartState::Pressed
     } else if hot {

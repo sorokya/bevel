@@ -1798,7 +1798,9 @@ pub(crate) fn paint_bar_state<M>(
                 .roles
                 .get("menu_hot_text")
                 .copied()
-                .unwrap_or_else(|| cx.text_color_named(part, bar_text))
+                // XP's selected menu title uses the scheme's highlight text: white in Blue
+                // and Olive Green, black in Silver (measured on the Notepad File menus).
+                .unwrap_or_else(|| cx.text_color_named(part, s.highlight_text))
         } else {
             bar_text
         };

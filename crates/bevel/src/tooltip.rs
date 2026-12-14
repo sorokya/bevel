@@ -8,9 +8,9 @@
 //! the widget, opening a menu or dragging dismisses it. The tooltip is a popup, so it can
 //! extend outside the form, and its text is the widget's accessible description.
 //!
-//! Classic paints the box in code from `COLOR_INFOBK`/`COLOR_INFOTEXT`; XP and Vista draw a
-//! `ToolTip.Background.Normal` part from their atlases. XP adds the soft drop shadow, Vista
-//! draws its light rounded Aero Basic box.
+//! Classic and XP paint the box in code or from the theme's `COLOR_INFOBK` yellow with a
+//! black frame; Vista draws its light rounded Aero Basic box from `ToolTip.Background.Normal`.
+//! XP adds the soft drop shadow, as the WordPad captures show.
 
 use std::time::Duration;
 

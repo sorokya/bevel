@@ -554,6 +554,32 @@ mod xp_snapshots {
         h.pointer_down();
         h.assert_snapshot("xp_controls_pressed_button");
         h.pointer_up();
+
+        // The same hot and pressed poses in the other two Luna schemes: the pressed face is
+        // the scheme's own button face darkened, not the shared Classic grey.
+        for (scheme, name) in [("Luna Olive Green", "olive"), ("Luna Silver", "silver")] {
+            let mut h = controls(1);
+            use_scheme(&mut h, scheme);
+            let hot = h.app().hot;
+            let rect = h.widget_rect(hot).unwrap();
+            h.pointer_move(Point::new(
+                rect.x + rect.width / 2,
+                rect.y + rect.height / 2,
+            ));
+            h.assert_snapshot(&format!("xp_controls_hot_button_{name}"));
+
+            let mut h = controls(1);
+            use_scheme(&mut h, scheme);
+            let pressed = h.app().pressed;
+            let rect = h.widget_rect(pressed).unwrap();
+            h.pointer_move(Point::new(
+                rect.x + rect.width / 2,
+                rect.y + rect.height / 2,
+            ));
+            h.pointer_down();
+            h.assert_snapshot(&format!("xp_controls_pressed_button_{name}"));
+            h.pointer_up();
+        }
     }
 
     #[test]
@@ -1093,6 +1119,24 @@ mod xp_widgets {
         h.press_key(Key::Right, Modifiers::NONE);
         h.press_key(Key::Down, Modifiers::NONE);
         h.assert_snapshot("xp_menu_view");
+    }
+
+    /// The three Luna schemes draw the same menu bar in `menu` and the same popup, but the
+    /// selected items use each scheme's own colour: #316ac5 Blue, #93a070 Olive and
+    /// #bbb7c7 Silver (measured on the Notepad File menus, 02/11/17).
+    #[test]
+    fn xp_menus_in_every_scheme() {
+        for (scheme, name) in [
+            ("Luna Blue", "blue"),
+            ("Luna Olive Green", "olive"),
+            ("Luna Silver", "silver"),
+        ] {
+            let mut h = Harness::<Menus>::new(420, 260).expect("a GPU adapter");
+            use_scheme(&mut h, scheme);
+            h.press_key(Key::Alt, Modifiers::NONE);
+            h.press_key(Key::Down, Modifiers::NONE);
+            h.assert_snapshot(&format!("xp_menu_open_{name}"));
+        }
     }
 }
 
