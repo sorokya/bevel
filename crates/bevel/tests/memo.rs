@@ -4,8 +4,8 @@
 #![cfg(not(target_arch = "wasm32"))]
 
 use bevel::{
-    Application, Button, Font, Handle, Key, Memo, Modifiers, Point, Role, Scheme, ScrollBars, Ui,
-    testing::Harness,
+    Application, BorderStyle, Button, Font, Handle, Key, Memo, Modifiers, Point, Rect, Role,
+    Scheme, ScrollBars, Ui, testing::Harness,
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -791,4 +791,154 @@ fn a_widget_font_drives_layout_line_height_and_caret_hit_testing() {
     assert_eq!(h.ui()[memo].caret(), 0);
     h.click(Point::new(rect.x + 4, rect.y + 3 + 15));
     assert_eq!(h.ui()[memo].caret(), 7);
+}
+
+/// Text wide and long enough to show both scroll bars.
+fn grip_text() -> String {
+    (0..60)
+        .map(|i| format!("line {i} with a deliberately long tail that scrolls sideways"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// A resizable form whose memo fills the client: its scroll-bar size box owns the window's
+/// bottom-right corner.
+struct GripApp {
+    form: bevel::FormId,
+    memo: Handle<Memo<()>>,
+}
+
+impl Application for GripApp {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        ui.set_font(Font::from_bytes(FONT).expect("valid font"));
+        let mut form = ui.form().caption("Grip").position(4, 4).size(240, 180);
+        let memo = form.add(
+            Memo::new(grip_text())
+                .word_wrap(false)
+                .scroll_bars(ScrollBars::Both)
+                .align(bevel::Align::Client),
+        );
+        GripApp {
+            form: form.id(),
+            memo,
+        }
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+/// The same client layout in a fixed dialog, which cannot be resized.
+struct GripDialog {
+    memo: Handle<Memo<()>>,
+}
+
+impl Application for GripDialog {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        ui.set_font(Font::from_bytes(FONT).expect("valid font"));
+        let mut form = ui
+            .form()
+            .caption("Grip")
+            .position(4, 4)
+            .size(240, 180)
+            .border(BorderStyle::Dialog);
+        let memo = form.add(
+            Memo::new(grip_text())
+                .word_wrap(false)
+                .scroll_bars(ScrollBars::Both)
+                .align(bevel::Align::Client),
+        );
+        GripDialog { memo }
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+/// The pixel at the top-right of where the 12×12 grip glyph would be, inside the memo's
+/// 16 px scroll-bar size box.
+fn grip_corner(h: &Harness<GripApp>, memo: Handle<Memo<()>>) -> Point {
+    let rect = h.widget_rect(memo).expect("laid out");
+    Point::new(rect.right() - 3, rect.bottom() - 14)
+}
+
+/// Clicks the classic maximize caption button of the form.
+fn maximize(h: &mut Harness<GripApp>) {
+    let outer = h.form_rect(h.app().form).expect("the form is open");
+    let metrics = h.ui().scheme().metrics;
+    let close = Rect::new(
+        outer.right() - 2 - metrics.caption_button_width,
+        outer.y + 2,
+        metrics.caption_button_width,
+        (metrics.caption_height - 4).max(1),
+    );
+    let maximize = close.translate(Point::new(-(2 + metrics.caption_button_width), 0));
+    h.click(Point::new(
+        maximize.x + maximize.width / 2,
+        maximize.y + maximize.height / 2,
+    ));
+}
+
+#[test]
+fn a_corner_memo_shows_the_window_grip() {
+    let mut h = Harness::<GripApp>::new(280, 220).expect("a GPU adapter (or a software one)");
+    h.render();
+    let memo = h.app().memo;
+    let corner = grip_corner(&h, memo);
+    let image = h.render();
+    assert_eq!(
+        image.pixel(corner.x as u32, corner.y as u32),
+        [0xff, 0xff, 0xff, 0xff],
+        "the scroll-bar size box at the window corner carries the grip"
+    );
+}
+
+#[test]
+fn an_inset_memo_keeps_the_plain_size_box() {
+    // The harness app's memo sits at (8, 8) and does not reach the client corner.
+    let mut h = harness();
+    let memo = h.app().memo;
+    let text: String = (0..50)
+        .map(|i| format!("line {i} with a deliberately long tail that scrolls sideways\n"))
+        .collect();
+    h.ui()[memo].set_text(text);
+    h.ui()[memo].set_word_wrap(false);
+    h.render();
+    let rect = h.widget_rect(memo).expect("laid out");
+    let pixel = h
+        .render()
+        .pixel((rect.right() - 3) as u32, (rect.bottom() - 14) as u32);
+    assert_eq!(pixel, [0xd4, 0xd0, 0xc8, 0xff]);
+}
+
+#[test]
+fn no_grip_when_the_window_is_maximized() {
+    let mut h = Harness::<GripApp>::new(280, 220).expect("a GPU adapter (or a software one)");
+    h.render();
+    maximize(&mut h);
+    h.render();
+    let memo = h.app().memo;
+    let corner = grip_corner(&h, memo);
+    let image = h.render();
+    assert_eq!(
+        image.pixel(corner.x as u32, corner.y as u32),
+        [0xd4, 0xd0, 0xc8, 0xff],
+        "a maximized window draws no resizing box"
+    );
+}
+
+#[test]
+fn no_grip_in_a_fixed_dialog() {
+    let mut h = Harness::<GripDialog>::new(280, 220).expect("a GPU adapter (or a software one)");
+    h.render();
+    let memo = h.app().memo;
+    let rect = h.widget_rect(memo).expect("laid out");
+    let corner = Point::new(rect.right() - 3, rect.bottom() - 14);
+    assert_eq!(
+        h.render().pixel(corner.x as u32, corner.y as u32),
+        [0xd4, 0xd0, 0xc8, 0xff],
+        "a fixed dialog has no resizing box"
+    );
 }

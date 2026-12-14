@@ -2863,10 +2863,12 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
             self.hscroll.get().paint(cx, bar.translate(origin));
         }
         if let (Some(v), Some(h)) = (frame.vbar, frame.hbar) {
-            // Win32 fills the size box between the two bars with COLOR_3DFACE.
+            // Win32 fills the size box between the two bars with COLOR_3DFACE, and draws the
+            // window's size grip in it when the memo owns the window's bottom-right corner.
             let corner = Rect::new(v.x, h.y, v.width, h.height).translate(origin);
             let face = cx.scheme.button_face;
             cx.list().fill_rect(corner, face);
+            crate::frame::paint_scroll_corner_grip(cx, corner);
         }
     }
 

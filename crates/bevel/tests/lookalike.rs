@@ -26,8 +26,9 @@ use bevel::{
     Align, Alignment, Anchors, Application, Bevel, BorderStyle, Button, Canvas, CheckBox, Color,
     Column, ComboBox, ComboStyle, Drawing, EdgeStyle, Edit, Font, FormId, GroupBox, Key, Label,
     ListBox, ListGroup, ListItem, ListView, Memo, Menu, MenuItem, Modifiers, Panel, PanelBevel,
-    Point, ProgressBar, ProgressStyle, Rect, ScrollBar, ScrollBars, Shortcut, Splitter, StatusBar,
-    StatusPanel, TabControl, TickMarks, ToolBar, ToolButton, TrackBar, TreeNode, TreeView, Ui,
+    Point, ProgressBar, ProgressStyle, Rect, ScrollBar, ScrollBars, Shortcut, SpinEdit, Splitter,
+    StatusBar, StatusPanel, TabControl, TickMarks, ToolBar, ToolButton, TrackBar, TreeNode,
+    TreeView, Ui,
 };
 
 const UI_FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -868,12 +869,11 @@ fn wordpad_body(form: &mut bevel::FormBuilder<'_, ()>, classic: bool) {
                 .bounds(580, 81, 12, 250),
         );
     }
-    form.add(StatusBar::new().simple_text("For Help, press F1").bounds(
-        0,
-        350,
-        592,
-        if classic { 22 } else { 20 },
-    ));
+    form.add(
+        StatusBar::new()
+            .simple_text("For Help, press F1")
+            .bounds(0, 350, 592, 20),
+    );
 }
 
 struct XpWordPad;
@@ -1695,6 +1695,23 @@ fn build_classic_notepad(ui: &mut Ui<()>, scheme: &str) {
     add_notepad_document(&mut form, 341, mono_font());
 }
 
+/// The classic Notepad pose fills its client with the Memo, so the memo's scroll-bar size
+/// box owns the window's bottom-right corner and carries the 12×12 grip. The capture has it
+/// at window (582,386); the form sits at (44,58) in this harness.
+#[test]
+fn the_notepad_pose_puts_the_grip_in_the_memo_corner() {
+    let mut h = Harness::<ClassicNotepadVm>::new(800, 600).expect("a GPU adapter");
+    let image = h.render();
+    // The glyph's top-right highlight.
+    assert_eq!(
+        image.pixel(44 + 593, 58 + 386),
+        [0xff, 0xff, 0xff, 0xff],
+        "the memo's size box shows the window grip"
+    );
+    // One pixel to its left is the plain size box face.
+    assert_eq!(image.pixel(44 + 581, 58 + 386), [0xd4, 0xd0, 0xc8, 0xff],);
+}
+
 struct XpNotepadVm;
 
 impl Application for XpNotepadVm {
@@ -1793,7 +1810,7 @@ fn mouse_buttons_body(form: &mut bevel::FormBuilder<'_, ()>, buttons: Buttons) {
                 "Wheel",
                 "Hardware",
             ])
-            .bounds(6, 7, 384, 380),
+            .bounds(6, 7, 386, 380),
     );
 
     form.add(GroupBox::new("Button configuration").bounds(21, 41, 357, 114));
@@ -1836,7 +1853,7 @@ fn mouse_buttons_body(form: &mut bevel::FormBuilder<'_, ()>, buttons: Buttons) {
             .frequency(1)
             .wide_channel(false)
             .tick_marks(TickMarks::BottomRight)
-            .bounds(105, 223, 115, 30),
+            .bounds(105, 223, 117, 30),
     );
     form.add(Label::new("Fast").bounds(222, 222, 40, 17));
     let mut folder = Canvas::new().bounds(307, 204, 60, 59);
@@ -1851,9 +1868,14 @@ fn mouse_buttons_body(form: &mut bevel::FormBuilder<'_, ()>, buttons: Buttons) {
 
     form.add(GroupBox::new("ClickLock").bounds(21, 267, 357, 105));
     form.add(CheckBox::new("Turn on ClickLock").bounds(30, 285, 140, 17));
+    let settings = if buttons == Buttons::Classic {
+        Rect::new(271, 283, 95, 23)
+    } else {
+        Rect::new(272, 284, 93, 21)
+    };
     form.add(
         Button::new("Settings...")
-            .bounds(272, 284, 93, 21)
+            .bounds(settings.x, settings.y, settings.width, settings.height)
             .enabled(false),
     );
     form.add(
@@ -1961,11 +1983,11 @@ fn pointer_options_body(form: &mut bevel::FormBuilder<'_, ()>, buttons: Buttons)
                 "Wheel",
                 "Hardware",
             ])
-            .bounds(6, 7, 384, 380),
+            .bounds(6, 7, 386, 380),
     );
     form.ui()[tabs].set_tab_index(2);
 
-    form.add(GroupBox::new("Motion").bounds(21, 40, 355, 98));
+    form.add(GroupBox::new("Motion").bounds(21, 40, 357, 98));
     let mut pointer = Canvas::new().bounds(30, 60, 52, 40);
     pointer.draw(|drawing: &mut Drawing| {
         for i in 0..4 {
@@ -1985,20 +2007,20 @@ fn pointer_options_body(form: &mut bevel::FormBuilder<'_, ()>, buttons: Buttons)
     form.add(
         TrackBar::<()>::horizontal()
             .range(0, 10)
-            .position(6)
+            .position(5)
             .frequency(1)
             .wide_channel(false)
             .tick_marks(TickMarks::BottomRight)
-            .bounds(103, 82, 122, 30),
+            .bounds(102, 82, 120, 30),
     );
     form.add(Label::new("Fast").bounds(232, 88, 40, 17));
     form.add(
         CheckBox::new("Enhance pointer precision")
             .checked(true)
-            .bounds(77, 114, 190, 17),
+            .bounds(73, 114, 194, 17),
     );
 
-    form.add(GroupBox::new("Snap To").bounds(21, 145, 355, 61));
+    form.add(GroupBox::new("Snap To").bounds(21, 145, 357, 61));
     let mut snap = Canvas::new().bounds(29, 161, 38, 42);
     snap.draw(|drawing: &mut Drawing| {
         drawing.fill_rect(Rect::new(0, 0, 20, 20), Color::rgb(0xc8c8c8));
@@ -2009,11 +2031,11 @@ fn pointer_options_body(form: &mut bevel::FormBuilder<'_, ()>, buttons: Buttons)
     form.add(snap);
     form.add(
         CheckBox::new("Automatically move pointer to the default button in a")
-            .bounds(77, 161, 320, 17),
+            .bounds(73, 163, 324, 17),
     );
     form.add(Label::new("dialog box").bounds(96, 177, 100, 17));
 
-    form.add(GroupBox::new("Visibility").bounds(21, 214, 355, 158));
+    form.add(GroupBox::new("Visibility").bounds(21, 214, 357, 158));
     let mut trails = Canvas::new().bounds(29, 261, 40, 38);
     trails.draw(|drawing: &mut Drawing| {
         for i in 0..3 {
@@ -2027,12 +2049,12 @@ fn pointer_options_body(form: &mut bevel::FormBuilder<'_, ()>, buttons: Buttons)
     form.add(
         TrackBar::<()>::horizontal()
             .range(0, 10)
-            .position(0)
-            .frequency(1)
+            .position(10)
+            .frequency(2)
             .wide_channel(false)
             .tick_marks(TickMarks::BottomRight)
             .enabled(false)
-            .bounds(111, 256, 100, 30),
+            .bounds(102, 256, 119, 30),
     );
     form.add(Label::new("Long").bounds(226, 261, 35, 17).enabled(false));
     let mut hide = Canvas::new().bounds(29, 296, 40, 34);
@@ -2227,7 +2249,7 @@ fn appearance_body(
                 "Appearance",
                 "Settings",
             ])
-            .bounds(6, 7, 384, 380),
+            .bounds(6, 7, 386, 380),
     );
     form.ui()[tabs].set_tab_index(3);
     let mut sample = Canvas::new().bounds(23, 39, 354, 189);
@@ -2635,7 +2657,7 @@ fn date_time_body(form: &mut bevel::FormBuilder<'_, ()>, buttons: Buttons, pose:
     form.add(
         TabControl::<()>::new()
             .tabs(["Date & Time", "Time Zone", "Internet Time"])
-            .bounds(6, 7, 384, 273),
+            .bounds(6, 7, 386, 273),
     );
     form.add(GroupBox::new("Date").bounds(20, 38, 183, 204));
     form.add(GroupBox::new("Time").bounds(213, 38, 173, 204));
@@ -2646,15 +2668,15 @@ fn date_time_body(form: &mut bevel::FormBuilder<'_, ()>, buttons: Buttons, pose:
             .selected(0)
             .bounds(27, 57, 75, 21),
     );
-    form.add(Edit::new("2026").bounds(112, 57, 63, 21));
-    let mut year_spin = Canvas::new().bounds(175, 57, 18, 21);
-    year_spin.draw(|drawing: &mut Drawing| {
-        drawing.fill_rect(Rect::new(0, 0, 17, 21), Color::rgb(0xf5f4f0));
-        drawing.edge(Rect::new(0, 0, 17, 21), EdgeStyle::Raised);
-        drawing.fill_rect(Rect::new(6, 5, 5, 4), Color::rgb(0x404040));
-        drawing.fill_rect(Rect::new(6, 12, 5, 4), Color::rgb(0x404040));
-    });
-    form.add(year_spin);
+    // The real spin widget: its 63 px field plus the 16 px up-down buddy match the
+    // capture's year field and spinner exactly (the text is left-aligned, the capture's
+    // centred).
+    form.add(
+        SpinEdit::<()>::new()
+            .range(0, 9999)
+            .value(2026)
+            .bounds(112, 57, 79, 21),
+    );
     let mut calendar = Canvas::new().bounds(28, 82, 159, 128);
     calendar.draw(move |drawing: &mut Drawing| draw_calendar(drawing, pose.selected_day));
     form.add(calendar);
@@ -3811,8 +3833,8 @@ impl Application for ClassicRegeditVm {
         );
         form.add(
             StatusBar::new()
-                .simple_text("My Computer")
-                .bounds(0, 355, 592, 20),
+                .panel(StatusPanel::new("My Computer\\HKEY_CLASSES_ROOT"))
+                .bounds(0, 355, 592, 22),
         );
         ClassicRegeditVm
     }

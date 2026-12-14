@@ -1504,6 +1504,7 @@ impl<M: 'static> DesignSurface<M> {
                 cx.focused = false;
                 cx.is_default = false;
                 cx.size_grip = false;
+                cx.window_resizable = false;
                 let base = widget.base();
                 cx.list().push_clip(rect);
                 cx.with_widget_font(base.font.as_ref(), base.font_size, |cx| {

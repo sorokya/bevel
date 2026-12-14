@@ -1787,7 +1787,10 @@ pub(crate) fn paint_bar_state<M>(
         }
         let (text, underline) = parse_mnemonic(&item.caption);
         let shift = i32::from(open && !themed_bar);
-        let origin = Point::new(r.x + metrics.menu_bar_padding + shift, r.y + 1 + shift);
+        // Classic's two menu-line measurements place the 13 px text cell 3 px into an
+        // open item and 2 px into a cold one; themed bars keep their measured offset.
+        let text_y = if themed_bar { 1 } else { 2 };
+        let origin = Point::new(r.x + metrics.menu_bar_padding + shift, r.y + text_y + shift);
         let color = if !item.enabled {
             s.gray_text
         } else if hot && themed_bar {
@@ -1978,7 +1981,7 @@ mod tests {
             TextStyle::default(),
             &ThemeMetrics::default(),
         );
-        assert!(wide.iter().all(|r| r.y == 1 && r.height == 17));
+        assert!(wide.iter().all(|r| r.y == 0 && r.height == 18));
         assert_eq!(h1, 19);
         let width = wide[0].width + wide[1].width;
         let (narrow, h2) = bar_layout(
@@ -1989,7 +1992,7 @@ mod tests {
             TextStyle::default(),
             &ThemeMetrics::default(),
         );
-        assert_eq!(narrow[2].y, 19);
+        assert_eq!(narrow[2].y, 18);
         assert_eq!(narrow[2].x, 0);
         assert_eq!(h2, 37);
     }

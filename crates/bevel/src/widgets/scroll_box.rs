@@ -215,6 +215,7 @@ impl<M> WidgetImpl<M> for ScrollBox {
         if let (Some(v), Some(h)) = (v, h) {
             let corner = Rect::new(v.x, h.y, BAR, BAR).translate(rect.origin());
             cx.list().fill_rect(corner, s.button_face);
+            crate::frame::paint_scroll_corner_grip(cx, corner);
         }
     }
 

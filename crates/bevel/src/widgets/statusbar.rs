@@ -1,8 +1,10 @@
 //! Status bars (comctl32's `msctls_statusbar32`, VCL's `TStatusBar`).
 //!
-//! Measured on Windows 98 and 2000 Explorer: 20 px tall, panels with a thin sunken bevel
-//! from 2 px below the top to the bottom, 2 px apart, text 4 px in, and the size grip in
-//! the bottom-right corner when the window can be resized.
+//! Measured on Windows 98, 2000 Explorer and the XP classic WordPad/regedit captures: a
+//! 20 px bar (22 px in regedit) with one white row a pixel below its top, panels with a thin
+//! sunken bevel from 4 px below the top to the bottom, 2 px apart, text 2 px in and
+//! top-aligned, and the size grip in the bottom-right corner when the window can be resized.
+//! A simple (one-part) bar has no panel bevel.
 
 use crate::{
     geometry::{Point, Rect, Size},
@@ -17,20 +19,7 @@ use crate::{
 const GRIP_HIT: i32 = 17;
 
 /// The 12×12 grip glyph, measured on Windows 98: `H` highlight and `S` shadow lines.
-const GRIP: [&str; 12] = [
-    "...........H",
-    "..........HS",
-    ".........HSS",
-    "........HSS.",
-    ".......HSS.H",
-    "......HSS.HS",
-    ".....HSS.HSS",
-    "....HSS.HSS.",
-    "...HSS.HSS.H",
-    "..HSS.HSS.HS",
-    ".HSS.HSS.HSS",
-    "HSS.HSS.HSS.",
-];
+const GRIP: [&str; 12] = crate::frame::SIZE_GRIP;
 
 /// A panel's bevel (VCL's `TStatusPanelBevel`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -295,6 +284,7 @@ impl StatusBar {
         alignment: Alignment,
         inset: i32,
         color: crate::color::Color,
+        centered: bool,
     ) {
         let size = cx.measure(text, cx.ui_style());
         let inner = rect.inset(1);
@@ -303,7 +293,14 @@ impl StatusBar {
             Alignment::Center => rect.x + (rect.width - size.width) / 2,
             Alignment::Right => rect.right() - inset - size.width,
         };
-        let y = rect.y + (rect.height - size.height) / 2;
+        // Classic status bars draw their text at a fixed offset below the bar's top, not
+        // centred in the panel: the 20 px WordPad bar and the 22 px regedit bar both put
+        // the ink 8 pixels down.
+        let y = if centered {
+            rect.y + (rect.height - size.height) / 2
+        } else {
+            rect.y + 2
+        };
         cx.list().push_clip(inner);
         cx.text(Point::new(x, y), text, color, cx.ui_style(), None);
         cx.list().pop_clip();
@@ -374,6 +371,14 @@ impl<M> WidgetImpl<M> for StatusBar {
         let themed = cx.nine_slice_named("StatusBar.Background.Normal", rect);
         if !themed {
             cx.list().fill_rect(rect, s.button_face);
+            // Measured on the XP classic WordPad and regedit bars: one white row just
+            // inside the top edge, and no other border.
+            if rect.height > 1 {
+                cx.list().fill_rect(
+                    Rect::new(rect.x, rect.y + 1, rect.width, 1),
+                    s.button_highlight,
+                );
+            }
         }
         let rects = self.panel_rects(rect.size(), &metrics, |text| {
             cx.measure(text, cx.ui_style()).width
@@ -382,10 +387,7 @@ impl<M> WidgetImpl<M> for StatusBar {
         let inset = metrics.status_text_left;
         if let Some(text) = &self.simple {
             let r = rects[0].translate(rect.origin());
-            if !themed {
-                cx.edge(r, Edge::SunkenThin);
-            }
-            Self::paint_text(cx, r, text, Alignment::Left, inset, text_color);
+            Self::paint_text(cx, r, text, Alignment::Left, inset, text_color, themed);
         } else {
             for (i, (panel, r)) in self.panels.iter().zip(rects).enumerate() {
                 let r = r.translate(rect.origin());
@@ -401,7 +403,15 @@ impl<M> WidgetImpl<M> for StatusBar {
                         PanelBevel::None => {}
                     }
                 }
-                Self::paint_text(cx, r, &panel.text, panel.alignment, inset, text_color);
+                Self::paint_text(
+                    cx,
+                    r,
+                    &panel.text,
+                    panel.alignment,
+                    inset,
+                    text_color,
+                    themed,
+                );
             }
         }
         if cx.size_grip {
@@ -456,15 +466,15 @@ mod tests {
             .panel(StatusPanel::new("b").width(80))
             .panel(StatusPanel::new("c"));
         let rects = bar.panel_rects(Size::new(500, 20), &ThemeMetrics::default(), |_| 0);
-        assert_eq!(rects[0], Rect::new(0, 2, 240, 18));
-        assert_eq!(rects[1], Rect::new(242, 2, 78, 18));
-        assert_eq!(rects[2], Rect::new(322, 2, 178, 18));
+        assert_eq!(rects[0], Rect::new(0, 4, 240, 16));
+        assert_eq!(rects[1], Rect::new(242, 4, 78, 16));
+        assert_eq!(rects[2], Rect::new(322, 4, 178, 16));
         let simple = bar.simple_text("Ready").panel_rects(
             Size::new(500, 20),
             &ThemeMetrics::default(),
             |_| 0,
         );
-        assert_eq!(simple, [Rect::new(0, 2, 500, 18)]);
+        assert_eq!(simple, [Rect::new(0, 4, 500, 16)]);
     }
 
     #[test]
@@ -473,21 +483,21 @@ mod tests {
             .panel(StatusPanel::new("spring").spring())
             .panel(StatusPanel::new("auto").auto_width())
             .panel(StatusPanel::new("fixed").width(100));
-        // "auto" measures 40 px (plus its 4 px margins) and the last fixed panel keeps its
-        // 100 px (98 after the 2 px gap); the spring gets the rest (500 - 4 - 48 - 98 =
-        // 350).
+        // "auto" measures 40 px (plus its 2 px margins) and the last fixed panel keeps its
+        // 100 px (98 after the 2 px gap); the spring gets the rest (500 - 4 - 44 - 98 =
+        // 354).
         let rects = bar.panel_rects(Size::new(500, 20), &ThemeMetrics::default(), |text| {
             assert_eq!(text, "auto");
             40
         });
-        assert_eq!(rects[0], Rect::new(0, 2, 350, 18));
-        assert_eq!(rects[1], Rect::new(352, 2, 48, 18), "auto = text + 2×4");
-        assert_eq!(rects[2], Rect::new(402, 2, 98, 18), "the fixed right panel");
+        assert_eq!(rects[0], Rect::new(0, 4, 354, 16));
+        assert_eq!(rects[1], Rect::new(356, 4, 44, 16), "auto = text + 2×2");
+        assert_eq!(rects[2], Rect::new(402, 4, 98, 16), "the fixed right panel");
         // A narrower bar gives the spring less room and keeps the right panels anchored.
         let narrow = bar.panel_rects(Size::new(400, 20), &ThemeMetrics::default(), |_| 40);
-        assert_eq!(narrow[0], Rect::new(0, 2, 250, 18));
-        assert_eq!(narrow[1], Rect::new(252, 2, 48, 18));
-        assert_eq!(narrow[2], Rect::new(302, 2, 98, 18));
+        assert_eq!(narrow[0], Rect::new(0, 4, 254, 16));
+        assert_eq!(narrow[1], Rect::new(256, 4, 44, 16));
+        assert_eq!(narrow[2], Rect::new(302, 4, 98, 16));
     }
 
     #[test]
@@ -503,10 +513,10 @@ mod tests {
             300,
             "the spring takes the resize"
         );
-        assert_eq!(wide[1], Rect::new(wide[0].right() + 2, 2, 148, 18));
-        assert_eq!(narrow[1], Rect::new(narrow[0].right() + 2, 2, 148, 18));
-        assert_eq!(wide[2], Rect::new(wide[1].right() + 2, 2, 42, 18));
-        assert_eq!(narrow[2], Rect::new(narrow[1].right() + 2, 2, 42, 18));
+        assert_eq!(wide[1], Rect::new(wide[0].right() + 2, 4, 148, 16));
+        assert_eq!(narrow[1], Rect::new(narrow[0].right() + 2, 4, 148, 16));
+        assert_eq!(wide[2], Rect::new(wide[1].right() + 2, 4, 42, 16));
+        assert_eq!(narrow[2], Rect::new(narrow[1].right() + 2, 4, 42, 16));
     }
 
     #[test]
@@ -515,16 +525,16 @@ mod tests {
             .panel(StatusPanel::new("a").width(100))
             .panel(StatusPanel::new("last").auto_width());
         let rects = auto.panel_rects(Size::new(500, 20), &ThemeMetrics::default(), |_| 30);
-        assert_eq!(rects[0], Rect::new(0, 2, 100, 18));
+        assert_eq!(rects[0], Rect::new(0, 4, 100, 16));
         assert_eq!(
             rects[1],
-            Rect::new(102, 2, 38, 18),
-            "text + 2×4, not the rest"
+            Rect::new(102, 4, 34, 16),
+            "text + 2×2, not the rest"
         );
         let spring = StatusBar::new()
             .panel(StatusPanel::new("a").width(100))
             .panel(StatusPanel::new("last").spring());
         let rects = spring.panel_rects(Size::new(500, 20), &ThemeMetrics::default(), |_| 0);
-        assert_eq!(rects[1], Rect::new(102, 2, 398, 18));
+        assert_eq!(rects[1], Rect::new(102, 4, 398, 16));
     }
 }

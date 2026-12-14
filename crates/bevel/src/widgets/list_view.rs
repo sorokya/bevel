@@ -1352,7 +1352,9 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
             scroll.paint(cx, bar.translate(origin));
         }
         if let Some(corner) = layout.corner {
-            cx.list().fill_rect(corner.translate(origin), s.button_face);
+            let corner = corner.translate(origin);
+            cx.list().fill_rect(corner, s.button_face);
+            crate::frame::paint_scroll_corner_grip(cx, corner);
         }
     }
 

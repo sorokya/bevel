@@ -229,8 +229,10 @@ impl<M: 'static> TrackBar<M> {
     /// The thumb's edge across the bar, nearest the client edge.
     fn thumb_across(&self) -> i32 {
         match self.ticks {
-            TickMarks::BottomRight | TickMarks::None => 2,
-            TickMarks::TopLeft | TickMarks::Both => 10,
+            // Measured on the XP classic VM: the thumb's top row is the control's second
+            // row, so the groove starts 8 pixels down and the first tick 23 down.
+            TickMarks::BottomRight | TickMarks::None => 1,
+            TickMarks::TopLeft | TickMarks::Both => 9,
         }
     }
 
@@ -437,24 +439,22 @@ impl<M: 'static> TrackBar<M> {
         }
         cx.edge(channel, Edge::Sunken);
 
-        // Ticks: 3 pixels, 4 for the first and last, a pixel's gap from the thumb. Black on
-        // Windows 2000 too, where the thumb's dark shadow is gray.
+        // Ticks: a 2-pixel mark on every value, the ends included, measured in the XP
+        // classic Mouse dialogs.
         let thumb_across = self.thumb_across();
         let length = self.thumb_length();
         let values = self.tick_values();
         let travel = self.length() - 2 * TICK_INSET - 1;
-        for (i, value) in values.iter().enumerate() {
+        for value in &values {
             let along = self.place(*value, TICK_INSET, travel);
-            let long = i == 0 || i == values.len() - 1;
-            let len = if long { 4 } else { 3 };
             if matches!(self.ticks, TickMarks::BottomRight | TickMarks::Both) {
                 let start = thumb_across + length + 1;
-                let rect = self.rect(along, start, 1, len).translate(origin);
+                let rect = self.rect(along, start, 1, 2).translate(origin);
                 cx.list().fill_rect(rect, s.button_text);
             }
             if matches!(self.ticks, TickMarks::TopLeft | TickMarks::Both) {
                 let end = thumb_across - 2;
-                let rect = self.rect(along, end - len + 1, 1, len).translate(origin);
+                let rect = self.rect(along, end - 1, 1, 2).translate(origin);
                 cx.list().fill_rect(rect, s.button_text);
             }
         }
@@ -738,9 +738,9 @@ mod tests {
     #[test]
     fn geometry_matches_windows_98() {
         let mut b = bar(201, 0, 3);
-        assert_eq!(b.channel_rect(), Rect::new(8, 9, 185, 4));
+        assert_eq!(b.channel_rect(), Rect::new(8, 8, 185, 4));
         b.set_position(3);
-        assert_eq!(b.thumb_rect(), Rect::new(182, 2, 11, 21));
+        assert_eq!(b.thumb_rect(), Rect::new(182, 1, 11, 21));
         let travel = b.length() - 2 * TICK_INSET - 1;
         let ticks: Vec<i32> = (0..=3).map(|v| b.place(v, TICK_INSET, travel)).collect();
         // Screen x 139, 197, 255, 313 with the client at 126.

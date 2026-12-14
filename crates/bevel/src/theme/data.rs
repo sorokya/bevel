@@ -229,7 +229,7 @@ pub struct ThemeMetrics {
     #[serde(default = "default_menu_bar_extra")]
     pub menu_bar_extra: i32,
     /// How far a menu bar item is inset from the top of its line (and shortened at the
-    /// bottom). Classic and Vista inset it by one pixel; XP's flat highlight fills the line.
+    /// bottom). Classic and XP's classic style fill the line; Vista insets it by one pixel.
     #[serde(default = "default_menu_bar_item_inset")]
     pub menu_bar_item_inset: i32,
     /// Space either side of a menu bar item's caption.
@@ -267,11 +267,12 @@ pub struct ThemeMetrics {
     #[serde(default)]
     pub menu_shortcut_gap_always: bool,
     /// The width of the soft black shadow a menu popup casts to its right and below, in
-    /// pixels; 0 disables it (Classic). XP and Vista are measured at 5 pixels.
+    /// pixels; 0 disables it. Classic, XP and Vista are all measured at 5 pixels (XP's
+    /// classic style draws the same shadow).
     #[serde(default)]
     pub menu_shadow: i32,
     /// The width of the soft drop shadow a tooltip casts right and below, in pixels; 0
-    /// disables it (Classic). XP and Vista draw `CS_DROPSHADOW`-style shadows.
+    /// disables it. Classic, XP and Vista draw `CS_DROPSHADOW`-style shadows.
     #[serde(default)]
     pub tooltip_shadow: i32,
     /// A toolbar's height.
@@ -458,8 +459,8 @@ impl From<Metrics> for ThemeMetrics {
             menu_arrow_column: default_menu_arrow_column(),
             menu_shortcut_gap: default_menu_shortcut_gap(),
             menu_shortcut_gap_always: false,
-            menu_shadow: 0,
-            tooltip_shadow: 0,
+            menu_shadow: 5,
+            tooltip_shadow: 5,
             toolbar_border: default_toolbar_border(),
             toolbar_margin: default_toolbar_margin(),
             toolbar_button_width: default_toolbar_button_width(),
@@ -529,7 +530,7 @@ const fn default_menu_bar_padding() -> i32 {
     6
 }
 const fn default_menu_bar_item_inset() -> i32 {
-    1
+    0
 }
 const fn default_menu_bar_extra() -> i32 {
     1
@@ -547,7 +548,7 @@ const fn default_menu_popup_border() -> i32 {
     3
 }
 const fn default_menu_check_column() -> i32 {
-    21
+    17
 }
 const fn default_menu_arrow_column() -> i32 {
     21
@@ -571,13 +572,13 @@ const fn default_toolbar_arrow_width() -> i32 {
     11
 }
 const fn default_status_top() -> i32 {
-    2
+    4
 }
 const fn default_status_gap() -> i32 {
     2
 }
 const fn default_status_text_left() -> i32 {
-    4
+    2
 }
 const fn default_status_grip_box() -> i32 {
     13

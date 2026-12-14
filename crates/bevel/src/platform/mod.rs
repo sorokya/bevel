@@ -2244,6 +2244,8 @@ impl<A: Application> Runner<A> {
                 is_default: false,
                 caret_on: *caret_on,
                 size_grip: false,
+                window_client: Rect::default(),
+                window_resizable: false,
                 command_bar_style: ui.command_bar_style,
             };
             let rect = Rect::from_origin_size(Point::default(), entry.size);
@@ -2294,6 +2296,8 @@ impl<A: Application> Runner<A> {
                 is_default: false,
                 caret_on: *caret_on,
                 size_grip: false,
+                window_client: layout.client,
+                window_resizable: layout.resizable && !layout.maximized(),
                 command_bar_style: ui.command_bar_style,
             };
             frame::paint(
@@ -2352,6 +2356,8 @@ impl<A: Application> Runner<A> {
                 is_default: false,
                 caret_on: *caret_on,
                 size_grip: false,
+                window_client: Rect::default(),
+                window_resizable: false,
                 command_bar_style: ui.command_bar_style,
             };
             for (entry, rect) in &hosted {

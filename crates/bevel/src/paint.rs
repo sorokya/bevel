@@ -38,6 +38,11 @@ pub struct PaintCx<'a> {
     pub(crate) caret_on: bool,
     /// Whether the widget shows the window's size grip (a status bar in the corner).
     pub(crate) size_grip: bool,
+    /// The active form's client rectangle, in host logical pixels. A scrolled control
+    /// reaches the window's corner only when its own bottom-right matches this exactly.
+    pub(crate) window_client: Rect,
+    /// Whether the active form can be resized (a sizable window in its normal state).
+    pub(crate) window_resizable: bool,
     /// Flat command bars, or the theme's native menus and toolbars.
     pub(crate) command_bar_style: CommandBarStyle,
 }
@@ -88,6 +93,8 @@ impl<'a> PaintCx<'a> {
             is_default: self.is_default,
             caret_on: self.caret_on,
             size_grip: self.size_grip,
+            window_client: self.window_client,
+            window_resizable: self.window_resizable,
             command_bar_style: self.command_bar_style,
         };
         f(&mut nested)

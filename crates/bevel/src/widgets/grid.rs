@@ -1282,8 +1282,9 @@ impl<M: 'static> WidgetImpl<M> for Grid<M> {
             scroll.paint(cx, bar.translate(origin));
         }
         if let Some(corner_bar) = layout.corner_bar {
-            cx.list()
-                .fill_rect(corner_bar.translate(origin), s.button_face);
+            let corner = corner_bar.translate(origin);
+            cx.list().fill_rect(corner, s.button_face);
+            crate::frame::paint_scroll_corner_grip(cx, corner);
         }
 
         // The focused cell's dotted rectangle.

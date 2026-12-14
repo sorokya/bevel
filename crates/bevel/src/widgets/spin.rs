@@ -149,23 +149,25 @@ impl<M: 'static> SpinEdit<M> {
         }
     }
 
-    /// The edit field's area, in widget coordinates.
+    /// The edit field's area, in widget coordinates. The up-down buddy sits to its right,
+    /// outside the field's sunken border, as in the real control.
     fn field(&self) -> Rect {
         Rect::new(
-            BORDER,
-            BORDER,
-            (self.base.size().width - 2 * BORDER - BUDDY).max(1),
-            (self.base.size().height - 2 * BORDER).max(1),
+            0,
+            0,
+            (self.base.size().width - BUDDY).max(1),
+            self.base.size().height,
         )
     }
 
-    /// The buddy's column.
+    /// The buddy's column: flush with the widget's top and right edges, one row short of
+    /// its bottom (the edit's bottom border runs under it).
     fn buddy(&self) -> Rect {
         Rect::new(
-            self.base.size().width - BORDER - BUDDY,
-            BORDER,
+            self.base.size().width - BUDDY,
+            0,
             BUDDY,
-            (self.base.size().height - 2 * BORDER).max(1),
+            (self.base.size().height - 1).max(1),
         )
     }
 
@@ -328,20 +330,44 @@ impl<M: 'static> WidgetImpl<M> for SpinEdit<M> {
         } else {
             "Edit.Field.Disabled"
         };
-        // The field may be themed, but the buddy sits inside the same sunken border in the
-        // real control. Draw the whole box as the field, then the edit inside its left part.
+        // Themed fields are one 2-D part over the whole control, with the buddy inside the
+        // same frame (the XP/Vista art was measured that way). Classic draws the edit's
+        // sunken border around the field only and the buddy flush at the right.
         let themed = cx.nine_slice_named(part, rect);
-        if !themed {
+        let (field, up, down) = if themed {
+            let size = self.base.size();
+            let field = Rect::new(
+                BORDER,
+                BORDER,
+                (size.width - 2 * BORDER - BUDDY).max(1),
+                (size.height - 2 * BORDER).max(1),
+            );
+            let buddy = Rect::new(
+                size.width - BORDER - BUDDY,
+                BORDER,
+                BUDDY,
+                (size.height - 2 * BORDER).max(1),
+            );
+            let top = buddy.height / 2;
+            (
+                field,
+                Rect::new(buddy.x, buddy.y, buddy.width, top),
+                Rect::new(buddy.x, buddy.y + top, buddy.width, buddy.height - top),
+            )
+        } else {
+            let field = self.field();
+            let absolute = field.translate(rect.origin());
             cx.list()
-                .fill_rect(rect, if enabled { s.window } else { s.button_face });
-            cx.edge(rect, Edge::Sunken);
-        }
-        let field = self.field().translate(rect.origin());
+                .fill_rect(absolute, if enabled { s.window } else { s.button_face });
+            cx.edge(absolute, Edge::Sunken);
+            let (up, down) = self.arrows();
+            (field, up, down)
+        };
+        let field = field.translate(rect.origin());
         let old = cx.rect;
-        cx.rect = field;
+        cx.rect = if themed { field } else { field.inset(BORDER) };
         <Edit<M> as WidgetImpl<M>>::paint(&self.edit, cx);
         cx.rect = old;
-        let (up, down) = self.arrows();
         for (arrow, box_rect) in [(Arrow::Up, up), (Arrow::Down, down)] {
             let box_rect = box_rect.translate(rect.origin());
             let pressed = self.pressed == Some(arrow);
@@ -366,11 +392,7 @@ impl<M: 'static> WidgetImpl<M> for SpinEdit<M> {
                 (Arrow::Down, _) => "Spin.Down.Normal",
             };
             if !cx.nine_slice_named(name, box_rect) {
-                let glyph = match arrow {
-                    Arrow::Up => &crate::scroll::UP,
-                    Arrow::Down => &crate::scroll::DOWN,
-                };
-                crate::scroll::arrow_button(cx, box_rect, glyph, pressed, enabled);
+                paint_spin_button(cx, box_rect, arrow, pressed, enabled);
             }
         }
     }
@@ -501,6 +523,45 @@ impl<M: 'static> WidgetImpl<M> for SpinEdit<M> {
             }
         }
         cx.request_redraw();
+    }
+}
+
+/// The up-down buddy's arrow glyphs, measured on the XP classic Date and Time dialog: a
+/// 3-pixel-wide, 2-row triangle, half the size of a scroll bar's.
+const UP_SMALL: [&str; 2] = [".#.", "###"];
+const DOWN_SMALL: [&str; 2] = ["###", ".#."];
+
+/// One of the spin buttons: a raised face with a one-pixel face margin, a white highlight
+/// inside it and a two-pixel dark shadow on the right and bottom, as measured in the VM's
+/// year field.
+fn paint_spin_button(cx: &mut PaintCx<'_>, rect: Rect, arrow: Arrow, pressed: bool, enabled: bool) {
+    use crate::theme::classic::ring;
+    let s = cx.scheme;
+    let list = cx.list();
+    list.fill_rect(rect, s.button_face);
+    if pressed {
+        ring(list, rect, [s.button_dark_shadow, s.button_highlight]);
+        ring(list, rect.inset(1), [s.button_shadow, s.button_face]);
+    } else {
+        ring(list, rect, [s.button_face, s.button_dark_shadow]);
+        ring(list, rect.inset(1), [s.button_highlight, s.button_shadow]);
+    }
+    let glyph = match arrow {
+        Arrow::Up => &UP_SMALL[..],
+        Arrow::Down => &DOWN_SMALL[..],
+    };
+    let mut origin = Point::new(
+        rect.x + (rect.width - 3) / 2,
+        rect.y + (rect.height - 2) / 2,
+    );
+    if pressed {
+        origin = origin + Point::new(1, 1);
+    }
+    if enabled {
+        list.pattern(origin, glyph, s.button_text);
+    } else {
+        list.pattern(origin + Point::new(1, 1), glyph, s.button_highlight);
+        list.pattern(origin, glyph, s.button_shadow);
     }
 }
 

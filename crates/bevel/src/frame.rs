@@ -812,9 +812,11 @@ pub(crate) fn paint(
         // The small caption keeps its measured geometry.
         text_area.y + (text_area.height - height) / 2
     } else {
-        // Windows rounds the 18 px caption's 2.5 px lead up: the 13 px text cell starts
-        // 3 px below the caption's top (ink top y 9 with the caption at y 4).
-        text_area.y + (text_area.height - height + 1) / 2
+        // Windows centers the title over the caption plus a fixed 3 px top border, not over
+        // the caption alone: Notepad's 4 px frame and a dialog's 3 px frame both put the
+        // 13 px cell's ink at the window's row 8. The extra frame row moves the cell up.
+        let extra_frame = (layout.caption.y - outer.y - 3).max(0);
+        text_area.y + (text_area.height - height + 1) / 2 - extra_frame
     };
     cx.list().push_clip(text_area);
     if themed_caption && cx.theme().is_some_and(|theme| theme.caption_shadow()) {
@@ -833,6 +835,60 @@ pub(crate) fn paint(
     }
     cx.text(Point::new(text_area.x, y), caption, color, style, None);
     cx.list().pop_clip();
+}
+
+/// The classic window's 12×12 size grip, `H` highlight and `S` shadow: the same glyph a
+/// status bar shows, drawn in the bottom-right corner of a resizable window.
+pub(crate) const SIZE_GRIP: [&str; 12] = [
+    "...........H",
+    "..........HS",
+    ".........HSS",
+    "........HSS.",
+    ".......HSS.H",
+    "......HSS.HS",
+    ".....HSS.HSS",
+    "....HSS.HSS.",
+    "...HSS.HSS.H",
+    "..HSS.HSS.HS",
+    ".HSS.HSS.HSS",
+    "HSS.HSS.HSS.",
+];
+
+/// Draws [`SIZE_GRIP`] in a scroll bar's size box (`corner`), the way Win32's scroll-bar
+/// corner shows the window's resizing box. Only the control that owns the form client's
+/// bottom-right corner gets one, and only on a resizable, unmaximized window; a theme with
+/// its own 16×16 `Window.SizeGrip` art uses that instead.
+pub(crate) fn paint_scroll_corner_grip(cx: &mut PaintCx<'_>, corner: Rect) {
+    if !cx.window_resizable
+        || cx.rect.right() != cx.window_client.right()
+        || cx.rect.bottom() != cx.window_client.bottom()
+    {
+        return;
+    }
+    let art = Rect::new(corner.right() - 16, corner.bottom() - 16, 16, 16);
+    if cx.nine_slice_named("Window.SizeGrip.Normal", art) {
+        return;
+    }
+    // A theme without the window part can still supply the status bar's 13 px grip.
+    let side = cx.metrics().status_grip_box.max(1);
+    let art = Rect::new(corner.right() - side, corner.bottom() - side, side, side);
+    if cx.nine_slice_named("StatusBar.SizeGrip.Normal", art) {
+        return;
+    }
+    let origin = Point::new(corner.right() - 12, corner.bottom() - 12);
+    let s = cx.scheme;
+    let list = cx.list();
+    for (y, row) in SIZE_GRIP.iter().enumerate() {
+        for (x, c) in row.bytes().enumerate() {
+            let color = match c {
+                b'H' => s.button_highlight,
+                b'S' => s.button_shadow,
+                _ => continue,
+            };
+            let pixel = Rect::new(origin.x + x as i32, origin.y + y as i32, 1, 1);
+            list.fill_rect(pixel, color);
+        }
+    }
 }
 
 fn paint_caption_button(
@@ -897,10 +953,17 @@ fn paint_caption_button(
             ],
         ),
         CaptionButton::Help => (
-            Point::new(5, 3),
+            Point::new(3, 2),
             &[
-                ".####.", "#....#", "......#", ".....#.", "....#..", "...#...", "...#...",
-                ".......", "...#...",
+                "...####...",
+                "..##..##..",
+                "..##..##..",
+                ".....##...",
+                "....##....",
+                "....##....",
+                "..........",
+                "....##....",
+                "....##....",
             ],
         ),
     };

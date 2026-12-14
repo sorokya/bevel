@@ -828,6 +828,7 @@ impl<M: 'static> WidgetImpl<M> for TreeView<M> {
             let bar = metrics.scrollbar_size;
             let corner = Rect::new(v.x, h.y, bar, bar).translate(origin);
             cx.list().fill_rect(corner, s.button_face);
+            crate::frame::paint_scroll_corner_grip(cx, corner);
         }
     }
 
