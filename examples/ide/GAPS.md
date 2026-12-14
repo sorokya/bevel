@@ -392,13 +392,21 @@ The demo only shows/hides the main toolbar from View → Toolbars.
 
 ## Lists, trees and messages
 
-### 21. Editable list and tree labels
+### 21. Editable list and tree labels (closed for trees)
 
 **Real behaviour.** Renaming a file or a project item edits the label in place; the tree also
 supports checkboxes, drag-and-drop and multi-column report mode.
 
-**Needed API.** `TreeView::editable_labels`, `on_label_edit`, `checkboxes`,
-`on_check`, `drag_and_drop`, and `ListView` cell editors. The project tree is read-only.
+**Now (2026-12-14).** `TreeView::editable_labels(true)` plus `on_label_edit(node, text)`
+start an in-place edit with F2 (or `begin_edit`), commit with Enter or a lost focus, cancel
+with Esc and report only user-committed changes. The Project Manager's Rename uses the same
+API from its context menu, so the tree, editor tab and .cpp `#include` stay in step;
+`TreeNode::bold` draws a changed unit's caption bold and `TreeNode::dimmed` grays a hidden
+file's glyph. `TreeView::hit_test` and `Ui::theme_metrics` let an app build the right-click
+menu for the node under the pointer.
+
+**Still wanted.** Tree checkboxes and drag-and-drop, a multi-column report tree, and
+`ListView` cell editors. The project tree itself is no longer read-only.
 
 ### 22. Message pane behaviour
 

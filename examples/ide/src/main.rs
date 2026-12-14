@@ -26,6 +26,7 @@ mod glyphs;
 mod new_items;
 #[path = "../../shared/outline.rs"]
 mod outline;
+mod project;
 
 #[path = "../../shared/check.rs"]
 mod check;
@@ -50,6 +51,7 @@ use env_options::{EditorOptionsAction, EditorOptionsState, EnvironmentOptionsDia
 use eval_dialog::{EvalAction, EvalDialog, InspectorWindow};
 use find_text::{FindTextAction, FindTextDialog, FindTextRequest, FindTextState, Where};
 use new_items::{ItemKind, NewItemsAction, NewItemsDialog};
+use project::{ProjectCommand, ProjectFile, ProjectModel, ProjectUnit, RemoveDialog};
 use project_options::{ProjectOptionsAction, ProjectOptionsDialog, ProjectOptionsState};
 use std::time::Duration;
 
@@ -545,6 +547,12 @@ pub enum Msg {
     MenuDesignerCommand(u8),
     /// A project tree selection.
     Project(Option<NodeId>),
+    /// A Project Manager context-menu command on the node with this key.
+    ProjectMenu(ProjectCommand, String),
+    /// A committed in-place label edit in the Project Manager.
+    ProjectRenamed(NodeId, String),
+    /// The Remove From Project dialog closed.
+    RemoveResult(bevel::ModalResult),
     /// A Code Explorer selection.
     CodeExplorer(Option<NodeId>),
     /// A Code Explorer node was opened with Enter or a double-click.
@@ -611,7 +619,6 @@ pub struct Ide {
     inspector_panel: Handle<DockPanel>,
     project_panel: Handle<DockPanel>,
     messages_panel: Handle<DockPanel>,
-    form_doc: Handle<DockPanel>,
     cpp_doc: Handle<DockPanel>,
     header_doc: Handle<DockPanel>,
     project: Handle<TreeView<Msg>>,
@@ -718,6 +725,20 @@ pub struct Ide {
     next_form: u32,
     /// The demo's virtual file system, shared by Open and Save As.
     files: MemoryFileSystem,
+    /// The Project Manager's group, executable, units and loose files.
+    project_model: ProjectModel,
+    /// The Remove From Project dialog, while it is open.
+    remove_dialog: Option<RemoveDialog>,
+    /// What the next FileDialog result means.
+    file_purpose: FilePurpose,
+}
+
+/// Why the shared Open/Save As dialog is showing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FilePurpose {
+    Open,
+    SaveAs,
+    AddToProject,
 }
 
 /// The theme faces are not part of the MIT `bevel` crate. Native builds read the strikes
@@ -1196,7 +1217,7 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
 /// The `.cpp` page of the editor.
 const CPP_SOURCE: &[&str] = &[
     "// Unit1.cpp",
-    "#include \"studio.h\"",
+    "#include \"Unit1.h\"",
     "",
     "Form1::Form1(Widget* owner) : Form(owner) {",
     "    Caption = \"Form1\";",
@@ -2089,9 +2110,13 @@ impl Ide {
 
     /// The Code Explorer's right-click menu.
     fn code_explorer_menu(&mut self, ui: &mut Ui<Msg>, point: Point) {
-        let Some(rect) = ui.widget_rect(self.code_explorer) else {
+        let (Some(rect), Some(origin)) = (
+            ui.widget_rect(self.code_explorer),
+            ui.form_client_origin(self.form),
+        ) else {
             return;
         };
+        let rect = rect.translate(Point::new(-origin.x, -origin.y));
         if ui[self.dock].panel_state("code_explorer").is_none() || !rect.contains(point) {
             return;
         }
@@ -2103,6 +2128,248 @@ impl Ide {
             .separator()
             .item(MenuItem::new("&Refresh").on_click(Msg::OutlineRefresh));
         ui.popup_menu(self.form, menu, point);
+    }
+
+    /// The Project Manager's right-click menu, or the Code Explorer's when the click is
+    /// outside the project tree.
+    fn context_menu(&mut self, ui: &mut Ui<Msg>, point: Point) {
+        if self.project_context_menu(ui, point) {
+            return;
+        }
+        self.code_explorer_menu(ui, point);
+    }
+
+    /// Selects and opens a Project Manager entry by key.
+    fn open_project_entry(&mut self, ui: &mut Ui<Msg>, key: &str, report: bool) {
+        if let Some(unit) = self.project_model.unit(key).cloned() {
+            if unit.cpp_key == key {
+                ui.activate_panel(unit.cpp_doc);
+                if report {
+                    ui[self.status].set_text(3, unit.cpp.clone());
+                }
+            } else if unit.header_key == key {
+                ui.activate_panel(unit.header_doc);
+                if report {
+                    ui[self.status].set_text(3, unit.header.clone());
+                }
+            } else if let Some(doc) = unit.form_doc {
+                ui.activate_panel(doc);
+                if unit.number == 1 {
+                    self.select_component(ui, 0);
+                }
+                if report {
+                    ui[self.status].set_text(3, unit.form.clone());
+                }
+            }
+            return;
+        }
+        if let Some(file) = self.project_model.file(key) {
+            if let Some(doc) = file.doc {
+                ui.activate_panel(doc);
+            }
+            if report {
+                ui[self.status].set_text(3, file.name.clone());
+            }
+            return;
+        }
+        if report {
+            ui[self.status].set_text(3, "Project Manager");
+        }
+    }
+
+    /// Shows the Project Manager's context menu for the node under `point`. Returns whether
+    /// the click was inside the tree.
+    fn project_context_menu(&mut self, ui: &mut Ui<Msg>, point: Point) -> bool {
+        let (Some(rect), Some(origin)) = (
+            ui.widget_rect(self.project),
+            ui.form_client_origin(self.form),
+        ) else {
+            return false;
+        };
+        // Context-menu points are form-client coordinates.
+        let rect = rect.translate(Point::new(-origin.x, -origin.y));
+        if ui[self.dock].panel_state("project").is_none() || !rect.contains(point) {
+            return false;
+        }
+        let local = Point::new(point.x - rect.x, point.y - rect.y);
+        let font = ui.font().cloned();
+        let metrics = ui.theme_metrics();
+        let Some(node) = ui[self.project].hit_test(local, font.as_ref(), &metrics) else {
+            return true;
+        };
+        let Some(key) = ui[self.project].key(node).map(str::to_owned) else {
+            return true;
+        };
+        ui[self.project].select(Some(node));
+        self.project_model.selected = Some(key.clone());
+        let Some(kind) = self.project_model.kind(&key) else {
+            return true;
+        };
+        let mut menu = Menu::new();
+        let command = |command: ProjectCommand, key: &str| {
+            MenuItem::new(command.label()).on_click(Msg::ProjectMenu(command, key.to_owned()))
+        };
+        match kind {
+            project::EntryKind::Group | project::EntryKind::Project => {
+                menu = menu
+                    .item(command(ProjectCommand::Add, &key))
+                    .item(command(ProjectCommand::RemoveDialog, &key))
+                    .separator()
+                    .item(command(ProjectCommand::Save, &key))
+                    .item(command(ProjectCommand::Options, &key))
+                    .separator()
+                    .item(command(ProjectCommand::Compile, &key))
+                    .item(command(ProjectCommand::Make, &key))
+                    .item(command(ProjectCommand::Build, &key));
+            }
+            project::EntryKind::Unit
+            | project::EntryKind::Header
+            | project::EntryKind::Form
+            | project::EntryKind::File => {
+                menu = menu
+                    .item(command(ProjectCommand::Open, &key))
+                    .item(command(ProjectCommand::Remove, &key))
+                    .separator()
+                    .item(command(ProjectCommand::Save, &key))
+                    .item(command(ProjectCommand::SaveAs, &key))
+                    .item(command(ProjectCommand::Rename, &key));
+            }
+        }
+        ui.popup_menu(self.form, menu, point);
+        true
+    }
+
+    fn project_menu_command(&mut self, ui: &mut Ui<Msg>, command: ProjectCommand, key: &str) {
+        let key = if key.is_empty() {
+            self.project_model
+                .selected
+                .clone()
+                .or_else(|| {
+                    ui[self.project]
+                        .selection()
+                        .and_then(|node| ui[self.project].key(node).map(str::to_owned))
+                })
+                .unwrap_or_default()
+        } else {
+            key.to_owned()
+        };
+        match command {
+            ProjectCommand::Add => self.show_add_file(ui),
+            ProjectCommand::RemoveDialog => self.show_remove_dialog(ui),
+            ProjectCommand::Save => {
+                ui.set_panel_dirty(self.cpp_doc, false);
+                ui.set_panel_dirty(self.header_doc, false);
+                if let Some(unit) = self.project_model.unit_mut(&key) {
+                    unit.modified = false;
+                }
+                self.project_model.refresh(&mut ui[self.project]);
+                self.log_message(ui, "Hint", "Project files saved.", "Project1", "1");
+                ui[self.status].set_text(3, "Saved");
+            }
+            ProjectCommand::Options => self.open_project_options(ui),
+            ProjectCommand::Compile | ProjectCommand::Make | ProjectCommand::Build => {
+                ui[self.status].set_text(3, command.label());
+                self.start_build(ui);
+            }
+            ProjectCommand::Open => self.open_project_entry(ui, &key, true),
+            ProjectCommand::Remove => {
+                if let Some(name) = self.project_model.remove(&key) {
+                    self.project_model.refresh(&mut ui[self.project]);
+                    ui[self.status].set_text(3, format!("Removed {name} from the project"));
+                }
+            }
+            ProjectCommand::SaveAs => self.show_save_as(ui),
+            ProjectCommand::Rename => {
+                if let Some(node) = ui[self.project].find(&key) {
+                    ui[self.project].begin_edit(node);
+                    ui.focus(self.project);
+                }
+            }
+        }
+    }
+
+    /// Renames a unit or file: the model, the tree, the editor tab and the .cpp's include.
+    fn rename_project_entry(&mut self, ui: &mut Ui<Msg>, key: &str, new: &str) {
+        let new = new.trim();
+        if new.is_empty()
+            || !new
+                .chars()
+                .all(|c| c.is_alphanumeric() || "._-".contains(c))
+        {
+            ui[self.status].set_text(3, "The new name is not a file name");
+            self.project_model.refresh(&mut ui[self.project]);
+            return;
+        }
+        let Some((old, new)) = self.project_model.rename(key, new) else {
+            return;
+        };
+        if old == new {
+            return;
+        }
+        if let Some(unit) = self.project_model.unit(key).cloned() {
+            if key == unit.header_key {
+                // The .cpp includes its header by name; keep the include in step.
+                let cpp_text = ui[self.code_cpp].text().to_owned();
+                let replaced = cpp_text.replace(
+                    &format!("#include \"{old}\""),
+                    &format!("#include \"{new}\""),
+                );
+                if replaced != cpp_text {
+                    ui[self.code_cpp].set_text(replaced);
+                    ui.set_panel_dirty(self.cpp_doc, true);
+                }
+            }
+            let doc = if key == unit.cpp_key {
+                Some(unit.cpp_doc)
+            } else if key == unit.header_key {
+                Some(unit.header_doc)
+            } else {
+                unit.form_doc
+            };
+            if let Some(doc) = doc {
+                ui[doc].set_title(new.clone());
+            }
+        } else if let Some(file) = self.project_model.file(key).cloned()
+            && let Some(doc) = file.doc
+        {
+            ui[doc].set_title(new.clone());
+        }
+        self.project_model.refresh(&mut ui[self.project]);
+        self.refresh_code_explorer(ui);
+        self.log_message(ui, "Hint", &format!("Renamed {old} to {new}"), &new, "1");
+        ui[self.status].set_text(3, format!("Renamed {old} to {new}"));
+    }
+
+    fn show_remove_dialog(&mut self, ui: &mut Ui<Msg>) {
+        if self.remove_dialog.is_some() {
+            return;
+        }
+        self.remove_dialog = Some(RemoveDialog::show(ui, self.form, &self.project_model));
+    }
+
+    /// Add... opens the common Open dialog; its result adds the file to the project.
+    fn show_add_file(&mut self, ui: &mut Ui<Msg>) {
+        self.file_purpose = FilePurpose::AddToProject;
+        self.show_file_dialog(false, ui);
+    }
+
+    fn show_save_as(&mut self, ui: &mut Ui<Msg>) {
+        self.file_purpose = FilePurpose::SaveAs;
+        self.show_file_dialog(true, ui);
+    }
+
+    /// Marks the unit that owns a code page as modified and redraws the bold caption once.
+    fn mark_document_modified(&mut self, ui: &mut Ui<Msg>, doc: Handle<DockPanel>) {
+        let mut changed = false;
+        for unit in &mut self.project_model.units {
+            if (unit.cpp_doc == doc || unit.header_doc == doc) && !unit.modified {
+                unit.modified = true;
+                changed = true;
+            }
+        }
+        if changed {
+            self.project_model.refresh(&mut ui[self.project]);
+        }
     }
 
     /// The active code page: 0 `.cpp`, 1 `.h`.
@@ -3532,6 +3799,24 @@ impl Ide {
 
     fn file_result(&mut self, result: FileDialogResult, ui: &mut Ui<Msg>) {
         match result {
+            FileDialogResult::Open { path, .. }
+                if self.file_purpose == FilePurpose::AddToProject =>
+            {
+                let name = path.rsplit('/').next().unwrap_or(&path).to_owned();
+                let number = self.project_model.files.len() + 1;
+                self.project_model.add_file(ProjectFile {
+                    name: name.clone(),
+                    key: format!("file{number}"),
+                    path: path.clone(),
+                    doc: None,
+                    modified: false,
+                    form: name.ends_with(".dfm"),
+                });
+                self.project_model.refresh(&mut ui[self.project]);
+                let message = format!("Added {name} to the project");
+                self.log_message(ui, "Hint", &message, &name, "1");
+                ui[self.status].set_text(3, &message);
+            }
             FileDialogResult::Open { path, .. } => match self.files.read(&path) {
                 Ok(text) => {
                     ui[self.code_cpp].set_text(text);
@@ -3734,21 +4019,21 @@ impl Ide {
             doc: header_doc,
         });
 
-        if let Some(units) = { ui[self.project].find("units") } {
-            ui[self.project].add_child(
-                units,
-                TreeNode::new(cpp.clone())
-                    .key(format!("unit{number}cpp"))
-                    .image(icon::CPP),
-            );
-            ui[self.project].add_child(
-                units,
-                TreeNode::new(header.clone())
-                    .key(format!("unit{number}h"))
-                    .image(icon::HEADER),
-            );
-            ui[self.project].expand(units);
-        }
+        self.project_model.add_unit(ProjectUnit {
+            number,
+            cpp: cpp.clone(),
+            header: header.clone(),
+            form: String::new(),
+            cpp_key: format!("unit{number}cpp"),
+            header_key: format!("unit{number}h"),
+            form_key: format!("unit{number}form"),
+            cpp_doc,
+            header_doc,
+            form_doc: None,
+            path: format!("/Documents/Projects/{cpp}"),
+            modified: false,
+        });
+        self.project_model.refresh(&mut ui[self.project]);
         self.created_docs.push(cpp_doc);
         self.created_docs.push(header_doc);
         ui.activate_panel(cpp_doc);
@@ -3783,16 +4068,15 @@ impl Ide {
                 .handle_style(bevel::HandleStyle::Solid)
                 .on_event(Msg::Design),
         );
-        if let Some(forms) = { ui[self.project].find("forms") } {
-            ui[self.project].add_child(
-                forms,
-                TreeNode::new(caption.clone())
-                    .key(format!("newform{number}"))
-                    .image(icon::FORM)
-                    .selected_image(icon::OBJECT),
-            );
-            ui[self.project].expand(forms);
-        }
+        self.project_model.add_file(ProjectFile {
+            name: format!("{caption}.dfm"),
+            key: format!("newform{number}"),
+            path: format!("/Documents/Projects/{caption}.dfm"),
+            doc: Some(doc),
+            modified: false,
+            form: true,
+        });
+        self.project_model.refresh(&mut ui[self.project]);
         self.created_docs.push(doc);
         ui.activate_panel(doc);
         let text = format!("Created {caption} ({})", kind.description());
@@ -4579,13 +4863,61 @@ impl Application for Ide {
                 .on_activate(Msg::EventActivated),
         );
 
-        let (project_panel, project) = form.ui().dock_tool(
+        let (project_panel, project_body) = form.ui().dock_tool(
             dock,
             DockPanel::new("Project Manager").id("project"),
             DockSide::Left,
+            Panel::new().bevel_outer(Bevel::None),
+        );
+        form.add_to(
+            project_body,
+            ToolBar::new()
+                .flat(true)
+                .align(Align::Top)
+                .images(images.clone())
+                .button(
+                    ToolButton::new("New")
+                        .image(icon::NEW)
+                        .hint("New unit")
+                        .on_click(|| Msg::NewUnit),
+                )
+                .button(
+                    ToolButton::new("Remove")
+                        .image(icon::CUT)
+                        .hint("Remove File...")
+                        .on_click(|| Msg::ProjectMenu(ProjectCommand::RemoveDialog, String::new())),
+                )
+                .button(
+                    ToolButton::new("Activate")
+                        .image(icon::OPEN)
+                        .hint("Open the selected item")
+                        .on_click(|| Msg::ProjectMenu(ProjectCommand::Open, String::new())),
+                ),
+        );
+        form.add_to(
+            project_body,
+            Label::new("&Target:")
+                .bounds(4, 30, 42, 15)
+                .align(Align::Top),
+        );
+        form.add_to(
+            project_body,
+            ComboBox::new()
+                .style(ComboStyle::DropDownList)
+                .items(["Project1.exe"])
+                .selected(0)
+                .bounds(46, 28, 140, 21)
+                .align(Align::Top)
+                .on_change(|_| Msg::Status("Project target")),
+        );
+        let project = form.add_to(
+            project_body,
             TreeView::new()
                 .images(images.clone())
-                .on_change(Msg::Project),
+                .align(Align::Client)
+                .editable_labels(true)
+                .on_change(Msg::Project)
+                .on_label_edit(Msg::ProjectRenamed),
         );
 
         // C++Builder's Code Explorer: a left tool pane beside the editor, showing the
@@ -4782,7 +5114,6 @@ impl Application for Ide {
             inspector_panel,
             project_panel,
             messages_panel,
-            form_doc,
             cpp_doc,
             header_doc,
             project,
@@ -4871,48 +5202,29 @@ impl Application for Ide {
             next_unit: 2,
             next_form: 2,
             files: MemoryFileSystem::demo(),
+            project_model: ProjectModel::new(),
+            remove_dialog: None,
+            file_purpose: FilePurpose::Open,
         };
 
-        // The project tree: a form and the unit pair, with generic folder/file glyphs.
-        let root = TreeNode::new("Project1").key("root").image(icon::FOLDER);
-        let root = ui[project].add_root(root);
-        let forms = ui[project].add_child(
-            root,
-            TreeNode::new("Forms").key("forms").image(icon::FOLDER),
-        );
-        let units = ui[project].add_child(
-            root,
-            TreeNode::new("Units").key("units").image(icon::FOLDER),
-        );
-        if let Some(forms) = forms {
-            let form_node = ui[project].add_child(
-                forms,
-                TreeNode::new("Form1")
-                    .key("form")
-                    .image(icon::FORM)
-                    .selected_image(icon::OBJECT),
-            );
-            if let Some(form_node) = form_node {
-                ui[project].select(Some(form_node));
-            }
-        }
-        if let Some(units) = units {
-            ui[project].add_child(
-                units,
-                TreeNode::new("Unit1.cpp").key("cpp").image(icon::CPP),
-            );
-            ui[project].add_child(
-                units,
-                TreeNode::new("Unit1.h").key("header").image(icon::HEADER),
-            );
-        }
-        ui[project].expand(root);
-        if let Some(forms) = forms {
-            ui[project].expand(forms);
-        }
-        if let Some(units) = units {
-            ui[project].expand(units);
-        }
+        // The Project Manager tree: ProjectGroup1 → Project1.exe → Unit1.cpp with the
+        // header and form under it (CB5's shape).
+        ide.project_model.add_unit(ProjectUnit {
+            number: 1,
+            cpp: "Unit1.cpp".to_owned(),
+            header: "Unit1.h".to_owned(),
+            form: "Form1".to_owned(),
+            cpp_key: "cpp".to_owned(),
+            header_key: "header".to_owned(),
+            form_key: "form".to_owned(),
+            cpp_doc,
+            header_doc,
+            form_doc: Some(form_doc),
+            path: "/Documents/Projects/Unit1.cpp".to_owned(),
+            modified: false,
+        });
+        ide.project_model.selected = Some("form".to_owned());
+        ide.project_model.refresh(&mut ui[project]);
 
         ide.refresh_inspector(ui);
         let messages = ide.output.clone();
@@ -4956,16 +5268,7 @@ impl Application for Ide {
                     |_| Msg::Status("About"),
                 );
             }
-            Msg::NewUnit => {
-                self.log_message(
-                    ui,
-                    "Hint",
-                    "New Unit: the demo keeps its single Unit1 pair.",
-                    "Unit1.cpp",
-                    "1",
-                );
-                ui[self.status].set_text(3, "New Unit");
-            }
+            Msg::NewUnit => self.add_unit_document(ItemKind::Unit, ui),
             Msg::ShowNewItems => self.open_new_items(ui),
             Msg::ShowProjectOptions => self.open_project_options(ui),
             Msg::ProjectOptions(action) => {
@@ -5124,8 +5427,14 @@ impl Application for Ide {
                     self.replace_request(request, action, ui);
                 }
             }
-            Msg::ShowOpen => self.show_file_dialog(false, ui),
-            Msg::ShowSaveAs => self.show_file_dialog(true, ui),
+            Msg::ShowOpen => {
+                self.file_purpose = FilePurpose::Open;
+                self.show_file_dialog(false, ui);
+            }
+            Msg::ShowSaveAs => {
+                self.file_purpose = FilePurpose::SaveAs;
+                self.show_file_dialog(true, ui);
+            }
             Msg::FileDialog(action) => {
                 if let Some(dialog) = &mut self.file {
                     dialog.handle(action, ui);
@@ -5450,24 +5759,42 @@ impl Application for Ide {
                 }
             }
             Msg::Project(node) => {
-                // The tree's keys carry the app's own meaning.
                 let key = node.and_then(|node| ui[self.project].key(node).map(str::to_owned));
                 if let Some(key) = key {
-                    match key.as_str() {
-                        "form" => {
-                            ui.activate_panel(self.form_doc);
-                            self.select_component(ui, 0);
+                    self.project_model.selected = Some(key.clone());
+                    self.open_project_entry(ui, &key, true);
+                }
+            }
+            Msg::ProjectMenu(command, key) => self.project_menu_command(ui, command, &key),
+            Msg::ProjectRenamed(node, text) => {
+                let Some(key) = ui[self.project].key(node).map(str::to_owned) else {
+                    return;
+                };
+                self.rename_project_entry(ui, &key, &text);
+            }
+            Msg::RemoveResult(result) => {
+                let Some(dialog) = self.remove_dialog.take() else {
+                    return;
+                };
+                if result == bevel::ModalResult::Ok {
+                    let keys = dialog.selected_keys(ui);
+                    let mut removed = Vec::new();
+                    for key in keys {
+                        if let Some(name) = self.project_model.remove(&key) {
+                            removed.push(name);
                         }
-                        "cpp" => {
-                            ui.activate_panel(self.cpp_doc);
-                            ui[self.status].set_text(3, "Unit1.cpp");
-                        }
-                        "header" => {
-                            ui.activate_panel(self.header_doc);
-                            ui[self.status].set_text(3, "Unit1.h");
-                        }
-                        _ => ui[self.status].set_text(3, "Project Manager"),
                     }
+                    ui.close(dialog.form());
+                    self.project_model.refresh(&mut ui[self.project]);
+                    let text = if removed.is_empty() {
+                        "Nothing removed from the project".to_owned()
+                    } else {
+                        format!("Removed {} from the project", removed.join(", "))
+                    };
+                    self.log_message(ui, "Hint", &text, "Project1", "1");
+                    ui[self.status].set_text(3, text);
+                } else {
+                    ui.close(dialog.form());
                 }
             }
             Msg::CodeExplorer(node) => {
@@ -5493,7 +5820,7 @@ impl Application for Ide {
                     self.rename_dialog = None;
                 }
             }
-            Msg::ContextMenu(point) => self.code_explorer_menu(ui, point),
+            Msg::ContextMenu(point) => self.context_menu(ui, point),
             Msg::EditorCaret(header, _) => {
                 self.update_editor_position(ui, header == 1);
                 self.sync_code_explorer_caret(ui, header == 1);
@@ -5506,6 +5833,7 @@ impl Application for Ide {
                     self.cpp_doc
                 };
                 ui.set_panel_dirty(doc, true);
+                self.mark_document_modified(ui, doc);
                 self.schedule_outline(ui);
             }
             Msg::PaletteClick(name) => {

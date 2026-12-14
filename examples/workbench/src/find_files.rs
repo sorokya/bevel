@@ -12,7 +12,7 @@ use bevel::{Button, CheckBox, ComboBox, ComboStyle, FormId, GroupBox, Handle, La
 use crate::Msg;
 
 /// The fixed-dialog frame's side/bottom border and the client's top offset, for `theme`.
-fn fixed_frame(theme: Option<&bevel::Theme>) -> (i32, i32) {
+pub(crate) fn fixed_frame(theme: Option<&bevel::Theme>) -> (i32, i32) {
     match theme {
         Some(theme) if theme.metrics().fixed_caption_height > 0 => {
             let metrics = theme.metrics();

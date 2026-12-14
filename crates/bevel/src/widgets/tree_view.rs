@@ -23,7 +23,7 @@ use crate::{
         Accessible, Base, EventCx, PointerEvent, PointerKind, Role, Wants, Widget,
         common_widget_methods, sealed::WidgetImpl,
     },
-    widgets::list::row_height,
+    widgets::{Edit, list::row_height},
 };
 
 slotmap::new_key_type! {
@@ -48,6 +48,8 @@ pub struct TreeNode {
     image: Option<usize>,
     selected_image: Option<usize>,
     has_children: bool,
+    bold: bool,
+    dimmed: bool,
 }
 
 impl TreeNode {
@@ -83,6 +85,18 @@ impl TreeNode {
         self.has_children = has;
         self
     }
+
+    /// Draws the caption bold (a changed project file, a startup project).
+    pub fn bold(mut self, bold: bool) -> Self {
+        self.bold = bold;
+        self
+    }
+
+    /// Draws the image grayed out, as an excluded or hidden item's glyph.
+    pub fn dimmed(mut self, dimmed: bool) -> Self {
+        self.dimmed = dimmed;
+        self
+    }
 }
 
 #[derive(Debug)]
@@ -101,6 +115,15 @@ impl Node {
             None => self.data.has_children,
         }
     }
+}
+
+/// An in-place label edit (Win32's `TVM_EDITLABEL`), with the original caption.
+#[derive(Debug)]
+struct Editing {
+    node: NodeId,
+    original: String,
+    /// The first key gives the internal editor the focus.
+    focused: bool,
 }
 
 /// A visible row: a node whose ancestors are all expanded.
@@ -130,10 +153,16 @@ pub struct TreeView<M> {
     show_root: bool,
     hide_selection: bool,
     focused: bool,
+    /// Whether F2 (and the app's `begin_edit`) may rename a label (VCL's `ReadOnly =
+    /// false`).
+    editable_labels: bool,
+    editing: Option<Editing>,
+    editor: Edit<M>,
     on_change: Option<Box<dyn Fn(Option<NodeId>) -> M>>,
     on_activate: Option<Box<dyn Fn(NodeId) -> M>>,
     on_expand: Option<Box<dyn Fn(NodeId) -> M>>,
     on_collapse: Option<Box<dyn Fn(NodeId) -> M>>,
+    on_label_edit: Option<Box<dyn Fn(NodeId, String) -> M>>,
 }
 
 impl<M> std::fmt::Debug for TreeView<M> {
@@ -164,10 +193,14 @@ impl<M: 'static> TreeView<M> {
             show_root: true,
             hide_selection: true,
             focused: false,
+            editable_labels: false,
+            editing: None,
+            editor: Edit::new(""),
             on_change: None,
             on_activate: None,
             on_expand: None,
             on_collapse: None,
+            on_label_edit: None,
         }
     }
 
@@ -232,6 +265,94 @@ impl<M: 'static> TreeView<M> {
     pub fn on_collapse(mut self, message: impl Fn(NodeId) -> M + 'static) -> Self {
         self.on_collapse = Some(Box::new(message));
         self
+    }
+
+    /// Allows the user to rename a label in place: F2 starts, Enter commits, Esc cancels,
+    /// and losing the focus commits. [`on_label_edit`](Self::on_label_edit) receives the
+    /// committed text; this is off by default, as VCL's `ReadOnly` is.
+    pub fn editable_labels(mut self, editable: bool) -> Self {
+        self.editable_labels = editable;
+        self
+    }
+
+    /// Sends `message(node, text)` when an in-place label edit commits with changed text.
+    pub fn on_label_edit(mut self, message: impl Fn(NodeId, String) -> M + 'static) -> Self {
+        self.on_label_edit = Some(Box::new(message));
+        self.editable_labels = true;
+        self
+    }
+
+    /// Starts editing `id`'s label, as the context menu's Rename does. Returns whether the
+    /// edit began.
+    pub fn begin_edit(&mut self, id: NodeId) -> bool {
+        let Some(node) = self.nodes.get(id) else {
+            return false;
+        };
+        if !self.editable_labels {
+            return false;
+        }
+        let original = node.data.caption.clone();
+        self.selected = Some(id);
+        self.editor.set_text(&original);
+        self.editor.select_all();
+        self.editing = Some(Editing {
+            node: id,
+            original,
+            focused: false,
+        });
+        self.rebuild();
+        true
+    }
+
+    /// The node whose label is being edited.
+    pub fn editing(&self) -> Option<NodeId> {
+        self.editing.as_ref().map(|editing| editing.node)
+    }
+
+    /// Cancels an in-place edit without reporting it.
+    pub fn cancel_edit(&mut self) {
+        self.editing = None;
+        self.editor.select_all();
+    }
+
+    /// Whether a node's caption is drawn bold.
+    pub fn is_bold(&self, id: NodeId) -> bool {
+        self.nodes.get(id).is_some_and(|node| node.data.bold)
+    }
+
+    pub fn set_bold(&mut self, id: NodeId, bold: bool) {
+        if let Some(node) = self.nodes.get_mut(id) {
+            node.data.bold = bold;
+        }
+    }
+
+    pub fn set_dimmed(&mut self, id: NodeId, dimmed: bool) {
+        if let Some(node) = self.nodes.get_mut(id) {
+            node.data.dimmed = dimmed;
+        }
+    }
+
+    /// Whether a node's image is drawn grayed out.
+    pub fn is_dimmed(&self, id: NodeId) -> bool {
+        self.nodes.get(id).is_some_and(|node| node.data.dimmed)
+    }
+
+    /// The node under a widget-relative point, for a context menu. `font` and `metrics` are
+    /// the form's ([`Ui::font`](crate::Ui::font),
+    /// [`Ui::theme_metrics`](crate::Ui::theme_metrics)).
+    pub fn hit_test(
+        &self,
+        point: Point,
+        font: Option<&Font>,
+        metrics: &ThemeMetrics,
+    ) -> Option<NodeId> {
+        let (area, _, _) = self.layout(font, metrics);
+        if !area.contains(point) {
+            return None;
+        }
+        let height = self.row_height(font, metrics);
+        let index = self.top_row() + ((point.y - area.y) / height).max(0) as usize;
+        self.rows.get(index).map(|row| row.id)
     }
 
     fn insert(&mut self, node: TreeNode, parent: Option<NodeId>) -> NodeId {
@@ -309,6 +430,13 @@ impl<M: 'static> TreeView<M> {
     }
 
     fn free(&mut self, id: NodeId) {
+        if self
+            .editing
+            .as_ref()
+            .is_some_and(|editing| editing.node == id)
+        {
+            self.editing = None;
+        }
         if let Some(node) = self.nodes.remove(id) {
             if self.selected == Some(id) {
                 self.selected = node.parent;
@@ -559,6 +687,39 @@ impl<M: 'static> TreeView<M> {
         }
     }
 
+    /// Gives the internal editor the focus on the first key after a programmatic
+    /// `begin_edit`, where no event context was available.
+    fn ensure_editing_focus(&mut self, cx: &mut EventCx<'_, M>) {
+        if self
+            .editing
+            .as_ref()
+            .is_some_and(|editing| !editing.focused)
+        {
+            <Edit<M> as WidgetImpl<M>>::focus(&mut self.editor, true, false, cx);
+            if let Some(editing) = &mut self.editing {
+                editing.focused = true;
+            }
+        }
+    }
+
+    /// Commits the in-place edit, reporting a changed caption.
+    fn commit_edit(&mut self, cx: &mut EventCx<'_, M>) {
+        let Some(editing) = self.editing.take() else {
+            return;
+        };
+        <Edit<M> as WidgetImpl<M>>::focus(&mut self.editor, false, false, cx);
+        let text = self.editor.text().to_owned();
+        if text != editing.original && !text.is_empty() {
+            if let Some(node) = self.nodes.get_mut(editing.node) {
+                node.data.caption = text.clone();
+            }
+            if let Some(message) = &self.on_label_edit {
+                cx.emit(message(editing.node, text));
+            }
+        }
+        cx.request_redraw();
+    }
+
     /// Selects `id` as the user did: reports it and scrolls to it.
     fn choose(&mut self, id: Option<NodeId>, cx: &mut EventCx<'_, M>) {
         if id == self.selected {
@@ -704,7 +865,12 @@ impl<M: 'static> TreeView<M> {
                     node.data.image
                 };
                 if let Some(picture) = index.and_then(|i| list.get(i)) {
-                    cx.image(image.translate(Point::new(x0, 0)), picture);
+                    let dest = image.translate(Point::new(x0, 0));
+                    if node.data.dimmed {
+                        cx.disabled_image(dest.origin(), picture);
+                    } else {
+                        cx.image(dest, picture);
+                    }
                 }
             }
             if selected && !cx.nine_slice_named("TreeView.Item.Selected", label) {
@@ -718,14 +884,33 @@ impl<M: 'static> TreeView<M> {
                 s.gray_text
             };
             let text_y = y + (height - row_height(font)) / 2;
-            cx.text(
-                Point::new(label.x + LABEL_TEXT, text_y),
-                &node.data.caption,
-                color,
-                cx.ui_style(),
-                None,
-            );
-            if self.focused && self.selected == Some(row.id) && cx.show_focus {
+            if self
+                .editing
+                .as_ref()
+                .is_some_and(|editing| editing.node == row.id)
+            {
+                // The in-place editor covers the caption, as SysTreeView32's child edit does.
+                let saved = cx.rect;
+                cx.list().fill_rect(label, s.window);
+                cx.rect = label;
+                <Edit<M> as WidgetImpl<M>>::paint(&self.editor, cx);
+                cx.rect = saved;
+            } else {
+                let mut style = cx.ui_style();
+                style.bold = node.data.bold;
+                cx.text(
+                    Point::new(label.x + LABEL_TEXT, text_y),
+                    &node.data.caption,
+                    color,
+                    style,
+                    None,
+                );
+            }
+            if self.focused
+                && self.selected == Some(row.id)
+                && self.editing.is_none()
+                && cx.show_focus
+            {
                 // Every pixel of the ring: black and the highlight's inverse, alternating
                 // (measured on Windows 2000).
                 let (odd, even) = (sel_back.inverted(), s.window.inverted());
@@ -788,14 +973,14 @@ impl<M: 'static> WidgetImpl<M> for TreeView<M> {
         Wants {
             arrows: true,
             chars: true,
-            all_keys: false,
+            all_keys: self.editing.is_some(),
             enter: self.on_activate.is_some(),
             tabs: false,
         }
     }
 
     fn has_caret(&self) -> bool {
-        false
+        self.editing.is_some()
     }
 
     fn paint(&self, cx: &mut PaintCx<'_>) {
@@ -837,6 +1022,9 @@ impl<M: 'static> WidgetImpl<M> for TreeView<M> {
         let metrics = cx.metrics;
         let (area, vbar, hbar) = self.sync(font, &metrics);
         let down = event.kind == PointerKind::Down;
+        if down && self.editing.is_some() {
+            self.commit_edit(cx);
+        }
         for (bar, vertical) in [(vbar, true), (hbar, false)] {
             let Some(bar) = bar else { continue };
             let scroll = if vertical {
@@ -908,6 +1096,39 @@ impl<M: 'static> WidgetImpl<M> for TreeView<M> {
             return false;
         }
         self.sync(cx.font(), &cx.metrics);
+        if self.editing.is_some() {
+            self.ensure_editing_focus(cx);
+            match event.key {
+                Key::Enter => {
+                    self.commit_edit(cx);
+                    return true;
+                }
+                Key::Escape => {
+                    self.cancel_edit();
+                    cx.request_redraw();
+                    return true;
+                }
+                Key::Up | Key::Down | Key::PageUp | Key::PageDown | Key::Home | Key::End => {
+                    self.commit_edit(cx);
+                    return true;
+                }
+                _ => {}
+            }
+            if <Edit<M> as WidgetImpl<M>>::key(&mut self.editor, event, cx) {
+                cx.request_redraw();
+                return true;
+            }
+            return false;
+        }
+        if event.key == Key::F(2)
+            && self.editable_labels
+            && let Some(id) = self.selected
+        {
+            self.begin_edit(id);
+            self.ensure_editing_focus(cx);
+            cx.request_redraw();
+            return true;
+        }
         if event.key == Key::Enter
             && let Some(message) = &self.on_activate
             && let Some(id) = self.selected
@@ -955,6 +1176,12 @@ impl<M: 'static> WidgetImpl<M> for TreeView<M> {
             return;
         };
         self.sync(cx.font(), &cx.metrics);
+        if self.editing.is_some() {
+            self.ensure_editing_focus(cx);
+            <Edit<M> as WidgetImpl<M>>::text(&mut self.editor, text, cx);
+            cx.request_redraw();
+            return;
+        }
         match (c, self.selected) {
             ('+', Some(id)) => return self.set_expanded(id, true, cx),
             ('-', Some(id)) => return self.set_expanded(id, false, cx),
@@ -999,8 +1226,27 @@ impl<M: 'static> WidgetImpl<M> for TreeView<M> {
         scrolled
     }
 
+    fn preedit(&mut self, text: &str, cx: &mut EventCx<'_, M>) {
+        if self.editing.is_some() {
+            self.ensure_editing_focus(cx);
+            <Edit<M> as WidgetImpl<M>>::preedit(&mut self.editor, text, cx);
+            cx.request_redraw();
+        }
+    }
+
+    fn paste(&mut self, text: &str, cx: &mut EventCx<'_, M>) {
+        if self.editing.is_some() {
+            self.ensure_editing_focus(cx);
+            <Edit<M> as WidgetImpl<M>>::paste(&mut self.editor, text, cx);
+            cx.request_redraw();
+        }
+    }
+
     fn focus(&mut self, focused: bool, _select: bool, cx: &mut EventCx<'_, M>) {
         self.focused = focused;
+        if !focused {
+            self.commit_edit(cx);
+        }
         cx.request_redraw();
     }
 }

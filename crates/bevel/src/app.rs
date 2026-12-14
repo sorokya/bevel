@@ -653,6 +653,12 @@ impl<M: Send + 'static> Ui<M> {
         self.font_warnings
     }
 
+    /// The active theme's layout metrics, or Classic's when no data theme is set. Apps pass
+    /// this to a widget's hit test (for example `TreeView::hit_test`).
+    pub fn theme_metrics(&self) -> ThemeMetrics {
+        self.metrics()
+    }
+
     pub fn scheme(&self) -> &Scheme {
         &self.scheme
     }
@@ -1127,8 +1133,10 @@ impl<M: Send + 'static> Ui<M> {
         Some(entry.rect.translate(layout.client.origin()))
     }
 
-    /// The desktop position of a form's client area, in logical pixels.
-    pub(crate) fn form_client_origin(&self, form: FormId) -> Option<Point> {
+    /// The desktop position of a form's client area, in logical pixels. A context menu's
+    /// point ([`Msg`](crate)'s `ContextMenu`) is client-relative, so an app subtracts this to
+    /// compare it with [`widget_rect`](Self::widget_rect).
+    pub fn form_client_origin(&self, form: FormId) -> Option<Point> {
         let f = self.forms.get(form)?;
         let origin = if self.virtual_desktop {
             f.bounds.origin()

@@ -4,8 +4,9 @@ The workbench recreates Visual Studio .NET 2002's *shape* with bevel's widgets. 
 the features the real environment has that the demo cannot express, with the behaviour and a
 suggested API. It also records the gaps the example closed or narrowed in bevel (categorized
 property rows with sorting and category metadata, the description pane, the flat command bars
-with the icon gutter, toolbar tooltips, the design surface, and the standard Font/Color
-editors) so the next widget can start from them.
+with the icon gutter, toolbar tooltips, the design surface, the standard Font/Color
+editors, and the Solution Explorer's editing menus and Add Reference dialog) so the next
+widget can start from them.
 
 The suggestions keep the design rules in `DESIGN.md`: retained widgets, `Handle<W>`, messages
 from user actions only, no `Rc<RefCell<…>>` in app code, no new dependencies, and no per-frame
@@ -75,6 +76,26 @@ generated block).
 so the workbench's standard, build, Solution Explorer and Properties toolbars have tooltips
 without extra code. The delays, placement, dismissal and Classic/XP/Vista drawing are the
 library's (M6).
+
+### 5. Solution Explorer project editing (closed 2026-12-14)
+
+**Real behaviour.** The Solution Explorer's toolbar and context menus build, add, remove,
+rename, exclude and inspect projects and files; Show All Files reveals `bin`/`obj` and the
+form's `.resx`; F2 renames in place; Add Reference opens the three-tab component picker.
+
+**Now.** The tree is model-driven (`src/solution.rs`): the real toolbar's View Code, View
+Designer, Refresh, Show All Files and Properties act on the selection, and the solution,
+project and file menus carry the VS2002 commands. Show All Files lists `bin`/`obj` and
+`Form1.resx` with `TreeNode::dimmed` glyphs. Rename uses `TreeView`'s label editing (Enter
+commits, Esc cancels, a message reports the change) and updates the document tab. Properties
+shows Build Action, Custom Tool, File Name and Full Path for a file. Add Reference is a real
+modal with .NET/COM/Projects tabs, a Component Name/Version/Path list with Browse/Select
+beside it, a Selected Components list (Component Name/Type/Source) with Remove, and a
+right-aligned OK/Cancel/Help row. Select adds the highlighted rows, Remove takes rows out,
+and OK adds the remaining references to the model and the References node.
+
+**Still wanted.** The Add Reference dialog's real assembly enumeration and GAC paths, drag
+and drop into the tree, and multi-project build ordering.
 
 ## Window management
 

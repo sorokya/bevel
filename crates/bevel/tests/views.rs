@@ -22,6 +22,7 @@ enum Msg {
     Expand(NodeId),
     Collapse(NodeId),
     Folder(Option<NodeId>),
+    Rename(NodeId, String),
     File(Option<usize>),
     Open(usize),
     Sort(usize),
@@ -87,6 +88,8 @@ impl Application for Views {
                 .on_change(Msg::Folder)
                 .on_expand(Msg::Expand)
                 .on_collapse(Msg::Collapse)
+                .editable_labels(true)
+                .on_label_edit(Msg::Rename)
                 .bounds(8, 8, 140, 150),
         );
         let list = form.add(
@@ -212,6 +215,39 @@ fn folders_load_when_they_expand() {
     assert!(!h.ui()[tree].is_expanded(selected));
     assert!(matches!(h.app().log.last(), Some(Msg::Collapse(_))));
     h.assert_snapshot("tree_keyboard");
+}
+
+#[test]
+fn labels_edit_in_place() {
+    let mut h = harness();
+    let tree = h.app().tree;
+    h.click(tree_row(&h, 40, 0));
+    h.focus_widget(tree);
+    h.press_key(Key::F(2), Modifiers::NONE);
+    assert_eq!(
+        h.ui()[tree].editing(),
+        Some(h.ui()[tree].roots()[0]),
+        "F2 starts an in-place edit"
+    );
+    h.type_text("Renamed");
+    h.assert_snapshot("tree_label_edit");
+    h.press_key(Key::Enter, Modifiers::NONE);
+    let root = h.ui()[tree].roots()[0];
+    assert_eq!(h.ui()[tree].editing(), None);
+    assert_eq!(h.ui()[tree].caption(root), Some("Renamed"));
+    assert_eq!(
+        h.app().log.last(),
+        Some(&Msg::Rename(root, "Renamed".to_owned()))
+    );
+
+    // Esc discards the typed text and sends nothing.
+    let before = h.app().log.len();
+    h.press_key(Key::F(2), Modifiers::NONE);
+    h.type_text("Discarded");
+    h.press_key(Key::Escape, Modifiers::NONE);
+    assert_eq!(h.ui()[tree].editing(), None);
+    assert_eq!(h.ui()[tree].caption(root), Some("Renamed"));
+    assert_eq!(h.app().log.len(), before, "Esc sends no label message");
 }
 
 #[test]

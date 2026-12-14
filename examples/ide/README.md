@@ -111,6 +111,15 @@ writing it to disk, including floating rectangles and auto-hide state.
   measurements and the details derived from the archived screenshots are in
   [docs/milestones/M6.md](../../docs/milestones/M6.md).
 
+- **Project Manager** is a model-driven `TreeView` (`src/project.rs`) with CB5's shape:
+  `ProjectGroup1 → Project1.exe → Unit1.cpp`, with `Unit1.h` and `Form1` under the unit and
+  every New Items unit added beside it. Its toolbar has New, Remove and Activate, and a
+  Target combo names the executable. The project's context menu offers Add…, Remove File…,
+  Save, Options…, Compile, Make and Build; a file's offers Open, Remove From Project, Save,
+  Save As… and Rename. Add… uses bevel's Open dialog, while Remove File… is a CB5-style modal
+  with Unit/Form/Path columns and a multi-select list. Rename edits the label in place
+  (`TreeView` F2 editing), renames the editor tab and rewrites the .cpp's `#include`; a
+  changed unit's caption is bold. The Project Manager and Code Explorer refresh together.
 - **Project → Options…** is a 440×390-class modal with twelve original tabs. The Forms page
   has the Main form combo and the Auto-create/Available dual lists; the four mover buttons
   really move the selected form (or all forms) between them, and the main-form choice
@@ -155,6 +164,10 @@ and Vista UI faces and OFL-1.1 for the Vista menu/caption faces and bevel Mono. 
   properties and caption in the Properties grid;
 - editing the Caption value through the grid's inline editor updates the component and the
   grid;
+- the Project Manager's toolbar and context commands open, save, remove and add entries, its
+  in-place rename renames the tab and the .cpp include, and the Remove From Project and
+  Open (Add…) dialogs really change the model; the project menu and the Remove dialog have
+  Classic/XP/Vista snapshots (`ide_project_menu*`, `ide_remove_from_project`);
 - double-clicking the Events grid's OnClick row reports that it would create a handler;
 - dragging a control updates Left/Top and the grid follows, and Edit → Undo restores it;
 - a palette tool places a Button, selects it, fills the inspector and adds its header

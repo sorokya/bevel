@@ -52,8 +52,20 @@ View to reopen a closed pane, and Window → Reset Layout to restore the default
   defaults, marked **Derived** below). Member lists on `.` use the VS.NET-style 16×16 kind
   glyphs and grey type column, `(` shows parameter info (three `MessageBox.Show` overloads),
   and `Memo::on_caret` keeps the Ln/Col/Ch status in step with the keyboard and mouse.
-- **Solution Explorer** is a `TreeView` with a small toolbar; selecting `Form1.cs` opens the
-  designer and shows the form's properties, `AssemblyInfo.cs` opens the code page.
+- **Solution Explorer** is a model-driven `TreeView` (`src/solution.rs`). Its toolbar really
+  views code/designer, refreshes, toggles Show All Files and shows file properties; selecting
+  `Form1.cs` opens the designer and shows the form's properties, `AssemblyInfo.cs` opens the
+  code page. The solution, project and file context menus carry the VS2002 commands (Build
+  Solution; Add > New Project/Existing Project; project Build/Add > New Item/Existing Item/
+  New Folder/Add Class/Add Reference/Set as StartUp Project/Remove/Rename/Properties; file
+  Open/Open With/View Code/View Designer/Exclude From Project/Delete/Rename/Properties).
+  F2 renames any node in place (Enter commits, Esc cancels), Show All Files lists `bin`,
+  `obj` and `Form1.resx` with dimmed glyphs, and a file's Properties rows are Build Action,
+  Custom Tool, File Name and Full Path. Add Reference… is a real modal: .NET/COM/Projects
+  tabs, a Component Name/Version/Path list with Browse/Select beside it, a Selected
+  Components list (Component Name/Type/Source) with Remove, and a right-aligned
+  OK/Cancel/Help row with 7 px margins; Select adds the highlighted rows, Remove takes rows
+  out, and OK adds the remaining references to the References node.
 - **Class View** is a real code browser next to Solution Explorer in the top-right group. Its
   toolbar has a Sort By Type / Alphabetically / By Access dropdown and a New Folder button.
   The tree comes from the actual `Form1.cs` text: `BevelApp1 → {} BevelApp1 → Form1 →
@@ -253,6 +265,11 @@ and Vista UI faces and OFL-1.1 for the Vista menu/caption faces and bevel Mono. 
   `workbench_find_results`);
 - the Start Page's recent-project row opens the designer, the Solution Explorer switches
   documents, and the Task List jumps the code caret;
+- the Solution Explorer's context commands open, add, exclude, delete and rename entries, its
+  in-place F2 rename commits on Enter and cancels on Esc, Show All Files reveals the dimmed
+  `bin`/`obj`/`Form1.resx` rows, a file's Properties rows name its build action and paths, and
+  Add Reference selects from its tabs and updates the References node
+  (`workbench_show_all_files`, `workbench_add_reference` and `_xp`/`_vista`);
 - Build → Build Solution appends to Output on the timer and reaches the success line
   (`workbench_build`);
 - Tools → Introduce Errors then Build Solution writes the `.NET` header, the CS0103 error and

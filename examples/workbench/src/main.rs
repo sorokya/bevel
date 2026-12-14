@@ -26,6 +26,7 @@ mod options;
 #[path = "../../shared/outline.rs"]
 mod outline;
 mod quick_watch;
+mod solution;
 
 #[path = "../../shared/check.rs"]
 mod check;
@@ -59,6 +60,10 @@ use quick_watch::{QuickWatchAction, QuickWatchDialog, WatchRow};
 
 use new_project::{Mode as NewItemMode, NewProjectAction, NewProjectDialog};
 use options::{OptionsAction, OptionsDialog, WorkbenchOptionsState};
+use solution::{
+    AddReferenceDialog, ProjectCommand as SolutionCommand, ReferenceAction, SolutionFile,
+    SolutionModel,
+};
 
 use glyphs::icon;
 
@@ -126,6 +131,11 @@ mod prop {
     pub const CLASS_ACCESS: PropertyId = PropertyId::new(61);
     pub const CLASS_TYPE: PropertyId = PropertyId::new(62);
     pub const CLASS_LINE: PropertyId = PropertyId::new(63);
+    // A Solution Explorer file's read-only attributes.
+    pub const FILE_ACTION: PropertyId = PropertyId::new(70);
+    pub const FILE_TOOL: PropertyId = PropertyId::new(71);
+    pub const FILE_NAME: PropertyId = PropertyId::new(72);
+    pub const FILE_PATH: PropertyId = PropertyId::new(73);
 }
 
 /// Edit menu item indices (separators count), for Undo/Redo/Delete state.
@@ -649,6 +659,18 @@ pub enum Msg {
     StartResize,
     /// A Solution Explorer selection.
     Project(Option<NodeId>),
+    /// A right-click at this client point (the Solution Explorer shows its menu there).
+    ContextMenu(Point),
+    /// A Solution Explorer context-menu command on the node with this key.
+    ProjectMenu(SolutionCommand, String),
+    /// The toolbar's Show All Files toggle.
+    ShowAllFiles,
+    /// An in-place label edit committed in the Solution Explorer.
+    ProjectRenamed(NodeId, String),
+    /// The Add Reference dialog's user actions.
+    Reference(ReferenceAction),
+    /// The Add Reference dialog closed.
+    ReferenceResult(bevel::ModalResult),
     /// A Class View selection.
     Class(Option<NodeId>),
     /// A Class View node opened with Enter or a double-click.
@@ -860,6 +882,18 @@ pub struct Workbench {
     next_project: u32,
     next_file: u32,
     files: MemoryFileSystem,
+    /// The Solution Explorer's solution, project, files, references and Show All Files.
+    solution_model: SolutionModel,
+    /// The Add Reference dialog, while it is open.
+    reference_dialog: Option<AddReferenceDialog>,
+    /// The file the Properties window describes, when a file is selected.
+    property_file: Option<String>,
+    /// A file dialog opened by Add Reference's Browse button.
+    reference_browse: bool,
+    /// The next FileDialog result is a browsed assembly for Add Reference.
+    reference_file: bool,
+    /// The next FileDialog result is an Add → Add Existing Item file.
+    add_item_file: bool,
 }
 
 /// The theme faces are not part of the MIT `bevel` crate. Native builds read the strikes
@@ -2569,6 +2603,29 @@ impl Workbench {
     }
 
     fn property_rows(&self) -> Vec<PropertyRow> {
+        if let Some(key) = &self.property_file
+            && let Some([(_, action), (_, tool), (_, name), (_, path)]) =
+                self.solution_model.file_properties(key)
+        {
+            return vec![
+                PropertyRow::read_only("Build Action", action)
+                    .id(prop::FILE_ACTION)
+                    .category_of("Misc")
+                    .description("How the file is used by the build."),
+                PropertyRow::read_only("Custom Tool", tool)
+                    .id(prop::FILE_TOOL)
+                    .category_of("Misc")
+                    .description("The tool that runs on the file before it is compiled."),
+                PropertyRow::read_only("File Name", name)
+                    .id(prop::FILE_NAME)
+                    .category_of("Misc")
+                    .description("The file's name in the project."),
+                PropertyRow::read_only("Full Path", path)
+                    .id(prop::FILE_PATH)
+                    .category_of("Misc")
+                    .description("The file's full path."),
+            ];
+        }
         if let Some(selection) = &self.class_selection {
             return vec![
                 PropertyRow::read_only("Name", selection.name.clone())
@@ -2728,7 +2785,308 @@ impl Workbench {
     }
 
     /// Rewrites the object box and the Properties grid, keeping the selected row by id.
+    /// Opens a Solution Explorer entry: the designer for the form files, the code page for
+    /// the rest.
+    fn open_solution_entry(&mut self, ui: &mut Ui<Msg>, key: &str, report: bool) {
+        self.property_file = None;
+        if key == "form1" || key == "designer" {
+            ui.activate_panel(self.designer_doc);
+            self.select_component(ui, 0);
+            if report {
+                ui[self.status].set_text(
+                    0,
+                    if key == "form1" {
+                        "Form1.cs [Design]"
+                    } else {
+                        key
+                    },
+                );
+            }
+            return;
+        }
+        if let Some(file) = self.solution_model.file(key).cloned() {
+            match file.doc {
+                Some(doc) if key == "assembly" || key == "config" => ui.activate_panel(doc),
+                Some(doc) => ui.activate_panel(doc),
+                None => ui.activate_panel(self.code_doc),
+            }
+            if report {
+                ui[self.status].set_text(0, file.name);
+            }
+            return;
+        }
+        if let Some(reference) = self.solution_model.reference(key) {
+            if report {
+                ui[self.status].set_text(0, reference.name.clone());
+            }
+            return;
+        }
+        if report {
+            ui[self.status].set_text(0, "Solution Explorer");
+        }
+    }
+
+    /// The Solution Explorer's context menu for the node under `point`.
+    fn solution_context_menu(&mut self, ui: &mut Ui<Msg>, point: Point) -> bool {
+        let (Some(rect), Some(origin)) = (
+            ui.widget_rect(self.solution),
+            ui.form_client_origin(self.form),
+        ) else {
+            return false;
+        };
+        // Context-menu points are form-client coordinates.
+        let rect = rect.translate(Point::new(-origin.x, -origin.y));
+        if !rect.contains(point) {
+            return false;
+        }
+        let local = Point::new(point.x - rect.x, point.y - rect.y);
+        let font = ui.font().cloned();
+        let metrics = ui.theme_metrics();
+        let Some(node) = ui[self.solution].hit_test(local, font.as_ref(), &metrics) else {
+            return false;
+        };
+        let Some(key) = ui[self.solution].key(node).map(str::to_owned) else {
+            return false;
+        };
+        ui[self.solution].select(Some(node));
+        self.solution_model.selected = Some(key.clone());
+        let Some(kind) = self.solution_model.kind(&key) else {
+            return false;
+        };
+        let command = |command: SolutionCommand, key: &str| {
+            MenuItem::new(command.label()).on_click(Msg::ProjectMenu(command, key.to_owned()))
+        };
+        let mut menu = Menu::new();
+        match kind {
+            solution::NodeKind::Solution => {
+                menu = menu
+                    .item(command(SolutionCommand::BuildSolution, &key))
+                    .separator()
+                    .item(command(SolutionCommand::Add(0), &key))
+                    .item(command(SolutionCommand::Add(1), &key))
+                    .separator()
+                    .item(command(SolutionCommand::Properties, &key));
+            }
+            solution::NodeKind::Project => {
+                menu = menu
+                    .item(command(SolutionCommand::Build, &key))
+                    .separator()
+                    .submenu(
+                        "Add",
+                        Menu::new()
+                            .item(command(SolutionCommand::Add(0), &key))
+                            .item(command(SolutionCommand::Add(1), &key))
+                            .separator()
+                            .item(command(SolutionCommand::Add(2), &key))
+                            .item(command(SolutionCommand::Add(3), &key)),
+                    )
+                    .item(command(SolutionCommand::AddReference, &key))
+                    .separator()
+                    .item(command(SolutionCommand::SetStartup, &key))
+                    .item(command(SolutionCommand::Remove, &key))
+                    .item(command(SolutionCommand::Rename, &key))
+                    .separator()
+                    .item(command(SolutionCommand::Properties, &key));
+            }
+            solution::NodeKind::Folder => {
+                menu = menu
+                    .submenu(
+                        "Add",
+                        Menu::new()
+                            .item(command(SolutionCommand::Add(0), &key))
+                            .item(command(SolutionCommand::Add(1), &key))
+                            .item(command(SolutionCommand::Add(2), &key)),
+                    )
+                    .item(command(SolutionCommand::Remove, &key))
+                    .item(command(SolutionCommand::Rename, &key));
+            }
+            solution::NodeKind::References | solution::NodeKind::Reference => {
+                menu = menu.item(command(SolutionCommand::AddReference, &key));
+            }
+            solution::NodeKind::File => {
+                menu = menu
+                    .item(command(SolutionCommand::Open, &key))
+                    .item(command(SolutionCommand::OpenWith, &key))
+                    .separator()
+                    .item(command(SolutionCommand::ViewCode, &key))
+                    .item(command(SolutionCommand::ViewDesigner, &key))
+                    .separator()
+                    .item(command(SolutionCommand::Exclude, &key))
+                    .item(command(SolutionCommand::Delete, &key))
+                    .item(command(SolutionCommand::Rename, &key))
+                    .separator()
+                    .item(command(SolutionCommand::Properties, &key));
+            }
+        }
+        ui.popup_menu(self.form, menu, point);
+        true
+    }
+
+    fn solution_menu_command(&mut self, ui: &mut Ui<Msg>, command: SolutionCommand, key: &str) {
+        let key = if key.is_empty() {
+            self.solution_model
+                .selected
+                .clone()
+                .or_else(|| {
+                    ui[self.solution]
+                        .selection()
+                        .and_then(|node| ui[self.solution].key(node).map(str::to_owned))
+                })
+                .unwrap_or_default()
+        } else {
+            key.to_owned()
+        };
+        match command {
+            SolutionCommand::BuildSolution | SolutionCommand::Build => self.start_build(ui),
+            SolutionCommand::Add(0) => {
+                if key == "solution" {
+                    self.show_new_item(ui, NewItemMode::Project);
+                } else {
+                    self.show_new_item(ui, NewItemMode::File);
+                }
+            }
+            SolutionCommand::Add(1) => {
+                if key == "solution" {
+                    self.update(Msg::OpenProject, ui);
+                } else {
+                    self.add_item_file = true;
+                    self.show_file_dialog(false, ui);
+                }
+            }
+            SolutionCommand::Add(2) => {
+                let name = format!("New Folder {}", self.solution_model.folders.len() + 1);
+                self.solution_model.add_folder(&name);
+                self.solution_model.refresh(&mut ui[self.solution]);
+                ui[self.status].set_text(0, format!("Added {name}"));
+            }
+            SolutionCommand::Add(3) => self.add_class(ui),
+            SolutionCommand::AddReference => self.show_reference_dialog(ui),
+            SolutionCommand::SetStartup => {
+                if let Some(project) = self.solution_model.project.rsplit('.').next() {
+                    self.solution_model.startup = project.to_owned();
+                }
+                self.solution_model.refresh(&mut ui[self.solution]);
+                let text = format!("{} is the startup project", self.solution_model.project);
+                ui[self.status].set_text(0, text);
+            }
+            SolutionCommand::Remove => {
+                self.solution_model.files.clear();
+                self.solution_model.folders.clear();
+                self.solution_model.refresh(&mut ui[self.solution]);
+                ui[self.status].set_text(0, "Removed the project from the solution");
+            }
+            SolutionCommand::Rename => {
+                if let Some(node) = ui[self.solution].find(&key) {
+                    ui[self.solution].begin_edit(node);
+                    ui.focus(self.solution);
+                }
+            }
+            SolutionCommand::Properties => {
+                if self.solution_model.file(&key).is_some() {
+                    self.property_file = Some(key.clone());
+                    self.refresh_inspector(ui);
+                    ui[self.status].set_text(0, "Properties");
+                } else {
+                    ui[self.status].set_text(0, "Properties");
+                }
+            }
+            SolutionCommand::Open => self.open_solution_entry(ui, &key, true),
+            SolutionCommand::OpenWith => {
+                ui[self.status].set_text(0, "Open With...: the demo opens the editor");
+                self.open_solution_entry(ui, &key, false);
+            }
+            SolutionCommand::ViewCode => {
+                ui.activate_panel(self.code_doc);
+                ui[self.status].set_text(0, "Form1.cs");
+            }
+            SolutionCommand::ViewDesigner => {
+                ui.activate_panel(self.designer_doc);
+                self.select_component(ui, 0);
+                ui[self.status].set_text(0, "Form1.cs [Design]");
+            }
+            SolutionCommand::Exclude => {
+                if let Some(name) = self.solution_model.exclude(&key) {
+                    self.solution_model.refresh(&mut ui[self.solution]);
+                    ui[self.status].set_text(0, format!("Excluded {name} from the project"));
+                }
+            }
+            SolutionCommand::Delete => {
+                if let Some(name) = self.solution_model.remove(&key) {
+                    self.solution_model.refresh(&mut ui[self.solution]);
+                    ui[self.status].set_text(0, format!("Deleted {name}"));
+                }
+            }
+            SolutionCommand::Refresh => {
+                self.solution_model.refresh(&mut ui[self.solution]);
+                ui[self.status].set_text(0, "Solution Explorer refreshed");
+            }
+            SolutionCommand::Add(_) => {}
+        }
+    }
+
+    fn rename_solution_entry(&mut self, ui: &mut Ui<Msg>, key: &str, new: &str) {
+        let Some((old, new)) = self.solution_model.rename(key, new) else {
+            return;
+        };
+        if old == new {
+            return;
+        }
+        if let Some(file) = self.solution_model.file(key).cloned()
+            && let Some(doc) = file.doc
+        {
+            ui[doc].set_title(file.name.clone());
+        }
+        ui.set_caption(
+            self.form,
+            format!("Bevel Workbench - {}", self.solution_model.project),
+        );
+        self.solution_model.refresh(&mut ui[self.solution]);
+        self.refresh_class_view(ui);
+        ui[self.status].set_text(0, format!("Renamed {old} to {new}"));
+    }
+
+    fn add_class(&mut self, ui: &mut Ui<Msg>) {
+        let number = self.solution_model.files.len() + 1;
+        let name = format!("Class{number}.cs");
+        let source = format!(
+            "using System;\r\n\r\npublic class Class{number}\r\n{{\r\n    public Class{number}()\r\n    {{\r\n    }}\r\n}}\r\n"
+        );
+        self.add_code_document(&name, &source, ui);
+        let doc = self.created_docs.last().copied();
+        let key = format!("class{number}");
+        let mut file = SolutionFile::code(&key, &name, &format!("C:\\Projects\\BevelApp1\\{name}"));
+        file.doc = doc;
+        self.solution_model.add_file(file);
+        self.solution_model.refresh(&mut ui[self.solution]);
+        ui[self.status].set_text(0, format!("Added {name}"));
+    }
+
+    fn show_reference_dialog(&mut self, ui: &mut Ui<Msg>) {
+        if self.reference_dialog.is_some() {
+            return;
+        }
+        self.reference_dialog = Some(AddReferenceDialog::show(ui, self.form));
+    }
+
+    fn show_reference_browse(&mut self, ui: &mut Ui<Msg>) {
+        self.reference_file = true;
+        self.show_file_dialog(false, ui);
+        if self.file.is_none() {
+            self.reference_file = false;
+        }
+    }
+
     fn refresh_inspector(&mut self, ui: &mut Ui<Msg>) {
+        if let Some(key) = &self.property_file
+            && let Some(file) = self.solution_model.file(key)
+        {
+            let name = file.name.clone();
+            ui[self.object_box].set_items([name]);
+            ui[self.object_box].select(Some(0));
+            ui[self.properties].set_sort(bevel::PropertySort::Category);
+            ui[self.properties].set_rows(self.property_rows());
+            return;
+        }
         let names = self.component_names();
         ui[self.object_box].set_items(names);
         let menu_component = self
@@ -2759,6 +3117,7 @@ impl Workbench {
         }
         self.menu_selection = None;
         self.class_selection = None;
+        self.property_file = None;
         self.selection = if self.components[index].kind == Kind::Form {
             Vec::new()
         } else {
@@ -4561,32 +4920,14 @@ impl Workbench {
             name.trim().to_owned()
         };
         let files = new_project::default_files(template, &name);
-        if let Some(root) = { ui[self.solution].find("solution") } {
-            let project = ui[self.solution].add_child(
-                root,
-                TreeNode::new(name.clone())
-                    .key(format!("project{number}"))
-                    .image(icon::PROJECT),
-            );
-            if let Some(project) = project {
-                for (index, (file, _, _)) in files.iter().enumerate() {
-                    let image = if file.ends_with(".cs") {
-                        icon::CS
-                    } else {
-                        icon::FORM
-                    };
-                    ui[self.solution].add_child(
-                        project,
-                        TreeNode::new(file.clone())
-                            .key(format!("project{number}:file{index}"))
-                            .image(image),
-                    );
-                }
-                ui[self.solution].expand(project);
-                ui[self.solution].select(Some(project));
-            }
-            ui[self.solution].expand(root);
-        }
+        let key = format!("project{number}");
+        let entries: Vec<(String, String)> = files
+            .iter()
+            .enumerate()
+            .map(|(index, (file, _, _))| (format!("{key}:file{index}"), file.clone()))
+            .collect();
+        self.solution_model.add_project(&name, &entries);
+        self.solution_model.refresh(&mut ui[self.solution]);
         if let Some((main, source, _)) = files.first() {
             self.add_code_document(main, source, ui);
         }
@@ -4599,6 +4940,14 @@ impl Workbench {
         let files = new_project::default_files(template, name);
         if let Some((main, source, _)) = files.first() {
             self.add_code_document(main, source, ui);
+            let doc = self.created_docs.last().copied();
+            let number = self.solution_model.files.len() + 1;
+            let key = format!("newfile{number}");
+            let path = format!("C:\\Projects\\BevelApp1\\{main}");
+            let mut file = SolutionFile::code(&key, main, &path);
+            file.doc = doc;
+            self.solution_model.add_file(file);
+            self.solution_model.refresh(&mut ui[self.solution]);
             ui[self.status].set_text(0, format!("New File: {main}"));
         }
     }
@@ -4671,6 +5020,35 @@ impl Workbench {
     }
 
     fn file_result(&mut self, result: FileDialogResult, ui: &mut Ui<Msg>) {
+        if self.reference_file {
+            self.reference_file = false;
+            if let FileDialogResult::Open { path, .. } = result
+                && let Some(dialog) = &mut self.reference_dialog
+            {
+                dialog.add_path(&path, ui);
+                ui[self.status].set_text(0, format!("Selected {path}"));
+            }
+            return;
+        }
+        if self.add_item_file {
+            self.add_item_file = false;
+            if let FileDialogResult::Open { path, .. } = result {
+                let name = path.rsplit(['\\', '/']).next().unwrap_or(&path).to_owned();
+                let number = self.solution_model.files.len() + 1;
+                let key = format!("item{number}");
+                let mut file = SolutionFile::code(&key, &name, &path);
+                if name.ends_with(".cs")
+                    && let Ok(text) = self.files.read(&path)
+                {
+                    self.add_code_document(&name, &text, ui);
+                    file.doc = self.created_docs.last().copied();
+                }
+                self.solution_model.add_file(file);
+                self.solution_model.refresh(&mut ui[self.solution]);
+                ui[self.status].set_text(0, format!("Added {name} to the project"));
+            }
+            return;
+        }
         match result {
             FileDialogResult::Open { path, .. } => match self.files.read(&path) {
                 Ok(text) => {
@@ -5144,7 +5522,7 @@ impl Application for Workbench {
             .caption("Bevel Workbench - BevelApp1")
             .size(WINDOW.0, WINDOW.1)
             .menu(main_menu(ThemeChoice::Classic))
-            .on_context_menu(Msg::EditorContextMenu)
+            .on_context_menu(Msg::ContextMenu)
             .on_close(Msg::Exit);
 
         // The standard and build toolbars, flat like the Office XP-era bars VS2002 used.
@@ -5450,31 +5828,33 @@ impl Application for Workbench {
                     ToolButton::new("View Code")
                         .image(icon::CODE)
                         .hint("View Code")
-                        .on_click(|| Msg::Status("View Code")),
+                        .on_click(|| Msg::ProjectMenu(SolutionCommand::ViewCode, String::new())),
                 )
                 .button(
                     ToolButton::new("View Designer")
                         .image(icon::DESIGN)
                         .hint("View Designer")
-                        .on_click(|| Msg::Status("View Designer")),
+                        .on_click(|| {
+                            Msg::ProjectMenu(SolutionCommand::ViewDesigner, String::new())
+                        }),
                 )
                 .button(
                     ToolButton::new("Refresh")
                         .image(icon::LINK)
                         .hint("Refresh")
-                        .on_click(|| Msg::Status("Refresh")),
+                        .on_click(|| Msg::ProjectMenu(SolutionCommand::Refresh, String::new())),
                 )
                 .button(
                     ToolButton::new("Show All Files")
                         .image(icon::FOLDER)
                         .hint("Show All Files")
-                        .on_click(|| Msg::Status("Show All Files")),
+                        .on_click(|| Msg::ShowAllFiles),
                 )
                 .button(
                     ToolButton::new("Properties")
                         .image(icon::PROPERTIES)
                         .hint("Properties")
-                        .on_click(|| Msg::Status("Properties")),
+                        .on_click(|| Msg::ProjectMenu(SolutionCommand::Properties, String::new())),
                 ),
         );
         let solution = form.add_to(
@@ -5482,7 +5862,9 @@ impl Application for Workbench {
             TreeView::new()
                 .images(images.clone())
                 .align(Align::Client)
-                .on_change(Msg::Project),
+                .editable_labels(true)
+                .on_change(Msg::Project)
+                .on_label_edit(Msg::ProjectRenamed),
         );
         let (class_panel, class_body) = form.ui().dock_tool(
             outer,
@@ -5862,6 +6244,12 @@ impl Application for Workbench {
             next_project: 2,
             next_file: 2,
             files: MemoryFileSystem::demo(),
+            solution_model: SolutionModel::new(),
+            reference_dialog: None,
+            property_file: None,
+            reference_browse: false,
+            reference_file: false,
+            add_item_file: false,
         };
 
         let root = ui[toolbox].add_root(
@@ -5919,61 +6307,21 @@ impl Application for Workbench {
         );
         ui[server].expand(servers);
 
-        let solution_root = ui[solution].add_root(
-            TreeNode::new("BevelApp1")
-                .key("solution")
-                .image(icon::SOLUTION),
-        );
-        let project = ui[solution].add_child(
-            solution_root,
-            TreeNode::new("BevelApp1")
-                .key("project")
-                .image(icon::PROJECT),
-        );
-        let references = project.and_then(|project| {
-            ui[solution].add_child(
-                project,
-                TreeNode::new("References")
-                    .key("references")
-                    .image(icon::FOLDER),
-            )
-        });
-        if let Some(references) = references {
-            for (key, caption) in [
-                ("ref-system", "System"),
-                ("ref-forms", "System.Windows.Forms"),
-                ("ref-drawing", "System.Drawing"),
-                ("ref-data", "System.Data"),
-            ] {
-                ui[solution].add_child(
-                    references,
-                    TreeNode::new(caption).key(key).image(icon::REFERENCE),
-                );
-            }
-            ui[solution].expand(references);
+        // The Solution Explorer keeps its documents in the model, so Open and View Code
+        // activate the same tabs the tree names.
+        let designer_doc_for_model = designer_doc;
+        let code_doc_for_model = code_doc;
+        for file in &mut app.solution_model.files {
+            file.doc = match file.key.as_str() {
+                "form1" => Some(designer_doc_for_model),
+                "designer" => Some(designer_doc_for_model),
+                "assembly" => Some(code_doc_for_model),
+                "config" => Some(code_doc_for_model),
+                _ => None,
+            };
         }
-        if let Some(project) = project {
-            for (key, caption, image) in [
-                ("form1", "Form1.cs", icon::CS),
-                ("designer", "Form1.Designer.cs", icon::CS),
-                ("resx", "Form1.resx", icon::FORM),
-                ("assembly", "AssemblyInfo.cs", icon::CS),
-                ("config", "app.config", icon::PROJECT),
-            ] {
-                ui[solution].add_child(
-                    project,
-                    TreeNode::new(caption)
-                        .key(key)
-                        .image(image)
-                        .selected_image(icon::DESIGN),
-                );
-            }
-            ui[solution].expand(project);
-        }
-        ui[solution].expand(solution_root);
-        if let Some(form1) = ui[solution].find("form1") {
-            ui[solution].select(Some(form1));
-        }
+        app.solution_model.selected = Some("form1".to_owned());
+        app.solution_model.refresh(&mut ui[solution]);
 
         // The outline comes from the real Form1.cs text, and the Task List follows.
         app.outline = outline::scan(outline::Language::CSharp, ui[app.code].text());
@@ -6186,8 +6534,16 @@ impl Application for Workbench {
                     self.replace_request(request, action, ui);
                 }
             }
-            Msg::ShowOpen => self.show_file_dialog(false, ui),
-            Msg::ShowSaveAs => self.show_file_dialog(true, ui),
+            Msg::ShowOpen => {
+                self.reference_file = false;
+                self.add_item_file = false;
+                self.show_file_dialog(false, ui);
+            }
+            Msg::ShowSaveAs => {
+                self.reference_file = false;
+                self.add_item_file = false;
+                self.show_file_dialog(true, ui);
+            }
             Msg::FileDialog(action) => {
                 if let Some(dialog) = &mut self.file {
                     dialog.handle(action, ui);
@@ -6501,23 +6857,69 @@ impl Application for Workbench {
             Msg::Project(node) => {
                 let key = node.and_then(|node| ui[self.solution].key(node).map(str::to_owned));
                 if let Some(key) = key {
-                    match key.as_str() {
-                        "form1" => {
-                            ui.activate_panel(self.designer_doc);
-                            self.select_component(ui, 0);
-                            ui[self.status].set_text(0, "Form1.cs [Design]");
-                        }
-                        "designer" => {
-                            ui.activate_panel(self.designer_doc);
-                            self.select_component(ui, 0);
-                            ui[self.status].set_text(0, "Form1.Designer.cs");
-                        }
-                        "assembly" | "config" => {
-                            ui.activate_panel(self.code_doc);
-                            ui[self.status].set_text(0, key);
-                        }
-                        _ => ui[self.status].set_text(0, "Solution Explorer"),
+                    self.solution_model.selected = Some(key.clone());
+                    self.open_solution_entry(ui, &key, true);
+                }
+            }
+            Msg::ProjectMenu(command, key) => self.solution_menu_command(ui, command, &key),
+            Msg::ShowAllFiles => {
+                self.solution_model.show_all = !self.solution_model.show_all;
+                self.solution_model.refresh(&mut ui[self.solution]);
+                let text = if self.solution_model.show_all {
+                    "Show All Files: hidden files are listed"
+                } else {
+                    "Show All Files: hidden files are hidden"
+                };
+                ui[self.status].set_text(0, text);
+            }
+            Msg::ProjectRenamed(node, text) => {
+                let Some(key) = ui[self.solution].key(node).map(str::to_owned) else {
+                    return;
+                };
+                self.rename_solution_entry(ui, &key, &text);
+            }
+            Msg::Reference(action) => {
+                if let Some(dialog) = &mut self.reference_dialog {
+                    match action {
+                        ReferenceAction::Select => dialog.select_highlighted(ui),
+                        ReferenceAction::Remove => dialog.remove_selected(ui),
+                        ReferenceAction::Browse => self.reference_browse = true,
+                        ReferenceAction::Tab(_)
+                        | ReferenceAction::Highlight
+                        | ReferenceAction::Help => {}
                     }
+                }
+                if self.reference_browse {
+                    self.reference_browse = false;
+                    self.show_reference_browse(ui);
+                }
+            }
+            Msg::ReferenceResult(result) => {
+                let Some(dialog) = self.reference_dialog.take() else {
+                    return;
+                };
+                ui.close(dialog.form());
+                if result == bevel::ModalResult::Ok {
+                    let chosen = dialog.chosen().to_vec();
+                    self.solution_model.add_references(&chosen);
+                    self.solution_model.selected = Some("references".to_owned());
+                    self.solution_model.refresh(&mut ui[self.solution]);
+                    let names: Vec<&str> = chosen.iter().map(|r| r.name.as_str()).collect();
+                    ui[self.status].set_text(
+                        0,
+                        if names.is_empty() {
+                            "Add Reference: nothing selected".to_owned()
+                        } else {
+                            format!("Added reference to {}", names.join(", "))
+                        },
+                    );
+                }
+            }
+            Msg::ContextMenu(point) => {
+                // The Solution Explorer takes clicks on its own nodes; anything else gets
+                // the editor's debugging menu.
+                if !self.solution_context_menu(ui, point) {
+                    self.update(Msg::EditorContextMenu(point), ui);
                 }
             }
             Msg::Class(node) => self.class_changed(ui, node),

@@ -1,10 +1,14 @@
 //! Bevel Studio through the harness: the default frame, the designer's selection and
 //! inspector, property editing, the project tree, and the View → Theme menu.
 
-use bevel::{DockSide, Key, MenuPreviewEvent, Modifiers, Point, TooltipOptions, testing::Harness};
+use bevel::{
+    DockSide, FileDialogAction, Key, MenuPreviewEvent, Modifiers, Point, TooltipOptions,
+    testing::Harness,
+};
 
 use super::{
     CPP_SOURCE, HEADER_SOURCE, Ide, Msg, Severity, ThemeChoice, WINDOW, dock_pins, outline,
+    project::ProjectCommand,
 };
 use std::time::Duration;
 
@@ -149,6 +153,157 @@ fn the_project_tree_switches_code_pages() {
     h.send(Msg::Project(Some(form)));
     assert_eq!(h.ui()[dock].active_document_id(), Some("form"));
     assert_eq!(h.app().selected, 0);
+}
+
+/// The desktop point at the middle of a Project Manager row (group row 0, project row 1).
+fn project_row(h: &mut Harness<Ide>, row: i32) -> Point {
+    let project = h.app().project;
+    let rect = h
+        .widget_rect(project)
+        .expect("the project tree is laid out");
+    Point::new(rect.x + 60, rect.y + 2 + 16 * row + 8)
+}
+
+#[test]
+fn project_manager_toolbar_and_context_menu_open_entries() {
+    let mut h = harness();
+    let (project, dock) = (h.app().project, h.app().dock);
+    // The tree carries CB5's shape: group, executable, unit, header and form.
+    let root = h.ui()[project].roots()[0];
+    assert_eq!(h.ui()[project].key(root), Some("group"));
+    let group = h.ui()[project].find("group").unwrap();
+    let project_node = h.ui()[project].find("project").unwrap();
+    let cpp = h.ui()[project].find("cpp").unwrap();
+    assert_eq!(h.ui()[project].parent(project_node), Some(group));
+    assert_eq!(h.ui()[project].parent(cpp), Some(project_node));
+    let header = h.ui()[project].find("header").unwrap();
+    assert_eq!(h.ui()[project].parent(header), Some(cpp));
+
+    // A context-menu Open activates the unit's .cpp.
+    h.send(Msg::ProjectMenu(ProjectCommand::Open, "cpp".to_owned()));
+    assert_eq!(h.ui()[dock].active_document_id(), Some("cpp"));
+    // Save clears the modified marker.
+    h.send(Msg::CodeChanged(0));
+    let cpp_node = h.ui()[project].find("cpp").unwrap();
+    assert!(h.ui()[project].is_bold(cpp_node), "a modified unit is bold");
+    h.send(Msg::ProjectMenu(ProjectCommand::Save, "cpp".to_owned()));
+    let cpp_node = h.ui()[project].find("cpp").unwrap();
+    assert!(!h.ui()[project].is_bold(cpp_node));
+    // Remove From Project drops the file from the model and the tree.
+    h.send(Msg::ProjectMenu(
+        ProjectCommand::Remove,
+        "header".to_owned(),
+    ));
+    assert!(h.ui()[project].find("header").is_none());
+    assert_eq!(h.app().project_model.units.len(), 0);
+}
+
+#[test]
+fn project_manager_renames_in_place() {
+    let mut h = harness();
+    let (project, panel) = (h.app().project, h.app().project_panel);
+    h.ui().activate_panel(panel);
+    h.render();
+    h.send(Msg::ProjectMenu(
+        ProjectCommand::Rename,
+        "header".to_owned(),
+    ));
+    let header = h.ui()[project].find("header").unwrap();
+    assert_eq!(h.ui()[project].editing(), Some(header));
+    h.focus_widget(project);
+    h.type_text("Unit9.h");
+    h.press_key(Key::Enter, Modifiers::NONE);
+    let unit = h.app().project_model.units[0].clone();
+    assert_eq!(unit.header, "Unit9.h");
+    let header_doc = unit.header_doc;
+    assert_eq!(h.ui()[header_doc].title(), "Unit9.h");
+    let code_cpp = h.app().code_cpp;
+    assert!(
+        h.ui()[code_cpp].text().contains("#include \"Unit9.h\""),
+        "the .cpp include follows the header"
+    );
+    let header_node = h.ui()[project].find("header").unwrap();
+    assert_eq!(h.ui()[project].caption(header_node), Some("Unit9.h"));
+
+    // Renaming the .cpp renames its tab too; Esc leaves everything alone.
+    h.send(Msg::ProjectMenu(ProjectCommand::Rename, "cpp".to_owned()));
+    h.type_text("Main.cpp");
+    h.press_key(Key::Enter, Modifiers::NONE);
+    let cpp_doc = h.app().project_model.units[0].cpp_doc;
+    assert_eq!(h.ui()[cpp_doc].title(), "Main.cpp");
+    assert_eq!(h.app().project_model.units[0].cpp, "Main.cpp");
+}
+
+#[test]
+fn remove_from_project_dialog_lists_and_removes_rows() {
+    let mut h = harness();
+    h.send(Msg::ProjectMenu(
+        ProjectCommand::RemoveDialog,
+        "project".to_owned(),
+    ));
+    h.render();
+    let (rows, list) = {
+        let dialog = h.app().remove_dialog.as_ref().expect("the dialog is open");
+        assert_eq!(dialog.rows()[0].unit, "Unit1.cpp");
+        assert_eq!(dialog.rows()[0].form, "Form1");
+        (dialog.rows().to_vec(), dialog.list())
+    };
+    h.ui()[list].select(Some(0));
+    let selected = h.ui()[list].selected_rows();
+    let keys: Vec<String> = selected
+        .into_iter()
+        .map(|row| rows[row].key.clone())
+        .collect();
+    assert_eq!(keys, ["cpp".to_owned()]);
+    h.assert_snapshot("ide_remove_from_project");
+    h.send(Msg::RemoveResult(bevel::ModalResult::Ok));
+    assert!(h.app().remove_dialog.is_none());
+    assert!(h.app().project_model.units.is_empty());
+    let project = h.app().project;
+    assert!(h.ui()[project].find("cpp").is_none());
+}
+
+#[test]
+fn add_uses_the_open_dialog_and_adds_a_file() {
+    let mut h = harness();
+    h.send(Msg::ProjectMenu(ProjectCommand::Add, "project".to_owned()));
+    h.render();
+    let dialog = h.app().file.as_ref().expect("the Open dialog is open");
+    assert_eq!(dialog.directory(), "/Documents/Projects");
+    let row = dialog
+        .visible_entries()
+        .iter()
+        .position(|entry| entry.name == "plan.txt")
+        .expect("the demo project folder has plan.txt");
+    h.send(Msg::FileDialog(FileDialogAction::Activate(row)));
+    assert!(h.app().file.is_none());
+    assert_eq!(h.app().project_model.files.len(), 1);
+    assert_eq!(h.app().project_model.files[0].name, "plan.txt");
+    let key = h.app().project_model.files[0].key.clone();
+    let project = h.app().project;
+    let node = h.ui()[project].find(&key).expect("the file is in the tree");
+    assert_eq!(h.ui()[project].caption(node), Some("plan.txt"));
+}
+
+#[test]
+fn project_manager_menu_renders_in_every_theme() {
+    let mut h = harness();
+    let panel = h.app().project_panel;
+    h.ui().activate_panel(panel);
+    h.render();
+    let point = project_row(&mut h, 0);
+    h.right_click(point);
+    h.render();
+    assert_eq!(h.ui().popup_count(), 1, "the project menu is open");
+    h.assert_snapshot("ide_project_menu");
+    h.press_key(Key::Escape, Modifiers::NONE);
+    h.send(Msg::Theme(ThemeChoice::Xp));
+    h.right_click(point);
+    h.assert_snapshot("ide_project_menu_xp");
+    h.press_key(Key::Escape, Modifiers::NONE);
+    h.send(Msg::Theme(ThemeChoice::Vista));
+    h.right_click(point);
+    h.assert_snapshot("ide_project_menu_vista");
 }
 
 #[test]
@@ -588,7 +743,9 @@ fn typed_arguments_open_code_parameters() {
 #[test]
 fn the_font_and_colour_dialogs_write_the_inspector() {
     let mut h = harness();
-    let form_doc = h.app().form_doc;
+    let form_doc = h.app().project_model.units[0]
+        .form_doc
+        .expect("the main form document");
     h.ui().activate_panel(form_doc);
     h.render();
     let point = design_point(&mut h, 1);
@@ -1482,7 +1639,7 @@ fn the_outline_scans_the_demo_sources() {
     );
     assert_eq!(header.member("Form1", "Button1").map(|m| m.line), Some(11));
     let cpp = outline::scan(outline::Language::Cpp, &CPP_SOURCE.join("\r\n"));
-    assert_eq!(cpp.includes[0].text, "#include \"studio.h\"");
+    assert_eq!(cpp.includes[0].text, "#include \"Unit1.h\"");
     for name in [
         "Button1Click",
         "FormCreate",

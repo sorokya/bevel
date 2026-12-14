@@ -6,6 +6,7 @@ use bevel::{DockSide, Key, Modifiers, Point, PropertyKind, TooltipOptions, testi
 
 use super::{
     ClassSort, Msg, Severity, ThemeChoice, WINDOW, Workbench, line_of, line_offset, outline,
+    solution::{ProjectCommand as SolutionCommand, ReferenceAction},
 };
 use std::time::Duration;
 
@@ -161,6 +162,266 @@ fn the_solution_tree_switches_documents_and_properties() {
     h.send(Msg::Project(Some(project)));
     let status = h.app().status;
     assert_eq!(h.ui()[status].text(0), Some("Solution Explorer"));
+}
+
+#[test]
+fn show_all_files_reveals_dimmed_hidden_entries() {
+    let mut h = harness();
+    let solution = h.app().solution;
+    assert!(h.ui()[solution].find("resx").is_none(), "resx is hidden");
+    assert!(h.ui()[solution].find("bin").is_none());
+    h.send(Msg::ShowAllFiles);
+    let resx = h.ui()[solution].find("resx").expect("resx is shown");
+    assert!(h.ui()[solution].is_dimmed(resx));
+    let bin = h.ui()[solution].find("bin").expect("bin is shown");
+    let obj = h.ui()[solution].find("obj").expect("obj is shown");
+    assert!(h.ui()[solution].is_dimmed(bin) && h.ui()[solution].is_dimmed(obj));
+    let status = h.app().status;
+    assert_eq!(
+        h.ui()[status].text(0),
+        Some("Show All Files: hidden files are listed")
+    );
+    h.assert_snapshot("workbench_show_all_files");
+    h.send(Msg::ShowAllFiles);
+    assert!(h.ui()[solution].find("resx").is_none());
+    assert!(h.ui()[solution].find("bin").is_none());
+}
+
+#[test]
+fn solution_renames_in_place_with_enter_and_escape() {
+    let mut h = harness();
+    let (solution, panel) = (h.app().solution, h.app().solution_panel);
+    h.ui().activate_panel(panel);
+    h.render();
+    let form1 = h.ui()[solution].find("form1").unwrap();
+    h.ui()[solution].select(Some(form1));
+    h.focus_widget(solution);
+    h.press_key(Key::F(2), Modifiers::NONE);
+    assert_eq!(h.ui()[solution].editing(), Some(form1));
+    h.type_text("MainForm.cs");
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert_eq!(h.app().solution_model.files[0].name, "MainForm.cs");
+    let form1 = h.ui()[solution].find("form1").unwrap();
+    assert_eq!(h.ui()[solution].caption(form1), Some("MainForm.cs"));
+
+    // Esc cancels a rename.
+    h.press_key(Key::F(2), Modifiers::NONE);
+    h.type_text("Discarded.cs");
+    h.press_key(Key::Escape, Modifiers::NONE);
+    assert_eq!(h.app().solution_model.files[0].name, "MainForm.cs");
+}
+
+#[test]
+fn solution_context_commands_change_model_tree_and_tabs() {
+    let mut h = harness();
+    let (solution, outer) = (h.app().solution, h.app().outer);
+    h.send(Msg::ProjectMenu(
+        SolutionCommand::ViewCode,
+        "form1".to_owned(),
+    ));
+    assert_eq!(h.ui()[outer].active_document_id(), Some("code"));
+    h.send(Msg::ProjectMenu(
+        SolutionCommand::ViewDesigner,
+        "form1".to_owned(),
+    ));
+    assert_eq!(h.ui()[outer].active_document_id(), Some("designer"));
+    h.send(Msg::ProjectMenu(
+        SolutionCommand::Open,
+        "assembly".to_owned(),
+    ));
+    assert_eq!(h.ui()[outer].active_document_id(), Some("code"));
+
+    // Properties on a file switches the Properties window to its four rows.
+    h.send(Msg::ProjectMenu(
+        SolutionCommand::Properties,
+        "assembly".to_owned(),
+    ));
+    assert_eq!(h.app().property_file.as_deref(), Some("assembly"));
+    let properties = h.app().properties;
+    let action = h.ui()[properties]
+        .row_by_id(super::prop::FILE_ACTION)
+        .expect("Build Action row");
+    assert_eq!(action.display_text(), "Compile");
+    let path = h.ui()[properties]
+        .row_by_id(super::prop::FILE_PATH)
+        .expect("Full Path row");
+    assert!(path.display_text().ends_with("AssemblyInfo.cs"));
+
+    // Add → New Folder and Add Reference create model entries and tree nodes.
+    h.send(Msg::ProjectMenu(
+        SolutionCommand::Add(2),
+        "project".to_owned(),
+    ));
+    assert!(h.ui()[solution].find("folder1").is_some());
+    assert_eq!(h.app().solution_model.folders[0].name, "New Folder 1");
+    h.send(Msg::ProjectMenu(
+        SolutionCommand::SetStartup,
+        "project".to_owned(),
+    ));
+    assert_eq!(h.app().solution_model.startup, "BevelApp1");
+
+    // Exclude and Delete take files out of the project.
+    h.send(Msg::ProjectMenu(
+        SolutionCommand::Exclude,
+        "assembly".to_owned(),
+    ));
+    assert!(h.ui()[solution].find("assembly").is_none());
+    assert!(
+        h.app()
+            .solution_model
+            .files
+            .iter()
+            .any(|file| file.key == "assembly" && file.excluded)
+    );
+    h.send(Msg::ProjectMenu(
+        SolutionCommand::Delete,
+        "config".to_owned(),
+    ));
+    assert!(h.ui()[solution].find("config").is_none());
+    assert!(
+        h.app()
+            .solution_model
+            .files
+            .iter()
+            .all(|file| file.key != "config")
+    );
+
+    // Remove the project's entries; Refresh rebuilds the tree from the model.
+    h.send(Msg::ProjectMenu(
+        SolutionCommand::Remove,
+        "project".to_owned(),
+    ));
+    assert!(h.app().solution_model.files.is_empty());
+    h.send(Msg::ProjectMenu(
+        SolutionCommand::Refresh,
+        "project".to_owned(),
+    ));
+    assert!(h.ui()[solution].find("form1").is_none());
+}
+
+#[test]
+fn add_reference_dialog_lists_tabs_and_updates_the_references_node() {
+    let mut h = harness();
+    h.send(Msg::ProjectMenu(
+        SolutionCommand::AddReference,
+        "project".to_owned(),
+    ));
+    h.render();
+    let (pages, list, selected) = {
+        let dialog = h
+            .app()
+            .reference_dialog
+            .as_ref()
+            .expect("the dialog is open");
+        (dialog.pages(), dialog.list(0), dialog.selected_list())
+    };
+    assert_eq!(h.ui()[pages].active_page(), 0);
+    assert_eq!(h.ui()[list].columns().len(), 3);
+    // The .NET tab's System.Windows.Forms and System.Xml rows are both highlighted.
+    h.ui()[list].set_row_selected(3, true);
+    h.ui()[list].set_row_selected(4, true);
+    h.send(Msg::Reference(ReferenceAction::Select));
+    assert_eq!(h.ui()[selected].len(), 2);
+    assert_eq!(h.ui()[selected].columns().len(), 3);
+    assert_eq!(h.ui()[selected].item(0).caption(), "System.Windows.Forms");
+    assert_eq!(h.ui()[selected].item(0).text(1), ".NET Assembly");
+    assert_eq!(h.ui()[selected].item(0).text(2), "Framework");
+    h.assert_snapshot("workbench_add_reference");
+    // Remove the first selected component; OK keeps the remaining one.
+    h.ui()[selected].select(Some(0));
+    h.send(Msg::Reference(ReferenceAction::Remove));
+    assert_eq!(h.ui()[selected].len(), 1);
+    assert_eq!(h.ui()[selected].item(0).caption(), "System.Xml");
+    h.send(Msg::ReferenceResult(bevel::ModalResult::Ok));
+    h.render();
+    assert!(h.app().reference_dialog.is_none());
+    let solution = h.app().solution;
+    assert!(h.ui()[solution].find("ref-System.Xml").is_some());
+    let references = h.ui()[solution].find("references").unwrap();
+    assert_eq!(
+        h.ui()[solution].children(references).unwrap().len(),
+        5,
+        "only the remaining selected component was added"
+    );
+}
+
+#[test]
+fn add_reference_dialog_fits_its_contents_in_every_theme() {
+    let mut h = harness();
+    for theme in [ThemeChoice::Classic, ThemeChoice::Xp, ThemeChoice::Vista] {
+        h.send(Msg::Theme(theme));
+        h.send(Msg::ProjectMenu(
+            SolutionCommand::AddReference,
+            "project".to_owned(),
+        ));
+        h.render();
+        let (form, pages, label, lists, selected, controls) = {
+            let dialog = h
+                .app()
+                .reference_dialog
+                .as_ref()
+                .expect("the dialog is open");
+            (
+                dialog.form(),
+                dialog.pages(),
+                dialog.label(),
+                [dialog.list(0), dialog.list(1), dialog.list(2)],
+                dialog.selected_list(),
+                dialog.controls().to_vec(),
+            )
+        };
+        let outer = h.form_rect(form).expect("the dialog is placed");
+        let client = super::find_files::client_rect(outer, h.ui().theme());
+        let mut rects = vec![
+            h.widget_rect(pages).expect("the tabs are laid out"),
+            h.widget_rect(label).expect("the label is laid out"),
+            h.widget_rect(selected)
+                .expect("the selected list is laid out"),
+        ];
+        for (tab, handle) in lists.into_iter().enumerate() {
+            h.ui()[pages].set_active_page(tab);
+            h.render();
+            rects.push(h.widget_rect(handle).expect("a component list is laid out"));
+        }
+        for handle in controls {
+            rects.push(h.widget_rect(handle).expect("a button is laid out"));
+        }
+        for rect in &rects {
+            assert!(
+                rect.x >= client.x
+                    && rect.y >= client.y
+                    && rect.right() <= client.right()
+                    && rect.bottom() <= client.bottom(),
+                "{theme:?}: {rect:?} is outside the client {client:?}"
+            );
+        }
+        let bottom = rects.iter().map(|rect| rect.bottom()).max().unwrap();
+        assert!(
+            client.bottom() - bottom >= 7,
+            "{theme:?}: only {} px below the buttons",
+            client.bottom() - bottom
+        );
+        h.send(Msg::ReferenceResult(bevel::ModalResult::Cancel));
+    }
+}
+
+#[test]
+fn add_reference_dialog_renders_in_every_theme() {
+    let mut h = harness();
+    h.send(Msg::Theme(ThemeChoice::Xp));
+    h.send(Msg::ProjectMenu(
+        SolutionCommand::AddReference,
+        "project".to_owned(),
+    ));
+    h.render();
+    h.assert_snapshot("workbench_add_reference_xp");
+    h.send(Msg::ReferenceResult(bevel::ModalResult::Cancel));
+    h.send(Msg::Theme(ThemeChoice::Vista));
+    h.send(Msg::ProjectMenu(
+        SolutionCommand::AddReference,
+        "project".to_owned(),
+    ));
+    h.assert_snapshot("workbench_add_reference_vista");
 }
 
 #[test]
