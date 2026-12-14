@@ -188,7 +188,14 @@ impl<M: 'static> WidgetImpl<M> for Button<M> {
             PartState::Normal
         };
         let themed = cx.part("Button", "PushButton", state).is_some();
-        if themed {
+        // Vista's hovering default button keeps the default ring but swaps its cyan inner
+        // ring and cream face for the measured hot blue glass (captured on 05's OK).
+        let hot_default = self.default
+            && self.hovered
+            && !self.pushed
+            && self.base.enabled
+            && cx.nine_slice_named("Button.PushButton.HotDefault", cx.rect);
+        if !hot_default && themed {
             // XP's measured button box has a one-pixel outer glow just outside the dark
             // border; the art is drawn inflated so the glow sits outside the layout
             // rectangle. Classic and Vista have a zero halo and are unchanged.

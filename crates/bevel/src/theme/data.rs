@@ -133,6 +133,10 @@ pub struct ThemeMetrics {
     /// resizable frame width. Vista's 9 px frame hides 8 px of the caption, leaving 20.
     #[serde(default)]
     pub maximized_caption_height: i32,
+    /// The visible top offset of a maximized window's caption buttons; 0 moves them up by
+    /// the off-screen frame. Vista's maximized Notepad keeps them two rows down.
+    #[serde(default)]
+    pub maximized_caption_button_top: i32,
     /// A fixed dialog's border width; Classic uses 3 pixels.
     #[serde(default = "default_fixed_border_width")]
     pub fixed_border_width: i32,
@@ -417,6 +421,7 @@ impl From<Metrics> for ThemeMetrics {
             border_width: metrics.border_width,
             caption_height: metrics.caption_height,
             maximized_caption_height: 0,
+            maximized_caption_button_top: 0,
             caption_button_width: metrics.caption_button_width,
             scrollbar_size: metrics.scrollbar_size,
             field_border: 2,

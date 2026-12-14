@@ -51,7 +51,7 @@ AtlasRecipe(
             ,
             RoundedRect(
                 rect: (x: 8, y: 8, width: 1, height: 111),
-                fill: Solid((role: "frame_band_inner", shade: 255)),
+                fill: Solid((role: "combo_border", shade: 255)),
             )
             ,
             RoundedRect(
@@ -102,7 +102,7 @@ AtlasRecipe(
             ,
             RoundedRect(
                 rect: (x: 8, y: 119, width: 1, height: 1),
-                fill: Solid((role: "frame_band_inner", shade: 255)),
+                fill: Solid((role: "combo_border", shade: 255)),
             )
             ,
             RoundedRect(
@@ -696,8 +696,6 @@ RoundedRect(
             ),
         ],
         "Window.MinimizeButton.Normal": [
-            // The normal Vista Basic caption buttons are full 28x15 glass plates, not just
-            // the glyph: measured #dfe8f2 -> #98b1cc -> #b7d0e9 -> #d9e7f4 on 40.
             RoundedRect(
                 rect: (x: 0, y: 0, width: 28, height: 15),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
@@ -711,31 +709,23 @@ RoundedRect(
                     direction: Vertical,
                     stops: [
                         (at: 0.0000, role: "cb_top"),
-                        (at: 0.1000, role: "cb_top", shade: 235),
-                        (at: 0.3800, role: "cb_pressed_top"),
-                        (at: 0.4600, role: "cb_pressed_bottom"),
-                        (at: 0.6000, role: "frame_band_inner"),
-                        (at: 0.8600, role: "frame_band_inner"),
-                        (at: 0.9700, role: "cb_top"),
+                        (at: 0.0385, role: "cb_top"),
+                        (at: 0.1150, role: "cb_pressed_top"),
+                        (at: 0.4230, role: "cb_pressed_bottom"),
+                        (at: 0.5000, role: "cap_grad_top"),
+                        (at: 0.8080, role: "combo_border"),
+                        (at: 0.8850, role: "frame_band_inner"),
+                        (at: 0.9620, role: "prog_track_bottom"),
                     ],
                 ),
             ),
+
             Pattern(
-                at: (9, 6),
-                rows: [
-                    "ooooooooo",
-                    "o#######o",
-                    "o#######o",
-                    "o%%%%%%%o",
-                    "ooooooooo",
-                ],
-                colors: {
-                    "o": (role: "cb_plate"),
-                    "#": (role: "cb_glyph"),
-                    "%": (role: "cb_glyph", shade: 220),
-                },
+                at: (8, 7),
+                rows: ["ooooooooooo", "o#########o", "o%%%%%%%%%o", "o&&&&&&&&&o", "ooooooooooo"],
+                colors: { "o": (role: "cb_plate"), "#": (role: "cb_glyph"), "%": (role: "cb_glyph", shade: 220), "&": (role: "cb_glyph", shade: 215) },
             ),
-        ],
+],
         "Window.MaximizeButton.Normal": [
             RoundedRect(
                 rect: (x: 0, y: 0, width: 28, height: 15),
@@ -750,34 +740,23 @@ RoundedRect(
                     direction: Vertical,
                     stops: [
                         (at: 0.0000, role: "cb_top"),
-                        (at: 0.1000, role: "cb_top", shade: 235),
-                        (at: 0.3800, role: "cb_pressed_top"),
-                        (at: 0.4600, role: "cb_pressed_bottom"),
-                        (at: 0.6000, role: "frame_band_inner"),
-                        (at: 0.8600, role: "frame_band_inner"),
-                        (at: 0.9700, role: "cb_top"),
+                        (at: 0.0385, role: "cb_top"),
+                        (at: 0.1150, role: "cb_pressed_top"),
+                        (at: 0.4230, role: "cb_pressed_bottom"),
+                        (at: 0.5000, role: "cap_grad_top"),
+                        (at: 0.8080, role: "combo_border"),
+                        (at: 0.8850, role: "frame_band_inner"),
+                        (at: 0.9620, role: "prog_track_bottom"),
                     ],
                 ),
             ),
+
             Pattern(
-                at: (9, 4),
-                rows: [
-                    ".........",
-                    "ooooooooo",
-                    "o#######o",
-                    "o#######o",
-                    "o#######o",
-                    "o#######o",
-                    "o#######o",
-                    "ooooooooo",
-                    ".........",
-                ],
-                colors: {
-                    "o": (role: "cb_plate"),
-                    "#": (role: "cb_glyph"),
-                },
+                at: (8, 3),
+                rows: [".#########.", "#WWWWWWWWW#", "#WWWWWWWWW#", "#WW#####WW#", "#WW#...#WW#", "#WW#####WW#", "#WWWWWWWWW#", "#WWWWWWWWW#", ".#########."],
+                colors: { "#": (role: "cb_plate"), "W": (role: "cb_glyph") },
             ),
-        ],
+],
         "Window.RestoreButton.Normal": [
             RoundedRect(
                 rect: (x: 0, y: 0, width: 28, height: 15),
@@ -792,34 +771,23 @@ RoundedRect(
                     direction: Vertical,
                     stops: [
                         (at: 0.0000, role: "cb_top"),
-                        (at: 0.1000, role: "cb_top", shade: 235),
-                        (at: 0.3800, role: "cb_pressed_top"),
-                        (at: 0.4600, role: "cb_pressed_bottom"),
-                        (at: 0.6000, role: "frame_band_inner"),
-                        (at: 0.8600, role: "frame_band_inner"),
-                        (at: 0.9700, role: "cb_top"),
+                        (at: 0.0385, role: "cb_top"),
+                        (at: 0.1150, role: "cb_pressed_top"),
+                        (at: 0.4230, role: "cb_pressed_bottom"),
+                        (at: 0.5000, role: "cap_grad_top"),
+                        (at: 0.8080, role: "combo_border"),
+                        (at: 0.8850, role: "frame_band_inner"),
+                        (at: 0.9620, role: "prog_track_bottom"),
                     ],
                 ),
             ),
+
             Pattern(
                 at: (9, 4),
-                rows: [
-                    "oooooo...",
-                    "oooooo...",
-                    "o##oooooo",
-                    "o##oooooo",
-                    "o##o####o",
-                    "oooo####o",
-                    "...o####o",
-                    "...oooooo",
-                    ".........",
-                ],
-                colors: {
-                    "o": (role: "cb_plate"),
-                    "#": (role: "cb_glyph"),
-                },
+                rows: ["oooooo...", "oooooo...", "o##oooooo", "o##oooooo", "o##o####o", "oooo####o", "...o####o", "...oooooo", "........."],
+                colors: { "o": (role: "cb_plate"), "#": (role: "cb_glyph") },
             ),
-        ],
+],
         "Window.CloseButton.Normal": [
             RoundedRect(
                 rect: (x: 0, y: 0, width: 28, height: 15),
@@ -833,39 +801,23 @@ RoundedRect(
                     rect: (x: 1, y: 1, width: 26, height: 13),
                     direction: Vertical,
                     stops: [
-                        (at: 0.0000, role: "close_top"),
-                        (at: 0.1000, role: "close_upper"),
-                        (at: 0.4200, role: "close_ramp"),
-                        (at: 0.4600, role: "close_face"),
-                        (at: 0.5500, role: "close_face"),
-                        (at: 0.8000, role: "close_lower"),
-                        (at: 0.9700, role: "close_bottom"),
+                        (at: 0.0385, role: "close_top"),
+                        (at: 0.1150, role: "close_upper"),
+                        (at: 0.4230, role: "close_ramp"),
+                        (at: 0.5000, role: "close_face"),
+                        (at: 0.6540, role: "close_face"),
+                        (at: 0.8080, role: "close_lower"),
+                        (at: 0.9620, role: "close_bottom"),
                     ],
                 ),
             ),
-            // 11x11 white X with a 1 px dark outline, measured from the 41 capture; the two
-            // arms are identical (the earlier 11x9 shape was not symmetric).
+
             Pattern(
-                at: (8, 2),
-                rows: [
-                    "###.....###",
-                    "#W#.....#W#",
-                    ".#W#...#W#.",
-                    "..#W#.#W#..",
-                    "...#WWW#...",
-                    "....#W#....",
-                    "...#WWW#...",
-                    "..#W#.#W#..",
-                    ".#W#...#W#.",
-                    "#W#.....#W#",
-                    "###.....###",
-                ],
-                colors: {
-                    "W": (role: "close_glyph"),
-                    "#": (role: "close_plate"),
-                },
+                at: (8, 3),
+                rows: [".###.#.###.", "#WWW#.#WWW#", ".#WWW#WWW#.", "..#WWWWW#..", "...#WWW#...", "..#WWWWW#..", ".#WWW#WWW#.", "#WWW#.#WWW#", ".###.#.###."],
+                colors: { "W": (role: "close_glyph"), "#": (role: "close_plate") },
             ),
-        ],
+],
         "Window.HelpButton.Normal": [
             RoundedRect(
                 rect: (x: 0, y: 0, width: 28, height: 15),
@@ -880,39 +832,28 @@ RoundedRect(
                     direction: Vertical,
                     stops: [
                         (at: 0.0000, role: "cb_top"),
-                        (at: 0.1000, role: "cb_top", shade: 235),
-                        (at: 0.3800, role: "cb_pressed_top"),
-                        (at: 0.4600, role: "cb_pressed_bottom"),
-                        (at: 0.6000, role: "frame_band_inner"),
-                        (at: 0.8600, role: "frame_band_inner"),
-                        (at: 0.9700, role: "cb_top"),
+                        (at: 0.0385, role: "cb_top"),
+                        (at: 0.1150, role: "cb_pressed_top"),
+                        (at: 0.4230, role: "cb_pressed_bottom"),
+                        (at: 0.5000, role: "cap_grad_top"),
+                        (at: 0.8080, role: "combo_border"),
+                        (at: 0.8850, role: "frame_band_inner"),
+                        (at: 0.9620, role: "prog_track_bottom"),
                     ],
                 ),
             ),
+
             Pattern(
                 at: (9, 4),
-                rows: [
-                    "..#####..",
-                    ".##...##.",
-                    "##.....##",
-                    ".......##",
-                    "......##.",
-                    ".....##..",
-                    "....##...",
-                    ".........",
-                    "....##...",
-                ],
-                colors: {
-                    "#": (role: "cb_plate"),
-                },
+                rows: ["..#####..", ".##...##.", "##.....##", ".......##", "......##.", ".....##..", "....##...", ".........", "....##..."],
+                colors: { "#": (role: "cb_plate") },
             ),
-        ],
+],
         "Window.MinimizeButton.Hot": [
-            // The 43 capture's hovered minimize button is indistinguishable from normal.
             RoundedRect(
                 rect: (x: 0, y: 0, width: 28, height: 15),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                fill: Solid((role: "cb_pressed_border")),
+                fill: Solid((role: "cb_hot_border")),
             ),
             RoundedRect(
                 rect: (x: 1, y: 1, width: 26, height: 13),
@@ -921,409 +862,283 @@ RoundedRect(
                     rect: (x: 1, y: 1, width: 26, height: 13),
                     direction: Vertical,
                     stops: [
-                        (at: 0.0000, role: "cb_top"),
-                        (at: 0.1000, role: "cb_top", shade: 235),
-                        (at: 0.3800, role: "cb_pressed_top"),
-                        (at: 0.4600, role: "cb_pressed_bottom"),
-                        (at: 0.6000, role: "frame_band_inner"),
-                        (at: 0.8600, role: "frame_band_inner"),
-                        (at: 0.9700, role: "cb_top"),
+                        (at: 0.0385, role: "cb_hot_top"),
+                        (at: 0.4230, role: "combo_hot_border"),
+                        (at: 0.5000, role: "close_single_top"),
+                        (at: 0.5770, role: "combo_open_border"),
+                        (at: 0.7310, role: "combo_open_border"),
+                        (at: 0.9620, role: "cb_hot_bottom"),
                     ],
                 ),
             ),
+
             Pattern(
-                at: (9, 6),
-                rows: [
-                    "ooooooooo",
-                    "o#######o",
-                    "o#######o",
-                    "o%%%%%%%o",
-                    "ooooooooo",
-                ],
-                colors: {
-                    "o": (role: "cb_plate"),
-                    "#": (role: "cb_glyph"),
-                    "%": (role: "cb_glyph", shade: 220),
-                },
+                at: (8, 7),
+                rows: ["ooooooooooo", "o#########o", "o%%%%%%%%%o", "o&&&&&&&&&o", "ooooooooooo"],
+                colors: { "o": (role: "cb_plate"), "#": (role: "cb_glyph"), "%": (role: "cb_glyph", shade: 220), "&": (role: "cb_glyph", shade: 215) },
             ),
-        ],
+],
         "Window.MaximizeButton.Hot": [
-RoundedRect(
+            RoundedRect(
                 rect: (x: 0, y: 0, width: 28, height: 15),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Solid((role: "cb_hot_border")),
             ),
-RoundedRect(
+            RoundedRect(
                 rect: (x: 1, y: 1, width: 26, height: 13),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Gradient(
                     rect: (x: 1, y: 1, width: 26, height: 13),
                     direction: Vertical,
                     stops: [
-                        (at: 0.000000, role: "cb_hot_top"),
-                        (at: 0.250000, role: "cb_hot_bottom"),
+                        (at: 0.0385, role: "cb_hot_top"),
+                        (at: 0.4230, role: "combo_hot_border"),
+                        (at: 0.5000, role: "close_single_top"),
+                        (at: 0.5770, role: "combo_open_border"),
+                        (at: 0.7310, role: "combo_open_border"),
+                        (at: 0.9620, role: "cb_hot_bottom"),
                     ],
                 ),
             ),
-RoundedRect(
-                rect: (x: 8, y: 3, width: 11, height: 9),
-                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
-                fill: Solid((role: "cb_top")),
+
+            Pattern(
+                at: (8, 3),
+                rows: [".#########.", "#WWWWWWWWW#", "#WWWWWWWWW#", "#WW#####WW#", "#WW#...#WW#", "#WW#####WW#", "#WWWWWWWWW#", "#WWWWWWWWW#", ".#########."],
+                colors: { "#": (role: "cb_plate"), "W": (role: "cb_glyph") },
             ),
-Pattern(
-                at: (9, 3),
-                rows: [
-                    ".........",
-                    "ooooooooo",
-                    "ooooooooo",
-                    "o#######o",
-                    "o#######o",
-                    "o#######o",
-                    "o#######o",
-                    "ooooooooo",
-                    ".........",
-                ],
-                colors: {
-                    "o": (role: "cb_plate"),
-                    "#": (role: "cb_glyph"),
-                },
-            ),
-        ],
+],
         "Window.RestoreButton.Hot": [
-RoundedRect(
+            RoundedRect(
                 rect: (x: 0, y: 0, width: 28, height: 15),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Solid((role: "cb_hot_border")),
             ),
-RoundedRect(
+            RoundedRect(
                 rect: (x: 1, y: 1, width: 26, height: 13),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Gradient(
                     rect: (x: 1, y: 1, width: 26, height: 13),
                     direction: Vertical,
                     stops: [
-                        (at: 0.000000, role: "cb_hot_top"),
-                        (at: 0.250000, role: "cb_hot_bottom"),
+                        (at: 0.0385, role: "cb_hot_top"),
+                        (at: 0.4230, role: "combo_hot_border"),
+                        (at: 0.5000, role: "close_single_top"),
+                        (at: 0.5770, role: "combo_open_border"),
+                        (at: 0.7310, role: "combo_open_border"),
+                        (at: 0.9620, role: "cb_hot_bottom"),
                     ],
                 ),
             ),
-RoundedRect(
-                rect: (x: 8, y: 3, width: 11, height: 9),
-                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
-                fill: Solid((role: "cb_top")),
+
+            Pattern(
+                at: (9, 4),
+                rows: ["oooooo...", "oooooo...", "o##oooooo", "o##oooooo", "o##o####o", "oooo####o", "...o####o", "...oooooo", "........."],
+                colors: { "o": (role: "cb_plate"), "#": (role: "cb_glyph") },
             ),
-Pattern(
-                at: (9, 3),
-                rows: [
-                    "oooooo...",
-                    "oooooo...",
-                    "o##oooooo",
-                    "o##oooooo",
-                    "o##o####o",
-                    "oooo####o",
-                    "...o####o",
-                    "...oooooo",
-                    ".........",
-                ],
-                colors: {
-                    "o": (role: "cb_plate"),
-                    "#": (role: "cb_glyph"),
-                },
-            ),
-        ],
+],
         "Window.CloseButton.Hot": [
-RoundedRect(
+            RoundedRect(
                 rect: (x: 0, y: 0, width: 28, height: 15),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                fill: Solid((role: "close_hot_border")),
+                fill: Solid((role: "close_border")),
             ),
-RoundedRect(
+            RoundedRect(
                 rect: (x: 1, y: 1, width: 26, height: 13),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Gradient(
                     rect: (x: 1, y: 1, width: 26, height: 13),
                     direction: Vertical,
                     stops: [
-                        (at: 0.000000, role: "close_hot_top"),
-                        (at: 0.100000, role: "close_hot_top", shade: 245),
-                        (at: 0.420000, role: "close_hot_top", shade: 225),
-                        (at: 0.460000, role: "close_hot_face"),
-                        (at: 0.550000, role: "close_hot_face"),
-                        (at: 0.800000, role: "close_hot_face", shade: 160),
-                        (at: 0.970000, role: "close_hot_bottom"),
+                        (at: 0.0385, role: "close_hot_top"),
+                        (at: 0.1150, role: "close_hot_top", shade: 242),
+                        (at: 0.4230, role: "close_ramp"),
+                        (at: 0.5000, role: "close_hot_face"),
+                        (at: 0.6540, role: "close_hot_face"),
+                        (at: 0.9620, role: "close_hot_bottom"),
                     ],
                 ),
             ),
-Pattern(
-                at: (8, 2),
-                rows: [
-                    "###.....###",
-                    "#W#.....#W#",
-                    ".#W#...#W#.",
-                    "..#W#.#W#..",
-                    "...#WWW#...",
-                    "....#W#....",
-                    "...#WWW#...",
-                    "..#W#.#W#..",
-                    ".#W#...#W#.",
-                    "#W#.....#W#",
-                    "###.....###",
-                ],
-                colors: {
-                    "W": (role: "close_glyph"),
-                    "#": (role: "close_plate"),
-                },
+
+            Pattern(
+                at: (8, 3),
+                rows: [".###.#.###.", "#WWW#.#WWW#", ".#WWW#WWW#.", "..#WWWWW#..", "...#WWW#...", "..#WWWWW#..", ".#WWW#WWW#.", "#WWW#.#WWW#", ".###.#.###."],
+                colors: { "W": (role: "close_glyph"), "#": (role: "close_plate") },
             ),
-        ],
+],
         "Window.HelpButton.Hot": [
-RoundedRect(
+            RoundedRect(
                 rect: (x: 0, y: 0, width: 28, height: 15),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Solid((role: "cb_hot_border")),
             ),
-RoundedRect(
+            RoundedRect(
                 rect: (x: 1, y: 1, width: 26, height: 13),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Gradient(
                     rect: (x: 1, y: 1, width: 26, height: 13),
                     direction: Vertical,
                     stops: [
-                        (at: 0.000000, role: "cb_hot_top"),
-                        (at: 0.250000, role: "cb_hot_bottom"),
+                        (at: 0.0385, role: "cb_hot_top"),
+                        (at: 0.4230, role: "combo_hot_border"),
+                        (at: 0.5000, role: "close_single_top"),
+                        (at: 0.5770, role: "combo_open_border"),
+                        (at: 0.7310, role: "combo_open_border"),
+                        (at: 0.9620, role: "cb_hot_bottom"),
                     ],
                 ),
             ),
-RoundedRect(
-                rect: (x: 10, y: 3, width: 9, height: 9),
-                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
-                fill: Solid((role: "cb_top")),
-                border: (role: "sb_border", width: 1),
+
+            Pattern(
+                at: (9, 4),
+                rows: ["..#####..", ".##...##.", "##.....##", ".......##", "......##.", ".....##..", "....##...", ".........", "....##..."],
+                colors: { "#": (role: "cb_plate") },
             ),
-Pattern(
-                at: (10, 3),
-                rows: [
-                    "..#####..",
-                    ".##...##.",
-                    "##.....##",
-                    ".......##",
-                    "......##.",
-                    ".....##..",
-                    "....##...",
-                    ".........",
-                    "....##...",
-                ],
-                colors: {
-                    "#": (role: "cb_plate"),
-                },
-            ),
-        ],
+],
         "Window.MinimizeButton.Pressed": [
-RoundedRect(
+            RoundedRect(
                 rect: (x: 0, y: 0, width: 28, height: 15),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                fill: Solid((role: "cb_pressed_border")),
+                fill: Solid((role: "cap_bottom_line")),
             ),
-RoundedRect(
+            RoundedRect(
                 rect: (x: 1, y: 1, width: 26, height: 13),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Gradient(
                     rect: (x: 1, y: 1, width: 26, height: 13),
                     direction: Vertical,
                     stops: [
-                        (at: 0.0000, role: "cb_pressed_top"),
-                        (at: 1.0000, role: "cb_pressed_bottom"),
+                        (at: 0.0385, role: "menu_bar_line"),
+                        (at: 0.1150, role: "prog_track_border"),
+                        (at: 0.4230, role: "close_single_bottom"),
+                        (at: 0.5000, role: "cap_tr_aa"),
+                        (at: 0.8080, role: "close_single_face"),
+                        (at: 0.9620, role: "close_hot_border"),
                     ],
                 ),
             ),
-RoundedRect(
-                rect: (x: 8, y: 7, width: 11, height: 5),
-                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
-                fill: Solid((role: "cb_top")),
-                border: (role: "sb_border", width: 1),
+
+            Pattern(
+                at: (8, 7),
+                rows: ["ooooooooooo", "o#########o", "o%%%%%%%%%o", "o&&&&&&&&&o", "ooooooooooo"],
+                colors: { "o": (role: "cb_plate"), "#": (role: "cb_glyph"), "%": (role: "cb_glyph", shade: 220), "&": (role: "cb_glyph", shade: 215) },
             ),
-Pattern(
-                at: (10, 7),
-                rows: [
-                    "ooooooo",
-                    "#######",
-                    "ooooooo",
-                ],
-                colors: {
-                    "o": (role: "cb_plate"),
-                    "#": (role: "cb_glyph"),
-                },
-            ),
-        ],
+],
         "Window.MaximizeButton.Pressed": [
-RoundedRect(
+            RoundedRect(
                 rect: (x: 0, y: 0, width: 28, height: 15),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                fill: Solid((role: "cb_pressed_border")),
+                fill: Solid((role: "cap_bottom_line")),
             ),
-RoundedRect(
+            RoundedRect(
                 rect: (x: 1, y: 1, width: 26, height: 13),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Gradient(
                     rect: (x: 1, y: 1, width: 26, height: 13),
                     direction: Vertical,
                     stops: [
-                        (at: 0.0000, role: "cb_pressed_top"),
-                        (at: 1.0000, role: "cb_pressed_bottom"),
+                        (at: 0.0385, role: "menu_bar_line"),
+                        (at: 0.1150, role: "prog_track_border"),
+                        (at: 0.4230, role: "close_single_bottom"),
+                        (at: 0.5000, role: "cap_tr_aa"),
+                        (at: 0.8080, role: "close_single_face"),
+                        (at: 0.9620, role: "close_hot_border"),
                     ],
                 ),
             ),
-RoundedRect(
-                rect: (x: 8, y: 3, width: 11, height: 9),
-                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
-                fill: Solid((role: "cb_top")),
+
+            Pattern(
+                at: (8, 3),
+                rows: [".#########.", "#WWWWWWWWW#", "#WWWWWWWWW#", "#WW#####WW#", "#WW#...#WW#", "#WW#####WW#", "#WWWWWWWWW#", "#WWWWWWWWW#", ".#########."],
+                colors: { "#": (role: "cb_plate"), "W": (role: "cb_glyph") },
             ),
-Pattern(
-                at: (9, 3),
-                rows: [
-                    ".........",
-                    "ooooooooo",
-                    "ooooooooo",
-                    "o#######o",
-                    "o#######o",
-                    "o#######o",
-                    "o#######o",
-                    "ooooooooo",
-                    ".........",
-                ],
-                colors: {
-                    "o": (role: "cb_plate"),
-                    "#": (role: "cb_glyph"),
-                },
-            ),
-        ],
+],
         "Window.RestoreButton.Pressed": [
-RoundedRect(
+            RoundedRect(
                 rect: (x: 0, y: 0, width: 28, height: 15),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                fill: Solid((role: "cb_pressed_border")),
+                fill: Solid((role: "cap_bottom_line")),
             ),
-RoundedRect(
+            RoundedRect(
                 rect: (x: 1, y: 1, width: 26, height: 13),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Gradient(
                     rect: (x: 1, y: 1, width: 26, height: 13),
                     direction: Vertical,
                     stops: [
-                        (at: 0.0000, role: "cb_pressed_top"),
-                        (at: 1.0000, role: "cb_pressed_bottom"),
+                        (at: 0.0385, role: "menu_bar_line"),
+                        (at: 0.1150, role: "prog_track_border"),
+                        (at: 0.4230, role: "close_single_bottom"),
+                        (at: 0.5000, role: "cap_tr_aa"),
+                        (at: 0.8080, role: "close_single_face"),
+                        (at: 0.9620, role: "close_hot_border"),
                     ],
                 ),
             ),
-RoundedRect(
-                rect: (x: 8, y: 3, width: 11, height: 9),
-                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
-                fill: Solid((role: "cb_top")),
+
+            Pattern(
+                at: (9, 4),
+                rows: ["oooooo...", "oooooo...", "o##oooooo", "o##oooooo", "o##o####o", "oooo####o", "...o####o", "...oooooo", "........."],
+                colors: { "o": (role: "cb_plate"), "#": (role: "cb_glyph") },
             ),
-Pattern(
-                at: (9, 3),
-                rows: [
-                    "oooooo...",
-                    "oooooo...",
-                    "o##oooooo",
-                    "o##oooooo",
-                    "o##o####o",
-                    "oooo####o",
-                    "...o####o",
-                    "...oooooo",
-                    ".........",
-                ],
-                colors: {
-                    "o": (role: "cb_plate"),
-                    "#": (role: "cb_glyph"),
-                },
-            ),
-        ],
+],
         "Window.CloseButton.Pressed": [
-RoundedRect(
+            RoundedRect(
                 rect: (x: 0, y: 0, width: 28, height: 15),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Solid((role: "close_pressed_border")),
             ),
-RoundedRect(
+            RoundedRect(
                 rect: (x: 1, y: 1, width: 26, height: 13),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Gradient(
                     rect: (x: 1, y: 1, width: 26, height: 13),
                     direction: Vertical,
                     stops: [
-                        (at: 0.0000, role: "close_pressed_top"),
-                        (at: 0.1200, role: "close_pressed_top", shade: 235),
-                        (at: 0.4200, role: "close_pressed_top", shade: 200),
-                        (at: 0.4600, role: "close_pressed_face"),
-                        (at: 0.5500, role: "close_pressed_face"),
-                        (at: 0.8000, role: "close_pressed_face", shade: 180),
-                        (at: 0.9700, role: "close_pressed_bottom"),
+                        (at: 0.0385, role: "close_pressed_top"),
+                        (at: 0.1150, role: "close_single_mid"),
+                        (at: 0.5000, role: "close_pressed_face"),
+                        (at: 0.6540, role: "close_pressed_face"),
+                        (at: 0.8850, role: "close_single_low"),
+                        (at: 0.9620, role: "close_pressed_bottom"),
                     ],
                 ),
             ),
-Pattern(
-                at: (8, 2),
-                rows: [
-                    "###.....###",
-                    "#W#.....#W#",
-                    ".#W#...#W#.",
-                    "..#W#.#W#..",
-                    "...#WWW#...",
-                    "....#W#....",
-                    "...#WWW#...",
-                    "..#W#.#W#..",
-                    ".#W#...#W#.",
-                    "#W#.....#W#",
-                    "###.....###",
-                ],
-                colors: {
-                    "W": (role: "close_glyph"),
-                    "#": (role: "close_plate"),
-                },
+
+            Pattern(
+                at: (8, 3),
+                rows: [".###.#.###.", "#WWW#.#WWW#", ".#WWW#WWW#.", "..#WWWWW#..", "...#WWW#...", "..#WWWWW#..", ".#WWW#WWW#.", "#WWW#.#WWW#", ".###.#.###."],
+                colors: { "W": (role: "close_glyph"), "#": (role: "close_plate") },
             ),
-        ],
+],
         "Window.HelpButton.Pressed": [
-RoundedRect(
+            RoundedRect(
                 rect: (x: 0, y: 0, width: 28, height: 15),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                fill: Solid((role: "cb_pressed_border")),
+                fill: Solid((role: "cap_bottom_line")),
             ),
-RoundedRect(
+            RoundedRect(
                 rect: (x: 1, y: 1, width: 26, height: 13),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Gradient(
                     rect: (x: 1, y: 1, width: 26, height: 13),
                     direction: Vertical,
                     stops: [
-                        (at: 0.0000, role: "cb_pressed_top"),
-                        (at: 1.0000, role: "cb_pressed_bottom"),
+                        (at: 0.0385, role: "menu_bar_line"),
+                        (at: 0.1150, role: "prog_track_border"),
+                        (at: 0.4230, role: "close_single_bottom"),
+                        (at: 0.5000, role: "cap_tr_aa"),
+                        (at: 0.8080, role: "close_single_face"),
+                        (at: 0.9620, role: "close_hot_border"),
                     ],
                 ),
             ),
-RoundedRect(
-                rect: (x: 10, y: 3, width: 9, height: 9),
-                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
-                fill: Solid((role: "cb_top")),
-                border: (role: "sb_border", width: 1),
+
+            Pattern(
+                at: (9, 4),
+                rows: ["..#####..", ".##...##.", "##.....##", ".......##", "......##.", ".....##..", "....##...", ".........", "....##..."],
+                colors: { "#": (role: "cb_plate") },
             ),
-Pattern(
-                at: (10, 3),
-                rows: [
-                    "..#####..",
-                    ".##...##.",
-                    "##.....##",
-                    ".......##",
-                    "......##.",
-                    ".....##..",
-                    "....##...",
-                    ".........",
-                    "....##...",
-                ],
-                colors: {
-                    "#": (role: "cb_plate"),
-                },
-            ),
-        ],
+],
         "Window.MinimizeButton.Disabled": [
 RoundedRect(
                 rect: (x: 0, y: 0, width: 28, height: 15),
@@ -1360,6 +1175,35 @@ Pattern(
                 },
             ),
         ],
+        "Window.MinimizeButton.Inactive": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 28, height: 15),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Solid((role: "tab_border")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 26, height: 13),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Gradient(
+                    rect: (x: 1, y: 1, width: 26, height: 13),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.0000, role: "groupbox_border"),
+                        (at: 0.1150, role: "cap_inactive_top"),
+                        (at: 0.5000, role: "cap_inactive_mid"),
+                        (at: 0.8850, role: "cap_inactive_highlight"),
+                        (at: 0.9620, role: "cb_top"),
+                    ],
+                ),
+            ),
+
+            Pattern(
+                at: (8, 7),
+                rows: ["ooooooooooo", "o#########o", "o%%%%%%%%%o", "o&&&&&&&&&o", "ooooooooooo"],
+                colors: { "o": (role: "cb_plate"), "#": (role: "cb_glyph"), "%": (role: "cb_glyph", shade: 220), "&": (role: "cb_glyph", shade: 215) },
+            ),
+],
+
         "Window.MaximizeButton.Disabled": [
 RoundedRect(
                 rect: (x: 0, y: 0, width: 28, height: 15),
@@ -1401,6 +1245,35 @@ Pattern(
                 },
             ),
         ],
+        "Window.MaximizeButton.Inactive": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 28, height: 15),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Solid((role: "tab_border")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 26, height: 13),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Gradient(
+                    rect: (x: 1, y: 1, width: 26, height: 13),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.0000, role: "groupbox_border"),
+                        (at: 0.1150, role: "cap_inactive_top"),
+                        (at: 0.5000, role: "cap_inactive_mid"),
+                        (at: 0.8850, role: "cap_inactive_highlight"),
+                        (at: 0.9620, role: "cb_top"),
+                    ],
+                ),
+            ),
+
+            Pattern(
+                at: (8, 3),
+                rows: [".#########.", "#WWWWWWWWW#", "#WWWWWWWWW#", "#WW#####WW#", "#WW#...#WW#", "#WW#####WW#", "#WWWWWWWWW#", "#WWWWWWWWW#", ".#########."],
+                colors: { "#": (role: "cb_plate"), "W": (role: "cb_glyph") },
+            ),
+],
+
         "Window.RestoreButton.Disabled": [
 RoundedRect(
                 rect: (x: 0, y: 0, width: 28, height: 15),
@@ -1442,6 +1315,35 @@ Pattern(
                 },
             ),
         ],
+        "Window.RestoreButton.Inactive": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 28, height: 15),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Solid((role: "tab_border")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 26, height: 13),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Gradient(
+                    rect: (x: 1, y: 1, width: 26, height: 13),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.0000, role: "groupbox_border"),
+                        (at: 0.1150, role: "cap_inactive_top"),
+                        (at: 0.5000, role: "cap_inactive_mid"),
+                        (at: 0.8850, role: "cap_inactive_highlight"),
+                        (at: 0.9620, role: "cb_top"),
+                    ],
+                ),
+            ),
+
+            Pattern(
+                at: (9, 4),
+                rows: ["oooooo...", "oooooo...", "o##oooooo", "o##oooooo", "o##o####o", "oooo####o", "...o####o", "...oooooo", "........."],
+                colors: { "o": (role: "cb_plate"), "#": (role: "cb_glyph") },
+            ),
+],
+
         "Window.CloseButton.Disabled": [
 RoundedRect(
                 rect: (x: 0, y: 0, width: 28, height: 15),
@@ -1478,6 +1380,35 @@ Pattern(
                 },
             ),
         ],
+        "Window.CloseButton.Inactive": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 28, height: 15),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Solid((role: "tab_border")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 26, height: 13),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Gradient(
+                    rect: (x: 1, y: 1, width: 26, height: 13),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.0000, role: "groupbox_border"),
+                        (at: 0.1150, role: "cap_inactive_top"),
+                        (at: 0.5000, role: "cap_inactive_mid"),
+                        (at: 0.8850, role: "cap_inactive_highlight"),
+                        (at: 0.9620, role: "cb_top"),
+                    ],
+                ),
+            ),
+
+            Pattern(
+                at: (8, 3),
+                rows: [".###.#.###.", "#WWW#.#WWW#", ".#WWW#WWW#.", "..#WWWWW#..", "...#WWW#...", "..#WWWWW#..", ".#WWW#WWW#.", "#WWW#.#WWW#", ".###.#.###."],
+                colors: { "W": (role: "close_glyph"), "#": (role: "close_plate") },
+            ),
+],
+
         "Window.HelpButton.Disabled": [
 RoundedRect(
                 rect: (x: 0, y: 0, width: 28, height: 15),
@@ -1519,128 +1450,123 @@ Pattern(
                 },
             ),
         ],
+        "Window.HelpButton.Inactive": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 28, height: 15),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Solid((role: "tab_border")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 26, height: 13),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Gradient(
+                    rect: (x: 1, y: 1, width: 26, height: 13),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.0000, role: "groupbox_border"),
+                        (at: 0.1150, role: "cap_inactive_top"),
+                        (at: 0.5000, role: "cap_inactive_mid"),
+                        (at: 0.8850, role: "cap_inactive_highlight"),
+                        (at: 0.9620, role: "cb_top"),
+                    ],
+                ),
+            ),
+
+            Pattern(
+                at: (9, 4),
+                rows: ["..#####..", ".##...##.", "##.....##", ".......##", "......##.", ".....##..", "....##...", ".........", "....##..."],
+                colors: { "#": (role: "cb_plate") },
+            ),
+],
+
         "Window.CloseButtonSingle.Normal": [
-RoundedRect(
+            RoundedRect(
                 rect: (x: 0, y: 0, width: 42, height: 15),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Solid((role: "close_border")),
             ),
-RoundedRect(
+            RoundedRect(
                 rect: (x: 1, y: 1, width: 40, height: 13),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Gradient(
                     rect: (x: 1, y: 1, width: 40, height: 13),
                     direction: Vertical,
                     stops: [
-                        (at: 0.000000, role: "close_single_top"),
-                        (at: 0.430000, role: "close_single_mid"),
-                        (at: 0.500000, role: "close_single_face"),
-                        (at: 0.900000, role: "close_single_low"),
-                        (at: 0.970000, role: "close_single_bottom"),
+                        (at: 0.0385, role: "close_top"),
+                        (at: 0.1150, role: "close_upper"),
+                        (at: 0.4230, role: "close_ramp"),
+                        (at: 0.5000, role: "close_face"),
+                        (at: 0.6540, role: "close_face"),
+                        (at: 0.8080, role: "close_lower"),
+                        (at: 0.9620, role: "close_bottom"),
                     ],
                 ),
             ),
-Pattern(
-                at: (16, 2),
-                rows: [
-                    "###.....###",
-                    "#W#.....#W#",
-                    ".#W#...#W#.",
-                    "..#W#.#W#..",
-                    "...#WWW#...",
-                    "....#W#....",
-                    "...#WWW#...",
-                    "..#W#.#W#..",
-                    ".#W#...#W#.",
-                    "#W#.....#W#",
-                    "###.....###",
-                ],
-                colors: {
-                    "W": (role: "close_glyph"),
-                    "#": (role: "close_plate"),
-                },
+
+            Pattern(
+                at: (16, 3),
+                rows: [".###.#.###.", "#WWW#.#WWW#", ".#WWW#WWW#.", "..#WWWWW#..", "...#WWW#...", "..#WWWWW#..", ".#WWW#WWW#.", "#WWW#.#WWW#", ".###.#.###."],
+                colors: { "W": (role: "close_glyph"), "#": (role: "close_plate") },
             ),
-        ],
+],
         "Window.CloseButtonSingle.Hot": [
-RoundedRect(
+            RoundedRect(
                 rect: (x: 0, y: 0, width: 42, height: 15),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                fill: Solid((role: "close_hot_border")),
+                fill: Solid((role: "close_border")),
             ),
-RoundedRect(
+            RoundedRect(
                 rect: (x: 1, y: 1, width: 40, height: 13),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Gradient(
                     rect: (x: 1, y: 1, width: 40, height: 13),
                     direction: Vertical,
                     stops: [
-                        (at: 0.000000, role: "close_hot_top"),
-                        (at: 0.550000, role: "close_hot_face"),
-                        (at: 1.000000, role: "close_hot_bottom"),
+                        (at: 0.0385, role: "close_hot_top"),
+                        (at: 0.1150, role: "close_hot_top", shade: 242),
+                        (at: 0.4230, role: "close_ramp"),
+                        (at: 0.5000, role: "close_hot_face"),
+                        (at: 0.6540, role: "close_hot_face"),
+                        (at: 0.9620, role: "close_hot_bottom"),
                     ],
                 ),
             ),
-Pattern(
-                at: (16, 2),
-                rows: [
-                    "###.....###",
-                    "#W#.....#W#",
-                    ".#W#...#W#.",
-                    "..#W#.#W#..",
-                    "...#WWW#...",
-                    "....#W#....",
-                    "...#WWW#...",
-                    "..#W#.#W#..",
-                    ".#W#...#W#.",
-                    "#W#.....#W#",
-                    "###.....###",
-                ],
-                colors: {
-                    "W": (role: "close_glyph"),
-                    "#": (role: "close_plate"),
-                },
+
+            Pattern(
+                at: (16, 3),
+                rows: [".###.#.###.", "#WWW#.#WWW#", ".#WWW#WWW#.", "..#WWWWW#..", "...#WWW#...", "..#WWWWW#..", ".#WWW#WWW#.", "#WWW#.#WWW#", ".###.#.###."],
+                colors: { "W": (role: "close_glyph"), "#": (role: "close_plate") },
             ),
-        ],
+],
         "Window.CloseButtonSingle.Pressed": [
-RoundedRect(
+            RoundedRect(
                 rect: (x: 0, y: 0, width: 42, height: 15),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Solid((role: "close_pressed_border")),
             ),
-RoundedRect(
+            RoundedRect(
                 rect: (x: 1, y: 1, width: 40, height: 13),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Gradient(
                     rect: (x: 1, y: 1, width: 40, height: 13),
                     direction: Vertical,
                     stops: [
-                        (at: 0.0000, role: "close_pressed_top"),
-                        (at: 0.5500, role: "close_pressed_face"),
-                        (at: 1.0000, role: "close_pressed_bottom"),
+                        (at: 0.0385, role: "close_pressed_top"),
+                        (at: 0.1150, role: "close_single_mid"),
+                        (at: 0.5000, role: "close_pressed_face"),
+                        (at: 0.6540, role: "close_pressed_face"),
+                        (at: 0.8850, role: "close_single_low"),
+                        (at: 0.9620, role: "close_pressed_bottom"),
                     ],
                 ),
             ),
-Pattern(
-                at: (16, 2),
-                rows: [
-                    "###.....###",
-                    "#W#.....#W#",
-                    ".#W#...#W#.",
-                    "..#W#.#W#..",
-                    "...#WWW#...",
-                    "....#W#....",
-                    "...#WWW#...",
-                    "..#W#.#W#..",
-                    ".#W#...#W#.",
-                    "#W#.....#W#",
-                    "###.....###",
-                ],
-                colors: {
-                    "W": (role: "close_glyph"),
-                    "#": (role: "close_plate"),
-                },
+
+            Pattern(
+                at: (16, 3),
+                rows: [".###.#.###.", "#WWW#.#WWW#", ".#WWW#WWW#.", "..#WWWWW#..", "...#WWW#...", "..#WWWWW#..", ".#WWW#WWW#.", "#WWW#.#WWW#", ".###.#.###."],
+                colors: { "W": (role: "close_glyph"), "#": (role: "close_plate") },
             ),
-        ],
+],
         "Window.CloseButtonSingle.Disabled": [
 RoundedRect(
                 rect: (x: 0, y: 0, width: 42, height: 15),
@@ -1677,6 +1603,35 @@ Pattern(
                 },
             ),
         ],
+        "Window.CloseButtonSingle.Inactive": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 42, height: 15),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Solid((role: "tab_border")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 40, height: 13),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Gradient(
+                    rect: (x: 1, y: 1, width: 40, height: 13),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.0000, role: "groupbox_border"),
+                        (at: 0.1150, role: "cap_inactive_top"),
+                        (at: 0.5000, role: "cap_inactive_mid"),
+                        (at: 0.8850, role: "cap_inactive_highlight"),
+                        (at: 0.9620, role: "cb_top"),
+                    ],
+                ),
+            ),
+
+            Pattern(
+                at: (16, 3),
+                rows: [".###.#.###.", "#WWW#.#WWW#", ".#WWW#WWW#.", "..#WWWWW#..", "...#WWW#...", "..#WWWWW#..", ".#WWW#WWW#.", "#WWW#.#WWW#", ".###.#.###."],
+                colors: { "W": (role: "close_glyph"), "#": (role: "close_plate") },
+            ),
+],
+
         "Button.PushButton.Normal": [
 RoundedRect(
                 rect: (x: 0, y: 0, width: 48, height: 21),
@@ -1734,6 +1689,37 @@ RoundedRect(
                                                 ),
                             )
             ,
+        ],
+        "Button.PushButton.HotDefault": [
+            RoundedRect(
+                rect: (x: 0, y: 0, width: 48, height: 21),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Solid((role: "ring_outer")),
+            ),
+            RoundedRect(
+                rect: (x: 1, y: 1, width: 46, height: 19),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Solid((role: "push_white")),
+            ),
+            RoundedRect(
+                rect: (x: 2, y: 2, width: 44, height: 17),
+                radius: (top_left: 1, top_right: 1, bottom_right: 1, bottom_left: 1),
+                fill: Gradient(
+                    rect: (x: 2, y: 2, width: 44, height: 17),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.0300, role: "push_hot_top"),
+                        (at: 0.1200, role: "combo_hot_bottom"),
+                        (at: 0.5500, role: "combo_btn_bottom"),
+                        (at: 0.8000, role: "push_hot_bottom"),
+                        (at: 0.9120, role: "push_hot_bottom"),
+                    ],
+                ),
+            ),
+            RoundedRect(
+                rect: (x: 2, y: 19, width: 44, height: 1),
+                fill: Solid((role: "push_white")),
+            ),
         ],
         "Button.PushButton.Pressed": [
             RoundedRect(
@@ -2190,6 +2176,11 @@ Pattern(
                 fill: Solid((role: "window")),
                 border: (role: "tooltip_border", width: 1),
             ),
+            // 49's top edge is a lighter #959595 row inside the #767676 side border.
+            RoundedRect(
+                rect: (x: 1, y: 0, width: 14, height: 1),
+                fill: Solid((role: "menu_bar_pressed_top")),
+            ),
         ],
         "Menu.Bar.Normal": [
             RoundedRect(
@@ -2260,23 +2251,24 @@ Pattern(
             ,
         ],
         "Menu.BarItem.Hot": [
-            // Measured on 17: the bar's own ramp with a dark #4b4d53 outline, not the
-            // pale blue popup-item highlight.
+            // Measured on 17's File item: a grey ramp (9fa0a2 -> c8cad0 -> d5d9e9) with a
+            // dark #4b4d53 1 px outline; the bar's own blue ramp is not used for hover.
             RoundedRect(
-                                rect: (x: 0, y: 0, width: 16, height: 18),
-                                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
-                                fill: Gradient(
-                                                    rect: (x: 0, y: 0, width: 16, height: 18),
-                                                    direction: Vertical,
-                                                    stops: [
-                                                        (at: 0.0000, role: "menu_bar_top", shade: 255),
-                                                        (at: 0.1000, role: "menu_bar_high", shade: 255),
-                                                        (at: 1.0000, role: "menu_bar_bottom", shade: 255),
-                                                    ],
-                                                ),
-                                border: (role: "menu_bar_pressed_border", width: 1),
-                            )
-            ,
+                rect: (x: 0, y: 0, width: 16, height: 18),
+                radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
+                fill: Gradient(
+                    rect: (x: 0, y: 0, width: 16, height: 18),
+                    direction: Vertical,
+                    stops: [
+                        (at: 0.0833, role: "menu_bar_pressed_top"),
+                        (at: 0.1389, role: "menu_bar_line"),
+                        (at: 0.1944, role: "menu_bar_pressed_mid"),
+                        (at: 0.3611, role: "menu_bar_pressed_face"),
+                        (at: 0.9167, role: "menu_bar_pressed_bottom"),
+                    ],
+                ),
+                border: (role: "menu_bar_pressed_border", width: 1),
+            ),
         ],
         "Menu.BarItem.Pressed": [
             RoundedRect(
@@ -3639,10 +3631,13 @@ RoundedRect(
                 rect: (x: 0, y: 0, width: 17, height: 22),
                 radius: (top_left: 2, top_right: 2, bottom_right: 2, bottom_left: 2),
                 fill: Gradient(
-                    rect: (x: 0, y: 0, width: 17, height: 22),
+                    rect: (x: 1, y: 1, width: 15, height: 20),
                     direction: Vertical,
                     stops: [
-                        (at: 0.0000, role: "combo_open_face"),
+                        (at: 0.0238, role: "sb_arrow_dark"),
+                        (at: 0.0714, role: "menu_bar_line"),
+                        (at: 0.1190, role: "combo_open_face", shade: 235),
+                        (at: 0.1667, role: "combo_open_face"),
                         (at: 1.0000, role: "combo_open_bottom"),
                     ],
                 ),

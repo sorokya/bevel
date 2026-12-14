@@ -1506,6 +1506,39 @@ mod vista_snapshots {
         h.pointer_down();
         h.assert_snapshot("vista_controls_pressed_button");
         h.pointer_up();
+
+        // Vista Basic's hovered default button keeps the ring but swaps its cyan inner
+        // ring and cream face for the measured hot blue glass (05's OK).
+        struct DefaultHot {
+            ok: Handle<Button<()>>,
+        }
+        impl Application for DefaultHot {
+            type Message = ();
+            fn init(ui: &mut Ui<()>) -> Self {
+                ui.set_font(Font::from_bytes(FONT).expect("valid font"));
+                use_vista_fonts(ui);
+                ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+                let mut form = ui
+                    .form()
+                    .caption("Hot default")
+                    .position(8, 8)
+                    .size(140, 90);
+                let ok = form.add(Button::new("OK").bounds(16, 16, 75, 21).default(true));
+                Self { ok }
+            }
+            fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+        }
+        assert!(
+            Theme::vista()
+                .expect("theme")
+                .resolve("Button.PushButton.HotDefault")
+                .is_some(),
+            "the hot default part exists"
+        );
+        let mut h = Harness::<DefaultHot>::new(170, 130).expect("a GPU adapter");
+        let ok = h.widget_rect(h.app().ok).expect("the default button");
+        h.pointer_move(Point::new(ok.x + 37, ok.y + 10));
+        h.assert_snapshot("vista_controls_hot_default_button");
     }
 
     #[test]
@@ -1521,19 +1554,22 @@ mod vista_snapshots {
 
     #[test]
     fn vista_caption_button_hot_and_pressed() {
-        let mut h = frames(1);
-        let outer = h.form_rect(h.app().plus).unwrap();
-        let close = Point::new(outer.right() - 10 - 14, outer.y + 10 + 7);
-        h.pointer_move(close);
-        h.assert_snapshot("vista_frame_close_hot");
+        for (name, step) in [("minimize", 2), ("maximize", 1), ("close", 0)] {
+            let point = |outer: bevel::Rect| {
+                Point::new(outer.right() - 10 - 14 - step * 30, outer.y + 10 + 7)
+            };
+            let mut h = frames(1);
+            let outer = h.form_rect(h.app().plus).unwrap();
+            h.pointer_move(point(outer));
+            h.assert_snapshot(&format!("vista_frame_{name}_hot"));
 
-        let mut h = frames(1);
-        let outer = h.form_rect(h.app().plus).unwrap();
-        let close = Point::new(outer.right() - 10 - 14, outer.y + 10 + 7);
-        h.pointer_move(close);
-        h.pointer_down();
-        h.assert_snapshot("vista_frame_close_pressed");
-        h.pointer_up();
+            let mut h = frames(1);
+            let outer = h.form_rect(h.app().plus).unwrap();
+            h.pointer_move(point(outer));
+            h.pointer_down();
+            h.assert_snapshot(&format!("vista_frame_{name}_pressed"));
+            h.pointer_up();
+        }
     }
 
     #[test]
@@ -1846,6 +1882,12 @@ mod vista_widgets {
         h.focus_widget(combo);
         h.press_key(Key::F(4), Modifiers::NONE);
         h.assert_snapshot("vista_combo_open");
+
+        let mut h = widgets(1);
+        let combo = h.app().combo;
+        let r = h.widget_rect(combo).unwrap();
+        h.pointer_move(Point::new(r.right() - 8, r.y + r.height / 2));
+        h.assert_snapshot("vista_combo_hot");
     }
 
     #[test]
@@ -2680,15 +2722,20 @@ mod frame_geometry {
     }
 
     #[test]
-    fn vista_maximized_window_has_square_corners_and_no_border() {
+    fn vista_maximized_window_keeps_the_measured_edge_highlights() {
+        // Measured on 47: a maximized window keeps one lit column on each side and one
+        // bottom row from the off-screen frame, with square top corners.
+        let (left, right, bottom) = (
+            [0xb5, 0xcf, 0xe7, 255],
+            [0xa4, 0xc9, 0xe3, 255],
+            [0xb7, 0xd9, 0xed, 255],
+        );
         for scale in [1, 2] {
             let (mut h, form) = frames::<VistaFrame>(scale);
             maximize(&mut h, form);
             let outer = h.form_rect(form).expect("the maximized form");
             assert_eq!((outer.width, outer.height), (320, 200));
             let image = h.render();
-            let face = h.ui().scheme().button_face;
-            let face = [face.r, face.g, face.b, 255];
             let s = scale;
             for (x, y) in [(0, 0), (320 * s - 1, 0)] {
                 assert_ne!(
@@ -2699,18 +2746,18 @@ mod frame_geometry {
             }
             assert_eq!(
                 image.pixel(0, 100 * s),
-                face,
-                "scale {scale}: no left border"
+                left,
+                "scale {scale}: the left edge is the light frame column"
             );
             assert_eq!(
                 image.pixel(320 * s - 1, 100 * s),
-                face,
-                "scale {scale}: no right border"
+                right,
+                "scale {scale}: the right edge is the light frame column"
             );
             assert_eq!(
                 image.pixel(160 * s, 200 * s - 1),
-                face,
-                "scale {scale}: no bottom border"
+                bottom,
+                "scale {scale}: the bottom is the light frame row"
             );
         }
     }
@@ -2741,8 +2788,8 @@ mod frame_geometry {
             image.pixel((min.x + 4) as u32, (min.y + 8) as u32)
         );
 
-        // The close face is 26×12 inside its 28×15 cell: one border pixel either side and a
-        // two-pixel border below.
+        // The close face is 26×13 inside its 28×15 cell: one border pixel either side, the
+        // measured yellow bottom row and one border row below.
         let mut left = None;
         let mut right = None;
         for x in close.x..close.right() {
@@ -2774,8 +2821,8 @@ mod frame_geometry {
         );
         assert_eq!(
             bottom,
-            Some(close.y + 13),
-            "the close face is 13 pixels tall"
+            Some(close.y + 12),
+            "the red close face reaches the measured orange row"
         );
 
         // Hot draws the full cell face; pressed deepens it.
@@ -2795,6 +2842,35 @@ mod frame_geometry {
             "the pressed minimize button is darker than hot"
         );
         h.pointer_up();
+    }
+
+    /// The measured close X is 11x9 with 3 px strokes; its white/grey core is 37 pixels
+    /// in every state (41/42/43/48). The rendered glyph must stay within 10% of that.
+    #[test]
+    fn vista_close_glyph_core_matches_the_measured_count() {
+        let (mut h, form) = frames::<VistaFrame>(1);
+        let outer = h.form_rect(form).expect("the form's outer rect");
+        let metrics = *h.ui().theme().expect("theme").metrics();
+        let close = caption_button_cell(outer, &metrics, 2);
+        let image = h.render();
+        let mut core = 0;
+        for y in (close.y + 3)..(close.y + 12) {
+            for x in (close.x + 8)..(close.x + 19) {
+                let [r, g, b, _] = image.pixel(x as u32, y as u32);
+                let (lo, hi) = (
+                    *[r, g, b].iter().min().unwrap(),
+                    *[r, g, b].iter().max().unwrap(),
+                );
+                if lo > 200 && hi - lo <= 8 {
+                    core += 1;
+                }
+            }
+        }
+        let measured = 37i32;
+        assert!(
+            (core - measured).abs() * 10 <= measured,
+            "the close glyph core is {core} pixels, measured {measured}"
+        );
     }
 
     fn glyph_bounds(image: &bevel::testing::Image, cell: Rect, background_x: i32) -> Rect {

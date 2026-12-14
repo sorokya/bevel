@@ -271,8 +271,10 @@ ThemeManifest(
         // one darker inner edge column before the client (9 px from the outer line).
         border_width: 6,
         caption_height: 28,
-        // The maximized Notepad capture (47) shows 20 caption rows above the menu bar.
+        // The maximized Notepad capture (47) shows 20 caption rows above the menu bar and
+        // its caption buttons start two rows down.
         maximized_caption_height: 20,
+        maximized_caption_button_top: 2,
         fixed_border_width: 8,
         fixed_caption_height: 28,
         tool_caption_height: 18,
@@ -352,7 +354,7 @@ ThemeManifest(
             rect: (x: 162, y: 0, width: 96, height: 28),
             margins: (left: 47, top: 12, right: 48, bottom: 12),
             content: (left: 22, top: 9, right: 10, bottom: 4),
-            text: "#4a4a4a",
+            text: "#434e54",
         ),
         "Window.CaptionFixed.Active": (
             rect: (x: 259, y: 0, width: 96, height: 28),
@@ -364,7 +366,7 @@ ThemeManifest(
             rect: (x: 356, y: 0, width: 96, height: 28),
             margins: (left: 47, top: 12, right: 48, bottom: 12),
             content: (left: 22, top: 9, right: 10, bottom: 4),
-            text: "#4a4a4a",
+            text: "#434e54",
         ),
         // A maximized window has no border, so its caption runs square to the window's top
         // corners (measured on the Vista VM's maximized Notepad).
@@ -378,7 +380,7 @@ ThemeManifest(
             rect: (x: 100, y: 220, width: 96, height: 20),
             margins: (left: 2, top: 0, right: 2, bottom: 0),
             content: (left: 22, top: 9, right: 10, bottom: 4),
-            text: "#4a4a4a",
+            text: "#434e54",
         ),
         // M5: the small Aero Basic tool-window caption and close button (Derived, not seen).
         "Window.SmallCaption.Active": (
@@ -391,7 +393,7 @@ ThemeManifest(
             rect: (x: 200, y: 180, width: 96, height: 18),
             margins: (left: 6, top: 3, right: 6, bottom: 3),
             content: (left: 5, top: 3, right: 5, bottom: 3),
-            text: "#4a4a4a",
+            text: "#434e54",
         ),
         "Window.SmallCloseButton.Normal": (
             rect: (x: 300, y: 180, width: 15, height: 15),
@@ -489,6 +491,30 @@ ThemeManifest(
             rect: (x: 475, y: 87, width: 28, height: 15),
             sizing: TrueSize,
         ),
+        "Window.MinimizeButton.Inactive": (
+            rect: (x: 0, y: 140, width: 28, height: 15),
+            sizing: TrueSize,
+        ),
+        "Window.MaximizeButton.Inactive": (
+            rect: (x: 28, y: 140, width: 28, height: 15),
+            sizing: TrueSize,
+        ),
+        "Window.RestoreButton.Inactive": (
+            rect: (x: 56, y: 140, width: 28, height: 15),
+            sizing: TrueSize,
+        ),
+        "Window.CloseButton.Inactive": (
+            rect: (x: 84, y: 140, width: 28, height: 15),
+            sizing: TrueSize,
+        ),
+        "Window.HelpButton.Inactive": (
+            rect: (x: 112, y: 140, width: 28, height: 15),
+            sizing: TrueSize,
+        ),
+        "Window.CloseButtonSingle.Inactive": (
+            rect: (x: 140, y: 140, width: 42, height: 15),
+            sizing: TrueSize,
+        ),
         "Window.CloseButtonSingle.Normal": (
             rect: (x: 273, y: 87, width: 42, height: 15),
             sizing: TrueSize,
@@ -504,6 +530,12 @@ ThemeManifest(
         "Window.CloseButtonSingle.Disabled": (
             rect: (x: 187, y: 87, width: 42, height: 15),
             sizing: TrueSize,
+        ),
+        "Button.PushButton.HotDefault": (
+            rect: (x: 190, y: 140, width: 48, height: 21),
+            margins: (left: 23, top: 10, right: 24, bottom: 10),
+            content: (left: 6, top: 3, right: 6, bottom: 3),
+            text: "#1e1e1e",
         ),
         "Button.PushButton.Normal": (
             rect: (x: 611, y: 40, width: 48, height: 21),

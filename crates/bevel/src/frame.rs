@@ -35,6 +35,8 @@ pub(crate) struct FrameSizes {
     caption_height: i32,
     /// The visible caption height when maximized; 0 derives it from the frame width.
     maximized_caption_height: i32,
+    /// The measured top offset of maximized caption buttons; 0 derives it from `button_top`.
+    maximized_button_top: i32,
     fixed_caption_height: i32,
     button: Size,
     /// A fixed dialog's close button size (Vista's 42×15 single close).
@@ -78,6 +80,7 @@ impl FrameSizes {
             fixed_border: 3,
             caption_height: metrics.caption_height,
             maximized_caption_height: 0,
+            maximized_button_top: 0,
             fixed_caption_height: metrics.caption_height,
             button: metrics.caption_button(),
             fixed_button: metrics.caption_button(),
@@ -107,6 +110,7 @@ impl FrameSizes {
             fixed_border: metrics.fixed_border_width.max(0),
             caption_height: metrics.caption_height.max(0),
             maximized_caption_height: metrics.maximized_caption_height.max(0),
+            maximized_button_top: metrics.maximized_caption_button_top.max(0),
             fixed_caption_height: if metrics.fixed_caption_height > 0 {
                 metrics.fixed_caption_height
             } else {
@@ -426,7 +430,11 @@ impl FrameLayout {
             // The visible frame is the inner part of the off-screen border: the buttons
             // move up by the full frame and in by all but the 1 px outer outline.
             (
-                sizes.button_top.saturating_sub(sizes.resizable_border),
+                if sizes.maximized_button_top > 0 {
+                    sizes.maximized_button_top
+                } else {
+                    sizes.button_top.saturating_sub(sizes.resizable_border)
+                },
                 sizes
                     .button_right
                     .saturating_sub(sizes.resizable_border.saturating_sub(1)),
@@ -744,6 +752,46 @@ pub(crate) fn paint(
         },
         s.button_face,
     );
+
+    // A maximized Vista Basic window keeps only the frame's innermost pixel on each side and
+    // its last client-edge row: measured on 47 (active `b5cfe7`/`a4c9e3`, bottom `b7d9ed`)
+    // and 48 (inactive `c5daed`/`b7d5ea`, bottom `c7e2f1`); the 8 px frame is off-screen.
+    if layout.maximized()
+        && cx.part_named("Window.Frame.Resizable").is_some()
+        && cx.role_color("combo_border").is_some()
+        && cx.role_color("combo_btn_border").is_some()
+        && cx.role_color("combo_btn_bottom").is_some()
+    {
+        let role = |name: &str| cx.role_color(name).unwrap_or(s.button_face);
+        let (left, right, bottom, inner) = if look.active {
+            (
+                role("combo_border"),
+                role("combo_btn_border"),
+                role("combo_btn_bottom"),
+                role("edit_inner"),
+            )
+        } else {
+            (
+                role("header_border"),
+                role("combo_btn_bottom"),
+                role("edit_inner"),
+                role("cap_inactive_bottom"),
+            )
+        };
+        let list = cx.list();
+        let top = layout.caption.bottom();
+        let (right_x, bottom_y) = (outer.right() - 1, outer.bottom() - 1);
+        list.fill_rect(Rect::new(outer.x, bottom_y, outer.width, 1), bottom);
+        list.fill_rect(Rect::new(outer.x, top, 1, outer.bottom() - top), left);
+        list.fill_rect(Rect::new(right_x, top, 1, outer.bottom() - top), right);
+        if !layout.client.is_empty() {
+            // The first and last client rows also carry the frame's light inner column.
+            for y in [layout.client.y, bottom_y - 1] {
+                list.fill_rect(Rect::new(outer.x + 1, y, 1, 1), inner);
+                list.fill_rect(Rect::new(right_x - 1, y, 1, 1), inner);
+            }
+        }
+    }
 
     for (button, rect) in &layout.buttons {
         let enabled = *button != CaptionButton::Close || layout.close_enabled;

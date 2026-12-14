@@ -137,6 +137,8 @@ fn every_xp_part_has_a_vista_counterpart() {
         "Window.CloseButtonSingle.Hot",
         "Window.CloseButtonSingle.Pressed",
         "Window.CloseButtonSingle.Disabled",
+        "Window.CloseButtonSingle.Inactive",
+        "Button.PushButton.HotDefault",
     ];
     assert_eq!(
         vista_only.len(),
@@ -146,7 +148,7 @@ fn every_xp_part_has_a_vista_counterpart() {
     for name in expected_vista_only {
         assert!(vista_only.contains(&name), "missing Vista-only part {name}");
     }
-    for state in ["Normal", "Hot", "Pressed", "Disabled"] {
+    for state in ["Normal", "Hot", "Pressed", "Disabled", "Inactive"] {
         let name = format!("Window.CloseButtonSingle.{state}");
         assert_eq!(vista.resolve(&name).unwrap().name(), name);
         assert_eq!(
