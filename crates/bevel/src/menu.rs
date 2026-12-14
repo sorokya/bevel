@@ -33,6 +33,73 @@ pub struct Menu<M> {
     pub(crate) items: Vec<MenuItem<M>>,
 }
 
+/// A small caption button at the right end of a form's menu bar (Win32 draws an MDI
+/// child's minimize, restore and close there while the child is maximized).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum MenuBarButtonKind {
+    Minimize,
+    Maximize,
+    Restore,
+    Close,
+}
+
+/// [`MenuBarButtonKind`] with the message choosing it sends.
+pub struct MenuBarButton<M> {
+    pub(crate) kind: MenuBarButtonKind,
+    pub(crate) message: Box<dyn Fn() -> M>,
+}
+
+impl<M> MenuBarButton<M> {
+    pub fn new(kind: MenuBarButtonKind, message: impl Fn() -> M + 'static) -> Self {
+        Self {
+            kind,
+            message: Box::new(message),
+        }
+    }
+
+    pub fn kind(&self) -> MenuBarButtonKind {
+        self.kind
+    }
+
+    pub(crate) fn message(&self) -> M {
+        (self.message)()
+    }
+}
+
+/// The menu bar cell that holds a 16×16 icon: two pixels of padding either side.
+pub(crate) const MENU_ICON_CELL: i32 = 20;
+/// A menu-bar caption button's size and the gap before the next one.
+pub(crate) const MENU_BUTTON: i32 = 16;
+const MENU_BUTTON_GAP: i32 = 1;
+const MENU_BUTTON_PAD: i32 = 2;
+
+/// How much room the menu bar's caption buttons take at its right end.
+pub(crate) fn menu_bar_buttons_width(count: usize) -> i32 {
+    if count == 0 {
+        return 0;
+    }
+    count as i32 * MENU_BUTTON + (count as i32 - 1) * MENU_BUTTON_GAP + MENU_BUTTON_PAD
+}
+
+/// The rectangles of `count` menu-bar caption buttons at the bar's right end, relative to
+/// the bar.
+pub(crate) fn bar_button_rects(bar: Rect, count: usize) -> Vec<Rect> {
+    let height = (bar.height - 2).clamp(10, MENU_BUTTON);
+    let mut right = bar.right() - MENU_BUTTON_PAD;
+    let mut rects = Vec::with_capacity(count);
+    for _ in 0..count {
+        rects.push(Rect::new(
+            right - MENU_BUTTON,
+            bar.y + (bar.height - height) / 2,
+            MENU_BUTTON,
+            height,
+        ));
+        right -= MENU_BUTTON + MENU_BUTTON_GAP;
+    }
+    rects.reverse();
+    rects
+}
+
 impl<M> Clone for Menu<M> {
     fn clone(&self) -> Self {
         Self {
@@ -542,6 +609,8 @@ pub(crate) enum MenuHit {
     Popup { level: usize, item: Option<usize> },
     /// Over menu bar item `item` of the menu's form, or the bar's empty part.
     Bar(Option<usize>),
+    /// Over menu-bar caption button `button` (an MDI child's controls).
+    BarButton(usize),
     /// Somewhere else.
     Outside,
 }
@@ -835,6 +904,29 @@ impl<M: Send + 'static> Ui<M> {
             self.menu_text_style(),
         )?;
         bar.items.iter().position(|rect| rect.contains(point))
+    }
+
+    /// The menu-bar caption button of `form` at `point`, relative to the bar `bar`.
+    pub(crate) fn bar_button_at(&self, form: FormId, bar: Rect, point: Point) -> Option<usize> {
+        let count = self.forms.get(form)?.menu_bar_buttons.len();
+        bar_button_rects(Rect::from_origin_size(Point::default(), bar.size()), count)
+            .iter()
+            .position(|rect| rect.contains(point))
+    }
+
+    /// Chooses menu-bar caption button `index` of `form`: closes any menu and sends its
+    /// message.
+    fn choose_bar_button(&mut self, form: FormId, index: usize) {
+        let message = self
+            .forms
+            .get(form)
+            .and_then(|f| f.menu_bar_buttons.get(index))
+            .map(MenuBarButton::message);
+        self.close_all_popups();
+        if let Some(message) = message {
+            self.queue.push_back(message);
+            self.request_redraw(form);
+        }
     }
 
     /// The item of popup level `level` at `point`, relative to the popup.
@@ -1228,6 +1320,11 @@ impl<M: Send + 'static> Ui<M> {
             }
             MenuHit::Bar(None) => {
                 self.close_all_popups();
+                true
+            }
+            MenuHit::BarButton(index) => {
+                self.close_all_popups();
+                self.choose_bar_button(form, index);
                 true
             }
             MenuHit::Popup { .. } => {
@@ -1744,6 +1841,48 @@ pub(crate) fn paint_bar<M: Send + 'static>(
     cx.show_accel = show_accel || state.keyboard;
     paint_bar_state(cx, menu, &layout, bar, state);
     cx.show_accel = show_accel;
+    // A maximized MDI child shows its system-menu icon and caption buttons in the bar, as
+    // Win32 does: the icon before the first title, the buttons at the right end.
+    if let Some(icon) = &f.menu_bar_icon {
+        let cell = MENU_ICON_CELL.min(bar.height.max(0));
+        let size = icon.size();
+        let icon_rect = Rect::new(
+            bar.x + (cell - size.width.min(cell)) / 2,
+            bar.y + (bar.height - size.height) / 2,
+            size.width,
+            size.height,
+        );
+        cx.image(icon_rect, icon);
+    }
+    if !f.menu_bar_buttons.is_empty() {
+        let hover = ui
+            .menu_button_hover
+            .filter(|(hover_form, _)| *hover_form == form)
+            .map(|(_, index)| index);
+        for (index, (button, rect)) in f
+            .menu_bar_buttons
+            .iter()
+            .zip(bar_button_rects(bar, f.menu_bar_buttons.len()))
+            .enumerate()
+        {
+            let caption = match button.kind {
+                MenuBarButtonKind::Minimize => crate::frame::CaptionButton::Minimize,
+                MenuBarButtonKind::Maximize => crate::frame::CaptionButton::Maximize,
+                MenuBarButtonKind::Restore => crate::frame::CaptionButton::Restore,
+                MenuBarButtonKind::Close => crate::frame::CaptionButton::Close,
+            };
+            crate::frame::paint_caption_button(
+                cx,
+                rect,
+                caption,
+                caption.part(),
+                false,
+                hover == Some(index),
+                true,
+                true,
+            );
+        }
+    }
 }
 
 /// Paints a menu bar from a state, shared by the live menu loop and the design-time

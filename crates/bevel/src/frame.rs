@@ -188,9 +188,30 @@ impl FrameSizes {
         )
     }
 
+    /// The sizes from the metrics alone, as the layout pass gets them (there is no scheme or
+    /// theme there). [`ThemeMetrics::classic_frame`] records which geometry applies.
+    pub(crate) fn from_metrics(metrics: &ThemeMetrics) -> Self {
+        if metrics.classic_frame {
+            Self::classic(&Metrics {
+                border_width: metrics.border_width,
+                caption_height: metrics.caption_height,
+                caption_button_width: metrics.caption_button_width,
+                scrollbar_size: metrics.scrollbar_size,
+                menu_height: metrics.menu_height,
+            })
+        } else {
+            Self::themed(metrics)
+        }
+    }
+
     /// A resizable window's caption height.
     pub(crate) fn caption_height(&self) -> i32 {
         self.caption_height
+    }
+
+    /// A resizable window's frame width (the border around the caption and client).
+    pub(crate) fn frame_width(&self) -> i32 {
+        self.resizable_border
     }
 
     /// The caption height of a tool-window frame: the size of a dock panel's caption, one
@@ -990,7 +1011,7 @@ pub(crate) fn paint_scroll_corner_grip(cx: &mut PaintCx<'_>, corner: Rect) {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn paint_caption_button(
+pub(crate) fn paint_caption_button(
     cx: &mut PaintCx<'_>,
     rect: Rect,
     button: CaptionButton,

@@ -75,7 +75,7 @@ pub use frame::BorderStyle;
 pub use geometry::{Point, Rect, Size};
 pub use image::{Image, ImageList};
 pub use input::{Key, KeyEvent, Modifiers, MouseButton, MouseButtons, MouseEvent, MouseKind};
-pub use menu::{Menu, MenuItem, Shortcut};
+pub use menu::{Menu, MenuBarButton, MenuBarButtonKind, MenuItem, Shortcut};
 pub use platform::run;
 #[cfg(target_arch = "wasm32")]
 pub use platform::run_in;
@@ -96,14 +96,15 @@ pub use widgets::{
     DockHost, DockLayout, DockPanel, DockPanelLayout, DockPanelState, DockRect, DockSide,
     DockSizes, Drawing, DtpStyle, EdgeStyle, Edit, Grid, GridColumn, GridEdit, GridRowDetail,
     GroupBox, HandleStyle, Header, Highlighter, HoverHint, ImageView, Label, ListBox, ListGroup,
-    ListItem, ListView, ListViewStyle, MarkId, Memo, MenuBarPreview, MenuPreviewEvent,
-    MenuPreviewStyle, MonthCalendar, NodeId, PageControl, Panel, PanelBevel, PanelWidth,
-    ProgressBar, ProgressStyle, PropertyGrid, PropertyId, PropertyKind, PropertyRow, PropertySort,
-    RadioButton, ScrollBar, ScrollBars, ScrollBox, Signature, SignatureContext, Span, SpinEdit,
-    Splitter, StatusBar, StatusPanel, TabControl, TabSheet, TickMarks, ToolBand, ToolBandCommand,
-    ToolBandCustomize, ToolBandCustomizeModel, ToolBandCustomizeResult, ToolBandEntry,
-    ToolBandLayout, ToolBar, ToolButton, ToolButtonStyle, TrackBar, TreeNode, TreeView, Value,
-    Viewport, ViewportCx, ViewportRenderer,
+    ListItem, ListView, ListViewStyle, MarkId, MdiChild, MdiHost, MdiWindowId, MdiWindowInfo,
+    MdiWindowState, Memo, MenuBarPreview, MenuPreviewEvent, MenuPreviewStyle, MonthCalendar,
+    NodeId, PageControl, Panel, PanelBevel, PanelWidth, ProgressBar, ProgressStyle, PropertyGrid,
+    PropertyId, PropertyKind, PropertyRow, PropertySort, RadioButton, ScrollBar, ScrollBars,
+    ScrollBox, Signature, SignatureContext, Span, SpinEdit, Splitter, StatusBar, StatusPanel,
+    TabControl, TabSheet, TickMarks, ToolBand, ToolBandCommand, ToolBandCustomize,
+    ToolBandCustomizeModel, ToolBandCustomizeResult, ToolBandEntry, ToolBandLayout, ToolBar,
+    ToolButton, ToolButtonStyle, TrackBar, TreeNode, TreeView, Value, Viewport, ViewportCx,
+    ViewportRenderer,
 };
 
 /// Testing apps without a display: simulated input and snapshot tests.

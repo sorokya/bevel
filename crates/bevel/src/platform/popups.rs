@@ -230,7 +230,11 @@ impl<A: Application> Runner<A> {
         if let Some((form, layout, Part::Menu)) = hit_test(&self.ui, host, point)
             && let Some(bar) = layout.menu
         {
-            let item = self.ui.bar_item_at(form, bar.width, point - bar.origin());
+            let local = point - bar.origin();
+            if let Some(button) = self.ui.bar_button_at(form, bar, local) {
+                return (Some(form), MenuHit::BarButton(button));
+            }
+            let item = self.ui.bar_item_at(form, bar.width, local);
             return (Some(form), MenuHit::Bar(item));
         }
         (None, MenuHit::Outside)
@@ -256,16 +260,28 @@ impl<A: Application> Runner<A> {
                 (Some(form), MenuHit::Bar(Some(item))) => Some((form, item)),
                 _ => None,
             };
-            if hover != self.ui.menu_hover {
+            let button_hover = match (form, hit) {
+                (Some(form), MenuHit::BarButton(index)) => Some((form, index)),
+                _ => None,
+            };
+            if hover != self.ui.menu_hover || button_hover != self.ui.menu_button_hover {
                 for form in [self.ui.menu_hover, hover].into_iter().flatten() {
                     self.ui.request_redraw(form.0);
                 }
+                for form in [self.ui.menu_button_hover, button_hover]
+                    .into_iter()
+                    .flatten()
+                {
+                    self.ui.request_redraw(form.0);
+                }
                 self.ui.menu_hover = hover;
+                self.ui.menu_button_hover = button_hover;
             }
             if kind == PointerKind::Down
-                && let (Some(form), MenuHit::Bar(_)) = (form, hit)
+                && let (Some(form), MenuHit::Bar(_) | MenuHit::BarButton(_)) = (form, hit)
             {
                 self.ui.menu_hover = None;
+                self.ui.menu_button_hover = None;
                 self.ui.menu_pointer_down(form, hit);
                 return true;
             }

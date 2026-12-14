@@ -172,6 +172,9 @@ fn layout_content<M: 'static>(
                 entry
                     .widget
                     .set_dock_hint(placement.active, placement.document, placement.pinned);
+                if let Some(state) = placement.mdi {
+                    entry.widget.set_mdi_hint(placement.active, state);
+                }
             }
         }
         for child in &children {

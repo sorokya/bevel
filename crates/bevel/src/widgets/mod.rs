@@ -16,6 +16,7 @@ mod image_view;
 mod label;
 mod list;
 mod list_view;
+pub(crate) mod mdi;
 mod memo;
 mod menu_preview;
 mod progress;
@@ -58,6 +59,7 @@ pub use image_view::ImageView;
 pub use label::{Alignment, Label};
 pub use list::ListBox;
 pub use list_view::{ListGroup, ListItem, ListView, ListViewStyle};
+pub use mdi::{MdiChild, MdiHost, MdiWindowId, MdiWindowInfo, MdiWindowState};
 pub use memo::{
     Decoration, DecorationStyle, Highlighter, HoverHint, MarkId, Memo, ScrollBars, Span,
 };

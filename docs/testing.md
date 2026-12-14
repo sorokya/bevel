@@ -73,7 +73,11 @@ document opening, dialog properties and Format alignment, Ctrl+D tab order, the 
 Dialog, string and accelerator edits with key capture, the `.rc` dump, and Classic/XP/Vista
 dialog snapshots plus the string table), `examples/spy` (window-tree labels and expansion,
 the finder drag and its live fields, the property tabs, logging start/stop with the timer
-stopping, the message filter and Clear, and the frame/finder/options snapshots), and `examples/setup` (the
+stopping, the message filter and Clear, and the frame/finder/options snapshots),
+`examples/notebook` (cascade/tile geometry, activation by click and Ctrl+F6, maximizing into
+the menu bar and restoring, minimized icon bars, Ctrl+F4, the Window list check and More
+Windows, caption consistency against the main window, and cascaded/maximized/tiled/minimized
+snapshots), and `examples/setup` (the
 page flow and skipped Custom page, the licence gate, feature-menu state and required space, the
 folder and disk-space dialogs, the install timer stopping, cancel confirmation, Enter/Esc, the
 hidden theme accelerator, and Welcome/Custom Setup/Installing/Disk Space snapshots).
@@ -255,9 +259,9 @@ unless `BEVEL_WEB_PORT` is set.
 
 Installs Playwright and its browsers on first use (`tests/web/node_modules`), builds the hello,
 gallery, explorer, mapper, appearance, ide, workbench, datadesk, imagedit, helpview, writepad,
-resedit, spy and setup examples for the web, serves them (hello at `/`, the others at
+resedit, spy, notebook and setup examples for the web, serves them (hello at `/`, the others at
 `/gallery/`, `/explorer/`, `/mapper/`, `/appearance/`, `/ide/`, `/workbench/`, `/datadesk/`,
-`/imagedit/`, `/helpview/`, `/writepad/`, `/resedit/`, `/spy/` and `/setup/`), and runs
+`/imagedit/`, `/helpview/`, `/writepad/`, `/resedit/`, `/spy/`, `/notebook/` and `/setup/`), and runs
 `tests/web/*.spec.ts` in three projects: Chromium (WebGL2), Chromium with WebGPU enabled, and
 `chromium-2x`, which runs only `gallery-2x.spec.ts`. That project sets `deviceScaleFactor: 2`
 and captures `gallery-2x.png` at device resolution (1080×840 rather than 540×420 CSS pixels) to
@@ -305,7 +309,8 @@ Resource View tree and captures the dialog editor and the table at the form's 90
 `spy.spec.ts` expands the Shell Window tree node, opens the message log from the toolbar and
 drags the finder over its preview, capturing the frame, the expanded tree, the log and the
 finder mid-drag. `writepad.spec.ts` opens the Classic word processor, cycles to XP with the
-demo's Ctrl+Shift+T, and captures both frames at 611×430. `setup.spec.ts` clicks Next on Welcome, accepts the licence and clicks Next
+demo's Ctrl+Shift+T, and captures both frames at 611×430. `notebook.spec.ts` captures the cascaded MDI children and clicks a child's
+caption to activate and raise it. `setup.spec.ts` clicks Next on Welcome, accepts the licence and clicks Next
 again, capturing Welcome, License Agreement and Customer Information. `mapper.spec.ts`
 checks the map the app's own wgpu pipeline renders into the
 Viewport's texture (the WebGL2 and WebGPU screenshots are identical, and match the harness),
@@ -319,7 +324,7 @@ clicks with real browser input, compares screenshots, and fails on any console e
 backend each browser used is attached to the test as an annotation.
 
 The examples that show XP and Vista (`gallery`, `explorer`, `appearance`, `ide`,
-`workbench`, `datadesk`, `imagedit`, `helpview`, `writepad`, `resedit`, `spy`, `setup`) enable
+`workbench`, `datadesk`, `imagedit`, `helpview`, `writepad`, `resedit`, `spy`, `notebook`, `setup`) enable
 the `theme-xp` and `theme-vista` features in their own `Cargo.toml`;
 bevel's default feature set stays Classic-only. They load the `.bvf` strikes from
 `assets/fonts/` on desktop (see the

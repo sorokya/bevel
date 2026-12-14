@@ -455,6 +455,8 @@ pub struct EventCx<'a, M> {
     pub(crate) widget_menu: Option<(crate::menu::Menu<M>, Rect, crate::popup::Placement)>,
     /// The active theme's layout metrics, or Classic's when no data theme is set.
     pub(crate) metrics: ThemeMetrics,
+    /// The active frame geometry, for a widget that draws or hit-tests a window frame.
+    pub(crate) frame: crate::frame::FrameSizes,
     /// Flat command bars, or the theme's native menus and toolbars.
     pub(crate) command_bar_style: CommandBarStyle,
 }
@@ -475,6 +477,7 @@ impl<'a, M> EventCx<'a, M> {
             menu: None,
             widget_menu: None,
             metrics: ThemeMetrics::default(),
+            frame: crate::frame::FrameSizes::from_metrics(&ThemeMetrics::default()),
             command_bar_style: CommandBarStyle::Native,
         }
     }
@@ -606,6 +609,8 @@ pub enum Notify {
     Layout,
     /// A button with a modal result was clicked: close its modal form with it.
     ModalResult(crate::dialog::ModalResult),
+    /// An MDI child's frame or content sent an event to its host.
+    Mdi(crate::widgets::mdi::MdiEvent),
 }
 
 /// Where a drag is.
@@ -630,6 +635,8 @@ pub struct ChildPlacement {
     pub document: bool,
     /// Whether a tool panel is pinned (the caption's pushpin points down).
     pub pinned: bool,
+    /// For an MDI host's child: its window state.
+    pub mdi: Option<crate::widgets::mdi::MdiWindowState>,
 }
 
 /// Which keys a widget handles itself, instead of the dialog navigation (Win32's
@@ -693,6 +700,10 @@ pub enum Role {
     DockHost,
     /// A docked tool window or document tab.
     DockPanel,
+    /// The client area that holds MDI child windows.
+    MdiClient,
+    /// An MDI child window's frame.
+    Window,
     /// A form-design surface.
     DesignSurface,
     /// A month calendar (Win32's `SysMonthCal32`).
@@ -859,6 +870,15 @@ pub(crate) mod sealed {
         /// caption), `document` its pane kind and `pinned` its pushpin state; the layout also
         /// sets the child's visibility from the placement.
         fn set_dock_hint(&mut self, _active: bool, _document: bool, _pinned: bool) {}
+        /// An MDI host's layout: whether this child is the active window and its state. The
+        /// host also sets the child's visibility from the placement.
+        fn set_mdi_hint(&mut self, _active: bool, _state: crate::widgets::mdi::MdiWindowState) {}
+        /// Whether this widget is an MDI child window (its content clicks activate it).
+        fn is_mdi_child(&self) -> bool {
+            false
+        }
+        /// A descendant received a pointer press; an MDI child activates its window.
+        fn descendant_pointer(&mut self, _cx: &mut EventCx<'_, M>) {}
         /// Whether this widget is a dock host, for routing a panel's drag notifications.
         fn is_dock_host(&self) -> bool {
             false

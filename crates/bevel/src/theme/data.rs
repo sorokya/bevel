@@ -124,6 +124,11 @@ impl PartMargins {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ThemeMetrics {
+    /// Whether these are Classic's metrics rather than a data theme's manifest: Classic's
+    /// frame has a separate border around the caption and a client separator, while XP and
+    /// Vista captions span the window.
+    #[serde(skip)]
+    pub(crate) classic_frame: bool,
     /// A resizable window's active border width (`Metrics::border_width`); the frame is
     /// this plus 3 pixels, as Classic's [`Metrics::frame`](crate::Metrics) is.
     pub border_width: i32,
@@ -451,6 +456,7 @@ impl Default for ThemeMetrics {
 impl From<Metrics> for ThemeMetrics {
     fn from(metrics: Metrics) -> Self {
         Self {
+            classic_frame: true,
             border_width: metrics.border_width,
             caption_height: metrics.caption_height,
             maximized_caption_height: 0,

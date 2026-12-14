@@ -222,6 +222,30 @@ auto-hide panes, or float as their own windows. Documents are tabbed.
   `MenuItem::command` + `WidgetImpl::menu_command` API) listing every document with the active
   one checked, activating and scrolling the chosen tab into view. Ctrl+Tab and Ctrl+Shift+Tab
   walk a fixed MRU snapshot, and Ctrl+F4 closes the active document.
+- **M6 MDI** uses the virtual-window path inside one form: `MdiHost<M>` is a sunken client
+  area (Classic's `COLOR_APPWORKSPACE` `#808080`, XP/Vista's scheme workspace colour, with a
+  2 px sunken edge) holding `MdiChild` widgets. Each child is a real framed window painted
+  with the current theme's resizable caption and frame (`Window.Caption`, `Window.Frame.*`,
+  the caption buttons), a 16×16 system-menu icon and active/inactive captions; only the active
+  child draws an active caption. The host owns z-order, activation, move/resize, maximize and
+  minimize; the child forwards frame pointer events, and its content widgets' presses activate
+  it. A maximized child loses its frame and fills the client; the app moves the child's icon to
+  the menu bar's left end and its Minimize/Restore/Close buttons to the right end through
+  `FormBuilder::menu_bar_icon`/`menu_bar_buttons` and `Ui::set_menu_bar_*` (the menu bar
+  reserves the cells and hit-tests the buttons), and sets the parent caption
+  `App - [Child]`. Minimized children are 160 px icon-title bars laid along the bottom of the
+  client. `cascade()` offsets each child by one caption plus frame and sizes it to three
+  quarters of the client; `tile_horizontal()`/`tile_vertical()` split the client into a nearly
+  square grid; `arrange_icons()` lays the bars out left to right. These Win32 geometry values
+  are Derived (the caption+frame step and 3/4 size are documented Win32 behaviour, not a
+  measured table) until a reference capture records them. Ctrl+F6/Ctrl+Shift+F6 cycle children
+  and Ctrl+F4 sends the active child's close request. User actions send typed messages
+  (`on_activate`, `on_close`, `on_state_changed`, `on_bounds_changed`); programmatic
+  `cascade`, `tile_*`, `activate` and `set_window_state` are silent. The host reports the MDI
+  client accessibility role and each child the window role with its state.
+  `MdiHost::window_menu_items` builds the Window menu's separator and numbered child list
+  (nine items, a check on the active child, then More Windows...). `examples/notebook` is the
+  SysEdit-style sample.
 
 ### 5.4 Wayland *(research)*
 

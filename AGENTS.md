@@ -43,11 +43,12 @@ exactly to `=0.31.0-beta.5`.
   `writepad` (the 2002-era rich-text word processor with a format bar, ruler and styled page),
   `resedit`
   (the 2002-era resource editor), `spy` (the 2002-era window and message inspector with
-  MDI-style trees, a finder preview and a message log), `setup` (the 2002-era installer
+  MDI-style trees, a finder preview and a message log), `notebook` (the SysEdit-style MDI
+  editor on `MdiHost`), `setup` (the 2002-era installer
   wizard with Custom Setup, a progress timer and disk-space dialogs), `spike-popup`
   (M0 research), and the measurement baselines
   `baseline-wgpu` / `baseline-softbuffer`. `gallery`, `explorer`, `appearance`, `ide`,
-  `workbench`, `datadesk`, `imagedit`, `helpview`, `writepad`, `resedit`, `spy` and `setup` enable
+  `workbench`, `datadesk`, `imagedit`, `helpview`, `writepad`, `resedit`, `spy`, `notebook` and `setup` enable
   `theme-xp`/`theme-vista` in their own `Cargo.toml`.
 - `tools/` — workspace members `atlas-gen` (theme recipes → `atlas.png` + `atlas.roles.png`),
   `desktop-drive` (OS-level input on Windows/macOS), `fontgen` (`.fon`/TrueType → `.bvf`

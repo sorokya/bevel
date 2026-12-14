@@ -550,6 +550,12 @@ tiled, cascaded or maximised inside an MDI host.
 **Needed API.** `WindowList` support in `Menu` and the already-planned MDI/virtual-window
 support. The demo has a single top-level form.
 
+**Status.** bevel now has `MdiHost`/`MdiChild` (framed child windows, activation, cascade/
+tile/arrange icons, maximize into the menu bar, minimized icon bars, Ctrl+F6 and Ctrl+F4) and
+`MdiHost::window_menu_items` builds the numbered Window menu with its check and *More
+Windows...*. This demo still has a single top-level form and does not use them; see
+`examples/notebook` for an MDI app.
+
 ## Cross-cutting
 
 ### 28. Undo/redo framework

@@ -1870,6 +1870,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "notebook"
+version = "0.0.0"
+dependencies = [
+ "bevel",
+ "env_logger",
+ "log",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
 name = "ntapi"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

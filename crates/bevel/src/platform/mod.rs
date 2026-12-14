@@ -1919,6 +1919,8 @@ impl<A: Application> Runner<A> {
                 };
                 host.capture = Some((id, widget));
                 let modifiers = host.modifiers;
+                // An MDI child activates when its content is pressed.
+                self.ui.descendant_pointer_down(widget);
                 // Clicking a widget that takes the focus gives it the focus first.
                 if self.ui.can_focus(widget) {
                     self.ui

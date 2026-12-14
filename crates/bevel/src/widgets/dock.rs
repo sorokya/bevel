@@ -3435,6 +3435,7 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
                 active: false,
                 document: false,
                 pinned: false,
+                mdi: None,
             };
             children.len()
         ];
@@ -3457,6 +3458,7 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
                         active: true,
                         document: false,
                         pinned: false,
+                        mdi: None,
                     };
                 }
                 continue;
@@ -3468,6 +3470,7 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
                     active: false,
                     document: true,
                     pinned: false,
+                    mdi: None,
                 };
             } else if let Some(group) = self.group_of_panel(*child)
                 && let Some(geometry_for_group) = geometry.groups[group.zone]
@@ -3482,6 +3485,7 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
                     active: active && self.active_group == Some(group),
                     document: false,
                     pinned: true,
+                    mdi: None,
                 };
             }
         }

@@ -19,12 +19,13 @@ each README) and can be built for the browser with `cargo xtask web --example <n
 | `writepad` | A 2002-era rich-text word processor: standard toolbar, format bar, ruler with indent markers and tab stops, a styled page editor, Paragraph/Tabs/Date/Bullet and Font dialogs, and a sample memo. |
 | `resedit` | A 2002-era resource editor: Resource View, dialog designer with alignment and tab order, string/accelerator/menu/version/icon editors and a `.rc` dump. |
 | `spy` | A 2002-era window and message inspector: MDI-style window/process/thread trees, a finder with a live preview, tabbed property pages and a timer-driven message log. |
+| `notebook` | A SysEdit-style MDI text editor on `MdiHost`: cascaded/tiled framed children, maximize into the menu bar, minimized icon bars, the Window list and Ctrl+F6/Ctrl+F4. |
 | `setup` | A 2002-era installer wizard: Welcome, Licence, Customer, Setup Type, Custom Setup with feature menus and disk-space dialogs, Installing and Finish. |
 | `spike-popup` | M0 research: popup and font spikes. |
 | `baseline-wgpu`, `baseline-softbuffer` | Measurement baselines, not demos. |
 
 The theme examples (`gallery`, `explorer`, `appearance`, `ide`, `workbench`, `datadesk`,
-`imagedit`, `helpview`, `writepad`, `resedit`, `spy`, `setup`)
+`imagedit`, `helpview`, `writepad`, `resedit`, `spy`, `notebook`, `setup`)
 enable `theme-xp`/`theme-vista` in their own `Cargo.toml` and switch themes at run time;
 Classic is always the default so the first frame and the Classic snapshots do not move.
 

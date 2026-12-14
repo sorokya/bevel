@@ -785,6 +785,7 @@ impl<M: 'static> WidgetImpl<M> for ToolBand<M> {
                 active: false,
                 document: false,
                 pinned: false,
+                mdi: None,
             };
             children.len()
         ];
@@ -832,6 +833,7 @@ impl<M: 'static> WidgetImpl<M> for ToolBand<M> {
                     active: false,
                     document: false,
                     pinned: false,
+                    mdi: None,
                 };
                 x += width;
             }

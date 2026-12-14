@@ -138,6 +138,8 @@ pub struct Ui<M> {
     pub(crate) context_menu: Option<crate::menu::Menu<M>>,
     /// The menu bar item under the pointer while no menu is open (hot tracking).
     pub(crate) menu_hover: Option<(FormId, usize)>,
+    /// The menu bar caption button under the pointer (an MDI child's buttons).
+    pub(crate) menu_button_hover: Option<(FormId, usize)>,
     /// Where a dragged splitter would go, in its form's client coordinates.
     pub(crate) drag_bar: Option<(FormId, Rect)>,
     /// Esc cancelled the splitter drag in progress.
@@ -223,6 +225,12 @@ pub(crate) struct Form<M> {
     pub cues: Cues,
     /// The menu bar.
     pub menu: Option<crate::menu::Menu<M>>,
+    /// A 16×16 icon at the menu bar's left edge (an MDI child's system-menu icon while it
+    /// is maximized).
+    pub menu_bar_icon: Option<Image>,
+    /// Small caption buttons at the menu bar's right edge (an MDI child's minimize,
+    /// restore and close while it is maximized).
+    pub menu_bar_buttons: Vec<crate::menu::MenuBarButton<M>>,
     /// Alt went down with no other key since: releasing it highlights the menu bar.
     pub alt_alone: bool,
     /// Builds the message for a right click or the context-menu key, from the point in
@@ -323,8 +331,23 @@ impl<M> Form<M> {
         style: crate::TextStyle,
     ) -> Option<crate::menu::BarLayout> {
         let menu = self.menu.as_ref().filter(|m| !m.items.is_empty())?;
-        let (items, height) =
-            crate::menu::bar_layout(menu, width, metrics.menu_height, font, style, metrics);
+        let left = if self.menu_bar_icon.is_some() {
+            crate::menu::MENU_ICON_CELL
+        } else {
+            0
+        };
+        let right = crate::menu::menu_bar_buttons_width(self.menu_bar_buttons.len());
+        let (mut items, height) = crate::menu::bar_layout(
+            menu,
+            (width - left - right).max(1),
+            metrics.menu_height,
+            font,
+            style,
+            metrics,
+        );
+        for item in &mut items {
+            item.x += left;
+        }
         Some(crate::menu::BarLayout {
             width,
             items,
@@ -365,6 +388,7 @@ impl<M: Send + 'static> Ui<M> {
             menu: None,
             context_menu: None,
             menu_hover: None,
+            menu_button_hover: None,
             drag_bar: None,
             drag_cancelled: false,
             timers: Vec::new(),
@@ -397,6 +421,8 @@ impl<M: Send + 'static> Ui<M> {
             focus_initialized: false,
             cues: Cues::default(),
             menu: None,
+            menu_bar_icon: None,
+            menu_bar_buttons: Vec::new(),
             alt_alone: false,
             on_context_menu: None,
             on_key: None,
@@ -440,6 +466,42 @@ impl<M: Send + 'static> Ui<M> {
     /// A form's caption, or `None` if the form was closed.
     pub fn form_caption(&self, form: FormId) -> Option<&str> {
         self.forms.get(form).map(|form| form.caption.as_str())
+    }
+
+    /// Sets (or clears) the icon at the left end of `form`'s menu bar.
+    pub fn set_menu_bar_icon(&mut self, form: FormId, icon: Option<Image>) {
+        if let Some(form) = self.forms.get_mut(form) {
+            form.menu_bar_icon = icon;
+            form.laid_out = None;
+            self.dirty = true;
+        }
+    }
+
+    /// Sets the caption buttons at the right end of `form`'s menu bar.
+    pub fn set_menu_bar_buttons(
+        &mut self,
+        form: FormId,
+        buttons: Vec<crate::menu::MenuBarButton<M>>,
+    ) {
+        if let Some(form) = self.forms.get_mut(form) {
+            form.menu_bar_buttons = buttons;
+            form.laid_out = None;
+            self.dirty = true;
+        }
+    }
+
+    /// How many caption buttons `form` shows at the right end of its menu bar.
+    pub fn menu_bar_button_count(&self, form: FormId) -> usize {
+        self.forms
+            .get(form)
+            .map_or(0, |form| form.menu_bar_buttons.len())
+    }
+
+    /// Whether `form` shows an icon at the left end of its menu bar.
+    pub fn menu_bar_has_icon(&self, form: FormId) -> bool {
+        self.forms
+            .get(form)
+            .is_some_and(|form| form.menu_bar_icon.is_some())
     }
 
     /// Switches the color scheme for the whole app.
@@ -492,10 +554,17 @@ impl<M: Send + 'static> Ui<M> {
 
     /// The active theme's layout metrics, or Classic's when no data theme is set.
     pub(crate) fn metrics(&self) -> ThemeMetrics {
-        self.theme.as_ref().map_or_else(
+        let mut metrics = self.theme.as_ref().map_or_else(
             || ThemeMetrics::from(self.scheme.metrics),
             |theme| *theme.metrics(),
-        )
+        );
+        // A theme without frame art keeps Classic's frame, as `FrameSizes::resolve` decides;
+        // widgets that only get metrics (MDI children) must pick the same geometry.
+        metrics.classic_frame = self.theme.as_ref().is_none_or(|theme| {
+            theme.resolve("Window.Frame.Resizable").is_none()
+                && theme.resolve("Window.Frame.Fixed").is_none()
+        });
+        metrics
     }
 
     /// How many times the active theme recolored its atlas (tests only).
@@ -1482,6 +1551,7 @@ impl<M: Send + 'static> Ui<M> {
         let ids: Vec<WidgetId> = self.widgets.keys().collect();
         let mut actions = Vec::new();
         let mut band_actions = Vec::new();
+        let mut mdi_actions = Vec::new();
         for id in ids {
             let Some(entry) = self.widgets.get_mut(id) else {
                 continue;
@@ -1491,6 +1561,9 @@ impl<M: Send + 'static> Ui<M> {
             }
             if let Some(host) = downcast_mut::<M, crate::ToolBand<M>>(&mut *entry.widget) {
                 band_actions.extend(host.take_actions().into_iter().map(|action| (id, action)));
+            }
+            if let Some(host) = downcast_mut::<M, crate::MdiHost<M>>(&mut *entry.widget) {
+                mdi_actions.extend(host.take_actions());
             }
         }
         for (host, action) in actions {
@@ -1514,6 +1587,11 @@ impl<M: Send + 'static> Ui<M> {
                 crate::widgets::tool_band::ToolBandAction::Redock { band } => {
                     self.redock_window(host, band);
                 }
+            }
+        }
+        for action in mdi_actions {
+            match action {
+                crate::widgets::mdi::MdiAction::Raise { child } => self.raise_widget(child),
             }
         }
     }
@@ -1813,6 +1891,105 @@ impl<M: Send + 'static> Ui<M> {
         let result = downcast_mut::<M, crate::DockHost<M>>(&mut *entry.widget).map(f);
         self.invalidate(form);
         result
+    }
+
+    fn with_mdi<R>(
+        &mut self,
+        host: Handle<crate::MdiHost<M>>,
+        f: impl FnOnce(&mut crate::MdiHost<M>) -> R,
+    ) -> Option<R> {
+        let entry = self.widgets.get_mut(host.id)?;
+        let form = entry.form;
+        let result = downcast_mut::<M, crate::MdiHost<M>>(&mut *entry.widget).map(f);
+        self.invalidate(form);
+        result
+    }
+
+    /// Adds an MDI child window to `host` with `content` filling its client area. Returns the
+    /// child frame and the content widget.
+    pub fn mdi_add<W: Widget<M>>(
+        &mut self,
+        host: Handle<crate::MdiHost<M>>,
+        window: crate::MdiChild,
+        content: W,
+    ) -> (Handle<crate::MdiChild>, Handle<W>) {
+        let title = window.title().to_owned();
+        let child = self.add(host, window);
+        let content = self.add(child, content);
+        if let Some(entry) = self.widgets.get_mut(content.id) {
+            entry.widget.base_mut().align = Align::Client;
+        }
+        self.with_mdi(host, |host| host.insert(child.id, title));
+        (child, content)
+    }
+
+    /// Removes an MDI child and its content; silent (the app decided the close).
+    pub fn mdi_close(&mut self, host: Handle<crate::MdiHost<M>>, window: crate::MdiWindowId) {
+        let child = self
+            .with_mdi(host, |host| host.remove_window(window))
+            .flatten();
+        if let Some(child) = child {
+            self.remove(Handle::<crate::MdiChild>::new(child));
+        }
+        self.sync_dock_windows();
+    }
+
+    /// Activates an MDI child and raises it; silent.
+    pub fn mdi_activate(
+        &mut self,
+        host: Handle<crate::MdiHost<M>>,
+        window: crate::MdiWindowId,
+    ) -> bool {
+        let activated = self
+            .with_mdi(host, |host| host.activate(window))
+            .unwrap_or(false);
+        self.sync_dock_windows();
+        activated
+    }
+
+    /// Sets an MDI child's state without sending a message.
+    pub fn mdi_set_window_state(
+        &mut self,
+        host: Handle<crate::MdiHost<M>>,
+        window: crate::MdiWindowId,
+        state: crate::MdiWindowState,
+    ) -> bool {
+        let changed = self
+            .with_mdi(host, |host| host.set_window_state(window, state))
+            .unwrap_or(false);
+        self.sync_dock_windows();
+        changed
+    }
+
+    /// Renames an MDI child; silent.
+    pub fn mdi_set_title(
+        &mut self,
+        host: Handle<crate::MdiHost<M>>,
+        window: crate::MdiWindowId,
+        title: impl Into<String>,
+    ) {
+        let title = title.into();
+        let child = self
+            .with_mdi(host, |host| {
+                host.set_window_title(window, title.clone());
+                host.child(window)
+            })
+            .flatten();
+        if let Some(child) = child
+            && let Some(entry) = self.widgets.get_mut(child)
+            && let Some(child) = downcast_mut::<M, crate::MdiChild>(&mut *entry.widget)
+        {
+            child.set_title(title);
+        }
+    }
+
+    /// The host's children, in creation order.
+    pub fn mdi_windows(&self, host: Handle<crate::MdiHost<M>>) -> Vec<crate::MdiWindowInfo> {
+        self.widgets
+            .get(host.id)
+            .and_then(|entry| downcast_ref::<M, crate::MdiHost<M>>(&*entry.widget))
+            .map(crate::MdiHost::windows)
+            .unwrap_or_default()
     }
 
     /// Gives the keyboard focus to a widget (if it can take it), and makes it the widget its
@@ -2315,6 +2492,7 @@ impl<M: Send + 'static> Ui<M> {
         cx.style = style;
         cx.menu_style = menu_style;
         cx.metrics = metrics;
+        cx.frame = FrameSizes::resolve(&self.scheme, self.theme.as_ref());
         cx.command_bar_style = self.command_bar_style;
         let result = f(&mut *entry.widget, &mut cx);
         let EventCx {
@@ -2400,6 +2578,7 @@ impl<M: Send + 'static> Ui<M> {
             Notify::Layout => self.invalidate(form),
             Notify::Dock(event) => self.dock_notify(id, event),
             Notify::Band(event) => self.band_notify(id, event),
+            Notify::Mdi(event) => self.mdi_notify(id, event),
             Notify::ModalResult(result) => self.end_modal(form, result),
             Notify::Focus => {
                 if self.can_focus(id) {
@@ -2510,6 +2689,50 @@ impl<M: Send + 'static> Ui<M> {
             }
         });
         self.invalidate(form);
+    }
+
+    /// Routes an MDI child's frame or content event to its host.
+    fn mdi_notify(&mut self, child: WidgetId, event: crate::widgets::mdi::MdiEvent) {
+        let mut current = self.widgets.get(child).and_then(|entry| entry.parent);
+        let mut host = None;
+        while let Some(id) = current {
+            let Some(entry) = self.widgets.get(id) else {
+                break;
+            };
+            if downcast_ref::<M, crate::MdiHost<M>>(&*entry.widget).is_some() {
+                host = Some(id);
+                break;
+            }
+            current = entry.parent;
+        }
+        let Some(host_id) = host else {
+            return;
+        };
+        let form = self.widgets[host_id].form;
+        self.with_widget(host_id, |widget, cx| {
+            if let Some(host) = downcast_mut::<M, crate::MdiHost<M>>(widget) {
+                host.mdi_event(child, event, cx);
+            }
+        });
+        self.invalidate(form);
+        self.sync_dock_windows();
+    }
+
+    /// Tells a chain of ancestors that a descendant received a pointer press. An MDI child
+    /// makes its window active when its content is clicked.
+    pub(crate) fn descendant_pointer_down(&mut self, widget: WidgetId) {
+        let mut current = self.widgets.get(widget).and_then(|entry| entry.parent);
+        while let Some(id) = current {
+            let parent = self.widgets.get(id).and_then(|entry| entry.parent);
+            if self
+                .widgets
+                .get(id)
+                .is_some_and(|entry| entry.widget.is_mdi_child())
+            {
+                self.with_widget(id, |widget, cx| widget.descendant_pointer(cx));
+            }
+            current = parent;
+        }
     }
 
     /// For a splitter dragged `delta` pixels: the widget it resizes, that widget's new size,
@@ -2710,6 +2933,20 @@ impl<M: Send + 'static> FormBuilder<'_, M> {
     /// Gives the form a menu bar.
     pub fn menu(self, menu: crate::menu::Menu<M>) -> Self {
         self.ui.forms[self.id].menu = Some(menu);
+        self
+    }
+
+    /// Draws a 16×16 icon at the left end of the menu bar, before the first title (Win32's
+    /// maximized MDI child system-menu icon).
+    pub fn menu_bar_icon(self, icon: Image) -> Self {
+        self.ui.forms[self.id].menu_bar_icon = Some(icon);
+        self
+    }
+
+    /// Puts small caption buttons at the right end of the menu bar (Win32's minimize,
+    /// restore and close for a maximized MDI child).
+    pub fn menu_bar_buttons(self, buttons: Vec<crate::menu::MenuBarButton<M>>) -> Self {
+        self.ui.forms[self.id].menu_bar_buttons = buttons;
         self
     }
 
