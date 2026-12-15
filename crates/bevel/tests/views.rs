@@ -27,6 +27,7 @@ enum Msg {
     Open(usize),
     Sort(usize),
     Big(Option<usize>),
+    Context(usize, Point),
 }
 
 struct Views {
@@ -101,6 +102,7 @@ impl Application for Views {
                 .on_change(Msg::File)
                 .on_activate(Msg::Open)
                 .on_column_click(Msg::Sort)
+                .on_context_menu(Msg::Context)
                 .bounds(156, 8, 220, 150),
         );
         let big = form.add(
@@ -284,6 +286,56 @@ fn rows_select_and_open() {
     h.click(row(5));
     assert_eq!(h.app().log.last(), Some(&Msg::File(None)));
     assert_eq!(h.ui()[list].selection(), None);
+}
+
+#[test]
+fn list_hit_test_and_row_context_menu() {
+    let mut h = harness();
+    let list = h.app().list;
+    let r = h.widget_rect(list).unwrap();
+    let font = h.ui().font().cloned();
+    let metrics = h.ui().theme_metrics();
+    // A point in the third row (17 px header + 17 px rows).
+    let local_row2 = Point::new(40, 2 + 17 + 17 * 2 + 8);
+    assert_eq!(
+        h.ui()[list].hit_test(local_row2, font.as_ref(), &metrics),
+        Some(2)
+    );
+    assert_eq!(
+        h.ui()[list].hit_test(Point::new(40, 5), font.as_ref(), &metrics),
+        None,
+        "the header is not a row"
+    );
+    assert_eq!(
+        h.ui()[list].hit_test(Point::new(40, 140), font.as_ref(), &metrics),
+        None,
+        "empty space past the rows is not a row"
+    );
+
+    // Right click gives the row under the pointer and widget-local point.
+    let point = Point::new(r.x + 40, r.y + local_row2.y);
+    h.right_click(point);
+    assert_eq!(h.app().log, [Msg::Context(2, local_row2)]);
+
+    // Shift+F10 / Menu key use the caret row.
+    h.focus_widget(list);
+    h.ui()[list].select(Some(1));
+    h.render();
+    h.press_key(Key::F(10), Modifiers::SHIFT);
+    let last = h.app().log.last().cloned().expect("a context message");
+    match last {
+        Msg::Context(row, at) => {
+            assert_eq!(row, 1);
+            assert_eq!(
+                h.ui()[list].hit_test(at, font.as_ref(), &metrics),
+                Some(1),
+                "the keyboard anchor is on the caret row"
+            );
+        }
+        other => panic!("expected a list context message, got {other:?}"),
+    }
+    h.press_key(Key::ContextMenu, Modifiers::NONE);
+    assert_eq!(h.app().log.len(), 3);
 }
 
 #[test]

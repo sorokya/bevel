@@ -277,8 +277,9 @@
 //! - Widget model: [`Handle`], [`Widget`], [`Container`], [`Align`], [`Anchors`],
 //!   [`Constraints`], [`Role`], [`Accessible`].
 //! - Shell and dialogs: [`Menu`], [`MenuItem`], [`Shortcut`], [`MessageButtons`],
-//!   [`MessageIcon`], [`ModalResult`], [`FileDialog`], [`FileDialogOptions`], [`FindDialog`],
-//!   [`ColorDialog`], [`FontDialog`], [`TooltipOptions`], [`CommandBarStyle`].
+//!   [`MessageIcon`], [`ModalResult`], [`FileDialog`], [`FileDialogOptions`],
+//!   [`FolderDialog`], [`FolderDialogOptions`], [`FindDialog`], [`ColorDialog`],
+//!   [`FontDialog`], [`TooltipOptions`], [`CommandBarStyle`].
 //! - Images and text: [`Image`], [`ImageList`], [`Font`], [`TextStyle`], [`TextRole`],
 //!   [`StrikeInfo`], [`TextRotation`].
 //! - Strings and locale: [`Strings`], [`Locale`], [`DateOrder`].
@@ -337,7 +338,8 @@ pub use commdlg::StdFileSystem;
 pub use commdlg::{
     FileDialog, FileDialogAction, FileDialogMode, FileDialogOptions, FileDialogResult, FileEntry,
     FileFilter, FileSystem, FileView, FindAction, FindDialog, FindDialogOptions, FindDirection,
-    FindMatch, FindRequest, MemoryFileSystem, Place, PlacesBar, find_next, replace_all,
+    FindMatch, FindRequest, FolderDialog, FolderDialogAction, FolderDialogOptions,
+    FolderDialogResult, MemoryFileSystem, Place, PlacesBar, find_next, replace_all,
 };
 pub use date::{Date, Time, Weekday, days_in_month, is_leap_year, month_name};
 pub use dialog::{MessageButtons, MessageIcon, ModalResult};

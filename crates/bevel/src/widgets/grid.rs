@@ -205,6 +205,9 @@ const EXPANDER_STEP: i32 = 13;
 /// The `on_edit` callback's type.
 type EditCallback<M> = Box<dyn Fn(usize, usize, String) -> M>;
 
+/// The `on_context_menu` callback's type.
+type ContextMenuCallback<M> = Box<dyn Fn(usize, usize, Point) -> M>;
+
 /// The cell being edited and the text it started with.
 struct Editing {
     row: usize,
@@ -265,6 +268,7 @@ pub struct Grid<M> {
     on_expander: Option<Box<dyn Fn(usize) -> M>>,
     on_header_click: Option<Box<dyn Fn(usize) -> M>>,
     on_column_resized: Option<Box<dyn Fn(usize, i32) -> M>>,
+    on_context_menu: Option<ContextMenuCallback<M>>,
 }
 
 impl<M> std::fmt::Debug for Grid<M> {
@@ -326,6 +330,7 @@ impl<M: 'static> Grid<M> {
             on_expander: None,
             on_header_click: None,
             on_column_resized: None,
+            on_context_menu: None,
         };
         grid.hscroll.line = H_LINE;
         grid
@@ -465,6 +470,15 @@ impl<M: 'static> Grid<M> {
         self
     }
 
+    /// Sends `message(row, col, point)` when the user asks for a context menu on a cell: a
+    /// right click on it, or the context-menu key / Shift+F10 while the cell has the caret.
+    /// `point` is in the grid's own coordinates. Clicking a header, indicator, scroll bar or
+    /// empty area does nothing and is not reported.
+    pub fn on_context_menu(mut self, message: impl Fn(usize, usize, Point) -> M + 'static) -> Self {
+        self.on_context_menu = Some(Box::new(message));
+        self
+    }
+
     /// Replaces the cells: row `r` has column `c` in `cells[r][c]`. No message.
     pub fn set_cells(&mut self, cells: impl IntoIterator<Item = Vec<String>>) {
         self.cells = Cells::Owned(cells.into_iter().collect());
@@ -554,6 +568,37 @@ impl<M: 'static> Grid<M> {
             (caret.0.min(anchor.0), caret.1.min(anchor.1)),
             (caret.0.max(anchor.0), caret.1.max(anchor.1)),
         ))
+    }
+
+    /// The cell under a widget-relative point, for a context menu. `font` and `metrics` are
+    /// the form's ([`Ui::font`](crate::Ui::font),
+    /// [`Ui::theme_metrics`](crate::Ui::theme_metrics)), as with
+    /// [`TreeView::hit_test`](crate::TreeView::hit_test). Returns `None` over the header,
+    /// indicator column, scroll bars or empty space past the last row/column.
+    pub fn hit_test(
+        &self,
+        point: Point,
+        font: Option<&Font>,
+        metrics: &ThemeMetrics,
+    ) -> Option<(usize, usize)> {
+        let layout = self.layout(font, metrics);
+        if !layout.cells.contains(point) {
+            return None;
+        }
+        let x = point.x - layout.cells.x + self.hscroll.pos();
+        let y = point.y - layout.cells.y + self.scroll.pos();
+        if x < 0
+            || y < 0
+            || x >= self.header.width()
+            || y >= self.height_of_all_rows()
+            || self.rows() == 0
+            || self.cols() == 0
+        {
+            return None;
+        }
+        let row = self.row_at(y)?;
+        let col = self.column_at(x)?;
+        (row < self.rows() && col < self.cols()).then_some((row, col))
     }
 
     /// The row with the insertion marker (`*`), if the app is inserting.
@@ -1158,6 +1203,41 @@ impl<M: 'static> WidgetImpl<M> for Grid<M> {
         self.editing.as_ref()?;
         let cell = self.editor_rect.get();
         <Edit<M> as WidgetImpl<M>>::caret(&self.editor).map(|caret| caret.translate(cell.origin()))
+    }
+
+    fn context_menu_point(
+        &self,
+        font: Option<&Font>,
+        _style: TextStyle,
+        metrics: &ThemeMetrics,
+    ) -> Option<Point> {
+        let (row, col) = self.caret?;
+        let layout = self.layout(font, metrics);
+        let cell = self.cell_rect(layout.cells, row, col);
+        let visible = Rect::new(
+            cell.x.max(layout.cells.x),
+            cell.y.max(layout.cells.y),
+            (cell.right().min(layout.cells.right()) - cell.x.max(layout.cells.x)).max(0),
+            (cell.bottom().min(layout.cells.bottom()) - cell.y.max(layout.cells.y)).max(0),
+        );
+        (!visible.is_empty()).then(|| {
+            Point::new(
+                visible.x + visible.width / 2,
+                visible.y + visible.height / 2,
+            )
+        })
+    }
+
+    fn context_menu(&mut self, at: Point, cx: &mut EventCx<'_, M>) -> bool {
+        let Some((row, col)) = self.hit_test(at, cx.font(), &cx.metrics) else {
+            return false;
+        };
+        let Some(message) = &self.on_context_menu else {
+            return false;
+        };
+        let message = message(row, col, at);
+        cx.emit(message);
+        true
     }
 
     fn cursor(&self, point: Point) -> Cursor {

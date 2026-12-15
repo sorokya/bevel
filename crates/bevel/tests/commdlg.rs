@@ -9,8 +9,9 @@
 use bevel::testing::Harness;
 use bevel::{
     Application, FileDialog, FileDialogAction, FileDialogOptions, FileDialogResult, FileFilter,
-    FileView, FindAction, FindDialog, FindDialogOptions, FindDirection, FindRequest, FormId, Key,
-    MemoryFileSystem, Modifiers, Point, Ui, find_next, replace_all,
+    FileView, FindAction, FindDialog, FindDialogOptions, FindDirection, FindRequest, FolderDialog,
+    FolderDialogAction, FolderDialogOptions, FolderDialogResult, FormId, Key, MemoryFileSystem,
+    Modifiers, Point, Ui, find_next, replace_all,
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -56,11 +57,14 @@ enum Msg {
     ShowOpen,
     ShowOpenReadOnly,
     ShowSaveAs,
+    ShowFolder,
     FocusName,
     Find(FindAction),
     Replace(FindAction),
     File(FileDialogAction),
     FileResult(FileDialogResult),
+    Folder(FolderDialogAction),
+    FolderResult(FolderDialogResult),
 }
 
 struct Dialogs {
@@ -69,8 +73,10 @@ struct Dialogs {
     find: Option<FindDialog<Msg>>,
     replace: Option<FindDialog<Msg>>,
     file: Option<FileDialog<Msg>>,
+    folder: Option<FolderDialog<Msg>>,
     requests: Vec<FindRequest>,
     results: Vec<FileDialogResult>,
+    folder_results: Vec<FolderDialogResult>,
     messages: Vec<String>,
 }
 
@@ -82,8 +88,10 @@ impl Default for Dialogs {
             find: None,
             replace: None,
             file: None,
+            folder: None,
             requests: Vec::new(),
             results: Vec::new(),
+            folder_results: Vec::new(),
             messages: Vec::new(),
         }
     }
@@ -163,6 +171,20 @@ impl Dialogs {
             Msg::FileResult,
         ));
     }
+
+    fn show_folder(&mut self, ui: &mut Ui<Msg>) {
+        let options = FolderDialogOptions::new()
+            .title("Browse for Folder")
+            .initial_dir("/Documents");
+        self.folder = Some(FolderDialog::browse(
+            ui,
+            self.main,
+            options,
+            Box::new(self.fs.clone()),
+            Msg::Folder,
+            Msg::FolderResult,
+        ));
+    }
 }
 
 macro_rules! dialog_app {
@@ -198,6 +220,7 @@ macro_rules! dialog_app {
                     Msg::ShowOpen => dialogs.show_open(ui, false),
                     Msg::ShowOpenReadOnly => dialogs.show_open(ui, true),
                     Msg::ShowSaveAs => dialogs.show_save_as(ui),
+                    Msg::ShowFolder => dialogs.show_folder(ui),
                     Msg::Find(action) => {
                         if let Some(dialog) = &mut dialogs.find {
                             if let Some(request) = dialog.handle(action, ui) {
@@ -239,6 +262,22 @@ macro_rules! dialog_app {
                         });
                         dialogs.results.push(result);
                         dialogs.file = None;
+                    }
+                    Msg::Folder(action) => {
+                        if let Some(dialog) = &mut dialogs.folder {
+                            dialog.handle(action, ui);
+                        }
+                        if action == FolderDialogAction::Cancel {
+                            dialogs.folder = None;
+                        }
+                    }
+                    Msg::FolderResult(result) => {
+                        dialogs.messages.push(match &result {
+                            FolderDialogResult::Folder { path } => format!("folder {path}"),
+                            FolderDialogResult::Cancelled => "cancelled".to_owned(),
+                        });
+                        dialogs.folder_results.push(result);
+                        dialogs.folder = None;
                     }
                 }
             }
@@ -294,6 +333,110 @@ fn open_and_save_layout_snapshots() {
     h.assert_snapshot("commdlg_open_vista");
     h.send(Msg::ShowSaveAs);
     h.assert_snapshot("commdlg_save_as_vista");
+}
+
+#[test]
+fn folder_picker_layout_snapshots() {
+    let mut h = harness::<ClassicDialogs>();
+    h.send(Msg::ShowFolder);
+    h.assert_snapshot("commdlg_folder_classic");
+
+    let mut h = harness::<XpDialogs>();
+    h.send(Msg::ShowFolder);
+    h.assert_snapshot("commdlg_folder_xp");
+
+    let mut h = harness::<VistaDialogs>();
+    h.send(Msg::ShowFolder);
+    h.assert_snapshot("commdlg_folder_vista");
+}
+
+#[test]
+fn folder_dialog_browses_and_returns_the_chosen_folder() {
+    let mut h = harness::<ClassicDialogs>();
+    h.send(Msg::ShowFolder);
+    let dialog = h.app().dialogs.folder.as_ref().expect("the folder dialog");
+    assert_eq!(dialog.directory(), "/Documents");
+    let names: Vec<_> = dialog
+        .visible_entries()
+        .iter()
+        .map(|entry| entry.name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        ["Archive", "Letters", "Projects"],
+        "only folders are listed"
+    );
+
+    // Double-click Projects (folders sort alphabetically).
+    h.send(Msg::Folder(FolderDialogAction::Activate(2)));
+    assert_eq!(
+        h.app()
+            .dialogs
+            .folder
+            .as_ref()
+            .expect("still open")
+            .directory(),
+        "/Documents/Projects"
+    );
+    // Details and List views switch silently.
+    h.send(Msg::Folder(FolderDialogAction::View(FileView::Details)));
+    assert_eq!(
+        h.app().dialogs.folder.as_ref().expect("open").view(),
+        FileView::Details
+    );
+    h.send(Msg::Folder(FolderDialogAction::View(FileView::List)));
+    assert_eq!(
+        h.app().dialogs.folder.as_ref().expect("open").view(),
+        FileView::List
+    );
+    h.send(Msg::Folder(FolderDialogAction::Up));
+    assert_eq!(
+        h.app()
+            .dialogs
+            .folder
+            .as_ref()
+            .expect("still open")
+            .directory(),
+        "/Documents"
+    );
+    h.send(Msg::Folder(FolderDialogAction::Accept));
+    assert_eq!(
+        h.app().dialogs.folder_results,
+        [FolderDialogResult::Folder {
+            path: "/Documents".to_owned()
+        }]
+    );
+    assert!(h.app().dialogs.folder.is_none());
+}
+
+#[test]
+fn folder_dialog_creates_and_selects_a_new_folder_and_cancels() {
+    let mut h = harness::<ClassicDialogs>();
+    h.send(Msg::ShowFolder);
+    h.send(Msg::Folder(FolderDialogAction::NewFolder));
+    let dialog = h.app().dialogs.folder.as_ref().expect("still open");
+    assert!(
+        dialog
+            .visible_entries()
+            .iter()
+            .any(|entry| entry.name == "New Folder")
+    );
+    h.send(Msg::Folder(FolderDialogAction::Accept));
+    assert_eq!(
+        h.app().dialogs.folder_results,
+        [FolderDialogResult::Folder {
+            path: "/Documents/New Folder".to_owned()
+        }]
+    );
+
+    let mut h = harness::<ClassicDialogs>();
+    h.send(Msg::ShowFolder);
+    h.press_key(Key::Escape, Modifiers::NONE);
+    assert_eq!(
+        h.app().dialogs.folder_results,
+        [FolderDialogResult::Cancelled]
+    );
+    assert!(h.app().dialogs.folder.is_none());
 }
 
 #[test]

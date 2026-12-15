@@ -19,6 +19,7 @@ enum Msg {
     Edit(usize, usize, String),
     Header(usize),
     Resized(usize, i32),
+    Context(usize, usize, Point),
 }
 
 struct GridApp {
@@ -64,7 +65,8 @@ impl Application for GridApp {
             .on_select(Msg::Select)
             .on_edit(Msg::Edit)
             .on_header_click(Msg::Header)
-            .on_column_resized(Msg::Resized);
+            .on_column_resized(Msg::Resized)
+            .on_context_menu(Msg::Context);
         for column in columns() {
             grid = grid.column(column);
         }
@@ -210,6 +212,56 @@ fn check_cells_toggle_from_space_and_enter() {
     assert_eq!(h.app().log.last(), Some(&Msg::Edit(0, 3, "False".into())));
     h.press_key(Key::Enter, Modifiers::NONE);
     assert_eq!(h.ui()[grid].cell(0, 3), "True");
+}
+
+#[test]
+fn grid_hit_test_and_cell_context_menu() {
+    let mut h = harness();
+    let grid = h.app().grid;
+    let r = h.widget_rect(grid).unwrap();
+    let font = h.ui().font().cloned();
+    let metrics = h.ui().theme_metrics();
+    let point = cell(&h, 2, 1);
+    let local = point - r.origin();
+    assert_eq!(
+        h.ui()[grid].hit_test(local, font.as_ref(), &metrics),
+        Some((2, 1))
+    );
+    let header_local = header(&h, 1) - r.origin();
+    assert_eq!(
+        h.ui()[grid].hit_test(header_local, font.as_ref(), &metrics),
+        None,
+        "the header is not a cell"
+    );
+    assert_eq!(
+        h.ui()[grid].hit_test(Point::new(10, local.y), font.as_ref(), &metrics),
+        None,
+        "the indicator column is not a data cell"
+    );
+
+    // Right click gives the cell under the pointer and widget-local point.
+    h.right_click(point);
+    assert_eq!(h.app().log, [Msg::Context(2, 1, local)]);
+
+    // Shift+F10 / Menu key use the caret cell.
+    h.focus_widget(grid);
+    h.ui()[grid].select(Some((1, 2)));
+    h.render();
+    h.press_key(Key::F(10), Modifiers::SHIFT);
+    let last = h.app().log.last().cloned().expect("a context message");
+    match last {
+        Msg::Context(row, col, at) => {
+            assert_eq!((row, col), (1, 2));
+            assert_eq!(
+                h.ui()[grid].hit_test(at, font.as_ref(), &metrics),
+                Some((1, 2)),
+                "the keyboard anchor is on the caret cell"
+            );
+        }
+        other => panic!("expected a grid context message, got {other:?}"),
+    }
+    h.press_key(Key::ContextMenu, Modifiers::NONE);
+    assert_eq!(h.app().log.len(), 3);
 }
 
 #[test]

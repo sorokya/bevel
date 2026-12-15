@@ -1167,7 +1167,12 @@ impl<M: Send + 'static> Ui<M> {
         downcast_mut(&mut *self.widgets.get_mut(handle.id)?.widget)
     }
 
-    /// Removes a widget and its children. Their handles become stale.
+    /// Removes a widget and its children. Their handles become stale: [`Ui::get`] returns
+    /// `None` for them and indexing with `ui[handle]` panics, as for any removed widget.
+    ///
+    /// Popups, menus, timers and drags owned by the subtree are closed or cancelled, a
+    /// removed dock panel is taken out of its host and floating window, and the keyboard
+    /// focus moves to the form's next tab stop (or clears when none is left).
     pub fn remove<W: Widget<M>>(&mut self, handle: Handle<W>) {
         let Some(entry) = self.widgets.get(handle.id) else {
             return;
@@ -1181,18 +1186,125 @@ impl<M: Send + 'static> Ui<M> {
                 }
             }
         }
+        let mut removed = Vec::new();
         let mut stack = vec![handle.id];
         while let Some(id) = stack.pop() {
-            if let Some(entry) = self.widgets.remove(id) {
-                stack.extend(entry.children);
-            }
-            if let Some(form) = self.forms.get_mut(form)
-                && form.focus == Some(id)
-            {
-                form.focus = None;
+            if let Some(entry) = self.widgets.get(id) {
+                removed.push(id);
+                stack.extend(entry.children.iter().copied());
             }
         }
+        let removed_set: HashSet<WidgetId> = removed.iter().copied().collect();
+
+        // Dock panels own entries inside their host (and possibly a floating form).
+        let mut extra_forms = Vec::new();
+        for &id in &removed {
+            let is_panel = self
+                .widgets
+                .get(id)
+                .is_some_and(|entry| downcast_ref::<M, crate::DockPanel>(&*entry.widget).is_some());
+            if !is_panel {
+                continue;
+            }
+            if let Some(host) = self.host_owning(id)
+                && !removed_set.contains(&host)
+            {
+                let host_form = self.widgets.get(host).map(|entry| entry.form);
+                if let Some(entry) = self.widgets.get_mut(host)
+                    && let Some(host_widget) =
+                        downcast_mut::<M, crate::DockHost<M>>(&mut *entry.widget)
+                {
+                    host_widget.remove_panel(id);
+                }
+                if let Some(host_form) = host_form {
+                    extra_forms.push(host_form);
+                }
+            }
+            for (floating, f) in self.forms.iter_mut() {
+                if f.dock_panel == Some(id) {
+                    f.dock_panel = None;
+                    f.closed = true;
+                    extra_forms.push(floating);
+                }
+            }
+        }
+
+        for id in &removed {
+            self.widgets.remove(*id);
+        }
+
+        // Move the focus away from anything destroyed.
+        let mut refocus = Vec::new();
+        for (id, form) in self.forms.iter_mut() {
+            if form.focus.is_some_and(|focus| removed_set.contains(&focus)) {
+                form.focus = None;
+                refocus.push(id);
+            }
+        }
+        // Close popups owned by the subtree (and everything above the first one).
+        let mut popup_cut = None;
+        for (index, popup) in self.popups.iter().enumerate() {
+            let owned = match popup.owner {
+                crate::popup::PopupOwner::Widget(widget)
+                | crate::popup::PopupOwner::Hint(widget) => removed_set.contains(&widget),
+                crate::popup::PopupOwner::Menu(_) | crate::popup::PopupOwner::Tooltip => false,
+            };
+            if owned {
+                popup_cut = Some(popup_cut.map_or(index, |cut: usize| cut.min(index)));
+            }
+        }
+        if let Some(index) = popup_cut {
+            self.truncate_popups(index);
+        }
+        if self
+            .menu
+            .as_ref()
+            .and_then(|menu| menu.owner)
+            .is_some_and(|owner| removed_set.contains(&owner))
+        {
+            self.end_menu();
+        }
+        if self
+            .tooltip
+            .as_ref()
+            .is_some_and(|tooltip| removed_set.contains(&tooltip.widget))
+        {
+            self.dismiss_tooltip();
+        }
+        self.timers
+            .retain(|(_, widget)| !removed_set.contains(widget));
+        if self
+            .drag_press
+            .is_some_and(|press| removed_set.contains(&press.widget))
+        {
+            self.drag_press = None;
+        }
+        if let Some(session) = self.drag.take() {
+            let affected = removed_set.contains(&session.source)
+                || session
+                    .target
+                    .is_some_and(|target| removed_set.contains(&target));
+            if !affected {
+                self.drag = Some(session);
+            }
+        }
+        if self
+            .paste_request
+            .is_some_and(|widget| removed_set.contains(&widget))
+        {
+            self.paste_request = None;
+        }
+
         self.invalidate(form);
+        for extra in extra_forms {
+            self.invalidate(extra);
+        }
+        for form in refocus {
+            if self.forms.get(form).is_some_and(|f| !f.closed) {
+                let next = self.next_tab_stop(form, None, false);
+                self.set_focus(form, next, FocusReason::Program);
+            }
+        }
     }
 
     /// Adds a tool window to a dock host as a child panel and makes `content` fill it. The
@@ -1338,6 +1450,22 @@ impl<M: Send + 'static> Ui<M> {
         Some(form)
     }
 
+    /// Destroys a dock panel and its content widget subtree, removing it from its host
+    /// (and closing its floating window, if it has one). Silent; unlike
+    /// [`close_panel`](Self::close_panel), the panel cannot be shown again and its handles
+    /// become stale. Returns whether the panel existed.
+    ///
+    /// Pair this with [`DockHost::on_close_requested`](crate::DockHost::on_close_requested)
+    /// for a close the app may refuse (for example "Save changes?"): the request leaves the
+    /// panel open and the app calls this method to accept it.
+    pub fn remove_panel(&mut self, panel: Handle<crate::DockPanel>) -> bool {
+        if !self.widgets.contains_key(panel.id) {
+            return false;
+        }
+        self.remove(panel);
+        true
+    }
+
     /// Shows a panel closed with [`close_panel`](Self::close_panel). Silent.
     pub fn show_panel(&mut self, panel: Handle<crate::DockPanel>) {
         let host = self.host_owning(panel.id);
@@ -1360,6 +1488,58 @@ impl<M: Send + 'static> Ui<M> {
         {
             host.activate_panel(panel.id);
             let form = entry.form;
+            self.invalidate(form);
+        }
+    }
+
+    /// Changes a panel's title/caption everywhere it appears: the panel widget, the host's
+    /// tool caption, bottom/auto-hide tabs, document tab (with any dirty marker) and the
+    /// floating tool window's caption. Silent, like every programmatic setter.
+    ///
+    /// [`DockPanel::set_title`](crate::DockPanel::set_title) also updates the host on the
+    /// next sync; this method does it immediately.
+    pub fn set_panel_title(&mut self, panel: Handle<crate::DockPanel>, title: impl Into<String>) {
+        let title = title.into();
+        let Some(entry) = self.widgets.get_mut(panel.id) else {
+            return;
+        };
+        if let Some(widget) = downcast_mut::<M, crate::DockPanel>(&mut *entry.widget) {
+            widget.set_title(title);
+        }
+        let form = entry.form;
+        self.invalidate(form);
+        self.sync_panel_title(panel.id);
+    }
+
+    /// Copies a dock panel widget's title into its host entry and floating window caption.
+    fn sync_panel_title(&mut self, panel: WidgetId) {
+        let Some((title, panel_form)) = self.widgets.get(panel).and_then(|entry| {
+            downcast_ref::<M, crate::DockPanel>(&*entry.widget)
+                .map(|widget| (widget.title().to_owned(), entry.form))
+        }) else {
+            return;
+        };
+        let mut forms = vec![panel_form];
+        if let Some(host) = self.host_owning(panel) {
+            let host_form = self.widgets.get(host).map(|entry| entry.form);
+            if let Some(entry) = self.widgets.get_mut(host)
+                && let Some(host_widget) = downcast_mut::<M, crate::DockHost<M>>(&mut *entry.widget)
+            {
+                host_widget.set_panel_title(panel, title.clone());
+            }
+            if let Some(host_form) = host_form {
+                forms.push(host_form);
+            }
+        }
+        if let Some(form) = self.find_floating_form(panel) {
+            if let Some(form_entry) = self.forms.get_mut(form) {
+                form_entry.caption = title;
+            }
+            forms.push(form);
+            // Native windows pick up caption changes on the next platform update.
+            self.dirty = true;
+        }
+        for form in forms {
             self.invalidate(form);
         }
     }
@@ -2612,19 +2792,27 @@ impl<M: Send + 'static> Ui<M> {
                 return;
             }
             let host = self.host_owning(panel);
-            if let Some(host) = host {
-                let form = self.widgets.get(host).map(|entry| entry.form);
-                self.with_widget(host, |widget, cx| {
-                    if let Some(host) = downcast_mut::<M, crate::DockHost<M>>(widget) {
-                        host.close_user_panel(panel, cx);
+            let closed = match host {
+                Some(host) => {
+                    let form = self.widgets.get(host).map(|entry| entry.form);
+                    let closed = self
+                        .with_widget(host, |widget, cx| {
+                            downcast_mut::<M, crate::DockHost<M>>(widget)
+                                .map(|host| host.close_user_panel(panel, cx))
+                        })
+                        .flatten()
+                        .unwrap_or(true);
+                    if let Some(form) = form {
+                        self.invalidate(form);
                     }
-                });
-                if let Some(form) = form {
-                    self.invalidate(form);
+                    closed
                 }
+                None => true,
+            };
+            if closed {
+                self.detach_floating(panel);
+                self.close(id);
             }
-            self.detach_floating(panel);
-            self.close(id);
             return;
         }
         match (&form.on_close, form.on_result.is_some()) {
@@ -2719,10 +2907,76 @@ impl<M: Send + 'static> Ui<M> {
             .into_iter()
             .map(|id| (id, self.forms.get(id).and_then(|f| f.owner)))
             .collect();
-        for (id, _) in &closed {
-            self.forms.remove(*id);
-            self.widgets.retain(|_, entry| entry.form != *id);
-            self.timers.retain(|(_, w)| self.widgets.contains_key(*w));
+        if !closed.is_empty() {
+            let closed_forms: HashSet<FormId> = closed.iter().map(|(id, _)| *id).collect();
+            let mut removed_widgets = HashSet::new();
+            self.widgets.retain(|id, entry| {
+                if closed_forms.contains(&entry.form) {
+                    removed_widgets.insert(id);
+                    false
+                } else {
+                    true
+                }
+            });
+            self.timers
+                .retain(|(_, widget)| !removed_widgets.contains(widget));
+            if self
+                .drag_press
+                .is_some_and(|press| removed_widgets.contains(&press.widget))
+            {
+                self.drag_press = None;
+            }
+            if let Some(session) = self.drag.take() {
+                let affected = closed_forms.contains(&session.form)
+                    || removed_widgets.contains(&session.source)
+                    || session
+                        .target
+                        .is_some_and(|target| removed_widgets.contains(&target));
+                if !affected {
+                    self.drag = Some(session);
+                }
+            }
+            if self
+                .paste_request
+                .is_some_and(|widget| removed_widgets.contains(&widget))
+            {
+                self.paste_request = None;
+            }
+            let mut popup_cut = None;
+            for (index, popup) in self.popups.iter().enumerate() {
+                let owned = match popup.owner {
+                    crate::popup::PopupOwner::Widget(widget)
+                    | crate::popup::PopupOwner::Hint(widget) => removed_widgets.contains(&widget),
+                    _ => false,
+                };
+                if closed_forms.contains(&popup.form) || owned {
+                    popup_cut = Some(popup_cut.map_or(index, |cut: usize| cut.min(index)));
+                }
+            }
+            if let Some(index) = popup_cut {
+                self.truncate_popups(index);
+            }
+            if self.menu.as_ref().is_some_and(|menu| {
+                closed_forms.contains(&menu.form)
+                    || menu
+                        .owner
+                        .is_some_and(|owner| removed_widgets.contains(&owner))
+            }) {
+                self.end_menu();
+            }
+            if self.tooltip.as_ref().is_some_and(|tooltip| {
+                closed_forms.contains(&tooltip.form) || removed_widgets.contains(&tooltip.widget)
+            }) {
+                self.dismiss_tooltip();
+            }
+            self.form_origins
+                .retain(|form, _| !closed_forms.contains(form));
+            self.window_moves
+                .retain(|form| !closed_forms.contains(form));
+            for (id, _) in &closed {
+                self.forms.remove(*id);
+            }
+            self.redraw.retain(|form| !closed_forms.contains(form));
         }
         self.order.retain(|id| self.forms.contains_key(*id));
         closed
@@ -3130,6 +3384,7 @@ impl<M: Send + 'static> Ui<M> {
             }
             Notify::Layout => self.invalidate(form),
             Notify::Dock(event) => self.dock_notify(id, event),
+            Notify::DockTitle => self.sync_panel_title(id),
             Notify::Band(event) => self.band_notify(id, event),
             Notify::Mdi(event) => self.mdi_notify(id, event),
             Notify::ModalResult(result) => self.end_modal(form, result),

@@ -76,12 +76,21 @@ impl<M: Send + 'static> Ui<M> {
                 || (event.key == Key::F(10) && m == crate::input::Modifiers::SHIFT))
         {
             let focus = self.forms[form].focus.filter(|id| self.can_focus(*id));
+            let font = self.ui_font().cloned();
+            let style = self.ui_text_style();
+            let metrics = self.metrics();
             let widget_point = focus.and_then(|id| {
                 let entry = self.widgets.get(id)?;
-                let local = entry.widget.caret().map_or_else(
-                    || Point::new(entry.rect.width / 2, entry.rect.height / 2),
-                    |caret| Point::new(caret.x, caret.bottom()),
-                );
+                let local = entry
+                    .widget
+                    .context_menu_point(font.as_ref(), style, &metrics)
+                    .or_else(|| {
+                        entry
+                            .widget
+                            .caret()
+                            .map(|caret| Point::new(caret.x, caret.bottom()))
+                    })
+                    .unwrap_or_else(|| Point::new(entry.rect.width / 2, entry.rect.height / 2));
                 Some((id, local, entry.rect.origin() + local))
             });
             let client_point = widget_point.map_or(Point::new(0, 0), |(_, _, client)| client);

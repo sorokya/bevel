@@ -194,6 +194,8 @@ pub struct DockPanel {
     dragging: bool,
     /// The click count of the press that started the drag (double-click detection).
     clicks: u8,
+    /// The title changed since the host last synced its tab and floating caption.
+    title_changed: bool,
 }
 
 impl DockPanel {
@@ -227,6 +229,7 @@ impl DockPanel {
             pinned: false,
             dragging: false,
             clicks: 1,
+            title_changed: false,
         }
     }
 
@@ -271,9 +274,17 @@ impl DockPanel {
         &self.panel_id
     }
 
-    /// Sets the caption or tab text, silently.
+    /// Sets the caption or tab text, silently. The host's tab, tool caption, auto-hide
+    /// label and floating window title follow on the next UI sync; [`Ui::set_panel_title`]
+    /// updates them immediately.
+    ///
+    /// [`Ui::set_panel_title`]: crate::Ui::set_panel_title
     pub fn set_title(&mut self, title: impl Into<String>) {
-        self.title = title.into();
+        let title = title.into();
+        if self.title != title {
+            self.title = title;
+            self.title_changed = true;
+        }
     }
 
     /// Shows or hides the caption's close button.
@@ -414,6 +425,10 @@ impl<M: 'static> WidgetImpl<M> for DockPanel {
 
     fn is_container(&self) -> bool {
         true
+    }
+
+    fn take_notify(&mut self) -> Option<Notify> {
+        std::mem::take(&mut self.title_changed).then_some(Notify::DockTitle)
     }
 
     fn set_dock_hint(&mut self, active: bool, document: bool, pinned: bool) {
@@ -683,6 +698,31 @@ impl Default for DockState {
     }
 }
 
+impl DockState {
+    /// Removes a panel from the host state entirely (used when its widget is destroyed,
+    /// unlike [`DockHost::close_panel`], which keeps its entry so it can be shown again).
+    fn remove_panel(&mut self, panel: WidgetId) -> bool {
+        let Some(index) = self.entries.iter().position(|entry| entry.id == panel) else {
+            return false;
+        };
+        self.entries.remove(index);
+        for zone in &mut self.zones {
+            for group in &mut zone.groups {
+                group.members.retain(|id| *id != panel);
+                if group.active == Some(panel) {
+                    group.active = group.members.first().copied();
+                }
+            }
+            zone.groups.retain(Group::visible);
+        }
+        self.docs.retain(|id| *id != panel);
+        if self.active_doc == Some(panel) {
+            self.active_doc = self.docs.first().copied();
+        }
+        true
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default)]
 struct Drag {
     panel: Option<WidgetId>,
@@ -922,6 +962,7 @@ pub struct DockHost<M> {
     /// What the UI must do to floating windows after a user action.
     actions: Vec<DockAction>,
     on_close: Option<PanelMessage<M>>,
+    on_close_requested: Option<PanelMessage<M>>,
     on_activate: Option<PanelMessage<M>>,
     on_state_changed: Option<StateMessage<M>>,
     on_layout_changed: Option<LayoutMessage<M>>,
@@ -981,6 +1022,7 @@ impl<M: 'static> DockHost<M> {
             flyout_timer: None,
             actions: Vec::new(),
             on_close: None,
+            on_close_requested: None,
             on_activate: None,
             on_state_changed: None,
             on_layout_changed: None,
@@ -990,9 +1032,29 @@ impl<M: 'static> DockHost<M> {
 
     common_widget_methods!();
 
-    /// Sends `message(panel_id)` when the user closes a panel.
+    /// Sends `message(panel_id)` when the user closes a panel. The panel is already hidden
+    /// (as with [`Ui::close_panel`](crate::Ui::close_panel)) when the message arrives.
+    ///
+    /// For a close that can be refused (unsaved changes), use
+    /// [`on_close_requested`](Self::on_close_requested) instead: it leaves the panel open
+    /// until the app calls [`Ui::remove_panel`](crate::Ui::remove_panel).
     pub fn on_close(mut self, message: impl Fn(&str) -> M + 'static) -> Self {
         self.on_close = Some(Box::new(message));
+        self
+    }
+
+    /// Sends `message(panel_id)` when the user asks to close a panel, without closing or
+    /// hiding it. The app answers by calling
+    /// [`Ui::remove_panel`](crate::Ui::remove_panel) to destroy the panel and its content,
+    /// or ignores the message to keep it open (for example after a "Save changes?" prompt).
+    ///
+    /// When set, this replaces [`on_close`](Self::on_close)'s automatic hide-and-report
+    /// behaviour. User closers (the caption `×`, document strip close button, per-tab close
+    /// glyph, middle click, Ctrl+F4 and a floating window's close button) all send this
+    /// message. Like every programmatic setter, `remove_panel` sends no message and raises no
+    /// `on_layout_changed`.
+    pub fn on_close_requested(mut self, message: impl Fn(&str) -> M + 'static) -> Self {
+        self.on_close_requested = Some(Box::new(message));
         self
     }
 
@@ -1090,6 +1152,14 @@ impl<M: 'static> DockHost<M> {
         }
         if let Some(active) = self.state.active_doc {
             self.note_recent(active);
+        }
+    }
+
+    /// Updates a panel's title in the host's entries (its tool caption, tabs, auto-hide
+    /// label and document captions all read it). Silent.
+    pub(crate) fn set_panel_title(&mut self, panel: WidgetId, title: String) {
+        if let Some(entry) = self.entry_mut(panel) {
+            entry.title = title;
         }
     }
 
@@ -1496,6 +1566,67 @@ impl<M: 'static> DockHost<M> {
         self.ensure_active();
     }
 
+    /// Removes a destroyed panel from the host state: entries, groups, documents, the
+    /// saved initial arrangement, flyout/drag references and queued window actions. Silent.
+    pub(crate) fn remove_panel(&mut self, panel: WidgetId) -> bool {
+        let removed = self.state.remove_panel(panel);
+        if let Some(initial) = &mut self.initial {
+            initial.remove_panel(panel);
+        }
+        if self.flyout == Some(panel) {
+            self.clear_flyout();
+        }
+        if self.drag.panel == Some(panel) {
+            self.drag = Drag::default();
+        }
+        self.doc_mru.retain(|id| *id != panel);
+        self.doc_menu_commands.retain(|id| *id != panel);
+        if self
+            .doc_cycle
+            .as_ref()
+            .is_some_and(|cycle| cycle.order.contains(&panel) || cycle.cursor >= cycle.order.len())
+        {
+            self.doc_cycle = None;
+        }
+        self.tabs.retain(|tab| tab.panel != panel);
+        self.auto_tabs.retain(|tab| tab.panel != panel);
+        self.actions.retain(|action| match action {
+            DockAction::Float {
+                panel: action_panel,
+                ..
+            }
+            | DockAction::Redock {
+                panel: action_panel,
+            }
+            | DockAction::Raise {
+                panel: action_panel,
+            } => *action_panel != panel,
+        });
+        if self.active_group.is_some_and(|active| {
+            !self.state.zones[active.zone]
+                .groups
+                .get(active.group)
+                .is_some_and(Group::visible)
+        }) {
+            self.active_group = self
+                .state
+                .zones
+                .iter()
+                .enumerate()
+                .find_map(|(zone, state)| {
+                    state
+                        .groups
+                        .iter()
+                        .position(Group::visible)
+                        .map(|group| GroupId { zone, group })
+                });
+        }
+        if removed {
+            self.ensure_active();
+        }
+        removed
+    }
+
     pub(crate) fn close_panel(&mut self, panel: WidgetId) -> bool {
         if let Some(entry) = self.entry_mut(panel) {
             if entry.closed {
@@ -1557,6 +1688,15 @@ impl<M: 'static> DockHost<M> {
         } else {
             false
         }
+    }
+
+    /// The display title the host draws for a panel (without the dirty marker).
+    pub fn panel_title(&self, panel: &str) -> Option<&str> {
+        self.state
+            .entries
+            .iter()
+            .find(|entry| entry.panel_id == panel)
+            .map(|entry| entry.title.as_str())
     }
 
     /// The side a panel is docked to (`DockSide::Float` while it floats).
@@ -2972,6 +3112,12 @@ impl<M: 'static> DockHost<M> {
         if !closable {
             return;
         }
+        // A close request leaves the panel open until the app answers with remove_panel (or
+        // ignores it, e.g. after "Save changes?").
+        if let Some(message) = &self.on_close_requested {
+            cx.emit(message(&panel_id));
+            return;
+        }
         if self.close_panel(panel) {
             if let Some(message) = &self.on_close {
                 cx.emit(message(&panel_id));
@@ -2983,9 +3129,11 @@ impl<M: 'static> DockHost<M> {
         }
     }
 
-    /// Closes a panel from a floating window's close button (a user action).
-    pub(crate) fn close_user_panel(&mut self, panel: WidgetId, cx: &mut EventCx<'_, M>) {
+    /// Closes a panel from a floating window's close button (a user action). Returns
+    /// whether the panel ended up closed (false when a close request awaits the app).
+    pub(crate) fn close_user_panel(&mut self, panel: WidgetId, cx: &mut EventCx<'_, M>) -> bool {
         self.close_user(panel, cx);
+        self.entry(panel).is_some_and(|entry| entry.closed)
     }
 
     /// Re-docks a floating pane from its title bar's double-click (a user action).

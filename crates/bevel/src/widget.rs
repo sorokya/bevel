@@ -662,6 +662,9 @@ pub enum Notify {
     /// A dock panel's caption or tab is dragged. The point is widget-relative; the UI
     /// translates it to the dock host's coordinates before the host sees it.
     Dock(crate::widgets::dock::DockEvent),
+    /// A dock panel's title changed: the UI updates its host's tab, caption and floating
+    /// window title.
+    DockTitle,
     /// A toolbar's band gripper or overflow button asked its [`ToolBand`](crate::ToolBand)
     /// host to act.
     Band(crate::widgets::tool_band::BandEvent),
@@ -1251,6 +1254,17 @@ pub(crate) mod sealed {
         /// A command of a menu this widget opened with `EventCx::popup_widget_menu` was
         /// chosen ([`MenuItem::command`](crate::MenuItem::command)).
         fn menu_command(&mut self, _command: u64, _cx: &mut EventCx<'_, M>) {}
+        /// Where the context-menu key/Shift+F10 anchors inside this widget (widget
+        /// coordinates), with the active font, text style and theme metrics. `None` keeps
+        /// the default: the widget's caret or its centre.
+        fn context_menu_point(
+            &self,
+            _font: Option<&Font>,
+            _style: TextStyle,
+            _metrics: &ThemeMetrics,
+        ) -> Option<crate::geometry::Point> {
+            None
+        }
         /// The user asked for this widget's context menu at `at` (widget coordinates):
         /// a right click at the pointer, or the context-menu key/Shift+F10 at the caret.
         /// Open a menu with `cx.popup_widget_menu` (a widget menu's commands come back to

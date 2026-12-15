@@ -1001,7 +1001,7 @@ fn matches_pattern(name: &str, pattern: Option<&str>) -> bool {
         .unwrap_or(false)
 }
 
-fn format_size(size: u64, strings: &crate::strings::FileDialogStrings) -> String {
+pub(crate) fn format_size(size: u64, strings: &crate::strings::FileDialogStrings) -> String {
     if size >= 1_048_576 {
         crate::strings::fill_template(&strings.size_mb, size.div_ceil(1_048_576))
     } else if size >= 1_024 {
@@ -1012,7 +1012,7 @@ fn format_size(size: u64, strings: &crate::strings::FileDialogStrings) -> String
 }
 
 /// The client size of a resizable dialog at `outer` in the active theme.
-fn resizable_client<M: Send + 'static>(ui: &Ui<M>, outer: Size) -> Size {
+pub(crate) fn resizable_client<M: Send + 'static>(ui: &Ui<M>, outer: Size) -> Size {
     let themed = ui.theme().is_some_and(|theme| {
         theme.resolve("Window.Frame.Fixed").is_some()
             || theme.resolve("Window.Frame.Resizable").is_some()
@@ -1040,7 +1040,7 @@ pub struct SizeGrip {
 
 #[allow(dead_code)]
 impl SizeGrip {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             base: Base::with_size(16, 16),
         }

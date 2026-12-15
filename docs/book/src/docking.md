@@ -45,12 +45,41 @@ The tool panes live in four zones (`DockSide::Left`, `Right`, `Top`, `Bottom`); 
 live in the central tabbed group. The user can drag captions and tabs to re-dock, float,
 auto-hide and close panes, and drag the splitters between groups. `DockPanel` options are
 `id`, `closable`, `pinnable`, `document` and `dirty`; a panel's title and state can be changed
-later with `Ui::set_panel_dirty`, `Ui::close_panel`, `Ui::show_panel` and
-`Ui::activate_panel`.
+later with `Ui::set_panel_title`, `Ui::set_panel_dirty`, `Ui::close_panel`, `Ui::show_panel`
+and `Ui::activate_panel`. Changing the title with either `Ui::set_panel_title` or
+`DockPanel::set_title` updates the docked tool caption, bottom tabs, document tab (keeping
+the dirty marker), auto-hide tab and floating window caption.
+
+`Ui::close_panel` hides a panel so `Ui::show_panel` can restore the same widgets.
+`Ui::remove_panel` destroys the panel and its content subtree instead: its handles become
+stale, its popups close and it leaves the host's groups, documents and saved layout.
 
 Results of user actions arrive as messages:
 
-- `on_close(|id| ...)` where `id` is the panel's stable string id.
+- `on_close(|id| ...)` where `id` is the panel's stable string id. The panel is hidden before
+  the message arrives, as with `Ui::close_panel`.
+- `on_close_requested(|id| ...)` replaces that automatic close: the panel stays open until the
+  app calls `Ui::remove_panel(panel)` (or ignores the message to refuse the close). Use it for
+  a "Save changes?" prompt before destroying a document:
+
+```rust,ignore
+let dock = form.add(
+    DockHost::new()
+        .on_close_requested(|id| Msg::CloseRequested(id.to_owned()))
+        .on_layout_changed(|| Msg::LayoutChanged),
+);
+// In update:
+Msg::CloseRequested(id) => {
+    if let Some(&panel) = self.docs.get(&id) {
+        if self.is_dirty(id) {
+            self.confirm_close(ui, id, panel);
+        } else {
+            ui.remove_panel(panel);
+        }
+    }
+}
+```
+
 - `on_activate(|id| ...)` when a pane or document is activated.
 - `on_state_changed(|id, state| ...)` with `DockPanelState::Docked`, `Floating` or
   `AutoHidden`.
@@ -58,7 +87,8 @@ Results of user actions arrive as messages:
 - `on_document_order_changed(|ids| ...)` after the user reorders document tabs.
 
 Programmatic moves are silent: `Ui::dock_to`, `Ui::dock_new_group`, `Ui::float`,
-`Ui::redock`, `Ui::close_panel`, `Ui::show_panel`, `Ui::activate_panel`.
+`Ui::redock`, `Ui::close_panel`, `Ui::remove_panel`, `Ui::show_panel`, `Ui::activate_panel`
+and `Ui::set_panel_title`.
 
 ## Saving and restoring the layout
 

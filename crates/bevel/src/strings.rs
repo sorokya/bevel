@@ -219,6 +219,8 @@ pub struct FileDialogStrings {
     pub open: Cow<'static, str>,
     /// The default Save As dialog caption.
     pub save_as: Cow<'static, str>,
+    /// The default folder picker caption.
+    pub browse_folder: Cow<'static, str>,
     /// The Look in label of an Open dialog.
     pub look_in: Cow<'static, str>,
     /// The Save in label of a Save As dialog.
@@ -306,6 +308,7 @@ impl Default for FileDialogStrings {
         Self {
             open: s("Open"),
             save_as: s("Save As"),
+            browse_folder: s("Browse for Folder"),
             look_in: s("Look &in:"),
             save_in: s("Save &in:"),
             view_list: s("L&ist"),

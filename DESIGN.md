@@ -109,7 +109,9 @@ Why this model:
   A handle to a destroyed widget is detected rather than reused by mistake.
 - `ui[handle]` returns `&mut W`. `ui.get(handle)` returns `Option<&mut W>` for handles that
   may be stale.
-- Destroying a widget destroys its children.
+- Destroying a widget destroys its children, closes the popups, menus and timers it owns,
+  cancels an interacting drag and moves focus away; destroyed dock panels also leave their
+  host's layout.
 
 ### 3.3 Events → messages
 
@@ -290,7 +292,14 @@ auto-hide panes, or float as their own windows. Documents are tabbed.
   button is a host option that opens a normal popup menu owned by the host (the general
   `MenuItem::command` + `WidgetImpl::menu_command` API) listing every document with the active
   one checked, activating and scrolling the chosen tab into view. Ctrl+Tab and Ctrl+Shift+Tab
-  walk a fixed MRU snapshot, and Ctrl+F4 closes the active document.
+  walk a fixed MRU snapshot, and Ctrl+F4 closes the active document. Panel titles stay in
+  sync with the panel widget: `Ui::set_panel_title` and `DockPanel::set_title` update the
+  host's tool caption, bottom/document/auto-hide tabs and floating window caption. While
+  `Ui::close_panel` hides a panel for `show_panel`, `Ui::remove_panel` destroys the panel and
+  its widget subtree (cleaning popups, timers, drags, focus and the host's groups/documents
+  and saved initial layout). A host can set `on_close_requested` instead of `on_close`: a
+  user close then sends only the request and leaves the panel open until the app answers
+  with `remove_panel` (or ignores it, for a "Save changes?" prompt).
 - **M6 MDI** uses the virtual-window path inside one form: `MdiHost<M>` is a sunken client
   area (Classic's `COLOR_APPWORKSPACE` `#808080`, XP/Vista's scheme workspace colour, with a
   2 px sunken edge) holding `MdiChild` widgets. Each child is a real framed window painted
@@ -974,6 +983,12 @@ All drawn in the theme:
   API is needed and the same dialog works in WASM. It uses the general
   `BorderStyle::ResizableDialog`: a thick resize border and size grip with the dialog caption
   and Help/Close buttons only, and a caption double-click that never maximizes.
+- Browse for Folder (`commdlg`): `FolderDialog::browse` uses the same resizable frame, places
+  bar, folder-tree Look in drop-down, Up/New Folder/Views toolbar, report list and
+  `FileSystem` providers, but lists folders only and returns a typed
+  `FolderDialogResult::{Folder { path }, Cancelled}`. It works on native and virtual windows
+  and in WASM with a virtual `FileSystem`; `StdFileSystem` is desktop-only exactly as with
+  the file dialog.
 - Find and Replace (`commdlg`): modeless forms matching Win32's `FindText`/`ReplaceText`.
   They send typed `FindAction` messages and the app reads its own document through
   `FindRequest`/`find_next`/`replace_all` (case, whole word, Up/Down, wrap-around, Replace
@@ -986,7 +1001,6 @@ All drawn in the theme:
   hue/saturation spectrum and luminosity bar in paint code (no copied pixels).
 - Vista's Notepad uses the newer shell file dialog; bevel keeps the XP layout with Vista art
   (recorded as Derived in the M6 notes).
-- Later: folder-browse dialogs.
 
 ## 13. Widget set (v1)
 

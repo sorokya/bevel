@@ -244,6 +244,7 @@ pub struct ListView<M> {
     on_change: Option<Box<dyn Fn(Option<usize>) -> M>>,
     on_activate: Option<Box<dyn Fn(usize) -> M>>,
     on_column_click: Option<Box<dyn Fn(usize) -> M>>,
+    on_context_menu: Option<Box<dyn Fn(usize, Point) -> M>>,
     /// Whether the selected rows can be dragged (the app supplies the drop targets).
     draggable: bool,
 }
@@ -297,6 +298,7 @@ impl<M: 'static> ListView<M> {
             on_change: None,
             on_activate: None,
             on_column_click: None,
+            on_context_menu: None,
             draggable: false,
         }
     }
@@ -455,6 +457,15 @@ impl<M: 'static> ListView<M> {
     /// Sends `message(column)` when a column header is clicked (VCL's `OnColumnClick`).
     pub fn on_column_click(mut self, message: impl Fn(usize) -> M + 'static) -> Self {
         self.on_column_click = Some(Box::new(message));
+        self
+    }
+
+    /// Sends `message(row, point)` when the user asks for a context menu on a row: a right
+    /// click on it, or the context-menu key / Shift+F10 while a row has the caret. `point`
+    /// is in the list view's own coordinates. Clicking outside a row does nothing and is
+    /// not reported.
+    pub fn on_context_menu(mut self, message: impl Fn(usize, Point) -> M + 'static) -> Self {
+        self.on_context_menu = Some(Box::new(message));
         self
     }
 
@@ -632,6 +643,33 @@ impl<M: 'static> ListView<M> {
     /// The first visible row.
     pub fn top_row(&self) -> usize {
         self.item_of_display(self.core.top()).unwrap_or(0)
+    }
+
+    /// The row under a widget-relative point, for a context menu. `font` and `metrics` are
+    /// the form's ([`Ui::font`](crate::Ui::font),
+    /// [`Ui::theme_metrics`](crate::Ui::theme_metrics)), as with
+    /// [`TreeView::hit_test`](crate::TreeView::hit_test). Returns `None` over a header,
+    /// scroll bar, group heading or empty area.
+    pub fn hit_test(
+        &self,
+        point: Point,
+        font: Option<&Font>,
+        metrics: &ThemeMetrics,
+    ) -> Option<usize> {
+        let layout = self.layout(font, metrics);
+        if self.style == ListViewStyle::Report {
+            if !layout.rows.contains(point) {
+                return None;
+            }
+            let row = self.row_height(font);
+            if row <= 0 {
+                return None;
+            }
+            let index = self.core.top() + ((point.y - layout.rows.y) / row).max(0) as usize;
+            self.item_of_display(index)
+        } else {
+            self.item_at(layout.rows, point, font)
+        }
     }
 
     /// The number of display rows (items plus group headings).
@@ -1589,6 +1627,78 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
 
     fn has_caret(&self) -> bool {
         false
+    }
+
+    fn context_menu_point(
+        &self,
+        font: Option<&Font>,
+        _style: TextStyle,
+        metrics: &ThemeMetrics,
+    ) -> Option<Point> {
+        let item = self.item_of_display(self.core.caret?)?;
+        let layout = self.layout(font, metrics);
+        let area = layout.rows;
+        match self.style {
+            ListViewStyle::Report | ListViewStyle::List => {
+                let row = if self.style == ListViewStyle::Report {
+                    self.row_height(font)
+                } else {
+                    self.small_row_height(font)
+                };
+                let display = self.display_of_item(item)?;
+                let top = self.core.top();
+                let y = area.y
+                    + (display.saturating_sub(top) as i32)
+                        .saturating_mul(row)
+                        .saturating_add(row / 2);
+                Some(Point::new(area.x + 12.min(area.width / 2), y))
+            }
+            ListViewStyle::LargeIcon => {
+                let columns = self.icon_columns(area.width).max(1);
+                let cell_w = self.large_cell_width();
+                let cell_h = LARGE_CELL.max(self.small_icon_height() + 8);
+                let band = item / columns;
+                let column = item % columns;
+                let top = self.core.scroll.pos().max(0) as usize;
+                Some(Point::new(
+                    area.x
+                        + (column as i32)
+                            .saturating_mul(cell_w)
+                            .saturating_add(cell_w / 2),
+                    area.y
+                        + (band.saturating_sub(top) as i32)
+                            .saturating_mul(cell_h)
+                            .saturating_add(cell_h / 2),
+                ))
+            }
+            ListViewStyle::SmallIcon => {
+                let row = self.small_row_height(font).max(1);
+                let per_column = (area.height / row).max(1) as usize;
+                let cell_w = self.small_cell_width(font);
+                let column = item / per_column;
+                let line = item % per_column;
+                Some(Point::new(
+                    area.x
+                        + (column as i32)
+                            .saturating_mul(cell_w)
+                            .saturating_sub(self.hscroll.pos())
+                        + cell_w / 2,
+                    area.y + (line as i32).saturating_mul(row).saturating_add(row / 2),
+                ))
+            }
+        }
+    }
+
+    fn context_menu(&mut self, at: Point, cx: &mut EventCx<'_, M>) -> bool {
+        let Some(row) = self.hit_test(at, cx.font(), &cx.metrics) else {
+            return false;
+        };
+        let Some(message) = &self.on_context_menu else {
+            return false;
+        };
+        let message = message(row, at);
+        cx.emit(message);
+        true
     }
 
     fn cursor(&self, point: Point) -> Cursor {

@@ -3,7 +3,7 @@
 A dialog is an ordinary form with a dialog border, made modal to its owner, usually centered
 on the screen. Its buttons carry a `ModalResult`; when one is clicked the form closes and its
 owner gets the result. bevel also provides the standard message box and the Win32-style
-common dialogs (file, find/replace, colour and font).
+common dialogs (file, folder, find/replace, colour and font).
 
 ## A custom modal dialog
 
@@ -107,6 +107,42 @@ match result {
 `FileDialog::save` takes the same arguments. The dialog stays alive while the user navigates:
 feed its own messages back by keeping the `FileDialog` value (as the gallery does) and close
 it when the result arrives.
+
+## Folder picker
+
+`FolderDialog` is the Browse for Folder common dialog. It has the same resizable dialog frame,
+places bar, folder-tree Look in drop-down and report list as the file dialog, but lists
+folders only and chooses a folder. It uses the same `FileSystem` providers: `StdFileSystem`
+is the real disk on desktop, and `MemoryFileSystem` or an app-provided virtual provider backs
+it on the web too. (As with `FileDialog`, `StdFileSystem` is unavailable on WASM; pass a
+virtual provider there.)
+
+```rust,ignore
+use bevel::{FolderDialog, FolderDialogAction, FolderDialogOptions, FolderDialogResult};
+
+let options = FolderDialogOptions::new()
+    .title("Browse for Folder")
+    .initial_dir("/Documents")
+    .view(FileView::List);
+self.folder = Some(FolderDialog::browse(
+    ui,
+    self.main,
+    options,
+    Box::new(self.fs.clone()),
+    Msg::FolderDialog,
+    Msg::FolderResult,
+));
+
+// Later:
+match result {
+    FolderDialogResult::Folder { path } => self.set_project_folder(ui, &path),
+    FolderDialogResult::Cancelled => {}
+}
+```
+
+`FolderDialogAction` mirrors the file dialog's actions (`Select`, `Activate`, `Up`,
+`NewFolder`, `View`, `Place`, `LookIn`, `Accept`, `Cancel`, `Noop`). Accepting returns the
+selected folder, or the current folder when no row is selected.
 
 ## Find and replace
 

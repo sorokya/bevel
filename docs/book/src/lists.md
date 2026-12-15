@@ -52,6 +52,11 @@ Styles are `Report` (default), `LargeIcon`, `SmallIcon` and `List`. `set_sort_in
 shows the header arrow; `selected_rows` and `selection` report the selection. Rows can also
 carry an image in a subitem column (`subitem_image`) and a bold caption (`bold`).
 
+`hit_test(point, font, metrics)` returns the row under a widget-relative point, for custom
+hit testing. `on_context_menu(|row, point| ...)` reports the row and widget-relative point
+when the user right-clicks a row or presses the context-menu key / Shift+F10 with a row
+focused. (A form-level `on_context_menu` still takes precedence, as before.)
+
 ## TreeView
 
 ```rust,ignore
@@ -110,6 +115,11 @@ ui[grid].set_sort_indicator(Some((1, false)));
 `cols`, `caret`, `selection` and `select` are the query/setter pair. `on_select` receives
 `(row, column)`, `on_edit` `(row, column, text)` and `on_header_click` the column.
 `set_insert_row` draws the insert row and `GridRowDetail` supplies an expandable detail row.
+
+`hit_test(point, font, metrics)` returns the `(row, column)` cell under a widget-relative
+point (header, indicator and scroll bars return `None`). `on_context_menu(|row, column,
+point| ...)` reports the cell and widget-relative point on a right-click or the
+context-menu key / Shift+F10.
 
 ## PropertyGrid
 

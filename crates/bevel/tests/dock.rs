@@ -5,8 +5,9 @@
 #![cfg(not(target_arch = "wasm32"))]
 
 use bevel::{
-    Application, Bevel, DirtyMarker, DockHost, DockLayout, DockPanel, DockPanelState, DockSide,
-    Handle, Key, Label, Modifiers, MouseButton, Panel, Point, Rect, Ui, testing::Harness,
+    Application, Bevel, ComboBox, ComboStyle, DirtyMarker, DockHost, DockLayout, DockPanel,
+    DockPanelState, DockSide, Handle, Key, Label, Memo, Modifiers, MouseButton, Panel, Point, Rect,
+    Ui, testing::Harness,
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -1161,6 +1162,222 @@ fn a_per_tab_close_glyph_closes_that_document() {
     h.click(point);
     assert_eq!(h.ui()[host].is_panel_closed("doc2"), Some(true));
     assert!(h.app().log.contains(&TabMsg::Close("doc2".to_owned())));
+}
+
+#[test]
+fn titles_update_in_host_tabs_captions_auto_hide_and_floating_windows() {
+    let mut h = harness();
+    let (host, inspector, project, help, cpp) = (
+        h.app().host,
+        h.app().inspector,
+        h.app().project,
+        h.app().help,
+        h.app().cpp,
+    );
+    h.ui().set_panel_title(inspector, "Inspector 2");
+    assert_eq!(h.ui()[inspector].title(), "Inspector 2");
+    assert_eq!(h.ui()[host].panel_title("inspector"), Some("Inspector 2"));
+
+    // The DockPanel setter also reaches the host on the next UI sync (tabbed group).
+    h.ui()[project].set_title("Projects 2");
+    h.render();
+    assert_eq!(h.ui()[host].panel_title("project"), Some("Projects 2"));
+
+    // A document tab's caption follows its panel title too.
+    h.ui().set_panel_dirty(cpp, true);
+    h.ui()[cpp].set_title("Unit9.cpp");
+    h.render();
+    assert_eq!(
+        h.ui()[host].document_caption("cpp").as_deref(),
+        Some("Unit9.cpp")
+    );
+
+    // A floating tool window's caption follows both setters.
+    h.ui().float(inspector, Rect::new(120, 60, 240, 260));
+    h.render();
+    let form = h.ui().floating_form(inspector).expect("a tool window");
+    assert_eq!(
+        h.ui().form_caption(form),
+        Some("Inspector 2"),
+        "floating a pane uses its current title"
+    );
+    h.ui().set_panel_title(inspector, "Properties");
+    assert_eq!(h.ui().form_caption(form), Some("Properties"));
+    h.ui()[inspector].set_title("Properties 2");
+    h.render();
+    assert_eq!(h.ui().form_caption(form), Some("Properties 2"));
+    assert_eq!(h.ui()[host].panel_title("inspector"), Some("Properties 2"));
+    h.ui().redock(inspector);
+    h.render();
+
+    // Auto-hide edge tabs read the same host title.
+    let pin = h.ui()[host].pin_rect("help").expect("help has a pin");
+    h.click(absolute(&h, pin.origin()) + Point::new(pin.width / 2, pin.height / 2));
+    assert_eq!(
+        h.ui()[host].panel_state("help"),
+        Some(DockPanelState::AutoHidden)
+    );
+    h.ui().set_panel_title(help, "Help 2");
+    assert_eq!(h.ui()[host].panel_title("help"), Some("Help 2"));
+    h.ui()[help].set_title("Help 3");
+    h.render();
+    assert_eq!(h.ui()[host].panel_title("help"), Some("Help 3"));
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum CleanupMsg {
+    CloseRequested(String),
+}
+
+struct CleanupApp {
+    host: Handle<DockHost<CleanupMsg>>,
+    log: Vec<CleanupMsg>,
+}
+
+impl Application for CleanupApp {
+    type Message = CleanupMsg;
+
+    fn init(ui: &mut Ui<CleanupMsg>) -> Self {
+        ui.set_font(bevel::Font::from_bytes(FONT).expect("valid font"));
+        let mut form = ui.form().caption("Cleanup").position(4, 4).size(640, 440);
+        let host = form.add(
+            DockHost::new().on_close_requested(|id| CleanupMsg::CloseRequested(id.to_owned())),
+        );
+        Self {
+            host,
+            log: Vec::new(),
+        }
+    }
+
+    fn update(&mut self, message: CleanupMsg, _ui: &mut Ui<CleanupMsg>) {
+        self.log.push(message);
+    }
+}
+
+#[test]
+fn removing_100_documents_frees_their_widget_subtrees() {
+    let mut h = Harness::<CleanupApp>::new(660, 480).expect("a GPU adapter");
+    let host = h.app().host;
+    let panels_before = h.widgets::<DockPanel>().len();
+    let memos_before = h.widgets::<Memo<CleanupMsg>>().len();
+    let mut docs = Vec::new();
+    for index in 0..100 {
+        let id = format!("doc{index}");
+        let (panel, memo) = h.ui().dock_document(
+            host,
+            DockPanel::new(format!("Document {index}")).id(id),
+            Memo::new("contents"),
+        );
+        docs.push((panel, memo));
+    }
+    h.render();
+    assert_eq!(h.widgets::<DockPanel>().len(), panels_before + 100);
+    assert_eq!(h.widgets::<Memo<CleanupMsg>>().len(), memos_before + 100);
+
+    for (panel, memo) in &docs {
+        assert!(h.ui().remove_panel(*panel));
+        assert!(h.ui().get(*panel).is_none(), "the panel handle is stale");
+        assert!(h.ui().get(*memo).is_none(), "the content handle is stale");
+    }
+    h.render();
+    assert_eq!(h.widgets::<DockPanel>().len(), panels_before);
+    assert_eq!(h.widgets::<Memo<CleanupMsg>>().len(), memos_before);
+    assert!(
+        h.ui()
+            .dock_layout(host)
+            .expect("the host")
+            .panels
+            .is_empty()
+    );
+    assert!(h.ui()[host].document_order().is_empty());
+    assert!(!h.ui().remove_panel(docs[0].0), "removing twice is a no-op");
+}
+
+#[test]
+fn a_close_request_waits_for_the_app_and_remove_panel_destroys_the_tab() {
+    let mut h = Harness::<CleanupApp>::new(660, 480).expect("a GPU adapter");
+    let host = h.app().host;
+    let panels_before = h.widgets::<DockPanel>().len();
+    let (panel, memo) = h.ui().dock_document(
+        host,
+        DockPanel::new("Unsaved").id("doc0"),
+        Memo::new("dirty text"),
+    );
+    h.ui().activate_panel(panel);
+    h.render();
+    let close = h.ui()[host]
+        .document_close_rect()
+        .expect("a document close button");
+    let host_rect = h.widget_rect(host).expect("the host");
+    h.click(host_rect.origin() + close.origin() + Point::new(close.width / 2, close.height / 2));
+
+    assert_eq!(h.app().log, [CleanupMsg::CloseRequested("doc0".to_owned())]);
+    assert_eq!(h.ui()[host].is_panel_closed("doc0"), Some(false));
+    assert!(
+        h.ui().get(panel).is_some(),
+        "the panel stays open until answered"
+    );
+    assert!(h.widget_rect(panel).is_some());
+
+    // Ignoring the request keeps the tab; answering with remove_panel destroys it.
+    h.render();
+    assert!(h.ui().get(panel).is_some());
+    assert!(h.ui().remove_panel(panel));
+    h.render();
+    assert!(h.ui().get(panel).is_none());
+    assert!(h.ui().get(memo).is_none());
+    assert_eq!(h.ui()[host].panel_title("doc0"), None);
+    assert_eq!(h.widgets::<DockPanel>().len(), panels_before);
+}
+
+#[test]
+fn removing_a_floating_panel_closes_its_tool_window_and_leaves_no_layout_entry() {
+    let mut h = Harness::<CleanupApp>::new(660, 480).expect("a GPU adapter");
+    let host = h.app().host;
+    let panels_before = h.widgets::<DockPanel>().len();
+    let (panel, memo) = h.ui().dock_tool(
+        host,
+        DockPanel::new("Tool").id("tool"),
+        DockSide::Left,
+        Memo::new("contents"),
+    );
+    h.ui().float(panel, Rect::new(120, 60, 240, 220));
+    h.render();
+    let form = h.ui().floating_form(panel).expect("a tool window");
+    assert!(h.form_rect(form).is_some());
+    assert!(h.ui().remove_panel(panel));
+    h.render();
+    assert!(h.ui().floating_form(panel).is_none());
+    assert!(h.form_rect(form).is_none(), "the tool window closed");
+    assert!(h.ui().get(memo).is_none());
+    assert_eq!(h.widgets::<DockPanel>().len(), panels_before);
+    assert!(h.ui()[host].panel_title("tool").is_none());
+    h.ui().reset_dock_layout(host);
+    assert!(h.ui()[host].panel_title("tool").is_none());
+}
+
+#[test]
+fn removing_a_panel_closes_its_popup_and_releases_focus() {
+    let mut h = Harness::<CleanupApp>::new(660, 480).expect("a GPU adapter");
+    let host = h.app().host;
+    let (panel, combo) = h.ui().dock_document(
+        host,
+        DockPanel::new("Picker").id("doc0"),
+        ComboBox::new()
+            .style(ComboStyle::DropDownList)
+            .items(["One", "Two", "Three"]),
+    );
+    h.render();
+    h.focus_widget(combo);
+    h.click_widget(combo);
+    assert!(h.ui().has_popup(), "the drop-down is open");
+    assert!(h.has_focus(combo));
+
+    assert!(h.ui().remove_panel(panel));
+    h.render();
+    assert!(!h.ui().has_popup(), "the destroyed widget's popup closed");
+    assert!(!h.has_focus(combo));
+    assert!(h.ui().get(combo).is_none());
 }
 
 #[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
