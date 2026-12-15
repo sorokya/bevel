@@ -23,6 +23,47 @@ let list = form.add(
 them. For large data sets use `virtual_rows(count, |row| text)`: the list asks for the text
 of visible rows only.
 
+## PickList
+
+`PickList` is the searchable picker popup: a VS.NET-style "Go to" list or a combo drop-down
+with a filter edit at the top. Add it to the form once, give it rows and callbacks, and open
+it anchored to a widget rectangle or a point in the form's client coordinates. It keeps the
+keyboard focus in its filter edit while open and shows a virtual list of rows with an optional
+image (16×16 or 32×32), primary text and optional right-aligned grey detail text.
+
+```rust,ignore
+let pick = form.add(
+    PickList::new()
+        .rows([
+            PickRow::new("Wooden sword").detail("Weapon").image(sword_icon),
+            PickRow::new("Health potion").detail("Consumable").image(potion_icon),
+        ])
+        .visible_rows(6)
+        .width(280)
+        .image_size(16) // or 32
+        .on_pick(Msg::Picked) // Fn(usize) -> M: index into the app's rows
+        .on_cancel(Msg::Cancelled),
+);
+// In update, anchored to a widget's client rectangle:
+ui.open_pick_list_below(pick, open_button);
+// or to a point (the list flips above near the bottom of the window):
+ui.open_pick_list_at(pick, point);
+```
+
+By default the filter is a case-insensitive substring search over each row's primary and
+detail text, rerun on every keystroke. For large or custom searches install
+`.on_filter(Msg::Filter)` and answer the `String` message by calling `ui[pick].set_rows(...)`
+with the already-filtered rows. Only the visible rows are painted, so tens of thousands of
+rows stay cheap (10,000 rows filter in a few milliseconds on the CPU; see
+[measurements.md](../../../docs/measurements.md)).
+
+While open, Up/Down/PageUp/PageDown/Home/End move the selection, Enter picks it, Esc cancels,
+typing edits the filter, the pointer hovers and clicks rows, the wheel scrolls and a click
+outside cancels. `set_rows` and `set_row_image` update rows or delayed images while the list
+is open without losing the filter or selection. Every setter (`set_rows`, `set_row_image`,
+`select`, `set_filter`, `set_visible_rows`, `set_width`, `set_image_size`) is silent, and
+`Ui::close_pick_list` closes the popup without sending `on_cancel`.
+
 ## ListView
 
 `ListView` rows are `ListItem`s with a caption and per-column `subitem`s. Columns are

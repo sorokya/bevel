@@ -1004,8 +1004,9 @@ All drawn in the theme:
 
 ## 13. Widget set (v1)
 
-Form, Label, Button (with image), CheckBox, RadioButton, GroupBox, Panel, Edit, Memo,
-ComboBox, **MonthCalendar** (`SysMonthCal32`), **DateTimePicker** (`SysDateTimePick32` with
+Form, Label (with image), LinkLabel, Button (with image), CheckBox, RadioButton, GroupBox,
+Panel, Edit, Memo, ComboBox, **PickList** (searchable picker popup), **MonthCalendar**
+(`SysMonthCal32`), **DateTimePicker** (`SysDateTimePick32` with
 short date, long date and time styles and `DTS_SHOWNONE`), ListBox, **ListView** (report
 mode, virtual data, image list), **TreeView**
 (virtual children, image list), PageControl/TabControl, MainMenu, PopupMenu, ToolBar,
@@ -1106,6 +1107,31 @@ actions; every setter is silent. The header shows an ascending/descending sort a
 parts in XP/Vista, a drawn triangle in Classic). `examples/datadesk` exercises all of it,
 including the common Find dialog: it searches the visible cells row by row and selects the
 matching cell, wrapping at the end.
+
+### 13.4 Pickers, links and image labels/buttons
+
+`PickList` is the searchable picker popup (VS.NET "Go to" / a combo drop-down with a filter).
+The app adds one to a form, gives it `PickRow`s (primary text, optional grey right-aligned
+detail, optional 16×16 or 32×32 image), and opens it with `Ui::open_pick_list`/`_at`/`_below`
+anchored to a widget rectangle or a point in form-client coordinates; it uses the existing
+popup stack and placement/flip rules and owns the keyboard focus in a filter edit at the top.
+The list below is virtual: only visible rows paint. By default every keystroke runs a
+case-insensitive substring filter over primary and detail text; installing `on_filter` sends
+the text to the app instead, which answers with `set_rows` for large or custom searches.
+Up/Down/PageUp/PageDown/Home/End move the selection, Enter picks (reporting the row's index
+into the app's rows through `on_pick`), Esc, a click outside or focus loss cancels through
+`on_cancel`, the pointer hovers/clicks rows and the wheel scrolls. `set_rows`/`set_row_image`
+update rows and delayed images while open without losing the filter or selection; every
+setter is silent. Its Classic, XP and Vista look reuses the list/combo field and selection
+parts and the theme metrics.
+
+`LinkLabel` is a hyperlink-style `Label`: text in the scheme's `link` colour (a new
+`Scheme::link` system colour, with defaults in every built-in scheme), underlined on hover or
+always, with a hand cursor (`Cursor::Hand`), keyboard focus and a focus rectangle, and an
+`on_click` message from a click, Enter or Space. `Label` and `Button` gain an optional
+`image(Image)` drawn left of the caption at the image's own size; a button centers image and
+caption together and greys the image when disabled (`Caption`/`on_click` semantics
+unchanged), and AutoSize accounts for the image.
 
 ## 14. Crate layout
 

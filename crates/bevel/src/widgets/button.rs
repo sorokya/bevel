@@ -1,15 +1,19 @@
 use crate::{
     frame::paint_button_edge,
-    geometry::{Point, Rect},
+    geometry::{Point, Rect, Size},
+    image::Image,
     input::{Key, KeyEvent},
     paint::PaintCx,
-    text::{mnemonic_char, parse_mnemonic},
+    text::{Font, TextStyle, measure, mnemonic_char, parse_mnemonic},
     theme::PartState,
     widget::{
         Accessible, Base, EventCx, Mnemonic, Notify, PointerEvent, PointerKind, Role, Widget,
         common_widget_methods, sealed::WidgetImpl,
     },
 };
+
+/// Space between a button's optional image and its caption.
+const IMAGE_GAP: i32 = 4;
 
 /// A push button (VCL's `TButton`). A `&` in the caption underlines the next character, and
 /// Alt with that letter clicks the button.
@@ -28,6 +32,8 @@ pub struct Button<M> {
     pushed: bool,
     /// The pointer is over the button: its XP hot look.
     hovered: bool,
+    /// An optional picture drawn left of the caption, centered as a group with it.
+    image: Option<Image>,
 }
 
 impl<M> std::fmt::Debug for Button<M> {
@@ -64,6 +70,7 @@ impl<M: 'static> Button<M> {
             space: false,
             pushed: false,
             hovered: false,
+            image: None,
         }
     }
 
@@ -96,6 +103,18 @@ impl<M: 'static> Button<M> {
     pub fn modal_result(mut self, result: crate::dialog::ModalResult) -> Self {
         self.modal_result = Some(result);
         self
+    }
+
+    /// Draws `image` left of the caption at the image's own size, with image and caption
+    /// centered together. Disabled buttons draw the image greyed like Win32 toolbar art.
+    pub fn image(mut self, image: Image) -> Self {
+        self.image = Some(image);
+        self
+    }
+
+    /// Shows or clears the image left of the caption, without sending a message.
+    pub fn set_image(&mut self, image: Option<Image>) {
+        self.image = image;
     }
 
     /// The caption, with its `&` accelerator marker.
@@ -185,6 +204,20 @@ impl<M: 'static> WidgetImpl<M> for Button<M> {
         self.click(cx);
     }
 
+    fn preferred_size(&self, font: Option<&Font>, style: TextStyle) -> Option<Size> {
+        let (text, _) = parse_mnemonic(&self.caption);
+        let line_height = measure(font, "", style).height;
+        let text_size = measure(font, &text, style);
+        let (content_width, content_height) = match &self.image {
+            Some(image) => (
+                image.width() as i32 + IMAGE_GAP + text_size.width,
+                text_size.height.max(image.height() as i32),
+            ),
+            None => (text_size.width, line_height),
+        };
+        Some(Size::new(content_width + 16, content_height + 10))
+    }
+
     fn paint(&self, cx: &mut PaintCx<'_>) {
         let s = cx.scheme;
         let state = if !self.base.enabled {
@@ -238,11 +271,33 @@ impl<M: 'static> WidgetImpl<M> for Button<M> {
         let size = cx.measure(&text, cx.ui_style());
         let shift = i32::from(self.pushed);
         // Win32 centers the caption above the bottom shadow row: in a 23-pixel button the
-        // 13-pixel text cell starts 4 pixels down (measured on Windows 98).
-        let origin = Point::new(
-            cx.rect.x + (cx.rect.width - size.width) / 2 + shift,
-            cx.rect.y + (cx.rect.height - 1 - size.height) / 2 + shift,
-        );
+        // 13-pixel text cell starts 4 pixels down (measured on Windows 98). An image sits
+        // left of the caption in the same centered group.
+        let origin = if let Some(image) = &self.image {
+            let image_size = Size::new(image.width() as i32, image.height() as i32);
+            let group_width = image_size.width + IMAGE_GAP + size.width;
+            let group_height = size.height.max(image_size.height);
+            let left = cx.rect.x + (cx.rect.width - group_width) / 2 + shift;
+            let top = cx.rect.y + (cx.rect.height - 1 - group_height) / 2 + shift;
+            let image_origin = Point::new(left, top + (group_height - image_size.height) / 2);
+            let button_rect = cx.rect;
+            cx.list().push_clip(button_rect);
+            if self.base.enabled {
+                cx.image(Rect::from_origin_size(image_origin, image_size), image);
+            } else {
+                cx.disabled_image(image_origin, image);
+            }
+            cx.list().pop_clip();
+            Point::new(
+                left + image_size.width + IMAGE_GAP,
+                top + (group_height - size.height) / 2,
+            )
+        } else {
+            Point::new(
+                cx.rect.x + (cx.rect.width - size.width) / 2 + shift,
+                cx.rect.y + (cx.rect.height - 1 - size.height) / 2 + shift,
+            )
+        };
         if themed {
             let color = cx.text_color("Button", "PushButton", state, s.button_text);
             cx.text(origin, &text, color, cx.ui_style(), underline);
@@ -399,5 +454,18 @@ mod tests {
             Some(('x', Mnemonic::Click))
         );
         assert_eq!(WidgetImpl::<u8>::mnemonic(&Button::<u8>::new("OK")), None);
+    }
+
+    #[test]
+    fn an_image_button_prefers_room_for_the_image_and_caption() {
+        let font = crate::text::tiny_font();
+        let style = crate::text::TextStyle::default();
+        let plain = Button::<()>::new("AA");
+        let with_image = Button::<()>::new("AA")
+            .image(crate::Image::from_rgba(10, 8, vec![0; 10 * 8 * 4]).unwrap());
+        let plain_size = WidgetImpl::<()>::preferred_size(&plain, Some(&font), style).unwrap();
+        let image_size = WidgetImpl::<()>::preferred_size(&with_image, Some(&font), style).unwrap();
+        assert_eq!(image_size.width, plain_size.width + 10 + 4);
+        assert_eq!(image_size.height, 8 + 10);
     }
 }

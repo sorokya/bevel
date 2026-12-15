@@ -733,6 +733,8 @@ pub enum Mnemonic {
 pub enum Role {
     /// Static text.
     Label,
+    /// A hyperlink-style label.
+    Link,
     /// A push button.
     Button,
     /// A check box.
@@ -831,6 +833,8 @@ pub enum Cursor {
     DragMove,
     /// Over a target that refuses the dragged item.
     NoDrop,
+    /// A hand over a hyperlink or other clickable link (`IDC_HAND`).
+    Hand,
 }
 
 /// How a widget presents itself to assistive technology.

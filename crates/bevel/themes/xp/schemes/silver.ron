@@ -26,6 +26,7 @@ Scheme(
     highlight: "#ccccd4",
     highlight_text: "#000000",
     hot_light: "#9093a8",
+    link: "#0000ff",
     menu: "#e0e2eb",
     menu_text: "#000000",
     scrollbar: "#eeede5",

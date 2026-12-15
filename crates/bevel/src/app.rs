@@ -2518,6 +2518,86 @@ impl<M: Send + 'static> Ui<M> {
             .is_some_and(|form| form.focus == Some(handle.id))
     }
 
+    /// Shows a [`PickList`](crate::PickList) popup anchored to `anchor` in its form's client
+    /// coordinates (a widget's rectangle, for example). The popup opens below the rectangle
+    /// and flips above when there is no room, keeps the keyboard focus in its filter edit,
+    /// and is dismissed by a pick, Esc or a click outside. Opening sends no message.
+    pub fn open_pick_list(&mut self, pick: Handle<crate::PickList<M>>, anchor: Rect) {
+        let Some((form, origin)) = self
+            .widgets
+            .get(pick.id)
+            .map(|entry| (entry.form, entry.rect.origin()))
+        else {
+            return;
+        };
+        let relative = anchor.translate(Point::default() - origin);
+        // Reopening while the list is already open or focused must not report a cancel just
+        // because we clear the focus before focusing it again.
+        if let Some(entry) = self.widgets.get_mut(pick.id)
+            && let Some(pick_list) = downcast_mut::<M, crate::PickList<M>>(&mut *entry.widget)
+        {
+            pick_list.close_silent();
+        }
+        // Re-focusing the list after clearing the focus calls its `focus(true)` even when it
+        // already had the focus from a previous opening.
+        if self
+            .forms
+            .get(form)
+            .is_some_and(|form| form.focus == Some(pick.id))
+        {
+            self.set_focus(form, None, FocusReason::Program);
+        }
+        self.dismiss_tooltip();
+        let opened = self
+            .with_widget(pick.id, |widget, cx| {
+                let Some(pick) = downcast_mut::<M, crate::PickList<M>>(widget) else {
+                    return false;
+                };
+                let size = pick.prepare_open(cx);
+                cx.open_popup(relative, size);
+                true
+            })
+            .unwrap_or(false);
+        if opened && self.can_focus(pick.id) {
+            self.set_focus(form, Some(pick.id), FocusReason::Program);
+        }
+    }
+
+    /// Shows a [`PickList`](crate::PickList) popup with its top-left at `point` in its form's
+    /// client coordinates, flipping above/left when there is no room. Opening sends no
+    /// message.
+    pub fn open_pick_list_at(&mut self, pick: Handle<crate::PickList<M>>, point: Point) {
+        self.open_pick_list(pick, Rect::from_origin_size(point, Size::new(0, 0)));
+    }
+
+    /// Shows a [`PickList`](crate::PickList) popup anchored to `target`'s rectangle in the
+    /// same form, as [`open_pick_list`](Self::open_pick_list) does. Opening sends no message.
+    pub fn open_pick_list_below<W: Widget<M>>(
+        &mut self,
+        pick: Handle<crate::PickList<M>>,
+        target: Handle<W>,
+    ) {
+        let Some(rect) = self.widgets.get(target.id).map(|entry| entry.rect) else {
+            return;
+        };
+        self.open_pick_list(pick, rect);
+    }
+
+    /// Closes a [`PickList`](crate::PickList) popup without sending a message.
+    pub fn close_pick_list(&mut self, pick: Handle<crate::PickList<M>>) {
+        if let Some(id) = self.widget_popup(pick.id) {
+            if let Some(entry) = self.widgets.get_mut(pick.id)
+                && let Some(pick_list) = downcast_mut::<M, crate::PickList<M>>(&mut *entry.widget)
+            {
+                pick_list.close_silent();
+            }
+            self.remove_popup(id);
+            if let Some(form) = self.widgets.get(pick.id).map(|entry| entry.form) {
+                self.request_redraw(form);
+            }
+        }
+    }
+
     /// The form a widget belongs to.
     pub fn form_of<W: Widget<M>>(&self, handle: Handle<W>) -> Option<FormId> {
         self.widgets.get(handle.id).map(|entry| entry.form)

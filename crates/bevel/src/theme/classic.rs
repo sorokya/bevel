@@ -69,6 +69,10 @@ pub struct Scheme {
     pub highlight_text: Color,
     /// `COLOR_HOTLIGHT`: hot-tracked items.
     pub hot_light: Color,
+    /// The hyperlink colour used by [`LinkLabel`](crate::LinkLabel). Win32 has no system
+    /// color for it; this is the scheme's link role with a sensible default per scheme.
+    #[serde(default = "default_link")]
+    pub link: Color,
     /// `COLOR_MENU`: the menu bar and popup menus.
     pub menu: Color,
     /// `COLOR_MENUTEXT`: menu captions.
@@ -104,6 +108,11 @@ pub struct Metrics {
     pub scrollbar_size: i32,
     /// "Menu": the height of a menu bar line, not counting the line below it.
     pub menu_height: i32,
+}
+
+/// The default hyperlink blue for scheme files that predate the `link` field.
+fn default_link() -> Color {
+    Color::rgb(0x0000ff)
 }
 
 impl Default for Metrics {
@@ -161,6 +170,7 @@ impl Scheme {
             highlight: Color::rgb(0x0a246a),
             highlight_text: Color::rgb(0xffffff),
             hot_light: Color::rgb(0x000080),
+            link: Color::rgb(0x0000ff),
             menu: Color::rgb(0xd4d0c8),
             menu_text: Color::rgb(0x000000),
             scrollbar: Color::rgb(0xd4d0c8),
@@ -199,6 +209,7 @@ impl Scheme {
             highlight: Color::rgb(0x000080),
             highlight_text: Color::rgb(0xffffff),
             hot_light: Color::rgb(0x000080),
+            link: Color::rgb(0x0000ff),
             menu: Color::rgb(0xc0c0c0),
             menu_text: Color::rgb(0x000000),
             scrollbar: Color::rgb(0xc0c0c0),
