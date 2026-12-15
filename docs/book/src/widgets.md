@@ -9,31 +9,51 @@ reference for exact geometry; the widget types live in `crates/bevel/src/widgets
 ## Labels and text
 
 `Label` draws static text, with an optional `&` accelerator underline, word wrap and
-alignment. `Edit` is a single-line text field with selection, clipboard and IME support;
-`Memo` is the multiline editor.
+alignment. An optional `.image(Image)` draws a picture left of the caption at the image's
+own size; AutoSize includes it, and `set_image(Option<Image>)` changes or clears it.
+`LinkLabel` is the hyperlink-style label: link-coloured text (from the scheme's `link`
+colour), underlined on hover or always with `.always_underline(true)`, a hand cursor, a
+dotted focus rectangle, and `on_click(Msg::Clicked)` for clicks, Enter and Space. `Edit` is
+a single-line text field with selection, clipboard and IME support; `Memo` is the multiline
+editor.
 
 ```rust,ignore
 let label = form.add(Label::new("&Name:").bounds(10, 12, 60, 14));
+let icon_label = form.add(Label::new("Ready").image(icon.clone()).bounds(10, 30, 10, 10));
+let link = form.add(
+    LinkLabel::new("Documentation")
+        .always_underline(true)
+        .bounds(10, 52, 10, 10)
+        .on_click(Msg::Docs),
+);
 let edit = form.add(Edit::new("").bounds(74, 10, 180, 21));
 let memo = form.add(
     Memo::new("Notes")
         .word_wrap(true)
         .scroll_bars(ScrollBars::Both)
-        .bounds(10, 40, 244, 120),
+        .bounds(10, 80, 244, 120),
 );
 ```
 
 ## Buttons, check boxes and radio buttons
 
 `Button` sends a message on click and can be the form's `default` (Enter) or `cancel` (Esc)
-button. `CheckBox` is two- or three-state; `RadioButton` groups itself with the other radio
-buttons in the same parent.
+button. An optional `.image(Image)` draws a picture left of the caption; image and caption
+are centered as one group, the image keeps its own size, and a disabled button draws it
+greyed as Win32 does. `CheckBox` is two- or three-state; `RadioButton` groups itself with the
+other radio buttons in the same parent.
 
 ```rust,ignore
 form.add(Button::new("&OK").default(true).bounds(10, 10, 75, 23).on_click(Msg::Ok));
-form.add(CheckBox::new("&Bold").bounds(10, 40, 120, 17).on_change(Msg::Bold));
-form.add(RadioButton::new("&Small").checked(true).bounds(10, 62, 100, 17).on_select(Msg::Small));
-form.add(RadioButton::new("&Large").bounds(10, 82, 100, 17).on_select(Msg::Large));
+form.add(
+    Button::new("&Save")
+        .image(icon.clone())
+        .bounds(10, 40, 100, 25)
+        .on_click(Msg::Save),
+);
+form.add(CheckBox::new("&Bold").bounds(10, 72, 120, 17).on_change(Msg::Bold));
+form.add(RadioButton::new("&Small").checked(true).bounds(10, 94, 100, 17).on_select(Msg::Small));
+form.add(RadioButton::new("&Large").bounds(10, 114, 100, 17).on_select(Msg::Large));
 ```
 
 ## Choices: lists and combo boxes
@@ -109,7 +129,8 @@ form.add(
 ## Lists, trees and grids
 
 `ListView` is the report/list control, `TreeView` a hierarchical tree and `Grid` a data
-table; `PropertyGrid` is the two-column name/value grid of a property inspector. See
+table; `PropertyGrid` is the two-column name/value grid of a property inspector and
+`PickList` a searchable picker popup with a filter edit, images and detail columns. See
 [lists, trees and grids](lists.md).
 
 ## Images, calendars and dates

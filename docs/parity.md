@@ -202,6 +202,7 @@ Parts: `Button.PushButton.{Normal,Hot,Pressed,Disabled,Default,Focused,Halo}` an
 | Push button disabled | measured (Win98; M2) | derived (hidpi doubling) | measured (xp/77) | derived (xp_controls_2x) | measured (vista/75) | derived (vista_controls_2x) |
 | Push button default | measured (Win98; M2) | derived (hidpi doubling) | measured (xp/40; M6) | derived (xp_controls_2x) | measured (vista/04; M6) | derived (vista_controls_2x) |
 | Push button focused (keyboard) | derived (M1) | missing | derived (no capture; M6) | missing | derived (no capture; M6) | missing |
+| Push button with image (enabled/disabled) | derived (M6) | missing | derived (M6) | missing | derived (M6) | missing |
 | Push button default + hot | n/a | n/a | n/a (no part; falls back) | n/a | measured (vista/05) | derived (vista_controls_hot_default_button) |
 | Check box unchecked normal | measured (Win98; M1) | derived (hidpi doubling) | measured (xp/72) | derived (xp_controls_2x) | measured (vista/70) | derived (vista_controls_2x) |
 | Check box checked normal | measured (Win98; M1) | derived (hidpi doubling) | measured (xp/75) | derived (xp_controls_2x) | measured (vista/73) | derived (vista_controls_2x) |
@@ -244,6 +245,8 @@ Labels are unframed text drawn in the scheme/theme text role; ImageView hosts an
 | Label disabled text | derived (M1) | missing | derived (scheme button shadow/highlight; M4) | missing | derived (M4) | missing |
 | Label background/transparent | measured (Win98; M1) | derived (hidpi doubling) | measured (xp/04; M4) | derived (xp_widgets_2x) | measured (vista/04; M4) | derived (vista_widgets_2x) |
 | Wrap/clip/alignment | measured (Win32 metrics; M1) | derived (hidpi doubling) | derived (same metrics) | missing | derived (same metrics) | missing |
+| Image label (optional image left) | derived (M6) | missing | derived (M6) | missing | derived (M6) | missing |
+| LinkLabel normal/hover/focused | derived (M6 scheme link) | missing | derived (M6) | missing | derived (M6) | missing |
 | ImageView scaling/filtering | n/a (app image) | n/a | n/a | n/a | n/a | n/a |
 
 ## Combo boxes
@@ -310,6 +313,7 @@ Parts: `ListBox.Field.*`, `ListBox.Item.Selected`, `ListView.Field.Normal`,
 | ListBox row selected (focused) | measured (xp-classic/31) | derived (hidpi doubling) | measured (xp/53 list; M6) | missing | measured (vista/10; M6) | missing |
 | ListBox row selected (unfocused) | derived (M2) | missing | missing | missing | missing | missing |
 | ListBox row hot | missing | missing | missing | missing | missing | missing |
+| PickList popup (empty/filtered/images) | derived (list/combo parts; M6) | missing | derived (composed; M6) | missing | derived (composed; M6) | missing |
 | ListView field normal | measured (xp-classic/31) | derived (hidpi doubling) | derived (explorer icon view only; M4) | missing | measured (vista/10; M6) | missing |
 | ListView row selected (focused) | measured (xp-classic/31) | derived (hidpi doubling) | measured (xp/66, xp/68) | missing | measured (vista/64) | missing |
 | ListView row selected (unfocused) | derived (M2) | missing | missing | missing | measured (vista/66) | missing |

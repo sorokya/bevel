@@ -606,6 +606,7 @@ fn map_role(role: crate::widget::Role) -> AkRole {
     use crate::widget::Role as R;
     match role {
         R::Label => AkRole::Label,
+        R::Link => AkRole::Link,
         R::Button => AkRole::Button,
         R::CheckBox => AkRole::CheckBox,
         R::RadioButton => AkRole::RadioButton,
@@ -961,6 +962,7 @@ impl<'a, M: Send + 'static> Builder<'a, M> {
         if usable {
             match kind {
                 crate::widget::Role::Button
+                | crate::widget::Role::Link
                 | crate::widget::Role::CheckBox
                 | crate::widget::Role::RadioButton => {
                     node.add_action(Action::Click);
@@ -1052,6 +1054,7 @@ impl<'a, M: Send + 'static> Builder<'a, M> {
                     | crate::widget::Role::Tab
                     | crate::widget::Role::Cell
                     | crate::widget::Role::Button
+                    | crate::widget::Role::Link
                     | crate::widget::Role::CheckBox
                     | crate::widget::Role::RadioButton
             ) {
@@ -1355,6 +1358,7 @@ pub(super) fn perform_action<M: Send + 'static>(
                     if matches!(
                         role,
                         crate::widget::Role::Button
+                            | crate::widget::Role::Link
                             | crate::widget::Role::CheckBox
                             | crate::widget::Role::RadioButton
                     ) {

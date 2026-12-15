@@ -10,9 +10,9 @@
 use bevel::{
     Align, Anchors, Application, Bevel, Button, CheckBox, CheckState, ComboBox, Constraints, Date,
     DateTimePicker, DateTimeValue, DtpStyle, Edit, FileDialog, FileDialogAction, FileDialogOptions,
-    FileDialogResult, FileFilter, FileSystem, FileView, Font, FormId, GroupBox, Handle,
-    KeyboardCues, Label, Memo, MemoryFileSystem, Menu, MenuItem, MonthCalendar, Panel, Point,
-    RadioButton, Scheme, ScrollBars, Shortcut, SpinEdit, Theme, Time, Ui,
+    FileDialogResult, FileFilter, FileSystem, FileView, Font, FormId, GroupBox, Handle, Image,
+    KeyboardCues, Label, LinkLabel, Memo, MemoryFileSystem, Menu, MenuItem, MonthCalendar, Panel,
+    PickList, PickRow, Point, RadioButton, Scheme, ScrollBars, Shortcut, SpinEdit, Theme, Time, Ui,
 };
 
 #[path = "../../shared/app_icons.rs"]
@@ -20,6 +20,35 @@ mod app_icons;
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
 const SANDSTONE: &str = include_str!("../../../assets/schemes/sandstone.ron");
+
+const DEMO_ITEMS: [(&str, &str); 8] = [
+    ("Wooden sword", "Weapon"),
+    ("Iron shield", "Armor"),
+    ("Health potion", "Consumable"),
+    ("Mana potion", "Consumable"),
+    ("Gold coins", "Currency"),
+    ("Leather boots", "Armor"),
+    ("Fire staff", "Weapon"),
+    ("Silver ring", "Accessory"),
+];
+
+fn demo_icon(color: [u8; 4]) -> Image {
+    let mut pixels = vec![0u8; 16 * 16 * 4];
+    for y in 0..16 {
+        for x in 0..16 {
+            let pixel = if x == 0 || y == 0 || x == 15 || y == 15 {
+                [0, 0, 0, 255]
+            } else if (x + y) % 4 == 0 {
+                [255, 255, 255, 255]
+            } else {
+                color
+            };
+            let at = ((y * 16 + x) * 4) as usize;
+            pixels[at..at + 4].copy_from_slice(&pixel);
+        }
+    }
+    Image::from_rgba(16, 16, pixels).expect("a 16×16 icon")
+}
 
 /// The themes the gallery can show. Classic is the default and needs no data.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,7 +113,22 @@ pub enum Msg {
     ShowSaveAs,
     FileDialog(FileDialogAction),
     FileResult(FileDialogResult),
+    ShowNewWidgets,
+    OpenDemoPick,
+    DemoPick(usize),
+    DemoCancel,
+    DemoLink,
+    DemoClosed,
     Exit,
+}
+
+/// The extra form opened by Help → New widgets..., showing `PickList`, `LinkLabel` and the
+/// image Label/Button variants.
+struct DemoWidgets {
+    form: FormId,
+    pick: Handle<PickList<Msg>>,
+    open_button: Handle<Button<Msg>>,
+    status: Handle<Label>,
 }
 
 pub struct Gallery {
@@ -115,6 +159,7 @@ pub struct Gallery {
     file_scheme: Result<Scheme, String>,
     file: Option<FileDialog<Msg>>,
     files: MemoryFileSystem,
+    demo: Option<DemoWidgets>,
 }
 
 /// One widget of the Classic scheme row, so the row can be hidden and shown as a unit.
@@ -396,6 +441,76 @@ impl Gallery {
                 Msg::FileDialog,
                 Msg::FileResult,
             )
+        });
+    }
+
+    fn open_demo(&mut self, ui: &mut Ui<Msg>) {
+        if self.demo.is_some() {
+            return;
+        }
+        let rows: Vec<PickRow> = DEMO_ITEMS
+            .iter()
+            .enumerate()
+            .map(|(index, (name, detail))| {
+                PickRow::new(*name).detail(*detail).image(demo_icon([
+                    ((60 + index as i32 * 24) % 256) as u8,
+                    130,
+                    220u8.saturating_sub(index as u8 * 15),
+                    255,
+                ]))
+            })
+            .collect();
+        let (form, pick, open_button, status) = {
+            let mut form = ui
+                .form()
+                .caption("Pickers and links")
+                .size(430, 230)
+                .on_close(Msg::DemoClosed);
+            let pick = form.add(
+                PickList::new()
+                    .rows(rows)
+                    .visible_rows(6)
+                    .width(280)
+                    .on_pick(Msg::DemoPick)
+                    .on_cancel(Msg::DemoCancel),
+            );
+            form.add(
+                Label::new("Label with an image")
+                    .image(demo_icon([180, 60, 60, 255]))
+                    .bounds(12, 12, 10, 10),
+            );
+            let open_button = form.add(
+                Button::new("&Open pick list...")
+                    .image(demo_icon([60, 150, 80, 255]))
+                    .bounds(12, 42, 150, 25)
+                    .on_click(Msg::OpenDemoPick),
+            );
+            form.add(
+                Button::new("Disabled")
+                    .image(demo_icon([170, 140, 60, 255]))
+                    .enabled(false)
+                    .bounds(176, 42, 100, 25),
+            );
+            form.add(
+                LinkLabel::new("Documentation link")
+                    .bounds(12, 82, 10, 10)
+                    .on_click(Msg::DemoLink),
+            );
+            form.add(
+                LinkLabel::new("Always underlined")
+                    .always_underline(true)
+                    .bounds(150, 82, 10, 10)
+                    .on_click(Msg::DemoLink),
+            );
+            let status =
+                form.add(Label::new("Pick a row or click the link.").bounds(12, 110, 300, 13));
+            (form.id(), pick, open_button, status)
+        };
+        self.demo = Some(DemoWidgets {
+            form,
+            pick,
+            open_button,
+            status,
         });
     }
 
@@ -790,6 +905,7 @@ impl Application for Gallery {
             file_scheme,
             file: None,
             files: MemoryFileSystem::demo(),
+            demo: None,
         };
         // Measurement hook (docs/measurements.md): let `cargo xtask measure` start with XP or
         // Vista active so idle memory and CPU can be sampled with a theme uploaded. Ignored
@@ -892,6 +1008,45 @@ impl Application for Gallery {
             Msg::ShowOpen => "Open".into(),
             Msg::ShowSaveAs => "Save As".into(),
             Msg::FileDialog(_) | Msg::FileResult(_) => self.idle_status.clone(),
+            Msg::ShowNewWidgets => {
+                self.open_demo(ui);
+                "Opened the pick list and links demo.".into()
+            }
+            Msg::OpenDemoPick => {
+                if let Some(demo) = &self.demo {
+                    let (pick, button) = (demo.pick, demo.open_button);
+                    ui.open_pick_list_below(pick, button);
+                }
+                "Pick list opened.".into()
+            }
+            Msg::DemoPick(index) => {
+                if let Some(demo) = &self.demo {
+                    let status = demo.status;
+                    let name = DEMO_ITEMS.get(*index).map_or("row", |row| row.0);
+                    ui[status].set_caption(format!("Picked #{index}: {name}"));
+                }
+                "Picked a row.".into()
+            }
+            Msg::DemoCancel => {
+                if let Some(demo) = &self.demo {
+                    let status = demo.status;
+                    ui[status].set_caption("Pick list cancelled.");
+                }
+                "Pick list cancelled.".into()
+            }
+            Msg::DemoLink => {
+                if let Some(demo) = &self.demo {
+                    let status = demo.status;
+                    ui[status].set_caption("Link clicked.");
+                }
+                "Link clicked.".into()
+            }
+            Msg::DemoClosed => {
+                if let Some(demo) = self.demo.take() {
+                    ui.close(demo.form);
+                }
+                "Closed the demo form.".into()
+            }
             Msg::Exit => {
                 ui.close(self.form);
                 "Exit".into()
@@ -993,7 +1148,10 @@ fn menu_bar(
         )
         .submenu(
             "&Help",
-            Menu::new().item(MenuItem::new("&About Bevel Gallery").on_click(Msg::About)),
+            Menu::new()
+                .item(MenuItem::new("&New widgets...").on_click(Msg::ShowNewWidgets))
+                .separator()
+                .item(MenuItem::new("&About Bevel Gallery").on_click(Msg::About)),
         )
 }
 
@@ -1214,5 +1372,22 @@ mod tests {
         let status = h.app().status;
         assert_eq!(h.ui()[status].caption(), "Cancel was clicked.");
         let _ = Msg::Pushed;
+    }
+
+    #[test]
+    fn new_widgets_demo_picks_a_row() {
+        let mut h = harness();
+        h.send(Msg::ShowNewWidgets);
+        let (pick, status) = {
+            let demo = h.app().demo.as_ref().expect("the demo form opened");
+            (demo.pick, demo.status)
+        };
+        h.send(Msg::OpenDemoPick);
+        assert!(h.ui()[pick].is_open());
+        h.type_text("potion");
+        assert_eq!(h.ui()[pick].selected(), Some(2));
+        h.press_key(Key::Enter, Modifiers::NONE);
+        assert!(!h.ui()[pick].is_open());
+        assert_eq!(h.ui()[status].caption(), "Picked #2: Health potion");
     }
 }

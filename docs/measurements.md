@@ -600,3 +600,21 @@ is below the 0.2 % (one 10 ms step) floor in both backends.
 
 No code changes were needed: all measured idle processes are at the timer-free 0 % floor
 except the expected caret blink, and no per-frame allocation or continuous redraw was found.
+
+## M6: PickList filtering with 10,000 rows
+
+`crates/bevel/tests/pickers.rs::ten_thousand_rows_filter_without_visible_lag` measures the
+built-in local substring filter over 10,000 rows of `Record N` / `group N % 97` (four
+filter changes, then opening and typing nine characters through the harness on this Linux
+x86_64 laptop, release profile):
+
+| Operation | Release | Debug test build |
+| --- | ---: | ---: |
+| Filter one keystroke over 10,000 rows (average of 4 queries) | 102 µs | 3.27 ms |
+| Open list and type 9 characters (filter + harness settle/repaint) | 9.3 ms | 34 ms |
+
+Painting asks only for the visible rows (8–10 rows by default), the filter lowercases the
+query once and scans ASCII rows with a byte-window case-insensitive match, and the row width
+is measured once when the list opens (fixed `.width(...)` skips even that). The unit test
+`widgets::pick_list::tests::ten_thousand_row_filter_is_fast` records the same four-query
+loop at 17 ms debug (~4.3 ms per keystroke).

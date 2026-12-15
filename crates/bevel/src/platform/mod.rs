@@ -2364,6 +2364,7 @@ impl<A: Application> Runner<A> {
                         Cursor::DragCopy => CursorIcon::Copy,
                         Cursor::DragMove => CursorIcon::Move,
                         Cursor::NoDrop => CursorIcon::NoDrop,
+                        Cursor::Hand => CursorIcon::Pointer,
                     })
                 })
                 .unwrap_or(cursor),
