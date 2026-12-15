@@ -93,6 +93,28 @@ wait_for() {
     fail "timed out waiting for: $*"
 }
 
+# The `#rrggbb` colour of pixel (x, y) in a PNG, from ImageMagick.
+pixel_hex() {
+    convert "$1" -crop "1x1+$2+$3" +repage -depth 8 txt:- 2>/dev/null \
+        | sed -n 's/.*#\([0-9A-Fa-f]\{6\}\).*/\1/p' | head -n 1
+}
+
+# Fails unless the pixel at (x, y) in `$1` is the `#rrggbb` colour `$4`.
+expect_pixel() {
+    local png=$1 x=$2 y=$3 want=$4 what=$5 got
+    got=$(pixel_hex "$png" "$x" "$y")
+    [ "${got,,}" = "${want,,}" ] \
+        || fail "$what: pixel at $x,$y is #${got:-?}, expected #$want"
+}
+
+# Fails if the pixel at (x, y) in `$1` is the `#rrggbb` colour `$4`.
+expect_not_pixel() {
+    local png=$1 x=$2 y=$3 avoid=$4 what=$5 got
+    got=$(pixel_hex "$png" "$x" "$y")
+    [ "${got,,}" != "${avoid,,}" ] \
+        || fail "$what: pixel at $x,$y is #${got:-?}, expected anything but #$avoid"
+}
+
 dispatched() { grep -c "dispatched message" "$log" || true; }
 
 # Waits for the ide to log its dock pushpin (window pixels) and sets pin_x/pin_y. The ide
@@ -338,6 +360,9 @@ x11() {
     rm -f "$out/wm-ready"
     openbox --startup "touch $out/wm-ready" >"$out/openbox.log" 2>&1 &
     wait_for test -f "$out/wm-ready"
+    # A known desktop colour, so the transparent caption corners can be told from black.
+    # Set it after openbox starts: openbox replaces the root background with its own.
+    xsetroot -solid '#008080'
 
     log=$out/x11.log
     "$app" >"$log" 2>&1 &
@@ -385,8 +410,30 @@ x11() {
     import -window root "$out/x11-gallery.png"
     x11_click() { xdotool mousemove --window "$wid" "$1" "$2" click 1; sleep 0.1; }
     x11_right() { xdotool mousemove --window "$wid" "$1" "$2" click 3; sleep 0.1; }
-    x11_shot() { import -window root "$out/x11-gallery-$1.png"; }
+    # The XP and Vista captions have rounded top corners; on this non-composited Xvfb desktop
+    # the SHAPE bounding region must leave those corner pixels showing the #008080 root, not
+    # black (before the shape fix they were black on Xvfb). Classic clears the shape again.
+    check_rounded_corners() {
+        local name=$1
+        eval "$(xdotool getwindowgeometry --shell "$wid")"
+        expect_pixel "$out/x11-gallery-$name.png" "$X" "$Y" "008080" \
+            "the $name gallery window's top-left corner shows the desktop"
+        expect_pixel "$out/x11-gallery-$name.png" "$((X + WIDTH - 1))" "$Y" "008080" \
+            "the $name gallery window's top-right corner shows the desktop"
+        expect_not_pixel "$out/x11-gallery-$name.png" "$((X + 12))" "$((Y + 4))" "008080" \
+            "the $name gallery window's opaque caption stays inside the shape"
+    }
+    x11_shot() {
+        import -window root "$out/x11-gallery-$1.png"
+        case $1 in
+            xp | vista) check_rounded_corners "$1" ;;
+        esac
+    }
     gallery_themes x11_keys x11_shot
+    import -window root "$out/x11-gallery-classic-after-themes.png"
+    eval "$(xdotool getwindowgeometry --shell "$wid")"
+    expect_not_pixel "$out/x11-gallery-classic-after-themes.png" "$X" "$Y" "008080" \
+        "Classic clears the XP/Vista shape"
     gallery_menus x11_click x11_right x11_keys x11_shot
     stop_app
 

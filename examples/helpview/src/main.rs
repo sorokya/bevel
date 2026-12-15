@@ -475,6 +475,8 @@ impl Application for HelpViewer {
         if mono.is_none() {
             log::warn!("{MONO_FILE} not found; code blocks use the UI face");
         }
+        let theme = initial_theme();
+        ui.set_theme(theme.build());
 
         let mut form = ui
             .form()
@@ -757,6 +759,9 @@ impl Application for HelpViewer {
         app.update_toolbars(ui);
         ui[toolbar_show].set_visible(false);
         app.set_topic(ui, start);
+        if theme != ThemeChoice::Classic {
+            app.apply_theme(ui, theme);
+        }
         ui.focus(contents);
         app
     }
@@ -1493,6 +1498,35 @@ fn highlight_rects(ui: &Ui<Msg>, layout: &Layout, query: &str, line: i32) -> Vec
         }
     }
     rects
+}
+
+fn theme_named(name: &str) -> Option<ThemeChoice> {
+    match name.trim().to_ascii_lowercase().as_str() {
+        "classic" | "98" | "2000" => Some(ThemeChoice::Classic),
+        "xp" | "luna" => Some(ThemeChoice::Xp),
+        "vista" | "aero" => Some(ThemeChoice::Vista),
+        _ => None,
+    }
+}
+
+/// The theme named by `BEVEL_HELPVIEW_THEME` or `--theme=<name>`.
+fn initial_theme() -> ThemeChoice {
+    if let Ok(name) = std::env::var("BEVEL_HELPVIEW_THEME")
+        && let Some(theme) = theme_named(&name)
+    {
+        return theme;
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        for arg in std::env::args().skip(1) {
+            if let Some(name) = arg.strip_prefix("--theme=")
+                && let Some(theme) = theme_named(name)
+            {
+                return theme;
+            }
+        }
+    }
+    ThemeChoice::Classic
 }
 
 #[cfg(not(target_arch = "wasm32"))]

@@ -12,7 +12,8 @@ cargo run -p ide
 
 Classic is the default theme. **View → Theme** switches the whole window between Classic, XP
 and Vista, using the same font strikes as the gallery. Classic returns pixel for pixel, as
-the harness test checks.
+the harness test checks. Start in another theme with `cargo run -p ide -- --theme=xp` or
+`BEVEL_IDE_THEME=vista cargo run -p ide`.
 
 ## What is real and what is a stand-in
 

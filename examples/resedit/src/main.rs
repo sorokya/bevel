@@ -1708,6 +1708,8 @@ impl Application for ResourceEditor {
                 missing_fonts.join(", ")
             );
         }
+        let theme = initial_theme();
+        ui.set_theme(theme.build());
         let resources = model::demo();
         let mut files = MemoryFileSystem::demo();
         files.add_file(
@@ -1845,7 +1847,7 @@ impl Application for ResourceEditor {
             files,
             file_name: "Project1.rc".to_owned(),
             file: None,
-            theme: ThemeChoice::Classic,
+            theme,
             message: if missing_fonts.is_empty() {
                 "Ready".to_owned()
             } else {
@@ -1908,6 +1910,9 @@ impl Application for ResourceEditor {
         }
         ui[app.toolbar].set_button_enabled(2, true);
         app.draw_palette(ui);
+        if theme != ThemeChoice::Classic {
+            app.apply_theme(ui, theme);
+        }
         ui.focus(app.tree);
         app
     }
@@ -2386,6 +2391,35 @@ fn assign_menu_ids(nodes: &mut [MenuNode], next: &mut u32) {
             assign_menu_ids(&mut node.children, next);
         }
     }
+}
+
+fn theme_named(name: &str) -> Option<ThemeChoice> {
+    match name.trim().to_ascii_lowercase().as_str() {
+        "classic" | "98" | "2000" => Some(ThemeChoice::Classic),
+        "xp" | "luna" => Some(ThemeChoice::Xp),
+        "vista" | "aero" => Some(ThemeChoice::Vista),
+        _ => None,
+    }
+}
+
+/// The theme named by `BEVEL_RESEDIT_THEME` or `--theme=<name>`.
+fn initial_theme() -> ThemeChoice {
+    if let Ok(name) = std::env::var("BEVEL_RESEDIT_THEME")
+        && let Some(theme) = theme_named(&name)
+    {
+        return theme;
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        for arg in std::env::args().skip(1) {
+            if let Some(name) = arg.strip_prefix("--theme=")
+                && let Some(theme) = theme_named(name)
+            {
+                return theme;
+            }
+        }
+    }
+    ThemeChoice::Classic
 }
 
 #[cfg(not(target_arch = "wasm32"))]

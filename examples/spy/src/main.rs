@@ -359,6 +359,8 @@ impl Application for Spy {
         if mono.is_none() {
             log::warn!("{MONO_FILE} not found; the message log uses the UI face");
         }
+        let theme = initial_theme();
+        ui.set_theme(theme.build());
 
         let images = glyphs::images();
         let workspace_color = ui.scheme().app_workspace;
@@ -402,7 +404,7 @@ impl Application for Spy {
             children: Vec::new(),
             active: ChildKind::Windows,
             arrangement: Arrangement::Maximized,
-            theme: ThemeChoice::Classic,
+            theme,
             selected: EDITOR_FRAME,
             message: "Ready".to_owned(),
             window_nodes: Vec::new(),
@@ -432,6 +434,9 @@ impl Application for Spy {
                 ui[tree].select(Some(node));
             }
             ui.focus(tree);
+        }
+        if theme != ThemeChoice::Classic {
+            app.apply_theme(ui, theme);
         }
         app
     }
@@ -2179,6 +2184,35 @@ fn expand_node(ui: &mut Ui<Msg>, tree: Handle<TreeView<Msg>>, node: NodeId, expa
     for child in children {
         expand_node(ui, tree, child, expand);
     }
+}
+
+fn theme_named(name: &str) -> Option<ThemeChoice> {
+    match name.trim().to_ascii_lowercase().as_str() {
+        "classic" | "98" | "2000" => Some(ThemeChoice::Classic),
+        "xp" | "luna" => Some(ThemeChoice::Xp),
+        "vista" | "aero" => Some(ThemeChoice::Vista),
+        _ => None,
+    }
+}
+
+/// The theme named by `BEVEL_SPY_THEME` or `--theme=<name>`.
+fn initial_theme() -> ThemeChoice {
+    if let Ok(name) = std::env::var("BEVEL_SPY_THEME")
+        && let Some(theme) = theme_named(&name)
+    {
+        return theme;
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        for arg in std::env::args().skip(1) {
+            if let Some(name) = arg.strip_prefix("--theme=")
+                && let Some(theme) = theme_named(name)
+            {
+                return theme;
+            }
+        }
+    }
+    ThemeChoice::Classic
 }
 
 #[cfg(not(target_arch = "wasm32"))]

@@ -15,7 +15,8 @@ cargo run -p workbench
 
 Classic is the default theme. **View → Theme** switches the whole window between Classic, XP
 and Vista, using the same font strikes as the gallery. Classic returns pixel for pixel, as the
-harness test checks.
+harness test checks. Start in another theme with `cargo run -p workbench -- --theme=xp` or
+`BEVEL_WORKBENCH_THEME=vista cargo run -p workbench`.
 
 ## What is real and what is a stand-in
 

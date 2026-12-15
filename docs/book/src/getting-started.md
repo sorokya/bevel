@@ -41,6 +41,21 @@ cargo xtask web --serve  # build for the browser, serve on http://127.0.0.1:8080
 `cargo xtask web --serve` serves the default example (`hello`); pass
 `--example gallery` to serve another one.
 
+## Starting an example in a theme
+
+Besides `gallery`'s `BEVEL_GALLERY_THEME` measurement hook, every theme-carrying example
+accepts the same start-up theme: `--theme=classic|xp|vista` (the aliases `98`/`2000`, `luna`
+and `aero` work too), or the matching `BEVEL_<APP>_THEME` environment variable, for example:
+
+```sh
+cargo run -p explorer -- --theme=xp
+BEVEL_WORKBENCH_THEME=vista cargo run -p workbench
+```
+
+Classic remains the default, so a plain run and the Classic snapshots stay unchanged.
+`setup`, `mail` and `reports` also read the browser's `?theme=` query parameter. Each
+example's README names its own variable.
+
 ## Adding bevel to an app
 
 The examples use a path dependency on the workspace crate:

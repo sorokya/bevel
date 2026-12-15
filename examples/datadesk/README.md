@@ -9,6 +9,9 @@ parts) so the demo runs the same everywhere, including the browser.
 cargo run -p datadesk
 ```
 
+View → Theme switches Classic, XP and Vista; start in another theme with `--theme=xp` or
+`BEVEL_DATADESK_THEME=vista`.
+
 ## What it shows
 
 - **The grid** (`bevel::Grid`): a fixed header row and indicator column, 24 px rows with 1 px

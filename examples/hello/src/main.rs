@@ -3,7 +3,7 @@
 //! bevel ships without fonts, so the app embeds one: a replacement for MS Sans Serif made from
 //! Wine's LGPL `sserife.fon` (see `assets/fonts/README.md`).
 
-use bevel::{Application, Button, Font, Handle, Label, Ui};
+use bevel::{Application, Button, Font, Handle, Label, Theme, Ui};
 
 #[path = "../../shared/app_icons.rs"]
 mod app_icons;
@@ -25,6 +25,8 @@ impl Application for App {
 
     fn init(ui: &mut Ui<Msg>) -> Self {
         ui.set_font(Font::from_bytes(FONT).expect("the bundled font is valid"));
+        let theme = initial_theme();
+        ui.set_theme(theme.build());
         let mut form = ui
             .form()
             .caption("Hello")
@@ -47,6 +49,53 @@ impl Application for App {
             }
         }
     }
+}
+
+/// The themes the example can wear. Classic is the default.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ThemeChoice {
+    Classic,
+    Xp,
+    Vista,
+}
+
+impl ThemeChoice {
+    fn build(self) -> Theme {
+        match self {
+            ThemeChoice::Classic => Theme::classic(),
+            ThemeChoice::Xp => Theme::xp().expect("the embedded XP theme loads"),
+            ThemeChoice::Vista => Theme::vista().expect("the embedded Vista theme loads"),
+        }
+    }
+}
+
+fn theme_named(name: &str) -> Option<ThemeChoice> {
+    match name.trim().to_ascii_lowercase().as_str() {
+        "classic" | "98" | "2000" => Some(ThemeChoice::Classic),
+        "xp" | "luna" => Some(ThemeChoice::Xp),
+        "vista" | "aero" => Some(ThemeChoice::Vista),
+        _ => None,
+    }
+}
+
+/// The theme named by `BEVEL_HELLO_THEME` or `--theme=<name>`.
+fn initial_theme() -> ThemeChoice {
+    if let Ok(name) = std::env::var("BEVEL_HELLO_THEME")
+        && let Some(theme) = theme_named(&name)
+    {
+        return theme;
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        for arg in std::env::args().skip(1) {
+            if let Some(name) = arg.strip_prefix("--theme=")
+                && let Some(theme) = theme_named(name)
+            {
+                return theme;
+            }
+        }
+    }
+    ThemeChoice::Classic
 }
 
 #[cfg(not(target_arch = "wasm32"))]

@@ -9,6 +9,9 @@ are original; no product names, icons or screenshots are copied.
 cargo run -p spy
 ```
 
+View → Theme switches Classic, XP and Vista; start in another theme with `--theme=xp` or
+`BEVEL_SPY_THEME=vista`.
+
 ## What it shows
 
 - **The frame**: Spy / Tree / Search / View / Messages / Window / Help, a flat icon toolbar,

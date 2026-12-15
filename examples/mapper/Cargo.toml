@@ -9,7 +9,7 @@ publish = false
 workspace = true
 
 [dependencies]
-bevel.workspace = true
+bevel = { workspace = true, features = ["theme-xp", "theme-vista"] }
 bytemuck = { version = "1", features = ["derive"] }
 log = "0.4"
 

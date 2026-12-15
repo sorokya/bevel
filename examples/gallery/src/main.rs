@@ -1065,6 +1065,32 @@ mod tests {
         assert_eq!(scheme.metrics.caption_height, 20);
     }
 
+    /// The Classic frame readback is byte-exact sRGB, independent of the OS display profile
+    /// or compositor color management: the fixed button face and the calendar's highlight
+    /// title band must come out as their scheme values. This is the readback counterpart of
+    /// the desktop-drive screenshot comparison (M6 notes).
+    #[test]
+    fn classic_colors_are_exact_in_offscreen_readback() {
+        let mut h = Harness::<Gallery>::with_scale(740, 420, 2).expect("a GPU adapter");
+        let image = h.render();
+        let has = |rgb: [u8; 3]| {
+            image
+                .pixels
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|pixel| pixel[..3] == rgb)
+        };
+        assert!(
+            has([212, 208, 200]),
+            "Classic button face d4d0c8 must read back as (212,208,200)"
+        );
+        assert!(
+            has([10, 36, 106]),
+            "Classic calendar header 0a246a must read back as (10,36,106)"
+        );
+    }
+
     #[test]
     fn renders_in_every_scheme() {
         let mut h = harness();

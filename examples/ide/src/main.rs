@@ -5340,6 +5340,8 @@ impl Application for Ide {
                 missing_fonts.join(", ")
             );
         }
+        let theme = initial_theme();
+        ui.set_theme(theme.build());
         let images = glyphs::images();
         let scheme = ui.scheme().clone();
 
@@ -5348,7 +5350,7 @@ impl Application for Ide {
             .caption("Bevel Studio - Project1")
             .icon(app_icons::ide())
             .size(WINDOW.0, WINDOW.1)
-            .menu(main_menu(ThemeChoice::Classic))
+            .menu(main_menu(theme))
             .on_context_menu(Msg::ContextMenu)
             .on_close(Msg::Exit);
 
@@ -5944,7 +5946,7 @@ impl Application for Ide {
 
         let mut ide = Ide {
             form: form_id,
-            theme: ThemeChoice::Classic,
+            theme,
             bands,
             standard_bar,
             view_bar,
@@ -7013,6 +7015,35 @@ fn menu_property_label(id: PropertyId) -> &'static str {
 
 fn event_name(id: PropertyId) -> &'static str {
     EVENTS.get(id.get() as usize).copied().unwrap_or("Event")
+}
+
+fn theme_named(name: &str) -> Option<ThemeChoice> {
+    match name.trim().to_ascii_lowercase().as_str() {
+        "classic" | "98" | "2000" => Some(ThemeChoice::Classic),
+        "xp" | "luna" => Some(ThemeChoice::Xp),
+        "vista" | "aero" => Some(ThemeChoice::Vista),
+        _ => None,
+    }
+}
+
+/// The theme named by `BEVEL_IDE_THEME` or `--theme=<name>`.
+fn initial_theme() -> ThemeChoice {
+    if let Ok(name) = std::env::var("BEVEL_IDE_THEME")
+        && let Some(theme) = theme_named(&name)
+    {
+        return theme;
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        for arg in std::env::args().skip(1) {
+            if let Some(name) = arg.strip_prefix("--theme=")
+                && let Some(theme) = theme_named(name)
+            {
+                return theme;
+            }
+        }
+    }
+    ThemeChoice::Classic
 }
 
 #[cfg(not(target_arch = "wasm32"))]

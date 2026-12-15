@@ -6057,6 +6057,8 @@ impl Application for Workbench {
                 missing_fonts.join(", ")
             );
         }
+        let theme = initial_theme();
+        ui.set_theme(theme.build());
         let images = glyphs::images();
         ui.set_command_bar_style(CommandBarStyle::Flat);
         ui.set_menu_images(images.clone());
@@ -6068,7 +6070,7 @@ impl Application for Workbench {
             .caption("Bevel Workbench - BevelApp1")
             .icon(app_icons::workbench())
             .size(WINDOW.0, WINDOW.1)
-            .menu(main_menu(ThemeChoice::Classic, false))
+            .menu(main_menu(theme, false))
             .on_context_menu(Msg::ContextMenu)
             .on_key(|event| {
                 if !event.pressed {
@@ -6881,7 +6883,7 @@ impl Application for Workbench {
         let defaults = components.clone();
         let mut app = Workbench {
             form: form_id,
-            theme: ThemeChoice::Classic,
+            theme,
             bands,
             standard,
             build_bar,
@@ -7857,6 +7859,35 @@ impl Workbench {
             Msg::Help(message) => self.help.handle(message, ui),
         }
     }
+}
+
+fn theme_named(name: &str) -> Option<ThemeChoice> {
+    match name.trim().to_ascii_lowercase().as_str() {
+        "classic" | "98" | "2000" => Some(ThemeChoice::Classic),
+        "xp" | "luna" => Some(ThemeChoice::Xp),
+        "vista" | "aero" => Some(ThemeChoice::Vista),
+        _ => None,
+    }
+}
+
+/// The theme named by `BEVEL_WORKBENCH_THEME` or `--theme=<name>`.
+fn initial_theme() -> ThemeChoice {
+    if let Ok(name) = std::env::var("BEVEL_WORKBENCH_THEME")
+        && let Some(theme) = theme_named(&name)
+    {
+        return theme;
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        for arg in std::env::args().skip(1) {
+            if let Some(name) = arg.strip_prefix("--theme=")
+                && let Some(theme) = theme_named(name)
+            {
+                return theme;
+            }
+        }
+    }
+    ThemeChoice::Classic
 }
 
 #[cfg(not(target_arch = "wasm32"))]

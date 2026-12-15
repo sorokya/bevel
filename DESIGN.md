@@ -211,7 +211,14 @@ Every `Form` is backed by one of the following:
   (`drag_window`, `drag_resize_window`). The window is transparent so the texels outside the
   XP/Vista rounded frame show the desktop or the window behind; the surface prefers a
   premultiplied then postmultiplied alpha mode, and an opaque surface falls back to the
-  active/inactive border colour in those corner pixels.
+  active/inactive border colour in those corner pixels. On X11 the window also gets a SHAPE
+  bounding region that cuts out the same corner pixels the caption art leaves transparent at
+  the current `ui_scale` (the equivalent of Win32's `SetWindowRgn`), because a non-composited
+  X11 server ignores surface alpha and paints them black; the region is cleared for Classic,
+  maximized and square-corner frames and updated on resize, maximize/restore, theme or scheme
+  changes and DPI changes. It uses `x11rb` 0.14's pure-Rust `RustConnection` (a direct
+  Linux-only dependency with the `shape` feature, already in the lock through winit-x11, and
+  no unsafe code). Wayland leaves the transparency to its compositor.
 - **Virtual window**: drawn inside a *host surface* (another window or the WASM canvas). The
   library does the window management: z-order, activation, move, resize, minimize, maximize.
 
@@ -456,7 +463,9 @@ assets/schemes/                   # Classic's scheme files (its drawing is code,
 - `theme.ron` is the runtime manifest: the `Class.Part.State` table with each part's atlas
   rectangle, 9-slice and content margins and optional text color, the theme metrics, the
   font roles, the role-name list, and the scheme list. `atlas.ron` is a recipe for
-  `atlas-gen`, not a runtime drawing language.
+  `atlas-gen`, not a runtime drawing language. The native X11 SHAPE corner cut-outs are read
+  from the same caption part's atlas alpha and 9-slice margins the frame paints, so the shape
+  and the visible art cannot drift apart.
 - Built-in themes sit behind cargo features (`theme-classic`, `theme-xp`, `theme-vista`),
   with `theme-classic` the only default, so apps only pay for the themes they ship. The
   built-in XP/Vista data is compiled in but decoded, recolored and uploaded only when the

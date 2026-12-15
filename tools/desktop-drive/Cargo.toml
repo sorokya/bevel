@@ -16,3 +16,7 @@ xcap = "0.10"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2"
+# Capture images in sRGB: xcap reads CGWindowListCreateImage's raw display-space bytes
+# (Display P3 on Apple displays), so we copy the CGImage into sRGB before reading them.
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFDictionary", "CFNumber", "CFString"] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "libc", "CGDataProvider", "CGDirectDisplay", "CGDisplayConfiguration", "CGError", "CGGeometry", "CGColorSpace", "CGImage", "CGWindow"] }

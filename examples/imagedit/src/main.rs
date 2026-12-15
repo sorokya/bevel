@@ -598,6 +598,8 @@ impl Application for ImageEditor {
                 missing_fonts.join(", ")
             );
         }
+        let theme = initial_theme();
+        ui.set_theme(theme.build());
         let images = glyphs::images();
         let mut form = ui
             .form()
@@ -730,13 +732,16 @@ impl Application for ImageEditor {
             color_form: None,
             color_target: Slot::Primary,
             size_form: None,
-            theme: ThemeChoice::Classic,
+            theme,
         };
         if !missing_fonts.is_empty() {
             app.message = format!("Fonts missing: {}", missing_fonts.join(", "));
         }
         app.redraw_all(ui);
         app.sync(ui);
+        if theme != ThemeChoice::Classic {
+            app.apply_theme(ui, theme);
+        }
         ui.focus(canvas);
         app
     }
@@ -1707,6 +1712,35 @@ fn file_name(path: &str) -> String {
         .filter(|name| !name.is_empty())
         .unwrap_or("untitled.bmp")
         .to_owned()
+}
+
+fn theme_named(name: &str) -> Option<ThemeChoice> {
+    match name.trim().to_ascii_lowercase().as_str() {
+        "classic" | "98" | "2000" => Some(ThemeChoice::Classic),
+        "xp" | "luna" => Some(ThemeChoice::Xp),
+        "vista" | "aero" => Some(ThemeChoice::Vista),
+        _ => None,
+    }
+}
+
+/// The theme named by `BEVEL_IMAGEDIT_THEME` or `--theme=<name>`.
+fn initial_theme() -> ThemeChoice {
+    if let Ok(name) = std::env::var("BEVEL_IMAGEDIT_THEME")
+        && let Some(theme) = theme_named(&name)
+    {
+        return theme;
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        for arg in std::env::args().skip(1) {
+            if let Some(name) = arg.strip_prefix("--theme=")
+                && let Some(theme) = theme_named(name)
+            {
+                return theme;
+            }
+        }
+    }
+    ThemeChoice::Classic
 }
 
 #[cfg(not(target_arch = "wasm32"))]

@@ -12,7 +12,8 @@ cargo run -p explorer
 View → Theme switches the whole app between Classic, XP and Vista. Classic is the default, so
 its first frame and the committed Classic snapshots are unchanged. The switch is reported on
 the status bar and in the `explorer` log target, which `cargo xtask linux-ui` and
-`cargo xtask desktop-test` assert.
+`cargo xtask desktop-test` assert. Start in another theme with
+`cargo run -p explorer -- --theme=xp` or `BEVEL_EXPLORER_THEME=vista cargo run -p explorer`.
 
 Dragging the selected list rows onto a folder node in the tree moves the fake files into it
 (a folder dropped into itself shows the move error). This is bevel's in-app drag and drop:

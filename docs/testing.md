@@ -174,6 +174,12 @@ and:
 3. saves a screenshot;
 4. clicks the close button and checks that the app exits.
 
+On X11 the root window is set to `#008080` with `xsetroot`; after the gallery switches to XP
+and Vista, the smoke test samples the window's top-corner pixels and fails unless they show
+that desktop colour (not black), proving the SHAPE bounding region matches the rounded
+caption art. Switching back to Classic checks that the shape was cleared so the corner is
+window pixels again.
+
 Then it runs the gallery example and drives it with the OS keyboard: an accelerator, typing,
 Copy and Paste through the desktop's clipboard, Enter, Esc, Space and scheme switching. It
 switches the whole theme through View → Theme (XP Luna Blue, its Olive Green scheme, Vista
@@ -385,7 +391,11 @@ while it runs (a few seconds per test):
   input (`KEYEVENTF_UNICODE` on Windows).
 - `themes`: the gallery's View → Theme submenu with the OS keyboard: XP Luna Blue, its Luna
   Olive Green scheme, Vista Aero Basic, and back to Classic. Each step is checked through the
-  `gallery] Theme: …` status line the gallery logs.
+  `gallery] Theme: …` status line the gallery logs. `themes-classic.png` is captured before
+  any key input (the Alt-driven menu walk would correctly leave `KeyboardCues::WhenUsed`
+  underlines on). On macOS the screenshot helper converts the captured `CGImage` to sRGB
+  before reading its bytes, so `themes-classic.png` matches the Linux and browser captures
+  instead of carrying the display's P3-encoded values.
 - `explorer`: the explorer example. Opens the address box's list and checks that it is a
   separate window, picks a row, opens a context menu and checks that it extends below the
   window, then opens the modal Options dialog from the keyboard and checks that a click on

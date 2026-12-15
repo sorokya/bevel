@@ -520,6 +520,8 @@ impl Application for DataDesk {
                 missing_fonts.join(", ")
             );
         }
+        let theme = initial_theme();
+        ui.set_theme(theme.build());
         let images = nav_images();
         let mut nav_bar = ToolBar::new().images(images).flat(true);
         for nav in Nav::ALL {
@@ -634,7 +636,7 @@ impl Application for DataDesk {
             pages,
             memo,
             props,
-            theme: ThemeChoice::Classic,
+            theme,
             find: None,
             message: String::new(),
         };
@@ -643,6 +645,9 @@ impl Application for DataDesk {
         }
         app.set_table(ui, Table::Customers);
         app.update_nav(ui);
+        if theme != ThemeChoice::Classic {
+            app.apply_theme(ui, theme);
+        }
         ui.focus(grid);
         app
     }
@@ -1264,6 +1269,35 @@ fn sql_highlighter(line: &str, spans: &mut Vec<Span>) {
         }
         i += 1;
     }
+}
+
+fn theme_named(name: &str) -> Option<ThemeChoice> {
+    match name.trim().to_ascii_lowercase().as_str() {
+        "classic" | "98" | "2000" => Some(ThemeChoice::Classic),
+        "xp" | "luna" => Some(ThemeChoice::Xp),
+        "vista" | "aero" => Some(ThemeChoice::Vista),
+        _ => None,
+    }
+}
+
+/// The theme named by `BEVEL_DATADESK_THEME` or `--theme=<name>`.
+fn initial_theme() -> ThemeChoice {
+    if let Ok(name) = std::env::var("BEVEL_DATADESK_THEME")
+        && let Some(theme) = theme_named(&name)
+    {
+        return theme;
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        for arg in std::env::args().skip(1) {
+            if let Some(name) = arg.strip_prefix("--theme=")
+                && let Some(theme) = theme_named(name)
+            {
+                return theme;
+            }
+        }
+    }
+    ThemeChoice::Classic
 }
 
 #[cfg(not(target_arch = "wasm32"))]

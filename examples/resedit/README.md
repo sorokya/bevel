@@ -9,6 +9,9 @@ no product names, icons or screenshots are copied.
 cargo run -p resedit
 ```
 
+View → Theme switches Classic, XP and Vista; start in another theme with `--theme=xp` or
+`BEVEL_RESEDIT_THEME=vista`.
+
 ## What it shows
 
 - **The shell**: a 900 × 620 window with File / Edit / View / Insert / Format / Tools / Window /

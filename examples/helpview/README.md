@@ -9,6 +9,9 @@ or logo is copied.
 cargo run -p helpview
 ```
 
+View → Theme switches Classic, XP and Vista; start in another theme with `--theme=xp` or
+`BEVEL_HELPVIEW_THEME=vista`.
+
 ## What it shows
 
 - **The window**: File / View / Go / Help menus, a large-button toolbar with captions below the

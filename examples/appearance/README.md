@@ -8,6 +8,9 @@ status bar) and the Appearance controls on the right.
 cargo run -p appearance
 ```
 
+Start in XP or Vista with `--theme=xp` or `BEVEL_APPEARANCE_THEME=vista` (Classic is the
+default).
+
 - **Theme** picks Classic, XP or Vista. Each shows its own preset scheme and recolors the
   built-in atlas once; the sample and the editor repaint immediately. The menu-less editor is
   fully keyboard accessible: Tab reaches the theme radios, the item box/list, every colour and

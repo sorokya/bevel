@@ -7,6 +7,9 @@ a real framed child window using the active theme's caption art, frame and butto
 cargo run -p notebook
 ```
 
+Classic is the default; start in XP or Vista with `--theme=xp` or
+`BEVEL_NOTEBOOK_THEME=vista`.
+
 ## What it shows
 
 - **The MDI client**: a sunken app-workspace area holding framed children with system-menu

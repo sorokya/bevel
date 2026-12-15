@@ -1418,6 +1418,8 @@ impl Application for WriteApp {
                 .unwrap_or_else(|| fallback.clone()),
         })
         .collect();
+        let theme = initial_theme();
+        ui.set_theme(theme.build());
         let default = Style::new(FACE_UI, 10);
         let doc = sample_document(default);
         let typing = doc.style_at(Pos::new(0, 0));
@@ -1427,7 +1429,7 @@ impl Application for WriteApp {
             .caption("Sample Memo - Bevel Write")
             .icon(app_icons::writepad())
             .size(591, 400)
-            .menu(main_menu(ThemeChoice::Classic))
+            .menu(main_menu(theme))
             .on_key(|event| {
                 if event.pressed
                     && event.modifiers.ctrl
@@ -1607,10 +1609,13 @@ impl Application for WriteApp {
             show_format: true,
             show_ruler: true,
             show_status: true,
-            theme: ThemeChoice::Classic,
+            theme,
         };
         let locks = ui.lock_keys();
         app.apply_lock_keys(locks, ui);
+        if theme != ThemeChoice::Classic {
+            app.apply_theme(theme, ui);
+        }
         app
     }
 
@@ -2225,6 +2230,35 @@ fn sample_document(default: Style) -> Document {
     doc.push(mixed);
 
     doc
+}
+
+fn theme_named(name: &str) -> Option<ThemeChoice> {
+    match name.trim().to_ascii_lowercase().as_str() {
+        "classic" | "98" | "2000" => Some(ThemeChoice::Classic),
+        "xp" | "luna" => Some(ThemeChoice::Xp),
+        "vista" | "aero" => Some(ThemeChoice::Vista),
+        _ => None,
+    }
+}
+
+/// The theme named by `BEVEL_WRITEPAD_THEME` or `--theme=<name>`.
+fn initial_theme() -> ThemeChoice {
+    if let Ok(name) = std::env::var("BEVEL_WRITEPAD_THEME")
+        && let Some(theme) = theme_named(&name)
+    {
+        return theme;
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        for arg in std::env::args().skip(1) {
+            if let Some(name) = arg.strip_prefix("--theme=")
+                && let Some(theme) = theme_named(name)
+            {
+                return theme;
+            }
+        }
+    }
+    ThemeChoice::Classic
 }
 
 #[cfg(not(target_arch = "wasm32"))]

@@ -13,7 +13,7 @@ use bevel::{
     Align, Application, Bevel, BorderStyle, Button, Canvas, Color, EdgeStyle, Font, FormId, Handle,
     Key, Label, Menu, MenuItem, MessageButtons, MessageIcon, ModalResult, MouseButton, MouseEvent,
     MouseKind, Panel, Point, ProgressBar, Rect, ScrollBar, Shortcut, Size, Splitter, StatusBar,
-    StatusPanel, TimerId, TrackBar, Ui, Viewport,
+    StatusPanel, Theme, TimerId, TrackBar, Ui, Viewport,
 };
 use map::{Generator, Map, Tile};
 use render::{MapRenderer, TILE};
@@ -207,6 +207,8 @@ impl Application for Mapper {
 
     fn init(ui: &mut Ui<Msg>) -> Self {
         ui.set_font(Font::from_bytes(FONT).expect("the bundled font is valid"));
+        let theme = initial_theme();
+        ui.set_theme(theme.build());
         let map = Map::parse(map::SAMPLE).expect("the sample map is valid");
         let mut form = ui
             .form()
@@ -872,6 +874,53 @@ fn swatch(d: &mut bevel::Drawing, rect: Rect, tile: Tile) {
     for (x, y) in [(4, 5), (12, 9), (7, 13)] {
         d.fill_rect(Rect::new(rect.x + x, rect.y + y, 3, 2), detail);
     }
+}
+
+/// The themes the example can wear. Classic is the default.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ThemeChoice {
+    Classic,
+    Xp,
+    Vista,
+}
+
+impl ThemeChoice {
+    fn build(self) -> Theme {
+        match self {
+            ThemeChoice::Classic => Theme::classic(),
+            ThemeChoice::Xp => Theme::xp().expect("the embedded XP theme loads"),
+            ThemeChoice::Vista => Theme::vista().expect("the embedded Vista theme loads"),
+        }
+    }
+}
+
+fn theme_named(name: &str) -> Option<ThemeChoice> {
+    match name.trim().to_ascii_lowercase().as_str() {
+        "classic" | "98" | "2000" => Some(ThemeChoice::Classic),
+        "xp" | "luna" => Some(ThemeChoice::Xp),
+        "vista" | "aero" => Some(ThemeChoice::Vista),
+        _ => None,
+    }
+}
+
+/// The theme named by `BEVEL_MAPPER_THEME` or `--theme=<name>`.
+fn initial_theme() -> ThemeChoice {
+    if let Ok(name) = std::env::var("BEVEL_MAPPER_THEME")
+        && let Some(theme) = theme_named(&name)
+    {
+        return theme;
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        for arg in std::env::args().skip(1) {
+            if let Some(name) = arg.strip_prefix("--theme=")
+                && let Some(theme) = theme_named(name)
+            {
+                return theme;
+            }
+        }
+    }
+    ThemeChoice::Classic
 }
 
 #[cfg(not(target_arch = "wasm32"))]

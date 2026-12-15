@@ -9,6 +9,9 @@ measurements come from lossless reference captures, but its art is drawn from pr
 cargo run -p writepad
 ```
 
+View → Theme switches Classic, XP and Vista; start in another theme with `--theme=xp` or
+`BEVEL_WRITEPAD_THEME=vista`.
+
 ## What it shows
 
 - **The window**: File, Edit, View, Insert, Format and Help menus; a flat standard toolbar

@@ -9,6 +9,9 @@ screenshots are copied.
 cargo run -p imagedit
 ```
 
+View → Theme switches Classic, XP and Vista; start in another theme with `--theme=xp` or
+`BEVEL_IMAGEDIT_THEME=vista`.
+
 ## What it shows
 
 - **The window**: File / Edit / View / Image / Help, a standard toolbar (New, Open, Save, Undo,

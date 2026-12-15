@@ -593,6 +593,9 @@ mod drive {
             let right = rects.iter().map(|r| r.x + r.w).max().unwrap_or(0) + 20;
             let bottom = rects.iter().map(|r| r.bottom()).max().unwrap_or(0) + 20;
             let monitor = Monitor::from_point(left + 30, top + 30)?;
+            #[cfg(target_os = "macos")]
+            let image = capture_srgb(&monitor)?;
+            #[cfg(not(target_os = "macos"))]
             let image = monitor.capture_image()?;
             // The image is in physical pixels; positions may be in points.
             let scale = f64::from(image.width()) / f64::from(monitor.width()?);
@@ -611,6 +614,64 @@ mod drive {
             Ok(path) => println!("screenshot {}", path.display()),
             Err(error) => println!("warning: no screenshot {name}: {error}"),
         }
+    }
+
+    /// Captures the monitor in sRGB, like a screenshot tool with colour management.
+    ///
+    /// xcap reads `CGWindowListCreateImage`'s bitmap bytes directly, which on a P3 display are
+    /// Display-P3-encoded (so an sRGB window's exact (212,208,200) face reads back as
+    /// (211,208,201), and the Classic calendar's navy (10,36,106) as (17,35,102)). Copying the
+    /// image into the sRGB colour space first makes the PNG pixel values match what bevel
+    /// rendered on every platform.
+    #[cfg(target_os = "macos")]
+    #[allow(unsafe_code)] // Reads the static kCGColorSpaceSRGB CoreGraphics constant.
+    #[allow(deprecated)] // CGWindowListCreateImage is what xcap 0.10 captures with.
+    fn capture_srgb(monitor: &Monitor) -> Result<image::RgbaImage> {
+        use objc2_core_foundation::{CGPoint, CGRect, CGSize};
+        use objc2_core_graphics::{
+            CGColorSpace, CGDataProvider, CGImage, CGWindowImageOption, CGWindowListCreateImage,
+            CGWindowListOption, kCGColorSpaceSRGB,
+        };
+
+        let width = monitor.width()?;
+        let height = monitor.height()?;
+        let rect = CGRect {
+            origin: CGPoint {
+                x: f64::from(monitor.x()?),
+                y: f64::from(monitor.y()?),
+            },
+            size: CGSize {
+                width: f64::from(width),
+                height: f64::from(height),
+            },
+        };
+        let raw = CGWindowListCreateImage(
+            rect,
+            CGWindowListOption::OptionAll,
+            0,
+            CGWindowImageOption::Default,
+        )
+        .ok_or("CGWindowListCreateImage returned no image")?;
+        let srgb = CGColorSpace::with_name(Some(unsafe { kCGColorSpaceSRGB }))
+            .ok_or("CoreGraphics has no sRGB color space")?;
+        let image = CGImage::new_copy_with_color_space(Some(&*raw), Some(&*srgb))
+            .ok_or("CGImageCreateCopyWithColorSpace failed")?;
+        let width = CGImage::width(Some(&*image));
+        let height = CGImage::height(Some(&*image));
+        let provider = CGImage::data_provider(Some(&*image));
+        let data = CGDataProvider::data(provider.as_deref())
+            .ok_or("CGImage has no data provider")?
+            .to_vec();
+        let bytes_per_row = CGImage::bytes_per_row(Some(&*image));
+        let mut pixels = Vec::with_capacity(width * height * 4);
+        for row in data.chunks_exact(bytes_per_row) {
+            pixels.extend_from_slice(&row[..width * 4]);
+        }
+        for bgra in pixels.as_chunks_mut::<4>().0 {
+            bgra.swap(0, 2);
+        }
+        image::RgbaImage::from_raw(width as u32, height as u32, pixels)
+            .ok_or_else(|| "RgbaImage::from_raw failed".into())
     }
 
     /// macOS lists other apps' windows, and lets us capture the screen, only with the Screen
@@ -883,6 +944,10 @@ mod drive {
         println!("window at {rect:?}");
         // Activate the window with a click on its status bar, which does nothing else.
         input.click(at(rect, WIDTH, 300, 386))?;
+        // Capture the default Classic window before any keyboard input. The theme menu below
+        // is driven with Alt, which turns on KeyboardCues::WhenUsed underlines; a fresh
+        // window's Classic look (matching the Linux and browser captures) has none.
+        screenshot("themes-classic", &[app.settled()?]);
         let status = |text: &str| -> Result {
             let needle = format!("gallery] {text}");
             wait(&format!("{text:?}"), || {
@@ -935,7 +1000,8 @@ mod drive {
         // Enter on the first Theme item returns to Classic, whose frame is the original one.
         theme_menu(&mut input, 0)?;
         status("Theme: Classic, scheme: Windows Standard")?;
-        screenshot("themes-classic", &[app.settled()?]);
+        // Keyboard cues stay visible after the Alt-driven menu walk; the no-input Classic
+        // capture above is the one compared with the other platforms.
         Ok(())
     }
 

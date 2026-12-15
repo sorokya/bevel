@@ -16,6 +16,8 @@ pub(crate) mod headless;
 mod popups;
 #[cfg(target_arch = "wasm32")]
 mod web;
+#[cfg(target_os = "linux")]
+mod x11;
 
 #[cfg(all(feature = "accessibility", not(target_arch = "wasm32")))]
 use std::sync::Mutex;
@@ -355,6 +357,11 @@ struct Host {
     /// AccessKit adapter, node ids and previous tree for this window.
     #[cfg(all(feature = "accessibility", not(target_arch = "wasm32")))]
     a11y: a11y::HostA11y,
+    /// The X11 bounding-shape rectangles last applied (or `Some(None)` when cleared), so a
+    /// resize, maximize/restore, theme/scheme switch or DPI change updates it only when the
+    /// desired geometry changes.
+    #[cfg(target_os = "linux")]
+    x11_shape: Option<Option<Vec<Rect>>>,
 }
 
 impl Host {
@@ -388,6 +395,8 @@ impl Host {
             wheel_rest: (0.0, 0.0),
             #[cfg(all(feature = "accessibility", not(target_arch = "wasm32")))]
             a11y: a11y::HostA11y::default(),
+            #[cfg(target_os = "linux")]
+            x11_shape: None,
         }
     }
 
@@ -497,6 +506,9 @@ struct Runner<A: Application> {
     popup_windows: HashMap<crate::popup::PopupId, popups::PopupWindow>,
     /// A window lost the focus: close popups unless another bevel window has it now.
     focus_lost: bool,
+    /// The X11 SHAPE connection, opened lazily on X11 (not Wayland).
+    #[cfg(target_os = "linux")]
+    x11: x11::X11Shape,
     error: Rc<RefCell<Option<Error>>>,
     /// Events from the platform accessibility adapters, drained on the main thread.
     #[cfg(all(feature = "accessibility", not(target_arch = "wasm32")))]
@@ -537,6 +549,8 @@ impl<A: Application> Runner<A> {
             caret: None,
             popup_windows: HashMap::new(),
             focus_lost: false,
+            #[cfg(target_os = "linux")]
+            x11: x11::X11Shape::new(),
             error,
             #[cfg(all(feature = "accessibility", not(target_arch = "wasm32")))]
             a11y_events: Arc::new(Mutex::new(Vec::new())),
@@ -612,6 +626,8 @@ impl<A: Application> Runner<A> {
         }
         self.create_surfaces(event_loop);
         self.apply_window_moves();
+        #[cfg(target_os = "linux")]
+        self.sync_x11_shapes();
         self.update_caret(event_loop);
         self.update_ime();
         #[cfg(all(feature = "accessibility", not(target_arch = "wasm32")))]
@@ -622,6 +638,41 @@ impl<A: Application> Runner<A> {
                 }
             }
             self.sync_a11y();
+        }
+    }
+
+    /// Keeps every native X11 window's SHAPE bounding region in step with the rounded caption
+    /// corners: a resize, maximize/restore, theme or scheme switch and DPI change all end up
+    /// here through [`Runner::sync`]. Wayland windows have no X11 handle and are left alone.
+    #[cfg(target_os = "linux")]
+    fn sync_x11_shapes(&mut self) {
+        let Self { ui, hosts, x11, .. } = self;
+        for host in hosts.values_mut() {
+            let HostKind::Native(form_id) = host.kind else {
+                continue;
+            };
+            let Some(window) = host.window.winit() else {
+                continue;
+            };
+            let Some(window_id) = x11::X11Shape::window_id(window.as_ref()) else {
+                continue;
+            };
+            let desired = native_shape_rectangles(ui, form_id, host);
+            if host.x11_shape.as_ref() == Some(&desired) {
+                continue;
+            }
+            log::debug!(
+                "X11 SHAPE: form {form_id:?} window {window_id:#x} scale {} size {:?} -> {:?}",
+                host.scale,
+                host.surface_size,
+                desired.as_ref().map(Vec::len)
+            );
+            // A fresh window already has the default rectangular shape, and Classic has no
+            // rounded corners, so the first sync does not need a round trip to clear it.
+            if host.x11_shape.is_some() || desired.is_some() {
+                x11.apply(window_id, desired.as_deref());
+            }
+            host.x11_shape = Some(desired);
         }
     }
 
@@ -3235,6 +3286,31 @@ fn layouts<M: Send + 'static>(ui: &Ui<M>, host: &Host) -> Vec<(FormId, FrameLayo
                 .collect()
         }
     }
+}
+
+/// The X11 bounding-shape rectangles for a native form at its current size, scale, theme,
+/// scheme and window state, or `None` when it should be the default square rectangle.
+#[cfg(target_os = "linux")]
+fn native_shape_rectangles<M: Send + 'static>(
+    ui: &Ui<M>,
+    form_id: FormId,
+    host: &Host,
+) -> Option<Vec<Rect>> {
+    let form = ui.forms.get(form_id)?;
+    if form.state != WindowState::Normal {
+        return None;
+    }
+    let theme = ui.theme.as_ref()?;
+    let sizes = FrameSizes::resolve(&ui.scheme, Some(theme));
+    let outer = Rect::from_origin_size(Point::default(), host.logical_size());
+    let layout = FrameLayout::new(outer, form.state, &sizes, form.border);
+    frame::rounded_shape_rectangles(
+        theme,
+        &layout,
+        host.scale,
+        host.surface_size.width as i32,
+        host.surface_size.height as i32,
+    )
 }
 
 /// A native host window's outer origin in logical desktop pixels.

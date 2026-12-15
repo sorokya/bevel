@@ -494,6 +494,7 @@ dependencies = [
  "web-time",
  "wgpu",
  "winit",
+ "x11rb 0.14.0",
 ]
 
 [[package]]
@@ -877,6 +878,8 @@ dependencies = [
  "enigo",
  "image",
  "libc",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
  "xcap",
 ]
 

@@ -9,7 +9,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libx11-6 libx11-xcb1 libxcursor1 libxi6 libxrandr2 libxcb1 \
         libvulkan1 mesa-vulkan-drivers libegl1 libgl1-mesa-dri \
         # X11: virtual display, window manager, input and screenshots.
-        xvfb openbox xdotool x11-utils imagemagick \
+        xvfb openbox xdotool x11-utils x11-xserver-utils imagemagick \
         # Wayland: headless compositor, virtual pointer and keyboard, screenshots.
         sway wlrctl wtype grim jq \
     && rm -rf /var/lib/apt/lists/*

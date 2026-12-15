@@ -568,6 +568,16 @@ impl FrameLayout {
         self.maximized
     }
 
+    /// The themed caption part for this frame, matching the one [`paint`] draws.
+    pub(crate) fn caption_part(&self) -> &'static str {
+        match (self.style, self.maximized()) {
+            (BorderStyle::Sizeable, true) => "CaptionMaximized",
+            (BorderStyle::Sizeable, false) => "Caption",
+            (BorderStyle::Dialog | BorderStyle::ResizableDialog, _) => "CaptionFixed",
+            (BorderStyle::ToolWindow, _) => "SmallCaption",
+        }
+    }
+
     /// Whether a one-pixel face-colored line separates the caption from the client.
     pub(crate) fn client_separator(&self) -> bool {
         self.client_separator
@@ -783,12 +793,7 @@ pub(crate) fn paint(
 ) {
     let s = look.scheme;
     let outer = layout.outer;
-    let caption_part = match (layout.style, layout.maximized()) {
-        (BorderStyle::Sizeable, true) => "CaptionMaximized",
-        (BorderStyle::Sizeable, false) => "Caption",
-        (BorderStyle::Dialog | BorderStyle::ResizableDialog, _) => "CaptionFixed",
-        (BorderStyle::ToolWindow, _) => "SmallCaption",
-    };
+    let caption_part = layout.caption_part();
     let caption_state = if look.active {
         PartState::Active
     } else {
@@ -988,6 +993,127 @@ pub(crate) fn paint(
     }
     cx.text(Point::new(text_area.x, y), caption, color, style, None);
     cx.list().pop_clip();
+}
+
+/// The device-pixel rectangles covering a normal themed window's rounded top corners.
+///
+/// The XP/Vista caption art leaves the texels outside its top corner radius at alpha 0. On a
+/// composited desktop that transparency shows the window behind; on a non-composited X11
+/// desktop those pixels show black unless the window has a bounding shape (the equivalent of
+/// Win32's `SetWindowRgn`). The cutouts come from the same caption part, 9-slice margins and
+/// `scale` that [`paint`] draws, mapped to device pixels. `None` means the frame is square
+/// (Classic, minimized/maximized, or art with opaque corners) and any previous shape must be
+/// cleared.
+#[cfg(any(target_os = "linux", test))]
+pub(crate) fn rounded_shape_rectangles(
+    theme: &crate::Theme,
+    layout: &FrameLayout,
+    scale: i32,
+    width: i32,
+    height: i32,
+) -> Option<Vec<Rect>> {
+    if layout.maximized() || width <= 0 || height <= 0 || scale <= 0 {
+        return None;
+    }
+    let part = theme.part("Window", layout.caption_part(), PartState::Active)?;
+    let atlas = theme.atlas()?;
+    let source = part.rect();
+    let margins = part.margins();
+    let (left_margin, right_margin) = fitted_margins(
+        margins.left,
+        margins.right,
+        layout.caption.width,
+        source.width,
+    );
+    let (top_margin, _) = fitted_margins(
+        margins.top,
+        margins.bottom,
+        layout.caption.height,
+        source.height,
+    );
+    let corner_rows = top_margin.clamp(0, source.height);
+    let mut cutouts: Vec<(i32, i32)> = Vec::new();
+    let mut last_cut = 0usize;
+    for y in 0..corner_rows {
+        let sy = (source.y + y).max(0) as u32;
+        if sy >= atlas.height() {
+            break;
+        }
+        let mut left = 0;
+        while left < left_margin {
+            let x = source.x + left;
+            if x < 0 || x as u32 >= atlas.width() || atlas.pixel(x as u32, sy).a != 0 {
+                break;
+            }
+            left += 1;
+        }
+        let mut right = 0;
+        while right < right_margin {
+            let x = source.right() - 1 - right;
+            if x < 0 || x as u32 >= atlas.width() || atlas.pixel(x as u32, sy).a != 0 {
+                break;
+            }
+            right += 1;
+        }
+        if left > 0 || right > 0 {
+            last_cut = cutouts.len() + 1;
+        }
+        cutouts.push((left, right));
+    }
+    if last_cut == 0 {
+        return None;
+    }
+    cutouts.truncate(last_cut);
+    let mut rects: Vec<Rect> = Vec::new();
+    let mut y = 0i32;
+    let push_span = |rects: &mut Vec<Rect>, y: i32, left: i32, right: i32| {
+        let width = right - left;
+        if width <= 0 {
+            return;
+        }
+        if let Some(last) = rects.last_mut()
+            && last.x == left
+            && last.width == width
+            && last.bottom() == y
+        {
+            last.height += 1;
+        } else {
+            rects.push(Rect::new(left, y, width, 1));
+        }
+    };
+    for (left, right) in cutouts {
+        for _ in 0..scale {
+            if y >= height {
+                break;
+            }
+            let l = left * scale;
+            let r = width - right * scale;
+            push_span(&mut rects, y, l, r);
+            y += 1;
+        }
+        if y >= height {
+            break;
+        }
+    }
+    if y < height {
+        push_span(&mut rects, y, 0, width);
+        if let Some(last) = rects.last_mut()
+            && last.x == 0
+            && last.width == width
+        {
+            last.height = height - last.y;
+        }
+    }
+    Some(rects)
+}
+
+/// Shrinks 9-slice margins the way the draw path does when the destination is too small.
+#[cfg(any(target_os = "linux", test))]
+fn fitted_margins(near: i32, far: i32, dest: i32, source: i32) -> (i32, i32) {
+    let limit = dest.min(source).max(0);
+    let far = far.clamp(0, limit);
+    let near = near.clamp(0, limit - far);
+    (near, far)
 }
 
 /// The classic window's 12×12 size grip, `H` highlight and `S` shadow: the same glyph a
@@ -1406,5 +1532,60 @@ mod tests {
         assert_eq!(layout.border, 0);
         assert_eq!(layout.hit_test(Point::new(0, 100)), Some(Part::Client));
         assert!(layout.button_rect(CaptionButton::Restore).is_some());
+    }
+
+    #[cfg(feature = "theme-xp")]
+    #[test]
+    fn rounded_shape_cuts_the_xp_caption_corner_texels_at_one_and_two_x() {
+        let theme = crate::Theme::xp().expect("the XP theme");
+        let sizes = FrameSizes::themed(theme.metrics());
+        let layout = FrameLayout::new(
+            Rect::new(0, 0, 300, 200),
+            WindowState::Normal,
+            &sizes,
+            BorderStyle::Sizeable,
+        );
+        // Measured Luna caption transparent runs: 5, 3, 2, 1, 1.
+        let rects = rounded_shape_rectangles(&theme, &layout, 1, 300, 200).unwrap();
+        assert_eq!(
+            &rects[..5],
+            &[
+                Rect::new(5, 0, 290, 1),
+                Rect::new(3, 1, 294, 1),
+                Rect::new(2, 2, 296, 1),
+                Rect::new(1, 3, 298, 2),
+                Rect::new(0, 5, 300, 195),
+            ]
+        );
+
+        // At 2× every source texel covers a 2×2 device block.
+        let rects = rounded_shape_rectangles(&theme, &layout, 2, 600, 400).unwrap();
+        assert_eq!(
+            &rects[..5],
+            &[
+                Rect::new(10, 0, 580, 2),
+                Rect::new(6, 2, 588, 2),
+                Rect::new(4, 4, 592, 2),
+                Rect::new(2, 6, 596, 4),
+                Rect::new(0, 10, 600, 390),
+            ]
+        );
+
+        // Classic has no shape, and a maximized XP window has square corners.
+        let classic = FrameLayout::new(
+            Rect::new(0, 0, 300, 200),
+            WindowState::Normal,
+            &FrameSizes::classic(&Metrics::default()),
+            BorderStyle::Sizeable,
+        );
+        let classic_theme = crate::Theme::classic();
+        assert!(rounded_shape_rectangles(&classic_theme, &classic, 1, 300, 200).is_none());
+        let maximized = FrameLayout::new(
+            Rect::new(0, 0, 300, 200),
+            WindowState::Maximized,
+            &sizes,
+            BorderStyle::Sizeable,
+        );
+        assert!(rounded_shape_rectangles(&theme, &maximized, 1, 300, 200).is_none());
     }
 }

@@ -57,6 +57,12 @@ accesskit = { version = "0.25.2", optional = true, default-features = false }
 [target.'cfg(any(target_os = "linux", target_os = "dragonfly", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd"))'.dependencies]
 accesskit_unix = { version = "0.24.2", optional = true, default-features = false, features = ["async-io"] }
 
+# X11 SHAPE bounding regions for the rounded XP/Vista caption corners on non-composited
+# desktops (M6). `x11rb` 0.14 is already in the tree through winit-x11; the pure-Rust
+# connection sets the bounding shape without unsafe code (DESIGN.md §5.1).
+[target.'cfg(target_os = "linux")'.dependencies]
+x11rb = { version = "0.14", features = ["shape"] }
+
 [target.'cfg(windows)'.dependencies]
 accesskit_windows = { version = "0.35.3", optional = true }
 

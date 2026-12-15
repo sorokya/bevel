@@ -647,9 +647,10 @@ impl Application for Appearance {
             );
         }
 
-        let theme = ThemeChoice::Classic;
-        let scheme = Scheme::windows_standard();
-        let elements = classic_elements();
+        let theme = initial_theme();
+        ui.set_theme(theme.build());
+        let scheme = ui.scheme().clone();
+        let elements = elements_for(theme);
         let labels: Vec<String> = elements.iter().map(|e| e.label.clone()).collect();
 
         let mut form = ui
@@ -668,17 +669,19 @@ impl Application for Appearance {
                 .button(
                     ToolButton::check("Classic")
                         .grouped(true)
-                        .down(true)
+                        .down(theme == ThemeChoice::Classic)
                         .on_click(|| Msg::Theme(ThemeChoice::Classic)),
                 )
                 .button(
                     ToolButton::check("XP")
                         .grouped(true)
+                        .down(theme == ThemeChoice::Xp)
                         .on_click(|| Msg::Theme(ThemeChoice::Xp)),
                 )
                 .button(
                     ToolButton::check("Vista")
                         .grouped(true)
+                        .down(theme == ThemeChoice::Vista)
                         .on_click(|| Msg::Theme(ThemeChoice::Vista)),
                 )
                 .button(ToolButton::divider())
@@ -790,19 +793,21 @@ impl Application for Appearance {
         let classic_theme = form.add_to(
             theme_box,
             RadioButton::new("&Classic")
-                .checked(true)
+                .checked(theme == ThemeChoice::Classic)
                 .bounds(12, 20, 84, 17)
                 .on_select(Msg::Theme(ThemeChoice::Classic)),
         );
         let xp_theme = form.add_to(
             theme_box,
             RadioButton::new("&XP")
+                .checked(theme == ThemeChoice::Xp)
                 .bounds(104, 20, 52, 17)
                 .on_select(Msg::Theme(ThemeChoice::Xp)),
         );
         let vista_theme = form.add_to(
             theme_box,
             RadioButton::new("&Vista")
+                .checked(theme == ThemeChoice::Vista)
                 .bounds(164, 20, 66, 17)
                 .on_select(Msg::Theme(ThemeChoice::Vista)),
         );
@@ -909,8 +914,8 @@ impl Application for Appearance {
             StatusBar::new()
                 .auto_size(false)
                 .bounds(0, 0, 0, 20)
-                .panel(StatusPanel::new("Theme: Classic").width(220))
-                .panel(StatusPanel::new("Scheme: Windows Standard")),
+                .panel(StatusPanel::new(format!("Theme: {}", theme.name())).width(220))
+                .panel(StatusPanel::new(format!("Scheme: {}", scheme.name))),
         );
 
         form.ui()[palette].draw(draw_palette);
@@ -970,6 +975,35 @@ impl Application for Appearance {
         // The theme/scheme panels were updated by `apply`; keep the action panel in step.
         ui[self.status].set_text(1, status);
     }
+}
+
+fn theme_named(name: &str) -> Option<ThemeChoice> {
+    match name.trim().to_ascii_lowercase().as_str() {
+        "classic" | "98" | "2000" => Some(ThemeChoice::Classic),
+        "xp" | "luna" => Some(ThemeChoice::Xp),
+        "vista" | "aero" => Some(ThemeChoice::Vista),
+        _ => None,
+    }
+}
+
+/// The theme named by `BEVEL_APPEARANCE_THEME` or `--theme=<name>`.
+fn initial_theme() -> ThemeChoice {
+    if let Ok(name) = std::env::var("BEVEL_APPEARANCE_THEME")
+        && let Some(theme) = theme_named(&name)
+    {
+        return theme;
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        for arg in std::env::args().skip(1) {
+            if let Some(name) = arg.strip_prefix("--theme=")
+                && let Some(theme) = theme_named(name)
+            {
+                return theme;
+            }
+        }
+    }
+    ThemeChoice::Classic
 }
 
 #[cfg(not(target_arch = "wasm32"))]
