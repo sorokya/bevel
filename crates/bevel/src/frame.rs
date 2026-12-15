@@ -799,9 +799,18 @@ pub(crate) fn paint(
     } else {
         PartState::Inactive
     };
-    let frame_name = match layout.style {
-        BorderStyle::Sizeable | BorderStyle::ResizableDialog => "Window.Frame.Resizable",
-        BorderStyle::Dialog | BorderStyle::ToolWindow => "Window.Frame.Fixed",
+    let (active_frame, inactive_frame) = match layout.style {
+        BorderStyle::Sizeable | BorderStyle::ResizableDialog => {
+            ("Window.Frame.Resizable", "Window.Frame.ResizableInactive")
+        }
+        BorderStyle::Dialog | BorderStyle::ToolWindow => {
+            ("Window.Frame.Fixed", "Window.Frame.FixedInactive")
+        }
+    };
+    let frame_name = if look.active {
+        active_frame
+    } else {
+        inactive_frame
     };
     // A maximized window's border is off-screen on Win32, so the frame art is not drawn at all
     // (otherwise its side and bottom bands would show) and the caption's top corners are square.

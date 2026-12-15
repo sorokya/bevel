@@ -75,6 +75,8 @@ noted.
 
 **Parity round 2 (2026-12-14):** `xp/63`–`xp/71` (Explorer tree hover/selection, Details selection/hover/multi, header hot/pressed/sorted) and `vista/61`–`vista/69` (Computer navigation tree, Details selection/hot/unfocused, header hot/pressed/sorted).
 
+**Parity round 5 (2026-12-15):** `xp/85`–`xp/89` (Luna Blue radio normal/hot/pressed, checked/unchecked), `xp/90`–`xp/95` (Olive Green inactive Notepad frame and radios), `xp/96`–`xp/101` (Silver inactive Notepad frame and radios), `xp/102` (Luna Blue inactive Notepad frame), and `vista/81`–`vista/85` (Vista Basic radio normal/hot/pressed, checked/unchecked).
+
 **Classic measurements** (`docs/milestones/M2.md`, `M3.md`, `M4-measurements.md`): the
 archived Windows 98/2000 screenshots and GUIdebook crops recorded there. They are not VM
 captures; the cells say `Win98; M2` or `Win98/2000; M3`.
@@ -103,7 +105,7 @@ captures; the cells say `Win98; M2` or `Win98/2000; M3`.
 | Window frame/caption | measured | measured (all schemes) | measured | tool-window captions derived |
 | Menus | measured | measured | measured | disabled/check/radio marks derived |
 | Push buttons | measured | mostly measured | mostly measured | XP hot/pressed, Vista disabled |
-| Check/radio | measured | checked measured | checked measured | radios and hot/pressed/disabled |
+| Check/radio | measured | all radio states measured (xp/85–89, 91–95, 97–101) | all radio states measured (vista/81–85) | disabled radio/checkbox art derived |
 | Edit/Memo | measured | measured | measured | disabled/read-only art partly derived |
 | Combo | measured | measured (all schemes) | measured | list popup is composed, not measured |
 | Scroll bars | measured | normal measured, hot/pressed derived | normal measured, thumb missing | hot/pressed/disabled thumb and arrows |
@@ -125,7 +127,7 @@ Parts: `Window.Frame.{Resizable,Fixed}`, `Window.Caption{,.Fixed,Maximized}.{Act
 
 | Widget / state | Classic 1× | Classic 2× | XP 1× | XP 2× | Vista 1× | Vista 2× |
 | --- | --- | --- | --- | --- | --- | --- |
-| Resizable frame, active/inactive | measured (xp-classic/01) | derived (hidpi doubling) | measured (xp/42; M4) | derived (xp_frames_2x) | measured (vista/40; M6) | derived (vista_frames_2x) |
+| Resizable frame, active/inactive | measured (xp-classic/01) | derived (hidpi doubling) | measured (xp/10, xp/16, xp/42 active; xp/90, xp/96, xp/102 inactive; M6) | derived (xp_frames_2x) | measured (vista/40; M6) | derived (vista_frames_2x) |
 | Fixed-dialog frame | measured (xp-classic/50) | derived (hidpi doubling) | measured (xp/04; xp/50) | derived (xp_frames_2x) | measured (vista/04) | derived (vista_frames_2x) |
 | Caption active, resizable | measured (xp-classic/01) | derived (hidpi doubling) | measured (xp/01, xp/42) | derived (xp_frames_2x) | measured (vista/40) | derived (vista_frames_2x) |
 | Caption inactive | measured (xp-classic/01) | derived (hidpi doubling) | measured (xp/40 preview; xp/32, xp/34) | derived (xp_frames_2x) | measured (vista/48) | derived (vista_frames_2x) |
@@ -207,8 +209,8 @@ Parts: `Button.PushButton.{Normal,Hot,Pressed,Disabled,Default,Focused,Halo}` an
 | Check box pressed | derived (M1) | missing | measured (xp/74) | missing | measured (vista/72) | missing |
 | Check box disabled | derived (Win98; M6 Classic notes) | missing | derived (atlas; M4) | missing | derived (atlas; M4) | missing |
 | Check box focused | derived (M1) | missing | derived (M6) | missing | derived (M6) | missing |
-| Radio button checked/unchecked normal | measured (Win98; M1) | derived (hidpi doubling) | derived (no capture; M4) | derived (xp_controls_2x) | derived (no capture; M4) | derived (vista_controls_2x) |
-| Radio button hot/pressed | derived (M1) | missing | derived (no capture; M4) | derived (xp_controls_hot_radio, xp_controls_pressed_radio) | derived (no capture; M4) | derived (vista_controls_hot_radio, vista_controls_pressed_radio) |
+| Radio button checked/unchecked normal | measured (Win98; M1) | derived (hidpi doubling) | measured (xp/85, xp/91, xp/97; M6) | derived (xp_controls_2x) | measured (vista/81; M6) | derived (vista_controls_2x) |
+| Radio button hot/pressed | derived (M1) | missing | measured (xp/86–89, xp/92–95, xp/98–101; M6) | derived (xp_controls_hot_radio, xp_controls_pressed_radio) | measured (vista/82–85; M6) | derived (vista_controls_hot_radio, vista_controls_pressed_radio) |
 | Radio button disabled | derived (Win98; M6 Classic notes) | missing | derived (atlas; M4) | missing | derived (atlas; M4) | missing |
 | Group box normal | measured (Win98; M2) | derived (hidpi doubling) | measured (xp/04; M6) | derived (xp_controls_2x) | measured (vista/04; M6) | derived (vista_controls_2x) |
 
@@ -489,7 +491,7 @@ worklist items were removed. Ranked remaining gaps:
 
 | # | Gap | Theme(s) | Current | Capture that closes it |
 | --- | --- | --- | --- | --- |
-| 1 | Radio buttons (all states) and disabled checkboxes (checked/unchecked) | XP and Vista | checkbox normal/hot/pressed/checked measured (xp/72–76, vista/70–74); radios and disabled boxes still derived | Display Properties with Up/Down radios and a disabled checkbox, plus a disabled checked box |
+| 1 | Disabled radio buttons and disabled checkboxes (checked/unchecked) | XP and Vista | checkbox normal/hot/pressed/checked measured (xp/72–76, vista/70–74); radios normal/hot/pressed/checked measured (xp/85–101, vista/81–85); disabled boxes and disabled radios still derived | Display Properties with a disabled checkbox, plus a disabled checked box and disabled radio pair |
 | 2 | Check/radio and push-button disabled states, disabled edit | Vista | derived | A Vista dialog with disabled OK/Apply, a disabled checkbox and a disabled edit |
 | 3 | Progress bar mid-run/complete/disabled | XP and Vista | capture attempted via Disk Cleanup but its calculation window was too short to catch; still derived | A file copy or installer capture with an active progress bar |
 | 4 | Toolbar hot, pressed, checked, disabled buttons and dropdown arrows | XP and Vista | XP hot/pressed derived; normal measured | WordPad's toolbar with one button hovered, one pressed, a checked toggle and a disabled button |

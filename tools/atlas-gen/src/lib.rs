@@ -270,7 +270,7 @@ enum Primitive {
     Ellipse {
         rect: RectDef,
         #[serde(default, deserialize_with = "optional")]
-        fill: Option<PaintSpec>,
+        fill: Option<Fill>,
         #[serde(default, deserialize_with = "optional")]
         border: Option<Border>,
     },
@@ -792,7 +792,7 @@ impl Primitive {
                     ));
                 }
                 if let Some(fill) = fill {
-                    check_paint(part, fill, roles)?;
+                    validate_fill(part, fill, roles)?;
                 }
                 if let Some(border) = border {
                     check_border(part, border, roles)?;
@@ -1116,14 +1116,11 @@ impl Primitive {
                         && rect.height > border.width * 2
                         && inside_ellipse(inner, p)
                     {
-                        return fill
-                            .as_ref()
-                            .map(|paint| single(paint.role.as_str(), paint.shade, roles));
+                        return fill.as_ref().and_then(|fill| fill.sample(p, rect, roles));
                     }
                     return Some(single(border.role.as_str(), border.shade, roles));
                 }
-                fill.as_ref()
-                    .map(|paint| single(paint.role.as_str(), paint.shade, roles))
+                fill.as_ref().and_then(|fill| fill.sample(p, rect, roles))
             }
             Self::Arc {
                 rect,
@@ -1644,7 +1641,7 @@ mod tests {
                 width: 4,
                 height: 4,
             },
-            fill: Some(solid("white")),
+            fill: Some(Fill::Solid(solid("white"))),
             border: Some(Border {
                 role: "black".to_owned(),
                 shade: 255,
