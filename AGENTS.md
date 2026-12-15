@@ -56,7 +56,7 @@ exactly to `=0.31.0-beta.5`.
 - `tools/` — workspace members `atlas-gen` (theme recipes → `atlas.png` + `atlas.roles.png`),
   `desktop-drive` (OS-level input on Windows/macOS), `fontgen` (`.fon`/TrueType → `.bvf`
   strikes), `wl-input` (Wayland virtual pointer); plus `tools/linux-ui/` (Dockerfile +
-  `smoke.sh`) and `tools/icons/make_icons.py`.
+  `smoke.sh`), `tools/icons/make_icons.py` and `tools/merge/` (patch-merge conflict helpers).
 - `xtask/` — development task runner; `cargo xtask <command>`.
 - `tests/web/` — Playwright specs (including `gallery-2x.spec.ts` and the atlas/theme tests),
   `playwright.config.ts`, snapshots and `package.json`.
@@ -64,6 +64,7 @@ exactly to `=0.31.0-beta.5`.
 - `docs/` — [behavior.md](docs/behavior.md) (the Win32/VCL behaviour rule catalogue),
   [parity.md](docs/parity.md) (the widget/state appearance parity matrix),
   [testing.md](docs/testing.md), [measurements.md](docs/measurements.md),
+  [agent-workflow.md](docs/agent-workflow.md) (the lead/worker delegation workflow),
   [milestones/](docs/milestones/), and [book/](docs/book/src/SUMMARY.md), the mdBook-layout
   user guide (chapters in `docs/book/src/`, no mdBook build dependency). The crate guide is
   the `//!` documentation in `crates/bevel/src/lib.rs`; keep both accurate against the code.
@@ -286,6 +287,13 @@ recorded first.
 bevel targets "faithful enough that a screenshot passes at a glance" (DESIGN.md §1) and iterates art by comparing reference screenshots side by side (§7.4). M2/M3 snapshot tests compare widgets against archived Windows 98/2000 screenshots (their "Done when"); M3 measures against GUIdebook's lossless screenshots and marks details no screenshot shows as "Derived, not seen". M4 adds the XP/Vista matrix and the `xp_fidelity`/`vista_fidelity` harnesses, which print per-region pixel error as guidance: the art rule is original primitives, not copied pixels. [docs/parity.md](docs/parity.md) is the single source of truth for per-widget/state parity and the ranked gap worklist; promote a cell to "measured" only with a capture file named there.
 New or changed widgets must match the look and behaviour of real Win32 common controls, VCL (C++ Builder 5) or VS2002 controls — keyboard, mouse and metrics — be measured against archived screenshots, and have measurements plus derived/guessed details recorded in the milestone's "Notes from the work".
 Reference captures come from the QEMU guests in [docs/testing.md](docs/testing.md) §5. An agent using them must take the session lock, start the VM, capture, restore the guest to how it found it, suspend, and unlock again; never leave a guest running or in a changed state (see "Reference VM captures" in Build, run, test).
+
+## Delegated work
+
+Sessions that split work between a lead agent and opencode worker agents follow
+[docs/agent-workflow.md](docs/agent-workflow.md): one worktree and target folder per run,
+self-contained briefs with output limits, zoomed pixel review, the merge helpers in
+`tools/merge/`, remote macOS/Windows checks run by the lead, and worktree cleanup.
 
 ## Conventions
 
