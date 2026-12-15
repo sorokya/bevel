@@ -7,8 +7,8 @@
 #[cfg(any(feature = "theme-xp", feature = "theme-vista"))]
 use bevel::Theme;
 use bevel::{
-    Alignment, Application, Grid, GridColumn, Handle, Key, Modifiers, Point, Scheme, Ui,
-    testing::Harness,
+    Alignment, Application, FormId, Grid, GridColumn, Handle, Image, Key, Modifiers, PickList,
+    PickRow, Point, Rect, Scheme, Ui, testing::Harness,
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -361,5 +361,359 @@ fn renders_in_every_theme() {
         h.ui()
             .set_theme(Theme::vista().expect("the embedded Vista theme loads"));
         h.assert_snapshot("grid_vista");
+    }
+}
+
+#[test]
+fn image_cell_setters_keep_selection_and_scroll() {
+    let mut h = harness();
+    let grid = h.app().grid;
+    h.focus_widget(grid);
+    h.press_key(Key::End, Modifiers::CTRL);
+    let caret = h.ui()[grid].caret();
+    let selection = h.ui()[grid].selection();
+    let r = h.widget_rect(grid).unwrap();
+    let font = h.ui().font().cloned();
+    let metrics = h.ui().theme_metrics();
+    // A widget-relative point inside the visible data cells near the bottom.
+    let local = Point::new(2 + 22 + 100, r.height - 2 - 16 - 6);
+    let before = h.ui()[grid].hit_test(local, font.as_ref(), &metrics);
+    let (row, col) = before.expect("the point is over a scrolled cell");
+    let log_len = h.app().log.len();
+    let image = icon([64, 128, 192, 255]);
+    h.ui()[grid].set_cell_image(row, col, Some(image.clone()));
+    assert_eq!(h.ui()[grid].cell_image(row, col), Some(&image));
+    assert_eq!(h.ui()[grid].caret(), caret);
+    assert_eq!(h.ui()[grid].selection(), selection);
+    assert_eq!(
+        h.ui()[grid].hit_test(local, font.as_ref(), &metrics),
+        before,
+        "setting an image does not scroll"
+    );
+    assert_eq!(h.app().log.len(), log_len, "the setter is silent");
+    h.render();
+    h.ui()[grid].set_cell_image(row, col, None);
+    assert_eq!(h.ui()[grid].cell_image(row, col), None);
+    assert_eq!(h.ui()[grid].caret(), caret);
+    assert_eq!(
+        h.ui()[grid].hit_test(local, font.as_ref(), &metrics),
+        before
+    );
+    assert_eq!(h.app().log.len(), log_len);
+}
+
+fn icon(color: [u8; 4]) -> Image {
+    let mut pixels = vec![0u8; 16 * 16 * 4];
+    for y in 0..16 {
+        for x in 0..16 {
+            let pixel = if x == 0 || y == 0 || x == 15 || y == 15 {
+                [0, 0, 0, 255]
+            } else if (x + y) % 4 == 0 {
+                [255, 255, 255, 255]
+            } else {
+                color
+            };
+            let at = ((y * 16 + x) * 4) as usize;
+            pixels[at..at + 4].copy_from_slice(&pixel);
+        }
+    }
+    Image::from_rgba(16, 16, pixels).expect("a 16×16 icon")
+}
+
+const PICKS: [&str; 3] = ["Wooden sword", "Iron shield", "Health potion"];
+const EDITOR_OFFSETS: [i32; 5] = [0, 140, 250, 305, 350];
+const EDITOR_WIDTHS: [i32; 5] = [140, 110, 55, 45, 90];
+
+#[derive(Debug, Clone, PartialEq)]
+enum EditorMsg {
+    Select(usize, usize),
+    Edit(usize, usize, String),
+    AppEdit(usize, usize, Rect),
+    AppEditText(usize, usize, Rect, String),
+    Picked(usize),
+    Cancelled,
+    Reset,
+}
+
+struct EditorApp {
+    form: FormId,
+    grid: Handle<Grid<EditorMsg>>,
+    pick: Handle<PickList<EditorMsg>>,
+    log: Vec<EditorMsg>,
+    pending: Option<(usize, usize)>,
+}
+
+impl Application for EditorApp {
+    type Message = EditorMsg;
+
+    fn init(ui: &mut Ui<EditorMsg>) -> Self {
+        ui.set_font(bevel::Font::from_bytes(FONT).expect("the bundled font is valid"));
+        let mut form = ui
+            .form()
+            .caption("Grid cells")
+            .position(4, 4)
+            .size(520, 230);
+        let mut grid = Grid::new()
+            .bounds(8, 8, 484, 180)
+            .row_height(24)
+            .row_select(true)
+            .on_select(EditorMsg::Select)
+            .on_edit(EditorMsg::Edit)
+            .on_app_edit(EditorMsg::AppEdit)
+            .on_app_edit_text(EditorMsg::AppEditText);
+        let columns = [
+            GridColumn::new("Name").width(140),
+            GridColumn::new("Kind").width(110).app_edit(),
+            GridColumn::new("Size")
+                .width(55)
+                .alignment(Alignment::Right),
+            GridColumn::new("Done").width(45).check(),
+            GridColumn::new("Type").width(90).combo(["One", "Two"]),
+        ];
+        for column in columns {
+            grid = grid.column(column);
+        }
+        grid.set_cells((0..5).map(|i| {
+            vec![
+                format!("Item {i}"),
+                "Pick".to_owned(),
+                (i * 10).to_string(),
+                if i % 2 == 0 { "True" } else { "False" }.to_owned(),
+                "One".to_owned(),
+            ]
+        }));
+        let grid = form.add(grid);
+        let pick = form.add(
+            PickList::new()
+                .rows(PICKS.map(PickRow::new))
+                .visible_rows(4)
+                .width(220)
+                .on_pick(EditorMsg::Picked)
+                .on_cancel(EditorMsg::Cancelled),
+        );
+        let form = form.id();
+        let colors = [
+            [192, 64, 64, 255],
+            [64, 128, 192, 255],
+            [64, 160, 80, 255],
+            [192, 160, 64, 255],
+            [128, 80, 160, 255],
+        ];
+        for (row, color) in colors.into_iter().enumerate() {
+            ui[grid].set_cell_image(row, 0, Some(icon(color)));
+        }
+        EditorApp {
+            form,
+            grid,
+            pick,
+            log: Vec::new(),
+            pending: None,
+        }
+    }
+
+    fn update(&mut self, message: EditorMsg, ui: &mut Ui<EditorMsg>) {
+        if message == EditorMsg::Reset {
+            self.log.clear();
+            self.pending = None;
+            ui.close_pick_list(self.pick);
+            return;
+        }
+        self.log.push(message.clone());
+        match message {
+            EditorMsg::AppEdit(row, col, rect) => {
+                self.pending = Some((row, col));
+                ui.open_pick_list(self.pick, rect);
+            }
+            EditorMsg::AppEditText(row, col, rect, text) => {
+                self.pending = Some((row, col));
+                ui.open_pick_list(self.pick, rect);
+                ui[self.pick].set_filter(text);
+            }
+            EditorMsg::Picked(index) => {
+                if let Some((row, col)) = self.pending.take() {
+                    let value = PICKS.get(index).copied().unwrap_or("").to_owned();
+                    ui[self.grid].set_text(row, col, value);
+                }
+            }
+            EditorMsg::Select(..)
+            | EditorMsg::Edit(..)
+            | EditorMsg::Cancelled
+            | EditorMsg::Reset => {}
+        }
+    }
+}
+
+fn editor_harness() -> Harness<EditorApp> {
+    Harness::new(540, 260).expect("a GPU adapter")
+}
+
+fn editor_cell_point(h: &Harness<EditorApp>, row: usize, col: usize) -> Point {
+    let r = h.widget_rect(h.app().grid).unwrap();
+    Point::new(
+        r.x + 2 + 22 + EDITOR_OFFSETS[col] + 12,
+        r.y + 2 + 24 + 24 * row as i32 + 12,
+    )
+}
+
+fn editor_drop_point(h: &Harness<EditorApp>, row: usize, col: usize) -> Point {
+    let r = h.widget_rect(h.app().grid).unwrap();
+    Point::new(
+        r.x + 2 + 22 + EDITOR_OFFSETS[col] + EDITOR_WIDTHS[col] - 8,
+        r.y + 2 + 24 + 24 * row as i32 + 12,
+    )
+}
+
+fn editor_cell_rect(h: &Harness<EditorApp>, row: usize, col: usize) -> Rect {
+    let client = h.form_client_rect(h.app().form).unwrap();
+    let r = h.widget_rect(h.app().grid).unwrap();
+    Rect::new(
+        r.x - client.x + 2 + 22 + EDITOR_OFFSETS[col],
+        r.y - client.y + 2 + 24 + 24 * row as i32,
+        EDITOR_WIDTHS[col],
+        24,
+    )
+}
+
+fn reset_editor(h: &mut Harness<EditorApp>, cell: (usize, usize)) {
+    let grid = h.app().grid;
+    h.send(EditorMsg::Reset);
+    h.focus_widget(grid);
+    h.ui()[grid].select(Some(cell));
+    h.render();
+}
+
+#[test]
+fn app_editor_triggers_send_the_form_client_cell_rect() {
+    let mut h = editor_harness();
+    let grid = h.app().grid;
+
+    reset_editor(&mut h, (0, 1));
+    h.press_key(Key::F(2), Modifiers::NONE);
+    assert_eq!(h.ui()[grid].editing(), None, "no built-in editor starts");
+    assert_eq!(
+        h.app().log.last(),
+        Some(&EditorMsg::AppEdit(0, 1, editor_cell_rect(&h, 0, 1)))
+    );
+
+    reset_editor(&mut h, (1, 1));
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert_eq!(
+        h.app().log.last(),
+        Some(&EditorMsg::AppEdit(1, 1, editor_cell_rect(&h, 1, 1)))
+    );
+
+    reset_editor(&mut h, (2, 1));
+    h.double_click(editor_cell_point(&h, 2, 1));
+    assert_eq!(
+        h.app().log.last(),
+        Some(&EditorMsg::AppEdit(2, 1, editor_cell_rect(&h, 2, 1)))
+    );
+
+    reset_editor(&mut h, (3, 1));
+    h.click(editor_drop_point(&h, 3, 1));
+    assert_eq!(
+        h.app().log.last(),
+        Some(&EditorMsg::AppEdit(3, 1, editor_cell_rect(&h, 3, 1)))
+    );
+
+    reset_editor(&mut h, (4, 1));
+    h.type_text("w");
+    assert_eq!(
+        h.app().log.last(),
+        Some(&EditorMsg::AppEditText(
+            4,
+            1,
+            editor_cell_rect(&h, 4, 1),
+            "w".to_owned()
+        ))
+    );
+    assert!(
+        !h.app()
+            .log
+            .iter()
+            .any(|m| matches!(m, EditorMsg::AppEdit(..))),
+        "typing uses the text callback only"
+    );
+
+    reset_editor(&mut h, (1, 1));
+    h.press_key(Key::Down, Modifiers::ALT);
+    assert_eq!(
+        h.app().log.last(),
+        Some(&EditorMsg::AppEdit(1, 1, editor_cell_rect(&h, 1, 1)))
+    );
+}
+
+#[test]
+fn built_in_editors_still_work_in_other_columns() {
+    let mut h = editor_harness();
+    let grid = h.app().grid;
+    h.focus_widget(grid);
+
+    // The text column keeps its embedded editor.
+    h.ui()[grid].select(Some((0, 2)));
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert_eq!(h.ui()[grid].editing(), Some((0, 2)));
+    h.type_text("42");
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert_eq!(h.ui()[grid].editing(), None);
+    assert_eq!(h.ui()[grid].cell(0, 2), "42");
+    assert!(h.app().log.contains(&EditorMsg::Edit(0, 2, "42".into())));
+
+    // The check column toggles.
+    h.ui()[grid].select(Some((0, 3)));
+    h.press_key(Key::Space, Modifiers::NONE);
+    assert_eq!(h.ui()[grid].cell(0, 3), "False");
+    assert!(h.app().log.contains(&EditorMsg::Edit(0, 3, "False".into())));
+
+    // The combo column still opens its menu list on Alt+Down.
+    h.ui()[grid].select(Some((0, 4)));
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert_eq!(h.ui()[grid].editing(), Some((0, 4)));
+    h.press_key(Key::Down, Modifiers::ALT);
+    let items: Vec<String> = h.menu_items().into_iter().map(|(name, _)| name).collect();
+    assert_eq!(items, ["One", "Two"]);
+}
+
+#[test]
+fn app_editor_pick_list_picks_a_value_into_the_cell() {
+    let mut h = editor_harness();
+    let grid = h.app().grid;
+    let pick = h.app().pick;
+    h.focus_widget(grid);
+    h.ui()[grid].select(Some((1, 1)));
+    h.press_key(Key::F(2), Modifiers::NONE);
+    assert!(h.ui()[pick].is_open());
+    assert!(matches!(
+        h.app().log.last(),
+        Some(EditorMsg::AppEdit(1, 1, _))
+    ));
+    h.type_text("shield");
+    assert_eq!(h.ui()[pick].filter(), "shield");
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert!(!h.ui()[pick].is_open());
+    assert_eq!(h.ui()[grid].cell(1, 1), "Iron shield");
+    assert_eq!(h.ui()[grid].caret(), Some((1, 1)));
+    assert!(!h.app().log.iter().any(|m| matches!(m, EditorMsg::Edit(..))));
+}
+
+#[test]
+fn grid_images_and_app_editor_render_in_every_theme() {
+    let mut h = editor_harness();
+    let grid = h.app().grid;
+    h.focus_widget(grid);
+    h.ui()[grid].select(Some((1, 1)));
+    h.ui().set_scheme(Scheme::windows_classic());
+    h.assert_snapshot("grid_images_classic");
+    #[cfg(feature = "theme-xp")]
+    {
+        h.ui()
+            .set_theme(Theme::xp().expect("the embedded XP theme loads"));
+        h.assert_snapshot("grid_images_xp");
+    }
+    #[cfg(feature = "theme-vista")]
+    {
+        h.ui()
+            .set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+        h.assert_snapshot("grid_images_vista");
     }
 }

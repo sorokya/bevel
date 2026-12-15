@@ -8,15 +8,21 @@
 //! or through a callback ([`virtual_cells`](Grid::virtual_cells)), so only the visible rows
 //! are ever asked for and 100 000 rows cost nothing.
 //!
+//! Cells can show an optional image to the left of their text ([`set_cell_image`](Grid::set_cell_image)),
+//! and a column's editor can be delegated to the app ([`GridEdit::App`]) through
+//! [`on_app_edit`](Grid::on_app_edit) and [`on_app_edit_text`](Grid::on_app_edit_text), for
+//! example opening a [`PickList`](crate::PickList) anchored to the cell.
+//!
 //! Measured against archived C++Builder 5 / Delphi 5 captures of `TStringGrid`, `TDBGrid` and
 //! `TDBNavigator` (see docs/milestones/M6.md): 24 px rows, a 1 px silver line between cells,
 //! the focused cell's dotted rectangle, and the DB grid's whole-row highlight.
 
-use std::borrow::Cow;
+use std::{borrow::Cow, collections::HashMap};
 
 use crate::{
     color::Color,
     geometry::{Point, Rect},
+    image::Image,
     input::{Key, KeyEvent},
     menu::{Menu, MenuItem},
     paint::PaintCx,
@@ -36,6 +42,10 @@ use crate::{
 
 /// Padding inside a cell before the text.
 const CELL_PADDING: i32 = 4;
+/// The gap between a cell's image and its text.
+const IMAGE_GAP: i32 = 4;
+/// The width of a combo or app-editor cell's drop button.
+const DROP_BUTTON_WIDTH: i32 = 17;
 /// How near a row divider the pointer resizes the row.
 const DIVIDER: i32 = 4;
 /// Pixels an arrow click or Left/Right scrolls sideways.
@@ -65,6 +75,10 @@ pub enum GridEdit {
     Check,
     /// A text editor with a drop-down list of these values.
     Combo(Vec<String>),
+    /// No built-in editor: F2, Enter, double click, the drop button, Alt+Down or typing sends
+    /// an app-editor message so the app can open its own picker (such as a
+    /// [`PickList`](crate::PickList)) anchored to the cell.
+    App,
 }
 
 /// A column of a [`Grid`]: its caption, width, alignment and editor.
@@ -120,6 +134,12 @@ impl GridColumn {
     /// A column whose editor lists `values`.
     pub fn combo<S: Into<String>>(mut self, values: impl IntoIterator<Item = S>) -> Self {
         self.edit = GridEdit::Combo(values.into_iter().map(Into::into).collect());
+        self
+    }
+
+    /// A column whose cells send [`Grid::on_app_edit`] instead of starting a built-in editor.
+    pub fn app_edit(mut self) -> Self {
+        self.edit = GridEdit::App;
         self
     }
 
@@ -202,11 +222,23 @@ pub struct GridRowDetail {
 /// The gap between the 9×9 box and the first column's text.
 const EXPANDER_STEP: i32 = 13;
 
+/// The drop button's rectangle inside an app-editor cell.
+fn drop_button_rect(cell: Rect) -> Rect {
+    let width = DROP_BUTTON_WIDTH.min(cell.width.max(0));
+    Rect::new(cell.right() - width, cell.y, width, cell.height)
+}
+
 /// The `on_edit` callback's type.
 type EditCallback<M> = Box<dyn Fn(usize, usize, String) -> M>;
 
 /// The `on_context_menu` callback's type.
 type ContextMenuCallback<M> = Box<dyn Fn(usize, usize, Point) -> M>;
+
+/// The `on_app_edit` callback's type.
+type AppEditCallback<M> = Box<dyn Fn(usize, usize, Rect) -> M>;
+
+/// The `on_app_edit_text` callback's type.
+type AppEditTextCallback<M> = Box<dyn Fn(usize, usize, Rect, String) -> M>;
 
 /// The cell being edited and the text it started with.
 struct Editing {
@@ -226,6 +258,8 @@ struct Editing {
 pub struct Grid<M> {
     base: Base,
     cells: Cells,
+    /// Optional per-cell images drawn left of the cell text, keyed by `(row, col)`.
+    images: HashMap<(usize, usize), Image>,
     columns: Vec<GridColumn>,
     /// The header's columns, kept in step with `columns` for painting and hit testing.
     header: HeaderCore,
@@ -257,6 +291,8 @@ pub struct Grid<M> {
     editor: Edit<M>,
     /// From the last paint: where the inline editor is, for the caret and hit testing.
     editor_rect: std::cell::Cell<Rect>,
+    /// The cell under the pointer, for the app-editor drop button.
+    hovered_cell: Option<(usize, usize)>,
     /// The row drawn with the insertion marker, when the app is inserting (DBGrid's `*`).
     insert_row: Option<usize>,
     /// Optional per-row text indents and tree-style +/- boxes in the first column.
@@ -269,6 +305,8 @@ pub struct Grid<M> {
     on_header_click: Option<Box<dyn Fn(usize) -> M>>,
     on_column_resized: Option<Box<dyn Fn(usize, i32) -> M>>,
     on_context_menu: Option<ContextMenuCallback<M>>,
+    on_app_edit: Option<AppEditCallback<M>>,
+    on_app_edit_text: Option<AppEditTextCallback<M>>,
 }
 
 impl<M> std::fmt::Debug for Grid<M> {
@@ -300,6 +338,7 @@ impl<M: 'static> Grid<M> {
         let mut grid = Self {
             base: Base::with_size(250, 150),
             cells: Cells::Owned(vec![Vec::new(); 5]),
+            images: HashMap::new(),
             columns: Vec::new(),
             header: HeaderCore::default(),
             show_header: true,
@@ -321,6 +360,7 @@ impl<M: 'static> Grid<M> {
             editing: None,
             editor: Edit::new(""),
             editor_rect: std::cell::Cell::new(Rect::default()),
+            hovered_cell: None,
             insert_row: None,
             row_details: Vec::new(),
             sort: None,
@@ -331,6 +371,8 @@ impl<M: 'static> Grid<M> {
             on_header_click: None,
             on_column_resized: None,
             on_context_menu: None,
+            on_app_edit: None,
+            on_app_edit_text: None,
         };
         grid.hscroll.line = H_LINE;
         grid
@@ -479,14 +521,40 @@ impl<M: 'static> Grid<M> {
         self
     }
 
-    /// Replaces the cells: row `r` has column `c` in `cells[r][c]`. No message.
+    /// Sends `message(row, col, rect)` when the user asks to edit a [`GridEdit::App`] cell:
+    /// F2, Enter, a double click, a click on its drop button, Alt+Down, or typing. `rect` is
+    /// the cell's rectangle in the form's client coordinates, ready to pass to
+    /// [`Ui::open_pick_list`](crate::Ui::open_pick_list). Typing uses
+    /// [`on_app_edit_text`](Self::on_app_edit_text) instead when that callback is installed.
+    /// The grid does not start an editor and sends no `on_edit`.
+    pub fn on_app_edit(mut self, message: impl Fn(usize, usize, Rect) -> M + 'static) -> Self {
+        self.on_app_edit = Some(Box::new(message));
+        self
+    }
+
+    /// Like [`on_app_edit`](Self::on_app_edit), with the printable text the user typed to
+    /// start the edit, so the app can open a picker pre-filtered. Takes precedence over
+    /// [`on_app_edit`](Self::on_app_edit) for typing; the other triggers still use
+    /// `on_app_edit`.
+    pub fn on_app_edit_text(
+        mut self,
+        message: impl Fn(usize, usize, Rect, String) -> M + 'static,
+    ) -> Self {
+        self.on_app_edit_text = Some(Box::new(message));
+        self
+    }
+
+    /// Replaces the cells: row `r` has column `c` in `cells[r][c]`. Also clears the cell
+    /// images. No message.
     pub fn set_cells(&mut self, cells: impl IntoIterator<Item = Vec<String>>) {
         self.cells = Cells::Owned(cells.into_iter().collect());
+        self.images.clear();
         self.grow_rows();
         self.clamp_caret();
     }
 
-    /// Rows `count` tall, with `cell(row, col)` asked only for the visible cells. No message.
+    /// Rows `count` tall, with `cell(row, col)` asked only for the visible cells. Also clears
+    /// the cell images. No message.
     pub fn set_virtual_cells(
         &mut self,
         count: usize,
@@ -496,6 +564,7 @@ impl<M: 'static> Grid<M> {
             rows: count,
             cell: Box::new(cell),
         };
+        self.images.clear();
         self.clamp_caret();
     }
 
@@ -521,22 +590,78 @@ impl<M: 'static> Grid<M> {
         }
     }
 
+    /// Sets or clears a cell's image, drawn at its own pixel size to the left of the text and
+    /// vertically centred. Silent, and does not change the selection, caret or scroll, so a
+    /// background decoder can fill images in as they arrive. Works for both owned and virtual
+    /// cells.
+    pub fn set_cell_image(&mut self, row: usize, col: usize, image: Option<Image>) {
+        match image {
+            Some(image) => {
+                self.images.insert((row, col), image);
+            }
+            None => {
+                self.images.remove(&(row, col));
+            }
+        }
+    }
+
+    /// The image set on a cell, if any.
+    pub fn cell_image(&self, row: usize, col: usize) -> Option<&Image> {
+        self.images.get(&(row, col))
+    }
+
+    fn insert_image_row(&mut self, row: usize) {
+        if self.images.is_empty() {
+            return;
+        }
+        let mut moved = HashMap::with_capacity(self.images.len());
+        for ((r, c), image) in self.images.drain() {
+            moved.insert((if r >= row { r + 1 } else { r }, c), image);
+        }
+        self.images = moved;
+    }
+
+    fn remove_image_row(&mut self, row: usize) {
+        if self.images.is_empty() {
+            return;
+        }
+        let mut moved = HashMap::with_capacity(self.images.len());
+        for ((r, c), image) in self.images.drain() {
+            if r != row {
+                moved.insert((if r > row { r - 1 } else { r }, c), image);
+            }
+        }
+        self.images = moved;
+    }
+
     /// Adds an empty row of the right width (for an insert), without a message.
     pub fn insert_cells(&mut self, row: usize) {
-        if let Cells::Owned(rows) = &mut self.cells {
+        let inserted = if let Cells::Owned(rows) = &mut self.cells {
             let width = self.columns.len();
             let row = row.min(rows.len());
             rows.insert(row, vec![String::new(); width]);
+            Some(row)
+        } else {
+            None
+        };
+        if let Some(row) = inserted {
+            self.insert_image_row(row);
             self.clamp_caret();
         }
     }
 
     /// Removes a row from an owned grid, without a message.
     pub fn remove_cells(&mut self, row: usize) {
-        if let Cells::Owned(rows) = &mut self.cells
+        let removed = if let Cells::Owned(rows) = &mut self.cells
             && row < rows.len()
         {
             rows.remove(row);
+            true
+        } else {
+            false
+        };
+        if removed {
+            self.remove_image_row(row);
             self.clamp_caret();
         }
     }
@@ -582,6 +707,12 @@ impl<M: 'static> Grid<M> {
         metrics: &ThemeMetrics,
     ) -> Option<(usize, usize)> {
         let layout = self.layout(font, metrics);
+        self.cell_at_point(&layout, point)
+    }
+
+    /// The cell under a widget-relative point, or `None` over fixed cells, scroll bars or
+    /// empty space.
+    fn cell_at_point(&self, layout: &Layout, point: Point) -> Option<(usize, usize)> {
         if !layout.cells.contains(point) {
             return None;
         }
@@ -947,6 +1078,28 @@ impl<M: 'static> Grid<M> {
                 if initial.is_none() {
                     self.toggle_check(row, col, cx);
                 }
+            }
+            GridEdit::App => {
+                let changed = self.caret != Some((row, col)) || self.anchor != Some((row, col));
+                self.caret = Some((row, col));
+                self.anchor = Some((row, col));
+                if changed {
+                    self.report_select(cx);
+                }
+                let layout = self.layout(cx.font(), &cx.metrics);
+                let rect = self
+                    .cell_rect(layout.cells, row, col)
+                    .translate(cx.widget_origin);
+                if let Some(text) = initial {
+                    if let Some(message) = &self.on_app_edit_text {
+                        cx.emit(message(row, col, rect, text.to_owned()));
+                    } else if let Some(message) = &self.on_app_edit {
+                        cx.emit(message(row, col, rect));
+                    }
+                } else if let Some(message) = &self.on_app_edit {
+                    cx.emit(message(row, col, rect));
+                }
+                cx.request_redraw();
             }
             GridEdit::Text | GridEdit::Combo(_) => {
                 if self.editing.is_some() {
@@ -1343,7 +1496,7 @@ impl<M: 'static> WidgetImpl<M> for Grid<M> {
                     let detail = self.row_details.get(row).copied().unwrap_or_default();
                     let expander = if col == 0 { detail.expander } else { None };
                     let shift = if col == 0 { detail.indent.max(0) } else { 0 };
-                    let bounds = Rect::new(
+                    let mut bounds = Rect::new(
                         cell.x + CELL_PADDING + shift,
                         cell.y,
                         (cell.width - 2 * CELL_PADDING - shift).max(0),
@@ -1360,23 +1513,43 @@ impl<M: 'static> WidgetImpl<M> for Grid<M> {
                             paint_expander(cx, box_rect, expanded);
                         }
                     }
+                    if let Some(image) = self.images.get(&(row, col)) {
+                        let image_width = image.width() as i32;
+                        let image_height = image.height() as i32;
+                        let image_rect = Rect::new(
+                            bounds.x,
+                            cell.y + (row_h - image_height) / 2,
+                            image_width,
+                            image_height,
+                        );
+                        cx.list().push_clip(cell);
+                        cx.image(image_rect, image);
+                        cx.list().pop_clip();
+                        let advance = (image_width + IMAGE_GAP).min(bounds.width);
+                        bounds.x += advance;
+                        bounds.width = (bounds.width - advance).max(0);
+                    }
                     let color = if in_selection(row, col) {
                         sel_text
                     } else {
                         text_color
                     };
                     let text = self.cells.text(row, col);
-                    let text = ellipsize(font, &text, bounds.width, style);
-                    let width = cx.measure(&text, style).width;
                     if matches!(edit, GridEdit::Check) {
                         let checked = parse_check(&text);
-                        let box_rect =
-                            Rect::new(cell.x + CELL_PADDING, cell.y + (row_h - 13) / 2, 13, 13);
+                        let box_rect = Rect::new(bounds.x, cell.y + (row_h - 13) / 2, 13, 13);
                         if cells.contains(box_rect.origin()) {
                             paint_check(cx, box_rect, checked, color, s.window);
                         }
                         continue;
                     }
+                    let app_edit = matches!(edit, GridEdit::App);
+                    if app_edit {
+                        let reserved = DROP_BUTTON_WIDTH.min(bounds.width);
+                        bounds.width = (bounds.width - reserved).max(0);
+                    }
+                    let text = ellipsize(font, &text, bounds.width, style);
+                    let width = cx.measure(&text, style).width;
                     let x = match self.columns[col].alignment {
                         Alignment::Left => bounds.x,
                         Alignment::Center => bounds.x + (bounds.width - width) / 2,
@@ -1391,6 +1564,12 @@ impl<M: 'static> WidgetImpl<M> for Grid<M> {
                         None,
                     );
                     cx.list().pop_clip();
+                    if app_edit
+                        && ((self.focused && self.caret == Some((row, col)))
+                            || self.hovered_cell == Some((row, col)))
+                    {
+                        paint_drop_button(cx, drop_button_rect(cell));
+                    }
                 }
             }
             y += row_h;
@@ -1490,13 +1669,7 @@ impl<M: 'static> WidgetImpl<M> for Grid<M> {
             cx.rect = cell;
             <Edit<M> as WidgetImpl<M>>::paint(&self.editor, cx);
             if !choices_empty {
-                let button = Rect::new(cell.right() - 17, cell.y, 17, cell.height);
-                cx.list().fill_rect(button, s.button_face);
-                cx.edge(button, Edge::Raised);
-                let glyph = crate::scroll::DOWN;
-                let x = button.x + (button.width - 7) / 2;
-                let y = button.y + (button.height - 4) / 2;
-                cx.list().pattern(Point::new(x, y), &glyph, s.button_text);
+                paint_drop_button(cx, drop_button_rect(cell));
             }
             cx.list().pop_clip();
         }
@@ -1556,6 +1729,15 @@ impl<M: 'static> WidgetImpl<M> for Grid<M> {
         let metrics = cx.metrics;
         let layout = self.sync(font, &metrics);
         let down = event.kind == PointerKind::Down;
+        let hovered = if event.kind == PointerKind::Leave {
+            None
+        } else {
+            self.cell_at_point(&layout, event.position)
+        };
+        if hovered != self.hovered_cell {
+            self.hovered_cell = hovered;
+            cx.request_redraw();
+        }
 
         for (bar, vertical) in [(layout.vbar, true), (layout.hbar, false)] {
             let Some(bar) = bar else { continue };
@@ -1710,6 +1892,19 @@ impl<M: 'static> WidgetImpl<M> for Grid<M> {
                         return;
                     }
                 }
+                let app_edit = matches!(
+                    self.columns.get(col).map(|column| &column.edit),
+                    Some(GridEdit::App)
+                );
+                if app_edit {
+                    let cell = self.cell_rect(layout.cells, row, col);
+                    if drop_button_rect(cell).contains(event.position) {
+                        self.move_caret(row, col, event.shift, cx);
+                        self.begin_edit(row, col, None, cx);
+                        cx.request_redraw();
+                        return;
+                    }
+                }
                 if event.clicks == 2 {
                     self.move_caret(row, col, event.shift, cx);
                     self.begin_edit(row, col, None, cx);
@@ -1809,6 +2004,13 @@ impl<M: 'static> WidgetImpl<M> for Grid<M> {
         }
 
         if self.rows() == 0 || self.cols() == 0 {
+            return false;
+        }
+        if m.alt && event.key == Key::Down {
+            if matches!(self.columns.get(col).map(|c| &c.edit), Some(GridEdit::App)) {
+                self.begin_edit(row, col, None, cx);
+                return true;
+            }
             return false;
         }
         let target = match event.key {
@@ -1973,6 +2175,20 @@ fn paint_fixed_cell(cx: &mut PaintCx<'_>, rect: Rect) {
     }
 }
 
+/// A combo or app-editor cell's 17 px drop button, shared by both paths.
+fn paint_drop_button(cx: &mut PaintCx<'_>, button: Rect) {
+    if button.width <= 0 || button.height <= 0 {
+        return;
+    }
+    let s = cx.scheme;
+    cx.list().fill_rect(button, s.button_face);
+    cx.edge(button, Edge::Raised);
+    let glyph = crate::scroll::DOWN;
+    let x = button.x + (button.width - 7) / 2;
+    let y = button.y + (button.height - 4) / 2;
+    cx.list().pattern(Point::new(x, y), &glyph, s.button_text);
+}
+
 /// The DB marker in an indicator cell.
 fn paint_marker(cx: &mut PaintCx<'_>, cell: Rect, marker: Marker, color: Color) {
     let style = cx.ui_style();
@@ -2071,5 +2287,29 @@ mod tests {
         assert_eq!(grid.caret(), Some((1, 1)));
         grid.select(Some((9, 9)));
         assert_eq!(grid.caret(), Some((1, 1)), "out of range keeps the caret");
+    }
+
+    #[test]
+    fn cell_images_are_silent_and_keep_selection_and_scroll() {
+        let mut grid = Grid::<u8>::new()
+            .column(GridColumn::new("A"))
+            .row_height(20);
+        grid.set_cells((0..40).map(|row| vec![format!("row {row}")]));
+        grid.select(Some((30, 0)));
+        grid.sync(None, &ThemeMetrics::default());
+        grid.scroll.set_pos(400);
+        assert_eq!(grid.scroll.pos(), 400);
+        let image = Image::from_rgba(2, 1, vec![255, 0, 0, 255, 0, 0, 255, 255]).unwrap();
+        grid.set_cell_image(30, 0, Some(image.clone()));
+        assert_eq!(grid.cell_image(30, 0), Some(&image));
+        assert_eq!(grid.caret(), Some((30, 0)));
+        assert_eq!(grid.selection(), Some(((30, 0), (30, 0))));
+        assert_eq!(grid.scroll.pos(), 400);
+        grid.insert_cells(0);
+        assert_eq!(grid.cell_image(31, 0), Some(&image), "images follow rows");
+        grid.remove_cells(0);
+        assert_eq!(grid.cell_image(30, 0), Some(&image));
+        grid.set_cell_image(30, 0, None);
+        assert_eq!(grid.cell_image(30, 0), None);
     }
 }

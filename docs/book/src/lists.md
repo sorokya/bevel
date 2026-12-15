@@ -151,11 +151,41 @@ ui[grid].select(Some((0, 0)));
 ui[grid].set_sort_indicator(Some((1, false)));
 ```
 
-`GridColumn` controls width, alignment and edit style (`GridEdit::Text`, `None`, `Check` or
-`Combo`; `.check()`, `.read_only()` and `.edit(...)` are the shortcuts). `set_cells` takes any iterator of rows (`Vec<String>` per row); `rows`,
+`GridColumn` controls width, alignment and edit style (`GridEdit::Text`, `None`, `Check`,
+`Combo` or `App`; `.check()`, `.read_only()`, `.combo(...)`, `.app_edit()` and `.edit(...)`
+are the shortcuts). `set_cells` takes any iterator of rows (`Vec<String>` per row); `rows`,
 `cols`, `caret`, `selection` and `select` are the query/setter pair. `on_select` receives
 `(row, column)`, `on_edit` `(row, column, text)` and `on_header_click` the column.
 `set_insert_row` draws the insert row and `GridRowDetail` supplies an expandable detail row.
+
+A cell can also show an optional `Image` to the left of its text with
+`set_cell_image(row, col, Some(image))` (or clear it with `None`; `cell_image(row, col)`
+reads it back). The image is drawn at its own pixel size (16×16 is typical), vertically
+centred, with a 4 px gap before the text; selected rows draw the image unchanged. The setter
+is silent and keeps the selection, caret and scroll position, so background decoders can
+fill images in as they arrive. It works for owned and virtual cells. `set_cells` and
+`set_virtual_cells` clear the images; inserting or removing a row moves them with the rows.
+
+A `GridEdit::App` column (`.app_edit()`) delegates editing to the app instead of starting a
+built-in editor. F2, Enter, a double click, a click on the cell's drop button, Alt+Down or
+typing sends `on_app_edit(row, col, rect)`, where `rect` is the cell's rectangle in the
+**form's client coordinates** — exactly what `Ui::open_pick_list(handle, rect)` expects.
+Typing sends `on_app_edit_text(row, col, rect, text)` when that callback is installed (so the
+app can open a picker pre-filtered), otherwise it falls back to `on_app_edit`. The grid
+draws a combo-style 17 px drop button on the focused or hovered app-editor cell and never
+starts an inline editor or sends `on_edit`; the app sets the cell's text and image with the
+normal setters after its picker reports a choice.
+
+```rust,ignore
+let grid = form.add(
+    Grid::new()
+        .column(GridColumn::new("Name").width(160))
+        .column(GridColumn::new("Kind").width(120).app_edit())
+        .on_app_edit(Msg::OpenKindPicker), // (row, col, rect)
+        .on_app_edit_text(Msg::OpenKindPickerFiltered), // (row, col, rect, text)
+);
+// In update: ui.open_pick_list(pick, rect); after on_pick: ui[grid].set_text(row, col, value);
+```
 
 `hit_test(point, font, metrics)` returns the `(row, column)` cell under a widget-relative
 point (header, indicator and scroll bars return `None`). `on_context_menu(|row, column,

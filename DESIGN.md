@@ -1102,11 +1102,19 @@ highlights whole rows and the indicator column shows the DB markers (`▶` curre
 Ctrl+Home/Ctrl+End, PgUp/PgDn; F2, Enter or typing starts the editor, Enter commits, Escape
 cancels, and up/down or Tab commit and move. The editor is an embedded `Edit` (reusing the
 measured edit control), a check cell (Space/Enter toggles) or a combo column whose list is a
-menu popup. `on_select`, `on_edit`, `on_header_click` and `on_column_resized` are the user
-actions; every setter is silent. The header shows an ascending/descending sort arrow (themed
-parts in XP/Vista, a drawn triangle in Classic). `examples/datadesk` exercises all of it,
-including the common Find dialog: it searches the visible cells row by row and selects the
-matching cell, wrapping at the end.
+menu popup. Cells can carry an optional image (`set_cell_image`/`cell_image`) drawn at its
+own size, vertically centred, to the left of the text; selected rows draw it unchanged, and
+the setter is silent and preserves selection and scroll (it works for owned and virtual
+cells). A `GridEdit::App` column (`.app_edit()`) sends `on_app_edit(row, col, rect)` — with
+`rect` in form client coordinates for `Ui::open_pick_list` — on F2, Enter, double click,
+drop-button click, Alt+Down or typing, and `on_app_edit_text(row, col, rect, text)` when the
+user starts typing; the grid draws the combo-style drop button on the focused/hovered cell
+and starts no editor, leaving the app to set the value or image through the normal setters.
+`on_select`, `on_edit`, `on_header_click`, `on_column_resized`, `on_app_edit` and
+`on_app_edit_text` are the user actions; every setter is silent. The header shows an
+ascending/descending sort arrow (themed parts in XP/Vista, a drawn triangle in Classic).
+`examples/datadesk` exercises all of it, including the common Find dialog: it searches the
+visible cells row by row and selects the matching cell, wrapping at the end.
 
 ### 13.4 Pickers, links and image labels/buttons
 

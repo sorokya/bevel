@@ -3365,6 +3365,7 @@ impl<M: Send + 'static> Ui<M> {
         let menu_style = self.menu_text_style();
         let entry = self.widgets.get_mut(id)?;
         let (form, parent) = (entry.form, entry.parent);
+        let widget_origin = entry.rect.origin();
         let font = entry.widget.base().font.clone().or(ui_font);
         let style = entry.widget.base().text_style(ui_style);
         let mut cx = EventCx::new(&mut self.queue);
@@ -3372,6 +3373,7 @@ impl<M: Send + 'static> Ui<M> {
         cx.style = style;
         cx.menu_style = menu_style;
         cx.metrics = metrics;
+        cx.widget_origin = widget_origin;
         cx.frame = FrameSizes::resolve(&self.scheme, self.theme.as_ref());
         cx.command_bar_style = self.command_bar_style;
         cx.strings = &self.strings;

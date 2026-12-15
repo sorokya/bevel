@@ -507,6 +507,8 @@ pub struct EventCx<'a, M> {
     pub(crate) vista: bool,
     /// The active theme's layout metrics, or Classic's when no data theme is set.
     pub(crate) metrics: ThemeMetrics,
+    /// The widget's rectangle origin relative to its form's client area.
+    pub(crate) widget_origin: Point,
     /// The active frame geometry, for a widget that draws or hit-tests a window frame.
     pub(crate) frame: crate::frame::FrameSizes,
     /// Flat command bars, or the theme's native menus and toolbars.
@@ -535,6 +537,7 @@ impl<'a, M> EventCx<'a, M> {
             clipboard_has_text: false,
             vista: false,
             metrics: ThemeMetrics::default(),
+            widget_origin: Point::default(),
             frame: crate::frame::FrameSizes::from_metrics(&ThemeMetrics::default()),
             command_bar_style: CommandBarStyle::Native,
             strings: crate::strings::default_strings(),
