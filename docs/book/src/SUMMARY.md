@@ -12,6 +12,7 @@
 - [Clipboard, drag and drop](clipboard.md)
 - [Keyboard, focus and text input](keyboard.md)
 - [Themes, schemes and HiDPI](themes.md)
+- [Translation and locale](translation.md)
 - [Background work](background.md)
 - [Testing apps](testing.md)
 - [Web and WASM deployment](web.md)

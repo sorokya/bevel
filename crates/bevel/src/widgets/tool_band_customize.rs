@@ -144,6 +144,7 @@ pub struct ToolBandCustomize<M> {
     pressed: Option<Hit>,
     hot: Option<Hit>,
     drag: Drag,
+    strings: crate::strings::CustomizeStrings,
     on_ok: Option<Box<dyn Fn(ToolBandCustomizeResult) -> M>>,
 }
 
@@ -175,6 +176,7 @@ impl<M: 'static> ToolBandCustomize<M> {
             pressed: None,
             hot: None,
             drag: Drag::None,
+            strings: crate::strings::CustomizeStrings::default(),
             on_ok: None,
         }
     }
@@ -391,11 +393,12 @@ impl<M: 'static> ToolBandCustomize<M> {
                 self.add_selected_command();
             }
             Hit::New => {
+                let template = cx.strings.customize.custom_band.as_ref();
                 let mut n = self.model.bands.len() + 1;
-                let mut title = format!("Custom {n}");
+                let mut title = crate::strings::fill_template(template, n);
                 while self.model.bands.iter().any(|band| band.title == title) {
                     n += 1;
-                    title = format!("Custom {n}");
+                    title = crate::strings::fill_template(template, n);
                 }
                 self.model.bands.push(ToolBandEntry {
                     id: format!("band-{n}"),
@@ -492,10 +495,16 @@ impl<M: 'static> WidgetImpl<M> for ToolBandCustomize<M> {
         &mut self.base
     }
 
+    fn localize(&mut self, strings: &crate::strings::Strings, _locale: &crate::strings::Locale) {
+        if self.strings != strings.customize {
+            self.strings = strings.customize.clone();
+        }
+    }
+
     fn accessible(&self) -> Accessible {
         Accessible {
             role: Role::Panel,
-            name: "Customize".to_owned(),
+            name: self.strings.caption.as_ref().to_owned(),
             value: None,
             checked: None,
             description: None,
@@ -517,6 +526,7 @@ impl<M: 'static> WidgetImpl<M> for ToolBandCustomize<M> {
         let s = cx.scheme;
         let rect = cx.rect;
         cx.list().fill_rect(rect, s.button_face);
+        let strings = &self.strings;
         let layout = self.layout().translate(rect.origin());
         for (index, tab) in layout.tabs.iter().enumerate() {
             let selected = index == self.tab;
@@ -530,7 +540,12 @@ impl<M: 'static> WidgetImpl<M> for ToolBandCustomize<M> {
                     Edge::Raised
                 },
             );
-            let caption = if index == 0 { "Toolbars" } else { "Commands" };
+            let strings = &self.strings;
+            let caption = if index == 0 {
+                strings.toolbars.as_ref()
+            } else {
+                strings.commands.as_ref()
+            };
             let text = cx.measure(caption, cx.ui_style());
             cx.text(
                 Point::new(
@@ -589,20 +604,31 @@ impl<M: 'static> WidgetImpl<M> for ToolBandCustomize<M> {
                 };
                 cx.text(origin, caption, color, cx.ui_style(), None);
             }
-            self.paint_button(cx, layout.new, "New", self.pressed == Some(Hit::New));
+            let strings = &self.strings;
+            self.paint_button(
+                cx,
+                layout.new,
+                strings.new.as_ref(),
+                self.pressed == Some(Hit::New),
+            );
             self.paint_button(
                 cx,
                 layout.rename,
-                "Rename",
+                strings.rename.as_ref(),
                 self.pressed == Some(Hit::Rename),
             );
             self.paint_button(
                 cx,
                 layout.delete,
-                "Delete",
+                strings.delete.as_ref(),
                 self.pressed == Some(Hit::Delete),
             );
-            self.paint_button(cx, layout.reset, "Reset", self.pressed == Some(Hit::Reset));
+            self.paint_button(
+                cx,
+                layout.reset,
+                strings.reset.as_ref(),
+                self.pressed == Some(Hit::Reset),
+            );
         } else {
             self.paint_list(cx, layout.categories, self.categories().len());
             for (index, category) in self.categories().iter().enumerate() {
@@ -675,13 +701,24 @@ impl<M: 'static> WidgetImpl<M> for ToolBandCustomize<M> {
                     None,
                 );
             }
-            self.paint_button(cx, layout.add, "Add", self.pressed == Some(Hit::Add));
+            self.paint_button(
+                cx,
+                layout.add,
+                strings.add.as_ref(),
+                self.pressed == Some(Hit::Add),
+            );
         }
-        self.paint_button(cx, layout.ok, "OK", self.pressed == Some(Hit::Ok));
+        let strings = &self.strings;
+        self.paint_button(
+            cx,
+            layout.ok,
+            strings.ok.as_ref(),
+            self.pressed == Some(Hit::Ok),
+        );
         self.paint_button(
             cx,
             layout.cancel,
-            "Cancel",
+            strings.cancel.as_ref(),
             self.pressed == Some(Hit::Cancel),
         );
     }

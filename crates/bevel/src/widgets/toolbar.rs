@@ -828,7 +828,7 @@ impl<M: 'static> ToolBar<M> {
         for (slot, &index) in layout.hidden.iter().enumerate() {
             let button = &self.buttons[index];
             let mut item = MenuItem::new(if button.caption.is_empty() {
-                "Button"
+                cx.strings.customize.unnamed_button.as_ref()
             } else {
                 &button.caption
             });
@@ -847,7 +847,7 @@ impl<M: 'static> ToolBar<M> {
             }
             add_remove = add_remove.item(
                 MenuItem::new(if button.caption.is_empty() {
-                    "Button"
+                    cx.strings.customize.unnamed_button.as_ref()
                 } else {
                     &button.caption
                 })
@@ -855,9 +855,14 @@ impl<M: 'static> ToolBar<M> {
                 .command(0x1000 + index as u64),
             );
         }
-        menu = menu.submenu("Add or Remove Buttons", add_remove);
+        menu = menu.submenu(
+            cx.strings.customize.add_or_remove_buttons.as_ref(),
+            add_remove,
+        );
         menu = menu.separator();
-        menu = menu.item(MenuItem::new("Customize...").command(CUSTOMIZE_COMMAND));
+        menu = menu.item(
+            MenuItem::new(cx.strings.customize.menu_item.as_ref()).command(CUSTOMIZE_COMMAND),
+        );
         cx.popup_widget_menu(menu, anchor, crate::popup::Placement::BelowRight);
         cx.request_redraw();
     }

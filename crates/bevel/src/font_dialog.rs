@@ -101,24 +101,24 @@ impl FontChoice {
     }
 }
 
-/// The dialog's bitmap-free colour list (the sixteen VGA names the inspectors use).
-const COLORS: [(&str, Color); 16] = [
-    ("Black", Color::rgb(0x000000)),
-    ("Maroon", Color::rgb(0x800000)),
-    ("Green", Color::rgb(0x008000)),
-    ("Olive", Color::rgb(0x808000)),
-    ("Navy", Color::rgb(0x000080)),
-    ("Purple", Color::rgb(0x800080)),
-    ("Teal", Color::rgb(0x008080)),
-    ("Silver", Color::rgb(0xc0c0c0)),
-    ("Gray", Color::rgb(0x808080)),
-    ("Red", Color::rgb(0xff0000)),
-    ("Lime", Color::rgb(0x00ff00)),
-    ("Yellow", Color::rgb(0xffff00)),
-    ("Blue", Color::rgb(0x0000ff)),
-    ("Fuchsia", Color::rgb(0xff00ff)),
-    ("Aqua", Color::rgb(0x00ffff)),
-    ("White", Color::rgb(0xffffff)),
+/// The dialog's bitmap-free colour list (the sixteen VGA colours the inspectors use).
+const COLORS: [Color; 16] = [
+    Color::rgb(0x000000),
+    Color::rgb(0x800000),
+    Color::rgb(0x008000),
+    Color::rgb(0x808000),
+    Color::rgb(0x000080),
+    Color::rgb(0x800080),
+    Color::rgb(0x008080),
+    Color::rgb(0xc0c0c0),
+    Color::rgb(0x808080),
+    Color::rgb(0xff0000),
+    Color::rgb(0x00ff00),
+    Color::rgb(0xffff00),
+    Color::rgb(0x0000ff),
+    Color::rgb(0xff00ff),
+    Color::rgb(0x00ffff),
+    Color::rgb(0xffffff),
 ];
 
 /// Which control the keyboard drives.
@@ -205,8 +205,8 @@ pub struct FontDialog<M> {
     size_top: usize,
     family_scroll: Scroll,
     size_scroll: Scroll,
-    effects_group: GroupBox,
-    sample_group: GroupBox,
+    strings: crate::strings::FontDialogStrings,
+    colors: crate::strings::ColorStrings,
     on_ok: Option<Box<dyn Fn(FontChoice) -> M>>,
 }
 
@@ -227,7 +227,14 @@ impl<M: 'static> FontDialog<M> {
             .iter()
             .position(|f| f.name == initial.family)
             .unwrap_or(0);
-        let style_text = if initial.bold { "Bold" } else { "Regular" }.to_owned();
+        let strings = crate::strings::FontDialogStrings::default();
+        let colors = crate::strings::ColorStrings::default();
+        let style_text = if initial.bold {
+            strings.bold.as_ref()
+        } else {
+            strings.regular.as_ref()
+        }
+        .to_owned();
         let size_text = initial.point_size.to_string();
         let mut dialog = Self {
             base: Base::with_size(437, 334),
@@ -247,8 +254,8 @@ impl<M: 'static> FontDialog<M> {
             size_top: 0,
             family_scroll: Scroll::new(Orientation::Vertical),
             size_scroll: Scroll::new(Orientation::Vertical),
-            effects_group: GroupBox::new("Effects"),
-            sample_group: GroupBox::new("Sample"),
+            strings,
+            colors,
             on_ok: None,
         };
         dialog.fix_size();
@@ -308,7 +315,12 @@ impl<M: 'static> FontDialog<M> {
             .family()
             .map(|family| family.name.clone())
             .unwrap_or_default();
-        self.style_text = if self.style == 0 { "Regular" } else { "Bold" }.to_owned();
+        self.style_text = if self.style == 0 {
+            self.strings.regular.as_ref()
+        } else {
+            self.strings.bold.as_ref()
+        }
+        .to_owned();
         self.size_text = self.size.to_string();
         self.sync_scrolls();
     }
@@ -407,7 +419,12 @@ impl<M: 'static> FontDialog<M> {
     fn choose_style(&mut self, index: usize) {
         self.combo_typing = false;
         self.style = index;
-        self.style_text = if index == 0 { "Regular" } else { "Bold" }.to_owned();
+        self.style_text = if index == 0 {
+            self.strings.regular.as_ref()
+        } else {
+            self.strings.bold.as_ref()
+        }
+        .to_owned();
         self.sync_scrolls();
     }
 
@@ -448,7 +465,9 @@ impl<M: 'static> FontDialog<M> {
             Focus::Style => {
                 self.style_text.push_str(text);
                 let needle = self.style_text.to_lowercase();
-                if let Some(index) = ["regular", "bold"]
+                let regular = self.strings.regular.to_lowercase();
+                let bold = self.strings.bold.to_lowercase();
+                if let Some(index) = [regular.as_str(), bold.as_str()]
                     .iter()
                     .position(|style| style.starts_with(&needle))
                 {
@@ -511,10 +530,10 @@ impl<M: 'static> FontDialog<M> {
     fn cycle_color(&mut self, delta: i32) {
         let index = COLORS
             .iter()
-            .position(|(_, color)| *color == self.color)
+            .position(|color| *color == self.color)
             .unwrap_or(0) as i32;
         let next = (index + delta).rem_euclid(COLORS.len() as i32) as usize;
-        self.color = COLORS[next].1;
+        self.color = COLORS[next];
     }
 
     fn accept(&mut self, cx: &mut EventCx<'_, M>) {
@@ -594,7 +613,12 @@ impl<M: 'static> FontDialog<M> {
                         .unwrap_or_default();
                 }
                 Focus::Style => {
-                    self.style_text = if self.style == 0 { "Regular" } else { "Bold" }.to_owned();
+                    self.style_text = if self.style == 0 {
+                        self.strings.regular.as_ref()
+                    } else {
+                        self.strings.bold.as_ref()
+                    }
+                    .to_owned();
                 }
                 Focus::Size => self.size_text = self.size.to_string(),
                 _ => {}
@@ -638,10 +662,25 @@ impl<M: 'static> WidgetImpl<M> for FontDialog<M> {
         &mut self.base
     }
 
+    fn localize(&mut self, strings: &crate::strings::Strings, _locale: &crate::strings::Locale) {
+        if self.strings != strings.font_dialog {
+            self.strings = strings.font_dialog.clone();
+            self.style_text = if self.style == 0 {
+                self.strings.regular.as_ref()
+            } else {
+                self.strings.bold.as_ref()
+            }
+            .to_owned();
+        }
+        if self.colors != strings.colors {
+            self.colors = strings.colors.clone();
+        }
+    }
+
     fn accessible(&self) -> Accessible {
         Accessible {
             role: Role::Panel,
-            name: "Font".to_owned(),
+            name: self.strings.caption.as_ref().to_owned(),
             value: Some(format!("{} {} pt", self.choice().family, self.size)),
             checked: None,
             description: None,
@@ -670,17 +709,20 @@ impl<M: 'static> WidgetImpl<M> for FontDialog<M> {
         let line = measure(cx.text.font, "Ag", style).height.max(1);
         cx.list().fill_rect(rect, s.button_face);
         // Group boxes first, so their frames sit under the controls.
+        let effects_group = GroupBox::new(self.strings.effects.as_ref());
+        let sample_group = GroupBox::new(self.strings.sample.as_ref());
         let old = cx.rect;
         cx.rect = layout.effects;
-        <GroupBox as WidgetImpl<M>>::paint(&self.effects_group, cx);
+        <GroupBox as WidgetImpl<M>>::paint(&effects_group, cx);
         cx.rect = layout.sample;
-        <GroupBox as WidgetImpl<M>>::paint(&self.sample_group, cx);
+        <GroupBox as WidgetImpl<M>>::paint(&sample_group, cx);
         cx.rect = old;
         // Labels above the three simple-combo columns.
+        let font_strings = &self.strings;
         for (text, x) in [
-            ("&Font:", layout.family_field.x),
-            ("Font st&yle:", layout.style_field.x),
-            ("&Size:", layout.size_field.x),
+            (font_strings.font.as_ref(), layout.family_field.x),
+            (font_strings.font_style.as_ref(), layout.style_field.x),
+            (font_strings.size.as_ref(), layout.size_field.x),
         ] {
             draw_mnemonic(cx, Point::new(x, rect.y + 11), text, s.button_text, style);
         }
@@ -710,7 +752,7 @@ impl<M: 'static> WidgetImpl<M> for FontDialog<M> {
             cx,
             layout.style_list,
             0,
-            ["Regular", "Bold"]
+            [font_strings.regular.as_ref(), font_strings.bold.as_ref()]
                 .iter()
                 .map(|text| text.to_string())
                 .collect::<Vec<_>>()
@@ -753,21 +795,21 @@ impl<M: 'static> WidgetImpl<M> for FontDialog<M> {
         self.paint_check(
             cx,
             layout.strikeout,
-            "Stri&keout",
+            font_strings.strikeout.as_ref(),
             self.strikeout,
             Focus::Strikeout,
         );
         self.paint_check(
             cx,
             layout.underline,
-            "&Underline",
+            font_strings.underline.as_ref(),
             self.underline,
             Focus::Underline,
         );
         draw_mnemonic(
             cx,
             Point::new(layout.color_label.x, layout.color_label.y + 1),
-            "Colo&r:",
+            font_strings.color.as_ref(),
             s.button_text,
             style,
         );
@@ -785,7 +827,7 @@ impl<M: 'static> WidgetImpl<M> for FontDialog<M> {
             size: self.size,
             ..style
         };
-        let text = "AaBbYyZz";
+        let text = font_strings.sample_text.as_ref();
         let font = self.family().map(|family| family.font.clone());
         let draw_sample = |cx: &mut PaintCx<'_>| {
             let measured = measure(cx.text.font, text, sample_style);
@@ -814,15 +856,26 @@ impl<M: 'static> WidgetImpl<M> for FontDialog<M> {
         draw_mnemonic(
             cx,
             Point::new(layout.script_label.x, layout.script_label.y + 1),
-            "Scri&pt:",
+            font_strings.script.as_ref(),
             s.button_text,
             style,
         );
-        self.paint_field(cx, layout.script_field, "Western", Focus::Script, true);
+        self.paint_field(
+            cx,
+            layout.script_field,
+            font_strings.script_western.as_ref(),
+            Focus::Script,
+            true,
+        );
         // Buttons, drawn as ordinary push buttons.
         for (rect, caption, focus, default) in [
-            (layout.ok, "&OK", Focus::Ok, true),
-            (layout.cancel, "&Cancel", Focus::Cancel, false),
+            (layout.ok, font_strings.ok.as_ref(), Focus::Ok, true),
+            (
+                layout.cancel,
+                font_strings.cancel.as_ref(),
+                Focus::Cancel,
+                false,
+            ),
         ] {
             let name = if self.focus == focus {
                 "Button.PushButton.Focused"
@@ -1168,8 +1221,10 @@ impl<M: 'static> FontDialog<M> {
         cx.frame_rect(swatch, cx.scheme.window_frame);
         let name = COLORS
             .iter()
-            .find(|(_, color)| *color == self.color)
-            .map_or("Custom", |(name, _)| *name);
+            .position(|color| *color == self.color)
+            .map_or(self.strings.custom_color.as_ref(), |index| {
+                self.colors.names[index].as_ref()
+            });
         let style = cx.ui_style();
         let x = swatch.right() + 4;
         cx.text(
@@ -1301,9 +1356,10 @@ impl<M: Send + 'static> crate::Ui<M> {
         on_ok: impl Fn(FontChoice) -> M + 'static,
     ) -> crate::FormId {
         let families = self.font_families();
+        let caption = self.strings.font_dialog.caption.as_ref().to_owned();
         let mut form = self
             .form()
-            .caption("Font")
+            .caption(caption)
             .size(443, 360)
             .border(crate::frame::BorderStyle::Dialog)
             .modal(owner)

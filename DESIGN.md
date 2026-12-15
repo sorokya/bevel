@@ -23,7 +23,9 @@ Win32/VCL applications**, the kind built with Borland C++ Builder 5 or Visual St
 - A full RAD IDE. The API stays code-first; `DesignSurface` gives apps the form-designer
   building block, but bevel does not own projects, source generation or a property
   inspector application. We still avoid decisions that would make an IDE impossible later.
-- Complex text scripts (shaping, bidirectional text). Basic Unicode only.
+- Complex text scripts beyond WGL4 (shaping, bidirectional text, CJK, Arabic/Hebrew).
+  Basic Unicode plus the WGL4 coverage of the bundled fonts (Western and Central European
+  Latin, Greek, Cyrillic and Turkish) only; bevel adds no fonts or scripts and does no bidi.
 - Native OS widgets. Everything is drawn by the library.
 - Pixel-exact reproduction of Microsoft artwork. All theme assets are original.
 
@@ -841,6 +843,27 @@ tracking the caret, a `1 of n` overload counter, Up/Down to cycle overloads, and
 alongside a completion list; the app-wide hover tooltip stays suppressed while either is
 open. `on_caret` reports user caret moves (typing, navigation, clicks, paste/undo), not
 programmatic setters, so a status bar can follow the caret.
+
+### 9.5 Built-in strings and locale
+
+Apps translate their own captions, labels and messages. bevel's own built-in text is one
+app-wide replaceable table, `Strings` (`Ui::set_strings`/`Ui::strings`), with grouped public
+fields for message box buttons, the system menu, the Edit/Memo context menu, the file, find,
+font and color common dialogs, MDI and Customize/Palette menus, and calendar month/day
+names. Every field defaults to today's exact English text (including `&` mnemonics), so the
+default profile is byte-identical to earlier releases. Built-in sites read the table; the
+paint and event contexts carry it, and widgets that answer public methods or accessibility
+outside a frame override the crate-internal `WidgetImpl::localize` hook to keep only the
+sub-table they need. `Ui::set_strings`, `Ui::set_locale` and widget insertion call that hook
+for every widget; the trait is sealed for now, so third-party widgets cannot implement it.
+Changing the table relayouts and repaints every form, like `set_scheme`.
+
+`Locale` (`Ui::set_locale`/`Ui::locale`) holds the date controls' `first_weekday` (Sunday by
+default; MonthCalendar's grid and header start there, matching Win32's
+`LOCALE_IFIRSTDAYOFWEEK`), the DateTimePicker short-date `date_order` (`Mdy`/`Dmy`/`Ymd`) and
+`date_separator`, and `hour_24`. Month and day names come from `Strings::calendar`, not the
+locale. Language scope follows the bundled WGL4 font coverage; bevel adds no fonts or
+scripts and does no bidi. See `docs/book/src/translation.md`.
 
 ## 10. Input and keyboard
 

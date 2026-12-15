@@ -133,7 +133,8 @@ pub struct MenuBarPreview<M> {
     selection: Option<Vec<usize>>,
     edit: Option<Edit>,
     style: MenuPreviewStyle,
-    type_here: String,
+    type_here: Option<String>,
+    strings: crate::strings::MenuDesignerStrings,
     /// Show the designer's empty slots (and accept presses on them).
     show_slots: bool,
     /// Show the open drop panels.
@@ -159,7 +160,8 @@ impl<M: 'static> MenuBarPreview<M> {
             selection: None,
             edit: None,
             style: MenuPreviewStyle::Windows,
-            type_here: "Type Here".to_owned(),
+            type_here: None,
+            strings: crate::strings::MenuDesignerStrings::default(),
             show_slots: true,
             show_panels: true,
             hover: None,
@@ -169,6 +171,12 @@ impl<M: 'static> MenuBarPreview<M> {
     }
 
     common_widget_methods!();
+
+    fn effective_type_here(&self) -> &str {
+        self.type_here
+            .as_deref()
+            .unwrap_or(self.strings.type_here.as_ref())
+    }
 
     /// The empty-slot drawing style.
     pub fn style(mut self, style: MenuPreviewStyle) -> Self {
@@ -188,13 +196,13 @@ impl<M: 'static> MenuBarPreview<M> {
 
     /// The text in the Windows-style empty slot ("Type Here", localised by the app).
     pub fn type_here(mut self, text: impl Into<String>) -> Self {
-        self.type_here = text.into();
+        self.type_here = Some(text.into());
         self
     }
 
     /// Sets the text in the Windows-style empty slot.
     pub fn set_type_here(&mut self, text: impl Into<String>) {
-        self.type_here = text.into();
+        self.type_here = Some(text.into());
     }
 
     /// Shows or hides the empty slots. A designed form shows only the real menu bar; the
@@ -365,7 +373,7 @@ impl<M: 'static> MenuBarPreview<M> {
             slots: Vec::new(),
             panels: Vec::new(),
         };
-        let type_width = measure(font, &self.type_here, style).width + 12;
+        let type_width = measure(font, self.effective_type_here(), style).width + 12;
         let item_height = if self.style == MenuPreviewStyle::Windows {
             command_bar::ITEM_HEIGHT
         } else {
@@ -788,6 +796,12 @@ impl<M: 'static> WidgetImpl<M> for MenuBarPreview<M> {
         &mut self.base
     }
 
+    fn localize(&mut self, strings: &crate::strings::Strings, _locale: &crate::strings::Locale) {
+        if self.strings != strings.menu_designer {
+            self.strings = strings.menu_designer.clone();
+        }
+    }
+
     fn accessible(&self) -> Accessible {
         Accessible {
             role: Role::DesignSurface,
@@ -1071,7 +1085,7 @@ impl<M: 'static> WidgetImpl<M> for MenuBarPreview<M> {
 
 impl<M: 'static> Widget<M> for MenuBarPreview<M> {}
 
-impl<M> MenuBarPreview<M> {
+impl<M: 'static> MenuBarPreview<M> {
     fn edit_rect(&self, layout: &Layout, edit: &Edit, origin: Point) -> Option<Rect> {
         match &edit.kind {
             EditKind::New { parent, index } => layout
@@ -1106,7 +1120,7 @@ impl<M> MenuBarPreview<M> {
         cx.list().fill_rect(rect, s.window);
         cx.frame_rect(rect, s.button_shadow);
         let style = cx.menu_style();
-        let (text, _) = parse_mnemonic(&self.type_here);
+        let (text, _) = parse_mnemonic(self.effective_type_here());
         let width = measure(cx.text.font, &text, style).width;
         let height = measure(cx.text.font, "Wg", style).height;
         let origin = Point::new(

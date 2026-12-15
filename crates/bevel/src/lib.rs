@@ -153,6 +153,33 @@
 //! # }
 //! ```
 //!
+//! # Built-in strings and locale
+//!
+//! Apps translate their own captions. bevel's built-in interface text (the system and edit
+//! menus, message box buttons, common dialogs, MDI/customize/palette menus and the date
+//! controls' month and day names) comes from one replaceable [`Strings`] table, installed
+//! with [`Ui::set_strings`]. [`Locale`] sets the MonthCalendar's first weekday and the
+//! DateTimePicker's short-date order, separator and 24-hour clock through
+//! [`Ui::set_locale`]. Both default to the original English text and US date/week layout.
+//! The bundled fonts cover WGL4 only; bevel adds no fonts or scripts and does no bidi.
+//!
+//! ```no_run
+//! # use bevel::{DateOrder, Locale, Strings, Ui, Weekday};
+//! # fn translate<M: Send + 'static>(ui: &mut Ui<M>) {
+//! let mut strings = Strings::default();
+//! strings.system_menu.close = "&Fermer".into();
+//! strings.buttons.ok = "Valider".into();
+//! ui.set_strings(strings);
+//!
+//! ui.set_locale(
+//!     Locale::default()
+//!         .first_weekday(Weekday::Monday)
+//!         .date_order(DateOrder::Dmy)
+//!         .date_separator("."),
+//! );
+//! # }
+//! ```
+//!
 //! # Timers and background work
 //!
 //! [`Ui::set_timer`] sends a message every interval and [`Ui::kill_timer`] stops it.
@@ -254,6 +281,7 @@
 //!   [`ColorDialog`], [`FontDialog`], [`TooltipOptions`], [`CommandBarStyle`].
 //! - Images and text: [`Image`], [`ImageList`], [`Font`], [`TextStyle`], [`TextRole`],
 //!   [`StrikeInfo`], [`TextRotation`].
+//! - Strings and locale: [`Strings`], [`Locale`], [`DateOrder`].
 //!
 //! ## Features
 //!
@@ -288,6 +316,7 @@ mod platform;
 mod popup;
 mod render;
 mod scroll;
+mod strings;
 mod task;
 mod text;
 pub mod theme;
@@ -327,6 +356,11 @@ pub use platform::run;
 #[cfg(target_arch = "wasm32")]
 pub use platform::run_in;
 pub use scroll::Orientation;
+pub use strings::{
+    ButtonStrings, CalendarStrings, ColorDialogStrings, ColorStrings, CustomizeStrings, DateOrder,
+    EditMenuStrings, FileDialogStrings, FindDialogStrings, FontDialogStrings, Locale, MdiStrings,
+    MenuDesignerStrings, PaletteStrings, PropertyGridStrings, Strings, SystemMenuStrings,
+};
 pub use task::{MaybeSend, Task};
 pub use text::{Font, StrikeInfo, TextRole, TextRotation, TextStyle};
 pub use theme::classic::{Metrics, Scheme};

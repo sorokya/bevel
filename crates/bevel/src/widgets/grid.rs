@@ -872,7 +872,12 @@ impl<M: 'static> Grid<M> {
     fn toggle_check(&mut self, row: usize, col: usize, cx: &mut EventCx<'_, M>) {
         let current = self.cells.text(row, col);
         let checked = parse_check(&current);
-        let text = if checked { "False" } else { "True" }.to_owned();
+        let text = if checked {
+            cx.strings.property_grid.false_text.as_ref()
+        } else {
+            cx.strings.property_grid.true_text.as_ref()
+        }
+        .to_owned();
         self.set_text(row, col, text.clone());
         if let Some(message) = &self.on_edit {
             cx.emit(message(row, col, text));

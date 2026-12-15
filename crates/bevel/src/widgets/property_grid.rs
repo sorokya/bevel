@@ -245,7 +245,8 @@ impl PropertyRow {
             spin: false,
             dialog: false,
         };
-        row.refresh_display();
+        let defaults = crate::strings::default_strings();
+        row.refresh_display(&defaults.property_grid, &defaults.colors);
         row
     }
 
@@ -443,22 +444,26 @@ impl PropertyRow {
     }
 
     /// Recomputes [`PropertyRow::text`] from the kind and value.
-    fn refresh_display(&mut self) {
+    fn refresh_display(
+        &mut self,
+        strings: &crate::strings::PropertyGridStrings,
+        colors: &crate::strings::ColorStrings,
+    ) {
         self.display = match &self.value {
             Value::Text(text) => text.clone(),
             Value::Integer(value) => value.to_string(),
             Value::Bool(value) => {
                 if *value {
-                    "True".to_owned()
+                    strings.true_text.as_ref().to_owned()
                 } else {
-                    "False".to_owned()
+                    strings.false_text.as_ref().to_owned()
                 }
             }
             Value::Enum(index) => match &self.kind {
                 PropertyKind::Enum(options) => options.get(*index).cloned().unwrap_or_default(),
                 _ => String::new(),
             },
-            Value::Color(color) => color_text(*color),
+            Value::Color(color) => color_text(*color, colors),
             Value::Set(items) => format!("[{}]", items.join(",")),
         };
     }
@@ -528,6 +533,8 @@ pub struct PropertyGrid<M> {
     /// The row order: the app's, alphabetical or categorized.
     sort: PropertySort,
     accessible_name: String,
+    strings: crate::strings::PropertyGridStrings,
+    colors: crate::strings::ColorStrings,
     on_change: Option<Box<dyn Fn(PropertyId, Value) -> M>>,
     on_activate: Option<Box<dyn Fn(PropertyId) -> M>>,
     on_select: Option<Box<dyn Fn(PropertyId) -> M>>,
@@ -545,35 +552,45 @@ impl<M> std::fmt::Debug for PropertyGrid<M> {
     }
 }
 
-/// The standard VGA colour names the colour drop-down lists, as the 2002 inspectors do.
-const NAMED_COLORS: [(&str, Color); 16] = [
-    ("Black", Color::rgb(0x000000)),
-    ("Maroon", Color::rgb(0x800000)),
-    ("Green", Color::rgb(0x008000)),
-    ("Olive", Color::rgb(0x808000)),
-    ("Navy", Color::rgb(0x000080)),
-    ("Purple", Color::rgb(0x800080)),
-    ("Teal", Color::rgb(0x008080)),
-    ("Silver", Color::rgb(0xc0c0c0)),
-    ("Gray", Color::rgb(0x808080)),
-    ("Red", Color::rgb(0xff0000)),
-    ("Lime", Color::rgb(0x00ff00)),
-    ("Yellow", Color::rgb(0xffff00)),
-    ("Blue", Color::rgb(0x0000ff)),
-    ("Fuchsia", Color::rgb(0xff00ff)),
-    ("Aqua", Color::rgb(0x00ffff)),
-    ("White", Color::rgb(0xffffff)),
+/// The standard VGA colours the colour drop-down lists, as the 2002 inspectors do.
+const NAMED_COLORS: [Color; 16] = [
+    Color::rgb(0x000000),
+    Color::rgb(0x800000),
+    Color::rgb(0x008000),
+    Color::rgb(0x808000),
+    Color::rgb(0x000080),
+    Color::rgb(0x800080),
+    Color::rgb(0x008080),
+    Color::rgb(0xc0c0c0),
+    Color::rgb(0x808080),
+    Color::rgb(0xff0000),
+    Color::rgb(0x00ff00),
+    Color::rgb(0xffff00),
+    Color::rgb(0x0000ff),
+    Color::rgb(0xff00ff),
+    Color::rgb(0x00ffff),
+    Color::rgb(0xffffff),
 ];
 
-fn color_name(color: Color) -> Option<&'static str> {
+fn color_text(color: Color, colors: &crate::strings::ColorStrings) -> String {
     NAMED_COLORS
         .iter()
-        .find(|(_, value)| *value == color)
-        .map(|(name, _)| *name)
+        .position(|value| *value == color)
+        .map_or_else(
+            || color.to_hex(),
+            |index| colors.names[index].as_ref().to_owned(),
+        )
 }
 
-fn color_text(color: Color) -> String {
-    color_name(color).map_or_else(|| color.to_hex(), str::to_owned)
+fn refresh_rows_display(
+    rows: &mut [PropertyRow],
+    strings: &crate::strings::PropertyGridStrings,
+    colors: &crate::strings::ColorStrings,
+) {
+    for row in rows {
+        row.refresh_display(strings, colors);
+        refresh_rows_display(&mut row.children, strings, colors);
+    }
 }
 
 /// The height of a grid row: the font's line plus 3 px, 16 px for Classic's 13 px cell.
@@ -617,6 +634,8 @@ impl<M: 'static> PropertyGrid<M> {
             description_pane: false,
             sort: PropertySort::None,
             accessible_name: "Properties".to_owned(),
+            strings: crate::strings::PropertyGridStrings::default(),
+            colors: crate::strings::ColorStrings::default(),
             on_change: None,
             on_activate: None,
             on_select: None,
@@ -626,7 +645,8 @@ impl<M: 'static> PropertyGrid<M> {
     common_widget_methods!();
 
     /// Adds a top-level row.
-    pub fn row(mut self, row: PropertyRow) -> Self {
+    pub fn row(mut self, mut row: PropertyRow) -> Self {
+        refresh_rows_display(std::slice::from_mut(&mut row), &self.strings, &self.colors);
         self.rows.push(row);
         self.number_ids();
         self.apply_sort();
@@ -645,6 +665,7 @@ impl<M: 'static> PropertyGrid<M> {
         let selected = self.selected_id();
         let editing = self.editing;
         self.rows = rows.into_iter().collect();
+        refresh_rows_display(&mut self.rows, &self.strings, &self.colors);
         self.number_ids();
         self.apply_sort();
         apply_expanded(&mut self.rows, &expanded);
@@ -682,7 +703,7 @@ impl<M: 'static> PropertyGrid<M> {
             return;
         };
         row.value = value;
-        row.refresh_display();
+        row.refresh_display(&self.strings, &self.colors);
         if editing {
             let text = row.display.clone();
             self.edit.set_text(text);
@@ -911,7 +932,7 @@ impl<M: 'static> PropertyGrid<M> {
             }
             PropertySort::Category if has_meta => {
                 flatten_categories(&mut self.rows);
-                group_categories(&mut self.rows);
+                group_categories(&mut self.rows, &self.strings);
             }
             // Hand-built category rows are already in the app's chosen order.
             PropertySort::Category => {}
@@ -1164,7 +1185,7 @@ impl<M: 'static> PropertyGrid<M> {
             match value {
                 Some(value) if value != row.value => {
                     row.value = value.clone();
-                    row.refresh_display();
+                    row.refresh_display(&self.strings, &self.colors);
                     Some(value)
                 }
                 _ => None,
@@ -1201,7 +1222,7 @@ impl<M: 'static> PropertyGrid<M> {
             (PropertyKind::Bool, Value::Bool(value)) => Some(usize::from(!*value)),
             (PropertyKind::Enum(_), Value::Enum(index)) => Some(*index),
             (PropertyKind::Color, Value::Color(color)) => {
-                NAMED_COLORS.iter().position(|(_, value)| value == color)
+                NAMED_COLORS.iter().position(|value| value == color)
             }
             _ => None,
         }
@@ -1209,7 +1230,7 @@ impl<M: 'static> PropertyGrid<M> {
 
     fn drop_item_color(&self, row: &PropertyRow, index: usize) -> Option<Color> {
         match row.kind {
-            PropertyKind::Color => NAMED_COLORS.get(index).map(|(_, color)| *color),
+            PropertyKind::Color => NAMED_COLORS.get(index).copied(),
             _ => None,
         }
     }
@@ -1276,15 +1297,15 @@ impl<M: 'static> PropertyGrid<M> {
                 let value = match (&row.kind, picked) {
                     (PropertyKind::Bool, Some(index)) => Some(Value::Bool(index == 0)),
                     (PropertyKind::Enum(_), Some(index)) => Some(Value::Enum(index)),
-                    (PropertyKind::Color, Some(index)) => NAMED_COLORS
-                        .get(index)
-                        .map(|(_, color)| Value::Color(*color)),
+                    (PropertyKind::Color, Some(index)) => {
+                        NAMED_COLORS.get(index).map(|color| Value::Color(*color))
+                    }
                     _ => None,
                 };
                 match value {
                     Some(value) if value != row.value => {
                         row.value = value.clone();
-                        row.refresh_display();
+                        row.refresh_display(&self.strings, &self.colors);
                         Some(value)
                     }
                     _ => None,
@@ -1416,7 +1437,7 @@ impl<M: 'static> PropertyGrid<M> {
                 None
             } else {
                 row.value = value.clone();
-                row.refresh_display();
+                row.refresh_display(&self.strings, &self.colors);
                 Some(value)
             }
         };
@@ -2025,6 +2046,21 @@ impl<M: 'static> WidgetImpl<M> for PropertyGrid<M> {
 
     fn base_mut(&mut self) -> &mut Base {
         &mut self.base
+    }
+
+    fn localize(&mut self, strings: &crate::strings::Strings, _locale: &crate::strings::Locale) {
+        let grid_changed = self.strings != strings.property_grid;
+        let colors_changed = self.colors != strings.colors;
+        if grid_changed {
+            self.strings = strings.property_grid.clone();
+        }
+        if colors_changed {
+            self.colors = strings.colors.clone();
+        }
+        if grid_changed || colors_changed {
+            refresh_rows_display(&mut self.rows, &self.strings, &self.colors);
+            self.sync_editor_text();
+        }
     }
 
     fn accessible(&self) -> Accessible {
@@ -2644,6 +2680,8 @@ impl<M: 'static> WidgetImpl<M> for PropertyGrid<M> {
         let metrics = *cx.metrics();
         let style = cx.ui_style();
         let rect = cx.rect;
+        let value_strings = &self.strings;
+        let color_names = &self.colors.names;
         if !cx.nine_slice_named("ListBox.Field.Normal", rect) {
             cx.list().fill_rect(rect, s.window);
             cx.frame_rect(rect, s.window_frame);
@@ -2698,13 +2736,13 @@ impl<M: 'static> WidgetImpl<M> for PropertyGrid<M> {
             let text = match &row.kind {
                 PropertyKind::Bool => {
                     if index == 0 {
-                        "True"
+                        value_strings.true_text.as_ref()
                     } else {
-                        "False"
+                        value_strings.false_text.as_ref()
                     }
                 }
                 PropertyKind::Enum(options) => options.get(index).map_or("", String::as_str),
-                PropertyKind::Color => NAMED_COLORS.get(index).map_or("", |(name, _)| *name),
+                PropertyKind::Color => color_names.get(index).map_or("", |name| name.as_ref()),
                 _ => "",
             };
             let line = measure(cx.text.font, "Ag", style).height;
@@ -2768,13 +2806,13 @@ fn flatten_categories(rows: &mut Vec<PropertyRow>) {
 
 /// Groups top-level rows by their category metadata. Categories sort alphabetically and the
 /// rows inside them by name; the sort is stable for equal keys.
-fn group_categories(rows: &mut Vec<PropertyRow>) {
+fn group_categories(rows: &mut Vec<PropertyRow>, strings: &crate::strings::PropertyGridStrings) {
     let mut categories: Vec<(String, Vec<PropertyRow>)> = Vec::new();
     for row in rows.drain(..) {
         let name = row
             .category_name
             .clone()
-            .unwrap_or_else(|| "Misc".to_owned());
+            .unwrap_or_else(|| strings.misc.as_ref().to_owned());
         match categories
             .iter_mut()
             .find(|(existing, _)| *existing == name)

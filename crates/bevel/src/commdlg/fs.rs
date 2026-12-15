@@ -66,10 +66,16 @@ impl FileEntry {
         self
     }
 
-    /// What the Details view's Type column says.
+    /// What the Details view's Type column says (the default English text).
     pub fn type_name(&self) -> String {
+        self.type_name_with(&crate::Strings::default())
+    }
+
+    /// What the Details view's Type column says, using `strings`' file-dialog text.
+    pub fn type_name_with(&self, strings: &crate::Strings) -> String {
+        let text = &strings.file_dialog;
         if self.is_dir {
-            return "File Folder".to_owned();
+            return text.type_folder.as_ref().to_owned();
         }
         let extension = self
             .name
@@ -77,14 +83,14 @@ impl FileEntry {
             .map(|(_, extension)| extension.to_ascii_lowercase())
             .unwrap_or_default();
         match extension.as_str() {
-            "txt" | "log" | "ini" | "cfg" => "Text Document",
-            "bmp" | "png" | "jpg" | "gif" => "Bitmap Image",
-            "exe" | "com" => "Application",
-            "dll" => "Application Extension",
-            "hlp" => "Help File",
-            "csv" => "Microsoft Excel CSV File",
-            "zip" => "Compressed (zipped) Folder",
-            _ => "File",
+            "txt" | "log" | "ini" | "cfg" => text.type_text_document.as_ref(),
+            "bmp" | "png" | "jpg" | "gif" => text.type_bitmap_image.as_ref(),
+            "exe" | "com" => text.type_application.as_ref(),
+            "dll" => text.type_application_extension.as_ref(),
+            "hlp" => text.type_help_file.as_ref(),
+            "csv" => text.type_csv_file.as_ref(),
+            "zip" => text.type_zip_folder.as_ref(),
+            _ => text.type_file.as_ref(),
         }
         .to_owned()
     }
@@ -528,7 +534,11 @@ fn format_time(time: std::time::SystemTime) -> String {
         0 => 12,
         other => other,
     };
-    let meridiem = if hour24 < 12 { "AM" } else { "PM" };
+    let meridiem = if hour24 < 12 {
+        crate::strings::AM
+    } else {
+        crate::strings::PM
+    };
     format!("{month}/{day}/{year} {hour}:{minute:02} {meridiem}")
 }
 

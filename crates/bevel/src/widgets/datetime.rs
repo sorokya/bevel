@@ -12,13 +12,14 @@
 
 use crate::{
     color::Color,
-    date::{Date, Time, Weekday, month_name},
+    date::{Date, Time, Weekday},
     geometry::{Point, Rect, Size},
     input::{Key, KeyEvent},
     menu::{Menu, MenuItem},
     paint::PaintCx,
     popup::Placement,
     scroll::{DOWN, arrow_button},
+    strings::{CalendarStrings, Locale, Strings},
     text::{Font, TextStyle},
     theme::Edge,
     widget::{
@@ -60,7 +61,10 @@ pub struct MonthCalendar<M> {
     view: Date,
     /// Today, for the ring/box. Tests and examples can pin it with [`set_today`](Self::set_today).
     today: Date,
-    first_day: Weekday,
+    first_day: Option<Weekday>,
+    /// The app's locale (first weekday) and calendar names, synced from the `Ui`.
+    locale: Locale,
+    strings: CalendarStrings,
     show_title: bool,
     /// Whether Classic/XP circle today's number (Win32's `MCS_NOTODAYCIRCLE` off).
     today_circle: bool,
@@ -104,7 +108,9 @@ impl<M: 'static> MonthCalendar<M> {
             date: today,
             view: today.first_of_month(),
             today,
-            first_day: Weekday::Sunday,
+            first_day: None,
+            locale: Locale::default(),
+            strings: CalendarStrings::default(),
             show_title: true,
             today_circle: true,
             focused: false,
@@ -118,15 +124,19 @@ impl<M: 'static> MonthCalendar<M> {
 
     common_widget_methods!();
 
+    fn effective_first_day(&self) -> Weekday {
+        self.first_day.unwrap_or(self.locale.first_weekday)
+    }
+
     /// The selected date, without sending a message.
     pub fn date(mut self, date: Date) -> Self {
         self.set_date(date);
         self
     }
 
-    /// The weekday the grid starts on (Sunday by default).
+    /// Overrides the weekday the grid starts on (the locale's first weekday by default).
     pub fn first_day(mut self, first_day: Weekday) -> Self {
-        self.first_day = first_day;
+        self.first_day = Some(first_day);
         self
     }
 
@@ -232,7 +242,8 @@ impl<M: 'static> MonthCalendar<M> {
     /// The date of grid index `index`, starting from the cell holding the month's first day.
     fn date_at(&self, index: i32) -> Date {
         let first = self.view.first_of_month();
-        let offset = (first.weekday().index() as i32 - self.first_day.index() as i32).rem_euclid(7);
+        let first_day = self.effective_first_day();
+        let offset = (first.weekday().index() as i32 - first_day.index() as i32).rem_euclid(7);
         first.add_days(index as i64 - offset as i64)
     }
 
@@ -259,7 +270,7 @@ impl<M: 'static> MonthCalendar<M> {
         let mut menu = Menu::new();
         for month in 1..=12u32 {
             menu = menu.item(
-                MenuItem::new(month_name(month))
+                MenuItem::new(self.strings.month(month))
                     .command(month as u64 - 1)
                     .checked(month == self.view.month),
             );
@@ -414,7 +425,9 @@ impl<M: 'static> MonthCalendar<M> {
             }
         }
         if let Some(title) = layout.title {
-            let text = self.view.month_title(metrics.calendar_title_comma);
+            let text = self
+                .view
+                .month_title_with_calendar(&self.strings, metrics.calendar_title_comma);
             let style = cx.ui_style();
             let size = cx.measure(&text, style);
             let color = if enabled { title_color } else { s.gray_text };
@@ -438,9 +451,12 @@ impl<M: 'static> MonthCalendar<M> {
         let header_color = cx.text_color_named("MonthCalendar.DayHeader.Normal", s.highlight_text);
         let style = cx.ui_style();
         let cell_text_height = cx.measure("0", style).height;
+        let first_day = self.effective_first_day();
         for column in 0..7 {
-            let weekday = Weekday::from_index(self.first_day.index() + column as u32);
-            let text = weekday.short_name(metrics.calendar_header_two_letters);
+            let weekday = Weekday::from_index(first_day.index() + column as u32);
+            let text = self
+                .strings
+                .weekday_header(weekday, metrics.calendar_header_two_letters);
             let x = layout.days.x + column * layout.days.width / 7;
             let right = layout.days.x + (column + 1) * layout.days.width / 7;
             let cell = Rect::new(x, layout.header.y, (right - x).max(1), layout.header.height);
@@ -617,11 +633,20 @@ impl<M: 'static> WidgetImpl<M> for MonthCalendar<M> {
         &mut self.base
     }
 
+    fn localize(&mut self, strings: &Strings, locale: &Locale) {
+        if self.strings != strings.calendar {
+            self.strings = strings.calendar.clone();
+        }
+        if self.locale != *locale {
+            self.locale = locale.clone();
+        }
+    }
+
     fn accessible(&self) -> Accessible {
         Accessible {
             role: Role::Calendar,
             name: String::new(),
-            value: Some(self.date.short()),
+            value: Some(self.date.short_with(&self.locale)),
             checked: None,
             description: None,
         }
@@ -744,26 +769,6 @@ enum TimePart {
     Meridiem,
 }
 
-impl TimePart {
-    fn next(self) -> Self {
-        match self {
-            TimePart::Hour => TimePart::Minute,
-            TimePart::Minute => TimePart::Second,
-            TimePart::Second => TimePart::Meridiem,
-            TimePart::Meridiem => TimePart::Hour,
-        }
-    }
-
-    fn previous(self) -> Self {
-        match self {
-            TimePart::Hour => TimePart::Meridiem,
-            TimePart::Minute => TimePart::Hour,
-            TimePart::Second => TimePart::Minute,
-            TimePart::Meridiem => TimePart::Second,
-        }
-    }
-}
-
 /// A date/time picker with both `SysDateTimePick32` styles: a combo-like date field whose
 /// drop button opens a month calendar, and a time field with an up-down buddy.
 pub struct DateTimePicker<M> {
@@ -777,6 +782,9 @@ pub struct DateTimePicker<M> {
     focused: bool,
     /// The selected time field.
     part: TimePart,
+    /// The app's locale and calendar names, synced from the `Ui`.
+    locale: Locale,
+    strings: CalendarStrings,
     /// Digits typed into the selected field, waiting to be committed.
     typed: String,
     /// The up-down arrow held down (time style), while the repeat timer runs.
@@ -830,6 +838,8 @@ impl<M: 'static> DateTimePicker<M> {
             checked: true,
             focused: false,
             part: TimePart::Hour,
+            locale: Locale::default(),
+            strings: CalendarStrings::default(),
             typed: String::new(),
             pressed: None,
             hovered: None,
@@ -995,9 +1005,55 @@ impl<M: 'static> DateTimePicker<M> {
             return String::new();
         }
         match self.style {
-            DtpStyle::ShortDate => self.date.short(),
-            DtpStyle::LongDate => self.date.long(),
-            DtpStyle::Time => self.time.format(),
+            DtpStyle::ShortDate => self.date.short_with(&self.locale),
+            DtpStyle::LongDate => self.date.long_with_calendar(&self.strings),
+            DtpStyle::Time => self.time.format_with_calendar(&self.strings, &self.locale),
+        }
+    }
+
+    fn hour_text(&self) -> String {
+        if self.locale.hour_24 {
+            format!("{:02}", self.time.hour)
+        } else {
+            self.time.hour12().to_string()
+        }
+    }
+
+    fn meridiem_text(&self) -> &str {
+        if self.time.hour < 12 {
+            &self.strings.am
+        } else {
+            &self.strings.pm
+        }
+    }
+
+    fn part_next(&self, part: TimePart) -> TimePart {
+        match part {
+            TimePart::Hour => TimePart::Minute,
+            TimePart::Minute => TimePart::Second,
+            TimePart::Second => {
+                if self.locale.hour_24 {
+                    TimePart::Hour
+                } else {
+                    TimePart::Meridiem
+                }
+            }
+            TimePart::Meridiem => TimePart::Hour,
+        }
+    }
+
+    fn part_previous(&self, part: TimePart) -> TimePart {
+        match part {
+            TimePart::Hour => {
+                if self.locale.hour_24 {
+                    TimePart::Second
+                } else {
+                    TimePart::Meridiem
+                }
+            }
+            TimePart::Minute => TimePart::Hour,
+            TimePart::Second => TimePart::Minute,
+            TimePart::Meridiem => TimePart::Second,
         }
     }
 
@@ -1077,14 +1133,18 @@ impl<M: 'static> DateTimePicker<M> {
             self.checked = true;
         }
         let (max, after) = match self.part {
-            TimePart::Hour => (12, TimePart::Minute),
-            TimePart::Minute | TimePart::Second => (59, self.part.next()),
+            TimePart::Hour => (
+                if self.locale.hour_24 { 23 } else { 12 },
+                self.part_next(TimePart::Hour),
+            ),
+            TimePart::Minute | TimePart::Second => (59, self.part_next(self.part)),
             TimePart::Meridiem => return,
         };
         self.typed.push(char::from_digit(digit, 10).unwrap_or('0'));
         let value: u32 = self.typed.parse().unwrap_or(0);
         let value = value.min(max);
         match self.part {
+            TimePart::Hour if self.locale.hour_24 => self.time.hour = value,
             TimePart::Hour => {
                 let hour12 = if value == 0 { 12 } else { value };
                 let afternoon = self.time.hour >= 12;
@@ -1117,12 +1177,14 @@ impl<M: 'static> DateTimePicker<M> {
         let y = field.y + field.height / 2 - height / 2;
         let mut x = field.x + self.text_left();
         let mut out = Vec::with_capacity(4);
-        let pieces = [
-            (TimePart::Hour, self.time.hour12().to_string()),
+        let mut pieces = vec![
+            (TimePart::Hour, self.hour_text()),
             (TimePart::Minute, format!("{:02}", self.time.minute)),
             (TimePart::Second, format!("{:02}", self.time.second)),
-            (TimePart::Meridiem, self.time.meridiem().to_string()),
         ];
+        if !self.locale.hour_24 {
+            pieces.push((TimePart::Meridiem, self.meridiem_text().to_owned()));
+        }
         for (part, text) in pieces {
             let width = measure(&text).width;
             out.push((part, Rect::new(x, y, width.max(1), height)));
@@ -1144,6 +1206,19 @@ impl<M: 'static> WidgetImpl<M> for DateTimePicker<M> {
 
     fn base_mut(&mut self) -> &mut Base {
         &mut self.base
+    }
+
+    fn localize(&mut self, strings: &Strings, locale: &Locale) {
+        if self.strings != strings.calendar {
+            self.strings = strings.calendar.clone();
+        }
+        if self.locale != *locale {
+            self.locale = locale.clone();
+            if self.locale.hour_24 && self.part == TimePart::Meridiem {
+                self.part = TimePart::Hour;
+            }
+        }
+        self.calendar.localize(strings, locale);
     }
 
     fn accessible(&self) -> Accessible {
@@ -1266,10 +1341,10 @@ impl<M: 'static> WidgetImpl<M> for DateTimePicker<M> {
             for (part, segment) in segments {
                 let segment = segment.translate(rect.origin());
                 let text = match part {
-                    TimePart::Hour => self.time.hour12().to_string(),
+                    TimePart::Hour => self.hour_text(),
                     TimePart::Minute => format!("{:02}", self.time.minute),
                     TimePart::Second => format!("{:02}", self.time.second),
-                    TimePart::Meridiem => self.time.meridiem().to_string(),
+                    TimePart::Meridiem => self.meridiem_text().to_owned(),
                 };
                 let selected = self.focused && self.checked && part == self.part;
                 if selected {
@@ -1529,13 +1604,13 @@ impl<M: 'static> WidgetImpl<M> for DateTimePicker<M> {
         }
         match event.key {
             Key::Left => {
-                self.part = self.part.previous();
+                self.part = self.part_previous(self.part);
                 self.typed.clear();
                 cx.request_redraw();
                 true
             }
             Key::Right => {
-                self.part = self.part.next();
+                self.part = self.part_next(self.part);
                 self.typed.clear();
                 cx.request_redraw();
                 true
@@ -1555,7 +1630,13 @@ impl<M: 'static> WidgetImpl<M> for DateTimePicker<M> {
             }
             Key::End => {
                 let value = match self.part {
-                    TimePart::Hour => 12,
+                    TimePart::Hour => {
+                        if self.locale.hour_24 {
+                            23
+                        } else {
+                            12
+                        }
+                    }
                     TimePart::Minute | TimePart::Second => 59,
                     TimePart::Meridiem => return true,
                 };
@@ -1576,7 +1657,7 @@ impl<M: 'static> WidgetImpl<M> for DateTimePicker<M> {
                     continue;
                 }
                 self.type_digit(digit, cx);
-            } else if matches!(ch, 'a' | 'A' | 'p' | 'P') {
+            } else if !self.locale.hour_24 && matches!(ch, 'a' | 'A' | 'p' | 'P') {
                 let pm = matches!(ch, 'p' | 'P');
                 self.part = TimePart::Meridiem;
                 let hour12 = self.time.hour12();
@@ -1609,6 +1690,7 @@ impl<M: 'static> DateTimePicker<M> {
     /// Applies a typed value to the selected time field (Home/End).
     fn apply_time_value(&mut self, value: u32, cx: &mut EventCx<'_, M>) {
         match self.part {
+            TimePart::Hour if self.locale.hour_24 => self.time.hour = value.min(23),
             TimePart::Hour => {
                 let hour12 = if value == 0 { 12 } else { value };
                 let afternoon = self.time.hour >= 12;

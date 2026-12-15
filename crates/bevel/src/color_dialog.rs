@@ -165,6 +165,7 @@ pub struct ColorDialog<M> {
     expanded: bool,
     focus: Focus,
     fields: [SpinEdit<M>; 6],
+    strings: crate::strings::ColorDialogStrings,
     on_ok: Option<Box<dyn Fn(Color) -> M>>,
 }
 
@@ -206,6 +207,7 @@ impl<M: 'static> ColorDialog<M> {
                     .page(10)
                     .bounds(0, 0, 50, 18)
             }),
+            strings: crate::strings::ColorDialogStrings::default(),
             on_ok: None,
         };
         dialog.set_current(initial, false);
@@ -572,10 +574,16 @@ impl<M: 'static> WidgetImpl<M> for ColorDialog<M> {
         &mut self.base
     }
 
+    fn localize(&mut self, strings: &crate::strings::Strings, _locale: &crate::strings::Locale) {
+        if self.strings != strings.color_dialog {
+            self.strings = strings.color_dialog.clone();
+        }
+    }
+
     fn accessible(&self) -> Accessible {
         Accessible {
             role: Role::Panel,
-            name: "Color".to_owned(),
+            name: self.strings.caption.as_ref().to_owned(),
             value: Some(self.current.to_hex()),
             checked: None,
             description: None,
@@ -602,7 +610,8 @@ impl<M: 'static> WidgetImpl<M> for ColorDialog<M> {
         let s = cx.scheme;
         let style = cx.ui_style();
         cx.list().fill_rect(rect, s.button_face);
-        let label = "Basic colors";
+        let strings = &self.strings;
+        let label = strings.basic_colors.as_ref();
         cx.text(
             Point::new(layout.basic.x, layout.basic.y - 14),
             label,
@@ -613,7 +622,7 @@ impl<M: 'static> WidgetImpl<M> for ColorDialog<M> {
         self.paint_swatches(cx, layout.basic, &BASIC, self.basic_selected);
         cx.text(
             Point::new(layout.custom.x, layout.custom.y - 14),
-            "Custom colors:",
+            strings.custom_colors.as_ref(),
             s.button_text,
             style,
             None,
@@ -623,9 +632,9 @@ impl<M: 'static> WidgetImpl<M> for ColorDialog<M> {
             cx,
             layout.define,
             if self.expanded {
-                "&Define Custom Colors <<"
+                strings.define_hide.as_ref()
             } else {
-                "&Define Custom Colors >>"
+                strings.define_show.as_ref()
             },
             Focus::Define,
             false,
@@ -633,7 +642,7 @@ impl<M: 'static> WidgetImpl<M> for ColorDialog<M> {
         if self.expanded {
             self.paint_spectrum(cx, layout.spectrum);
             self.paint_bar(cx, layout.bar);
-            let labels = ["Color", "Solid"];
+            let labels = [strings.color.as_ref(), strings.solid.as_ref()];
             for (label, label_rect, box_rect, color) in [
                 (
                     labels[0],
@@ -659,12 +668,12 @@ impl<M: 'static> WidgetImpl<M> for ColorDialog<M> {
                 cx.frame_rect(box_rect, s.window_frame);
             }
             for (caption, x, y) in [
-                ("&Hue:", 8, 214),
-                ("&Sat:", 100, 214),
-                ("&Lum:", 192, 214),
-                ("&Red:", 8, 242),
-                ("&Green:", 100, 242),
-                ("&Blue:", 192, 242),
+                (strings.hue.as_ref(), 8, 214),
+                (strings.sat.as_ref(), 100, 214),
+                (strings.lum.as_ref(), 192, 214),
+                (strings.red.as_ref(), 8, 242),
+                (strings.green.as_ref(), 100, 242),
+                (strings.blue.as_ref(), 192, 242),
             ] {
                 draw_mnemonic(
                     cx,
@@ -683,10 +692,22 @@ impl<M: 'static> WidgetImpl<M> for ColorDialog<M> {
                 cx.rect = old;
                 cx.focused = old_focus;
             }
-            self.paint_button(cx, layout.add, "&Add to Custom Colors", Focus::Add, false);
+            self.paint_button(
+                cx,
+                layout.add,
+                strings.add_custom.as_ref(),
+                Focus::Add,
+                false,
+            );
         }
-        self.paint_button(cx, layout.ok, "&OK", Focus::Ok, true);
-        self.paint_button(cx, layout.cancel, "&Cancel", Focus::Cancel, false);
+        self.paint_button(cx, layout.ok, strings.ok.as_ref(), Focus::Ok, true);
+        self.paint_button(
+            cx,
+            layout.cancel,
+            strings.cancel.as_ref(),
+            Focus::Cancel,
+            false,
+        );
     }
 
     fn pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {
@@ -913,9 +934,10 @@ impl<M: Send + 'static> crate::Ui<M> {
         initial: Color,
         on_ok: impl Fn(Color) -> M + 'static,
     ) -> crate::FormId {
+        let caption = self.strings.color_dialog.caption.as_ref().to_owned();
         let mut form = self
             .form()
-            .caption("Color")
+            .caption(caption)
             .size(446, 288)
             .border(crate::frame::BorderStyle::Dialog)
             .modal(owner)

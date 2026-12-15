@@ -915,15 +915,16 @@ impl<M: 'static> ComponentPalette<M> {
     }
 
     fn open_menu(&mut self, point: Point, cx: &mut EventCx<'_, M>) {
+        let strings = &cx.strings.palette;
         let menu = Menu::new()
-            .item(MenuItem::new("P&roperties…").command(PROPERTIES))
+            .item(MenuItem::new(strings.menu_properties.as_ref()).command(PROPERTIES))
             .separator()
             .item(
-                MenuItem::new("Show &Hints")
+                MenuItem::new(strings.menu_show_hints.as_ref())
                     .checked(self.show_hints)
                     .command(SHOW_HINTS),
             )
-            .item(MenuItem::new("&Hide").command(HIDE));
+            .item(MenuItem::new(strings.menu_hide.as_ref()).command(HIDE));
         cx.popup_widget_menu(
             menu,
             Rect::new(point.x, point.y, 1, 1),

@@ -230,6 +230,7 @@ impl<M: Send + Clone + 'static> Ui<M> {
         message: fn(FindAction) -> M,
         replace: bool,
     ) -> FindDialog<M> {
+        let strings = self.strings.find_dialog.clone();
         let client = Size::new(
             if replace { 345 } else { 354 },
             if replace { 151 } else { 100 },
@@ -245,7 +246,11 @@ impl<M: Send + Clone + 'static> Ui<M> {
             .unwrap_or((80, 80));
         let mut form = self
             .form()
-            .caption(if replace { "Replace" } else { "Find" })
+            .caption(if replace {
+                strings.replace.as_ref()
+            } else {
+                strings.find.as_ref()
+            })
             .position(position.0, position.1)
             .size(
                 client.width + 2 * frame,
@@ -261,7 +266,7 @@ impl<M: Send + Clone + 'static> Ui<M> {
         };
         let dy = if themed { 1 } else { 0 };
         let dx = if !themed && replace { 1 } else { 0 };
-        form.add(Label::new("Fi&nd what:").bounds(5 + dx, 10 + dy, 64, 17));
+        form.add(Label::new(strings.find_what.as_ref()).bounds(5 + dx, 10 + dy, 64, 17));
         let find = form.add(
             Edit::<M>::new(options.find_what.clone())
                 .bounds(
@@ -277,7 +282,7 @@ impl<M: Send + Clone + 'static> Ui<M> {
         let mut replace_button = None;
         let mut replace_all = None;
         if replace {
-            form.add(Label::new("Replace &with:").bounds(4 + dx, 39 + dy, 72, 17));
+            form.add(Label::new(strings.replace_with.as_ref()).bounds(4 + dx, 39 + dy, 72, 17));
             let field = form.add(
                 Edit::<M>::new(options.replace_what.clone())
                     .bounds(81 + dx, 39 + dy, 171, 20)
@@ -288,7 +293,7 @@ impl<M: Send + Clone + 'static> Ui<M> {
 
         let whole_word = options.show_whole_word.then(|| {
             form.add(
-                CheckBox::new("Match &whole word only")
+                CheckBox::new(strings.whole_word.as_ref())
                     .checked(options.whole_word)
                     .bounds(word_pos.0, if replace { 86 } else { word_pos.1 }, 155, 17),
             )
@@ -310,7 +315,7 @@ impl<M: Send + Clone + 'static> Ui<M> {
             (6, if themed { 70 } else { 69 })
         };
         let match_case = form.add(
-            CheckBox::new("Match &case")
+            CheckBox::new(strings.match_case.as_ref())
                 .checked(options.match_case)
                 .bounds(case_x, case_y, 120, 17),
         );
@@ -318,19 +323,19 @@ impl<M: Send + Clone + 'static> Ui<M> {
         let up = if replace {
             None
         } else {
-            form.add(GroupBox::new("Direction").bounds(
+            form.add(GroupBox::new(strings.direction.as_ref()).bounds(
                 group.0 + dx,
                 group.1 + dy,
                 group.2,
                 group.3,
             ));
             let up = form.add(
-                RadioButton::new("&Up")
+                RadioButton::new(strings.up.as_ref())
                     .checked(options.direction == FindDirection::Up)
                     .bounds(up_pos.0 + dx, up_pos.1 + dy, 40, 17),
             );
             let _down = form.add(
-                RadioButton::new("&Down")
+                RadioButton::new(strings.down.as_ref())
                     .checked(options.direction == FindDirection::Down)
                     .bounds(down_pos.0 + dx, down_pos.1 + dy, 48, 17),
             );
@@ -346,7 +351,7 @@ impl<M: Send + Clone + 'static> Ui<M> {
             8
         };
         let next = form.add(
-            Button::new("&Find Next")
+            Button::new(strings.find_next.as_ref())
                 .default(true)
                 .enabled(!options.find_what.is_empty())
                 .bounds(button_x + dx, next_y + dy, button_width, 23)
@@ -355,7 +360,7 @@ impl<M: Send + Clone + 'static> Ui<M> {
         if replace {
             replace_button = Some(
                 form.add(
-                    Button::new("&Replace")
+                    Button::new(strings.replace_button.as_ref())
                         .enabled(!options.find_what.is_empty())
                         .bounds(button_x + dx, 35 + dy, button_width, 23)
                         .on_click(message(FindAction::Replace)),
@@ -363,7 +368,7 @@ impl<M: Send + Clone + 'static> Ui<M> {
             );
             replace_all = Some(
                 form.add(
-                    Button::new("Replace &All")
+                    Button::new(strings.replace_all.as_ref())
                         .enabled(!options.find_what.is_empty())
                         .bounds(button_x + dx, 63 + dy, button_width, 23)
                         .on_click(message(FindAction::ReplaceAll)),
@@ -371,7 +376,7 @@ impl<M: Send + Clone + 'static> Ui<M> {
             );
         }
         form.add(
-            Button::new("Cancel")
+            Button::new(strings.cancel.as_ref())
                 .cancel(true)
                 .bounds(
                     button_x,

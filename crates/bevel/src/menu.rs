@@ -718,36 +718,37 @@ impl<M: Send + 'static> Ui<M> {
         let normal = matches!(state, crate::frame::WindowState::Normal);
         let minimized = matches!(state, crate::frame::WindowState::Minimized);
         let maximized = matches!(state, crate::frame::WindowState::Maximized);
+        let s = &self.strings.system_menu;
 
         let menu = Menu::new()
             .item(
-                MenuItem::new("&Restore")
+                MenuItem::new(s.restore.as_ref())
                     .system(crate::frame::SystemMenuItem::Restore)
                     .enabled(!normal),
             )
             .item(
-                MenuItem::new("&Move")
+                MenuItem::new(s.move_item.as_ref())
                     .system(crate::frame::SystemMenuItem::Move)
                     .enabled(normal),
             )
             .item(
-                MenuItem::new("&Size")
+                MenuItem::new(s.size.as_ref())
                     .system(crate::frame::SystemMenuItem::Size)
                     .enabled(normal && resizable),
             )
             .item(
-                MenuItem::new("Mi&nimize")
+                MenuItem::new(s.minimize.as_ref())
                     .system(crate::frame::SystemMenuItem::Minimize)
                     .enabled(buttons.minimize && !minimized),
             )
             .item(
-                MenuItem::new("Ma&ximize")
+                MenuItem::new(s.maximize.as_ref())
                     .system(crate::frame::SystemMenuItem::Maximize)
                     .enabled(buttons.maximize && !maximized),
             )
             .separator()
             .item(
-                MenuItem::new("&Close")
+                MenuItem::new(s.close.as_ref())
                     .system(crate::frame::SystemMenuItem::Close)
                     .shortcut(Shortcut::new(Key::F(4), Modifiers::ALT))
                     .default(true)

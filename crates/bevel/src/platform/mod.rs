@@ -2933,6 +2933,8 @@ impl<A: Application> Runner<A> {
                 window_client: Rect::default(),
                 window_resizable: false,
                 command_bar_style: ui.command_bar_style,
+                strings: &ui.strings,
+                locale: &ui.locale,
             };
             let rect = Rect::from_origin_size(Point::default(), entry.size);
             paint_popup_content(&mut cx, ui, &entry, rect);
@@ -2985,6 +2987,8 @@ impl<A: Application> Runner<A> {
                 window_client: layout.client,
                 window_resizable: layout.resizable && !layout.maximized(),
                 command_bar_style: ui.command_bar_style,
+                strings: &ui.strings,
+                locale: &ui.locale,
             };
             frame::paint(
                 &mut cx,
@@ -3045,6 +3049,8 @@ impl<A: Application> Runner<A> {
                 window_client: Rect::default(),
                 window_resizable: false,
                 command_bar_style: ui.command_bar_style,
+                strings: &ui.strings,
+                locale: &ui.locale,
             };
             for (entry, rect) in &hosted {
                 let cues = ui.cues(entry.form);

@@ -110,7 +110,10 @@ impl Default for FileDialogOptions {
             title: String::new(),
             initial_dir: None,
             initial_name: String::new(),
-            filters: vec![FileFilter::new("All Files (*.*)", ["*.*"])],
+            filters: vec![FileFilter::new(
+                crate::strings::DEFAULT_FILE_FILTER,
+                ["*.*"],
+            )],
             filter_index: 0,
             view: FileView::List,
             show_hidden: false,
@@ -312,16 +315,24 @@ impl<M: Send + Clone + 'static> FileDialog<M> {
         message: fn(FileDialogAction) -> M,
         result: impl Fn(FileDialogResult) -> M + 'static,
     ) -> Self {
+        let strings = ui.strings.clone();
+        let file_strings = strings.file_dialog.clone();
         if options.filters.is_empty() {
-            options.filters = vec![FileFilter::new("All Files (*.*)", ["*.*"])];
+            options.filters = vec![FileFilter::new(file_strings.all_files.as_ref(), ["*.*"])];
+        } else if file_strings.all_files.as_ref() != crate::strings::DEFAULT_FILE_FILTER {
+            for filter in &mut options.filters {
+                if filter.label == crate::strings::DEFAULT_FILE_FILTER {
+                    filter.label = file_strings.all_files.as_ref().to_owned();
+                }
+            }
         }
         if options.filter_index >= options.filters.len() {
             options.filter_index = 0;
         }
         if options.title.is_empty() {
             options.title = match mode {
-                FileDialogMode::Open => "Open".to_owned(),
-                FileDialogMode::Save => "Save As".to_owned(),
+                FileDialogMode::Open => file_strings.open.as_ref().to_owned(),
+                FileDialogMode::Save => file_strings.save_as.as_ref().to_owned(),
             };
         }
         let places = fs.places();
@@ -385,9 +396,9 @@ impl<M: Send + Clone + 'static> FileDialog<M> {
         form = form.on_result(move |_| cancel_result(FileDialogResult::Cancelled));
 
         let look_label = if mode == FileDialogMode::Open {
-            "Look &in:"
+            file_strings.look_in.as_ref()
         } else {
-            "Save &in:"
+            file_strings.save_in.as_ref()
         };
         form.add(
             Label::new(look_label)
@@ -408,13 +419,13 @@ impl<M: Send + Clone + 'static> FileDialog<M> {
 
         let view_menu = Menu::new()
             .item(
-                MenuItem::new("L&ist")
+                MenuItem::new(file_strings.view_list.as_ref())
                     .radio(true)
                     .checked(options.view == FileView::List)
                     .on_click(message(FileDialogAction::View(FileView::List))),
             )
             .item(
-                MenuItem::new("&Details")
+                MenuItem::new(file_strings.view_details.as_ref())
                     .radio(true)
                     .checked(options.view == FileView::Details)
                     .on_click(message(FileDialogAction::View(FileView::Details))),
@@ -431,23 +442,28 @@ impl<M: Send + Clone + 'static> FileDialog<M> {
                 22,
             )
             .anchors(Anchors::LEFT | Anchors::TOP)
-            .button(ToolButton::new("Back").image(0).hint("Back").enabled(false))
             .button(
-                ToolButton::new("Up")
+                ToolButton::new(file_strings.back.as_ref())
+                    .image(0)
+                    .hint(file_strings.back.as_ref())
+                    .enabled(false),
+            )
+            .button(
+                ToolButton::new(file_strings.up.as_ref())
                     .image(1)
-                    .hint("Up One Level")
+                    .hint(file_strings.up_hint.as_ref())
                     .on_click(move || message(FileDialogAction::Up)),
             )
             .button(
-                ToolButton::new("New Folder")
+                ToolButton::new(file_strings.new_folder.as_ref())
                     .image(2)
-                    .hint("Create New Folder")
+                    .hint(file_strings.new_folder_hint.as_ref())
                     .on_click(move || message(FileDialogAction::NewFolder)),
             )
             .button(
-                ToolButton::drop_down("Views", view_menu)
+                ToolButton::drop_down(file_strings.views.as_ref(), view_menu)
                     .image(3)
-                    .hint("Views"),
+                    .hint(file_strings.views.as_ref()),
             );
         form.add(toolbar);
 
@@ -469,10 +485,10 @@ impl<M: Send + Clone + 'static> FileDialog<M> {
         let list = form.add(
             ListView::<M>::new()
                 .images(icons::list_images())
-                .column(Column::new("Name").width(160))
-                .column(Column::new("Size").width(64))
-                .column(Column::new("Type").width(88))
-                .column(Column::new("Modified").width(100))
+                .column(Column::new(file_strings.column_name.as_ref()).width(160))
+                .column(Column::new(file_strings.column_size.as_ref()).width(64))
+                .column(Column::new(file_strings.column_type.as_ref()).width(88))
+                .column(Column::new(file_strings.column_modified.as_ref()).width(100))
                 .show_header(options.view == FileView::Details)
                 .row_select(false)
                 .bounds(list_x, list_y, (width - list_x - 6).max(150), list_height)
@@ -482,7 +498,7 @@ impl<M: Send + Clone + 'static> FileDialog<M> {
         );
 
         form.add(
-            Label::new("File &name:")
+            Label::new(file_strings.file_name.as_ref())
                 .bounds(102, name_y + 3, 80, 17)
                 .anchors(Anchors::LEFT | Anchors::BOTTOM),
         );
@@ -500,9 +516,9 @@ impl<M: Send + Clone + 'static> FileDialog<M> {
             .set_text(options.initial_name.clone());
         form.add(
             Label::new(if mode == FileDialogMode::Open {
-                "Files of &type:"
+                file_strings.files_of_type.as_ref()
             } else {
-                "Save as &type:"
+                file_strings.save_as_type.as_ref()
             })
             .bounds(102, filter_y + 3, 88, 17)
             .anchors(Anchors::LEFT | Anchors::BOTTOM),
@@ -523,14 +539,14 @@ impl<M: Send + Clone + 'static> FileDialog<M> {
         if options.show_encoding {
             let encoding_y = filter_y + if themed { 29 } else { 28 };
             form.add(
-                Label::new("&Encoding:")
+                Label::new(file_strings.encoding.as_ref())
                     .bounds(102, encoding_y + 3, 88, 17)
                     .anchors(Anchors::LEFT | Anchors::BOTTOM),
             );
             form.add(
                 ComboBox::<M>::new()
                     .style(ComboStyle::DropDownList)
-                    .items(["ANSI", "Unicode", "Unicode big endian", "UTF-8"])
+                    .items(file_strings.encodings.clone())
                     .selected(0)
                     .drop_down_count(4)
                     .bounds(field_x, encoding_y, field_w, 22)
@@ -540,7 +556,7 @@ impl<M: Send + Clone + 'static> FileDialog<M> {
 
         let read_only = options.allow_read_only.then(|| {
             form.add(
-                CheckBox::new("Open as &read-only")
+                CheckBox::new(file_strings.read_only.as_ref())
                     .bounds(103, height - 24, 150, 17)
                     .anchors(Anchors::LEFT | Anchors::BOTTOM),
             )
@@ -549,9 +565,9 @@ impl<M: Send + Clone + 'static> FileDialog<M> {
         let button_x = width - button_right;
         form.add(
             Button::new(if mode == FileDialogMode::Open {
-                "&Open"
+                file_strings.open_button.as_ref()
             } else {
-                "&Save"
+                file_strings.save_button.as_ref()
             })
             .default(true)
             .bounds(button_x, name_y, button_w, 22)
@@ -559,7 +575,7 @@ impl<M: Send + Clone + 'static> FileDialog<M> {
             .on_click(message(FileDialogAction::Accept)),
         );
         form.add(
-            Button::new("Cancel")
+            Button::new(file_strings.cancel.as_ref())
                 .cancel(true)
                 .modal_result(ModalResult::Cancel)
                 .bounds(button_x, filter_y, button_w, 22)
@@ -781,6 +797,8 @@ impl<M: Send + Clone + 'static> FileDialog<M> {
 
     /// Rebuilds the rows from the current folder, filter and view.
     fn refresh(&mut self, ui: &mut Ui<M>) {
+        let strings = ui.strings.clone();
+        let type_strings = strings.file_dialog.clone();
         let entries = self.fs.list(&self.cwd).unwrap_or_default();
         let typed = self.name_filter.clone();
         let patterns: Vec<String> = if typed.is_some() {
@@ -826,9 +844,9 @@ impl<M: Send + Clone + 'static> FileDialog<M> {
                         .subitem(if entry.is_dir {
                             String::new()
                         } else {
-                            format_size(entry.size)
+                            format_size(entry.size, &type_strings)
                         })
-                        .subitem(entry.type_name())
+                        .subitem(entry.type_name_with(&strings))
                         .subitem(entry.modified.clone());
                 }
                 item
@@ -859,10 +877,11 @@ impl<M: Send + Clone + 'static> FileDialog<M> {
     }
 
     fn new_folder(&mut self, ui: &mut Ui<M>) {
-        let mut name = "New Folder".to_owned();
+        let folder_strings = ui.strings.file_dialog.clone();
+        let mut name = folder_strings.new_folder.as_ref().to_owned();
         let mut number = 2;
         while self.fs.exists(&self.fs.join(&self.cwd, &name)) {
-            name = format!("New Folder ({number})");
+            name = crate::strings::fill_template(&folder_strings.new_folder_numbered, number);
             number += 1;
         }
         if let Ok(path) = self.fs.create_dir(&self.cwd, &name) {
@@ -884,6 +903,7 @@ impl<M: Send + Clone + 'static> FileDialog<M> {
     }
 
     fn accept(&mut self, ui: &mut Ui<M>) {
+        let file_strings = ui.strings.file_dialog.clone();
         let typed = ui
             .get(self.name)
             .map(|combo| ComboBox::text(combo).trim().to_owned())
@@ -919,13 +939,13 @@ impl<M: Send + Clone + 'static> FileDialog<M> {
             path = self.with_extension(path);
             if self.fs.exists(&path) {
                 let name = self.fs.display_name(&path);
-                let text = format!("\"{name}\" already exists.\nDo you want to replace it?");
+                let text = crate::strings::fill_template(&file_strings.replace_prompt, &name);
                 let message = self.message;
                 self.pending = Some(self.make_result(path, false));
                 ui.message_box(
                     self.form,
                     &text,
-                    "Confirm Save As",
+                    file_strings.confirm_save_as.as_ref(),
                     MessageIcon::Warning,
                     MessageButtons::YesNo,
                     move |result| message(FileDialogAction::Overwrite(result == ModalResult::Yes)),
@@ -936,8 +956,8 @@ impl<M: Send + Clone + 'static> FileDialog<M> {
             let message = self.message;
             ui.message_box(
                 self.form,
-                "File not found.\nCheck the file name and try again.",
-                "Open",
+                file_strings.file_not_found.as_ref(),
+                file_strings.open.as_ref(),
                 MessageIcon::Error,
                 MessageButtons::Ok,
                 move |_| message(FileDialogAction::Noop),
@@ -981,13 +1001,13 @@ fn matches_pattern(name: &str, pattern: Option<&str>) -> bool {
         .unwrap_or(false)
 }
 
-fn format_size(size: u64) -> String {
+fn format_size(size: u64, strings: &crate::strings::FileDialogStrings) -> String {
     if size >= 1_048_576 {
-        format!("{} MB", size.div_ceil(1_048_576))
+        crate::strings::fill_template(&strings.size_mb, size.div_ceil(1_048_576))
     } else if size >= 1_024 {
-        format!("{} KB", size.div_ceil(1_024))
+        crate::strings::fill_template(&strings.size_kb, size.div_ceil(1_024))
     } else {
-        format!("{size} bytes")
+        crate::strings::fill_template(&strings.size_bytes, size)
     }
 }
 

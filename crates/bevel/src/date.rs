@@ -48,40 +48,17 @@ impl Weekday {
     /// The short name a month calendar's header shows: `S`, `M`, ... on Classic/XP and
     /// `Su`, `Mo`, ... on Vista.
     pub const fn short_name(self, two_letters: bool) -> &'static str {
+        let index = self.index() as usize;
         if two_letters {
-            match self {
-                Weekday::Sunday => "Su",
-                Weekday::Monday => "Mo",
-                Weekday::Tuesday => "Tu",
-                Weekday::Wednesday => "We",
-                Weekday::Thursday => "Th",
-                Weekday::Friday => "Fr",
-                Weekday::Saturday => "Sa",
-            }
+            crate::strings::WEEKDAY_SHORT_NAMES[index]
         } else {
-            match self {
-                Weekday::Sunday => "S",
-                Weekday::Monday => "M",
-                Weekday::Tuesday => "T",
-                Weekday::Wednesday => "W",
-                Weekday::Thursday => "T",
-                Weekday::Friday => "F",
-                Weekday::Saturday => "S",
-            }
+            crate::strings::WEEKDAY_NARROW_NAMES[index]
         }
     }
 
     /// The full name used by the long date format.
     pub const fn name(self) -> &'static str {
-        match self {
-            Weekday::Sunday => "Sunday",
-            Weekday::Monday => "Monday",
-            Weekday::Tuesday => "Tuesday",
-            Weekday::Wednesday => "Wednesday",
-            Weekday::Thursday => "Thursday",
-            Weekday::Friday => "Friday",
-            Weekday::Saturday => "Saturday",
-        }
+        crate::strings::WEEKDAY_NAMES[self.index() as usize]
     }
 }
 
@@ -102,20 +79,6 @@ pub const fn days_in_month(year: i32, month: u32) -> u32 {
 
 /// The month's name, 1–12 (out-of-range values wrap into the year).
 pub const fn month_name(month: u32) -> &'static str {
-    const NAMES: [&str; 12] = [
-        "January",
-        "February",
-        "March",
-        "April",
-        "May",
-        "June",
-        "July",
-        "August",
-        "September",
-        "October",
-        "November",
-        "December",
-    ];
     let month = if month < 1 {
         1
     } else if month > 12 {
@@ -123,7 +86,7 @@ pub const fn month_name(month: u32) -> &'static str {
     } else {
         month
     };
-    NAMES[(month - 1) as usize]
+    crate::strings::MONTH_NAMES[(month - 1) as usize]
 }
 
 /// A civil date: a year, a month (1–12) and a day (1–31).
@@ -246,7 +209,32 @@ impl Date {
 
     /// The US short date `M/D/YYYY`, as `DTS_SHORTDATEFORMAT` shows it.
     pub fn short(self) -> String {
-        format!("{}/{}/{}", self.month, self.day, self.year)
+        self.short_with(&crate::strings::Locale::default())
+    }
+
+    /// The short date formatted with `locale`'s order and separator.
+    pub fn short_with(self, locale: &crate::strings::Locale) -> String {
+        let separator = locale.date_separator.as_ref();
+        match locale.date_order {
+            crate::strings::DateOrder::Mdy => {
+                format!(
+                    "{}{separator}{}{separator}{}",
+                    self.month, self.day, self.year
+                )
+            }
+            crate::strings::DateOrder::Dmy => {
+                format!(
+                    "{}{separator}{}{separator}{}",
+                    self.day, self.month, self.year
+                )
+            }
+            crate::strings::DateOrder::Ymd => {
+                format!(
+                    "{}{separator}{}{separator}{}",
+                    self.year, self.month, self.day
+                )
+            }
+        }
     }
 
     /// The long date `Weekday, Month D, YYYY`, as `DTS_LONGDATEFORMAT` shows it.
@@ -260,12 +248,45 @@ impl Date {
         )
     }
 
+    /// The long date with weekday and month names from `strings`.
+    pub fn long_with(self, strings: &crate::strings::Strings) -> String {
+        self.long_with_calendar(&strings.calendar)
+    }
+
+    pub(crate) fn long_with_calendar(self, calendar: &crate::strings::CalendarStrings) -> String {
+        format!(
+            "{}, {} {}, {}",
+            calendar.weekday_name(self.weekday()),
+            calendar.month(self.month),
+            self.day,
+            self.year
+        )
+    }
+
     /// `Month YYYY`, the month calendar's title.
     pub fn month_title(self, comma: bool) -> String {
         if comma {
             format!("{}, {}", month_name(self.month), self.year)
         } else {
             format!("{} {}", month_name(self.month), self.year)
+        }
+    }
+
+    /// `Month YYYY` with the month name from `strings`.
+    pub fn month_title_with(self, strings: &crate::strings::Strings, comma: bool) -> String {
+        self.month_title_with_calendar(&strings.calendar, comma)
+    }
+
+    pub(crate) fn month_title_with_calendar(
+        self,
+        calendar: &crate::strings::CalendarStrings,
+        comma: bool,
+    ) -> String {
+        let month = calendar.month(self.month);
+        if comma {
+            format!("{}, {}", month, self.year)
+        } else {
+            format!("{} {}", month, self.year)
         }
     }
 
@@ -316,7 +337,11 @@ impl Time {
 
     /// `AM` or `PM`.
     pub const fn meridiem(self) -> &'static str {
-        if self.hour < 12 { "AM" } else { "PM" }
+        if self.hour < 12 {
+            crate::strings::AM
+        } else {
+            crate::strings::PM
+        }
     }
 
     /// The time as `DTS_TIMEFORMAT` shows it: `10:04:01 PM`.
@@ -328,6 +353,39 @@ impl Time {
             self.second,
             self.meridiem()
         )
+    }
+
+    /// The time formatted with `strings`' AM/PM markers and `locale`'s clock
+    /// (`22:04:01` on a 24-hour clock, `10:04:01 PM` otherwise).
+    pub fn format_with(
+        self,
+        strings: &crate::strings::Strings,
+        locale: &crate::strings::Locale,
+    ) -> String {
+        self.format_with_calendar(&strings.calendar, locale)
+    }
+
+    pub(crate) fn format_with_calendar(
+        self,
+        calendar: &crate::strings::CalendarStrings,
+        locale: &crate::strings::Locale,
+    ) -> String {
+        if locale.hour_24 {
+            format!("{:02}:{:02}:{:02}", self.hour, self.minute, self.second)
+        } else {
+            let meridiem = if self.hour < 12 {
+                &calendar.am
+            } else {
+                &calendar.pm
+            };
+            format!(
+                "{}:{:02}:{:02} {}",
+                self.hour12(),
+                self.minute,
+                self.second,
+                meridiem
+            )
+        }
     }
 }
 

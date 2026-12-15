@@ -2916,14 +2916,17 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
     fn context_menu(&mut self, at: Point, cx: &mut EventCx<'_, M>) -> bool {
         let (start, end) = self.text.selection();
         let len = self.text.len();
-        let menu = text_context_menu(TextMenuState {
-            can_undo: self.text.can_undo(),
-            has_selection: start != end,
-            read_only: self.read_only,
-            clipboard: cx.clipboard_has_text,
-            empty: len == 0,
-            all_selected: len > 0 && start == 0 && end == len,
-        });
+        let menu = text_context_menu(
+            TextMenuState {
+                can_undo: self.text.can_undo(),
+                has_selection: start != end,
+                read_only: self.read_only,
+                clipboard: cx.clipboard_has_text,
+                empty: len == 0,
+                all_selected: len > 0 && start == 0 && end == len,
+            },
+            &cx.strings.edit_menu,
+        );
         cx.popup_widget_menu(
             menu,
             Rect::from_origin_size(at, Size::new(0, 0)),

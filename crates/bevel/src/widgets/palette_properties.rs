@@ -152,6 +152,7 @@ pub struct PaletteProperties<M> {
     pressed: Option<Hit>,
     drag: Drag,
     focused: bool,
+    strings: crate::strings::PaletteStrings,
     on_event: Option<Box<dyn Fn(PalettePropertiesEvent) -> M>>,
 }
 
@@ -184,6 +185,7 @@ impl<M: 'static> PaletteProperties<M> {
             pressed: None,
             drag: Drag::None,
             focused: false,
+            strings: crate::strings::PaletteStrings::default(),
             on_event: None,
         }
     }
@@ -249,18 +251,19 @@ impl<M: 'static> PaletteProperties<M> {
 
     /// Adds a page and selects it. Returns its index.
     pub fn add_page(&mut self) -> usize {
+        let template = self.strings.page_name.as_ref();
         let mut n = self.layout.pages.len() + 1;
         while self
             .layout
             .pages
             .iter()
-            .any(|page| page.caption == format!("Page{n}"))
+            .any(|page| page.caption == crate::strings::fill_template(template, n))
         {
             n += 1;
         }
-        self.layout
-            .pages
-            .push(crate::widgets::PalettePage::new(format!("Page{n}")));
+        self.layout.pages.push(crate::widgets::PalettePage::new(
+            crate::strings::fill_template(template, n),
+        ));
         self.page = self.layout.pages.len() - 1;
         self.component = None;
         self.page
@@ -567,10 +570,16 @@ impl<M: 'static> WidgetImpl<M> for PaletteProperties<M> {
         &mut self.base
     }
 
+    fn localize(&mut self, strings: &crate::strings::Strings, _locale: &crate::strings::Locale) {
+        if self.strings != strings.palette {
+            self.strings = strings.palette.clone();
+        }
+    }
+
     fn accessible(&self) -> Accessible {
         Accessible {
             role: Role::Panel,
-            name: "Palette Properties".to_owned(),
+            name: self.strings.caption.as_ref().to_owned(),
             value: None,
             checked: None,
             description: None,
@@ -594,9 +603,10 @@ impl<M: 'static> WidgetImpl<M> for PaletteProperties<M> {
         let rects = self.layout_rects().translate(rect.origin());
         cx.list().fill_rect(rect, s.button_face);
 
+        let strings = &self.strings;
         cx.text(
             Point::new(rects.pages.x, rects.pages.y - 16),
-            "Pages",
+            strings.pages.as_ref(),
             s.window_text,
             cx.ui_style(),
             None,
@@ -646,19 +656,25 @@ impl<M: 'static> WidgetImpl<M> for PaletteProperties<M> {
             }
         }
 
-        self.paint_dialog_button(cx, "Add", rects.add, true, Hit::Add);
+        self.paint_dialog_button(cx, strings.add.as_ref(), rects.add, true, Hit::Add);
         self.paint_dialog_button(
             cx,
-            "Delete",
+            strings.delete.as_ref(),
             rects.delete,
             self.layout.pages.len() > 1,
             Hit::Delete,
         );
-        self.paint_dialog_button(cx, "Rename", rects.rename, true, Hit::Rename);
-        self.paint_dialog_button(cx, "Move Up", rects.page_up, self.page > 0, Hit::PageUp);
+        self.paint_dialog_button(cx, strings.rename.as_ref(), rects.rename, true, Hit::Rename);
         self.paint_dialog_button(
             cx,
-            "Move Down",
+            strings.move_up.as_ref(),
+            rects.page_up,
+            self.page > 0,
+            Hit::PageUp,
+        );
+        self.paint_dialog_button(
+            cx,
+            strings.move_down.as_ref(),
             rects.page_down,
             self.page + 1 < self.layout.pages.len(),
             Hit::PageDown,
@@ -666,7 +682,7 @@ impl<M: 'static> WidgetImpl<M> for PaletteProperties<M> {
 
         cx.text(
             Point::new(rects.components.x, rects.components.y - 16),
-            "Components",
+            strings.components.as_ref(),
             s.window_text,
             cx.ui_style(),
             None,
@@ -721,7 +737,7 @@ impl<M: 'static> WidgetImpl<M> for PaletteProperties<M> {
             if !item.visible {
                 cx.text(
                     Point::new(row.right() - 40, row.y + 3),
-                    "Hidden",
+                    strings.hidden.as_ref(),
                     if selected {
                         s.highlight_text
                     } else {
@@ -737,29 +753,29 @@ impl<M: 'static> WidgetImpl<M> for PaletteProperties<M> {
             .and_then(|index| self.components().get(index))
             .is_some_and(|item| item.visible)
         {
-            "Hide"
+            strings.hide.as_ref()
         } else {
-            "Show"
+            strings.show.as_ref()
         };
         self.paint_dialog_button(cx, hide, rects.hide, self.component.is_some(), Hit::Hide);
         self.paint_dialog_button(
             cx,
-            "Move Up",
+            strings.move_up.as_ref(),
             rects.component_up,
             self.component.is_some_and(|index| index > 0),
             Hit::ComponentUp,
         );
         self.paint_dialog_button(
             cx,
-            "Move Down",
+            strings.move_down.as_ref(),
             rects.component_down,
             self.component
                 .is_some_and(|index| index + 1 < self.components().len()),
             Hit::ComponentDown,
         );
 
-        self.paint_dialog_button(cx, "OK", rects.ok, true, Hit::Ok);
-        self.paint_dialog_button(cx, "Cancel", rects.cancel, true, Hit::Cancel);
+        self.paint_dialog_button(cx, strings.ok.as_ref(), rects.ok, true, Hit::Ok);
+        self.paint_dialog_button(cx, strings.cancel.as_ref(), rects.cancel, true, Hit::Cancel);
     }
 
     fn pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {

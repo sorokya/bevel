@@ -45,6 +45,10 @@ pub struct PaintCx<'a> {
     pub(crate) window_resizable: bool,
     /// Flat command bars, or the theme's native menus and toolbars.
     pub(crate) command_bar_style: CommandBarStyle,
+    /// The app's built-in string table.
+    pub(crate) strings: &'a crate::strings::Strings,
+    /// The date controls' locale.
+    pub(crate) locale: &'a crate::strings::Locale,
 }
 
 impl<'a> PaintCx<'a> {
@@ -96,6 +100,8 @@ impl<'a> PaintCx<'a> {
             window_client: self.window_client,
             window_resizable: self.window_resizable,
             command_bar_style: self.command_bar_style,
+            strings: self.strings,
+            locale: self.locale,
         };
         f(&mut nested)
     }

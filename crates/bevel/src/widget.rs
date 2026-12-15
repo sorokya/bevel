@@ -511,6 +511,10 @@ pub struct EventCx<'a, M> {
     pub(crate) frame: crate::frame::FrameSizes,
     /// Flat command bars, or the theme's native menus and toolbars.
     pub(crate) command_bar_style: CommandBarStyle,
+    /// The app's built-in string table.
+    pub(crate) strings: &'a crate::strings::Strings,
+    /// The date controls' locale.
+    pub(crate) locale: &'a crate::strings::Locale,
 }
 
 impl<'a, M> EventCx<'a, M> {
@@ -533,6 +537,8 @@ impl<'a, M> EventCx<'a, M> {
             metrics: ThemeMetrics::default(),
             frame: crate::frame::FrameSizes::from_metrics(&ThemeMetrics::default()),
             command_bar_style: CommandBarStyle::Native,
+            strings: crate::strings::default_strings(),
+            locale: crate::strings::default_locale(),
         }
     }
 
@@ -1024,6 +1030,17 @@ pub(crate) mod sealed {
         /// An MDI host's layout: whether this child is the active window and its state. The
         /// host also sets the child's visibility from the placement.
         fn set_mdi_hint(&mut self, _active: bool, _state: crate::widgets::mdi::MdiWindowState) {}
+        /// Adopts the active built-in string table and date-control locale. Called when the
+        /// app changes [`Ui::set_strings`](crate::Ui::set_strings) or
+        /// [`Ui::set_locale`](crate::Ui::set_locale) and once when the widget is added. A
+        /// widget that keeps a copy for paths without a paint/event context (accessibility,
+        /// public getters and hit tests) updates it here; the default does nothing.
+        fn localize(
+            &mut self,
+            _strings: &crate::strings::Strings,
+            _locale: &crate::strings::Locale,
+        ) {
+        }
         /// Whether this widget is an MDI child window (its content clicks activate it).
         fn is_mdi_child(&self) -> bool {
             false

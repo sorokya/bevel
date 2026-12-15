@@ -360,37 +360,40 @@ pub(crate) struct TextMenuState {
 
 /// The Win32 EDIT control's context menu: Undo, Cut, Copy, Paste, Delete, Select All, with
 /// the items enabled from `state`.
-pub(crate) fn text_context_menu<M>(state: TextMenuState) -> Menu<M> {
+pub(crate) fn text_context_menu<M>(
+    state: TextMenuState,
+    strings: &crate::strings::EditMenuStrings,
+) -> Menu<M> {
     Menu::new()
         .item(
-            MenuItem::new("&Undo")
+            MenuItem::new(strings.undo.as_ref())
                 .command(TEXT_MENU_UNDO)
                 .enabled(state.can_undo),
         )
         .separator()
         .item(
-            MenuItem::new("Cu&t")
+            MenuItem::new(strings.cut.as_ref())
                 .command(TEXT_MENU_CUT)
                 .enabled(state.has_selection && !state.read_only),
         )
         .item(
-            MenuItem::new("&Copy")
+            MenuItem::new(strings.copy.as_ref())
                 .command(TEXT_MENU_COPY)
                 .enabled(state.has_selection),
         )
         .item(
-            MenuItem::new("&Paste")
+            MenuItem::new(strings.paste.as_ref())
                 .command(TEXT_MENU_PASTE)
                 .enabled(state.clipboard && !state.read_only),
         )
         .item(
-            MenuItem::new("&Delete")
+            MenuItem::new(strings.delete.as_ref())
                 .command(TEXT_MENU_DELETE)
                 .enabled(state.has_selection && !state.read_only),
         )
         .separator()
         .item(
-            MenuItem::new("Select &All")
+            MenuItem::new(strings.select_all.as_ref())
                 .command(TEXT_MENU_SELECT_ALL)
                 .enabled(!state.empty && !state.all_selected),
         )
@@ -782,14 +785,17 @@ impl<M: 'static> WidgetImpl<M> for Edit<M> {
     fn context_menu(&mut self, at: Point, cx: &mut EventCx<'_, M>) -> bool {
         let (start, end) = self.text.selection();
         let len = self.text.len();
-        let menu = text_context_menu(TextMenuState {
-            can_undo: self.text.can_undo(),
-            has_selection: start != end,
-            read_only: self.read_only,
-            clipboard: cx.clipboard_has_text,
-            empty: len == 0,
-            all_selected: len > 0 && start == 0 && end == len,
-        });
+        let menu = text_context_menu(
+            TextMenuState {
+                can_undo: self.text.can_undo(),
+                has_selection: start != end,
+                read_only: self.read_only,
+                clipboard: cx.clipboard_has_text,
+                empty: len == 0,
+                all_selected: len > 0 && start == 0 && end == len,
+            },
+            &cx.strings.edit_menu,
+        );
         cx.popup_widget_menu(
             menu,
             Rect::from_origin_size(at, Size::new(0, 0)),

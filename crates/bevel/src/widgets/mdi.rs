@@ -163,6 +163,9 @@ pub struct MdiHost<M> {
     actions: Vec<MdiAction>,
     /// The frame sizes from the last layout, for arrangement geometry.
     frame: FrameSizes,
+    /// The built-in strings for the child system menu and Window menu helper.
+    system_menu: crate::strings::SystemMenuStrings,
+    mdi: crate::strings::MdiStrings,
     on_activate: Option<WindowMessage<M>>,
     on_close: Option<WindowMessage<M>>,
     on_state_changed: Option<StateMessage<M>>,
@@ -201,6 +204,8 @@ impl<M: 'static> MdiHost<M> {
             drag: None,
             actions: Vec::new(),
             frame: FrameSizes::from_metrics(&ThemeMetrics::default()),
+            system_menu: crate::strings::SystemMenuStrings::default(),
+            mdi: crate::strings::MdiStrings::default(),
             on_activate: None,
             on_close: None,
             on_state_changed: None,
@@ -479,7 +484,7 @@ impl<M: 'static> MdiHost<M> {
         if self.entries.len() > 9
             && let Some(more) = more
         {
-            items.push(MenuItem::new("&More Windows...").on_click(more));
+            items.push(MenuItem::new(self.mdi.more_windows.as_ref()).on_click(more));
         }
         items
     }
@@ -809,6 +814,15 @@ impl<M: 'static> WidgetImpl<M> for MdiHost<M> {
         &mut self.base
     }
 
+    fn localize(&mut self, strings: &crate::strings::Strings, _locale: &crate::strings::Locale) {
+        if self.system_menu != strings.system_menu {
+            self.system_menu = strings.system_menu.clone();
+        }
+        if self.mdi != strings.mdi {
+            self.mdi = strings.mdi.clone();
+        }
+    }
+
     fn accessible(&self) -> Accessible {
         Accessible {
             role: Role::MdiClient,
@@ -954,15 +968,36 @@ impl<M: 'static> MdiHost<M> {
                 .command(Self::system_command(window, op))
                 .enabled(enabled)
         };
+        let system = &self.system_menu;
         Menu::new()
-            .item(item("&Restore", 0, state != MdiWindowState::Normal))
-            .item(item("&Move", 1, state == MdiWindowState::Normal))
-            .item(item("&Size", 2, state == MdiWindowState::Normal))
-            .item(item("Mi&nimize", 3, state != MdiWindowState::Minimized))
-            .item(item("Ma&ximize", 4, state != MdiWindowState::Maximized))
+            .item(item(
+                system.restore.as_ref(),
+                0,
+                state != MdiWindowState::Normal,
+            ))
+            .item(item(
+                system.move_item.as_ref(),
+                1,
+                state == MdiWindowState::Normal,
+            ))
+            .item(item(
+                system.size.as_ref(),
+                2,
+                state == MdiWindowState::Normal,
+            ))
+            .item(item(
+                system.minimize.as_ref(),
+                3,
+                state != MdiWindowState::Minimized,
+            ))
+            .item(item(
+                system.maximize.as_ref(),
+                4,
+                state != MdiWindowState::Maximized,
+            ))
             .separator()
             .item(
-                MenuItem::new("&Close")
+                MenuItem::new(system.close.as_ref())
                     .command(Self::system_command(window, 5))
                     .shortcut(crate::menu::Shortcut::new(
                         Key::F(4),
@@ -972,7 +1007,7 @@ impl<M: 'static> MdiHost<M> {
             )
             .separator()
             .item(
-                MenuItem::new("&Next")
+                MenuItem::new(self.mdi.next.as_ref())
                     .command(Self::system_command(window, 6))
                     .shortcut(crate::menu::Shortcut::new(
                         Key::F(6),

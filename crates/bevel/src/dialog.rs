@@ -36,16 +36,29 @@ pub enum ModalResult {
 }
 
 impl ModalResult {
-    /// The caption of the message box button that gives this result.
+    /// The default English caption of the message box button that gives this result.
     pub fn caption(self) -> &'static str {
         match self {
-            Self::Ok => "OK",
-            Self::Cancel => "Cancel",
-            Self::Abort => "&Abort",
-            Self::Retry => "&Retry",
-            Self::Ignore => "&Ignore",
-            Self::Yes => "&Yes",
-            Self::No => "&No",
+            Self::Ok => crate::strings::BUTTON_OK,
+            Self::Cancel => crate::strings::BUTTON_CANCEL,
+            Self::Abort => crate::strings::BUTTON_ABORT,
+            Self::Retry => crate::strings::BUTTON_RETRY,
+            Self::Ignore => crate::strings::BUTTON_IGNORE,
+            Self::Yes => crate::strings::BUTTON_YES,
+            Self::No => crate::strings::BUTTON_NO,
+        }
+    }
+
+    /// The caption of the message box button in `strings`.
+    pub fn caption_with(self, strings: &crate::Strings) -> &str {
+        match self {
+            Self::Ok => &strings.buttons.ok,
+            Self::Cancel => &strings.buttons.cancel,
+            Self::Abort => &strings.buttons.abort,
+            Self::Retry => &strings.buttons.retry,
+            Self::Ignore => &strings.buttons.ignore,
+            Self::Yes => &strings.buttons.yes,
+            Self::No => &strings.buttons.no,
         }
     }
 }
@@ -192,6 +205,10 @@ impl<M: Send + 'static> Ui<M> {
             None => (margin, margin, margin + text_height),
         };
         let results = buttons.results();
+        let button_captions: Vec<String> = results
+            .iter()
+            .map(|result| result.caption_with(&self.strings).to_owned())
+            .collect();
         let count = results.len() as i32;
         let row = count * button_width + (count - 1) * button_gap;
         let caption_style = self.text_style(crate::TextRole::Caption);
@@ -246,7 +263,7 @@ impl<M: Send + 'static> Ui<M> {
         let mut x = (client_width - row) / 2;
         for (i, result) in results.iter().enumerate() {
             form.add(
-                Button::new(result.caption())
+                Button::new(button_captions[i].clone())
                     .bounds(x, button_top, button_width, button_height)
                     .modal_result(*result)
                     .default(i == 0)

@@ -771,7 +771,9 @@ impl<M: 'static> ToolBand<M> {
             );
         }
         menu = menu.separator();
-        menu = menu.item(MenuItem::new("Customize...").command(CUSTOMIZE_COMMAND));
+        menu = menu.item(
+            MenuItem::new(cx.strings.customize.menu_item.as_ref()).command(CUSTOMIZE_COMMAND),
+        );
         cx.popup_widget_menu(menu, anchor, crate::popup::Placement::At);
     }
 

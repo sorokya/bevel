@@ -92,6 +92,10 @@ pub struct Ui<M> {
     pub(crate) proxy: Option<EventLoopProxy>,
     pub(crate) widgets: SlotMap<WidgetId, WidgetEntry<M>>,
     pub(crate) scheme: Scheme,
+    /// The built-in strings apps can translate with [`Ui::set_strings`].
+    pub(crate) strings: crate::strings::Strings,
+    /// The date controls' locale, set with [`Ui::set_locale`].
+    pub(crate) locale: crate::strings::Locale,
     /// The active data theme; `None` means Classic drawing (the default).
     pub(crate) theme: Option<Theme>,
     pub(crate) font: Option<Font>,
@@ -447,6 +451,8 @@ impl<M: Send + 'static> Ui<M> {
             proxy,
             widgets: SlotMap::with_key(),
             scheme: Scheme::default(),
+            strings: crate::strings::Strings::default(),
+            locale: crate::strings::Locale::default(),
             theme: None,
             font: None,
             theme_fonts: Vec::new(),
@@ -688,6 +694,56 @@ impl<M: Send + 'static> Ui<M> {
         for form in self.forms.values_mut() {
             form.laid_out = None;
         }
+    }
+
+    /// Replaces the built-in strings (menu items, buttons, common-dialog labels, date
+    /// names). The default is today's English text. Changing the table relayouts and
+    /// repaints every form, like [`Ui::set_scheme`].
+    pub fn set_strings(&mut self, strings: crate::strings::Strings) {
+        self.strings = strings;
+        let Self {
+            widgets,
+            strings,
+            locale,
+            ..
+        } = self;
+        for entry in widgets.values_mut() {
+            entry.widget.localize(strings, locale);
+        }
+        self.dirty = true;
+        for form in self.forms.values_mut() {
+            form.laid_out = None;
+        }
+    }
+
+    /// The active built-in string table.
+    pub fn strings(&self) -> &crate::strings::Strings {
+        &self.strings
+    }
+
+    /// Sets the date controls' locale (first weekday, short-date order, hour clock). The
+    /// month and day names come from [`Strings`](crate::Strings). Changing the locale
+    /// relayouts and repaints every form.
+    pub fn set_locale(&mut self, locale: crate::strings::Locale) {
+        self.locale = locale;
+        let Self {
+            widgets,
+            strings,
+            locale,
+            ..
+        } = self;
+        for entry in widgets.values_mut() {
+            entry.widget.localize(strings, locale);
+        }
+        self.dirty = true;
+        for form in self.forms.values_mut() {
+            form.laid_out = None;
+        }
+    }
+
+    /// The active date-control locale.
+    pub fn locale(&self) -> &crate::strings::Locale {
+        &self.locale
     }
 
     /// Switches the whole app to a data-driven theme and applies its default scheme.
@@ -1078,6 +1134,15 @@ impl<M: Send + 'static> Ui<M> {
             rect: Rect::default(),
             context_menu: None,
         });
+        {
+            let Self {
+                widgets,
+                strings,
+                locale,
+                ..
+            } = self;
+            widgets[id].widget.localize(strings, locale);
+        }
         match parent {
             Some(parent) => {
                 self.widgets[parent].children.push(id);
@@ -1543,9 +1608,10 @@ impl<M: Send + 'static> Ui<M> {
         if let Some(images) = images {
             dialog = dialog.images(images);
         }
+        let caption = self.strings.palette.caption.as_ref().to_owned();
         let mut form = self
             .form()
-            .caption("Palette Properties")
+            .caption(caption)
             .size(456, 480)
             .border(crate::frame::BorderStyle::Dialog)
             .modal(owner)
@@ -1572,9 +1638,10 @@ impl<M: Send + 'static> Ui<M> {
                 commands: Vec::new(),
                 images: None,
             });
+        let caption = self.strings.customize.caption.as_ref().to_owned();
         let mut form = self
             .form()
-            .caption("Customize")
+            .caption(caption)
             .size(466, 350)
             .border(crate::frame::BorderStyle::Dialog)
             .modal(owner)
@@ -2973,6 +3040,8 @@ impl<M: Send + 'static> Ui<M> {
         cx.metrics = metrics;
         cx.frame = FrameSizes::resolve(&self.scheme, self.theme.as_ref());
         cx.command_bar_style = self.command_bar_style;
+        cx.strings = &self.strings;
+        cx.locale = &self.locale;
         cx.clipboard_has_text = self.clipboard_has_text;
         cx.vista = self
             .theme
