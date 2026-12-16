@@ -357,6 +357,31 @@ fn column_headers_sort_and_resize() {
 }
 
 #[test]
+fn selecting_a_list_view_row_scrolls_it_into_view_immediately() {
+    let mut h = harness();
+    let big = h.app().big;
+    let log_before = h.app().log.len();
+    h.ui()[big].set_virtual_rows(1000, |row| ListItem::new(format!("Row {row}")));
+    h.ui()[big].select(Some(900));
+    let top = h.ui()[big].top_row();
+    assert!(top > 0, "select scrolled without a key or paint: top {top}");
+    assert!(top <= 900);
+    h.ui()[big].select(Some(0));
+    assert_eq!(h.ui()[big].top_row(), 0);
+    assert!(h.ui()[big].ensure_visible(900));
+    assert_eq!(
+        h.ui()[big].selection(),
+        Some(0),
+        "ensure_visible does not change the selection"
+    );
+    assert!(h.ui()[big].top_row() > 0);
+    h.ui()[big].set_virtual_rows(8, |row| ListItem::new(format!("Row {row}")));
+    h.ui()[big].select(Some(7));
+    assert!(h.ui()[big].top_row() > 0, "the range fits after filtering");
+    assert_eq!(h.app().log.len(), log_before, "the setters are silent");
+}
+
+#[test]
 fn a_hundred_thousand_rows() {
     let mut h = harness();
     let big = h.app().big;

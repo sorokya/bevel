@@ -48,6 +48,68 @@ make the Enter and Esc buttons.
 The same rules apply to menus: Alt or F10 enters the menu bar, arrows wrap, Esc closes one
 level and mnemonics pick items, as described in [menus, toolbars and commands](menus.md).
 
+## Esc: widget, form, then cancel button
+
+Plain Esc is offered to the focused widget first, then to the form's `on_key` handler, and
+only when neither handles it does it click the form's cancel button (or close the open
+popup). Open menus, combo drop-downs, pickers and dock flyouts still consume Esc first, and a
+widget that opts into every key (`Wants::all_keys`, such as an open drop-down or an inline
+grid editor) keeps Esc for itself.
+
+An `Edit` can take Esc directly with `on_escape(message)`; its handler runs before the form
+`on_key` and the cancel button, so a filter field can clear itself:
+
+```rust,ignore
+let filter = form.add(
+    Edit::new("")
+        .on_escape(Msg::ClearFilter)
+        .bounds(8, 8, 180, 21),
+);
+
+// In update:
+Msg::ClearFilter => {
+    ui[self.filter].set_text("");
+    self.refilter(ui);
+}
+```
+
+`Memo` already has a widget-level `on_key` hook, which sees Esc the same way; the form's
+`FormBuilder::on_key` sees Esc whenever the focused widget declines it. Without either
+handler, a dialog's `Button::cancel(true)` still receives Esc exactly as before.
+
+## Accelerators and document undo
+
+By default a focused text control keeps its editing keys first (`Ctrl/Cmd+Z`, clipboard,
+arrow keys), and the form's menu shortcuts and `on_key` handler see a key only after the
+control declines it. That matches a plain Win32 `EDIT` control with its own single-level
+undo, and it is what existing apps get.
+
+An app with a document-level undo stack can opt into Win32's `TranslateAccelerator` order on
+a form with `.accelerators_first(true)` (or `Ui::set_accelerators_first(form, true)`): menu
+shortcuts and the form's `on_key` handler are then offered to a focused text control first.
+An `Edit > Undo` item with `Shortcut::command('z')` therefore reaches the document while an
+`Edit`, `Memo`, `SpinEdit`, drop-down `ComboBox` or inline grid/tree editor has the focus,
+and `Ctrl+Y` reaches `Edit > Redo` the same way. If no accelerator matches, the control's own
+undo still runs.
+
+The rule keeps the control's local text behaviour:
+
+- Plain typing always goes to the text control.
+- The clipboard and select-all keys (`Ctrl/Cmd+A`, `C`, `X`, `V`, Shift+Delete,
+  Ctrl+Insert, Shift+Insert) stay local even when the menu lists a shortcut for them.
+- Esc still goes to the focused widget first, as described above.
+- Defaults are unchanged: a form without `accelerators_first` keeps the text control's keys
+  first.
+
+```rust,ignore
+let form = ui
+    .form()
+    .caption("Editor")
+    .size(800, 600)
+    .menu(menu_bar()) // Edit > Undo Ctrl+Z, Redo Ctrl+Y
+    .accelerators_first(true);
+```
+
 ## Text editing and the context menu
 
 `Edit` and `Memo` implement the Win32 editing keys: Home/End to line ends, Ctrl+arrows by
@@ -55,7 +117,8 @@ word, Shift to extend, double-click a word, triple-click a line (the whole text 
 single-line edit), and Undo/Redo. Ctrl+A follows the active theme's generation in a
 single-line `Edit`: Classic and XP ignore it, as their EDIT control did, while Vista selects
 all text. A multiline `Memo` always selects all on Ctrl+A, and macOS uses Command+A in every
-text control.
+text control. See [Accelerators and document undo](#accelerators-and-document-undo) for
+letting a form's Edit > Undo shortcut take precedence over a focused text control.
 
 Right-clicking an `Edit` or `Memo`, or pressing the Apps key or Shift+F10, opens the system
 EDIT menu at the pointer or the caret: Undo, Cut, Copy, Paste, Delete, Select All. The items

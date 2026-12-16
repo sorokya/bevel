@@ -7,7 +7,10 @@
 //! the label only (or the whole row with `row_select`), the selected image blended with the
 //! highlight color, and subitems 6 px into their column.
 
-use std::borrow::Cow;
+use std::{
+    borrow::Cow,
+    cell::{Cell, RefCell},
+};
 
 use crate::{
     color::Color,
@@ -237,6 +240,10 @@ pub struct ListView<M> {
     hide_selection: bool,
     show_header: bool,
     focused: bool,
+    /// The last font and theme metrics the layout used, so programmatic selection can fit
+    /// the scroll range and reveal a row without waiting for a key or paint.
+    cached_font: RefCell<Option<Font>>,
+    cached_metrics: Cell<ThemeMetrics>,
     /// The item under the pointer (Vista hot tracking; XP has no list hot state).
     hovered: Option<usize>,
     /// The header has the mouse (a press or a divider drag started there).
@@ -293,6 +300,8 @@ impl<M: 'static> ListView<M> {
             hide_selection: true,
             show_header: true,
             focused: false,
+            cached_font: RefCell::new(None),
+            cached_metrics: Cell::new(ThemeMetrics::default()),
             hovered: None,
             header_mouse: false,
             on_change: None,
@@ -629,15 +638,30 @@ impl<M: 'static> ListView<M> {
         self.row_select
     }
 
-    /// Selects `row` alone (or nothing) and scrolls to it, without sending a message.
+    /// Selects `row` alone (or nothing) and scrolls to it immediately, without sending a
+    /// message.
     pub fn select(&mut self, row: Option<usize>) {
-        let display = row
-            .filter(|r| *r < self.len())
-            .and_then(|row| self.display_of_item(row));
+        let row = row.filter(|r| *r < self.len());
+        let display = row.and_then(|row| self.display_of_item(row));
         self.core.select(display);
-        if let Some(display) = display {
-            self.core.ensure_visible(display);
+        if let Some(row) = row {
+            self.ensure_visible(row);
         }
+    }
+
+    /// Scrolls item `row` into view immediately, without changing the selection or sending a
+    /// message. Returns whether the scroll position changed. Works in every view style; rows
+    /// past the end are ignored.
+    pub fn ensure_visible(&mut self, row: usize) -> bool {
+        if row >= self.len() {
+            return false;
+        }
+        let font = self.cached_font.borrow().clone();
+        let metrics = self.cached_metrics.get();
+        let before = (self.core.scroll.pos(), self.hscroll.pos());
+        let layout = self.sync(font.as_ref(), &metrics);
+        self.ensure_icon_visible(row, layout.rows, font.as_ref());
+        before != (self.core.scroll.pos(), self.hscroll.pos())
     }
 
     /// The first visible row.
@@ -798,6 +822,8 @@ impl<M: 'static> ListView<M> {
     }
 
     fn layout(&self, font: Option<&Font>, metrics: &ThemeMetrics) -> Layout {
+        self.cached_font.replace(font.cloned());
+        self.cached_metrics.set(*metrics);
         let size = self.base.size();
         let bar = metrics.scrollbar_size;
         let inner =
@@ -960,10 +986,7 @@ impl<M: 'static> ListView<M> {
                     }
                 }
             }
-            ListViewStyle::List => {
-                self.core.ensure_visible(item);
-            }
-            ListViewStyle::Report => {
+            ListViewStyle::List | ListViewStyle::Report => {
                 if let Some(display) = self.display_of_item(item) {
                     self.core.ensure_visible(display);
                 }
@@ -1932,7 +1955,7 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
 
     fn key(&mut self, event: &KeyEvent, cx: &mut EventCx<'_, M>) -> bool {
         // Keys with Alt are system keys (WM_SYSKEYDOWN): Alt+Enter is for the menus.
-        if !event.pressed || event.modifiers.alt {
+        if !event.pressed || event.modifiers.alt || event.key == Key::Escape {
             return false;
         }
         let metrics = cx.metrics;

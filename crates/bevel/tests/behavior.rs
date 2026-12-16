@@ -7,7 +7,7 @@
 use bevel::{
     Application, Button, CheckBox, CheckState, ComboBox, ComboStyle, Edit, FormId, GroupBox,
     Handle, Key, Label, ListBox, Memo, Menu, MenuItem, Modifiers, NodeId, Point, RadioButton,
-    ScrollBar, TrackBar, TreeNode, TreeView, Ui,
+    ScrollBar, Shortcut, TrackBar, TreeNode, TreeView, Ui,
     testing::{Harness, Image},
 };
 
@@ -1926,4 +1926,160 @@ fn mo_004_double_click_time_and_distance() {
         .filter(|m| matches!(m, MouseMsg::Double(_)))
         .count();
     assert_eq!(after, before, "600 ms is too late");
+}
+
+// ==== Keyboard focus gaps ====================================================================
+
+#[derive(Debug, Clone, PartialEq)]
+enum EscNavMsg {
+    Clear,
+    FormKey,
+    Cancel,
+}
+
+struct EscNav {
+    filter: Handle<Edit<EscNavMsg>>,
+    plain: Handle<Edit<EscNavMsg>>,
+    log: Vec<EscNavMsg>,
+}
+
+impl Application for EscNav {
+    type Message = EscNavMsg;
+
+    fn init(ui: &mut Ui<EscNavMsg>) -> Self {
+        ui.set_font(bevel::Font::from_bytes(FONT).expect("valid font"));
+        let mut form = ui
+            .form()
+            .caption("Esc navigation")
+            .position(10, 10)
+            .size(300, 150)
+            .on_key(|event| {
+                (event.pressed && event.key == Key::Escape).then_some(EscNavMsg::FormKey)
+            });
+        let filter = form.add(
+            Edit::new("filter")
+                .on_escape(EscNavMsg::Clear)
+                .bounds(8, 8, 160, 21),
+        );
+        let plain = form.add(Edit::new("plain").bounds(8, 36, 160, 21));
+        form.add(
+            Button::new("Cancel")
+                .cancel(true)
+                .bounds(8, 80, 75, 25)
+                .on_click(EscNavMsg::Cancel),
+        );
+        Self {
+            filter,
+            plain,
+            log: Vec::new(),
+        }
+    }
+
+    fn update(&mut self, message: EscNavMsg, _ui: &mut Ui<EscNavMsg>) {
+        self.log.push(message);
+    }
+}
+
+/// KB-013: Esc reaches the focused widget first, then the form's on_key handler, and only
+/// then the dialog's cancel button (`WM_KEYDOWN` `VK_ESCAPE` before `IsDialogMessage`'s
+/// `IDCANCEL`).
+#[test]
+fn kb_013_escape_reaches_widget_and_form_before_cancel() {
+    let mut h = Harness::<EscNav>::new(320, 190).expect("a GPU adapter");
+    let (filter, plain) = (h.app().filter, h.app().plain);
+    h.focus_widget(filter);
+    h.press_key(Key::Escape, Modifiers::NONE);
+    assert_eq!(h.app().log, [EscNavMsg::Clear]);
+    h.focus_widget(plain);
+    h.press_key(Key::Escape, Modifiers::NONE);
+    assert_eq!(
+        h.app().log,
+        [EscNavMsg::Clear, EscNavMsg::FormKey],
+        "the form handler ran before the cancel button"
+    );
+    assert!(!h.app().log.contains(&EscNavMsg::Cancel));
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum AccelBehaviorMsg {
+    Undo,
+    Copy,
+}
+
+struct AccelBehavior {
+    form: FormId,
+    edit: Handle<Edit<AccelBehaviorMsg>>,
+    log: Vec<AccelBehaviorMsg>,
+}
+
+impl Application for AccelBehavior {
+    type Message = AccelBehaviorMsg;
+
+    fn init(ui: &mut Ui<AccelBehaviorMsg>) -> Self {
+        ui.set_font(bevel::Font::from_bytes(FONT).expect("valid font"));
+        let menu = Menu::new().submenu(
+            "&Edit",
+            Menu::new()
+                .item(
+                    MenuItem::new("&Undo")
+                        .shortcut(Shortcut::command('z'))
+                        .on_click(AccelBehaviorMsg::Undo),
+                )
+                .item(
+                    MenuItem::new("&Copy")
+                        .shortcut(Shortcut::command('c'))
+                        .on_click(AccelBehaviorMsg::Copy),
+                ),
+        );
+        let mut form = ui
+            .form()
+            .caption("Accelerators")
+            .position(10, 10)
+            .size(300, 160)
+            .menu(menu);
+        let edit = form.add(Edit::new("abc").bounds(8, 8, 160, 21));
+        Self {
+            form: form.id(),
+            edit,
+            log: Vec::new(),
+        }
+    }
+
+    fn update(&mut self, message: AccelBehaviorMsg, _ui: &mut Ui<AccelBehaviorMsg>) {
+        self.log.push(message);
+    }
+}
+
+/// MN-015: menu shortcuts normally run after a focused text control's editing keys; a form
+/// can opt into `TranslateAccelerator`-style priority with `accelerators_first`, while
+/// clipboard keys and plain typing stay local.
+#[test]
+fn mn_015_accelerators_first_routes_undo_but_keeps_clipboard_local() {
+    let mut h = Harness::<AccelBehavior>::new(320, 200).expect("a GPU adapter");
+    let (form, edit) = (h.app().form, h.app().edit);
+    h.focus_widget(edit);
+    h.press_key(Key::End, Modifiers::NONE);
+    h.type_text("d");
+    h.press_key(Key::Char('z'), command());
+    assert_eq!(h.ui()[edit].text(), "abc", "default: the edit's undo ran");
+    assert!(h.app().log.is_empty());
+    h.ui()[edit].select(0, 3);
+    h.press_key(Key::Char('c'), command());
+    assert_eq!(h.clipboard(), "abc");
+    assert!(h.app().log.is_empty());
+
+    h.ui().set_accelerators_first(form, true);
+    assert!(h.ui().accelerators_first(form));
+    h.ui()[edit].set_text("abc");
+    h.focus_widget(edit);
+    h.press_key(Key::End, Modifiers::NONE);
+    h.type_text("d");
+    h.press_key(Key::Char('z'), command());
+    assert_eq!(h.app().log, [AccelBehaviorMsg::Undo]);
+    assert_eq!(h.ui()[edit].text(), "abcd", "the menu undo ran instead");
+    h.ui()[edit].select(0, 4);
+    h.set_clipboard("");
+    h.press_key(Key::Char('c'), command());
+    assert_eq!(h.clipboard(), "abcd", "copy stays with the edit");
+    assert_eq!(h.app().log, [AccelBehaviorMsg::Undo]);
 }

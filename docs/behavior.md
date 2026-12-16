@@ -18,7 +18,7 @@ Status meanings:
 - **gap** — the fix is larger than a behaviour correction; an `#[ignore = "gap: ..."]` test
   describes the expected behaviour and the rule is in [Gaps](#gaps).
 
-Counts: **45 pass**, **12 fixed**, **0 gaps**.
+Counts: **45 pass**, **14 fixed**, **0 gaps**.
 
 Sources use the Win32 name where one exists (`IsDialogMessage`, `WM_UPDATEUISTATE`,
 `BS_AUTORADIOBUTTON`, `TrackPopupMenu`, and so on) and the VCL property or event otherwise
@@ -41,6 +41,7 @@ are recorded in the milestone notes; this file is about observable behaviour.
 | KB-010 | A plain letter activates a mnemonic when the focused control does not take characters; a text box types the letter instead. | Dialog manager's `WM_CHAR` to `WM_COMMAND` mnemonic conversion; VCL `CM_DIALOGCHAR` | pass | `kb_010_plain_letters_are_mnemonics_outside_text_boxes` |
 | KB-011 | A label's mnemonic moves the focus to the next control in tab order; it does not click the label or select text. | Static-control mnemonics/VCL `TLabel.FocusControl` | pass | `kb_011_a_label_mnemonic_focuses_the_next_control` |
 | KB-012 | Disabled and hidden controls are skipped by Tab, the arrow keys and their mnemonics. | `WS_DISABLED`; `IsDialogMessage` skips unusable controls | pass | `kb_012_disabled_controls_are_skipped` |
+| KB-013 | Esc is offered first to the focused widget (a text control's `on_escape` or `on_key` hook) and then to the form's `on_key` handler, before the dialog's cancel button is clicked; an open menu, drop-down or popup still closes on Esc first. When nobody handles Esc the cancel button still clicks. | `WM_KEYDOWN` `VK_ESCAPE` routed to the focused control before `IsDialogMessage`'s `IDCANCEL`; VCL `CM_DIALOGKEY` | fixed | `kb_013_escape_reaches_widget_and_form_before_cancel` |
 
 ## Buttons
 
@@ -111,6 +112,7 @@ underlines until the keyboard is used (`WM_UPDATEUISTATE`, `WM_CHANGEUISTATE`,
 | MN-012 | Right on a submenu item opens its submenu. | `WM_KEYDOWN` in the menu loop, `TrackPopupMenu`-style submenu navigation | pass | `mn_012_right_opens_a_submenu_item` |
 | MN-013 | Hovering a submenu item opens its submenu after `SPI_GETMENUSHOWDELAY` (400 ms). | The menu loop's timer, `SPI_GETMENUSHOWDELAY` | pass | `mn_013_submenu_opens_after_the_menu_show_delay` |
 | MN-014 | A submenu stays open while the pointer moves diagonally toward it, even after briefly leaving the parent menu. | The menu loop's menu-show delay (as `TrackPopupMenu`) | pass | `mn_014_diagonal_move_keeps_the_submenu_open` |
+| MN-015 | Menu shortcuts run after a focused text control's editing keys by default. With `FormBuilder::accelerators_first(true)` the form's menu shortcuts and `on_key` handler run first, like `TranslateAccelerator`; plain typing and the clipboard/select-all keys (`Ctrl/Cmd+A/C/X/V`, Shift+Delete, Ctrl+Insert, Shift+Insert) stay local, and the control's own undo still runs when no accelerator matches. | `TranslateAccelerator` before `DispatchMessage`; EDIT's `WM_KEYDOWN` clipboard/undo keys | fixed | `mn_015_accelerators_first_routes_undo_but_keeps_clipboard_local` |
 
 ## Mouse
 
@@ -159,6 +161,18 @@ listed in the Edits table.
   stored start so a growing prefix can move backwards to a better match.
 - **Esc in a combo (LS-009).** `ComboBox` remembers the field's text when the list opens and
   restores it on a cancelled close, as well as the selection.
+- **Esc order (KB-013).** `Ui::key_event` no longer intercepts plain Esc before the focused
+  widget. The widget's `key` runs (so `Edit::on_escape`, `Memo::on_key`, an open combo and
+  the grid/tree editors see it), then the form's `on_key`, and only if neither handles it
+  does `VK_ESCAPE` click the form's cancel button; widgets whose `Wants::all_keys` opts out
+  still keep the old no-cancel behaviour. Menus, drags and ancestor `dialog_key` handlers
+  still see Esc first.
+- **Accelerator priority (MN-015).** `FormBuilder::accelerators_first(true)` offers the
+  form's menu shortcuts and `on_key` handler before a focused text control (`Edit`, `Memo`,
+  `SpinEdit`, a drop-down combo or an inline grid/tree editor) for accelerator keys, skipping
+  plain typing and the clipboard/select-all keys so copy, cut, paste, select-all and typing
+  stay with the control. With the flag off, the existing order is unchanged, and with it on
+  an unmatched Ctrl+Z still reaches the control's local undo.
 - **Deterministic browser screenshots.** `Ui::set_caret_blink(false)` keeps the caret visible
   instead of blinking; the notebook web example honours a `?noblink` query so its Playwright
   snapshots cannot catch the caret in either half of the blink.

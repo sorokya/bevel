@@ -411,6 +411,8 @@ pub struct Edit<M> {
     read_only: bool,
     password: Option<char>,
     on_change: Option<Box<dyn Fn(String) -> M>>,
+    /// Sent when the focused edit box receives Esc (see [`Edit::on_escape`]).
+    on_escape: Option<Box<dyn Fn() -> M>>,
     /// The left button is down: dragging extends the selection.
     selecting: bool,
     /// Whether a selection can be dragged and text dropped in (a plain EDIT control had no
@@ -481,6 +483,7 @@ impl<M: 'static> Edit<M> {
             read_only: false,
             password: None,
             on_change: None,
+            on_escape: None,
             selecting: false,
             drag_and_drop: false,
             drop_caret: None,
@@ -525,6 +528,18 @@ impl<M: 'static> Edit<M> {
     /// Sends `message(text)` whenever the user changes the text.
     pub fn on_change(mut self, message: impl Fn(String) -> M + 'static) -> Self {
         self.on_change = Some(Box::new(message));
+        self
+    }
+
+    /// Sends `message` when the focused edit box receives Esc. The key is consumed, so the
+    /// form's `on_key` and cancel button do not see it; clear the filter or text in `update`.
+    /// Without a handler Esc goes to the form's `on_key` and then clicks the dialog's cancel
+    /// button.
+    pub fn on_escape(mut self, message: M) -> Self
+    where
+        M: Clone,
+    {
+        self.on_escape = Some(Box::new(move || message.clone()));
         self
     }
 
@@ -640,6 +655,13 @@ impl<M: 'static> Edit<M> {
     fn edit_key(&mut self, event: &KeyEvent, cx: &mut EventCx<'_, M>) -> bool {
         let m = event.modifiers;
         let extend = m.shift;
+        if event.key == Key::Escape {
+            if let Some(message) = &self.on_escape {
+                cx.emit(message());
+                return true;
+            }
+            return false;
+        }
         // macOS: Command+arrows go to the ends of the line.
         let line_end = cfg!(target_os = "macos") && m.logo;
         let motion = |plain: Motion, word: Motion, end: Motion| {

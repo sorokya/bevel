@@ -292,7 +292,11 @@ auto-hide panes, or float as their own windows. Documents are tabbed.
   button is a host option that opens a normal popup menu owned by the host (the general
   `MenuItem::command` + `WidgetImpl::menu_command` API) listing every document with the active
   one checked, activating and scrolling the chosen tab into view. Ctrl+Tab and Ctrl+Shift+Tab
-  walk a fixed MRU snapshot, and Ctrl+F4 closes the active document. Panel titles stay in
+  walk a fixed MRU snapshot, and Ctrl+F4 closes the active document. User activation applies
+  the layout pass before sending `on_activate`, so the newly active panel is already visible
+  and a handler can `Ui::focus` a widget inside it synchronously (a `Notify::DockActivate`
+  lays the form out before the message runs); programmatic `Ui::activate_panel` stays silent
+  and lets the next layout pass show the panel. Panel titles stay in
   sync with the panel widget: `Ui::set_panel_title` and `DockPanel::set_title` update the
   host's tool caption, bottom/document/auto-hide tabs and floating window caption. While
   `Ui::close_panel` hides a panel for `show_panel`, `Ui::remove_panel` destroys the panel and
@@ -892,9 +896,18 @@ scripts and does no bidi. See `docs/book/src/translation.md`.
 - Clipboard and undo shortcuts follow the platform: Ctrl+C on Windows and Linux, Cmd+C on
   macOS. The Win32 alternatives (Shift+Del, Ctrl+Ins, Shift+Ins) work everywhere.
 - Alt or F10 activates the menu bar. Menu keyboard navigation.
-- The form's default button responds to Enter and its cancel button to Esc.
+- The form's default button responds to Enter and its cancel button to Esc. Esc is offered
+  first to the focused widget (`Edit::on_escape`, `Memo::on_key`) and then the form's
+  `on_key`; only when neither handles it does it click the cancel button (an open menu,
+  drop-down, picker or a widget with `Wants::all_keys` consumes Esc first).
 - Dotted focus rectangle (Classic) or the theme's focus indicator.
-- Shortcut keys on menu items (`Ctrl+S`) dispatch their messages.
+- Shortcut keys on menu items (`Ctrl+S`) dispatch their messages. By default a focused text
+  control keeps its editing keys first; `FormBuilder::accelerators_first(true)` (and
+  `Ui::set_accelerators_first`) runs the form's menu shortcuts and `on_key` before a focused
+  text control, like Win32's `TranslateAccelerator`, so Edit > Undo (Ctrl+Z) can drive a
+  document undo stack from an `Edit`, `Memo`, `SpinEdit`, drop-down `ComboBox` or inline
+  editor. Plain typing and the clipboard/select-all keys stay local, and an unmatched key
+  still reaches the control's own undo. Off by default.
 - A form-level `on_key` handler receives keys no control or menu shortcut took, so a tool
   window can keep an accelerator (a debugger's F7/F8) while one of its panes has the focus.
 - Mouse capture during drags, double-click detection, the context menu key.
@@ -1008,7 +1021,8 @@ Form, Label (with image), LinkLabel, Button (with image), CheckBox, RadioButton,
 Panel, Edit, Memo, ComboBox, **PickList** (searchable picker popup), **MonthCalendar**
 (`SysMonthCal32`), **DateTimePicker** (`SysDateTimePick32` with
 short date, long date and time styles and `DTS_SHOWNONE`), ListBox, **ListView** (report
-mode, virtual data, image list), **TreeView**
+mode, virtual data, image list; `select`/`ensure_visible` fit the scroll range and reveal the
+row immediately), **TreeView**
 (virtual children, image list), PageControl/TabControl, MainMenu, PopupMenu, ToolBar,
 **ToolBand** (the 2001–2002 toolbar host: rows, drag, overflow, floating and customization),
 **ComponentPalette** (C++Builder 5's tabbed strip: pages of 28×28 component buttons, the fixed
@@ -1105,7 +1119,9 @@ measured edit control), a check cell (Space/Enter toggles) or a combo column who
 menu popup. Cells can carry an optional image (`set_cell_image`/`cell_image`) drawn at its
 own size, vertically centred, to the left of the text; selected rows draw it unchanged, and
 the setter is silent and preserves selection and scroll (it works for owned and virtual
-cells). A `GridEdit::App` column (`.app_edit()`) sends `on_app_edit(row, col, rect)` — with
+cells). `select` scrolls the cell into view immediately and `ensure_visible((row, column))`
+does the same without changing the selection. A `GridEdit::App` column (`.app_edit()`) sends
+`on_app_edit(row, col, rect)` — with
 `rect` in form client coordinates for `Ui::open_pick_list` — on F2, Enter, double click,
 drop-button click, Alt+Down or typing, and `on_app_edit_text(row, col, rect, text)` when the
 user starts typing; the grid draws the combo-style drop button on the focused/hovered cell

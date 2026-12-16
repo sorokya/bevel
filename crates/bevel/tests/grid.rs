@@ -113,6 +113,33 @@ fn harness() -> Harness<GridApp> {
     Harness::new(470, 360).expect("a GPU adapter")
 }
 
+fn scroll_grid(
+    h: &mut Harness<GridApp>,
+    width: i32,
+    height: i32,
+    columns: &[(&str, i32)],
+) -> (FormId, Handle<Grid<Msg>>) {
+    let mut form = h
+        .ui()
+        .form()
+        .caption("Grid scroll test")
+        .position(0, 0)
+        .size(width + 16, height + 16);
+    let mut grid = Grid::new().bounds(8, 8, width, height).row_height(24);
+    for (caption, column_width) in columns {
+        grid = grid.column(GridColumn::new(*caption).width(*column_width));
+    }
+    grid.set_cells((0..2).map(|row| {
+        columns
+            .iter()
+            .enumerate()
+            .map(|(col, _)| format!("r{row}c{col}"))
+            .collect()
+    }));
+    let grid = form.add(grid);
+    (form.id(), grid)
+}
+
 /// The middle of a cell of `row`×`col` in the first grid.
 fn cell(h: &Harness<GridApp>, row: i32, col: i32) -> Point {
     let r = h.widget_rect(h.app().grid).unwrap();
@@ -320,6 +347,135 @@ fn a_hundred_thousand_rows_are_virtual() {
     h.press_key(Key::Up, Modifiers::NONE);
     assert_eq!(h.ui()[big].cell(99_998, 1), "9999600004");
     h.assert_snapshot("grid_virtual");
+}
+
+#[test]
+fn selecting_a_grid_cell_scrolls_it_into_view_immediately() {
+    let mut h = harness();
+    let big = h.app().big;
+    let font = h.ui().font().cloned();
+    let metrics = h.ui().theme_metrics();
+    let log_before = h.app().log.len();
+    h.ui()[big].select(Some((99_000, 3)));
+    assert_eq!(h.ui()[big].caret(), Some((99_000, 3)));
+    let local = Point::new(2 + 22 + 10, 2 + 24 + 12);
+    let top = h.ui()[big]
+        .hit_test(local, font.as_ref(), &metrics)
+        .expect("the top visible cell");
+    assert!(
+        top.0 > 98_900 && top.0 < 99_000,
+        "select scrolled without a key or paint: {top:?}"
+    );
+    assert!(h.ui()[big].ensure_visible((0, 0)));
+    assert_eq!(
+        h.ui()[big].hit_test(local, font.as_ref(), &metrics),
+        Some((0, 0))
+    );
+    assert_eq!(
+        h.ui()[big].selection(),
+        Some(((99_000, 3), (99_000, 3))),
+        "ensure_visible does not change the selection"
+    );
+    assert_eq!(h.app().log.len(), log_before, "the setters are silent");
+}
+
+#[test]
+fn grid_select_keeps_horizontal_offset_zero_for_a_partial_last_column() {
+    let mut h = harness();
+    // The viewport is 214 px wide (240 - 4 px field border - 22 px indicator). The last
+    // column is wider than the viewport and starts inside it: ID | Caption.
+    let (form, grid) = scroll_grid(&mut h, 240, 200, &[("ID", 20), ("Caption", 250)]);
+    h.render();
+    let font = h.ui().font().cloned();
+    let metrics = h.ui().theme_metrics();
+    h.ui()[grid].select(Some((0, 0)));
+    assert_eq!(h.ui()[grid].horizontal_offset(), 0);
+    h.ui()[grid].select(Some((1, 1)));
+    assert_eq!(
+        h.ui()[grid].horizontal_offset(),
+        0,
+        "a partially visible last/fill column must not scroll the grid sideways"
+    );
+    // A point 5 px into the data area is still the 20 px ID column.
+    let local = Point::new(2 + 22 + 5, 2 + 24 + 2);
+    assert_eq!(
+        h.ui()[grid].hit_test(local, font.as_ref(), &metrics),
+        Some((0, 0)),
+        "the ID column is not clipped"
+    );
+    h.ui().close(form);
+    h.render();
+}
+
+#[test]
+fn grid_select_scrolls_a_left_cell_back_into_view() {
+    let mut h = harness();
+    let (form, grid) = scroll_grid(
+        &mut h,
+        240,
+        200,
+        &[("A", 20), ("B", 100), ("C", 100), ("D", 50)],
+    );
+    h.render();
+    let font = h.ui().font().cloned();
+    let metrics = h.ui().theme_metrics();
+    h.ui()[grid].select(Some((0, 3)));
+    assert_eq!(
+        h.ui()[grid].horizontal_offset(),
+        56,
+        "the last column is scrolled into view"
+    );
+    let local = Point::new(2 + 22 + 5, 2 + 24 + 2);
+    assert_eq!(
+        h.ui()[grid].hit_test(local, font.as_ref(), &metrics),
+        Some((0, 1)),
+        "column A is left of the viewport"
+    );
+    h.ui()[grid].select(Some((0, 0)));
+    assert_eq!(h.ui()[grid].horizontal_offset(), 0);
+    assert_eq!(
+        h.ui()[grid].hit_test(local, font.as_ref(), &metrics),
+        Some((0, 0)),
+        "column A's left edge is visible again"
+    );
+    h.ui().close(form);
+    h.render();
+}
+
+#[test]
+fn grid_select_aligns_a_wide_cell_at_its_left_edge() {
+    let mut h = harness();
+    // Partially visible wide cell: leave the offset alone.
+    let (partial_form, partial) = scroll_grid(&mut h, 240, 200, &[("A", 100), ("Wide", 300)]);
+    h.render();
+    h.ui()[partial].select(Some((0, 1)));
+    assert_eq!(
+        h.ui()[partial].horizontal_offset(),
+        0,
+        "a partially visible cell wider than the viewport does not scroll"
+    );
+    h.ui().close(partial_form);
+    h.render();
+
+    // Wide cell completely to the right: align its left edge, not its right edge.
+    let (form, grid) = scroll_grid(&mut h, 240, 200, &[("A", 250), ("Wide", 300)]);
+    h.render();
+    let font = h.ui().font().cloned();
+    let metrics = h.ui().theme_metrics();
+    h.ui()[grid].select(Some((0, 1)));
+    assert_eq!(
+        h.ui()[grid].horizontal_offset(),
+        250,
+        "a wide off-screen cell aligns its left edge (right alignment would be 336)"
+    );
+    let local = Point::new(2 + 22 + 1, 2 + 24 + 2);
+    assert_eq!(
+        h.ui()[grid].hit_test(local, font.as_ref(), &metrics),
+        Some((0, 1)),
+        "the left edge of the wide cell is at the viewport's left"
+    );
+    h.ui().close(form);
+    h.render();
 }
 
 #[test]

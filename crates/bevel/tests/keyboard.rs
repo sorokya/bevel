@@ -4,8 +4,12 @@
 #![cfg(not(target_arch = "wasm32"))]
 
 use bevel::{
-    Application, Button, CheckBox, CheckState, Edit, FormId, GroupBox, Handle, Key, Label,
-    Modifiers, Panel, Point, RadioButton, Ui, testing::Harness,
+    Application, BorderStyle, Button, Canvas, CheckBox, CheckState, Column, ComboBox, ComboStyle,
+    ComponentPalette, DateTimePicker, DockHost, DtpStyle, Edit, FormId, Grid, GridColumn, GroupBox,
+    Handle, Key, Label, LinkLabel, ListBox, ListItem, ListView, ListViewStyle, Memo, Menu,
+    MenuBarPreview, MenuItem, Modifiers, MonthCalendar, PageControl, PaletteItem, PalettePage,
+    Panel, PickList, Point, PropertyGrid, PropertyRow, RadioButton, ScrollBar, Shortcut, SpinEdit,
+    TabControl, TrackBar, TreeNode, TreeView, Ui, testing::Harness,
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -466,4 +470,684 @@ fn renders_in_both_built_in_schemes() {
     h.assert_snapshot("font_dialog_standard");
     h.ui().set_scheme(bevel::Scheme::windows_classic());
     h.assert_snapshot("font_dialog_classic");
+}
+
+// --- Accelerator priority in text controls ---------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq)]
+enum AccelMsg {
+    MenuUndo,
+    MenuRedo,
+    MenuCopy,
+    FormKey,
+}
+
+struct Accel<const FIRST: bool> {
+    form: FormId,
+    edit: Handle<Edit<AccelMsg>>,
+    memo: Handle<Memo<AccelMsg>>,
+    spin: Handle<SpinEdit<AccelMsg>>,
+    log: Vec<AccelMsg>,
+}
+
+fn accel_menu() -> Menu<AccelMsg> {
+    Menu::new().submenu(
+        "&Edit",
+        Menu::new()
+            .item(
+                MenuItem::new("&Undo")
+                    .shortcut(Shortcut::command('z'))
+                    .on_click(AccelMsg::MenuUndo),
+            )
+            .item(
+                MenuItem::new("&Redo")
+                    .shortcut(Shortcut::command('y'))
+                    .on_click(AccelMsg::MenuRedo),
+            )
+            .item(
+                MenuItem::new("&Copy")
+                    .shortcut(Shortcut::command('c'))
+                    .on_click(AccelMsg::MenuCopy),
+            ),
+    )
+}
+
+fn is_command_shift_z(event: &bevel::KeyEvent) -> bool {
+    let command = if cfg!(target_os = "macos") {
+        event.modifiers.logo
+    } else {
+        event.modifiers.ctrl
+    };
+    event.pressed && command && event.modifiers.shift && event.key == Key::Char('z')
+}
+
+impl<const FIRST: bool> Application for Accel<FIRST> {
+    type Message = AccelMsg;
+
+    fn init(ui: &mut Ui<AccelMsg>) -> Self {
+        ui.set_font(bevel::Font::from_bytes(FONT).expect("valid font"));
+        let mut form = ui
+            .form()
+            .caption("Accelerators")
+            .position(10, 10)
+            .size(360, 240)
+            .menu(accel_menu())
+            .accelerators_first(FIRST)
+            .on_key(|event| is_command_shift_z(event).then_some(AccelMsg::FormKey));
+        let edit = form.add(Edit::new("abc").bounds(8, 8, 180, 21));
+        let memo = form.add(Memo::new("xyz").bounds(8, 36, 180, 80));
+        let spin = form.add(SpinEdit::new().value(5).bounds(200, 8, 121, 21));
+        form.add(
+            Button::new("Cancel")
+                .cancel(true)
+                .bounds(200, 40, 75, 25)
+                .on_click(AccelMsg::FormKey),
+        );
+        let form = form.id();
+        Self {
+            form,
+            edit,
+            memo,
+            spin,
+            log: Vec::new(),
+        }
+    }
+
+    fn update(&mut self, message: AccelMsg, _ui: &mut Ui<AccelMsg>) {
+        self.log.push(message);
+    }
+}
+
+fn accel_harness<const FIRST: bool>() -> Harness<Accel<FIRST>> {
+    Harness::new(400, 280).expect("a GPU adapter")
+}
+
+/// Default (accelerators_first off): a focused Edit or Memo keeps Ctrl+Z and Ctrl+C; the
+/// menu with matching shortcuts does not fire.
+#[test]
+fn accelerators_run_after_text_controls_by_default() {
+    let mut h = accel_harness::<false>();
+    let (edit, memo, spin) = (h.app().edit, h.app().memo, h.app().spin);
+    let command = command();
+    h.focus_widget(edit);
+    h.press_key(Key::End, Modifiers::NONE);
+    h.type_text("d");
+    assert_eq!(h.ui()[edit].text(), "abcd");
+    h.press_key(Key::Char('z'), command);
+    assert_eq!(h.ui()[edit].text(), "abc", "the edit's local undo ran");
+    assert!(h.app().log.is_empty(), "the menu Undo did not fire");
+    h.ui()[edit].select(0, 3);
+    h.press_key(Key::Char('c'), command);
+    assert_eq!(h.clipboard(), "abc");
+    assert!(h.app().log.is_empty(), "the menu Copy did not fire");
+
+    h.focus_widget(memo);
+    h.press_key(Key::End, Modifiers::NONE);
+    h.type_text("d");
+    h.press_key(Key::Char('z'), command);
+    assert_eq!(h.ui()[memo].text(), "xyz", "the memo's local undo ran");
+    assert!(h.app().log.is_empty());
+
+    h.focus_widget(spin);
+    h.press_key(Key::Char('z'), command);
+    assert!(h.app().log.is_empty(), "the spin edit kept Ctrl+Z local");
+}
+
+/// With accelerators_first(true), Ctrl+Z and Ctrl+Y reach the menu before a focused text
+/// control, while clipboard keys and plain typing stay local.
+#[test]
+fn accelerators_first_routes_undo_to_the_menu() {
+    let mut h = accel_harness::<true>();
+    let (edit, memo, spin) = (h.app().edit, h.app().memo, h.app().spin);
+    let command = command();
+    h.focus_widget(edit);
+    h.press_key(Key::End, Modifiers::NONE);
+    h.type_text("d");
+    assert_eq!(h.ui()[edit].text(), "abcd");
+    h.press_key(Key::Char('z'), command);
+    assert_eq!(h.app().log, [AccelMsg::MenuUndo]);
+    assert_eq!(h.ui()[edit].text(), "abcd", "the edit's undo was skipped");
+    h.press_key(Key::Char('y'), command);
+    assert_eq!(h.app().log, [AccelMsg::MenuUndo, AccelMsg::MenuRedo]);
+
+    // Ctrl+Shift+Z has no menu shortcut, so the form's on_key handler gets it before the
+    // edit's local undo.
+    let shift_command = Modifiers {
+        shift: true,
+        ..command
+    };
+    h.press_key(Key::Char('z'), shift_command);
+    assert_eq!(
+        h.app().log,
+        [AccelMsg::MenuUndo, AccelMsg::MenuRedo, AccelMsg::FormKey]
+    );
+    assert_eq!(h.ui()[edit].text(), "abcd");
+
+    // Ctrl+C stays with the edit even though the menu has a Copy shortcut.
+    h.ui()[edit].select(0, 4);
+    h.set_clipboard("");
+    h.press_key(Key::Char('c'), command);
+    assert_eq!(h.clipboard(), "abcd");
+    assert_eq!(h.app().log.len(), 3, "the menu Copy did not fire");
+
+    // Plain typing still goes to the edit.
+    h.press_key(Key::End, Modifiers::NONE);
+    h.type_text("e");
+    assert_eq!(h.ui()[edit].text(), "abcde");
+    assert_eq!(h.app().log.len(), 3);
+
+    // A Memo gets the same rule.
+    h.focus_widget(memo);
+    h.press_key(Key::End, Modifiers::NONE);
+    h.type_text("d");
+    h.press_key(Key::Char('z'), command);
+    assert_eq!(h.app().log.last(), Some(&AccelMsg::MenuUndo));
+    assert_eq!(h.ui()[memo].text(), "xyzd");
+
+    // SpinEdit's embedded edit also gives way while accelerators_first is on.
+    h.focus_widget(spin);
+    h.press_key(Key::Char('z'), command);
+    assert_eq!(h.app().log.last(), Some(&AccelMsg::MenuUndo));
+}
+
+/// With accelerators_first on but no matching menu shortcut or form handler, the text
+/// control's own undo still runs.
+#[test]
+fn accelerators_first_falls_back_to_local_undo_when_nothing_matches() {
+    let mut h = accel_harness::<true>();
+    let (form, edit) = (h.app().form, h.app().edit);
+    let command = command();
+    h.focus_widget(edit);
+    h.press_key(Key::End, Modifiers::NONE);
+    h.type_text("d");
+    h.ui().set_menu(form, None);
+    h.press_key(Key::Char('z'), command);
+    assert_eq!(h.ui()[edit].text(), "abc", "the edit's local undo ran");
+    assert!(h.app().log.is_empty());
+}
+
+// --- Esc reaches the focused widget, then the form, then the cancel button ---------------
+
+#[derive(Debug, Clone, PartialEq)]
+enum EscMsg {
+    Clear,
+    FormEscape,
+    Cancel,
+}
+
+struct EscEdit {
+    edit: Handle<Edit<EscMsg>>,
+    log: Vec<EscMsg>,
+}
+
+impl Application for EscEdit {
+    type Message = EscMsg;
+
+    fn init(ui: &mut Ui<EscMsg>) -> Self {
+        ui.set_font(bevel::Font::from_bytes(FONT).expect("valid font"));
+        let mut form = ui
+            .form()
+            .caption("Esc edit")
+            .position(10, 10)
+            .size(260, 120)
+            .on_key(|event| {
+                (event.pressed && event.key == Key::Escape).then_some(EscMsg::FormEscape)
+            });
+        let edit = form.add(
+            Edit::new("filter")
+                .on_escape(EscMsg::Clear)
+                .bounds(8, 8, 160, 21),
+        );
+        form.add(
+            Button::new("Cancel")
+                .cancel(true)
+                .bounds(8, 60, 75, 25)
+                .on_click(EscMsg::Cancel),
+        );
+        Self {
+            edit,
+            log: Vec::new(),
+        }
+    }
+
+    fn update(&mut self, message: EscMsg, ui: &mut Ui<EscMsg>) {
+        if message == EscMsg::Clear {
+            ui[self.edit].set_text("");
+        }
+        self.log.push(message);
+    }
+}
+
+struct EscForm {
+    edit: Handle<Edit<EscMsg>>,
+    log: Vec<EscMsg>,
+}
+
+impl Application for EscForm {
+    type Message = EscMsg;
+
+    fn init(ui: &mut Ui<EscMsg>) -> Self {
+        ui.set_font(bevel::Font::from_bytes(FONT).expect("valid font"));
+        let mut form = ui
+            .form()
+            .caption("Esc form")
+            .position(10, 10)
+            .size(260, 120)
+            .on_key(|event| {
+                (event.pressed && event.key == Key::Escape).then_some(EscMsg::FormEscape)
+            });
+        let edit = form.add(Edit::new("plain").bounds(8, 8, 160, 21));
+        form.add(
+            Button::new("Cancel")
+                .cancel(true)
+                .bounds(8, 60, 75, 25)
+                .on_click(EscMsg::Cancel),
+        );
+        Self {
+            edit,
+            log: Vec::new(),
+        }
+    }
+
+    fn update(&mut self, message: EscMsg, _ui: &mut Ui<EscMsg>) {
+        self.log.push(message);
+    }
+}
+
+/// Esc goes to the focused Edit's `on_escape` before the form handler and the Cancel button.
+#[test]
+fn edit_on_escape_handles_esc_before_the_form_and_cancel_button() {
+    let mut h = Harness::<EscEdit>::new(300, 160).expect("a GPU adapter");
+    let edit = h.app().edit;
+    assert!(h.has_focus(edit));
+    h.press_key(Key::Escape, Modifiers::NONE);
+    assert_eq!(h.app().log, [EscMsg::Clear]);
+    assert_eq!(h.ui()[edit].text(), "", "the app cleared the filter");
+}
+
+/// When the focused Edit declines Esc, the form's `on_key` handler gets it before the
+/// dialog's Cancel button.
+#[test]
+fn form_on_key_handles_esc_before_the_cancel_button() {
+    let mut h = Harness::<EscForm>::new(300, 160).expect("a GPU adapter");
+    let edit = h.app().edit;
+    assert!(h.has_focus(edit));
+    h.press_key(Key::Escape, Modifiers::NONE);
+    assert_eq!(h.app().log, [EscMsg::FormEscape]);
+}
+
+struct EscMemo {
+    memo: Handle<Memo<EscMsg>>,
+    log: Vec<EscMsg>,
+}
+
+impl Application for EscMemo {
+    type Message = EscMsg;
+
+    fn init(ui: &mut Ui<EscMsg>) -> Self {
+        ui.set_font(bevel::Font::from_bytes(FONT).expect("valid font"));
+        let mut form = ui
+            .form()
+            .caption("Esc memo")
+            .position(10, 10)
+            .size(260, 140);
+        let memo = form.add(
+            Memo::new("notes")
+                .on_key(|event| {
+                    (event.pressed && event.key == Key::Escape).then_some(EscMsg::Clear)
+                })
+                .bounds(8, 8, 180, 80),
+        );
+        form.add(
+            Button::new("Cancel")
+                .cancel(true)
+                .bounds(8, 96, 75, 25)
+                .on_click(EscMsg::Cancel),
+        );
+        Self {
+            memo,
+            log: Vec::new(),
+        }
+    }
+
+    fn update(&mut self, message: EscMsg, _ui: &mut Ui<EscMsg>) {
+        self.log.push(message);
+    }
+}
+
+/// A Memo's own `on_key` hook sees Esc before the form and the cancel button.
+#[test]
+fn memo_on_key_handles_esc_before_the_cancel_button() {
+    let mut h = Harness::<EscMemo>::new(300, 180).expect("a GPU adapter");
+    let memo = h.app().memo;
+    assert!(h.has_focus(memo));
+    h.press_key(Key::Escape, Modifiers::NONE);
+    assert_eq!(h.app().log, [EscMsg::Clear]);
+}
+
+/// Nobody handling Esc still clicks the cancel button, as before.
+#[test]
+fn esc_still_clicks_cancel_when_nobody_handles_it() {
+    let mut h = harness();
+    let name = h.app().name;
+    h.focus_widget(name);
+    press(&mut h, Key::Escape);
+    assert_eq!(h.app().log, [Msg::Cancel]);
+}
+
+// --- Esc on every focusable idle widget clicks the dialog's Cancel button ------------------
+
+#[derive(Debug, Clone, PartialEq)]
+enum EscCancelMsg {
+    Ok,
+    Cancel,
+}
+
+struct EscCancel {
+    log: Vec<EscCancelMsg>,
+}
+
+impl Application for EscCancel {
+    type Message = EscCancelMsg;
+
+    fn init(ui: &mut Ui<EscCancelMsg>) -> Self {
+        ui.set_font(bevel::Font::from_bytes(FONT).expect("valid font"));
+        Self { log: Vec::new() }
+    }
+
+    fn update(&mut self, message: EscCancelMsg, _ui: &mut Ui<EscCancelMsg>) {
+        self.log.push(message);
+    }
+}
+
+fn check_esc_clicks_cancel<W: bevel::Widget<EscCancelMsg>>(
+    h: &mut Harness<EscCancel>,
+    name: &str,
+    widget: W,
+) {
+    let (form, widget) = {
+        let mut form = h
+            .ui()
+            .form()
+            .caption(name)
+            .position(0, 0)
+            .size(640, 480)
+            .border(BorderStyle::Dialog);
+        let widget = form.add(widget);
+        form.add(
+            Button::new("OK")
+                .default(true)
+                .on_click(EscCancelMsg::Ok)
+                .bounds(440, 430, 75, 25),
+        );
+        form.add(
+            Button::new("Cancel")
+                .cancel(true)
+                .on_click(EscCancelMsg::Cancel)
+                .bounds(520, 430, 75, 25),
+        );
+        (form.id(), widget)
+    };
+    h.render();
+    h.focus_widget(widget);
+    assert!(h.has_focus(widget), "{name}: the widget can take focus");
+    let before = h.app().log.len();
+    h.press_key(Key::Escape, Modifiers::NONE);
+    let new = &h.app().log[before..];
+    assert_eq!(
+        new,
+        [EscCancelMsg::Cancel],
+        "{name}: idle Esc must reach the Cancel button"
+    );
+    h.ui().close(form);
+    h.render();
+}
+
+#[derive(Clone, Copy)]
+enum EscWidget {
+    Button,
+    CheckBox,
+    RadioButton,
+    ComboBoxDropDown,
+    ComboBoxDropDownList,
+    ListBox,
+    ListViewReport,
+    ListViewLargeIcon,
+    TreeView,
+    Grid,
+    PropertyGrid,
+    DateTimePickerDate,
+    DateTimePickerTime,
+    MonthCalendar,
+    SpinEdit,
+    Memo,
+    Edit,
+    TabControl,
+    PageControl,
+    TrackBar,
+    ScrollBar,
+    LinkLabel,
+    Canvas,
+    DockHost,
+    ComponentPalette,
+    MenuBarPreview,
+    PickList,
+}
+
+impl EscWidget {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Button => "Button",
+            Self::CheckBox => "CheckBox",
+            Self::RadioButton => "RadioButton",
+            Self::ComboBoxDropDown => "ComboBox (DropDown)",
+            Self::ComboBoxDropDownList => "ComboBox (DropDownList)",
+            Self::ListBox => "ListBox",
+            Self::ListViewReport => "ListView (Report)",
+            Self::ListViewLargeIcon => "ListView (LargeIcon)",
+            Self::TreeView => "TreeView",
+            Self::Grid => "Grid",
+            Self::PropertyGrid => "PropertyGrid",
+            Self::DateTimePickerDate => "DateTimePicker (date)",
+            Self::DateTimePickerTime => "DateTimePicker (time)",
+            Self::MonthCalendar => "MonthCalendar",
+            Self::SpinEdit => "SpinEdit",
+            Self::Memo => "Memo",
+            Self::Edit => "Edit",
+            Self::TabControl => "TabControl",
+            Self::PageControl => "PageControl",
+            Self::TrackBar => "TrackBar",
+            Self::ScrollBar => "ScrollBar",
+            Self::LinkLabel => "LinkLabel",
+            Self::Canvas => "Canvas",
+            Self::DockHost => "DockHost",
+            Self::ComponentPalette => "ComponentPalette",
+            Self::MenuBarPreview => "MenuBarPreview",
+            Self::PickList => "PickList",
+        }
+    }
+}
+
+/// Every idle focusable control declines plain Esc, so a dialog with a Cancel button still
+/// cancels on Esc.
+#[test]
+fn esc_clicks_cancel_for_every_focusable_widget_when_idle() {
+    let mut h = Harness::<EscCancel>::new(680, 520).expect("a GPU adapter");
+    for case in [
+        EscWidget::Button,
+        EscWidget::CheckBox,
+        EscWidget::RadioButton,
+        EscWidget::ComboBoxDropDown,
+        EscWidget::ComboBoxDropDownList,
+        EscWidget::ListBox,
+        EscWidget::ListViewReport,
+        EscWidget::ListViewLargeIcon,
+        EscWidget::TreeView,
+        EscWidget::Grid,
+        EscWidget::PropertyGrid,
+        EscWidget::DateTimePickerDate,
+        EscWidget::DateTimePickerTime,
+        EscWidget::MonthCalendar,
+        EscWidget::SpinEdit,
+        EscWidget::Memo,
+        EscWidget::Edit,
+        EscWidget::TabControl,
+        EscWidget::PageControl,
+        EscWidget::TrackBar,
+        EscWidget::ScrollBar,
+        EscWidget::LinkLabel,
+        EscWidget::Canvas,
+        EscWidget::DockHost,
+        EscWidget::ComponentPalette,
+        EscWidget::MenuBarPreview,
+        EscWidget::PickList,
+    ] {
+        match case {
+            EscWidget::Button => {
+                check_esc_clicks_cancel(&mut h, case.name(), Button::new("Target"))
+            }
+            EscWidget::CheckBox => {
+                check_esc_clicks_cancel(&mut h, case.name(), CheckBox::new("Target"))
+            }
+            EscWidget::RadioButton => {
+                check_esc_clicks_cancel(&mut h, case.name(), RadioButton::new("Target"))
+            }
+            EscWidget::ComboBoxDropDown => check_esc_clicks_cancel(
+                &mut h,
+                case.name(),
+                ComboBox::new()
+                    .style(ComboStyle::DropDown)
+                    .items(["One", "Two"]),
+            ),
+            EscWidget::ComboBoxDropDownList => check_esc_clicks_cancel(
+                &mut h,
+                case.name(),
+                ComboBox::new()
+                    .style(ComboStyle::DropDownList)
+                    .items(["One", "Two"])
+                    .selected(0),
+            ),
+            EscWidget::ListBox => check_esc_clicks_cancel(
+                &mut h,
+                case.name(),
+                ListBox::new().items(["One", "Two"]).selected(0),
+            ),
+            EscWidget::ListViewReport => check_esc_clicks_cancel(
+                &mut h,
+                case.name(),
+                ListView::new()
+                    .column(Column::new("Name").width(120))
+                    .items([ListItem::new("One").subitem("1")]),
+            ),
+            EscWidget::ListViewLargeIcon => check_esc_clicks_cancel(
+                &mut h,
+                case.name(),
+                ListView::new()
+                    .style(ListViewStyle::LargeIcon)
+                    .items([ListItem::new("One"), ListItem::new("Two")]),
+            ),
+            EscWidget::TreeView => check_esc_clicks_cancel(
+                &mut h,
+                case.name(),
+                TreeView::new().root(TreeNode::new("Root")),
+            ),
+            EscWidget::Grid => check_esc_clicks_cancel(
+                &mut h,
+                case.name(),
+                Grid::new()
+                    .column(GridColumn::new("Name").width(100))
+                    .virtual_cells(2, |_, _| "cell".to_owned()),
+            ),
+            EscWidget::PropertyGrid => check_esc_clicks_cancel(
+                &mut h,
+                case.name(),
+                PropertyGrid::new().row(PropertyRow::text("Name", "Value")),
+            ),
+            EscWidget::DateTimePickerDate => check_esc_clicks_cancel(
+                &mut h,
+                case.name(),
+                DateTimePicker::new(DtpStyle::ShortDate),
+            ),
+            EscWidget::DateTimePickerTime => {
+                check_esc_clicks_cancel(&mut h, case.name(), DateTimePicker::new(DtpStyle::Time))
+            }
+            EscWidget::MonthCalendar => {
+                check_esc_clicks_cancel(&mut h, case.name(), MonthCalendar::new())
+            }
+            EscWidget::SpinEdit => {
+                check_esc_clicks_cancel(&mut h, case.name(), SpinEdit::new().value(5))
+            }
+            EscWidget::Memo => check_esc_clicks_cancel(&mut h, case.name(), Memo::new("text")),
+            EscWidget::Edit => check_esc_clicks_cancel(&mut h, case.name(), Edit::new("text")),
+            EscWidget::TabControl => {
+                check_esc_clicks_cancel(&mut h, case.name(), TabControl::new())
+            }
+            EscWidget::PageControl => {
+                check_esc_clicks_cancel(&mut h, case.name(), PageControl::new())
+            }
+            EscWidget::TrackBar => {
+                check_esc_clicks_cancel(&mut h, case.name(), TrackBar::horizontal())
+            }
+            EscWidget::ScrollBar => {
+                check_esc_clicks_cancel(&mut h, case.name(), ScrollBar::vertical())
+            }
+            EscWidget::LinkLabel => {
+                check_esc_clicks_cancel(&mut h, case.name(), LinkLabel::new("A link"))
+            }
+            EscWidget::Canvas => {
+                check_esc_clicks_cancel(&mut h, case.name(), Canvas::new().focusable(true))
+            }
+            EscWidget::DockHost => check_esc_clicks_cancel(&mut h, case.name(), DockHost::new()),
+            EscWidget::ComponentPalette => check_esc_clicks_cancel(
+                &mut h,
+                case.name(),
+                ComponentPalette::new()
+                    .pages([PalettePage::new("Standard").component(PaletteItem::new("Button"))]),
+            ),
+            EscWidget::MenuBarPreview => {
+                let mut preview = MenuBarPreview::<EscCancelMsg>::new();
+                preview
+                    .set_menu(Menu::new().item(MenuItem::new("&Item").on_click(EscCancelMsg::Ok)));
+                preview.set_selection(Some(vec![0]));
+                check_esc_clicks_cancel(&mut h, case.name(), preview)
+            }
+            EscWidget::PickList => check_esc_clicks_cancel(&mut h, case.name(), PickList::new()),
+        }
+    }
+}
+
+/// A SpinEdit consumes Esc only while its edit text differs from the committed value.
+#[test]
+fn spin_edit_escape_reverts_text_then_falls_through_to_cancel() {
+    let mut h = Harness::<EscCancel>::new(680, 520).expect("a GPU adapter");
+    let (form, spin) = {
+        let mut form = h
+            .ui()
+            .form()
+            .caption("Spin Esc")
+            .position(0, 0)
+            .size(320, 160)
+            .border(BorderStyle::Dialog);
+        let spin = form.add(SpinEdit::new().value(5).bounds(8, 8, 121, 21));
+        form.add(
+            Button::new("Cancel")
+                .cancel(true)
+                .on_click(EscCancelMsg::Cancel)
+                .bounds(8, 80, 75, 25),
+        );
+        (form.id(), spin)
+    };
+    h.render();
+    h.focus_widget(spin);
+    h.type_text("9");
+    h.press_key(Key::Escape, Modifiers::NONE);
+    assert!(h.app().log.is_empty(), "reverted text consumes Esc");
+    h.press_key(Key::Escape, Modifiers::NONE);
+    assert_eq!(
+        h.app().log,
+        [EscCancelMsg::Cancel],
+        "with nothing to revert Esc clicks Cancel"
+    );
+    h.ui().close(form);
+    h.render();
 }

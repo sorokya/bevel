@@ -90,8 +90,10 @@ ui[list].select(Some(0));
 ```
 
 Styles are `Report` (default), `LargeIcon`, `SmallIcon` and `List`. `set_sort_indicator`
-shows the header arrow; `selected_rows` and `selection` report the selection. Rows can also
-carry an image in a subitem column (`subitem_image`) and a bold caption (`bold`).
+shows the header arrow; `selected_rows` and `selection` report the selection. `select` scrolls
+the row into view immediately, and `ensure_visible(row)` does the same without changing the
+selection; both are silent. Rows can also carry an image in a subitem column
+(`subitem_image`) and a bold caption (`bold`).
 
 `hit_test(point, font, metrics)` returns the row under a widget-relative point, for custom
 hit testing. `on_context_menu(|row, point| ...)` reports the row and widget-relative point
@@ -154,7 +156,9 @@ ui[grid].set_sort_indicator(Some((1, false)));
 `GridColumn` controls width, alignment and edit style (`GridEdit::Text`, `None`, `Check`,
 `Combo` or `App`; `.check()`, `.read_only()`, `.combo(...)`, `.app_edit()` and `.edit(...)`
 are the shortcuts). `set_cells` takes any iterator of rows (`Vec<String>` per row); `rows`,
-`cols`, `caret`, `selection` and `select` are the query/setter pair. `on_select` receives
+`cols`, `caret`, `selection` and `select` are the query/setter pair. `select` scrolls the cell
+into view immediately (clamping past the end), and `ensure_visible((row, column))` scrolls a
+cell into view without changing the selection; both are silent. `on_select` receives
 `(row, column)`, `on_edit` `(row, column, text)` and `on_header_click` the column.
 `set_insert_row` draws the insert row and `GridRowDetail` supplies an expandable detail row.
 

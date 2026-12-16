@@ -6,8 +6,8 @@
 
 use bevel::{
     Application, Bevel, ComboBox, ComboStyle, DirtyMarker, DockHost, DockLayout, DockPanel,
-    DockPanelState, DockSide, Handle, Key, Label, Memo, Modifiers, MouseButton, Panel, Point, Rect,
-    Ui, testing::Harness,
+    DockPanelState, DockSide, Edit, Handle, Key, Label, Memo, Modifiers, MouseButton, Panel, Point,
+    Rect, Ui, testing::Harness,
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -1404,4 +1404,92 @@ fn the_document_strip_with_a_dirty_tab_and_open_list_renders_in_every_theme() {
     h.ui()
         .set_theme(bevel::Theme::vista().expect("Vista is embedded"));
     h.assert_snapshot("dock_docs_menu_vista");
+}
+
+// --- Activation makes the panel visible before on_activate --------------------------------
+
+#[derive(Debug, Clone, PartialEq)]
+enum FocusMsg {
+    Activate(String),
+    Other,
+}
+
+struct FocusDock {
+    host: Handle<DockHost<FocusMsg>>,
+    cpp_edit: Handle<Edit<FocusMsg>>,
+    header_edit: Handle<Edit<FocusMsg>>,
+    activation_focus: Vec<(String, bool)>,
+}
+
+impl Application for FocusDock {
+    type Message = FocusMsg;
+
+    fn init(ui: &mut Ui<FocusMsg>) -> Self {
+        ui.set_font(bevel::Font::from_bytes(FONT).expect("valid font"));
+        let mut form = ui
+            .form()
+            .caption("Focus dock")
+            .position(4, 4)
+            .size(620, 440);
+        let host = form.add(
+            DockHost::new()
+                .on_activate(|id| FocusMsg::Activate(id.to_owned()))
+                .on_layout_changed(|| FocusMsg::Other),
+        );
+        let (_, cpp_edit) = form.ui().dock_document(
+            host,
+            DockPanel::new("Unit1.cpp").id("cpp"),
+            Edit::new("cpp"),
+        );
+        let (_, header_edit) = form.ui().dock_document(
+            host,
+            DockPanel::new("Unit1.h").id("header"),
+            Edit::new("header"),
+        );
+        Self {
+            host,
+            cpp_edit,
+            header_edit,
+            activation_focus: Vec::new(),
+        }
+    }
+
+    fn update(&mut self, message: FocusMsg, ui: &mut Ui<FocusMsg>) {
+        if let FocusMsg::Activate(id) = message {
+            let target = if id == "header" {
+                self.header_edit
+            } else {
+                self.cpp_edit
+            };
+            ui.focus(target);
+            self.activation_focus.push((id, ui.has_focus(target)));
+        }
+    }
+}
+
+#[test]
+fn dock_activation_shows_the_new_document_before_on_activate() {
+    let mut h = Harness::<FocusDock>::new(640, 460).expect("a GPU adapter");
+    let (host, cpp_edit, header_edit) = (h.app().host, h.app().cpp_edit, h.app().header_edit);
+    h.ui().focus(host);
+    h.press_key(Key::Tab, Modifiers::CTRL);
+    assert_eq!(
+        h.app().activation_focus.last(),
+        Some(&("header".to_owned(), true)),
+        "the app can focus a widget in the newly active document"
+    );
+    assert!(h.has_focus(header_edit));
+
+    // A document tab click follows the same order: layout, then the activation message.
+    h.render();
+    let host_rect = h.widget_rect(host).expect("the host is laid out");
+    let tab = h.ui()[host].tab_rect("cpp").expect("the cpp tab");
+    let point = host_rect.origin() + tab.origin() + Point::new(tab.width / 2, tab.height / 2);
+    h.click(point);
+    assert_eq!(
+        h.app().activation_focus.last(),
+        Some(&("cpp".to_owned(), true)),
+        "clicking a tab activates it before reporting"
+    );
+    assert!(h.has_focus(cpp_edit));
 }

@@ -80,7 +80,10 @@ Msg::CloseRequested(id) => {
 }
 ```
 
-- `on_activate(|id| ...)` when a pane or document is activated.
+- `on_activate(|id| ...)` when a pane or document is activated. The newly active panel is
+  already visible (its layout has been applied), so the handler can call `Ui::focus` on a
+  widget inside it synchronously, for example focusing a document's editor after Ctrl+Tab or
+  a tab click.
 - `on_state_changed(|id, state| ...)` with `DockPanelState::Docked`, `Floating` or
   `AutoHidden`.
 - `on_layout_changed(|| ...)` after a drop, splitter drag, close or pin, for persistence.
