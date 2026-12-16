@@ -65,6 +65,8 @@ x11rb = { version = "0.14", features = ["shape"] }
 
 [target.'cfg(windows)'.dependencies]
 accesskit_windows = { version = "0.35.3", optional = true }
+# `SystemParametersInfoW(SPI_GETWHEELSCROLLLINES)` for the default wheel lines per notch.
+windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen.workspace = true
@@ -73,4 +75,4 @@ wasm-bindgen-futures = "0.4"
 # buffer is a `js_sys::Uint8Array`). `js-sys` is wasm-bindgen's companion crate and was
 # already in the tree through `web-sys`; see the M6 platform-gaps notes.
 js-sys = "0.3"
-web-sys = { workspace = true, features = ["Blob", "Clipboard", "CompositionEvent", "console", "Document", "DomRect", "Element", "Event", "EventTarget", "File", "FileList", "HtmlCanvasElement", "HtmlElement", "HtmlTextAreaElement", "CssStyleDeclaration", "DataTransfer", "DragEvent", "KeyboardEvent", "KeyboardEventInit", "Navigator", "Window"] }
+web-sys = { workspace = true, features = ["Blob", "Clipboard", "CompositionEvent", "console", "Document", "DomRect", "Element", "Event", "EventTarget", "File", "FileList", "HtmlCanvasElement", "HtmlElement", "HtmlTextAreaElement", "CssStyleDeclaration", "DataTransfer", "DragEvent", "KeyboardEvent", "KeyboardEventInit", "Navigator", "WheelEvent", "Window"] }

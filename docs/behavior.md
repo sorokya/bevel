@@ -120,7 +120,7 @@ underlines until the keyboard is used (`WM_UPDATEUISTATE`, `WM_CHANGEUISTATE`,
 |---|---|---|---|---|
 | MO-001 | A widget that starts a drag keeps the pointer until the button is released, so a scroll bar's thumb and a track bar's slider follow it outside their bounds. | `SetCapture`/`ReleaseCapture` on `WM_LBUTTONDOWN`/`WM_LBUTTONUP`; VCL `OnMouseDown` capture | pass | `mo_001_drags_keep_the_mouse_captured` |
 | MO-002 | A held scroll-bar arrow repeats after an initial delay (200 ms), then at the repeat rate (50 ms). | The scroll bar's auto-repeat `WM_TIMER`; Wine's `SCROLL_...` timings | pass | `mo_002_scroll_arrow_auto_repeat_timing` |
-| MO-003 | One wheel notch scrolls the system's "lines per notch" setting, 3 by default. | `WM_MOUSEWHEEL`, `SPI_GETWHEELSCROLLLINES` | pass | `mo_003_the_wheel_scrolls_three_lines` |
+| MO-003 | One wheel notch scrolls the system's "lines per notch" setting, 3 by default. | `WM_MOUSEWHEEL`, `SPI_GETWHEELSCROLLLINES`; `Ui::set_wheel_lines` overrides it app-wide | pass | `mo_003_the_wheel_scrolls_three_lines` |
 | MO-004 | A second press within 500 ms and inside the 4 px double-click rectangle of the first is a double click. | `GetDoubleClickTime`, `SM_CXDOUBLECLK`/`SM_CYDOUBLECLK` | pass | `mo_004_double_click_time_and_distance` |
 
 ## Gaps

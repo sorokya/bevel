@@ -3510,7 +3510,7 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
             if event.horizontal {
                 return true;
             }
-            let lines = event.lines * crate::scroll::WHEEL_LINES;
+            let lines = event.lines;
             if state.scroll.set_pos(state.scroll.pos() - lines) {
                 cx.request_redraw();
             }

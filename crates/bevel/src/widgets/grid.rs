@@ -830,6 +830,12 @@ impl<M: 'static> Grid<M> {
         self.hscroll.pos()
     }
 
+    /// The first visible data row (the row at the top of the scrolled cell area). Zero when
+    /// the grid has no rows.
+    pub fn top_row(&self) -> usize {
+        self.row_at(self.scroll.pos()).unwrap_or(0)
+    }
+
     /// Scrolls `cell` into view immediately, without changing the selection or sending a
     /// message. The row and column are clamped past the end. Returns whether the scroll
     /// position changed.

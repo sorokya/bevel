@@ -465,8 +465,10 @@ pub struct PointerEvent {
 /// A turn of the mouse wheel, or a touchpad's two-finger scroll, as widgets get it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WheelEvent {
-    /// Lines (or, sideways, columns) to scroll. The vertical wheel is positive away from
-    /// the user, which scrolls up (`WM_MOUSEWHEEL`); the horizontal one is positive to the
+    /// Lines (or, sideways, columns) to scroll, already converted from notches using
+    /// [`Ui::wheel_lines`](crate::Ui::wheel_lines) and with fractional high-resolution
+    /// deltas accumulated across events. The vertical wheel is positive away from the
+    /// user, which scrolls up (`WM_MOUSEWHEEL`); the horizontal one is positive to the
     /// right, which scrolls right (`WM_MOUSEHWHEEL`).
     pub lines: i32,
     /// Whether this is the horizontal wheel: a tilt wheel, a sideways swipe, or Shift and
@@ -503,6 +505,9 @@ pub struct EventCx<'a, M> {
     pub(crate) widget_menu: Option<(crate::menu::Menu<M>, Rect, crate::popup::Placement)>,
     /// Whether the clipboard has text, for a built-in menu's Paste item.
     pub(crate) clipboard_has_text: bool,
+    /// Lines one mouse-wheel notch scrolls, copied from `Ui::wheel_lines` for widgets that
+    /// step by notches (a closed combo box).
+    pub(crate) wheel_lines: i32,
     /// Whether the active theme is Vista's; its edit controls have Ctrl+A, XP's do not.
     pub(crate) vista: bool,
     /// The active theme's layout metrics, or Classic's when no data theme is set.
@@ -535,6 +540,7 @@ impl<'a, M> EventCx<'a, M> {
             menu: None,
             widget_menu: None,
             clipboard_has_text: false,
+            wheel_lines: crate::scroll::DEFAULT_WHEEL_LINES,
             vista: false,
             metrics: ThemeMetrics::default(),
             widget_origin: Point::default(),

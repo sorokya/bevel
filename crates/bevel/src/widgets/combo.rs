@@ -60,6 +60,8 @@ pub struct ComboBox<M> {
     on_text: Option<Box<dyn Fn(String) -> M>>,
     /// A small picture before the closed field's text (the Look in folder glyph).
     leading_image: Option<Image>,
+    /// Lines of wheel movement not yet converted into selection steps while closed.
+    wheel_remainder: i32,
 }
 
 impl<M> std::fmt::Debug for ComboBox<M> {
@@ -105,6 +107,7 @@ impl<M: 'static> ComboBox<M> {
             on_change: None,
             on_text: None,
             leading_image: None,
+            wheel_remainder: 0,
         }
     }
 
@@ -852,11 +855,19 @@ impl<M: 'static> WidgetImpl<M> for ComboBox<M> {
         if !self.focused {
             return false;
         }
-        // One row per notch.
-        let key = if lines > 0 { Key::Up } else { Key::Down };
+        // One row per notch; fractional/high-resolution line events accumulate into whole
+        // notches rather than changing a row for every line.
+        let per_notch = cx.wheel_lines.max(1);
+        if (self.wheel_remainder > 0) != (lines > 0) {
+            self.wheel_remainder = 0;
+        }
+        self.wheel_remainder += lines;
+        let notches = self.wheel_remainder / per_notch;
+        self.wheel_remainder -= notches * per_notch;
+        let key = if notches > 0 { Key::Up } else { Key::Down };
         let press = KeyEvent::press(key, crate::input::Modifiers::NONE);
         let mut changed = false;
-        for _ in 0..(lines.abs() / crate::scroll::WHEEL_LINES).max(1) {
+        for _ in 0..notches.abs() {
             changed |= self.core.key(&press).is_some_and(|c| c.selection);
         }
         if changed {

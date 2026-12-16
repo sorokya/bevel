@@ -91,6 +91,9 @@ pub struct Ui<M> {
     /// Wakes the event loop; `None` in tests, where there is no event loop.
     pub(crate) proxy: Option<EventLoopProxy>,
     pub(crate) widgets: SlotMap<WidgetId, WidgetEntry<M>>,
+    /// The `DockHost` widgets in the tree, kept so pointer and timer sync does not scan
+    /// every widget in the app. Maintained on add and remove.
+    pub(crate) dock_hosts: Vec<WidgetId>,
     pub(crate) scheme: Scheme,
     /// The built-in strings apps can translate with [`Ui::set_strings`].
     pub(crate) strings: crate::strings::Strings,
@@ -118,6 +121,13 @@ pub struct Ui<M> {
     /// Whether a focused text control's caret blinks. Apps can turn the blink off for
     /// deterministic screenshots; the caret then stays on.
     pub(crate) caret_blink: bool,
+    /// Lines (or columns) one mouse-wheel notch scrolls; 3 by default, or the OS setting
+    /// where one is available. Set with [`Ui::set_wheel_lines`].
+    pub(crate) wheel_lines: i32,
+    /// Where the pointer currently is, in the form client area or over an open popup. The
+    /// platform layer updates it; dock flyouts use it to keep open over child widgets and
+    /// popups.
+    pub(crate) pointer_target: PointerTarget,
     /// Flat command bars, or the theme's native menus and toolbars (the default).
     pub(crate) command_bar_style: CommandBarStyle,
     /// The images menu items address with [`MenuItem::image`](crate::MenuItem::image).
@@ -221,6 +231,17 @@ pub(crate) struct DragSession {
     pub data: DragData,
     /// What the current target would do with the payload.
     pub effect: DropEffect,
+}
+
+/// Where the pointer is for widgets that track hover across child widgets and popups.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PointerTarget {
+    /// No form client area or popup is under the pointer.
+    None,
+    /// The pointer is in `form`'s client area at `point` (form client coordinates).
+    Form { form: FormId, point: Point },
+    /// The pointer is over the open popup `id`.
+    Popup(crate::popup::PopupId),
 }
 
 /// How a widget got the focus.
@@ -454,6 +475,7 @@ impl<M: Send + 'static> Ui<M> {
             inbox: Arc::default(),
             proxy,
             widgets: SlotMap::with_key(),
+            dock_hosts: Vec::new(),
             scheme: Scheme::default(),
             strings: crate::strings::Strings::default(),
             locale: crate::strings::Locale::default(),
@@ -468,6 +490,9 @@ impl<M: Send + 'static> Ui<M> {
             theme_uploads: 0,
             keyboard_cues: KeyboardCues::default(),
             caret_blink: true,
+            wheel_lines: crate::scroll::os_wheel_lines()
+                .unwrap_or(crate::scroll::DEFAULT_WHEEL_LINES),
+            pointer_target: PointerTarget::None,
             command_bar_style: CommandBarStyle::Native,
             menu_images: None,
             dirty: true,
@@ -1040,6 +1065,22 @@ impl<M: Send + 'static> Ui<M> {
         self.caret_blink
     }
 
+    /// How many lines (or rows) one mouse-wheel notch scrolls. The default is 3, or the
+    /// system setting (`SPI_GETWHEELSCROLLLINES`) on Windows where the OS exposes one.
+    pub fn wheel_lines(&self) -> i32 {
+        self.wheel_lines
+    }
+
+    /// Sets how many lines one mouse-wheel notch scrolls, silently. Values below 1 are
+    /// clamped to 1. High-resolution and touchpad wheel deltas accumulate fractionally and
+    /// are converted to these lines before they reach a widget.
+    ///
+    /// This is an app-wide setting: every scrolling widget (ListBox, ListView, TreeView,
+    /// Grid, Memo, ScrollBox, ComboBox, PickList, ScrollBar) uses it for a whole notch.
+    pub fn set_wheel_lines(&mut self, lines: i32) {
+        self.wheel_lines = lines.max(1);
+    }
+
     /// Whether menu shortcuts and a form's `on_key` handler run before a focused text
     /// control's keys in `form` (see [`FormBuilder::accelerators_first`]). Off by default.
     pub fn accelerators_first(&self, form: FormId) -> bool {
@@ -1147,6 +1188,7 @@ impl<M: Send + 'static> Ui<M> {
         let band = any
             .downcast_ref::<crate::ToolBar<M>>()
             .and_then(crate::ToolBar::band_spec);
+        let is_dock_host = any.is::<crate::DockHost<M>>();
         let id = self.widgets.insert(WidgetEntry {
             form,
             parent,
@@ -1155,6 +1197,9 @@ impl<M: Send + 'static> Ui<M> {
             rect: Rect::default(),
             context_menu: None,
         });
+        if is_dock_host {
+            self.dock_hosts.push(id);
+        }
         {
             let Self {
                 widgets,
@@ -1253,6 +1298,7 @@ impl<M: Send + 'static> Ui<M> {
         for id in &removed {
             self.widgets.remove(*id);
         }
+        self.dock_hosts.retain(|id| !removed_set.contains(id));
 
         // Move the focus away from anything destroyed.
         let mut refocus = Vec::new();
@@ -3025,6 +3071,7 @@ impl<M: Send + 'static> Ui<M> {
             });
             self.timers
                 .retain(|(_, widget)| !removed_widgets.contains(widget));
+            self.dock_hosts.retain(|id| !removed_widgets.contains(id));
             if self
                 .drag_press
                 .is_some_and(|press| removed_widgets.contains(&press.widget))
@@ -3268,6 +3315,9 @@ impl<M: Send + 'static> Ui<M> {
         }
         self.caret_moved = true;
         self.request_redraw(form);
+        // A flyout stays open while the keyboard focus is inside it and closes when the
+        // focus leaves it for another widget.
+        self.sync_dock_flyouts(false);
     }
 
     /// Scrolls the widget's scroll box parents to show it (VCL's `AutoScrollInView`).
@@ -3292,6 +3342,7 @@ impl<M: Send + 'static> Ui<M> {
     /// Runs the timers due at `now` (widget timers and the menu's submenu delay). Returns
     /// when the next one is due.
     pub(crate) fn fire_timers(&mut self, now: web_time::Instant) -> Option<web_time::Instant> {
+        self.sync_dock_flyouts(false);
         self.fire_tooltip_timers(now);
         let menu = self.menu_timer(now);
         let due: Vec<WidgetId> = self
@@ -3404,6 +3455,7 @@ impl<M: Send + 'static> Ui<M> {
         cx.strings = &self.strings;
         cx.locale = &self.locale;
         cx.clipboard_has_text = self.clipboard_has_text;
+        cx.wheel_lines = self.wheel_lines;
         cx.vista = self
             .theme
             .as_ref()

@@ -147,6 +147,15 @@ ui.set_widget_context_menu(edit, None);
 A form-level `on_context_menu` still takes precedence over both the widget's own menu and
 its built-in menu, as it did before.
 
+## Mouse wheel
+
+`Ui::wheel_lines()` is the app-wide lines-per-notch setting: 3 by default, or the Windows
+`SPI_GETWHEELSCROLLLINES` system value where available. Change it silently with
+`Ui::set_wheel_lines(n)`; every scrolling widget follows the same setting (see
+[lists](lists.md#mouse-wheel)). High-resolution smooth deltas are accumulated into whole
+lines before they reach a widget, and `Canvas`/`Viewport` receive `MouseKind::Wheel(lines)`
+or `HorizontalWheel(columns)` in those lines.
+
 ## IME and dead keys
 
 A dead key (for example `´` followed by `e`) arrives on X11, Wayland and Windows already

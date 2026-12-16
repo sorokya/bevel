@@ -29,8 +29,10 @@ fn increment_counts_clicks() {
 
 ## Input
 
-- Pointer: `pointer_move`, `pointer_enter`, `pointer_down`, `pointer_up`, `click`,
-  `right_click`, `double_click`, `drag(from, to)`, `wheel` and `hwheel` (by notches),
+- Pointer: `pointer_move`, `pointer_enter`, `pointer_leave`, `pointer_down`, `pointer_up`,
+  `click`, `right_click`, `double_click`, `drag(from, to)`, `wheel` and `hwheel` (by integer
+  notches), `wheel_notches` and `hwheel_notches` (by fractional notches for high-resolution
+  wheels), `wheel_pixels` (by device pixels for smooth scrolling/touchpads) and
   `mouse_button(button, pressed)`.
 - Keyboard: `press_key(key, modifiers)`, `type_text`, `hold(modifiers)`, `hold_shift`.
 - IME: `ime_preedit` and `ime_commit`.

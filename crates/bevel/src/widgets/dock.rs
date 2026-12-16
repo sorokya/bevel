@@ -14,16 +14,19 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    app::{PointerTarget, Ui},
     color::Color,
     geometry::{Point, Rect, Size},
     input::{Key, KeyEvent, MouseButton},
     menu::{Menu, MenuItem},
     paint::PaintCx,
+    popup::{PopupId, PopupOwner},
     text::{Font, TextRotation, TextStyle, measure, measure_rotated},
     theme::{Edge, ThemeMetrics},
     widget::{
         Accessible, Base, ChildPlacement, Container, EventCx, Notify, PointerEvent, PointerKind,
-        Role, Widget, WidgetId, common_widget_methods, sealed::WidgetImpl,
+        Role, Widget, WidgetId, common_widget_methods, downcast_mut, downcast_ref,
+        sealed::WidgetImpl,
     },
 };
 
@@ -795,6 +798,20 @@ enum FlyoutTimer {
     Hide,
 }
 
+/// Where the pointer and keyboard focus are relative to one dock host's auto-hide
+/// flyout, computed by [`Ui::sync_dock_flyouts`].
+#[derive(Debug, Clone, Copy, Default)]
+struct FlyoutHover {
+    /// The auto-hidden pane whose edge tab is under the pointer.
+    tab: Option<WidgetId>,
+    /// The pointer is over the open flyout (or any child widget inside it).
+    flyout: bool,
+    /// The pointer is over a popup or menu opened from the flyout.
+    popup: bool,
+    /// The keyboard focus is inside the open flyout.
+    focus: bool,
+}
+
 /// One docked panel's entry in a saved layout.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -959,6 +976,9 @@ pub struct DockHost<M> {
     flyout_rect: Rect,
     /// A pending hover timer for the flyout.
     flyout_timer: Option<FlyoutTimer>,
+    /// Whether keyboard focus was inside the open flyout at the last sync, so focus
+    /// leaving it can close the flyout.
+    flyout_focused: bool,
     /// What the UI must do to floating windows after a user action.
     actions: Vec<DockAction>,
     on_close: Option<PanelMessage<M>>,
@@ -1020,6 +1040,7 @@ impl<M: 'static> DockHost<M> {
             flyout: None,
             flyout_rect: Rect::default(),
             flyout_timer: None,
+            flyout_focused: false,
             actions: Vec::new(),
             on_close: None,
             on_close_requested: None,
@@ -2166,11 +2187,12 @@ impl<M: 'static> DockHost<M> {
         {
             return;
         }
-        self.flyout_timer = None;
+        self.cancel_flyout_timer(cx);
         if self.flyout == Some(panel) {
             return;
         }
         self.flyout = Some(panel);
+        self.flyout_focused = false;
         // The flyout is the active pane while it is open; no docked group shows an active
         // caption behind it.
         self.active_group = None;
@@ -2181,6 +2203,66 @@ impl<M: 'static> DockHost<M> {
     fn clear_flyout(&mut self) {
         if self.flyout.take().is_some() {
             self.flyout_timer = None;
+            self.flyout_focused = false;
+        }
+    }
+
+    fn cancel_flyout_timer(&mut self, cx: &mut EventCx<'_, M>) {
+        if self.flyout_timer.take().is_some() {
+            cx.stop_timer();
+        }
+    }
+
+    /// Applies the pointer/focus hover state computed from the UI's global pointer target.
+    /// Returns whether the open flyout was dismissed (the caller must invalidate the form).
+    fn sync_flyout_hover(
+        &mut self,
+        hover: FlyoutHover,
+        clicked: bool,
+        cx: &mut EventCx<'_, M>,
+    ) -> bool {
+        if let Some(open) = self.flyout {
+            // Focus leaving the flyout closes it, even if the pointer is elsewhere.
+            if self.flyout_focused && !hover.focus {
+                self.cancel_flyout_timer(cx);
+                self.clear_flyout();
+                return true;
+            }
+            if hover.focus {
+                self.flyout_focused = true;
+            }
+            let outside = !hover.flyout && !hover.popup && hover.tab.is_none();
+            if clicked && outside {
+                self.cancel_flyout_timer(cx);
+                self.clear_flyout();
+                return true;
+            }
+            let keep = hover.flyout || hover.popup || hover.focus || hover.tab == Some(open);
+            if keep {
+                if matches!(
+                    self.flyout_timer,
+                    Some(FlyoutTimer::Hide | FlyoutTimer::Show(_))
+                ) {
+                    self.cancel_flyout_timer(cx);
+                }
+            } else if let Some(other) = hover.tab {
+                if !clicked {
+                    self.schedule_flyout(FlyoutTimer::Show(other), cx);
+                }
+            } else if !matches!(self.flyout_timer, Some(FlyoutTimer::Hide)) {
+                self.schedule_flyout(FlyoutTimer::Hide, cx);
+            }
+            false
+        } else {
+            self.flyout_focused = false;
+            if clicked {
+                self.cancel_flyout_timer(cx);
+            } else if let Some(tab) = hover.tab {
+                self.schedule_flyout(FlyoutTimer::Show(tab), cx);
+            } else if matches!(self.flyout_timer, Some(FlyoutTimer::Show(_))) {
+                self.cancel_flyout_timer(cx);
+            }
+            false
         }
     }
 
@@ -3496,6 +3578,141 @@ impl<M: 'static> DockHost<M> {
     }
 }
 
+/// Whether `id` is `ancestor` or one of its descendants.
+fn is_in_widget_subtree<M>(ui: &Ui<M>, mut id: WidgetId, ancestor: WidgetId) -> bool {
+    loop {
+        if id == ancestor {
+            return true;
+        }
+        let Some(entry) = ui.widgets.get(id) else {
+            return false;
+        };
+        match entry.parent {
+            Some(parent) => id = parent,
+            None => return false,
+        }
+    }
+}
+
+/// Whether `popup` was opened from the flyout `panel` (its owner is a descendant or one of
+/// its menu levels is owned by one) or is anchored inside the flyout's rectangle.
+fn popup_belongs_to_flyout<M>(
+    ui: &Ui<M>,
+    popup: PopupId,
+    form: crate::app::FormId,
+    host_rect: Rect,
+    panel: WidgetId,
+    flyout_rect: Rect,
+) -> bool {
+    let Some(mut current) = ui.popups.iter().find(|p| p.id == popup) else {
+        return false;
+    };
+    let panel_form_rect = flyout_rect.translate(host_rect.origin());
+    for _ in 0..32 {
+        match current.owner {
+            PopupOwner::Widget(owner) | PopupOwner::Hint(owner)
+                if is_in_widget_subtree(ui, owner, panel) =>
+            {
+                return true;
+            }
+            PopupOwner::Menu(_) => {
+                if let Some(owner) = ui.menu.as_ref().and_then(|mode| mode.owner)
+                    && is_in_widget_subtree(ui, owner, panel)
+                {
+                    return true;
+                }
+            }
+            _ => {}
+        }
+        match current.parent {
+            Some(parent) => {
+                let Some(next) = ui.popups.iter().find(|p| p.id == parent) else {
+                    return false;
+                };
+                current = next;
+            }
+            None => {
+                return current.form == form && panel_form_rect.contains(current.anchor.origin());
+            }
+        }
+    }
+    false
+}
+
+impl<M: Send + 'static> Ui<M> {
+    /// Re-evaluates every dock host's auto-hide flyout against the current pointer target
+    /// and keyboard focus. This keeps a flyout open while the pointer is over any child
+    /// widget inside it or over a popup/menu opened from it, and starts the hide delay
+    /// once the pointer has left the flyout and its tab. A click outside dismisses an open
+    /// flyout immediately.
+    pub(crate) fn sync_dock_flyouts(&mut self, clicked: bool) {
+        if self.dock_hosts.is_empty() {
+            return;
+        }
+        let hosts = self.dock_hosts.clone();
+        for host_id in hosts {
+            let hover = {
+                let Some(entry) = self.widgets.get(host_id) else {
+                    continue;
+                };
+                let Some(host) = downcast_ref::<M, DockHost<M>>(&*entry.widget) else {
+                    continue;
+                };
+                if host.flyout.is_none() && host.flyout_timer.is_none() && host.auto_tabs.is_empty()
+                {
+                    continue;
+                }
+                let form = entry.form;
+                let host_rect = entry.rect;
+                let mut hover = FlyoutHover::default();
+                if let Some(panel) = host.flyout
+                    && let Some(focus) = self.forms.get(form).and_then(|f| f.focus)
+                {
+                    // Focus is independent of where the pointer is: leaving the window
+                    // or hovering an unrelated popup does not release a focused flyout.
+                    hover.focus = is_in_widget_subtree(self, focus, panel);
+                }
+                if let PointerTarget::Form {
+                    form: pointer_form,
+                    point,
+                } = self.pointer_target
+                    && pointer_form == form
+                {
+                    let local = point - host_rect.origin();
+                    hover.tab = host
+                        .auto_tabs
+                        .iter()
+                        .find(|tab| tab.rect.contains(local))
+                        .map(|tab| tab.panel);
+                    if host.flyout.is_some() {
+                        hover.flyout = host.flyout_rect.contains(local);
+                    }
+                }
+                if let Some(panel) = host.flyout
+                    && let PointerTarget::Popup(popup) = self.pointer_target
+                {
+                    hover.popup = popup_belongs_to_flyout(
+                        self,
+                        popup,
+                        form,
+                        host_rect,
+                        panel,
+                        host.flyout_rect,
+                    );
+                }
+                hover
+            };
+            self.with_widget(host_id, |widget, cx| {
+                if let Some(host) = downcast_mut::<M, DockHost<M>>(widget)
+                    && host.sync_flyout_hover(hover, clicked, cx)
+                {
+                    cx.notify = Some(Notify::Layout);
+                }
+            });
+        }
+    }
+}
+
 fn initial_layout(state: &DockState, active_group: Option<GroupId>) -> DockLayout {
     // Build the same shape as `DockHost::layout` without borrowing a host.
     let mut panels = Vec::new();
@@ -4048,7 +4265,12 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
 
     fn timer(&mut self, cx: &mut EventCx<'_, M>) {
         match self.flyout_timer.take() {
-            Some(FlyoutTimer::Show(panel)) => self.open_flyout(panel, cx),
+            Some(FlyoutTimer::Show(panel)) => {
+                self.open_flyout(panel, cx);
+                if self.flyout == Some(panel) {
+                    cx.notify = Some(Notify::Layout);
+                }
+            }
             Some(FlyoutTimer::Hide) => {
                 self.clear_flyout();
                 cx.notify = Some(Notify::Layout);

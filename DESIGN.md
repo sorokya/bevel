@@ -278,7 +278,11 @@ auto-hide panes, or float as their own windows. Documents are tabbed.
   caption over the host shows the guides. The pin collapses a pane to an edge strip
   (vertical tabs on left/right, horizontal on top/bottom; the vertical titles are rotated
   90° and read top-to-bottom on both edges); a hover timer opens a flyout over
-  the client area and pointer-leave (300 ms) or Esc dismisses it. `DockPanelState` is
+  the client area and pointer-leave (300 ms) or Esc dismisses it. The flyout stays open
+  while the pointer is anywhere over it — including child widgets, scrollbars and popups or
+  menus opened from it — or while keyboard focus is inside it; leaving both the flyout and
+  its edge tab starts the 300 ms hide delay, while a click outside, Esc, focus leaving or
+  the window losing focus closes it at once. `DockPanelState` is
   `Docked`/`Floating`/`AutoHidden`; user actions send `on_state_changed`. `DockLayout` gains
   defaulted `floating` and `auto_hidden` fields, so phase-1 strings still load. F6/Shift+F6
   cycle panes and Ctrl+F6 cycles documents. The window menu (Alt+-) remains out of scope.
@@ -916,6 +920,15 @@ scripts and does no bidi. See `docs/book/src/translation.md`.
   still reaches the control's own undo. Off by default.
 - A form-level `on_key` handler receives keys no control or menu shortcut took, so a tool
   window can keep an accelerator (a debugger's F7/F8) while one of its panes has the focus.
+- **Mouse wheel:** one notch scrolls three lines by default (Win32's
+  `SPI_GETWHEELSCROLLLINES` default). On Windows the default is read from the OS setting;
+  everywhere the app can override it with `Ui::set_wheel_lines`. Fractional smooth/scroll
+  deltas accumulate until they form whole lines, so high-resolution wheels and touchpads
+  scroll the same distance per notch. The platform layer normalizes notches (`LineDelta`)
+  and logical-pixel deltas (`PixelDelta`) into lines. On Linux, where Wayland/X11 report a
+  fallback wheel click as 15 logical pixels along the axis, 15 logical pixels is one notch
+  and therefore `wheel_lines` lines; elsewhere a text line is 13 logical px. The browser's
+  line delta is already lines and page deltas become a viewport-height's worth of lines.
 - Mouse capture during drags, double-click detection, the context menu key.
 - **Lock keys:** `Ui::lock_keys()` reports Caps Lock, Num Lock and Scroll Lock with a
   `LockKeyState` per key. The browser reports all three exactly

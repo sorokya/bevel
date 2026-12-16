@@ -21,8 +21,47 @@ const MIN_RECT: i32 = 4;
 /// How long a held arrow or track waits before repeating, then how often it repeats.
 const REPEAT_DELAY: Duration = Duration::from_millis(200);
 const REPEAT_INTERVAL: Duration = Duration::from_millis(50);
-/// Lines the mouse wheel scrolls per notch (`SPI_GETWHEELSCROLLLINES`).
-pub(crate) const WHEEL_LINES: i32 = 3;
+/// Lines one mouse-wheel notch scrolls by default (`SPI_GETWHEELSCROLLLINES`'s default).
+pub(crate) const DEFAULT_WHEEL_LINES: i32 = 3;
+
+/// Wayland compositors and X11/libinput report a wheel click without a `value120`/smooth
+/// valuator increment as one axis step of 15 logical pixels. On Linux, bevel treats 15
+/// logical pixels of a pixel delta as one notch, so it becomes `wheel_lines` lines just
+/// like a LineDelta notch.
+#[cfg(target_os = "linux")]
+pub(crate) const WHEEL_NOTCH_PIXELS: f64 = 15.0;
+
+/// The OS's lines-per-wheel-notch setting where the platform exposes it
+/// (`SPI_GETWHEELSCROLLLINES` on Windows). `None` means the platform has no readable
+/// setting and the caller should keep [`DEFAULT_WHEEL_LINES`].
+#[cfg(windows)]
+#[allow(unsafe_code)] // `SystemParametersInfoW` reads the user's wheel setting; no pointers escape.
+pub(crate) fn os_wheel_lines() -> Option<i32> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        SPI_GETWHEELSCROLLLINES, SystemParametersInfoW,
+    };
+
+    let mut lines: u32 = 0;
+    // SAFETY: `lines` is a live, properly aligned `u32` that `SystemParametersInfoW`
+    // writes for `SPI_GETWHEELSCROLLLINES`, and the call is made on the UI thread.
+    let ok = unsafe {
+        SystemParametersInfoW(
+            SPI_GETWHEELSCROLLLINES,
+            0,
+            (&mut lines as *mut u32).cast(),
+            0,
+        )
+    };
+    // WHEEL_PAGESCROLL is `u32::MAX`; bevel has no page-scroll wheel mode, so fall back to
+    // the default there, as winit does for the same setting.
+    (ok != 0 && lines != 0 && lines != u32::MAX && lines <= i32::MAX as u32).then_some(lines as i32)
+}
+
+/// The OS's lines-per-wheel-notch setting, when the platform has one.
+#[cfg(not(windows))]
+pub(crate) fn os_wheel_lines() -> Option<i32> {
+    None
+}
 
 /// Which way a scroll bar runs.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]

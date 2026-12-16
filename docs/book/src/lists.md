@@ -5,6 +5,20 @@ Win32 report/icon control; `TreeView` is the hierarchical tree; `Grid` is a full
 an optional row indicator, header sorting and in-place editing. `PropertyGrid` is the
 two-column name/value inspector used by IDE-style apps.
 
+## Mouse wheel
+
+Every scrolling widget uses the same lines-per-notch rule: one wheel notch scrolls three
+lines by default (rows in `ListBox`, `ListView`, `TreeView` and `Grid`; text lines in `Memo`
+and `PickList`; 8 px lines in `ScrollBox`; one row per notch in a closed `ComboBox`). On
+Windows the default comes from the system's `SPI_GETWHEELSCROLLLINES` setting; everywhere an
+app can change the app-wide setting with `ui.set_wheel_lines(n)` and read it back with
+`ui.wheel_lines()`. The same rule applies sideways to tilt-wheel and horizontal scrolling.
+
+High-resolution wheels and touchpads send fractional or smooth pixel deltas. bevel
+accumulates them across events until they form whole lines, so many small deltas add up to
+the same distance as one notch. `top_row()` reports the first visible row in `ListBox`,
+`ListView`, `TreeView` and `Grid`.
+
 ## ListBox
 
 ```rust,ignore

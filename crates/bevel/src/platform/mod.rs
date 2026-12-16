@@ -493,6 +493,9 @@ struct Runner<A: Application> {
     /// Web: the browser's exact lock state waits here.
     #[cfg(target_arch = "wasm32")]
     lock_keys_slot: web::LockKeysSlot,
+    /// Web: DOM_DELTA_PAGE wheel events wait here.
+    #[cfg(target_arch = "wasm32")]
+    page_wheel_slot: web::PageWheelSlot,
     /// Web: the hidden textarea that bridges IME composition and key events.
     #[cfg(target_arch = "wasm32")]
     web_ime: Option<web::WebIme>,
@@ -506,6 +509,9 @@ struct Runner<A: Application> {
     popup_windows: HashMap<crate::popup::PopupId, popups::PopupWindow>,
     /// A window lost the focus: close popups unless another bevel window has it now.
     focus_lost: bool,
+    /// The window whose pointer position is in `Ui::pointer_target`, so a late leave from an
+    /// old window does not erase the target after the pointer already entered a popup.
+    pointer_host: Option<WindowId>,
     /// The X11 SHAPE connection, opened lazily on X11 (not Wayland).
     #[cfg(target_os = "linux")]
     x11: x11::X11Shape,
@@ -543,12 +549,15 @@ impl<A: Application> Runner<A> {
             #[cfg(target_arch = "wasm32")]
             lock_keys_slot: Default::default(),
             #[cfg(target_arch = "wasm32")]
+            page_wheel_slot: Default::default(),
+            #[cfg(target_arch = "wasm32")]
             web_ime: None,
             dnd: None,
             caret_on: true,
             caret: None,
             popup_windows: HashMap::new(),
             focus_lost: false,
+            pointer_host: None,
             #[cfg(target_os = "linux")]
             x11: x11::X11Shape::new(),
             error,
@@ -761,6 +770,15 @@ impl<A: Application> Runner<A> {
             && let Some(window) = self.hosts.keys().copied().next()
         {
             self.deliver_files(window, point, &files);
+        }
+        let page_wheel = self.page_wheel_slot.borrow_mut().take();
+        if let Some((x, y)) = page_wheel
+            && let Some(window) = self.hosts.keys().copied().next()
+        {
+            self.wheel(
+                window,
+                winit::event::MouseScrollDelta::LineDelta(x as f32, y as f32),
+            );
         }
         let ime_events = self
             .web_ime
@@ -1178,7 +1196,8 @@ impl<A: Application> Runner<A> {
                 {
                     web::install_file_drop(&canvas, self.file_slot.clone(), proxy.clone());
                     self.web_ime = web::install_web_ime(&canvas, proxy.clone());
-                    web::install_lock_keys(&canvas, self.lock_keys_slot.clone(), proxy);
+                    web::install_lock_keys(&canvas, self.lock_keys_slot.clone(), proxy.clone());
+                    web::install_page_wheel(&canvas, self.page_wheel_slot.clone(), proxy);
                 }
             }
         }
@@ -1247,6 +1266,15 @@ impl<A: Application> Runner<A> {
                 FrameSizes::resolve(&self.ui.scheme, self.ui.theme.as_ref()).min_window_size(),
                 scale,
             ));
+        // bevel applies the lines-per-notch rule itself (see `Ui::wheel_lines`); ask winit
+        // for raw notches on Windows instead of letting it multiply by the system lines too.
+        #[cfg(windows)]
+        {
+            use winit::platform::windows::WindowAttributesWindows;
+            attributes = attributes.with_platform_attributes(Box::new(
+                WindowAttributesWindows::default().with_use_system_scroll_speed(false),
+            ));
+        }
         if form.state == WindowState::Maximized {
             attributes = attributes.with_maximized(true);
         }
@@ -1295,6 +1323,7 @@ impl<A: Application> Runner<A> {
                 if let RawWindowHandle::Win32(handle) = handle {
                     attributes = attributes.with_platform_attributes(Box::new(
                         WindowAttributesWindows::default()
+                            .with_use_system_scroll_speed(false)
                             .with_owner_window(handle.hwnd.get() as HWND),
                     ));
                 }
@@ -1328,10 +1357,20 @@ impl<A: Application> Runner<A> {
     fn desktop_attributes(&self) -> Result<WindowAttributes, Error> {
         match &self.mode {
             #[cfg(not(target_arch = "wasm32"))]
-            Mode::Native | Mode::Virtual | Mode::Headless => Ok(WindowAttributes::default()
-                .with_title("bevel")
-                .with_visible(false)
-                .with_surface_size(winit::dpi::LogicalSize::new(1024.0, 768.0))),
+            Mode::Native | Mode::Virtual | Mode::Headless => {
+                let attributes = WindowAttributes::default()
+                    .with_title("bevel")
+                    .with_visible(false)
+                    .with_surface_size(winit::dpi::LogicalSize::new(1024.0, 768.0));
+                #[cfg(windows)]
+                let attributes = {
+                    use winit::platform::windows::WindowAttributesWindows;
+                    attributes.with_platform_attributes(Box::new(
+                        WindowAttributesWindows::default().with_use_system_scroll_speed(false),
+                    ))
+                };
+                Ok(attributes)
+            }
             #[cfg(target_arch = "wasm32")]
             Mode::Web(element) => web::canvas_attributes(element),
         }
@@ -1815,30 +1854,7 @@ impl<A: Application> Runner<A> {
                 );
                 self.pointer_moved(window_id, point, false);
             }
-            WindowEvent::PointerLeft { .. } => {
-                self.ui.pointer_leave();
-                host.pointer = None;
-                if host.hot_caption.take().is_some() {
-                    host.window.request_redraw();
-                }
-                if host.capture.is_none()
-                    && let Some(hover) = host.hover.take()
-                {
-                    let client = form_client(&self.ui, host, hover.0);
-                    send_pointer(
-                        &mut self.ui,
-                        client,
-                        hover.1,
-                        PointerKind::Leave,
-                        None,
-                        1,
-                        Modifiers::NONE,
-                    );
-                }
-                if host.pressed.is_some() {
-                    host.window.request_redraw();
-                }
-            }
+            WindowEvent::PointerLeft { .. } => self.pointer_left(window_id),
             WindowEvent::PointerButton { state, button, .. } => match button.mouse_button() {
                 Some(MouseButton::Left) => match state {
                     ElementState::Pressed => self.pointer_pressed(window_id),
@@ -1974,6 +1990,7 @@ impl<A: Application> Runner<A> {
     /// can. While a dropdown is open, it scrolls instead; menus ignore the wheel.
     fn wheel(&mut self, window_id: WindowId, delta: winit::event::MouseScrollDelta) {
         self.ui.dismiss_tooltip();
+        let lines_per_notch = f64::from(self.ui.wheel_lines());
         let Some(host) = self.hosts.get_mut(&window_id) else {
             return;
         };
@@ -1981,20 +1998,51 @@ impl<A: Application> Runner<A> {
         // wheels are positive up (away from the user) and right.
         let (x, y) = match delta {
             winit::event::MouseScrollDelta::LineDelta(x, y) => {
-                let lines = f64::from(crate::scroll::WHEEL_LINES);
-                (-f64::from(x) * lines, f64::from(y) * lines)
+                // Desktop LineDelta is in notches (X11 buttons/XInput2, Wayland
+                // axis_value120, macOS non-precise wheels); the browser's DOM_DELTA_LINE
+                // is already in lines.
+                let scale = if cfg!(target_arch = "wasm32") {
+                    1.0
+                } else {
+                    lines_per_notch
+                };
+                (-f64::from(x) * scale, f64::from(y) * scale)
             }
-            // A line of text is 13 px.
+            // Pixel deltas (Wayland/macOS touchpads, browser DOM_DELTA_PIXEL) are in
+            // physical pixels. On Linux, Wayland/X11's fallback wheel-click value is 15
+            // logical pixels (libinput's 15-degree click), so one notch-equivalent 15 px
+            // must scroll `wheel_lines` lines just like a LineDelta notch; an old fixed
+            // 13 px line made it about one line (~1 row) per click. Other platforms keep
+            // a 13 logical px text line.
             winit::event::MouseScrollDelta::PixelDelta(p) => {
-                let line = f64::from(host.scale) * 13.0;
+                let scale = host.window.scale_factor().max(f64::EPSILON);
+                #[cfg(target_os = "linux")]
+                let line = (scale * (crate::scroll::WHEEL_NOTCH_PIXELS / lines_per_notch.max(1.0)))
+                    .max(f64::EPSILON);
+                #[cfg(not(target_os = "linux"))]
+                let line = (scale * 13.0).max(f64::EPSILON);
                 (-p.x / line, p.y / line)
             }
             _ => return,
         };
+        // Fractional high-resolution deltas accumulate across events; each event carries
+        // only the whole lines accumulated so far, so a slow touchpad gesture or a smooth
+        // X11/Wayland wheel ends up scrolling the same amount as one detent. The tiny
+        // tolerance keeps sums like ten 0.1-notch events (rounded through f32) from
+        // landing a hair under an integer and losing a line.
+        const WHEEL_EPSILON: f64 = 1.0e-6;
         let whole = |rest: &mut f64, lines: f64| {
             *rest += lines;
-            let whole = rest.trunc();
+            let adjusted = if *rest >= 0.0 {
+                *rest + WHEEL_EPSILON
+            } else {
+                *rest - WHEEL_EPSILON
+            };
+            let whole = adjusted.trunc();
             *rest -= whole;
+            if rest.abs() < WHEEL_EPSILON {
+                *rest = 0.0;
+            }
             whole as i32
         };
         let horizontal = whole(&mut host.wheel_rest.0, x);
@@ -2121,9 +2169,40 @@ impl<A: Application> Runner<A> {
         }
     }
 
+    /// Records where the pointer is for widgets that track hover beyond their own events
+    /// (auto-hide dock flyouts): over a popup, or at a point in a form's client area.
+    fn record_pointer(&mut self, window_id: WindowId, point: Point) {
+        self.pointer_host = Some(window_id);
+        if let Some((popup, _)) = self.popup_at(window_id, point) {
+            self.ui.pointer_target = crate::app::PointerTarget::Popup(popup);
+            return;
+        }
+        let target =
+            self.hosts
+                .get(&window_id)
+                .and_then(|host| match hit_test(&self.ui, host, point) {
+                    Some((form, layout, Part::Client)) => Some(crate::app::PointerTarget::Form {
+                        form,
+                        point: point - layout.client.origin(),
+                    }),
+                    _ => None,
+                });
+        self.ui.pointer_target = target.unwrap_or(crate::app::PointerTarget::None);
+    }
+
     /// Handles the pointer moving to `point` in `window_id`. `moved` is false for an enter
     /// (the pointer ended up over the window without necessarily moving).
     fn pointer_moved(&mut self, window_id: WindowId, point: Point, moved: bool) {
+        if let Some(host) = self.hosts.get_mut(&window_id) {
+            host.pointer = Some(point);
+        }
+        self.record_pointer(window_id, point);
+        self.pointer_moved_at(window_id, point, moved);
+        self.ui.sync_dock_flyouts(false);
+    }
+
+    /// [`pointer_moved`](Self::pointer_moved) after the pointer target was recorded.
+    fn pointer_moved_at(&mut self, window_id: WindowId, point: Point, moved: bool) {
         let Some(host) = self.hosts.get_mut(&window_id) else {
             return;
         };
@@ -2386,7 +2465,61 @@ impl<A: Application> Runner<A> {
         }
     }
 
+    /// The pointer left `window_id`'s window: release hover, send a Leave to the hovered
+    /// widget and let dock flyouts start their hide delay.
+    fn pointer_left(&mut self, window_id: WindowId) {
+        self.ui.pointer_leave();
+        let left_active = self.pointer_host == Some(window_id);
+        if left_active {
+            self.ui.pointer_target = crate::app::PointerTarget::None;
+            self.pointer_host = None;
+        }
+        let Some(host) = self.hosts.get_mut(&window_id) else {
+            if left_active {
+                self.ui.sync_dock_flyouts(false);
+            }
+            return;
+        };
+        host.pointer = None;
+        if host.hot_caption.take().is_some() {
+            host.window.request_redraw();
+        }
+        if host.capture.is_none()
+            && let Some(hover) = host.hover.take()
+        {
+            let client = form_client(&self.ui, host, hover.0);
+            send_pointer(
+                &mut self.ui,
+                client,
+                hover.1,
+                PointerKind::Leave,
+                None,
+                1,
+                Modifiers::NONE,
+            );
+        }
+        if host.pressed.is_some() {
+            host.window.request_redraw();
+        }
+        if left_active {
+            self.ui.sync_dock_flyouts(false);
+        }
+    }
+
     fn pointer_pressed(&mut self, window_id: WindowId) {
+        if let Some(point) = self.hosts.get(&window_id).and_then(|host| host.pointer) {
+            self.record_pointer(window_id, point);
+        }
+        self.pointer_pressed_at(window_id);
+        // A click may have closed a popup, changed focus or opened a flyout: re-record the
+        // pointer and let auto-hide flyouts react (a click outside dismisses them at once).
+        if let Some(point) = self.hosts.get(&window_id).and_then(|host| host.pointer) {
+            self.record_pointer(window_id, point);
+        }
+        self.ui.sync_dock_flyouts(true);
+    }
+
+    fn pointer_pressed_at(&mut self, window_id: WindowId) {
         self.ui.dismiss_tooltip();
         // A double click on the system-menu icon closes the window even when the first
         // click already opened its menu (Win32 sends WM_NCLBUTTONDBLCLK on HTSYSMENU).

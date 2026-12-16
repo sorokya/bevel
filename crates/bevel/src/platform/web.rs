@@ -216,6 +216,36 @@ pub(super) fn install_file_drop(
 /// Lock, from `KeyboardEvent.getModifierState`.
 pub(super) type LockKeysSlot = Rc<RefCell<Option<(bool, bool, bool)>>>;
 
+/// Where page-mode wheel events wait for the event loop: winit ignores DOM_DELTA_PAGE, so
+/// bevel translates it to lines itself. `(horizontal, vertical)` in winit's sign convention.
+pub(super) type PageWheelSlot = Rc<RefCell<Option<(f64, f64)>>>;
+
+/// Translates DOM_DELTA_PAGE wheel events (which winit drops) into line deltas. One page is
+/// the canvas's visible height in 13 px lines.
+pub(super) fn install_page_wheel(
+    canvas: &web_sys::HtmlCanvasElement,
+    slot: PageWheelSlot,
+    proxy: EventLoopProxy,
+) {
+    use wasm_bindgen::{JsCast, closure::Closure};
+
+    let canvas = canvas.clone();
+    let target_canvas = canvas.clone();
+    let target: &web_sys::EventTarget = target_canvas.unchecked_ref();
+    let wheel =
+        Closure::<dyn FnMut(web_sys::WheelEvent)>::new(move |event: web_sys::WheelEvent| {
+            if event.delta_mode() != web_sys::WheelEvent::DOM_DELTA_PAGE {
+                return;
+            }
+            let page_lines = (canvas.client_height() as f64 / 13.0).max(1.0);
+            *slot.borrow_mut() =
+                Some((-event.delta_x() * page_lines, -event.delta_y() * page_lines));
+            proxy.wake_up();
+        });
+    let _ = target.add_event_listener_with_callback("wheel", wheel.as_ref().unchecked_ref());
+    wheel.forget();
+}
+
 /// Reads the lock keys from every key press. The browser is the one platform that reports
 /// them exactly.
 pub(super) fn install_lock_keys(

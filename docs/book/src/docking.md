@@ -93,6 +93,16 @@ Programmatic moves are silent: `Ui::dock_to`, `Ui::dock_new_group`, `Ui::float`,
 `Ui::redock`, `Ui::close_panel`, `Ui::remove_panel`, `Ui::show_panel`, `Ui::activate_panel`
 and `Ui::set_panel_title`.
 
+## Auto-hide flyouts
+
+Pinning a tool panel collapses it to an edge tab. Hovering the tab opens a flyout over the
+client area after a short delay. The flyout stays open while the pointer is anywhere over
+it — over its caption, child widgets, scrollbars, or a popup or menu opened from it — and
+while keyboard focus is inside it. Leaving both the flyout and its edge tab starts the
+300 ms hide delay; returning cancels it. A click outside the flyout (and its attached
+popups), Esc, keyboard focus moving outside it, or the window losing focus closes it
+without waiting for the delay.
+
 ## Saving and restoring the layout
 
 `Ui::dock_layout` returns a `DockLayout`; `save`/`load` turn it into RON text. Apply it with

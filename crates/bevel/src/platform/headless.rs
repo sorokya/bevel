@@ -176,6 +176,13 @@ impl<A: Application> Harness<A> {
         self.settle();
     }
 
+    /// Moves the pointer out of the window, as when it leaves it: sends Leave to the
+    /// hovered widget and clears the window's pointer position.
+    pub fn pointer_leave(&mut self) {
+        self.runner.pointer_left(self.window);
+        self.settle();
+    }
+
     /// The pointer ends up over `point` without moving: a window that opened under the
     /// still pointer gets an enter, not a move, from the native backends.
     pub fn pointer_enter(&mut self, point: Point) {
@@ -280,8 +287,14 @@ impl<A: Application> Harness<A> {
     /// Turns the mouse wheel at `point` by `notches` (positive: away from the user, which
     /// scrolls up).
     pub fn wheel(&mut self, point: Point, notches: i32) {
+        self.wheel_notches(point, notches as f32);
+    }
+
+    /// Turns the mouse wheel at `point` by fractional `notches` (positive: away from the
+    /// user, which scrolls up), as a high-resolution wheel or touchpad does.
+    pub fn wheel_notches(&mut self, point: Point, notches: f32) {
         self.pointer_move(point);
-        let delta = winit::event::MouseScrollDelta::LineDelta(0.0, notches as f32);
+        let delta = winit::event::MouseScrollDelta::LineDelta(0.0, notches);
         self.runner.wheel(self.window, delta);
         self.settle();
     }
@@ -289,10 +302,27 @@ impl<A: Application> Harness<A> {
     /// Turns the horizontal wheel at `point` by `notches` (positive: to the right), as a
     /// tilt wheel or a touchpad's sideways swipe does.
     pub fn hwheel(&mut self, point: Point, notches: i32) {
+        self.hwheel_notches(point, notches as f32);
+    }
+
+    /// Turns the horizontal wheel at `point` by fractional `notches` (positive: to the
+    /// right).
+    pub fn hwheel_notches(&mut self, point: Point, notches: f32) {
         self.pointer_move(point);
         // winit's horizontal delta is positive where the content moves right, which is
         // scrolling left.
-        let delta = winit::event::MouseScrollDelta::LineDelta(-notches as f32, 0.0);
+        let delta = winit::event::MouseScrollDelta::LineDelta(-notches, 0.0);
+        self.runner.wheel(self.window, delta);
+        self.settle();
+    }
+
+    /// Scrolls at `point` by a pixel delta (device pixels): positive `dx` to the right and
+    /// positive `dy` away from the user (up), as a smooth-scrolling touchpad does.
+    pub fn wheel_pixels(&mut self, point: Point, dx: f64, dy: f64) {
+        self.pointer_move(point);
+        // winit's deltas are positive for content moving right/down.
+        let delta =
+            winit::event::MouseScrollDelta::PixelDelta(winit::dpi::PhysicalPosition::new(-dx, dy));
         self.runner.wheel(self.window, delta);
         self.settle();
     }

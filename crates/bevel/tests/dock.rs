@@ -6,8 +6,8 @@
 
 use bevel::{
     Application, Bevel, ComboBox, ComboStyle, DirtyMarker, DockHost, DockLayout, DockPanel,
-    DockPanelState, DockSide, Edit, Handle, Key, Label, Memo, Modifiers, MouseButton, Panel, Point,
-    Rect, Ui, testing::Harness,
+    DockPanelState, DockSide, Edit, FormId, Handle, Key, Label, Memo, Menu, MenuItem, Modifiers,
+    MouseButton, Panel, Point, Rect, Ui, testing::Harness,
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -1492,4 +1492,257 @@ fn dock_activation_shows_the_new_document_before_on_activate() {
         "clicking a tab activates it before reporting"
     );
     assert!(h.has_focus(cpp_edit));
+}
+
+// ==== Auto-hide flyout hover across children, popups and focus ===============================
+
+struct FlyoutApp {
+    form: FormId,
+    host: Handle<DockHost<()>>,
+    _panel: Handle<DockPanel>,
+    edit: Handle<Edit<()>>,
+    combo: Handle<ComboBox<()>>,
+    child_label: Handle<Label>,
+    outside_label: Handle<Label>,
+}
+
+impl Application for FlyoutApp {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        ui.set_font(bevel::Font::from_bytes(FONT).expect("valid font"));
+        let mut form = ui.form().caption("Flyout").position(4, 4).size(620, 440);
+        let form_id = form.id();
+        let host = form.add(DockHost::new());
+        let (panel, content) = form.ui().dock_tool(
+            host,
+            DockPanel::new("Inspector").id("inspector"),
+            DockSide::Left,
+            Panel::new()
+                .bevel_outer(Bevel::None)
+                .caption("Inspector")
+                .align(bevel::Align::Client),
+        );
+        let edit = form.add_to(content, Edit::new("focus me").bounds(8, 30, 150, 21));
+        let combo = form.add_to(
+            content,
+            ComboBox::new()
+                .style(ComboStyle::DropDownList)
+                .items(["One", "Two", "Three", "Four", "Five", "Six"])
+                .selected(0)
+                .bounds(8, 60, 150, 21),
+        );
+        let child_label = form.add_to(content, Label::new("Child").bounds(8, 90, 150, 13));
+        let (_, doc_content) = form.ui().dock_document(
+            host,
+            DockPanel::new("Document").id("doc"),
+            Panel::new()
+                .bevel_outer(Bevel::None)
+                .align(bevel::Align::Client),
+        );
+        let outside_label = form.add_to(doc_content, Label::new("Outside").bounds(350, 8, 120, 13));
+        Self {
+            form: form_id,
+            host,
+            _panel: panel,
+            edit,
+            combo,
+            child_label,
+            outside_label,
+        }
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+fn flyout_harness() -> Harness<FlyoutApp> {
+    let mut h = Harness::<FlyoutApp>::new(640, 460).expect("a GPU adapter");
+    h.render();
+    h
+}
+
+fn flyout_abs(h: &Harness<FlyoutApp>, host_point: Point) -> Point {
+    h.widget_rect(h.app().host).expect("host laid out").origin() + host_point
+}
+
+fn open_inspector_flyout(h: &mut Harness<FlyoutApp>) {
+    let host = h.app().host;
+    if h.ui()[host].panel_state("inspector") != Some(DockPanelState::AutoHidden) {
+        let pin = h.ui()[host]
+            .pin_rect("inspector")
+            .expect("the inspector has a pin");
+        h.click(flyout_abs(h, pin.origin()) + Point::new(pin.width / 2, pin.height / 2));
+    }
+    let tab = h.ui()[host]
+        .auto_hide_rect("inspector")
+        .expect("the inspector has an auto-hide tab");
+    h.pointer_move(flyout_abs(h, tab.origin()) + Point::new(tab.width / 2, tab.height / 2));
+    h.run_timers();
+    assert!(h.ui()[host].is_flyout_open("inspector"));
+}
+
+fn widget_center<W: bevel::Widget<()>>(h: &Harness<FlyoutApp>, widget: Handle<W>) -> Point {
+    let rect = h.widget_rect(widget).expect("widget laid out");
+    Point::new(rect.x + rect.width / 2, rect.y + rect.height / 2)
+}
+
+#[test]
+fn flyout_stays_open_over_child_widgets_and_closes_after_leaving() {
+    let mut h = flyout_harness();
+    let host = h.app().host;
+    let (edit, combo, child_label) = (h.app().edit, h.app().combo, h.app().child_label);
+    open_inspector_flyout(&mut h);
+
+    // The child widgets are inside the flyout's content, not the caption.
+    for point in [
+        widget_center(&h, child_label),
+        widget_center(&h, combo),
+        widget_center(&h, edit),
+    ] {
+        h.pointer_move(point);
+        h.run_timers_after(std::time::Duration::from_millis(500));
+        assert!(
+            h.ui()[host].is_flyout_open("inspector"),
+            "the flyout stays open while the pointer is over a child widget"
+        );
+    }
+
+    // Leaving both the flyout and its tab starts the 300 ms hide delay.
+    h.pointer_move(flyout_abs(&h, Point::new(560, 200)));
+    assert!(
+        h.ui()[host].is_flyout_open("inspector"),
+        "still open before the hide delay"
+    );
+    h.run_timers_after(std::time::Duration::from_millis(100));
+    assert!(
+        h.ui()[host].is_flyout_open("inspector"),
+        "still open inside the hide delay"
+    );
+    h.run_timers_after(std::time::Duration::from_millis(400));
+    assert!(
+        !h.ui()[host].is_flyout_open("inspector"),
+        "closed after the pointer left the flyout and its tab"
+    );
+}
+
+#[test]
+fn flyout_stays_open_over_a_dropdown_opened_from_it() {
+    let mut h = flyout_harness();
+    let host = h.app().host;
+    let combo = h.app().combo;
+    open_inspector_flyout(&mut h);
+
+    let rect = h.widget_rect(combo).expect("combo laid out");
+    h.click(Point::new(rect.x + 20, rect.y + 10));
+    assert!(
+        h.ui()[combo].is_dropped_down(),
+        "the combo dropdown is open"
+    );
+
+    let popup = h.ui().popup_rect(0).expect("a popup rectangle");
+    let client = h.form_client_rect(h.app().form).expect("form client");
+    let in_popup = client.origin() + popup.origin() + Point::new(20, 20);
+    h.pointer_move(in_popup);
+    h.run_timers_after(std::time::Duration::from_millis(500));
+    assert!(
+        h.ui()[host].is_flyout_open("inspector"),
+        "moving over the dropdown keeps the flyout open"
+    );
+
+    // Escape closes the dropdown; moving outside then closes the flyout after its delay.
+    h.press_key(Key::Escape, Modifiers::NONE);
+    assert!(!h.ui()[combo].is_dropped_down());
+    h.pointer_move(flyout_abs(&h, Point::new(560, 200)));
+    h.run_timers();
+    assert!(!h.ui()[host].is_flyout_open("inspector"));
+}
+
+#[test]
+fn flyout_stays_open_over_a_menu_opened_from_it() {
+    let mut h = flyout_harness();
+    let host = h.app().host;
+    open_inspector_flyout(&mut h);
+
+    // Open a context menu anchored inside the open flyout (form client coordinates).
+    let host_rect = h.widget_rect(host).expect("host laid out");
+    let client = h.form_client_rect(h.app().form).expect("form client");
+    let host_in_form = host_rect.origin() - client.origin();
+    let anchor = host_in_form + Point::new(40, 80);
+    let menu = Menu::new()
+        .item(MenuItem::new("First"))
+        .item(MenuItem::new("Second"));
+    let form = h.app().form;
+    h.ui().popup_menu(form, menu, anchor);
+    let popup = h.ui().popup_rect(0).expect("the menu popup");
+    let point = host_in_form + popup.origin() + Point::new(20, 12);
+    h.pointer_move(point);
+    h.run_timers_after(std::time::Duration::from_millis(500));
+    assert!(
+        h.ui()[host].is_flyout_open("inspector"),
+        "moving over the menu keeps the flyout open"
+    );
+    h.press_key(Key::Escape, Modifiers::NONE);
+    assert_eq!(h.ui().popup_count(), 0, "the menu closed");
+}
+
+#[test]
+fn clicking_outside_closes_the_flyout_at_once() {
+    let mut h = flyout_harness();
+    let host = h.app().host;
+    let outside = h.app().outside_label;
+    open_inspector_flyout(&mut h);
+
+    let point = widget_center(&h, outside);
+    h.pointer_move(point);
+    assert!(
+        h.ui()[host].is_flyout_open("inspector"),
+        "moving outside alone only starts the delay"
+    );
+    h.run_timers_after(std::time::Duration::from_millis(50));
+    assert!(h.ui()[host].is_flyout_open("inspector"));
+    // Reopen for the click case.
+    h.pointer_move(flyout_abs(&h, Point::new(100, 40)));
+    h.run_timers_after(std::time::Duration::from_millis(500));
+    if !h.ui()[host].is_flyout_open("inspector") {
+        open_inspector_flyout(&mut h);
+    }
+    h.click(widget_center(&h, outside));
+    assert!(
+        !h.ui()[host].is_flyout_open("inspector"),
+        "a click outside closes the flyout without waiting for the hover delay"
+    );
+}
+
+#[test]
+fn keyboard_focus_inside_keeps_the_flyout_open_and_focus_leaving_closes_it() {
+    let mut h = flyout_harness();
+    let host = h.app().host;
+    let edit = h.app().edit;
+    open_inspector_flyout(&mut h);
+
+    h.focus_widget(edit);
+    assert!(h.has_focus(edit));
+    // The pointer leaves the window; the focused child still keeps the flyout open.
+    h.pointer_leave();
+    h.run_timers_after(std::time::Duration::from_millis(500));
+    assert!(
+        h.ui()[host].is_flyout_open("inspector"),
+        "keyboard focus inside holds the flyout open"
+    );
+
+    // Moving focus out to the host closes it immediately (focus leaving).
+    h.focus_widget(host);
+    assert!(
+        !h.ui()[host].is_flyout_open("inspector"),
+        "focus leaving the flyout closes it"
+    );
+
+    // Esc closes an open flyout even with focus inside a child widget.
+    open_inspector_flyout(&mut h);
+    h.focus_widget(edit);
+    h.press_key(Key::Escape, Modifiers::NONE);
+    assert!(
+        !h.ui()[host].is_flyout_open("inspector"),
+        "Esc reaches the dock host from a focused child"
+    );
 }

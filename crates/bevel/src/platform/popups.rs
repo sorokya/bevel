@@ -432,10 +432,18 @@ fn native_popup(
             .with_decorations(false)
             .with_surface_size(physical(entry.size, scale))
             .with_parent_window(handle)
-    }
-    .with_window_type(WindowType::Popup)
-    .with_positioner(positioner)
-    .with_active(false);
+    };
+    #[cfg(windows)]
+    let attributes = {
+        use winit::platform::windows::WindowAttributesWindows;
+        attributes.with_platform_attributes(Box::new(
+            WindowAttributesWindows::default().with_use_system_scroll_speed(false),
+        ))
+    };
+    let attributes = attributes
+        .with_window_type(WindowType::Popup)
+        .with_positioner(positioner)
+        .with_active(false);
     event_loop
         .create_window(attributes)
         .map_err(|error| error.to_string())
