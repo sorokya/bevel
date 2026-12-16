@@ -9,8 +9,8 @@ use std::time::Duration;
 use bevel::Theme;
 
 use bevel::{
-    Application, Font, Handle, Label, Menu, MenuItem, Point, ToolBar, ToolButton, TooltipOptions,
-    Ui,
+    Application, Font, Handle, Label, Menu, MenuItem, Point, ToolBar, ToolButton, Tooltip,
+    TooltipImagePosition, TooltipOptions, Ui,
     testing::{Harness, Image},
 };
 
@@ -304,4 +304,153 @@ fn snapshot_of_a_tooltip_at_2x() {
     show(&mut h, at);
     assert!(h.ui().has_tooltip());
     h.assert_snapshot("tooltip_2x");
+}
+
+/// A 24×24 RGBA picture with four solid quadrants, so a tooltip snapshot can show the
+/// picture and orientation at a glance.
+fn quadrants() -> bevel::Image {
+    let mut rgba = Vec::with_capacity(24 * 24 * 4);
+    for y in 0..24 {
+        for x in 0..24 {
+            let color = match (x < 12, y < 12) {
+                (true, true) => [220, 40, 40, 255],
+                (false, true) => [40, 170, 60, 255],
+                (true, false) => [40, 90, 210, 255],
+                (false, false) => [230, 190, 40, 255],
+            };
+            rgba.extend_from_slice(&color);
+        }
+    }
+    bevel::Image::from_rgba(24, 24, rgba).expect("a 24×24 RGBA image")
+}
+
+struct RichTooltips {
+    above: Handle<Label>,
+    beside: Handle<Label>,
+    big: Handle<Label>,
+}
+
+impl Application for RichTooltips {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        ui.set_font(Font::from_bytes(FONT).expect("valid Classic font"));
+        let mut form = ui
+            .form()
+            .caption("Rich tooltips")
+            .position(0, 0)
+            .size(400, 300);
+        let picture = quadrants();
+        let above = form.add(
+            Label::new("Picture")
+                .tooltip(
+                    Tooltip::new("Quartered picture")
+                        .line("Shown above the text")
+                        .image(picture.clone()),
+                )
+                .bounds(20, 60, 100, 13),
+        );
+        let beside = form.add(
+            Label::new("Beside")
+                .tooltip(
+                    Tooltip::new("Quartered picture")
+                        .line("Shown above the text")
+                        .image(picture.clone())
+                        .image_position(TooltipImagePosition::Left),
+                )
+                .bounds(150, 60, 100, 13),
+        );
+        let huge_rgba = vec![255u8; 512 * 512 * 4];
+        let huge = bevel::Image::from_rgba(512, 512, huge_rgba).expect("a large image");
+        let big = form.add(
+            Label::new("Huge")
+                .tooltip(Tooltip::new("A picture capped to 256 px").image(huge))
+                .bounds(250, 60, 100, 13),
+        );
+        RichTooltips { above, beside, big }
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+fn show_rich(at: Point) -> Harness<RichTooltips> {
+    let mut h = Harness::<RichTooltips>::new(400, 300).expect("a GPU adapter");
+    let options = h.ui().tooltip_options();
+    h.ui().set_tooltip_options(TooltipOptions {
+        initial: Duration::ZERO,
+        ..options
+    });
+    h.pointer_move(at);
+    h.run_timers_after(Duration::from_millis(1));
+    h
+}
+
+fn rich_point(h: &Harness<RichTooltips>, helper: impl Fn(&RichTooltips) -> Handle<Label>) -> Point {
+    let rect = h.widget_rect(helper(h.app())).expect("the label is shown");
+    Point::new(rect.x + rect.width / 2, rect.y + rect.height / 2)
+}
+
+#[test]
+fn a_rich_tooltip_draws_an_image_and_lines() {
+    let mut h = Harness::<RichTooltips>::new(400, 300).expect("a GPU adapter");
+    let options = h.ui().tooltip_options();
+    h.ui().set_tooltip_options(TooltipOptions {
+        initial: Duration::ZERO,
+        ..options
+    });
+    let above = rich_point(&h, |app| app.above);
+    h.pointer_move(above);
+    h.run_timers_after(Duration::from_millis(1));
+    assert!(h.ui().has_tooltip());
+    assert_eq!(
+        h.ui().tooltip_text(),
+        Some("Quartered picture\nShown above the text")
+    );
+    let image = h.render();
+    let (x0, y0, x1, y1) = info_rect(&image);
+    assert!(x1 > x0 && y1 > y0, "the rich tooltip is drawn");
+    // The picture's four quadrants are inside the popup above the text.
+    let red = (x0..=x1).find_map(|x| {
+        (y0..=y1)
+            .find(|&y| image.pixel(x, y) == [220, 40, 40, 255])
+            .map(|y| (x, y))
+    });
+    let red = red.expect("the red quadrant is visible");
+    assert_eq!(image.pixel(red.0 + 2, red.1 + 2), [220, 40, 40, 255]);
+    assert_eq!(image.pixel(red.0 + 14, red.1 + 14), [230, 190, 40, 255]);
+
+    // The left position puts the picture beside the text: wider and shorter than above.
+    let above_size = (x1 - x0, y1 - y0);
+    let beside = rich_point(&h, |app| app.beside);
+    h.pointer_move(beside);
+    h.run_timers_after(Duration::from_millis(500));
+    let image = h.render();
+    let (x0, y0, x1, y1) = info_rect(&image);
+    let beside_size = (x1 - x0, y1 - y0);
+    assert!(
+        beside_size.0 > above_size.0 && beside_size.1 < above_size.1,
+        "left picture {beside_size:?} vs above {above_size:?}"
+    );
+
+    // A 512×512 picture is capped so the popup stays within 256 px plus padding.
+    let big = rich_point(&h, |app| app.big);
+    h.pointer_move(big);
+    h.run_timers_after(Duration::from_millis(500));
+    let image = h.render();
+    let (x0, y0, x1, y1) = info_rect(&image);
+    assert!(
+        x1 - x0 <= (256 + 8) as u32 && y1 - y0 <= (256 + 20) as u32,
+        "capped picture: {}×{}",
+        x1 - x0,
+        y1 - y0
+    );
+}
+
+#[test]
+fn image_tooltip_uses_the_classic_box() {
+    let h = Harness::<RichTooltips>::new(400, 300).expect("a GPU adapter");
+    let at = rich_point(&h, |app| app.above);
+    let mut h = show_rich(at);
+    assert!(h.ui().has_tooltip());
+    h.assert_snapshot("tooltip_image_classic");
 }

@@ -216,3 +216,98 @@ fn a_widget_font_reaches_autosize_and_paint_layout() {
     let edit = h.widget_rect(h.app().edit).expect("the edit is laid out");
     assert_eq!(edit.height, 23);
 }
+
+struct BoldLabels {
+    bold: bevel::Handle<Label>,
+}
+
+impl Application for BoldLabels {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        ui.set_font(bevel::Font::from_bytes(FONT).expect("valid font"));
+        let mut form = ui.form().caption("Bold").position(4, 4).size(250, 110);
+        form.add(Label::new("Regular label").bounds(10, 10, 200, 16));
+        let bold = form.add(
+            Label::new("Bold label with wrapping text")
+                .bold(true)
+                .word_wrap(true)
+                .bounds(10, 30, 120, 48),
+        );
+        form.add(
+            Label::new("Bold via setter")
+                .bold(true)
+                .bounds(10, 82, 200, 16),
+        );
+        BoldLabels { bold }
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+#[test]
+fn bold_label_paints_and_wraps_with_the_bold_face() {
+    let mut h = Harness::<BoldLabels>::new(270, 140).expect("a GPU adapter");
+    h.ui().set_scheme(Scheme::windows_classic());
+    let bold = h.app().bold;
+    assert!(h.ui()[bold].is_bold());
+    h.ui()[bold].set_bold(true);
+    assert!(h.ui()[bold].is_bold());
+    let rect = h.widget_rect(bold).expect("the bold label is shown");
+    assert_eq!(rect.width, 120);
+    assert!(rect.height > 16, "the wrapped bold label is two lines");
+    h.assert_snapshot("label_bold_classic");
+}
+
+struct BoldComparison {
+    regular: bevel::Handle<Label>,
+    bold: bevel::Handle<Label>,
+}
+
+impl Application for BoldComparison {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        ui.set_font(bevel::Font::from_bytes(FONT).expect("valid font"));
+        let mut form = ui
+            .form()
+            .caption("Bold compare")
+            .position(4, 4)
+            .size(260, 100);
+        let regular = form.add(Label::new("Bold label sample").bounds(10, 10, 220, 16));
+        let bold = form.add(
+            Label::new("Bold label sample")
+                .bold(true)
+                .bounds(10, 40, 220, 16),
+        );
+        BoldComparison { regular, bold }
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+#[test]
+fn bold_label_paints_more_dark_pixels_than_regular() {
+    let mut h = Harness::<BoldComparison>::new(280, 120).expect("a GPU adapter");
+    h.ui().set_scheme(Scheme::windows_classic());
+    let (regular, bold) = (h.app().regular, h.app().bold);
+    let image = h.render();
+    let dark_pixels = |rect: bevel::Rect| {
+        let mut count = 0;
+        for y in rect.y.max(0) as u32..rect.bottom().max(0) as u32 {
+            for x in rect.x.max(0) as u32..rect.right().max(0) as u32 {
+                let p = image.pixel(x, y);
+                if p[0] < 128 && p[1] < 128 && p[2] < 128 {
+                    count += 1;
+                }
+            }
+        }
+        count
+    };
+    let regular = dark_pixels(h.widget_rect(regular).unwrap());
+    let bold = dark_pixels(h.widget_rect(bold).unwrap());
+    assert!(
+        bold > regular,
+        "bold label has {bold} dark pixels, regular has {regular}"
+    );
+}

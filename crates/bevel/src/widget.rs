@@ -12,7 +12,9 @@ use crate::{
 };
 
 slotmap::new_key_type! {
-    #[doc(hidden)]
+    /// Identifies a widget in the [`Ui`](crate::Ui). Obtain it from [`Handle::id`], or from
+    /// [`Ui::focused`](crate::Ui::focused) and [`Ui::hovered`](crate::Ui::hovered), to compare
+    /// against widget handles.
     pub struct WidgetId;
 }
 
@@ -29,6 +31,18 @@ impl<W> Handle<W> {
             id,
             marker: PhantomData,
         }
+    }
+
+    /// The widget's untyped id, for comparing with [`Ui::focused`](crate::Ui::focused) or
+    /// [`Ui::hovered`](crate::Ui::hovered).
+    pub fn id(&self) -> WidgetId {
+        self.id
+    }
+}
+
+impl<W> From<Handle<W>> for WidgetId {
+    fn from(handle: Handle<W>) -> Self {
+        handle.id
     }
 }
 
@@ -172,6 +186,8 @@ pub struct Base {
     pub(crate) font_size: Option<u16>,
     /// The tooltip text shown after the pointer rests on the widget (`TTM`'s tool text).
     pub(crate) hint: String,
+    /// Rich tooltip content (lines and an optional picture). Overrides `hint`.
+    pub(crate) tooltip: Option<crate::tooltip::Tooltip>,
 }
 
 impl Default for Base {
@@ -192,6 +208,7 @@ impl Default for Base {
             font: None,
             font_size: None,
             hint: String::new(),
+            tooltip: None,
         }
     }
 }
@@ -427,6 +444,24 @@ macro_rules! common_widget_methods {
         /// The widget's tooltip text.
         pub fn hint_text(&self) -> &str {
             &self.base.hint
+        }
+
+        /// A rich tooltip with text lines and an optional picture, shown after the pointer
+        /// rests on the widget. It overrides [`hint`](Self::hint).
+        pub fn tooltip(mut self, tooltip: $crate::Tooltip) -> Self {
+            self.base.tooltip = Some(tooltip);
+            self
+        }
+
+        /// Sets or clears the widget's rich tooltip without sending a message. Changes show
+        /// on the next hover.
+        pub fn set_tooltip(&mut self, tooltip: Option<$crate::Tooltip>) {
+            self.base.tooltip = tooltip;
+        }
+
+        /// The widget's rich tooltip, if one is set.
+        pub fn tooltip_content(&self) -> Option<&$crate::Tooltip> {
+            self.base.tooltip.as_ref()
         }
     };
 }
@@ -970,6 +1005,25 @@ pub(crate) mod sealed {
         ) -> Option<String> {
             self.hint_at(point, font, style, metrics, command_bar)
                 .map(str::to_owned)
+        }
+        /// The rich tooltip for the pointer at `point` (widget-relative), with the active
+        /// font, text style and theme metrics. The default uses the widget's
+        /// [`Base`] tooltip, else [`hint_at_owned`](Self::hint_at_owned) as plain text; a
+        /// tree view and list view add per-node and per-row tooltips.
+        fn tooltip_at(
+            &self,
+            point: crate::geometry::Point,
+            font: Option<&Font>,
+            style: TextStyle,
+            metrics: &ThemeMetrics,
+            command_bar: CommandBarStyle,
+        ) -> Option<crate::tooltip::Tooltip> {
+            if let Some(tooltip) = &self.base().tooltip {
+                return (!tooltip.is_empty()).then(|| tooltip.clone());
+            }
+            self.hint_at_owned(point, font, style, metrics, command_bar)
+                .filter(|hint| !hint.is_empty())
+                .map(crate::tooltip::Tooltip::new)
         }
         /// Paints the widget into `cx.rect`.
         fn paint(&self, cx: &mut PaintCx<'_>);

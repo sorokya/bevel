@@ -663,6 +663,19 @@ optional word-wrap width are `TooltipOptions`, set with `Ui::set_tooltip_options
 `Ui::set_tooltips_enabled` is the app-wide switch. These are programmatic setters: they send
 no messages.
 
+A widget can provide richer content with `tooltip(Tooltip)` (or `set_tooltip`): text lines
+plus an optional `Image` picture above or left of the text (`TooltipImagePosition`). Pictures
+are scaled down proportionally to at most `TOOLTIP_IMAGE_MAX` (256) pixels in either
+direction, and the popup is measured from the picture and wrapped lines so placement,
+clamping, delay and dismissal are unchanged. `TreeView` nodes and `ListView` rows carry
+`TreeNode::hint`/`TreeNode::tooltip` and `ListItem::hint`/`ListItem::tooltip`; each view also
+has `tooltip_for(|item| Option<Tooltip>)`, evaluated synchronously when the pointer rests on
+an item, so an app can build rich tooltips lazily from its model without a message
+round-trip. `on_hover` on either view reports the hovered node/row (and `None` when it
+leaves), while `Ui::hovered()` reports the hovered widget. Setters remain silent; the last
+tooltip content is compared on every pointer move so moving within one item does not restart
+its delay.
+
 The tooltip is a popup from the M2 popup stack, shown below-right of the pointer (2 px right,
 20 px down) and slid to stay inside the window/monitor. A press, a key, the wheel, leaving
 the widget, opening a menu or starting a drag closes it. It is unused during a menu loop or a
@@ -929,6 +942,16 @@ scripts and does no bidi. See `docs/book/src/translation.md`.
   fallback wheel click as 15 logical pixels along the axis, 15 logical pixels is one notch
   and therefore `wheel_lines` lines; elsewhere a text line is 13 logical px. The browser's
   line delta is already lines and page deltas become a viewport-height's worth of lines.
+- **Focus and hover messages:** `Ui::focused()` returns the focused widget of the newest
+  open form with one and `Ui::hovered()` the widget under the pointer, both as `WidgetId`
+  (compare through `Handle::id()` or `WidgetId::from(handle)`). Forms can install
+  `FormBuilder::on_focus_change(|old, new| Msg)`, which reports user-driven focus moves
+  (Tab, Shift+Tab, click, arrows, accelerators); programmatic `Ui::focus` and initial focus
+  remain silent, like every other setter. The per-form callback is one hook for every
+  widget instead of `on_focus`/`on_blur` pairs on each focusable type.
+- **Bold labels:** `Label::bold(bool)` / `set_bold` selects the existing bold text path
+  (`TextStyle::bold`, real bold strike or synthesized bold) for painting, word wrap and
+  AutoSize; it follows the same theme UI role and size as regular labels.
 - Mouse capture during drags, double-click detection, the context menu key.
 - **Lock keys:** `Ui::lock_keys()` reports Caps Lock, Num Lock and Scroll Lock with a
   `LockKeyState` per key. The browser reports all three exactly

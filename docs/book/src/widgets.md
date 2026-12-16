@@ -9,8 +9,11 @@ reference for exact geometry; the widget types live in `crates/bevel/src/widgets
 ## Labels and text
 
 `Label` draws static text, with an optional `&` accelerator underline, word wrap and
-alignment. An optional `.image(Image)` draws a picture left of the caption at the image's
-own size; AutoSize includes it, and `set_image(Option<Image>)` changes or clears it.
+alignment. `.bold(true)` (or `set_bold(bool)`, `is_bold()`) draws the caption with the
+existing bold text path, including word-wrapped lines and AutoSize measurement; the label
+keeps the active theme's UI face and point size. An optional `.image(Image)` draws a picture
+left of the caption at the image's own size; AutoSize includes it, and `set_image(Option<Image>)`
+changes or clears it.
 `.text_color(TextColor)` (also `.color(...)` and `set_text_color(Option<TextColor>)`) sets
 the caption colour to a scheme role such as `ColorRole::ErrorText` or `ColorRole::GrayText`,
 or to an explicit `Color`. `TextColor::Role` follows the active scheme, so a validation
@@ -25,6 +28,7 @@ the image. `Edit` is a single-line text field with selection, clipboard and IME 
 
 ```rust,ignore
 let label = form.add(Label::new("&Name:").bounds(10, 12, 60, 14));
+let bold = form.add(Label::new("Section").bold(true).bounds(10, 28, 100, 14));
 let error = form.add(
     Label::new("Missing: key")
         .text_color(ColorRole::ErrorText)
@@ -46,6 +50,42 @@ let memo = form.add(
         .bounds(10, 80, 244, 120),
 );
 ```
+
+## Tooltips
+
+Every widget has a `.hint(text)` tooltip through its shared base (a label, button, list row
+or tree node included), `.set_hint(...)` changes it silently, and `ToolButton` defaults its
+hint to its caption. For richer content give the widget a `Tooltip`: text lines and an
+optional picture (an `Image`, including one from `Image::from_rgba`, or an `ImageList` entry
+via `image_from_list`) placed above or left of the lines. Pictures are scaled down
+proportionally to fit `TOOLTIP_IMAGE_MAX` (256 px) in each direction, and the popup is
+measured from the picture and wrapped lines so placement, clamping, delays, reshow and
+dismissal match text tooltips. Tooltips use Win32's timing by default (500 ms initial, 100 ms
+reshow, 5 s autopop); `Ui::set_tooltip_options` changes the delays and `max_width`, and
+`Ui::set_tooltips_enabled` switches them off.
+
+```rust,ignore
+use bevel::{Tooltip, TooltipImagePosition};
+
+let picture: bevel::Image = app.preview_image();
+ui[item_label].set_tooltip(Some(
+    Tooltip::new("readme.txt")
+        .line("1 KB · Text Document")
+        .image(picture)
+        .image_position(TooltipImagePosition::Left),
+));
+// Or as a builder on any widget:
+let label = form.add(
+    Label::new("Picture")
+        .tooltip(Tooltip::new("Preview").image(picture.clone()))
+        .bounds(10, 10, 100, 14),
+);
+```
+
+`TreeView` and `ListView` add per-node and per-row tooltips (`TreeNode::hint`,
+`TreeNode::tooltip`, `ListItem::hint`, `ListItem::tooltip`, and `tooltip_for` callbacks
+evaluated on hover) as well as `on_hover` messages for the hovered node/row; see
+[lists, trees and grids](lists.md#listview).
 
 ## Buttons, check boxes and radio buttons
 

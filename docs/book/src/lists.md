@@ -109,6 +109,20 @@ the row into view immediately, and `ensure_visible(row)` does the same without c
 selection; both are silent. Rows can also carry an image in a subitem column
 (`subitem_image`) and a bold caption (`bold`).
 
+`set_images(images)` replaces the image list after construction without rebuilding the rows
+or changing the selection or scroll position. Report, list, small-icon and large-icon views
+all resolve their rows' existing image indices against the new list; `image_list()` reads it
+back. Setter-only updates are silent, so an app can push a thumbnail into an `ImageList` and
+swap the list in place.
+
+`on_hover(|row: Option<usize>| Msg)` reports the hovered row when it changes, and `None`
+when the pointer leaves the rows (over the header, scroll bars, empty area or out of the
+list). `hovered_row()` reads the same state. Per-row tooltips come from
+`ListItem::hint(text)` or `ListItem::tooltip(Tooltip)`; for content built lazily from the
+app's model, `tooltip_for(|row| Option<Tooltip>)` is evaluated synchronously when the pointer
+rests on the row. A callback `Some` wins over the row's tooltip, then hint, then the list's
+own hint. Line wrapping follows `TooltipOptions::max_width`.
+
 `hit_test(point, font, metrics)` returns the row under a widget-relative point, for custom
 hit testing. `on_context_menu(|row, point| ...)` reports the row and widget-relative point
 when the user right-clicks a row or presses the context-menu key / Shift+F10 with a row
@@ -150,6 +164,16 @@ returns the index of a copy. `TreeView::set_images(list)` replaces the tree's li
 both are silent and keep every node, its expansion state and the selection, so thumbnails
 that arrive later can replace row icons in place. `node_image(id)` and `image_list()` read
 them back.
+
+`on_hover(|node: Option<NodeId>| Msg)` reports the hovered node when it changes, and `None`
+when the pointer leaves the nodes (or the tree); `hovered_node()` reads the same state.
+Node tooltips come from `TreeNode::hint(text)` or `TreeNode::tooltip(Tooltip)`, and
+`tooltip_for(|node| Option<Tooltip>)` is evaluated synchronously on hover for rich content
+built lazily from the app's model. Precedence is `tooltip_for` when it returns `Some`, then
+the node's `tooltip`, then its `hint`, then the tree's own hint. The silently updated
+`set_node_hint`/`set_node_tooltip` setters change content for the next hover. Tooltip lines
+wrap at `TooltipOptions::max_width` and can include an image (see
+[tooltips](widgets.md#tooltips)).
 
 ## Grid
 

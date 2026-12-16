@@ -79,6 +79,7 @@ pub struct Label {
     show_accel_char: bool,
     image: Option<Image>,
     color: Option<TextColor>,
+    bold: bool,
 }
 
 impl Label {
@@ -104,6 +105,7 @@ impl Label {
             show_accel_char: true,
             image: None,
             color: None,
+            bold: false,
         }
     }
 
@@ -113,6 +115,31 @@ impl Label {
     pub fn alignment(mut self, alignment: Alignment) -> Self {
         self.alignment = alignment;
         self
+    }
+
+    /// Draws the caption with the bold face (or a synthesized bold when the face has no
+    /// bold strike), including word-wrapped lines and AutoSize measurement.
+    pub fn bold(mut self, bold: bool) -> Self {
+        self.bold = bold;
+        self
+    }
+
+    /// Sets bold or regular text silently.
+    pub fn set_bold(&mut self, bold: bool) {
+        self.bold = bold;
+    }
+
+    /// Whether the caption is drawn bold.
+    pub fn is_bold(&self) -> bool {
+        self.bold
+    }
+
+    /// The text style with this label's weight applied.
+    fn text_style(&self, base: TextStyle) -> TextStyle {
+        TextStyle {
+            bold: self.bold,
+            ..base
+        }
     }
 
     /// Breaks the text into lines at spaces to fit the label's width. With AutoSize, the
@@ -307,6 +334,7 @@ impl<M: 'static> WidgetImpl<M> for Label {
     }
 
     fn preferred_size(&self, font: Option<&Font>, style: TextStyle) -> Option<Size> {
+        let style = self.text_style(style);
         let (text, _) = self.text();
         let line_height = measure(font, "", style).height;
         let image = self.image.as_ref();
@@ -328,7 +356,7 @@ impl<M: 'static> WidgetImpl<M> for Label {
     fn paint(&self, cx: &mut PaintCx<'_>) {
         let rect = cx.rect;
         let (text, underline) = self.text();
-        let style = cx.ui_style();
+        let style = self.text_style(cx.ui_style());
         let font = cx.text.font;
         let line_height = cx.measure("", style).height;
         let themed = cx.theme().is_some();
@@ -359,7 +387,7 @@ impl<M: 'static> WidgetImpl<M> for Label {
                 // XP disabled labels are flat gray, not Classic's embossed pair.
                 cx.text(origin, line, cx.scheme.gray_text, style, underline);
             } else {
-                cx.caption_text(origin, line, color, self.base.enabled, underline);
+                cx.caption_text_styled(origin, line, color, self.base.enabled, style, underline);
             }
         }
     }
@@ -653,6 +681,41 @@ impl<M: 'static> Widget<M> for LinkLabel<M> {}
 mod tests {
     use super::*;
     use crate::text::tiny_font;
+
+    #[test]
+    fn bold_text_wraps_with_bold_measurement() {
+        let font = tiny_font();
+        let regular = Label::new("AA AA AA").bounds(0, 0, 15, 4).word_wrap(true);
+        let bold = Label::new("AA AA AA")
+            .bounds(0, 0, 15, 4)
+            .word_wrap(true)
+            .bold(true);
+        // Synthetic bold widens each glyph by 1 px, so the regular break is narrower.
+        assert_eq!(
+            WidgetImpl::<()>::preferred_size(&regular, Some(&font), TextStyle::default()),
+            Some(Size::new(15, 8))
+        );
+        let lines = bold.lines(
+            "AA AA AA",
+            Some(&font),
+            TextStyle {
+                bold: true,
+                ..TextStyle::default()
+            },
+            15,
+        );
+        assert!(lines.len() >= 2, "bold text still wraps");
+        let regular = Label::new("AAAA").bounds(0, 0, 100, 4);
+        let bold = regular.clone().bold(true);
+        let regular_width =
+            WidgetImpl::<()>::preferred_size(&regular, Some(&font), TextStyle::default())
+                .unwrap()
+                .width;
+        let bold_width = WidgetImpl::<()>::preferred_size(&bold, Some(&font), TextStyle::default())
+            .unwrap()
+            .width;
+        assert!(bold_width > regular_width);
+    }
 
     #[test]
     fn auto_size_fits_the_text() {

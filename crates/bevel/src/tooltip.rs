@@ -8,6 +8,13 @@
 //! the widget, opening a menu or dragging dismisses it. The tooltip is a popup, so it can
 //! extend outside the form, and its text is the widget's accessible description.
 //!
+//! A tooltip is plain hint text or a rich [`Tooltip`]: text lines with an optional picture
+//! above or left of them. Pictures scale down to fit [`TOOLTIP_IMAGE_MAX`] in each direction,
+//! and the popup is measured from the picture and the wrapped lines so placement, clamping,
+//! delays and dismissal stay the same as for text tooltips. Widgets can give per-item
+//! tooltips (tree nodes, list rows) and evaluate them lazily when the pointer rests on an
+//! item.
+//!
 //! Classic and XP paint the box in code or from the theme's `COLOR_INFOBK` yellow with a
 //! black frame; Vista draws its light rounded Aero Basic box from `ToolTip.Background.Normal`.
 //! XP adds the soft drop shadow, as the WordPad captures show.
@@ -17,6 +24,7 @@ use std::time::Duration;
 use crate::{
     app::{FormId, Ui},
     geometry::{Point, Rect, Size},
+    image::{Image, ImageList},
     paint::PaintCx,
     popup::{Placement, PopupId},
     widget::WidgetId,
@@ -32,6 +40,139 @@ pub const DEFAULT_AUTOPOP_DELAY: Duration = Duration::from_millis(5000);
 /// offsets the window by the cursor's height (16 px) plus a small gap.
 pub(crate) const CURSOR_RIGHT: i32 = 2;
 pub(crate) const CURSOR_DOWN: i32 = 20;
+
+/// The largest width or height a tooltip picture is drawn at, in logical pixels. Larger
+/// pictures are scaled down proportionally to fit.
+pub const TOOLTIP_IMAGE_MAX: i32 = 256;
+
+/// Space between a tooltip picture and its text.
+const IMAGE_GAP: i32 = 6;
+
+/// Where a tooltip's picture sits relative to its text lines.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum TooltipImagePosition {
+    /// Above the text lines, centred. This is the default.
+    #[default]
+    Above,
+    /// Left of the text lines, vertically centred.
+    Left,
+}
+
+/// The content of a tooltip: text lines with an optional picture.
+///
+/// The content of a tooltip: text lines with an optional picture.
+///
+/// A widget's plain hint is a text-only tooltip; give a widget
+/// [`tooltip`](crate::widgets::Label::tooltip) (or a tree node / list row its own) for a rich one:
+///
+/// ```
+/// # use bevel::{Image, Tooltip, TooltipImagePosition};
+/// # fn content(icon: Image) {
+/// let tip = Tooltip::new("readme.txt")
+///     .line("1 KB · Text Document")
+///     .image(icon)
+///     .image_position(TooltipImagePosition::Left);
+/// # let _ = tip;
+/// # }
+/// ```
+///
+/// Each line is word-wrapped by [`TooltipOptions::max_width`] when it is positive. A picture
+/// can come from an `Image` (including one decoded from RGBA with [`Image::from_rgba`]) or
+/// from an [`ImageList`] entry with [`image_from_list`](Self::image_from_list); it is scaled
+/// down proportionally to at most [`TOOLTIP_IMAGE_MAX`] pixels wide and high.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Tooltip {
+    pub(crate) lines: Vec<String>,
+    pub(crate) image: Option<Image>,
+    pub(crate) image_position: TooltipImagePosition,
+}
+
+// `Image`'s equality is shared-pixel (pointer) equality, an equivalence relation, so a
+// tooltip compares by value as its owning widgets (`TreeNode`, `ListItem`) expect.
+impl Eq for Tooltip {}
+
+impl Tooltip {
+    /// A tooltip whose text is `text`; newlines start new lines.
+    pub fn new(text: impl Into<String>) -> Self {
+        let text = text.into();
+        Self {
+            lines: if text.is_empty() {
+                Vec::new()
+            } else {
+                text.lines().map(str::to_owned).collect()
+            },
+            ..Self::default()
+        }
+    }
+
+    /// A tooltip with one entry of `lines` per text line.
+    pub fn from_lines(lines: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        Self {
+            lines: lines.into_iter().map(Into::into).collect(),
+            ..Self::default()
+        }
+    }
+
+    /// Adds a text line below the earlier lines.
+    pub fn line(mut self, line: impl Into<String>) -> Self {
+        self.lines.push(line.into());
+        self
+    }
+
+    /// Sets the picture shown with the tooltip. A later call replaces it.
+    pub fn image(mut self, image: Image) -> Self {
+        self.image = Some(image);
+        self
+    }
+
+    /// Sets the picture from entry `index` of `images`; an out-of-range index leaves the
+    /// current picture unchanged.
+    pub fn image_from_list(mut self, images: &ImageList, index: usize) -> Self {
+        if let Some(image) = images.get(index) {
+            self.image = Some(image.clone());
+        }
+        self
+    }
+
+    /// Places the picture above or left of the text (above by default).
+    pub fn image_position(mut self, position: TooltipImagePosition) -> Self {
+        self.image_position = position;
+        self
+    }
+
+    /// The text lines, before wrapping.
+    pub fn lines(&self) -> &[String] {
+        &self.lines
+    }
+
+    /// The picture, if one is set.
+    pub fn picture(&self) -> Option<&Image> {
+        self.image.as_ref()
+    }
+
+    /// Whether the tooltip has no lines and no picture, so nothing would show.
+    pub fn is_empty(&self) -> bool {
+        self.lines.is_empty() && self.image.is_none()
+    }
+}
+
+impl From<&str> for Tooltip {
+    fn from(text: &str) -> Self {
+        Self::new(text)
+    }
+}
+
+impl From<String> for Tooltip {
+    fn from(text: String) -> Self {
+        Self::new(text)
+    }
+}
+
+impl From<&String> for Tooltip {
+    fn from(text: &String) -> Self {
+        Self::new(text.as_str())
+    }
+}
 
 /// Tooltip timing and wrapping, set with [`Ui::set_tooltip_options`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,10 +204,16 @@ impl Default for TooltipOptions {
 pub(crate) struct TooltipState {
     pub widget: WidgetId,
     pub form: FormId,
-    /// The hint as it was when the pointer entered the widget.
+    /// The content as it was when the pointer entered the widget (or node/row).
+    pub content: Tooltip,
+    /// The content's text lines joined with newlines.
     pub text: String,
     /// The hint split into painted lines (newlines, then [`TooltipOptions::max_width`]).
     pub lines: Vec<String>,
+    /// The picture to paint, if the content has one.
+    pub image: Option<Image>,
+    /// Where the picture sits relative to the lines.
+    pub image_position: TooltipImagePosition,
     /// The pointer in the form's client coordinates, where the tooltip anchors.
     pub point: Point,
     /// The open tooltip popup while it shows.
@@ -77,21 +224,54 @@ pub(crate) struct TooltipState {
     pub hide_at: Option<web_time::Instant>,
     /// The line height for [`lines`](Self::lines).
     pub line_height: i32,
-    /// The content margins (including the frame) around the text.
+    /// The content margins (including the frame) around the content.
     pub padding: crate::theme::PartMargins,
 }
 
-/// The box a tooltip's text needs for `lines`, with the Classic fallback's measured padding.
+/// The content a showing tooltip paints, borrowed from the UI.
+pub(crate) struct TooltipContent<'a> {
+    pub lines: &'a [String],
+    pub image: Option<&'a Image>,
+    pub image_position: TooltipImagePosition,
+    pub line_height: i32,
+    pub padding: crate::theme::PartMargins,
+}
+
+/// The size a tooltip picture is drawn at: its own size, scaled down proportionally to fit
+/// [`TOOLTIP_IMAGE_MAX`] in both directions.
+fn image_display_size(image: &Image) -> Size {
+    let (width, height) = (image.width() as i32, image.height() as i32);
+    let max = TOOLTIP_IMAGE_MAX.max(1);
+    if width <= max && height <= max {
+        return Size::new(width, height);
+    }
+    let scale = (max as f32 / width as f32).min(max as f32 / height as f32);
+    Size::new(
+        ((width as f32) * scale).round().clamp(1.0, max as f32) as i32,
+        ((height as f32) * scale).round().clamp(1.0, max as f32) as i32,
+    )
+}
+
+/// The measured size, line height, content margins and drawn picture size of a tooltip.
+struct Measured {
+    size: Size,
+    line_height: i32,
+    padding: crate::theme::PartMargins,
+}
+
+/// The box a tooltip's content needs, with the Classic fallback's measured padding.
 fn measure<M: Send + 'static>(
     ui: &Ui<M>,
     lines: &[String],
-) -> (Size, i32, crate::theme::PartMargins) {
+    image: Option<&Image>,
+    image_position: TooltipImagePosition,
+) -> Measured {
     let font = ui.menu_font();
     let style = ui.menu_text_style();
     let line_height = crate::text::measure(font, "Xg", style)
         .height
         .max(crate::text::measure(font, "X", style).height);
-    let width = lines
+    let text_width = lines
         .iter()
         .map(|line| crate::text::measure(font, line, style).width)
         .max()
@@ -110,47 +290,69 @@ fn measure<M: Send + 'static>(
             right: 3,
             bottom: 2,
         });
-    let height = (lines.len() as i32).max(1) * line_height;
-    (
-        Size::new(
-            width + padding.left + padding.right,
-            height + padding.top + padding.bottom,
+    let text_height = lines.len() as i32 * line_height;
+    let image_size = image.map(image_display_size);
+    let (content_width, content_height) = match (image_size, lines.is_empty()) {
+        (Some(image), false) => match image_position {
+            TooltipImagePosition::Above => (
+                image.width.max(text_width),
+                image.height + IMAGE_GAP + text_height,
+            ),
+            TooltipImagePosition::Left => (
+                image.width + IMAGE_GAP + text_width,
+                image.height.max(text_height),
+            ),
+        },
+        (Some(image), true) => (image.width, image.height),
+        (None, _) => (text_width, text_height),
+    };
+    Measured {
+        size: Size::new(
+            content_width + padding.left + padding.right,
+            content_height + padding.top + padding.bottom,
         ),
         line_height,
         padding,
-    )
+    }
 }
 
-/// Splits `text` into the lines a tooltip paints. Explicit newlines always break; with a
-/// positive `max_width` each line is word-wrapped to fit it.
-fn wrap<M: Send + 'static>(ui: &Ui<M>, text: &str, max_width: i32) -> Vec<String> {
+/// Splits one source line into painted lines, wrapping at `max_width` when positive.
+fn push_wrapped<M: Send + 'static>(
+    ui: &Ui<M>,
+    source: &str,
+    max_width: i32,
+    lines: &mut Vec<String>,
+) {
     let font = ui.menu_font();
     let style = ui.menu_text_style();
-    let mut lines = Vec::new();
-    for source in text.lines() {
-        if max_width <= 0 {
-            lines.push(source.to_owned());
-            continue;
-        }
-        let width = max_width.max(1);
-        let mut line = String::new();
-        for word in source.split_whitespace() {
-            let candidate = if line.is_empty() {
-                word.to_owned()
-            } else {
-                format!("{line} {word}")
-            };
-            if !line.is_empty() && crate::text::measure(font, &candidate, style).width > width {
-                lines.push(std::mem::take(&mut line));
-                line.push_str(word);
-            } else {
-                line = candidate;
-            }
-        }
-        lines.push(line);
+    if max_width <= 0 {
+        lines.push(source.to_owned());
+        return;
     }
-    if lines.is_empty() {
-        lines.push(String::new());
+    let width = max_width.max(1);
+    let mut line = String::new();
+    for word in source.split_whitespace() {
+        let candidate = if line.is_empty() {
+            word.to_owned()
+        } else {
+            format!("{line} {word}")
+        };
+        if !line.is_empty() && crate::text::measure(font, &candidate, style).width > width {
+            lines.push(std::mem::take(&mut line));
+            line.push_str(word);
+        } else {
+            line = candidate;
+        }
+    }
+    lines.push(line);
+}
+
+/// Splits the content's lines into the lines a tooltip paints. Explicit newlines always
+/// break; with a positive `max_width` each line is word-wrapped to fit it.
+fn wrap_lines<M: Send + 'static>(ui: &Ui<M>, source: &[String], max_width: i32) -> Vec<String> {
+    let mut lines = Vec::new();
+    for line in source {
+        push_wrapped(ui, line, max_width, &mut lines);
     }
     lines
 }
@@ -201,13 +403,13 @@ impl<M: Send + 'static> Ui<M> {
         let style = entry.widget.base().text_style(self.ui_text_style());
         let metrics = self.metrics();
         let command_bar = self.command_bar_style;
-        let hint = entry
+        let content = entry
             .widget
-            .hint_at_owned(local, ui_font.as_ref(), style, &metrics, command_bar)
-            .filter(|hint| !hint.is_empty());
+            .tooltip_at(local, ui_font.as_ref(), style, &metrics, command_bar)
+            .filter(|tooltip| !tooltip.is_empty());
         // A disabled tool controls still show their hint in Win32; only a hidden one does not.
-        let text = hint.filter(|_| self.is_shown(widget));
-        let Some(text) = text else {
+        let content = content.filter(|_| self.is_shown(widget));
+        let Some(content) = content else {
             self.pointer_leave();
             return;
         };
@@ -217,7 +419,7 @@ impl<M: Send + 'static> Ui<M> {
             .is_some_and(|tooltip| tooltip.popup.is_some());
         if let Some(tooltip) = &mut self.tooltip
             && tooltip.widget == widget
-            && tooltip.text == text
+            && tooltip.content == content
         {
             if tooltip.popup.is_some() || tooltip.show_at.is_some() {
                 // Moving inside the same tool does not restart its delay or move it.
@@ -235,19 +437,23 @@ impl<M: Send + 'static> Ui<M> {
         } else {
             self.tooltip_options.initial
         };
-        let lines = wrap(self, &text, self.tooltip_options.max_width);
-        let (_, line_height, padding) = measure(self, &lines);
+        let lines = wrap_lines(self, content.lines(), self.tooltip_options.max_width);
+        let measured = measure(self, &lines, content.picture(), content.image_position);
+        let text = content.lines().join("\n");
         self.tooltip = Some(TooltipState {
             widget,
             form,
             text,
             lines,
+            image: content.picture().cloned(),
+            image_position: content.image_position,
+            content,
             point,
             popup: None,
             show_at: Some(now + delay),
             hide_at: None,
-            line_height,
-            padding,
+            line_height: measured.line_height,
+            padding: measured.padding,
         });
     }
 
@@ -281,7 +487,8 @@ impl<M: Send + 'static> Ui<M> {
         }
     }
 
-    /// The hint of the widget the pointer is over, if a tooltip is waiting or showing.
+    /// The text of the widget's tooltip (or node/row tooltip), if one is waiting or showing;
+    /// lines are joined with newlines. `None` when no tooltip is pending or shown.
     pub fn tooltip_text(&self) -> Option<&str> {
         self.tooltip.as_ref().map(|tooltip| tooltip.text.as_str())
     }
@@ -327,7 +534,9 @@ impl<M: Send + 'static> Ui<M> {
             let form = tooltip.form;
             let point = tooltip.point;
             let lines = tooltip.lines.clone();
-            let size = measure(self, &lines).0;
+            let image = tooltip.image.clone();
+            let image_position = tooltip.image_position;
+            let size = measure(self, &lines, image.as_ref(), image_position).size;
             let autopop = self.tooltip_options.autopop;
             let anchor = Rect::new(point.x + CURSOR_RIGHT, point.y + CURSOR_DOWN, 0, 0);
             let popup = self.push_popup(
@@ -346,21 +555,23 @@ impl<M: Send + 'static> Ui<M> {
         }
     }
 
-    /// The lines a showing tooltip paints, with their line height and padding.
-    pub(crate) fn tooltip_content(&self) -> Option<(&[String], i32, crate::theme::PartMargins)> {
+    /// The content a showing tooltip paints.
+    pub(crate) fn tooltip_content(&self) -> Option<TooltipContent<'_>> {
         let tooltip = self.tooltip.as_ref()?;
         tooltip.popup?;
-        Some((&tooltip.lines, tooltip.line_height, tooltip.padding))
+        Some(TooltipContent {
+            lines: &tooltip.lines,
+            image: tooltip.image.as_ref(),
+            image_position: tooltip.image_position,
+            line_height: tooltip.line_height,
+            padding: tooltip.padding,
+        })
     }
 }
 
-/// Paints a tooltip's text into `cx.rect`. The popup's size was measured from these lines.
-pub(crate) fn paint(
-    cx: &mut PaintCx<'_>,
-    lines: &[String],
-    line_height: i32,
-    padding: crate::theme::PartMargins,
-) {
+/// Paints a tooltip's content into `cx.rect`. The popup's size was measured from this
+/// content.
+pub(crate) fn paint(cx: &mut PaintCx<'_>, content: &TooltipContent<'_>) {
     let rect = cx.rect;
     let style = cx.menu_style();
     let shadow = cx.metrics().tooltip_shadow.max(0);
@@ -409,16 +620,109 @@ pub(crate) fn paint(
                 .fill_rect(Rect::new(area.x, y, area.width, 1), color);
         }
     }
+    let padding = content.padding;
+    let text_height = content.lines.len() as i32 * content.line_height;
+    let image_size = content.image.map(image_display_size);
+    let (image_rect, text_origin) = layout_content(
+        rect,
+        padding,
+        text_height,
+        content.lines.is_empty(),
+        image_size,
+        content.image_position,
+    );
+    if let (Some(image), Some(image_rect)) = (content.image, image_rect) {
+        cx.image(image_rect, image);
+    }
     let color = cx.text_color_named("ToolTip.Background.Normal", scheme.info_text);
-    let mut y = rect.y + padding.top;
-    for line in lines {
+    for (i, line) in content.lines.iter().enumerate() {
         cx.text(
-            Point::new(rect.x + padding.left, y),
+            Point::new(
+                text_origin.x,
+                text_origin.y + i as i32 * content.line_height,
+            ),
             line,
             color,
             style,
             None,
         );
-        y += line_height;
+    }
+}
+
+/// Where the picture and text block go inside `rect`.
+fn layout_content(
+    rect: Rect,
+    padding: crate::theme::PartMargins,
+    text_height: i32,
+    no_lines: bool,
+    image_size: Option<Size>,
+    image_position: TooltipImagePosition,
+) -> (Option<Rect>, Point) {
+    let inner_x = rect.x + padding.left;
+    let inner_y = rect.y + padding.top;
+    let inner_width = (rect.width - padding.left - padding.right).max(0);
+    let inner_height = (rect.height - padding.top - padding.bottom).max(0);
+    match image_size {
+        Some(image) if !no_lines => match image_position {
+            TooltipImagePosition::Above => {
+                let image_rect = Rect::new(
+                    inner_x + (inner_width - image.width) / 2,
+                    inner_y,
+                    image.width,
+                    image.height,
+                );
+                let text_origin = Point::new(inner_x, inner_y + image.height + IMAGE_GAP);
+                (Some(image_rect), text_origin)
+            }
+            TooltipImagePosition::Left => {
+                let content_height = image.height.max(text_height);
+                let image_rect = Rect::new(
+                    inner_x,
+                    inner_y + (content_height - image.height) / 2,
+                    image.width,
+                    image.height,
+                );
+                let text_origin = Point::new(
+                    inner_x + image.width + IMAGE_GAP,
+                    inner_y + (content_height - text_height) / 2,
+                );
+                (Some(image_rect), text_origin)
+            }
+        },
+        Some(image) => {
+            let image_rect = Rect::new(
+                inner_x + (inner_width - image.width) / 2,
+                inner_y + (inner_height - image.height) / 2,
+                image.width,
+                image.height,
+            );
+            let text_origin = Point::new(inner_x, inner_y);
+            (Some(image_rect), text_origin)
+        }
+        None => (None, Point::new(inner_x, inner_y)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pictures_fit_the_cap_without_distortion() {
+        let small = Image::from_rgba(20, 10, vec![0; 20 * 10 * 4]).unwrap();
+        assert_eq!(image_display_size(&small), Size::new(20, 10));
+        let wide = Image::from_rgba(512, 128, vec![0; 512 * 128 * 4]).unwrap();
+        assert_eq!(image_display_size(&wide), Size::new(256, 64));
+        let tall = Image::from_rgba(64, 512, vec![0; 64 * 512 * 4]).unwrap();
+        assert_eq!(image_display_size(&tall), Size::new(32, 256));
+    }
+
+    #[test]
+    fn tooltip_lines_split_newlines_and_add_lines() {
+        let tip = Tooltip::new("Title\nBody").line("Footer");
+        assert_eq!(tip.lines(), ["Title", "Body", "Footer"]);
+        assert!(!tip.is_empty());
+        assert!(Tooltip::new("").is_empty());
+        assert_eq!(Tooltip::new("One").lines(), ["One"]);
     }
 }

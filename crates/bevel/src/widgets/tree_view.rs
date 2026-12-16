@@ -20,6 +20,7 @@ use crate::{
     scroll::{Orientation, Scroll},
     text::{Font, TextStyle},
     theme::{Edge, ThemeMetrics},
+    tooltip::Tooltip,
     widget::{
         AccessibilityCx, Accessible, AccessibleChild, Base, EventCx, PointerEvent, PointerKind,
         Role, Wants, Widget, common_widget_methods, sealed::WidgetImpl,
@@ -75,6 +76,8 @@ pub struct TreeNode {
     has_children: bool,
     bold: bool,
     dimmed: bool,
+    hint: String,
+    tooltip: Option<Tooltip>,
 }
 
 impl TreeNode {
@@ -128,6 +131,20 @@ impl TreeNode {
     /// Draws the image grayed out, as an excluded or hidden item's glyph.
     pub fn dimmed(mut self, dimmed: bool) -> Self {
         self.dimmed = dimmed;
+        self
+    }
+
+    /// The plain tooltip text shown while the pointer rests on the node. A richer
+    /// [`tooltip`](Self::tooltip) or [`TreeView::tooltip_for`] takes precedence.
+    pub fn hint(mut self, hint: impl Into<String>) -> Self {
+        self.hint = hint.into();
+        self
+    }
+
+    /// Rich tooltip content (text lines and an optional picture) for the node.
+    /// [`TreeView::tooltip_for`] is asked first when both are set.
+    pub fn tooltip(mut self, tooltip: Tooltip) -> Self {
+        self.tooltip = Some(tooltip);
         self
     }
 }
@@ -198,6 +215,10 @@ pub struct TreeView<M> {
     on_expand: Option<Box<dyn Fn(NodeId) -> M>>,
     on_collapse: Option<Box<dyn Fn(NodeId) -> M>>,
     on_label_edit: Option<Box<dyn Fn(NodeId, String) -> M>>,
+    on_hover: Option<Box<dyn Fn(Option<NodeId>) -> M>>,
+    /// Evaluates a node's tooltip on hover, so the app can build rich content lazily or
+    /// supply it dynamically.
+    tooltip_for: Option<Box<dyn Fn(NodeId) -> Option<Tooltip>>>,
     /// The node under a dragged payload, highlighted in the selection colour.
     drop_target: Option<NodeId>,
     /// Where a drop on that node would go.
@@ -262,6 +283,8 @@ impl<M: 'static> TreeView<M> {
             on_expand: None,
             on_collapse: None,
             on_label_edit: None,
+            on_hover: None,
+            tooltip_for: None,
             drop_target: None,
             drop_position: DropPosition::On,
             on_drop: None,
@@ -335,6 +358,26 @@ impl<M: 'static> TreeView<M> {
     /// Sends `message(node)` when the selection changes.
     pub fn on_change(mut self, message: impl Fn(Option<NodeId>) -> M + 'static) -> Self {
         self.on_change = Some(Box::new(message));
+        self
+    }
+
+    /// Sends `message(node)` when the pointer enters a node or moves to another one, and
+    /// `message(None)` when it leaves the nodes (or the tree). It runs on the same pointer
+    /// event that moves the hover, so the app can update a status line or lazily prepare
+    /// content. For the node's tooltip itself, [`tooltip_for`](Self::tooltip_for) is
+    /// evaluated synchronously when the tooltip is read.
+    pub fn on_hover(mut self, message: impl Fn(Option<NodeId>) -> M + 'static) -> Self {
+        self.on_hover = Some(Box::new(message));
+        self
+    }
+
+    /// Supplies a node's tooltip when the pointer rests on it. The callback is evaluated on
+    /// hover (not stored per node), so an app can build rich content lazily or from its
+    /// model without sending a message; `None` falls back to the node's
+    /// [`TreeNode::tooltip`] / [`TreeNode::hint`], then the tree's own hint. Text lines are
+    /// word-wrapped by [`TooltipOptions::max_width`](crate::TooltipOptions::max_width).
+    pub fn tooltip_for(mut self, tooltip: impl Fn(NodeId) -> Option<Tooltip> + 'static) -> Self {
+        self.tooltip_for = Some(Box::new(tooltip));
         self
     }
 
@@ -536,10 +579,14 @@ impl<M: 'static> TreeView<M> {
         self.nodes.clear();
         self.roots.clear();
         self.selected = None;
+        self.hovered = None;
         self.rebuild();
     }
 
     fn free(&mut self, id: NodeId) {
+        if self.hovered == Some(id) {
+            self.hovered = None;
+        }
         if self
             .editing
             .as_ref()
@@ -686,6 +733,26 @@ impl<M: 'static> TreeView<M> {
     /// The first visible display row.
     pub fn top_row(&self) -> usize {
         self.vscroll.pos() as usize
+    }
+
+    /// The node under the pointer, if any.
+    pub fn hovered_node(&self) -> Option<NodeId> {
+        self.hovered
+    }
+
+    /// Sets a node's plain tooltip text silently. Changes show on the next hover.
+    pub fn set_node_hint(&mut self, id: NodeId, hint: impl Into<String>) {
+        if let Some(node) = self.nodes.get_mut(id) {
+            node.data.hint = hint.into();
+        }
+    }
+
+    /// Sets or clears a node's rich tooltip silently. Changes show on the next hover;
+    /// [`tooltip_for`](Self::tooltip_for) still takes precedence when it returns `Some`.
+    pub fn set_node_tooltip(&mut self, id: NodeId, tooltip: Option<Tooltip>) {
+        if let Some(node) = self.nodes.get_mut(id) {
+            node.data.tooltip = tooltip;
+        }
     }
 
     /// Recomputes the visible rows after the tree changed.
@@ -1266,6 +1333,39 @@ impl<M: 'static> WidgetImpl<M> for TreeView<M> {
         true
     }
 
+    fn tooltip_at(
+        &self,
+        point: Point,
+        font: Option<&Font>,
+        _style: TextStyle,
+        metrics: &ThemeMetrics,
+        _command_bar: crate::command_bar::CommandBarStyle,
+    ) -> Option<Tooltip> {
+        if let Some(id) = self.hit_test(point, font, metrics) {
+            if let Some(lookup) = &self.tooltip_for
+                && let Some(tooltip) = lookup(id).filter(|tooltip| !tooltip.is_empty())
+            {
+                return Some(tooltip);
+            }
+            if let Some(node) = self.nodes.get(id) {
+                if let Some(tooltip) = &node.data.tooltip
+                    && !tooltip.is_empty()
+                {
+                    return Some(tooltip.clone());
+                }
+                if !node.data.hint.is_empty() {
+                    return Some(Tooltip::new(node.data.hint.clone()));
+                }
+            }
+        }
+        if let Some(tooltip) = &self.base.tooltip
+            && !tooltip.is_empty()
+        {
+            return Some(tooltip.clone());
+        }
+        (!self.base.hint.is_empty()).then(|| Tooltip::new(self.base.hint.clone()))
+    }
+
     fn wants(&self) -> Wants {
         Wants {
             arrows: true,
@@ -1439,6 +1539,9 @@ impl<M: 'static> WidgetImpl<M> for TreeView<M> {
             if hovered != self.hovered {
                 self.hovered = hovered;
                 cx.request_redraw();
+                if let Some(message) = &self.on_hover {
+                    cx.emit(message(hovered));
+                }
             }
         }
         if down && self.editing.is_some() {

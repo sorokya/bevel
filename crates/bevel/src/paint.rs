@@ -324,6 +324,20 @@ impl<'a> PaintCx<'a> {
         underline: Option<usize>,
     ) {
         let style = self.ui_style();
+        self.caption_text_styled(origin, text, color, enabled, style, underline);
+    }
+
+    /// [`caption_text`](Self::caption_text) with an explicit text style, for a widget whose
+    /// caption has its own weight or face (a bold label).
+    pub(crate) fn caption_text_styled(
+        &mut self,
+        origin: Point,
+        text: &str,
+        color: Color,
+        enabled: bool,
+        style: TextStyle,
+        underline: Option<usize>,
+    ) {
         if enabled {
             self.text(origin, text, color, style, underline);
         } else {

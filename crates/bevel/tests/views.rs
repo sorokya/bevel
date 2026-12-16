@@ -4,9 +4,11 @@
 
 #![cfg(not(target_arch = "wasm32"))]
 
+use std::{cell::Cell, rc::Rc};
+
 use bevel::{
     Alignment, Application, Column, Handle, Image, ImageList, Key, ListGroup, ListItem, ListView,
-    Modifiers, NodeId, Point, Scheme, TreeNode, TreeView, Ui, testing::Harness,
+    Modifiers, NodeId, Point, Scheme, Tooltip, TreeNode, TreeView, Ui, testing::Harness,
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -441,4 +443,236 @@ fn grouped_list_uses_the_theme_group_style() {
     h.assert_snapshot("grouped_list_standard");
     h.ui().set_scheme(Scheme::windows_classic());
     h.assert_snapshot("grouped_list_classic");
+}
+
+fn solid(size: u32, rgba: [u8; 4]) -> Image {
+    Image::from_rgba(size, size, rgba.repeat((size * size) as usize)).expect("a solid RGBA image")
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum HoverMsg {
+    TreeHover(Option<NodeId>),
+    ListHover(Option<usize>),
+}
+
+struct HoverViews {
+    tree: Handle<TreeView<HoverMsg>>,
+    list: Handle<ListView<HoverMsg>>,
+    lazy_tree: Handle<TreeView<HoverMsg>>,
+    node_a: NodeId,
+    node_b: NodeId,
+    lazy_node: NodeId,
+    lazy_calls: Rc<Cell<usize>>,
+    log: Vec<HoverMsg>,
+}
+
+impl Application for HoverViews {
+    type Message = HoverMsg;
+
+    fn init(ui: &mut Ui<HoverMsg>) -> Self {
+        ui.set_font(bevel::Font::from_bytes(FONT).expect("valid font"));
+        let mut form = ui
+            .form()
+            .caption("Hover views")
+            .position(0, 0)
+            .size(600, 260);
+        let tree = form.add(
+            TreeView::new()
+                .on_hover(HoverMsg::TreeHover)
+                .bounds(10, 10, 180, 180),
+        );
+        let node_a = form.ui()[tree].add_root(TreeNode::new("Alpha").hint("Alpha hint"));
+        let node_b = form.ui()[tree].add_root(
+            TreeNode::new("Beta").tooltip(
+                Tooltip::new("Beta rich")
+                    .line("With picture")
+                    .image(solid(16, [220, 40, 40, 255])),
+            ),
+        );
+        let list = form.add(
+            ListView::new()
+                .column(Column::new("Name").width(150))
+                .column(Column::new("Size").width(60))
+                .images({
+                    let mut images = ImageList::new(16, 16);
+                    images.push(solid(16, [210, 30, 30, 255]));
+                    images
+                })
+                .items([
+                    ListItem::new("One")
+                        .image(0)
+                        .subitem("1 KB")
+                        .hint("Row one hint"),
+                    ListItem::new("Two").image(0).subitem("2 KB").tooltip(
+                        Tooltip::new("Row two rich")
+                            .line("Second line")
+                            .image(solid(16, [40, 90, 210, 255])),
+                    ),
+                ])
+                .on_hover(HoverMsg::ListHover)
+                .bounds(200, 10, 180, 180),
+        );
+        let lazy_calls = Rc::new(Cell::new(0));
+        let calls = lazy_calls.clone();
+        let lazy_tree = form.add(
+            TreeView::new()
+                .on_hover(HoverMsg::TreeHover)
+                .tooltip_for(move |_node| {
+                    calls.set(calls.get() + 1);
+                    Some(Tooltip::new("Lazy tip"))
+                })
+                .bounds(390, 10, 180, 180),
+        );
+        let lazy_node = form.ui()[lazy_tree].add_root(TreeNode::new("Lazy").hint("Static ignores"));
+        HoverViews {
+            tree,
+            list,
+            lazy_tree,
+            node_a,
+            node_b,
+            lazy_node,
+            lazy_calls,
+            log: Vec::new(),
+        }
+    }
+
+    fn update(&mut self, message: HoverMsg, _ui: &mut Ui<HoverMsg>) {
+        self.log.push(message);
+    }
+}
+
+fn tree_node_point(
+    h: &mut Harness<HoverViews>,
+    tree: Handle<TreeView<HoverMsg>>,
+    node: NodeId,
+) -> Point {
+    let rect = h.widget_rect(tree).expect("the tree is shown");
+    let font = h.ui().font().cloned();
+    let metrics = h.ui().theme_metrics();
+    for y in 0..rect.height {
+        let local = Point::new(rect.width / 2, y);
+        if h.ui()[tree].hit_test(local, font.as_ref(), &metrics) == Some(node) {
+            return Point::new(rect.x + rect.width / 2, rect.y + y);
+        }
+    }
+    panic!("the node is not hit-testable");
+}
+
+fn list_row_point(
+    h: &mut Harness<HoverViews>,
+    list: Handle<ListView<HoverMsg>>,
+    row: usize,
+) -> Point {
+    let rect = h.widget_rect(list).expect("the list is shown");
+    let font = h.ui().font().cloned();
+    let metrics = h.ui().theme_metrics();
+    for y in 0..rect.height {
+        let local = Point::new(rect.width / 2, y);
+        if h.ui()[list].hit_test(local, font.as_ref(), &metrics) == Some(row) {
+            return Point::new(rect.x + rect.width / 2, rect.y + y);
+        }
+    }
+    panic!("the row is not hit-testable");
+}
+
+#[test]
+fn tree_and_list_hover_messages_and_tooltips() {
+    let mut h = Harness::<HoverViews>::new(600, 260).expect("a GPU adapter");
+    let (tree, node_a, node_b) = (h.app().tree, h.app().node_a, h.app().node_b);
+
+    let at = tree_node_point(&mut h, tree, node_a);
+    h.pointer_move(at);
+    assert_eq!(h.app().log, [HoverMsg::TreeHover(Some(node_a))]);
+    assert_eq!(h.ui().hovered(), Some(tree.id()));
+    assert_eq!(h.ui()[tree].hovered_node(), Some(node_a));
+    assert_eq!(h.ui().tooltip_text(), Some("Alpha hint"));
+
+    let at = tree_node_point(&mut h, tree, node_b);
+    h.pointer_move(at);
+    assert_eq!(
+        h.app().log,
+        [
+            HoverMsg::TreeHover(Some(node_a)),
+            HoverMsg::TreeHover(Some(node_b))
+        ]
+    );
+    assert_eq!(h.ui().tooltip_text(), Some("Beta rich\nWith picture"));
+
+    // Moving off the tree clears its hover and its tooltip.
+    h.pointer_move(Point::new(190, 240));
+    assert_eq!(h.app().log.last(), Some(&HoverMsg::TreeHover(None)));
+    assert_eq!(h.ui().hovered(), None);
+    assert_eq!(h.ui()[tree].hovered_node(), None);
+    assert_eq!(h.ui().tooltip_text(), None);
+
+    let (list, log_len) = (h.app().list, h.app().log.len());
+    let at = list_row_point(&mut h, list, 0);
+    h.pointer_move(at);
+    assert_eq!(h.app().log[log_len..], [HoverMsg::ListHover(Some(0))]);
+    assert_eq!(h.ui().hovered(), Some(list.id()));
+    assert_eq!(h.ui()[list].hovered_row(), Some(0));
+    assert_eq!(h.ui().tooltip_text(), Some("Row one hint"));
+
+    let at = list_row_point(&mut h, list, 1);
+    h.pointer_move(at);
+    assert_eq!(
+        h.app().log[log_len..],
+        [HoverMsg::ListHover(Some(0)), HoverMsg::ListHover(Some(1))]
+    );
+    assert_eq!(h.ui().tooltip_text(), Some("Row two rich\nSecond line"));
+
+    // The header is not a row: hovering it reports None.
+    let rect = h.widget_rect(list).unwrap();
+    h.pointer_move(Point::new(rect.x + 60, rect.y + 10));
+    assert_eq!(h.app().log.last(), Some(&HoverMsg::ListHover(None)));
+    assert_eq!(h.ui()[list].hovered_row(), None);
+    assert_eq!(h.ui().tooltip_text(), None);
+}
+
+#[test]
+fn tree_and_list_tooltip_callbacks_run_on_hover() {
+    let mut h = Harness::<HoverViews>::new(600, 260).expect("a GPU adapter");
+    let (lazy_tree, lazy_node) = (h.app().lazy_tree, h.app().lazy_node);
+    assert_eq!(h.app().lazy_calls.get(), 0, "not evaluated before hover");
+
+    let at = tree_node_point(&mut h, lazy_tree, lazy_node);
+    h.pointer_move(at);
+    assert!(h.app().lazy_calls.get() > 0);
+    assert_eq!(h.ui().tooltip_text(), Some("Lazy tip"));
+    assert_eq!(h.ui()[lazy_tree].hovered_node(), Some(lazy_node));
+}
+
+#[test]
+fn list_view_set_images_replaces_the_pictures_silently() {
+    let mut h = Harness::<HoverViews>::new(600, 260).expect("a GPU adapter");
+    let list = h.app().list;
+    let rect = h.widget_rect(list).unwrap();
+    let count_color = |image: &bevel::testing::Image, rgb: [u8; 3]| {
+        let mut count = 0;
+        for y in rect.y.max(0) as u32..(rect.bottom().min(image.height as i32)).max(0) as u32 {
+            for x in rect.x.max(0) as u32..(rect.right().min(image.width as i32)).max(0) as u32 {
+                let p = image.pixel(x, y);
+                if p[..3] == rgb && p[3] == 255 {
+                    count += 1;
+                }
+            }
+        }
+        count
+    };
+    let image = h.render();
+    assert!(
+        count_color(&image, [210, 30, 30]) > 100,
+        "the red icons draw"
+    );
+    assert_eq!(count_color(&image, [30, 210, 60]), 0);
+
+    let snapshot = h.app().log.clone();
+    let mut images = ImageList::new(16, 16);
+    images.push(solid(16, [30, 210, 60, 255]));
+    h.ui()[list].set_images(images);
+    let image = h.render();
+    assert_eq!(count_color(&image, [210, 30, 30]), 0, "red icons replaced");
+    assert!(count_color(&image, [30, 210, 60]) > 100, "green icons draw");
+    assert_eq!(h.app().log, snapshot, "set_images is silent");
+    assert_eq!(h.ui()[list].image_list().unwrap().len(), 1);
 }

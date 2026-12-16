@@ -163,6 +163,8 @@ pub struct Ui<M> {
     pub(crate) tooltip: Option<crate::tooltip::TooltipState>,
     pub(crate) tooltip_options: crate::tooltip::TooltipOptions,
     pub(crate) tooltips_enabled: bool,
+    /// The widget under the pointer, for [`Ui::hovered`].
+    pub(crate) hovered_widget: Option<WidgetId>,
     /// The popup menu `popup_menu` showed, while it is open.
     pub(crate) context_menu: Option<crate::menu::Menu<M>>,
     /// The menu bar item under the pointer while no menu is open (hot tracking).
@@ -306,6 +308,8 @@ pub(crate) struct Form<M> {
     /// Whether menu shortcuts and `on_key` run before a focused text control's keys (see
     /// [`FormBuilder::accelerators_first`]). Off by default.
     pub accelerators_first: bool,
+    /// Sends a message when user input changes which widget has the focus.
+    pub on_focus_change: Option<FocusChangeHandler<M>>,
     /// Sends a message when Caps Lock, Num Lock or Scroll Lock changes from user input.
     pub on_lock_keys: Option<LockKeysHandler<M>>,
     pub border: crate::frame::BorderStyle,
@@ -330,6 +334,9 @@ pub(crate) struct Form<M> {
 
 /// Builds the message for a form-level key handler (see [`FormBuilder::on_key`]).
 pub type KeyHandler<M> = Box<dyn Fn(&KeyEvent) -> Option<M>>;
+
+/// Builds the message for a focus change (see [`FormBuilder::on_focus_change`]).
+pub type FocusChangeHandler<M> = Box<dyn Fn(Option<WidgetId>, Option<WidgetId>) -> M>;
 
 /// Builds the message for a lock-key change (see [`FormBuilder::on_lock_keys`]).
 pub type LockKeysHandler<M> = Box<dyn Fn(LockKeys) -> M>;
@@ -516,6 +523,7 @@ impl<M: Send + 'static> Ui<M> {
             tooltip: None,
             tooltip_options: crate::tooltip::TooltipOptions::default(),
             tooltips_enabled: true,
+            hovered_widget: None,
             app_timers: SlotMap::with_key(),
             virtual_desktop: true,
             form_origins: HashMap::new(),
@@ -549,6 +557,7 @@ impl<M: Send + 'static> Ui<M> {
             on_context_menu: None,
             on_key: None,
             accelerators_first: false,
+            on_focus_change: None,
             on_lock_keys: None,
             border: crate::frame::BorderStyle::default(),
             show_help: false,
@@ -1299,6 +1308,12 @@ impl<M: Send + 'static> Ui<M> {
             self.widgets.remove(*id);
         }
         self.dock_hosts.retain(|id| !removed_set.contains(id));
+        if self
+            .hovered_widget
+            .is_some_and(|hovered| removed_set.contains(&hovered))
+        {
+            self.hovered_widget = None;
+        }
 
         // Move the focus away from anything destroyed.
         let mut refocus = Vec::new();
@@ -2581,6 +2596,25 @@ impl<M: Send + 'static> Ui<M> {
         }
     }
 
+    /// The widget with the keyboard focus in the newest open form that has one, or `None`.
+    /// Compare it with a handle using [`Handle::id`] (`ui.focused() == Some(handle.id())`).
+    /// Apps use this to read the current field's help text without polling; pair it with
+    /// [`FormBuilder::on_focus_change`] to hear about changes.
+    pub fn focused(&self) -> Option<WidgetId> {
+        self.order
+            .iter()
+            .rev()
+            .filter_map(|form| self.forms.get(*form))
+            .filter(|form| !form.closed)
+            .find_map(|form| form.focus)
+    }
+
+    /// The widget under the pointer in the active form, or `None` over an empty area, a
+    /// popup or outside the window. Compare it with a handle using [`Handle::id`].
+    pub fn hovered(&self) -> Option<WidgetId> {
+        self.hovered_widget
+    }
+
     /// Whether the widget has its form's keyboard focus.
     pub fn has_focus<W: Widget<M>>(&self, handle: Handle<W>) -> bool {
         self.widgets
@@ -3094,6 +3128,12 @@ impl<M: Send + 'static> Ui<M> {
             {
                 self.paste_request = None;
             }
+            if self
+                .hovered_widget
+                .is_some_and(|hovered| removed_widgets.contains(&hovered))
+            {
+                self.hovered_widget = None;
+            }
             let mut popup_cut = None;
             for (index, popup) in self.popups.iter().enumerate() {
                 let owned = match popup.owner {
@@ -3315,6 +3355,18 @@ impl<M: Send + 'static> Ui<M> {
         }
         self.caret_moved = true;
         self.request_redraw(form);
+        // User focus changes notify the form; programmatic sets stay silent (setters never
+        // send messages).
+        if reason != FocusReason::Program {
+            let message = self
+                .forms
+                .get(form)
+                .and_then(|f| f.on_focus_change.as_ref())
+                .map(|make| make(old, id));
+            if let Some(message) = message {
+                self.queue.push_back(message);
+            }
+        }
         // A flyout stays open while the keyboard focus is inside it and closes when the
         // focus leaves it for another widget.
         self.sync_dock_flyouts(false);
@@ -3936,6 +3988,19 @@ impl<M: Send + 'static> FormBuilder<'_, M> {
     /// the control's own undo still runs.
     pub fn accelerators_first(mut self, enabled: bool) -> Self {
         self.form().accelerators_first = enabled;
+        self
+    }
+
+    /// Sends `message(old, new)` when the user moves the focus within this form: Tab,
+    /// Shift+Tab, a click on a focusable widget, an arrow key or an accelerator. `old` is
+    /// `None` when nothing had the focus. Programmatic [`Ui::focus`] and a form's initial
+    /// focus stay silent, like every programmatic setter; read [`Ui::focused`] to show help
+    /// for the field that starts focused.
+    pub fn on_focus_change(
+        self,
+        message: impl Fn(Option<WidgetId>, Option<WidgetId>) -> M + 'static,
+    ) -> Self {
+        self.ui.forms[self.id].on_focus_change = Some(Box::new(message));
         self
     }
 

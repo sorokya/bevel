@@ -71,6 +71,9 @@ The examples test themselves this way: the counter clicks by coordinates and che
 snapshot, Explorer and Data Desk drive trees, lists and grids by messages, and the dock
 examples save and restore layouts. For a widget's keyboard behaviour, a harness test that
 presses keys is usually clearer (and faster) than a screenshot. Use snapshots for appearance
-and for the few interactions whose result is only visible in pixels.
+and for the few interactions whose result is only visible in pixels. Hover changes are tested
+by moving the pointer over tree nodes/list rows and checking the `on_hover` messages and
+`Ui::hovered()`; focus changes by tabbing and clicking and checking `on_focus_change` and
+`Ui::focused()`; rich tooltip content with `tooltip_text()` and a snapshot.
 
 Next: [web and WASM deployment](web.md).

@@ -21,6 +21,7 @@ use crate::{
     scroll::{Orientation, Scroll},
     text::{Font, TextStyle, ellipsize},
     theme::{Edge, ThemeMetrics},
+    tooltip::Tooltip,
     widget::{
         AccessibilityCx, Accessible, AccessibleChild, Base, Cursor, EventCx, PointerEvent,
         PointerKind, Role, Wants, Widget, common_widget_methods, sealed::WidgetImpl,
@@ -75,6 +76,8 @@ pub struct ListItem {
     pub(crate) subitem_images: Vec<Option<usize>>,
     /// Draws the row bold (an unread message in a mail client).
     pub(crate) bold: bool,
+    pub(crate) hint: String,
+    pub(crate) tooltip: Option<Tooltip>,
 }
 
 impl ListItem {
@@ -115,6 +118,20 @@ impl ListItem {
     /// Draws the row's text bold (an unread message in a mail client).
     pub fn bold(mut self, bold: bool) -> Self {
         self.bold = bold;
+        self
+    }
+
+    /// The plain tooltip text shown while the pointer rests on the row. A richer
+    /// [`tooltip`](Self::tooltip) or [`ListView::tooltip_for`] takes precedence.
+    pub fn hint(mut self, hint: impl Into<String>) -> Self {
+        self.hint = hint.into();
+        self
+    }
+
+    /// Rich tooltip content (text lines and an optional picture) for the row.
+    /// [`ListView::tooltip_for`] is asked first when both are set.
+    pub fn tooltip(mut self, tooltip: Tooltip) -> Self {
+        self.tooltip = Some(tooltip);
         self
     }
 
@@ -252,6 +269,9 @@ pub struct ListView<M> {
     on_activate: Option<Box<dyn Fn(usize) -> M>>,
     on_column_click: Option<Box<dyn Fn(usize) -> M>>,
     on_context_menu: Option<Box<dyn Fn(usize, Point) -> M>>,
+    on_hover: Option<Box<dyn Fn(Option<usize>) -> M>>,
+    /// Evaluates a row's tooltip on hover, for lazily built rich content.
+    tooltip_for: Option<Box<dyn Fn(usize) -> Option<Tooltip>>>,
     /// Whether the selected rows can be dragged (the app supplies the drop targets).
     draggable: bool,
 }
@@ -308,6 +328,8 @@ impl<M: 'static> ListView<M> {
             on_activate: None,
             on_column_click: None,
             on_context_menu: None,
+            on_hover: None,
+            tooltip_for: None,
             draggable: false,
         }
     }
@@ -385,6 +407,18 @@ impl<M: 'static> ListView<M> {
         self
     }
 
+    /// Replaces the row images without rebuilding the rows or changing the selection or
+    /// scroll position. Reports, list, small-icon and large-icon views all address the new
+    /// list by the image indices already on their rows. Silent.
+    pub fn set_images(&mut self, images: ImageList) {
+        self.images = Some(images);
+    }
+
+    /// The row image list, if one is set.
+    pub fn image_list(&self) -> Option<&ImageList> {
+        self.images.as_ref()
+    }
+
     /// The 16×16 images for report, list and small-icon views when they differ from the large
     /// icon list (VCL's `SmallImages`).
     pub fn small_images(mut self, images: ImageList) -> Self {
@@ -456,6 +490,16 @@ impl<M: 'static> ListView<M> {
         self
     }
 
+    /// Sends `message(row)` when the pointer enters a row or moves to another one, and
+    /// `message(None)` when it leaves the rows (over a header, scroll bar or empty area, or
+    /// out of the list). It runs on the same pointer event that moves the hover. For the
+    /// row's tooltip itself, [`tooltip_for`](Self::tooltip_for) is evaluated synchronously
+    /// when the tooltip is read.
+    pub fn on_hover(mut self, message: impl Fn(Option<usize>) -> M + 'static) -> Self {
+        self.on_hover = Some(Box::new(message));
+        self
+    }
+
     /// Sends `message(row)` when a row is double-clicked or Enter is pressed on it
     /// (`LVN_ITEMACTIVATE`).
     pub fn on_activate(mut self, message: impl Fn(usize) -> M + 'static) -> Self {
@@ -475,6 +519,16 @@ impl<M: 'static> ListView<M> {
     /// not reported.
     pub fn on_context_menu(mut self, message: impl Fn(usize, Point) -> M + 'static) -> Self {
         self.on_context_menu = Some(Box::new(message));
+        self
+    }
+
+    /// Supplies a row's tooltip when the pointer rests on it. The callback is evaluated on
+    /// hover (not stored per row), so an app can build rich content lazily or from its
+    /// model without sending a message; `None` falls back to the row's
+    /// [`ListItem::tooltip`] / [`ListItem::hint`], then the list's own hint. Text lines are
+    /// word-wrapped by [`TooltipOptions::max_width`](crate::TooltipOptions::max_width).
+    pub fn tooltip_for(mut self, tooltip: impl Fn(usize) -> Option<Tooltip> + 'static) -> Self {
+        self.tooltip_for = Some(Box::new(tooltip));
         self
     }
 
@@ -667,6 +721,30 @@ impl<M: 'static> ListView<M> {
     /// The first visible row.
     pub fn top_row(&self) -> usize {
         self.item_of_display(self.core.top()).unwrap_or(0)
+    }
+
+    /// The row under the pointer, if any.
+    pub fn hovered_row(&self) -> Option<usize> {
+        self.hovered
+    }
+
+    /// Sets a row's plain tooltip text silently. Changes show on the next hover.
+    pub fn set_row_hint(&mut self, row: usize, hint: impl Into<String>) {
+        if let Items::Owned(items) = &mut self.items
+            && let Some(item) = items.get_mut(row)
+        {
+            item.hint = hint.into();
+        }
+    }
+
+    /// Sets or clears a row's rich tooltip silently. Changes show on the next hover;
+    /// [`tooltip_for`](Self::tooltip_for) still takes precedence when it returns `Some`.
+    pub fn set_row_tooltip(&mut self, row: usize, tooltip: Option<Tooltip>) {
+        if let Items::Owned(items) = &mut self.items
+            && let Some(item) = items.get_mut(row)
+        {
+            item.tooltip = tooltip;
+        }
     }
 
     /// The row under a widget-relative point, for a context menu. `font` and `metrics` are
@@ -1797,6 +1875,35 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
         let row = self.row_height(font);
         let layout = self.sync(font, &metrics);
         let down = event.kind == PointerKind::Down;
+        // Update the hovered row before any header or scroll-bar early return, so moving
+        // from a row onto the header (or a bar) clears the row hover and reports `None`.
+        if matches!(
+            event.kind,
+            PointerKind::Enter | PointerKind::Move | PointerKind::Leave
+        ) {
+            let hovered = if event.kind != PointerKind::Leave && event.inside {
+                if self.style == ListViewStyle::Report {
+                    if layout.rows.contains(event.position) {
+                        let y = event.position.y - layout.rows.y;
+                        let index = self.core.top() + (y / row.max(1)).max(0) as usize;
+                        self.item_of_display(index)
+                    } else {
+                        None
+                    }
+                } else {
+                    self.item_at(layout.rows, event.position, font)
+                }
+            } else {
+                None
+            };
+            if hovered != self.hovered {
+                self.hovered = hovered;
+                cx.request_redraw();
+                if let Some(message) = &self.on_hover {
+                    cx.emit(message(hovered));
+                }
+            }
+        }
         for (bar, vertical) in [(layout.vbar, true), (layout.hbar, false)] {
             let Some(bar) = bar else { continue };
             let scroll = if vertical {
@@ -1843,28 +1950,6 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
             }
             if self.header_mouse || down || over_header {
                 return;
-            }
-        }
-        if matches!(
-            event.kind,
-            PointerKind::Enter | PointerKind::Move | PointerKind::Leave
-        ) {
-            let hovered = if event.kind != PointerKind::Leave
-                && event.inside
-                && layout.rows.contains(event.position)
-            {
-                let y = event.position.y - layout.rows.y;
-                let index = self.core.top() + (y / row) as usize;
-                match self.display_row(index) {
-                    Some(DisplayRow::Item(item)) => Some(item),
-                    _ => None,
-                }
-            } else {
-                None
-            };
-            if hovered != self.hovered {
-                self.hovered = hovered;
-                cx.request_redraw();
             }
         }
         if self.style != ListViewStyle::Report {
@@ -2144,6 +2229,38 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
     fn focus(&mut self, focused: bool, _select: bool, cx: &mut EventCx<'_, M>) {
         self.focused = focused;
         cx.request_redraw();
+    }
+
+    fn tooltip_at(
+        &self,
+        point: Point,
+        font: Option<&Font>,
+        _style: TextStyle,
+        metrics: &ThemeMetrics,
+        _command_bar: crate::command_bar::CommandBarStyle,
+    ) -> Option<Tooltip> {
+        if let Some(row) = self.hit_test(point, font, metrics) {
+            if let Some(lookup) = &self.tooltip_for
+                && let Some(tooltip) = lookup(row).filter(|tooltip| !tooltip.is_empty())
+            {
+                return Some(tooltip);
+            }
+            let item = self.items.get(row);
+            if let Some(tooltip) = &item.tooltip
+                && !tooltip.is_empty()
+            {
+                return Some(tooltip.clone());
+            }
+            if !item.hint.is_empty() {
+                return Some(Tooltip::new(item.hint.clone()));
+            }
+        }
+        if let Some(tooltip) = &self.base.tooltip
+            && !tooltip.is_empty()
+        {
+            return Some(tooltip.clone());
+        }
+        (!self.base.hint.is_empty()).then(|| Tooltip::new(self.base.hint.clone()))
     }
 }
 

@@ -272,7 +272,7 @@
 //!   [`FontRoles`], [`PartMargins`], and Classic's [`Scheme`] and [`Metrics`].
 //! - [`testing`]: [`Harness`](testing::Harness) and its rendered [`Image`](testing::Image).
 //! - Application: [`Application`], [`Ui`], [`FormBuilder`], [`FormId`], [`TimerId`],
-//!   [`Sender`], [`Parent`], [`KeyboardCues`].
+//!   [`Sender`], [`Parent`], [`KeyboardCues`], [`WidgetId`].
 //! - Geometry and input: [`Point`], [`Rect`], [`Size`], [`Color`], [`Key`], [`KeyEvent`],
 //!   [`Modifiers`], [`MouseButton`], [`MouseButtons`], [`MouseEvent`], [`MouseKind`].
 //! - Widget model: [`Handle`], [`Widget`], [`Container`], [`Align`], [`Anchors`],
@@ -280,7 +280,8 @@
 //! - Shell and dialogs: [`Menu`], [`MenuItem`], [`Shortcut`], [`MessageButtons`],
 //!   [`MessageIcon`], [`ModalResult`], [`FileDialog`], [`FileDialogOptions`],
 //!   [`FolderDialog`], [`FolderDialogOptions`], [`FindDialog`], [`ColorDialog`],
-//!   [`FontDialog`], [`TooltipOptions`], [`CommandBarStyle`].
+//!   [`FontDialog`], [`Tooltip`], [`TooltipOptions`], [`TooltipImagePosition`],
+//!   [`CommandBarStyle`].
 //! - Images and text: [`Image`], [`ImageList`], [`Font`], [`TextStyle`], [`TextRole`],
 //!   [`StrikeInfo`], [`TextRotation`].
 //! - Strings and locale: [`Strings`], [`Locale`], [`DateOrder`].
@@ -367,10 +368,12 @@ pub use task::{MaybeSend, Task};
 pub use text::{Font, StrikeInfo, TextRole, TextRotation, TextStyle};
 pub use theme::classic::{Metrics, Scheme};
 pub use theme::{FontRole, FontRoles, PartMargins, PartState, Theme, ThemeMetrics, ThemePart};
-pub use tooltip::TooltipOptions;
+pub use tooltip::{TOOLTIP_IMAGE_MAX, Tooltip, TooltipImagePosition, TooltipOptions};
 /// The wgpu version bevel draws with, for [`ViewportRenderer`]s.
 pub use wgpu;
-pub use widget::{Accessible, Align, Anchors, Constraints, Container, Handle, Role, Widget};
+pub use widget::{
+    Accessible, Align, Anchors, Constraints, Container, Handle, Role, Widget, WidgetId,
+};
 pub use widgets::{
     Alignment, Bevel, Button, Canvas, CheckBox, CheckState, Column, ComboBox, ComboStyle,
     CompletionContext, CompletionItem, CompletionKind, CompletionStyle, CompletionTrigger,

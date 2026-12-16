@@ -45,6 +45,36 @@ rectangles. `KeyboardCues::Always` draws them all the time, like Windows 98.
 `Ui::set_keyboard_cues` switches styles; `Button::default(true)` and `Button::cancel(true)`
 make the Enter and Esc buttons.
 
+## Focus help and hover state
+
+To show a help pane for the field that has focus without polling, read
+`Ui::focused() -> Option<WidgetId>` and compare it with a handle's id
+(`ui.focused() == Some(field.id())`, or `WidgetId::from(field)`). `Ui::hovered()` returns the
+widget under the pointer, cleared over empty areas, popups and outside the window. Both
+return the public `WidgetId`; `Handle::id()` turns a typed handle into one.
+
+A form can hear about focus changes with `FormBuilder::on_focus_change`:
+
+```rust,ignore
+let form = ui
+    .form()
+    .caption("Options")
+    .on_focus_change(|old, new| Msg::FocusChanged(old, new));
+// In update: look up new (or read ui.focused()) and update the help text.
+Msg::FocusChanged(_, new) => ui[self.help].set_caption(match new {
+    Some(id) if id == self.name.id() => "The account name.",
+    Some(id) if id == self.comment.id() => "Shown on reports.",
+    _ => "",
+}),
+```
+
+`on_focus_change` fires for user focus moves — Tab, Shift+Tab, clicking a focusable widget,
+arrow keys and accelerators — and passes `(old, new)` (`old` is `None` when nothing had the
+focus). Programmatic `Ui::focus` and a form's initial focus stay silent, like every setter;
+call `Ui::focused()` after startup to show the initial field's help. This one form-level hook
+covers every focusable widget instead of adding `on_focus`/`on_blur` pairs to each control
+type.
+
 The same rules apply to menus: Alt or F10 enters the menu bar, arrows wrap, Esc closes one
 level and mnemonics pick items, as described in [menus, toolbars and commands](menus.md).
 

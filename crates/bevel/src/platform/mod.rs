@@ -2207,6 +2207,7 @@ impl<A: Application> Runner<A> {
             return;
         };
         host.pointer = Some(point);
+        self.ui.hovered_widget = None;
         if host.drag.is_none() {
             // An enter that finds the pointer over a popup is not a move: X11 sends one when
             // a popup window appears under the still pointer, while Win32 sends no
@@ -2374,6 +2375,7 @@ impl<A: Application> Runner<A> {
                 }
                 _ => None,
             };
+            self.ui.hovered_widget = target.map(|(_, widget)| widget);
             if target != host.hover {
                 if let Some((form, widget)) = host.hover {
                     let client = form_client(&self.ui, host, form);
@@ -2469,6 +2471,7 @@ impl<A: Application> Runner<A> {
     /// widget and let dock flyouts start their hide delay.
     fn pointer_left(&mut self, window_id: WindowId) {
         self.ui.pointer_leave();
+        self.ui.hovered_widget = None;
         let left_active = self.pointer_host == Some(window_id);
         if left_active {
             self.ui.pointer_target = crate::app::PointerTarget::None;
@@ -3527,8 +3530,8 @@ fn paint_popup_content<M: Send + 'static>(
         }
         crate::popup::PopupOwner::Menu(level) => crate::menu::paint_popup(cx, ui, level),
         crate::popup::PopupOwner::Tooltip => {
-            if let Some((lines, line_height, padding)) = ui.tooltip_content() {
-                crate::tooltip::paint(cx, lines, line_height, padding);
+            if let Some(content) = ui.tooltip_content() {
+                crate::tooltip::paint(cx, &content);
             }
         }
     }
