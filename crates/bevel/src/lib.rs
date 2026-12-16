@@ -330,8 +330,7 @@ pub mod widgets;
 #[cfg(all(feature = "accessibility", not(target_arch = "wasm32")))]
 pub use accesskit;
 pub use app::{Application, FormBuilder, FormId, KeyboardCues, Parent, Sender, TimerId, Ui};
-pub use color::Color;
-pub use color::{color_to_hsl, hsl_to_color};
+pub use color::{Color, ColorRole, TextColor, color_to_hsl, hsl_to_color};
 pub use color_dialog::ColorDialog;
 pub use command_bar::CommandBarStyle;
 #[cfg(not(target_arch = "wasm32"))]

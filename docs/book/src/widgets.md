@@ -11,19 +11,31 @@ reference for exact geometry; the widget types live in `crates/bevel/src/widgets
 `Label` draws static text, with an optional `&` accelerator underline, word wrap and
 alignment. An optional `.image(Image)` draws a picture left of the caption at the image's
 own size; AutoSize includes it, and `set_image(Option<Image>)` changes or clears it.
-`LinkLabel` is the hyperlink-style label: link-coloured text (from the scheme's `link`
-colour), underlined on hover or always with `.always_underline(true)`, a hand cursor, a
-dotted focus rectangle, and `on_click(Msg::Clicked)` for clicks, Enter and Space. `Edit` is
-a single-line text field with selection, clipboard and IME support; `Memo` is the multiline
-editor.
+`.text_color(TextColor)` (also `.color(...)` and `set_text_color(Option<TextColor>)`) sets
+the caption colour to a scheme role such as `ColorRole::ErrorText` or `ColorRole::GrayText`,
+or to an explicit `Color`. `TextColor::Role` follows the active scheme, so a validation
+label stays readable when the user switches schemes; `Scheme::error_text` is the red
+validation role (default `#cc0000` for old scheme files). `LinkLabel` is the
+hyperlink-style label: link-coloured text (from the scheme's `link` colour, or its own
+`.text_color`), underlined on hover or always with `.always_underline(true)`, a hand
+cursor, a dotted focus rectangle, and `on_click(Msg::Clicked)` for clicks, Enter and Space.
+It can also draw an optional `.image(Image)` left of its caption, with AutoSize including
+the image. `Edit` is a single-line text field with selection, clipboard and IME support;
+`Memo` is the multiline editor.
 
 ```rust,ignore
 let label = form.add(Label::new("&Name:").bounds(10, 12, 60, 14));
-let icon_label = form.add(Label::new("Ready").image(icon.clone()).bounds(10, 30, 10, 10));
+let error = form.add(
+    Label::new("Missing: key")
+        .text_color(ColorRole::ErrorText)
+        .bounds(10, 30, 120, 14),
+);
+let icon_label = form.add(Label::new("Ready").image(icon.clone()).bounds(10, 48, 10, 10));
 let link = form.add(
     LinkLabel::new("Documentation")
+        .image(icon.clone())
         .always_underline(true)
-        .bounds(10, 52, 10, 10)
+        .bounds(10, 70, 10, 10)
         .on_click(Msg::Docs),
 );
 let edit = form.add(Edit::new("").bounds(74, 10, 180, 21));
@@ -40,8 +52,13 @@ let memo = form.add(
 `Button` sends a message on click and can be the form's `default` (Enter) or `cancel` (Esc)
 button. An optional `.image(Image)` draws a picture left of the caption; image and caption
 are centered as one group, the image keeps its own size, and a disabled button draws it
-greyed as Win32 does. `CheckBox` is two- or three-state; `RadioButton` groups itself with the
-other radio buttons in the same parent.
+greyed as Win32 does. `.toggle(true)` makes it a push-like toggle button (`BS_PUSHLIKE`):
+`.checked(true)` or `set_checked(bool)` sets its state silently, `is_checked()` reads it,
+and `.on_toggle(|on| Msg::Bold(on))` reports user clicks and Space key-up toggles. A checked
+toggle draws pressed in every theme (Classic's sunken edge and checked dither, XP/Vista's
+`Pressed` part); a disabled checked toggle keeps that pressed/sunken look with grey disabled
+text, while disabled unchecked and focused states draw normally. `CheckBox` is two- or
+three-state; `RadioButton` groups itself with the other radio buttons in the same parent.
 
 ```rust,ignore
 form.add(Button::new("&OK").default(true).bounds(10, 10, 75, 23).on_click(Msg::Ok));
@@ -50,6 +67,12 @@ form.add(
         .image(icon.clone())
         .bounds(10, 40, 100, 25)
         .on_click(Msg::Save),
+);
+form.add(
+    Button::new("&Bold")
+        .toggle(true)
+        .bounds(10, 72, 75, 25)
+        .on_toggle(|on| Msg::Bold(on)),
 );
 form.add(CheckBox::new("&Bold").bounds(10, 72, 120, 17).on_change(Msg::Bold));
 form.add(RadioButton::new("&Small").checked(true).bounds(10, 94, 100, 17).on_select(Msg::Small));

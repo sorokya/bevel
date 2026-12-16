@@ -125,6 +125,79 @@ impl<'de> serde::Deserialize<'de> for Color {
     }
 }
 
+/// A named colour role in the active [`Scheme`](crate::theme::classic::Scheme).
+///
+/// Widgets use [`TextColor::Role`] to follow the active theme and scheme, for example
+/// [`ColorRole::ErrorText`] for validation messages.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ColorRole {
+    /// `button_text`: labels, buttons and dialog faces.
+    ButtonText,
+    /// `window_text`: text in fields, lists and grids.
+    WindowText,
+    /// `gray_text`: disabled and secondary text.
+    GrayText,
+    /// `error_text`: validation and error text.
+    ErrorText,
+    /// `link`: hyperlinks.
+    Link,
+    /// `highlight_text`: text on a selected item.
+    HighlightText,
+}
+
+impl ColorRole {
+    /// The colour this role names in `scheme`.
+    pub(crate) fn color(self, scheme: &crate::theme::classic::Scheme) -> Color {
+        match self {
+            ColorRole::ButtonText => scheme.button_text,
+            ColorRole::WindowText => scheme.window_text,
+            ColorRole::GrayText => scheme.gray_text,
+            ColorRole::ErrorText => scheme.error_text,
+            ColorRole::Link => scheme.link,
+            ColorRole::HighlightText => scheme.highlight_text,
+        }
+    }
+}
+
+/// The colour a widget draws its text in: a role in the active colour scheme, or an explicit
+/// RGB colour.
+///
+/// `TextColor` values are accepted by the text-colour builders and setters on
+/// [`Label`](crate::Label), [`LinkLabel`](crate::LinkLabel) and [`Grid`](crate::Grid) cells. A [`Color`] and a
+/// [`ColorRole`] convert into `TextColor` with `From`, so `label.text_color(Color::rgb(...))`
+/// and `label.text_color(ColorRole::ErrorText)` both work.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TextColor {
+    /// A named role resolved from the active scheme.
+    Role(ColorRole),
+    /// An explicit sRGB colour.
+    Rgb(Color),
+}
+
+impl TextColor {
+    /// Resolves this colour against `scheme`.
+    pub(crate) fn resolve(self, scheme: &crate::theme::classic::Scheme) -> Color {
+        match self {
+            TextColor::Role(role) => role.color(scheme),
+            TextColor::Rgb(color) => color,
+        }
+    }
+}
+
+impl From<Color> for TextColor {
+    /// Wraps an explicit colour as [`TextColor::Rgb`].
+    fn from(color: Color) -> Self {
+        TextColor::Rgb(color)
+    }
+}
+
+impl From<ColorRole> for TextColor {
+    /// Wraps a scheme role as [`TextColor::Role`].
+    fn from(role: ColorRole) -> Self {
+        TextColor::Role(role)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -160,5 +233,29 @@ mod tests {
     #[test]
     fn rgb_unpacks_channels() {
         assert_eq!(Color::rgb(0x0a246a), Color::new(0x0a, 0x24, 0x6a, 0xff));
+    }
+
+    #[test]
+    fn text_colors_resolve_scheme_roles_and_explicit_values() {
+        let scheme = crate::theme::classic::Scheme::windows_standard();
+        assert_eq!(
+            TextColor::Role(ColorRole::ErrorText).resolve(&scheme),
+            scheme.error_text
+        );
+        assert_eq!(
+            TextColor::Role(ColorRole::GrayText).resolve(&scheme),
+            scheme.gray_text
+        );
+        assert_eq!(
+            TextColor::Role(ColorRole::HighlightText).resolve(&scheme),
+            scheme.highlight_text
+        );
+        let explicit = Color::rgb(0x123456);
+        assert_eq!(TextColor::from(explicit), TextColor::Rgb(explicit));
+        assert_eq!(TextColor::from(explicit).resolve(&scheme), explicit);
+        assert_eq!(
+            TextColor::from(ColorRole::Link),
+            TextColor::Role(ColorRole::Link)
+        );
     }
 }

@@ -14,8 +14,16 @@ Both switch at run time, and both relayout the app because a theme can change si
 Classic is the default and always compiled. A `Scheme` is the Windows 98/2000 Appearance
 table: system colours such as `button_face`, `active_caption`, `window` and `highlight`, plus
 `Metrics` (border width, caption height, caption button width, scroll bar size, menu height).
-`Scheme::windows_standard()` and `Scheme::windows_classic()` are built in; the files in
-`assets/schemes/` hold the same values as RON.
+It also carries the link and validation colours `link` and `error_text` that Win32 has no
+system-color constants for; both have sensible defaults for scheme files that predate them
+(`error_text` defaults to `#cc0000`). `Scheme::windows_standard()` and
+`Scheme::windows_classic()` are built in; the files in `assets/schemes/` hold the same values
+as RON.
+
+Widgets can draw their text in a scheme role with `TextColor::Role(ColorRole::...)` (for
+example `ErrorText` or `GrayText`) or an explicit colour with `TextColor::Rgb(Color)`, so
+switching schemes recolors validation messages and secondary captions along with the rest of
+the UI.
 
 ```rust,ignore
 ui.set_scheme(Scheme::windows_classic());

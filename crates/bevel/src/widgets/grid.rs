@@ -20,7 +20,7 @@
 use std::{borrow::Cow, collections::HashMap};
 
 use crate::{
-    color::Color,
+    color::{Color, TextColor},
     geometry::{Point, Rect},
     image::Image,
     input::{Key, KeyEvent},
@@ -260,6 +260,8 @@ pub struct Grid<M> {
     cells: Cells,
     /// Optional per-cell images drawn left of the cell text, keyed by `(row, col)`.
     images: HashMap<(usize, usize), Image>,
+    /// Optional per-cell text colours, keyed by `(row, col)`.
+    colors: HashMap<(usize, usize), TextColor>,
     columns: Vec<GridColumn>,
     /// The header's columns, kept in step with `columns` for painting and hit testing.
     header: HeaderCore,
@@ -339,6 +341,7 @@ impl<M: 'static> Grid<M> {
             base: Base::with_size(250, 150),
             cells: Cells::Owned(vec![Vec::new(); 5]),
             images: HashMap::new(),
+            colors: HashMap::new(),
             columns: Vec::new(),
             header: HeaderCore::default(),
             show_header: true,
@@ -545,16 +548,17 @@ impl<M: 'static> Grid<M> {
     }
 
     /// Replaces the cells: row `r` has column `c` in `cells[r][c]`. Also clears the cell
-    /// images. No message.
+    /// images and text colours. No message.
     pub fn set_cells(&mut self, cells: impl IntoIterator<Item = Vec<String>>) {
         self.cells = Cells::Owned(cells.into_iter().collect());
         self.images.clear();
+        self.colors.clear();
         self.grow_rows();
         self.clamp_caret();
     }
 
     /// Rows `count` tall, with `cell(row, col)` asked only for the visible cells. Also clears
-    /// the cell images. No message.
+    /// the cell images and text colours. No message.
     pub fn set_virtual_cells(
         &mut self,
         count: usize,
@@ -565,6 +569,7 @@ impl<M: 'static> Grid<M> {
             cell: Box::new(cell),
         };
         self.images.clear();
+        self.colors.clear();
         self.clamp_caret();
     }
 
@@ -610,6 +615,27 @@ impl<M: 'static> Grid<M> {
         self.images.get(&(row, col))
     }
 
+    /// Sets or clears a cell's text colour: a scheme role or an explicit RGB colour.
+    /// Silent, and works for both owned and virtual cells. Selected cells keep the
+    /// selection text colour (Win32 behaviour) instead of this colour, and a disabled grid
+    /// draws its cells in `gray_text`. Clearing the cells with [`set_cells`](Self::set_cells)
+    /// or [`set_virtual_cells`](Self::set_virtual_cells) clears the colours too.
+    pub fn set_cell_color(&mut self, row: usize, col: usize, color: Option<TextColor>) {
+        match color {
+            Some(color) => {
+                self.colors.insert((row, col), color);
+            }
+            None => {
+                self.colors.remove(&(row, col));
+            }
+        }
+    }
+
+    /// The text colour set on a cell, if any.
+    pub fn cell_color(&self, row: usize, col: usize) -> Option<TextColor> {
+        self.colors.get(&(row, col)).copied()
+    }
+
     fn insert_image_row(&mut self, row: usize) {
         if self.images.is_empty() {
             return;
@@ -634,6 +660,30 @@ impl<M: 'static> Grid<M> {
         self.images = moved;
     }
 
+    fn insert_color_row(&mut self, row: usize) {
+        if self.colors.is_empty() {
+            return;
+        }
+        let mut moved = HashMap::with_capacity(self.colors.len());
+        for ((r, c), color) in self.colors.drain() {
+            moved.insert((if r >= row { r + 1 } else { r }, c), color);
+        }
+        self.colors = moved;
+    }
+
+    fn remove_color_row(&mut self, row: usize) {
+        if self.colors.is_empty() {
+            return;
+        }
+        let mut moved = HashMap::with_capacity(self.colors.len());
+        for ((r, c), color) in self.colors.drain() {
+            if r != row {
+                moved.insert((if r > row { r - 1 } else { r }, c), color);
+            }
+        }
+        self.colors = moved;
+    }
+
     /// Adds an empty row of the right width (for an insert), without a message.
     pub fn insert_cells(&mut self, row: usize) {
         let inserted = if let Cells::Owned(rows) = &mut self.cells {
@@ -646,6 +696,7 @@ impl<M: 'static> Grid<M> {
         };
         if let Some(row) = inserted {
             self.insert_image_row(row);
+            self.insert_color_row(row);
             self.clamp_caret();
         }
     }
@@ -662,6 +713,7 @@ impl<M: 'static> Grid<M> {
         };
         if removed {
             self.remove_image_row(row);
+            self.remove_color_row(row);
             self.clamp_caret();
         }
     }
@@ -1531,8 +1583,12 @@ impl<M: 'static> WidgetImpl<M> for Grid<M> {
                     }
                     let color = if in_selection(row, col) {
                         sel_text
-                    } else {
+                    } else if !self.base.enabled {
                         text_color
+                    } else {
+                        self.colors
+                            .get(&(row, col))
+                            .map_or(text_color, |color| color.resolve(s))
                     };
                     let text = self.cells.text(row, col);
                     if matches!(edit, GridEdit::Check) {
@@ -2251,6 +2307,7 @@ fn paint_expander(cx: &mut PaintCx<'_>, rect: Rect, expanded: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::color::ColorRole;
 
     #[test]
     fn columns_and_rows_use_vcl_defaults() {
@@ -2287,6 +2344,37 @@ mod tests {
         assert_eq!(grid.caret(), Some((1, 1)));
         grid.select(Some((9, 9)));
         assert_eq!(grid.caret(), Some((1, 1)), "out of range keeps the caret");
+    }
+
+    #[test]
+    fn cell_colors_are_silent_and_follow_rows() {
+        let mut grid = Grid::<u8>::new()
+            .column(GridColumn::new("A"))
+            .row_height(20);
+        grid.set_cells((0..3).map(|row| vec![format!("row {row}")]));
+        grid.select(Some((2, 0)));
+        grid.set_cell_color(1, 0, Some(TextColor::Role(ColorRole::ErrorText)));
+        grid.set_cell_color(2, 0, Some(TextColor::Rgb(Color::rgb(0x112233))));
+        assert_eq!(
+            grid.cell_color(1, 0),
+            Some(TextColor::Role(ColorRole::ErrorText))
+        );
+        assert_eq!(grid.caret(), Some((2, 0)));
+        grid.insert_cells(0);
+        assert_eq!(
+            grid.cell_color(2, 0),
+            Some(TextColor::Role(ColorRole::ErrorText)),
+            "colours follow inserted rows"
+        );
+        grid.remove_cells(0);
+        assert_eq!(
+            grid.cell_color(2, 0),
+            Some(TextColor::Rgb(Color::rgb(0x112233)))
+        );
+        grid.set_cell_color(2, 0, None);
+        assert_eq!(grid.cell_color(2, 0), None);
+        grid.set_cells([vec!["new".into()]]);
+        assert_eq!(grid.cell_color(1, 0), None, "new cells clear colours");
     }
 
     #[test]

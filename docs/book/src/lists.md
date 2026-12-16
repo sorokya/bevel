@@ -118,11 +118,22 @@ for name in ["src", "tests", "Cargo.toml"] {
 ui[tree].expand(root);
 ```
 
-`TreeNode` carries a caption, an optional app key, image indices, bold/dimmed state and
-`has_children` for lazy loading: a node with `has_children(true)` shows a `+` before its
-children arrive, and expanding it sends `on_expand`. Use `set_children` to fill it,
+`TreeNode` carries a caption, an optional grey secondary caption (`.detail("#1")`), an
+optional app key, image indices, bold/dimmed state and `has_children` for lazy loading: a
+node with `has_children(true)` shows a `+` before its children arrive, and expanding it sends
+`on_expand`. The detail text is drawn after the main caption in `gray_text` (or the selection
+text colour when the row is selected) and is part of the row's label for hit testing and
+horizontal scrolling; `set_detail` updates it silently. Use `set_children` to fill it,
 `key(id)` and `find(key)` to map back to app data, `selection`/`select` for the selection and
 `on_label_edit` for in-place renaming.
+
+Images are shared in an `ImageList`. It can grow after creation: `ImageList::push(image)`
+appends an owned image and returns its index immediately, and `ImageList::add(&image)`
+returns the index of a copy. `TreeView::set_images(list)` replaces the tree's list and
+`set_node_image(node, index)` (or `set_image(node, Option<usize>)`) swaps one node's icon;
+both are silent and keep every node, its expansion state and the selection, so thumbnails
+that arrive later can replace row icons in place. `node_image(id)` and `image_list()` read
+them back.
 
 ## Grid
 
@@ -165,6 +176,13 @@ centred, with a 4 px gap before the text; selected rows draw the image unchanged
 is silent and keeps the selection, caret and scroll position, so background decoders can
 fill images in as they arrive. It works for owned and virtual cells. `set_cells` and
 `set_virtual_cells` clear the images; inserting or removing a row moves them with the rows.
+
+A cell's text colour is set the same silent way with `set_cell_color(row, col,
+Option<TextColor>)` (read back with `cell_color(row, col)`). A `TextColor` is a scheme role
+such as `TextColor::Role(ColorRole::ErrorText)` or `ColorRole::GrayText`, or an explicit
+`TextColor::Rgb(Color)`. Selected cells keep the selection text colour, as Win32 does, and a
+disabled grid draws `gray_text`; clearing the cells clears the colours and inserting or
+removing a row moves them with their rows.
 
 A `GridEdit::App` column (`.app_edit()`) delegates editing to the app instead of starting a
 built-in editor. F2, Enter, a double click, a click on the cell's drop button, Alt+Down or

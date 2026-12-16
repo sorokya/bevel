@@ -10,6 +10,7 @@ use crate::{
         Accessible, Base, EventCx, Mnemonic, Notify, PointerEvent, PointerKind, Role, Widget,
         common_widget_methods, sealed::WidgetImpl,
     },
+    widgets::CheckState,
 };
 
 /// Space between a button's optional image and its caption.
@@ -34,6 +35,12 @@ pub struct Button<M> {
     hovered: bool,
     /// An optional picture drawn left of the caption, centered as a group with it.
     image: Option<Image>,
+    /// Whether the button behaves as a push-like toggle (`BS_PUSHLIKE`).
+    toggle: bool,
+    /// The toggle button's checked state.
+    checked: bool,
+    /// Sends `message(checked)` when the user changes a toggle button.
+    on_toggle: Option<Box<dyn Fn(bool) -> M>>,
 }
 
 impl<M> std::fmt::Debug for Button<M> {
@@ -43,6 +50,8 @@ impl<M> std::fmt::Debug for Button<M> {
             .field("caption", &self.caption)
             .field("default", &self.default)
             .field("cancel", &self.cancel)
+            .field("toggle", &self.toggle)
+            .field("checked", &self.checked)
             .finish_non_exhaustive()
     }
 }
@@ -71,6 +80,9 @@ impl<M: 'static> Button<M> {
             pushed: false,
             hovered: false,
             image: None,
+            toggle: false,
+            checked: false,
+            on_toggle: None,
         }
     }
 
@@ -82,6 +94,28 @@ impl<M: 'static> Button<M> {
         M: Clone,
     {
         self.on_click = Some(Box::new(move || message.clone()));
+        self
+    }
+
+    /// Makes the button a push-like toggle button (`BS_PUSHLIKE`): clicking or pressing
+    /// Space flips its checked state, drawn pressed in every theme, and sends
+    /// [`on_toggle`](Self::on_toggle). It starts unchecked unless [`checked`](Self::checked)
+    /// or [`set_checked`](Self::set_checked) turns it on.
+    pub fn toggle(mut self, toggle: bool) -> Self {
+        self.toggle = toggle;
+        self
+    }
+
+    /// Starts a toggle button checked or not.
+    pub fn checked(mut self, checked: bool) -> Self {
+        self.set_checked(checked);
+        self
+    }
+
+    /// Sends `message(checked)` when the user toggles a toggle button. Only user actions send
+    /// it: [`set_checked`](Self::set_checked) is silent.
+    pub fn on_toggle(mut self, message: impl Fn(bool) -> M + 'static) -> Self {
+        self.on_toggle = Some(Box::new(message));
         self
     }
 
@@ -137,12 +171,39 @@ impl<M: 'static> Button<M> {
         self.cancel = cancel;
     }
 
+    /// Whether a toggle button is checked.
+    pub fn is_checked(&self) -> bool {
+        self.checked
+    }
+
+    /// Checks or unchecks a toggle button without sending a message.
+    pub fn set_checked(&mut self, checked: bool) {
+        self.checked = checked;
+    }
+
     fn click(&self, cx: &mut EventCx<'_, M>) {
         if let Some(message) = &self.on_click {
             cx.emit(message());
         }
         if let Some(result) = self.modal_result {
             cx.notify = Some(Notify::ModalResult(result));
+        }
+    }
+
+    /// Completes a click: a toggle button flips its checked state and reports it, while a
+    /// push button sends its click message.
+    fn activate_button(&mut self, cx: &mut EventCx<'_, M>) {
+        if self.toggle {
+            self.checked = !self.checked;
+            if let Some(message) = &self.on_toggle {
+                cx.emit(message(self.checked));
+            }
+            if let Some(message) = &self.on_click {
+                cx.emit(message());
+            }
+            cx.request_redraw();
+        } else {
+            self.click(cx);
         }
     }
 
@@ -175,7 +236,11 @@ impl<M: 'static> WidgetImpl<M> for Button<M> {
             role: Role::Button,
             name: parse_mnemonic(&self.caption).0,
             value: None,
-            checked: None,
+            checked: self.toggle.then_some(if self.checked {
+                CheckState::Checked
+            } else {
+                CheckState::Unchecked
+            }),
             description: None,
         }
     }
@@ -201,7 +266,7 @@ impl<M: 'static> WidgetImpl<M> for Button<M> {
     }
 
     fn activate(&mut self, cx: &mut EventCx<'_, M>) {
-        self.click(cx);
+        self.activate_button(cx);
     }
 
     fn preferred_size(&self, font: Option<&Font>, style: TextStyle) -> Option<Size> {
@@ -220,9 +285,16 @@ impl<M: 'static> WidgetImpl<M> for Button<M> {
 
     fn paint(&self, cx: &mut PaintCx<'_>) {
         let s = cx.scheme;
+        let checked_look = self.toggle && self.checked;
         let state = if !self.base.enabled {
-            PartState::Disabled
-        } else if self.pushed {
+            if checked_look {
+                // A disabled checked toggle stays visibly pressed/sunken; its caption still
+                // uses the disabled text colour below (XP/Vista have no DisabledPressed part).
+                PartState::Pressed
+            } else {
+                PartState::Disabled
+            }
+        } else if self.pushed || checked_look {
             PartState::Pressed
         } else if self.hovered {
             PartState::Hot
@@ -239,6 +311,7 @@ impl<M: 'static> WidgetImpl<M> for Button<M> {
         let hot_default = self.default
             && self.hovered
             && !self.pushed
+            && !checked_look
             && self.base.enabled
             && cx.nine_slice_named("Button.PushButton.HotDefault", cx.rect);
         if !hot_default && themed {
@@ -259,7 +332,16 @@ impl<M: 'static> WidgetImpl<M> for Button<M> {
                 cx.frame_rect(rect, frame);
                 rect = rect.inset(1);
             }
-            if self.pushed {
+            let toggle_sunken = self.toggle && (self.pushed || checked_look);
+            if toggle_sunken {
+                // A pushed/checked push-like button: the toolbar-style sunken edge, with
+                // Win32's dither inside a checked button that isn't being held down. A
+                // disabled checked button keeps the sunken edge and dither, with grey text.
+                paint_button_edge(cx.list(), rect, true, s);
+                if checked_look && !self.pushed {
+                    crate::scroll::checker(cx, rect.inset(2), s.button_highlight);
+                }
+            } else if self.pushed {
                 // A pushed default button: a flat shadow frame inside the outline.
                 cx.frame_rect(rect, shadow);
             } else {
@@ -269,7 +351,7 @@ impl<M: 'static> WidgetImpl<M> for Button<M> {
 
         let (text, underline) = parse_mnemonic(&self.caption);
         let size = cx.measure(&text, cx.ui_style());
-        let shift = i32::from(self.pushed);
+        let shift = i32::from(self.pushed || checked_look);
         // Win32 centers the caption above the bottom shadow row: in a 23-pixel button the
         // 13-pixel text cell starts 4 pixels down (measured on Windows 98). An image sits
         // left of the caption in the same centered group.
@@ -299,7 +381,12 @@ impl<M: 'static> WidgetImpl<M> for Button<M> {
             )
         };
         if themed {
-            let color = cx.text_color("Button", "PushButton", state, s.button_text);
+            let text_state = if self.base.enabled {
+                state
+            } else {
+                PartState::Disabled
+            };
+            let color = cx.text_color("Button", "PushButton", text_state, s.button_text);
             cx.text(origin, &text, color, cx.ui_style(), underline);
         } else {
             let color = s.button_text;
@@ -323,7 +410,7 @@ impl<M: 'static> WidgetImpl<M> for Button<M> {
             }
             PointerKind::Up => {
                 if self.held && event.inside {
-                    self.click(cx);
+                    self.activate_button(cx);
                 }
                 self.held = false;
                 self.space
@@ -346,7 +433,7 @@ impl<M: 'static> WidgetImpl<M> for Button<M> {
             self.space = false;
             self.set_pushed(self.held, cx);
             if !self.held {
-                self.click(cx);
+                self.activate_button(cx);
             }
         }
         true
@@ -444,6 +531,31 @@ mod tests {
         assert!(button.pushed);
         assert_eq!(key(&mut button, &press.release()), vec![3]);
         assert!(!button.pushed);
+    }
+
+    #[test]
+    fn a_toggle_button_flips_on_click_and_space_without_sending_on_set() {
+        let mut button = Button::new("Bold")
+            .toggle(true)
+            .on_toggle(|on| if on { 1 } else { 2 });
+        assert!(!button.is_checked());
+        send(&mut button, PointerKind::Down, true);
+        assert!(!button.is_checked(), "a press only shows it pushed");
+        let (messages, _) = send(&mut button, PointerKind::Up, true);
+        assert!(button.is_checked());
+        assert_eq!(messages, [1]);
+        let press = KeyEvent::press(Key::Space, Modifiers::NONE);
+        assert_eq!(key(&mut button, &press), vec![]);
+        assert_eq!(key(&mut button, &press.release()), vec![2]);
+        assert!(!button.is_checked());
+        // A programmatic setter is silent.
+        button.set_checked(true);
+        assert!(button.is_checked());
+        // A plain button ignores toggle state.
+        let mut plain = Button::new("OK").on_toggle(|_| 9);
+        send(&mut plain, PointerKind::Down, true);
+        assert_eq!(send(&mut plain, PointerKind::Up, true).0, Vec::<u8>::new());
+        assert!(!plain.is_checked());
     }
 
     #[test]

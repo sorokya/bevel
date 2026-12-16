@@ -253,8 +253,16 @@ impl ImageList {
     /// Adds one image, cut or padded with transparency to the list's size. Returns its
     /// index.
     pub fn add(&mut self, image: &Image) -> usize {
+        self.push(image.clone())
+    }
+
+    /// Adds an owned image, cut or padded with transparency to the list's size, and returns
+    /// its index. The index is usable immediately, for example with
+    /// [`TreeView::set_node_image`](crate::TreeView::set_node_image) or
+    /// [`Grid::set_cell_image`](crate::Grid::set_cell_image), without rebuilding the list.
+    pub fn push(&mut self, image: Image) -> usize {
         let fitted = if image.size() == self.size {
-            image.clone()
+            image
         } else {
             let (w, h) = (self.size.width as u32, self.size.height as u32);
             let mut rgba = vec![0; (w * h * 4) as usize];
@@ -344,6 +352,18 @@ mod tests {
         // A smaller image is padded with transparency.
         let index = list.add(&checker(1, 1));
         assert_eq!(list.get(index).unwrap().pixel(1, 1).a, 0);
+    }
+
+    #[test]
+    fn push_returns_the_new_index_immediately() {
+        let mut list = ImageList::new(4, 4);
+        let image = checker(4, 4);
+        let index = list.push(image.clone());
+        assert_eq!(index, 0);
+        assert_eq!(list.get(index), Some(&image));
+        let second = list.push(checker(2, 2));
+        assert_eq!(second, 1);
+        assert_eq!(list.len(), 2);
     }
 
     #[test]

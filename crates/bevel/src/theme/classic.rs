@@ -73,6 +73,13 @@ pub struct Scheme {
     /// color for it; this is the scheme's link role with a sensible default per scheme.
     #[serde(default = "default_link")]
     pub link: Color,
+    /// The validation/error text colour (red by default). Win32 has no system color for it;
+    /// [`Label`](crate::Label), [`LinkLabel`](crate::LinkLabel) and [`Grid`](crate::Grid)
+    /// cells can select it with [`TextColor::Role`](crate::TextColor::Role) and
+    /// [`ColorRole::ErrorText`](crate::ColorRole::ErrorText). Old scheme files without the
+    /// field load with the default red `#cc0000`.
+    #[serde(default = "default_error_text")]
+    pub error_text: Color,
     /// `COLOR_MENU`: the menu bar and popup menus.
     pub menu: Color,
     /// `COLOR_MENUTEXT`: menu captions.
@@ -113,6 +120,11 @@ pub struct Metrics {
 /// The default hyperlink blue for scheme files that predate the `link` field.
 fn default_link() -> Color {
     Color::rgb(0x0000ff)
+}
+
+/// The default error/validation red for scheme files that predate the `error_text` field.
+fn default_error_text() -> Color {
+    Color::rgb(0xcc0000)
 }
 
 impl Default for Metrics {
@@ -171,6 +183,7 @@ impl Scheme {
             highlight_text: Color::rgb(0xffffff),
             hot_light: Color::rgb(0x000080),
             link: Color::rgb(0x0000ff),
+            error_text: Color::rgb(0xcc0000),
             menu: Color::rgb(0xd4d0c8),
             menu_text: Color::rgb(0x000000),
             scrollbar: Color::rgb(0xd4d0c8),
@@ -210,6 +223,7 @@ impl Scheme {
             highlight_text: Color::rgb(0xffffff),
             hot_light: Color::rgb(0x000080),
             link: Color::rgb(0x0000ff),
+            error_text: Color::rgb(0xcc0000),
             menu: Color::rgb(0xc0c0c0),
             menu_text: Color::rgb(0x000000),
             scrollbar: Color::rgb(0xc0c0c0),
@@ -348,6 +362,19 @@ mod tests {
             "cross-platform RON must not carry CR: {text:?}"
         );
         assert!(text.contains('\n'), "{text:?}");
+    }
+
+    #[test]
+    fn old_scheme_files_default_the_error_text_colour() {
+        let text = Scheme::windows_standard().to_ron();
+        let without = text
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("error_text:"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(!without.contains("error_text"));
+        let scheme = Scheme::from_ron(&without).unwrap();
+        assert_eq!(scheme.error_text, Color::rgb(0xcc0000));
     }
 
     #[test]

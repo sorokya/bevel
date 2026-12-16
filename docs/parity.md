@@ -203,6 +203,8 @@ Parts: `Button.PushButton.{Normal,Hot,Pressed,Disabled,Default,Focused,Halo}` an
 | Push button default | measured (Win98; M2) | derived (hidpi doubling) | measured (xp/40; M6) | derived (xp_controls_2x) | measured (vista/04; M6) | derived (vista_controls_2x) |
 | Push button focused (keyboard) | derived (M1) | missing | derived (no capture; M6) | missing | derived (no capture; M6) | missing |
 | Push button with image (enabled/disabled) | derived (M6) | missing | derived (M6) | missing | derived (M6) | missing |
+| Push-like toggle button off/on | derived (M6: sunken edge + checker) | missing | derived (M6: Pressed part) | missing | derived (M6: Pressed part) | missing |
+| Push-like toggle button disabled/focused | derived (M6) | missing | derived (M6) | missing | derived (M6) | missing |
 | Push button default + hot | n/a | n/a | n/a (no part; falls back) | n/a | measured (vista/05) | derived (vista_controls_hot_default_button) |
 | Check box unchecked normal | measured (Win98; M1) | derived (hidpi doubling) | measured (xp/72) | derived (xp_controls_2x) | measured (vista/70) | derived (vista_controls_2x) |
 | Check box checked normal | measured (Win98; M1) | derived (hidpi doubling) | measured (xp/75) | derived (xp_controls_2x) | measured (vista/73) | derived (vista_controls_2x) |
@@ -340,6 +342,7 @@ Parts: `TreeView.Field.Normal`, `TreeView.Item.Selected`, `TreeView.Glyph.{Close
 | Expanded/collapsed glyph | measured (Win98; M2) | derived (hidpi doubling) | measured (xp/63) | missing | measured (vista/61) | missing |
 | Tree lines/dotted connectors | measured (Win98; M2) | derived (hidpi doubling) | measured (xp/63) | missing | measured (vista/61) | missing |
 | Tree horizontal connector shadow | derived (M2) | missing | derived (M4 note) | missing | derived (M4 note) | missing |
+| Node detail caption + in-place image swap | derived (M6) | missing | derived (M6) | missing | derived (M6) | missing |
 
 ## Toolbar, tool bands and status bar
 
@@ -430,6 +433,7 @@ flyout captions with rotated labels, floating tool windows, drag guides and the 
 | Grid selection / current-row indicator | measured (VCL 2002 screenshot; M6) | missing | measured (M6) | missing | measured (M6) | missing |
 | Grid in-cell editor/check/combo | measured (VCL 2002 screenshot; M6) | missing | measured (M6) | missing | measured (M6) | missing |
 | Grid sort arrow | derived (M6) | missing | derived (Header.SortArrow; M6) | missing | derived (Header.SortArrow; M6) | missing |
+| Grid cell text colours (role/explicit, selected keeps selection text) | derived (M6) | missing | derived (M6) | missing | derived (M6) | missing |
 
 ## Month calendar and date/time picker
 

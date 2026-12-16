@@ -434,7 +434,9 @@ widget tree ──paint──▶ draw list ──backend──▶ pixels
   `png`/`bmp` directly).
 - Optional transparent color key, chosen by the developer at load time.
 - `ImageList`: a shared strip of same-sized icons referenced by index from buttons, toolbars,
-  list views and tree views (VCL `TImageList`).
+  list views and tree views (VCL `TImageList`). It is mutable: `push`/`add` append an image
+  and return its index at once; `TreeView::set_images` and `set_node_image` swap the list or
+  one node's icon without rebuilding nodes or changing expansion or selection.
 
 ### 6.4 Custom rendering
 
@@ -510,7 +512,11 @@ theme lacks, so a new widget cannot silently look Classic in a themed app.
 - **Classic**: drawn entirely in code from about 30 system colors (`ButtonFace`,
   `ButtonHighlight`, `ButtonShadow`, `3DDarkShadow`, `ActiveCaption`, `GradientActiveCaption`,
   …) and metrics (border width, caption height, scrollbar width, menu fonts). This is the
-  Win98/2000 "Appearance" model, and a scheme file is exactly that table.
+  Win98/2000 "Appearance" model, and a scheme file is exactly that table. Two extra roles
+  shared with data themes, `link` and `error_text`, cover hyperlinks and validation text;
+  both are serialized with defaults so older scheme files load. Widgets select them (or
+  `button_text`, `window_text`, `gray_text`, `highlight_text`) through
+  `TextColor::Role(ColorRole)`, or use an explicit `TextColor::Rgb(Color)`.
 - **XP/Vista**: the atlas is drawn in **neutral shading**. A second image, the role map, gives
   every pixel **two one-based role indices** (`R`, `G`) and a 0–255 blend (`B`); `0` means
   "no role". When the scheme changes, the atlas is recolored **once on the CPU**. For an atlas
@@ -1004,7 +1010,8 @@ All drawn in the theme:
 
 ## 13. Widget set (v1)
 
-Form, Label (with image), LinkLabel, Button (with image), CheckBox, RadioButton, GroupBox,
+Form, Label (with image and text colour), LinkLabel (with image and text colour), Button
+(with image and push-like toggle state), CheckBox, RadioButton, GroupBox,
 Panel, Edit, Memo, ComboBox, **PickList** (searchable picker popup), **MonthCalendar**
 (`SysMonthCal32`), **DateTimePicker** (`SysDateTimePick32` with
 short date, long date and time styles and `DTS_SHOWNONE`), ListBox, **ListView** (report
@@ -1105,7 +1112,9 @@ measured edit control), a check cell (Space/Enter toggles) or a combo column who
 menu popup. Cells can carry an optional image (`set_cell_image`/`cell_image`) drawn at its
 own size, vertically centred, to the left of the text; selected rows draw it unchanged, and
 the setter is silent and preserves selection and scroll (it works for owned and virtual
-cells). A `GridEdit::App` column (`.app_edit()`) sends `on_app_edit(row, col, rect)` — with
+cells). Cells also take a silent text colour (`set_cell_color(row, col, Option<TextColor>)`,
+a scheme role or explicit RGB colour); selected cells keep the selection text colour and a
+disabled grid draws `gray_text`. A `GridEdit::App` column (`.app_edit()`) sends `on_app_edit(row, col, rect)` — with
 `rect` in form client coordinates for `Ui::open_pick_list` — on F2, Enter, double click,
 drop-button click, Alt+Down or typing, and `on_app_edit_text(row, col, rect, text)` when the
 user starts typing; the grid draws the combo-style drop button on the focused/hovered cell
@@ -1136,10 +1145,33 @@ parts and the theme metrics.
 `LinkLabel` is a hyperlink-style `Label`: text in the scheme's `link` colour (a new
 `Scheme::link` system colour, with defaults in every built-in scheme), underlined on hover or
 always, with a hand cursor (`Cursor::Hand`), keyboard focus and a focus rectangle, and an
-`on_click` message from a click, Enter or Space. `Label` and `Button` gain an optional
-`image(Image)` drawn left of the caption at the image's own size; a button centers image and
-caption together and greys the image when disabled (`Caption`/`on_click` semantics
-unchanged), and AutoSize accounts for the image.
+`on_click` message from a click, Enter or Space. `LinkLabel` takes an optional image left of
+its caption and an optional `TextColor`. `Label` and `Button` gain an optional `image(Image)`
+drawn left of the caption at the image's own size; a button centers image and caption
+together and greys the image when disabled (`Caption`/`on_click` semantics unchanged), and
+AutoSize accounts for the image.
+
+### 13.5 Text colours, tree details and toggle buttons
+
+`TextColor::{Role(ColorRole), Rgb(Color)}` is the shared text-colour type for `Label`,
+`LinkLabel` and `Grid` cells; `ColorRole` names the scheme roles `ButtonText`, `WindowText`,
+`GrayText`, `ErrorText`, `Link` and `HighlightText`. The active `Scheme` resolves roles, so a
+theme or scheme switch recolors coloured text. Disabled labels keep their flat/embossed
+disabled look; selected grid cells keep the selection text colour (Win32 behaviour).
+
+A `TreeNode` can carry a grey secondary `detail` caption drawn after the main caption (for
+example `"Gold"` + `"#1"`). It is part of the row's label width and hit rectangle, scrolls
+with the row, and uses the selection text colour while selected. `ImageList::push` appends an
+image and returns an index usable immediately; `TreeView::set_images` replaces the list and
+`set_node_image` swaps one node's icon without rebuilding the tree or changing expansion or
+selection.
+
+`Button` with `toggle(true)` is a push-like toggle (`BS_PUSHLIKE`): `checked`/`set_checked`
+set the state silently and `on_toggle(Fn(bool) -> M)` reports user flips from a click or
+Space key-up. A checked toggle draws pressed in every theme: Classic's sunken toolbar edge
+with its checked dither, and XP/Vista's `Button.PushButton.Pressed` part. A disabled checked
+toggle keeps that pressed/sunken look with grey disabled text, while a disabled unchecked
+toggle uses the disabled look; focus keeps the focus rectangle.
 
 ## 14. Crate layout
 

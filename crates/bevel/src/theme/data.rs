@@ -1590,6 +1590,7 @@ fn classic_role_color(name: &str, scheme: &Scheme) -> Color {
         "selection_text" | "highlight_text" => scheme.highlight_text,
         "hot_light" => scheme.hot_light,
         "link" => scheme.link,
+        "error_text" => scheme.error_text,
         "menu" => scheme.menu,
         "menu_text" => scheme.menu_text,
         "scrollbar" => scheme.scrollbar,

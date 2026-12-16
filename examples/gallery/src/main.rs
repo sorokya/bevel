@@ -8,11 +8,12 @@
 //! (`cargo run -p gallery -- my.ron`).
 
 use bevel::{
-    Align, Anchors, Application, Bevel, Button, CheckBox, CheckState, ComboBox, Constraints, Date,
-    DateTimePicker, DateTimeValue, DtpStyle, Edit, FileDialog, FileDialogAction, FileDialogOptions,
-    FileDialogResult, FileFilter, FileSystem, FileView, Font, FormId, GroupBox, Handle, Image,
-    KeyboardCues, Label, LinkLabel, Memo, MemoryFileSystem, Menu, MenuItem, MonthCalendar, Panel,
-    PickList, PickRow, Point, RadioButton, Scheme, ScrollBars, Shortcut, SpinEdit, Theme, Time, Ui,
+    Align, Anchors, Application, Bevel, Button, CheckBox, CheckState, Color, ColorRole, ComboBox,
+    Constraints, Date, DateTimePicker, DateTimeValue, DtpStyle, Edit, FileDialog, FileDialogAction,
+    FileDialogOptions, FileDialogResult, FileFilter, FileSystem, FileView, Font, FormId, Grid,
+    GridColumn, GroupBox, Handle, Image, ImageList, KeyboardCues, Label, LinkLabel, Memo,
+    MemoryFileSystem, Menu, MenuItem, MonthCalendar, Panel, PickList, PickRow, Point, RadioButton,
+    Scheme, ScrollBars, Shortcut, SpinEdit, TextColor, Theme, Time, TreeNode, TreeView, Ui,
 };
 
 #[path = "../../shared/app_icons.rs"]
@@ -118,17 +119,21 @@ pub enum Msg {
     DemoPick(usize),
     DemoCancel,
     DemoLink,
+    DemoToggle(bool),
     DemoClosed,
     Exit,
 }
 
-/// The extra form opened by Help → New widgets..., showing `PickList`, `LinkLabel` and the
-/// image Label/Button variants.
+/// The extra form opened by Help → New widgets..., showing `PickList`, `LinkLabel` (with
+/// images), coloured text and grid cells, tree details and push-like toggle buttons.
 struct DemoWidgets {
     form: FormId,
     pick: Handle<PickList<Msg>>,
     open_button: Handle<Button<Msg>>,
     status: Handle<Label>,
+    /// Kept for the harness test that clicks it.
+    #[allow(dead_code)]
+    toggle: Handle<Button<Msg>>,
 }
 
 pub struct Gallery {
@@ -460,11 +465,11 @@ impl Gallery {
                 ]))
             })
             .collect();
-        let (form, pick, open_button, status) = {
+        let (form, pick, open_button, status, toggle) = {
             let mut form = ui
                 .form()
                 .caption("Pickers and links")
-                .size(430, 230)
+                .size(540, 400)
                 .on_close(Msg::DemoClosed);
             let pick = form.add(
                 PickList::new()
@@ -502,15 +507,114 @@ impl Gallery {
                     .bounds(150, 82, 10, 10)
                     .on_click(Msg::DemoLink),
             );
+            form.add(
+                LinkLabel::new("Link with image")
+                    .image(demo_icon([90, 90, 190, 255]))
+                    .bounds(300, 79, 10, 10)
+                    .on_click(Msg::DemoLink),
+            );
             let status =
-                form.add(Label::new("Pick a row or click the link.").bounds(12, 110, 300, 13));
-            (form.id(), pick, open_button, status)
+                form.add(Label::new("Pick a row or click the link.").bounds(300, 12, 220, 13));
+
+            let text_group =
+                form.add(GroupBox::new("Text colours and toggles").bounds(12, 132, 516, 104));
+            form.add_to(
+                text_group,
+                Label::new("Error: missing reference")
+                    .text_color(ColorRole::ErrorText)
+                    .bounds(12, 20, 180, 14),
+            );
+            form.add_to(
+                text_group,
+                Label::new("Explicit colour")
+                    .text_color(Color::rgb(0x0000aa))
+                    .bounds(206, 20, 140, 14),
+            );
+            form.add_to(
+                text_group,
+                Label::new("Secondary grey")
+                    .text_color(ColorRole::GrayText)
+                    .bounds(360, 20, 140, 14),
+            );
+            let toggle = form.add_to(
+                text_group,
+                Button::new("&Bold")
+                    .toggle(true)
+                    .bounds(12, 48, 84, 25)
+                    .on_toggle(Msg::DemoToggle),
+            );
+            form.add_to(
+                text_group,
+                Button::new("&Italic")
+                    .toggle(true)
+                    .checked(true)
+                    .bounds(104, 48, 84, 25)
+                    .on_toggle(Msg::DemoToggle),
+            );
+            form.add_to(
+                text_group,
+                Button::new("Disabled")
+                    .toggle(true)
+                    .enabled(false)
+                    .bounds(196, 48, 90, 25)
+                    .on_toggle(Msg::DemoToggle),
+            );
+            form.add_to(
+                text_group,
+                Label::new("Invalid value")
+                    .text_color(TextColor::Role(ColorRole::ErrorText))
+                    .bounds(304, 56, 100, 14),
+            );
+
+            let mut images = ImageList::new(16, 16);
+            let first = images.push(demo_icon([190, 70, 70, 255]));
+            let mut tree = TreeView::new()
+                .images(images)
+                .hide_selection(false)
+                .bounds(12, 248, 230, 130);
+            let gold = tree.add_root(
+                TreeNode::new("Gold")
+                    .detail("#1")
+                    .image(first)
+                    .has_children(true),
+            );
+            tree.expand(gold);
+            let silver = tree
+                .add_child(gold, TreeNode::new("Silver").detail("#2").image(first))
+                .expect("the root exists");
+            tree.add_root(TreeNode::new("Bronze").detail("#3").image(first));
+            let mut images = tree.image_list().expect("images were set").clone();
+            let second = images.push(demo_icon([70, 100, 210, 255]));
+            tree.set_images(images);
+            tree.set_node_image(silver, second);
+            form.add(tree);
+
+            let mut grid = Grid::new()
+                .row_select(true)
+                .hide_selection(false)
+                .bounds(252, 248, 276, 130)
+                .column(GridColumn::new("Name").width(150))
+                .column(GridColumn::new("State").width(90));
+            grid.set_cells([
+                vec!["normal".into(), "ready".into()],
+                vec!["missing: key".into(), "error".into()],
+                vec!["dangling #3".into(), "error".into()],
+                vec!["warning".into(), "check".into()],
+            ]);
+            grid.set_cell_color(1, 0, Some(TextColor::Role(ColorRole::ErrorText)));
+            grid.set_cell_color(1, 1, Some(TextColor::Role(ColorRole::ErrorText)));
+            grid.set_cell_color(2, 0, Some(TextColor::Rgb(Color::rgb(0xaa0033))));
+            grid.set_cell_color(3, 0, Some(TextColor::Rgb(Color::rgb(0x996600))));
+            grid.select(Some((1, 0)));
+            form.add(grid);
+            (form.id(), pick, open_button, status, toggle)
         };
         self.demo = Some(DemoWidgets {
             form,
             pick,
             open_button,
             status,
+            toggle,
         });
     }
 
@@ -1041,6 +1145,13 @@ impl Application for Gallery {
                 }
                 "Link clicked.".into()
             }
+            Msg::DemoToggle(on) => {
+                if let Some(demo) = &self.demo {
+                    let status = demo.status;
+                    ui[status].set_caption(format!("Toggle: {}.", if *on { "on" } else { "off" }));
+                }
+                format!("Toggle: {on}.")
+            }
             Msg::DemoClosed => {
                 if let Some(demo) = self.demo.take() {
                     ui.close(demo.form);
@@ -1372,6 +1483,19 @@ mod tests {
         let status = h.app().status;
         assert_eq!(h.ui()[status].caption(), "Cancel was clicked.");
         let _ = Msg::Pushed;
+    }
+
+    #[test]
+    fn new_widgets_demo_toggles_and_has_details() {
+        let mut h = harness();
+        h.send(Msg::ShowNewWidgets);
+        let (toggle, status) = {
+            let demo = h.app().demo.as_ref().expect("the demo form opened");
+            (demo.toggle, demo.status)
+        };
+        h.click_widget(toggle);
+        assert!(h.ui()[toggle].is_checked());
+        assert_eq!(h.ui()[status].caption(), "Toggle: on.");
     }
 
     #[test]

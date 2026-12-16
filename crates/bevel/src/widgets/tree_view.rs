@@ -58,6 +58,8 @@ const INDENT: i32 = 19;
 /// The label starts this far after the image's left edge.
 const IMAGE_STEP: i32 = 19;
 const LABEL_TEXT: i32 = 2;
+/// Space between a node's caption and its grey detail text.
+const DETAIL_GAP: i32 = 4;
 const H_LINE: i32 = 8;
 /// Levels deeper than this draw no ancestor lines.
 const MAX_LINE_LEVELS: usize = 64;
@@ -66,6 +68,7 @@ const MAX_LINE_LEVELS: usize = 64;
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TreeNode {
     caption: String,
+    detail: String,
     key: String,
     image: Option<usize>,
     selected_image: Option<usize>,
@@ -81,6 +84,13 @@ impl TreeNode {
             caption: caption.into(),
             ..Self::default()
         }
+    }
+
+    /// A grey secondary caption drawn after the main caption, for example "Gold" + `"#1"`.
+    /// It is part of the row's label for selection, hit testing and horizontal scrolling.
+    pub fn detail(mut self, detail: impl Into<String>) -> Self {
+        self.detail = detail.into();
+        self
     }
 
     /// The app's own name for the node (a path, a database key), found again with
@@ -274,6 +284,19 @@ impl<M: 'static> TreeView<M> {
     pub fn images(mut self, images: ImageList) -> Self {
         self.images = Some(images);
         self
+    }
+
+    /// Replaces the image list without rebuilding the nodes or changing expansion or
+    /// selection. Images added to an existing list with
+    /// [`ImageList::push`](crate::ImageList::push) can be shown with
+    /// [`set_node_image`](Self::set_node_image).
+    pub fn set_images(&mut self, images: ImageList) {
+        self.images = Some(images);
+    }
+
+    /// The tree's image list, if one is set.
+    pub fn image_list(&self) -> Option<&ImageList> {
+        self.images.as_ref()
     }
 
     /// Shows or hides the lines linking parents and children.
@@ -561,6 +584,18 @@ impl<M: 'static> TreeView<M> {
         }
     }
 
+    /// A node's grey detail text, if it has one.
+    pub fn detail(&self, id: NodeId) -> Option<&str> {
+        self.nodes.get(id).map(|node| node.data.detail.as_str())
+    }
+
+    /// Sets or clears a node's grey detail text, silently.
+    pub fn set_detail(&mut self, id: NodeId, detail: impl Into<String>) {
+        if let Some(node) = self.nodes.get_mut(id) {
+            node.data.detail = detail.into();
+        }
+    }
+
     /// The app's key for the node, if it set one.
     pub fn key(&self, id: NodeId) -> Option<&str> {
         Some(&self.nodes.get(id)?.data.key)
@@ -569,9 +604,20 @@ impl<M: 'static> TreeView<M> {
     /// Replaces a node's image (VCL's `ImageIndex`). Silent; the app changes it from an
     /// expand/collapse message to show open and closed folders.
     pub fn set_image(&mut self, id: NodeId, image: Option<usize>) {
+        self.set_node_image(id, image);
+    }
+
+    /// Replaces one node's image index without rebuilding the tree or changing expansion or
+    /// selection. Pass `Some(index)`, a bare `index`, or `None` to clear it.
+    pub fn set_node_image(&mut self, id: NodeId, image: impl Into<Option<usize>>) {
         if let Some(node) = self.nodes.get_mut(id) {
-            node.data.image = image;
+            node.data.image = image.into();
         }
+    }
+
+    /// The image index configured on a node, if any.
+    pub fn node_image(&self, id: NodeId) -> Option<usize> {
+        self.nodes.get(id).and_then(|node| node.data.image)
     }
 
     /// Replaces a node's selected image (VCL's `SelectedIndex`). Silent.
@@ -724,12 +770,18 @@ impl<M: 'static> TreeView<M> {
             Rect::new(x, y + (height - size.height) / 2, size.width, size.height)
         });
         let label_x = if image.is_some() { x + IMAGE_STEP } else { x };
-        let caption = &self.nodes[row.id].data.caption;
+        let node = &self.nodes[row.id].data;
         let style = TextStyle {
-            bold: self.nodes[row.id].data.bold,
+            bold: node.bold,
             ..TextStyle::default()
         };
-        let width = crate::text::measure(font, caption, style).width + 2 * LABEL_TEXT;
+        let caption_width = crate::text::measure(font, &node.caption, style).width;
+        let detail_width = if node.detail.is_empty() {
+            0
+        } else {
+            DETAIL_GAP + crate::text::measure(font, &node.detail, style).width
+        };
+        let width = caption_width + detail_width + 2 * LABEL_TEXT;
         (image, Rect::new(label_x, y, width, height))
     }
 
@@ -1006,12 +1058,19 @@ impl<M: 'static> TreeView<M> {
             let image = image.map(|r| r.translate(Point::new(x0, 0)));
             let left = image.map_or(label.x, |r| r.x);
             let sel_rect = Rect::new(left, label.y, label.right() - left, label.height);
-            // Classic has no selection part and keeps its label-only fill rect.
-            let selection_rect = if cx.part_named("TreeView.Item.Selected").is_some() {
-                sel_rect
+            // Win32 draws the item image unobscured; the selection highlight covers the
+            // caption text box (plus any detail), never the image column.
+            let selection_rect = label;
+            let fallback = if selected || drop_here {
+                !cx.nine_slice_named("TreeView.Item.Selected", selection_rect)
+            } else if hovered && !hot_link {
+                !cx.nine_slice_named("TreeView.Item.Hot", sel_rect)
             } else {
-                label
+                false
             };
+            if fallback {
+                cx.list().fill_rect(selection_rect, sel_back);
+            }
             if let (Some(image), Some(list)) = (image, &self.images) {
                 let index = if self.selected == Some(row.id) {
                     node.data.selected_image.or(node.data.image)
@@ -1025,16 +1084,6 @@ impl<M: 'static> TreeView<M> {
                         cx.image(image, picture);
                     }
                 }
-            }
-            let fallback = if selected || drop_here {
-                !cx.nine_slice_named("TreeView.Item.Selected", selection_rect)
-            } else if hovered && !hot_link {
-                !cx.nine_slice_named("TreeView.Item.Hot", sel_rect)
-            } else {
-                false
-            };
-            if fallback {
-                cx.list().fill_rect(selection_rect, sel_back);
             }
             let color = if selected || drop_here {
                 sel_text
@@ -1069,6 +1118,20 @@ impl<M: 'static> TreeView<M> {
                     style,
                     None,
                 );
+                if !node.data.detail.is_empty() {
+                    let detail_color = if selected || drop_here {
+                        sel_text
+                    } else {
+                        s.gray_text
+                    };
+                    cx.text(
+                        Point::new(text_x + text_width + DETAIL_GAP, text_y),
+                        &node.data.detail,
+                        detail_color,
+                        style,
+                        None,
+                    );
+                }
                 if hovered && hot_link {
                     let underline_y = text_y + row_height(font) - 3;
                     cx.list()

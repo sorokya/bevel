@@ -1,4 +1,5 @@
 use crate::{
+    color::TextColor,
     geometry::{Point, Rect, Size},
     image::Image,
     input::{Key, KeyEvent},
@@ -77,6 +78,7 @@ pub struct Label {
     word_wrap: bool,
     show_accel_char: bool,
     image: Option<Image>,
+    color: Option<TextColor>,
 }
 
 impl Label {
@@ -101,6 +103,7 @@ impl Label {
             word_wrap: false,
             show_accel_char: true,
             image: None,
+            color: None,
         }
     }
 
@@ -135,6 +138,28 @@ impl Label {
     /// Shows or clears the image left of the caption, without sending a message.
     pub fn set_image(&mut self, image: Option<Image>) {
         self.image = image;
+    }
+
+    /// Draws the caption in `color`: a scheme role or an explicit RGB colour. Without it the
+    /// label keeps the active scheme's normal label text colour.
+    pub fn text_color(mut self, color: impl Into<TextColor>) -> Self {
+        self.color = Some(color.into());
+        self
+    }
+
+    /// Alias for [`Label::text_color`].
+    pub fn color(self, color: impl Into<TextColor>) -> Self {
+        self.text_color(color)
+    }
+
+    /// Sets or clears the caption colour without sending a message.
+    pub fn set_text_color(&mut self, color: Option<TextColor>) {
+        self.color = color;
+    }
+
+    /// Alias for [`Label::set_text_color`].
+    pub fn set_color(&mut self, color: Option<TextColor>) {
+        self.set_text_color(color);
     }
 
     /// The space the image takes before wrapped text.
@@ -307,7 +332,10 @@ impl<M: 'static> WidgetImpl<M> for Label {
         let font = cx.text.font;
         let line_height = cx.measure("", style).height;
         let themed = cx.theme().is_some();
-        let color = cx.text_role_color(TextRole::Ui, cx.scheme.button_text);
+        let default_color = cx.text_role_color(TextRole::Ui, cx.scheme.button_text);
+        let color = self
+            .color
+            .map_or(default_color, |color| color.resolve(cx.scheme));
         let lines = self.lines(&text, font, style, self.text_width(rect.width));
         let (image_rect, text_x, text_y) = label_layout(
             rect,
@@ -349,6 +377,8 @@ pub struct LinkLabel<M> {
     hovered: bool,
     held: bool,
     on_click: Option<Box<dyn Fn() -> M>>,
+    image: Option<Image>,
+    color: Option<TextColor>,
 }
 
 impl<M> std::fmt::Debug for LinkLabel<M> {
@@ -357,6 +387,8 @@ impl<M> std::fmt::Debug for LinkLabel<M> {
             .field("base", &self.base)
             .field("caption", &self.caption)
             .field("always_underline", &self.always_underline)
+            .field("image", &self.image)
+            .field("color", &self.color)
             .finish_non_exhaustive()
     }
 }
@@ -374,6 +406,8 @@ impl<M: 'static> LinkLabel<M> {
             hovered: false,
             held: false,
             on_click: None,
+            image: None,
+            color: None,
         }
     }
 
@@ -392,6 +426,39 @@ impl<M: 'static> LinkLabel<M> {
     {
         self.on_click = Some(Box::new(move || message.clone()));
         self
+    }
+
+    /// Draws `image` left of the caption at the image's own size; AutoSize includes it.
+    pub fn image(mut self, image: Image) -> Self {
+        self.image = Some(image);
+        self
+    }
+
+    /// Shows or clears the image left of the caption, without sending a message.
+    pub fn set_image(&mut self, image: Option<Image>) {
+        self.image = image;
+    }
+
+    /// Draws the link in `color`: a scheme role or an explicit RGB colour. Without it the
+    /// link uses the active scheme's link colour.
+    pub fn text_color(mut self, color: impl Into<TextColor>) -> Self {
+        self.color = Some(color.into());
+        self
+    }
+
+    /// Alias for [`LinkLabel::text_color`].
+    pub fn color(self, color: impl Into<TextColor>) -> Self {
+        self.text_color(color)
+    }
+
+    /// Sets or clears the link colour without sending a message.
+    pub fn set_text_color(&mut self, color: Option<TextColor>) {
+        self.color = color;
+    }
+
+    /// Alias for [`LinkLabel::set_text_color`].
+    pub fn set_color(&mut self, color: Option<TextColor>) {
+        self.set_text_color(color);
     }
 
     /// The link's text.
@@ -468,9 +535,15 @@ impl<M: 'static> WidgetImpl<M> for LinkLabel<M> {
     fn preferred_size(&self, font: Option<&Font>, style: TextStyle) -> Option<Size> {
         let line_height = measure(font, "", style).height;
         let width = measure(font, &self.caption, style).width;
+        let (image_width, height) = self.image.as_ref().map_or((0, line_height), |image| {
+            (
+                image.width() as i32 + IMAGE_GAP,
+                line_height.max(image.height() as i32),
+            )
+        });
         Some(Size::new(
-            width + 2 * LINK_PADDING,
-            line_height + 2 * LINK_PADDING,
+            image_width + width + 2 * LINK_PADDING,
+            height + 2 * LINK_PADDING,
         ))
     }
 
@@ -479,29 +552,55 @@ impl<M: 'static> WidgetImpl<M> for LinkLabel<M> {
         let style = cx.ui_style();
         let width = cx.measure(&self.caption, style).width;
         let height = cx.measure("", style).height;
-        let origin = Point::new(rect.x + LINK_PADDING, rect.y + LINK_PADDING);
-        let underlined = self.always_underline || (self.hovered && self.base.enabled);
-        if !self.base.enabled {
-            let color = cx.scheme.gray_text;
-            cx.caption_text(origin, &self.caption, color, false, None);
+        let image = self.image.as_ref();
+        let image_width = image.map_or(0, |image| image.width() as i32 + IMAGE_GAP);
+        let content_height = image.map_or(height, |image| height.max(image.height() as i32));
+        let left = rect.x + LINK_PADDING;
+        let top = rect.y + LINK_PADDING;
+        let text_origin = if let Some(image) = image {
+            let image_width = image.width() as i32;
+            let image_height = image.height() as i32;
+            let image_rect = Rect::new(
+                left,
+                top + (content_height - image_height) / 2,
+                image_width,
+                image_height,
+            );
+            cx.list().push_clip(rect);
+            cx.image(image_rect, image);
+            cx.list().pop_clip();
+            Point::new(
+                left + image_width + IMAGE_GAP,
+                top + (content_height - height) / 2,
+            )
         } else {
-            let color = cx.scheme.link;
-            cx.text(origin, &self.caption, color, style, None);
+            Point::new(left, top)
+        };
+        let underlined = self.always_underline || (self.hovered && self.base.enabled);
+        let color = if !self.base.enabled {
+            cx.scheme.gray_text
+        } else {
+            self.color
+                .map_or(cx.scheme.link, |color| color.resolve(cx.scheme))
+        };
+        if !self.base.enabled {
+            cx.caption_text(text_origin, &self.caption, color, false, None);
+        } else {
+            cx.text(text_origin, &self.caption, color, style, None);
         }
         if underlined && self.base.enabled {
-            let color = cx.scheme.link;
             cx.list().fill_rect(
-                Rect::new(origin.x, origin.y + height - 1, width.max(1), 1),
+                Rect::new(text_origin.x, text_origin.y + height - 1, width.max(1), 1),
                 color,
             );
         }
         if cx.focused {
-            // A complete dotted rectangle around the text, fully inside the widget bounds.
+            // A complete dotted rectangle around the content, fully inside the widget bounds.
             cx.focus_rect(Rect::new(
                 rect.x,
                 rect.y,
-                width + 2 * LINK_PADDING,
-                height + 2 * LINK_PADDING,
+                image_width + width + 2 * LINK_PADDING,
+                content_height + 2 * LINK_PADDING,
             ));
         }
     }
@@ -646,6 +745,12 @@ mod tests {
                 TextStyle::default()
             ),
             Some(Size::new(6 + 2, 4 + 2))
+        );
+        let image = Image::from_rgba(10, 8, vec![0; 10 * 8 * 4]).expect("a 10×8 image");
+        let with_image = LinkLabel::<()>::new("AA").image(image);
+        assert_eq!(
+            WidgetImpl::<()>::preferred_size(&with_image, Some(&font), TextStyle::default()),
+            Some(Size::new(10 + 4 + 6 + 2, 8 + 2))
         );
     }
 }

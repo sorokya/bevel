@@ -24,6 +24,7 @@ Scheme(
     highlight_text: "#ffffff",
     hot_light: "#000080",
     link: "#0000ff",
+    error_text: "#cc0000",
     menu: "#c0c0c0",
     menu_text: "#000000",
     scrollbar: "#c0c0c0",
