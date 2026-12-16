@@ -673,6 +673,9 @@ pub enum Notify {
     Band(crate::widgets::tool_band::BandEvent),
     /// The widget's children moved (a scroll box scrolled): lay them out again.
     Layout,
+    /// A dock panel was activated: lay the form out now so the newly active panel is
+    /// visible before the queued activation message runs.
+    DockActivate,
     /// A button with a modal result was clicked: close its modal form with it.
     ModalResult(crate::dialog::ModalResult),
     /// An MDI child's frame or content sent an event to its host.

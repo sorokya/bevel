@@ -1539,8 +1539,10 @@ impl<M: 'static> DesignSurface<M> {
             }
             if self.drag.take().is_some() {
                 cx.request_redraw();
+                return true;
             }
-            return true;
+            // Nothing to cancel: leave Esc to the form's on_key handler and cancel button.
+            return false;
         }
         if event.key == Key::Delete {
             if !self.selection.is_empty() {
@@ -1906,7 +1908,9 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
             arrows: true,
             chars: self.menu_focus,
             // The surface handles Esc itself (cancelling a drag, leaving the Tab Order
-            // view) instead of a dialog's cancel button taking it.
+            // view) instead of a dialog's cancel button taking it, and keeps default-button
+            // Enter suppressed. An idle Esc returns false from `key` so the form's `on_key`
+            // handler can see it, while `all_keys` still keeps it from clicking Cancel.
             all_keys: true,
             ..Wants::default()
         }

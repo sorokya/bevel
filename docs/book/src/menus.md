@@ -46,6 +46,13 @@ item and chooses it while the menu is closed; `Shortcut::command('s')` uses Cmd 
 Ctrl elsewhere. Other constructors are `Shortcut::key(Key::F5)` for a key without modifiers
 and `Shortcut::new(key, modifiers)` for anything else.
 
+While a text box has the focus, its editing keys run before the menu shortcuts by default.
+For a document with its own undo stack, `FormBuilder::accelerators_first(true)` runs the
+menu shortcuts (and the form's `on_key`) before a focused text control, so Edit > Undo
+(Ctrl+Z) reaches the document even from a text field; plain typing and the clipboard keys
+still stay with the field. See
+[accelerators and document undo](keyboard.md#accelerators-and-document-undo).
+
 `MenuItem::checked(true)` shows a check mark (use `.radio(true)` with it for a bullet);
 `.enabled(false)` grays an item out. Choosing a disabled item does nothing.
 

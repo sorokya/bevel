@@ -1058,7 +1058,9 @@ impl<M: 'static> DockHost<M> {
         self
     }
 
-    /// Sends `message(panel_id)` when the user activates a panel or document tab.
+    /// Sends `message(panel_id)` when the user activates a panel or document tab. The
+    /// newly active panel is already visible (its layout has been applied), so the handler
+    /// can call [`Ui::focus`](crate::Ui::focus) on a widget inside it synchronously.
     pub fn on_activate(mut self, message: impl Fn(&str) -> M + 'static) -> Self {
         self.on_activate = Some(Box::new(message));
         self
@@ -2246,11 +2248,15 @@ impl<M: 'static> DockHost<M> {
         if auto {
             self.open_flyout(id, cx);
             self.activate_user(id, cx);
-            cx.notify = Some(Notify::Layout);
+            if cx.notify != Some(Notify::DockActivate) {
+                cx.notify = Some(Notify::Layout);
+            }
             return;
         }
         self.activate_user(id, cx);
-        cx.notify = Some(Notify::Layout);
+        if cx.notify != Some(Notify::DockActivate) {
+            cx.notify = Some(Notify::Layout);
+        }
     }
 
     fn ensure_active(&mut self) {
@@ -3087,7 +3093,7 @@ impl<M: 'static> DockHost<M> {
                 if let Some(message) = &self.on_activate {
                     cx.emit(message(&panel_id));
                 }
-                cx.notify = Some(Notify::Layout);
+                cx.notify = Some(Notify::DockActivate);
             }
         } else if let Some(group) = self.group_of_panel(panel) {
             let changed = self.state.zones[group.zone].groups[group.group].active != Some(panel);
@@ -3097,7 +3103,7 @@ impl<M: 'static> DockHost<M> {
                 cx.emit(message(&panel_id));
             }
             if changed {
-                cx.notify = Some(Notify::Layout);
+                cx.notify = Some(Notify::DockActivate);
             }
         }
     }
@@ -3861,7 +3867,9 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
             && self.entry(id).is_some_and(|entry| !entry.closed)
         {
             self.activate_user(id, cx);
-            cx.notify = Some(Notify::Layout);
+            if cx.notify != Some(Notify::DockActivate) {
+                cx.notify = Some(Notify::Layout);
+            }
         }
     }
 
@@ -3892,7 +3900,9 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
                         self.open_flyout(panel, cx);
                         self.activate_user(panel, cx);
                     }
-                    cx.notify = Some(Notify::Layout);
+                    if cx.notify != Some(Notify::DockActivate) {
+                        cx.notify = Some(Notify::Layout);
+                    }
                     return;
                 }
                 if self.flyout.is_some() && !self.flyout_rect.contains(point) {
@@ -4126,7 +4136,7 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
                 let id = entry.panel_id.clone();
                 cx.emit(message(&id));
             }
-            cx.notify = Some(Notify::Layout);
+            cx.notify = Some(Notify::DockActivate);
             return true;
         }
         if event.key == Key::F(6) && !m.ctrl && !m.alt {

@@ -279,8 +279,12 @@ pub(crate) struct Form<M> {
     /// client coordinates.
     pub on_context_menu: Option<Box<dyn Fn(Point) -> M>>,
     /// A form-level key handler for accelerators a tool window needs even while one of its
-    /// controls has the focus. It runs after the focused widget declines the key.
+    /// controls has the focus. It runs after the focused widget declines the key, unless
+    /// `accelerators_first` is set.
     pub on_key: Option<KeyHandler<M>>,
+    /// Whether menu shortcuts and `on_key` run before a focused text control's keys (see
+    /// [`FormBuilder::accelerators_first`]). Off by default.
+    pub accelerators_first: bool,
     /// Sends a message when Caps Lock, Num Lock or Scroll Lock changes from user input.
     pub on_lock_keys: Option<LockKeysHandler<M>>,
     pub border: crate::frame::BorderStyle,
@@ -519,6 +523,7 @@ impl<M: Send + 'static> Ui<M> {
             alt_alone: false,
             on_context_menu: None,
             on_key: None,
+            accelerators_first: false,
             on_lock_keys: None,
             border: crate::frame::BorderStyle::default(),
             show_help: false,
@@ -1033,6 +1038,22 @@ impl<M: Send + 'static> Ui<M> {
     /// Whether the caret blinks while a text control has the focus.
     pub fn caret_blink(&self) -> bool {
         self.caret_blink
+    }
+
+    /// Whether menu shortcuts and a form's `on_key` handler run before a focused text
+    /// control's keys in `form` (see [`FormBuilder::accelerators_first`]). Off by default.
+    pub fn accelerators_first(&self, form: FormId) -> bool {
+        self.forms
+            .get(form)
+            .is_some_and(|form| form.accelerators_first)
+    }
+
+    /// Sets whether menu shortcuts and the form's `on_key` handler run before a focused
+    /// text control's keys in `form`, silently. See [`FormBuilder::accelerators_first`].
+    pub fn set_accelerators_first(&mut self, form: FormId, enabled: bool) {
+        if let Some(form) = self.forms.get_mut(form) {
+            form.accelerators_first = enabled;
+        }
     }
 
     /// The active theme's menu-bar height: a designed form's content starts below it.
@@ -2180,7 +2201,11 @@ impl<M: Send + 'static> Ui<M> {
         }
         self.reparent_widget(panel, None, id);
         if let Some(entry) = self.widgets.get_mut(panel) {
-            entry.widget.base_mut().align = crate::Align::Client;
+            let base = entry.widget.base_mut();
+            base.align = crate::Align::Client;
+            // The host layout may already have hidden a pane or band that queued its float
+            // action; its own tool window shows it.
+            base.visible = true;
             entry.widget.set_dock_hint(true, true, true);
         }
         self.invalidate(main);
@@ -3465,6 +3490,15 @@ impl<M: Send + 'static> Ui<M> {
                 }
             }
             Notify::Layout => self.invalidate(form),
+            Notify::DockActivate => {
+                // Lay the form out at its current client size before the activation message
+                // is delivered, so the handler can focus a widget in the newly active panel.
+                let client = self.forms.get(form).and_then(|f| f.laid_out);
+                self.invalidate(form);
+                if let Some(client) = client {
+                    self.ensure_layout(form, client);
+                }
+            }
             Notify::Dock(event) => self.dock_notify(id, event),
             Notify::DockTitle => self.sync_panel_title(id),
             Notify::Band(event) => self.band_notify(id, event),
@@ -3830,8 +3864,26 @@ impl<M: Send + 'static> FormBuilder<'_, M> {
     /// window needs even while one of its panes holds the focus (a debugger's F7 and F8).
     /// Menu shortcuts run first; this handler runs only when they decline the key. It also
     /// receives key releases, so the handler should check `KeyEvent::pressed` if it cares.
+    ///
+    /// With [`accelerators_first`](Self::accelerators_first) enabled, this handler and the
+    /// form's menu shortcuts run before a focused text control's keys as well.
     pub fn on_key(self, handler: impl Fn(&KeyEvent) -> Option<M> + 'static) -> Self {
         self.ui.forms[self.id].on_key = Some(Box::new(handler));
+        self
+    }
+
+    /// Runs the form's menu shortcuts and [`on_key`](Self::on_key) handler before a focused
+    /// text control's keys, like Win32's `TranslateAccelerator` running before the control
+    /// gets the key. Off by default: text controls keep their editing keys first.
+    ///
+    /// The text controls' local clipboard and select-all shortcuts (`Ctrl/Cmd+A`, `C`, `X`,
+    /// `V`, Shift+Delete, Ctrl+Insert and Shift+Insert) and plain typing always stay with
+    /// the focused control. Undo and redo (`Ctrl/Cmd+Z`, `Ctrl+Y`) go to the menu shortcut
+    /// or `on_key` when one matches, so a focused [`Edit`](crate::Edit) or
+    /// [`Memo`](crate::Memo) can drive a document's undo stack; when no accelerator matches,
+    /// the control's own undo still runs.
+    pub fn accelerators_first(mut self, enabled: bool) -> Self {
+        self.form().accelerators_first = enabled;
         self
     }
 

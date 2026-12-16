@@ -117,6 +117,10 @@ impl<M: Send + 'static> Ui<M> {
             .and_then(|id| self.widgets.get(id))
             .is_some_and(|entry| entry.widget.has_caret());
         let plain = !m.ctrl && !m.alt && !m.logo;
+        let accelerators_first = self
+            .forms
+            .get(form)
+            .is_some_and(|form| form.accelerators_first);
 
         // Containers of the focused widget see some keys first: Ctrl+Tab for page controls.
         if event.pressed
@@ -169,19 +173,34 @@ impl<M: Send + 'static> Ui<M> {
                         return;
                     }
                 }
-                Key::Escape if plain && !wants.all_keys => {
-                    if let Some(button) = self.cancel_button(form) {
-                        self.with_widget(button, |widget, cx| widget.activate(cx));
-                    }
-                    return;
-                }
                 _ => {}
             }
         }
 
+        // A form with accelerators_first offers its menu shortcuts and on_key handler to a
+        // focused text control first, like Win32's TranslateAccelerator. Plain typing and
+        // the text controls' clipboard/select-all keys always stay with the control, and
+        // Esc still goes to the control first.
+        let mut shortcut_checked = false;
+        let mut on_key_checked = false;
+        if event.pressed
+            && typing
+            && accelerators_first
+            && event.key != Key::Escape
+            && !is_text_local_key(event)
+        {
+            shortcut_checked = true;
+            if self.menu_shortcut(form, event) {
+                return;
+            }
+            on_key_checked = true;
+            if self.form_key(form, event) {
+                return;
+            }
+        }
         // Menu shortcuts (Ctrl+S) come before the focused widget's keys, except in text
         // boxes, which keep their editing keys (Ctrl+C, Del).
-        if event.pressed && !typing && self.menu_shortcut(form, event) {
+        if event.pressed && !typing && event.key != Key::Escape && self.menu_shortcut(form, event) {
             return;
         }
         let handled = focus
@@ -208,18 +227,26 @@ impl<M: Send + 'static> Ui<M> {
         if handled || !event.pressed {
             return;
         }
-        if typing && self.menu_shortcut(form, event) {
+        if typing
+            && !shortcut_checked
+            && event.key != Key::Escape
+            && self.menu_shortcut(form, event)
+        {
             return;
         }
         // A form-level accelerator (a tool window's F7/F8) runs after the focused control
-        // and the menu shortcuts decline the key.
-        if let Some(message) = self
-            .forms
-            .get(form)
-            .and_then(|form| form.on_key.as_ref())
-            .and_then(|handler| handler(event))
-        {
-            self.queue.push_back(message);
+        // and the menu shortcuts decline the key (unless accelerators_first offered it
+        // first).
+        if !on_key_checked && self.form_key(form, event) {
+            return;
+        }
+        // Esc reaches the focused widget and the form's on_key handler first; only when
+        // neither handled it does it click the dialog's cancel button. Widgets with
+        // all_keys (an open drop-down, picker or grid editor) own Esc themselves.
+        if event.key == Key::Escape && plain && !wants.all_keys {
+            if let Some(button) = self.cancel_button(form) {
+                self.with_widget(button, |widget, cx| widget.activate(cx));
+            }
             return;
         }
 
@@ -287,6 +314,21 @@ impl<M: Send + 'static> Ui<M> {
         {
             self.with_widget(id, |widget, cx| widget.text(text, cx));
         }
+    }
+
+    /// Offers `event` to the form's `on_key` handler, queueing a message when it handles
+    /// the key. Returns whether it did.
+    fn form_key(&mut self, form: FormId, event: &KeyEvent) -> bool {
+        let Some(message) = self
+            .forms
+            .get(form)
+            .and_then(|form| form.on_key.as_ref())
+            .and_then(|handler| handler(event))
+        else {
+            return false;
+        };
+        self.queue.push_back(message);
+        true
     }
 
     /// The first widget inside `container` that Tab stops at.
@@ -510,5 +552,20 @@ impl<M: Send + 'static> Ui<M> {
         self.tab_sequence(form)
             .into_iter()
             .find(|id| self.widgets[*id].widget.is_cancel() && self.is_usable(*id))
+    }
+}
+
+/// Whether `event` belongs to a focused text control even when [`FormBuilder::accelerators_first`](crate::FormBuilder::accelerators_first)
+/// is on: plain typing and the clipboard/select-all shortcuts stay local.
+fn is_text_local_key(event: &KeyEvent) -> bool {
+    let m = event.modifiers;
+    if types_text(m) && matches!(event.key, Key::Char(_) | Key::Space) {
+        return true;
+    }
+    match event.key {
+        Key::Char('a' | 'c' | 'x' | 'v') if m.command() => true,
+        Key::Insert if m.ctrl || m.shift => true,
+        Key::Delete if m.shift => true,
+        _ => false,
     }
 }

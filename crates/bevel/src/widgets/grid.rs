@@ -17,7 +17,11 @@
 //! `TDBNavigator` (see docs/milestones/M6.md): 24 px rows, a 1 px silver line between cells,
 //! the focused cell's dotted rectangle, and the DB grid's whole-row highlight.
 
-use std::{borrow::Cow, collections::HashMap};
+use std::{
+    borrow::Cow,
+    cell::{Cell, RefCell},
+    collections::HashMap,
+};
 
 use crate::{
     color::{Color, TextColor},
@@ -295,6 +299,10 @@ pub struct Grid<M> {
     editor_rect: std::cell::Cell<Rect>,
     /// The cell under the pointer, for the app-editor drop button.
     hovered_cell: Option<(usize, usize)>,
+    /// The last font and theme metrics the layout used, so programmatic selection can fit
+    /// the scroll range and reveal a cell without waiting for a key or paint.
+    cached_font: RefCell<Option<Font>>,
+    cached_metrics: Cell<ThemeMetrics>,
     /// The row drawn with the insertion marker, when the app is inserting (DBGrid's `*`).
     insert_row: Option<usize>,
     /// Optional per-row text indents and tree-style +/- boxes in the first column.
@@ -364,6 +372,8 @@ impl<M: 'static> Grid<M> {
             editor: Edit::new(""),
             editor_rect: std::cell::Cell::new(Rect::default()),
             hovered_cell: None,
+            cached_font: RefCell::new(None),
+            cached_metrics: Cell::new(ThemeMetrics::default()),
             insert_row: None,
             row_details: Vec::new(),
             sort: None,
@@ -799,8 +809,8 @@ impl<M: 'static> Grid<M> {
         self.editing.as_ref().map(|edit| (edit.row, edit.col))
     }
 
-    /// Selects a cell (or `None`), scrolling it into view. A cell past the last row or column
-    /// is clamped to the last one. No message.
+    /// Selects a cell (or `None`), scrolling it into view immediately. A cell past the last
+    /// row or column is clamped to the last one. No message.
     pub fn select(&mut self, cell: Option<(usize, usize)>) {
         let (rows, cols) = (self.rows(), self.cols());
         let cell = match cell {
@@ -810,6 +820,31 @@ impl<M: 'static> Grid<M> {
         };
         self.caret = cell;
         self.anchor = cell;
+        if let Some(cell) = cell {
+            self.ensure_visible(cell);
+        }
+    }
+
+    /// The horizontal scroll offset in pixels, from the left edge of the first column.
+    pub fn horizontal_offset(&self) -> i32 {
+        self.hscroll.pos()
+    }
+
+    /// Scrolls `cell` into view immediately, without changing the selection or sending a
+    /// message. The row and column are clamped past the end. Returns whether the scroll
+    /// position changed.
+    pub fn ensure_visible(&mut self, cell: (usize, usize)) -> bool {
+        let (rows, cols) = (self.rows(), self.cols());
+        if rows == 0 || cols == 0 {
+            return false;
+        }
+        let (row, col) = (cell.0.min(rows - 1), cell.1.min(cols - 1));
+        let font = self.cached_font.borrow().clone();
+        let metrics = self.cached_metrics.get();
+        let before = (self.scroll.pos(), self.hscroll.pos());
+        let layout = self.sync(font.as_ref(), &metrics);
+        self.ensure_cell_visible(row, col, layout.cells);
+        before != (self.scroll.pos(), self.hscroll.pos())
     }
 
     /// Sets a column's width, silently.
@@ -966,6 +1001,8 @@ impl<M: 'static> Grid<M> {
     }
 
     fn layout(&self, font: Option<&Font>, metrics: &ThemeMetrics) -> Layout {
+        self.cached_font.replace(font.cloned());
+        self.cached_metrics.set(*metrics);
         let size = self.base.size();
         let bar = metrics.scrollbar_size;
         let inner =
@@ -1046,7 +1083,7 @@ impl<M: 'static> Grid<M> {
         layout
     }
 
-    fn ensure_visible(&mut self, row: usize, col: usize, view: Rect) {
+    fn ensure_cell_visible(&mut self, row: usize, col: usize, view: Rect) {
         let top = self.row_top(row);
         let bottom = top + self.row_height_at(row);
         if top < self.scroll.pos() {
@@ -1057,16 +1094,36 @@ impl<M: 'static> Grid<M> {
         let mut left = 0;
         for (index, column) in self.columns.iter().enumerate() {
             if index == col {
-                let right = left + column.width;
-                if left < self.hscroll.pos() {
-                    self.hscroll.set_pos(left);
-                } else if right > self.hscroll.pos() + view.width {
-                    self.hscroll.set_pos(right - view.width);
+                let width = column.width.max(0);
+                let right = left + width;
+                let view_left = self.hscroll.pos();
+                let view_right = view_left + view.width;
+                if view.width > 0 && width > 0 {
+                    let fully_visible = left >= view_left && right <= view_right;
+                    let partially_visible = left < view_right && right > view_left;
+                    let wider_than_view = width > view.width;
+                    let last_column = index + 1 == self.columns.len();
+                    // A partially visible cell that is wider than the viewport or is the
+                    // last/fill column is already as useful as it can be; Win32 leaves the
+                    // horizontal offset alone rather than clipping the columns to its left.
+                    if !fully_visible && !(partially_visible && (wider_than_view || last_column)) {
+                        if wider_than_view {
+                            // A wide cell that is off-screen aligns its left edge, never its
+                            // right edge.
+                            self.hscroll.set_pos(left);
+                        } else if left < view_left {
+                            self.hscroll.set_pos(left);
+                        } else if right > view_right {
+                            // Minimal scroll, never pushing the left edge out of view.
+                            self.hscroll.set_pos((right - view.width).min(left));
+                        }
+                    }
                 }
                 break;
             }
             left += column.width;
         }
+        self.header.offset = self.hscroll.pos();
     }
 
     fn report_select(&self, cx: &mut EventCx<'_, M>) {
@@ -1090,7 +1147,7 @@ impl<M: 'static> Grid<M> {
         }
         self.caret = Some((row, col));
         let layout = self.sync(cx.font(), &cx.metrics);
-        self.ensure_visible(row, col, layout.cells);
+        self.ensure_cell_visible(row, col, layout.cells);
         if before != (self.caret, self.anchor) {
             self.report_select(cx);
             cx.request_redraw();
@@ -1349,7 +1406,7 @@ impl<M: 'static> WidgetImpl<M> for Grid<M> {
         }
         let metrics = crate::theme::ThemeMetrics::default();
         let layout = self.layout(None, &metrics);
-        self.ensure_visible(row, col, layout.cells);
+        self.ensure_cell_visible(row, col, layout.cells);
         true
     }
 
@@ -1986,7 +2043,7 @@ impl<M: 'static> WidgetImpl<M> for Grid<M> {
                 {
                     self.caret = Some((row, col));
                     let view = self.layout(font, &metrics).cells;
-                    self.ensure_visible(row, col, view);
+                    self.ensure_cell_visible(row, col, view);
                     self.report_select(cx);
                     cx.request_redraw();
                 }
@@ -2165,7 +2222,7 @@ impl<M: 'static> WidgetImpl<M> for Grid<M> {
             self.commit(cx);
         } else if select && let Some((row, col)) = self.caret {
             let layout = self.sync(cx.font(), &cx.metrics);
-            self.ensure_visible(row, col, layout.cells);
+            self.ensure_cell_visible(row, col, layout.cells);
         }
         cx.request_redraw();
     }

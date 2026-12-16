@@ -521,7 +521,13 @@ impl<M: 'static> WidgetImpl<M> for SpinEdit<M> {
                 true
             }
             Key::Escape => {
-                self.edit.set_text(self.value.to_string());
+                // Esc reverts uncommitted typed text; with nothing to revert it declines the
+                // key so the form's on_key handler and cancel button still see it.
+                let committed = self.value.to_string();
+                if self.edit.text() == committed {
+                    return false;
+                }
+                self.edit.set_text(committed);
                 cx.request_redraw();
                 true
             }
