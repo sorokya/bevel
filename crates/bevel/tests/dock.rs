@@ -1464,7 +1464,11 @@ impl Application for FixedTabApp {
 
     fn init(ui: &mut Ui<TabMsg>) -> Self {
         ui.set_font(bevel::Font::from_bytes(FONT).expect("valid font"));
-        let mut form = ui.form().caption("Fixed tabs").position(4, 4).size(620, 440);
+        let mut form = ui
+            .form()
+            .caption("Fixed tabs")
+            .position(4, 4)
+            .size(620, 440);
         let host = form.add(
             DockHost::new()
                 .tab_close_buttons(true)
