@@ -1768,10 +1768,13 @@ impl<M: 'static> DockHost<M> {
         self.ensure_active();
         self.active_group = active_group
             .filter(|active| {
-                self.state.zones[active.zone]
-                    .groups
-                    .get(active.group)
-                    .is_some_and(Group::visible)
+                active.zone < 4
+                    && self
+                        .state
+                        .zones
+                        .get(active.zone)
+                        .and_then(|zone| zone.groups.get(active.group))
+                        .is_some_and(Group::visible)
             })
             .or_else(|| {
                 let (zone, group) =
@@ -1811,10 +1814,13 @@ impl<M: 'static> DockHost<M> {
         self.active_group = self
             .initial_active
             .filter(|active| {
-                self.state.zones[active.zone]
-                    .groups
-                    .get(active.group)
-                    .is_some_and(Group::visible)
+                active.zone < 4
+                    && self
+                        .state
+                        .zones
+                        .get(active.zone)
+                        .and_then(|zone| zone.groups.get(active.group))
+                        .is_some_and(Group::visible)
             })
             .or_else(|| {
                 self.state
@@ -1828,7 +1834,8 @@ impl<M: 'static> DockHost<M> {
                             .position(Group::visible)
                             .map(|group| GroupId { zone, group })
                     })
-            });
+            })
+            .or_else(|| (!self.state.docs.is_empty()).then_some(GroupId { zone: 4, group: 0 }));
         self.clear_flyout();
         self.queue_floating_actions(&old_floating);
         changed
@@ -1923,24 +1930,9 @@ impl<M: 'static> DockHost<M> {
                 panel: action_panel,
             } => *action_panel != panel,
         });
-        if self.active_group.is_some_and(|active| {
-            !self.state.zones[active.zone]
-                .groups
-                .get(active.group)
-                .is_some_and(Group::visible)
-        }) {
-            self.active_group = self
-                .state
-                .zones
-                .iter()
-                .enumerate()
-                .find_map(|(zone, state)| {
-                    state
-                        .groups
-                        .iter()
-                        .position(Group::visible)
-                        .map(|group| GroupId { zone, group })
-                });
+        if self.active_group.is_some() && !self.active_group_valid() {
+            self.active_group = None;
+            self.repair_active_group();
         }
         if removed {
             self.ensure_active();
@@ -2358,6 +2350,41 @@ impl<M: 'static> DockHost<M> {
             .position(|group| group.members.contains(&panel))
     }
 
+    /// Whether `active_group` still refers to a visible zone group or the document group.
+    fn active_group_valid(&self) -> bool {
+        match self.active_group {
+            Some(GroupId { zone: 4, .. }) => !self.state.docs.is_empty(),
+            Some(active) => self
+                .state
+                .zones
+                .get(active.zone)
+                .and_then(|zone| zone.groups.get(active.group))
+                .is_some_and(Group::visible),
+            None => true,
+        }
+    }
+
+    /// Clears `active_group` if its zone/group no longer exists, falling back to the
+    /// first visible zone group or the document group.
+    fn repair_active_group(&mut self) {
+        if self.active_group_valid() {
+            return;
+        }
+        self.active_group = self
+            .state
+            .zones
+            .iter()
+            .enumerate()
+            .find_map(|(zone, state)| {
+                state
+                    .groups
+                    .iter()
+                    .position(Group::visible)
+                    .map(|group| GroupId { zone, group })
+            })
+            .or_else(|| (!self.state.docs.is_empty()).then_some(GroupId { zone: 4, group: 0 }));
+    }
+
     fn group_of_panel(&self, panel: WidgetId) -> Option<GroupId> {
         let zone = self.entry(panel)?.side.zone()?;
         let group = self.group_of(zone, panel)?;
@@ -2626,9 +2653,12 @@ impl<M: 'static> DockHost<M> {
             return;
         }
         let current = match self.active_group {
-            Some(group) => self.state.zones[group.zone]
-                .groups
-                .get(group.group)
+            Some(GroupId { zone: 4, .. }) => self.state.active_doc,
+            Some(group) => self
+                .state
+                .zones
+                .get(group.zone)
+                .and_then(|zone| zone.groups.get(group.group))
                 .and_then(|group| group.active),
             None => self.state.active_doc,
         };
@@ -2665,25 +2695,7 @@ impl<M: 'static> DockHost<M> {
                 }
             }
         }
-        if let Some(active) = self.active_group
-            && self.state.zones[active.zone]
-                .groups
-                .get(active.group)
-                .is_none_or(|group| !group.visible())
-        {
-            self.active_group = self
-                .state
-                .zones
-                .iter()
-                .enumerate()
-                .find_map(|(zone, state)| {
-                    state
-                        .groups
-                        .iter()
-                        .position(Group::visible)
-                        .map(|group| GroupId { zone, group })
-                });
-        }
+        self.repair_active_group();
         if !self
             .state
             .active_doc
@@ -2737,24 +2749,9 @@ impl<M: 'static> DockHost<M> {
         if self.state.active_doc == Some(panel) {
             self.state.active_doc = self.state.docs.first().copied();
         }
-        if self.active_group.is_none_or(|active| {
-            !self.state.zones[active.zone]
-                .groups
-                .get(active.group)
-                .is_some_and(Group::visible)
-        }) {
-            self.active_group = self
-                .state
-                .zones
-                .iter()
-                .enumerate()
-                .find_map(|(zone, state)| {
-                    state
-                        .groups
-                        .iter()
-                        .position(Group::visible)
-                        .map(|group| GroupId { zone, group })
-                });
+        if !self.active_group_valid() {
+            self.active_group = None;
+            self.repair_active_group();
         }
     }
 
