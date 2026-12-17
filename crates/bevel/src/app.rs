@@ -2923,12 +2923,12 @@ impl<M: Send + 'static> Ui<M> {
     }
 
     /// While files from the OS are over a widget: tells it so, so it can show a drop look.
-    pub(crate) fn files_hover(&mut self, widget: WidgetId, _point: Point, hovered: bool) {
+    pub(crate) fn files_hover(&mut self, widget: WidgetId, point: Point, hovered: bool) {
         self.with_widget(widget, |target, cx| {
             if hovered && !target.accepts_files() {
                 return;
             }
-            target.files_hover(hovered, cx);
+            target.files_hover_at(point, hovered, cx);
         });
     }
 

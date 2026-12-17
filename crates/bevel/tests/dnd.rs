@@ -277,3 +277,131 @@ fn the_payload_carries_app_data() {
     assert_eq!(data.downcast_ref::<usize>(), Some(&7));
     assert!(data.downcast_ref::<u8>().is_none());
 }
+
+#[derive(Debug, Clone, PartialEq)]
+enum FileMsg {
+    List(Option<usize>, Vec<String>),
+    Canvas(Point, Vec<String>),
+}
+
+struct FileDropApp {
+    list: Handle<bevel::ListView<FileMsg>>,
+    canvas: Handle<Canvas<FileMsg>>,
+    list_drops: Vec<(Option<usize>, Vec<String>)>,
+    canvas_drops: Vec<(Point, Vec<String>)>,
+}
+
+impl Application for FileDropApp {
+    type Message = FileMsg;
+
+    fn init(ui: &mut Ui<FileMsg>) -> Self {
+        ui.set_font(Font::from_bytes(FONT).expect("the bundled font is valid"));
+        let mut form = ui
+            .form()
+            .caption("File Drops")
+            .position(0, 0)
+            .size(500, 300);
+        let list = form.add(
+            bevel::ListView::new()
+                .bounds(8, 8, 200, 150)
+                .column(bevel::Column::new("Name").width(180))
+                .items([
+                    ListItem::new("alpha"),
+                    ListItem::new("beta"),
+                    ListItem::new("gamma"),
+                ])
+                .on_files_dropped(|item, files| {
+                    Some(FileMsg::List(
+                        item,
+                        files.iter().map(|f| f.name.clone()).collect(),
+                    ))
+                }),
+        );
+        let canvas = form.add(Canvas::new().bounds(220, 8, 120, 120).on_files_dropped_at(
+            |point, files| {
+                Some(FileMsg::Canvas(
+                    point,
+                    files.iter().map(|f| f.name.clone()).collect(),
+                ))
+            },
+        ));
+        Self {
+            list,
+            canvas,
+            list_drops: Vec::new(),
+            canvas_drops: Vec::new(),
+        }
+    }
+
+    fn update(&mut self, message: FileMsg, _ui: &mut Ui<FileMsg>) {
+        match message {
+            FileMsg::List(item, files) => self.list_drops.push((item, files)),
+            FileMsg::Canvas(point, files) => self.canvas_drops.push((point, files)),
+        }
+    }
+}
+
+fn file_harness() -> Harness<FileDropApp> {
+    let mut h = Harness::<FileDropApp>::new(520, 320).expect("a GPU adapter (or a software one)");
+    h.render();
+    h
+}
+
+#[test]
+fn list_view_file_drop_reports_the_item_or_empty_space() {
+    let mut h = file_harness();
+    let list = h.app().list;
+    let rect = h.widget_rect(list).unwrap();
+    let row_one = Point::new(rect.x + 30, rect.y + 40);
+    let empty = Point::new(rect.x + 30, rect.y + 120);
+    let header = Point::new(rect.x + 30, rect.y + 6);
+
+    assert!(h.files_dropped(
+        row_one,
+        vec![
+            DroppedFile::from_path(PathBuf::from("/tmp/a.png")),
+            DroppedFile::from_path(PathBuf::from("/tmp/b.png")),
+        ]
+    ));
+    assert!(h.file_dropped(empty, PathBuf::from("/tmp/c.png")));
+    assert!(h.file_dropped(header, PathBuf::from("/tmp/d.png")));
+    assert_eq!(
+        h.app().list_drops,
+        vec![
+            (Some(1), vec!["a.png".to_owned(), "b.png".to_owned()]),
+            (None, vec!["c.png".to_owned()]),
+            (None, vec!["d.png".to_owned()]),
+        ]
+    );
+}
+
+#[test]
+fn list_view_highlights_the_item_under_a_file_drag() {
+    let mut h = file_harness();
+    let list = h.app().list;
+    let rect = h.widget_rect(list).unwrap();
+    let row_one = Point::new(rect.x + 30, rect.y + 40);
+    let before = h.render();
+    assert!(h.files_hover(row_one, true));
+    let hovering = h.render();
+    assert_ne!(
+        before.pixels, hovering.pixels,
+        "the drop target is highlighted"
+    );
+    h.files_hover(row_one, false);
+    let after = h.render();
+    assert_eq!(before.pixels, after.pixels, "leaving clears the highlight");
+}
+
+#[test]
+fn canvas_on_files_dropped_at_reports_the_drop_point() {
+    let mut h = file_harness();
+    let canvas = h.app().canvas;
+    let rect = h.widget_rect(canvas).unwrap();
+    let at = Point::new(rect.x + 23, rect.y + 41);
+    assert!(h.file_dropped(at, PathBuf::from("/tmp/one.png")));
+    assert_eq!(
+        h.app().canvas_drops,
+        vec![(Point::new(23, 41), vec!["one.png".to_owned()])]
+    );
+}

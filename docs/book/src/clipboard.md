@@ -45,9 +45,12 @@ pub struct DroppedFile {
 }
 ```
 
-`Memo` and `Canvas` take a drop handler. `Canvas::on_files_dropped` makes the canvas a drop
-target; `Memo::on_files_dropped` does the same for the editor. The handler returns a message
-(or `None` to ignore the files):
+`Memo`, `Canvas` and `ListView` take a drop handler. `Canvas::on_files_dropped` makes the
+canvas a drop target; `Canvas::on_files_dropped_at` does the same and passes the drop point in
+the canvas's own coordinates. `Memo::on_files_dropped` does the same for the editor.
+`ListView::on_files_dropped` passes the item under the drop point (`None` for empty space, a
+header, a scroll bar or a group heading) and the files, and highlights that item while a file
+drag is over the list. The handler returns a message (or `None` to ignore the files):
 
 ```rust,ignore
 let memo = form.add(
@@ -77,6 +80,15 @@ file at `path` itself, so a 0-byte or binary file can still be handled. `TreeVie
 also accepts files: they arrive as a text payload of their names, and the node under the
 pointer chooses the drop position. Only Copy is offered for OS drops, because the library
 has no cross-program move story.
+
+`ListView` uses the same handler shape with the hovered item:
+
+```rust,ignore
+let grid = form.add(
+    ListView::new()
+        .on_files_dropped(|item, files| Some(Msg::FilesDropped(item, files.to_vec()))),
+);
+```
 
 ## Dragging between widgets
 
@@ -149,8 +161,9 @@ same-control move can adjust the insertion index. `Edit::drag_and_drop(false)` a
 ## Testing drops
 
 The harness can drive all three paths: `drag(from, to)` starts an in-app drag,
-`drag_active()` and `drag_effect()` report its state, and `file_dropped(point, path)` or
-`files_dropped(point, files)` deliver OS drops to the widget under the point. The Explorer
-tests use these to assert the list-to-tree message.
+`drag_active()` and `drag_effect()` report its state, `files_hover(point, hovered)` reports a
+file drag over or leaving a point (so drop-target highlights can be checked), and
+`file_dropped(point, path)` or `files_dropped(point, files)` deliver OS drops to the widget
+under the point. The Explorer tests use these to assert the list-to-tree message.
 
 Next: [keyboard, focus and text input](keyboard.md).

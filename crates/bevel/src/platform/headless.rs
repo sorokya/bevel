@@ -626,6 +626,32 @@ impl<A: Application> Harness<A> {
         self.files_dropped(point, vec![crate::DroppedFile::from_path(path.into())])
     }
 
+    /// Reports a file drag over `point` (or leaving it when `hovered` is false), as the
+    /// platform does while files are dragged over a window. Returns whether the widget under
+    /// the pointer takes files.
+    pub fn files_hover(&mut self, point: Point, hovered: bool) -> bool {
+        let Some(host) = self.runner.hosts.get(&self.window) else {
+            return false;
+        };
+        let Some((form, layout, crate::frame::Part::Client)) =
+            hit_test(&self.runner.ui, host, point)
+        else {
+            return false;
+        };
+        let Some(widget) = widget_at(&self.runner.ui, form, layout.client, point) else {
+            return false;
+        };
+        let client = form_client(&self.runner.ui, host, form);
+        let Some(entry) = self.runner.ui.widgets.get(widget) else {
+            return false;
+        };
+        let local = point - client.origin() - entry.rect.origin();
+        let accepted = self.runner.ui.accepts_files(widget);
+        self.runner.ui.files_hover(widget, local, hovered);
+        self.settle();
+        accepted
+    }
+
     /// Whether an in-app drag is under way.
     pub fn drag_active(&self) -> bool {
         self.runner.ui.drag_active()

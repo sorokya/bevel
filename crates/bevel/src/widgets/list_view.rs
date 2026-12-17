@@ -33,6 +33,9 @@ use crate::{
     },
 };
 
+/// A file drop handler: the item under the drop point (or `None`) and the files.
+type FilesDropHandler<M> = Box<dyn Fn(Option<usize>, &[crate::DroppedFile]) -> Option<M>>;
+
 /// The first column's image starts this far in.
 const IMAGE_X: i32 = 2;
 /// Text inside the label rectangle.
@@ -274,6 +277,13 @@ pub struct ListView<M> {
     tooltip_for: Option<Box<dyn Fn(usize) -> Option<Tooltip>>>,
     /// Whether the selected rows can be dragged (the app supplies the drop targets).
     draggable: bool,
+    /// Sends a message when files dropped from the OS land on the list, with the item under
+    /// the drop point (`None` for empty space, a header, a scroll bar or a group heading).
+    on_files_drop: Option<FilesDropHandler<M>>,
+    /// The item highlighted as the file drop target while a file drag is over the list.
+    file_hover: Option<usize>,
+    /// Whether a file drag is over the list (the drop target may be empty space).
+    file_hovering: bool,
 }
 
 impl<M> std::fmt::Debug for ListView<M> {
@@ -331,6 +341,9 @@ impl<M: 'static> ListView<M> {
             on_hover: None,
             tooltip_for: None,
             draggable: false,
+            on_files_drop: None,
+            file_hover: None,
+            file_hovering: false,
         }
     }
 
@@ -543,6 +556,18 @@ impl<M: 'static> ListView<M> {
     /// [`draggable`](Self::draggable) without a builder.
     pub fn set_draggable(&mut self, draggable: bool) {
         self.draggable = draggable;
+    }
+
+    /// Sends a message when files are dropped on the list, with the item under the drop
+    /// point (`None` for empty space, the header, a scroll bar or a group heading) and the
+    /// files. A handler also makes the list a drop target, and the item under a file drag
+    /// is highlighted while the drag is over it.
+    pub fn on_files_dropped(
+        mut self,
+        handler: impl Fn(Option<usize>, &[crate::DroppedFile]) -> Option<M> + 'static,
+    ) -> Self {
+        self.on_files_drop = Some(Box::new(handler));
+        self
     }
 
     /// Replaces the rows, keeping the selection where it still fits.
@@ -1119,6 +1144,7 @@ impl<M: 'static> ListView<M> {
             (s.button_face, s.button_text)
         };
         let sel_text = cx.text_color_named("ListView.Item.Selected", sel_text);
+        let drop_text = cx.text_color_named("ListView.Item.Selected", s.highlight_text);
         let text_color = if self.base.enabled {
             s.window_text
         } else {
@@ -1175,6 +1201,13 @@ impl<M: 'static> ListView<M> {
             let mut row_style = style;
             row_style.bold = style.bold || item.bold;
             let selected = show && self.core.selected.contains(&index);
+            let drop_here = self.file_hovering && self.file_hover == Some(item_index);
+            let highlighted = selected || drop_here;
+            let (back, fore) = if drop_here {
+                (s.highlight, drop_text)
+            } else {
+                (sel_back, sel_text)
+            };
             let (image, label) = self.label_rect(&item, y, row, font);
             let label = label.translate(Point::new(x0, 0));
             let full = Rect::new(x0, y, total, row);
@@ -1203,9 +1236,9 @@ impl<M: 'static> ListView<M> {
                 // Classic keeps its existing label-only fill rect.
                 label
             };
-            let hovered = !selected && self.hovered == Some(item_index);
-            if selected && !cx.nine_slice_named("ListView.Item.Selected", cell) {
-                cx.list().fill_rect(cell, sel_back);
+            let hovered = !highlighted && self.hovered == Some(item_index);
+            if highlighted && !cx.nine_slice_named("ListView.Item.Selected", cell) {
+                cx.list().fill_rect(cell, back);
             } else if hovered && !cx.nine_slice_named("ListView.Item.Hot", cell) {
                 // No hot art in this theme: leave the row normal.
             }
@@ -1215,11 +1248,11 @@ impl<M: 'static> ListView<M> {
             {
                 let dest = image_rect.translate(Point::new(x0, 0));
                 cx.image(dest, picture);
-                if selected && self.focused {
+                if highlighted && (self.focused || drop_here) {
                     // ILD_BLEND50: the icon half covered by the highlight color.
                     let mask = picture.silhouette().clone();
                     let source = Rect::from_origin_size(Point::default(), mask.size());
-                    let tint = Color::new(sel_back.r, sel_back.g, sel_back.b, 0x80);
+                    let tint = Color::new(back.r, back.g, back.b, 0x80);
                     cx.image_part(dest, &mask, source, tint);
                 }
             }
@@ -1256,10 +1289,10 @@ impl<M: 'static> ListView<M> {
                     );
                     cx.list().push_clip(cell);
                     cx.image(dest, picture);
-                    if selected && self.focused {
+                    if highlighted && (self.focused || drop_here) {
                         let mask = picture.silhouette().clone();
                         let source = Rect::from_origin_size(Point::default(), mask.size());
-                        let tint = Color::new(sel_back.r, sel_back.g, sel_back.b, 0x80);
+                        let tint = Color::new(back.r, back.g, back.b, 0x80);
                         cx.image_part(dest, &mask, source, tint);
                     }
                     cx.list().pop_clip();
@@ -1272,8 +1305,8 @@ impl<M: 'static> ListView<M> {
                     (_, Alignment::Center) => bounds.x + (bounds.width - width) / 2,
                     (_, Alignment::Right) => bounds.right() - width,
                 };
-                let color = if selected && (column == 0 || self.row_select) {
-                    sel_text
+                let color = if highlighted && (column == 0 || self.row_select || drop_here) {
+                    fore
                 } else {
                     text_color
                 };
@@ -1290,7 +1323,7 @@ impl<M: 'static> ListView<M> {
             let caret = self.core.caret.map_or(index == 0, |c| c == index);
             if self.focused && caret {
                 let ring = if self.row_select { full } else { label };
-                let background = if selected { sel_back } else { s.window };
+                let background = if highlighted { back } else { s.window };
                 cx.focus_rect_over(ring, background);
             }
         }
@@ -1313,6 +1346,7 @@ impl<M: 'static> ListView<M> {
         } else {
             (s.button_face, s.button_text)
         };
+        let drop_text = cx.text_color_named("ListView.Item.Selected", s.highlight_text);
         let text_color = if self.base.enabled {
             s.window_text
         } else {
@@ -1338,6 +1372,13 @@ impl<M: 'static> ListView<M> {
             let x = area.x + column as i32 * cell_w;
             let entry = self.items.get(item);
             let selected = show && self.core.selected.contains(&item);
+            let drop_here = self.file_hovering && self.file_hover == Some(item);
+            let highlighted = selected || drop_here;
+            let (back, fore) = if drop_here {
+                (s.highlight, drop_text)
+            } else {
+                (sel_back, sel_text)
+            };
             let caret = self.focused && self.core.caret.map_or(item == 0, |c| c == item);
             if let (Some(list), Some(index)) = (self.images.as_ref(), entry.image) {
                 let size = list.image_size();
@@ -1349,35 +1390,35 @@ impl<M: 'static> ListView<M> {
                 );
                 if let Some(picture) = list.get(index) {
                     cx.image(dest, picture);
-                    if selected && self.focused {
+                    if highlighted && (self.focused || drop_here) {
                         let mask = picture.silhouette().clone();
                         let source = Rect::from_origin_size(Point::default(), mask.size());
-                        let tint = Color::new(sel_back.r, sel_back.g, sel_back.b, 0x80);
+                        let tint = Color::new(back.r, back.g, back.b, 0x80);
                         cx.image_part(dest, &mask, source, tint);
                     }
                 }
             }
             let label_width = (cell_w - 6).max(1);
-            if selected {
+            if highlighted {
                 // Win32 unwraps the selected item's label and highlights the whole line.
                 let text = ellipsize(font, &entry.caption, (area.width - 4).max(1), style);
                 let width = cx.measure(&text, style).width;
                 let left = x + (cell_w - width) / 2;
                 let bounds = Rect::new(left, y + label_top, width.max(1), row + 2);
                 if !cx.nine_slice_named("ListView.Item.Selected", bounds) {
-                    cx.list().fill_rect(bounds, sel_back);
+                    cx.list().fill_rect(bounds, back);
                 }
                 cx.list().push_clip(area);
                 cx.text(
                     Point::new(left, y + label_top + 1),
                     &text,
-                    sel_text,
+                    fore,
                     style,
                     None,
                 );
                 cx.list().pop_clip();
                 if caret {
-                    cx.focus_rect_over(bounds, sel_back);
+                    cx.focus_rect_over(bounds, back);
                 }
             } else {
                 let label = crate::widgets::Label::new(entry.caption.as_str())
@@ -1452,6 +1493,7 @@ impl<M: 'static> ListView<M> {
         } else {
             (s.button_face, s.button_text)
         };
+        let drop_text = cx.text_color_named("ListView.Item.Selected", s.highlight_text);
         let text_color = if self.base.enabled {
             s.window_text
         } else {
@@ -1495,10 +1537,17 @@ impl<M: 'static> ListView<M> {
             let bounds = Rect::new(x, y, if small_icons { cell_w } else { area.width }, row);
             let (icon, label) = self.small_item_rects(index, bounds, font);
             let selected = show && self.core.selected.contains(&index);
-            if selected {
+            let drop_here = self.file_hovering && self.file_hover == Some(index);
+            let highlighted = selected || drop_here;
+            let (back, fore) = if drop_here {
+                (s.highlight, drop_text)
+            } else {
+                (sel_back, sel_text)
+            };
+            if highlighted {
                 let highlight = Rect::new(label.x - LABEL_TEXT, label.y, label.width + 1, row);
                 if !cx.nine_slice_named("ListView.Item.Selected", highlight) {
-                    cx.list().fill_rect(highlight, sel_back);
+                    cx.list().fill_rect(highlight, back);
                 }
             }
             if let (Some(dest), Some(list), Some(image)) =
@@ -1506,10 +1555,10 @@ impl<M: 'static> ListView<M> {
                 && let Some(picture) = list.get(image)
             {
                 cx.image(dest, picture);
-                if selected && self.focused {
+                if highlighted && (self.focused || drop_here) {
                     let mask = picture.silhouette().clone();
                     let source = Rect::from_origin_size(Point::default(), mask.size());
-                    let tint = Color::new(sel_back.r, sel_back.g, sel_back.b, 0x80);
+                    let tint = Color::new(back.r, back.g, back.b, 0x80);
                     cx.image_part(dest, &mask, source, tint);
                 }
             }
@@ -1522,7 +1571,7 @@ impl<M: 'static> ListView<M> {
                     y + (row - crate::text::measure(font, "Ag", style).height) / 2,
                 ),
                 &text,
-                if selected { sel_text } else { text_color },
+                if highlighted { fore } else { text_color },
                 style,
                 None,
             );
@@ -1530,7 +1579,7 @@ impl<M: 'static> ListView<M> {
             let caret = self.focused && self.core.caret.map_or(index == 0, |c| c == index);
             if caret {
                 let ring = Rect::new(label.x - LABEL_TEXT, label.y, label.width + 1, row);
-                cx.focus_rect_over(ring, if selected { sel_back } else { s.window });
+                cx.focus_rect_over(ring, if highlighted { back } else { s.window });
             }
         }
         cx.list().pop_clip();
@@ -1850,6 +1899,47 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
             let corner = corner.translate(origin);
             cx.list().fill_rect(corner, s.button_face);
             crate::frame::paint_scroll_corner_grip(cx, corner);
+        }
+    }
+
+    fn accepts_files(&self) -> bool {
+        self.on_files_drop.is_some()
+    }
+
+    fn files_hover_at(&mut self, point: Point, hovered: bool, cx: &mut EventCx<'_, M>) {
+        if self.on_files_drop.is_none() {
+            return;
+        }
+        let target = if hovered {
+            self.hit_test(point, cx.font(), &cx.metrics)
+        } else {
+            None
+        };
+        if self.file_hover != target || self.file_hovering != hovered {
+            self.file_hover = target;
+            self.file_hovering = hovered;
+            cx.request_redraw();
+        }
+    }
+
+    fn files_dropped(
+        &mut self,
+        files: &[crate::DroppedFile],
+        point: Point,
+        cx: &mut EventCx<'_, M>,
+    ) {
+        if self.on_files_drop.is_none() {
+            return;
+        }
+        let item = self.hit_test(point, cx.font(), &cx.metrics);
+        if self.file_hover.take().is_some() || self.file_hovering {
+            self.file_hovering = false;
+            cx.request_redraw();
+        }
+        if let Some(handler) = &self.on_files_drop
+            && let Some(message) = handler(item, files)
+        {
+            cx.emit(message);
         }
     }
 
