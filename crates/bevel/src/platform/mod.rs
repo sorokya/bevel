@@ -61,6 +61,9 @@ const CARET_BLINK: Duration = Duration::from_millis(530);
 const DOUBLE_CLICK_TIME: Duration = Duration::from_millis(500);
 /// How far apart the clicks of a double click may be (half of `SM_CXDOUBLECLK`).
 const DOUBLE_CLICK_DISTANCE: i32 = 2;
+/// How far the right button may move before its release is a drag, not a context-menu
+/// click (`SM_CXDRAG` is 4 pixels at 96 DPI on Windows).
+const RIGHT_DRAG_THRESHOLD: i32 = 4;
 
 /// Runs the app until its last form closes.
 ///
@@ -336,6 +339,10 @@ struct Host {
     /// Where the left button went down, in the window's logical pixels (for the drag
     /// threshold).
     press_origin: Option<Point>,
+    /// Where the right button went down, in the window's logical pixels, while it is held.
+    right_press_origin: Option<Point>,
+    /// Whether the held right button moved beyond [`RIGHT_DRAG_THRESHOLD`].
+    right_dragged: bool,
     /// The mouse buttons held down over this window.
     held: input::MouseButtons,
     /// The last frame showed an animating viewport: keep drawing frames.
@@ -383,6 +390,8 @@ impl Host {
             hover: None,
             capture: None,
             press_origin: None,
+            right_press_origin: None,
+            right_dragged: false,
             held: input::MouseButtons::default(),
             animating: false,
             last_frame: None,
@@ -1919,13 +1928,22 @@ impl<A: Application> Runner<A> {
             self.popup_pointer(window_id, kind);
             return;
         }
+        if pressed && let Some(host) = self.hosts.get_mut(&window_id) {
+            host.right_press_origin = host.pointer;
+            host.right_dragged = false;
+        }
         self.widget_button(window_id, input::MouseButton::Right, pressed);
         if pressed {
             return;
         }
-        let Some(host) = self.hosts.get(&window_id) else {
+        let Some(host) = self.hosts.get_mut(&window_id) else {
             return;
         };
+        let dragged = std::mem::take(&mut host.right_dragged);
+        host.right_press_origin = None;
+        if dragged {
+            return;
+        }
         let Some(point) = host.pointer else { return };
         if let Some((form, layout, part)) = hit_test(&self.ui, host, point)
             && matches!(part, Part::Caption | Part::Icon)
@@ -2366,6 +2384,12 @@ impl<A: Application> Runner<A> {
             return;
         };
         host.pointer = Some(point);
+        if let Some(origin) = host.right_press_origin
+            && ((point.x - origin.x).abs() > RIGHT_DRAG_THRESHOLD
+                || (point.y - origin.y).abs() > RIGHT_DRAG_THRESHOLD)
+        {
+            host.right_dragged = true;
+        }
         self.ui.hovered_widget = None;
         if host.drag.is_none() {
             // An enter that finds the pointer over a popup is not a move: X11 sends one when
