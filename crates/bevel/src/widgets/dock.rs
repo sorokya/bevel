@@ -791,6 +791,20 @@ struct AutoTab {
     side: usize,
 }
 
+/// Horizontal auto-hide tab metrics: left pad, 8 px window glyph, gap and right pad.
+const AUTO_ICON_SIZE: i32 = 8;
+const AUTO_HORIZONTAL_PAD_LEFT: i32 = 3;
+const AUTO_HORIZONTAL_GAP: i32 = 3;
+const AUTO_HORIZONTAL_PAD_RIGHT: i32 = 4;
+const AUTO_HORIZONTAL_EXTRA: i32 =
+    AUTO_HORIZONTAL_PAD_LEFT + AUTO_ICON_SIZE + AUTO_HORIZONTAL_GAP + AUTO_HORIZONTAL_PAD_RIGHT;
+/// Vertical auto-hide tab metrics: top pad, 8 px window glyph, gap and bottom pad.
+const AUTO_VERTICAL_PAD_TOP: i32 = 3;
+const AUTO_VERTICAL_GAP: i32 = 2;
+const AUTO_VERTICAL_PAD_BOTTOM: i32 = 1;
+const AUTO_VERTICAL_EXTRA: i32 =
+    AUTO_VERTICAL_PAD_TOP + AUTO_ICON_SIZE + AUTO_VERTICAL_GAP + AUTO_VERTICAL_PAD_BOTTOM;
+
 /// A pending auto-hide flyout timer: show `panel`'s flyout, or hide it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum FlyoutTimer {
@@ -2877,33 +2891,42 @@ impl<M: 'static> DockHost<M> {
                 continue;
             }
             let vertical = zone < 2;
+            let limit = if vertical {
+                strip.bottom() - 2
+            } else {
+                strip.right() - 2
+            };
+            let min_length = if vertical {
+                AUTO_VERTICAL_EXTRA
+            } else {
+                AUTO_HORIZONTAL_EXTRA
+            };
             let mut at = if vertical { strip.y + 2 } else { strip.x + 2 };
             for id in self.auto_panels(zone) {
                 let Some(entry) = self.entry(id) else {
                     continue;
                 };
                 let title = crate::text::parse_mnemonic(&entry.title).0;
-                let length = if vertical {
+                let full_length = if vertical {
                     // The 8×8 window glyph, a gap and the rotated run (whose measured
                     // width becomes its height).
-                    14 + measure_rotated(font, &title, style, TextRotation::Cw90).height
+                    AUTO_VERTICAL_EXTRA
+                        + measure_rotated(font, &title, style, TextRotation::Cw90).height
                 } else {
-                    measure(font, &title, style).width + 18
+                    measure(font, &title, style).width + AUTO_HORIZONTAL_EXTRA
                 };
-                let (rect, limit) = if vertical {
-                    (
-                        Rect::new(strip.x, at, strip.width, length),
-                        strip.bottom() - 2,
-                    )
-                } else {
-                    (
-                        Rect::new(at, strip.y, length, strip.height),
-                        strip.right() - 2,
-                    )
-                };
-                if at + length > limit {
+                let available = limit - at;
+                if available < min_length {
                     break;
                 }
+                // Shrink a tab that cannot fit the whole strip (its caption is ellipsized in
+                // paint) instead of dropping it.
+                let length = full_length.min(available);
+                let rect = if vertical {
+                    Rect::new(strip.x, at, strip.width, length)
+                } else {
+                    Rect::new(at, strip.y, length, strip.height)
+                };
                 self.auto_tabs.push(AutoTab {
                     panel: id,
                     title: entry.title.clone(),
@@ -4608,19 +4631,30 @@ fn paint_auto_tab(cx: &mut PaintCx<'_>, tab: &AutoTab, origin: Point, active: bo
     let title = crate::text::parse_mnemonic(&tab.title).0;
     let vertical = tab.side < 2;
     let icon = Rect::new(
-        rect.x + (rect.width - 8) / 2,
-        rect.y + if vertical { 3 } else { (rect.height - 8) / 2 },
-        8,
-        8,
+        if vertical {
+            rect.x + (rect.width - AUTO_ICON_SIZE) / 2
+        } else {
+            rect.x + AUTO_HORIZONTAL_PAD_LEFT
+        },
+        if vertical {
+            rect.y + AUTO_VERTICAL_PAD_TOP
+        } else {
+            rect.y + (rect.height - AUTO_ICON_SIZE) / 2
+        },
+        AUTO_ICON_SIZE,
+        AUTO_ICON_SIZE,
     );
     cx.list().pattern(icon.origin(), &ICON, scheme.button_text);
+    let font = cx.text.fonts.get(style.role);
     if vertical {
         // Text rotated a quarter turn clockwise, so it reads top-to-bottom on both the
         // left and right strips. The block's thickness is one line; centre it in the tab.
+        let room = (rect.height - AUTO_VERTICAL_EXTRA).max(0);
+        let title = crate::text::ellipsize(font, &title, room, style);
         let size = cx.measure_rotated(&title, style, TextRotation::Cw90);
         let x = rect.x + (rect.width - size.width).max(0) / 2;
         cx.text_rotated(
-            Point::new(x, icon.bottom() + 2),
+            Point::new(x, icon.bottom() + AUTO_VERTICAL_GAP),
             &title,
             scheme.button_text,
             style,
@@ -4628,11 +4662,12 @@ fn paint_auto_tab(cx: &mut PaintCx<'_>, tab: &AutoTab, origin: Point, active: bo
         );
     } else {
         let text_area = Rect::new(
-            icon.right() + 3,
+            icon.right() + AUTO_HORIZONTAL_GAP,
             rect.y,
-            (rect.right() - icon.right() - 5).max(0),
+            (rect.right() - icon.right() - AUTO_HORIZONTAL_GAP - AUTO_HORIZONTAL_PAD_RIGHT).max(0),
             rect.height,
         );
+        let title = crate::text::ellipsize(font, &title, text_area.width, style);
         let size = cx.measure(&title, style);
         cx.list().push_clip(text_area);
         cx.text(
