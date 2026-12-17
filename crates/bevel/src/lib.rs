@@ -378,7 +378,7 @@ pub use widget::{
 pub use widgets::{
     Alignment, Bevel, Button, Canvas, CheckBox, CheckState, Column, ComboBox, ComboStyle,
     CompletionContext, CompletionItem, CompletionKind, CompletionStyle, CompletionTrigger,
-    ComponentPalette, DateTimePicker, DateTimeValue, Decoration, DecorationStyle, DesignChange,
+    Chip, ComponentPalette, DateTimePicker, DateTimeValue, Decoration, DecorationStyle, DesignChange,
     DesignCreate, DesignEvent, DesignId, DesignItem, DesignKeyboard, DesignSurface, DirtyMarker,
     DockGroupLayout, DockHost, DockLayout, DockPanel, DockPanelLayout, DockPanelState, DockRect,
     DockSide, DockSizes, Drawing, DropPosition, DtpStyle, EdgeStyle, Edit, Grid, GridColumn,
