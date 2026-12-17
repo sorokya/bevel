@@ -1767,6 +1767,7 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
 
     fn wants(&self) -> Wants {
         Wants {
+            keys_first: false,
             arrows: true,
             chars: true,
             all_keys: false,

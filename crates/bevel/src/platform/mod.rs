@@ -299,9 +299,9 @@ impl HostWindow {
         }
     }
 
-    fn set_cursor(&self, cursor: CursorIcon) {
+    fn set_cursor(&self, cursor: Cursor) {
         if let Some(window) = self.winit() {
-            window.set_cursor(cursor.into());
+            window.set_cursor(cursor_icon(cursor).into());
         }
     }
 
@@ -343,7 +343,7 @@ struct Host {
     /// When the last animation frame was drawn.
     last_frame: Option<Instant>,
     focused: bool,
-    cursor: CursorIcon,
+    cursor: Cursor,
     title: String,
     /// macOS only: whether bevel maximized the window, and its frame before that (outer
     /// position, client size). See [`Host::is_maximized`].
@@ -387,7 +387,7 @@ impl Host {
             animating: false,
             last_frame: None,
             focused: false,
-            cursor: CursorIcon::Default,
+            cursor: Cursor::Arrow,
             title: String::new(),
             maximized: None,
             modifiers: Modifiers::default(),
@@ -422,7 +422,7 @@ impl Host {
         )
     }
 
-    fn set_cursor(&mut self, cursor: CursorIcon) {
+    fn set_cursor(&mut self, cursor: Cursor) {
         if self.cursor != cursor {
             self.cursor = cursor;
             self.window.set_cursor(cursor);
@@ -1057,6 +1057,7 @@ impl<A: Application> Runner<A> {
         self.ui.validate_focus();
         self.ui.initial_focus();
         self.layout_hosts();
+        self.refresh_cursors();
         let redraw = std::mem::take(&mut self.ui.redraw);
         if !self.ui.dirty {
             for host in self.hosts.values() {
@@ -1897,6 +1898,9 @@ impl<A: Application> Runner<A> {
                 _ => {}
             },
             WindowEvent::MouseWheel { delta, .. } => self.wheel(window_id, delta),
+            WindowEvent::PinchGesture { delta, phase, .. } => {
+                self.zoom(window_id, delta, input::GesturePhase::from_winit(phase));
+            }
             WindowEvent::RedrawRequested => self.paint(window_id),
             _ => {}
         }
@@ -1957,8 +1961,9 @@ impl<A: Application> Runner<A> {
         let Some(host) = self.hosts.get_mut(&window_id) else {
             return;
         };
-        host.held.set(button, pressed);
-        let Some(point) = host.pointer else { return };
+        // On a release the press point may be gone because the pointer left the window
+        // while the button was held; the captured widget still gets the release.
+        let point = host.pointer;
         let modifiers = host.modifiers;
         let kind = if pressed {
             PointerKind::Down
@@ -1967,23 +1972,35 @@ impl<A: Application> Runner<A> {
         };
         let target = match host.capture {
             Some(captured) => Some(captured),
-            None if pressed => match hit_test(&self.ui, host, point) {
-                Some((form, layout, Part::Client)) if self.ui.modal_for(form).is_none() => {
-                    widget_at(&self.ui, form, layout.client, point).map(|widget| (form, widget))
+            None if pressed => {
+                let Some(point) = point else { return };
+                match hit_test(&self.ui, host, point) {
+                    Some((form, layout, Part::Client)) if self.ui.modal_for(form).is_none() => {
+                        widget_at(&self.ui, form, layout.client, point).map(|widget| (form, widget))
+                    }
+                    _ => None,
                 }
-                _ => None,
-            },
+            }
             None => None,
         };
-        let Some((form, widget)) = target else { return };
+        let Some((form, widget)) = target else {
+            if !pressed {
+                host.held.set(button, false);
+            }
+            return;
+        };
         if !self
             .ui
             .widgets
             .get(widget)
             .is_some_and(|entry| entry.widget.wants_all_buttons())
         {
+            if !pressed {
+                host.held.set(button, false);
+            }
             return;
         }
+        host.held.set(button, pressed);
         if pressed && host.capture.is_none() {
             host.capture = Some((form, widget));
             if self.ui.can_focus(widget) {
@@ -1991,10 +2008,8 @@ impl<A: Application> Runner<A> {
                     .set_focus(form, Some(widget), crate::app::FocusReason::Mouse);
             }
         }
-        let Some(host) = self.hosts.get_mut(&window_id) else {
-            return;
-        };
-        if !pressed && host.held.is_empty() {
+        let ends = !pressed && host.held.is_empty();
+        if ends {
             host.capture = None;
         }
         let client = form_client(&self.ui, host, form);
@@ -2003,7 +2018,7 @@ impl<A: Application> Runner<A> {
             client,
             widget,
             kind,
-            Some(point),
+            point,
             1,
             modifiers,
             button,
@@ -2015,12 +2030,14 @@ impl<A: Application> Runner<A> {
     fn wheel(&mut self, window_id: WindowId, delta: winit::event::MouseScrollDelta) {
         self.ui.dismiss_tooltip();
         let lines_per_notch = f64::from(self.ui.wheel_lines());
-        let Some(host) = self.hosts.get_mut(&window_id) else {
+        let Some(host) = self.hosts.get(&window_id) else {
             return;
         };
+        let scale = host.window.scale_factor().max(f64::EPSILON);
+        let logical_scale = f64::from(host.scale).max(f64::EPSILON);
         // winit's deltas are positive where the content moves right and down; Windows'
         // wheels are positive up (away from the user) and right.
-        let (x, y) = match delta {
+        let (x, y, pixels) = match delta {
             winit::event::MouseScrollDelta::LineDelta(x, y) => {
                 // Desktop LineDelta is in notches (X11 buttons/XInput2, Wayland
                 // axis_value120, macOS non-precise wheels); the browser's DOM_DELTA_LINE
@@ -2030,7 +2047,7 @@ impl<A: Application> Runner<A> {
                 } else {
                     lines_per_notch
                 };
-                (-f64::from(x) * scale, f64::from(y) * scale)
+                (-f64::from(x) * scale, f64::from(y) * scale, None)
             }
             // Pixel deltas (Wayland/macOS touchpads, browser DOM_DELTA_PIXEL) are in
             // physical pixels. On Linux, Wayland/X11's fallback wheel-click value is 15
@@ -2038,16 +2055,28 @@ impl<A: Application> Runner<A> {
             // must scroll `wheel_lines` lines just like a LineDelta notch; an old fixed
             // 13 px line made it about one line (~1 row) per click. Other platforms keep
             // a 13 logical px text line.
+            //
+            // The smooth delta is converted into bevel's logical pixels for Canvas and
+            // Viewport, which take the fractional amount directly (WheelPixels) instead of
+            // accumulating lines. Widgets that only have wheel lines keep the line path.
             winit::event::MouseScrollDelta::PixelDelta(p) => {
-                let scale = host.window.scale_factor().max(f64::EPSILON);
+                let logical = (-p.x / logical_scale, p.y / logical_scale);
                 #[cfg(target_os = "linux")]
                 let line = (scale * (crate::scroll::WHEEL_NOTCH_PIXELS / lines_per_notch.max(1.0)))
                     .max(f64::EPSILON);
                 #[cfg(not(target_os = "linux"))]
                 let line = (scale * 13.0).max(f64::EPSILON);
-                (-p.x / line, p.y / line)
+                (-p.x / line, p.y / line, Some(logical))
             }
             _ => return,
+        };
+        if let Some((dx, dy)) = pixels
+            && self.deliver_pixel_scroll(window_id, dx, dy)
+        {
+            return;
+        }
+        let Some(host) = self.hosts.get_mut(&window_id) else {
+            return;
         };
         // Fractional high-resolution deltas accumulate across events; each event carries
         // only the whole lines accumulated so far, so a slow touchpad gesture or a smooth
@@ -2082,6 +2111,94 @@ impl<A: Application> Runner<A> {
                 self.deliver_wheel(window_id, event);
             }
         }
+    }
+
+    /// Offers a smooth touchpad scroll delta (logical pixels, positive right and away from
+    /// the user) to the widget under the pointer and its parents. Returns whether a Canvas
+    /// or Viewport took it as a [`MouseKind::WheelPixels`](crate::MouseKind) event.
+    fn deliver_pixel_scroll(&mut self, window_id: WindowId, dx: f64, dy: f64) -> bool {
+        self.ui.dismiss_tooltip();
+        let Some(host) = self.hosts.get(&window_id) else {
+            return false;
+        };
+        if self.ui.menu.is_some() {
+            return false;
+        }
+        let dropdown = self.ui.popups.iter().rev().find_map(|p| match p.owner {
+            crate::popup::PopupOwner::Widget(widget) => Some(widget),
+            crate::popup::PopupOwner::Hint(_)
+            | crate::popup::PopupOwner::Menu(_)
+            | crate::popup::PopupOwner::Tooltip => None,
+        });
+        if dropdown.is_some() {
+            return false;
+        }
+        let Some(point) = host.pointer else {
+            return false;
+        };
+        let Some((form, layout, Part::Client)) = hit_test(&self.ui, host, point) else {
+            return false;
+        };
+        if self.ui.modal_for(form).is_some() {
+            return false;
+        }
+        let modifiers = host.modifiers;
+        let mut target = widget_at(&self.ui, form, layout.client, point);
+        while let Some(id) = target {
+            if self
+                .ui
+                .with_widget(id, |w, cx| w.pixel_scroll(dx, dy, modifiers, cx))
+                == Some(true)
+            {
+                return true;
+            }
+            target = self.ui.widgets.get(id).and_then(|e| e.parent);
+        }
+        false
+    }
+
+    /// Offers a pinch gesture's zoom delta to the widget under the pointer and its parents.
+    fn deliver_zoom(&mut self, window_id: WindowId, delta: f64, phase: input::GesturePhase) {
+        self.ui.dismiss_tooltip();
+        let Some(host) = self.hosts.get(&window_id) else {
+            return;
+        };
+        if self.ui.menu.is_some() {
+            return;
+        }
+        let dropdown = self.ui.popups.iter().rev().find_map(|p| match p.owner {
+            crate::popup::PopupOwner::Widget(widget) => Some(widget),
+            crate::popup::PopupOwner::Hint(_)
+            | crate::popup::PopupOwner::Menu(_)
+            | crate::popup::PopupOwner::Tooltip => None,
+        });
+        if dropdown.is_some() {
+            return;
+        }
+        let Some(point) = host.pointer else { return };
+        let Some((form, layout, Part::Client)) = hit_test(&self.ui, host, point) else {
+            return;
+        };
+        if self.ui.modal_for(form).is_some() {
+            return;
+        }
+        let modifiers = host.modifiers;
+        let mut target = widget_at(&self.ui, form, layout.client, point);
+        while let Some(id) = target {
+            if self
+                .ui
+                .with_widget(id, |w, cx| w.zoom(delta, phase, modifiers, cx))
+                == Some(true)
+            {
+                return;
+            }
+            target = self.ui.widgets.get(id).and_then(|e| e.parent);
+        }
+    }
+
+    /// Delivers a pinch gesture to the widget under the pointer.
+    fn zoom(&mut self, window_id: WindowId, delta: f64, phase: input::GesturePhase) {
+        self.deliver_zoom(window_id, delta, phase);
     }
 
     /// Gives a wheel turn to the open drop-down, or to the widget under the pointer and then
@@ -2190,6 +2307,24 @@ impl<A: Application> Runner<A> {
                     .with_widget(focus, |widget, cx| widget.preedit("", cx));
             }
             Ime::Enabled | Ime::DeleteSurrounding { .. } => {}
+        }
+    }
+
+    /// Recomputes every window's pointer shape from the widget under it: apps change a
+    /// Canvas or Viewport's cursor in `update` while the pointer stays still.
+    fn refresh_cursors(&mut self) {
+        let windows: Vec<WindowId> = self.hosts.keys().copied().collect();
+        for window_id in windows {
+            let Some(point) = self.hosts.get(&window_id).and_then(|host| host.pointer) else {
+                continue;
+            };
+            let cursor = match self.hosts.get(&window_id) {
+                Some(host) => host_cursor(&self.ui, host, point),
+                None => continue,
+            };
+            if let Some(host) = self.hosts.get_mut(&window_id) {
+                host.set_cursor(cursor);
+            }
         }
     }
 
@@ -2355,10 +2490,6 @@ impl<A: Application> Runner<A> {
             // Only an enter/leave changes the picture, not every move over the caption.
             host.window.request_redraw();
         }
-        let cursor = match hit {
-            Some((_, _, Part::Border(edge))) => resize_cursor(edge),
-            _ => CursorIcon::Default,
-        };
         let modifiers = host.modifiers;
         if let Some((form, widget)) = host.capture {
             let client = form_client(&self.ui, host, form);
@@ -2452,39 +2583,10 @@ impl<A: Application> Runner<A> {
         }
         // Over a widget (or while one holds the pointer), the widget picks the shape.
         let cursor = match self.hosts.get(&window_id) {
-            Some(host) if cursor == CursorIcon::Default => host
-                .capture
-                .or(host.hover)
-                .and_then(|(form, widget)| {
-                    let entry = self.ui.widgets.get(widget)?;
-                    let client = form_client(&self.ui, host, form);
-                    let local = point - client.origin() - entry.rect.origin();
-                    Some(match entry.widget.cursor(local) {
-                        Cursor::Arrow => CursorIcon::Default,
-                        Cursor::Text => CursorIcon::Text,
-                        Cursor::ResizeHorizontal => CursorIcon::ColResize,
-                        Cursor::ResizeVertical => CursorIcon::RowResize,
-                        Cursor::ResizeNorthWestSouthEast => CursorIcon::NwseResize,
-                        Cursor::ResizeNorthEastSouthWest => CursorIcon::NeswResize,
-                        Cursor::DragCopy => CursorIcon::Copy,
-                        Cursor::DragMove => CursorIcon::Move,
-                        Cursor::NoDrop => CursorIcon::NoDrop,
-                        Cursor::Hand => CursorIcon::Pointer,
-                    })
-                })
-                .unwrap_or(cursor),
-            _ => cursor,
+            Some(host) => host_cursor(&self.ui, host, point),
+            None => Cursor::Arrow,
         };
         let host = self.hosts.get_mut(&window_id).expect("host exists");
-        let cursor = if self.ui.drag_active() {
-            match self.ui.drag_effect() {
-                crate::dnd::DropEffect::Move => CursorIcon::Move,
-                crate::dnd::DropEffect::Copy => CursorIcon::Copy,
-                crate::dnd::DropEffect::None => CursorIcon::NoDrop,
-            }
-        } else {
-            cursor
-        };
         host.set_cursor(cursor);
         if host.pressed.is_some() {
             host.window.request_redraw();
@@ -2802,7 +2904,7 @@ impl<A: Application> Runner<A> {
             host.capture = None;
             host.press_origin = None;
             host.held.left = false;
-            host.set_cursor(CursorIcon::Default);
+            host.set_cursor(Cursor::Arrow);
             host.window.request_redraw();
             return;
         }
@@ -3702,6 +3804,7 @@ fn send_pointer_button<M: Send + 'static>(
         shift: modifiers.shift,
         ctrl: modifiers.ctrl,
         alt: modifiers.alt,
+        logo: modifiers.logo,
         button,
     };
     ui.with_widget(widget, |widget, cx: &mut EventCx<'_, M>| {
@@ -3745,13 +3848,66 @@ fn resize_direction(edge: Edge) -> ResizeDirection {
     }
 }
 
-fn resize_cursor(edge: Edge) -> CursorIcon {
+fn resize_cursor(edge: Edge) -> Cursor {
     match edge {
-        Edge::North | Edge::South => CursorIcon::NsResize,
-        Edge::East | Edge::West => CursorIcon::EwResize,
-        Edge::NorthEast | Edge::SouthWest => CursorIcon::NeswResize,
-        Edge::NorthWest | Edge::SouthEast => CursorIcon::NwseResize,
+        Edge::North | Edge::South => Cursor::ResizeVertical,
+        Edge::East | Edge::West => Cursor::ResizeHorizontal,
+        Edge::NorthEast | Edge::SouthWest => Cursor::ResizeNorthEastSouthWest,
+        Edge::NorthWest | Edge::SouthEast => Cursor::ResizeNorthWestSouthEast,
     }
+}
+
+/// The native pointer icon for a bevel cursor shape.
+fn cursor_icon(cursor: Cursor) -> CursorIcon {
+    match cursor {
+        Cursor::Arrow => CursorIcon::Default,
+        Cursor::Text => CursorIcon::Text,
+        Cursor::ResizeHorizontal => CursorIcon::ColResize,
+        Cursor::ResizeVertical => CursorIcon::RowResize,
+        Cursor::ResizeNorthWestSouthEast => CursorIcon::NwseResize,
+        Cursor::ResizeNorthEastSouthWest => CursorIcon::NeswResize,
+        Cursor::DragCopy => CursorIcon::Copy,
+        Cursor::DragMove => CursorIcon::Move,
+        Cursor::NoDrop => CursorIcon::NoDrop,
+        Cursor::Hand => CursorIcon::Pointer,
+        Cursor::Crosshair => CursorIcon::Crosshair,
+        Cursor::Move => CursorIcon::Move,
+        Cursor::Grab => CursorIcon::Grab,
+        Cursor::Grabbing => CursorIcon::Grabbing,
+    }
+}
+
+/// The pointer shape over `point` in `host`: a resizing border wins, then the captured or
+/// hovered widget's shape (the app's override, if set), then an in-app drag's drop effect.
+fn host_cursor<M: Send + 'static>(ui: &Ui<M>, host: &Host, point: Point) -> Cursor {
+    let hit = hit_test(ui, host, point).filter(|(form, ..)| ui.modal_for(*form).is_none());
+    let mut cursor = match hit {
+        Some((_, _, Part::Border(edge))) => resize_cursor(edge),
+        _ => Cursor::Arrow,
+    };
+    if cursor == Cursor::Arrow {
+        cursor = host
+            .capture
+            .or(host.hover)
+            .and_then(|(form, widget)| {
+                let entry = ui.widgets.get(widget)?;
+                if let Some(shape) = entry.widget.base().cursor {
+                    return Some(shape);
+                }
+                let client = form_client(ui, host, form);
+                let local = point - client.origin() - entry.rect.origin();
+                Some(entry.widget.cursor(local))
+            })
+            .unwrap_or(cursor);
+    }
+    if ui.drag_active() {
+        cursor = match ui.drag_effect() {
+            crate::dnd::DropEffect::Move => Cursor::DragMove,
+            crate::dnd::DropEffect::Copy => Cursor::DragCopy,
+            crate::dnd::DropEffect::None => Cursor::NoDrop,
+        };
+    }
+    cursor
 }
 
 /// A `file:` URI from a dropped `text/uri-list` as a local path.

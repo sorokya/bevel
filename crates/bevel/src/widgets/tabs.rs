@@ -613,6 +613,7 @@ impl<M: 'static> WidgetImpl<M> for TabControl<M> {
 
     fn wants(&self) -> Wants {
         Wants {
+            keys_first: false,
             arrows: true,
             chars: false,
             all_keys: false,
@@ -920,6 +921,7 @@ impl<M: 'static> WidgetImpl<M> for PageControl<M> {
 
     fn wants(&self) -> Wants {
         Wants {
+            keys_first: false,
             arrows: true,
             chars: false,
             all_keys: false,

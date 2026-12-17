@@ -1108,6 +1108,7 @@ impl<M: 'static> WidgetImpl<M> for ComponentPalette<M> {
 
     fn wants(&self) -> Wants {
         Wants {
+            keys_first: false,
             arrows: true,
             chars: false,
             all_keys: false,
@@ -1395,6 +1396,7 @@ mod tests {
             shift,
             ctrl: false,
             alt: false,
+            logo: false,
             button: crate::input::MouseButton::Left,
         };
         palette.pointer(event, &mut cx);

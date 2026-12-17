@@ -148,6 +148,7 @@ impl<M: 'static> WidgetImpl<M> for ScrollBar<M> {
 
     fn wants(&self) -> crate::widget::Wants {
         crate::widget::Wants {
+            keys_first: false,
             arrows: true,
             chars: false,
             all_keys: false,

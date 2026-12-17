@@ -248,9 +248,33 @@ impl MouseButtons {
     }
 }
 
+/// The phase of a continuous gesture such as a touchpad pinch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum GesturePhase {
+    /// The gesture began.
+    Started,
+    /// The gesture changed (a pinch or pan update).
+    Moved,
+    /// The gesture ended normally.
+    Ended,
+    /// The gesture was cancelled.
+    Cancelled,
+}
+
+impl GesturePhase {
+    pub(crate) fn from_winit(phase: winit::event::TouchPhase) -> Self {
+        match phase {
+            winit::event::TouchPhase::Started => Self::Started,
+            winit::event::TouchPhase::Moved => Self::Moved,
+            winit::event::TouchPhase::Ended => Self::Ended,
+            winit::event::TouchPhase::Cancelled => Self::Cancelled,
+        }
+    }
+}
+
 /// What happened to the mouse over a [`Canvas`](crate::Canvas) or
 /// [`Viewport`](crate::Viewport).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum MouseKind {
     /// A button went down (VCL `OnMouseDown`). The widget keeps getting the mouse's moves,
     /// even outside it, until every button is up again.
@@ -263,17 +287,35 @@ pub enum MouseKind {
     Enter,
     /// The mouse left the widget (`OnMouseLeave`).
     Leave,
-    /// The wheel turned by this many lines: positive away from the user (`OnMouseWheel`).
+    /// A notched wheel turned by this many lines: positive away from the user
+    /// (`OnMouseWheel`).
     Wheel(i32),
     /// The horizontal wheel (a tilt wheel or a touchpad's sideways swipe; Shift and the
     /// wheel on macOS) turned by this many columns: positive to the right
     /// (`WM_MOUSEHWHEEL`).
     HorizontalWheel(i32),
+    /// A smooth scroll delta in logical pixels from a touchpad or high-resolution device:
+    /// positive `x` to the right and positive `y` away from the user (up). Unlike
+    /// [`Wheel`](Self::Wheel), the values are fractional and are delivered for every event
+    /// instead of accumulating into whole lines, so a map editor can zoom or pan smoothly.
+    WheelPixels {
+        /// Horizontal delta in logical pixels, positive to the right.
+        x: f64,
+        /// Vertical delta in logical pixels, positive away from the user (up).
+        y: f64,
+    },
+    /// A touchpad pinch gesture (Wayland and macOS).
+    Zoom {
+        /// The change in scale; positive zooms in.
+        delta: f64,
+        /// The gesture's start, updates or end.
+        phase: GesturePhase,
+    },
 }
 
 /// Mouse input on a [`Canvas`](crate::Canvas) or [`Viewport`](crate::Viewport), in the
 /// widget's logical pixels from its top-left corner.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MouseEvent {
     /// What happened.
     pub kind: MouseKind,

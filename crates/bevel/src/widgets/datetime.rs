@@ -658,6 +658,7 @@ impl<M: 'static> WidgetImpl<M> for MonthCalendar<M> {
 
     fn wants(&self) -> Wants {
         Wants {
+            keys_first: false,
             arrows: true,
             chars: false,
             all_keys: false,
@@ -1241,6 +1242,7 @@ impl<M: 'static> WidgetImpl<M> for DateTimePicker<M> {
 
     fn wants(&self) -> Wants {
         Wants {
+            keys_first: false,
             arrows: true,
             chars: true,
             all_keys: self.open,

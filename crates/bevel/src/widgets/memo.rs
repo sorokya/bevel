@@ -2901,6 +2901,7 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
     fn wants(&self) -> Wants {
         let insight = self.completion.is_some() || self.hint.is_some();
         Wants {
+            keys_first: false,
             arrows: true,
             chars: true,
             all_keys: insight,

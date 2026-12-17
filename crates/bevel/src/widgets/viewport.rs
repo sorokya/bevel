@@ -9,11 +9,11 @@ use std::{
 use super::canvas::Input;
 use crate::{
     color::Color,
-    input::{KeyEvent, MouseEvent},
+    input::{GesturePhase, KeyEvent, Modifiers, MouseEvent},
     paint::PaintCx,
     widget::{
-        Accessible, Base, EventCx, PointerEvent, Role, Wants, Widget, common_widget_methods,
-        sealed::WidgetImpl,
+        Accessible, Base, Cursor, EventCx, PointerEvent, Role, Wants, Widget,
+        common_widget_methods, sealed::WidgetImpl,
     },
 };
 
@@ -143,6 +143,18 @@ impl<M, R: ViewportRenderer> Viewport<M, R> {
     pub fn focusable(mut self, focusable: bool) -> Self {
         self.input.focusable = focusable;
         self
+    }
+
+    /// The pointer shape shown over the viewport. Change it from `update` with
+    /// [`set_cursor`](Self::set_cursor) as the active tool changes.
+    pub fn cursor(mut self, cursor: Cursor) -> Self {
+        self.base.cursor = Some(cursor);
+        self
+    }
+
+    /// Changes the viewport's pointer shape without sending a message.
+    pub fn set_cursor(&mut self, cursor: Cursor) {
+        self.base.cursor = Some(cursor);
     }
 
     /// Sends a message for mouse input (every button, moves, the wheel), as
@@ -275,6 +287,26 @@ impl<M: 'static, R: ViewportRenderer> WidgetImpl<M> for Viewport<M, R> {
 
     fn wheel(&mut self, event: crate::widget::WheelEvent, cx: &mut EventCx<'_, M>) -> bool {
         self.input.wheel(event, cx)
+    }
+
+    fn pixel_scroll(
+        &mut self,
+        dx: f64,
+        dy: f64,
+        modifiers: Modifiers,
+        cx: &mut EventCx<'_, M>,
+    ) -> bool {
+        self.input.pixel_scroll(dx, dy, modifiers, cx)
+    }
+
+    fn zoom(
+        &mut self,
+        delta: f64,
+        phase: GesturePhase,
+        modifiers: Modifiers,
+        cx: &mut EventCx<'_, M>,
+    ) -> bool {
+        self.input.zoom(delta, phase, modifiers, cx)
     }
 
     fn key(&mut self, event: &KeyEvent, cx: &mut EventCx<'_, M>) -> bool {
