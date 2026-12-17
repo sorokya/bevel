@@ -500,6 +500,72 @@ impl<M> Canvas<M> {
     }
 }
 
+/// Paints a recorded [`Drawing`] into `area`, translated to its top-left corner and clipped
+/// to it. Used by [`Canvas`] and by widgets that show a drawing in a popup panel.
+pub(crate) fn paint_drawing(
+    cx: &mut PaintCx<'_>,
+    area: Rect,
+    drawing: &Drawing,
+    color: Option<Color>,
+) {
+    let origin = area.origin();
+    cx.list().push_clip(area);
+    if let Some(color) = color {
+        cx.list().fill_rect(area, color);
+    }
+    let mut clips = 0;
+    for command in &drawing.commands {
+        match command {
+            Command::Fill(rect, color) => cx.list().fill_rect(rect.translate(origin), *color),
+            Command::Frame(rect, color) => frame(cx, rect.translate(origin), *color),
+            Command::Line(from, to, color) => {
+                line(cx, *from + origin, *to + origin, *color);
+            }
+            Command::Text(at, text, color, bold) => {
+                let style = TextStyle {
+                    bold: *bold,
+                    ..cx.ui_style()
+                };
+                cx.text(*at + origin, text, *color, style, None);
+            }
+            Command::TextFont {
+                at,
+                text,
+                color,
+                font,
+                size,
+                bold,
+            } => {
+                let at = *at + origin;
+                let (text, color, size, bold) = (text.as_str(), *color, *size, *bold);
+                cx.with_widget_font(Some(font), Some(size), |cx| {
+                    let style = TextStyle {
+                        bold,
+                        ..cx.ui_style()
+                    };
+                    cx.text(at, text, color, style, None);
+                });
+            }
+            Command::Image(dest, image, source) => {
+                cx.image_part(dest.translate(origin), image, *source, Color::rgb(0xffffff));
+            }
+            Command::Edge(rect, style) => cx.edge(rect.translate(origin), style.edge()),
+            Command::PushClip(rect) => {
+                clips += 1;
+                cx.list().push_clip(rect.translate(origin));
+            }
+            Command::PopClip => {
+                clips -= 1;
+                cx.list().pop_clip();
+            }
+        }
+    }
+    for _ in 0..clips {
+        cx.list().pop_clip();
+    }
+    cx.list().pop_clip();
+}
+
 impl<M: 'static> WidgetImpl<M> for Canvas<M> {
     fn base(&self) -> &Base {
         &self.base
@@ -532,63 +598,7 @@ impl<M: 'static> WidgetImpl<M> for Canvas<M> {
     }
 
     fn paint(&self, cx: &mut PaintCx<'_>) {
-        let area = cx.rect;
-        let origin = area.origin();
-        cx.list().push_clip(area);
-        if let Some(color) = self.color {
-            cx.list().fill_rect(area, color);
-        }
-        let mut clips = 0;
-        for command in &self.drawing.commands {
-            match command {
-                Command::Fill(rect, color) => cx.list().fill_rect(rect.translate(origin), *color),
-                Command::Frame(rect, color) => frame(cx, rect.translate(origin), *color),
-                Command::Line(from, to, color) => {
-                    line(cx, *from + origin, *to + origin, *color);
-                }
-                Command::Text(at, text, color, bold) => {
-                    let style = TextStyle {
-                        bold: *bold,
-                        ..cx.ui_style()
-                    };
-                    cx.text(*at + origin, text, *color, style, None);
-                }
-                Command::TextFont {
-                    at,
-                    text,
-                    color,
-                    font,
-                    size,
-                    bold,
-                } => {
-                    let at = *at + origin;
-                    let (text, color, size, bold) = (text.as_str(), *color, *size, *bold);
-                    cx.with_widget_font(Some(font), Some(size), |cx| {
-                        let style = TextStyle {
-                            bold,
-                            ..cx.ui_style()
-                        };
-                        cx.text(at, text, color, style, None);
-                    });
-                }
-                Command::Image(dest, image, source) => {
-                    cx.image_part(dest.translate(origin), image, *source, Color::rgb(0xffffff));
-                }
-                Command::Edge(rect, style) => cx.edge(rect.translate(origin), style.edge()),
-                Command::PushClip(rect) => {
-                    clips += 1;
-                    cx.list().push_clip(rect.translate(origin));
-                }
-                Command::PopClip => {
-                    clips -= 1;
-                    cx.list().pop_clip();
-                }
-            }
-        }
-        for _ in 0..clips {
-            cx.list().pop_clip();
-        }
-        cx.list().pop_clip();
+        paint_drawing(cx, cx.rect, &self.drawing, self.color);
     }
 
     fn pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {

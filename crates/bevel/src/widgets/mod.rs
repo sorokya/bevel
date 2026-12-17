@@ -10,6 +10,7 @@ mod container;
 mod datetime;
 mod design_surface;
 pub(crate) mod dock;
+mod dropdown_panel;
 mod edit;
 mod grid;
 mod header;
@@ -58,6 +59,7 @@ pub use dock::{
     DirtyMarker, DockGroupLayout, DockHost, DockLayout, DockPanel, DockPanelLayout, DockPanelState,
     DockRect, DockSide, DockSizes,
 };
+pub use dropdown_panel::DropDownPanel;
 pub use edit::Edit;
 pub use grid::{Grid, GridColumn, GridEdit, GridRowDetail};
 pub use header::{Column, Header};
