@@ -5,9 +5,9 @@
 #![cfg(not(target_arch = "wasm32"))]
 
 use bevel::{
-    Application, Bevel, ComboBox, ComboStyle, DirtyMarker, DockHost, DockLayout, DockPanel,
-    DockPanelState, DockSide, Edit, FormId, Handle, Key, Label, Memo, Menu, MenuItem, Modifiers,
-    MouseButton, Panel, Point, Rect, Ui,
+    Application, Bevel, ComboBox, ComboStyle, DirtyMarker, DockGroupLayout, DockHost, DockLayout,
+    DockPanel, DockPanelLayout, DockPanelState, DockSide, Edit, FormId, Handle, Key, Label, Memo,
+    Menu, MenuItem, Modifiers, MouseButton, Panel, Point, Rect, Ui,
     testing::{Harness, Image},
 };
 
@@ -19,6 +19,7 @@ enum Msg {
     Activate(String),
     State(String, DockPanelState),
     LayoutChanged,
+    AddLazy,
 }
 
 struct DockApp {
@@ -100,7 +101,15 @@ impl Application for DockApp {
         }
     }
 
-    fn update(&mut self, message: Msg, _ui: &mut Ui<Msg>) {
+    fn update(&mut self, message: Msg, ui: &mut Ui<Msg>) {
+        if message == Msg::AddLazy {
+            let _ = ui.dock_tool(
+                self.host,
+                DockPanel::new("Lazy").id("lazy"),
+                DockSide::Right,
+                panel_content("Lazy"),
+            );
+        }
         self.log.push(message);
     }
 }
@@ -746,6 +755,65 @@ fn floating_and_auto_hidden_state_survive_the_layout_round_trip() {
         h.ui()[host].panel_state("project"),
         Some(DockPanelState::AutoHidden)
     );
+}
+
+#[test]
+fn a_saved_layout_restores_a_lazily_created_panel_when_it_is_added() {
+    let mut h = harness();
+    let host = h.app().host;
+    let mut layout = h.ui().dock_layout(host).expect("a host");
+    let group = layout
+        .groups
+        .iter()
+        .filter(|group| group.side == DockSide::Right)
+        .map(|group| group.group.saturating_add(1))
+        .max()
+        .unwrap_or(0);
+    layout.groups.push(DockGroupLayout {
+        side: DockSide::Right,
+        group,
+        weight: 2,
+        active: false,
+    });
+    layout.panels.push(DockPanelLayout {
+        id: "lazy".to_owned(),
+        side: DockSide::Right,
+        document: false,
+        closed: false,
+        active: true,
+        order: 0,
+        group,
+        floating: None,
+        auto_hidden: false,
+    });
+    h.ui().apply_dock_layout(host, &layout);
+    assert_eq!(h.ui()[host].panel_side("lazy"), None);
+    h.send(Msg::AddLazy);
+    h.render();
+    assert_eq!(h.ui()[host].panel_side("lazy"), Some(DockSide::Right));
+    assert_eq!(
+        h.ui()[host].panel_state("lazy"),
+        Some(DockPanelState::Docked)
+    );
+    assert_eq!(h.ui()[host].is_panel_active("lazy"), Some(true));
+    assert_eq!(h.ui()[host].is_panel_closed("lazy"), Some(false));
+}
+
+#[test]
+fn floating_panes_redock_to_their_saved_side_after_restore() {
+    let mut h = harness();
+    let (host, help) = (h.app().host, h.app().help);
+    h.ui().float(help, Rect::new(140, 50, 230, 250));
+    let saved = h.ui().save_dock_layout(host).expect("a host");
+    let expected = DockLayout::load(&saved).expect("our own RON loads");
+    h.ui().reset_dock_layout(host);
+    h.ui().apply_dock_layout(host, &expected);
+    assert_eq!(
+        h.ui()[host].panel_state("help"),
+        Some(DockPanelState::Floating)
+    );
+    h.ui().redock(help);
+    assert_eq!(h.ui()[host].panel_side("help"), Some(DockSide::Right));
 }
 
 #[test]

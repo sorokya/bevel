@@ -1024,6 +1024,13 @@ pub struct DockHost<M> {
     on_state_changed: Option<StateMessage<M>>,
     on_layout_changed: Option<LayoutMessage<M>>,
     on_document_order_changed: Option<OrderMessage<M>>,
+    /// Layout entries for lazily created panels that were not registered when a
+    /// saved layout was applied; each is restored when its panel is inserted.
+    pending_panels: Vec<DockPanelLayout>,
+    /// Saved group weights for groups that have no registered panel yet.
+    pending_groups: Vec<DockGroupLayout>,
+    /// Saved group number to local group index mapping for groups already created.
+    pending_group_map: [Vec<(u32, usize)>; 4],
 }
 
 impl<M> std::fmt::Debug for DockHost<M> {
@@ -1085,6 +1092,9 @@ impl<M: 'static> DockHost<M> {
             on_state_changed: None,
             on_layout_changed: None,
             on_document_order_changed: None,
+            pending_panels: Vec::new(),
+            pending_groups: Vec::new(),
+            pending_group_map: std::array::from_fn(|_| Vec::new()),
         }
     }
 
@@ -1286,6 +1296,157 @@ impl<M: 'static> DockHost<M> {
         }
         self.state.entries.push(entry);
         self.initial = None;
+        self.apply_pending_insert(id);
+    }
+
+    fn take_pending_panel(&mut self, panel: WidgetId) -> Option<DockPanelLayout> {
+        let panel_id = self.entry(panel)?.panel_id.clone();
+        let index = self
+            .pending_panels
+            .iter()
+            .position(|saved| saved.id == panel_id)?;
+        Some(self.pending_panels.remove(index))
+    }
+
+    /// Restores a lazily created panel's saved layout entry right after it is registered.
+    fn apply_pending_insert(&mut self, panel: WidgetId) {
+        let Some(saved) = self.take_pending_panel(panel) else {
+            return;
+        };
+        let document = saved.document || saved.side == DockSide::Centre;
+        self.remove_from_groups(panel);
+        let mapped_group = saved.side.zone().and_then(|zone| {
+            self.pending_group_map[zone]
+                .iter()
+                .find(|(saved_group, _)| *saved_group == saved.group)
+                .map(|(_, local)| (zone, *local))
+        });
+        if document {
+            let active = !saved.closed && (saved.active || self.state.active_doc.is_none());
+            let Some(entry) = self.entry_mut(panel) else {
+                return;
+            };
+            entry.closed = saved.closed;
+            entry.document = true;
+            entry.side = DockSide::Centre;
+            entry.return_side = DockSide::Centre;
+            entry.return_group = saved.group as usize;
+            entry.auto_hidden = false;
+            entry.floating = None;
+            entry.order = saved.order;
+            if !saved.closed {
+                let at = (saved.order as usize).min(self.state.docs.len());
+                self.state.docs.insert(at, panel);
+                if active {
+                    self.state.active_doc = Some(panel);
+                    self.active_group = None;
+                }
+            }
+            self.ensure_active();
+            return;
+        }
+        if saved.side == DockSide::Float || saved.floating.is_some() {
+            let rect = saved
+                .floating
+                .map_or_else(|| Rect::new(24, 24, 220, 240), Rect::from);
+            let return_side = saved.side.zone().map_or(DockSide::Left, zone_side);
+            let Some(entry) = self.entry_mut(panel) else {
+                return;
+            };
+            entry.closed = saved.closed;
+            entry.document = false;
+            entry.side = DockSide::Float;
+            entry.return_side = return_side;
+            entry.return_group = saved.group as usize;
+            entry.auto_hidden = false;
+            entry.floating = Some(rect);
+            entry.order = saved.order;
+            if !saved.closed {
+                self.queue_action(DockAction::Float { panel, rect });
+            }
+            self.ensure_active();
+            return;
+        }
+        if saved.auto_hidden && !saved.closed {
+            let side = saved.side.zone().map_or(DockSide::Left, zone_side);
+            let Some(entry) = self.entry_mut(panel) else {
+                return;
+            };
+            entry.closed = false;
+            entry.document = false;
+            entry.side = side;
+            entry.return_side = side;
+            entry.auto_hidden = true;
+            entry.floating = None;
+            entry.order = saved.order;
+            entry.return_group = mapped_group
+                .map(|(_, local)| local)
+                .unwrap_or(saved.group as usize);
+            self.ensure_active();
+            return;
+        }
+        let side = saved.side;
+        let Some(zone) = side.zone() else {
+            let Some(entry) = self.entry_mut(panel) else {
+                return;
+            };
+            entry.closed = true;
+            entry.return_side = saved.side;
+            entry.return_group = saved.group as usize;
+            entry.order = saved.order;
+            return;
+        };
+        let local = match mapped_group {
+            Some((_, local)) => local,
+            None => {
+                let weight = self
+                    .pending_groups
+                    .iter()
+                    .find(|group| group.side == side && group.group == saved.group)
+                    .map(|group| group.weight.max(1))
+                    .unwrap_or(1);
+                self.pending_groups
+                    .retain(|group| !(group.side == side && group.group == saved.group));
+                let groups = &mut self.state.zones[zone].groups;
+                let local = groups.len();
+                groups.push(Group {
+                    weight,
+                    ..Group::default()
+                });
+                self.pending_group_map[zone].push((saved.group, local));
+                local
+            }
+        };
+        let active = !saved.closed && saved.active;
+        {
+            let groups = &mut self.state.zones[zone].groups;
+            while groups.len() <= local {
+                groups.push(Group::default());
+            }
+            let members = &mut groups[local].members;
+            let at = (saved.order as usize).min(members.len());
+            if !saved.closed {
+                members.insert(at, panel);
+                if active || groups[local].active.is_none() {
+                    groups[local].active = Some(panel);
+                }
+            }
+        }
+        let Some(entry) = self.entry_mut(panel) else {
+            return;
+        };
+        entry.closed = saved.closed;
+        entry.document = false;
+        entry.side = side;
+        entry.return_side = side;
+        entry.return_group = local;
+        entry.auto_hidden = false;
+        entry.floating = None;
+        entry.order = saved.order;
+        if active {
+            self.active_group = Some(GroupId { zone, group: local });
+        }
+        self.ensure_active();
     }
 
     /// The saved arrangement, including floating rectangles and auto-hide state.
@@ -1341,15 +1502,16 @@ impl<M: 'static> DockHost<M> {
             }
         }
         for entry in &self.state.entries {
+            let return_group = u32::try_from(entry.return_group).unwrap_or(u32::MAX);
             if entry.closed {
                 panels.push(DockPanelLayout {
                     id: entry.panel_id.clone(),
-                    side: entry.side,
+                    side: entry.return_side,
                     document: entry.document,
                     closed: true,
                     active: false,
-                    order: 0,
-                    group: 0,
+                    order: entry.order,
+                    group: return_group,
                     floating: entry.floating.map(DockRect::from),
                     auto_hidden: entry.auto_hidden,
                 });
@@ -1361,22 +1523,36 @@ impl<M: 'static> DockHost<M> {
                     closed: false,
                     active: false,
                     order: entry.order,
-                    group: 0,
+                    group: return_group,
                     floating: None,
                     auto_hidden: true,
                 });
             } else if let Some(rect) = entry.floating {
                 panels.push(DockPanelLayout {
                     id: entry.panel_id.clone(),
-                    side: DockSide::Float,
+                    side: entry.return_side,
                     document: false,
                     closed: false,
                     active: false,
                     order: entry.order,
-                    group: 0,
+                    group: return_group,
                     floating: Some(DockRect::from(rect)),
                     auto_hidden: false,
                 });
+            }
+        }
+        for saved in &self.pending_panels {
+            if !panels.iter().any(|panel| panel.id == saved.id) {
+                panels.push(saved.clone());
+            }
+        }
+        for saved in &self.pending_groups {
+            if saved.side.zone().is_some()
+                && !groups
+                    .iter()
+                    .any(|group| group.side == saved.side && group.group == saved.group)
+            {
+                groups.push(saved.clone());
             }
         }
         DockLayout {
@@ -1414,6 +1590,7 @@ impl<M: 'static> DockHost<M> {
         ordered.sort_by_key(|panel| (panel.document, panel.group, panel.order));
         let mut group_maps: [Vec<(u32, usize)>; 4] = std::array::from_fn(|_| Vec::new());
         let mut active_group = None;
+        let mut pending_panels: Vec<DockPanelLayout> = Vec::new();
         for saved in ordered {
             let Some(index) = self
                 .state
@@ -1421,6 +1598,7 @@ impl<M: 'static> DockHost<M> {
                 .iter()
                 .position(|entry| entry.panel_id == saved.id)
             else {
+                pending_panels.push(saved.clone());
                 continue;
             };
             let document = saved.document || saved.side == DockSide::Centre;
@@ -1430,7 +1608,8 @@ impl<M: 'static> DockHost<M> {
                 entry.closed = false;
                 entry.document = false;
                 entry.side = DockSide::Float;
-                entry.return_side = saved.side.zone().map_or(DockSide::Left, zone_side);
+                entry.return_side = saved.side.zone().map_or(entry.return_side, zone_side);
+                entry.return_group = saved.group as usize;
                 entry.floating = Some(
                     saved
                         .floating
@@ -1446,6 +1625,7 @@ impl<M: 'static> DockHost<M> {
                 entry.closed = false;
                 entry.side = saved.side;
                 entry.return_side = saved.side;
+                entry.return_group = saved.group as usize;
                 entry.document = document;
                 entry.order = saved.order;
                 entry.auto_hidden = !document && saved.auto_hidden;
@@ -1505,6 +1685,80 @@ impl<M: 'static> DockHost<M> {
                 }
             }
         }
+        // Closed panes keep their remembered side, group and order so showing them
+        // again returns them where they were.
+        for saved in layout.panels.iter().filter(|panel| panel.closed) {
+            let Some(index) = self
+                .state
+                .entries
+                .iter()
+                .position(|entry| entry.panel_id == saved.id)
+            else {
+                pending_panels.push(saved.clone());
+                continue;
+            };
+            let document = saved.document || saved.side == DockSide::Centre;
+            let entry = &mut self.state.entries[index];
+            entry.closed = true;
+            entry.document = document;
+            entry.auto_hidden = !document && saved.auto_hidden;
+            entry.floating =
+                if !document && (saved.side == DockSide::Float || saved.floating.is_some()) {
+                    saved.floating.map(Rect::from)
+                } else {
+                    None
+                };
+            if let Some(zone) = saved.side.zone() {
+                let side = zone_side(zone);
+                entry.side = side;
+                entry.return_side = side;
+            } else if saved.side == DockSide::Float && !document {
+                entry.side = DockSide::Float;
+            }
+            entry.return_group = saved.group as usize;
+            entry.order = saved.order;
+        }
+        // Auto-hidden panes remember the group they came from through the saved group
+        // number; translate that to the local group index when the group exists.
+        for saved in layout
+            .panels
+            .iter()
+            .filter(|panel| !panel.closed && panel.auto_hidden)
+        {
+            let Some(zone) = saved.side.zone() else {
+                continue;
+            };
+            let Some(local) = group_maps[zone]
+                .iter()
+                .find(|(saved_group, _)| *saved_group == saved.group)
+                .map(|(_, local)| *local)
+            else {
+                continue;
+            };
+            if let Some(index) = self
+                .state
+                .entries
+                .iter()
+                .position(|entry| entry.panel_id == saved.id)
+            {
+                self.state.entries[index].return_group = local;
+            }
+        }
+        self.pending_panels = pending_panels;
+        self.pending_groups = layout
+            .groups
+            .iter()
+            .filter(|saved| {
+                let Some(zone) = saved.side.zone() else {
+                    return false;
+                };
+                !group_maps[zone]
+                    .iter()
+                    .any(|(saved_group, _)| *saved_group == saved.group)
+            })
+            .cloned()
+            .collect();
+        self.pending_group_map = group_maps;
         self.state.sizes = [
             layout.sizes.left,
             layout.sizes.right,
@@ -1549,6 +1803,11 @@ impl<M: 'static> DockHost<M> {
         let old_floating = self.floating_rects();
         let changed = self.layout() != initial_layout(&initial, self.initial_active);
         self.state = initial;
+        self.pending_panels.clear();
+        self.pending_groups.clear();
+        for map in &mut self.pending_group_map {
+            map.clear();
+        }
         self.active_group = self
             .initial_active
             .filter(|active| {
@@ -4109,6 +4368,24 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
     }
 
     fn paint_overlay(&self, cx: &mut PaintCx<'_>) {
+        // Classic sunken border around every docked group and the document area. The
+        // panes paint their own client content edge to edge; drawing the frame in the
+        // overlay keeps it visible between a pane and the host surface (and between two
+        // adjacent panes) without changing the child layout.
+        let geometry = self.geometry(cx.rect.size(), &self.metrics);
+        let offset = cx.rect.origin();
+        for groups in &geometry.groups {
+            for group in groups {
+                let rect = group.rect.translate(offset);
+                if !rect.is_empty() {
+                    cx.edge(rect, Edge::Sunken);
+                }
+            }
+        }
+        let doc = geometry.doc_content.translate(offset);
+        if !doc.is_empty() {
+            cx.edge(doc, Edge::SunkenThin);
+        }
         if self.flyout.is_some() && !self.flyout_rect.is_empty() {
             // The flyout's one-pixel outline over the panes it covers.
             let rect = self.flyout_rect.translate(cx.rect.origin());
@@ -4521,7 +4798,7 @@ fn paint_splitter(cx: &mut PaintCx<'_>, rect: Rect, vertical: bool) {
         };
         if rect.contains(at) {
             cx.list()
-                .fill_rect(Rect::new(at.x, at.y, 1, 1), scheme.button_shadow);
+                .fill_rect(Rect::new(at.x, at.y, 1, 1), scheme.button_dark_shadow);
         }
     }
 }
