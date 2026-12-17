@@ -173,6 +173,12 @@ pub struct Base {
     pub(crate) tab_order: Option<i32>,
     /// Whether Tab stops at the widget; `None` uses the widget's default.
     pub(crate) tab_stop: Option<bool>,
+    /// Whether this widget is a focus scope: Tab stays inside its subtree.
+    pub(crate) focus_scope: bool,
+    /// Order siblings by their laid-out position for Tab navigation.
+    pub(crate) visual_tab_order: bool,
+    /// The accessible name, overriding the widget's caption-derived name.
+    pub(crate) accessible_name: Option<String>,
     /// Starts a new keyboard group for the arrow keys (Win32's `WS_GROUP`): the plain
     /// arrow keys move the focus among the controls from here to the next group.
     pub(crate) group: bool,
@@ -205,6 +211,9 @@ impl Default for Base {
             visible: true,
             tab_order: None,
             tab_stop: None,
+            focus_scope: false,
+            visual_tab_order: false,
+            accessible_name: None,
             group: false,
             laid_out: None,
             font: None,
@@ -332,6 +341,24 @@ macro_rules! common_widget_methods {
             self
         }
 
+        /// Makes this widget a focus scope: Tab cycles inside its subtree.
+        pub fn focus_scope(mut self, focus_scope: bool) -> Self {
+            self.base.focus_scope = focus_scope;
+            self
+        }
+
+        /// Orders descendants by their laid-out position for Tab navigation.
+        pub fn visual_tab_order(mut self, visual: bool) -> Self {
+            self.base.visual_tab_order = visual;
+            self
+        }
+
+        /// Sets an accessible name that overrides the widget's caption-derived name.
+        pub fn accessible_name(mut self, name: impl Into<String>) -> Self {
+            self.base.accessible_name = Some(name.into());
+            self
+        }
+
         /// Starts a new keyboard group for the plain arrow keys (Win32's `WS_GROUP`): they
         /// move the focus among the controls from here to the next group, not across
         /// groups. Tab still crosses groups. The first control of a form or container
@@ -407,6 +434,26 @@ macro_rules! common_widget_methods {
         /// Sets whether the Tab key stops at the widget.
         pub fn set_tab_stop(&mut self, tab_stop: bool) {
             self.base.tab_stop = Some(tab_stop);
+        }
+
+        /// Sets whether this widget is a focus scope.
+        pub fn set_focus_scope(&mut self, focus_scope: bool) {
+            self.base.focus_scope = focus_scope;
+        }
+
+        /// Sets whether descendants are ordered by laid-out position for Tab navigation.
+        pub fn set_visual_tab_order(&mut self, visual: bool) {
+            self.base.visual_tab_order = visual;
+        }
+
+        /// Sets an accessible name that overrides the widget's caption-derived name.
+        pub fn set_accessible_name(&mut self, name: impl Into<String>) {
+            self.base.accessible_name = Some(name.into());
+        }
+
+        /// The accessible name override, if any.
+        pub fn accessible_name_text(&self) -> Option<&str> {
+            self.base.accessible_name.as_deref()
         }
 
         /// Draws this widget's text with `font` instead of the app/theme UI face, for
@@ -988,6 +1035,14 @@ pub(crate) mod sealed {
         fn base(&self) -> &Base;
         fn base_mut(&mut self) -> &mut Base;
         fn accessible(&self) -> Accessible;
+        /// The accessible data with the widget's [`Base::accessible_name`] override applied.
+        fn accessible_info(&self) -> Accessible {
+            let mut accessible = self.accessible();
+            if let Some(name) = &self.base().accessible_name {
+                accessible.name = name.clone();
+            }
+            accessible
+        }
         /// The accessible children of a composite widget (list rows, tree nodes, tabs,
         /// cells, toolbar buttons). Simple widgets return none.
         fn accessible_children(&self, _cx: &AccessibilityCx<'_>) -> Vec<AccessibleChild> {

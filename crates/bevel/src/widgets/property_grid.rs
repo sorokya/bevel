@@ -2106,35 +2106,6 @@ impl<M: 'static> WidgetImpl<M> for PropertyGrid<M> {
         }
     }
 
-    /// The grid takes Tab and Shift+Tab while it has a row to move to, so Tab walks its
-    /// rows; at either end it lets the form's tab order have the key.
-    fn dialog_key(&mut self, event: &KeyEvent, cx: &mut EventCx<'_, M>) -> bool {
-        if !event.pressed || event.key != Key::Tab {
-            return false;
-        }
-        self.sync_from_cx(cx);
-        let m = event.modifiers;
-        if m.ctrl || m.alt || m.logo {
-            return false;
-        }
-        if self.drop.is_some() {
-            self.close_drop(false, cx);
-            return true;
-        }
-        let target = match self.selected {
-            Some(index) if m.shift => index.checked_sub(1),
-            Some(index) if index + 1 < self.visible.len() => Some(index + 1),
-            None if !self.visible.is_empty() => Some(0),
-            _ => None,
-        };
-        let Some(target) = target else {
-            return false;
-        };
-        self.commit(cx);
-        self.move_selection(target, cx);
-        true
-    }
-
     fn has_caret(&self) -> bool {
         self.editing.is_some()
     }

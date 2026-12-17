@@ -2674,13 +2674,13 @@ impl<M: 'static> DockHost<M> {
         let auto = self.entry(id).is_some_and(|entry| entry.auto_hidden);
         if auto {
             self.open_flyout(id, cx);
-            self.activate_user(id, cx);
+            self.activate_user_announce(id, true, cx);
             if cx.notify != Some(Notify::DockActivate) {
                 cx.notify = Some(Notify::Layout);
             }
             return;
         }
-        self.activate_user(id, cx);
+        self.activate_user_announce(id, true, cx);
         if cx.notify != Some(Notify::DockActivate) {
             cx.notify = Some(Notify::Layout);
         }
@@ -3483,6 +3483,10 @@ impl<M: 'static> DockHost<M> {
     }
 
     fn activate_user(&mut self, panel: WidgetId, cx: &mut EventCx<'_, M>) {
+        self.activate_user_announce(panel, false, cx);
+    }
+
+    fn activate_user_announce(&mut self, panel: WidgetId, force: bool, cx: &mut EventCx<'_, M>) {
         self.doc_cycle = None;
         let Some((document, panel_id)) = self
             .entry(panel)
@@ -3493,21 +3497,26 @@ impl<M: 'static> DockHost<M> {
         if document {
             self.active_group = None;
             self.note_recent(panel);
-            if self.state.active_doc != Some(panel) {
-                self.state.active_doc = Some(panel);
-                if let Some(message) = &self.on_activate {
-                    cx.emit(message(&panel_id));
-                }
+            let changed = self.state.active_doc != Some(panel);
+            self.state.active_doc = Some(panel);
+            if (changed || force)
+                && let Some(message) = &self.on_activate
+            {
+                cx.emit(message(&panel_id));
+            }
+            if changed || force {
                 cx.notify = Some(Notify::DockActivate);
             }
         } else if let Some(group) = self.group_of_panel(panel) {
             let changed = self.state.zones[group.zone].groups[group.group].active != Some(panel);
             self.state.zones[group.zone].groups[group.group].active = Some(panel);
             self.active_group = Some(group);
-            if changed && let Some(message) = &self.on_activate {
+            if (changed || force)
+                && let Some(message) = &self.on_activate
+            {
                 cx.emit(message(&panel_id));
             }
-            if changed {
+            if changed || force {
                 cx.notify = Some(Notify::DockActivate);
             }
         }
@@ -4175,6 +4184,11 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
 
     fn focusable(&self) -> bool {
         true
+    }
+
+    /// The dock host itself is not a Tab stop; Tab moves through its panes.
+    fn default_tab_stop(&self) -> bool {
+        false
     }
 
     /// Middle-click tab closing needs the middle button, which only "all buttons" widgets get.

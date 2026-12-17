@@ -1427,6 +1427,11 @@ impl<M: Send + 'static> Ui<M> {
         let dirty = panel.is_dirty();
         let document = document || panel.is_document();
         let panel = self.add(host, panel);
+        if let Some(entry) = self.widgets.get_mut(panel.id) {
+            let base = entry.widget.base_mut();
+            base.focus_scope = true;
+            base.visual_tab_order = true;
+        }
         let content = self.add(panel, content);
         if let Some(entry) = self.widgets.get_mut(content.id) {
             entry.widget.base_mut().align = Align::Client;
@@ -2250,7 +2255,7 @@ impl<M: Send + 'static> Ui<M> {
         let title = self
             .widgets
             .get(panel)
-            .map(|entry| entry.widget.accessible().name)
+            .map(|entry| entry.widget.accessible_info().name)
             .unwrap_or_else(|| "Tool window".to_owned());
         let bounds = Rect::from_origin_size(
             Point::new(
@@ -2617,6 +2622,19 @@ impl<M: Send + 'static> Ui<M> {
                 self.set_focus(form, Some(handle.id), FocusReason::Program);
             }
         }
+    }
+
+    /// Moves the focus to the first tab stop inside `container`, in its current tab
+    /// order, as a user keyboard action. Returns whether a stop was found.
+    pub fn focus_first_in<W: Widget<M>>(&mut self, container: Handle<W>) -> bool {
+        let Some(form) = self.form_of(container) else {
+            return false;
+        };
+        let Some(id) = self.first_tab_stop(form, container.id) else {
+            return false;
+        };
+        self.set_focus(form, Some(id), FocusReason::Keyboard);
+        true
     }
 
     /// The widget with the keyboard focus in the newest open form that has one, or `None`.

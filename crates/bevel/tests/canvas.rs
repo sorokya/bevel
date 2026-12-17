@@ -4,7 +4,8 @@
 
 use bevel::{
     Application, Button, Canvas, Color, Cursor, EdgeStyle, GesturePhase, Handle, Image, Key,
-    Modifiers, MouseButton, MouseEvent, MouseKind, Point, Rect, Scheme, Ui, testing::Harness,
+    KeyboardCues, Modifiers, MouseButton, MouseEvent, MouseKind, Point, Rect, Scheme, Ui,
+    testing::Harness,
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -277,6 +278,31 @@ fn keys_reach_a_focused_canvas() {
     h.press_key(Key::Char('o'), Modifiers::ALT);
     assert!(h.app().log.contains(&Msg::Key(Key::Char('o'))));
     assert_eq!(h.app().log.last(), Some(&Msg::Ok));
+}
+
+#[test]
+fn focused_canvas_draws_a_focus_rectangle() {
+    let mut h = harness();
+    h.ui().set_keyboard_cues(KeyboardCues::Always);
+    let input = h.app().input;
+    assert!(h.has_focus(input));
+    let r = h.widget_rect(input).expect("input rect");
+    let image = h.render();
+    // The dotted rectangle sits one pixel inside the widget, over the white fill.
+    let top = (r.x + 1..r.right() - 1).any(|x| {
+        let [red, green, blue, alpha] = image.pixel(x as u32, (r.y + 1) as u32);
+        alpha > 0 && (red, green, blue) != (0xff, 0xff, 0xff)
+    });
+    assert!(top, "the focused canvas paints a visible dotted focus cue");
+    // Moving focus to OK removes the cue.
+    h.press_key(Key::Tab, Modifiers::NONE);
+    assert!(!h.has_focus(input));
+    let image = h.render();
+    let top = (r.x + 1..r.right() - 1).any(|x| {
+        let [red, green, blue, alpha] = image.pixel(x as u32, (r.y + 1) as u32);
+        alpha > 0 && (red, green, blue) != (0xff, 0xff, 0xff)
+    });
+    assert!(!top, "the focus cue disappears when focus leaves");
 }
 
 #[test]

@@ -585,7 +585,7 @@ impl<A: Application> Harness<A> {
         Some(
             entry
                 .widget
-                .accessible()
+                .accessible_info()
                 .with_hint(&entry.widget.base().hint),
         )
     }
@@ -596,7 +596,7 @@ impl<A: Application> Harness<A> {
         let ui = &self.runner.ui;
         ui.widgets.iter().find_map(|(id, entry)| {
             let any: &dyn std::any::Any = &*entry.widget;
-            (any.is::<W>() && entry.widget.accessible().name == name).then(|| Handle::new(id))
+            (any.is::<W>() && entry.widget.accessible_info().name == name).then(|| Handle::new(id))
         })
     }
 

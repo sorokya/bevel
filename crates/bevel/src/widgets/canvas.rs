@@ -598,7 +598,11 @@ impl<M: 'static> WidgetImpl<M> for Canvas<M> {
     }
 
     fn paint(&self, cx: &mut PaintCx<'_>) {
-        paint_drawing(cx, cx.rect, &self.drawing, self.color);
+        let rect = cx.rect;
+        paint_drawing(cx, rect, &self.drawing, self.color);
+        if self.input.focusable && cx.focused {
+            cx.focus_rect(rect.inset(1));
+        }
     }
 
     fn pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {

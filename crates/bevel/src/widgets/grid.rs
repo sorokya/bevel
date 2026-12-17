@@ -1434,39 +1434,6 @@ impl<M: 'static> WidgetImpl<M> for Grid<M> {
         }
     }
 
-    /// Tab walks the cells; at the first/last cell it lets the form's tab order take it.
-    fn dialog_key(&mut self, event: &KeyEvent, cx: &mut EventCx<'_, M>) -> bool {
-        let m = event.modifiers;
-        if !event.pressed || event.key != Key::Tab || m.ctrl || m.alt {
-            return false;
-        }
-        let Some((row, col)) = self.caret else {
-            return false;
-        };
-        let last_row = self.rows().saturating_sub(1);
-        let last_col = self.cols().saturating_sub(1);
-        let (row, col) = if m.shift {
-            if col == 0 {
-                if row == 0 {
-                    return false;
-                }
-                (row - 1, last_col)
-            } else {
-                (row, col - 1)
-            }
-        } else if col >= last_col {
-            if row >= last_row {
-                return false;
-            }
-            (row + 1, 0)
-        } else {
-            (row, col + 1)
-        };
-        self.commit(cx);
-        self.move_caret(row, col, false, cx);
-        true
-    }
-
     fn has_caret(&self) -> bool {
         self.editing.is_some()
     }
@@ -2090,22 +2057,6 @@ impl<M: 'static> WidgetImpl<M> for Grid<M> {
                     self.cancel_edit(cx);
                     return true;
                 }
-                Key::Tab => {
-                    self.commit(cx);
-                    let (row, col) = if m.shift {
-                        if col == 0 {
-                            (row.saturating_sub(1), last_col)
-                        } else {
-                            (row, col - 1)
-                        }
-                    } else if col >= last_col {
-                        ((row + 1).min(last_row), 0)
-                    } else {
-                        (row, col + 1)
-                    };
-                    self.move_caret(row, col, false, cx);
-                    return true;
-                }
                 Key::Up | Key::Down | Key::PageUp | Key::PageDown if !m.alt => {
                     self.commit(cx);
                     let target = match event.key {
@@ -2147,17 +2098,6 @@ impl<M: 'static> WidgetImpl<M> for Grid<M> {
             Key::End => Some((row, last_col)),
             Key::PageUp => Some((row.saturating_sub(page), col)),
             Key::PageDown => Some(((row + page).min(last_row), col)),
-            Key::Tab => Some(if m.shift {
-                if col == 0 {
-                    (row.saturating_sub(1), last_col)
-                } else {
-                    (row, col - 1)
-                }
-            } else if col >= last_col {
-                ((row + 1).min(last_row), 0)
-            } else {
-                (row, col + 1)
-            }),
             Key::Enter | Key::F(2) => {
                 let kind = self.columns.get(col).map(|c| c.edit.clone());
                 if matches!(kind, Some(GridEdit::Check)) {

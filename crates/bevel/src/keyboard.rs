@@ -367,7 +367,22 @@ impl<M: Send + 'static> Ui<M> {
     pub(crate) fn role(&self, id: WidgetId) -> Option<Role> {
         self.widgets
             .get(id)
-            .map(|entry| entry.widget.accessible().role)
+            .map(|entry| entry.widget.accessible_info().role)
+    }
+
+    /// Whether `parent` lies inside a visual-tab-order scope.
+    fn visual_tab_order_in(&self, parent: WidgetId) -> bool {
+        let mut current = Some(parent);
+        while let Some(id) = current {
+            let Some(entry) = self.widgets.get(id) else {
+                return false;
+            };
+            if entry.widget.base().visual_tab_order {
+                return true;
+            }
+            current = entry.parent;
+        }
+        false
     }
 
     /// The children of a widget's parent (or the form's top-level widgets) in tab order.
@@ -377,6 +392,21 @@ impl<M: Send + 'static> Ui<M> {
             None => self.forms.get(form).map(|f| f.children.clone()),
         }
         .unwrap_or_default();
+        if parent.is_some_and(|parent| self.visual_tab_order_in(parent)) {
+            let mut ordered: Vec<(i32, i32, usize, WidgetId)> = children
+                .into_iter()
+                .enumerate()
+                .map(|(index, id)| {
+                    let rect = self
+                        .widgets
+                        .get(id)
+                        .map_or(Default::default(), |entry| entry.rect);
+                    (rect.y, rect.x, index, id)
+                })
+                .collect();
+            ordered.sort_unstable();
+            return ordered.into_iter().map(|(_, _, _, id)| id).collect();
+        }
         let mut ordered: Vec<(i64, usize, WidgetId)> = children
             .into_iter()
             .enumerate()
@@ -389,10 +419,10 @@ impl<M: Send + 'static> Ui<M> {
         ordered.into_iter().map(|(_, _, id)| id).collect()
     }
 
-    /// Every widget of `form`, depth first in tab order.
-    fn tab_sequence(&self, form: FormId) -> Vec<WidgetId> {
+    /// Every widget under `container` (or `form` when `None`), depth first in tab order.
+    fn tab_sequence_from(&self, form: FormId, container: Option<WidgetId>) -> Vec<WidgetId> {
         let mut out = Vec::new();
-        let mut stack: Vec<WidgetId> = self.siblings_in_tab_order(form, None);
+        let mut stack: Vec<WidgetId> = self.siblings_in_tab_order(form, container);
         stack.reverse();
         while let Some(id) = stack.pop() {
             out.push(id);
@@ -401,6 +431,24 @@ impl<M: Send + 'static> Ui<M> {
             stack.extend(children);
         }
         out
+    }
+
+    /// Every widget of `form`, depth first in tab order.
+    fn tab_sequence(&self, form: FormId) -> Vec<WidgetId> {
+        self.tab_sequence_from(form, None)
+    }
+
+    /// The innermost focus scope containing `id`, including `id` itself.
+    fn focus_scope_of(&self, id: WidgetId) -> Option<WidgetId> {
+        let mut current = Some(id);
+        while let Some(id) = current {
+            let entry = self.widgets.get(id)?;
+            if entry.widget.base().focus_scope {
+                return Some(id);
+            }
+            current = entry.parent;
+        }
+        None
     }
 
     /// Whether Tab stops at the widget. Among radio buttons with the same parent only the
@@ -442,7 +490,8 @@ impl<M: Send + 'static> Ui<M> {
         from: Option<WidgetId>,
         back: bool,
     ) -> Option<WidgetId> {
-        let mut sequence = self.tab_sequence(form);
+        let scope = from.and_then(|from| self.focus_scope_of(from));
+        let mut sequence = self.tab_sequence_from(form, scope);
         if back {
             sequence.reverse();
         }

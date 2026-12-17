@@ -19,6 +19,17 @@ move and check the buttons inside the group. `start_group(true)` marks the first
 new arrow-key group (Win32's `WS_GROUP`): the arrows stay inside the group, while Tab still
 crosses groups. The first control of a form or container starts a group implicitly.
 
+A widget can be a focus scope (`focus_scope(true)`): Tab and Shift+Tab cycle only inside its
+subtree, like the active pane of a classic MDI application. Dock panels are focus scopes
+automatically. A scope can also set `visual_tab_order(true)` to order descendants by their
+laid-out position (top-to-bottom, then left-to-right) instead of `tab_order` or creation
+order. F6 and Shift+F6 cycle the dock host's panes and re-announce the active pane even when
+it was already active, so the app can move focus into it. `Ui::focus_first_in(handle)` moves
+focus to the first tab stop inside a container.
+
+Grids and property grids no longer consume Tab for cell navigation: arrow keys move between
+cells, Enter or F2 edits, and Tab leaves the grid for the next control.
+
 ```rust,ignore
 let mut form = ui.form().caption("Options").size(320, 140);
 // Group 1: the first control starts a group implicitly.
@@ -43,7 +54,10 @@ letter cycle the bar highlight without opening a menu.
 and Alt brings the underlines back while Tab or an arrow key brings back the focus
 rectangles. `KeyboardCues::Always` draws them all the time, like Windows 98.
 `Ui::set_keyboard_cues` switches styles; `Button::default(true)` and `Button::cancel(true)`
-make the Enter and Esc buttons.
+make the Enter and Esc buttons. A focusable `Canvas` or `Viewport` draws the same dotted focus
+rectangle over its content while focused. Every widget can override its caption-derived
+accessible name with `accessible_name("...")` / `set_accessible_name`, which accessibility
+and the test harness report.
 
 ## Focus help and hover state
 

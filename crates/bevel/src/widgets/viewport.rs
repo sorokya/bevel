@@ -279,6 +279,9 @@ impl<M: 'static, R: ViewportRenderer> WidgetImpl<M> for Viewport<M, R> {
         // Black until the first render arrives.
         cx.list().fill_rect(rect, Color::rgb(0));
         cx.list().viewport(rect, self.texture);
+        if self.input.focusable && cx.focused {
+            cx.focus_rect(rect.inset(1));
+        }
     }
 
     fn pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {

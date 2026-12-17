@@ -589,24 +589,29 @@ fn accessibility_reports_role_name_value_and_state() {
 }
 
 #[test]
-fn tab_walks_the_rows_and_leaves_at_the_ends() {
+fn tab_leaves_the_grid_and_arrows_move_the_rows() {
     let mut h = harness();
     let grid = h.app().grid;
     let after = h.app().after;
     h.focus_widget(grid);
+    let first = h.ui()[grid].selected();
+    h.press_key(Key::Down, Modifiers::NONE);
+    assert_eq!(
+        h.ui()[grid].selected(),
+        Some(CAPTION),
+        "Down moves to the next row"
+    );
+    assert_ne!(h.ui()[grid].selected(), first);
+    h.press_key(Key::Up, Modifiers::NONE);
+    assert_eq!(h.ui()[grid].selected(), first, "Up moves back");
     h.press_key(Key::Tab, Modifiers::NONE);
-    assert!(h.has_focus(grid));
-    assert_eq!(h.ui()[grid].selected(), Some(CAPTION));
-    h.press_key(Key::Tab, Modifiers::SHIFT);
-    assert_eq!(h.ui()[grid].selected(), Some(NAME));
-    // Shift+Tab at the first row lets the form's tab order take the key.
-    h.press_key(Key::Tab, Modifiers::SHIFT);
-    assert!(h.has_focus(after), "focus left the grid at its first row");
-    // Tab at the last row leaves forward.
+    assert!(h.has_focus(after), "Tab leaves the property grid forward");
     h.focus_widget(grid);
-    h.ui()[grid].select(COMPONENT);
-    h.press_key(Key::Tab, Modifiers::NONE);
-    assert!(h.has_focus(after), "focus left the grid at its last row");
+    h.press_key(Key::Tab, Modifiers::SHIFT);
+    assert!(
+        h.has_focus(after),
+        "Shift+Tab leaves the property grid backward"
+    );
 }
 
 // --- Categorized rows and the description pane (VS2002's Properties window) ---

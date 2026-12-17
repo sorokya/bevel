@@ -896,7 +896,7 @@ impl<'a, M: Send + 'static> Builder<'a, M> {
         let entry = self.ui.widgets.get(widget)?;
         let accessible = entry
             .widget
-            .accessible()
+            .accessible_info()
             .with_hint(&entry.widget.base().hint);
         let base = entry.widget.base();
         let font = base.font.clone().or_else(|| self.ui.ui_font().cloned());
@@ -1171,7 +1171,7 @@ impl<'a, M: Send + 'static> Builder<'a, M> {
             node.set_bounds(self.ak_rect(rect));
             return node;
         };
-        let accessible = entry.widget.accessible();
+        let accessible = entry.widget.accessible_info();
         let base = entry.widget.base();
         let font = base.font.clone().or_else(|| self.ui.ui_font().cloned());
         let style = base.text_style(self.ui.ui_text_style());
@@ -1353,7 +1353,7 @@ pub(super) fn perform_action<M: Send + 'static>(
                     return false;
                 };
                 let _ = form;
-                let role = ui.widgets[*widget].widget.accessible().role;
+                let role = ui.widgets[*widget].widget.accessible_info().role;
                 let result = ui.with_widget(*widget, |widget, cx| {
                     if matches!(
                         role,

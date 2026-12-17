@@ -164,11 +164,13 @@ fn the_keyboard_moves_the_focused_cell() {
     assert_eq!(h.ui()[grid].caret(), Some((0, 0)));
     h.press_key(Key::Right, Modifiers::NONE);
     assert_eq!(h.ui()[grid].caret(), Some((0, 1)));
-    h.press_key(Key::Tab, Modifiers::NONE);
-    assert_eq!(h.ui()[grid].caret(), Some((0, 2)));
     h.press_key(Key::End, Modifiers::NONE);
     assert_eq!(h.ui()[grid].caret(), Some((0, 3)));
     h.press_key(Key::Home, Modifiers::NONE);
+    assert_eq!(h.ui()[grid].caret(), Some((0, 0)));
+    // Tab moves out of the grid to the next control instead of walking its cells.
+    h.press_key(Key::Tab, Modifiers::NONE);
+    assert!(h.has_focus(h.app().rows), "Tab leaves the grid");
     assert_eq!(h.ui()[grid].caret(), Some((0, 0)));
 }
 
