@@ -1402,10 +1402,7 @@ fn closing_a_document_activates_mru_then_neighbour_never_first_tab() {
     let first_host = first.app().host;
     let first_docs = first.app().docs.clone();
     first.ui().remove_panel(first_docs[0]);
-    assert_eq!(
-        first.ui()[first_host].active_document_id(),
-        Some("doc1")
-    );
+    assert_eq!(first.ui()[first_host].active_document_id(), Some("doc1"));
 
     // With only the closed document ever activated there is still no remaining MRU
     // history, so closing a middle tab picks its left neighbour.
