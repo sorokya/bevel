@@ -211,6 +211,10 @@ pub enum MouseButton {
     Right,
     /// The middle button or wheel click.
     Middle,
+    /// The first side button, usually mapped to Back.
+    Back,
+    /// The second side button, usually mapped to Forward.
+    Forward,
 }
 
 /// The mouse buttons held down.
@@ -222,6 +226,10 @@ pub struct MouseButtons {
     pub right: bool,
     /// Whether the middle button is held.
     pub middle: bool,
+    /// Whether the Back side button is held.
+    pub back: bool,
+    /// Whether the Forward side button is held.
+    pub forward: bool,
 }
 
 impl MouseButtons {
@@ -231,6 +239,8 @@ impl MouseButtons {
             MouseButton::Left => self.left,
             MouseButton::Right => self.right,
             MouseButton::Middle => self.middle,
+            MouseButton::Back => self.back,
+            MouseButton::Forward => self.forward,
         }
     }
 
@@ -239,12 +249,14 @@ impl MouseButtons {
             MouseButton::Left => self.left = down,
             MouseButton::Right => self.right = down,
             MouseButton::Middle => self.middle = down,
+            MouseButton::Back => self.back = down,
+            MouseButton::Forward => self.forward = down,
         }
     }
 
     /// Whether no button is held.
     pub fn is_empty(self) -> bool {
-        !(self.left || self.right || self.middle)
+        !(self.left || self.right || self.middle || self.back || self.forward)
     }
 }
 

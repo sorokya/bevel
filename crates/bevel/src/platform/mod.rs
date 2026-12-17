@@ -1904,6 +1904,20 @@ impl<A: Application> Runner<A> {
                         state == ElementState::Pressed,
                     );
                 }
+                Some(MouseButton::Back) => {
+                    self.widget_button(
+                        window_id,
+                        input::MouseButton::Back,
+                        state == ElementState::Pressed,
+                    );
+                }
+                Some(MouseButton::Forward) => {
+                    self.widget_button(
+                        window_id,
+                        input::MouseButton::Forward,
+                        state == ElementState::Pressed,
+                    );
+                }
                 _ => {}
             },
             WindowEvent::MouseWheel { delta, .. } => self.wheel(window_id, delta),

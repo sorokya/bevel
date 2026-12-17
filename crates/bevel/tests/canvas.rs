@@ -534,3 +534,35 @@ fn hover_enter_and_leave_notifications_still_work() {
         "leaving the window sends Leave"
     );
 }
+
+#[test]
+fn back_and_forward_side_buttons_reach_capturing_widgets() {
+    let mut h = harness();
+    let r = h.widget_rect(h.app().input).unwrap();
+    h.pointer_move(r.origin() + Point::new(5, 6));
+    h.mouse_button(MouseButton::Back, true);
+    h.mouse_button(MouseButton::Back, false);
+    h.mouse_button(MouseButton::Forward, true);
+    h.mouse_button(MouseButton::Forward, false);
+    let kinds: Vec<MouseKind> = mouse(&h)
+        .iter()
+        .map(|e| e.kind)
+        .filter(|kind| *kind != MouseKind::Move)
+        .collect();
+    assert_eq!(
+        &kinds[1..],
+        [
+            MouseKind::Down(MouseButton::Back),
+            MouseKind::Up(MouseButton::Back),
+            MouseKind::Down(MouseButton::Forward),
+            MouseKind::Up(MouseButton::Forward),
+        ]
+    );
+    let events = mouse(&h);
+    let up = events
+        .iter()
+        .rev()
+        .find(|event| event.kind == MouseKind::Up(MouseButton::Forward))
+        .unwrap();
+    assert!(up.buttons.is_empty());
+}
