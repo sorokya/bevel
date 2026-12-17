@@ -23,8 +23,12 @@ hyperlink-style label: link-coloured text (from the scheme's `link` colour, or i
 `.text_color`), underlined on hover or always with `.always_underline(true)`, a hand
 cursor, a dotted focus rectangle, and `on_click(Msg::Clicked)` for clicks, Enter and Space.
 It can also draw an optional `.image(Image)` left of its caption, with AutoSize including
-the image. `Edit` is a single-line text field with selection, clipboard and IME support;
-`Memo` is the multiline editor.
+the image. `Edit` is a single-line text field with selection, clipboard and IME support.
+`.placeholder("Filter")` (also `set_placeholder(…)` and `placeholder_text()`) sets a cue
+banner painted in the scheme's `gray_text` colour inside the empty box, with the same
+padding as normal text; unlike Win32's default `EM_SETCUEBANNER` it stays visible while the
+box is focused and empty, and it is never part of `text()`. `PickList` passes `.placeholder(…)`
+to its filter box. `Memo` is the multiline editor.
 
 ```rust,ignore
 let label = form.add(Label::new("&Name:").bounds(10, 12, 60, 14));

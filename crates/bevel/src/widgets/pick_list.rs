@@ -240,6 +240,23 @@ impl<M: 'static> PickList<M> {
         self.refresh_any_image();
     }
 
+    /// Sets the cue banner text shown in the empty filter box, using
+    /// [`Edit::placeholder`].
+    pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
+        self.filter.set_placeholder(placeholder);
+        self
+    }
+
+    /// Sets or clears the filter box's cue banner text without sending a message.
+    pub fn set_placeholder(&mut self, placeholder: impl Into<String>) {
+        self.filter.set_placeholder(placeholder);
+    }
+
+    /// The filter box's cue banner text.
+    pub fn placeholder_text(&self) -> &str {
+        self.filter.placeholder_text()
+    }
+
     /// Sets how many rows the popup shows before scrolling.
     pub fn set_visible_rows(&mut self, rows: usize) {
         self.rows_visible = rows.max(1);
@@ -987,6 +1004,22 @@ mod tests {
         pick.filter.set_text("o");
         pick.recompute_filtered();
         assert_eq!(pick.filtered, [0, 1, 2]);
+    }
+
+    #[test]
+    fn placeholder_reaches_the_filter_edit() {
+        let mut pick = PickList::<()>::new().placeholder("Filter items");
+        assert_eq!(pick.placeholder_text(), "Filter items");
+        assert_eq!(pick.filter.placeholder_text(), "Filter items");
+        pick.set_placeholder("Search");
+        assert_eq!(pick.placeholder_text(), "Search");
+        pick.set_filter("sword");
+        assert_eq!(pick.filter(), "sword");
+        assert_eq!(
+            pick.placeholder_text(),
+            "Search",
+            "the placeholder is separate from the filter text"
+        );
     }
 
     #[test]

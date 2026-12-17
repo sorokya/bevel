@@ -425,6 +425,8 @@ pub struct Edit<M> {
     text: EditText,
     max_length: usize,
     read_only: bool,
+    /// Cue banner text shown in gray while the box is empty (Win32's `EM_SETCUEBANNER`).
+    placeholder: String,
     password: Option<char>,
     on_change: Option<Box<dyn Fn(String) -> M>>,
     /// Sent when the focused edit box receives Esc (see [`Edit::on_escape`]).
@@ -457,6 +459,7 @@ impl<M> std::fmt::Debug for Edit<M> {
         f.debug_struct("Edit")
             .field("base", &self.base)
             .field("text", &self.text.text())
+            .field("placeholder", &self.placeholder)
             .field("read_only", &self.read_only)
             .finish_non_exhaustive()
     }
@@ -497,6 +500,7 @@ impl<M: 'static> Edit<M> {
             text: EditText::new(&text),
             max_length: 0,
             read_only: false,
+            placeholder: String::new(),
             password: None,
             on_change: None,
             on_escape: None,
@@ -533,6 +537,25 @@ impl<M: 'static> Edit<M> {
     pub fn drag_and_drop(mut self, enabled: bool) -> Self {
         self.drag_and_drop = enabled;
         self
+    }
+
+    /// Sets the cue banner text painted in gray inside the empty box, with the same
+    /// padding and font as normal text. Win32's `EM_SETCUEBANNER` (with
+    /// `fShowWhenFocused`): it is shown both unfocused and focused while the text is empty,
+    /// and is never part of [`text`](Self::text).
+    pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
+        self.placeholder = placeholder.into();
+        self
+    }
+
+    /// Sets or clears the cue banner text without sending a message.
+    pub fn set_placeholder(&mut self, placeholder: impl Into<String>) {
+        self.placeholder = placeholder.into();
+    }
+
+    /// The cue banner text shown while the box is empty.
+    pub fn placeholder_text(&self) -> &str {
+        &self.placeholder
     }
 
     /// Shows this character in place of each typed one, and disables copying.
@@ -944,6 +967,9 @@ impl<M: 'static> WidgetImpl<M> for Edit<M> {
         };
 
         cx.list().push_clip(inner);
+        if self.text.len() == 0 && self.preedit.is_empty() && !self.placeholder.is_empty() {
+            cx.text(origin, &self.placeholder, s.gray_text, style, None);
+        }
         cx.text(origin, &before, text_color, style, None);
         cx.text(
             origin + Point::new(after_x, 0),

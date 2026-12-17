@@ -311,3 +311,143 @@ fn bold_label_paints_more_dark_pixels_than_regular() {
         "bold label has {bold} dark pixels, regular has {regular}"
     );
 }
+
+struct PlaceholderEdits {
+    plain: bevel::Handle<Edit<()>>,
+    cue: bevel::Handle<Edit<()>>,
+    filled: bevel::Handle<Edit<()>>,
+}
+
+impl Application for PlaceholderEdits {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        ui.set_font(bevel::Font::from_bytes(FONT).expect("valid font"));
+        let mut form = ui
+            .form()
+            .caption("Placeholders")
+            .position(4, 4)
+            .size(260, 130);
+        let plain = form.add(Edit::new("").bounds(10, 10, 180, 21));
+        let cue = form.add(
+            Edit::new("")
+                .placeholder("Filter items")
+                .bounds(10, 40, 180, 21),
+        );
+        let filled = form.add(
+            Edit::new("Filter items")
+                .placeholder("Filter items")
+                .bounds(10, 70, 180, 21),
+        );
+        PlaceholderEdits { plain, cue, filled }
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+#[test]
+fn edit_placeholder_is_a_gray_cue_banner_when_empty_even_when_focused() {
+    let mut h = Harness::<PlaceholderEdits>::new(280, 160).expect("a GPU adapter");
+    h.ui().set_scheme(Scheme::windows_classic());
+    let (plain, cue, filled) = (h.app().plain, h.app().cue, h.app().filled);
+    let scheme = h.ui().scheme().clone();
+    let window = scheme.window;
+    let gray = scheme.gray_text;
+    let background = [window.r, window.g, window.b];
+
+    assert_eq!(h.ui()[cue].text(), "");
+    assert_eq!(h.ui()[cue].placeholder_text(), "Filter items");
+    assert_eq!(
+        h.ui()[filled].text(),
+        "Filter items",
+        "the placeholder is never part of text"
+    );
+    h.ui()[plain].set_placeholder("Filter");
+    assert_eq!(h.ui()[plain].placeholder_text(), "Filter");
+    h.ui()[plain].set_placeholder("");
+    assert_eq!(h.ui()[plain].placeholder_text(), "");
+
+    let count_non_background = |image: &bevel::testing::Image, rect: bevel::Rect| {
+        let mut count = 0;
+        for y in rect.y as u32 + 4..rect.bottom() as u32 - 4 {
+            for x in rect.x as u32 + 4..rect.right() as u32 - 4 {
+                let pixel = image.pixel(x, y);
+                if pixel[..3] != background {
+                    count += 1;
+                }
+            }
+        }
+        count
+    };
+    let count_dark = |image: &bevel::testing::Image, rect: bevel::Rect| {
+        let mut count = 0;
+        for y in rect.y as u32 + 4..rect.bottom() as u32 - 4 {
+            for x in rect.x as u32 + 4..rect.right() as u32 - 4 {
+                let pixel = image.pixel(x, y);
+                if pixel[0] < 80 && pixel[1] < 80 && pixel[2] < 80 {
+                    count += 1;
+                }
+            }
+        }
+        count
+    };
+    let count_gray = |image: &bevel::testing::Image, rect: bevel::Rect| {
+        let mut count = 0;
+        for y in rect.y as u32 + 4..rect.bottom() as u32 - 4 {
+            for x in rect.x as u32 + 4..rect.right() as u32 - 4 {
+                let pixel = image.pixel(x, y);
+                if pixel[0].abs_diff(gray.r) < 40
+                    && pixel[0] == pixel[1]
+                    && pixel[1] == pixel[2]
+                    && pixel[..3] != background
+                {
+                    count += 1;
+                }
+            }
+        }
+        count
+    };
+
+    let image = h.render();
+    let plain_rect = h.widget_rect(plain).expect("plain edit");
+    let cue_rect = h.widget_rect(cue).expect("cue edit");
+    let filled_rect = h.widget_rect(filled).expect("filled edit");
+    assert_eq!(count_non_background(&image, plain_rect), 0);
+    assert!(
+        count_non_background(&image, cue_rect) > 20,
+        "placeholder is painted"
+    );
+    assert_eq!(
+        count_dark(&image, cue_rect),
+        0,
+        "placeholder uses GrayText, not window_text"
+    );
+    assert!(count_gray(&image, cue_rect) > 10);
+    assert!(
+        count_dark(&image, filled_rect) > 20,
+        "real text stays black"
+    );
+
+    // Focused and still empty: the cue banner stays visible.
+    h.focus_widget(cue);
+    assert!(h.has_focus(cue));
+    let focused = h.render();
+    assert!(
+        count_gray(&focused, cue_rect) > 10,
+        "placeholder shows while focused"
+    );
+
+    // Typing hides the placeholder; the rendered box matches a plain edit with the same text.
+    h.type_text("ab");
+    assert_eq!(h.ui()[cue].text(), "ab");
+    h.ui()[plain].set_text("ab");
+    h.focus_widget(filled);
+    let typed = h.render();
+    for y in 0..cue_rect.height {
+        for x in 0..cue_rect.width {
+            let a = typed.pixel((cue_rect.x + x) as u32, (cue_rect.y + y) as u32);
+            let b = typed.pixel((plain_rect.x + x) as u32, (plain_rect.y + y) as u32);
+            assert_eq!(a, b, "text at {x},{y} hides the placeholder");
+        }
+    }
+}
