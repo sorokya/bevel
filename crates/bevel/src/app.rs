@@ -1420,6 +1420,7 @@ impl<M: Send + 'static> Ui<M> {
         content: W,
     ) -> (Handle<crate::DockPanel>, Handle<W>) {
         let title = panel.title().to_owned();
+        let hint = panel.hint_text().to_owned();
         let id = panel.panel_id().to_owned();
         let closable = panel.is_closable();
         let pinnable = panel.is_pinnable();
@@ -1436,6 +1437,7 @@ impl<M: Send + 'static> Ui<M> {
                 crate::widgets::dock::PanelSpec {
                     id,
                     title,
+                    hint,
                     side,
                     document,
                     closable,
@@ -1622,6 +1624,27 @@ impl<M: Send + 'static> Ui<M> {
             self.dirty = true;
         }
         for form in forms {
+            self.invalidate(form);
+        }
+    }
+
+    /// Changes a dock panel's tab/caption tooltip immediately. Silent.
+    pub fn set_panel_hint(&mut self, panel: Handle<crate::DockPanel>, hint: impl Into<String>) {
+        let hint = hint.into();
+        let Some(entry) = self.widgets.get_mut(panel.id) else {
+            return;
+        };
+        if let Some(widget) = downcast_mut::<M, crate::DockPanel>(&mut *entry.widget) {
+            widget.set_hint(hint.clone());
+        }
+        let form = entry.form;
+        self.invalidate(form);
+        if let Some(host) = self.host_owning(panel.id)
+            && let Some(entry) = self.widgets.get_mut(host)
+            && let Some(host) = downcast_mut::<M, crate::DockHost<M>>(&mut *entry.widget)
+        {
+            host.set_panel_hint(panel.id, hint);
+            let form = entry.form;
             self.invalidate(form);
         }
     }
