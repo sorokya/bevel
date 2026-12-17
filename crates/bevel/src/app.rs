@@ -1568,6 +1568,45 @@ impl<M: Send + 'static> Ui<M> {
         }
     }
 
+    /// Temporarily hides a panel without closing it. Its docked, auto-hidden
+    /// or floating state, tab order and group membership are kept for
+    /// [`unhide_panel`](Self::unhide_panel).
+    pub fn hide_panel(&mut self, panel: Handle<crate::DockPanel>) {
+        let host = self.host_owning(panel.id);
+        let mut changed = false;
+        if let Some(host) = host
+            && let Some(entry) = self.widgets.get_mut(host)
+            && let Some(host_widget) = downcast_mut::<M, crate::DockHost<M>>(&mut *entry.widget)
+        {
+            changed = host_widget.hide_panel(panel.id);
+            let form = entry.form;
+            if changed {
+                self.invalidate(form);
+            }
+        }
+        if changed
+            && let Some(form) = self.detach_floating(panel.id)
+            && let Some(form) = self.forms.get_mut(form)
+        {
+            form.closed = true;
+        }
+    }
+
+    /// Shows a panel hidden with [`hide_panel`](Self::hide_panel), restoring
+    /// its previous dock state.
+    pub fn unhide_panel(&mut self, panel: Handle<crate::DockPanel>) {
+        let host = self.host_owning(panel.id);
+        if let Some(host) = host
+            && let Some(entry) = self.widgets.get_mut(host)
+            && let Some(host_widget) = downcast_mut::<M, crate::DockHost<M>>(&mut *entry.widget)
+        {
+            if host_widget.unhide_panel(panel.id) {
+                let form = entry.form;
+                self.invalidate(form);
+            }
+        }
+    }
+
     /// Makes a panel or document the active one. Silent.
     pub fn activate_panel(&mut self, panel: Handle<crate::DockPanel>) {
         let host = self.host_owning(panel.id);
@@ -2270,6 +2309,7 @@ impl<M: Send + 'static> Ui<M> {
                 form.caption.clone_from(&title);
                 form.positioned = true;
                 form.laid_out = None;
+                form.closed = false;
             }
             self.window_moves.push(existing);
             self.request_redraw(existing);

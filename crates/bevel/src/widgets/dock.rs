@@ -635,6 +635,9 @@ struct Entry {
     dirty: bool,
     /// The pane is collapsed to its edge's auto-hide strip.
     auto_hidden: bool,
+    /// Temporarily hidden without changing its docked/auto-hidden/floating
+    /// state (used for map-only panels while a non-map document is active).
+    hidden: bool,
     /// Where its floating window is, in host coordinates.
     floating: Option<Rect>,
     /// The group it left (or is in), so closing and reopening restores its place.
@@ -1333,6 +1336,7 @@ impl<M: 'static> DockHost<M> {
             pinnable,
             dirty,
             auto_hidden: false,
+            hidden: false,
             floating: None,
             return_group: 0,
             order: 0,
@@ -1633,6 +1637,7 @@ impl<M: 'static> DockHost<M> {
         for entry in &mut self.state.entries {
             entry.closed = true;
             entry.auto_hidden = false;
+            entry.hidden = false;
             entry.floating = None;
             entry.order = u32::MAX;
         }
@@ -2046,6 +2051,81 @@ impl<M: 'static> DockHost<M> {
         true
     }
 
+    /// Temporarily hides a panel without changing its docked, auto-hidden or
+    /// floating state. Unlike closing it, showing it again restores its group,
+    /// tab order and active state unchanged.
+    pub(crate) fn hide_panel(&mut self, panel: WidgetId) -> bool {
+        let Some(entry) = self.entry_mut(panel) else {
+            return false;
+        };
+        if entry.hidden || entry.closed {
+            return false;
+        }
+        entry.hidden = true;
+        if self.flyout == Some(panel) {
+            self.clear_flyout();
+        }
+        // If the hidden pane was the active member of a group that still has a
+        // visible member, show that member; when the whole group is hidden keep
+        // the active id so showing it again restores the exact tab.
+        if let Some(group) = self.group_of_panel(panel) {
+            let active = self.state.zones[group.zone].groups[group.group].active;
+            if active == Some(panel) {
+                let replacement = self.state.zones[group.zone].groups[group.group]
+                    .members
+                    .iter()
+                    .copied()
+                    .find(|id| {
+                        *id != panel
+                            && self.entry(*id).is_some_and(|entry| {
+                                !entry.closed
+                                    && !entry.auto_hidden
+                                    && !entry.hidden
+                                    && entry.floating.is_none()
+                            })
+                    });
+                if let Some(replacement) = replacement {
+                    self.state.zones[group.zone].groups[group.group].active = Some(replacement);
+                }
+            }
+        }
+        self.actions.retain(|action| match action {
+            DockAction::Float {
+                panel: action_panel,
+                ..
+            }
+            | DockAction::Redock {
+                panel: action_panel,
+            }
+            | DockAction::Raise {
+                panel: action_panel,
+            } => *action_panel != panel,
+        });
+        self.ensure_active();
+        true
+    }
+
+    /// Shows a panel hidden with [`hide_panel`](Self::hide_panel), restoring
+    /// its docked/auto-hidden/floating state.
+    pub(crate) fn unhide_panel(&mut self, panel: WidgetId) -> bool {
+        let Some(entry) = self.entry_mut(panel) else {
+            return false;
+        };
+        if !entry.hidden {
+            return false;
+        }
+        entry.hidden = false;
+        let floating = entry.floating;
+        if floating.is_some() && !entry.closed {
+            self.queue_action(DockAction::Float {
+                panel,
+                rect: floating.expect("checked"),
+            });
+        }
+        self.ensure_active();
+        true
+    }
+
     pub(crate) fn activate_panel(&mut self, panel: WidgetId) -> bool {
         self.doc_cycle = None;
         let Some(entry) = self.entry(panel) else {
@@ -2209,7 +2289,16 @@ impl<M: 'static> DockHost<M> {
         self.queue_action(DockAction::Redock { panel });
     }
 
-    /// Whether the panel `panel` is closed, if it exists.
+    /// Whether the panel is temporarily hidden with [`hide_panel`](Self::hide_panel).
+    pub fn is_panel_hidden(&self, panel: &str) -> Option<bool> {
+        self.state
+            .entries
+            .iter()
+            .find(|entry| entry.panel_id == panel)
+            .map(|entry| entry.hidden)
+    }
+
+    /// Whether the panel is closed (removed from its group until shown again).
     pub fn is_panel_closed(&self, panel: &str) -> Option<bool> {
         self.state
             .entries
@@ -2484,7 +2573,10 @@ impl<M: 'static> DockHost<M> {
                     .iter()
                     .filter(|id| {
                         self.entry(**id).is_some_and(|entry| {
-                            !entry.closed && !entry.auto_hidden && entry.floating.is_none()
+                            !entry.closed
+                                && !entry.auto_hidden
+                                && !entry.hidden
+                                && entry.floating.is_none()
                         })
                     })
                     .count()
@@ -2892,6 +2984,7 @@ impl<M: 'static> DockHost<M> {
             .iter()
             .filter(|entry| {
                 !entry.closed
+                    && !entry.hidden
                     && entry.auto_hidden
                     && !entry.document
                     && entry.return_side.zone() == Some(zone)
@@ -3246,7 +3339,8 @@ impl<M: 'static> DockHost<M> {
                     let Some(entry) = self.entry(*id) else {
                         continue;
                     };
-                    if entry.closed || entry.auto_hidden || entry.floating.is_some() {
+                    if entry.closed || entry.auto_hidden || entry.hidden || entry.floating.is_some()
+                    {
                         continue;
                     }
                     let width = self.tab_width(&entry.title, font, style, metrics);
@@ -4322,7 +4416,7 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
             let Some(entry) = self.entry(*child) else {
                 continue;
             };
-            if entry.closed {
+            if entry.closed || entry.hidden {
                 continue;
             }
             if entry.floating.is_some() {
