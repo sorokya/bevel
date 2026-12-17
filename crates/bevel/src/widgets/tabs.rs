@@ -784,6 +784,8 @@ pub struct PageControl<M> {
     base: Base,
     strip: TabStrip,
     on_change: Option<Box<dyn Fn(usize) -> M>>,
+    /// Whether Ctrl+Tab and Ctrl+Shift+Tab switch this control's pages.
+    ctrl_tab_pages: bool,
     /// A page change made by the app, for the UI to show.
     pending: bool,
 }
@@ -816,11 +818,24 @@ impl<M: 'static> PageControl<M> {
             base: Base::with_size(289, 193),
             strip: TabStrip::default(),
             on_change: None,
+            ctrl_tab_pages: true,
             pending: false,
         }
     }
 
     common_widget_methods!();
+
+    /// Chooses whether Ctrl+Tab and Ctrl+Shift+Tab switch pages from inside this control
+    /// (on by default). Turn it off in a docked editor whose Ctrl+Tab switches documents.
+    pub fn ctrl_tab_pages(mut self, on: bool) -> Self {
+        self.ctrl_tab_pages = on;
+        self
+    }
+
+    /// Sets whether Ctrl+Tab switches pages without a builder.
+    pub fn set_ctrl_tab_pages(&mut self, on: bool) {
+        self.ctrl_tab_pages = on;
+    }
 
     /// Sends `message(page)` when the user selects a page.
     pub fn on_change(mut self, message: impl Fn(usize) -> M + 'static) -> Self {
@@ -998,6 +1013,9 @@ impl<M: 'static> WidgetImpl<M> for PageControl<M> {
     }
 
     fn dialog_key(&mut self, event: &KeyEvent, cx: &mut EventCx<'_, M>) -> bool {
+        if !self.ctrl_tab_pages {
+            return false;
+        }
         match self.strip.cycle(event) {
             Some(index) => {
                 self.change(index, true, cx);

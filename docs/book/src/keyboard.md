@@ -25,7 +25,8 @@ automatically. A scope can also set `visual_tab_order(true)` to order descendant
 laid-out position (top-to-bottom, then left-to-right) instead of `tab_order` or creation
 order. F6 and Shift+F6 cycle the dock host's panes and re-announce the active pane even when
 it was already active, so the app can move focus into it. `Ui::focus_first_in(handle)` moves
-focus to the first tab stop inside a container.
+focus to the first tab stop inside a container. `PageControl::ctrl_tab_pages(false)` leaves
+Ctrl+Tab and Ctrl+Shift+Tab for the app's document switching in a docked editor.
 
 Grids and property grids no longer consume Tab for cell navigation: arrow keys move between
 cells, Enter or F2 edits, and Tab leaves the grid for the next control.
