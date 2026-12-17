@@ -1271,6 +1271,17 @@ pub(crate) mod sealed {
         }
         /// A file drag entered the widget (`true`) or left it (`false`).
         fn files_hover(&mut self, _hovered: bool, _cx: &mut EventCx<'_, M>) {}
+        /// A file drag moved over the widget at `point` (widget-relative), entered it or left
+        /// it. The default calls [`files_hover`](Self::files_hover) without the point; a
+        /// widget that highlights the item under the pointer overrides this.
+        fn files_hover_at(
+            &mut self,
+            _point: crate::geometry::Point,
+            hovered: bool,
+            cx: &mut EventCx<'_, M>,
+        ) {
+            self.files_hover(hovered, cx);
+        }
         /// Files were dropped on the widget. Desktop platforms give paths, the browser gives
         /// names and bytes (see [`DroppedFile`](crate::DroppedFile)).
         fn files_dropped(

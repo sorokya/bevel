@@ -216,6 +216,8 @@ struct NativeDnd {
     position: Option<Point>,
     /// The widget the drag is over, for enter/leave.
     hover: Option<WidgetId>,
+    /// The point within the hovered widget, so moves within it update a drop highlight.
+    hover_point: Option<Point>,
     /// The drop was accepted and the data requested: the next `DataTransferReceived`
     /// delivers it here.
     dropped: bool,
@@ -1508,6 +1510,7 @@ impl<A: Application> Runner<A> {
             window: window_id,
             position: point,
             hover: None,
+            hover_point: None,
             dropped: false,
         });
         self.dnd_hover(event_loop, id);
@@ -1547,15 +1550,34 @@ impl<A: Application> Runner<A> {
         let actions: &[DndAction] = if accepted { &[DndAction::Copy] } else { &[] };
         let _ = event_loop.set_valid_dnd_actions(id, actions);
         let old = self.dnd.as_ref().and_then(|dnd| dnd.hover);
+        let hover_point = target.map(|(_, _, local)| local);
+        let moved = self
+            .dnd
+            .as_ref()
+            .is_some_and(|dnd| dnd.hover_point != hover_point);
         if old != widget {
             if let Some(old) = old {
-                self.ui.files_hover(old, Point::default(), false);
+                self.ui.files_hover(
+                    old,
+                    self.dnd
+                        .as_ref()
+                        .and_then(|dnd| dnd.hover_point)
+                        .unwrap_or_default(),
+                    false,
+                );
             }
             if let Some((_, widget, local)) = target {
                 self.ui.files_hover(widget, local, true);
             }
             if let Some(dnd) = &mut self.dnd {
                 dnd.hover = widget;
+                dnd.hover_point = hover_point;
+            }
+            self.ui.dirty = true;
+        } else if moved && let Some((_, widget, local)) = target {
+            self.ui.files_hover(widget, local, true);
+            if let Some(dnd) = &mut self.dnd {
+                dnd.hover_point = hover_point;
             }
             self.ui.dirty = true;
         }
@@ -1599,7 +1621,8 @@ impl<A: Application> Runner<A> {
             .map(crate::DroppedFile::from_path)
             .collect();
         if let Some(old) = dnd.hover {
-            self.ui.files_hover(old, Point::default(), false);
+            self.ui
+                .files_hover(old, dnd.hover_point.unwrap_or_default(), false);
         }
         if let Some(point) = dnd.position
             && let Some((_, widget, local)) = self.file_target(dnd.window, point)
@@ -1620,7 +1643,8 @@ impl<A: Application> Runner<A> {
             return;
         }
         if let Some(old) = dnd.hover {
-            self.ui.files_hover(old, Point::default(), false);
+            self.ui
+                .files_hover(old, dnd.hover_point.unwrap_or_default(), false);
         }
         self.ui.dirty = true;
     }

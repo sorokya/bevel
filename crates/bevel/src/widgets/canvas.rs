@@ -190,6 +190,7 @@ type MouseHandler<M> = Box<dyn Fn(MouseEvent) -> Option<M>>;
 type KeyHandler<M> = Box<dyn Fn(&KeyEvent) -> Option<M>>;
 type ResizeHandler<M> = Box<dyn Fn(Size) -> M>;
 type FilesHandler<M> = Box<dyn Fn(&[crate::DroppedFile]) -> Option<M>>;
+type FilesAtHandler<M> = Box<dyn Fn(Point, &[crate::DroppedFile]) -> Option<M>>;
 
 /// Mouse and key input turned into the app's messages: shared by Canvas and Viewport.
 pub(crate) struct Input<M> {
@@ -198,6 +199,7 @@ pub(crate) struct Input<M> {
     pub on_key: Option<KeyHandler<M>>,
     pub on_resize: Option<ResizeHandler<M>>,
     pub on_files_dropped: Option<FilesHandler<M>>,
+    pub on_files_dropped_at: Option<FilesAtHandler<M>>,
     /// The size last reported to `on_resize`.
     reported: Option<Size>,
     buttons: MouseButtons,
@@ -213,6 +215,7 @@ impl<M> Default for Input<M> {
             on_key: None,
             on_resize: None,
             on_files_dropped: None,
+            on_files_dropped_at: None,
             reported: None,
             buttons: MouseButtons::default(),
             pointer: Point::default(),
@@ -414,6 +417,17 @@ impl<M> Canvas<M> {
         self
     }
 
+    /// Sends a message when files are dropped on the canvas, with the drop point in the
+    /// canvas's own coordinates. Like [`on_files_dropped`](Self::on_files_dropped), a
+    /// handler makes the canvas a drop target; when both are set this one is used.
+    pub fn on_files_dropped_at(
+        mut self,
+        handler: impl Fn(Point, &[crate::DroppedFile]) -> Option<M> + 'static,
+    ) -> Self {
+        self.input.on_files_dropped_at = Some(Box::new(handler));
+        self
+    }
+
     /// Replaces the drawing with what `draw` records, and repaints.
     pub fn draw(&mut self, draw: impl FnOnce(&mut Drawing)) {
         self.drawing = Drawing::default();
@@ -544,18 +558,23 @@ impl<M: 'static> WidgetImpl<M> for Canvas<M> {
     }
 
     fn accepts_files(&self) -> bool {
-        self.input.on_files_dropped.is_some()
+        self.input.on_files_dropped.is_some() || self.input.on_files_dropped_at.is_some()
     }
 
     fn files_dropped(
         &mut self,
         files: &[crate::DroppedFile],
-        _point: Point,
+        point: Point,
         cx: &mut EventCx<'_, M>,
     ) {
-        if let Some(handler) = &self.input.on_files_dropped
-            && let Some(message) = handler(files)
-        {
+        let message = if let Some(handler) = &self.input.on_files_dropped_at {
+            handler(point, files)
+        } else if let Some(handler) = &self.input.on_files_dropped {
+            handler(files)
+        } else {
+            None
+        };
+        if let Some(message) = message {
             cx.emit(message);
         }
     }
