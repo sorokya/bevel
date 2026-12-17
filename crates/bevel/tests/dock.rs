@@ -1455,6 +1455,90 @@ fn a_per_tab_close_glyph_closes_that_document() {
     assert!(h.app().log.contains(&TabMsg::Close("doc2".to_owned())));
 }
 
+struct FixedTabApp {
+    host: Handle<DockHost<TabMsg>>,
+}
+
+impl Application for FixedTabApp {
+    type Message = TabMsg;
+
+    fn init(ui: &mut Ui<TabMsg>) -> Self {
+        ui.set_font(bevel::Font::from_bytes(FONT).expect("valid font"));
+        let mut form = ui.form().caption("Fixed tabs").position(4, 4).size(620, 440);
+        let host = form.add(
+            DockHost::new()
+                .tab_close_buttons(true)
+                .middle_click_closes(true)
+                .on_close(|id| TabMsg::Close(id.to_owned())),
+        );
+        form.ui().dock_document(
+            host,
+            DockPanel::new("Welcome").id("fixed").closable(false),
+            panel_content("Welcome"),
+        );
+        form.ui().dock_document(
+            host,
+            DockPanel::new("Document").id("closable"),
+            panel_content("Document"),
+        );
+        Self { host }
+    }
+
+    fn update(&mut self, _message: TabMsg, _ui: &mut Ui<TabMsg>) {}
+}
+
+#[test]
+fn non_closable_document_tab_has_no_per_tab_close_glyph() {
+    let mut h = Harness::<FixedTabApp>::new(640, 460).expect("a GPU adapter");
+    h.render();
+    let host = h.app().host;
+    assert_eq!(
+        h.ui()[host].tab_close_rect("fixed"),
+        None,
+        "non-closable tab has no close glyph"
+    );
+    let fixed = h.ui()[host].tab_rect("fixed").expect("fixed tab");
+    let closable = h.ui()[host].tab_rect("closable").expect("closable tab");
+    assert!(
+        fixed.width < closable.width,
+        "non-closable tab reserves no close-glyph space: {fixed:?} vs {closable:?}"
+    );
+    // Middle click does not close it either, while the closable tab still closes.
+    let host_rect = h.widget_rect(host).expect("host laid out");
+    let point = Point::new(
+        host_rect.x + fixed.x + fixed.width / 2,
+        host_rect.y + fixed.y + fixed.height / 2,
+    );
+    h.pointer_move(point);
+    h.mouse_button(MouseButton::Middle, true);
+    h.mouse_button(MouseButton::Middle, false);
+    assert_eq!(h.ui()[host].is_panel_closed("fixed"), Some(false));
+    let glyph = h.ui()[host]
+        .tab_close_rect("closable")
+        .expect("closable tab glyph");
+    let point = Point::new(
+        host_rect.x + glyph.x + glyph.width / 2,
+        host_rect.y + glyph.y + glyph.height / 2,
+    );
+    h.click(point);
+    assert_eq!(h.ui()[host].is_panel_closed("closable"), Some(true));
+}
+
+#[test]
+fn removing_panels_after_a_restored_layout_with_documents_keeps_the_host_consistent() {
+    let mut h = tab_harness();
+    h.render();
+    let host = h.app().host;
+    let layout = h.ui()[host].layout();
+    h.ui().apply_dock_layout(host, &layout);
+    h.render();
+    let doc = h.app().docs[0];
+    h.ui().remove_panel(doc);
+    h.render();
+    assert_eq!(h.ui()[host].panel_title("doc0"), None);
+    assert!(h.ui()[host].active_document_id().is_some());
+}
+
 #[test]
 fn titles_update_in_host_tabs_captions_auto_hide_and_floating_windows() {
     let mut h = harness();

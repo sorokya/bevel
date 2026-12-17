@@ -3012,9 +3012,10 @@ impl<M: 'static> DockHost<M> {
         font: Option<&Font>,
         style: TextStyle,
         metrics: &ThemeMetrics,
+        closable: bool,
     ) -> i32 {
         let mut width = self.tab_width(title, font, style, metrics);
-        if self.tab_close_buttons {
+        if self.tab_close_buttons && closable {
             width += doc_tab_close_size(metrics) + 2;
         }
         width
@@ -3031,7 +3032,7 @@ impl<M: 'static> DockHost<M> {
         self.tabs.clear();
         // Documents: flat top tabs, then two scroll arrows, VS2002's "Active Files"
         // drop-down (when enabled) and the one active-document close button.
-        let docs: Vec<(usize, WidgetId, String, i32)> = self
+        let docs: Vec<(usize, WidgetId, String, i32, bool)> = self
             .state
             .docs
             .iter()
@@ -3040,8 +3041,9 @@ impl<M: 'static> DockHost<M> {
                 let entry = self.entry(*id)?;
                 (!entry.closed).then(|| {
                     let caption = self.caption_for(entry);
-                    let width = self.doc_tab_width(&caption, font, style, metrics);
-                    (index, *id, caption, width)
+                    let closable = entry.closable;
+                    let width = self.doc_tab_width(&caption, font, style, metrics, closable);
+                    (index, *id, caption, width, closable)
                 })
             })
             .collect();
@@ -3097,7 +3099,7 @@ impl<M: 'static> DockHost<M> {
             loop {
                 let mut x = strip.x + metrics.tab_top;
                 let mut count = 0;
-                for (_, _, _, width) in docs.iter().skip(self.doc_first) {
+                for (_, _, _, width, _) in docs.iter().skip(self.doc_first) {
                     if x + width > tabs_right {
                         break;
                     }
@@ -3117,13 +3119,13 @@ impl<M: 'static> DockHost<M> {
         let mut x = strip.x + metrics.tab_top;
         let mut shown = 0;
         let glyph = doc_tab_close_size(metrics);
-        for (_, id, title, width) in docs.iter().skip(self.doc_first) {
+        for (_, id, title, width, closable) in docs.iter().skip(self.doc_first) {
             if x + width > tabs_right {
                 break;
             }
             let tab_height = metrics.tab_height.max(12);
             let tab_y = strip.y + metrics.tab_top;
-            let close = self.tab_close_buttons.then(|| {
+            let close = (self.tab_close_buttons && *closable).then(|| {
                 Rect::new(
                     x + width - glyph - 2,
                     tab_y + (tab_height - glyph) / 2,
