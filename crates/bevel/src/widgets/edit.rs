@@ -272,6 +272,22 @@ impl EditText {
         self.typing = typing;
     }
 
+    /// Replaces character range `start..end` with `text` as one undoable programmatic edit
+    /// and puts the caret after it. Returns whether anything changed.
+    pub fn replace_char_range(&mut self, start: usize, end: usize, text: &str) -> bool {
+        let start = start.min(self.len());
+        let end = end.min(self.len()).max(start);
+        if start == end && text.is_empty() {
+            return false;
+        }
+        self.checkpoint(false);
+        let (a, b) = (self.byte(start), self.byte(end));
+        self.text.replace_range(a..b, text);
+        self.caret = start + text.chars().count();
+        self.anchor = self.caret;
+        true
+    }
+
     /// Replaces the selection with `text`, keeping the total within `max_len` chars (0: no
     /// limit). Returns whether anything changed. `typing` groups consecutive typed characters
     /// into one undo step.

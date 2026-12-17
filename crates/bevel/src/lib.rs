@@ -376,7 +376,7 @@ pub use widget::{
     Accessible, Align, Anchors, Constraints, Container, Cursor, Handle, Role, Widget, WidgetId,
 };
 pub use widgets::{
-    Alignment, Bevel, Button, Canvas, CheckBox, CheckState, Column, ComboBox, ComboStyle,
+    Alignment, Bevel, Button, Canvas, CheckBox, CheckState, Chip, Column, ComboBox, ComboStyle,
     CompletionContext, CompletionItem, CompletionKind, CompletionStyle, CompletionTrigger,
     ComponentPalette, DateTimePicker, DateTimeValue, Decoration, DecorationStyle, DesignChange,
     DesignCreate, DesignEvent, DesignId, DesignItem, DesignKeyboard, DesignSurface, DirtyMarker,

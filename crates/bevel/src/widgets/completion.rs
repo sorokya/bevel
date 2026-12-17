@@ -16,6 +16,7 @@
 use crate::{
     color::Color,
     geometry::{Point, Rect, Size},
+    image::Image,
     paint::PaintCx,
     scroll::Scroll,
     text::{Font, TextStyle, measure},
@@ -91,7 +92,7 @@ impl CompletionKind {
 }
 
 /// One candidate in a completion list.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct CompletionItem {
     /// The name shown in the list and, unless [`insert`](Self::insert) says otherwise, the
     /// text committed into the editor.
@@ -107,6 +108,21 @@ pub struct CompletionItem {
     /// Where the caret goes inside the committed text, in characters from its start.
     /// `None` puts it at the end.
     pub caret: Option<usize>,
+    /// The picture shown in the IntelliSense glyph column instead of the kind badge (a
+    /// record's item or NPC icon, for example).
+    pub image: Option<Image>,
+    /// The text the popup filters against instead of [`text`](Self::text), for candidates
+    /// whose displayed spelling has a prefix or sigil the user is not typing (for example
+    /// `@item:gold` filtered by `gold`).
+    pub match_text: Option<String>,
+    /// The character range the item replaces when accepted; `None` replaces the word at
+    /// the caret (`base..caret`). Languages whose tokens include punctuation outside an
+    /// identifier set the whole token here.
+    pub replace: Option<(usize, usize)>,
+    /// Whether accepting the item inserts anything. A command item (for example a picker)
+    /// sets this to `false`, leaves the text alone and still reports the accepted text
+    /// through `on_completion`.
+    pub insert_on_accept: bool,
 }
 
 impl CompletionItem {
@@ -118,6 +134,10 @@ impl CompletionItem {
             detail: None,
             insert: None,
             caret: None,
+            image: None,
+            match_text: None,
+            replace: None,
+            insert_on_accept: true,
         }
     }
 
@@ -138,6 +158,30 @@ impl CompletionItem {
         self.caret = Some(offset);
         self
     }
+
+    /// The picture shown in the IntelliSense glyph column.
+    pub fn image(mut self, image: Image) -> Self {
+        self.image = Some(image);
+        self
+    }
+
+    /// The text the popup filters against instead of the displayed name.
+    pub fn match_text(mut self, text: impl Into<String>) -> Self {
+        self.match_text = Some(text.into());
+        self
+    }
+
+    /// The character range to replace on acceptance (for tokens with punctuation).
+    pub fn replace_range(mut self, start: usize, end: usize) -> Self {
+        self.replace = Some((start, end));
+        self
+    }
+
+    /// Leave the text unchanged when accepted; `on_completion` still reports the item.
+    pub fn without_insert(mut self) -> Self {
+        self.insert_on_accept = false;
+        self
+    }
 }
 
 /// What opened a completion list.
@@ -149,6 +193,8 @@ pub enum CompletionTrigger {
     Explicit,
     /// Ctrl+J (code templates).
     Template,
+    /// Typing in a position the memo opens completion at automatically.
+    Auto,
 }
 
 /// What the app's completion source gets: the text, the caret and the word being typed.
@@ -185,6 +231,8 @@ pub struct Signature {
     pub name: String,
     /// The parameters, each already formatted (`const char* text`, `int count`).
     pub parameters: Vec<String>,
+    /// An optional second line shown under the signature: documentation or a dialect note.
+    pub doc: Option<String>,
 }
 
 impl Signature {
@@ -193,12 +241,19 @@ impl Signature {
         Self {
             name: name.into(),
             parameters: Vec::new(),
+            doc: None,
         }
     }
 
     /// Adds one parameter.
     pub fn parameter(mut self, parameter: impl Into<String>) -> Self {
         self.parameters.push(parameter.into());
+        self
+    }
+
+    /// Adds the second-line documentation or dialect note.
+    pub fn doc(mut self, doc: impl Into<String>) -> Self {
+        self.doc = Some(doc.into());
         self
     }
 }
@@ -253,15 +308,19 @@ impl CompletionState {
         self.filtered.clear();
         let lower = prefix.to_lowercase();
         for (index, item) in self.items.iter().enumerate() {
-            if item.text.to_lowercase().starts_with(&lower) {
+            let text = item.match_text.as_deref().unwrap_or(&item.text);
+            if text.to_lowercase().starts_with(&lower) {
                 self.filtered.push(index);
             }
         }
-        let exact = self
-            .filtered
-            .iter()
-            .copied()
-            .find(|index| self.items[*index].text.eq_ignore_ascii_case(prefix));
+        let exact = self.filtered.iter().copied().find(|index| {
+            let item = &self.items[*index];
+            item.text.eq_ignore_ascii_case(prefix)
+                || item
+                    .match_text
+                    .as_deref()
+                    .is_some_and(|text| text.eq_ignore_ascii_case(prefix))
+        });
         let best = if prefix.is_empty() {
             self.filtered.first().copied()
         } else {
@@ -486,6 +545,7 @@ pub(crate) fn hint_size(
         ..text_style
     };
     let mut width = 0;
+    let mut has_doc = false;
     for signature in signatures {
         let mut line =
             measure(font, &signature.name, bold).width + measure(font, "()", text_style).width;
@@ -498,12 +558,21 @@ pub(crate) fn hint_size(
                 .max(measure(font, parameter, bold).width);
         }
         width = width.max(line);
+        if let Some(doc) = &signature.doc {
+            has_doc = true;
+            width = width.max(measure(font, doc, text_style).width);
+        }
     }
     let counter = measure(font, counter, text_style).width;
     if counter > 0 {
         width += DETAIL_GAP + counter;
     }
-    (Size::new(width + 6, line_height + 4), line_height)
+    let height = if has_doc {
+        line_height * 2 + 5
+    } else {
+        line_height + 4
+    };
+    (Size::new(width + 6, height), line_height)
 }
 
 /// Paints a completion list into `cx.rect`.
@@ -566,11 +635,12 @@ pub(crate) fn paint_completion(state: &CompletionState, cx: &mut PaintCx<'_>) {
                 );
             }
             CompletionStyle::IntelliSense => {
-                paint_glyph(
-                    cx,
-                    Rect::new(row_rect.x + TEXT_LEFT, y + (row - 16) / 2, 16, 16),
-                    item.kind,
-                );
+                let glyph = Rect::new(row_rect.x + TEXT_LEFT, y + (row - 16) / 2, 16, 16);
+                if let Some(image) = &item.image {
+                    cx.image(glyph, image);
+                } else {
+                    paint_glyph(cx, glyph, item.kind);
+                }
                 let left = row_rect.x + TEXT_LEFT + 16 + 3;
                 cx.text(Point::new(left, y), &item.text, color, style, None);
                 if state.any_detail
@@ -690,6 +760,20 @@ pub(crate) fn paint_hint(
         x += cx.text(Point::new(x, y), parameter, color, style, None);
     }
     cx.text(Point::new(x, y), ")", color, style, None);
+    if let Some(doc) = &signature.doc {
+        let doc_color = if themed {
+            cx.text_color_named("ToolTip.Background.Normal", scheme.gray_text)
+        } else {
+            scheme.gray_text
+        };
+        cx.text(
+            Point::new(rect.x + 3, y + cx.measure("Ag", style).height + 1),
+            doc,
+            doc_color,
+            style,
+            None,
+        );
+    }
     if !counter.is_empty() {
         let width = cx.measure(counter, style).width;
         let color = if themed {

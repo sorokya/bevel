@@ -354,6 +354,62 @@ impl Decoration {
     }
 }
 
+/// A chip drawn over a range of one logical line: a filled rounded-looking pill with an
+/// optional icon and label, used for symbolic references.
+///
+/// The memos' own text is unchanged and still editable; the chip is a display overlay that
+/// covers the underlying characters. Ranges are `(line, start_column, end_column)` in the
+/// same character coordinates as [`Decoration`]. Chips follow edits like decorations and are
+/// dropped when their marked text is deleted.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Chip {
+    /// `(logical line, first column, one past the last column)`.
+    pub range: (usize, usize, usize),
+    /// The chip's fill colour.
+    pub background: Color,
+    /// The colour of the optional label text.
+    pub foreground: Color,
+    /// An optional one-pixel border colour.
+    pub border: Option<Color>,
+    /// Optional text drawn after the icon instead of the covered source characters.
+    pub label: Option<String>,
+    /// Optional picture drawn at the chip's left edge, fitted to the line height.
+    pub image: Option<crate::image::Image>,
+}
+
+impl Chip {
+    /// A chip over `range` in `background` without a label or image.
+    pub fn new(range: (usize, usize, usize), background: Color) -> Self {
+        Self {
+            range,
+            background,
+            foreground: Color::rgb(0x000000),
+            border: None,
+            label: None,
+            image: None,
+        }
+    }
+
+    /// Sets the label text and its colour.
+    pub fn label(mut self, label: impl Into<String>, foreground: Color) -> Self {
+        self.label = Some(label.into());
+        self.foreground = foreground;
+        self
+    }
+
+    /// Sets a one-pixel border colour.
+    pub fn border(mut self, border: Color) -> Self {
+        self.border = Some(border);
+        self
+    }
+
+    /// Sets the picture drawn at the chip's left edge.
+    pub fn image(mut self, image: crate::image::Image) -> Self {
+        self.image = Some(image);
+        self
+    }
+}
+
 /// The character offset of each logical line's start in `chars`.
 fn line_starts(chars: &[char]) -> Vec<usize> {
     let mut starts = vec![0];
@@ -365,10 +421,61 @@ fn line_starts(chars: &[char]) -> Vec<usize> {
     starts
 }
 
-/// Shifts `decorations` through the edit that turned `old` into `new`. A decoration whose own
-/// text was removed is dropped; one after the edit shifts by the edit's length; one that
-/// contains an insertion grows. Ranges stay on their original logical line.
-fn shift_decorations(decorations: &mut Vec<Decoration>, old: &str, new: &str) {
+/// Shifts one `(line, start, end)` range through the edit that turned `old` into `new`. A
+/// range whose own text was removed is dropped; one after the edit shifts by the edit's
+/// length; one that contains an insertion grows. Ranges stay on their original logical line.
+#[allow(clippy::too_many_arguments)]
+fn shift_range(
+    range: (usize, usize, usize),
+    old_chars: &[char],
+    new_chars: &[char],
+    prefix: usize,
+    removed: usize,
+    inserted: usize,
+    old_lines: &[usize],
+    new_lines: &[usize],
+) -> Option<(usize, usize, usize)> {
+    let (line, start, end) = range;
+    let &line_start = old_lines.get(line)?;
+    let line_end = old_lines
+        .get(line + 1)
+        .map_or(old_chars.len(), |next| next - 1);
+    let a = (line_start + start).min(line_end);
+    let b = (line_start + end).min(line_end);
+    if removed > 0 && a < prefix + removed && b > prefix {
+        // The marked text itself (or part of it) was deleted.
+        return None;
+    }
+    let (a, b) = if removed == 0 {
+        let start_after = if a >= prefix { a + inserted } else { a };
+        let end_after = if b > prefix { b + inserted } else { b };
+        (start_after, end_after)
+    } else if a >= prefix + removed {
+        (a + inserted - removed, b + inserted - removed)
+    } else {
+        (a, b)
+    };
+    let a = a.min(new_chars.len());
+    let b = b.min(new_chars.len()).max(a);
+    let new_line = new_lines.iter().rposition(|&start| start <= a).unwrap_or(0);
+    let new_line_start = new_lines[new_line];
+    let new_line_end = new_lines
+        .get(new_line + 1)
+        .map_or(new_chars.len(), |next| next - 1);
+    let column_start = a.saturating_sub(new_line_start);
+    let column_end = b.min(new_line_end).saturating_sub(new_line_start);
+    Some((new_line, column_start, column_end))
+}
+
+/// Shifts ranges through an edit using the same prefix/suffix diff for decorations and
+/// chips.
+fn shift_ranges<T>(
+    items: &mut Vec<T>,
+    old: &str,
+    new: &str,
+    range_of: impl Fn(&T) -> (usize, usize, usize),
+    set_range: impl Fn(&mut T, (usize, usize, usize)),
+) {
     if old == new {
         return;
     }
@@ -392,41 +499,42 @@ fn shift_decorations(decorations: &mut Vec<Decoration>, old: &str, new: &str) {
     let inserted = new_chars.len() - prefix - suffix;
     let old_lines = line_starts(&old_chars);
     let new_lines = line_starts(&new_chars);
-    decorations.retain_mut(|decoration| {
-        let (line, start, end) = decoration.range;
-        let Some(&line_start) = old_lines.get(line) else {
+    items.retain_mut(|item| {
+        let Some(range) = shift_range(
+            range_of(item),
+            &old_chars,
+            &new_chars,
+            prefix,
+            removed,
+            inserted,
+            &old_lines,
+            &new_lines,
+        ) else {
             return false;
         };
-        let line_end = old_lines
-            .get(line + 1)
-            .map_or(old_chars.len(), |next| next - 1);
-        let a = (line_start + start).min(line_end);
-        let b = (line_start + end).min(line_end);
-        if removed > 0 && a < prefix + removed && b > prefix {
-            // The marked text itself (or part of it) was deleted.
-            return false;
-        }
-        let (a, b) = if removed == 0 {
-            let start_after = if a >= prefix { a + inserted } else { a };
-            let end_after = if b > prefix { b + inserted } else { b };
-            (start_after, end_after)
-        } else if a >= prefix + removed {
-            (a + inserted - removed, b + inserted - removed)
-        } else {
-            (a, b)
-        };
-        let a = a.min(new_chars.len());
-        let b = b.min(new_chars.len()).max(a);
-        let new_line = new_lines.iter().rposition(|&start| start <= a).unwrap_or(0);
-        let new_line_start = new_lines[new_line];
-        let new_line_end = new_lines
-            .get(new_line + 1)
-            .map_or(new_chars.len(), |next| next - 1);
-        let column_start = a.saturating_sub(new_line_start);
-        let column_end = b.min(new_line_end).saturating_sub(new_line_start);
-        decoration.range = (new_line, column_start, column_end);
+        set_range(item, range);
         true
     });
+}
+
+fn shift_decorations(decorations: &mut Vec<Decoration>, old: &str, new: &str) {
+    shift_ranges(
+        decorations,
+        old,
+        new,
+        |decoration| decoration.range,
+        |decoration, range| decoration.range = range,
+    );
+}
+
+fn shift_chips(chips: &mut Vec<Chip>, old: &str, new: &str) {
+    shift_ranges(
+        chips,
+        old,
+        new,
+        |chip| chip.range,
+        |chip, range| chip.range = range,
+    );
 }
 
 /// The memo's app-supplied candidate list for one completion request.
@@ -767,6 +875,70 @@ fn draw_range(
     }
 }
 
+/// Draws the inline chips on `line`: a filled pill over the range, an optional fitted icon
+/// at the left and an optional label clipped to the pill.
+fn draw_chips(
+    cx: &mut PaintCx<'_>,
+    layout: &Layout,
+    line: &VisualLine,
+    origin: Point,
+    chips: &[Chip],
+) {
+    let (logical_start, _) = layout.logical[line.logical];
+    for chip in chips {
+        let (marked_line, start, end) = chip.range;
+        if marked_line != line.logical {
+            continue;
+        }
+        let from = (logical_start + start).clamp(line.start, line.end);
+        let to = (logical_start + end).clamp(line.start, line.end);
+        if to <= from {
+            continue;
+        }
+        let x0 = origin.x + line.xs[from - line.start];
+        let x1 = origin.x + line.xs[to - line.start];
+        let width = x1 - x0;
+        if width <= 0 {
+            continue;
+        }
+        let height = (layout.line_height - 1).max(1);
+        let rect = Rect::new(x0, origin.y, width, height);
+        cx.list().fill_rect(rect, chip.background);
+        if let Some(border) = chip.border {
+            cx.list().hline(rect.x, rect.y, rect.width, border);
+            cx.list()
+                .hline(rect.x, rect.bottom() - 1, rect.width, border);
+            cx.list()
+                .fill_rect(Rect::new(rect.x, rect.y, 1, rect.height), border);
+            cx.list()
+                .fill_rect(Rect::new(rect.right() - 1, rect.y, 1, rect.height), border);
+        }
+        let mut text_x = x0 + 2;
+        let icon_size = (layout.line_height - 4).clamp(6, 16);
+        if let Some(image) = &chip.image {
+            let icon = Rect::new(
+                x0 + 1,
+                origin.y + (layout.line_height - icon_size) / 2,
+                icon_size,
+                icon_size,
+            );
+            cx.image(icon, image);
+            text_x = icon.right() + 2;
+        }
+        if let Some(label) = &chip.label {
+            cx.list().push_clip(rect);
+            cx.text(
+                Point::new(text_x, origin.y),
+                label,
+                chip.foreground,
+                TextStyle::default(),
+                None,
+            );
+            cx.list().pop_clip();
+        }
+    }
+}
+
 /// Draws `line`'s compiler-style marks. The squiggle is the 2002 IDE shape: a one-pixel
 /// zigzag with a two-pixel period, in the two rows under the glyph baseline.
 fn draw_decorations(
@@ -1049,6 +1221,10 @@ pub struct Memo<M> {
     decorations: RefCell<Vec<Decoration>>,
     /// The text the decorations were last adjusted against, for shifting them through edits.
     decorations_text: RefCell<String>,
+    /// Inline chips (pills with optional icons and labels) over parts of logical lines.
+    chips: RefCell<Vec<Chip>>,
+    /// The text the chips were last adjusted against.
+    chips_text: RefCell<String>,
     /// The app's per-point tooltip source.
     hover_hint: Option<HoverHint>,
     /// Tab stops, in space widths (Win32's edit control defaults to eight).
@@ -1067,6 +1243,9 @@ pub struct Memo<M> {
     /// Open the candidate list after typing an identifier character, not only on '.' or
     /// Ctrl+Space. Off by default.
     auto_completion: bool,
+    /// Extra characters that open the candidate list automatically when `auto_completion`
+    /// is on (for example `(`, `,` or `:` in a controlled language).
+    auto_completion_triggers: Vec<char>,
     /// Whether Enter accepts the selected completion item (on by default; a command line
     /// turns it off so Enter can run the command).
     completion_enter: bool,
@@ -1164,7 +1343,9 @@ impl<M: 'static> Memo<M> {
             mark_images: Vec::new(),
             line_highlights: Vec::new(),
             decorations: RefCell::new(Vec::new()),
-            decorations_text: RefCell::new(text_initial),
+            decorations_text: RefCell::new(text_initial.clone()),
+            chips: RefCell::new(Vec::new()),
+            chips_text: RefCell::new(text_initial),
             hover_hint: None,
             tab_stops: TAB_STOPS,
             highlighter: None,
@@ -1174,6 +1355,7 @@ impl<M: 'static> Memo<M> {
             completion_rows: DEFAULT_ROWS,
             completion_font: None,
             auto_completion: false,
+            auto_completion_triggers: Vec::new(),
             completion_enter: true,
             completion: None,
             on_completion: None,
@@ -1415,6 +1597,30 @@ impl<M: 'static> Memo<M> {
         self.decorations.get_mut().clear();
     }
 
+    /// Marks ranges of logical lines with inline chips: filled pills with optional icons and
+    /// labels drawn over the underlying text. Replaces the previous set; chips follow edits
+    /// like decorations.
+    pub fn with_chips(mut self, chips: Vec<Chip>) -> Self {
+        self.set_chips(chips);
+        self
+    }
+
+    /// Sets the inline chips, silently.
+    pub fn set_chips(&mut self, chips: Vec<Chip>) {
+        *self.chips.get_mut() = chips;
+        self.chips_text.replace(self.text.text().to_owned());
+    }
+
+    /// A copy of the current chips, after any edits have shifted them.
+    pub fn chips(&self) -> Vec<Chip> {
+        self.chips.borrow().clone()
+    }
+
+    /// Removes every inline chip.
+    pub fn clear_chips(&mut self) {
+        self.chips.get_mut().clear();
+    }
+
     /// Supplies a per-point tooltip: the callback receives the text and the character index
     /// under the pointer and returns the hint to show, or `None`. It replaces the widget's
     /// plain [`hint`](Self::hint) while the pointer is over the text. The memo knows nothing
@@ -1563,6 +1769,19 @@ impl<M: 'static> Memo<M> {
         self.auto_completion = auto;
     }
 
+    /// The extra punctuation characters that open the completion list automatically when
+    /// `auto_completion` is on (for example `"(:, @"` in an editor that opens pickers at
+    /// argument positions).
+    pub fn auto_completion_triggers(mut self, triggers: impl AsRef<str>) -> Self {
+        self.auto_completion_triggers = triggers.as_ref().chars().collect();
+        self
+    }
+
+    /// Sets the extra characters that open completion automatically.
+    pub fn set_auto_completion_triggers(&mut self, triggers: impl AsRef<str>) {
+        self.auto_completion_triggers = triggers.as_ref().chars().collect();
+    }
+
     /// Whether Enter accepts the selected completion item (the default). A command line
     /// turns this off so Enter runs the typed command; Tab, a double-click and the arrow
     /// keys still navigate and accept the list.
@@ -1637,6 +1856,14 @@ impl<M: 'static> Memo<M> {
             .map(|hint| (hint.selected, hint.signatures.len()))
     }
 
+    /// The documentation / dialect note of the shown hint's overload, when one is open.
+    pub fn hint_doc(&self) -> Option<&str> {
+        let hint = self.hint.as_ref()?;
+        hint.signatures
+            .get(hint.selected)
+            .and_then(|signature| signature.doc.as_deref())
+    }
+
     /// Colours the text line by line. `highlight` is called with one logical line (without
     /// its `\n`) and fills `spans` with the styled character ranges it wants; one colour or
     /// weight per range. The result is cached per line and recomputed only for lines that
@@ -1707,7 +1934,9 @@ impl<M: 'static> Memo<M> {
         let text = normalize(&text);
         self.text.set_text(&text);
         self.decorations.get_mut().clear();
-        self.decorations_text.replace(text);
+        self.decorations_text.replace(text.clone());
+        self.chips.get_mut().clear();
+        self.chips_text.replace(text);
         self.text.set_caret(0, false);
         self.sticky = None;
         self.preedit.clear();
@@ -1797,6 +2026,89 @@ impl<M: 'static> Memo<M> {
         self.caret_dirty.set(true);
         self.completion = None;
         self.hint = None;
+    }
+
+    /// The caret's byte offset in [`text`](Self::text).
+    pub fn caret_byte(&self) -> usize {
+        byte_at(self.text.text(), self.text.caret())
+    }
+
+    /// Moves the caret to byte offset `byte`, clamped to a character boundary, without
+    /// sending a message.
+    pub fn set_caret_byte(&mut self, byte: usize) {
+        let text = self.text.text();
+        let mut byte = byte.min(text.len());
+        while byte > 0 && !text.is_char_boundary(byte) {
+            byte -= 1;
+        }
+        let index = text[..byte].chars().count();
+        self.set_caret(index);
+    }
+
+    /// The byte offset of character index `index`.
+    pub fn byte_at_char(&self, index: usize) -> usize {
+        byte_at(self.text.text(), index)
+    }
+
+    /// The character index containing byte offset `byte` (rounded down to a boundary).
+    pub fn char_at_byte(&self, byte: usize) -> usize {
+        let text = self.text.text();
+        let mut byte = byte.min(text.len());
+        while byte > 0 && !text.is_char_boundary(byte) {
+            byte -= 1;
+        }
+        text[..byte].chars().count()
+    }
+
+    /// Replaces byte range `start..end` with `replacement` as one programmatic edit that
+    /// keeps the undo step (unlike [`set_text`](Self::set_text)), puts the caret after the
+    /// replacement and sends no message. `\r\n` in the replacement is normalized to `\n`.
+    pub fn replace_byte_range(&mut self, start: usize, end: usize, replacement: &str) {
+        let old = self.text.text().to_owned();
+        let mut start = start.min(old.len());
+        while start > 0 && !old.is_char_boundary(start) {
+            start -= 1;
+        }
+        let mut end = end.min(old.len());
+        while end > 0 && !old.is_char_boundary(end) {
+            end -= 1;
+        }
+        let end = end.max(start);
+        let replacement = normalize(replacement);
+        let start_char = old[..start].chars().count();
+        let end_char = old[..end].chars().count();
+        if self
+            .text
+            .replace_char_range(start_char, end_char, &replacement)
+        {
+            let new = self.text.text().to_owned();
+            self.sync_after_edit(&old, &new);
+            self.sticky = None;
+            self.preedit.clear();
+            self.caret_dirty.set(true);
+            self.highlight.get_mut().lines.clear();
+            self.completion = None;
+            self.hint = None;
+        }
+    }
+
+    /// Runs the decoration/chip shift and cache bookkeeping shared by user and programmatic
+    /// edits.
+    fn sync_after_edit(&self, old: &str, new: &str) {
+        {
+            let decorations_text = self.decorations_text.borrow().clone();
+            if decorations_text != new {
+                shift_decorations(&mut self.decorations.borrow_mut(), old, new);
+                self.decorations_text.replace(new.to_owned());
+            }
+        }
+        {
+            let chips_text = self.chips_text.borrow().clone();
+            if chips_text != new {
+                shift_chips(&mut self.chips.borrow_mut(), old, new);
+                self.chips_text.replace(new.to_owned());
+            }
+        }
     }
 
     /// The selection as an ordered char range.
@@ -1910,14 +2222,16 @@ impl<M: 'static> Memo<M> {
 
     fn changed(&self, cx: &mut EventCx<'_, M>) {
         let text = self.text.text().to_owned();
-        {
-            let old = self.decorations_text.borrow();
-            if *old != text {
-                let mut decorations = self.decorations.borrow_mut();
-                shift_decorations(&mut decorations, &old, &text);
-            }
+        let old = self.decorations_text.borrow().clone();
+        if old != text {
+            shift_decorations(&mut self.decorations.borrow_mut(), &old, &text);
+            self.decorations_text.replace(text.clone());
         }
-        self.decorations_text.replace(text);
+        let old_chips = self.chips_text.borrow().clone();
+        if old_chips != text {
+            shift_chips(&mut self.chips.borrow_mut(), &old_chips, &text);
+            self.chips_text.replace(text.clone());
+        }
         if let Some(message) = &self.on_change {
             cx.emit(message(self.text.text().to_owned()));
         }
@@ -2057,18 +2371,27 @@ impl<M: 'static> Memo<M> {
             return;
         };
         let inserted = item.insert.clone().unwrap_or_else(|| item.text.clone());
+        if !item.insert_on_accept {
+            cx.close_popup();
+            if let Some(message) = &self.on_completion {
+                cx.emit(message(inserted));
+            }
+            cx.request_redraw();
+            return;
+        }
         let caret = self.text.caret();
-        if caret < state.base {
+        let (replace_start, replace_end) = item.replace.unwrap_or((state.base, caret));
+        if replace_end < replace_start || replace_start > self.text.len() {
             cx.close_popup();
             return;
         }
-        self.text.select(state.base, caret);
+        self.text.select(replace_start, replace_end);
         if self.text.insert(&inserted, self.max_length, false) {
             let inside = item
                 .caret
                 .unwrap_or_else(|| inserted.chars().count())
                 .min(inserted.chars().count());
-            self.text.set_caret(state.base + inside, false);
+            self.text.set_caret(replace_start + inside, false);
             self.sticky = None;
             self.changed(cx);
             self.reveal_now(cx.font, cx.style, cx);
@@ -2697,6 +3020,7 @@ impl<M: 'static> Memo<M> {
         };
         let text_width = frame.text.width.max(1);
         let decorations = self.decorations.borrow();
+        let chips = self.chips.borrow();
 
         cx.list().push_clip(frame.text.translate(origin));
         for (index, line) in layout.lines.iter().enumerate().take(last).skip(first) {
@@ -2812,6 +3136,7 @@ impl<M: 'static> Memo<M> {
                     }
                 }
             }
+            draw_chips(cx, layout, line, origin_line, &chips);
             draw_decorations(cx, layout, line, origin_line, &decorations);
         }
 
@@ -3455,9 +3780,13 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
         // A typed `.`, `->` or `(` asks for code insight; other characters filter an open
         // list by the word now at the caret.
         let last = text.chars().last();
+        let auto_trigger = last.is_some_and(|c| self.auto_completion_triggers.contains(&c));
         if typed && last == Some('(') {
             let open = self.text.caret().saturating_sub(1);
             self.open_hint(open, cx);
+            if self.auto_completion && auto_trigger {
+                self.open_completion(CompletionTrigger::Auto, cx);
+            }
         } else if typed
             && (last == Some('.')
                 || (last == Some('>') && {
@@ -3468,10 +3797,14 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
         {
             self.open_completion(CompletionTrigger::Dot, cx);
         } else if typed && last.is_some_and(|c| !(c.is_alphanumeric() || c == '_')) {
-            // A non-identifier character ends the word: the list goes away, as CB5's does.
-            self.close_completion(cx);
+            if self.auto_completion && auto_trigger {
+                self.open_completion(CompletionTrigger::Auto, cx);
+            } else {
+                // A non-identifier character ends the word: the list goes away, as CB5's does.
+                self.close_completion(cx);
+            }
         } else if typed && self.auto_completion && self.completion.is_none() {
-            self.open_completion(CompletionTrigger::Explicit, cx);
+            self.open_completion(CompletionTrigger::Auto, cx);
         } else {
             self.update_completion(cx);
         }
