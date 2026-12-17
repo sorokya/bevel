@@ -59,6 +59,14 @@ text control's editing keys: tool letters (B/E/G/I/S), Ctrl+C/X/V, Ctrl+Z and Es
 focused view inside a dock, and a key its handler declines still falls through to the menu
 and the form's `on_key`.
 
+## Drop-down panels
+
+`DropDownPanel` is a push button with a drop-down arrow that opens a popup panel below it.
+The panel content is a `Drawing` just like a canvas, supplied with `draw(|d| { … })`, and
+clicks inside the panel arrive through `on_click(|point| Msg::… )` with popup-local
+coordinates. The popup uses bevel's normal placement and dismissal rules (it flips above near
+the bottom edge and closes on Esc, a click outside or focus loss).
+
 ## Viewport and wgpu
 
 A `Viewport` owns a `ViewportRenderer` and shows the texture it renders. bevel calls
