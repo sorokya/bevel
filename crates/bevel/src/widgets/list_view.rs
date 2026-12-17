@@ -297,6 +297,21 @@ impl<M> std::fmt::Debug for ListView<M> {
     }
 }
 
+/// Blends `tint` into `base` for the classic large-icon selection fill.
+fn blend_selection(
+    base: crate::color::Color,
+    tint: crate::color::Color,
+    weight: f32,
+) -> crate::color::Color {
+    let mix = |a: u8, b: u8| (f32::from(a) + (f32::from(b) - f32::from(a)) * weight).round() as u8;
+    crate::color::Color::new(
+        mix(base.r, tint.r),
+        mix(base.g, tint.g),
+        mix(base.b, tint.b),
+        0xff,
+    )
+}
+
 impl<M: 'static> ListView<M> {
     /// An empty 250×150 list view (VCL's default size).
     ///
@@ -1380,6 +1395,19 @@ impl<M: 'static> ListView<M> {
                 (sel_back, sel_text)
             };
             let caret = self.focused && self.core.caret.map_or(item == 0, |c| c == item);
+            if highlighted {
+                // Classic large-icon selection: a soft fill and outline around
+                // the whole cell, not just the caption text.
+                let cell = Rect::new(x + 1, y + 1, (cell_w - 2).max(0), (cell_h - 2).max(0));
+                let strong = self.focused || drop_here;
+                let fill = if strong {
+                    blend_selection(s.window, s.highlight, 0.20)
+                } else {
+                    s.button_face
+                };
+                cx.list().fill_rect(cell, fill);
+                cx.frame_rect(cell, if strong { s.highlight } else { s.button_shadow });
+            }
             if let (Some(list), Some(index)) = (self.images.as_ref(), entry.image) {
                 let size = list.image_size();
                 let dest = Rect::new(
