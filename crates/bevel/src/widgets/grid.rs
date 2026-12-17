@@ -1013,6 +1013,7 @@ impl<M: 'static> Grid<M> {
         let bar = metrics.scrollbar_size;
         let inner =
             Rect::from_origin_size(Point::default(), size).inset(metrics.field_border.max(0));
+        let inner = Rect::new(inner.x, inner.y, inner.width.max(0), inner.height.max(0));
         let header_h = if self.show_header {
             self.row_height_at(0)
                 .max(measure(font, "Ag", TextStyle::default()).height)
@@ -1033,13 +1034,13 @@ impl<M: 'static> Grid<M> {
             hbar = width > w;
             vbar = height > h;
         }
-        let client_w = inner.width - if vbar { bar } else { 0 };
-        let client_h = inner.height - if hbar { bar } else { 0 };
+        let client_w = (inner.width - if vbar { bar } else { 0 }).max(0);
+        let client_h = (inner.height - if hbar { bar } else { 0 }).max(0);
         Layout {
             header: Rect::new(
                 inner.x + indicator_w,
                 inner.y,
-                client_w - indicator_w,
+                (client_w - indicator_w).max(0),
                 header_h,
             ),
             corner: Rect::new(inner.x, inner.y, indicator_w, header_h),
@@ -1047,13 +1048,13 @@ impl<M: 'static> Grid<M> {
                 inner.x,
                 inner.y + header_h,
                 indicator_w,
-                client_h - header_h,
+                (client_h - header_h).max(0),
             ),
             cells: Rect::new(
                 inner.x + indicator_w,
                 inner.y + header_h,
-                client_w - indicator_w,
-                client_h - header_h,
+                (client_w - indicator_w).max(0),
+                (client_h - header_h).max(0),
             ),
             vbar: vbar.then(|| {
                 Rect::new(
@@ -1090,12 +1091,14 @@ impl<M: 'static> Grid<M> {
     }
 
     fn ensure_cell_visible(&mut self, row: usize, col: usize, view: Rect) {
-        let top = self.row_top(row);
-        let bottom = top + self.row_height_at(row);
-        if top < self.scroll.pos() {
-            self.scroll.set_pos(top);
-        } else if bottom > self.scroll.pos() + view.height {
-            self.scroll.set_pos(bottom - view.height);
+        if view.height > 0 {
+            let top = self.row_top(row);
+            let bottom = top + self.row_height_at(row);
+            if top < self.scroll.pos() {
+                self.scroll.set_pos(top);
+            } else if bottom > self.scroll.pos() + view.height {
+                self.scroll.set_pos(bottom - view.height);
+            }
         }
         let mut left = 0;
         for (index, column) in self.columns.iter().enumerate() {

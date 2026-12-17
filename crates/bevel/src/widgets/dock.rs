@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     app::{PointerTarget, Ui},
     color::Color,
+    command_bar::CommandBarStyle,
     geometry::{Point, Rect, Size},
     input::{Key, KeyEvent, MouseButton},
     menu::{Menu, MenuItem},
@@ -199,6 +200,8 @@ pub struct DockPanel {
     clicks: u8,
     /// The title changed since the host last synced its tab and floating caption.
     title_changed: bool,
+    /// Optional tooltip shown on the panel's tab or caption.
+    hint: String,
 }
 
 impl DockPanel {
@@ -233,6 +236,7 @@ impl DockPanel {
             dragging: false,
             clicks: 1,
             title_changed: false,
+            hint: String::new(),
         }
     }
 
@@ -270,6 +274,22 @@ impl DockPanel {
     /// The panel's caption or tab text.
     pub fn title(&self) -> &str {
         &self.title
+    }
+
+    /// Sets the tooltip shown when the pointer rests on the panel's tab or caption.
+    pub fn hint(mut self, hint: impl Into<String>) -> Self {
+        self.hint = hint.into();
+        self
+    }
+
+    /// Changes the tab/caption tooltip without sending a message.
+    pub fn set_hint(&mut self, hint: impl Into<String>) {
+        self.hint = hint.into();
+    }
+
+    /// The panel's optional tab/caption tooltip.
+    pub fn hint_text(&self) -> &str {
+        &self.hint
     }
 
     /// The panel's stable layout id.
@@ -620,6 +640,8 @@ struct Entry {
     /// The group it left (or is in), so closing and reopening restores its place.
     return_group: usize,
     order: u32,
+    /// Optional tooltip shown when the pointer rests on the tab or caption.
+    hint: String,
 }
 
 impl Entry {
@@ -935,6 +957,7 @@ type OrderMessage<M> = Box<dyn Fn(&[&str]) -> M>;
 pub(crate) struct PanelSpec {
     pub id: String,
     pub title: String,
+    pub hint: String,
     pub side: DockSide,
     pub document: bool,
     pub closable: bool,
@@ -1222,6 +1245,7 @@ impl<M: 'static> DockHost<M> {
         let PanelSpec {
             id: panel_id,
             title,
+            hint,
             side,
             document,
             closable,
@@ -1245,6 +1269,7 @@ impl<M: 'static> DockHost<M> {
             floating: None,
             return_group: 0,
             order: 0,
+            hint,
         };
         if document {
             self.state.docs.push(id);
@@ -2018,6 +2043,23 @@ impl<M: 'static> DockHost<M> {
             .iter()
             .find(|entry| entry.panel_id == panel)
             .map(|entry| entry.dirty)
+    }
+
+    /// Changes a panel's tab/caption tooltip (silent).
+    pub(crate) fn set_panel_hint(&mut self, panel: WidgetId, hint: String) {
+        if let Some(entry) = self.entry_mut(panel) {
+            entry.hint = hint;
+        }
+    }
+
+    /// The tooltip of a panel's tab/caption, if one was set.
+    pub fn panel_hint(&self, panel: &str) -> Option<&str> {
+        self.state
+            .entries
+            .iter()
+            .find(|entry| entry.panel_id == panel)
+            .map(|entry| entry.hint.as_str())
+            .filter(|hint| !hint.is_empty())
     }
 
     /// Marks a document modified (silent). [`Ui::set_panel_dirty`](crate::Ui::set_panel_dirty)
@@ -3848,6 +3890,29 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
 
     fn is_dock_host(&self) -> bool {
         true
+    }
+
+    fn hint_at_owned(
+        &self,
+        point: crate::geometry::Point,
+        _font: Option<&Font>,
+        _style: TextStyle,
+        _metrics: &ThemeMetrics,
+        _command_bar: CommandBarStyle,
+    ) -> Option<String> {
+        if let Some(tab) = self.tabs.iter().find(|tab| tab.rect.contains(point))
+            && let Some(entry) = self.entry(tab.panel)
+            && !entry.hint.is_empty()
+        {
+            return Some(entry.hint.clone());
+        }
+        if let Some(tab) = self.auto_tabs.iter().find(|tab| tab.rect.contains(point))
+            && let Some(entry) = self.entry(tab.panel)
+            && !entry.hint.is_empty()
+        {
+            return Some(entry.hint.clone());
+        }
+        None
     }
 
     fn focusable(&self) -> bool {
