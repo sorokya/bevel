@@ -1211,17 +1211,74 @@ impl<M: 'static> DockHost<M> {
         self.doc_mru.insert(0, id);
     }
 
-    /// Keeps the most-recently-used list in step with the open documents, with the active
-    /// document first.
+    /// Drops closed documents from the activation history.
     fn sync_mru(&mut self) {
-        self.doc_mru.retain(|id| self.state.docs.contains(id));
-        for id in &self.state.docs {
-            if !self.doc_mru.contains(id) {
-                self.doc_mru.push(*id);
+        let open: Vec<WidgetId> = self
+            .state
+            .docs
+            .iter()
+            .copied()
+            .filter(|id| self.entry(*id).is_some_and(|entry| !entry.closed))
+            .collect();
+        self.doc_mru.retain(|id| open.contains(id));
+    }
+
+    /// The document cycle order: the active document, then the previously active
+    /// documents (MRU), then any document that has not been activated yet in tab order.
+    fn document_cycle_order(&self) -> Vec<WidgetId> {
+        let open: Vec<WidgetId> = self
+            .state
+            .docs
+            .iter()
+            .copied()
+            .filter(|id| self.entry(*id).is_some_and(|entry| !entry.closed))
+            .collect();
+        let mut order = Vec::with_capacity(open.len());
+        if let Some(active) = self.state.active_doc
+            && open.contains(&active)
+        {
+            order.push(active);
+        }
+        for id in &self.doc_mru {
+            if open.contains(id) && !order.contains(id) {
+                order.push(*id);
             }
         }
-        if let Some(active) = self.state.active_doc {
-            self.note_recent(active);
+        for id in &open {
+            if !order.contains(id) {
+                order.push(*id);
+            }
+        }
+        order
+    }
+
+    /// Chooses which document becomes active when `closed` is removed: the most
+    /// recently used remaining document, else the tab to its left (or the right
+    /// one when it was the first tab).
+    fn replacement_active_document(&self, closed: WidgetId) -> Option<WidgetId> {
+        let remaining: Vec<WidgetId> = self
+            .state
+            .docs
+            .iter()
+            .copied()
+            .filter(|id| *id != closed)
+            .collect();
+        if remaining.is_empty() {
+            return None;
+        }
+        if let Some(id) = self
+            .doc_mru
+            .iter()
+            .copied()
+            .find(|id| remaining.contains(id))
+        {
+            return Some(id);
+        }
+        let old_index = self.state.docs.iter().position(|id| *id == closed)?;
+        if old_index > 0 {
+            remaining.get(old_index - 1).copied()
+        } else {
+            remaining.first().copied()
         }
     }
 
@@ -1283,7 +1340,6 @@ impl<M: 'static> DockHost<M> {
         };
         if document {
             self.state.docs.push(id);
-            self.doc_mru.push(id);
             if self.state.active_doc.is_none() {
                 self.state.active_doc = Some(id);
             }
@@ -1897,7 +1953,18 @@ impl<M: 'static> DockHost<M> {
     /// Removes a destroyed panel from the host state: entries, groups, documents, the
     /// saved initial arrangement, flyout/drag references and queued window actions. Silent.
     pub(crate) fn remove_panel(&mut self, panel: WidgetId) -> bool {
+        let was_active = self.state.active_doc == Some(panel);
+        let replacement = if was_active {
+            self.replacement_active_document(panel)
+        } else {
+            None
+        };
         let removed = self.state.remove_panel(panel);
+        if was_active && removed {
+            self.state.active_doc = replacement
+                .filter(|id| self.state.docs.contains(id))
+                .or_else(|| self.state.docs.first().copied());
+        }
         if let Some(initial) = &mut self.initial {
             initial.remove_panel(panel);
         }
@@ -2202,6 +2269,14 @@ impl<M: 'static> DockHost<M> {
             .filter_map(|id| self.entry(*id))
             .filter(|entry| !entry.closed)
             .map(|entry| entry.panel_id.as_str())
+            .collect()
+    }
+
+    /// The open documents' stable ids in most-recently-used order, active first.
+    pub fn document_mru_order(&self) -> Vec<&str> {
+        self.document_cycle_order()
+            .into_iter()
+            .filter_map(|id| self.entry(id).map(|entry| entry.panel_id.as_str()))
             .collect()
     }
 
@@ -2744,10 +2819,19 @@ impl<M: 'static> DockHost<M> {
             }
             zone.groups.retain(Group::visible);
         }
+        let was_active = self.state.active_doc == Some(panel);
+        let replacement = if was_active {
+            self.replacement_active_document(panel)
+        } else {
+            None
+        };
         self.state.docs.retain(|id| *id != panel);
+        self.doc_mru.retain(|id| *id != panel);
         self.doc_cycle = None;
-        if self.state.active_doc == Some(panel) {
-            self.state.active_doc = self.state.docs.first().copied();
+        if was_active {
+            self.state.active_doc = replacement
+                .filter(|id| self.state.docs.contains(id))
+                .or_else(|| self.state.docs.first().copied());
         }
         if !self.active_group_valid() {
             self.active_group = None;
@@ -4695,16 +4779,8 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
         if document_cycle && m.ctrl && !m.alt && !self.state.docs.is_empty() {
             if self.doc_cycle.is_none() {
                 self.sync_mru();
-                let active = self.state.active_doc.unwrap_or(self.state.docs[0]);
-                let cursor = self
-                    .doc_mru
-                    .iter()
-                    .position(|id| *id == active)
-                    .unwrap_or(0);
-                self.doc_cycle = Some(DocCycle {
-                    order: self.doc_mru.clone(),
-                    cursor,
-                });
+                let order = self.document_cycle_order();
+                self.doc_cycle = Some(DocCycle { order, cursor: 0 });
             }
             let Some(cycle) = self.doc_cycle.as_mut() else {
                 return false;
@@ -4730,6 +4806,7 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
             cycle.cursor = cursor;
             let id = cycle.order[cursor];
             self.state.active_doc = Some(id);
+            self.note_recent(id);
             self.active_group = None;
             if let Some(entry) = self.entry(id)
                 && let Some(message) = &self.on_activate

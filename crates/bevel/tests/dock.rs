@@ -1396,6 +1396,75 @@ fn ctrl_tab_walks_the_most_recently_used_order() {
 }
 
 #[test]
+fn closing_a_document_activates_mru_then_neighbour_never_first_tab() {
+    // A fresh strip has no activation history: closing the first tab picks the right neighbour.
+    let mut first = tab_harness();
+    let first_host = first.app().host;
+    let first_docs = first.app().docs.clone();
+    first.ui().remove_panel(first_docs[0]);
+    assert_eq!(
+        first.ui()[first_host].active_document_id(),
+        Some("doc1")
+    );
+
+    // With only the closed document ever activated there is still no remaining MRU
+    // history, so closing a middle tab picks its left neighbour.
+    let mut middle = tab_harness();
+    let middle_host = middle.app().host;
+    let middle_docs = middle.app().docs.clone();
+    middle.ui().activate_panel(middle_docs[4]);
+    middle.ui().remove_panel(middle_docs[4]);
+    assert_eq!(
+        middle.ui()[middle_host].active_document_id(),
+        Some("doc3"),
+        "no remaining MRU history falls back to the tab to the left"
+    );
+
+    let mut h = tab_harness();
+    let host = h.app().host;
+    let docs = h.app().docs.clone();
+    // Build MRU history: doc1, then doc4, then doc5 is active.
+    h.ui().activate_panel(docs[1]);
+    h.ui().activate_panel(docs[4]);
+    h.ui().activate_panel(docs[5]);
+    h.ui().remove_panel(docs[5]);
+    assert_eq!(
+        h.ui()[host].active_document_id(),
+        Some("doc4"),
+        "the most recently used remaining document wins over the left neighbour"
+    );
+    // Closing a non-active tab leaves the active document alone.
+    h.ui().remove_panel(docs[1]);
+    assert_eq!(h.ui()[host].active_document_id(), Some("doc4"));
+    h.ui().remove_panel(docs[2]);
+    assert_eq!(h.ui()[host].active_document_id(), Some("doc4"));
+    // The earlier MRU documents have since closed, so nothing is left in the
+    // history and the active tab falls back to its left neighbour.
+    h.ui().remove_panel(docs[4]);
+    assert_eq!(
+        h.ui()[host].active_document_id(),
+        Some("doc3"),
+        "closing the active tab with no remaining MRU history picks its left neighbour"
+    );
+
+    // Ctrl+Tab uses the same MRU order and records the visited document.
+    h.ui().activate_panel(docs[6]);
+    h.ui().activate_panel(docs[7]);
+    h.ui().activate_panel(docs[8]);
+    let order = h.ui()[host].document_mru_order();
+    assert_eq!(order[..3], ["doc8", "doc7", "doc6"]);
+    h.ui().focus(host);
+    h.press_key(Key::Tab, Modifiers::CTRL);
+    assert_eq!(h.ui()[host].active_document_id(), Some("doc7"));
+    h.ui().remove_panel(docs[7]);
+    assert_eq!(
+        h.ui()[host].active_document_id(),
+        Some("doc8"),
+        "closing a document reached with Ctrl+Tab returns to the previous MRU document"
+    );
+}
+
+#[test]
 fn ctrl_f4_closes_the_active_document() {
     let mut h = tab_harness();
     let host = h.app().host;
