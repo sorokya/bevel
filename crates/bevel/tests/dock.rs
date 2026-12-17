@@ -7,7 +7,8 @@
 use bevel::{
     Application, Bevel, ComboBox, ComboStyle, DirtyMarker, DockHost, DockLayout, DockPanel,
     DockPanelState, DockSide, Edit, FormId, Handle, Key, Label, Memo, Menu, MenuItem, Modifiers,
-    MouseButton, Panel, Point, Rect, Ui, testing::Harness,
+    MouseButton, Panel, Point, Rect, Ui,
+    testing::{Harness, Image},
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -113,6 +114,75 @@ fn absolute(harness: &Harness<DockApp>, host: Point) -> Point {
         .widget_rect(harness.app().host)
         .expect("the host is laid out");
     rect.origin() + host
+}
+
+fn pin_panel(harness: &mut Harness<DockApp>, panel: &str) {
+    let host = harness.app().host;
+    harness.render();
+    let pin = harness.ui()[host]
+        .pin_rect(panel)
+        .unwrap_or_else(|| panic!("{panel} has a pin"));
+    harness.click(absolute(harness, pin.origin()) + Point::new(pin.width / 2, pin.height / 2));
+    assert_eq!(
+        harness.ui()[host].panel_state(panel),
+        Some(DockPanelState::AutoHidden),
+        "{panel} collapses to the auto-hide strip"
+    );
+}
+
+/// The horizontal span of dark (icon and text) pixels inside `rect`, in device pixels.
+fn ink_span_x(image: &Image, rect: Rect, scale: i32) -> Option<(i32, i32)> {
+    // Inset by one logical pixel so the strip's own edge line does not count as ink.
+    let x0 = (rect.x + 1) * scale;
+    let x1 = (rect.right() - 1) * scale;
+    let y0 = (rect.y + 1) * scale;
+    let y1 = (rect.bottom() - 1) * scale;
+    let mut min = i32::MAX;
+    let mut max = i32::MIN;
+    for y in y0.max(0)..y1.min(image.height as i32) {
+        for x in x0.max(0)..x1.min(image.width as i32) {
+            let [r, g, b, _] = image.pixel(x as u32, y as u32);
+            if r < 80 && g < 80 && b < 80 {
+                min = min.min(x);
+                max = max.max(x);
+            }
+        }
+    }
+    (min != i32::MAX).then_some((min, max))
+}
+
+/// Checks a horizontal auto-hide tab reserves the full measured caption after its 8 px icon
+/// and padding, and that it paints ink across at least that caption's width (not clipped to
+/// half the tab).
+fn assert_horizontal_tab_fits(
+    harness: &mut Harness<DockApp>,
+    panel: &str,
+    title: &str,
+    scale: u32,
+) {
+    let host = harness.app().host;
+    let tab = harness.ui()[host]
+        .auto_hide_rect(panel)
+        .unwrap_or_else(|| panic!("{panel} has an auto-hide tab"));
+    let style = harness.ui().text_style(bevel::TextRole::Ui);
+    let measured = harness.ui().text_size(title, style.bold);
+    assert!(
+        tab.width >= measured.width + 18,
+        "{panel}'s tab ({} px) fits its {} px caption plus the icon and padding",
+        tab.width,
+        measured.width
+    );
+    let origin = absolute(harness, tab.origin());
+    let desktop = Rect::new(origin.x, origin.y, tab.width, tab.height);
+    let image = harness.render();
+    let (min, max) = ink_span_x(&image, desktop, scale as i32)
+        .unwrap_or_else(|| panic!("{panel}'s tab draws its icon and title"));
+    let span = max - min + 1;
+    assert!(
+        span >= measured.width * scale as i32,
+        "{panel}'s icon and title span {span} device px, at least the {} px caption",
+        measured.width * scale as i32
+    );
 }
 
 #[test]
@@ -421,6 +491,159 @@ fn double_clicking_a_caption_floats_and_redocks_the_pane() {
             .log
             .contains(&Msg::State("inspector".to_owned(), DockPanelState::Docked))
     );
+}
+
+#[test]
+fn bottom_auto_hide_tabs_fit_their_captions_at_1x_and_2x() {
+    for scale in [1u32, 2] {
+        let mut h = if scale == 1 {
+            Harness::<DockApp>::new(640, 460).expect("a GPU adapter")
+        } else {
+            Harness::<DockApp>::with_scale(640, 460, scale).expect("a GPU adapter")
+        };
+        let host = h.app().host;
+        pin_panel(&mut h, "messages");
+        let host_rect = h.widget_rect(host).expect("the host is laid out");
+        let tab = h.ui()[host]
+            .auto_hide_rect("messages")
+            .expect("bottom auto-hide tab");
+        assert!(
+            tab.y > host_rect.height * 3 / 4,
+            "the tab sits on the bottom strip: {tab:?} in {host_rect:?}"
+        );
+        assert_horizontal_tab_fits(&mut h, "messages", "Messages", scale);
+    }
+}
+
+#[test]
+fn top_auto_hide_tab_fits_its_caption() {
+    let mut h = harness();
+    let (host, messages) = (h.app().host, h.app().messages);
+    h.ui().set_panel_title(messages, "Problems");
+    h.ui().dock_to(messages, None, DockSide::Top);
+    h.render();
+    pin_panel(&mut h, "messages");
+    let host_rect = h.widget_rect(host).expect("the host is laid out");
+    let tab = h.ui()[host]
+        .auto_hide_rect("messages")
+        .expect("top auto-hide tab");
+    assert!(
+        tab.y < host_rect.height / 4,
+        "the tab sits on the top strip: {tab:?} in {host_rect:?}"
+    );
+    assert_horizontal_tab_fits(&mut h, "messages", "Problems", 1);
+}
+
+#[test]
+fn multiple_horizontal_auto_hide_tabs_fit_without_overlapping() {
+    let mut h = harness();
+    let (host, project, messages) = (h.app().host, h.app().project, h.app().messages);
+    h.ui().dock_to(project, None, DockSide::Bottom);
+    h.render();
+    h.ui().activate_panel(project);
+    h.render();
+    pin_panel(&mut h, "project");
+    h.ui().activate_panel(messages);
+    h.render();
+    pin_panel(&mut h, "messages");
+    let project_tab = h.ui()[host]
+        .auto_hide_rect("project")
+        .expect("project's bottom tab");
+    let messages_tab = h.ui()[host]
+        .auto_hide_rect("messages")
+        .expect("messages' bottom tab");
+    let (left, right) = if project_tab.x <= messages_tab.x {
+        (project_tab, messages_tab)
+    } else {
+        (messages_tab, project_tab)
+    };
+    assert!(
+        left.right() <= right.x,
+        "the two bottom tabs do not overlap: {left:?}, {right:?}"
+    );
+    assert_horizontal_tab_fits(&mut h, "project", "Project Manager", 1);
+    assert_horizontal_tab_fits(&mut h, "messages", "Messages", 1);
+}
+
+#[test]
+fn long_horizontal_auto_hide_titles_fit_or_ellipsize_only_when_too_short() {
+    let mut h = harness();
+    let (host, messages) = (h.app().host, h.app().messages);
+    let long_title = "Output Window Caption";
+    h.ui().set_panel_title(messages, long_title);
+    h.render();
+    pin_panel(&mut h, "messages");
+    let style = h.ui().text_style(bevel::TextRole::Ui);
+    let measured = h.ui().text_size(long_title, style.bold);
+    let tab = h.ui()[host]
+        .auto_hide_rect("messages")
+        .expect("long bottom tab");
+    assert_eq!(
+        tab.width,
+        measured.width + 18,
+        "a title that fits keeps its full measured width"
+    );
+    assert_horizontal_tab_fits(&mut h, "messages", long_title, 1);
+
+    // A title wider than the whole strip is clipped to the available strip length (and
+    // ellipsized in paint) instead of dropping the tab.
+    let too_long = "A very long tool window caption ".repeat(8);
+    h.ui().set_panel_title(messages, &too_long);
+    h.render();
+    let full_measured = h.ui().text_size(&too_long, style.bold);
+    let host_rect = h.widget_rect(host).expect("the host is laid out");
+    let tab = h.ui()[host]
+        .auto_hide_rect("messages")
+        .expect("overlong title still has a tab");
+    assert!(
+        tab.width < full_measured.width + 18,
+        "the overlong tab is limited to the strip"
+    );
+    assert!(
+        tab.width <= host_rect.width - 4,
+        "the tab stays within the host strip: {tab:?} in {host_rect:?}"
+    );
+    assert!(tab.width >= 18, "the tab still fits its icon and padding");
+}
+
+#[test]
+fn horizontal_auto_hide_tabs_hit_test_hover_and_click() {
+    let mut h = harness();
+    let host = h.app().host;
+    pin_panel(&mut h, "messages");
+    let tab = h.ui()[host]
+        .auto_hide_rect("messages")
+        .expect("bottom auto-hide tab");
+    // Use the far right end of the tab so the hit rect must cover the full caption width.
+    let point = absolute(&h, Point::new(tab.right() - 3, tab.y + tab.height / 2));
+    h.pointer_move(point);
+    assert!(!h.ui()[host].is_flyout_open("messages"));
+    h.run_timers();
+    assert!(
+        h.ui()[host].is_flyout_open("messages"),
+        "hovering the right end of the tab opens the flyout"
+    );
+    h.click(point);
+    assert!(
+        !h.ui()[host].is_flyout_open("messages"),
+        "clicking the open tab closes its flyout"
+    );
+    h.click(point);
+    assert!(
+        h.ui()[host].is_flyout_open("messages"),
+        "clicking the right end of the tab opens its flyout"
+    );
+}
+
+#[test]
+fn bottom_auto_hide_strip_renders_its_full_caption() {
+    let mut h = harness();
+    let messages = h.app().messages;
+    h.ui().set_panel_title(messages, "Problems");
+    h.render();
+    pin_panel(&mut h, "messages");
+    assert_horizontal_tab_fits(&mut h, "messages", "Problems", 1);
+    h.assert_snapshot("dock_autohide_bottom");
 }
 
 #[test]
