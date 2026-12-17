@@ -372,6 +372,35 @@ fn right_click_shows_the_context_menu() {
 }
 
 #[test]
+fn right_drag_past_the_threshold_does_not_open_the_context_menu() {
+    let mut h = harness();
+    let start = Point::new(150, 150);
+    h.pointer_move(start);
+    h.mouse_button(bevel::MouseButton::Right, true);
+    h.pointer_move(Point::new(start.x + 24, start.y + 6));
+    h.pointer_move(start);
+    h.mouse_button(bevel::MouseButton::Right, false);
+    assert!(
+        !h.app().log.iter().any(|m| matches!(m, Msg::ContextMenu(_))),
+        "a right drag is not a context-menu click: {:?}",
+        h.app().log
+    );
+    assert!(!h.ui().has_popup());
+
+    // A small wobble within the drag threshold still opens the context menu.
+    h.pointer_move(start);
+    h.mouse_button(bevel::MouseButton::Right, true);
+    h.pointer_move(Point::new(start.x + 2, start.y + 2));
+    h.mouse_button(bevel::MouseButton::Right, false);
+    assert!(
+        h.app().log.iter().any(|m| matches!(m, Msg::ContextMenu(_))),
+        "a sub-threshold move is still a right click: {:?}",
+        h.app().log
+    );
+    assert!(h.ui().has_popup());
+}
+
+#[test]
 fn shift_f10_shows_the_context_menu_at_the_focused_widget() {
     let mut h = harness();
     h.press_key(Key::F(10), Modifiers::SHIFT);
