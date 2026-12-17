@@ -354,6 +354,7 @@ impl<A: Application> Runner<A> {
                 shift: modifiers.shift,
                 ctrl: modifiers.ctrl,
                 alt: false,
+                logo: modifiers.logo,
                 button: crate::input::MouseButton::Left,
             };
             self.ui

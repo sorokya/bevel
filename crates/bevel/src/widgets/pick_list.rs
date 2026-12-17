@@ -658,6 +658,7 @@ impl<M: 'static> WidgetImpl<M> for PickList<M> {
     fn wants(&self) -> Wants {
         if self.open {
             Wants {
+                keys_first: false,
                 arrows: true,
                 chars: true,
                 all_keys: true,

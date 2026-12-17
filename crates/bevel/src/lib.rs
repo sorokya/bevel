@@ -274,7 +274,8 @@
 //! - Application: [`Application`], [`Ui`], [`FormBuilder`], [`FormId`], [`TimerId`],
 //!   [`Sender`], [`Parent`], [`KeyboardCues`], [`WidgetId`].
 //! - Geometry and input: [`Point`], [`Rect`], [`Size`], [`Color`], [`Key`], [`KeyEvent`],
-//!   [`Modifiers`], [`MouseButton`], [`MouseButtons`], [`MouseEvent`], [`MouseKind`].
+//!   [`Modifiers`], [`MouseButton`], [`MouseButtons`], [`MouseEvent`], [`MouseKind`],
+//!   [`GesturePhase`], [`Cursor`].
 //! - Widget model: [`Handle`], [`Widget`], [`Container`], [`Align`], [`Anchors`],
 //!   [`Constraints`], [`Role`], [`Accessible`].
 //! - Shell and dialogs: [`Menu`], [`MenuItem`], [`Shortcut`], [`MessageButtons`],
@@ -351,8 +352,8 @@ pub use frame::BorderStyle;
 pub use geometry::{Point, Rect, Size};
 pub use image::{Image, ImageList};
 pub use input::{
-    Key, KeyEvent, LockKeyState, LockKeys, Modifiers, MouseButton, MouseButtons, MouseEvent,
-    MouseKind,
+    GesturePhase, Key, KeyEvent, LockKeyState, LockKeys, Modifiers, MouseButton, MouseButtons,
+    MouseEvent, MouseKind,
 };
 pub use menu::{Menu, MenuBarButton, MenuBarButtonKind, MenuItem, Shortcut};
 pub use platform::run;
@@ -372,7 +373,7 @@ pub use tooltip::{TOOLTIP_IMAGE_MAX, Tooltip, TooltipImagePosition, TooltipOptio
 /// The wgpu version bevel draws with, for [`ViewportRenderer`]s.
 pub use wgpu;
 pub use widget::{
-    Accessible, Align, Anchors, Constraints, Container, Handle, Role, Widget, WidgetId,
+    Accessible, Align, Anchors, Constraints, Container, Cursor, Handle, Role, Widget, WidgetId,
 };
 pub use widgets::{
     Alignment, Bevel, Button, Canvas, CheckBox, CheckState, Column, ComboBox, ComboStyle,

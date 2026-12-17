@@ -3861,6 +3861,7 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
 
     fn wants(&self) -> crate::widget::Wants {
         crate::widget::Wants {
+            keys_first: false,
             arrows: false,
             chars: false,
             all_keys: false,

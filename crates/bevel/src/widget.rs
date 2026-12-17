@@ -188,6 +188,8 @@ pub struct Base {
     pub(crate) hint: String,
     /// Rich tooltip content (lines and an optional picture). Overrides `hint`.
     pub(crate) tooltip: Option<crate::tooltip::Tooltip>,
+    /// A pointer shape the app set for this widget, overriding the widget's own choice.
+    pub(crate) cursor: Option<Cursor>,
 }
 
 impl Default for Base {
@@ -209,6 +211,7 @@ impl Default for Base {
             font_size: None,
             hint: String::new(),
             tooltip: None,
+            cursor: None,
         }
     }
 }
@@ -463,6 +466,19 @@ macro_rules! common_widget_methods {
         pub fn tooltip_content(&self) -> Option<&$crate::Tooltip> {
             self.base.tooltip.as_ref()
         }
+
+        /// Sets the pointer shape shown while the pointer is over this widget, overriding
+        /// the widget's own choice. Use [`Canvas::set_cursor`](crate::Canvas::set_cursor)
+        /// or this setter to change it while the app runs.
+        pub fn cursor_shape(mut self, cursor: $crate::Cursor) -> Self {
+            self.base.cursor = Some(cursor);
+            self
+        }
+
+        /// Sets the pointer shape shown over this widget without sending a message.
+        pub fn set_cursor_shape(&mut self, cursor: $crate::Cursor) {
+            self.base.cursor = Some(cursor);
+        }
     };
 }
 pub(crate) use common_widget_methods;
@@ -492,6 +508,8 @@ pub struct PointerEvent {
     pub ctrl: bool,
     /// Whether Alt was held.
     pub alt: bool,
+    /// Whether the Windows, Command or Super key was held.
+    pub logo: bool,
     /// For `Down` and `Up`: the button. Widgets other than Canvas and Viewport only get the
     /// left button's.
     pub button: crate::input::MouseButton,
@@ -763,6 +781,10 @@ pub struct Wants {
     pub enter: bool,
     /// Tab, instead of moving to the next control: a multiline edit with `WantTabs`.
     pub tabs: bool,
+    /// Keys reach this widget before matching menu shortcuts, like a text control's editing
+    /// keys. Canvas and Viewport set this when they have an `on_key` handler, so tool keys
+    /// and Ctrl+C/X/V reach a focused map view instead of being eaten by the menu bar.
+    pub keys_first: bool,
 }
 
 /// What a widget's accelerator (`&` letter) does.
@@ -862,6 +884,7 @@ pub enum Role {
 /// The mouse pointer's shape over a widget.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Cursor {
+    /// The default arrow pointer.
     #[default]
     Arrow,
     /// The I-beam over text (`IDC_IBEAM`).
@@ -882,6 +905,14 @@ pub enum Cursor {
     NoDrop,
     /// A hand over a hyperlink or other clickable link (`IDC_HAND`).
     Hand,
+    /// A crosshair for picking a tile or drawing (`IDC_CROSS`).
+    Crosshair,
+    /// Four-way move arrows (`IDC_SIZEALL`).
+    Move,
+    /// An open hand over something that can be dragged (`IDC_HAND` / grab).
+    Grab,
+    /// A closed hand while dragging (`IDC_HAND` / grabbing).
+    Grabbing,
 }
 
 /// How a widget presents itself to assistive technology.
@@ -1318,6 +1349,30 @@ pub(crate) mod sealed {
         /// The mouse wheel turned over the widget. Returns whether the widget scrolled; if
         /// not, its parent gets the chance.
         fn wheel(&mut self, _event: super::WheelEvent, _cx: &mut EventCx<'_, M>) -> bool {
+            false
+        }
+        /// A smooth pixel scroll (touchpad) over the widget, in logical pixels with positive
+        /// `x` to the right and positive `y` away from the user. Returns whether the widget
+        /// took it; when no widget does, the platform converts the delta into wheel lines
+        /// for the scrolling widgets. Canvas and Viewport send [`MouseKind::WheelPixels`].
+        fn pixel_scroll(
+            &mut self,
+            _dx: f64,
+            _dy: f64,
+            _modifiers: crate::input::Modifiers,
+            _cx: &mut EventCx<'_, M>,
+        ) -> bool {
+            false
+        }
+        /// A pinch gesture over the widget. Returns whether the widget took it; Canvas and
+        /// Viewport send [`MouseKind::Zoom`].
+        fn zoom(
+            &mut self,
+            _delta: f64,
+            _phase: crate::input::GesturePhase,
+            _modifiers: crate::input::Modifiers,
+            _cx: &mut EventCx<'_, M>,
+        ) -> bool {
             false
         }
         /// Paints the widget's open popup (see [`EventCx::open_popup`]) into `cx.rect`.

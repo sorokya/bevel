@@ -10,10 +10,10 @@ mod render;
 use std::time::Duration;
 
 use bevel::{
-    Align, Application, Bevel, BorderStyle, Button, Canvas, Color, EdgeStyle, Font, FormId, Handle,
-    Key, Label, Menu, MenuItem, MessageButtons, MessageIcon, ModalResult, MouseButton, MouseEvent,
-    MouseKind, Panel, Point, ProgressBar, Rect, ScrollBar, Shortcut, Size, Splitter, StatusBar,
-    StatusPanel, Theme, TimerId, TrackBar, Ui, Viewport,
+    Align, Application, Bevel, BorderStyle, Button, Canvas, Color, Cursor, EdgeStyle, Font, FormId,
+    Handle, Key, Label, Menu, MenuItem, MessageButtons, MessageIcon, ModalResult, MouseButton,
+    MouseEvent, MouseKind, Panel, Point, ProgressBar, Rect, ScrollBar, Shortcut, Size, Splitter,
+    StatusBar, StatusPanel, Theme, TimerId, TrackBar, Ui, Viewport,
 };
 use map::{Generator, Map, Tile};
 use render::{MapRenderer, TILE};
@@ -301,6 +301,7 @@ impl Application for Mapper {
             Viewport::new(MapRenderer::new(&map))
                 .align(Align::Client)
                 .focusable(true)
+                .cursor(Cursor::Crosshair)
                 .on_mouse(|event| Some(Msg::View(event)))
                 .on_key(|event| {
                     let used = matches!(
@@ -558,9 +559,11 @@ impl Mapper {
             MouseKind::Up(MouseButton::Left) => self.stroke = None,
             MouseKind::Down(MouseButton::Right | MouseButton::Middle) => {
                 self.panning = Some((event.position, self.scroll));
+                ui[self.view].set_cursor(Cursor::Grabbing);
             }
             MouseKind::Up(_) if !(event.buttons.right || event.buttons.middle) => {
                 if self.panning.take().is_some() {
+                    ui[self.view].set_cursor(Cursor::Crosshair);
                     log::info!("Panned to {:?}", (self.scroll.x, self.scroll.y));
                 }
             }
@@ -596,6 +599,37 @@ impl Mapper {
                 } else {
                     self.scroll.y -= lines * TILE;
                     self.scrolled(ui);
+                }
+            }
+            // A touchpad's smooth two-finger scroll: pan by the fractional logical pixels, or
+            // zoom with Ctrl held as the wheel does.
+            MouseKind::WheelPixels { x, y } => {
+                if event.modifiers.ctrl {
+                    let sign = if y < 0.0 {
+                        1
+                    } else if y > 0.0 {
+                        -1
+                    } else {
+                        0
+                    };
+                    if sign != 0 {
+                        self.set_zoom(ui, self.zoom + sign);
+                    }
+                } else if event.modifiers.shift {
+                    self.scroll.x += x.round() as i32 - y.round() as i32;
+                    self.scrolled(ui);
+                } else {
+                    self.scroll.x += x.round() as i32;
+                    self.scroll.y -= y.round() as i32;
+                    self.scrolled(ui);
+                }
+            }
+            // A two-finger pinch: positive delta zooms in.
+            MouseKind::Zoom { delta, .. } => {
+                if delta > 0.0 {
+                    self.set_zoom(ui, self.zoom + 1);
+                } else if delta < 0.0 {
+                    self.set_zoom(ui, self.zoom - 1);
                 }
             }
             _ => {}

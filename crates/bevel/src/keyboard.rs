@@ -198,30 +198,39 @@ impl<M: Send + 'static> Ui<M> {
                 return;
             }
         }
+        // A Canvas or Viewport with an on_key handler (a map editor's view) gets keys
+        // before matching menu shortcuts, as text boxes keep their editing keys: tool keys
+        // (B/E/G/I/S) and Ctrl+C/X/V/Ctrl+Z reach the focused view, and a key its handler
+        // declines still falls through to the menu and the form's on_key.
+        let keys_first = !typing && wants.keys_first;
+        let mut widget_checked = false;
+        if keys_first {
+            widget_checked = true;
+            let handled = focus
+                .and_then(|id| self.with_widget(id, |widget, cx| widget.key(event, cx)))
+                .unwrap_or(false);
+            if handled && event.pressed && is_focus_cue_key(event.key) {
+                self.show_focus_cues(form);
+            }
+            if handled || !event.pressed {
+                return;
+            }
+        }
         // Menu shortcuts (Ctrl+S) come before the focused widget's keys, except in text
         // boxes, which keep their editing keys (Ctrl+C, Del).
         if event.pressed && !typing && event.key != Key::Escape && self.menu_shortcut(form, event) {
             return;
         }
-        let handled = focus
-            .and_then(|id| self.with_widget(id, |widget, cx| widget.key(event, cx)))
-            .unwrap_or(false);
+        let handled = if widget_checked {
+            false
+        } else {
+            focus
+                .and_then(|id| self.with_widget(id, |widget, cx| widget.key(event, cx)))
+                .unwrap_or(false)
+        };
         // Moving through a list from the keyboard reveals the focus rectangle, as Win2000's
         // lists do (`WM_CHANGEUISTATE`).
-        if handled
-            && event.pressed
-            && matches!(
-                event.key,
-                Key::Up
-                    | Key::Down
-                    | Key::Left
-                    | Key::Right
-                    | Key::Home
-                    | Key::End
-                    | Key::PageUp
-                    | Key::PageDown
-            )
-        {
+        if handled && event.pressed && is_focus_cue_key(event.key) {
             self.show_focus_cues(form);
         }
         if handled || !event.pressed {
@@ -553,6 +562,21 @@ impl<M: Send + 'static> Ui<M> {
             .into_iter()
             .find(|id| self.widgets[*id].widget.is_cancel() && self.is_usable(*id))
     }
+}
+
+/// Whether a key handled by a widget reveals the focus rectangle (navigation keys).
+fn is_focus_cue_key(key: Key) -> bool {
+    matches!(
+        key,
+        Key::Up
+            | Key::Down
+            | Key::Left
+            | Key::Right
+            | Key::Home
+            | Key::End
+            | Key::PageUp
+            | Key::PageDown
+    )
 }
 
 /// Whether `event` belongs to a focused text control even when [`FormBuilder::accelerators_first`](crate::FormBuilder::accelerators_first)

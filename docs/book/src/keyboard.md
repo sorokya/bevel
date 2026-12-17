@@ -183,8 +183,23 @@ its built-in menu, as it did before.
 `SPI_GETWHEELSCROLLLINES` system value where available. Change it silently with
 `Ui::set_wheel_lines(n)`; every scrolling widget follows the same setting (see
 [lists](lists.md#mouse-wheel)). High-resolution smooth deltas are accumulated into whole
-lines before they reach a widget, and `Canvas`/`Viewport` receive `MouseKind::Wheel(lines)`
-or `HorizontalWheel(columns)` in those lines.
+lines before they reach a scrolling widget, and `Canvas`/`Viewport` receive
+`MouseKind::Wheel(lines)` or `HorizontalWheel(columns)` in those lines.
+
+For smooth touchpad use, `Canvas` and `Viewport` with an `on_mouse` handler receive each
+two-finger scroll's fractional logical-pixel delta as `MouseKind::WheelPixels { x, y }`
+(positive right and away from the user) instead of waiting for whole lines, and a pinch
+gesture as `MouseKind::Zoom { delta, phase }` (positive zooms in). Wheel, button, scroll and
+gesture events all carry the current `Modifiers`.
+
+## Keys on a focused Canvas or Viewport
+
+A `Canvas` or `Viewport` with an `on_key` handler receives keys before matching menu
+shortcuts, as a text control keeps its editing keys. Tool keys such as B, E, G, I and S,
+clipboard shortcuts such as Ctrl+C/X/V, and Esc reach the focused view even inside a
+`DockHost` or a form with a menu bar. A key the view's handler declines still falls through
+to the menu shortcuts, the form's `on_key` and the default/cancel buttons. Arrows go to the
+view (it takes arrow navigation itself) while Tab still moves the focus.
 
 ## IME and dead keys
 

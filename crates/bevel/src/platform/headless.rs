@@ -316,8 +316,10 @@ impl<A: Application> Harness<A> {
         self.settle();
     }
 
-    /// Scrolls at `point` by a pixel delta (device pixels): positive `dx` to the right and
-    /// positive `dy` away from the user (up), as a smooth-scrolling touchpad does.
+    /// Scrolls at `point` by a pixel delta (physical pixels at the window's OS scale):
+    /// positive `dx` to the right and positive `dy` away from the user (up), as a smooth
+    /// touchpad does on Wayland. Canvas and Viewport receive `MouseKind::WheelPixels` with
+    /// the fractional logical-pixel delta; scrolling widgets accumulate it into lines.
     pub fn wheel_pixels(&mut self, point: Point, dx: f64, dy: f64) {
         self.pointer_move(point);
         // winit's deltas are positive for content moving right/down.
@@ -325,6 +327,29 @@ impl<A: Application> Harness<A> {
             winit::event::MouseScrollDelta::PixelDelta(winit::dpi::PhysicalPosition::new(-dx, dy));
         self.runner.wheel(self.window, delta);
         self.settle();
+    }
+
+    /// Sends one pinch gesture update at `point`: positive `delta` zooms in, as a two-finger
+    /// touchpad pinch reports on Wayland and macOS.
+    pub fn pinch(&mut self, point: Point, delta: f64) {
+        self.pinch_gesture(point, delta, crate::input::GesturePhase::Moved);
+    }
+
+    /// Sends a pinch gesture event at `point` with an explicit phase (`Started`, `Moved`,
+    /// `Ended` or `Cancelled`).
+    pub fn pinch_gesture(&mut self, point: Point, delta: f64, phase: crate::input::GesturePhase) {
+        self.pointer_move(point);
+        self.runner.zoom(self.window, delta, phase);
+        self.settle();
+    }
+
+    /// The pointer shape currently set on the window, as the widget under the pointer (or
+    /// the app's cursor shape) chose it.
+    pub fn cursor(&self) -> crate::Cursor {
+        self.runner
+            .hosts
+            .get(&self.window)
+            .map_or(crate::Cursor::Arrow, |host| host.cursor)
     }
 
     /// Double-clicks the left button at `point`.

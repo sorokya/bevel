@@ -456,7 +456,12 @@ widget tree ──paint──▶ draw list ──backend──▶ pixels
   `prepare(&mut self, &wgpu::Device, &wgpu::Queue, size)` and `render(&mut self, &mut wgpu::CommandEncoder, &wgpu::TextureView)`.
   Apps that use it depend on our version of `wgpu`.
 - Input to `Canvas` and `Viewport` arrives as messages (mouse down/up/move with buttons and
-  modifiers, wheel, keys while focused, drag start/end) in coordinates local to the widget.
+  modifiers, wheel lines, smooth touchpad pixel scroll, pinch zoom with phase, keys while
+  focused, hover enter/leave, drag start/end) in coordinates local to the widget. The right
+  and middle buttons are captured from press to release across widget and window edges;
+  pointer shape is per widget and settable at runtime (`Cursor`: crosshair, move, hand,
+  grab/grabbing, resize shapes); a Canvas/Viewport with `on_key` receives keys before menu
+  shortcuts.
 - This API is expected to change once the map editor starts using it.
 
 ## 7. Themes
@@ -933,6 +938,9 @@ scripts and does no bidi. See `docs/book/src/translation.md`.
   still reaches the control's own undo. Off by default.
 - A form-level `on_key` handler receives keys no control or menu shortcut took, so a tool
   window can keep an accelerator (a debugger's F7/F8) while one of its panes has the focus.
+- A focused `Canvas` or `Viewport` with `on_key` gets keys before matching menu shortcuts
+  (`Wants::keys_first`), so tool letters, Ctrl+C/X/V and Esc reach a map editor's view
+  inside a dock or a form with a menu bar; declined keys still reach menus and the form.
 - **Mouse wheel:** one notch scrolls three lines by default (Win32's
   `SPI_GETWHEELSCROLLLINES` default). On Windows the default is read from the OS setting;
   everywhere the app can override it with `Ui::set_wheel_lines`. Fractional smooth/scroll
@@ -942,6 +950,10 @@ scripts and does no bidi. See `docs/book/src/translation.md`.
   fallback wheel click as 15 logical pixels along the axis, 15 logical pixels is one notch
   and therefore `wheel_lines` lines; elsewhere a text line is 13 logical px. The browser's
   line delta is already lines and page deltas become a viewport-height's worth of lines.
+  Canvas and Viewport take a touchpad's fractional pixel scroll directly as
+  `MouseKind::WheelPixels` (logical pixels, positive right and up) and a Wayland/macOS
+  `PinchGesture` as `MouseKind::Zoom { delta, phase }`; scrolling widgets keep the line
+  accumulation.
 - **Focus and hover messages:** `Ui::focused()` returns the focused widget of the newest
   open form with one and `Ui::hovered()` the widget under the pointer, both as `WidgetId`
   (compare through `Handle::id()` or `WidgetId::from(handle)`). Forms can install

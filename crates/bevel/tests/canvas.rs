@@ -3,8 +3,8 @@
 #![cfg(not(target_arch = "wasm32"))]
 
 use bevel::{
-    Application, Button, Canvas, Color, EdgeStyle, Handle, Image, Key, Modifiers, MouseButton,
-    MouseEvent, MouseKind, Point, Rect, Scheme, Ui, testing::Harness,
+    Application, Button, Canvas, Color, Cursor, EdgeStyle, GesturePhase, Handle, Image, Key,
+    Modifiers, MouseButton, MouseEvent, MouseKind, Point, Rect, Scheme, Ui, testing::Harness,
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -287,4 +287,250 @@ fn a_canvas_without_handlers_lets_clicks_through_to_nothing() {
     h.mouse_button(MouseButton::Right, true);
     h.mouse_button(MouseButton::Right, false);
     assert!(h.app().log.is_empty());
+}
+
+#[test]
+fn smooth_pixel_scroll_and_pinch_reach_the_widget_under_the_pointer() {
+    let mut h = harness();
+    let input = h.app().input;
+    let plain = h.app().canvas;
+    let r = h.widget_rect(input).unwrap();
+    let point = r.origin() + Point::new(5, 6);
+    let plain_rect = h.widget_rect(plain).unwrap();
+    let plain_point = plain_rect.origin() + Point::new(4, 4);
+
+    // A canvas with no on_mouse handler does not receive the events.
+    let before = mouse(&h).len();
+    h.wheel_pixels(plain_point, 2.5, -1.25);
+    h.pinch(plain_point, 0.25);
+    assert_eq!(mouse(&h).len(), before);
+
+    let before = mouse(&h).len();
+    h.wheel_pixels(point, 1.25, -2.5);
+    let events = mouse(&h);
+    let smooth = events.last().expect("the smooth scroll event");
+    assert_eq!(smooth.kind, MouseKind::WheelPixels { x: 1.25, y: -2.5 });
+    assert_eq!(smooth.position, Point::new(5, 6));
+    assert!(
+        !events[before..].iter().any(|event| matches!(
+            event.kind,
+            MouseKind::Wheel(_) | MouseKind::HorizontalWheel(_)
+        )),
+        "a smooth pixel delta is not also accumulated into wheel lines"
+    );
+
+    h.pinch(point, 0.125);
+    let zoom = *mouse(&h).last().unwrap();
+    assert_eq!(
+        zoom.kind,
+        MouseKind::Zoom {
+            delta: 0.125,
+            phase: GesturePhase::Moved
+        }
+    );
+    h.pinch_gesture(point, 0.0, GesturePhase::Ended);
+    assert_eq!(
+        mouse(&h).last().unwrap().kind,
+        MouseKind::Zoom {
+            delta: 0.0,
+            phase: GesturePhase::Ended
+        }
+    );
+
+    h.hold(Modifiers {
+        ctrl: true,
+        ..Modifiers::NONE
+    });
+    h.wheel_pixels(point, 0.75, 0.25);
+    let smooth = *mouse(&h).last().unwrap();
+    assert_eq!(smooth.kind, MouseKind::WheelPixels { x: 0.75, y: 0.25 });
+    assert!(smooth.modifiers.ctrl);
+    h.hold(Modifiers::NONE);
+}
+
+#[test]
+fn middle_and_right_drags_keep_capture_outside_the_widget_and_window() {
+    for button in [MouseButton::Right, MouseButton::Middle] {
+        let mut h = harness();
+        let input = h.app().input;
+        let r = h.widget_rect(input).unwrap();
+        let start = r.origin() + Point::new(10, 10);
+        let outside_widget = Point::new(r.x - 20, r.y + 5);
+        let outside_window = Point::new(-30, -20);
+        let before = mouse(&h).len();
+        h.pointer_move(start);
+        h.mouse_button(button, true);
+        h.pointer_move(outside_widget);
+        h.pointer_move(outside_window);
+        h.pointer_leave();
+        h.mouse_button(button, false);
+        let events: Vec<MouseEvent> = mouse(&h)[before..].to_vec();
+        assert!(
+            events.iter().any(|event| {
+                event.kind == MouseKind::Down(button)
+                    && event.buttons.contains(button)
+                    && event.position == Point::new(10, 10)
+            }),
+            "{button:?}: the press arrives"
+        );
+        assert!(
+            events.iter().any(|event| {
+                event.kind == MouseKind::Move
+                    && event.buttons.contains(button)
+                    && event.position == outside_widget - r.origin()
+            }),
+            "{button:?}: moves outside the widget keep arriving"
+        );
+        assert!(
+            events.iter().any(|event| {
+                event.kind == MouseKind::Move
+                    && event.buttons.contains(button)
+                    && event.position == outside_window - r.origin()
+            }),
+            "{button:?}: moves outside the window keep arriving"
+        );
+        assert!(
+            events.iter().all(|event| event.kind != MouseKind::Leave),
+            "{button:?}: capture suppresses Leave"
+        );
+        assert!(
+            events
+                .iter()
+                .any(|event| { event.kind == MouseKind::Up(button) && event.buttons.is_empty() }),
+            "{button:?}: the release arrives after the pointer left the window"
+        );
+
+        // The capture did not stick: pressing the same button over the plain canvas does
+        // not deliver anything to the input canvas.
+        let plain = h.app().canvas;
+        let plain_rect = h.widget_rect(plain).unwrap();
+        let before = mouse(&h).len();
+        h.pointer_move(plain_rect.origin() + Point::new(4, 4));
+        h.mouse_button(button, true);
+        h.mouse_button(button, false);
+        assert!(
+            mouse(&h)[before..]
+                .iter()
+                .all(|event| event.kind != MouseKind::Down(button)),
+            "{button:?}: release cleared the capture"
+        );
+    }
+}
+
+#[test]
+fn modifier_state_reaches_buttons_wheels_and_gestures() {
+    let mut h = harness();
+    let input = h.app().input;
+    let r = h.widget_rect(input).unwrap();
+    let point = r.origin() + Point::new(5, 6);
+    let held = Modifiers {
+        shift: true,
+        ctrl: true,
+        alt: true,
+        logo: true,
+    };
+    h.hold(held);
+    h.pointer_move(point);
+    h.mouse_button(MouseButton::Left, true);
+    h.mouse_button(MouseButton::Left, false);
+    h.mouse_button(MouseButton::Right, true);
+    h.mouse_button(MouseButton::Right, false);
+    h.mouse_button(MouseButton::Middle, true);
+    h.mouse_button(MouseButton::Middle, false);
+    h.wheel(point, 1);
+    h.hwheel(point, 1);
+    h.wheel_pixels(point, 1.0, -1.0);
+    h.pinch(point, 0.5);
+    h.hold(Modifiers::NONE);
+
+    let events = mouse(&h);
+    for kind in [
+        MouseKind::Down(MouseButton::Left),
+        MouseKind::Up(MouseButton::Left),
+        MouseKind::Down(MouseButton::Right),
+        MouseKind::Up(MouseButton::Right),
+        MouseKind::Down(MouseButton::Middle),
+        MouseKind::Up(MouseButton::Middle),
+        MouseKind::Wheel(3),
+        MouseKind::HorizontalWheel(3),
+        MouseKind::WheelPixels { x: 1.0, y: -1.0 },
+        MouseKind::Zoom {
+            delta: 0.5,
+            phase: GesturePhase::Moved,
+        },
+    ] {
+        let event = events
+            .iter()
+            .rev()
+            .find(|event| event.kind == kind)
+            .unwrap_or_else(|| panic!("missing {kind:?}"));
+        assert_eq!(event.modifiers, held, "{kind:?} carries every modifier");
+    }
+}
+
+#[test]
+fn per_widget_cursor_shape_changes_at_runtime() {
+    let mut h = harness();
+    let input = h.app().input;
+    let r = h.widget_rect(input).unwrap();
+    h.pointer_move(r.origin() + Point::new(4, 4));
+    h.render();
+    assert_eq!(h.cursor(), Cursor::Arrow);
+
+    for shape in [
+        Cursor::Crosshair,
+        Cursor::Move,
+        Cursor::Grab,
+        Cursor::Grabbing,
+        Cursor::Hand,
+    ] {
+        h.ui()[input].set_cursor(shape);
+        h.render();
+        assert_eq!(h.cursor(), shape, "the cursor updates without a move");
+    }
+
+    let plain = h.app().canvas;
+    let plain_rect = h.widget_rect(plain).unwrap();
+    h.ui()[plain].set_cursor_shape(Cursor::Crosshair);
+    h.pointer_move(plain_rect.origin() + Point::new(4, 4));
+    h.render();
+    assert_eq!(h.cursor(), Cursor::Crosshair);
+
+    h.pointer_move(Point::new(r.x + r.width + 40, r.y + r.height + 20));
+    h.render();
+    assert_eq!(h.cursor(), Cursor::Arrow);
+}
+
+#[test]
+fn hover_enter_and_leave_notifications_still_work() {
+    let mut h = harness();
+    let input = h.app().input;
+    let r = h.widget_rect(input).unwrap();
+    let before = mouse(&h).len();
+    h.pointer_move(r.origin() + Point::new(3, 3));
+    assert!(
+        mouse(&h)[before..]
+            .iter()
+            .any(|event| event.kind == MouseKind::Enter),
+        "the pointer entered the canvas"
+    );
+    let before = mouse(&h).len();
+    h.pointer_move(Point::new(r.x + r.width + 30, r.y + 10));
+    assert!(
+        mouse(&h)[before..]
+            .iter()
+            .any(|event| event.kind == MouseKind::Leave),
+        "moving to another widget sends Leave"
+    );
+    let before = mouse(&h).len();
+    h.pointer_move(r.origin() + Point::new(3, 3));
+    let before_leave = mouse(&h).len();
+    h.pointer_leave();
+    assert!(
+        mouse(&h)[before_leave..]
+            .iter()
+            .any(|event| event.kind == MouseKind::Leave)
+            && before != before_leave,
+        "leaving the window sends Leave"
+    );
 }

@@ -6,8 +6,8 @@
 use std::time::Duration;
 
 use bevel::{
-    Application, Button, Handle, MouseButton, MouseKind, Point, ScrollBox, Ui, Viewport,
-    ViewportCx, ViewportRenderer, testing::Harness, wgpu,
+    Application, Button, Cursor, GesturePhase, Handle, MouseButton, MouseKind, Point, ScrollBox,
+    Ui, Viewport, ViewportCx, ViewportRenderer, testing::Harness, wgpu,
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -152,6 +152,8 @@ impl ViewportRenderer for Stripes {
 enum Msg {
     Frame(Duration),
     Down(Point),
+    WheelPixels(f64, f64),
+    Zoom(f64, GesturePhase),
     Resized(bevel::Size),
 }
 
@@ -175,6 +177,8 @@ impl Application for App {
                 .on_resize(Msg::Resized)
                 .on_mouse(|event| match event.kind {
                     MouseKind::Down(MouseButton::Left) => Some(Msg::Down(event.position)),
+                    MouseKind::WheelPixels { x, y } => Some(Msg::WheelPixels(x, y)),
+                    MouseKind::Zoom { delta, phase } => Some(Msg::Zoom(delta, phase)),
                     _ => None,
                 }),
         );
@@ -315,4 +319,30 @@ fn it_reports_its_size_once_per_change() {
         sizes(&h),
         [bevel::Size::new(120, 80), bevel::Size::new(60, 40)]
     );
+}
+
+#[test]
+fn smooth_scroll_pinch_and_cursor_work_on_a_viewport() {
+    let mut h = harness();
+    let view = h.app().view;
+    let r = h.widget_rect(view).unwrap();
+    let point = r.origin() + Point::new(12, 34);
+    h.wheel_pixels(point, 1.5, -2.0);
+    assert!(
+        h.app().log.contains(&Msg::WheelPixels(1.5, -2.0)),
+        "smooth pixel scroll reaches the viewport"
+    );
+    h.pinch_gesture(point, 0.125, GesturePhase::Moved);
+    assert!(
+        h.app().log.contains(&Msg::Zoom(0.125, GesturePhase::Moved)),
+        "pinch zoom reaches the viewport"
+    );
+    h.render();
+    assert_eq!(h.cursor(), Cursor::Arrow);
+    h.ui()[view].set_cursor(Cursor::Grab);
+    h.render();
+    assert_eq!(h.cursor(), Cursor::Grab);
+    h.ui()[view].set_cursor(Cursor::Crosshair);
+    h.render();
+    assert_eq!(h.cursor(), Cursor::Crosshair);
 }

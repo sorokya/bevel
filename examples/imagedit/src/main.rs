@@ -672,7 +672,11 @@ impl Application for ImageEditor {
                 .bounds(0, 0, doc.width * zoom, doc.height * zoom)
                 .focusable(true)
                 .on_mouse(|event| Some(Msg::Canvas(event)))
-                .on_key(|event| Some(Msg::CanvasKey(event.clone()))),
+                .on_key(|event| {
+                    // Leave shortcuts such as Ctrl+C/X/V/Z to the menu bar.
+                    let m = event.modifiers;
+                    (!(m.ctrl || m.alt || m.logo)).then(|| Msg::CanvasKey(event.clone()))
+                }),
         );
 
         let mut files = MemoryFileSystem::demo();
@@ -1044,7 +1048,10 @@ impl ImageEditor {
             }
             MouseKind::Down(button) => self.pointer_down(ui, button, event),
             MouseKind::Up(_) => self.pointer_up(ui),
-            MouseKind::Wheel(_) | MouseKind::HorizontalWheel(_) => {}
+            MouseKind::Wheel(_)
+            | MouseKind::HorizontalWheel(_)
+            | MouseKind::WheelPixels { .. }
+            | MouseKind::Zoom { .. } => {}
         }
     }
 

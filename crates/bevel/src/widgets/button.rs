@@ -475,6 +475,7 @@ mod tests {
             shift: false,
             ctrl: false,
             alt: false,
+            logo: false,
             button: crate::input::MouseButton::Left,
         };
         button.pointer(event, &mut cx);

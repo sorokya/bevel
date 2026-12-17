@@ -6,12 +6,12 @@ use crate::{
     color::Color,
     geometry::{Point, Rect, Size},
     image::Image,
-    input::{KeyEvent, MouseButtons, MouseEvent, MouseKind},
+    input::{GesturePhase, KeyEvent, Modifiers, MouseButtons, MouseEvent, MouseKind},
     paint::PaintCx,
     text::{Font, TextStyle},
     theme::classic::Edge,
     widget::{
-        Accessible, Base, EventCx, PointerEvent, PointerKind, Role, Wants, Widget,
+        Accessible, Base, Cursor, EventCx, PointerEvent, PointerKind, Role, Wants, Widget,
         common_widget_methods, sealed::WidgetImpl,
     },
 };
@@ -227,26 +227,28 @@ impl<M> Input<M> {
     pub fn wants(&self) -> Wants {
         Wants {
             arrows: self.on_key.is_some(),
+            keys_first: self.on_key.is_some(),
             ..Wants::default()
         }
     }
 
-    fn send(&self, kind: MouseKind, event: &PointerEvent, cx: &mut EventCx<'_, M>) {
+    fn send(
+        &self,
+        kind: MouseKind,
+        position: Point,
+        modifiers: Modifiers,
+        clicks: u8,
+        cx: &mut EventCx<'_, M>,
+    ) {
         let Some(handler) = &self.on_mouse else {
             return;
         };
-        let modifiers = crate::input::Modifiers {
-            shift: event.shift,
-            ctrl: event.ctrl,
-            alt: event.alt,
-            logo: false,
-        };
         let mouse = MouseEvent {
             kind,
-            position: event.position,
+            position,
             buttons: self.buttons,
             modifiers,
-            clicks: event.clicks,
+            clicks,
         };
         if let Some(message) = handler(mouse) {
             cx.emit(message);
@@ -268,29 +270,65 @@ impl<M> Input<M> {
             PointerKind::Enter => MouseKind::Enter,
             PointerKind::Leave => MouseKind::Leave,
         };
-        self.send(kind, &event, cx);
+        let modifiers = Modifiers {
+            shift: event.shift,
+            ctrl: event.ctrl,
+            alt: event.alt,
+            logo: event.logo,
+        };
+        self.send(kind, event.position, modifiers, event.clicks, cx);
     }
 
     pub fn wheel(&mut self, wheel: crate::widget::WheelEvent, cx: &mut EventCx<'_, M>) -> bool {
         if self.on_mouse.is_none() {
             return false;
         }
-        let event = PointerEvent {
-            kind: PointerKind::Move,
-            position: self.pointer,
-            inside: true,
-            clicks: 0,
-            shift: wheel.modifiers.shift,
-            ctrl: wheel.modifiers.ctrl,
-            alt: wheel.modifiers.alt,
-            button: crate::input::MouseButton::Left,
-        };
         let kind = if wheel.horizontal {
             MouseKind::HorizontalWheel(wheel.lines)
         } else {
             MouseKind::Wheel(wheel.lines)
         };
-        self.send(kind, &event, cx);
+        self.send(kind, self.pointer, wheel.modifiers, 0, cx);
+        true
+    }
+
+    pub fn pixel_scroll(
+        &mut self,
+        dx: f64,
+        dy: f64,
+        modifiers: Modifiers,
+        cx: &mut EventCx<'_, M>,
+    ) -> bool {
+        if self.on_mouse.is_none() {
+            return false;
+        }
+        self.send(
+            MouseKind::WheelPixels { x: dx, y: dy },
+            self.pointer,
+            modifiers,
+            0,
+            cx,
+        );
+        true
+    }
+
+    pub fn zoom(
+        &mut self,
+        delta: f64,
+        phase: GesturePhase,
+        modifiers: Modifiers,
+        cx: &mut EventCx<'_, M>,
+    ) -> bool {
+        if self.on_mouse.is_none() {
+            return false;
+        }
+        self.send(
+            MouseKind::Zoom { delta, phase },
+            self.pointer,
+            modifiers,
+            0,
+            cx,
+        );
         true
     }
 
@@ -383,6 +421,18 @@ impl<M> Canvas<M> {
     pub fn focusable(mut self, focusable: bool) -> Self {
         self.input.focusable = focusable;
         self
+    }
+
+    /// The pointer shape shown over the canvas. Change it from `update` with
+    /// [`set_cursor`](Self::set_cursor) as the active tool changes.
+    pub fn cursor(mut self, cursor: Cursor) -> Self {
+        self.base.cursor = Some(cursor);
+        self
+    }
+
+    /// Changes the canvas's pointer shape without sending a message.
+    pub fn set_cursor(&mut self, cursor: Cursor) {
+        self.base.cursor = Some(cursor);
     }
 
     /// Sends a message for mouse input (every button, moves, the wheel); `None` sends
@@ -547,6 +597,26 @@ impl<M: 'static> WidgetImpl<M> for Canvas<M> {
 
     fn wheel(&mut self, event: crate::widget::WheelEvent, cx: &mut EventCx<'_, M>) -> bool {
         self.input.wheel(event, cx)
+    }
+
+    fn pixel_scroll(
+        &mut self,
+        dx: f64,
+        dy: f64,
+        modifiers: Modifiers,
+        cx: &mut EventCx<'_, M>,
+    ) -> bool {
+        self.input.pixel_scroll(dx, dy, modifiers, cx)
+    }
+
+    fn zoom(
+        &mut self,
+        delta: f64,
+        phase: GesturePhase,
+        modifiers: Modifiers,
+        cx: &mut EventCx<'_, M>,
+    ) -> bool {
+        self.input.zoom(delta, phase, modifiers, cx)
     }
 
     fn key(&mut self, event: &KeyEvent, cx: &mut EventCx<'_, M>) -> bool {

@@ -38,6 +38,27 @@ Mouse and key input arrive through `on_mouse(MouseEvent)` and `on_key(&KeyEvent)
 return the message to send (or `None`). `on_resize(Size)` reports the layout size. A canvas
 with `auto_size(true)` sizes itself to its drawing.
 
+`MouseEvent` carries `kind`, widget-local `position`, the `buttons` held, the `modifiers`
+(Shift, Ctrl, Alt and the logo/Command key) and `clicks`. The right and middle buttons are
+captured from press to release, so a pan started on the canvas keeps receiving moves and the
+release outside the widget and window. `MouseKind::Wheel(lines)` and `HorizontalWheel(columns)`
+are notched wheel turns; a touchpad's smooth two-finger scroll arrives as fractional
+`MouseKind::WheelPixels { x, y }` in logical pixels (positive right and away from the user),
+and a touchpad pinch as `MouseKind::Zoom { delta, phase }` (positive zooms in). Canvas and
+Viewport take those smooth/gesture events directly instead of accumulating them into lines,
+and fall back to wheel lines when no handler is set.
+
+The pointer shape over a canvas comes from `Cursor` (`Arrow`, `Text`, `Hand`, `Crosshair`,
+`Move`, `Grab`, `Grabbing`, resize shapes…). Set it before layout with `.cursor(Cursor::Crosshair)`
+or change it at runtime with `ui[canvas].set_cursor(Cursor::Grabbing)`; the window updates even
+while the pointer stays still. Every widget also has `.cursor_shape(Cursor)` and
+`set_cursor_shape(Cursor)`.
+
+When a canvas or viewport has `on_key`, it gets keys before matching menu shortcuts, like a
+text control's editing keys: tool letters (B/E/G/I/S), Ctrl+C/X/V, Ctrl+Z and Esc reach the
+focused view inside a dock, and a key its handler declines still falls through to the menu
+and the form's `on_key`.
+
 ## Viewport and wgpu
 
 A `Viewport` owns a `ViewportRenderer` and shows the texture it renders. bevel calls
@@ -73,6 +94,8 @@ impl ViewportRenderer for MapRenderer {
 let view = form.add(
     Viewport::new(MapRenderer { pipeline: None })
         .align(Align::Client)
+        .focusable(true)
+        .cursor(Cursor::Crosshair)
         .on_mouse(Msg::Mouse)
         .on_key(Msg::Key)
         .on_resize(Msg::Resized),

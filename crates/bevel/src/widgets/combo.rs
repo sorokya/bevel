@@ -442,6 +442,7 @@ impl<M: 'static> WidgetImpl<M> for ComboBox<M> {
 
     fn wants(&self) -> Wants {
         Wants {
+            keys_first: false,
             arrows: true,
             chars: true,
             all_keys: self.open,

@@ -5,11 +5,11 @@
 
 use bevel::{
     Application, BorderStyle, Button, Canvas, CheckBox, CheckState, Column, ComboBox, ComboStyle,
-    ComponentPalette, DateTimePicker, DockHost, DtpStyle, Edit, FormId, Grid, GridColumn, GroupBox,
-    Handle, Key, Label, LinkLabel, ListBox, ListItem, ListView, ListViewStyle, Memo, Menu,
-    MenuBarPreview, MenuItem, Modifiers, MonthCalendar, PageControl, PaletteItem, PalettePage,
-    Panel, PickList, Point, PropertyGrid, PropertyRow, RadioButton, ScrollBar, Shortcut, SpinEdit,
-    TabControl, TrackBar, TreeNode, TreeView, Ui, testing::Harness,
+    ComponentPalette, DateTimePicker, DockHost, DockPanel, DtpStyle, Edit, FormId, Grid,
+    GridColumn, GroupBox, Handle, Key, Label, LinkLabel, ListBox, ListItem, ListView,
+    ListViewStyle, Memo, Menu, MenuBarPreview, MenuItem, Modifiers, MonthCalendar, PageControl,
+    PaletteItem, PalettePage, Panel, PickList, Point, PropertyGrid, PropertyRow, RadioButton,
+    ScrollBar, Shortcut, SpinEdit, TabControl, TrackBar, TreeNode, TreeView, Ui, testing::Harness,
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -1150,4 +1150,145 @@ fn spin_edit_escape_reverts_text_then_falls_through_to_cancel() {
     );
     h.ui().close(form);
     h.render();
+}
+
+// --- Canvas/Viewport keys beat menu shortcuts and dock handling ----------------------------
+
+#[derive(Debug, Clone, PartialEq)]
+enum CanvasKeyMsg {
+    Canvas(char),
+    Escape,
+    MenuCut,
+    MenuCopy,
+    MenuPaste,
+    MenuSave,
+    Cancel,
+}
+
+struct CanvasDockKeys {
+    canvas: Handle<Canvas<CanvasKeyMsg>>,
+    log: Vec<CanvasKeyMsg>,
+}
+
+impl Application for CanvasDockKeys {
+    type Message = CanvasKeyMsg;
+
+    fn init(ui: &mut Ui<CanvasKeyMsg>) -> Self {
+        ui.set_font(bevel::Font::from_bytes(FONT).expect("valid font"));
+        let menu = Menu::new().submenu(
+            "&Edit",
+            Menu::new()
+                .item(
+                    MenuItem::new("Cu&t")
+                        .shortcut(Shortcut::command('x'))
+                        .on_click(CanvasKeyMsg::MenuCut),
+                )
+                .item(
+                    MenuItem::new("&Copy")
+                        .shortcut(Shortcut::command('c'))
+                        .on_click(CanvasKeyMsg::MenuCopy),
+                )
+                .item(
+                    MenuItem::new("&Paste")
+                        .shortcut(Shortcut::command('v'))
+                        .on_click(CanvasKeyMsg::MenuPaste),
+                )
+                .item(
+                    MenuItem::new("&Save")
+                        .shortcut(Shortcut::command('s'))
+                        .on_click(CanvasKeyMsg::MenuSave),
+                ),
+        );
+        let mut form = ui
+            .form()
+            .caption("Canvas keys")
+            .position(4, 4)
+            .size(360, 260)
+            .menu(menu)
+            .accelerators_first(true);
+        let host = form.add(DockHost::new());
+        let (_, canvas) = form.ui().dock_document(
+            host,
+            DockPanel::new("Map").id("map"),
+            Canvas::new()
+                .bounds(0, 0, 300, 180)
+                .focusable(true)
+                .on_key(|event| {
+                    if !event.pressed {
+                        return None;
+                    }
+                    let m = event.modifiers;
+                    let Key::Char(c) = event.key else {
+                        return (event.key == Key::Escape).then_some(CanvasKeyMsg::Escape);
+                    };
+                    if !m.ctrl
+                        && !m.alt
+                        && !m.logo
+                        && !m.shift
+                        && matches!(c, 'b' | 'e' | 'g' | 'i' | 's')
+                    {
+                        return Some(CanvasKeyMsg::Canvas(c));
+                    }
+                    if (m.ctrl || m.logo) && !m.alt && matches!(c, 'c' | 'x' | 'v') {
+                        return Some(CanvasKeyMsg::Canvas(c));
+                    }
+                    None
+                }),
+        );
+        form.add(
+            Button::new("Cancel")
+                .cancel(true)
+                .bounds(8, 220, 75, 25)
+                .on_click(CanvasKeyMsg::Cancel),
+        );
+        form.ui()[canvas].set_bounds(0, 0, 300, 180);
+        Self {
+            canvas,
+            log: Vec::new(),
+        }
+    }
+
+    fn update(&mut self, message: CanvasKeyMsg, _ui: &mut Ui<CanvasKeyMsg>) {
+        self.log.push(message);
+    }
+}
+
+/// Tool keys, Ctrl+C/X/V and Esc reach a focused Canvas inside a dock instead of being
+/// eaten by the dock or the menu bar; a key the canvas declines still reaches the menu.
+#[test]
+fn canvas_in_a_dock_gets_tool_clipboard_and_escape_keys_before_menus() {
+    let mut h = Harness::<CanvasDockKeys>::new(400, 300).expect("a GPU adapter");
+    h.render();
+    let canvas = h.app().canvas;
+    h.focus_widget(canvas);
+    assert!(h.has_focus(canvas));
+
+    for c in ['b', 'e', 'g', 'i', 's'] {
+        h.press_key(Key::Char(c), Modifiers::NONE);
+    }
+    let command = command();
+    for c in ['c', 'x', 'v'] {
+        h.press_key(Key::Char(c), command);
+    }
+    h.press_key(Key::Escape, Modifiers::NONE);
+    assert_eq!(
+        h.app().log,
+        [
+            CanvasKeyMsg::Canvas('b'),
+            CanvasKeyMsg::Canvas('e'),
+            CanvasKeyMsg::Canvas('g'),
+            CanvasKeyMsg::Canvas('i'),
+            CanvasKeyMsg::Canvas('s'),
+            CanvasKeyMsg::Canvas('c'),
+            CanvasKeyMsg::Canvas('x'),
+            CanvasKeyMsg::Canvas('v'),
+            CanvasKeyMsg::Escape,
+        ],
+        "the focused canvas saw every tool, clipboard and escape key"
+    );
+
+    // A key the canvas declines still reaches the menu shortcut.
+    h.press_key(Key::Char('s'), command);
+    assert_eq!(h.app().log.last(), Some(&CanvasKeyMsg::MenuSave));
+    assert!(!h.app().log.contains(&CanvasKeyMsg::Cancel));
 }
