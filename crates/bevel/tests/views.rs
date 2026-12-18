@@ -676,3 +676,93 @@ fn list_view_set_images_replaces_the_pictures_silently() {
     assert_eq!(h.app().log, snapshot, "set_images is silent");
     assert_eq!(h.ui()[list].image_list().unwrap().len(), 1);
 }
+
+// --- Single-click hooks (preview tabs) separate from activate (double-click / Enter) ---
+
+#[derive(Debug, Clone, PartialEq)]
+enum ClickMsg {
+    ListClick(usize),
+    ListActivate(usize),
+    TreeClick(NodeId),
+    TreeActivate(NodeId),
+}
+
+struct ClickApp {
+    log: Vec<ClickMsg>,
+    list: Handle<ListView<ClickMsg>>,
+    tree: Handle<TreeView<ClickMsg>>,
+}
+
+impl Application for ClickApp {
+    type Message = ClickMsg;
+
+    fn init(ui: &mut Ui<ClickMsg>) -> Self {
+        ui.set_font(bevel::Font::from_bytes(FONT).expect("valid font"));
+        let mut form = ui.form().caption("Clicks").position(4, 4).size(340, 200);
+        let list = form.add(
+            ListView::new()
+                .column(Column::new("Name").width(120))
+                .items([
+                    ListItem::new("One"),
+                    ListItem::new("Two"),
+                    ListItem::new("Three"),
+                ])
+                .on_click(ClickMsg::ListClick)
+                .on_activate(ClickMsg::ListActivate)
+                .bounds(10, 10, 140, 120),
+        );
+        let tree = form.add(
+            TreeView::new()
+                .root(TreeNode::new("Root").key("/"))
+                .on_click(ClickMsg::TreeClick)
+                .on_activate(ClickMsg::TreeActivate)
+                .bounds(170, 10, 140, 120),
+        );
+        Self {
+            log: Vec::new(),
+            list,
+            tree,
+        }
+    }
+
+    fn update(&mut self, message: ClickMsg, _ui: &mut Ui<ClickMsg>) {
+        self.log.push(message);
+    }
+}
+
+#[test]
+fn single_click_and_activate_are_distinct_callbacks() {
+    let mut h = Harness::<ClickApp>::new(360, 220).expect("a GPU adapter");
+    let list = h.app().list;
+    let tree = h.app().tree;
+    let lr = h.widget_rect(list).expect("list laid out");
+    let row = |index: i32| Point::new(lr.x + 40, lr.y + 2 + 17 + 17 * index + 8);
+    h.click(row(1));
+    assert_eq!(
+        h.app().log,
+        [ClickMsg::ListClick(1)],
+        "a single click only reports the clicked row"
+    );
+    h.double_click(row(0));
+    assert_eq!(
+        h.app().log[1..],
+        [ClickMsg::ListClick(0), ClickMsg::ListActivate(0)],
+        "the first press of a double-click clicks, the second activates"
+    );
+
+    let root = h.ui()[tree].roots()[0];
+    let tr = h.widget_rect(tree).expect("tree laid out");
+    let tree_row = Point::new(tr.x + 30, tr.y + 2 + 8);
+    h.click(tree_row);
+    assert_eq!(
+        h.app().log.last(),
+        Some(&ClickMsg::TreeClick(root)),
+        "a single tree click reports the node"
+    );
+    let before = h.app().log.len();
+    h.double_click(tree_row);
+    assert_eq!(
+        h.app().log[before..],
+        [ClickMsg::TreeClick(root), ClickMsg::TreeActivate(root)]
+    );
+}

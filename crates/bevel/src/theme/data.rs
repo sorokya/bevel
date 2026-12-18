@@ -1131,6 +1131,7 @@ impl Theme {
             role,
             size: u16::try_from(font.point_size.max(1)).unwrap_or(8),
             bold: font.bold,
+            italic: false,
         }
     }
 

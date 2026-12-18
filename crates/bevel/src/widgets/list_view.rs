@@ -269,6 +269,7 @@ pub struct ListView<M> {
     /// The header has the mouse (a press or a divider drag started there).
     header_mouse: bool,
     on_change: Option<Box<dyn Fn(Option<usize>) -> M>>,
+    on_click: Option<Box<dyn Fn(usize) -> M>>,
     on_activate: Option<Box<dyn Fn(usize) -> M>>,
     on_column_click: Option<Box<dyn Fn(usize) -> M>>,
     on_context_menu: Option<Box<dyn Fn(usize, Point) -> M>>,
@@ -350,6 +351,7 @@ impl<M: 'static> ListView<M> {
             hovered: None,
             header_mouse: false,
             on_change: None,
+            on_click: None,
             on_activate: None,
             on_column_click: None,
             on_context_menu: None,
@@ -525,6 +527,13 @@ impl<M: 'static> ListView<M> {
     /// when the tooltip is read.
     pub fn on_hover(mut self, message: impl Fn(Option<usize>) -> M + 'static) -> Self {
         self.on_hover = Some(Box::new(message));
+        self
+    }
+
+    /// Sends `message(row)` when a row is single-clicked with the left button (the first
+    /// press of a double-click too, before [`on_activate`](Self::on_activate)).
+    pub fn on_click(mut self, message: impl Fn(usize) -> M + 'static) -> Self {
+        self.on_click = Some(Box::new(message));
         self
     }
 
@@ -2085,6 +2094,11 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
                     },
                     cx,
                 );
+                if event.clicks == 1
+                    && let Some(message) = &self.on_click
+                {
+                    cx.emit(message(item));
+                }
                 if event.clicks == 2
                     && let Some(message) = &self.on_activate
                 {
@@ -2126,8 +2140,18 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
                 Some(DisplayRow::Item(_)) => {}
             }
         }
+        let clicked_item = if down && event.clicks == 1 && layout.rows.contains(event.position) {
+            let y = event.position.y - layout.rows.y;
+            let index = self.core.top() + (y / row.max(1)).max(0) as usize;
+            self.item_of_display(index)
+        } else {
+            None
+        };
         let (changed, double) = self.core.pointer(layout.rows, row, event, false, cx);
         self.report(changed, cx);
+        if let (Some(item), Some(message)) = (clicked_item, &self.on_click) {
+            cx.emit(message(item));
+        }
         if let (Some(row), Some(message)) = (double, &self.on_activate)
             && let Some(item) = self.item_of_display(row)
         {

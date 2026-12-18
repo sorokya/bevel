@@ -211,6 +211,7 @@ pub struct TreeView<M> {
     editing: Option<Editing>,
     editor: Edit<M>,
     on_change: Option<Box<dyn Fn(Option<NodeId>) -> M>>,
+    on_click: Option<Box<dyn Fn(NodeId) -> M>>,
     on_activate: Option<Box<dyn Fn(NodeId) -> M>>,
     on_expand: Option<Box<dyn Fn(NodeId) -> M>>,
     on_collapse: Option<Box<dyn Fn(NodeId) -> M>>,
@@ -279,6 +280,7 @@ impl<M: 'static> TreeView<M> {
             editing: None,
             editor: Edit::new(""),
             on_change: None,
+            on_click: None,
             on_activate: None,
             on_expand: None,
             on_collapse: None,
@@ -344,6 +346,13 @@ impl<M: 'static> TreeView<M> {
     /// on by default). Off, it shows in the face color.
     pub fn hide_selection(mut self, hide: bool) -> Self {
         self.hide_selection = hide;
+        self
+    }
+
+    /// Sends `message(node)` when the user single-clicks a node's label (including the
+    /// first press of a double-click, before [`on_activate`](Self::on_activate)).
+    pub fn on_click(mut self, message: impl Fn(NodeId) -> M + 'static) -> Self {
+        self.on_click = Some(Box::new(message));
         self
     }
 
@@ -1588,6 +1597,11 @@ impl<M: 'static> WidgetImpl<M> for TreeView<M> {
         let left = image.map_or(label.x, |r| r.x);
         if x >= left && x < label.right() {
             self.choose(Some(row.id), cx);
+            if event.clicks == 1
+                && let Some(message) = &self.on_click
+            {
+                cx.emit(message(row.id));
+            }
             if event.clicks == 2 {
                 if let Some(message) = &self.on_activate {
                     cx.emit(message(row.id));

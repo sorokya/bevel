@@ -71,6 +71,8 @@ pub struct TextStyle {
     pub size: u16,
     /// The bold weight: 700 when true, 400 otherwise.
     pub bold: bool,
+    /// Draws a synthetic italic/oblique shear (preview document tabs).
+    pub italic: bool,
 }
 
 impl Default for TextStyle {
@@ -80,6 +82,7 @@ impl Default for TextStyle {
             role: TextRole::Ui,
             size: 8,
             bold: false,
+            italic: false,
         }
     }
 }
@@ -90,6 +93,7 @@ impl TextStyle {
         role: TextRole::Ui,
         size: 8,
         bold: false,
+        italic: false,
     };
 }
 
@@ -145,7 +149,7 @@ impl<'a> TextFonts<'a> {
 /// keyed by their id.
 #[derive(Default)]
 pub(crate) struct GlyphCache {
-    entries: HashMap<(usize, usize, char, bool), Option<Rect>>,
+    entries: HashMap<(usize, usize, char, bool, bool), Option<Rect>>,
     images: HashMap<u64, Option<Rect>>,
 }
 
@@ -220,10 +224,11 @@ impl GlyphCache {
         strike: usize,
         c: char,
         bold: bool,
+        italic: bool,
     ) -> Option<Rect> {
         *self
             .entries
-            .entry((font.cache_id(), strike, c, bold))
+            .entry((font.cache_id(), strike, c, bold, italic))
             .or_insert_with(|| {
                 let strike = &font.strikes[strike];
                 let glyph = strike.glyph(c)?;
@@ -232,13 +237,27 @@ impl GlyphCache {
                 if glyph.width == 0 || height == 0 {
                     return None;
                 }
-                let region = atlas.allocate(width.into(), height.into())?;
-                let mut rgba = Vec::with_capacity(usize::from(width) * usize::from(height) * 4);
+                // An italic run is a synthetic shear: each row shifts right by a
+                // quarter of its height above the baseline (classic bitmap italic).
+                let shear = if italic {
+                    (height.saturating_sub(1) / 4).max(1)
+                } else {
+                    0
+                };
+                let out_width = width + shear;
+                let region = atlas.allocate(out_width.into(), height.into())?;
+                let mut rgba = Vec::with_capacity(usize::from(out_width) * usize::from(height) * 4);
                 for y in 0..height {
-                    for x in 0..width {
-                        let mut coverage = strike.coverage(glyph, x, y);
-                        if bold && x > 0 {
-                            coverage = coverage.max(strike.coverage(glyph, x - 1, y));
+                    let shift = if italic { (height - 1 - y) / 4 } else { 0 };
+                    for x in 0..out_width {
+                        let src = i32::from(x) - i32::from(shift);
+                        let mut coverage = 0;
+                        if src >= 0 && src < i32::from(width) {
+                            let src = u16::try_from(src).unwrap_or(0);
+                            coverage = strike.coverage(glyph, src, y);
+                            if bold && src > 0 {
+                                coverage = coverage.max(strike.coverage(glyph, src - 1, y));
+                            }
                         }
                         rgba.extend_from_slice(&[0xff, 0xff, 0xff, coverage]);
                     }
@@ -338,7 +357,10 @@ impl TextPainter<'_> {
                 pen += i32::from(strike.kerning(previous, c));
             }
             let advance = i32::from(glyph.advance) + extra;
-            if let Some(region) = self.cache.get(self.atlas, font, index, c, synthetic_bold) {
+            if let Some(region) =
+                self.cache
+                    .get(self.atlas, font, index, c, synthetic_bold, style.italic)
+            {
                 let x = origin_x + convert(pen + i32::from(glyph.left), ui_scale, strike_scale);
                 let y = origin_y + convert(i32::from(glyph.top), ui_scale, strike_scale);
                 let dest = Rect::new(
@@ -420,7 +442,10 @@ impl TextPainter<'_> {
                 pen += i32::from(strike.kerning(previous, c));
             }
             let advance = i32::from(glyph.advance) + extra;
-            if let Some(region) = self.cache.get(self.atlas, font, index, c, synthetic_bold) {
+            if let Some(region) =
+                self.cache
+                    .get(self.atlas, font, index, c, synthetic_bold, style.italic)
+            {
                 let x = convert(pen + i32::from(glyph.left), ui_scale, strike_scale);
                 let y = convert(i32::from(glyph.top), ui_scale, strike_scale);
                 let width = convert(region.width, ui_scale, strike_scale).max(1);
@@ -514,6 +539,7 @@ impl Font {
                 role: TextRole::Ui,
                 size,
                 bold,
+                italic: false,
             },
         )
     }
@@ -532,6 +558,7 @@ impl Font {
             role: TextRole::Ui,
             size,
             bold,
+            italic: false,
         };
         let (index, synthetic_bold) = select_strike(self, style, 1);
         let strike = &self.strikes[index];
@@ -693,6 +720,58 @@ mod tests {
         assert_eq!(measure(Some(&font), "A A", regular), Size::new(8, 4));
         assert_eq!(measure(Some(&font), "A A", bold), Size::new(11, 4));
         assert_eq!(measure(None, "A", regular), Size::default());
+    }
+
+    #[test]
+    fn italic_glyphs_are_sheared_and_cached_separately() {
+        // An 8×8 full block: the synthetic italic shear shifts the top rows right by one
+        // pixel (7 / 4) and keeps the bottom rows in place, padding the right column.
+        let font =
+            v2_font(&[font::tests::TestStrike::new(8, 1, 400, 8, 6)
+                .bitmap('A', 8, 0, 0, 8, 8, &[255; 64])]);
+        let regular = TextStyle::default();
+        let italic = TextStyle {
+            italic: true,
+            ..regular
+        };
+        assert!(italic.italic && !regular.italic);
+        assert_eq!(
+            measure(Some(&font), "AA", italic),
+            measure(Some(&font), "AA", regular),
+            "italic keeps the strike advances and measurement"
+        );
+        let (mut atlas, mut cache) = (Atlas::new(), GlyphCache::default());
+        let upright = cache.get(&mut atlas, &font, 0, 'A', false, false).unwrap();
+        let slanted = cache.get(&mut atlas, &font, 0, 'A', false, true).unwrap();
+        assert_eq!((upright.width, upright.height), (8, 8));
+        assert_eq!(
+            (slanted.width, slanted.height),
+            (9, 8),
+            "the atlas region gains the shear column"
+        );
+        let (_, pixels) = atlas.take_dirty().unwrap();
+        let stride = crate::render::ATLAS_SIZE as usize;
+        let alpha = |region: Rect, x: usize, y: usize| {
+            pixels[((region.y as usize + y) * stride + region.x as usize + x) * 4 + 3]
+        };
+        for x in 0..8 {
+            assert_eq!(alpha(upright, x, 0), 255, "upright top row {x}");
+            assert_eq!(alpha(upright, x, 7), 255, "upright bottom row {x}");
+        }
+        for x in 0..9 {
+            let top = alpha(slanted, x, 0);
+            let bottom = alpha(slanted, x, 7);
+            assert_eq!(
+                top,
+                if x == 0 { 0 } else { 255 },
+                "italic top row shifts right: x={x}"
+            );
+            assert_eq!(
+                bottom,
+                if x == 8 { 0 } else { 255 },
+                "italic bottom row stays in place: x={x}"
+            );
+        }
     }
 
     fn v2_font(strikes: &[font::tests::TestStrike]) -> Font {
@@ -1032,7 +1111,7 @@ mod tests {
             &[64, 200],
         )]);
         let (mut atlas, mut cache) = (Atlas::new(), GlyphCache::default());
-        let region = cache.get(&mut atlas, &font, 0, 'A', false).unwrap();
+        let region = cache.get(&mut atlas, &font, 0, 'A', false, false).unwrap();
         let (_, pixels) = atlas.take_dirty().unwrap();
         let size = crate::render::ATLAS_SIZE as usize;
         let alpha = |x: usize, y: usize| {

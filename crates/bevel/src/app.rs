@@ -1425,6 +1425,7 @@ impl<M: Send + 'static> Ui<M> {
         let closable = panel.is_closable();
         let pinnable = panel.is_pinnable();
         let dirty = panel.is_dirty();
+        let preview = panel.is_preview();
         let document = document || panel.is_document();
         let panel = self.add(host, panel);
         if let Some(entry) = self.widgets.get_mut(panel.id) {
@@ -1448,6 +1449,7 @@ impl<M: Send + 'static> Ui<M> {
                     closable,
                     pinnable,
                     dirty,
+                    preview,
                 },
             );
         });
@@ -1640,9 +1642,9 @@ impl<M: Send + 'static> Ui<M> {
 
     /// Copies a dock panel widget's title into its host entry and floating window caption.
     fn sync_panel_title(&mut self, panel: WidgetId) {
-        let Some((title, panel_form)) = self.widgets.get(panel).and_then(|entry| {
+        let Some((title, preview, panel_form)) = self.widgets.get(panel).and_then(|entry| {
             downcast_ref::<M, crate::DockPanel>(&*entry.widget)
-                .map(|widget| (widget.title().to_owned(), entry.form))
+                .map(|widget| (widget.title().to_owned(), widget.is_preview(), entry.form))
         }) else {
             return;
         };
@@ -1653,6 +1655,7 @@ impl<M: Send + 'static> Ui<M> {
                 && let Some(host_widget) = downcast_mut::<M, crate::DockHost<M>>(&mut *entry.widget)
             {
                 host_widget.set_panel_title(panel, title.clone());
+                host_widget.set_panel_preview(panel, preview);
             }
             if let Some(host_form) = host_form {
                 forms.push(host_form);
@@ -1710,6 +1713,27 @@ impl<M: Send + 'static> Ui<M> {
             && let Some(host) = downcast_mut::<M, crate::DockHost<M>>(&mut *entry.widget)
         {
             host.set_panel_dirty(panel.id, dirty);
+            let form = entry.form;
+            self.invalidate(form);
+        }
+    }
+
+    /// Marks a document tab as a preview (italic title) or a persistent tab. Silent.
+    pub fn set_panel_preview(&mut self, panel: Handle<crate::DockPanel>, preview: bool) {
+        if let Some(entry) = self.widgets.get_mut(panel.id) {
+            if let Some(widget) = downcast_mut::<M, crate::DockPanel>(&mut *entry.widget) {
+                widget.set_preview(preview);
+            }
+            let form = entry.form;
+            self.invalidate(form);
+        }
+        let Some(host) = self.host_owning(panel.id) else {
+            return;
+        };
+        if let Some(entry) = self.widgets.get_mut(host)
+            && let Some(host) = downcast_mut::<M, crate::DockHost<M>>(&mut *entry.widget)
+        {
+            host.set_panel_preview(panel.id, preview);
             let form = entry.form;
             self.invalidate(form);
         }

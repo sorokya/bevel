@@ -200,6 +200,10 @@ pub struct DockPanel {
     clicks: u8,
     /// The title changed since the host last synced its tab and floating caption.
     title_changed: bool,
+    /// Draws the document tab in italics (a preview tab, VS Code-style).
+    preview: bool,
+    /// The preview flag changed since the host last synced its tab.
+    preview_changed: bool,
     /// Optional tooltip shown on the panel's tab or caption.
     hint: String,
 }
@@ -236,6 +240,8 @@ impl DockPanel {
             dragging: false,
             clicks: 1,
             title_changed: false,
+            preview: false,
+            preview_changed: false,
             hint: String::new(),
         }
     }
@@ -262,6 +268,27 @@ impl DockPanel {
     pub fn document(mut self, document: bool) -> Self {
         self.document = document;
         self
+    }
+
+    /// Marks a document tab as a preview tab: its title is drawn in italics and the
+    /// application decides when a single-click preview is replaced or promoted to a
+    /// persistent tab. Generic and app-driven; has no effect on a tool window.
+    pub fn preview(mut self, preview: bool) -> Self {
+        self.preview = preview;
+        self
+    }
+
+    /// Whether the document tab is drawn as a preview (italic title).
+    pub fn is_preview(&self) -> bool {
+        self.preview
+    }
+
+    /// Changes the preview flag silently; the host's tab follows on the next UI sync.
+    pub fn set_preview(&mut self, preview: bool) {
+        if self.preview != preview {
+            self.preview = preview;
+            self.preview_changed = true;
+        }
     }
 
     /// Marks the document modified. The host shows the host's [`DirtyMarker`] style in the
@@ -446,7 +473,12 @@ impl<M: 'static> WidgetImpl<M> for DockPanel {
             name: self.title.clone(),
             value: None,
             checked: None,
-            description: self.dirty.then(|| "modified".to_owned()),
+            description: match (self.dirty, self.preview) {
+                (true, true) => Some("modified, preview".to_owned()),
+                (true, false) => Some("modified".to_owned()),
+                (false, true) => Some("preview".to_owned()),
+                (false, false) => None,
+            },
         }
     }
 
@@ -455,7 +487,8 @@ impl<M: 'static> WidgetImpl<M> for DockPanel {
     }
 
     fn take_notify(&mut self) -> Option<Notify> {
-        std::mem::take(&mut self.title_changed).then_some(Notify::DockTitle)
+        (std::mem::take(&mut self.title_changed) | std::mem::take(&mut self.preview_changed))
+            .then_some(Notify::DockTitle)
     }
 
     fn set_dock_hint(&mut self, active: bool, document: bool, pinned: bool) {
@@ -637,6 +670,8 @@ struct Entry {
     pinnable: bool,
     /// The document's content has unsaved changes (shown by the host's marker style).
     dirty: bool,
+    /// Draws the document tab in italics (a preview tab).
+    preview: bool,
     /// The pane is collapsed to its edge's auto-hide strip.
     auto_hidden: bool,
     /// Temporarily hidden without changing its docked/auto-hidden/floating
@@ -809,6 +844,8 @@ struct TabHit {
     close: Option<Rect>,
     zone: Option<usize>,
     group: Option<usize>,
+    /// Draws the title in italics (a preview document tab).
+    preview: bool,
 }
 
 /// One auto-hidden pane's tab on an edge strip.
@@ -970,6 +1007,7 @@ pub(crate) struct PanelSpec {
     pub closable: bool,
     pub pinnable: bool,
     pub dirty: bool,
+    pub preview: bool,
 }
 
 /// The dock host: a client-area container with left/right/top/bottom tool zones around a
@@ -1031,6 +1069,7 @@ pub struct DockHost<M> {
     on_state_changed: Option<StateMessage<M>>,
     on_layout_changed: Option<LayoutMessage<M>>,
     on_document_order_changed: Option<OrderMessage<M>>,
+    on_tab_double_click: Option<PanelMessage<M>>,
     /// Layout entries for lazily created panels that were not registered when a
     /// saved layout was applied; each is restored when its panel is inserted.
     pending_panels: Vec<DockPanelLayout>,
@@ -1099,6 +1138,7 @@ impl<M: 'static> DockHost<M> {
             on_state_changed: None,
             on_layout_changed: None,
             on_document_order_changed: None,
+            on_tab_double_click: None,
             pending_panels: Vec::new(),
             pending_groups: Vec::new(),
             pending_group_map: std::array::from_fn(|_| Vec::new()),
@@ -1161,6 +1201,13 @@ impl<M: 'static> DockHost<M> {
     /// after the user drags a tab within the strip.
     pub fn on_document_order_changed(mut self, message: impl Fn(&[&str]) -> M + 'static) -> Self {
         self.on_document_order_changed = Some(Box::new(message));
+        self
+    }
+
+    /// Sends `message(panel_id)` when the user double-clicks a document tab's title. The
+    /// tab is already active; a preview tab can be promoted to a persistent one here.
+    pub fn on_tab_double_click(mut self, message: impl Fn(&str) -> M + 'static) -> Self {
+        self.on_tab_double_click = Some(Box::new(message));
         self
     }
 
@@ -1297,6 +1344,22 @@ impl<M: 'static> DockHost<M> {
         }
     }
 
+    /// Updates a document's preview flag in the host's entries (italic tab title).
+    pub(crate) fn set_panel_preview(&mut self, panel: WidgetId, preview: bool) {
+        if let Some(entry) = self.entry_mut(panel) {
+            entry.preview = preview;
+        }
+    }
+
+    /// Whether a panel is a preview document tab, if it exists.
+    pub fn is_panel_preview(&self, panel: &str) -> Option<bool> {
+        self.state
+            .entries
+            .iter()
+            .find(|entry| entry.panel_id == panel)
+            .map(|entry| entry.preview)
+    }
+
     /// The caption a document tab shows, including the host's modified marker.
     fn caption_for(&self, entry: &Entry) -> String {
         if entry.dirty && self.dirty_marker == DirtyMarker::Star {
@@ -1325,6 +1388,7 @@ impl<M: 'static> DockHost<M> {
             closable,
             pinnable,
             dirty,
+            preview,
         } = spec;
         let document = document || side == DockSide::Centre;
         self.doc_cycle = None;
@@ -1339,6 +1403,7 @@ impl<M: 'static> DockHost<M> {
             closable,
             pinnable,
             dirty,
+            preview,
             auto_hidden: false,
             hidden: false,
             floating: None,
@@ -3213,7 +3278,7 @@ impl<M: 'static> DockHost<M> {
         self.tabs.clear();
         // Documents: flat top tabs, then two scroll arrows, VS2002's "Active Files"
         // drop-down (when enabled) and the one active-document close button.
-        let docs: Vec<(usize, WidgetId, String, i32, bool)> = self
+        let docs: Vec<(usize, WidgetId, String, i32, bool, bool)> = self
             .state
             .docs
             .iter()
@@ -3224,7 +3289,7 @@ impl<M: 'static> DockHost<M> {
                     let caption = self.caption_for(entry);
                     let closable = entry.closable;
                     let width = self.doc_tab_width(&caption, font, style, metrics, closable);
-                    (index, *id, caption, width, closable)
+                    (index, *id, caption, width, closable, entry.preview)
                 })
             })
             .collect();
@@ -3280,7 +3345,7 @@ impl<M: 'static> DockHost<M> {
             loop {
                 let mut x = strip.x + metrics.tab_top;
                 let mut count = 0;
-                for (_, _, _, width, _) in docs.iter().skip(self.doc_first) {
+                for (_, _, _, width, _, _) in docs.iter().skip(self.doc_first) {
                     if x + width > tabs_right {
                         break;
                     }
@@ -3300,7 +3365,7 @@ impl<M: 'static> DockHost<M> {
         let mut x = strip.x + metrics.tab_top;
         let mut shown = 0;
         let glyph = doc_tab_close_size(metrics);
-        for (_, id, title, width, closable) in docs.iter().skip(self.doc_first) {
+        for (_, id, title, width, closable, preview) in docs.iter().skip(self.doc_first) {
             if x + width > tabs_right {
                 break;
             }
@@ -3321,6 +3386,7 @@ impl<M: 'static> DockHost<M> {
                 close,
                 zone: None,
                 group: None,
+                preview: *preview,
             });
             x += *width;
             shown += 1;
@@ -3358,6 +3424,7 @@ impl<M: 'static> DockHost<M> {
                         close: None,
                         zone: Some(zone),
                         group: Some(geometry_for_group.group),
+                        preview: false,
                     });
                     x += width;
                 }
@@ -4756,7 +4823,20 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
                         self.close_user(tab.panel, cx);
                         return;
                     }
+                    let double_document_tab = event.clicks >= 2
+                        && tab.zone.is_none()
+                        && self.on_tab_double_click.is_some();
+                    let panel_id = if double_document_tab {
+                        self.entry(tab.panel).map(|entry| entry.panel_id.clone())
+                    } else {
+                        None
+                    };
                     self.activate_user(tab.panel, cx);
+                    if let (Some(panel_id), Some(message)) =
+                        (panel_id, self.on_tab_double_click.as_ref())
+                    {
+                        cx.emit(message(&panel_id));
+                    }
                     self.start_drag(tab.panel, point);
                     if self.entry(tab.panel).is_some_and(|entry| entry.document) {
                         self.drag.reorder = true;
@@ -5003,7 +5083,11 @@ fn paint_document_tabs(
         }
         let selected = active == Some(tab.panel);
         let title = crate::text::parse_mnemonic(&tab.title).0;
-        let size = cx.measure(&title, style);
+        let tab_style = TextStyle {
+            italic: tab.preview,
+            ..style
+        };
+        let size = cx.measure(&title, tab_style);
         let close = tab.close.map(|rect| rect.translate(origin));
         let text_right = close.map_or(rect.right(), |close| close.x);
         let text_x = rect.x + ((text_right - rect.x) - size.width) / 2;
@@ -5032,7 +5116,7 @@ fn paint_document_tabs(
                 Point::new(text_x, raised.y + 3),
                 &title,
                 scheme.button_text,
-                style,
+                tab_style,
                 None,
             );
         } else {
@@ -5040,7 +5124,7 @@ fn paint_document_tabs(
                 Point::new(text_x, rect.y + 3),
                 &title,
                 scheme.gray_text,
-                style,
+                tab_style,
                 None,
             );
             cx.list().fill_rect(
@@ -5216,7 +5300,15 @@ fn paint_zone_tabs(
         let rect = tab.rect.translate(origin);
         let selected = active == Some(tab.panel);
         let title = crate::text::parse_mnemonic(&tab.title).0;
-        let size = cx.measure(&title, style);
+        let tab_style = if tab.preview {
+            TextStyle {
+                italic: true,
+                ..style
+            }
+        } else {
+            style
+        };
+        let size = cx.measure(&title, tab_style);
         let text_x = rect.x + metrics.tab_pad;
         let text_y = rect.y + (tab_height - size.height) / 2;
         if selected {
@@ -5245,7 +5337,7 @@ fn paint_zone_tabs(
                 Point::new(text_x, text_y),
                 &title,
                 scheme.button_text,
-                style,
+                tab_style,
                 None,
             );
             cx.list().pop_clip();
@@ -5254,7 +5346,7 @@ fn paint_zone_tabs(
                 Point::new(text_x, text_y),
                 &title,
                 scheme.gray_text,
-                style,
+                tab_style,
                 None,
             );
             cx.list().fill_rect(

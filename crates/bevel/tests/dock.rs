@@ -17,6 +17,7 @@ const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf
 enum Msg {
     Close(String),
     Activate(String),
+    TabDoubleClick(String),
     State(String, DockPanelState),
     LayoutChanged,
     AddLazy,
@@ -49,6 +50,7 @@ impl Application for DockApp {
             DockHost::new()
                 .on_close(|id| Msg::Close(id.to_owned()))
                 .on_activate(|id| Msg::Activate(id.to_owned()))
+                .on_tab_double_click(|id| Msg::TabDoubleClick(id.to_owned()))
                 .on_state_changed(|id, state| Msg::State(id.to_owned(), state))
                 .on_layout_changed(|| Msg::LayoutChanged),
         );
@@ -2251,4 +2253,68 @@ fn keyboard_focus_inside_keeps_the_flyout_open_and_focus_leaving_closes_it() {
         !h.ui()[host].is_flyout_open("inspector"),
         "Esc reaches the dock host from a focused child"
     );
+}
+
+#[test]
+fn preview_tabs_set_paint_and_double_click_promotes() {
+    let mut h = harness();
+    let host = h.app().host;
+    let cpp = h.app().cpp;
+    assert!(!h.ui()[cpp].is_preview());
+    assert_eq!(h.ui()[host].is_panel_preview("cpp"), Some(false));
+
+    // Runtime setter: widget and host both know, title stays in sync, pixels change.
+    let before = h.render();
+    h.ui().set_panel_preview(cpp, true);
+    assert!(h.ui()[cpp].is_preview());
+    assert_eq!(h.ui()[host].is_panel_preview("cpp"), Some(true));
+    let preview = h.render();
+    assert_ne!(
+        before.pixels, preview.pixels,
+        "the preview tab title is painted in synthetic italics"
+    );
+    h.ui()[cpp].set_title("Unit9.cpp");
+    h.render();
+    assert!(
+        h.ui()[cpp].is_preview(),
+        "renaming a preview tab keeps the preview flag"
+    );
+    assert_eq!(
+        h.ui()[host].document_caption("cpp").as_deref(),
+        Some("Unit9.cpp")
+    );
+
+    // Double-clicking the tab title reports the panel id; a single click does not.
+    let tab = h.ui()[host].tab_rect("cpp").expect("cpp tab");
+    let point = absolute(
+        &h,
+        Point::new(tab.x + tab.width / 2, tab.y + tab.height / 2),
+    );
+    let before_log = h.app().log.len();
+    h.click(point);
+    assert!(
+        !h.app().log[before_log..]
+            .iter()
+            .any(|message| matches!(message, Msg::TabDoubleClick(_))),
+        "single click does not report a double-click"
+    );
+    let before_log = h.app().log.len();
+    h.double_click(point);
+    assert!(
+        h.app().log[before_log..].contains(&Msg::TabDoubleClick("cpp".to_owned())),
+        "double-click reports the document tab's panel id"
+    );
+
+    // A panel created with preview(true) reaches the host through dock_document;
+    // changing it through DockPanel::set_preview syncs on the next UI pass.
+    let (extra, _) = h.ui().dock_document(
+        host,
+        DockPanel::new("Preview.h").id("preview_doc").preview(true),
+        panel_content("Preview"),
+    );
+    assert!(h.ui()[extra].is_preview());
+    assert_eq!(h.ui()[host].is_panel_preview("preview_doc"), Some(true));
+    h.ui()[extra].set_preview(false);
+    h.render();
+    assert_eq!(h.ui()[host].is_panel_preview("preview_doc"), Some(false));
 }
