@@ -354,6 +354,10 @@ impl Default for DockPanel {
 
 impl Container for DockPanel {}
 
+/// Thickness of the classic 3D frame around every pinned docked pane, frameless document
+/// area and auto-hide flyout (measured from VS6/Office 2000 docked tool windows).
+pub(crate) const DOCK_FRAME: i32 = 2;
+
 /// The height of a VS2002-style tool-window caption. Measured from the era's 8 pt UI: one
 /// line of text with three pixels above and below. Derived, not seen (no reference capture
 /// yet); it follows the theme's tab height so HiDPI and Vista's slightly taller face match.
@@ -1717,17 +1721,10 @@ impl<M: 'static> DockHost<M> {
                 self.state.entries[index].closed = true;
                 continue;
             }
-            if saved.active {
-                if document {
-                    self.state.active_doc = Some(id);
-                } else if let Some(zone) = saved.side.zone()
-                    && let Some((_, local)) = group_maps[zone]
-                        .iter()
-                        .find(|(saved_group, _)| *saved_group == saved.group)
-                        .map(|(saved_group, local)| (*saved_group, *local))
-                {
-                    active_group = Some(GroupId { zone, group: local });
-                }
+            if saved.active && document {
+                // A tool panel's `active` flag marks the active tab inside its group;
+                // the active group comes from `layout.groups` below.
+                self.state.active_doc = Some(id);
             }
         }
         for saved in &layout.groups {
@@ -1827,6 +1824,10 @@ impl<M: 'static> DockHost<M> {
             layout.sizes.bottom,
         ];
         self.ensure_active();
+        // With no active group, a document (or a layout saved from an old version without
+        // group records) is active. Only fall back to a zone group when the layout predates
+        // `layout.groups`; otherwise compress an active document round-trips as no active
+        // tool group.
         self.active_group = active_group
             .filter(|active| {
                 active.zone < 4
@@ -1838,7 +1839,7 @@ impl<M: 'static> DockHost<M> {
                         .is_some_and(Group::visible)
             })
             .or_else(|| {
-                let (zone, group) =
+                layout.groups.is_empty().then(|| {
                     self.state
                         .zones
                         .iter()
@@ -1848,11 +1849,14 @@ impl<M: 'static> DockHost<M> {
                                 .groups
                                 .iter()
                                 .position(Group::visible)
-                                .map(|group| (zone, group))
-                        })?;
-                Some(GroupId { zone, group })
+                                .map(|group| GroupId { zone, group })
+                        })
+                })?
             })
-            .or_else(|| (!self.state.docs.is_empty()).then_some(GroupId { zone: 4, group: 0 }));
+            .or_else(|| {
+                (layout.groups.is_empty() && !self.state.docs.is_empty())
+                    .then_some(GroupId { zone: 4, group: 0 })
+            });
         self.clear_flyout();
         self.queue_floating_actions(&old_floating);
         self.initial.get_or_insert(before_state);
@@ -2003,7 +2007,6 @@ impl<M: 'static> DockHost<M> {
             } => *action_panel != panel,
         });
         if self.active_group.is_some() && !self.active_group_valid() {
-            self.active_group = None;
             self.repair_active_group();
         }
         if removed {
@@ -2116,11 +2119,10 @@ impl<M: 'static> DockHost<M> {
         }
         entry.hidden = false;
         let floating = entry.floating;
-        if floating.is_some() && !entry.closed {
-            self.queue_action(DockAction::Float {
-                panel,
-                rect: floating.expect("checked"),
-            });
+        if let Some(rect) = floating
+            && !entry.closed
+        {
+            self.queue_action(DockAction::Float { panel, rect });
         }
         self.ensure_active();
         true
@@ -2926,7 +2928,6 @@ impl<M: 'static> DockHost<M> {
                 .or_else(|| self.state.docs.first().copied());
         }
         if !self.active_group_valid() {
-            self.active_group = None;
             self.repair_active_group();
         }
     }
@@ -2995,7 +2996,9 @@ impl<M: 'static> DockHost<M> {
 
     fn geometry(&self, size: Size, metrics: &ThemeMetrics) -> Geometry {
         let mut rem = Rect::new(0, 0, size.width.max(0), size.height.max(0));
-        let split = metrics.splitter_size.max(2);
+        // The splitter area is the plain button-face gap between the classic 3D frames on
+        // adjoining panels and between a panel and the document frame.
+        let split = metrics.splitter_size.max(3);
         let strip = (tool_caption_height(metrics) + 4).max(16);
         let mut geometry = Geometry::default();
         let order = [0usize, 1, 2, 3]; // left, right, top, bottom
@@ -3128,20 +3131,21 @@ impl<M: 'static> DockHost<M> {
                 } else {
                     Rect::new(at, zone_rect.y, length, zone_rect.height)
                 };
+                let inner = rect.inset(DOCK_FRAME);
                 let mut geometry_for_group = GroupGeometry {
                     group: *group,
                     rect,
-                    content: rect,
+                    content: inner,
                     ..GroupGeometry::default()
                 };
                 if self.group_visible_count(zone, *group) > 1 {
                     let tab = metrics.tab_height.clamp(14, 28);
                     // The two extra rows let the active tab rise into the group above.
-                    let band = (tab + 2).min(rect.height);
+                    let band = (tab + 2).min(inner.height);
                     geometry_for_group.tabs =
-                        Rect::new(rect.x, rect.bottom() - band, rect.width, band);
+                        Rect::new(inner.x, inner.bottom() - band, inner.width, band);
                     geometry_for_group.content =
-                        Rect::new(rect.x, rect.y, rect.width, (rect.height - band).max(0));
+                        Rect::new(inner.x, inner.y, inner.width, (inner.height - band).max(0));
                 }
                 if index + 1 < visible.len() {
                     geometry_for_group.splitter = if vertical {
@@ -3471,11 +3475,11 @@ impl<M: 'static> DockHost<M> {
             return Some(rect);
         }
         if entry.auto_hidden {
-            return (self.flyout == Some(id)).then_some(self.flyout_rect);
+            return (self.flyout == Some(id)).then_some(self.flyout_rect.inset(DOCK_FRAME));
         }
         let geometry = self.geometry(size, metrics);
         if entry.document {
-            (self.state.active_doc == Some(id)).then_some(geometry.doc_content)
+            (self.state.active_doc == Some(id)).then_some(geometry.doc_content.inset(DOCK_FRAME))
         } else {
             let group = self.group_of_panel(id)?;
             let geometry_for_group = geometry.groups[group.zone]
@@ -4426,7 +4430,7 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
             if entry.auto_hidden {
                 if self.flyout == Some(*child) {
                     placements[index] = ChildPlacement {
-                        rect: self.flyout_rect,
+                        rect: self.flyout_rect.inset(DOCK_FRAME),
                         visible: true,
                         active: true,
                         document: false,
@@ -4438,7 +4442,7 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
             }
             if entry.document {
                 placements[index] = ChildPlacement {
-                    rect: geometry.doc_content,
+                    rect: geometry.doc_content.inset(DOCK_FRAME),
                     visible: self.state.active_doc == Some(*child),
                     active: false,
                     document: true,
@@ -4559,38 +4563,27 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
     }
 
     fn paint_overlay(&self, cx: &mut PaintCx<'_>) {
-        // Classic sunken border around every docked group and the document area. The
-        // panes paint their own client content edge to edge; drawing the frame in the
-        // overlay keeps it visible between a pane and the host surface (and between two
-        // adjacent panes) without changing the child layout.
+        // Visual Studio 6 / Office 2000 docked tool windows: every pinned panel carries a
+        // 2 px classic raised frame around its whole rectangle (caption included), the
+        // document client area sits in a 2 px sunken client edge, and auto-hide flyouts use
+        // the same raised frame as pinned panes. The frame occupies the outer 2 px of each
+        // allocation and the children are inset to match, so it never covers content.
         let geometry = self.geometry(cx.rect.size(), &self.metrics);
         let offset = cx.rect.origin();
         for groups in &geometry.groups {
             for group in groups {
                 let rect = group.rect.translate(offset);
                 if !rect.is_empty() {
-                    cx.edge(rect, Edge::Sunken);
+                    paint_raised_frame(cx, rect);
                 }
             }
         }
         let doc = geometry.doc_content.translate(offset);
         if !doc.is_empty() {
-            cx.edge(doc, Edge::SunkenThin);
+            cx.edge(doc, Edge::Sunken);
         }
         if self.flyout.is_some() && !self.flyout_rect.is_empty() {
-            // The flyout's one-pixel outline over the panes it covers.
-            let rect = self.flyout_rect.translate(cx.rect.origin());
-            let scheme = cx.scheme;
-            for line in [
-                Rect::new(rect.x, rect.y, rect.width, 1),
-                Rect::new(rect.x, rect.bottom() - 1, rect.width, 1),
-                Rect::new(rect.x, rect.y, 1, rect.height),
-                Rect::new(rect.right() - 1, rect.y, 1, rect.height),
-            ] {
-                if !line.is_empty() {
-                    cx.list().fill_rect(line, scheme.button_dark_shadow);
-                }
-            }
+            paint_raised_frame(cx, self.flyout_rect.translate(offset));
         }
         if !self.drag.active {
             return;
@@ -4951,40 +4944,32 @@ fn tint(a: Color, b: Color, amount: u32) -> Color {
     Color::new(mix(a.r, b.r), mix(a.g, b.g), mix(a.b, b.b), a.a)
 }
 
-fn paint_splitter(cx: &mut PaintCx<'_>, rect: Rect, vertical: bool) {
+fn paint_raised_frame(cx: &mut PaintCx<'_>, rect: Rect) {
+    use crate::theme::classic::ring;
+    if rect.width < 2 || rect.height < 2 {
+        return;
+    }
     let scheme = cx.scheme;
-    cx.list().fill_rect(rect, scheme.button_face);
-    if vertical {
-        cx.list().fill_rect(
-            Rect::new(rect.x, rect.y, 1, rect.height),
-            scheme.button_highlight,
-        );
-        cx.list().fill_rect(
-            Rect::new(rect.right() - 1, rect.y, 1, rect.height),
-            scheme.button_shadow,
-        );
-    } else {
-        cx.list().fill_rect(
-            Rect::new(rect.x, rect.y, rect.width, 1),
-            scheme.button_highlight,
-        );
-        cx.list().fill_rect(
-            Rect::new(rect.x, rect.bottom() - 1, rect.width, 1),
-            scheme.button_shadow,
-        );
-    }
-    let centre = Point::new(rect.x + rect.width / 2, rect.y + rect.height / 2);
-    for step in -1..=1 {
-        let at = if vertical {
-            Point::new(centre.x, centre.y + step * 3)
-        } else {
-            Point::new(centre.x + step * 3, centre.y)
-        };
-        if rect.contains(at) {
-            cx.list()
-                .fill_rect(Rect::new(at.x, at.y, 1, 1), scheme.button_dark_shadow);
-        }
-    }
+    // Win32 `EDGE_RAISED`: white btnHighlight top-left outer, 3DDkShadow bottom-right
+    // outer, btnLight top-left inner and btnShadow bottom-right inner (the same ring pair
+    // as classic push buttons).
+    ring(
+        cx.list(),
+        rect,
+        [scheme.button_highlight, scheme.button_dark_shadow],
+    );
+    ring(
+        cx.list(),
+        rect.inset(1),
+        [scheme.button_light, scheme.button_shadow],
+    );
+}
+
+fn paint_splitter(cx: &mut PaintCx<'_>, rect: Rect, _vertical: bool) {
+    // A flat button-face gap, with no divider line: the 3D frames of the adjoining panes
+    // provide the visual separation (VS6 / Office 2000 docked panes).
+    let face = cx.scheme.button_face;
+    cx.list().fill_rect(rect, face);
 }
 
 /// The side of a document tab's little close glyph.

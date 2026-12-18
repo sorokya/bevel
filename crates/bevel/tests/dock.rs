@@ -246,7 +246,9 @@ fn splitter_drag_resizes_a_zone() {
     let mut h = harness();
     let panel = h.widget_rect(h.app().inspector).expect("layout");
     let before = panel.width;
-    let from = Point::new(panel.right() + 1, panel.y + 60);
+    // The panel's client rect is inset 2 px inside its raised frame; the splitter gap is
+    // the 3 px band just beyond the frame.
+    let from = Point::new(panel.right() + 3, panel.y + 60);
     h.drag(from, Point::new(from.x + 48, from.y));
     let after = h.widget_rect(h.app().inspector).expect("layout").width;
     assert!(
@@ -286,6 +288,65 @@ fn bottom_tabs_activate_a_group_member() {
         "the clicked tab becomes active"
     );
     assert!(h.app().log.contains(&Msg::Activate("project".to_owned())));
+}
+
+#[test]
+fn pinned_panels_have_raised_frames_and_face_gaps_at_1x_and_2x() {
+    const FACE: [u8; 4] = [0xd4, 0xd0, 0xc8, 0xff];
+    const HIGHLIGHT: [u8; 4] = [0xff, 0xff, 0xff, 0xff];
+    const SHADOW: [u8; 4] = [0x80, 0x80, 0x80, 0xff];
+    const DARK: [u8; 4] = [0x40, 0x40, 0x40, 0xff];
+    for scale in [1i32, 2] {
+        let mut h = if scale == 1 {
+            Harness::<DockApp>::new(640, 460).expect("a GPU adapter")
+        } else {
+            Harness::<DockApp>::with_scale(640, 460, 2).expect("a GPU adapter")
+        };
+        let image = h.render();
+        let panel = h
+            .widget_rect(h.app().inspector)
+            .expect("inspector laid out");
+        let pixel = |x: i32, y: i32| image.pixel((x * scale) as u32, (y * scale) as u32);
+        // The panel widget occupies the inner rect; its 2 px frame is just outside it.
+        let outer_left = panel.x - 2;
+        let outer_top = panel.y - 2;
+        assert_eq!(
+            pixel(outer_left, outer_top),
+            HIGHLIGHT,
+            "top-left outer edge is white at {scale}x"
+        );
+        assert_eq!(
+            pixel(outer_left + 1, outer_top + 1),
+            FACE,
+            "top-left inner edge is btnLight/btnFace at {scale}x"
+        );
+        assert_eq!(
+            pixel(panel.right() + 1, panel.bottom() + 1),
+            DARK,
+            "bottom-right outer edge is 3DDkShadow at {scale}x"
+        );
+        assert_eq!(
+            pixel(panel.right(), panel.bottom()),
+            SHADOW,
+            "bottom-right inner edge is btnShadow at {scale}x"
+        );
+        // The 3 px band after the frame is plain button face, with no divider line.
+        for offset in 0..3 {
+            assert_eq!(
+                pixel(panel.right() + 2 + offset, panel.y + 30),
+                FACE,
+                "splitter gap stays button face at {scale}x (offset {offset})"
+            );
+        }
+        // The document client area has the dark 2 px sunken edge on its top-left.
+        let doc = h.widget_rect(h.app().cpp).expect("document laid out");
+        assert_eq!(pixel(doc.x - 2, doc.y - 2), SHADOW, "doc outer sunken edge");
+        assert_eq!(
+            pixel(doc.x - 1, doc.y - 1),
+            DARK,
+            "doc inner sunken edge at {scale}x"
+        );
+    }
 }
 
 #[test]
@@ -962,7 +1023,7 @@ fn a_zone_holds_stacked_groups_with_a_splitter() {
 
     // Drag the group splitter down: the first group grows, the second shrinks.
     let before = inspector_rect.height;
-    let from = Point::new(inspector_rect.x + 10, inspector_rect.bottom() + 1);
+    let from = Point::new(inspector_rect.x + 10, inspector_rect.bottom() + 3);
     h.drag(from, Point::new(from.x, from.y + 36));
     let after = h.widget_rect(inspector).expect("still laid out").height;
     assert!(

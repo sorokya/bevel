@@ -42,8 +42,12 @@ let (doc_panel, editor) = form.ui().dock_document(
 ```
 
 The tool panes live in four zones (`DockSide::Left`, `Right`, `Top`, `Bottom`); documents
-live in the central tabbed group. The user can drag captions and tabs to re-dock, float,
-auto-hide and close panes, and drag the splitters between groups. `DockPanel` options are
+live in the central tabbed group. Each pinned tool pane carries a 2 px classic raised frame
+around its whole rectangle (including its caption), the central document client area sits in
+a 2 px sunken client edge, and a 3–4 px plain button-face splitter gap separates panes and the
+document area. Auto-hide flyouts use the same raised frame while shown. The user can drag
+captions and tabs to re-dock, float, auto-hide and close panes, and drag the splitters between
+groups. `DockPanel` options are
 `id`, `closable`, `pinnable`, `document` and `dirty`; a panel's title and state can be changed
 later with `Ui::set_panel_title`, `Ui::set_panel_dirty`, `Ui::close_panel`, `Ui::show_panel`
 and `Ui::activate_panel`. Changing the title with either `Ui::set_panel_title` or

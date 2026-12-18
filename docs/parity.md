@@ -402,6 +402,7 @@ flyout captions with rotated labels, floating tool windows, drag guides and the 
 
 | Widget / state | Classic 1× | Classic 2× | XP 1× | XP 2× | Vista 1× | Vista 2× |
 | --- | --- | --- | --- | --- | --- | --- |
+| Docked pane frame / splitter gap | derived (VS6/Office 2000; raised 2 px, face gap) | derived (dock_2x) | derived (frame uses scheme palette) | derived (dock_2x) | derived (frame uses scheme palette) | derived (dock_2x) |
 | Tool caption active/inactive | derived (code; M5) | derived (dock_2x) | derived (small-caption parts, M5) | derived (dock_2x) | derived (small-caption parts, M5) | derived (dock_2x) |
 | Tool caption close hot/pressed | derived (code; M5) | derived (dock_2x) | derived (small-close parts, M5) | missing | derived (small-close parts, M5) | missing |
 | Bottom tool tabs | derived (VS2002 screenshot; M5) | derived (dock_2x) | derived (VS2002 screenshot; M5) | derived (dock_2x) | derived (VS2002 screenshot; M5) | derived (dock_2x) |

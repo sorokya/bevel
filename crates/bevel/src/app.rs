@@ -1599,11 +1599,10 @@ impl<M: Send + 'static> Ui<M> {
         if let Some(host) = host
             && let Some(entry) = self.widgets.get_mut(host)
             && let Some(host_widget) = downcast_mut::<M, crate::DockHost<M>>(&mut *entry.widget)
+            && host_widget.unhide_panel(panel.id)
         {
-            if host_widget.unhide_panel(panel.id) {
-                let form = entry.form;
-                self.invalidate(form);
-            }
+            let form = entry.form;
+            self.invalidate(form);
         }
     }
 
