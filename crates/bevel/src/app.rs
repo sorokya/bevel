@@ -2772,6 +2772,30 @@ impl<M: Send + 'static> Ui<M> {
         }
     }
 
+    /// Refits an open pick list's popup height after its rows or filter changed.
+    /// Call after `PickList::set_rows`/`set_filter` while the list is open.
+    pub fn update_pick_list(&mut self, pick: Handle<crate::PickList<M>>) {
+        let Some(size) = self
+            .widgets
+            .get_mut(pick.id)
+            .and_then(|entry| downcast_mut::<M, crate::PickList<M>>(&mut *entry.widget))
+            .and_then(|pick| pick.open_popup_size())
+        else {
+            return;
+        };
+        let Some(id) = self.widget_popup(pick.id) else {
+            return;
+        };
+        let Some(entry) = self.popups.iter_mut().find(|popup| popup.id == id) else {
+            return;
+        };
+        if entry.size != size {
+            entry.size = size;
+            let form = entry.form;
+            self.request_redraw(form);
+        }
+    }
+
     /// Shows a [`PickList`](crate::PickList) popup with its top-left at `point` in its form's
     /// client coordinates, flipping above/left when there is no room. Opening sends no
     /// message.

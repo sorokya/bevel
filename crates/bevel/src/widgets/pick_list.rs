@@ -89,6 +89,8 @@ pub struct PickList<M> {
     selected: Option<usize>,
     scroll: Scroll,
     rows_visible: usize,
+    /// Text shown in a single row when no rows match the filter (empty hides the row).
+    empty_text: String,
     width: Option<i32>,
     image_size: i32,
     open: bool,
@@ -144,6 +146,7 @@ impl<M: 'static> PickList<M> {
             selected: None,
             scroll: Scroll::new(Orientation::Vertical),
             rows_visible: DEFAULT_ROWS,
+            empty_text: String::new(),
             width: None,
             image_size: 16,
             open: false,
@@ -172,6 +175,24 @@ impl<M: 'static> PickList<M> {
     pub fn visible_rows(mut self, rows: usize) -> Self {
         self.rows_visible = rows.max(1);
         self
+    }
+
+    /// Text shown in a single row when no rows match the filter. Leave empty
+    /// (the default) to collapse the list area to the filter edit alone.
+    pub fn empty_text(mut self, text: impl Into<String>) -> Self {
+        self.empty_text = text.into();
+        self
+    }
+
+    /// Sets the no-matches row text without changing the open popup (call
+    /// [`Ui::update_pick_list`](crate::Ui::update_pick_list) to resize it).
+    pub fn set_empty_text(&mut self, text: impl Into<String>) {
+        self.empty_text = text.into();
+    }
+
+    /// The text shown when no rows match the filter.
+    pub fn empty_text_text(&self) -> &str {
+        &self.empty_text
     }
 
     /// A fixed popup width in logical pixels; otherwise the list sizes itself to its content.
@@ -362,7 +383,7 @@ impl<M: 'static> PickList<M> {
 
     fn sync_scroll(&mut self) {
         self.scroll
-            .set_range(self.filtered.len() as i32, self.rows_visible as i32);
+            .set_range(self.filtered.len() as i32, self.shown_rows().max(1) as i32);
         let Some(selected) = self.selected else {
             return;
         };
@@ -419,10 +440,22 @@ impl<M: 'static> PickList<M> {
         }
     }
 
+    fn shown_rows(&self) -> usize {
+        if self.filtered.is_empty() {
+            usize::from(!self.empty_text.is_empty())
+        } else {
+            self.filtered.len().min(self.rows_visible)
+        }
+    }
+
+    pub(crate) fn open_popup_size(&self) -> Option<Size> {
+        self.open.then(|| self.popup_size())
+    }
+
     fn popup_size(&self) -> Size {
         Size::new(
             self.popup_width,
-            2 * BORDER + self.edit_height + self.rows_visible as i32 * self.row_height,
+            2 * BORDER + self.edit_height + self.shown_rows() as i32 * self.row_height,
         )
     }
 
@@ -440,7 +473,7 @@ impl<M: 'static> PickList<M> {
             BORDER,
             BORDER + self.edit_height,
             (self.popup_width - 2 * BORDER).max(1),
-            self.rows_visible as i32 * self.row_height,
+            self.shown_rows() as i32 * self.row_height,
         )
     }
 
@@ -496,6 +529,7 @@ impl<M: 'static> PickList<M> {
             })
             .max()
             .unwrap_or(0);
+        let content = content.max(measure(font, &self.empty_text, style).width);
         let mut width =
             (2 * BORDER + TEXT_LEFT + image_slot + content + TEXT_LEFT).clamp(MIN_WIDTH, MAX_WIDTH);
         if self.rows.len() > self.rows_visible {
@@ -557,6 +591,7 @@ impl<M: 'static> PickList<M> {
         if let Some(handler) = &self.on_filter {
             cx.emit(handler(text));
         }
+        cx.resize_popup(self.popup_size());
         cx.redraw_popup();
     }
 
@@ -628,7 +663,7 @@ impl<M: 'static> WidgetImpl<M> for PickList<M> {
         let area = self.rows_area();
         let top = self.scroll.pos().max(0) as usize;
         let mut out = Vec::new();
-        for visible in 0..self.rows_visible {
+        for visible in 0..self.shown_rows() {
             let Some(&row_index) = self.filtered.get(top + visible) else {
                 break;
             };
@@ -728,7 +763,25 @@ impl<M: 'static> WidgetImpl<M> for PickList<M> {
         } else {
             0
         };
-        for visible in 0..self.rows_visible {
+        if self.filtered.is_empty() && !self.empty_text.is_empty() {
+            let y = area.y + (row_height - text_height).max(0) / 2;
+            let text = ellipsize(
+                cx.text.font,
+                &self.empty_text,
+                (area.width - 2 * TEXT_LEFT).max(0),
+                style,
+            );
+            cx.text(
+                Point::new(area.x + TEXT_LEFT, y),
+                &text,
+                s.gray_text,
+                style,
+                None,
+            );
+            cx.list().pop_clip();
+            return;
+        }
+        for visible in 0..self.shown_rows() {
             let Some(&row_index) = self.filtered.get(top + visible) else {
                 break;
             };

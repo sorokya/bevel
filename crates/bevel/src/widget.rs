@@ -726,6 +726,11 @@ impl<'a, M> EventCx<'a, M> {
         }
     }
 
+    /// Resizes the widget's open popup (keeps its anchor, placement and focus).
+    pub(crate) fn resize_popup(&mut self, size: crate::geometry::Size) {
+        self.popup = Some(crate::popup::PopupRequest::Resize { size });
+    }
+
     /// Calls [`timer`](sealed::WidgetImpl::timer) after `delay`, replacing an earlier timer.
     pub(crate) fn set_timer(&mut self, delay: std::time::Duration) {
         self.timer = Some(Some(delay));

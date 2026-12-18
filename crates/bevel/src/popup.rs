@@ -312,6 +312,19 @@ impl<M: Send + 'static> Ui<M> {
             PopupRequest::CloseAll => {
                 self.close_all_popups();
             }
+            PopupRequest::Resize { size } => {
+                let Some(id) = self.widget_popup(widget) else {
+                    return;
+                };
+                let Some(entry) = self.popups.iter_mut().find(|popup| popup.id == id) else {
+                    return;
+                };
+                if entry.size != size {
+                    entry.size = size;
+                    let form = entry.form;
+                    self.request_redraw(form);
+                }
+            }
             PopupRequest::Redraw => {
                 if let Some(form) = self.widgets.get(widget).map(|e| e.form) {
                     self.request_redraw(form);
@@ -345,6 +358,10 @@ pub(crate) enum PopupRequest {
     CloseHint,
     /// Close every popup (the widget lost the focus and its own may not be the top one).
     CloseAll,
+    /// Change the widget's open popup size (keeps its anchor and placement).
+    Resize {
+        size: Size,
+    },
     /// Repaint the popup.
     Redraw,
     Close,

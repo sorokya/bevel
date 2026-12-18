@@ -586,3 +586,38 @@ fn snapshots_in_xp_and_vista() {
         snapshot_images_and_links(name, theme);
     }
 }
+
+#[test]
+fn popup_fits_matching_rows_and_shows_empty_row() {
+    let mut h = harness();
+    let pick = h.app().pick;
+    h.ui()[pick].set_empty_text("No matches");
+    open(&mut h, pick);
+    let full = h.ui().popup_rect(0).expect("open popup");
+    let one_edit = h.ui()[pick].len();
+    assert!(one_edit > 1);
+    h.type_text("weapon");
+    let _ = h.render();
+    let filtered = h.ui().popup_rect(0).expect("filtered popup");
+    assert!(
+        filtered.height < full.height,
+        "filtered popup shrinks to its two matching rows: {} < {}",
+        filtered.height,
+        full.height
+    );
+    h.type_text("zzz");
+    let _ = h.render();
+    let no_rows = h.ui().popup_rect(0).expect("empty row popup");
+    assert!(
+        no_rows.height < filtered.height,
+        "an empty list shows one compact row: {} < {}",
+        no_rows.height,
+        filtered.height
+    );
+    assert_eq!(h.ui()[pick].empty_text_text(), "No matches");
+    h.ui()[pick].set_rows(Vec::new());
+    h.ui().update_pick_list(pick);
+    let _ = h.render();
+    let cleared = h.ui().popup_rect(0).expect("empty cleared popup");
+    assert!(cleared.height <= no_rows.height);
+}
