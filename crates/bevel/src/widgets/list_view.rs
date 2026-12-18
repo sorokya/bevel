@@ -51,6 +51,14 @@ const LARGE_CELL: i32 = 75;
 const SMALL_CELL_MIN: i32 = 75;
 /// Space between an icon and the wrapped label under it.
 const ICON_LABEL_GAP: i32 = 2;
+/// Side of a report-view include check box (Win32 checkbox size at 96 DPI).
+const CHECK_SIZE: i32 = 13;
+/// Horizontal room reserved for the include check box before the first caption.
+const CHECK_SPACE: i32 = 19;
+/// The check drawn inside a check box (an original 7×7 mark).
+const CHECK: [&str; 7] = [
+    "......#", ".....##", "....##.", "#..##..", "##.##..", ".####..", "..###..",
+];
 
 /// How a [`ListView`] shows its rows (VCL's `TListView.ViewStyle`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -79,6 +87,8 @@ pub struct ListItem {
     pub(crate) subitem_images: Vec<Option<usize>>,
     /// Draws the row bold (an unread message in a mail client).
     pub(crate) bold: bool,
+    /// Optional report-view include check box state (`None` draws no box).
+    pub(crate) checked: Option<bool>,
     pub(crate) hint: String,
     pub(crate) tooltip: Option<Tooltip>,
 }
@@ -116,6 +126,17 @@ impl ListItem {
         }
         self.subitem_images[slot] = Some(index);
         self
+    }
+
+    /// Shows a report-view check box in the first column with this state.
+    pub fn checked(mut self, checked: bool) -> Self {
+        self.checked = Some(checked);
+        self
+    }
+
+    /// The row's include check box state, when it has one.
+    pub fn is_checked(&self) -> Option<bool> {
+        self.checked
     }
 
     /// Draws the row's text bold (an unread message in a mail client).
@@ -223,6 +244,13 @@ impl Items {
             Items::Virtual { .. } => Cow::Owned(ListItem::default()),
         }
     }
+
+    fn get_mut(&mut self, row: usize) -> Option<&mut ListItem> {
+        match self {
+            Items::Owned(items) => items.get_mut(row),
+            Items::Virtual { .. } => None,
+        }
+    }
 }
 
 /// Where the parts of a list view are, in widget coordinates.
@@ -276,6 +304,9 @@ pub struct ListView<M> {
     on_hover: Option<Box<dyn Fn(Option<usize>) -> M>>,
     /// Evaluates a row's tooltip on hover, for lazily built rich content.
     tooltip_for: Option<Box<dyn Fn(usize) -> Option<Tooltip>>>,
+    /// Sends `(row, new_state)` when a report-view include check box is clicked
+    /// or toggled with Space.
+    on_toggle: Option<Box<dyn Fn(usize, bool) -> M>>,
     /// Whether the selected rows can be dragged (the app supplies the drop targets).
     draggable: bool,
     /// Sends a message when files dropped from the OS land on the list, with the item under
@@ -295,6 +326,17 @@ impl<M> std::fmt::Debug for ListView<M> {
             .field("rows", &self.items.len())
             .field("selected", &self.core.selected)
             .finish_non_exhaustive()
+    }
+}
+
+/// A 13×13 sunken check box with an original check mark.
+fn paint_check(cx: &mut PaintCx<'_>, rect: Rect, checked: bool, color: Color, background: Color) {
+    cx.list().fill_rect(rect, background);
+    cx.edge(rect, Edge::Sunken);
+    if checked {
+        let x = rect.x + (rect.width - 7) / 2;
+        let y = rect.y + (rect.height - 7) / 2;
+        cx.list().pattern(Point::new(x, y), &CHECK, color);
     }
 }
 
@@ -357,6 +399,7 @@ impl<M: 'static> ListView<M> {
             on_context_menu: None,
             on_hover: None,
             tooltip_for: None,
+            on_toggle: None,
             draggable: false,
             on_files_drop: None,
             file_hover: None,
@@ -567,6 +610,32 @@ impl<M: 'static> ListView<M> {
     pub fn tooltip_for(mut self, tooltip: impl Fn(usize) -> Option<Tooltip> + 'static) -> Self {
         self.tooltip_for = Some(Box::new(tooltip));
         self
+    }
+
+    /// Sends `(row, new_state)` when a row's report-view check box is clicked or toggled
+    /// with Space. Add a check box with [`ListItem::checked`].
+    pub fn on_toggle(mut self, message: impl Fn(usize, bool) -> M + 'static) -> Self {
+        self.on_toggle = Some(Box::new(message));
+        self
+    }
+
+    /// Sets a row's check box state silently. Does nothing for a row without a check box or
+    /// for a virtual row.
+    pub fn set_row_checked(&mut self, row: usize, checked: bool) -> bool {
+        if let Some(item) = self.items.get_mut(row)
+            && item.checked.is_some()
+        {
+            item.checked = Some(checked);
+            return true;
+        }
+        false
+    }
+
+    /// The check box state of `row`, when it has one.
+    pub fn row_checked(&self, row: usize) -> Option<bool> {
+        (row < self.len())
+            .then(|| self.items.get(row).checked)
+            .flatten()
     }
 
     /// Lets the selected rows start an in-app drag. The payload's
@@ -1151,8 +1220,13 @@ impl<M: 'static> ListView<M> {
                 size.height,
             )
         });
-        let left = image.map_or(IMAGE_X, |r| r.right());
-        let text = crate::text::measure(font, &item.caption, TextStyle::default()).width;
+        let mut left = image.map_or(IMAGE_X, |r| r.right());
+        if item.checked.is_some() {
+            left += CHECK_SPACE;
+        }
+        let mut style = TextStyle::default();
+        style.bold = item.bold;
+        let text = crate::text::measure(font, &item.caption, style).width;
         let width = (text + 2 * LABEL_TEXT + 1).min(first - left).max(0);
         (image, Rect::new(left, y, width, row))
     }
@@ -1343,6 +1417,15 @@ impl<M: 'static> ListView<M> {
                     None,
                 );
                 cx.list().pop_clip();
+            }
+            if let Some(checked) = item.checked {
+                let check = Rect::new(
+                    label.x - CHECK_SPACE + 1,
+                    y + (row - CHECK_SIZE) / 2,
+                    CHECK_SIZE,
+                    CHECK_SIZE,
+                );
+                paint_check(cx, check, checked, s.window_text, s.window);
             }
             let caret = self.core.caret.map_or(index == 0, |c| c == index);
             if self.focused && caret {
@@ -1663,7 +1746,13 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
                 role: Role::ListItem,
                 name: data.caption.clone(),
                 value: None,
-                checked: None,
+                checked: data.checked.map(|checked| {
+                    if checked {
+                        crate::widgets::check::CheckState::Checked
+                    } else {
+                        crate::widgets::check::CheckState::Unchecked
+                    }
+                }),
                 selected: Some(selected),
                 expanded: None,
                 disabled: false,
@@ -2147,6 +2236,45 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
         } else {
             None
         };
+        if down
+            && event.clicks == 1
+            && layout.rows.contains(event.position)
+            && let Some(item_index) = clicked_item
+        {
+            let item = self.items.get(item_index);
+            if let Some(checked) = item.checked {
+                let image_right = self
+                    .active_images()
+                    .map(|list| IMAGE_X + list.image_size().width);
+                let check_x =
+                    layout.rows.x - self.header.offset + image_right.unwrap_or(IMAGE_X) + 1;
+                let y = event.position.y - layout.rows.y;
+                let display = self.core.top() + (y / row.max(1)).max(0) as usize;
+                let row_y = layout.rows.y + (display.saturating_sub(self.core.top()) as i32) * row;
+                let check = Rect::new(
+                    check_x,
+                    row_y + (row - CHECK_SIZE) / 2,
+                    CHECK_SIZE,
+                    CHECK_SIZE,
+                );
+                if check.contains(event.position) {
+                    if let Some(message) = &self.on_toggle {
+                        cx.emit(message(item_index, !checked));
+                    }
+                    let before = (self.core.selected.clone(), self.core.caret);
+                    self.core.select(Some(display));
+                    let changed = before != (self.core.selected.clone(), self.core.caret);
+                    self.report(
+                        Changed {
+                            selection: changed,
+                            redraw: true,
+                        },
+                        cx,
+                    );
+                    return;
+                }
+            }
+        }
         let (changed, double) = self.core.pointer(layout.rows, row, event, false, cx);
         self.report(changed, cx);
         if let (Some(item), Some(message)) = (clicked_item, &self.on_click) {
@@ -2189,6 +2317,19 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
         let metrics = cx.metrics;
         self.sync(cx.font(), &metrics);
         match event.key {
+            Key::Space if self.style == ListViewStyle::Report => {
+                if let Some(display) = self.core.caret
+                    && let Some(item_index) = self.item_of_display(display)
+                {
+                    let checked = self.items.get(item_index).checked;
+                    if let Some(checked) = checked {
+                        if let Some(message) = &self.on_toggle {
+                            cx.emit(message(item_index, !checked));
+                        }
+                        return true;
+                    }
+                }
+            }
             Key::Enter => {
                 if let (Some(row), Some(message)) = (self.core.caret, &self.on_activate)
                     && let Some(item) = self.item_of_display(row)
@@ -2475,6 +2616,23 @@ mod tests {
         v.select(Some(1));
         assert_eq!(v.selection(), Some(1));
         assert_eq!(v.group_list().len(), 1);
+    }
+
+    #[test]
+    fn check_boxes_are_per_item_and_settable() {
+        let mut view = ListView::<u8>::new()
+            .column(Column::new("Name").width(120))
+            .items([
+                ListItem::new("a").checked(true),
+                ListItem::new("b").checked(false),
+                ListItem::new("c"),
+            ]);
+        assert_eq!(view.row_checked(0), Some(true));
+        assert_eq!(view.row_checked(1), Some(false));
+        assert_eq!(view.row_checked(2), None);
+        assert!(view.set_row_checked(1, true));
+        assert_eq!(view.row_checked(1), Some(true));
+        assert!(!view.set_row_checked(2, true));
     }
 
     #[test]
