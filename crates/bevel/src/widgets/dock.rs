@@ -2201,6 +2201,25 @@ impl<M: 'static> DockHost<M> {
         if entry.closed {
             return false;
         }
+        if entry.auto_hidden && !entry.document {
+            let Some((side, group)) = self
+                .entry(panel)
+                .map(|entry| (entry.return_side, entry.return_group))
+            else {
+                return false;
+            };
+            if let Some(zone) = side.zone() {
+                self.place_in_group(panel, zone, group);
+            } else {
+                self.place(panel, side, false);
+            }
+            if self.flyout == Some(panel) {
+                self.clear_flyout();
+            }
+        }
+        let Some(entry) = self.entry(panel) else {
+            return false;
+        };
         if entry.document {
             let changed = self.state.active_doc != Some(panel);
             self.state.active_doc = Some(panel);

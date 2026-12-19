@@ -591,6 +591,17 @@ fn programmatic_auto_hide_collapses_and_restores_a_pane() {
     assert_eq!(h.ui()[host].panel_side("messages"), Some(DockSide::Bottom));
     assert_eq!(h.ui()[host].is_panel_pinned("messages"), Some(true));
     assert!(!h.ui().set_panel_auto_hidden(messages, false), "idempotent");
+    // Programmatic activation also brings an auto-hidden pane back.
+    assert!(h.ui().set_panel_auto_hidden(messages, true));
+    h.render();
+    h.ui().activate_panel(messages);
+    h.render();
+    assert_eq!(
+        h.ui()[host].panel_state("messages"),
+        Some(DockPanelState::Docked),
+        "activate_panel docks an auto-hidden pane"
+    );
+    assert_eq!(h.ui()[host].is_panel_active("messages"), Some(true));
 }
 
 #[test]
