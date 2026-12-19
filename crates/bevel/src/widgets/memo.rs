@@ -12,7 +12,7 @@ use crate::{
     text::{Font, TextStyle, measure},
     theme::{Edge, PartMargins},
     widget::{
-        Accessible, Base, EventCx, PointerEvent, PointerKind, Role, Wants, Widget,
+        Accessible, Base, EditAction, EventCx, PointerEvent, PointerKind, Role, Wants, Widget,
         common_widget_methods, sealed::WidgetImpl,
     },
 };
@@ -3217,6 +3217,67 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
         self.set_text(value);
         self.changed(cx);
         true
+    }
+
+    fn edit_action_enabled(&self, action: EditAction, clipboard: bool) -> bool {
+        match action {
+            EditAction::Cut => !self.read_only && self.text.has_selection(),
+            EditAction::Copy => self.text.has_selection(),
+            EditAction::Paste => clipboard && !self.read_only,
+            EditAction::Delete => !self.read_only && self.text.has_selection(),
+            EditAction::SelectAll => {
+                self.text.len() > 0 && self.text.selection() != (0, self.text.len())
+            }
+        }
+    }
+
+    fn edit_action(&mut self, action: EditAction, cx: &mut EventCx<'_, M>) -> bool {
+        match action {
+            EditAction::Cut => {
+                if !self.edit_action_enabled(action, true) {
+                    return false;
+                }
+                self.cut(cx);
+                cx.request_redraw();
+                true
+            }
+            EditAction::Copy => {
+                if !self.edit_action_enabled(action, true) {
+                    return false;
+                }
+                self.copy(cx);
+                true
+            }
+            EditAction::Paste => {
+                if self.read_only {
+                    return false;
+                }
+                cx.request_paste();
+                true
+            }
+            EditAction::Delete => {
+                if !self.edit_action_enabled(action, true) {
+                    return false;
+                }
+                if self.text.delete(Motion::Right) {
+                    self.sticky = None;
+                    self.changed(cx);
+                    cx.request_redraw();
+                    true
+                } else {
+                    false
+                }
+            }
+            EditAction::SelectAll => {
+                if self.text.len() == 0 {
+                    return false;
+                }
+                self.text.select_all();
+                self.sticky = None;
+                cx.request_redraw();
+                true
+            }
+        }
     }
 
     fn focusable(&self) -> bool {

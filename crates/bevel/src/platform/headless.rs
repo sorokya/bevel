@@ -566,6 +566,8 @@ impl<A: Application> Harness<A> {
     /// Puts `text` on the harness's clipboard.
     pub fn set_clipboard(&mut self, text: &str) {
         self.runner.clipboard = Clipboard::Memory(text.to_owned());
+        self.runner.ui.clipboard_has_text = !text.is_empty();
+        self.runner.ui.clipboard_text = text.to_owned();
     }
 
     /// Gives a widget the keyboard focus, as the app's `ui.focus(handle)` does.

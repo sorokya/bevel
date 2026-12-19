@@ -35,8 +35,8 @@ use crate::{
     text::{Font, TextStyle, ellipsize, measure},
     theme::{Edge, ThemeMetrics},
     widget::{
-        AccessibilityCx, Accessible, AccessibleChild, Base, Cursor, EventCx, PointerEvent,
-        PointerKind, Role, Wants, Widget, common_widget_methods, sealed::WidgetImpl,
+        AccessibilityCx, Accessible, AccessibleChild, Base, Cursor, EditAction, EventCx,
+        PointerEvent, PointerKind, Role, Wants, Widget, common_widget_methods, sealed::WidgetImpl,
     },
     widgets::{
         Alignment, Edit,
@@ -1466,6 +1466,22 @@ impl<M: 'static> WidgetImpl<M> for Grid<M> {
         let layout = self.layout(None, &metrics);
         self.ensure_cell_visible(row, col, layout.cells);
         true
+    }
+
+    fn edit_action_enabled(&self, action: EditAction, clipboard: bool) -> bool {
+        self.editing.is_some()
+            && <Edit<M> as WidgetImpl<M>>::edit_action_enabled(&self.editor, action, clipboard)
+    }
+
+    fn edit_action(&mut self, action: EditAction, cx: &mut EventCx<'_, M>) -> bool {
+        if self.editing.is_none() {
+            return false;
+        }
+        let handled = <Edit<M> as WidgetImpl<M>>::edit_action(&mut self.editor, action, cx);
+        if handled {
+            cx.request_redraw();
+        }
+        handled
     }
 
     fn focusable(&self) -> bool {

@@ -17,7 +17,7 @@ use crate::{
     text::{Font, TextStyle, measure},
     theme::Edge,
     widget::{
-        Accessible, Base, EventCx, PointerEvent, PointerKind, Role, Wants, Widget,
+        Accessible, Base, EditAction, EventCx, PointerEvent, PointerKind, Role, Wants, Widget,
         common_widget_methods, sealed::WidgetImpl,
     },
     widgets::Edit,
@@ -36,6 +36,13 @@ const REPEAT_INTERVAL: Duration = Duration::from_millis(50);
 pub(crate) enum Arrow {
     Up,
     Down,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TextCommit {
+    Invalid,
+    Unchanged,
+    Changed,
 }
 
 /// A whole-number edit with a Win32 up-down buddy.
@@ -58,6 +65,7 @@ pub struct SpinEdit<M> {
     /// The last pointer position while an arrow is held; a held arrow pauses off its button.
     pressed_at: Point,
     on_change: Option<Box<dyn Fn(i32) -> M>>,
+    on_text: Option<Box<dyn Fn(String) -> M>>,
 }
 
 impl<M> std::fmt::Debug for SpinEdit<M> {
@@ -96,6 +104,7 @@ impl<M: 'static> SpinEdit<M> {
             hovered: None,
             pressed_at: Point::default(),
             on_change: None,
+            on_text: None,
         }
     }
 
@@ -129,6 +138,18 @@ impl<M: 'static> SpinEdit<M> {
     pub fn on_change(mut self, message: impl Fn(i32) -> M + 'static) -> Self {
         self.on_change = Some(Box::new(message));
         self
+    }
+
+    /// Sends `message(text)` whenever the edit text changes, including invalid typed text
+    /// that Enter or leaving the control keeps in the field.
+    pub fn on_text(mut self, message: impl Fn(String) -> M + 'static) -> Self {
+        self.on_text = Some(Box::new(message));
+        self
+    }
+
+    /// The text currently in the edit field (which may not parse as a number).
+    pub fn text(&self) -> &str {
+        self.edit.text()
     }
 
     /// The current value.
@@ -204,30 +225,33 @@ impl<M: 'static> SpinEdit<M> {
         }
     }
 
-    /// Parses the edit text, clamps it, and returns whether the value changed.
-    fn take_text(&mut self) -> bool {
+    /// Parses the edit text, clamps it, and reports whether it parsed and changed.
+    fn take_text(&mut self) -> TextCommit {
         let Ok(value) = self.edit.text().trim().parse::<i32>() else {
-            return false;
+            return TextCommit::Invalid;
         };
         let value = value.clamp(self.min, self.max);
         if value == self.value {
-            return false;
+            return TextCommit::Unchanged;
         }
         self.value = value;
-        true
+        TextCommit::Changed
     }
 
-    /// Commits the typed text before stepping, so `12` then Up gives `13`.
-    fn commit_text(&mut self) -> bool {
-        let changed = self.take_text();
-        self.edit.set_text(self.value.to_string());
-        self.edit.select_all();
-        changed
+    /// Commits the typed text before stepping, so `12` then Up gives `13`. Invalid text
+    /// stays in the field so the user can correct it (or Esc restores the last value).
+    fn commit_text(&mut self) -> TextCommit {
+        let result = self.take_text();
+        if result != TextCommit::Invalid {
+            self.edit.set_text(self.value.to_string());
+            self.edit.select_all();
+        }
+        result
     }
 
     /// Steps by `delta`, clamped, and reports the new value when it changed.
     fn step_by(&mut self, delta: i32, cx: &mut EventCx<'_, M>) -> bool {
-        let typed = self.commit_text();
+        let typed = matches!(self.commit_text(), TextCommit::Changed);
         let target = self.value.saturating_add(delta).clamp(self.min, self.max);
         if target == self.value {
             if typed {
@@ -247,6 +271,14 @@ impl<M: 'static> SpinEdit<M> {
             cx.emit(message(self.value));
         }
         cx.request_redraw();
+    }
+
+    fn notify_text(&mut self, before: &str, cx: &mut EventCx<'_, M>) {
+        if self.edit.text() != before
+            && let Some(message) = &self.on_text
+        {
+            cx.emit(message(self.edit.text().to_owned()));
+        }
     }
 
     fn set_hover(&mut self, hovered: Option<Arrow>, cx: &mut EventCx<'_, M>) {
@@ -276,7 +308,7 @@ impl<M: 'static> WidgetImpl<M> for SpinEdit<M> {
         Accessible {
             role: Role::SpinButton,
             name: String::new(),
-            value: Some(self.value.to_string()),
+            value: Some(self.edit.text().to_owned()),
             checked: None,
             description: None,
         }
@@ -295,6 +327,20 @@ impl<M: 'static> WidgetImpl<M> for SpinEdit<M> {
         self.edit.select_all();
         self.report(cx);
         true
+    }
+
+    fn edit_action_enabled(&self, action: EditAction, clipboard: bool) -> bool {
+        <Edit<M> as WidgetImpl<M>>::edit_action_enabled(&self.edit, action, clipboard)
+    }
+
+    fn edit_action(&mut self, action: EditAction, cx: &mut EventCx<'_, M>) -> bool {
+        let before = self.edit.text().to_owned();
+        let handled = <Edit<M> as WidgetImpl<M>>::edit_action(&mut self.edit, action, cx);
+        if handled {
+            self.notify_text(&before, cx);
+            cx.request_redraw();
+        }
+        handled
     }
 
     fn focusable(&self) -> bool {
@@ -451,6 +497,7 @@ impl<M: 'static> WidgetImpl<M> for SpinEdit<M> {
                 local.position = event.position - self.field().origin();
                 let before = self.edit.text().to_owned();
                 <Edit<M> as WidgetImpl<M>>::pointer(&mut self.edit, local, cx);
+                self.notify_text(&before, cx);
                 if self.edit.text() != before {
                     cx.request_redraw();
                 }
@@ -487,7 +534,9 @@ impl<M: 'static> WidgetImpl<M> for SpinEdit<M> {
     }
 
     fn text(&mut self, text: &str, cx: &mut EventCx<'_, M>) {
+        let before = self.edit.text().to_owned();
         <Edit<M> as WidgetImpl<M>>::text(&mut self.edit, text, cx);
+        self.notify_text(&before, cx);
         cx.request_redraw();
     }
 
@@ -497,7 +546,9 @@ impl<M: 'static> WidgetImpl<M> for SpinEdit<M> {
     }
 
     fn paste(&mut self, text: &str, cx: &mut EventCx<'_, M>) {
+        let before = self.edit.text().to_owned();
         <Edit<M> as WidgetImpl<M>>::paste(&mut self.edit, text, cx);
+        self.notify_text(&before, cx);
         cx.request_redraw();
     }
 
@@ -515,10 +566,13 @@ impl<M: 'static> WidgetImpl<M> for SpinEdit<M> {
             Key::PageUp => self.step_by(self.page, cx),
             Key::PageDown => self.step_by(-self.page, cx),
             Key::Enter => {
-                let changed = self.commit_text();
-                if changed {
+                let before = self.edit.text().to_owned();
+                if self.commit_text() == TextCommit::Changed {
                     self.report(cx);
+                } else {
+                    self.notify_text(&before, cx);
                 }
+                cx.request_redraw();
                 true
             }
             Key::Escape => {
@@ -528,13 +582,16 @@ impl<M: 'static> WidgetImpl<M> for SpinEdit<M> {
                 if self.edit.text() == committed {
                     return false;
                 }
+                let before = self.edit.text().to_owned();
                 self.edit.set_text(committed);
+                self.notify_text(&before, cx);
                 cx.request_redraw();
                 true
             }
             _ => {
                 let before = self.edit.text().to_owned();
                 let handled = <Edit<M> as WidgetImpl<M>>::key(&mut self.edit, event, cx);
+                self.notify_text(&before, cx);
                 if self.edit.text() != before {
                     cx.request_redraw();
                 }
@@ -547,12 +604,14 @@ impl<M: 'static> WidgetImpl<M> for SpinEdit<M> {
         if focused {
             <Edit<M> as WidgetImpl<M>>::focus(&mut self.edit, true, select, cx);
         } else {
-            // Leaving the control commits and clamps the typed text, as Win32's spin edit
-            // does, and the field shows the committed value again.
-            let changed = self.take_text();
-            self.edit.set_text(self.value.to_string());
+            // Leaving the control commits and clamps valid typed text, as Win32's spin edit
+            // does; invalid text stays visible for correction.
+            let result = self.take_text();
+            if result != TextCommit::Invalid {
+                self.edit.set_text(self.value.to_string());
+            }
             <Edit<M> as WidgetImpl<M>>::focus(&mut self.edit, false, false, cx);
-            if changed {
+            if result == TextCommit::Changed {
                 self.report(cx);
             }
         }

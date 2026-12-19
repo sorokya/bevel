@@ -22,8 +22,8 @@ use crate::{
     text::Font,
     theme::{Theme, ThemeMetrics, classic::Scheme},
     widget::{
-        Align, Container, EventCx, Handle, Notify, Widget, WidgetId, downcast_mut, downcast_ref,
-        sealed::WidgetImpl,
+        Align, Container, EditAction, EventCx, Handle, Notify, Widget, WidgetId, downcast_mut,
+        downcast_ref, sealed::WidgetImpl,
     },
 };
 
@@ -142,6 +142,8 @@ pub struct Ui<M> {
     /// Whether the clipboard had text when the current context menu was opened: the
     /// built-in text menus enable Paste from it.
     pub(crate) clipboard_has_text: bool,
+    /// The last clipboard text the UI copied, wrote or read (empty when unknown).
+    pub(crate) clipboard_text: String,
     /// A widget that asked for the clipboard's text.
     pub(crate) paste_request: Option<WidgetId>,
     /// The caret moved or the focus changed: restart the caret blink and update the IME.
@@ -310,6 +312,9 @@ pub(crate) struct Form<M> {
     pub accelerators_first: bool,
     /// Sends a message when user input changes which widget has the focus.
     pub on_focus_change: Option<FocusChangeHandler<M>>,
+    /// Sends a message when a mouse Back/Forward side button is pressed over the form's
+    /// client area; the bool is `true` for Forward.
+    pub on_nav_button: Option<Box<dyn Fn(bool) -> M>>,
     /// Sends a message when Caps Lock, Num Lock or Scroll Lock changes from user input.
     pub on_lock_keys: Option<LockKeysHandler<M>>,
     pub border: crate::frame::BorderStyle,
@@ -506,6 +511,7 @@ impl<M: Send + 'static> Ui<M> {
             redraw: Vec::new(),
             clipboard_out: None,
             clipboard_has_text: false,
+            clipboard_text: String::new(),
             paste_request: None,
             caret_moved: false,
             lock_keys: LockKeys::default(),
@@ -558,6 +564,7 @@ impl<M: Send + 'static> Ui<M> {
             on_key: None,
             accelerators_first: false,
             on_focus_change: None,
+            on_nav_button: None,
             on_lock_keys: None,
             border: crate::frame::BorderStyle::default(),
             show_help: false,
@@ -621,7 +628,57 @@ impl<M: Send + 'static> Ui<M> {
     /// Apps use it for Edit-menu commands over their own text; a text widget's Ctrl+C goes
     /// through its own copy path.
     pub fn set_clipboard_text(&mut self, text: impl Into<String>) {
-        self.clipboard_out = Some(text.into());
+        let text = text.into();
+        self.clipboard_has_text = !text.is_empty();
+        self.clipboard_text = text.clone();
+        self.clipboard_out = Some(text);
+    }
+
+    /// The clipboard text last copied, written or read through the UI (empty when unknown).
+    pub fn clipboard_text(&self) -> &str {
+        &self.clipboard_text
+    }
+
+    /// Whether the clipboard had text when the UI last read or wrote it.
+    pub fn clipboard_has_text(&self) -> bool {
+        self.clipboard_has_text
+    }
+
+    /// Whether a standard editing command can act on the focused widget right now.
+    pub fn edit_action_enabled(&self, action: EditAction) -> bool {
+        let Some(id) = self.focused() else {
+            return false;
+        };
+        self.widgets.get(id).is_some_and(|entry| {
+            entry.widget.edit_action_enabled(
+                action,
+                self.clipboard_has_text || !self.clipboard_text.is_empty(),
+            )
+        })
+    }
+
+    /// Sends a standard editing command to the focused widget, like Win32's `WM_CUT`,
+    /// `WM_COPY`, `WM_PASTE`, `WM_CLEAR` and the Select All menu command. Returns whether
+    /// the focused widget took it.
+    pub fn perform_edit_action(&mut self, action: EditAction) -> bool {
+        let Some(id) = self.focused() else {
+            return false;
+        };
+        if !self.edit_action_enabled(action) {
+            return false;
+        }
+        if action == EditAction::Paste {
+            self.paste_request = Some(id);
+            return true;
+        }
+        self.with_widget(id, |widget, cx| {
+            let handled = widget.edit_action(action, cx);
+            if handled {
+                cx.request_redraw();
+            }
+            handled
+        })
+        .unwrap_or(false)
     }
 
     /// Asks the platform to read the system clipboard and deliver it to `target`'s
@@ -2720,6 +2777,25 @@ impl<M: Send + 'static> Ui<M> {
         true
     }
 
+    /// Lays `form` out again now, without waiting for the next platform update. Apps
+    /// call this after programmatically activating a dock panel so the newly shown
+    /// widgets can receive focus immediately.
+    pub fn relayout(&mut self, form: FormId) {
+        let Some(f) = self.forms.get(form) else {
+            return;
+        };
+        let font = self.font.clone();
+        let style = self.ui_text_style();
+        let client = f.client_size_for_theme(
+            f.bounds.size(),
+            &self.scheme,
+            self.theme.as_ref(),
+            font.as_ref(),
+            style,
+        );
+        self.ensure_layout(form, client);
+    }
+
     /// Moves the focus to the first tab stop inside `container`, in its current tab
     /// order, as a user keyboard action. Returns whether a stop was found.
     pub fn focus_first_in<W: Widget<M>>(&mut self, container: Handle<W>) -> bool {
@@ -3706,8 +3782,10 @@ impl<M: Send + 'static> Ui<M> {
             self.request_redraw(form);
             self.caret_moved = true;
         }
-        if copy.is_some() {
-            self.clipboard_out = copy;
+        if let Some(copy) = copy {
+            self.clipboard_has_text = !copy.is_empty();
+            self.clipboard_text = copy.clone();
+            self.clipboard_out = Some(copy);
         }
         if paste {
             self.paste_request = Some(id);
@@ -4162,6 +4240,14 @@ impl<M: Send + 'static> FormBuilder<'_, M> {
         message: impl Fn(Option<WidgetId>, Option<WidgetId>) -> M + 'static,
     ) -> Self {
         self.ui.forms[self.id].on_focus_change = Some(Box::new(message));
+        self
+    }
+
+    /// Sends `message(forward)` when the mouse Back (`false`) or Forward (`true`) side
+    /// button is pressed over the form's client area. When set, it takes precedence over
+    /// a Canvas/Viewport's own button events.
+    pub fn on_nav_button(self, message: impl Fn(bool) -> M + 'static) -> Self {
+        self.ui.forms[self.id].on_nav_button = Some(Box::new(message));
         self
     }
 

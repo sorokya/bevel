@@ -13,8 +13,8 @@ use crate::{
     text::{Font, TextStyle},
     theme::{Edge, ThemeMetrics},
     widget::{
-        AccessibilityCx, Accessible, AccessibleChild, Base, EventCx, PointerEvent, PointerKind,
-        Role, Wants, Widget, common_widget_methods, sealed::WidgetImpl,
+        AccessibilityCx, Accessible, AccessibleChild, Base, EditAction, EventCx, PointerEvent,
+        PointerKind, Role, Wants, Widget, common_widget_methods, sealed::WidgetImpl,
     },
     widgets::{
         Edit,
@@ -434,6 +434,25 @@ impl<M: 'static> WidgetImpl<M> for ComboBox<M> {
                 true
             }
         }
+    }
+
+    fn edit_action_enabled(&self, action: EditAction, clipboard: bool) -> bool {
+        self.style == ComboStyle::DropDown
+            && <Edit<M> as WidgetImpl<M>>::edit_action_enabled(&self.edit, action, clipboard)
+    }
+
+    fn edit_action(&mut self, action: EditAction, cx: &mut EventCx<'_, M>) -> bool {
+        if self.style != ComboStyle::DropDown {
+            return false;
+        }
+        let mut handled = false;
+        self.with_edit(cx, |edit, cx| {
+            handled = <Edit<M> as WidgetImpl<M>>::edit_action(edit, action, cx);
+        });
+        if handled {
+            cx.request_redraw();
+        }
+        handled
     }
 
     fn focusable(&self) -> bool {

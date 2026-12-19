@@ -373,7 +373,8 @@ pub use tooltip::{TOOLTIP_IMAGE_MAX, Tooltip, TooltipImagePosition, TooltipOptio
 /// The wgpu version bevel draws with, for [`ViewportRenderer`]s.
 pub use wgpu;
 pub use widget::{
-    Accessible, Align, Anchors, Constraints, Container, Cursor, Handle, Role, Widget, WidgetId,
+    Accessible, Align, Anchors, Constraints, Container, Cursor, EditAction, Handle, Role, Widget,
+    WidgetId,
 };
 pub use widgets::{
     Alignment, Bevel, Button, Canvas, CheckBox, CheckState, Chip, Column, ComboBox, ComboStyle,

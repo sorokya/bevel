@@ -819,6 +819,22 @@ pub struct ChildPlacement {
     pub mdi: Option<crate::widgets::mdi::MdiWindowState>,
 }
 
+/// A standard text-editing command an app's Edit menu sends to the focused control
+/// (Win32's `WM_CUT`/`WM_COPY`/`WM_PASTE`/`WM_CLEAR`/`EM_SETSEL`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum EditAction {
+    /// Cut the selection to the clipboard.
+    Cut,
+    /// Copy the selection to the clipboard.
+    Copy,
+    /// Paste the clipboard over the selection.
+    Paste,
+    /// Delete the selection without touching the clipboard.
+    Delete,
+    /// Select all text in the control.
+    SelectAll,
+}
+
 /// Which keys a widget handles itself, instead of the dialog navigation (Win32's
 /// `WM_GETDLGCODE`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -1026,8 +1042,8 @@ pub struct AccessibleChild {
 
 pub(crate) mod sealed {
     use super::{
-        AccessibilityCx, Accessible, AccessibleChild, Base, ChildPlacement, EventCx, Font,
-        KeyEvent, Mnemonic, Notify, PointerEvent, Rect, Size, Wants, WidgetId,
+        AccessibilityCx, Accessible, AccessibleChild, Base, ChildPlacement, EditAction, EventCx,
+        Font, KeyEvent, Mnemonic, Notify, PointerEvent, Rect, Size, Wants, WidgetId,
     };
     use crate::command_bar::CommandBarStyle;
     use crate::paint::PaintCx;
@@ -1040,6 +1056,16 @@ pub(crate) mod sealed {
         fn base(&self) -> &Base;
         fn base_mut(&mut self) -> &mut Base;
         fn accessible(&self) -> Accessible;
+        /// Whether the widget can carry out a standard editing command. Text controls use
+        /// this for the Edit menu and command palette; `clipboard` says whether there is
+        /// text to paste.
+        fn edit_action_enabled(&self, _action: EditAction, _clipboard: bool) -> bool {
+            false
+        }
+        /// Carries out a standard editing command on the widget. Returns whether it acted.
+        fn edit_action(&mut self, _action: EditAction, _cx: &mut EventCx<'_, M>) -> bool {
+            false
+        }
         /// The accessible data with the widget's [`Base::accessible_name`] override applied.
         fn accessible_info(&self) -> Accessible {
             let mut accessible = self.accessible();

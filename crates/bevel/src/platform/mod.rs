@@ -859,6 +859,8 @@ impl<A: Application> Runner<A> {
     /// Writes copied text to the clipboard and delivers pasted text.
     fn flush_clipboard(&mut self) {
         if let Some(text) = self.ui.clipboard_out.take() {
+            self.ui.clipboard_has_text = !text.is_empty();
+            self.ui.clipboard_text = text.clone();
             self.clipboard.set(text);
         }
         if let Some(widget) = self.ui.paste_request.take() {
@@ -867,6 +869,8 @@ impl<A: Application> Runner<A> {
                 web::clipboard_read(widget, self.paste_slot.clone(), proxy);
             }
             if let Some(text) = self.clipboard.get() {
+                self.ui.clipboard_has_text = !text.is_empty();
+                self.ui.clipboard_text = text.clone();
                 self.ui
                     .with_widget(widget, |widget, cx| widget.paste(&text, cx));
             }
@@ -875,6 +879,8 @@ impl<A: Application> Runner<A> {
         {
             let pasted = self.paste_slot.borrow_mut().take();
             if let Some((widget, text)) = pasted {
+                self.ui.clipboard_has_text = !text.is_empty();
+                self.ui.clipboard_text = text.clone();
                 self.ui
                     .with_widget(widget, |widget, cx| widget.paste(&text, cx));
             }
@@ -1990,6 +1996,26 @@ impl<A: Application> Runner<A> {
     /// The right or middle button over a widget that takes every button (Canvas, Viewport):
     /// it gets the press and release, and the mouse is captured while any button is held.
     fn widget_button(&mut self, window_id: WindowId, button: input::MouseButton, pressed: bool) {
+        if pressed
+            && matches!(
+                button,
+                input::MouseButton::Back | input::MouseButton::Forward
+            )
+        {
+            let message = self.hosts.get(&window_id).and_then(|host| {
+                let point = host.pointer?;
+                let (form, _layout, part) = hit_test(&self.ui, host, point)?;
+                if part != Part::Client {
+                    return None;
+                }
+                let handler = self.ui.forms.get(form)?.on_nav_button.as_ref()?;
+                Some(handler(button == input::MouseButton::Forward))
+            });
+            if let Some(message) = message {
+                self.ui.queue.push_back(message);
+                return;
+            }
+        }
         let Some(host) = self.hosts.get_mut(&window_id) else {
             return;
         };
@@ -2305,7 +2331,9 @@ impl<A: Application> Runner<A> {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
-            self.ui.clipboard_has_text = self.clipboard.get().is_some_and(|text| !text.is_empty());
+            let text = self.clipboard.get().unwrap_or_default();
+            self.ui.clipboard_has_text = !text.is_empty();
+            self.ui.clipboard_text = text;
         }
     }
 
