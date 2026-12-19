@@ -143,7 +143,8 @@ pub(crate) enum DockDrop {
         zone: usize,
         group: usize,
     },
-    Document,
+    /// Join the tabbed document group at this index (0 = left, 1 = right).
+    DocumentGroup(usize),
 }
 
 /// A panel caption or tab pointer event, sent to the dock host.
@@ -204,6 +205,11 @@ pub struct DockPanel {
     preview: bool,
     /// The preview flag changed since the host last synced its tab.
     preview_changed: bool,
+    /// Pinned document tab: stays left in its group and is never replaced by a
+    /// preview. Tool windows ignore it.
+    tab_pinned: bool,
+    /// The pinned flag changed since the host last synced its tab.
+    tab_pinned_changed: bool,
     /// Optional tooltip shown on the panel's tab or caption.
     hint: String,
 }
@@ -242,6 +248,8 @@ impl DockPanel {
             title_changed: false,
             preview: false,
             preview_changed: false,
+            tab_pinned: false,
+            tab_pinned_changed: false,
             hint: String::new(),
         }
     }
@@ -274,7 +282,7 @@ impl DockPanel {
     /// application decides when a single-click preview is replaced or promoted to a
     /// persistent tab. Generic and app-driven; has no effect on a tool window.
     pub fn preview(mut self, preview: bool) -> Self {
-        self.preview = preview;
+        self.preview = preview && !self.tab_pinned;
         self
     }
 
@@ -284,9 +292,39 @@ impl DockPanel {
     }
 
     /// Changes the preview flag silently; the host's tab follows on the next UI sync.
+    /// A pinned document tab is persistent and never becomes a preview.
     pub fn set_preview(&mut self, preview: bool) {
+        let preview = preview && !self.tab_pinned;
         if self.preview != preview {
             self.preview = preview;
+            self.preview_changed = true;
+        }
+    }
+
+    /// Marks a document tab as pinned: pinned tabs stay left in their group, are
+    /// drawn with a pin marker and are never replaced by preview navigation.
+    pub fn tab_pinned(mut self, pinned: bool) -> Self {
+        self.tab_pinned = pinned;
+        if pinned {
+            self.preview = false;
+        }
+        self
+    }
+
+    /// Whether the document tab is pinned.
+    pub fn is_tab_pinned(&self) -> bool {
+        self.tab_pinned
+    }
+
+    /// Changes the pinned flag silently; pinning promotes a preview tab. The host's
+    /// tab order, marker and preview state follow on the next UI sync.
+    pub fn set_tab_pinned(&mut self, pinned: bool) {
+        if self.tab_pinned != pinned {
+            self.tab_pinned = pinned;
+            self.tab_pinned_changed = true;
+        }
+        if pinned && self.preview {
+            self.preview = false;
             self.preview_changed = true;
         }
     }
@@ -473,11 +511,18 @@ impl<M: 'static> WidgetImpl<M> for DockPanel {
             name: self.title.clone(),
             value: None,
             checked: None,
-            description: match (self.dirty, self.preview) {
-                (true, true) => Some("modified, preview".to_owned()),
-                (true, false) => Some("modified".to_owned()),
-                (false, true) => Some("preview".to_owned()),
-                (false, false) => None,
+            description: {
+                let mut states = Vec::new();
+                if self.dirty {
+                    states.push("modified");
+                }
+                if self.preview {
+                    states.push("preview");
+                }
+                if self.tab_pinned {
+                    states.push("pinned");
+                }
+                (!states.is_empty()).then(|| states.join(", "))
             },
         }
     }
@@ -487,8 +532,10 @@ impl<M: 'static> WidgetImpl<M> for DockPanel {
     }
 
     fn take_notify(&mut self) -> Option<Notify> {
-        (std::mem::take(&mut self.title_changed) | std::mem::take(&mut self.preview_changed))
-            .then_some(Notify::DockTitle)
+        (std::mem::take(&mut self.title_changed)
+            | std::mem::take(&mut self.preview_changed)
+            | std::mem::take(&mut self.tab_pinned_changed))
+        .then_some(Notify::DockTitle)
     }
 
     fn set_dock_hint(&mut self, active: bool, document: bool, pinned: bool) {
@@ -641,6 +688,18 @@ struct GroupGeometry {
     splitter: Rect,
 }
 
+/// The minimum width of a document group when the document area is split. At 1024×768
+/// with the default side docks each half gets ~277 px; the splitter keeps both above this.
+const DOC_GROUP_MIN_WIDTH: i32 = 160;
+
+/// One document group's geometry: its whole allocation, its tab strip and its content.
+#[derive(Debug, Clone, Copy, Default)]
+struct DocGroupGeometry {
+    rect: Rect,
+    tabs: Rect,
+    content: Rect,
+}
+
 /// Where a paper's docked panes and documents sit, in host coordinates. Recomputed from the
 /// host's size, its zone sizes and the members in each group.
 #[derive(Debug, Clone, Default)]
@@ -652,8 +711,10 @@ struct Geometry {
     /// The auto-hide tab strip on each edge, if that edge has auto-hidden panes.
     auto_strips: [Rect; 4],
     centre: Rect,
-    doc_tabs: Rect,
-    doc_content: Rect,
+    /// The left and right side-by-side document groups.
+    doc_groups: [DocGroupGeometry; 2],
+    /// The splitter between the two document groups when split.
+    doc_splitter: Rect,
 }
 
 #[derive(Debug, Clone)]
@@ -672,6 +733,8 @@ struct Entry {
     dirty: bool,
     /// Draws the document tab in italics (a preview tab).
     preview: bool,
+    /// Pinned document tab (stays left, never a preview).
+    tab_pinned: bool,
     /// The pane is collapsed to its edge's auto-hide strip.
     auto_hidden: bool,
     /// Temporarily hidden without changing its docked/auto-hidden/floating
@@ -737,6 +800,25 @@ struct Zone {
     groups: Vec<Group>,
 }
 
+/// One side-by-side document group: its tabs in canonical order (pinned tabs first),
+/// the active tab shown in the group and its share of a split document area.
+#[derive(Debug, Clone)]
+struct DocGroup {
+    docs: Vec<WidgetId>,
+    active: Option<WidgetId>,
+    weight: i32,
+}
+
+impl Default for DocGroup {
+    fn default() -> Self {
+        Self {
+            docs: Vec::new(),
+            active: None,
+            weight: 1,
+        }
+    }
+}
+
 /// The zone and group a pane belongs to, or the group the user last activated.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct GroupId {
@@ -748,8 +830,12 @@ struct GroupId {
 struct DockState {
     entries: Vec<Entry>,
     zones: [Zone; 4],
-    docs: Vec<WidgetId>,
+    /// Left and right side-by-side document groups. Group 1 is empty when unsplit.
+    doc_groups: [DocGroup; 2],
+    /// The globally active document (the active tab of the focused group).
     active_doc: Option<WidgetId>,
+    /// Which document group owns the keyboard/focus, 0 (left) or 1 (right).
+    active_doc_group: usize,
     sizes: [i32; 4],
 }
 
@@ -758,8 +844,9 @@ impl Default for DockState {
         Self {
             entries: Vec::new(),
             zones: std::array::from_fn(|_| Zone::default()),
-            docs: Vec::new(),
+            doc_groups: [DocGroup::default(), DocGroup::default()],
             active_doc: None,
+            active_doc_group: 0,
             sizes: [220, 220, 160, 160],
         }
     }
@@ -782,11 +869,36 @@ impl DockState {
             }
             zone.groups.retain(Group::visible);
         }
-        self.docs.retain(|id| *id != panel);
+        for group in &mut self.doc_groups {
+            group.docs.retain(|id| *id != panel);
+            if group.active == Some(panel) {
+                group.active = group.docs.first().copied();
+            }
+        }
         if self.active_doc == Some(panel) {
-            self.active_doc = self.docs.first().copied();
+            self.active_doc = None;
         }
         true
+    }
+
+    fn all_docs(&self) -> impl Iterator<Item = WidgetId> + '_ {
+        self.doc_groups
+            .iter()
+            .flat_map(|group| group.docs.iter().copied())
+    }
+
+    fn doc_count(&self) -> usize {
+        self.doc_groups.iter().map(|group| group.docs.len()).sum()
+    }
+
+    fn doc_group_of(&self, panel: WidgetId) -> Option<usize> {
+        self.doc_groups
+            .iter()
+            .position(|group| group.docs.contains(&panel))
+    }
+
+    fn split_documents(&self) -> bool {
+        !self.doc_groups[1].docs.is_empty() && !self.doc_groups[0].docs.is_empty()
     }
 }
 
@@ -805,7 +917,9 @@ struct Drag {
     pin: bool,
     /// The dragged tab is a document that may be reordered within the strip.
     reorder: bool,
-    /// The document's index in `state.docs` when the drag started (Escape restores it).
+    /// The document group the dragged tab belongs to.
+    reorder_group: usize,
+    /// The document's index in its group when the drag started (Escape restores it).
     reorder_origin: usize,
     /// At least one live reorder moved the tab.
     reorder_changed: bool,
@@ -815,7 +929,12 @@ struct Drag {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SplitId {
     Zone(usize),
-    Group { zone: usize, group: usize },
+    Group {
+        zone: usize,
+        group: usize,
+    },
+    /// The splitter between the two side-by-side document groups.
+    DocSplit,
 }
 
 /// The documents in most-recently-used order while a Ctrl+Tab sequence walks them.
@@ -846,6 +965,8 @@ struct TabHit {
     group: Option<usize>,
     /// Draws the title in italics (a preview document tab).
     preview: bool,
+    /// Draws a pin marker on a pinned document tab.
+    pinned: bool,
 }
 
 /// One auto-hidden pane's tab on an edge strip.
@@ -918,6 +1039,13 @@ pub struct DockPanelLayout {
     /// The pane is collapsed to its edge's auto-hide strip.
     #[serde(default)]
     pub auto_hidden: bool,
+    /// A pinned document tab (kept left; never a preview).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub pinned: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 /// One group of a zone in a saved layout. A group holds the tabbed panes with the same
@@ -1008,6 +1136,7 @@ pub(crate) struct PanelSpec {
     pub pinnable: bool,
     pub dirty: bool,
     pub preview: bool,
+    pub tab_pinned: bool,
 }
 
 /// The dock host: a client-area container with left/right/top/bottom tool zones around a
@@ -1023,21 +1152,24 @@ pub struct DockHost<M> {
     /// The zone (0–3) or the document group (4) the user last activated; only that group's
     /// tool caption is drawn active, as VS2002 does.
     active_group: Option<GroupId>,
-    /// First document tab shown when the strip overflows.
-    doc_first: usize,
-    /// The active document at the last rebuild, so activation reveals it but arrow
-    /// scrolling can move it off-screen.
-    shown_active_doc: Option<WidgetId>,
-    /// Whether the document strip has hidden tabs.
-    doc_overflow: bool,
-    /// The document strip's left/right scroll arrows, in host coordinates.
-    doc_arrows: [Rect; 2],
-    /// The single close button at the document strip's right end, in host coordinates.
-    doc_close: Option<Rect>,
-    /// The "Active Files" drop-down button, in host coordinates, when enabled.
-    doc_menu: Option<Rect>,
+    /// First document tab shown when each group's strip overflows.
+    doc_first: [usize; 2],
+    /// The active document at the last rebuild of each group, so activation reveals it
+    /// but arrow scrolling can move it off-screen.
+    shown_active_doc: [Option<WidgetId>; 2],
+    /// Whether each document strip has hidden tabs.
+    doc_overflow: [bool; 2],
+    /// Each document strip's left/right scroll arrows, in host coordinates.
+    doc_arrows: [[Rect; 2]; 2],
+    /// Each document strip's close button at the right end, in host coordinates.
+    doc_close: [Option<Rect>; 2],
+    /// Each document strip's "Active Files" drop-down button, in host coordinates.
+    doc_menu: [Option<Rect>; 2],
     /// The documents the open list's command ids index, in row order.
     doc_menu_commands: Vec<WidgetId>,
+    /// A pending saved active document group from a layout applied before its document
+    /// panels were registered (lazily opened tabs).
+    pending_doc_active: Option<usize>,
     /// The documents in most-recently-used order, active first.
     doc_mru: Vec<WidgetId>,
     /// A Ctrl+Tab sequence's fixed order and cursor, so repeated presses walk the list
@@ -1111,13 +1243,14 @@ impl<M: 'static> DockHost<M> {
             initial_active: None,
             metrics: ThemeMetrics::default(),
             active_group: None,
-            doc_first: 0,
-            shown_active_doc: None,
-            doc_overflow: false,
-            doc_arrows: [Rect::default(); 2],
-            doc_close: None,
-            doc_menu: None,
+            doc_first: [0; 2],
+            shown_active_doc: [None; 2],
+            doc_overflow: [false; 2],
+            doc_arrows: [[Rect::default(); 2]; 2],
+            doc_close: [None; 2],
+            doc_menu: [None; 2],
             doc_menu_commands: Vec::new(),
+            pending_doc_active: None,
             doc_mru: Vec::new(),
             doc_cycle: None,
             dirty_marker: DirtyMarker::None,
@@ -1269,9 +1402,7 @@ impl<M: 'static> DockHost<M> {
     fn sync_mru(&mut self) {
         let open: Vec<WidgetId> = self
             .state
-            .docs
-            .iter()
-            .copied()
+            .all_docs()
             .filter(|id| self.entry(*id).is_some_and(|entry| !entry.closed))
             .collect();
         self.doc_mru.retain(|id| open.contains(id));
@@ -1282,9 +1413,7 @@ impl<M: 'static> DockHost<M> {
     fn document_cycle_order(&self) -> Vec<WidgetId> {
         let open: Vec<WidgetId> = self
             .state
-            .docs
-            .iter()
-            .copied()
+            .all_docs()
             .filter(|id| self.entry(*id).is_some_and(|entry| !entry.closed))
             .collect();
         let mut order = Vec::with_capacity(open.len());
@@ -1306,17 +1435,12 @@ impl<M: 'static> DockHost<M> {
         order
     }
 
-    /// Chooses which document becomes active when `closed` is removed: the most
-    /// recently used remaining document, else the tab to its left (or the right
-    /// one when it was the first tab).
-    fn replacement_active_document(&self, closed: WidgetId) -> Option<WidgetId> {
-        let remaining: Vec<WidgetId> = self
-            .state
-            .docs
-            .iter()
-            .copied()
-            .filter(|id| *id != closed)
-            .collect();
+    /// Chooses which document becomes active in `group` when `closed` is removed: the
+    /// most recently used remaining document in that group, else the tab to its left
+    /// (or the right one when it was the first tab).
+    fn replacement_in_group(&self, group: usize, closed: WidgetId) -> Option<WidgetId> {
+        let docs = &self.state.doc_groups[group].docs;
+        let remaining: Vec<WidgetId> = docs.iter().copied().filter(|id| *id != closed).collect();
         if remaining.is_empty() {
             return None;
         }
@@ -1328,12 +1452,44 @@ impl<M: 'static> DockHost<M> {
         {
             return Some(id);
         }
-        let old_index = self.state.docs.iter().position(|id| *id == closed)?;
+        let old_index = docs.iter().position(|id| *id == closed)?;
         if old_index > 0 {
             remaining.get(old_index - 1).copied()
         } else {
             remaining.first().copied()
         }
+    }
+
+    fn reset_doc_weights(&mut self) {
+        self.state.doc_groups[0].weight = 1;
+        self.state.doc_groups[1].weight = 1;
+    }
+
+    /// Stable-partitions a document group so pinned tabs stay left in their original
+    /// tab order and unpinned tabs follow.
+    fn sort_group_pinned(&mut self, group: usize) {
+        let mut pinned = Vec::new();
+        let mut unpinned = Vec::new();
+        for id in std::mem::take(&mut self.state.doc_groups[group].docs) {
+            if self
+                .entry(id)
+                .is_some_and(|entry| entry.tab_pinned && !entry.closed)
+            {
+                pinned.push(id);
+            } else {
+                unpinned.push(id);
+            }
+        }
+        pinned.extend(unpinned);
+        self.state.doc_groups[group].docs = pinned;
+    }
+
+    fn pinned_count(&self, group: usize) -> usize {
+        self.state.doc_groups[group]
+            .docs
+            .iter()
+            .filter(|id| self.entry(**id).is_some_and(|entry| entry.tab_pinned))
+            .count()
     }
 
     /// Updates a panel's title in the host's entries (its tool caption, tabs, auto-hide
@@ -1345,9 +1501,10 @@ impl<M: 'static> DockHost<M> {
     }
 
     /// Updates a document's preview flag in the host's entries (italic tab title).
+    /// A pinned document tab is persistent and never becomes a preview.
     pub(crate) fn set_panel_preview(&mut self, panel: WidgetId, preview: bool) {
         if let Some(entry) = self.entry_mut(panel) {
-            entry.preview = preview;
+            entry.preview = preview && !entry.tab_pinned;
         }
     }
 
@@ -1358,6 +1515,48 @@ impl<M: 'static> DockHost<M> {
             .iter()
             .find(|entry| entry.panel_id == panel)
             .map(|entry| entry.preview)
+    }
+
+    /// Pins or unpins a document tab (silent). Pinned tabs move to the left of their
+    /// group's strip, keep their relative order, and stay persistent (pinning promotes
+    /// a preview tab). Returns whether the pinned state changed.
+    pub(crate) fn set_panel_tab_pinned(&mut self, panel: WidgetId, pinned: bool) -> bool {
+        let Some(entry) = self.entry_mut(panel) else {
+            return false;
+        };
+        if !entry.document || entry.closed {
+            return false;
+        }
+        if entry.tab_pinned == pinned {
+            return false;
+        }
+        entry.tab_pinned = pinned;
+        if pinned {
+            entry.preview = false;
+        }
+        if let Some(group) = self.state.doc_group_of(panel) {
+            self.sort_group_pinned(group);
+        }
+        true
+    }
+
+    /// Every panel's widget id and pinned-tab flag, so the UI can sync the panel widgets
+    /// after a layout restore.
+    pub(crate) fn widget_tab_pinned_flags(&self) -> Vec<(WidgetId, bool)> {
+        self.state
+            .entries
+            .iter()
+            .map(|entry| (entry.id, entry.tab_pinned))
+            .collect()
+    }
+
+    /// Whether a document tab is pinned, if the panel exists.
+    pub fn is_panel_tab_pinned(&self, panel: &str) -> Option<bool> {
+        self.state
+            .entries
+            .iter()
+            .find(|entry| entry.panel_id == panel)
+            .map(|entry| entry.tab_pinned)
     }
 
     /// The caption a document tab shows, including the host's modified marker.
@@ -1389,9 +1588,21 @@ impl<M: 'static> DockHost<M> {
             pinnable,
             dirty,
             preview,
+            tab_pinned,
         } = spec;
         let document = document || side == DockSide::Centre;
         self.doc_cycle = None;
+        let tab_pinned = tab_pinned && document;
+        let preview = preview && !tab_pinned;
+        let doc_group = if document {
+            if self.state.split_documents() {
+                self.state.active_doc_group.min(1)
+            } else {
+                0
+            }
+        } else {
+            0
+        };
         let mut entry = Entry {
             id,
             panel_id,
@@ -1404,17 +1615,28 @@ impl<M: 'static> DockHost<M> {
             pinnable,
             dirty,
             preview,
+            tab_pinned,
             auto_hidden: false,
             hidden: false,
             floating: None,
-            return_group: 0,
+            return_group: doc_group,
             order: 0,
             hint,
         };
         if document {
-            self.state.docs.push(id);
+            let at = if tab_pinned {
+                self.pinned_count(doc_group)
+            } else {
+                self.state.doc_groups[doc_group].docs.len()
+            };
+            self.state.doc_groups[doc_group].docs.insert(at, id);
+            self.sort_group_pinned(doc_group);
+            if self.state.doc_groups[doc_group].active.is_none() {
+                self.state.doc_groups[doc_group].active = Some(id);
+            }
             if self.state.active_doc.is_none() {
                 self.state.active_doc = Some(id);
+                self.state.active_doc_group = doc_group;
             }
         } else {
             let zone = side.zone().unwrap_or(0);
@@ -1451,7 +1673,14 @@ impl<M: 'static> DockHost<M> {
                 .map(|(_, local)| (zone, *local))
         });
         if document {
-            let active = !saved.closed && (saved.active || self.state.active_doc.is_none());
+            let group_index = (saved.group as usize).min(1);
+            for group in &mut self.state.doc_groups {
+                group.docs.retain(|id| *id != panel);
+                if group.active == Some(panel) {
+                    group.active = None;
+                }
+            }
+            let pinned = saved.pinned;
             let Some(entry) = self.entry_mut(panel) else {
                 return;
             };
@@ -1459,17 +1688,29 @@ impl<M: 'static> DockHost<M> {
             entry.document = true;
             entry.side = DockSide::Centre;
             entry.return_side = DockSide::Centre;
-            entry.return_group = saved.group as usize;
+            entry.return_group = group_index;
             entry.auto_hidden = false;
             entry.floating = None;
             entry.order = saved.order;
+            entry.tab_pinned = pinned;
+            if pinned {
+                entry.preview = false;
+            }
             if !saved.closed {
-                let at = (saved.order as usize).min(self.state.docs.len());
-                self.state.docs.insert(at, panel);
-                if active {
-                    self.state.active_doc = Some(panel);
-                    self.active_group = None;
+                let at = (saved.order as usize).min(self.state.doc_groups[group_index].docs.len());
+                self.state.doc_groups[group_index].docs.insert(at, panel);
+                self.sort_group_pinned(group_index);
+                if saved.active || self.state.doc_groups[group_index].active.is_none() {
+                    self.state.doc_groups[group_index].active = Some(panel);
                 }
+                if self.pending_doc_active == Some(group_index) && saved.active {
+                    self.state.active_doc_group = group_index;
+                    self.pending_doc_active = None;
+                }
+                if saved.active && self.state.active_doc.is_none() {
+                    self.state.active_doc_group = group_index;
+                }
+                self.active_group = None;
             }
             self.ensure_active();
             return;
@@ -1610,23 +1851,41 @@ impl<M: 'static> DockHost<M> {
                             group: group_index as u32,
                             floating: None,
                             auto_hidden: false,
+                            pinned: false,
                         });
                     }
                 }
             }
         }
-        for (order, id) in self.state.docs.iter().enumerate() {
-            if let Some(entry) = self.entry(*id) {
-                panels.push(DockPanelLayout {
-                    id: entry.panel_id.clone(),
+        for (group_index, group) in self.state.doc_groups.iter().enumerate() {
+            for (order, id) in group.docs.iter().enumerate() {
+                if let Some(entry) = self.entry(*id) {
+                    panels.push(DockPanelLayout {
+                        id: entry.panel_id.clone(),
+                        side: DockSide::Centre,
+                        document: true,
+                        closed: false,
+                        active: group.active == Some(*id),
+                        order: order as u32,
+                        group: group_index as u32,
+                        floating: None,
+                        auto_hidden: false,
+                        pinned: entry.tab_pinned,
+                    });
+                }
+            }
+        }
+        let has_pending_secondary = self
+            .pending_panels
+            .iter()
+            .any(|panel| panel.document && panel.group >= 1);
+        if !self.state.doc_groups[1].docs.is_empty() || has_pending_secondary {
+            for group in 0..2 {
+                groups.push(DockGroupLayout {
                     side: DockSide::Centre,
-                    document: true,
-                    closed: false,
-                    active: self.state.active_doc == Some(*id),
-                    order: order as u32,
-                    group: 0,
-                    floating: None,
-                    auto_hidden: false,
+                    group: group as u32,
+                    weight: self.state.doc_groups[group].weight.max(1),
+                    active: self.state.active_doc_group == group,
                 });
             }
         }
@@ -1643,6 +1902,7 @@ impl<M: 'static> DockHost<M> {
                     group: return_group,
                     floating: entry.floating.map(DockRect::from),
                     auto_hidden: entry.auto_hidden,
+                    pinned: entry.document && entry.tab_pinned,
                 });
             } else if entry.auto_hidden {
                 panels.push(DockPanelLayout {
@@ -1655,6 +1915,7 @@ impl<M: 'static> DockHost<M> {
                     group: return_group,
                     floating: None,
                     auto_hidden: true,
+                    pinned: false,
                 });
             } else if let Some(rect) = entry.floating {
                 panels.push(DockPanelLayout {
@@ -1667,6 +1928,7 @@ impl<M: 'static> DockHost<M> {
                     group: return_group,
                     floating: Some(DockRect::from(rect)),
                     auto_hidden: false,
+                    pinned: false,
                 });
             }
         }
@@ -1713,8 +1975,14 @@ impl<M: 'static> DockHost<M> {
         for zone in &mut self.state.zones {
             zone.groups.clear();
         }
-        self.state.docs.clear();
+        for group in &mut self.state.doc_groups {
+            group.docs.clear();
+            group.active = None;
+        }
         self.state.active_doc = None;
+        self.state.active_doc_group = 0;
+        self.pending_doc_active = None;
+        let mut doc_active_group: Option<usize> = None;
         let mut ordered: Vec<&DockPanelLayout> =
             layout.panels.iter().filter(|panel| !panel.closed).collect();
         ordered.sort_by_key(|panel| (panel.document, panel.group, panel.order));
@@ -1762,7 +2030,20 @@ impl<M: 'static> DockHost<M> {
                 entry.floating = None;
             }
             if document {
-                self.state.docs.push(id);
+                let doc_group = (saved.group as usize).min(1);
+                let pinned = saved.pinned;
+                {
+                    let entry = &mut self.state.entries[index];
+                    entry.tab_pinned = pinned;
+                    if pinned {
+                        entry.preview = false;
+                    }
+                }
+                let group = &mut self.state.doc_groups[doc_group];
+                group.docs.push(id);
+                if saved.active {
+                    group.active = Some(id);
+                }
             } else if saved.auto_hidden {
                 // No zone membership while collapsed: the edge strip draws it.
             } else if let Some(zone) = saved.side.zone() {
@@ -1786,13 +2067,21 @@ impl<M: 'static> DockHost<M> {
                 self.state.entries[index].closed = true;
                 continue;
             }
-            if saved.active && document {
-                // A tool panel's `active` flag marks the active tab inside its group;
-                // the active group comes from `layout.groups` below.
-                self.state.active_doc = Some(id);
-            }
+        }
+        for group in 0..2 {
+            self.sort_group_pinned(group);
         }
         for saved in &layout.groups {
+            if saved.side == DockSide::Centre {
+                let group = saved.group as usize;
+                if group < 2 {
+                    self.state.doc_groups[group].weight = saved.weight.max(1);
+                    if saved.active {
+                        doc_active_group = Some(group);
+                    }
+                }
+                continue;
+            }
             let Some(zone) = saved.side.zone() else {
                 continue;
             };
@@ -1807,6 +2096,31 @@ impl<M: 'static> DockHost<M> {
                     active_group = Some(GroupId { zone, group: local });
                 }
             }
+        }
+        if let Some(group) = doc_active_group {
+            self.state.active_doc_group = group;
+        } else if !self.state.doc_groups[0].docs.is_empty() {
+            self.state.active_doc_group = 0;
+        } else if !self.state.doc_groups[1].docs.is_empty() {
+            self.state.active_doc_group = 1;
+        }
+        if self.state.doc_count() == 0
+            && let Some(group) = doc_active_group
+        {
+            self.pending_doc_active = Some(group);
+        }
+        if self.state.doc_groups[self.state.active_doc_group.min(1)]
+            .active
+            .is_some()
+        {
+            self.state.active_doc =
+                self.state.doc_groups[self.state.active_doc_group.min(1)].active;
+        } else {
+            self.state.active_doc = self
+                .state
+                .doc_groups
+                .iter()
+                .find_map(|group| group.active.or_else(|| group.docs.first().copied()));
         }
         // Closed panes keep their remembered side, group and order so showing them
         // again returns them where they were.
@@ -1840,6 +2154,12 @@ impl<M: 'static> DockHost<M> {
             }
             entry.return_group = saved.group as usize;
             entry.order = saved.order;
+            if document {
+                entry.tab_pinned = saved.pinned;
+                if saved.pinned {
+                    entry.preview = false;
+                }
+            }
         }
         // Auto-hidden panes remember the group they came from through the saved group
         // number; translate that to the local group index when the group exists.
@@ -1919,7 +2239,7 @@ impl<M: 'static> DockHost<M> {
                 })?
             })
             .or_else(|| {
-                (layout.groups.is_empty() && !self.state.docs.is_empty())
+                (layout.groups.is_empty() && self.state.doc_count() > 0)
                     .then_some(GroupId { zone: 4, group: 0 })
             });
         self.clear_flyout();
@@ -1938,6 +2258,7 @@ impl<M: 'static> DockHost<M> {
         self.state = initial;
         self.pending_panels.clear();
         self.pending_groups.clear();
+        self.pending_doc_active = None;
         for map in &mut self.pending_group_map {
             map.clear();
         }
@@ -1965,7 +2286,7 @@ impl<M: 'static> DockHost<M> {
                             .map(|group| GroupId { zone, group })
                     })
             })
-            .or_else(|| (!self.state.docs.is_empty()).then_some(GroupId { zone: 4, group: 0 }));
+            .or_else(|| (self.state.doc_count() > 0).then_some(GroupId { zone: 4, group: 0 }));
         self.clear_flyout();
         self.queue_floating_actions(&old_floating);
         changed
@@ -1989,7 +2310,10 @@ impl<M: 'static> DockHost<M> {
         }
         match side {
             DockSide::Tabbed => match target_entry {
-                Some(target) if target.document => self.place(panel, DockSide::Centre, true),
+                Some(target) if target.document => {
+                    let group = self.state.doc_group_of(target.id).unwrap_or(0);
+                    self.place_document_in_group(panel, group);
+                }
                 Some(target) => {
                     let zone = target.return_side.zone().unwrap_or(0);
                     let group = self.group_of(zone, target.id).unwrap_or(0);
@@ -2027,17 +2351,39 @@ impl<M: 'static> DockHost<M> {
     /// Removes a destroyed panel from the host state: entries, groups, documents, the
     /// saved initial arrangement, flyout/drag references and queued window actions. Silent.
     pub(crate) fn remove_panel(&mut self, panel: WidgetId) -> bool {
-        let was_active = self.state.active_doc == Some(panel);
-        let replacement = if was_active {
-            self.replacement_active_document(panel)
-        } else {
-            None
-        };
+        let is_doc = self.entry(panel).is_some_and(|entry| entry.document);
+        let doc_group = self.state.doc_group_of(panel);
+        let was_global_active = self.state.active_doc == Some(panel);
+        let was_group_active =
+            doc_group.is_some_and(|group| self.state.doc_groups[group].active == Some(panel));
+        let replacement = doc_group.and_then(|group| {
+            if was_group_active {
+                self.replacement_in_group(group, panel)
+            } else {
+                None
+            }
+        });
+        if let Some(group) = doc_group
+            && was_group_active
+        {
+            self.state.doc_groups[group].active = replacement;
+        }
+        if was_global_active {
+            self.state.active_doc = replacement;
+        }
         let removed = self.state.remove_panel(panel);
-        if was_active && removed {
-            self.state.active_doc = replacement
-                .filter(|id| self.state.docs.contains(id))
-                .or_else(|| self.state.docs.first().copied());
+        if let Some(group) = doc_group {
+            if group == 1 && self.state.doc_groups[1].docs.is_empty() {
+                self.reset_doc_weights();
+            }
+            self.doc_cycle = None;
+        }
+        if is_doc && was_group_active && replacement.is_none() {
+            self.state.doc_groups[doc_group.unwrap_or(0)].active = self.state.doc_groups
+                [doc_group.unwrap_or(0)]
+            .docs
+            .first()
+            .copied();
         }
         if let Some(initial) = &mut self.initial {
             initial.remove_panel(panel);
@@ -2112,7 +2458,10 @@ impl<M: 'static> DockHost<M> {
         let (side, document, return_group) =
             (entry.return_side, entry.document, entry.return_group);
         if document {
-            self.place(panel, DockSide::Centre, true);
+            let group = return_group.min(1);
+            if !self.place_document_in_group(panel, group) {
+                self.ensure_active();
+            }
         } else if let Some(zone) = side.zone() {
             self.place_in_group(panel, zone, return_group);
         }
@@ -2221,8 +2570,13 @@ impl<M: 'static> DockHost<M> {
             return false;
         };
         if entry.document {
-            let changed = self.state.active_doc != Some(panel);
+            let doc_group = self.state.doc_group_of(panel).unwrap_or(0);
+            let changed = self.state.active_doc != Some(panel)
+                || self.state.active_doc_group != doc_group
+                || self.state.doc_groups[doc_group].active != Some(panel);
+            self.state.doc_groups[doc_group].active = Some(panel);
             self.state.active_doc = Some(panel);
+            self.state.active_doc_group = doc_group;
             self.note_recent(panel);
             self.active_group = None;
             changed
@@ -2393,7 +2747,9 @@ impl<M: 'static> DockHost<M> {
             .map(|entry| entry.closed)
     }
 
-    /// Whether the panel `panel` is its group's active pane.
+    /// Whether the panel `panel` is its group's active pane. For documents this is the
+    /// active tab of its own document group (both groups show an active tab when split);
+    /// [`active_document_id`](Self::active_document_id) is the focused group's active tab.
     pub fn is_panel_active(&self, panel: &str) -> Option<bool> {
         let entry = self
             .state
@@ -2401,7 +2757,11 @@ impl<M: 'static> DockHost<M> {
             .iter()
             .find(|entry| entry.panel_id == panel)?;
         if entry.document {
-            Some(self.state.active_doc == Some(entry.id))
+            Some(
+                self.state
+                    .doc_group_of(entry.id)
+                    .is_some_and(|group| self.state.doc_groups[group].active == Some(entry.id)),
+            )
         } else {
             self.group_of_panel(entry.id).map(|group| {
                 self.state.zones[group.zone].groups[group.group].active == Some(entry.id)
@@ -2412,6 +2772,7 @@ impl<M: 'static> DockHost<M> {
     /// The active tool panel's stable id.
     pub fn active_panel_id(&self) -> Option<&str> {
         if let Some(group) = self.active_group
+            && group.zone < 4
             && let Some(group) = self.state.zones[group.zone].groups.get(group.group)
             && let Some(id) = group.active
             && let Some(entry) = self.entry(id)
@@ -2430,21 +2791,89 @@ impl<M: 'static> DockHost<M> {
         None
     }
 
-    /// The active document's stable id.
+    /// The active document's stable id (the focused group's active tab).
     pub fn active_document_id(&self) -> Option<&str> {
         let id = self.state.active_doc?;
         self.entry(id).map(|entry| entry.panel_id.as_str())
     }
 
-    /// The open documents' stable ids in left-to-right tab order.
+    /// The active document's stable id in `group` (0 = left, 1 = right), if any.
+    pub fn active_document_id_in_group(&self, group: usize) -> Option<&str> {
+        let id = self.state.doc_groups.get(group)?.active.filter(|id| {
+            self.entry(*id)
+                .is_some_and(|entry| entry.document && !entry.closed)
+        })?;
+        self.entry(id).map(|entry| entry.panel_id.as_str())
+    }
+
+    /// Which document group owns the focused document: 0 (left) or 1 (right).
+    pub fn active_document_group(&self) -> usize {
+        self.state.active_doc_group.min(1)
+    }
+
+    /// Which document group a document panel is in, if it is a document.
+    pub fn document_group_of(&self, panel: &str) -> Option<usize> {
+        let entry = self
+            .state
+            .entries
+            .iter()
+            .find(|entry| entry.panel_id == panel)?;
+        if !entry.document {
+            return None;
+        }
+        self.state.doc_group_of(entry.id)
+    }
+
+    /// Whether the document area is split into two side-by-side groups.
+    pub fn is_document_area_split(&self) -> bool {
+        self.state.split_documents()
+    }
+
+    /// Number of visible document groups: 1 normally, 2 while split.
+    pub fn document_group_count(&self) -> usize {
+        if self.state.split_documents() { 2 } else { 1 }
+    }
+
+    /// The open documents' stable ids in left-to-right tab order across both groups.
     pub fn document_order(&self) -> Vec<&str> {
         self.state
-            .docs
-            .iter()
-            .filter_map(|id| self.entry(*id))
+            .all_docs()
+            .filter_map(|id| self.entry(id))
             .filter(|entry| !entry.closed)
             .map(|entry| entry.panel_id.as_str())
             .collect()
+    }
+
+    /// The open documents' stable ids in `group` (0 = left, 1 = right), in tab order.
+    pub fn document_group_order(&self, group: usize) -> Vec<&str> {
+        self.state
+            .doc_groups
+            .get(group)
+            .into_iter()
+            .flat_map(|group| group.docs.iter().copied())
+            .filter_map(|id| self.entry(id))
+            .filter(|entry| !entry.closed)
+            .map(|entry| entry.panel_id.as_str())
+            .collect()
+    }
+
+    /// The document splitter rectangle, when the document area is split.
+    pub fn document_splitter_rect(&self) -> Option<Rect> {
+        if !self.state.split_documents() {
+            return None;
+        }
+        let geometry = self.geometry(self.base.size(), &self.metrics);
+        (!geometry.doc_splitter.is_empty()).then_some(geometry.doc_splitter)
+    }
+
+    /// The whole rectangle of a document group (0 = left, 1 = right), in host coordinates.
+    pub fn document_group_rect(&self, group: usize) -> Option<Rect> {
+        if group >= self.document_group_count() {
+            return None;
+        }
+        let geometry = self.geometry(self.base.size(), &self.metrics);
+        let rect = geometry.doc_groups.get(group)?.rect;
+        (!rect.is_empty()).then_some(rect)
     }
 
     /// The open documents' stable ids in most-recently-used order, active first.
@@ -2512,19 +2941,38 @@ impl<M: 'static> DockHost<M> {
         Some(caption_close_rect(rect, &self.metrics))
     }
 
-    /// The single close button at the right end of the document strip, in host coordinates.
+    /// The close button at the right end of the focused document group's strip, in host
+    /// coordinates.
     pub fn document_close_rect(&self) -> Option<Rect> {
-        self.doc_close
+        self.doc_close[self.state.active_doc_group.min(1)]
     }
 
-    /// The document strip's left and right scroll arrows, in host coordinates.
+    /// The focused document strip's close button for `group`.
+    pub fn document_close_rect_in_group(&self, group: usize) -> Option<Rect> {
+        self.doc_close.get(group).copied().flatten()
+    }
+
+    /// The focused document strip's left and right scroll arrows, in host coordinates.
     pub fn document_arrow_rects(&self) -> [Rect; 2] {
-        self.doc_arrows
+        self.doc_arrows[self.state.active_doc_group.min(1)]
     }
 
-    /// The "Active Files" drop-down button, in host coordinates, when the host shows it.
+    /// A document strip's left and right scroll arrows.
+    pub fn document_arrow_rects_in_group(&self, group: usize) -> [Rect; 2] {
+        self.doc_arrows
+            .get(group)
+            .copied()
+            .unwrap_or([Rect::default(); 2])
+    }
+
+    /// The focused document strip's "Active Files" drop-down button, in host coordinates.
     pub fn active_files_rect(&self) -> Option<Rect> {
-        self.doc_menu
+        self.doc_menu[self.state.active_doc_group.min(1)]
+    }
+
+    /// A document strip's "Active Files" drop-down button.
+    pub fn active_files_rect_in_group(&self, group: usize) -> Option<Rect> {
+        self.doc_menu.get(group).copied().flatten()
     }
 
     /// The caption a document tab shows (with the host's modified marker), by stable id.
@@ -2603,7 +3051,7 @@ impl<M: 'static> DockHost<M> {
     /// Whether `active_group` still refers to a visible zone group or the document group.
     fn active_group_valid(&self) -> bool {
         match self.active_group {
-            Some(GroupId { zone: 4, .. }) => !self.state.docs.is_empty(),
+            Some(GroupId { zone: 4, .. }) => self.state.doc_count() > 0,
             Some(active) => self
                 .state
                 .zones
@@ -2632,7 +3080,7 @@ impl<M: 'static> DockHost<M> {
                     .position(Group::visible)
                     .map(|group| GroupId { zone, group })
             })
-            .or_else(|| (!self.state.docs.is_empty()).then_some(GroupId { zone: 4, group: 0 }));
+            .or_else(|| (self.state.doc_count() > 0).then_some(GroupId { zone: 4, group: 0 }));
     }
 
     fn group_of_panel(&self, panel: WidgetId) -> Option<GroupId> {
@@ -2941,8 +3389,12 @@ impl<M: 'static> DockHost<M> {
                 }
             }
         }
-        if let Some(id) = self.state.active_doc {
-            panes.push(id);
+        for group in &self.state.doc_groups {
+            if let Some(id) = group.active
+                && group.docs.contains(&id)
+            {
+                panes.push(id);
+            }
         }
         for zone in [0usize, 1, 2, 3] {
             panes.extend(self.auto_panels(zone));
@@ -2988,6 +3440,73 @@ impl<M: 'static> DockHost<M> {
         }
     }
 
+    fn normalize_document_state(&mut self) {
+        for group in 0..2 {
+            let docs = std::mem::take(&mut self.state.doc_groups[group].docs);
+            self.state.doc_groups[group].docs = docs
+                .into_iter()
+                .filter(|id| {
+                    self.entry(*id)
+                        .is_some_and(|entry| entry.document && !entry.closed)
+                })
+                .collect();
+            let active = self.state.doc_groups[group].active;
+            if active.is_none_or(|id| !self.state.doc_groups[group].docs.contains(&id)) {
+                self.state.doc_groups[group].active =
+                    self.state.doc_groups[group].docs.first().copied();
+            }
+        }
+        if self.state.doc_groups[0].docs.is_empty() && !self.state.doc_groups[1].docs.is_empty() {
+            let moved = std::mem::take(&mut self.state.doc_groups[1].docs);
+            let moved_active = self.state.doc_groups[1].active.take();
+            self.state.doc_groups[0].docs = moved;
+            self.state.doc_groups[0].active = moved_active
+                .filter(|id| self.state.doc_groups[0].docs.contains(id))
+                .or_else(|| self.state.doc_groups[0].docs.first().copied());
+            self.reset_doc_weights();
+            self.state.active_doc_group = 0;
+            self.pending_doc_active = None;
+        }
+        if self.state.doc_groups[1].docs.is_empty() {
+            self.state.doc_groups[1].active = None;
+            if self.state.active_doc_group == 1 {
+                self.state.active_doc_group = 0;
+            }
+        }
+        if self.state.doc_count() == 0 {
+            self.state.active_doc = None;
+            self.state.active_doc_group = 0;
+        } else {
+            if self.state.doc_groups[self.state.active_doc_group.min(1)]
+                .docs
+                .is_empty()
+            {
+                self.state.active_doc_group = if !self.state.doc_groups[0].docs.is_empty() {
+                    0
+                } else {
+                    1
+                };
+            }
+            let group = self.state.active_doc_group.min(1);
+            if self.state.doc_groups[group].active.is_none() {
+                self.state.doc_groups[group].active =
+                    self.state.doc_groups[group].docs.first().copied();
+            }
+            self.state.active_doc = self.state.doc_groups[group].active;
+        }
+        for group in 0..2 {
+            for (order, id) in self.state.doc_groups[group].docs.iter().enumerate() {
+                if let Some(entry) = self.state.entries.iter_mut().find(|entry| entry.id == *id) {
+                    entry.order = order as u32;
+                    entry.side = DockSide::Centre;
+                    entry.return_side = DockSide::Centre;
+                    entry.return_group = group;
+                    entry.document = true;
+                }
+            }
+        }
+    }
+
     fn ensure_active(&mut self) {
         for zone in &mut self.state.zones {
             zone.groups.retain(Group::visible);
@@ -2998,13 +3517,6 @@ impl<M: 'static> DockHost<M> {
             }
         }
         self.repair_active_group();
-        if !self
-            .state
-            .active_doc
-            .is_some_and(|id| self.state.docs.contains(&id))
-        {
-            self.state.active_doc = self.state.docs.first().copied();
-        }
         for (zone, state) in self.state.zones.iter_mut().enumerate() {
             let side = zone_side(zone);
             let mut order = 0u32;
@@ -3020,13 +3532,7 @@ impl<M: 'static> DockHost<M> {
                 }
             }
         }
-        for (order, id) in self.state.docs.iter().enumerate() {
-            if let Some(entry) = self.state.entries.iter_mut().find(|entry| entry.id == *id) {
-                entry.order = order as u32;
-                entry.side = DockSide::Centre;
-                entry.document = true;
-            }
-        }
+        self.normalize_document_state();
         self.sync_mru();
     }
 
@@ -3046,19 +3552,30 @@ impl<M: 'static> DockHost<M> {
             }
             zone.groups.retain(Group::visible);
         }
-        let was_active = self.state.active_doc == Some(panel);
-        let replacement = if was_active {
-            self.replacement_active_document(panel)
-        } else {
-            None
-        };
-        self.state.docs.retain(|id| *id != panel);
-        self.doc_mru.retain(|id| *id != panel);
-        self.doc_cycle = None;
-        if was_active {
-            self.state.active_doc = replacement
-                .filter(|id| self.state.docs.contains(id))
-                .or_else(|| self.state.docs.first().copied());
+        if let Some(group) = self.state.doc_group_of(panel) {
+            let was_group_active = self.state.doc_groups[group].active == Some(panel);
+            let was_global_active = self.state.active_doc == Some(panel);
+            let replacement = if was_group_active {
+                self.replacement_in_group(group, panel)
+            } else {
+                None
+            };
+            if let Some(entry) = self.entry_mut(panel) {
+                entry.return_group = group;
+                entry.return_side = DockSide::Centre;
+            }
+            self.state.doc_groups[group].docs.retain(|id| *id != panel);
+            if was_group_active {
+                self.state.doc_groups[group].active = replacement;
+            }
+            if group == 1 && self.state.doc_groups[1].docs.is_empty() {
+                self.reset_doc_weights();
+            }
+            self.doc_mru.retain(|id| *id != panel);
+            self.doc_cycle = None;
+            if was_global_active {
+                self.state.active_doc = replacement;
+            }
         }
         if !self.active_group_valid() {
             self.repair_active_group();
@@ -3066,28 +3583,188 @@ impl<M: 'static> DockHost<M> {
     }
 
     fn place(&mut self, panel: WidgetId, side: DockSide, document: bool) {
+        if document {
+            let group = if self.state.split_documents() {
+                self.state.active_doc_group.min(1)
+            } else {
+                0
+            };
+            self.place_document_in_group(panel, group);
+            return;
+        }
         self.remove_from_groups(panel);
         let Some(entry) = self.entry_mut(panel) else {
             return;
         };
         entry.closed = false;
-        entry.document = document;
+        entry.document = false;
         entry.auto_hidden = false;
         entry.floating = None;
-        let side = if document { DockSide::Centre } else { side };
         entry.side = side;
         entry.return_side = side;
-        if document {
-            self.state.docs.push(panel);
-            self.state.active_doc = Some(panel);
-            self.active_group = None;
-        } else if let Some(zone) = side.zone() {
+        if let Some(zone) = side.zone() {
             let group = self.zone_target_group(zone);
             self.push_member(zone, group, panel);
             self.state.zones[zone].groups[group].active = Some(panel);
             self.active_group = Some(GroupId { zone, group });
         }
         self.ensure_active();
+    }
+
+    /// Places `panel` as a document into `group` (0 = left, 1 = right), activating it.
+    /// Moving the only tab out of a group collapses the split. Silent; returns whether
+    /// anything changed.
+    pub(crate) fn place_document_in_group(&mut self, panel: WidgetId, group: usize) -> bool {
+        let target = group.min(1);
+        let Some(entry) = self.entry(panel) else {
+            return false;
+        };
+        if entry.document && !entry.closed && self.state.doc_group_of(panel) == Some(target) {
+            return false;
+        }
+        let was_doc = entry.document;
+        if was_doc {
+            if let Some(source) = self.state.doc_group_of(panel) {
+                let was_group_active = self.state.doc_groups[source].active == Some(panel);
+                let replacement = if was_group_active {
+                    self.replacement_in_group(source, panel)
+                } else {
+                    None
+                };
+                if let Some(entry) = self.entry_mut(panel) {
+                    entry.return_group = source;
+                }
+                self.state.doc_groups[source].docs.retain(|id| *id != panel);
+                if was_group_active {
+                    self.state.doc_groups[source].active = replacement;
+                }
+            }
+            self.doc_mru.retain(|id| *id != panel);
+        } else {
+            self.remove_from_groups(panel);
+        }
+        if let Some(entry) = self.entry_mut(panel) {
+            entry.closed = false;
+            entry.document = true;
+            entry.side = DockSide::Centre;
+            entry.return_side = DockSide::Centre;
+            entry.return_group = target;
+            entry.auto_hidden = false;
+            entry.floating = None;
+        }
+        let pinned = self.entry(panel).is_some_and(|entry| entry.tab_pinned);
+        let at = if pinned {
+            self.pinned_count(target)
+        } else {
+            self.state.doc_groups[target].docs.len()
+        };
+        self.state.doc_groups[target].docs.insert(at, panel);
+        self.sort_group_pinned(target);
+        self.state.doc_groups[target].active = Some(panel);
+        self.state.active_doc = Some(panel);
+        self.state.active_doc_group = target;
+        self.active_group = None;
+        self.doc_cycle = None;
+        self.note_recent(panel);
+        self.ensure_active();
+        if !self.state.split_documents() {
+            self.reset_doc_weights();
+        }
+        if let Some(actual_group) = self.state.doc_group_of(panel)
+            && (self.state.active_doc != Some(panel) || self.state.active_doc_group != actual_group)
+        {
+            self.state.active_doc_group = actual_group;
+            self.state.doc_groups[actual_group].active = Some(panel);
+            self.state.active_doc = Some(panel);
+            self.note_recent(panel);
+        }
+        true
+    }
+
+    /// Splits the active document area into a second side-by-side group by moving the
+    /// active document into the new right-hand group. Requires at least two open
+    /// documents. Silent; returns whether the state changed.
+    pub fn split_document_area(&mut self) -> bool {
+        if self.state.split_documents() || self.state.doc_count() < 2 {
+            return false;
+        }
+        let Some(active) = self.state.active_doc else {
+            return false;
+        };
+        if self.state.doc_group_of(active).unwrap_or(0) != 0 {
+            return false;
+        }
+        self.reset_doc_weights();
+        self.place_document_in_group(active, 1)
+    }
+
+    /// Closes the split by merging the right-hand document group back into the left
+    /// group's tab strip. Silent; returns whether the state changed.
+    pub fn unsplit_document_area(&mut self) -> bool {
+        if self.state.doc_groups[1].docs.is_empty() {
+            return false;
+        }
+        let active = self.state.active_doc;
+        let moved = std::mem::take(&mut self.state.doc_groups[1].docs);
+        self.state.doc_groups[1].active = None;
+        self.state.doc_groups[0].docs.extend(moved);
+        let active_in_left = active.filter(|id| self.state.doc_groups[0].docs.contains(id));
+        let old_left_active = self.state.doc_groups[0]
+            .active
+            .filter(|id| self.state.doc_groups[0].docs.contains(id));
+        self.state.doc_groups[0].active = active_in_left
+            .or(old_left_active)
+            .or_else(|| self.state.doc_groups[0].docs.first().copied());
+        self.sort_group_pinned(0);
+        self.reset_doc_weights();
+        self.state.active_doc_group = 0;
+        self.state.active_doc = active_in_left;
+        self.ensure_active();
+        true
+    }
+
+    /// Moves a document tab into `group` (0 = left, 1 = right), creating a split when
+    /// needed and collapsing the split if its source group becomes empty. Silent.
+    pub fn move_document_to_group(&mut self, panel: WidgetId, group: usize) -> bool {
+        if group > 1 {
+            return false;
+        }
+        let Some(entry) = self.entry(panel) else {
+            return false;
+        };
+        if !entry.document || entry.closed {
+            return false;
+        }
+        if !self.state.split_documents() && group == 1 && self.state.doc_count() < 2 {
+            return false;
+        }
+        self.place_document_in_group(panel, group)
+    }
+
+    /// Moves a document tab to the other side-by-side group (creating a split when the
+    /// area is not split yet). Silent; returns whether the state changed.
+    pub fn move_document_to_other_group(&mut self, panel: WidgetId) -> bool {
+        let Some(entry) = self.entry(panel) else {
+            return false;
+        };
+        if !entry.document || entry.closed {
+            return false;
+        }
+        let Some(source) = self.state.doc_group_of(panel) else {
+            return false;
+        };
+        let target = if self.state.split_documents() {
+            1 - source
+        } else {
+            1
+        };
+        if target == source {
+            return false;
+        }
+        if !self.state.split_documents() && self.state.doc_count() < 2 {
+            return false;
+        }
+        self.place_document_in_group(panel, target)
     }
 
     fn place_in_group(&mut self, panel: WidgetId, zone: usize, group: usize) {
@@ -3293,18 +3970,56 @@ impl<M: 'static> DockHost<M> {
             geometry.groups[zone] = group_geometry;
         }
         geometry.centre = rem;
-        if self.state.docs.is_empty() {
-            geometry.doc_content = rem;
+        if self.state.doc_count() == 0 {
+            geometry.doc_groups[0] = DocGroupGeometry {
+                rect: rem,
+                tabs: Rect::default(),
+                content: rem,
+            };
         } else {
-            let tab = (metrics.tab_top + metrics.tab_height).clamp(18, 32);
-            let tabs = Rect::new(rem.x, rem.y, rem.width, tab.min(rem.height.max(0)));
-            geometry.doc_tabs = tabs;
-            geometry.doc_content = Rect::new(
-                rem.x,
-                rem.y + tabs.height,
-                rem.width,
-                (rem.height - tabs.height).max(0),
-            );
+            let split_docs = self.state.split_documents();
+            let group_rects = if split_docs {
+                let split = metrics.splitter_size.max(3);
+                let available = (rem.width - split).max(0);
+                let min = DOC_GROUP_MIN_WIDTH.min(available / 2).max(0);
+                let w0 = i64::from(self.state.doc_groups[0].weight.max(1));
+                let w1 = i64::from(self.state.doc_groups[1].weight.max(1));
+                let left = if available <= 0 {
+                    0
+                } else {
+                    let raw = (i64::from(available) * w0 / (w0 + w1)) as i32;
+                    raw.clamp(min, (available - min).max(min))
+                };
+                let gap = split.min((rem.width - left).max(0));
+                let first = Rect::new(rem.x, rem.y, left, rem.height);
+                let second = Rect::new(
+                    rem.x + left + gap,
+                    rem.y,
+                    (rem.width - left - gap).max(0),
+                    rem.height,
+                );
+                geometry.doc_splitter = Rect::new(rem.x + left, rem.y, gap, rem.height);
+                [first, second]
+            } else {
+                [rem, Rect::default()]
+            };
+            for (group, rect) in group_rects.iter().enumerate() {
+                if rect.is_empty() {
+                    continue;
+                }
+                let tab = (metrics.tab_top + metrics.tab_height).clamp(18, 32);
+                let tabs = Rect::new(rect.x, rect.y, rect.width, tab.min(rect.height.max(0)));
+                geometry.doc_groups[group] = DocGroupGeometry {
+                    rect: *rect,
+                    tabs,
+                    content: Rect::new(
+                        rect.x,
+                        rect.y + tabs.height,
+                        rect.width,
+                        (rect.height - tabs.height).max(0),
+                    ),
+                };
+            }
         }
         geometry
     }
@@ -3327,9 +4042,13 @@ impl<M: 'static> DockHost<M> {
         style: TextStyle,
         metrics: &ThemeMetrics,
         closable: bool,
+        pinned: bool,
     ) -> i32 {
         let mut width = self.tab_width(title, font, style, metrics);
         if self.tab_close_buttons && closable {
+            width += doc_tab_close_size(metrics) + 2;
+        }
+        if pinned {
             width += doc_tab_close_size(metrics) + 2;
         }
         width
@@ -3344,32 +4063,40 @@ impl<M: 'static> DockHost<M> {
     ) {
         let geometry = self.geometry(size, metrics);
         self.tabs.clear();
-        // Documents: flat top tabs, then two scroll arrows, VS2002's "Active Files"
-        // drop-down (when enabled) and the one active-document close button.
-        let docs: Vec<(usize, WidgetId, String, i32, bool, bool)> = self
-            .state
-            .docs
-            .iter()
-            .enumerate()
-            .filter_map(|(index, id)| {
-                let entry = self.entry(*id)?;
-                (!entry.closed).then(|| {
-                    let caption = self.caption_for(entry);
-                    let closable = entry.closable;
-                    let width = self.doc_tab_width(&caption, font, style, metrics, closable);
-                    (index, *id, caption, width, closable, entry.preview)
-                })
-            })
-            .collect();
-        let strip = geometry.doc_tabs;
+        // Documents: each side-by-side group has its own flat top tab strip, scroll
+        // arrows, VS2002's "Active Files" drop-down (when enabled) and active close button.
         let close_size = tool_caption_height(metrics).clamp(14, 20);
         let arrow_size = close_size;
-        let mut tabs_right = strip.right();
-        if docs.is_empty() {
-            self.doc_arrows = [Rect::default(); 2];
-            self.doc_close = None;
-            self.doc_menu = None;
-        } else {
+        let mut any_docs = false;
+        for doc_group in 0..2 {
+            let strip = geometry.doc_groups[doc_group].tabs;
+            let docs: Vec<(usize, WidgetId, String, i32, bool, bool, bool)> = self.state.doc_groups
+                [doc_group]
+                .docs
+                .iter()
+                .enumerate()
+                .filter_map(|(index, id)| {
+                    let entry = self.entry(*id)?;
+                    (!entry.closed).then(|| {
+                        let caption = self.caption_for(entry);
+                        let closable = entry.closable;
+                        let pinned = entry.tab_pinned;
+                        let width =
+                            self.doc_tab_width(&caption, font, style, metrics, closable, pinned);
+                        (index, *id, caption, width, closable, entry.preview, pinned)
+                    })
+                })
+                .collect();
+            if docs.is_empty() || strip.is_empty() {
+                self.doc_arrows[doc_group] = [Rect::default(); 2];
+                self.doc_close[doc_group] = None;
+                self.doc_menu[doc_group] = None;
+                self.doc_overflow[doc_group] = false;
+                self.doc_first[doc_group] = 0;
+                self.shown_active_doc[doc_group] = None;
+                continue;
+            }
+            any_docs = true;
             let mut right_edge = strip.right() - 3;
             let close = Rect::new(
                 right_edge - close_size,
@@ -3395,72 +4122,78 @@ impl<M: 'static> DockHost<M> {
                 arrow_size,
             );
             let left = Rect::new(right.x - arrow_size, right.y, arrow_size, arrow_size);
-            self.doc_arrows = [left, right];
-            self.doc_close = Some(close);
-            self.doc_menu = menu;
-            tabs_right = (left.x - 1).max(strip.x);
-        }
-        let active_pos = docs
-            .iter()
-            .position(|(_, id, ..)| Some(*id) == self.state.active_doc);
-        let reveal = self.state.active_doc != self.shown_active_doc;
-        self.shown_active_doc = self.state.active_doc;
-        if reveal && let Some(active) = active_pos {
-            if active < self.doc_first {
-                self.doc_first = active;
-            }
-            // Scroll forward until the newly active tab is on the strip.
-            loop {
-                let mut x = strip.x + metrics.tab_top;
-                let mut count = 0;
-                for (_, _, _, width, _, _) in docs.iter().skip(self.doc_first) {
-                    if x + width > tabs_right {
+            self.doc_arrows[doc_group] = [left, right];
+            self.doc_close[doc_group] = Some(close);
+            self.doc_menu[doc_group] = menu;
+            let tabs_right = (left.x - 1).max(strip.x);
+            let group_active = self.state.doc_groups[doc_group].active;
+            let active_pos = docs
+                .iter()
+                .position(|(_, id, ..)| Some(*id) == group_active);
+            let reveal = group_active != self.shown_active_doc[doc_group];
+            self.shown_active_doc[doc_group] = group_active;
+            if reveal && let Some(active) = active_pos {
+                if active < self.doc_first[doc_group] {
+                    self.doc_first[doc_group] = active;
+                }
+                // Scroll forward until the newly active tab is on the strip.
+                loop {
+                    let mut x = strip.x + metrics.tab_top;
+                    let mut count = 0;
+                    for (_, _, _, width, ..) in docs.iter().skip(self.doc_first[doc_group]) {
+                        if x + width > tabs_right {
+                            break;
+                        }
+                        x += width;
+                        count += 1;
+                    }
+                    let visible = self.doc_first[doc_group] <= active
+                        && active < self.doc_first[doc_group] + count;
+                    if visible || self.doc_first[doc_group] + count >= docs.len() {
                         break;
                     }
-                    x += width;
-                    count += 1;
+                    self.doc_first[doc_group] += 1;
                 }
-                let visible = self.doc_first <= active && active < self.doc_first + count;
-                if visible || self.doc_first + count >= docs.len() {
+            }
+            if self.doc_first[doc_group] >= docs.len() {
+                self.doc_first[doc_group] = docs.len().saturating_sub(1);
+            }
+            let mut x = strip.x + metrics.tab_top;
+            let mut shown = 0;
+            let glyph = doc_tab_close_size(metrics);
+            for (_, id, title, width, closable, preview, pinned) in
+                docs.iter().skip(self.doc_first[doc_group])
+            {
+                if x + width > tabs_right {
                     break;
                 }
-                self.doc_first += 1;
+                let tab_height = metrics.tab_height.max(12);
+                let tab_y = strip.y + metrics.tab_top;
+                let close = (self.tab_close_buttons && *closable).then(|| {
+                    Rect::new(
+                        x + width - glyph - 2,
+                        tab_y + (tab_height - glyph) / 2,
+                        glyph,
+                        glyph,
+                    )
+                });
+                self.tabs.push(TabHit {
+                    panel: *id,
+                    title: title.clone(),
+                    rect: Rect::new(x, tab_y, *width, tab_height),
+                    close,
+                    zone: None,
+                    group: Some(doc_group),
+                    preview: *preview,
+                    pinned: *pinned,
+                });
+                x += *width;
+                shown += 1;
             }
+            self.doc_overflow[doc_group] =
+                self.doc_first[doc_group] > 0 || self.doc_first[doc_group] + shown < docs.len();
         }
-        if self.doc_first >= docs.len() {
-            self.doc_first = docs.len().saturating_sub(1);
-        }
-        let mut x = strip.x + metrics.tab_top;
-        let mut shown = 0;
-        let glyph = doc_tab_close_size(metrics);
-        for (_, id, title, width, closable, preview) in docs.iter().skip(self.doc_first) {
-            if x + width > tabs_right {
-                break;
-            }
-            let tab_height = metrics.tab_height.max(12);
-            let tab_y = strip.y + metrics.tab_top;
-            let close = (self.tab_close_buttons && *closable).then(|| {
-                Rect::new(
-                    x + width - glyph - 2,
-                    tab_y + (tab_height - glyph) / 2,
-                    glyph,
-                    glyph,
-                )
-            });
-            self.tabs.push(TabHit {
-                panel: *id,
-                title: title.clone(),
-                rect: Rect::new(x, tab_y, *width, tab_height),
-                close,
-                zone: None,
-                group: None,
-                preview: *preview,
-            });
-            x += *width;
-            shown += 1;
-        }
-        self.doc_overflow = self.doc_first > 0 || self.doc_first + shown < docs.len();
-        if docs.is_empty() {
+        if !any_docs {
             self.doc_menu_commands.clear();
         }
         // Bottom tabs for each zone group with more than one visible member.
@@ -3493,6 +4226,7 @@ impl<M: 'static> DockHost<M> {
                         zone: Some(zone),
                         group: Some(geometry_for_group.group),
                         preview: false,
+                        pinned: false,
                     });
                     x += width;
                 }
@@ -3614,7 +4348,9 @@ impl<M: 'static> DockHost<M> {
         }
         let geometry = self.geometry(size, metrics);
         if entry.document {
-            (self.state.active_doc == Some(id)).then_some(geometry.doc_content.inset(DOCK_FRAME))
+            let group = self.state.doc_group_of(id)?;
+            (self.state.doc_groups[group].active == Some(id))
+                .then_some(geometry.doc_groups[group].content.inset(DOCK_FRAME))
         } else {
             let group = self.group_of_panel(id)?;
             let geometry_for_group = geometry.groups[group.zone]
@@ -3715,6 +4451,22 @@ impl<M: 'static> DockHost<M> {
         if !geometry.centre.contains(point) {
             return None;
         }
+        // A split document area: each side-by-side group takes document drops.
+        if self.state.split_documents() {
+            for (group, geometry_for_group) in geometry.doc_groups.iter().enumerate() {
+                let rect = geometry_for_group.rect;
+                if rect.is_empty() || !rect.contains(point) {
+                    continue;
+                }
+                let highlight = if geometry_for_group.content.is_empty() {
+                    rect
+                } else {
+                    geometry_for_group.content
+                };
+                return Some((DockDrop::DocumentGroup(group), highlight));
+            }
+            return None;
+        }
         // The document area: its middle makes a document tab, its edges dock to an edge zone.
         let centre = Rect::new(
             geometry.centre.x + geometry.centre.width / 4,
@@ -3723,7 +4475,7 @@ impl<M: 'static> DockHost<M> {
             (geometry.centre.height / 2).max(1),
         );
         if centre.contains(point) {
-            return Some((DockDrop::Document, geometry.doc_content));
+            return Some((DockDrop::DocumentGroup(0), geometry.doc_groups[0].content));
         }
         let side = if point.x < centre.x {
             DockSide::Left
@@ -3762,7 +4514,7 @@ impl<M: 'static> DockHost<M> {
                     geometry.centre.height / 4,
                 ),
             },
-            None => geometry.doc_content,
+            None => geometry.doc_groups[0].content,
         };
         Some((DockDrop::Side(side), rect))
     }
@@ -3814,8 +4566,13 @@ impl<M: 'static> DockHost<M> {
         if document {
             self.active_group = None;
             self.note_recent(panel);
-            let changed = self.state.active_doc != Some(panel);
+            let doc_group = self.state.doc_group_of(panel).unwrap_or(0);
+            let changed = self.state.active_doc != Some(panel)
+                || self.state.active_doc_group != doc_group
+                || self.state.doc_groups[doc_group].active != Some(panel);
+            self.state.doc_groups[doc_group].active = Some(panel);
             self.state.active_doc = Some(panel);
+            self.state.active_doc_group = doc_group;
             if (changed || force)
                 && let Some(message) = &self.on_activate
             {
@@ -3842,6 +4599,43 @@ impl<M: 'static> DockHost<M> {
             }
             cx.notify = Some(Notify::DockActivate);
         }
+    }
+
+    /// A descendant of a visible document pane received a pointer press: make its
+    /// document group and tab the focused one (split mode) without stealing focus from
+    /// the control the click is about to focus. Emits `on_activate` when it changed.
+    pub(crate) fn activate_document_on_click(&mut self, panel: WidgetId, cx: &mut EventCx<'_, M>) {
+        let Some(entry) = self.entry(panel) else {
+            return;
+        };
+        if !entry.document
+            || entry.closed
+            || entry.hidden
+            || entry.auto_hidden
+            || entry.floating.is_some()
+        {
+            return;
+        }
+        let Some(group) = self.state.doc_group_of(panel) else {
+            return;
+        };
+        if self.state.active_doc == Some(panel)
+            && self.state.active_doc_group == group
+            && self.state.doc_groups[group].active == Some(panel)
+        {
+            return;
+        }
+        let panel_id = entry.panel_id.clone();
+        self.doc_cycle = None;
+        self.state.doc_groups[group].active = Some(panel);
+        self.state.active_doc = Some(panel);
+        self.state.active_doc_group = group;
+        self.active_group = None;
+        self.note_recent(panel);
+        if let Some(message) = &self.on_activate {
+            cx.emit(message(&panel_id));
+        }
+        cx.notify = Some(Notify::DockActivate);
     }
 
     fn close_user(&mut self, panel: WidgetId, cx: &mut EventCx<'_, M>) {
@@ -3915,10 +4709,12 @@ impl<M: 'static> DockHost<M> {
             self.drag.active = true;
         }
         if self.drag.reorder {
-            // Leaving the strip vertically turns the gesture back into a normal dock drag
-            // (SM_CXDRAG is 4 px; the strip's own band is the reorder target).
-            let strip = self.geometry(self.base.size(), &self.metrics).doc_tabs;
-            if !strip.is_empty() && (point.y < strip.y || point.y >= strip.bottom()) {
+            // Leaving the source group's strip (vertically or into the other group) turns
+            // the gesture back into a normal dock drag; the strip itself is the reorder
+            // target.
+            let group = self.drag.reorder_group.min(1);
+            let strip = self.geometry(self.base.size(), &self.metrics).doc_groups[group].tabs;
+            if strip.is_empty() || !strip.contains(point) {
                 self.drag.reorder = false;
             }
         }
@@ -3942,16 +4738,29 @@ impl<M: 'static> DockHost<M> {
         cx.request_redraw();
     }
 
-    /// Moves `panel` to the slot under `point.x` among the visible document tabs. Returns
-    /// whether the order changed.
+    /// Moves `panel` to the slot under `point.x` among its group's visible document tabs,
+    /// keeping pinned tabs left of unpinned ones. Returns whether the order changed.
     fn reorder_document(&mut self, panel: WidgetId, point: Point) -> bool {
-        let Some(from) = self.state.docs.iter().position(|id| *id == panel) else {
+        let Some(group) = self.state.doc_group_of(panel) else {
+            return false;
+        };
+        let Some(pinned) = self.entry(panel).map(|entry| entry.tab_pinned) else {
+            return false;
+        };
+        let docs = self.state.doc_groups[group].docs.clone();
+        let Some(from) = docs.iter().position(|id| *id == panel) else {
             return false;
         };
         let visible: Vec<(WidgetId, Rect)> = self
             .tabs
             .iter()
-            .filter(|tab| tab.zone.is_none())
+            .filter(|tab| {
+                tab.zone.is_none()
+                    && tab.group == Some(group)
+                    && self
+                        .entry(tab.panel)
+                        .is_some_and(|entry| entry.tab_pinned == pinned)
+            })
             .map(|tab| (tab.panel, tab.rect))
             .collect();
         if visible.is_empty() {
@@ -3960,25 +4769,36 @@ impl<M: 'static> DockHost<M> {
         let mut target = None;
         for (id, rect) in &visible {
             if point.x < rect.x + rect.width / 2 {
-                target = self.state.docs.iter().position(|other| other == id);
+                target = docs.iter().position(|other| other == id);
                 break;
             }
         }
         let mut target = target.unwrap_or_else(|| {
             visible
                 .last()
-                .and_then(|(id, _)| self.state.docs.iter().position(|other| other == id))
-                .map_or(self.state.docs.len(), |index| index + 1)
+                .and_then(|(id, _)| docs.iter().position(|other| other == id))
+                .map_or(docs.len(), |index| index + 1)
         });
         if target > from {
             target -= 1;
         }
+        let pinned_remaining = docs
+            .iter()
+            .filter(|id| **id != panel && self.entry(**id).is_some_and(|entry| entry.tab_pinned))
+            .count();
+        let remaining_len = docs.len().saturating_sub(1);
+        let target = if pinned {
+            target.min(pinned_remaining)
+        } else {
+            target.max(pinned_remaining).min(remaining_len)
+        };
         if target == from {
             return false;
         }
-        let id = self.state.docs.remove(from);
-        let target = target.min(self.state.docs.len());
-        self.state.docs.insert(target, id);
+        let group_docs = &mut self.state.doc_groups[group].docs;
+        let id = group_docs.remove(from);
+        let target = target.min(group_docs.len());
+        group_docs.insert(target, id);
         true
     }
 
@@ -3997,9 +4817,8 @@ impl<M: 'static> DockHost<M> {
         };
         let order: Vec<&str> = self
             .state
-            .docs
-            .iter()
-            .filter_map(|id| self.entry(*id))
+            .all_docs()
+            .filter_map(|id| self.entry(id))
             .filter(|entry| !entry.closed)
             .map(|entry| entry.panel_id.as_str())
             .collect();
@@ -4052,13 +4871,25 @@ impl<M: 'static> DockHost<M> {
                 let was_floating = self
                     .entry(panel)
                     .is_some_and(|entry| entry.floating.is_some());
+                let was_document = self.entry(panel).is_some_and(|entry| entry.document);
+                let mut moved_across_docs = false;
                 match target {
                     DockDrop::Side(side) => self.place(panel, side, false),
                     DockDrop::Group { zone, group } => self.place_in_group(panel, zone, group),
                     DockDrop::Split { zone, group } => {
                         self.place_new_group(panel, zone, group);
                     }
-                    DockDrop::Document => self.place(panel, DockSide::Centre, true),
+                    DockDrop::DocumentGroup(group) => {
+                        let changed = self.place_document_in_group(panel, group);
+                        if !changed {
+                            cx.request_redraw();
+                            return;
+                        }
+                        moved_across_docs = was_document;
+                    }
+                }
+                if moved_across_docs {
+                    self.emit_document_order(cx);
                 }
                 if was_floating {
                     self.queue_action(DockAction::Redock { panel });
@@ -4192,6 +5023,22 @@ impl<M: 'static> DockHost<M> {
                     self.state.sizes[zone] = size;
                     cx.notify = Some(Notify::Layout);
                 }
+                cx.request_redraw();
+            }
+            Some(SplitId::DocSplit) => {
+                let geometry = self.geometry(self.base.size(), &self.metrics);
+                let first = geometry.doc_groups[0].rect.width;
+                let second = geometry.doc_groups[1].rect.width;
+                let total = first + second;
+                if total <= 0 {
+                    return;
+                }
+                let delta = event.position.x - self.drag.split_start.x;
+                let min = DOC_GROUP_MIN_WIDTH.min(total / 2).max(1);
+                let new_first = (first + delta).clamp(min, (total - min).max(min));
+                self.state.doc_groups[0].weight = new_first.max(1);
+                self.state.doc_groups[1].weight = (total - new_first).max(1);
+                cx.notify = Some(Notify::Layout);
                 cx.request_redraw();
             }
             Some(SplitId::Group { zone, group }) => {
@@ -4399,23 +5246,37 @@ fn initial_layout(state: &DockState, active_group: Option<GroupId>) -> DockLayou
                         group: group_index as u32,
                         floating: None,
                         auto_hidden: false,
+                        pinned: false,
                     });
                 }
             }
         }
     }
-    for (order, id) in state.docs.iter().enumerate() {
-        if let Some(entry) = state.entries.iter().find(|entry| entry.id == *id) {
-            panels.push(DockPanelLayout {
-                id: entry.panel_id.clone(),
+    for (group_index, group) in state.doc_groups.iter().enumerate() {
+        for (order, id) in group.docs.iter().enumerate() {
+            if let Some(entry) = state.entries.iter().find(|entry| entry.id == *id) {
+                panels.push(DockPanelLayout {
+                    id: entry.panel_id.clone(),
+                    side: DockSide::Centre,
+                    document: true,
+                    closed: false,
+                    active: group.active == Some(*id),
+                    order: order as u32,
+                    group: group_index as u32,
+                    floating: None,
+                    auto_hidden: false,
+                    pinned: entry.tab_pinned,
+                });
+            }
+        }
+    }
+    if !state.doc_groups[1].docs.is_empty() {
+        for group in 0..2 {
+            groups.push(DockGroupLayout {
                 side: DockSide::Centre,
-                document: true,
-                closed: false,
-                active: state.active_doc == Some(*id),
-                order: order as u32,
-                group: 0,
-                floating: None,
-                auto_hidden: false,
+                group: group as u32,
+                weight: state.doc_groups[group].weight.max(1),
+                active: state.active_doc_group == group,
             });
         }
     }
@@ -4431,6 +5292,7 @@ fn initial_layout(state: &DockState, active_group: Option<GroupId>) -> DockLayou
                 group: 0,
                 floating: entry.floating.map(DockRect::from),
                 auto_hidden: entry.auto_hidden,
+                pinned: entry.document && entry.tab_pinned,
             });
         }
     }
@@ -4581,9 +5443,13 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
                 continue;
             }
             if entry.document {
+                let Some(doc_group) = self.state.doc_group_of(*child) else {
+                    continue;
+                };
+                let active = self.state.doc_groups[doc_group].active == Some(*child);
                 placements[index] = ChildPlacement {
-                    rect: geometry.doc_content.inset(DOCK_FRAME),
-                    visible: self.state.active_doc == Some(*child),
+                    rect: geometry.doc_groups[doc_group].content.inset(DOCK_FRAME),
+                    visible: active,
                     active: false,
                     document: true,
                     pinned: false,
@@ -4615,7 +5481,7 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
         let scheme = cx.scheme;
         cx.list().fill_rect(rect, scheme.button_face);
         let geometry = self.geometry(rect.size(), &self.metrics);
-        if self.state.docs.is_empty() {
+        if self.state.doc_count() == 0 {
             cx.list()
                 .fill_rect(geometry.centre.translate(offset), scheme.app_workspace);
         }
@@ -4625,23 +5491,30 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
             }
             paint_splitter(cx, splitter.translate(offset), zone < 2);
         }
-        if !self.state.docs.is_empty() {
-            let active_closable = self
-                .state
-                .active_doc
+        if !geometry.doc_splitter.is_empty() {
+            paint_splitter(cx, geometry.doc_splitter.translate(offset), true);
+        }
+        for doc_group in 0..2 {
+            if geometry.doc_groups[doc_group].tabs.is_empty() {
+                continue;
+            }
+            let group_active = self.state.doc_groups[doc_group].active;
+            let active_closable = group_active
                 .and_then(|id| self.entry(id))
                 .is_some_and(|entry| entry.closable);
+            let strip = geometry.doc_groups[doc_group].tabs;
             paint_document_tabs(
                 cx,
                 &self.tabs,
-                self.state.active_doc,
+                doc_group,
+                group_active,
                 offset,
                 DocStrip {
-                    rect: geometry.doc_tabs.translate(offset),
-                    arrows: self.doc_arrows.map(|rect| rect.translate(offset)),
-                    close: self.doc_close.map(|rect| rect.translate(offset)),
-                    menu: self.doc_menu.map(|rect| rect.translate(offset)),
-                    overflow: self.doc_overflow,
+                    rect: strip.translate(offset),
+                    arrows: self.doc_arrows[doc_group].map(|rect| rect.translate(offset)),
+                    close: self.doc_close[doc_group].map(|rect| rect.translate(offset)),
+                    menu: self.doc_menu[doc_group].map(|rect| rect.translate(offset)),
+                    overflow: self.doc_overflow[doc_group],
                     active_closable,
                 },
             );
@@ -4718,9 +5591,11 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
                 }
             }
         }
-        let doc = geometry.doc_content.translate(offset);
-        if !doc.is_empty() {
-            cx.edge(doc, Edge::Sunken);
+        for doc_group in &geometry.doc_groups {
+            let doc = doc_group.content.translate(offset);
+            if !doc.is_empty() {
+                cx.edge(doc, Edge::Sunken);
+            }
         }
         if self.flyout.is_some() && !self.flyout_rect.is_empty() {
             paint_raised_frame(cx, self.flyout_rect.translate(offset));
@@ -4839,53 +5714,68 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
                     };
                     return;
                 }
-                if let Some(close) = self.doc_close
-                    && close.contains(point)
-                {
-                    if let Some(id) = self.state.active_doc
-                        && self.entry(id).is_some_and(|entry| entry.closable)
+                if !geometry.doc_splitter.is_empty() && geometry.doc_splitter.contains(point) {
+                    self.drag = Drag {
+                        split: Some(SplitId::DocSplit),
+                        split_start: point,
+                        ..Drag::default()
+                    };
+                    return;
+                }
+                for group in 0..2 {
+                    if let Some(close) = self.doc_close[group]
+                        && close.contains(point)
                     {
-                        self.close_user(id, cx);
-                    }
-                    return;
-                }
-                if let Some(menu) = self.doc_menu
-                    && menu.contains(point)
-                {
-                    let mut popup = Menu::new();
-                    let mut commands = Vec::new();
-                    for id in &self.state.docs {
-                        let Some(entry) = self.entry(*id) else {
-                            continue;
-                        };
-                        if entry.closed {
-                            continue;
+                        if let Some(id) = self.state.doc_groups[group].active
+                            && self.entry(id).is_some_and(|entry| entry.closable)
+                        {
+                            self.close_user(id, cx);
                         }
-                        popup = popup.item(
-                            MenuItem::new(self.caption_for(entry))
-                                .checked(self.state.active_doc == Some(*id))
-                                .command(commands.len() as u64),
-                        );
-                        commands.push(*id);
+                        return;
                     }
-                    if !commands.is_empty() {
-                        self.doc_menu_commands = commands;
-                        let strip = self.geometry(self.base.size(), &self.metrics).doc_tabs;
-                        let anchor = Rect::new(strip.right(), strip.bottom(), 0, 0);
-                        cx.popup_widget_menu(popup, anchor, crate::popup::Placement::BelowRight);
-                    }
-                    return;
-                }
-                if self.doc_overflow {
-                    for (index, arrow) in self.doc_arrows.iter().enumerate() {
-                        if arrow.contains(point) {
-                            if index == 0 {
-                                self.doc_first = self.doc_first.saturating_sub(1);
-                            } else {
-                                self.doc_first += 1;
+                    if let Some(menu) = self.doc_menu[group]
+                        && menu.contains(point)
+                    {
+                        let mut popup = Menu::new();
+                        let mut commands = Vec::new();
+                        for id in self.state.all_docs() {
+                            let Some(entry) = self.entry(id) else {
+                                continue;
+                            };
+                            if entry.closed {
+                                continue;
                             }
-                            cx.notify = Some(Notify::Layout);
-                            return;
+                            let doc_group = self.state.doc_group_of(id).unwrap_or(0);
+                            popup = popup.item(
+                                MenuItem::new(self.caption_for(entry))
+                                    .checked(self.state.doc_groups[doc_group].active == Some(id))
+                                    .command(commands.len() as u64),
+                            );
+                            commands.push(id);
+                        }
+                        if !commands.is_empty() {
+                            self.doc_menu_commands = commands;
+                            let strip = geometry.doc_groups[group].tabs;
+                            let anchor = Rect::new(strip.right(), strip.bottom(), 0, 0);
+                            cx.popup_widget_menu(
+                                popup,
+                                anchor,
+                                crate::popup::Placement::BelowRight,
+                            );
+                        }
+                        return;
+                    }
+                    if self.doc_overflow[group] {
+                        for (index, arrow) in self.doc_arrows[group].iter().enumerate() {
+                            if arrow.contains(point) {
+                                if index == 0 {
+                                    self.doc_first[group] = self.doc_first[group].saturating_sub(1);
+                                } else {
+                                    self.doc_first[group] += 1;
+                                }
+                                cx.notify = Some(Notify::Layout);
+                                return;
+                            }
                         }
                     }
                 }
@@ -4913,8 +5803,9 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
                     self.start_drag(tab.panel, point);
                     if self.entry(tab.panel).is_some_and(|entry| entry.document) {
                         self.drag.reorder = true;
-                        self.drag.reorder_origin = self
-                            .state
+                        let group = self.state.doc_group_of(tab.panel).unwrap_or(0);
+                        self.drag.reorder_group = group;
+                        self.drag.reorder_origin = self.state.doc_groups[group]
                             .docs
                             .iter()
                             .position(|id| *id == tab.panel)
@@ -4991,12 +5882,20 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
             // Cancel a tab reorder and put the document back where it started.
             let drag = std::mem::take(&mut self.drag);
             if let Some(panel) = drag.panel
-                && let Some(from) = self.state.docs.iter().position(|id| *id == panel)
+                && let Some(group) = self.state.doc_group_of(panel)
+                && let Some(from) = self.state.doc_groups[group]
+                    .docs
+                    .iter()
+                    .position(|id| *id == panel)
             {
-                self.state.docs.remove(from);
-                let at = drag.reorder_origin.min(self.state.docs.len());
-                self.state.docs.insert(at, panel);
+                self.state.doc_groups[group].docs.remove(from);
+                let at = drag
+                    .reorder_origin
+                    .min(self.state.doc_groups[group].docs.len());
+                self.state.doc_groups[group].docs.insert(at, panel);
+                self.state.doc_groups[group].active = Some(panel);
                 self.state.active_doc = Some(panel);
+                self.state.active_doc_group = group;
             }
             cx.notify = Some(Notify::Layout);
             return true;
@@ -5016,7 +5915,7 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
         // Ctrl+Tab and Ctrl+Shift+Tab walk the document list in most-recently-used order;
         // VS2002 cycles panes with F6 and Ctrl+F6 cycles the documents too.
         let document_cycle = event.key == Key::Tab || (event.key == Key::F(6) && m.ctrl);
-        if document_cycle && m.ctrl && !m.alt && !self.state.docs.is_empty() {
+        if document_cycle && m.ctrl && !m.alt && self.state.doc_count() > 0 {
             if self.doc_cycle.is_none() {
                 self.sync_mru();
                 let order = self.document_cycle_order();
@@ -5045,7 +5944,10 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
             }
             cycle.cursor = cursor;
             let id = cycle.order[cursor];
+            let doc_group = self.state.doc_group_of(id).unwrap_or(0);
+            self.state.doc_groups[doc_group].active = Some(id);
             self.state.active_doc = Some(id);
+            self.state.active_doc_group = doc_group;
             self.note_recent(id);
             self.active_group = None;
             if let Some(entry) = self.entry(id)
@@ -5083,6 +5985,9 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
                     crate::widget::Cursor::ResizeHorizontal
                 };
             }
+        }
+        if !geometry.doc_splitter.is_empty() && geometry.doc_splitter.contains(point) {
+            return crate::widget::Cursor::ResizeHorizontal;
         }
         crate::widget::Cursor::Arrow
     }
@@ -5133,6 +6038,7 @@ fn doc_tab_close_size(metrics: &ThemeMetrics) -> i32 {
 fn paint_document_tabs(
     cx: &mut PaintCx<'_>,
     tabs: &[TabHit],
+    group: usize,
     active: Option<WidgetId>,
     origin: Point,
     strip: DocStrip,
@@ -5149,7 +6055,10 @@ fn paint_document_tabs(
         ),
         scheme.button_shadow,
     );
-    let mut docs = tabs.iter().filter(|tab| tab.zone.is_none()).peekable();
+    let mut docs = tabs
+        .iter()
+        .filter(|tab| tab.zone.is_none() && tab.group == Some(group))
+        .peekable();
     while let Some(tab) = docs.next() {
         let last_tab = docs.peek().is_none();
         let rect = tab.rect.translate(origin);
@@ -5165,7 +6074,10 @@ fn paint_document_tabs(
         let size = cx.measure(&title, tab_style);
         let close = tab.close.map(|rect| rect.translate(origin));
         let text_right = close.map_or(rect.right(), |close| close.x);
-        let text_x = rect.x + ((text_right - rect.x) - size.width) / 2;
+        let glyph = (rect.height.clamp(12, 28) - 6).clamp(8, 12);
+        let pin_space = if tab.pinned { glyph + 2 } else { 0 };
+        let text_left = rect.x + pin_space;
+        let text_x = text_left + ((text_right - text_left).max(size.width) - size.width) / 2;
         if selected {
             // The active tab rises two pixels, joins the pane below and gets the dark
             // one-pixel outline real VS2002 document tabs have.
@@ -5216,6 +6128,19 @@ fn paint_document_tabs(
                     scheme.button_shadow,
                 );
             }
+        }
+        if tab.pinned {
+            let pin = Rect::new(
+                rect.x + 2,
+                if selected {
+                    rect.y - 2 + (rect.height + 2 - glyph) / 2
+                } else {
+                    rect.y + (rect.height - glyph) / 2
+                },
+                glyph,
+                glyph,
+            );
+            paint_pin_glyph(cx, pin, scheme.button_text, true);
         }
         if let Some(close) = close {
             paint_close_glyph(cx, close, scheme.button_text);
@@ -5455,6 +6380,7 @@ mod tests {
                 group: 0,
                 floating: None,
                 auto_hidden: false,
+                pinned: false,
             }],
             sizes: DockSizes::default(),
             groups: Vec::new(),

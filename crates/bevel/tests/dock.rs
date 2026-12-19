@@ -950,6 +950,7 @@ fn a_saved_layout_restores_a_lazily_created_panel_when_it_is_added() {
         group,
         floating: None,
         auto_hidden: false,
+        pinned: false,
     });
     h.ui().apply_dock_layout(host, &layout);
     assert_eq!(h.ui()[host].panel_side("lazy"), None);
@@ -2419,4 +2420,259 @@ fn preview_tabs_set_paint_and_double_click_promotes() {
     h.ui()[extra].set_preview(false);
     h.render();
     assert_eq!(h.ui()[host].is_panel_preview("preview_doc"), Some(false));
+}
+
+#[test]
+fn pinned_document_tabs_stay_left_and_are_never_previews() {
+    let mut h = tab_harness();
+    h.render();
+    let host = h.app().host;
+    let docs = h.app().docs.clone();
+
+    // Pinning a preview promotes it, moves it left and clears the italic preview state.
+    h.ui().set_panel_preview(docs[2], true);
+    assert_eq!(h.ui()[host].is_panel_preview("doc2"), Some(true));
+    h.ui().set_panel_tab_pinned(docs[2], true);
+    assert_eq!(h.ui()[host].is_panel_tab_pinned("doc2"), Some(true));
+    assert_eq!(h.ui()[host].is_panel_preview("doc2"), Some(false));
+    assert!(h.ui()[docs[2]].is_tab_pinned());
+    assert!(!h.ui()[docs[2]].is_preview());
+    assert_eq!(
+        h.ui()[host].document_order()[..3],
+        ["doc2", "doc0", "doc1"],
+        "a pinned tab moves to the left of the strip and keeps its order"
+    );
+
+    // A pinned tab cannot be turned back into a preview (neither host nor widget).
+    h.ui().set_panel_preview(docs[2], true);
+    assert_eq!(h.ui()[host].is_panel_preview("doc2"), Some(false));
+    h.ui()[docs[2]].set_preview(true);
+    assert!(!h.ui()[docs[2]].is_preview());
+
+    // A second pin joins the pinned prefix after the first, leaving unpinned order alone.
+    h.ui().set_panel_tab_pinned(docs[4], true);
+    assert_eq!(
+        h.ui()[host].document_order()[..4],
+        ["doc2", "doc4", "doc0", "doc1"]
+    );
+
+    // Painting a pin marker changes the tab strip pixels.
+    let before = h.render();
+    h.ui().set_panel_tab_pinned(docs[4], false);
+    let after = h.render();
+    assert_ne!(
+        before.pixels, after.pixels,
+        "the pin marker and left ordering are visible"
+    );
+    assert_eq!(
+        h.ui()[host].document_order()[..4],
+        ["doc2", "doc4", "doc0", "doc1"],
+        "unpinning keeps the tab after the remaining pinned tabs"
+    );
+
+    // Layout round-trip preserves pinned tabs and their stable ordering.
+    h.ui().set_panel_tab_pinned(docs[0], true);
+    let saved = h.ui().dock_layout(host).expect("a host");
+    assert_eq!(
+        saved
+            .panels
+            .iter()
+            .find(|panel| panel.id == "doc0")
+            .map(|panel| panel.pinned),
+        Some(true)
+    );
+    h.ui().set_panel_tab_pinned(docs[0], false);
+    h.ui().apply_dock_layout(host, &saved);
+    assert_eq!(h.ui()[host].is_panel_tab_pinned("doc0"), Some(true));
+    assert_eq!(h.ui()[host].is_panel_tab_pinned("doc2"), Some(true));
+    assert_eq!(
+        h.ui()[host].document_order()[..4],
+        ["doc2", "doc0", "doc4", "doc1"]
+    );
+    assert_eq!(h.ui()[host].layout(), saved);
+}
+
+#[test]
+fn split_documents_side_by_side_move_drag_activate_and_collapse() {
+    let mut h = tab_harness();
+    h.render();
+    let host = h.app().host;
+    let docs = h.app().docs.clone();
+    assert!(!h.ui()[host].is_document_area_split());
+    assert_eq!(h.ui()[host].active_document_id(), Some("doc0"));
+
+    // Splitting moves the active document into a new right-hand group.
+    assert!(h.ui().split_document_area(host));
+    assert!(h.ui()[host].is_document_area_split());
+    assert_eq!(h.ui()[host].document_group_count(), 2);
+    assert_eq!(h.ui()[host].document_group_of("doc0"), Some(1));
+    assert_eq!(h.ui()[host].document_group_of("doc1"), Some(0));
+    assert_eq!(h.ui()[host].active_document_group(), 1);
+    assert_eq!(h.ui()[host].active_document_id(), Some("doc0"));
+    assert_eq!(h.ui()[host].active_document_id_in_group(0), Some("doc1"));
+    assert_eq!(h.ui()[host].active_document_id_in_group(1), Some("doc0"));
+    assert_eq!(h.ui()[host].document_group_order(0)[0], "doc1");
+    assert_eq!(h.ui()[host].document_group_order(1), vec!["doc0"]);
+    h.render();
+    let left = h.widget_rect(docs[1]).expect("left group document");
+    let right = h.widget_rect(docs[0]).expect("right group document");
+    assert!(
+        right.x > left.right(),
+        "groups are side by side: {left:?} {right:?}"
+    );
+    assert!(left.width >= 120 && right.width >= 120);
+
+    // Clicking inside the left group makes its active document the focused one.
+    let left_rect = h.widget_rect(docs[1]).expect("left visible");
+    let left_abs = h.widget_rect(host).expect("host").origin();
+    h.click(Point::new(
+        left_abs.x + (left_rect.x + left_rect.width / 2 - left_abs.x),
+        left_abs.y + (left_rect.y + left_rect.height / 2 - left_abs.y),
+    ));
+    assert_eq!(h.ui()[host].active_document_id(), Some("doc1"));
+    assert_eq!(h.ui()[host].active_document_group(), 0);
+
+    // Dragging the splitter resizes both groups within the minimum width.
+    let splitter = h.ui()[host].document_splitter_rect().expect("splitter");
+    let host_origin = h.widget_rect(host).expect("host").origin();
+    let width_before = h.widget_rect(docs[1]).expect("left").width;
+    let from = host_origin + Point::new(splitter.x + 1, splitter.y + 30);
+    h.drag(from, from + Point::new(30, 0));
+    h.render();
+    let width_after = h.widget_rect(docs[1]).expect("left").width;
+    assert!(
+        width_after >= width_before + 20,
+        "dragging the document splitter grows the left group: {width_before} -> {width_after}"
+    );
+    assert!(h.app().log.contains(&TabMsg::LayoutChanged));
+
+    // Move a tab to the other group programmatically, then back.
+    assert!(h.ui().move_document_to_other_group(docs[1]));
+    assert_eq!(h.ui()[host].document_group_of("doc1"), Some(1));
+    assert_eq!(h.ui()[host].active_document_id(), Some("doc1"));
+    assert!(h.ui().move_document_to_other_group(docs[1]));
+    assert_eq!(h.ui()[host].document_group_of("doc1"), Some(0));
+
+    // Move doc1 to the right so a cross-group tab drag leaves both groups non-empty.
+    assert!(h.ui().move_document_to_other_group(docs[1]));
+    h.render();
+    // Drag the active right-group tab (doc1) into the left group's content.
+    let tab = h.ui()[host]
+        .tab_rect("doc1")
+        .expect("right group active tab");
+    let start = host_origin + Point::new(tab.x + tab.width / 2, tab.y + tab.height / 2);
+    let left_active_id = h.ui()[host]
+        .active_document_id_in_group(0)
+        .expect("left active document")
+        .to_owned();
+    let index: usize = left_active_id
+        .strip_prefix("doc")
+        .and_then(|number| number.parse().ok())
+        .expect("docN id");
+    let target_doc = h
+        .widget_rect(docs[index])
+        .expect("left group active document");
+    let target = host_origin
+        + Point::new(
+            target_doc.x + target_doc.width / 2,
+            target_doc.y + target_doc.height / 2,
+        );
+    h.pointer_move(start);
+    h.pointer_down();
+    h.pointer_move(target);
+    assert!(
+        h.ui()[host].drop_rect().is_some(),
+        "dragging a tab over the other group shows a drop guide"
+    );
+    h.pointer_up();
+    h.render();
+    assert_eq!(h.ui()[host].document_group_of("doc1"), Some(0));
+    assert_eq!(h.ui()[host].document_group_of("doc0"), Some(1));
+    assert!(h.ui()[host].is_document_area_split());
+    assert_eq!(h.ui()[host].active_document_id(), Some("doc1"));
+
+    // Closing the right group's only document collapses the split, keeping both groups'
+    // remaining documents in the left strip.
+    h.ui().remove_panel(docs[0]);
+    assert!(!h.ui()[host].is_document_area_split());
+    assert_eq!(h.ui()[host].document_group_count(), 1);
+    assert_eq!(h.ui()[host].document_group_of("doc1"), Some(0));
+    assert_eq!(h.ui()[host].active_document_id(), Some("doc1"));
+
+    // Split again and close it explicitly: the right group merges back after the left.
+    let left_order: Vec<String> = h.ui()[host]
+        .document_group_order(0)
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    assert!(h.ui().split_document_area(host));
+    let moved = h.ui()[host].active_document_id().unwrap().to_owned();
+    assert!(h.ui().unsplit_document_area(host));
+    assert!(!h.ui()[host].is_document_area_split());
+    let merged: Vec<String> = h.ui()[host]
+        .document_order()
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    assert!(merged.contains(&moved));
+    for id in &left_order {
+        assert!(merged.contains(id));
+    }
+    assert_eq!(h.ui()[host].active_document_id(), Some(moved.as_str()));
+}
+
+#[test]
+fn split_document_layout_round_trips_and_keeps_pinned_tabs() {
+    let mut h = tab_harness();
+    h.render();
+    let host = h.app().host;
+    let docs = h.app().docs.clone();
+    h.ui().set_panel_tab_pinned(docs[3], true);
+    assert!(h.ui().split_document_area(host));
+    assert!(!h.ui().split_document_area(host), "already split");
+    let saved = h.ui().dock_layout(host).expect("a host");
+    assert!(
+        saved
+            .groups
+            .iter()
+            .filter(|group| group.side == DockSide::Centre)
+            .count()
+            == 2,
+        "a split layout saves both document groups"
+    );
+    assert_eq!(
+        saved
+            .panels
+            .iter()
+            .find(|panel| panel.id == "doc3")
+            .map(|panel| panel.pinned),
+        Some(true)
+    );
+    h.ui().unsplit_document_area(host);
+    assert!(!h.ui()[host].is_document_area_split());
+    h.ui().reset_dock_layout(host);
+    h.ui().apply_dock_layout(host, &saved);
+    assert!(h.ui()[host].is_document_area_split());
+    assert_eq!(
+        h.ui()[host].document_group_of("doc0"),
+        saved
+            .panels
+            .iter()
+            .find(|panel| panel.id == "doc0")
+            .map(|panel| panel.group as usize)
+    );
+    assert_eq!(h.ui()[host].is_panel_tab_pinned("doc3"), Some(true));
+    assert_eq!(h.ui()[host].active_document_id(), Some("doc0"));
+    assert_eq!(h.ui()[host].layout(), saved);
+
+    // A single-document split is refused: there is no second document to show.
+    let mut single = Harness::<TabApp>::new(640, 460).expect("a GPU adapter");
+    let single_host = single.app().host;
+    let single_docs = single.app().docs.clone();
+    for doc in single_docs.iter().skip(1) {
+        single.ui().remove_panel(*doc);
+    }
+    assert!(!single.ui().split_document_area(single_host));
+    assert!(!single.ui().move_document_to_other_group(single_docs[0]));
+    assert!(!single.ui()[single_host].is_document_area_split());
 }

@@ -48,9 +48,10 @@ a 2 px sunken client edge, and a 3–4 px plain button-face splitter gap separat
 document area. Auto-hide flyouts use the same raised frame while shown. The user can drag
 captions and tabs to re-dock, float, auto-hide and close panes, and drag the splitters between
 groups. `DockPanel` options are
-`id`, `closable`, `pinnable`, `document` and `dirty`; a panel's title and state can be changed
-later with `Ui::set_panel_title`, `Ui::set_panel_dirty`, `Ui::close_panel`, `Ui::show_panel`
-and `Ui::activate_panel`. Changing the title with either `Ui::set_panel_title` or
+`id`, `closable`, `pinnable`, `document`, `dirty`, `preview` and `tab_pinned`; a panel's
+title and state can be changed later with `Ui::set_panel_title`, `Ui::set_panel_dirty`,
+`Ui::set_panel_preview`, `Ui::set_panel_tab_pinned`, `Ui::close_panel`, `Ui::show_panel` and
+`Ui::activate_panel`. Changing the title with either `Ui::set_panel_title` or
 `DockPanel::set_title` updates the docked tool caption, bottom tabs, document tab (keeping
 the dirty marker), auto-hide tab and floating window caption.
 
@@ -96,6 +97,22 @@ Msg::CloseRequested(id) => {
 Programmatic moves are silent: `Ui::dock_to`, `Ui::dock_new_group`, `Ui::float`,
 `Ui::redock`, `Ui::close_panel`, `Ui::remove_panel`, `Ui::show_panel`, `Ui::activate_panel`
 and `Ui::set_panel_title`.
+
+### Document groups and pinned tabs
+
+A `DockHost` shows side-by-side document groups: `Ui::split_document_area(host)` moves the
+active document into a new right-hand group, `Ui::unsplit_document_area(host)` merges it
+back, and `Ui::move_document_to_other_group(panel)` moves one tab across (dragging a tab
+from one strip into the other group does the same). Each group has its own tab strip and
+active tab; `active_document_id` is the focused group's active tab, while
+`active_document_id_in_group`, `document_group_of`, `document_group_order`,
+`is_document_area_split` and `document_splitter_rect` describe the split. Closing the last
+tab of a group collapses the split. `DockPanel::tab_pinned(true)` (or
+`Ui::set_panel_tab_pinned(panel, true)`) pins a document tab: pinned tabs sort to the left of
+their group, show a pin marker, keep their relative order while dragging, and can never be
+previews (pinning a preview promotes it). The split, group membership, active tabs and
+pinned flags round-trip through `DockLayout` and `DockPanelLayout::pinned` (with
+`DockGroupLayout` entries for `DockSide::Centre` carrying the group weights).
 
 ## Auto-hide flyouts
 

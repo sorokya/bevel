@@ -1483,6 +1483,7 @@ impl<M: Send + 'static> Ui<M> {
         let pinnable = panel.is_pinnable();
         let dirty = panel.is_dirty();
         let preview = panel.is_preview();
+        let tab_pinned = panel.is_tab_pinned();
         let document = document || panel.is_document();
         let panel = self.add(host, panel);
         if let Some(entry) = self.widgets.get_mut(panel.id) {
@@ -1498,7 +1499,7 @@ impl<M: Send + 'static> Ui<M> {
             host.insert(
                 panel.id,
                 crate::widgets::dock::PanelSpec {
-                    id,
+                    id: id.clone(),
                     title,
                     hint,
                     side,
@@ -1507,9 +1508,23 @@ impl<M: Send + 'static> Ui<M> {
                     pinnable,
                     dirty,
                     preview,
+                    tab_pinned,
                 },
             );
         });
+        // A saved layout applied before this lazily created panel was registered may have
+        // restored its pinned-tab flag; copy that back into the panel widget.
+        let host_pinned = self
+            .widgets
+            .get(host.id)
+            .and_then(|entry| downcast_ref::<M, crate::DockHost<M>>(&*entry.widget))
+            .and_then(|host| host.is_panel_tab_pinned(&id));
+        if let Some(pinned) = host_pinned
+            && let Some(entry) = self.widgets.get_mut(panel.id)
+            && let Some(widget) = downcast_mut::<M, crate::DockPanel>(&mut *entry.widget)
+        {
+            widget.set_tab_pinned(pinned);
+        }
         (panel, content)
     }
 
@@ -1718,10 +1733,18 @@ impl<M: Send + 'static> Ui<M> {
 
     /// Copies a dock panel widget's title into its host entry and floating window caption.
     fn sync_panel_title(&mut self, panel: WidgetId) {
-        let Some((title, preview, panel_form)) = self.widgets.get(panel).and_then(|entry| {
-            downcast_ref::<M, crate::DockPanel>(&*entry.widget)
-                .map(|widget| (widget.title().to_owned(), widget.is_preview(), entry.form))
-        }) else {
+        let Some((title, preview, tab_pinned, panel_form)) =
+            self.widgets.get(panel).and_then(|entry| {
+                downcast_ref::<M, crate::DockPanel>(&*entry.widget).map(|widget| {
+                    (
+                        widget.title().to_owned(),
+                        widget.is_preview(),
+                        widget.is_tab_pinned(),
+                        entry.form,
+                    )
+                })
+            })
+        else {
             return;
         };
         let mut forms = vec![panel_form];
@@ -1732,6 +1755,7 @@ impl<M: Send + 'static> Ui<M> {
             {
                 host_widget.set_panel_title(panel, title.clone());
                 host_widget.set_panel_preview(panel, preview);
+                host_widget.set_panel_tab_pinned(panel, tab_pinned);
             }
             if let Some(host_form) = host_form {
                 forms.push(host_form);
@@ -1815,6 +1839,70 @@ impl<M: Send + 'static> Ui<M> {
         }
     }
 
+    /// Pins or unpins a document tab (silent): pinned tabs move to the left of their
+    /// group's strip, keep their order, show a pin marker and never become previews.
+    /// Pinning a preview tab promotes it.
+    pub fn set_panel_tab_pinned(&mut self, panel: Handle<crate::DockPanel>, pinned: bool) {
+        if let Some(entry) = self.widgets.get_mut(panel.id) {
+            if let Some(widget) = downcast_mut::<M, crate::DockPanel>(&mut *entry.widget) {
+                widget.set_tab_pinned(pinned);
+                if pinned {
+                    widget.set_preview(false);
+                }
+            }
+            let form = entry.form;
+            self.invalidate(form);
+        }
+        let Some(host) = self.host_owning(panel.id) else {
+            return;
+        };
+        if let Some(entry) = self.widgets.get_mut(host)
+            && let Some(host) = downcast_mut::<M, crate::DockHost<M>>(&mut *entry.widget)
+        {
+            host.set_panel_tab_pinned(panel.id, pinned);
+            let form = entry.form;
+            self.invalidate(form);
+        }
+    }
+
+    /// Splits the active document area into a second side-by-side group, moving the
+    /// active document into the right-hand group. Silent; returns whether it changed.
+    pub fn split_document_area(&mut self, host: Handle<crate::DockHost<M>>) -> bool {
+        let mut changed = false;
+        self.with_dock(host, |host| {
+            changed = host.split_document_area();
+        });
+        changed
+    }
+
+    /// Closes the document split by merging the right-hand group back into the left.
+    /// Silent; returns whether it changed.
+    pub fn unsplit_document_area(&mut self, host: Handle<crate::DockHost<M>>) -> bool {
+        let mut changed = false;
+        self.with_dock(host, |host| {
+            changed = host.unsplit_document_area();
+        });
+        changed
+    }
+
+    /// Moves a document tab to the other side-by-side group, creating a split if needed
+    /// and closing it if its source group becomes empty. Silent.
+    pub fn move_document_to_other_group(&mut self, panel: Handle<crate::DockPanel>) -> bool {
+        let Some(host) = self.host_owning(panel.id) else {
+            return false;
+        };
+        let Some(entry) = self.widgets.get_mut(host) else {
+            return false;
+        };
+        let form = entry.form;
+        let changed = downcast_mut::<M, crate::DockHost<M>>(&mut *entry.widget)
+            .is_some_and(|host| host.move_document_to_other_group(panel.id));
+        if changed {
+            self.invalidate(form);
+        }
+        changed
+    }
+
     /// The host's current arrangement.
     pub fn dock_layout(&self, host: Handle<crate::DockHost<M>>) -> Option<crate::DockLayout> {
         let entry = self.widgets.get(host.id)?;
@@ -1830,6 +1918,22 @@ impl<M: Send + 'static> Ui<M> {
         self.with_dock(host, |host| {
             host.apply_layout(layout);
         });
+        let flags = self
+            .widgets
+            .get(host.id)
+            .and_then(|entry| downcast_ref::<M, crate::DockHost<M>>(&*entry.widget))
+            .map(|host| host.widget_tab_pinned_flags())
+            .unwrap_or_default();
+        for (id, pinned) in flags {
+            if let Some(entry) = self.widgets.get_mut(id)
+                && let Some(widget) = downcast_mut::<M, crate::DockPanel>(&mut *entry.widget)
+            {
+                widget.set_tab_pinned(pinned);
+                if pinned {
+                    widget.set_preview(false);
+                }
+            }
+        }
     }
 
     /// The host's arrangement as RON (see [`DockLayout::save`](crate::DockLayout::save)).
@@ -2834,6 +2938,25 @@ impl<M: Send + 'static> Ui<M> {
             .get(handle.id)
             .and_then(|entry| self.forms.get(entry.form))
             .is_some_and(|form| form.focus == Some(handle.id))
+    }
+
+    /// Whether the focused widget is `container` or one of its descendants.
+    pub fn contains_focus<W: Widget<M>>(&self, container: Handle<W>) -> bool {
+        let Some(mut id) = self.focused() else {
+            return false;
+        };
+        loop {
+            if id == container.id {
+                return true;
+            }
+            let Some(entry) = self.widgets.get(id) else {
+                return false;
+            };
+            match entry.parent {
+                Some(parent) => id = parent,
+                None => return false,
+            }
+        }
     }
 
     /// Shows a [`PickList`](crate::PickList) popup anchored to `anchor` in its form's client
@@ -3989,14 +4112,32 @@ impl<M: Send + 'static> Ui<M> {
     /// makes its window active when its content is clicked.
     pub(crate) fn descendant_pointer_down(&mut self, widget: WidgetId) {
         let mut current = self.widgets.get(widget).and_then(|entry| entry.parent);
+        let mut dock_panel: Option<WidgetId> = None;
         while let Some(id) = current {
             let parent = self.widgets.get(id).and_then(|entry| entry.parent);
-            if self
-                .widgets
-                .get(id)
-                .is_some_and(|entry| entry.widget.is_mdi_child())
-            {
+            let (is_mdi, is_dock_panel, is_dock_host) = match self.widgets.get(id) {
+                Some(entry) => (
+                    entry.widget.is_mdi_child(),
+                    downcast_ref::<M, crate::DockPanel>(&*entry.widget).is_some(),
+                    entry.widget.is_dock_host(),
+                ),
+                None => break,
+            };
+            if is_mdi {
                 self.with_widget(id, |widget, cx| widget.descendant_pointer(cx));
+            }
+            if dock_panel.is_none() && is_dock_panel {
+                dock_panel = Some(id);
+            }
+            if is_dock_host {
+                if let Some(panel) = dock_panel {
+                    self.with_widget(id, |widget, cx| {
+                        if let Some(host) = downcast_mut::<M, crate::DockHost<M>>(widget) {
+                            host.activate_document_on_click(panel, cx);
+                        }
+                    });
+                }
+                break;
             }
             current = parent;
         }
