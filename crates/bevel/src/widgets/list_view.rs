@@ -287,6 +287,8 @@ pub struct ListView<M> {
     row_select: bool,
     hide_selection: bool,
     show_header: bool,
+    /// A fixed report-row height; `None` derives it from the font and small images.
+    fixed_row_height: Option<i32>,
     focused: bool,
     /// The last font and theme metrics the layout used, so programmatic selection can fit
     /// the scroll range and reveal a row without waiting for a key or paint.
@@ -387,6 +389,7 @@ impl<M: 'static> ListView<M> {
             row_select: false,
             hide_selection: true,
             show_header: true,
+            fixed_row_height: None,
             focused: false,
             cached_font: RefCell::new(None),
             cached_metrics: Cell::new(ThemeMetrics::default()),
@@ -538,6 +541,25 @@ impl<M: 'static> ListView<M> {
     pub fn hide_selection(mut self, hide: bool) -> Self {
         self.hide_selection = hide;
         self
+    }
+
+    /// Fixes the report-row height in pixels (VCL's `TListRowHeight`). Without it a
+    /// report row is tall enough for its font and small images. Use this to align a report
+    /// list with the app's 18 px text-grid rows. Silent; layout, hit testing, keyboard
+    /// navigation and scroll ranges use the new height on the next layout.
+    pub fn row_height(mut self, height: i32) -> Self {
+        self.set_row_height(height);
+        self
+    }
+
+    /// Fixes the report-row height in pixels, silently. See [`ListView::row_height`].
+    pub fn set_row_height(&mut self, height: i32) {
+        self.fixed_row_height = Some(height.max(1));
+    }
+
+    /// The fixed report-row height, if one was set with [`ListView::row_height`].
+    pub fn fixed_row_height(&self) -> Option<i32> {
+        self.fixed_row_height
     }
 
     /// Shows or hides the column headers.
@@ -881,7 +903,7 @@ impl<M: 'static> ListView<M> {
             if !layout.rows.contains(point) {
                 return None;
             }
-            let row = self.row_height(font);
+            let row = self.report_row_height(font);
             if row <= 0 {
                 return None;
             }
@@ -954,7 +976,10 @@ impl<M: 'static> ListView<M> {
         });
     }
 
-    fn row_height(&self, font: Option<&Font>) -> i32 {
+    fn report_row_height(&self, font: Option<&Font>) -> i32 {
+        if let Some(height) = self.fixed_row_height {
+            return height;
+        }
         let image = self
             .active_images()
             .map_or(0, |list| list.image_size().height);
@@ -1029,7 +1054,7 @@ impl<M: 'static> ListView<M> {
         } else {
             0
         };
-        let row = self.row_height(font);
+        let row = self.report_row_height(font);
         let small_row = self.small_row_height(font);
         let cell_h = LARGE_CELL.max(self.small_icon_height() + 8);
         let small_w = self.small_cell_width(font);
@@ -1062,7 +1087,14 @@ impl<M: 'static> ListView<M> {
         Layout {
             header: Rect::new(inner.x, inner.y, client_w, header_h),
             rows: Rect::new(inner.x, inner.y + header_h, client_w, client_h - header_h),
-            vbar: vbar.then(|| Rect::new(inner.x + client_w, inner.y, bar, client_h)),
+            vbar: vbar.then(|| {
+                Rect::new(
+                    inner.x + client_w,
+                    inner.y + header_h,
+                    bar,
+                    (client_h - header_h).max(0),
+                )
+            }),
             hbar: hbar.then(|| Rect::new(inner.x, inner.y + client_h, client_w, bar)),
             corner: (vbar && hbar)
                 .then(|| Rect::new(inner.x + client_w, inner.y + client_h, bar, bar)),
@@ -1078,7 +1110,7 @@ impl<M: 'static> ListView<M> {
             ListViewStyle::Report => {
                 v.set_range(
                     self.display_len() as i32,
-                    ListCore::page(layout.rows.height, self.row_height(font)),
+                    ListCore::page(layout.rows.height, self.report_row_height(font)),
                 );
                 h.set_range(self.header.width(), layout.rows.width);
             }
@@ -1762,7 +1794,7 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
         };
         match self.style {
             ListViewStyle::Report => {
-                let row = self.row_height(cx.font);
+                let row = self.report_row_height(cx.font);
                 let top = self.core.top();
                 let visible = ((layout.rows.height + row - 1) / row).max(0) as usize;
                 let count = self.display_len();
@@ -1918,7 +1950,7 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
         match self.style {
             ListViewStyle::Report | ListViewStyle::List => {
                 let row = if self.style == ListViewStyle::Report {
-                    self.row_height(font)
+                    self.report_row_height(font)
                 } else {
                     self.small_row_height(font)
                 };
@@ -2002,11 +2034,20 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
         let layout = self.layout(font, &metrics);
         let origin = rect.origin();
         if self.show_header && self.style == ListViewStyle::Report {
-            self.header.paint(cx, layout.header.translate(origin));
+            // Continue the header face over the top of the vertical scrollbar so there is
+            // no blank corner above it; the scrollbar starts below the header, leaving its
+            // hit rect and the header's own hit rects unchanged.
+            let paint_header = Rect::new(
+                layout.header.x,
+                layout.header.y,
+                layout.header.width + layout.vbar.map_or(0, |bar| bar.width),
+                layout.header.height,
+            );
+            self.header.paint(cx, paint_header.translate(origin));
         }
         let area = layout.rows.translate(origin);
         match self.style {
-            ListViewStyle::Report => self.paint_rows(cx, area, self.row_height(font)),
+            ListViewStyle::Report => self.paint_rows(cx, area, self.report_row_height(font)),
             ListViewStyle::LargeIcon => self.paint_large_icons(cx, area),
             ListViewStyle::SmallIcon => self.paint_compact(cx, area, true),
             ListViewStyle::List => self.paint_compact(cx, area, false),
@@ -2089,7 +2130,7 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
     fn pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {
         let font = cx.font();
         let metrics = cx.metrics;
-        let row = self.row_height(font);
+        let row = self.report_row_height(font);
         let layout = self.sync(font, &metrics);
         let down = event.kind == PointerKind::Down;
         // Update the hovered row before any header or scroll-bar early return, so moving
@@ -2572,8 +2613,60 @@ mod tests {
         let wide = view().column(Column::new("Type").width(100));
         let layout = wide.layout(None, &ThemeMetrics::default());
         assert!(layout.hbar.is_some() && layout.corner.is_some());
-        assert_eq!(view().row_height(None), 14);
-        assert_eq!(view().images(ImageList::new(16, 16)).row_height(None), 17);
+        assert_eq!(view().report_row_height(None), 14);
+        assert_eq!(
+            view()
+                .images(ImageList::new(16, 16))
+                .report_row_height(None),
+            17
+        );
+    }
+
+    #[test]
+    fn fixed_row_height_drives_layout_hit_testing_and_scrolling() {
+        let metrics = ThemeMetrics::default();
+        let mut v = ListView::<u8>::new()
+            .column(Column::new("Name").width(150))
+            .column(Column::new("Size").width(80))
+            .items((0..20).map(|i| ListItem::new(format!("File {i}")).subitem("1 KB")))
+            .row_height(18)
+            .bounds(0, 0, 250, 150);
+        assert_eq!(v.fixed_row_height(), Some(18));
+        assert_eq!(v.report_row_height(None), 18);
+        let layout = v.layout(None, &metrics);
+        // 20 rows of 18 px overflow the 131 px rows area, so the bar fits below the header.
+        let vbar = layout
+            .vbar
+            .expect("the fixed row height overflows the view");
+        assert_eq!(vbar.y, layout.header.bottom());
+        assert_eq!(vbar.height, layout.rows.height);
+        assert_eq!(
+            v.hit_test(Point::new(10, layout.rows.y + 17), None, &metrics),
+            Some(0)
+        );
+        assert_eq!(
+            v.hit_test(Point::new(10, layout.rows.y + 18), None, &metrics),
+            Some(1)
+        );
+        assert_eq!(
+            v.hit_test(Point::new(vbar.x + 2, layout.header.y + 5), None, &metrics),
+            None,
+            "the header fills the corner above the scrollbar"
+        );
+        // The scroll page and keyboard navigation use the fixed height too: 131 / 18 = 7.
+        v.select(Some(19));
+        assert_eq!(v.top_row(), 13);
+        v.set_row_height(30);
+        assert_eq!(v.fixed_row_height(), Some(30));
+        let layout = v.layout(None, &metrics);
+        assert_eq!(
+            v.hit_test(Point::new(10, layout.rows.y + 29), None, &metrics),
+            Some(v.top_row())
+        );
+        assert_eq!(
+            v.hit_test(Point::new(10, layout.rows.y + 30), None, &metrics),
+            Some(v.top_row() + 1)
+        );
     }
 
     #[test]

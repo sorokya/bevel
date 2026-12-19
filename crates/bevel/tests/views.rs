@@ -284,6 +284,29 @@ fn report_header_has_no_empty_stub_after_the_last_column() {
 }
 
 #[test]
+fn report_header_face_continues_over_the_vertical_scrollbar() {
+    let mut h = harness();
+    let image = h.render();
+    let r = h.widget_rect(h.app().big).expect("the list is laid out");
+    let header_y = (r.y + 2 + 5) as u32;
+    let face = image.pixel((r.x + 250) as u32, header_y);
+    // The vertical scrollbar is at the right edge; its top corner is painted as header face
+    // rather than a scrollbar arrow or a blank cell.
+    let bar_x = (r.x + r.width - 2 - 10) as u32;
+    assert_eq!(
+        image.pixel(bar_x, header_y),
+        face,
+        "the header face continues above the vertical scrollbar"
+    );
+    let bar_y = (r.y + 2 + 17 + 8) as u32;
+    assert_ne!(
+        image.pixel(bar_x, bar_y),
+        face,
+        "the scrollbar starts below the header"
+    );
+}
+
+#[test]
 fn rows_select_and_open() {
     let mut h = harness();
     let list = h.app().list;
