@@ -41,6 +41,9 @@ pub struct Button<M> {
     checked: bool,
     /// Sends `message(checked)` when the user changes a toggle button.
     on_toggle: Option<Box<dyn Fn(bool) -> M>>,
+    /// Draws only the image/caption, without the push-button face or frame, so it
+    /// can sit inside another field frame (for example a picker's drop arrow).
+    frameless: bool,
 }
 
 impl<M> std::fmt::Debug for Button<M> {
@@ -83,6 +86,7 @@ impl<M: 'static> Button<M> {
             toggle: false,
             checked: false,
             on_toggle: None,
+            frameless: false,
         }
     }
 
@@ -94,6 +98,13 @@ impl<M: 'static> Button<M> {
         M: Clone,
     {
         self.on_click = Some(Box::new(move || message.clone()));
+        self
+    }
+
+    /// Draws the button without its push-button face or frame. The image/caption still
+    /// centre, hover/pressed shift and the dotted focus rectangle still shows.
+    pub fn frameless(mut self, frameless: bool) -> Self {
+        self.frameless = frameless;
         self
     }
 
@@ -305,10 +316,11 @@ impl<M: 'static> WidgetImpl<M> for Button<M> {
         } else {
             PartState::Normal
         };
-        let themed = cx.part("Button", "PushButton", state).is_some();
+        let themed = !self.frameless && cx.part("Button", "PushButton", state).is_some();
         // Vista's hovering default button keeps the default ring but swaps its cyan inner
         // ring and cream face for the measured hot blue glass (captured on 05's OK).
-        let hot_default = self.default
+        let hot_default = !self.frameless
+            && self.default
             && self.hovered
             && !self.pushed
             && !checked_look
@@ -324,7 +336,7 @@ impl<M: 'static> WidgetImpl<M> for Button<M> {
             }
             let _ = cx.nine_slice_part("Button", "PushButton", state, cx.rect);
         }
-        if !themed {
+        if !themed && !self.frameless {
             let (face, frame, shadow) = (s.button_face, s.window_frame, s.button_shadow);
             let mut rect = cx.rect;
             cx.list().fill_rect(rect, face);
@@ -490,6 +502,12 @@ mod tests {
         queue.into()
     }
 
+    #[test]
+    fn frameless_button_keeps_its_flag() {
+        let button = Button::<()>::new("arrow").frameless(true);
+        assert!(button.frameless);
+        assert!(!Button::<()>::new("normal").frameless);
+    }
     #[test]
     fn click_sends_the_message_once() {
         let mut button = Button::new("OK").on_click(7);

@@ -216,6 +216,10 @@ pub struct Panel {
     bevel_inner: Bevel,
     bevel_width: i32,
     border_width: i32,
+    /// Draws a sunken input/field frame (`WS_EX_CLIENTEDGE`): a window-white face and
+    /// a 2 px sunken edge, ignoring the bevel properties. Used to frame custom fields
+    /// such as reference pickers whose value and drop button are separate widgets.
+    field: bool,
 }
 
 impl Default for Panel {
@@ -244,6 +248,7 @@ impl Panel {
             bevel_inner: Bevel::None,
             bevel_width: 1,
             border_width: 0,
+            field: false,
         }
     }
 
@@ -279,6 +284,14 @@ impl Panel {
         self
     }
 
+    /// Draws a sunken field frame (white face, 2 px sunken edge) instead of the
+    /// panel bevels, like an edit or combo box field. A disabled panel keeps the
+    /// button-face background but still shows the sunken frame.
+    pub fn field(mut self, field: bool) -> Self {
+        self.field = field;
+        self
+    }
+
     /// The panel's caption.
     pub fn get_caption(&self) -> &str {
         &self.caption
@@ -301,6 +314,9 @@ impl Panel {
 
     /// How far the bevels and border reach in from each edge.
     fn inset(&self) -> i32 {
+        if self.field {
+            return 2;
+        }
         let bevels = [self.bevel_outer, self.bevel_inner]
             .iter()
             .filter(|b| **b != Bevel::None)
@@ -340,6 +356,16 @@ impl<M: 'static> WidgetImpl<M> for Panel {
 
     fn paint(&self, cx: &mut PaintCx<'_>) {
         let mut rect = cx.rect;
+        if self.field {
+            let face = if self.base.enabled {
+                cx.scheme.window
+            } else {
+                cx.scheme.button_face
+            };
+            cx.list().fill_rect(rect, face);
+            cx.edge(rect, Edge::Sunken);
+            return;
+        }
         let face = cx.scheme.button_face;
         cx.list().fill_rect(rect, face);
         for (i, bevel) in [self.bevel_outer, self.bevel_inner].into_iter().enumerate() {
@@ -385,6 +411,13 @@ mod tests {
             WidgetImpl::<()>::align_rect(&panel, Size::new(100, 50), None, TextStyle::default()),
             Rect::new(7, 7, 86, 36)
         );
+    }
+
+    #[test]
+    fn field_panel_uses_a_sunken_field_inset() {
+        let panel = Panel::new().field(true).bevel_width(3).border_width(4);
+        assert!(panel.field);
+        assert_eq!(panel.inset(), 2);
     }
 
     #[test]
