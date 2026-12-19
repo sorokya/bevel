@@ -2522,6 +2522,15 @@ fn split_documents_side_by_side_move_drag_activate_and_collapse() {
     );
     assert!(left.width >= 120 && right.width >= 120);
 
+    // F6 visits both document groups' active tabs.
+    h.ui().focus(host);
+    h.press_key(Key::F(6), Modifiers::NONE);
+    assert_eq!(h.ui()[host].active_document_id(), Some("doc1"));
+    assert_eq!(h.ui()[host].active_document_group(), 0);
+    h.press_key(Key::F(6), Modifiers::NONE);
+    assert_eq!(h.ui()[host].active_document_id(), Some("doc0"));
+    assert_eq!(h.ui()[host].active_document_group(), 1);
+
     // Clicking inside the left group makes its active document the focused one.
     let left_rect = h.widget_rect(docs[1]).expect("left visible");
     let left_abs = h.widget_rect(host).expect("host").origin();
