@@ -266,6 +266,8 @@ pub struct Grid<M> {
     images: HashMap<(usize, usize), Image>,
     /// Optional per-cell text colours, keyed by `(row, col)`.
     colors: HashMap<(usize, usize), TextColor>,
+    /// Optional per-cell hover tooltips, keyed by `(row, col)`.
+    hints: HashMap<(usize, usize), String>,
     columns: Vec<GridColumn>,
     /// The header's columns, kept in step with `columns` for painting and hit testing.
     header: HeaderCore,
@@ -350,6 +352,7 @@ impl<M: 'static> Grid<M> {
             cells: Cells::Owned(vec![Vec::new(); 5]),
             images: HashMap::new(),
             colors: HashMap::new(),
+            hints: HashMap::new(),
             columns: Vec::new(),
             header: HeaderCore::default(),
             show_header: true,
@@ -563,6 +566,7 @@ impl<M: 'static> Grid<M> {
         self.cells = Cells::Owned(cells.into_iter().collect());
         self.images.clear();
         self.colors.clear();
+        self.hints.clear();
         self.grow_rows();
         self.clamp_caret();
     }
@@ -580,6 +584,7 @@ impl<M: 'static> Grid<M> {
         };
         self.images.clear();
         self.colors.clear();
+        self.hints.clear();
         self.clamp_caret();
     }
 
@@ -646,6 +651,24 @@ impl<M: 'static> Grid<M> {
         self.colors.get(&(row, col)).copied()
     }
 
+    /// Sets or clears a cell's plain hover tooltip. Silent, and works for both owned and
+    /// virtual cells. Clearing the cells clears the tooltips too.
+    pub fn set_cell_hint(&mut self, row: usize, col: usize, hint: Option<String>) {
+        match hint {
+            Some(hint) => {
+                self.hints.insert((row, col), hint);
+            }
+            None => {
+                self.hints.remove(&(row, col));
+            }
+        }
+    }
+
+    /// The hover tooltip set on a cell, if any.
+    pub fn cell_hint(&self, row: usize, col: usize) -> Option<&str> {
+        self.hints.get(&(row, col)).map(String::as_str)
+    }
+
     fn insert_image_row(&mut self, row: usize) {
         if self.images.is_empty() {
             return;
@@ -668,6 +691,30 @@ impl<M: 'static> Grid<M> {
             }
         }
         self.images = moved;
+    }
+
+    fn insert_hint_row(&mut self, row: usize) {
+        if self.hints.is_empty() {
+            return;
+        }
+        let mut moved = HashMap::with_capacity(self.hints.len());
+        for ((r, c), hint) in self.hints.drain() {
+            moved.insert((if r >= row { r + 1 } else { r }, c), hint);
+        }
+        self.hints = moved;
+    }
+
+    fn remove_hint_row(&mut self, row: usize) {
+        if self.hints.is_empty() {
+            return;
+        }
+        let mut moved = HashMap::with_capacity(self.hints.len());
+        for ((r, c), hint) in self.hints.drain() {
+            if r != row {
+                moved.insert((if r > row { r - 1 } else { r }, c), hint);
+            }
+        }
+        self.hints = moved;
     }
 
     fn insert_color_row(&mut self, row: usize) {
@@ -707,6 +754,7 @@ impl<M: 'static> Grid<M> {
         if let Some(row) = inserted {
             self.insert_image_row(row);
             self.insert_color_row(row);
+            self.insert_hint_row(row);
             self.clamp_caret();
         }
     }
@@ -724,6 +772,7 @@ impl<M: 'static> Grid<M> {
         if removed {
             self.remove_image_row(row);
             self.remove_color_row(row);
+            self.remove_hint_row(row);
             self.clamp_caret();
         }
     }
@@ -1421,6 +1470,24 @@ impl<M: 'static> WidgetImpl<M> for Grid<M> {
 
     fn focusable(&self) -> bool {
         true
+    }
+
+    fn hint_at(
+        &self,
+        point: Point,
+        font: Option<&crate::text::Font>,
+        _style: crate::text::TextStyle,
+        metrics: &crate::theme::ThemeMetrics,
+        _command_bar: crate::command_bar::CommandBarStyle,
+    ) -> Option<&str> {
+        let layout = self.layout(font, metrics);
+        if let Some((row, col)) = self.cell_at_point(&layout, point)
+            && let Some(hint) = self.hints.get(&(row, col))
+            && !hint.is_empty()
+        {
+            return Some(hint.as_str());
+        }
+        (!self.base.hint.is_empty()).then_some(self.base.hint.as_str())
     }
 
     fn wants(&self) -> Wants {
@@ -2382,6 +2449,25 @@ mod tests {
         assert_eq!(grid.cell_color(2, 0), None);
         grid.set_cells([vec!["new".into()]]);
         assert_eq!(grid.cell_color(1, 0), None, "new cells clear colours");
+    }
+
+    #[test]
+    fn cell_hints_are_per_cell_and_follow_rows() {
+        let mut grid = Grid::<u8>::new()
+            .column(GridColumn::new("A"))
+            .row_height(20);
+        grid.set_cells((0..3).map(|row| vec![format!("row {row}")]));
+        grid.set_cell_hint(1, 0, Some("syntax for row 1".into()));
+        assert_eq!(grid.cell_hint(1, 0), Some("syntax for row 1"));
+        grid.insert_cells(0);
+        assert_eq!(grid.cell_hint(2, 0), Some("syntax for row 1"));
+        grid.remove_cells(0);
+        assert_eq!(grid.cell_hint(1, 0), Some("syntax for row 1"));
+        grid.set_cell_hint(1, 0, None);
+        assert_eq!(grid.cell_hint(1, 0), None);
+        grid.set_cell_hint(0, 0, Some("cleared".into()));
+        grid.set_cells([vec!["new".into()]]);
+        assert_eq!(grid.cell_hint(0, 0), None, "new cells clear hints");
     }
 
     #[test]
