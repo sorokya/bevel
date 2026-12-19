@@ -2687,6 +2687,20 @@ impl<M: Send + 'static> Ui<M> {
         }
     }
 
+    /// Gives the keyboard focus back to a widget by its stable id (for example the
+    /// control that opened a popup). Returns whether the widget could take focus.
+    pub fn focus_widget_id(&mut self, id: WidgetId) -> bool {
+        let Some(entry) = self.widgets.get(id) else {
+            return false;
+        };
+        let form = entry.form;
+        if !self.can_focus(id) {
+            return false;
+        }
+        self.set_focus(form, Some(id), FocusReason::Program);
+        true
+    }
+
     /// Moves the focus to the first tab stop inside `container`, in its current tab
     /// order, as a user keyboard action. Returns whether a stop was found.
     pub fn focus_first_in<W: Widget<M>>(&mut self, container: Handle<W>) -> bool {

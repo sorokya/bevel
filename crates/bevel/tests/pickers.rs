@@ -570,6 +570,69 @@ fn snapshot_images_and_links(theme_name: &str, theme: Option<Theme>) {
 }
 
 #[test]
+fn heading_rows_are_skipped_by_keyboard_pointer_and_selection() {
+    let mut h = harness();
+    let pick = h.app().pick;
+    h.ui()[pick].set_rows(vec![
+        PickRow::heading("Commands"),
+        PickRow::new("Alpha"),
+        PickRow::heading("Items"),
+        PickRow::new("Beta"),
+    ]);
+    open(&mut h, pick);
+    assert_eq!(
+        h.ui()[pick].selected(),
+        Some(1),
+        "first selectable row wins"
+    );
+    h.press_key(Key::Down, Modifiers::NONE);
+    assert_eq!(h.ui()[pick].selected(), Some(3), "Down skips the heading");
+    h.press_key(Key::Up, Modifiers::NONE);
+    assert_eq!(h.ui()[pick].selected(), Some(1), "Up skips the heading");
+    h.press_key(Key::End, Modifiers::NONE);
+    assert_eq!(
+        h.ui()[pick].selected(),
+        Some(3),
+        "End reaches the last item"
+    );
+    h.press_key(Key::Home, Modifiers::NONE);
+    assert_eq!(
+        h.ui()[pick].selected(),
+        Some(1),
+        "Home reaches the first item"
+    );
+    // Clicking a heading does not select it or dismiss the popup.
+    let popup = popup_rect(&mut h);
+    let row_height = 18;
+    h.click(Point::new(
+        popup.x + 20,
+        popup.y + 1 + 21 + 2 * row_height + 9,
+    ));
+    assert!(h.ui()[pick].is_open(), "heading clicks do not pick");
+    assert_eq!(h.ui()[pick].selected(), Some(1));
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert!(!h.ui()[pick].is_open());
+    assert_eq!(
+        h.app().log,
+        [Msg::Pick(1)],
+        "the row index includes headings"
+    );
+}
+
+#[test]
+fn focus_widget_id_restores_the_previous_control() {
+    let mut h = harness();
+    let link = h.app().link;
+    let pick = h.app().pick;
+    h.focus_widget(link);
+    assert!(h.has_focus(link));
+    open(&mut h, pick);
+    assert!(h.has_focus(pick));
+    assert!(h.ui().focus_widget_id(link.id()));
+    assert!(h.has_focus(link), "focus returns to the stored widget");
+}
+
+#[test]
 fn snapshots_in_classic() {
     snapshot_pick_list("classic", None);
     snapshot_images_and_links("classic", None);

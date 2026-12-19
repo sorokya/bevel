@@ -36,6 +36,8 @@ pub struct PickRow {
     /// Optional picture drawn in the row's image slot at its own size (normally 16×16, or
     /// 32×32 when the list's image size is 32).
     pub image: Option<Image>,
+    /// A non-selectable section heading used to group the rows below it.
+    pub heading: bool,
 }
 
 impl PickRow {
@@ -45,6 +47,17 @@ impl PickRow {
             text: text.into(),
             detail: None,
             image: None,
+            heading: false,
+        }
+    }
+
+    /// A non-selectable heading row that groups the following rows.
+    pub fn heading(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            detail: None,
+            image: None,
+            heading: true,
         }
     }
 
@@ -238,12 +251,13 @@ impl<M: 'static> PickList<M> {
         self.recompute_filtered();
         if !self
             .selected
-            .is_some_and(|selected| self.filtered.contains(&selected))
+            .is_some_and(|selected| self.filtered.contains(&selected) && self.selectable(selected))
         {
             self.selected = if self.open {
-                self.filtered.first().copied()
+                self.first_selectable()
             } else {
-                self.selected.filter(|selected| *selected < self.rows.len())
+                self.selected
+                    .filter(|selected| *selected < self.rows.len() && self.selectable(*selected))
             };
         }
         if self.open {
@@ -308,11 +322,11 @@ impl<M: 'static> PickList<M> {
         self.filter.set_text(text);
         self.recompute_filtered();
         if self.on_filter.is_some()
-            || !self
-                .selected
-                .is_some_and(|selected| self.filtered.contains(&selected))
+            || !self.selected.is_some_and(|selected| {
+                self.filtered.contains(&selected) && self.selectable(selected)
+            })
         {
-            self.selected = self.filtered.first().copied();
+            self.selected = self.first_selectable();
         }
         if self.open {
             self.sync_scroll();
@@ -326,11 +340,33 @@ impl<M: 'static> PickList<M> {
 
     /// Selects `row` (an index into the app's rows) without sending a message.
     pub fn select(&mut self, row: Option<usize>) {
-        let row = row.filter(|row| *row < self.rows.len());
+        let row = row.filter(|row| *row < self.rows.len() && self.selectable(*row));
         self.selected = row;
         if self.open {
             self.sync_scroll();
         }
+    }
+
+    /// Whether `row` is a row the user can pick (not a section heading).
+    fn selectable(&self, row: usize) -> bool {
+        self.rows.get(row).is_some_and(|entry| !entry.heading)
+    }
+
+    /// The first selectable filtered row.
+    fn first_selectable(&self) -> Option<usize> {
+        self.filtered
+            .iter()
+            .copied()
+            .find(|row| self.selectable(*row))
+    }
+
+    /// The last selectable filtered row.
+    fn last_selectable(&self) -> Option<usize> {
+        self.filtered
+            .iter()
+            .rev()
+            .copied()
+            .find(|row| self.selectable(*row))
     }
 
     /// The first visible row's position in the filtered list.
@@ -401,24 +437,38 @@ impl<M: 'static> PickList<M> {
     }
 
     fn move_selection(&mut self, delta: i32, cx: &mut EventCx<'_, M>) {
-        if self.filtered.is_empty() {
-            return;
-        }
-        let last = self.filtered.len() as i32 - 1;
-        let position = match self.selected {
-            Some(selected) => {
-                let position = self
-                    .filtered
-                    .iter()
-                    .position(|row| *row == selected)
-                    .map_or(0, |position| position as i32);
-                (position + delta).clamp(0, last)
+        let current = self
+            .selected
+            .and_then(|selected| self.filtered.iter().position(|row| *row == selected));
+        let Some(mut position) = current else {
+            let selected = if delta >= 0 {
+                self.first_selectable()
+            } else {
+                self.last_selectable()
+            };
+            if let Some(selected) = selected
+                && self.selected != Some(selected)
+            {
+                self.selected = Some(selected);
+                self.sync_scroll();
+                cx.redraw_popup();
             }
-            None if delta >= 0 => 0,
-            None => last,
+            return;
         };
-        let selected = self.filtered[position as usize];
-        if self.selected != Some(selected) {
+        let mut remaining = delta;
+        let step = if delta >= 0 { 1 } else { -1 };
+        while remaining != 0 {
+            let next = position as isize + step as isize;
+            if next < 0 || next as usize >= self.filtered.len() {
+                break;
+            }
+            position = next as usize;
+            if self.selectable(self.filtered[position]) {
+                remaining -= step;
+            }
+        }
+        let selected = self.filtered[position];
+        if self.selectable(selected) && self.selected != Some(selected) {
             self.selected = Some(selected);
             self.sync_scroll();
             cx.redraw_popup();
@@ -427,9 +477,9 @@ impl<M: 'static> PickList<M> {
 
     fn select_edge(&mut self, last: bool, cx: &mut EventCx<'_, M>) {
         let selected = if last {
-            self.filtered.last().copied()
+            self.last_selectable()
         } else {
-            self.filtered.first().copied()
+            self.first_selectable()
         };
         if let Some(selected) = selected
             && self.selected != Some(selected)
@@ -508,7 +558,8 @@ impl<M: 'static> PickList<M> {
         if position < 0 {
             return None;
         }
-        self.filtered.get(position as usize).copied()
+        let row = self.filtered.get(position as usize).copied()?;
+        self.selectable(row).then_some(row)
     }
 
     fn auto_width(&self, font: Option<&Font>, style: TextStyle) -> i32 {
@@ -559,7 +610,7 @@ impl<M: 'static> PickList<M> {
         self.scrollbar_size = metrics.scrollbar_size.max(1);
         self.refresh_any_image();
         self.recompute_filtered();
-        self.selected = self.filtered.first().copied();
+        self.selected = self.first_selectable();
         self.popup_width = match self.width {
             Some(width) => width,
             None => self.auto_width(font, style),
@@ -581,11 +632,11 @@ impl<M: 'static> PickList<M> {
         let external = self.on_filter.is_some();
         self.recompute_filtered();
         if external
-            || !self
-                .selected
-                .is_some_and(|selected| self.filtered.contains(&selected))
+            || !self.selected.is_some_and(|selected| {
+                self.filtered.contains(&selected) && self.selectable(selected)
+            })
         {
-            self.selected = self.filtered.first().copied();
+            self.selected = self.first_selectable();
         }
         self.sync_scroll();
         if let Some(handler) = &self.on_filter {
@@ -677,7 +728,7 @@ impl<M: 'static> WidgetImpl<M> for PickList<M> {
                 checked: None,
                 selected: Some(self.selected == Some(row_index)),
                 expanded: None,
-                disabled: false,
+                disabled: row.heading,
                 bounds: Rect::new(
                     area.x,
                     area.y + visible as i32 * self.row_height,
@@ -692,7 +743,7 @@ impl<M: 'static> WidgetImpl<M> for PickList<M> {
 
     fn a11y_click(&mut self, id: u64, cx: &mut EventCx<'_, M>) -> bool {
         let row = id as usize;
-        if !self.open || row >= self.rows.len() {
+        if !self.open || row >= self.rows.len() || !self.selectable(row) {
             return false;
         }
         self.finish(Some(row), false, cx);
@@ -790,6 +841,28 @@ impl<M: 'static> WidgetImpl<M> for PickList<M> {
             };
             let y = area.y + visible as i32 * row_height;
             let row_rect = Rect::new(area.x, y, area.width, row_height);
+            if row.heading {
+                let header_style = TextStyle {
+                    bold: true,
+                    ..style
+                };
+                let header_height = cx.measure("Ag", header_style).height;
+                let header_y = y + (row_height - header_height) / 2;
+                let text = ellipsize(
+                    cx.text.font,
+                    &row.text,
+                    (row_rect.width - 2 * TEXT_LEFT).max(0),
+                    header_style,
+                );
+                cx.text(
+                    Point::new(row_rect.x + TEXT_LEFT, header_y),
+                    &text,
+                    s.gray_text,
+                    header_style,
+                    None,
+                );
+                continue;
+            }
             let selected = self.selected == Some(row_index);
             if selected && !cx.nine_slice_named("ListBox.Item.Selected", row_rect) {
                 cx.list().fill_rect(row_rect, s.highlight);
