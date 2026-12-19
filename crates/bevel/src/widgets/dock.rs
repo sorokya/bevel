@@ -2950,15 +2950,19 @@ impl<M: 'static> DockHost<M> {
         if panes.is_empty() {
             return;
         }
-        let current = match self.active_group {
-            Some(GroupId { zone: 4, .. }) => self.state.active_doc,
-            Some(group) => self
-                .state
-                .zones
-                .get(group.zone)
-                .and_then(|zone| zone.groups.get(group.group))
-                .and_then(|group| group.active),
-            None => self.state.active_doc,
+        let current = if self.flyout.is_some() {
+            self.flyout
+        } else {
+            match self.active_group {
+                Some(GroupId { zone: 4, .. }) => self.state.active_doc,
+                Some(group) => self
+                    .state
+                    .zones
+                    .get(group.zone)
+                    .and_then(|zone| zone.groups.get(group.group))
+                    .and_then(|group| group.active),
+                None => self.state.active_doc,
+            }
         };
         let index = current
             .and_then(|id| panes.iter().position(|pane| *pane == id))
@@ -3832,6 +3836,11 @@ impl<M: 'static> DockHost<M> {
             if changed || force {
                 cx.notify = Some(Notify::DockActivate);
             }
+        } else if self.entry(panel).is_some_and(|entry| entry.auto_hidden) {
+            if let Some(message) = &self.on_activate {
+                cx.emit(message(&panel_id));
+            }
+            cx.notify = Some(Notify::DockActivate);
         }
     }
 
