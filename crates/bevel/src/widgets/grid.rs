@@ -1776,7 +1776,16 @@ impl<M: 'static> WidgetImpl<M> for Grid<M> {
             if !cx.nine_slice_named("Header.Item.Normal", corner) {
                 crate::frame::paint_button_edge(cx.list(), corner, false, s);
             }
-            self.header.paint(cx, header);
+            // Continue the header face over the top of the vertical scrollbar so there is
+            // no blank white cell above it; the scrollbar itself still starts below the
+            // header, leaving its hit rect and layout untouched.
+            let paint_header = Rect::new(
+                header.x,
+                header.y,
+                header.width + layout.vbar.map_or(0, |bar| bar.width),
+                header.height,
+            );
+            self.header.paint(cx, paint_header);
             // The themed sort arrows are header parts; Classic has no parts, so draw the
             // measured 7×4 triangle itself.
             if let Some((col, ascending)) = self.header.sort {

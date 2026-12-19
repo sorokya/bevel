@@ -113,7 +113,9 @@ fn an_aborted_task_sends_nothing() {
     // The future is still blocked in `recv`: releasing it lets it finish, but its message
     // is dropped.
     if let Some(release) = &h.app().release {
-        release.send(()).unwrap();
+        // The aborted task may already have finished under load, so the receiver can be
+        // gone; the test only cares that nothing reaches the app.
+        let _ = release.send(());
     }
     let deadline = std::time::Instant::now() + Duration::from_secs(60);
     while !task.is_finished() {

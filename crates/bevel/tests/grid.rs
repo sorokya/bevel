@@ -500,6 +500,41 @@ fn programmatic_changes_are_silent() {
 }
 
 #[test]
+fn header_continues_over_the_scrollbar_without_an_empty_stub() {
+    let mut h = harness();
+    let mut form = h
+        .ui()
+        .form()
+        .caption("Grid header")
+        .position(0, 0)
+        .size(232, 132);
+    let mut grid = Grid::new()
+        .bounds(8, 8, 200, 100)
+        .indicator(false)
+        .column(GridColumn::new("Name").width(60));
+    grid.set_cells((0..20).map(|row| vec![format!("Row {row}")]));
+    let grid = form.add(grid);
+    let image = h.render();
+    let r = h.widget_rect(grid).expect("grid laid out");
+    let header_top = r.y + 2;
+    let face = image.pixel((r.x + 6) as u32, (header_top + 20) as u32);
+    // The vertical scrollbar is at local x 182; its top corner is painted as header face
+    // instead of leaving a white blank cell above it.
+    assert_eq!(
+        image.pixel((r.x + 190) as u32, (header_top + 5) as u32),
+        face,
+        "header face continues above the vertical scrollbar"
+    );
+    // The single 60 px column ends at local x 62; the remainder is flat header face, not
+    // a raised empty header stub.
+    assert_eq!(
+        image.pixel((r.x + 82) as u32, header_top as u32),
+        face,
+        "no raised empty header stub after the last column"
+    );
+}
+
+#[test]
 fn renders_in_every_theme() {
     let mut h = harness();
     let grid = h.app().grid;

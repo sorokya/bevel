@@ -5149,7 +5149,9 @@ fn paint_document_tabs(
         ),
         scheme.button_shadow,
     );
-    for tab in tabs.iter().filter(|tab| tab.zone.is_none()) {
+    let mut docs = tabs.iter().filter(|tab| tab.zone.is_none()).peekable();
+    while let Some(tab) = docs.next() {
+        let last_tab = docs.peek().is_none();
         let rect = tab.rect.translate(origin);
         if rect.is_empty() {
             continue;
@@ -5193,33 +5195,30 @@ fn paint_document_tabs(
                 None,
             );
         } else {
+            // Inactive tabs keep normal (not disabled) text on the flat strip face; only
+            // genuinely disabled controls use gray_text. The separator belongs between
+            // tabs, never after the last one.
             cx.text(
                 Point::new(text_x, rect.y + 3),
                 &title,
-                scheme.gray_text,
+                scheme.button_text,
                 tab_style,
                 None,
             );
-            cx.list().fill_rect(
-                Rect::new(
-                    rect.right() - 1,
-                    rect.y + 3,
-                    1,
-                    rect.height.saturating_sub(6),
-                ),
-                scheme.button_shadow,
-            );
+            if !last_tab {
+                cx.list().fill_rect(
+                    Rect::new(
+                        rect.right() - 1,
+                        rect.y + 3,
+                        1,
+                        rect.height.saturating_sub(6),
+                    ),
+                    scheme.button_shadow,
+                );
+            }
         }
         if let Some(close) = close {
-            paint_close_glyph(
-                cx,
-                close,
-                if selected {
-                    scheme.button_text
-                } else {
-                    scheme.gray_text
-                },
-            );
+            paint_close_glyph(cx, close, scheme.button_text);
         }
     }
     // Two scroll arrows, the "Active Files" drop-down and one close button at the right.
@@ -5366,10 +5365,12 @@ fn paint_zone_tabs(
     let style = cx.ui_style();
     let metrics = *cx.metrics();
     let tab_height = metrics.tab_height.clamp(14, 28);
-    for tab in tabs
+    let mut group_tabs = tabs
         .iter()
         .filter(|tab| tab.zone == Some(zone) && tab.group == Some(group))
-    {
+        .peekable();
+    while let Some(tab) = group_tabs.next() {
+        let last_tab = group_tabs.peek().is_none();
         let rect = tab.rect.translate(origin);
         let selected = active == Some(tab.panel);
         let title = crate::text::parse_mnemonic(&tab.title).0;
@@ -5418,19 +5419,21 @@ fn paint_zone_tabs(
             cx.text(
                 Point::new(text_x, text_y),
                 &title,
-                scheme.gray_text,
+                scheme.button_text,
                 tab_style,
                 None,
             );
-            cx.list().fill_rect(
-                Rect::new(
-                    rect.right() - 1,
-                    rect.y + 3,
-                    1,
-                    tab_height.saturating_sub(6),
-                ),
-                scheme.button_shadow,
-            );
+            if !last_tab {
+                cx.list().fill_rect(
+                    Rect::new(
+                        rect.right() - 1,
+                        rect.y + 3,
+                        1,
+                        tab_height.saturating_sub(6),
+                    ),
+                    scheme.button_shadow,
+                );
+            }
         }
     }
 }

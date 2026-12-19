@@ -293,6 +293,69 @@ fn bottom_tabs_activate_a_group_member() {
 }
 
 #[test]
+fn inactive_tabs_use_normal_text_and_have_no_trailing_separator() {
+    let mut h = harness();
+    let host = h.app().host;
+    let host_rect = h.widget_rect(host).expect("the host is laid out");
+    let image = h.render();
+    let desktop = |local: Rect| {
+        Rect::new(
+            host_rect.x + local.x,
+            host_rect.y + local.y,
+            local.width,
+            local.height,
+        )
+    };
+    let darkest_ink = |rect: Rect| {
+        let mut darkest = 0xffu8;
+        for y in rect.y.max(0)..rect.bottom().min(image.height as i32) {
+            for x in rect.x.max(0)..rect.right().min(image.width as i32) {
+                let [r, g, b, _] = image.pixel(x as u32, y as u32);
+                darkest = darkest.min(r.min(g).min(b));
+            }
+        }
+        darkest
+    };
+    // "cpp" is the active document, so the adjacent "header" tab is inactive. Its text
+    // is normal button ink, not the grey disabled colour.
+    let doc = desktop(h.ui()[host].tab_rect("header").expect("header tab"));
+    assert!(
+        darkest_ink(doc) < 80,
+        "inactive document tab text is normal ink, not gray_text"
+    );
+    // The last inactive tab has no trailing separator: its right edge is plain face.
+    let (x, y) = ((doc.right() - 1) as u32, (doc.y + doc.height / 2) as u32);
+    let face = [
+        image.pixel((doc.x + 1) as u32, y)[0],
+        image.pixel((doc.x + 1) as u32, y)[1],
+        image.pixel((doc.x + 1) as u32, y)[2],
+        0xff,
+    ];
+    assert_eq!(
+        image.pixel(x, y),
+        face,
+        "no separator after the last inactive document tab"
+    );
+
+    // The left zone's first tab is active, so its last "Project Manager" tab is inactive.
+    let zone = desktop(
+        h.ui()[host]
+            .tab_rect("project")
+            .expect("project bottom tab"),
+    );
+    assert!(
+        darkest_ink(zone) < 80,
+        "inactive zone tab text is normal ink, not gray_text"
+    );
+    let y = (zone.y + zone.height / 2) as u32;
+    assert_eq!(
+        image.pixel((zone.right() - 1) as u32, y),
+        image.pixel((zone.x + 2) as u32, y),
+        "no separator after the last inactive zone tab"
+    );
+}
+
+#[test]
 fn pinned_panels_have_raised_frames_and_face_gaps_at_1x_and_2x() {
     const FACE: [u8; 4] = [0xd4, 0xd0, 0xc8, 0xff];
     const HIGHLIGHT: [u8; 4] = [0xff, 0xff, 0xff, 0xff];

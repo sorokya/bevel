@@ -270,6 +270,20 @@ fn a_double_click_expands() {
 }
 
 #[test]
+fn report_header_has_no_empty_stub_after_the_last_column() {
+    let mut h = Harness::<Views>::new(420, 320).expect("a GPU adapter");
+    let image = h.render();
+    let r = h.widget_rect(h.app().big).expect("the list is laid out");
+    // The two columns total 240 px inside a 348 px header; the rest is plain face.
+    let x = (r.x + 2 + 240 + 20) as u32;
+    assert_eq!(
+        image.pixel(x, (r.y + 2) as u32),
+        image.pixel(x, (r.y + 2 + 5) as u32),
+        "the header face continues flat past the last column"
+    );
+}
+
+#[test]
 fn rows_select_and_open() {
     let mut h = harness();
     let list = h.app().list;

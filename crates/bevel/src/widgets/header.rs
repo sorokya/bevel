@@ -3,7 +3,9 @@
 //!
 //! Measured on Windows 2000 (Recycle Bin, Task Manager): 17 px tall for the 13 px font,
 //! items raised like push buttons and abutting, text 6 px in (ending 7 px before the right
-//! edge when right-aligned), and the space after the last column drawn as an empty item.
+//! edge when right-aligned). Space after the last column stays plain button face rather than
+//! a phantom empty header item, so a short column set has no stub header to mistake for a
+//! column.
 //! Windows 98 and 2000 have no sort arrows (comctl32 6 added them), so bevel draws none.
 
 use crate::{
@@ -207,10 +209,8 @@ impl HeaderCore {
         cx.list().push_clip(rect);
         cx.list().fill_rect(rect, s.button_face);
         let style = cx.ui_style();
-        let mut end = rect.x;
         for (i, (column, (left, right))) in self.columns.iter().zip(self.edges()).enumerate() {
             let item = Rect::new(rect.x + left, rect.y, right - left, rect.height);
-            end = item.right();
             if item.width <= 0 || item.right() < rect.x || item.x >= rect.right() {
                 continue;
             }
@@ -280,13 +280,7 @@ impl HeaderCore {
                 cx.nine_slice_named(name, arrow);
             }
         }
-        // The rest of the row is an empty item.
-        if end < rect.right() {
-            let filler = Rect::new(end, rect.y, rect.right() - end + 2, rect.height);
-            if !cx.nine_slice_named("Header.Item.Normal", filler) {
-                crate::frame::paint_button_edge(cx.list(), filler, false, s);
-            }
-        }
+        // The rest of the row keeps the plain face filled above: no empty header stub.
         cx.list().pop_clip();
     }
 }
