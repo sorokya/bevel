@@ -566,6 +566,34 @@ fn double_clicking_a_caption_floats_and_redocks_the_pane() {
 }
 
 #[test]
+fn programmatic_auto_hide_collapses_and_restores_a_pane() {
+    let mut h = harness();
+    let host = h.app().host;
+    let messages = h.app().messages;
+    assert!(h.ui().set_panel_auto_hidden(messages, true));
+    h.render();
+    assert_eq!(
+        h.ui()[host].panel_state("messages"),
+        Some(DockPanelState::AutoHidden)
+    );
+    assert_eq!(h.ui()[host].is_panel_pinned("messages"), Some(false));
+    assert!(
+        h.ui()[host].auto_hide_rect("messages").is_some(),
+        "auto-hidden bottom pane has an edge tab"
+    );
+    assert!(!h.ui().set_panel_auto_hidden(messages, true), "idempotent");
+    assert!(h.ui().set_panel_auto_hidden(messages, false));
+    h.render();
+    assert_eq!(
+        h.ui()[host].panel_state("messages"),
+        Some(DockPanelState::Docked)
+    );
+    assert_eq!(h.ui()[host].panel_side("messages"), Some(DockSide::Bottom));
+    assert_eq!(h.ui()[host].is_panel_pinned("messages"), Some(true));
+    assert!(!h.ui().set_panel_auto_hidden(messages, false), "idempotent");
+}
+
+#[test]
 fn bottom_auto_hide_tabs_fit_their_captions_at_1x_and_2x() {
     for scale in [1u32, 2] {
         let mut h = if scale == 1 {

@@ -1608,6 +1608,25 @@ impl<M: Send + 'static> Ui<M> {
         }
     }
 
+    /// Collapses a docked tool panel to its edge's auto-hide strip, or docks
+    /// it back to its previous side and group. Silent; returns whether the
+    /// state changed.
+    pub fn set_panel_auto_hidden(&mut self, panel: Handle<crate::DockPanel>, hidden: bool) -> bool {
+        let Some(host) = self.host_owning(panel.id) else {
+            return false;
+        };
+        let Some(entry) = self.widgets.get_mut(host) else {
+            return false;
+        };
+        let form = entry.form;
+        let changed = downcast_mut::<M, crate::DockHost<M>>(&mut *entry.widget)
+            .is_some_and(|host| host.set_panel_auto_hidden(panel.id, hidden));
+        if changed {
+            self.invalidate(form);
+        }
+        changed
+    }
+
     /// Makes a panel or document the active one. Silent.
     pub fn activate_panel(&mut self, panel: Handle<crate::DockPanel>) {
         let host = self.host_owning(panel.id);

@@ -2715,6 +2715,51 @@ impl<M: 'static> DockHost<M> {
         )
     }
 
+    /// Collapses a docked tool panel to its edge's auto-hide strip, or docks
+    /// it back to its previous side and group. Silent, like the other
+    /// programmatic setters; returns whether the state changed.
+    pub fn set_panel_auto_hidden(&mut self, panel: WidgetId, hidden: bool) -> bool {
+        let Some(entry) = self.entry(panel) else {
+            return false;
+        };
+        if entry.document || entry.closed || entry.hidden || entry.auto_hidden == hidden {
+            return false;
+        }
+        if hidden && entry.floating.is_some() {
+            return false;
+        }
+        if hidden {
+            self.remove_from_groups(panel);
+            let side = self
+                .entry(panel)
+                .map(|entry| entry.return_side)
+                .unwrap_or(DockSide::Left);
+            if let Some(entry) = self.entry_mut(panel) {
+                entry.auto_hidden = true;
+                entry.floating = None;
+                entry.side = side;
+                entry.document = false;
+            }
+        } else {
+            let Some((side, group)) = self
+                .entry(panel)
+                .map(|entry| (entry.return_side, entry.return_group))
+            else {
+                return false;
+            };
+            if let Some(zone) = side.zone() {
+                self.place_in_group(panel, zone, group);
+            } else {
+                self.place(panel, side, false);
+            }
+        }
+        if self.flyout == Some(panel) {
+            self.clear_flyout();
+        }
+        self.ensure_active();
+        true
+    }
+
     fn toggle_auto_hide(&mut self, panel: WidgetId, cx: &mut EventCx<'_, M>) {
         let Some((hidden, panel_id, side, return_group)) = self.entry(panel).map(|entry| {
             (
