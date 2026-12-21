@@ -657,6 +657,27 @@ impl<M: Send + 'static> Ui<M> {
         })
     }
 
+    /// Commits the focused control's pending edit exactly as leaving it would, without
+    /// moving focus, caret or selection. Returns `false` when the control kept an invalid
+    /// value for correction.
+    pub fn commit_focused_edit(&mut self) -> bool {
+        let Some(id) = self.focused() else {
+            return true;
+        };
+        if !self.can_focus(id) {
+            return true;
+        }
+        self.with_widget(id, |widget, cx| widget.commit_pending_edit(cx))
+            .unwrap_or(true)
+    }
+
+    /// Removes and returns all UI-queued messages that have not reached the app yet.
+    /// Apps calling [`commit_focused_edit`](Self::commit_focused_edit) process these before
+    /// continuing the shortcut action that triggered the commit.
+    pub fn take_pending_messages(&mut self) -> Vec<M> {
+        self.queue.drain(..).collect()
+    }
+
     /// Sends a standard editing command to the focused widget, like Win32's `WM_CUT`,
     /// `WM_COPY`, `WM_PASTE`, `WM_CLEAR` and the Select All menu command. Returns whether
     /// the focused widget took it.

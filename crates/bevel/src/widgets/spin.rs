@@ -152,6 +152,16 @@ impl<M: 'static> SpinEdit<M> {
         self.edit.text()
     }
 
+    /// The caret's character index inside the edit field.
+    pub fn caret(&self) -> usize {
+        self.edit.caret()
+    }
+
+    /// The selection inside the edit field as an ordered char range.
+    pub fn selection(&self) -> (usize, usize) {
+        self.edit.selection()
+    }
+
     /// The current value.
     pub fn get_value(&self) -> i32 {
         self.value
@@ -178,7 +188,10 @@ impl<M: 'static> SpinEdit<M> {
     pub fn set_value(&mut self, value: i32) {
         self.value = value.clamp(self.min, self.max);
         if self.pressed.is_none() {
-            self.edit.set_text(self.value.to_string());
+            let text = self.value.to_string();
+            if self.edit.text() != text {
+                self.edit.set_text(text);
+            }
         }
     }
 
@@ -326,6 +339,24 @@ impl<M: 'static> WidgetImpl<M> for SpinEdit<M> {
         self.edit.set_text(self.value.to_string());
         self.edit.select_all();
         self.report(cx);
+        true
+    }
+
+    fn commit_pending_edit(&mut self, cx: &mut EventCx<'_, M>) -> bool {
+        let selection = self.edit.selection();
+        let result = self.take_text();
+        if result == TextCommit::Invalid {
+            return false;
+        }
+        let text = self.value.to_string();
+        if self.edit.text() != text {
+            self.edit.set_text(text);
+            self.edit.select(selection.0, selection.1);
+        }
+        if result == TextCommit::Changed {
+            self.report(cx);
+        }
+        cx.request_redraw();
         true
     }
 

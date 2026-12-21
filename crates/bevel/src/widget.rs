@@ -1066,6 +1066,12 @@ pub(crate) mod sealed {
         fn edit_action(&mut self, _action: EditAction, _cx: &mut EventCx<'_, M>) -> bool {
             false
         }
+        /// Commits the widget's pending edit exactly as leaving it would, without
+        /// moving focus, caret or selection. Returns `false` when the pending value
+        /// is invalid and kept in the control for correction.
+        fn commit_pending_edit(&mut self, _cx: &mut EventCx<'_, M>) -> bool {
+            true
+        }
         /// The accessible data with the widget's [`Base::accessible_name`] override applied.
         fn accessible_info(&self) -> Accessible {
             let mut accessible = self.accessible();

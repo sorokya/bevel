@@ -639,6 +639,7 @@ fn is_text_local_key(event: &KeyEvent) -> bool {
         Key::Char('a' | 'c' | 'x' | 'v') if m.command() => true,
         Key::Insert if m.ctrl || m.shift => true,
         Key::Delete if m.shift => true,
+        Key::Backspace | Key::Delete | Key::Home | Key::End if !m.alt => true,
         _ => false,
     }
 }

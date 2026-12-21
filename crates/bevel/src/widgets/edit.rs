@@ -602,6 +602,11 @@ impl<M: 'static> Edit<M> {
         self.text.caret()
     }
 
+    /// The selection as an ordered char range.
+    pub fn selection(&self) -> (usize, usize) {
+        self.text.selection()
+    }
+
     /// Drops the focus without an event context, for a grid that paints a passive editor for
     /// its selected row (no caret or selection band).
     pub(crate) fn clear_focus(&mut self) {

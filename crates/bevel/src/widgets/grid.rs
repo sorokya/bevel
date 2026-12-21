@@ -1468,6 +1468,13 @@ impl<M: 'static> WidgetImpl<M> for Grid<M> {
         true
     }
 
+    fn commit_pending_edit(&mut self, cx: &mut EventCx<'_, M>) -> bool {
+        if self.editing.is_some() {
+            self.commit(cx);
+        }
+        true
+    }
+
     fn edit_action_enabled(&self, action: EditAction, clipboard: bool) -> bool {
         self.editing.is_some()
             && <Edit<M> as WidgetImpl<M>>::edit_action_enabled(&self.editor, action, clipboard)
@@ -2138,6 +2145,11 @@ impl<M: 'static> WidgetImpl<M> for Grid<M> {
         if self.editing.is_some() {
             if m.alt && event.key == Key::Down {
                 self.open_choices(cx);
+                return true;
+            }
+            if m.command() && event.key == Key::Char('a') {
+                self.editor.select_all();
+                cx.request_redraw();
                 return true;
             }
             match event.key {
