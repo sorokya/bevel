@@ -18,7 +18,7 @@ use crate::{
     input::{Key, KeyEvent},
     paint::PaintCx,
     scroll::{Orientation, Scroll},
-    text::{Font, TextStyle},
+    text::{Font, TextStyle, measure},
     theme::{Edge, ThemeMetrics},
     tooltip::Tooltip,
     widget::{
@@ -61,6 +61,35 @@ const IMAGE_STEP: i32 = 19;
 const LABEL_TEXT: i32 = 2;
 /// Space between a node's caption and its grey detail text.
 const DETAIL_GAP: i32 = 4;
+
+/// Cuts a row's grey detail off with an ellipsis when it crosses the tree's
+/// right edge, as Win32 tree labels do.
+fn ellipsize_detail<'t>(
+    font: Option<&Font>,
+    text: &'t str,
+    width: i32,
+    style: TextStyle,
+) -> std::borrow::Cow<'t, str> {
+    if measure(font, text, style).width <= width {
+        return std::borrow::Cow::Borrowed(text);
+    }
+    let dots = measure(font, "\u{2026}", style).width;
+    if width < dots {
+        return std::borrow::Cow::Borrowed("");
+    }
+    let mut fitted = String::new();
+    let mut used = 0;
+    for ch in text.chars() {
+        let w = measure(font, ch.encode_utf8(&mut [0; 4]), style).width;
+        if used + w + dots > width {
+            break;
+        }
+        used += w;
+        fitted.push(ch);
+    }
+    fitted.push('\u{2026}');
+    std::borrow::Cow::Owned(fitted)
+}
 const H_LINE: i32 = 8;
 /// Levels deeper than this draw no ancestor lines.
 const MAX_LINE_LEVELS: usize = 64;
@@ -759,6 +788,33 @@ impl<M: 'static> TreeView<M> {
         self.selected_all.contains(&id)
     }
 
+    /// Selects several nodes (expanding their ancestors and scrolling to the first),
+    /// without sending a message. Returns the primary node.
+    pub fn select_many(&mut self, ids: impl IntoIterator<Item = NodeId>) -> Option<NodeId> {
+        let mut nodes: Vec<NodeId> = Vec::new();
+        for id in ids {
+            if self.nodes.contains_key(id) && !nodes.contains(&id) {
+                nodes.push(id);
+            }
+        }
+        for id in &nodes {
+            let mut parent = self.nodes[*id].parent;
+            while let Some(p) = parent {
+                self.nodes[p].expanded = true;
+                parent = self.nodes[p].parent;
+            }
+        }
+        if !nodes.is_empty() {
+            self.rebuild();
+        }
+        let primary = nodes.first().copied();
+        self.selected = primary;
+        self.selected_all = nodes;
+        self.anchor = primary;
+        self.scroll_to_selection();
+        primary
+    }
+
     /// Selects a node (expanding its ancestors and scrolling to it), without sending a
     /// message.
     pub fn select(&mut self, id: Option<NodeId>) {
@@ -946,11 +1002,23 @@ impl<M: 'static> TreeView<M> {
         (image, Rect::new(label_x, y, width, height))
     }
 
-    /// The widest row, for the sideways scroll range.
+    /// The widest caption row, for the sideways scroll range. Details are cut
+    /// off with an ellipsis at the right edge instead of widening the tree.
     fn content_width(&self, font: Option<&Font>) -> i32 {
         self.rows
             .iter()
-            .map(|r| self.parts(r, 0, 16, font).1.right() + 2)
+            .map(|r| {
+                let x = self.content_x(r.level);
+                let image = self.images.as_ref().map(|list| list.image_size().width);
+                let label_x = if image.is_some() { x + IMAGE_STEP } else { x };
+                let node = &self.nodes[r.id].data;
+                let style = TextStyle {
+                    bold: node.bold,
+                    ..TextStyle::default()
+                };
+                let caption = measure(font, &node.caption, style).width;
+                label_x + caption + 2 * LABEL_TEXT + 2
+            })
             .max()
             .unwrap_or(0)
     }
@@ -1340,13 +1408,18 @@ impl<M: 'static> TreeView<M> {
                     } else {
                         s.gray_text
                     };
-                    cx.text(
-                        Point::new(text_x + text_width + DETAIL_GAP, text_y),
-                        &node.data.detail,
-                        detail_color,
-                        style,
-                        None,
-                    );
+                    let detail_x = text_x + text_width + DETAIL_GAP;
+                    let room = area.right() - detail_x;
+                    if room > 0 {
+                        let detail = ellipsize_detail(font, &node.data.detail, room, style);
+                        cx.text(
+                            Point::new(detail_x, text_y),
+                            &detail,
+                            detail_color,
+                            style,
+                            None,
+                        );
+                    }
                 }
                 if hovered && hot_link {
                     let underline_y = text_y + row_height(font) - 3;
@@ -2033,6 +2106,36 @@ mod tests {
             label.width,
             bold_text + 2 * LABEL_TEXT,
             "the selection covers the full bold caption"
+        );
+    }
+
+    #[test]
+    fn details_do_not_widen_the_tree_and_are_ellipsized_with_unicode_ellipsis() {
+        const CLASSIC: &[u8] = include_bytes!("../../../../assets/fonts/wine-ms-sans-serif.bvf");
+        let font = crate::Font::from_bytes(CLASSIC).expect("the Classic strike");
+        let mut tree = TreeView::<u8>::new();
+        let plain = tree.add_root(TreeNode::new("Item"));
+        let with_detail = tree
+            .add_root(TreeNode::new("Item").detail("A very long detail that would widen the tree"));
+        let caption_width = tree.content_width(Some(&font));
+        tree.set_detail(plain, "");
+        tree.set_detail(with_detail, "");
+        assert_eq!(
+            caption_width,
+            tree.content_width(Some(&font)),
+            "details never widen the horizontal scroll range"
+        );
+        let style = TextStyle::default();
+        let cut = ellipsize_detail(Some(&font), "A very long detail", 60, style);
+        assert!(
+            cut.ends_with('\u{2026}'),
+            "cut detail ends with an ellipsis: {cut:?}"
+        );
+        assert!(measure(Some(&font), &cut, style).width <= 60);
+        assert_eq!(
+            ellipsize_detail(Some(&font), "short", 200, style),
+            "short",
+            "a detail that fits is untouched"
         );
     }
 
