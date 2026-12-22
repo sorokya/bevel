@@ -4012,11 +4012,6 @@ impl<M: Send + 'static> Ui<M> {
                     self.set_focus(form, Some(id), FocusReason::Keyboard);
                 }
             }
-            Notify::FocusNext => {
-                if let Some(next) = self.next_tab_stop(form, Some(id), false) {
-                    self.set_focus(form, Some(next), FocusReason::Keyboard);
-                }
-            }
             Notify::Page | Notify::PageFocus | Notify::PageAndControl => {
                 let page = crate::layout::sync_pages(&mut self.widgets, id);
                 self.invalidate(form);

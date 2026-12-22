@@ -30,11 +30,16 @@ Ctrl+Tab and Ctrl+Shift+Tab for the app's document switching in a docked editor.
 
 Grids and property grids do not consume Tab for cell navigation by default: arrow keys move
 between cells, Enter or F2 edits, and Tab leaves the grid for the next control. A grid with
-`entry_mode(true)` works like a spreadsheet instead: Tab and Shift+Tab move between cells, Enter
-commits and moves down, Tab past the last cell or Down on the last row calls `on_append_row`, Esc
-closes the cell editor and then calls `on_escape` (or moves focus to the next control), and
-Ctrl+D, Alt+Up/Down and Insert call the row callbacks. `on_append_row` lets the app add a row,
-focus its first cell and open its picker.
+`entry_mode(true)` works like a spreadsheet instead: Tab and Shift+Tab move between editable
+cells (skipping read-only columns), Enter commits and moves down, Tab past the last editable cell
+or Down on the last row calls `on_append_row`, and Shift+Tab on the first editable cell leaves the
+grid backwards. An empty grid leaves on Tab and Shift+Tab; Down and Insert call `on_append_row` /
+`on_insert_row`. Esc closes the cell editor and then calls `on_escape`; without `on_escape` a
+modal grid lets the dialog's Cancel button handle Esc, while Enter still activates a modal default
+button when no cell editor is open. Ctrl+D, Alt+Up/Down and Insert call the row callbacks.
+`on_append_row` lets the app add a row, focus its first cell and open its picker. A column divider
+reports `on_column_resized(col, width)` when the drag ends; double-clicking the divider calls
+`on_column_autosize(col)`.
 
 ```rust,ignore
 let mut form = ui.form().caption("Options").size(320, 140);

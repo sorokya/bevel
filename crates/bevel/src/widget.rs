@@ -719,11 +719,6 @@ impl<'a, M> EventCx<'a, M> {
         self.popup = Some(crate::popup::PopupRequest::Close);
     }
 
-    /// Moves focus from this widget to the next tab stop in its focus scope.
-    pub(crate) fn focus_next(&mut self) {
-        self.notify = Some(Notify::FocusNext);
-    }
-
     /// Repaints the widget's popup.
     pub(crate) fn redraw_popup(&mut self) {
         if self.popup.is_none() {
@@ -794,8 +789,6 @@ pub enum Notify {
     DockActivate,
     /// A button with a modal result was clicked: close its modal form with it.
     ModalResult(crate::dialog::ModalResult),
-    /// Leave the focused widget for the next tab stop in its focus scope.
-    FocusNext,
     /// An MDI child's frame or content sent an event to its host.
     Mdi(crate::widgets::mdi::MdiEvent),
 }

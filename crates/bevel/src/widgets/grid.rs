@@ -320,6 +320,7 @@ pub struct Grid<M> {
     on_expander: Option<Box<dyn Fn(usize) -> M>>,
     on_header_click: Option<Box<dyn Fn(usize) -> M>>,
     on_column_resized: Option<Box<dyn Fn(usize, i32) -> M>>,
+    on_column_autosize: Option<Box<dyn Fn(usize) -> M>>,
     on_context_menu: Option<ContextMenuCallback<M>>,
     on_app_edit: Option<AppEditCallback<M>>,
     on_app_edit_text: Option<AppEditTextCallback<M>>,
@@ -396,6 +397,7 @@ impl<M: 'static> Grid<M> {
             on_expander: None,
             on_header_click: None,
             on_column_resized: None,
+            on_column_autosize: None,
             on_context_menu: None,
             on_app_edit: None,
             on_app_edit_text: None,
@@ -537,9 +539,16 @@ impl<M: 'static> Grid<M> {
         self
     }
 
-    /// Sends `message(col, width)` while a column divider is dragged.
+    /// Sends `message(col, width)` when a column divider drag ends.
     pub fn on_column_resized(mut self, message: impl Fn(usize, i32) -> M + 'static) -> Self {
         self.on_column_resized = Some(Box::new(message));
+        self
+    }
+
+    /// Sends `message(col)` when the user double-clicks a column divider to let that
+    /// column go back to autosize.
+    pub fn on_column_autosize(mut self, message: impl Fn(usize) -> M + 'static) -> Self {
+        self.on_column_autosize = Some(Box::new(message));
         self
     }
 
@@ -1453,36 +1462,62 @@ impl<M: 'static> Grid<M> {
         }
     }
 
-    /// Moves one cell with Tab / Shift+Tab in entry mode, asking the app for a new row when
-    /// Tab leaves the last cell.
-    fn entry_tab(&mut self, shift: bool, cx: &mut EventCx<'_, M>) {
-        if self.rows() == 0 || self.cols() == 0 {
-            if !shift {
-                self.emit_append_row(cx);
+    fn column_read_only(&self, col: usize) -> bool {
+        matches!(
+            self.columns.get(col).map(|column| &column.edit),
+            Some(GridEdit::None)
+        )
+    }
+
+    fn has_editable_columns(&self) -> bool {
+        self.columns
+            .iter()
+            .any(|column| !matches!(column.edit, GridEdit::None))
+    }
+
+    fn next_entry_cell(&self, row: usize, col: usize) -> Option<(usize, usize)> {
+        let cols = self.cols();
+        for r in row..self.rows() {
+            let start = if r == row { col + 1 } else { 0 };
+            for c in start..cols {
+                if !self.column_read_only(c) {
+                    return Some((r, c));
+                }
             }
+        }
+        None
+    }
+
+    fn previous_entry_cell(&self, row: usize, col: usize) -> Option<(usize, usize)> {
+        if row >= self.rows() || self.cols() == 0 {
+            return None;
+        }
+        for r in (0..=row).rev() {
+            let end = if r == row { col } else { self.cols() };
+            for c in (0..end).rev() {
+                if !self.column_read_only(c) {
+                    return Some((r, c));
+                }
+            }
+        }
+        None
+    }
+
+    /// Moves to the next editable cell with Tab / Shift+Tab in entry mode, asking the
+    /// app for a new row when Tab leaves the last editable cell.
+    fn entry_tab(&mut self, shift: bool, cx: &mut EventCx<'_, M>) {
+        if self.rows() == 0 || self.cols() == 0 || !self.has_editable_columns() {
             return;
         }
         let (row, col) = self.caret.unwrap_or((0, 0));
-        let last_row = self.rows() - 1;
-        let last_col = self.cols() - 1;
         if !shift {
-            if row == last_row && col == last_col {
+            if let Some((row, col)) = self.next_entry_cell(row, col) {
+                self.move_caret(row, col, false, cx);
+            } else {
                 self.emit_append_row(cx);
-                return;
             }
-            let next = if col < last_col {
-                (row, col + 1)
-            } else {
-                (row + 1, 0)
-            };
-            self.move_caret(next.0, next.1, false, cx);
-        } else if row > 0 || col > 0 {
-            let previous = if col > 0 {
-                (row, col - 1)
-            } else {
-                (row - 1, last_col)
-            };
-            self.move_caret(previous.0, previous.1, false, cx);
+        } else if let Some((row, col)) = self.previous_entry_cell(row, col) {
+            self.move_caret(row, col, false, cx);
         }
     }
 }
@@ -1661,14 +1696,25 @@ impl<M: 'static> WidgetImpl<M> for Grid<M> {
             keys_first: false,
             arrows: true,
             chars: true,
-            all_keys: self.editing.is_some() || self.entry_mode,
+            all_keys: self.editing.is_some(),
             enter: false,
             tabs: self.entry_mode,
         }
     }
 
     fn takes_tab(&self, shift: bool) -> bool {
-        self.entry_mode || (self.wants().tabs && !shift)
+        if !self.entry_mode {
+            return self.wants().tabs && !shift;
+        }
+        if self.rows() == 0 || self.cols() == 0 || !self.has_editable_columns() {
+            return false;
+        }
+        if shift {
+            let (row, col) = self.caret.unwrap_or((0, 0));
+            self.previous_entry_cell(row, col).is_some()
+        } else {
+            true
+        }
     }
 
     fn has_caret(&self) -> bool {
@@ -2145,10 +2191,18 @@ impl<M: 'static> WidgetImpl<M> for Grid<M> {
                 if let Some(column) = self.columns.get_mut(col) {
                     column.width = width;
                 }
+                self.sync(font, &metrics);
+            }
+            if let Some(HeaderAction::ResizeEnd(col)) = action {
+                let width = self.columns.get(col).map_or(0, GridColumn::get_width);
                 if let Some(message) = &self.on_column_resized {
                     cx.emit(message(col, width));
                 }
-                self.sync(font, &metrics);
+            }
+            if let Some(HeaderAction::AutoSize(col)) = action
+                && let Some(message) = &self.on_column_autosize
+            {
+                cx.emit(message(col));
             }
             return;
         }
@@ -2373,10 +2427,9 @@ impl<M: 'static> WidgetImpl<M> for Grid<M> {
                     let (row, col) = self.caret.unwrap_or((0, 0));
                     let message = make(row, col);
                     cx.emit(message);
-                } else {
-                    cx.focus_next();
+                    return true;
                 }
-                return true;
+                return false;
             }
             if m.alt
                 && !m.ctrl
