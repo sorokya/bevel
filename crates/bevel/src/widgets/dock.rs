@@ -5876,6 +5876,9 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
     fn dialog_key(&mut self, event: &KeyEvent, cx: &mut EventCx<'_, M>) -> bool {
         let m = event.modifiers;
         if !event.pressed {
+            if event.key == Key::Control {
+                self.doc_cycle = None;
+            }
             return false;
         }
         if event.key == Key::Escape && self.drag.reorder {

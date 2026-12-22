@@ -122,10 +122,9 @@ impl<M: Send + 'static> Ui<M> {
             .get(form)
             .is_some_and(|form| form.accelerators_first);
 
-        // Containers of the focused widget see some keys first: Ctrl+Tab for page controls.
-        if event.pressed
-            && let Some(focus) = focus
-        {
+        // Containers of the focused widget see some keys first: Ctrl+Tab for page controls,
+        // and key releases so a dock can end a held-modifier sequence.
+        if let Some(focus) = focus {
             let ancestry: Vec<WidgetId> = std::iter::successors(Some(focus), |id| {
                 self.widgets.get(*id).and_then(|e| e.parent)
             })
@@ -136,7 +135,9 @@ impl<M: Send + 'static> Ui<M> {
                         .with_widget(id, |widget, cx| widget.dialog_key(event, cx))
                         .unwrap_or(false)
                 {
-                    self.show_focus_cues(form);
+                    if event.pressed {
+                        self.show_focus_cues(form);
+                    }
                     return;
                 }
             }

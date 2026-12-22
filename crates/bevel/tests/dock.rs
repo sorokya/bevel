@@ -1533,6 +1533,30 @@ fn the_active_files_menu_activates_a_hidden_document_and_scrolls_to_it() {
 }
 
 #[test]
+fn ctrl_tab_sequence_ends_when_ctrl_is_released() {
+    let mut h = tab_harness();
+    let host = h.app().host;
+    let docs = h.app().docs.clone();
+    h.ui().activate_panel(docs[1]);
+    h.ui().activate_panel(docs[2]);
+    h.ui().focus(host);
+    h.key_down(Key::Control, Modifiers::CTRL);
+    h.press_key(Key::Tab, Modifiers::CTRL);
+    assert_eq!(
+        h.ui()[host].active_document_id(),
+        Some("doc1"),
+        "Ctrl+Tab picks the previous document"
+    );
+    h.key_up(Key::Control, Modifiers::NONE);
+    h.press_key(Key::Tab, Modifiers::CTRL);
+    assert_eq!(
+        h.ui()[host].active_document_id(),
+        Some("doc2"),
+        "after Ctrl is released, Ctrl+Tab returns to the previous document again"
+    );
+}
+
+#[test]
 fn ctrl_tab_walks_the_most_recently_used_order() {
     let mut h = tab_harness();
     let host = h.app().host;

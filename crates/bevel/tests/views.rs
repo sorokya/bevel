@@ -255,6 +255,57 @@ fn labels_edit_in_place() {
 }
 
 #[test]
+fn ctrl_and_shift_select_multiple_tree_rows() {
+    let mut h = harness();
+    let tree = h.app().tree;
+    // Expand My Computer, then Disk (C:) so its two folders are visible.
+    h.click(tree_row(&h, 8, 0));
+    h.click(tree_row(&h, 27, 2));
+    h.click(tree_row(&h, 80, 3));
+    let first = h.ui()[tree].selection().expect("selected row");
+    assert_eq!(h.ui()[tree].caption(first), Some("Program Files"));
+
+    // Ctrl+click adds another row; Ctrl+click again removes it.
+    h.hold(Modifiers::CTRL);
+    h.click(tree_row(&h, 80, 4));
+    h.hold(Modifiers::NONE);
+    let selected = h.ui()[tree].selected_nodes();
+    assert_eq!(selected.len(), 2, "Ctrl+click adds to the selection");
+    assert_eq!(h.ui()[tree].caption(selected[1]), Some("Windows"));
+    h.hold(Modifiers::CTRL);
+    h.click(tree_row(&h, 80, 4));
+    h.hold(Modifiers::NONE);
+    assert_eq!(
+        h.ui()[tree].selected_nodes(),
+        vec![first],
+        "Ctrl+click toggles the row off"
+    );
+
+    // Shift+click selects the visible range from the anchor.
+    h.click(tree_row(&h, 80, 1));
+    h.hold(Modifiers::SHIFT);
+    h.click(tree_row(&h, 80, 4));
+    h.hold(Modifiers::NONE);
+    let range = h.ui()[tree].selected_nodes();
+    assert_eq!(range.len(), 4, "Shift+click selects the range");
+    assert_eq!(h.ui()[tree].caption(range[0]), Some("Floppy (A:)"));
+    assert_eq!(h.ui()[tree].caption(range[3]), Some("Windows"));
+    assert_eq!(
+        h.ui()[tree].selection(),
+        range.last().copied(),
+        "the clicked row is the primary selection"
+    );
+
+    // Ctrl+A selects every visible row.
+    h.focus_widget(tree);
+    h.press_key(Key::Char('a'), Modifiers::CTRL);
+    assert_eq!(
+        h.ui()[tree].selected_nodes().len(),
+        h.ui()[tree].visible_nodes().len()
+    );
+}
+
+#[test]
 fn a_double_click_expands() {
     let mut h = harness();
     let tree = h.app().tree;
