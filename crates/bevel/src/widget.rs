@@ -719,6 +719,11 @@ impl<'a, M> EventCx<'a, M> {
         self.popup = Some(crate::popup::PopupRequest::Close);
     }
 
+    /// Moves focus from this widget to the next tab stop in its focus scope.
+    pub(crate) fn focus_next(&mut self) {
+        self.notify = Some(Notify::FocusNext);
+    }
+
     /// Repaints the widget's popup.
     pub(crate) fn redraw_popup(&mut self) {
         if self.popup.is_none() {
@@ -789,6 +794,8 @@ pub enum Notify {
     DockActivate,
     /// A button with a modal result was clicked: close its modal form with it.
     ModalResult(crate::dialog::ModalResult),
+    /// Leave the focused widget for the next tab stop in its focus scope.
+    FocusNext,
     /// An MDI child's frame or content sent an event to its host.
     Mdi(crate::widgets::mdi::MdiEvent),
 }
@@ -1319,6 +1326,12 @@ pub(crate) mod sealed {
         /// tab captions.
         fn dialog_char(&mut self, _c: char, _cx: &mut EventCx<'_, M>) -> bool {
             false
+        }
+        /// Whether Tab with `shift` held should be offered to this widget instead of moving
+        /// focus. By default `Wants::tabs` only claims plain Tab; controls such as an
+        /// entry-mode grid claim Shift+Tab too.
+        fn takes_tab(&self, shift: bool) -> bool {
+            self.wants().tabs && !shift
         }
         /// The pointer's shape at `point` (widget-relative).
         fn cursor(&self, _point: crate::geometry::Point) -> super::Cursor {

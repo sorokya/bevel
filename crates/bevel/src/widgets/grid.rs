@@ -310,6 +310,10 @@ pub struct Grid<M> {
     /// Optional per-row text indents and tree-style +/- boxes in the first column.
     row_details: Vec<GridRowDetail>,
     sort: Option<(usize, bool)>,
+    /// Spreadsheet-style entry mode: Tab/Shift+Tab move cells, Enter commits and moves
+    /// down, Tab past the last cell or Down on the last row asks for a new row, Esc closes
+    /// the editor then leaves the grid, and row shortcuts are reported to the app.
+    entry_mode: bool,
     on_select: Option<Box<dyn Fn(usize, usize) -> M>>,
     on_edit: Option<EditCallback<M>>,
     on_activate: Option<Box<dyn Fn(usize, usize) -> M>>,
@@ -319,6 +323,11 @@ pub struct Grid<M> {
     on_context_menu: Option<ContextMenuCallback<M>>,
     on_app_edit: Option<AppEditCallback<M>>,
     on_app_edit_text: Option<AppEditTextCallback<M>>,
+    on_append_row: Option<Box<dyn Fn() -> M>>,
+    on_insert_row: Option<Box<dyn Fn() -> M>>,
+    on_duplicate_row: Option<Box<dyn Fn() -> M>>,
+    on_move_row: Option<Box<dyn Fn(i32) -> M>>,
+    on_escape: Option<Box<dyn Fn(usize, usize) -> M>>,
 }
 
 impl<M> std::fmt::Debug for Grid<M> {
@@ -380,6 +389,7 @@ impl<M: 'static> Grid<M> {
             insert_row: None,
             row_details: Vec::new(),
             sort: None,
+            entry_mode: false,
             on_select: None,
             on_edit: None,
             on_activate: None,
@@ -389,6 +399,11 @@ impl<M: 'static> Grid<M> {
             on_context_menu: None,
             on_app_edit: None,
             on_app_edit_text: None,
+            on_append_row: None,
+            on_insert_row: None,
+            on_duplicate_row: None,
+            on_move_row: None,
+            on_escape: None,
         };
         grid.hscroll.line = H_LINE;
         grid
@@ -557,6 +572,52 @@ impl<M: 'static> Grid<M> {
         message: impl Fn(usize, usize, Rect, String) -> M + 'static,
     ) -> Self {
         self.on_app_edit_text = Some(Box::new(message));
+        self
+    }
+
+    /// Enables spreadsheet-style entry mode: Tab and Shift+Tab move between cells, Enter
+    /// commits and moves down, Tab past the last cell or Down on the last row asks for a
+    /// new row, Esc closes the cell editor then leaves the grid, and Ctrl+D / Alt+Up /
+    /// Alt+Down / Insert report row commands. Off by default.
+    pub fn entry_mode(mut self, entry_mode: bool) -> Self {
+        self.entry_mode = entry_mode;
+        self
+    }
+
+    /// Enables or disables spreadsheet-style entry mode silently.
+    pub fn set_entry_mode(&mut self, entry_mode: bool) {
+        self.entry_mode = entry_mode;
+    }
+
+    /// Sends a message when Tab past the last cell or Down on the last row asks for a new
+    /// row in entry mode.
+    pub fn on_append_row(mut self, message: impl Fn() -> M + 'static) -> Self {
+        self.on_append_row = Some(Box::new(message));
+        self
+    }
+
+    /// Sends a message when Insert is pressed in entry mode.
+    pub fn on_insert_row(mut self, message: impl Fn() -> M + 'static) -> Self {
+        self.on_insert_row = Some(Box::new(message));
+        self
+    }
+
+    /// Sends a message when Ctrl+D is pressed in entry mode.
+    pub fn on_duplicate_row(mut self, message: impl Fn() -> M + 'static) -> Self {
+        self.on_duplicate_row = Some(Box::new(message));
+        self
+    }
+
+    /// Sends `message(delta)` when Alt+Up or Alt+Down is pressed in entry mode.
+    pub fn on_move_row(mut self, message: impl Fn(i32) -> M + 'static) -> Self {
+        self.on_move_row = Some(Box::new(message));
+        self
+    }
+
+    /// Sends `message(row, col)` when Esc is pressed while no cell editor is open in entry
+    /// mode. Without this callback the grid moves focus to the next control itself.
+    pub fn on_escape(mut self, message: impl Fn(usize, usize) -> M + 'static) -> Self {
+        self.on_escape = Some(Box::new(message));
         self
     }
 
@@ -872,6 +933,34 @@ impl<M: 'static> Grid<M> {
         if let Some(cell) = cell {
             self.ensure_visible(cell);
         }
+    }
+
+    /// Selects the block from `start` to `end` and puts the caret at `end`, scrolling it
+    /// into view. Both corners are clamped to the grid. No message.
+    pub fn select_range(&mut self, start: (usize, usize), end: (usize, usize)) {
+        let (rows, cols) = (self.rows(), self.cols());
+        if rows == 0 || cols == 0 {
+            self.caret = None;
+            self.anchor = None;
+            return;
+        }
+        let clamp = |(row, col): (usize, usize)| (row.min(rows - 1), col.min(cols - 1));
+        let start = clamp(start);
+        let end = clamp(end);
+        self.anchor = Some(start);
+        self.caret = Some(end);
+        self.ensure_visible(end);
+    }
+
+    /// The cell's rectangle in widget coordinates for the current scroll position.
+    pub fn cell_bounds(&self, row: usize, col: usize) -> Option<Rect> {
+        if row >= self.rows() || col >= self.cols() {
+            return None;
+        }
+        let font = self.cached_font.borrow().clone();
+        let metrics = self.cached_metrics.get();
+        let layout = self.layout(font.as_ref(), &metrics);
+        Some(self.cell_rect(layout.cells, row, col))
     }
 
     /// The horizontal scroll offset in pixels, from the left edge of the first column.
@@ -1300,7 +1389,7 @@ impl<M: 'static> Grid<M> {
             return;
         };
         <Edit<M> as WidgetImpl<M>>::focus(&mut self.editor, false, false, cx);
-        let text = self.editor.text().to_owned();
+        let text = sanitize_cell_text(self.editor.text());
         if text != editing.original {
             if let Cells::Owned(rows) = &mut self.cells
                 && let Some(cells) = rows.get_mut(editing.row)
@@ -1353,12 +1442,66 @@ impl<M: 'static> Grid<M> {
             None
         }
     }
+
+    fn emit_append_row(&mut self, cx: &mut EventCx<'_, M>) -> bool {
+        if let Some(make) = &self.on_append_row {
+            let message = make();
+            cx.emit(message);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Moves one cell with Tab / Shift+Tab in entry mode, asking the app for a new row when
+    /// Tab leaves the last cell.
+    fn entry_tab(&mut self, shift: bool, cx: &mut EventCx<'_, M>) {
+        if self.rows() == 0 || self.cols() == 0 {
+            if !shift {
+                self.emit_append_row(cx);
+            }
+            return;
+        }
+        let (row, col) = self.caret.unwrap_or((0, 0));
+        let last_row = self.rows() - 1;
+        let last_col = self.cols() - 1;
+        if !shift {
+            if row == last_row && col == last_col {
+                self.emit_append_row(cx);
+                return;
+            }
+            let next = if col < last_col {
+                (row, col + 1)
+            } else {
+                (row + 1, 0)
+            };
+            self.move_caret(next.0, next.1, false, cx);
+        } else if row > 0 || col > 0 {
+            let previous = if col > 0 {
+                (row, col - 1)
+            } else {
+                (row - 1, last_col)
+            };
+            self.move_caret(previous.0, previous.1, false, cx);
+        }
+    }
 }
 
 impl<M: 'static> Default for Grid<M> {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// A grid cell is a single line: tabs and line breaks never enter its text.
+fn sanitize_cell_text(text: &str) -> String {
+    text.chars()
+        .filter_map(|ch| match ch {
+            '\t' => Some(' '),
+            '\r' | '\n' => None,
+            other => Some(other),
+        })
+        .collect()
 }
 
 /// Whether a check cell's text counts as checked.
@@ -1518,10 +1661,14 @@ impl<M: 'static> WidgetImpl<M> for Grid<M> {
             keys_first: false,
             arrows: true,
             chars: true,
-            all_keys: self.editing.is_some(),
+            all_keys: self.editing.is_some() || self.entry_mode,
             enter: false,
-            tabs: false,
+            tabs: self.entry_mode,
         }
+    }
+
+    fn takes_tab(&self, shift: bool) -> bool {
+        self.entry_mode || (self.wants().tabs && !shift)
     }
 
     fn has_caret(&self) -> bool {
@@ -2130,7 +2277,11 @@ impl<M: 'static> WidgetImpl<M> for Grid<M> {
     }
 
     fn key(&mut self, event: &KeyEvent, cx: &mut EventCx<'_, M>) -> bool {
-        if !event.pressed || event.modifiers.alt && event.key != Key::Down {
+        if !event.pressed
+            || (event.modifiers.alt
+                && event.key != Key::Down
+                && !(self.entry_mode && event.key == Key::Up))
+        {
             return false;
         }
         let metrics = cx.metrics;
@@ -2144,7 +2295,22 @@ impl<M: 'static> WidgetImpl<M> for Grid<M> {
 
         if self.editing.is_some() {
             if m.alt && event.key == Key::Down {
+                if self.entry_mode
+                    && let Some(make) = &self.on_move_row
+                {
+                    let message = make(1);
+                    cx.emit(message);
+                    return true;
+                }
                 self.open_choices(cx);
+                return true;
+            }
+            if self.entry_mode && m.alt && event.key == Key::Up {
+                self.commit(cx);
+                if let Some(make) = &self.on_move_row {
+                    let message = make(-1);
+                    cx.emit(message);
+                }
                 return true;
             }
             if m.command() && event.key == Key::Char('a') {
@@ -2153,8 +2319,19 @@ impl<M: 'static> WidgetImpl<M> for Grid<M> {
                 return true;
             }
             match event.key {
+                Key::Tab if self.entry_mode && !m.ctrl && !m.alt && !m.logo => {
+                    self.commit(cx);
+                    self.entry_tab(m.shift, cx);
+                    return true;
+                }
                 Key::Enter => {
                     self.commit(cx);
+                    if self.entry_mode {
+                        let (row, col) = self.caret.unwrap_or((row, col));
+                        if row < last_row {
+                            self.move_caret(row + 1, col, false, cx);
+                        }
+                    }
                     return true;
                 }
                 Key::Escape => {
@@ -2162,7 +2339,11 @@ impl<M: 'static> WidgetImpl<M> for Grid<M> {
                     return true;
                 }
                 Key::Up | Key::Down | Key::PageUp | Key::PageDown if !m.alt => {
+                    let at_last = event.key == Key::Down && row >= last_row;
                     self.commit(cx);
+                    if self.entry_mode && at_last && !m.shift && self.emit_append_row(cx) {
+                        return true;
+                    }
                     let target = match event.key {
                         Key::Up => row.saturating_sub(1),
                         Key::Down => (row + 1).min(last_row),
@@ -2179,6 +2360,59 @@ impl<M: 'static> WidgetImpl<M> for Grid<M> {
                 cx.request_redraw();
             }
             return handled;
+        }
+
+        if self.entry_mode {
+            if event.key == Key::Tab && !m.ctrl && !m.alt && !m.logo {
+                self.entry_tab(m.shift, cx);
+                return true;
+            }
+            if event.key == Key::Escape && !m.ctrl && !m.alt && !m.logo {
+                if let Some(make) = &self.on_escape {
+                    let (row, col) = self.caret.unwrap_or((0, 0));
+                    let message = make(row, col);
+                    cx.emit(message);
+                } else {
+                    cx.focus_next();
+                }
+                return true;
+            }
+            if m.alt
+                && !m.ctrl
+                && !m.logo
+                && matches!(event.key, Key::Up | Key::Down)
+                && let Some(make) = &self.on_move_row
+            {
+                let delta = if event.key == Key::Up { -1 } else { 1 };
+                let message = make(delta);
+                cx.emit(message);
+                return true;
+            }
+            if m.command()
+                && event.key == Key::Char('d')
+                && let Some(make) = &self.on_duplicate_row
+            {
+                let message = make();
+                cx.emit(message);
+                return true;
+            }
+            if event.key == Key::Insert
+                && !m.ctrl
+                && !m.alt
+                && !m.logo
+                && let Some(make) = &self.on_insert_row
+            {
+                let message = make();
+                cx.emit(message);
+                return true;
+            }
+            if event.key == Key::Down && !m.shift && !m.alt && !m.ctrl && !m.logo {
+                let at_last =
+                    self.rows() == 0 || self.caret.is_none_or(|(r, _)| r + 1 >= self.rows());
+                if at_last && self.emit_append_row(cx) {
+                    return true;
+                }
+            }
         }
 
         if self.rows() == 0 || self.cols() == 0 {

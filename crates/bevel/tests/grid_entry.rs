@@ -1,0 +1,165 @@
+//! Spreadsheet-style entry mode for Grid: Tab/Shift+Tab between cells, Enter commits and
+//! moves down, Tab past the last cell or Down on the last row asks for a new row, Esc
+//! cancels editing then leaves the grid, and row shortcuts are reported to the app.
+#![cfg(not(target_arch = "wasm32"))]
+
+use bevel::{Application, Button, Grid, GridColumn, Handle, Key, Modifiers, Ui, testing::Harness};
+
+const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
+
+#[derive(Debug, Clone, PartialEq)]
+enum Msg {
+    Append,
+    Insert,
+    Duplicate,
+    Move(i32),
+    Escape(usize, usize),
+}
+
+struct EntryApp {
+    grid: Handle<Grid<Msg>>,
+    other: Handle<Button<Msg>>,
+    log: Vec<Msg>,
+}
+
+impl Application for EntryApp {
+    type Message = Msg;
+
+    fn init(ui: &mut Ui<Msg>) -> Self {
+        ui.set_font(bevel::Font::from_bytes(FONT).expect("the bundled font is valid"));
+        let mut form = ui.form().caption("Entry").position(4, 4).size(400, 220);
+        let mut grid = Grid::new()
+            .bounds(8, 8, 360, 120)
+            .row_height(24)
+            .entry_mode(true)
+            .on_append_row(|| Msg::Append)
+            .on_insert_row(|| Msg::Insert)
+            .on_duplicate_row(|| Msg::Duplicate)
+            .on_move_row(Msg::Move)
+            .on_escape(|row, col| Msg::Escape(row, col));
+        grid = grid
+            .column(GridColumn::new("Name").width(130))
+            .column(GridColumn::new("Value").width(70));
+        grid.set_cells((0..2).map(|row| vec![format!("Name {row}"), format!("{}", row * 10)]));
+        let grid = form.add(grid);
+        let other = form.add(Button::new("After"));
+        EntryApp {
+            grid,
+            other,
+            log: Vec::new(),
+        }
+    }
+
+    fn update(&mut self, message: Msg, _ui: &mut Ui<Msg>) {
+        self.log.push(message);
+    }
+}
+
+fn harness() -> Harness<EntryApp> {
+    Harness::new(420, 260).expect("a GPU adapter")
+}
+
+#[test]
+fn tab_and_shift_tab_walk_cells_and_past_last_asks_for_a_row() {
+    let mut h = harness();
+    let grid = h.app().grid;
+    h.focus_widget(grid);
+    h.press_key(Key::Tab, Modifiers::NONE);
+    assert_eq!(h.ui()[grid].caret(), Some((0, 1)));
+    h.press_key(Key::Tab, Modifiers::NONE);
+    assert_eq!(h.ui()[grid].caret(), Some((1, 0)));
+    h.press_key(Key::Tab, Modifiers::SHIFT);
+    assert_eq!(h.ui()[grid].caret(), Some((0, 1)));
+    h.press_key(Key::Tab, Modifiers::NONE);
+    h.press_key(Key::Tab, Modifiers::NONE);
+    assert_eq!(h.ui()[grid].caret(), Some((1, 1)));
+    h.press_key(Key::Tab, Modifiers::NONE);
+    assert!(
+        h.app().log.contains(&Msg::Append),
+        "Tab past the last cell appends"
+    );
+    assert!(h.has_focus(grid), "the grid keeps focus while appending");
+    h.ui()[grid].select(Some((1, 0)));
+    h.press_key(Key::Down, Modifiers::NONE);
+    assert_eq!(
+        h.app().log.iter().filter(|m| **m == Msg::Append).count(),
+        2,
+        "Down on the last row appends"
+    );
+}
+
+#[test]
+fn enter_commits_and_moves_down() {
+    let mut h = harness();
+    let grid = h.app().grid;
+    h.focus_widget(grid);
+    h.press_key(Key::Tab, Modifiers::NONE);
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert_eq!(h.ui()[grid].editing(), Some((0, 1)));
+    h.type_text("42");
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert_eq!(h.ui()[grid].editing(), None);
+    assert_eq!(h.ui()[grid].cell(0, 1), "42");
+    assert_eq!(h.ui()[grid].caret(), Some((1, 1)));
+}
+
+#[test]
+fn escape_cancels_edit_then_leaves_the_grid() {
+    let mut h = harness();
+    let grid = h.app().grid;
+    h.focus_widget(grid);
+    h.press_key(Key::F(2), Modifiers::NONE);
+    h.type_text("changed");
+    h.press_key(Key::Escape, Modifiers::NONE);
+    assert_eq!(h.ui()[grid].editing(), None);
+    assert_eq!(h.ui()[grid].cell(0, 0), "Name 0");
+    assert!(
+        h.app().log.is_empty(),
+        "the first Esc only closes the cell editor"
+    );
+    assert!(h.has_focus(grid));
+    h.press_key(Key::Escape, Modifiers::NONE);
+    assert_eq!(h.app().log.last(), Some(&Msg::Escape(0, 0)));
+    assert!(
+        h.has_focus(grid),
+        "the app decides whether Esc leaves the grid"
+    );
+}
+
+#[test]
+fn row_shortcuts_report_to_the_app() {
+    let mut h = harness();
+    let grid = h.app().grid;
+    h.focus_widget(grid);
+    h.press_key(Key::Down, Modifiers::ALT);
+    assert_eq!(h.app().log.last(), Some(&Msg::Move(1)));
+    h.press_key(Key::Up, Modifiers::ALT);
+    assert_eq!(h.app().log.last(), Some(&Msg::Move(-1)));
+    h.press_key(Key::Char('d'), Modifiers::CTRL);
+    assert_eq!(h.app().log.last(), Some(&Msg::Duplicate));
+    h.press_key(Key::Insert, Modifiers::NONE);
+    assert_eq!(h.app().log.last(), Some(&Msg::Insert));
+}
+
+#[test]
+fn editing_a_text_cell_drops_tabs_and_line_breaks() {
+    let mut h = harness();
+    let grid = h.app().grid;
+    h.focus_widget(grid);
+    h.press_key(Key::F(2), Modifiers::NONE);
+    h.type_text("a\tb\nc");
+    h.press_key(Key::Enter, Modifiers::NONE);
+    let text = h.ui()[grid].cell(0, 0);
+    assert!(!text.contains('\t') && !text.contains('\n') && !text.contains('\r'));
+    assert!(text.contains('a') && text.contains('b') && text.contains('c'));
+}
+
+#[test]
+fn select_range_selects_a_block() {
+    let mut h = harness();
+    let grid = h.app().grid;
+    h.ui()[grid].select_range((0, 0), (1, 1));
+    assert_eq!(h.ui()[grid].selection(), Some(((0, 0), (1, 1))));
+    assert_eq!(h.ui()[grid].caret(), Some((1, 1)));
+    let _ = h.app().other;
+}

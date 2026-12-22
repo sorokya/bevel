@@ -28,8 +28,13 @@ it was already active, so the app can move focus into it. `Ui::focus_first_in(ha
 focus to the first tab stop inside a container. `PageControl::ctrl_tab_pages(false)` leaves
 Ctrl+Tab and Ctrl+Shift+Tab for the app's document switching in a docked editor.
 
-Grids and property grids no longer consume Tab for cell navigation: arrow keys move between
-cells, Enter or F2 edits, and Tab leaves the grid for the next control.
+Grids and property grids do not consume Tab for cell navigation by default: arrow keys move
+between cells, Enter or F2 edits, and Tab leaves the grid for the next control. A grid with
+`entry_mode(true)` works like a spreadsheet instead: Tab and Shift+Tab move between cells, Enter
+commits and moves down, Tab past the last cell or Down on the last row calls `on_append_row`, Esc
+closes the cell editor and then calls `on_escape` (or moves focus to the next control), and
+Ctrl+D, Alt+Up/Down and Insert call the row callbacks. `on_append_row` lets the app add a row,
+focus its first cell and open its picker.
 
 ```rust,ignore
 let mut form = ui.form().caption("Options").size(320, 140);
