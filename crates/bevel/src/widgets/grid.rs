@@ -2295,11 +2295,12 @@ impl<M: 'static> WidgetImpl<M> for Grid<M> {
 
         if self.editing.is_some() {
             if m.alt && event.key == Key::Down {
-                if self.entry_mode
-                    && let Some(make) = &self.on_move_row
-                {
-                    let message = make(1);
-                    cx.emit(message);
+                if self.entry_mode {
+                    self.commit(cx);
+                    if let Some(make) = &self.on_move_row {
+                        let message = make(1);
+                        cx.emit(message);
+                    }
                     return true;
                 }
                 self.open_choices(cx);
