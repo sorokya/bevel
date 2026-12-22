@@ -143,6 +143,10 @@ impl<M: Send + 'static> Ui<M> {
             }
         }
 
+        if event.pressed && self.form_key_first(form, event) {
+            return;
+        }
+
         if event.pressed {
             match event.key {
                 Key::Tab if plain && !(wants.tabs && !m.shift) => {
@@ -324,6 +328,20 @@ impl<M: Send + 'static> Ui<M> {
         {
             self.with_widget(id, |widget, cx| widget.text(text, cx));
         }
+    }
+
+    /// Offers `event` to the form's pre-widget `on_key_first` handler.
+    fn form_key_first(&mut self, form: FormId, event: &KeyEvent) -> bool {
+        let Some(message) = self
+            .forms
+            .get(form)
+            .and_then(|form| form.on_key_first.as_ref())
+            .and_then(|handler| handler(event))
+        else {
+            return false;
+        };
+        self.queue.push_back(message);
+        true
     }
 
     /// Offers `event` to the form's `on_key` handler, queueing a message when it handles

@@ -307,11 +307,15 @@ pub(crate) struct Form<M> {
     /// controls has the focus. It runs after the focused widget declines the key, unless
     /// `accelerators_first` is set.
     pub on_key: Option<KeyHandler<M>>,
+    /// A form-level key handler that runs before menu shortcuts and the focused widget.
+    pub on_key_first: Option<KeyHandler<M>>,
     /// Whether menu shortcuts and `on_key` run before a focused text control's keys (see
     /// [`FormBuilder::accelerators_first`]). Off by default.
     pub accelerators_first: bool,
     /// Sends a message when user input changes which widget has the focus.
     pub on_focus_change: Option<FocusChangeHandler<M>>,
+    /// Also send the focus-change message for programmatic focus changes.
+    pub notify_programmatic_focus: bool,
     /// Sends a message when a mouse Back/Forward side button is pressed over the form's
     /// client area; the bool is `true` for Forward.
     pub on_nav_button: Option<Box<dyn Fn(bool) -> M>>,
@@ -562,8 +566,10 @@ impl<M: Send + 'static> Ui<M> {
             alt_alone: false,
             on_context_menu: None,
             on_key: None,
+            on_key_first: None,
             accelerators_first: false,
             on_focus_change: None,
+            notify_programmatic_focus: false,
             on_nav_button: None,
             on_lock_keys: None,
             border: crate::frame::BorderStyle::default(),
@@ -3736,9 +3742,14 @@ impl<M: Send + 'static> Ui<M> {
         }
         self.caret_moved = true;
         self.request_redraw(form);
-        // User focus changes notify the form; programmatic sets stay silent (setters never
-        // send messages).
-        if reason != FocusReason::Program {
+        // User focus changes notify the form; programmatic sets stay silent unless the
+        // form opted in (setters never send messages by default).
+        let notify = reason != FocusReason::Program
+            || self
+                .forms
+                .get(form)
+                .is_some_and(|f| f.notify_programmatic_focus);
+        if notify {
             let message = self
                 .forms
                 .get(form)
@@ -4377,6 +4388,14 @@ impl<M: Send + 'static> FormBuilder<'_, M> {
         self
     }
 
+    /// Runs `handler` before menu shortcuts, the focused widget and [`on_key`](Self::on_key).
+    /// Use this for an app-wide key that must depend on the current focus (for example
+    /// Ctrl+Enter only inside one dock panel).
+    pub fn on_key_first(self, handler: impl Fn(&KeyEvent) -> Option<M> + 'static) -> Self {
+        self.ui.forms[self.id].on_key_first = Some(Box::new(handler));
+        self
+    }
+
     /// Runs the form's menu shortcuts and [`on_key`](Self::on_key) handler before a focused
     /// text control's keys, like Win32's `TranslateAccelerator` running before the control
     /// gets the key. Off by default: text controls keep their editing keys first.
@@ -4402,6 +4421,13 @@ impl<M: Send + 'static> FormBuilder<'_, M> {
         message: impl Fn(Option<WidgetId>, Option<WidgetId>) -> M + 'static,
     ) -> Self {
         self.ui.forms[self.id].on_focus_change = Some(Box::new(message));
+        self
+    }
+
+    /// Also sends the [`on_focus_change`](Self::on_focus_change) message when the app
+    /// changes focus programmatically (default off, keeping programmatic setters silent).
+    pub fn notify_programmatic_focus(self, notify: bool) -> Self {
+        self.ui.forms[self.id].notify_programmatic_focus = notify;
         self
     }
 
