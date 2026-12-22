@@ -30,7 +30,8 @@ fn increment_counts_clicks() {
 ## Input
 
 - Pointer: `pointer_move`, `pointer_enter`, `pointer_leave`, `pointer_down`, `pointer_up`,
-  `click`, `right_click`, `double_click`, `drag(from, to)`, `wheel` and `hwheel` (by integer
+  `click`, `right_click`, `double_click` (scripts click counts 1 and 2, independent of
+  elapsed time), `drag(from, to)`, `wheel` and `hwheel` (by integer
   notches), `wheel_notches` and `hwheel_notches` (by fractional notches for high-resolution
   wheels), `wheel_pixels` (by device pixels for smooth scrolling/touchpads) and
   `mouse_button(button, pressed)`.

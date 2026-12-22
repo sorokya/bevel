@@ -353,10 +353,17 @@ impl<A: Application> Harness<A> {
     }
 
     /// Double-clicks the left button at `point`.
+    ///
+    /// The harness scripts the click counts (1 then 2) rather than relying on wall-clock
+    /// time between the two presses, so a busy machine cannot turn it into two single
+    /// clicks.
     pub fn double_click(&mut self, point: Point) {
         self.forget_clicks();
         self.pointer_move(point);
-        for _ in 0..2 {
+        for clicks in [1, 2] {
+            if let Some(host) = self.runner.hosts.get_mut(&self.window) {
+                host.forced_click_count = Some(clicks);
+            }
             self.pointer_down();
             self.pointer_up();
         }

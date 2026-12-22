@@ -598,6 +598,50 @@ fn mouse_app() -> Harness<MouseApp> {
     Harness::new(440, 340).expect("a GPU adapter (or a software one)")
 }
 
+#[derive(Debug, Clone, PartialEq)]
+enum SlowClickMsg {
+    Changed(Option<usize>),
+    Double(usize),
+}
+
+struct SlowClickApp {
+    list: Handle<ListBox<SlowClickMsg>>,
+    log: Vec<SlowClickMsg>,
+}
+
+impl Application for SlowClickApp {
+    type Message = SlowClickMsg;
+
+    fn init(ui: &mut Ui<SlowClickMsg>) -> Self {
+        ui.set_font(bevel::Font::from_bytes(FONT).expect("valid font"));
+        let mut form = ui
+            .form()
+            .caption("Slow clicks")
+            .position(10, 10)
+            .size(300, 220);
+        let list = form.add(
+            ListBox::new()
+                .virtual_rows(10, |row| format!("Row {row}"))
+                .on_change(SlowClickMsg::Changed)
+                .on_double_click(SlowClickMsg::Double)
+                .bounds(8, 8, 180, 140),
+        );
+        Self {
+            list,
+            log: Vec::new(),
+        }
+    }
+
+    fn update(&mut self, message: SlowClickMsg, _ui: &mut Ui<SlowClickMsg>) {
+        // Simulate a busy computer where the app takes more than the system double-click
+        // time to process the first click before the second arrives.
+        if self.log.is_empty() {
+            std::thread::sleep(std::time::Duration::from_millis(600));
+        }
+        self.log.push(message);
+    }
+}
+
 // ==== Dialog navigation ======================================================================
 
 /// KB-001: Tab moves to the next tab stop in tab order and wraps at the end
@@ -1926,6 +1970,25 @@ fn mo_004_double_click_time_and_distance() {
         .filter(|m| matches!(m, MouseMsg::Double(_)))
         .count();
     assert_eq!(after, before, "600 ms is too late");
+}
+
+/// `Harness::double_click` scripts the click count, so a slow app between the two
+/// presses still receives a double click; only two real presses use the clock.
+#[test]
+fn harness_double_click_does_not_depend_on_elapsed_time() {
+    let mut h = Harness::<SlowClickApp>::new(320, 260).expect("a GPU adapter");
+    let list = h.app().list;
+    let rect = h.widget_rect(list).expect("list visible");
+    let point = Point::new(rect.x + 20, rect.y + 2 + 13 + 6);
+    h.double_click(point);
+    assert!(
+        h.app()
+            .log
+            .iter()
+            .any(|message| matches!(message, SlowClickMsg::Double(_))),
+        "slow update between clicks still produces a double click: {:?}",
+        h.app().log
+    );
 }
 
 // ==== Keyboard focus gaps ====================================================================

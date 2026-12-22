@@ -358,6 +358,8 @@ struct Host {
     modifiers: Modifiers,
     /// The last left-button press: when, where and how many clicks in a row it made.
     last_click: Option<(Instant, Point, u8)>,
+    /// Scripted click count for the next left-button press (`Harness::double_click`).
+    forced_click_count: Option<u8>,
     /// The press was the second of a double click on the system-menu icon: the release must
     /// not open the menu the first click already showed.
     icon_double: bool,
@@ -401,6 +403,7 @@ impl Host {
             maximized: None,
             modifiers: Modifiers::default(),
             last_click: None,
+            forced_click_count: None,
             icon_double: false,
             ime: None,
             wheel_rest: (0.0, 0.0),
@@ -458,6 +461,10 @@ impl Host {
     /// Counts a left-button press at `point` towards a double or triple click.
     fn count_click(&mut self, point: Point) -> u8 {
         let now = Instant::now();
+        if let Some(clicks) = self.forced_click_count.take() {
+            self.last_click = Some((now, point, clicks));
+            return clicks;
+        }
         let clicks = match self.last_click {
             Some((time, at, clicks))
                 if now.duration_since(time) <= DOUBLE_CLICK_TIME
@@ -2724,12 +2731,14 @@ impl<A: Application> Runner<A> {
             match (host, point) {
                 (Some(host), Some(point)) => {
                     let now = Instant::now();
-                    let double = host.last_click.is_some_and(|(time, at, clicks)| {
-                        now.duration_since(time) <= DOUBLE_CLICK_TIME
-                            && (point.x - at.x).abs() <= DOUBLE_CLICK_DISTANCE
-                            && (point.y - at.y).abs() <= DOUBLE_CLICK_DISTANCE
-                            && clicks % 3 != 0
-                    });
+                    let forced_double = host.forced_click_count.is_some_and(|clicks| clicks >= 2);
+                    let double = forced_double
+                        || host.last_click.is_some_and(|(time, at, clicks)| {
+                            now.duration_since(time) <= DOUBLE_CLICK_TIME
+                                && (point.x - at.x).abs() <= DOUBLE_CLICK_DISTANCE
+                                && (point.y - at.y).abs() <= DOUBLE_CLICK_DISTANCE
+                                && clicks % 3 != 0
+                        });
                     double
                         .then(|| hit_test(&self.ui, host, point))
                         .flatten()
