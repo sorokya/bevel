@@ -282,6 +282,30 @@ const BORDER: i32 = 1;
 const TEXT_LEFT: i32 = 3;
 const DETAIL_GAP: i32 = 10;
 
+/// Whether `text` matches a lowercase filter prefix: the text starts with it, or one of
+/// its words (split at any non-alphanumeric character) starts with it.
+fn matches_prefix_filter(text: &str, lower_prefix: &str) -> bool {
+    if lower_prefix.is_empty() {
+        return true;
+    }
+    let lower = text.to_lowercase();
+    if lower.starts_with(lower_prefix) {
+        return true;
+    }
+    let mut word_start = true;
+    for (index, ch) in lower.char_indices() {
+        if ch.is_alphanumeric() {
+            if word_start && lower[index..].starts_with(lower_prefix) {
+                return true;
+            }
+            word_start = false;
+        } else {
+            word_start = true;
+        }
+    }
+    false
+}
+
 /// The open completion list's state. The memo owns it; the popup only paints it.
 pub(crate) struct CompletionState {
     pub items: Vec<CompletionItem>,
@@ -289,6 +313,8 @@ pub(crate) struct CompletionState {
     pub filtered: Vec<usize>,
     /// Character index where the typed prefix starts; committing replaces `base..caret`.
     pub base: usize,
+    /// The caret when the list opened, so the app's replacement ranges can follow typing.
+    pub open_caret: usize,
     /// The selected item's index into `items`.
     pub selected: Option<usize>,
     /// The first visible row of `filtered`.
@@ -303,13 +329,15 @@ pub(crate) struct CompletionState {
 
 impl CompletionState {
     /// Picks the best match for `prefix` (an exact match, else the shortest name) and
-    /// filters the list case-insensitively by prefix. Returns whether the selection changed.
+    /// filters the list case-insensitively by prefix: either the start of the text or the
+    /// start of any word in it (so "Guard" finds "Aeven Guard" and "sword" finds
+    /// "wooden_sword").
     pub fn retune(&mut self, prefix: &str) -> bool {
         self.filtered.clear();
         let lower = prefix.to_lowercase();
         for (index, item) in self.items.iter().enumerate() {
             let text = item.match_text.as_deref().unwrap_or(&item.text);
-            if text.to_lowercase().starts_with(&lower) {
+            if matches_prefix_filter(text, &lower) {
                 self.filtered.push(index);
             }
         }

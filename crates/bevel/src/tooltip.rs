@@ -45,6 +45,9 @@ pub(crate) const CURSOR_DOWN: i32 = 20;
 /// pictures are scaled down proportionally to fit.
 pub const TOOLTIP_IMAGE_MAX: i32 = 256;
 
+/// The widest a tooltip's text is allowed to get, in logical pixels. Longer lines wrap.
+pub const TOOLTIP_MAX_WIDTH: i32 = 300;
+
 /// Space between a tooltip picture and its text.
 const IMAGE_GAP: i32 = 6;
 
@@ -184,8 +187,8 @@ pub struct TooltipOptions {
     pub reshow: Duration,
     /// How long a tooltip stays up while the pointer rests; [`Duration::ZERO`] keeps it up.
     pub autopop: Duration,
-    /// Wrap long hints at this width in logical pixels. Zero keeps one line unless the hint
-    /// has its own newlines.
+    /// Wrap long hints at this width in logical pixels. Zero uses [`TOOLTIP_MAX_WIDTH`]
+    /// unless the hint has its own newlines. A tooltip never gets wider than that cap.
     pub max_width: i32,
 }
 
@@ -216,6 +219,9 @@ pub(crate) struct TooltipState {
     pub image_position: TooltipImagePosition,
     /// The pointer in the form's client coordinates, where the tooltip anchors.
     pub point: Point,
+    /// The hovered widget's rectangle in the form's client coordinates, kept clear of the
+    /// tooltip when there is room.
+    pub target: Rect,
     /// The open tooltip popup while it shows.
     pub popup: Option<PopupId>,
     /// When a pending hint appears.
@@ -316,7 +322,8 @@ fn measure<M: Send + 'static>(
     }
 }
 
-/// Splits one source line into painted lines, wrapping at `max_width` when positive.
+/// Splits one source line into painted lines, wrapping at `max_width` when positive. A
+/// single word wider than the wrap width is split by characters so no line gets wider.
 fn push_wrapped<M: Send + 'static>(
     ui: &Ui<M>,
     source: &str,
@@ -331,28 +338,47 @@ fn push_wrapped<M: Send + 'static>(
     }
     let width = max_width.max(1);
     let mut line = String::new();
+    let fit_text =
+        |font: Option<&crate::Font>, text: &str| crate::text::measure(font, text, style).width;
     for word in source.split_whitespace() {
         let candidate = if line.is_empty() {
             word.to_owned()
         } else {
             format!("{line} {word}")
         };
-        if !line.is_empty() && crate::text::measure(font, &candidate, style).width > width {
-            lines.push(std::mem::take(&mut line));
-            line.push_str(word);
-        } else {
+        if fit_text(font, &candidate) <= width {
             line = candidate;
+            continue;
         }
+        if !line.is_empty() {
+            lines.push(std::mem::take(&mut line));
+        }
+        // Break an overlong word (a URL, path or run of letters) at the width cap.
+        let mut piece = String::new();
+        for ch in word.chars() {
+            let mut next = piece.clone();
+            next.push(ch);
+            if !piece.is_empty() && fit_text(font, &next) > width {
+                lines.push(std::mem::take(&mut piece));
+            }
+            piece.push(ch);
+        }
+        line = piece;
     }
     lines.push(line);
 }
 
 /// Splits the content's lines into the lines a tooltip paints. Explicit newlines always
-/// break; with a positive `max_width` each line is word-wrapped to fit it.
+/// break; each line is word-wrapped to fit the tooltip width cap.
 fn wrap_lines<M: Send + 'static>(ui: &Ui<M>, source: &[String], max_width: i32) -> Vec<String> {
+    let cap = if max_width <= 0 {
+        TOOLTIP_MAX_WIDTH
+    } else {
+        max_width.min(TOOLTIP_MAX_WIDTH)
+    };
     let mut lines = Vec::new();
     for line in source {
-        push_wrapped(ui, line, max_width, &mut lines);
+        push_wrapped(ui, line, cap, &mut lines);
     }
     lines
 }
@@ -399,6 +425,7 @@ impl<M: Send + 'static> Ui<M> {
             return;
         };
         let local = point - entry.rect.origin();
+        let target = entry.rect;
         let ui_font = self.ui_font().cloned();
         let style = entry.widget.base().text_style(self.ui_text_style());
         let metrics = self.metrics();
@@ -449,6 +476,7 @@ impl<M: Send + 'static> Ui<M> {
             image_position: content.image_position,
             content,
             point,
+            target,
             popup: None,
             show_at: Some(now + delay),
             hide_at: None,
@@ -533,12 +561,20 @@ impl<M: Send + 'static> Ui<M> {
             };
             let form = tooltip.form;
             let point = tooltip.point;
+            let target = tooltip.target;
             let lines = tooltip.lines.clone();
             let image = tooltip.image.clone();
             let image_position = tooltip.image_position;
             let size = measure(self, &lines, image.as_ref(), image_position).size;
             let autopop = self.tooltip_options.autopop;
-            let anchor = Rect::new(point.x + CURSOR_RIGHT, point.y + CURSOR_DOWN, 0, 0);
+            let bounds = self
+                .forms
+                .get(form)
+                .map_or(Rect::new(0, 0, 10_000, 10_000), |form| {
+                    Rect::from_origin_size(Point::default(), form.bounds.size())
+                });
+            let origin = place_tooltip(point, target, size, bounds);
+            let anchor = Rect::new(origin.x, origin.y, 0, 0);
             let popup = self.push_popup(
                 form,
                 anchor,
@@ -567,6 +603,64 @@ impl<M: Send + 'static> Ui<M> {
             padding: tooltip.padding,
         })
     }
+}
+
+/// Chooses the tooltip's top-left corner so it stays inside `bounds`, avoids covering the
+/// hovered widget when there is room, and never covers the pointer hotspot.
+fn place_tooltip(point: Point, target: Rect, size: Size, bounds: Rect) -> Point {
+    let intersects = |a: Rect, b: Rect| {
+        a.x < b.right() && a.right() > b.x && a.y < b.bottom() && a.bottom() > b.y
+    };
+    let pointer = Rect::new(point.x - 2, point.y - 2, 5, 5);
+    let clamp_x = |x: i32| {
+        if size.width >= bounds.width {
+            bounds.x
+        } else {
+            x.min(bounds.right() - size.width).max(bounds.x)
+        }
+    };
+    let clamp_y = |y: i32| {
+        if size.height >= bounds.height {
+            bounds.y
+        } else {
+            y.min(bounds.bottom() - size.height).max(bounds.y)
+        }
+    };
+    let rect_at = |x: i32, y: i32| Rect::from_origin_size(Point::new(clamp_x(x), clamp_y(y)), size);
+    // First, candidates beside the hovered widget (below/above/right/left), clear of both
+    // the widget and the pointer.
+    let side_y = point.y - size.height / 2;
+    for (x, y) in [
+        (
+            point.x + CURSOR_RIGHT,
+            (target.bottom() + 2).max(point.y + CURSOR_DOWN),
+        ),
+        (point.x + CURSOR_RIGHT, target.y - size.height - 2),
+        (target.right() + 4, side_y),
+        (target.x - size.width - 4, side_y),
+    ] {
+        let rect = rect_at(x, y);
+        if !intersects(rect, target) && !intersects(rect, pointer) {
+            return rect.origin();
+        }
+    }
+    // Otherwise stay near the pointer but on whichever side keeps the pointer visible.
+    for (x, y) in [
+        (point.x + CURSOR_RIGHT, point.y + CURSOR_DOWN),
+        (point.x - size.width - CURSOR_RIGHT, point.y + CURSOR_DOWN),
+        (point.x + CURSOR_RIGHT, point.y - size.height - 4),
+        (
+            point.x - size.width - CURSOR_RIGHT,
+            point.y - size.height - 4,
+        ),
+    ] {
+        let rect = rect_at(x, y);
+        if !intersects(rect, pointer) {
+            return rect.origin();
+        }
+    }
+    // Last resort: the original below-right anchor; placement slides it into bounds.
+    Point::new(point.x + CURSOR_RIGHT, point.y + CURSOR_DOWN)
 }
 
 /// Paints a tooltip's content into `cx.rect`. The popup's size was measured from this
