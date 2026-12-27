@@ -1505,6 +1505,7 @@ impl<M: Send + 'static> Ui<M> {
     ) -> (Handle<crate::DockPanel>, Handle<W>) {
         let title = panel.title().to_owned();
         let hint = panel.hint_text().to_owned();
+        let badge = panel.badge_content().cloned();
         let id = panel.panel_id().to_owned();
         let closable = panel.is_closable();
         let pinnable = panel.is_pinnable();
@@ -1536,6 +1537,7 @@ impl<M: Send + 'static> Ui<M> {
                     dirty,
                     preview,
                     tab_pinned,
+                    badge,
                 },
             );
         });
@@ -1760,13 +1762,14 @@ impl<M: Send + 'static> Ui<M> {
 
     /// Copies a dock panel widget's title into its host entry and floating window caption.
     fn sync_panel_title(&mut self, panel: WidgetId) {
-        let Some((title, preview, tab_pinned, panel_form)) =
+        let Some((title, preview, tab_pinned, badge, panel_form)) =
             self.widgets.get(panel).and_then(|entry| {
                 downcast_ref::<M, crate::DockPanel>(&*entry.widget).map(|widget| {
                     (
                         widget.title().to_owned(),
                         widget.is_preview(),
                         widget.is_tab_pinned(),
+                        widget.badge_content().cloned(),
                         entry.form,
                     )
                 })
@@ -1783,6 +1786,7 @@ impl<M: Send + 'static> Ui<M> {
                 host_widget.set_panel_title(panel, title.clone());
                 host_widget.set_panel_preview(panel, preview);
                 host_widget.set_panel_tab_pinned(panel, tab_pinned);
+                host_widget.set_panel_badge(panel, badge);
             }
             if let Some(host_form) = host_form {
                 forms.push(host_form);
@@ -1819,6 +1823,32 @@ impl<M: Send + 'static> Ui<M> {
             host.set_panel_hint(panel.id, hint);
             let form = entry.form;
             self.invalidate(form);
+        }
+    }
+
+    /// Shows, changes or clears a dock panel's count badge. Silent, like every programmatic
+    /// setter; the widget, every host tab, auto-hide tab and accessible name follow at once.
+    pub fn set_panel_badge(
+        &mut self,
+        panel: Handle<crate::DockPanel>,
+        badge: Option<crate::DockBadge>,
+    ) {
+        let Some(entry) = self.widgets.get_mut(panel.id) else {
+            return;
+        };
+        if let Some(widget) = downcast_mut::<M, crate::DockPanel>(&mut *entry.widget) {
+            widget.set_badge(badge.clone());
+        }
+        let form = entry.form;
+        self.invalidate(form);
+        if let Some(host) = self.host_owning(panel.id) {
+            if let Some(entry) = self.widgets.get_mut(host)
+                && let Some(host_widget) = downcast_mut::<M, crate::DockHost<M>>(&mut *entry.widget)
+            {
+                host_widget.set_panel_badge(panel.id, badge);
+                let host_form = entry.form;
+                self.invalidate(host_form);
+            }
         }
     }
 

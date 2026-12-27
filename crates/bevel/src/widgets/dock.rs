@@ -98,6 +98,76 @@ pub enum DirtyMarker {
     Star,
 }
 
+/// The look of a dock tab's count badge: quiet neutral, error red, or warning amber.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum BadgeKind {
+    /// A quiet badge in the tab's own colours.
+    #[default]
+    Neutral,
+    /// An error badge (red).
+    Error,
+    /// A warning badge (amber).
+    Warning,
+}
+
+/// A small count badge shown after a dock panel's tab caption, on its tool caption and on
+/// its auto-hide tab. Zero counts are the app's choice not to set a badge.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DockBadge {
+    text: String,
+    kind: BadgeKind,
+    accessible: Option<String>,
+}
+
+impl DockBadge {
+    /// A badge showing `text` (usually a count).
+    pub fn new(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            kind: BadgeKind::Neutral,
+            accessible: None,
+        }
+    }
+
+    /// A badge showing a count; above 99 it shows `99+` when the whole number does not fit.
+    pub fn count(count: u32) -> Self {
+        Self::new(count.to_string())
+    }
+
+    /// Sets the badge colour kind.
+    pub fn kind(mut self, kind: BadgeKind) -> Self {
+        self.kind = kind;
+        self
+    }
+
+    /// Sets the text added to the panel's accessible name after the title (for example
+    /// `22 errors, 59 warnings`). Without it the badge text is used.
+    pub fn accessible(mut self, label: impl Into<String>) -> Self {
+        self.accessible = Some(label.into());
+        self
+    }
+
+    /// The badge's text.
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    /// The badge's colour kind.
+    pub fn badge_kind(&self) -> BadgeKind {
+        self.kind
+    }
+
+    /// The accessible label, if one was set.
+    pub fn accessible_label(&self) -> Option<&str> {
+        self.accessible.as_deref()
+    }
+
+    /// What the panel's accessible name appends after its title.
+    fn accessible_text(&self) -> &str {
+        self.accessible.as_deref().unwrap_or(&self.text)
+    }
+}
+
 /// A floating or otherwise remembered rectangle, in the dock host's client coordinates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -212,6 +282,10 @@ pub struct DockPanel {
     tab_pinned_changed: bool,
     /// Optional tooltip shown on the panel's tab or caption.
     hint: String,
+    /// Optional count badge shown after the tab/caption.
+    badge: Option<DockBadge>,
+    /// The badge changed since the host last synced its tab.
+    badge_changed: bool,
 }
 
 impl DockPanel {
@@ -251,6 +325,8 @@ impl DockPanel {
             tab_pinned: false,
             tab_pinned_changed: false,
             hint: String::new(),
+            badge: None,
+            badge_changed: false,
         }
     }
 
@@ -355,6 +431,25 @@ impl DockPanel {
     /// The panel's optional tab/caption tooltip.
     pub fn hint_text(&self) -> &str {
         &self.hint
+    }
+
+    /// Sets the count badge shown after the panel's tab caption.
+    pub fn badge(mut self, badge: DockBadge) -> Self {
+        self.badge = Some(badge);
+        self
+    }
+
+    /// Changes the tab/caption badge silently; the host's tabs follow on the next UI sync.
+    pub fn set_badge(&mut self, badge: Option<DockBadge>) {
+        if self.badge != badge {
+            self.badge = badge;
+            self.badge_changed = true;
+        }
+    }
+
+    /// The panel's optional tab/caption badge.
+    pub fn badge_content(&self) -> Option<&DockBadge> {
+        self.badge.as_ref()
     }
 
     /// The panel's stable layout id.
@@ -506,9 +601,13 @@ impl<M: 'static> WidgetImpl<M> for DockPanel {
     }
 
     fn accessible(&self) -> Accessible {
+        let name = match &self.badge {
+            Some(badge) => format!("{}, {}", self.title, badge.accessible_text()),
+            None => self.title.clone(),
+        };
         Accessible {
             role: Role::DockPanel,
-            name: self.title.clone(),
+            name,
             value: None,
             checked: None,
             description: {
@@ -534,7 +633,8 @@ impl<M: 'static> WidgetImpl<M> for DockPanel {
     fn take_notify(&mut self) -> Option<Notify> {
         (std::mem::take(&mut self.title_changed)
             | std::mem::take(&mut self.preview_changed)
-            | std::mem::take(&mut self.tab_pinned_changed))
+            | std::mem::take(&mut self.tab_pinned_changed)
+            | std::mem::take(&mut self.badge_changed))
         .then_some(Notify::DockTitle)
     }
 
@@ -614,16 +714,43 @@ impl<M: 'static> WidgetImpl<M> for DockPanel {
         };
         let text_area = Rect::new(rect.x + 4, bar.y, (right - rect.x - 8).max(0), height);
         let text = crate::text::parse_mnemonic(&self.title).0;
-        let size = cx.measure(&text, cx.ui_style());
+        let style = cx.ui_style();
+        let badge_space = self.badge.as_ref().map_or(0, |badge| {
+            let width = badge_size(cx.text.font, style, badge).width;
+            if width + BADGE_GAP <= text_area.width {
+                width + BADGE_GAP
+            } else {
+                0
+            }
+        });
+        let title_room = (text_area.width - badge_space).max(0);
+        let font = cx.text.font;
+        let text = crate::text::ellipsize(font, &text, title_room, style);
+        let size = cx.measure(&text, style);
         cx.list().push_clip(text_area);
         let y = text_area.y + (text_area.height - size.height) / 2;
+        let text_x = text_area.x;
         cx.caption_text(
-            Point::new(text_area.x, y),
+            Point::new(text_x, y),
             &text,
             text_color,
             self.base.enabled,
             None,
         );
+        if let Some(badge) = &self.badge
+            && badge_space > 0
+        {
+            let badge_size = badge_size(cx.text.font, style, badge);
+            let _ = paint_badge(
+                cx,
+                badge,
+                Point::new(
+                    text_area.x + title_room + BADGE_GAP,
+                    text_area.y + (text_area.height - badge_size.height) / 2,
+                ),
+                style,
+            );
+        }
         cx.list().pop_clip();
     }
 
@@ -747,6 +874,8 @@ struct Entry {
     order: u32,
     /// Optional tooltip shown when the pointer rests on the tab or caption.
     hint: String,
+    /// Optional count badge shown after the tab caption.
+    badge: Option<DockBadge>,
 }
 
 impl Entry {
@@ -967,6 +1096,8 @@ struct TabHit {
     preview: bool,
     /// Draws a pin marker on a pinned document tab.
     pinned: bool,
+    /// Optional count badge drawn after the caption.
+    badge: Option<DockBadge>,
 }
 
 /// One auto-hidden pane's tab on an edge strip.
@@ -976,6 +1107,8 @@ struct AutoTab {
     title: String,
     rect: Rect,
     side: usize,
+    /// Optional count badge drawn on the auto-hide tab.
+    badge: Option<DockBadge>,
 }
 
 /// Horizontal auto-hide tab metrics: left pad, 8 px window glyph, gap and right pad.
@@ -1137,6 +1270,7 @@ pub(crate) struct PanelSpec {
     pub dirty: bool,
     pub preview: bool,
     pub tab_pinned: bool,
+    pub badge: Option<DockBadge>,
 }
 
 /// The dock host: a client-area container with left/right/top/bottom tool zones around a
@@ -1589,6 +1723,7 @@ impl<M: 'static> DockHost<M> {
             dirty,
             preview,
             tab_pinned,
+            badge,
         } = spec;
         let document = document || side == DockSide::Centre;
         self.doc_cycle = None;
@@ -1622,6 +1757,7 @@ impl<M: 'static> DockHost<M> {
             return_group: doc_group,
             order: 0,
             hint,
+            badge,
         };
         if document {
             let at = if tab_pinned {
@@ -3065,6 +3201,22 @@ impl<M: 'static> DockHost<M> {
             .filter(|hint| !hint.is_empty())
     }
 
+    /// Changes a panel's tab/caption count badge (silent).
+    pub(crate) fn set_panel_badge(&mut self, panel: WidgetId, badge: Option<DockBadge>) {
+        if let Some(entry) = self.entry_mut(panel) {
+            entry.badge = badge;
+        }
+    }
+
+    /// The count badge of a panel's tab/caption, if one is set.
+    pub fn panel_badge(&self, panel: &str) -> Option<&DockBadge> {
+        self.state
+            .entries
+            .iter()
+            .find(|entry| entry.panel_id == panel)
+            .and_then(|entry| entry.badge.as_ref())
+    }
+
     /// Marks a document modified (silent). [`Ui::set_panel_dirty`](crate::Ui::set_panel_dirty)
     /// also updates the panel widget.
     pub(crate) fn set_panel_dirty(&mut self, panel: WidgetId, dirty: bool) {
@@ -4081,24 +4233,27 @@ impl<M: 'static> DockHost<M> {
     fn tab_width(
         &self,
         title: &str,
+        badge: Option<&DockBadge>,
         font: Option<&Font>,
         style: TextStyle,
         metrics: &ThemeMetrics,
     ) -> i32 {
         let text = crate::text::parse_mnemonic(title).0;
-        measure(font, &text, style).width + 2 * metrics.tab_pad
+        let badge_width = badge.map_or(0, |badge| BADGE_GAP + badge_size(font, style, badge).width);
+        measure(font, &text, style).width + 2 * metrics.tab_pad + badge_width
     }
 
     fn doc_tab_width(
         &self,
         title: &str,
+        badge: Option<&DockBadge>,
         font: Option<&Font>,
         style: TextStyle,
         metrics: &ThemeMetrics,
         closable: bool,
         pinned: bool,
     ) -> i32 {
-        let mut width = self.tab_width(title, font, style, metrics);
+        let mut width = self.tab_width(title, badge, font, style, metrics);
         if self.tab_close_buttons && closable {
             width += doc_tab_close_size(metrics) + 2;
         }
@@ -4135,8 +4290,15 @@ impl<M: 'static> DockHost<M> {
                         let caption = self.caption_for(entry);
                         let closable = entry.closable;
                         let pinned = entry.tab_pinned;
-                        let width =
-                            self.doc_tab_width(&caption, font, style, metrics, closable, pinned);
+                        let width = self.doc_tab_width(
+                            &caption,
+                            entry.badge.as_ref(),
+                            font,
+                            style,
+                            metrics,
+                            closable,
+                            pinned,
+                        );
                         (index, *id, caption, width, closable, entry.preview, pinned)
                     })
                 })
@@ -4240,6 +4402,7 @@ impl<M: 'static> DockHost<M> {
                     group: Some(doc_group),
                     preview: *preview,
                     pinned: *pinned,
+                    badge: self.entry(*id).and_then(|entry| entry.badge.clone()),
                 });
                 x += *width;
                 shown += 1;
@@ -4259,7 +4422,7 @@ impl<M: 'static> DockHost<M> {
                 let strip = geometry_for_group.tabs;
                 let tab_height = metrics.tab_height.clamp(14, 28);
                 let tab_y = strip.bottom() - tab_height;
-                let mut x = strip.x + 2;
+                let mut candidates: Vec<(WidgetId, String, Option<DockBadge>)> = Vec::new();
                 for id in &self.state.zones[zone].groups[geometry_for_group.group].members {
                     let Some(entry) = self.entry(*id) else {
                         continue;
@@ -4268,19 +4431,79 @@ impl<M: 'static> DockHost<M> {
                     {
                         continue;
                     }
-                    let width = self.tab_width(&entry.title, font, style, metrics);
-                    if x + width > strip.right() - 2 {
+                    candidates.push((*id, entry.title.clone(), entry.badge.clone()));
+                }
+                // Squeeze the captions first when the strip is too narrow; badges keep their
+                // full width and only a tab that cannot fit its reserved space is dropped.
+                let available = (strip.right() - 2 - (strip.x + 2)).max(0);
+                let mut parts: Vec<(WidgetId, String, Option<DockBadge>, i32, i32)> = Vec::new();
+                for (id, title, badge) in candidates {
+                    let text = crate::text::parse_mnemonic(&title).0;
+                    let title_width = measure(font, &text, style).width;
+                    let badge_part = badge
+                        .as_ref()
+                        .map_or(0, |badge| BADGE_GAP + badge_size(font, style, badge).width);
+                    let reserved = 2 * metrics.tab_pad + badge_part;
+                    if reserved > available {
                         break;
                     }
+                    parts.push((id, title, badge, title_width, reserved));
+                }
+                let natural_total: i32 = parts
+                    .iter()
+                    .map(|(_, _, _, title_width, reserved)| title_width + reserved)
+                    .sum();
+                let mut caption_widths: Vec<i32> = parts
+                    .iter()
+                    .map(|(_, _, _, title_width, _)| *title_width)
+                    .collect();
+                if natural_total > available && !parts.is_empty() {
+                    let mut reserved_total = 0;
+                    let mut kept = 0;
+                    for (index, part) in parts.iter().enumerate() {
+                        if reserved_total + part.4 > available {
+                            break;
+                        }
+                        reserved_total += part.4;
+                        kept = index + 1;
+                    }
+                    parts.truncate(kept);
+                    caption_widths.truncate(kept);
+                    let budget = (available - reserved_total).max(0);
+                    let total_captions: i32 = caption_widths.iter().sum();
+                    if total_captions > budget && total_captions > 0 {
+                        let mut used = 0;
+                        for width in &mut caption_widths {
+                            let share = (*width * budget) / total_captions;
+                            *width = share;
+                            used += share;
+                        }
+                        let mut leftover = budget - used;
+                        for (width, natural) in caption_widths
+                            .iter_mut()
+                            .zip(parts.iter().map(|part| part.3))
+                        {
+                            let add = (natural - *width).min(leftover);
+                            *width += add;
+                            leftover -= add;
+                        }
+                    }
+                }
+                let mut x = strip.x + 2;
+                for ((id, title, badge, _, reserved), caption_width) in
+                    parts.into_iter().zip(caption_widths)
+                {
+                    let width = reserved + caption_width;
                     self.tabs.push(TabHit {
-                        panel: *id,
-                        title: entry.title.clone(),
+                        panel: id,
+                        title,
                         rect: Rect::new(x, tab_y, width, tab_height),
                         close: None,
                         zone: Some(zone),
                         group: Some(geometry_for_group.group),
                         preview: false,
                         pinned: false,
+                        badge,
                     });
                     x += width;
                 }
@@ -4312,20 +4535,30 @@ impl<M: 'static> DockHost<M> {
                     continue;
                 };
                 let title = crate::text::parse_mnemonic(&entry.title).0;
+                let badge_reserve = entry.badge.as_ref().map_or(0, |badge| {
+                    let size = badge_size(font, style, badge);
+                    if vertical {
+                        BADGE_GAP + size.height
+                    } else {
+                        BADGE_GAP + size.width
+                    }
+                });
                 let full_length = if vertical {
                     // The 8×8 window glyph, a gap and the rotated run (whose measured
                     // width becomes its height).
                     AUTO_VERTICAL_EXTRA
                         + measure_rotated(font, &title, style, TextRotation::Cw90).height
+                        + badge_reserve
                 } else {
-                    measure(font, &title, style).width + AUTO_HORIZONTAL_EXTRA
+                    measure(font, &title, style).width + AUTO_HORIZONTAL_EXTRA + badge_reserve
                 };
                 let available = limit - at;
-                if available < min_length {
+                let need = min_length + badge_reserve;
+                if available < need {
                     break;
                 }
                 // Shrink a tab that cannot fit the whole strip (its caption is ellipsized in
-                // paint) instead of dropping it.
+                // paint, while its badge stays) instead of dropping it.
                 let length = full_length.min(available);
                 let rect = if vertical {
                     Rect::new(strip.x, at, strip.width, length)
@@ -4337,6 +4570,7 @@ impl<M: 'static> DockHost<M> {
                     title: entry.title.clone(),
                     rect,
                     side: zone,
+                    badge: entry.badge.clone(),
                 });
                 at += length;
             }
@@ -6028,6 +6262,107 @@ fn tint(a: Color, b: Color, amount: u32) -> Color {
     Color::new(mix(a.r, b.r), mix(a.g, b.g), mix(a.b, b.b), a.a)
 }
 
+/// Space between a tab caption and its badge.
+const BADGE_GAP: i32 = 4;
+/// Horizontal padding inside a badge box.
+const BADGE_H_PAD: i32 = 3;
+/// Most text width a count badge shows before falling back to `99+`.
+const BADGE_MAX_TEXT_WIDTH: i32 = 28;
+
+fn badge_style(style: TextStyle) -> TextStyle {
+    TextStyle {
+        size: style.size.saturating_sub(1).max(7),
+        ..style
+    }
+}
+
+fn badge_display_text(font: Option<&Font>, style: TextStyle, badge: &DockBadge) -> String {
+    let text = badge.text();
+    if text.chars().all(|ch| ch.is_ascii_digit())
+        && text.parse::<u64>().is_ok_and(|count| count > 99)
+        && measure(font, text, badge_style(style)).width > BADGE_MAX_TEXT_WIDTH
+    {
+        return "99+".to_owned();
+    }
+    text.to_owned()
+}
+
+fn badge_size(font: Option<&Font>, style: TextStyle, badge: &DockBadge) -> Size {
+    let style = badge_style(style);
+    let text = badge_display_text(font, style, badge);
+    let text_size = measure(font, &text, style);
+    Size::new(
+        text_size.width + 2 * BADGE_H_PAD,
+        text_size.height.max(measure(font, "Xg", style).height) + 2,
+    )
+}
+
+fn paint_badge(cx: &mut PaintCx<'_>, badge: &DockBadge, at: Point, style: TextStyle) -> Size {
+    let scheme = cx.scheme;
+    let style = badge_style(style);
+    let text = badge_display_text(cx.text.font, style, badge);
+    let text_size = cx.measure(&text, style);
+    let height = text_size.height.max(cx.measure("Xg", style).height) + 2;
+    let rect = Rect::new(at.x, at.y, text_size.width + 2 * BADGE_H_PAD, height);
+    let (fill, border, ink) = match badge.badge_kind() {
+        BadgeKind::Neutral => (
+            tint(scheme.button_face, scheme.button_shadow, 28),
+            scheme.button_shadow,
+            scheme.button_text,
+        ),
+        BadgeKind::Error => (
+            tint(scheme.window, scheme.error_text, 24),
+            scheme.error_text,
+            scheme.error_text,
+        ),
+        BadgeKind::Warning => {
+            let border = Color::rgb(0xb07c12);
+            (
+                tint(scheme.window, border, 28),
+                border,
+                Color::rgb(0x7a5200),
+            )
+        }
+    };
+    // A small rounded box: one-pixel inset corners over a solid centre.
+    let list = cx.list();
+    if rect.width <= 2 || rect.height <= 2 {
+        return Size::new(0, 0);
+    }
+    list.fill_rect(
+        Rect::new(rect.x + 1, rect.y, rect.width - 2, rect.height),
+        fill,
+    );
+    list.fill_rect(
+        Rect::new(rect.x, rect.y + 1, rect.width, (rect.height - 2).max(0)),
+        fill,
+    );
+    list.fill_rect(Rect::new(rect.x + 1, rect.y, rect.width - 2, 1), border);
+    list.fill_rect(
+        Rect::new(rect.x + 1, rect.bottom() - 1, rect.width - 2, 1),
+        border,
+    );
+    list.fill_rect(
+        Rect::new(rect.x, rect.y + 1, 1, (rect.height - 2).max(0)),
+        border,
+    );
+    list.fill_rect(
+        Rect::new(rect.right() - 1, rect.y + 1, 1, (rect.height - 2).max(0)),
+        border,
+    );
+    cx.text(
+        Point::new(
+            rect.x + BADGE_H_PAD,
+            rect.y + (rect.height - text_size.height) / 2,
+        ),
+        &text,
+        ink,
+        style,
+        None,
+    );
+    rect.size()
+}
+
 fn paint_raised_frame(cx: &mut PaintCx<'_>, rect: Rect) {
     use crate::theme::classic::ring;
     if rect.width < 2 || rect.height < 2 {
@@ -6097,13 +6432,19 @@ fn paint_document_tabs(
             italic: tab.preview,
             ..style
         };
-        let size = cx.measure(&title, tab_style);
         let close = tab.close.map(|rect| rect.translate(origin));
         let text_right = close.map_or(rect.right(), |close| close.x);
         let glyph = (rect.height.clamp(12, 28) - 6).clamp(8, 12);
         let pin_space = if tab.pinned { glyph + 2 } else { 0 };
         let text_left = rect.x + pin_space;
-        let text_x = text_left + ((text_right - text_left).max(size.width) - size.width) / 2;
+        let badge_part = tab.badge.as_ref().map_or(0, |badge| {
+            BADGE_GAP + badge_size(cx.text.font, style, badge).width
+        });
+        let title_room = ((text_right - text_left) - badge_part).max(0);
+        let title = crate::text::ellipsize(cx.text.font, &title, title_room, tab_style);
+        let size = cx.measure(&title, tab_style);
+        let content_width = size.width + badge_part;
+        let text_x = text_left + ((text_right - text_left).max(content_width) - content_width) / 2;
         if selected {
             // The active tab rises two pixels, joins the pane below and gets the dark
             // one-pixel outline real VS2002 document tabs have.
@@ -6132,6 +6473,18 @@ fn paint_document_tabs(
                 tab_style,
                 None,
             );
+            if let Some(badge) = &tab.badge {
+                let badge_size = badge_size(cx.text.font, style, badge);
+                let _ = paint_badge(
+                    cx,
+                    badge,
+                    Point::new(
+                        text_x + size.width + BADGE_GAP,
+                        raised.y + (raised.height - badge_size.height) / 2,
+                    ),
+                    style,
+                );
+            }
         } else {
             // Inactive tabs keep normal (not disabled) text on the flat strip face; only
             // genuinely disabled controls use gray_text. The separator belongs between
@@ -6143,6 +6496,18 @@ fn paint_document_tabs(
                 tab_style,
                 None,
             );
+            if let Some(badge) = &tab.badge {
+                let badge_size = badge_size(cx.text.font, style, badge);
+                let _ = paint_badge(
+                    cx,
+                    badge,
+                    Point::new(
+                        text_x + size.width + BADGE_GAP,
+                        rect.y + (rect.height - badge_size.height) / 2,
+                    ),
+                    style,
+                );
+            }
             if !last_tab {
                 cx.list().fill_rect(
                     Rect::new(
@@ -6265,10 +6630,15 @@ fn paint_auto_tab(cx: &mut PaintCx<'_>, tab: &AutoTab, origin: Point, active: bo
     );
     cx.list().pattern(icon.origin(), &ICON, scheme.button_text);
     let font = cx.text.fonts.get(style.role);
+    let badge_box = tab
+        .badge
+        .as_ref()
+        .map(|badge| badge_size(font, style, badge));
     if vertical {
         // Text rotated a quarter turn clockwise, so it reads top-to-bottom on both the
         // left and right strips. The block's thickness is one line; centre it in the tab.
-        let room = (rect.height - AUTO_VERTICAL_EXTRA).max(0);
+        let badge_space = badge_box.map_or(0, |size| BADGE_GAP + size.height);
+        let room = (rect.height - AUTO_VERTICAL_EXTRA - badge_space).max(0);
         let title = crate::text::ellipsize(font, &title, room, style);
         let size = cx.measure_rotated(&title, style, TextRotation::Cw90);
         let x = rect.x + (rect.width - size.width).max(0) / 2;
@@ -6279,11 +6649,24 @@ fn paint_auto_tab(cx: &mut PaintCx<'_>, tab: &AutoTab, origin: Point, active: bo
             style,
             TextRotation::Cw90,
         );
+        if let (Some(badge), Some(badge_box)) = (&tab.badge, badge_box) {
+            let at = Point::new(
+                rect.x + (rect.width - badge_box.width).max(0) / 2,
+                rect.bottom() - badge_box.height - AUTO_VERTICAL_PAD_BOTTOM,
+            );
+            let _ = paint_badge(cx, badge, at, style);
+        }
     } else {
+        let badge_space = badge_box.map_or(0, |size| BADGE_GAP + size.width);
         let text_area = Rect::new(
             icon.right() + AUTO_HORIZONTAL_GAP,
             rect.y,
-            (rect.right() - icon.right() - AUTO_HORIZONTAL_GAP - AUTO_HORIZONTAL_PAD_RIGHT).max(0),
+            (rect.right()
+                - icon.right()
+                - AUTO_HORIZONTAL_GAP
+                - AUTO_HORIZONTAL_PAD_RIGHT
+                - badge_space)
+                .max(0),
             rect.height,
         );
         let title = crate::text::ellipsize(font, &title, text_area.width, style);
@@ -6300,6 +6683,15 @@ fn paint_auto_tab(cx: &mut PaintCx<'_>, tab: &AutoTab, origin: Point, active: bo
             None,
         );
         cx.list().pop_clip();
+        if let (Some(badge), Some(badge_box)) = (&tab.badge, badge_box) {
+            let at = Point::new(
+                text_area.right() + BADGE_GAP,
+                rect.y + (rect.height - badge_box.height) / 2,
+            );
+            cx.list().push_clip(rect);
+            let _ = paint_badge(cx, badge, at, style);
+            cx.list().pop_clip();
+        }
     }
     cx.list().pop_clip();
 }
@@ -6333,9 +6725,15 @@ fn paint_zone_tabs(
         } else {
             style
         };
+        let badge_part = tab.badge.as_ref().map_or(0, |badge| {
+            BADGE_GAP + badge_size(cx.text.font, style, badge).width
+        });
+        let title_room = (rect.width - 2 * metrics.tab_pad - badge_part).max(0);
+        let title = crate::text::ellipsize(cx.text.font, &title, title_room, tab_style);
         let size = cx.measure(&title, tab_style);
         let text_x = rect.x + metrics.tab_pad;
         let text_y = rect.y + (tab_height - size.height) / 2;
+        let badge_x = rect.x + metrics.tab_pad + title_room + BADGE_GAP;
         if selected {
             // The active tab is face-coloured, rises into the pane above and has the dark
             // left/bottom/right outline of a VS2002 tool tab.
@@ -6365,6 +6763,15 @@ fn paint_zone_tabs(
                 tab_style,
                 None,
             );
+            if let Some(badge) = &tab.badge {
+                let badge_size = badge_size(cx.text.font, style, badge);
+                let _ = paint_badge(
+                    cx,
+                    badge,
+                    Point::new(badge_x, raised.y + (raised.height - badge_size.height) / 2),
+                    style,
+                );
+            }
             cx.list().pop_clip();
         } else {
             cx.text(
@@ -6374,6 +6781,15 @@ fn paint_zone_tabs(
                 tab_style,
                 None,
             );
+            if let Some(badge) = &tab.badge {
+                let badge_size = badge_size(cx.text.font, style, badge);
+                let _ = paint_badge(
+                    cx,
+                    badge,
+                    Point::new(badge_x, rect.y + (tab_height - badge_size.height) / 2),
+                    style,
+                );
+            }
             if !last_tab {
                 cx.list().fill_rect(
                     Rect::new(

@@ -179,6 +179,8 @@ pub struct Base {
     pub(crate) visual_tab_order: bool,
     /// The accessible name, overriding the widget's caption-derived name.
     pub(crate) accessible_name: Option<String>,
+    /// The accessible description, shown to assistive technology without being a tooltip.
+    pub(crate) accessible_description: Option<String>,
     /// Starts a new keyboard group for the arrow keys (Win32's `WS_GROUP`): the plain
     /// arrow keys move the focus among the controls from here to the next group.
     pub(crate) group: bool,
@@ -214,6 +216,7 @@ impl Default for Base {
             focus_scope: false,
             visual_tab_order: false,
             accessible_name: None,
+            accessible_description: None,
             group: false,
             laid_out: None,
             font: None,
@@ -359,6 +362,13 @@ macro_rules! common_widget_methods {
             self
         }
 
+        /// Sets an accessible description for assistive technology, separate from the
+        /// tooltip. A widget can have help for screen readers without showing a tooltip.
+        pub fn accessible_description(mut self, description: impl Into<String>) -> Self {
+            self.base.accessible_description = Some(description.into());
+            self
+        }
+
         /// Starts a new keyboard group for the plain arrow keys (Win32's `WS_GROUP`): they
         /// move the focus among the controls from here to the next group, not across
         /// groups. Tab still crosses groups. The first control of a form or container
@@ -454,6 +464,16 @@ macro_rules! common_widget_methods {
         /// The accessible name override, if any.
         pub fn accessible_name_text(&self) -> Option<&str> {
             self.base.accessible_name.as_deref()
+        }
+
+        /// Sets an accessible description separate from the tooltip.
+        pub fn set_accessible_description(&mut self, description: impl Into<String>) {
+            self.base.accessible_description = Some(description.into());
+        }
+
+        /// The accessible description override, if any.
+        pub fn accessible_description_text(&self) -> Option<&str> {
+            self.base.accessible_description.as_deref()
         }
 
         /// Draws this widget's text with `font` instead of the app/theme UI face, for
@@ -999,13 +1019,16 @@ pub struct Accessible {
 }
 
 impl Accessible {
-    /// The accessible data with the widget's hint as its description.
+    /// The accessible data with the widget's hint as its description when it has no other
+    /// description (an explicit accessible description or a widget's own state text wins).
     #[cfg_attr(
         not(all(feature = "accessibility", not(target_arch = "wasm32"))),
         allow(dead_code)
     )]
     pub(crate) fn with_hint(mut self, hint: &str) -> Self {
-        self.description = (!hint.is_empty()).then(|| hint.to_owned());
+        if self.description.is_none() {
+            self.description = (!hint.is_empty()).then(|| hint.to_owned());
+        }
         self
     }
 }
@@ -1077,6 +1100,9 @@ pub(crate) mod sealed {
             let mut accessible = self.accessible();
             if let Some(name) = &self.base().accessible_name {
                 accessible.name = name.clone();
+            }
+            if let Some(description) = &self.base().accessible_description {
+                accessible.description = Some(description.clone());
             }
             accessible
         }

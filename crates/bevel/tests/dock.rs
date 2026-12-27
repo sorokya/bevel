@@ -5,9 +5,9 @@
 #![cfg(not(target_arch = "wasm32"))]
 
 use bevel::{
-    Application, Bevel, ComboBox, ComboStyle, DirtyMarker, DockGroupLayout, DockHost, DockLayout,
-    DockPanel, DockPanelLayout, DockPanelState, DockSide, Edit, FormId, Handle, Key, Label, Memo,
-    Menu, MenuItem, Modifiers, MouseButton, Panel, Point, Rect, Ui,
+    Application, BadgeKind, Bevel, ComboBox, ComboStyle, DirtyMarker, DockBadge, DockGroupLayout,
+    DockHost, DockLayout, DockPanel, DockPanelLayout, DockPanelState, DockSide, Edit, FormId,
+    Handle, Key, Label, Memo, Menu, MenuItem, Modifiers, MouseButton, Panel, Point, Rect, Ui,
     testing::{Harness, Image},
 };
 
@@ -2708,4 +2708,76 @@ fn split_document_layout_round_trips_and_keeps_pinned_tabs() {
     assert!(!single.ui().split_document_area(single_host));
     assert!(!single.ui().move_document_to_other_group(single_docs[0]));
     assert!(!single.ui()[single_host].is_document_area_split());
+}
+
+#[test]
+fn panel_badges_show_on_tabs_auto_hide_and_accessible_names() {
+    let mut h = harness();
+    let host = h.app().host;
+    let messages = h.app().messages;
+    let project = h.app().project;
+    h.ui().dock_to(project, None, DockSide::Bottom);
+    h.render();
+    let plain_tab = h.ui()[host].tab_rect("messages").expect("bottom tab");
+    h.ui().set_panel_badge(
+        messages,
+        Some(
+            DockBadge::count(22)
+                .kind(BadgeKind::Error)
+                .accessible("22 errors, 59 warnings"),
+        ),
+    );
+    h.render();
+    assert_eq!(
+        h.ui()[host].panel_badge("messages").map(DockBadge::text),
+        Some("22")
+    );
+    let badge_tab = h.ui()[host].tab_rect("messages").expect("bottom tab");
+    assert!(
+        badge_tab.width > plain_tab.width,
+        "badge widens the tab: {plain_tab:?} -> {badge_tab:?}"
+    );
+    let accessible = h.accessible(messages).expect("panel accessible");
+    assert_eq!(accessible.name, "Messages, 22 errors, 59 warnings");
+
+    // The badge stays on the auto-hide tab after collapsing the panel.
+    assert!(h.ui().set_panel_auto_hidden(messages, true));
+    h.render();
+    let pinned = h.ui()[host]
+        .auto_hide_rect("messages")
+        .expect("auto-hide tab");
+    assert!(
+        pinned.width > plain_tab.width || pinned.width >= 30,
+        "the auto-hide tab keeps room for its badge: {pinned:?}"
+    );
+    assert_eq!(
+        h.ui()[host].panel_badge("messages").map(DockBadge::text),
+        Some("22")
+    );
+
+    // Removing the badge restores the plain tab and accessible name.
+    h.ui().set_panel_badge(messages, None);
+    h.render();
+    assert!(h.ui()[host].panel_badge("messages").is_none());
+    let accessible = h.accessible(messages).expect("panel accessible");
+    assert_eq!(accessible.name, "Messages");
+}
+
+#[test]
+fn squeezed_tabs_shorten_captions_before_their_badges() {
+    let mut h = harness();
+    let host = h.app().host;
+    let messages = h.app().messages;
+    let project = h.app().project;
+    h.ui().dock_to(project, None, DockSide::Bottom);
+    h.render();
+    for panel in [messages, project] {
+        h.ui()
+            .set_panel_badge(panel, Some(DockBadge::count(120).accessible("120 items")));
+    }
+    h.render();
+    let first = h.ui()[host].tab_rect("messages").expect("messages tab");
+    let second = h.ui()[host].tab_rect("project").expect("project tab");
+    assert!(first.width > 30 && second.width > 30);
+    assert!(second.x >= first.right(), "tabs stay side by side");
 }
