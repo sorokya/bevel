@@ -240,7 +240,7 @@ pub struct ResourceEditor {
     control_icons: Vec<Image>,
     props: Handle<PropertyGrid<Msg>>,
     toolbar: Handle<ToolBar<Msg>>,
-    status: Handle<StatusBar>,
+    status: Handle<StatusBar<Msg>>,
     host: Handle<DockHost<Msg>>,
     files: MemoryFileSystem,
     file_name: String,

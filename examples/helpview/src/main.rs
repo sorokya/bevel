@@ -243,7 +243,7 @@ pub struct HelpViewer {
     canvas: Handle<Canvas<Msg>>,
     code_memos: Vec<Handle<Memo<Msg>>>,
     mono: Option<bevel::Font>,
-    status: Handle<StatusBar>,
+    status: Handle<StatusBar<Msg>>,
     /// A `NodeId` per topic, in content order.
     nodes: Vec<NodeId>,
     docs: Vec<Doc>,

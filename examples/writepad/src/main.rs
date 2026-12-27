@@ -314,7 +314,7 @@ pub struct WriteApp {
     script_combo: Handle<ComboBox<Msg>>,
     ruler: Handle<Canvas<Msg>>,
     page: Handle<Canvas<Msg>>,
-    status: Handle<StatusBar>,
+    status: Handle<StatusBar<Msg>>,
     faces: Vec<Face>,
     doc: Document,
     clipboard: String,

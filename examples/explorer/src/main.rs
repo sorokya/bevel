@@ -224,7 +224,7 @@ pub struct Explorer {
     address: Handle<ComboBox<Msg>>,
     tree: Handle<TreeView<Msg>>,
     list: Handle<ListView<Msg>>,
-    status: Handle<StatusBar>,
+    status: Handle<StatusBar<Msg>>,
     current: Id,
     /// The entries the list shows, in row order (empty for a generated folder).
     rows: Vec<Id>,

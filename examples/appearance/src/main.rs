@@ -149,7 +149,7 @@ pub struct Appearance {
     scheme: Scheme,
     elements: Vec<Element>,
     element: usize,
-    status: Handle<StatusBar>,
+    status: Handle<StatusBar<Msg>>,
     item_box: Handle<ComboBox<Msg>>,
     item_list: Handle<ListBox<Msg>>,
     colors: [Handle<Edit<Msg>>; 2],

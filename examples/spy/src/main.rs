@@ -318,7 +318,7 @@ struct OptionsDialog {
 pub struct Spy {
     pub main: FormId,
     pub toolbar: Handle<ToolBar<Msg>>,
-    pub status: Handle<StatusBar>,
+    pub status: Handle<StatusBar<Msg>>,
     pub workspace: Handle<Panel>,
     pub workspace_canvas: Handle<Canvas<Msg>>,
     pub workspace_size: Size,
