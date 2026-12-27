@@ -1457,6 +1457,7 @@ pub(crate) mod sealed {
             &mut self,
             _dx: f64,
             _dy: f64,
+            _source: crate::input::ScrollSource,
             _modifiers: crate::input::Modifiers,
             _cx: &mut EventCx<'_, M>,
         ) -> bool {

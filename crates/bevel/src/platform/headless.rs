@@ -296,7 +296,8 @@ impl<A: Application> Harness<A> {
     pub fn wheel_notches(&mut self, point: Point, notches: f32) {
         self.pointer_move(point);
         let delta = winit::event::MouseScrollDelta::LineDelta(0.0, notches);
-        self.runner.wheel(self.window, delta);
+        self.runner
+            .wheel(self.window, delta, crate::input::ScrollSource::Wheel);
         self.settle();
     }
 
@@ -313,7 +314,8 @@ impl<A: Application> Harness<A> {
         // winit's horizontal delta is positive where the content moves right, which is
         // scrolling left.
         let delta = winit::event::MouseScrollDelta::LineDelta(-notches, 0.0);
-        self.runner.wheel(self.window, delta);
+        self.runner
+            .wheel(self.window, delta, crate::input::ScrollSource::Wheel);
         self.settle();
     }
 
@@ -322,11 +324,23 @@ impl<A: Application> Harness<A> {
     /// touchpad does on Wayland. Canvas and Viewport receive `MouseKind::WheelPixels` with
     /// the fractional logical-pixel delta; scrolling widgets accumulate it into lines.
     pub fn wheel_pixels(&mut self, point: Point, dx: f64, dy: f64) {
+        self.wheel_pixels_from(point, dx, dy, crate::input::ScrollSource::Touchpad);
+    }
+
+    /// Scrolls at `point` by a pixel delta and states what produced it, as a platform that
+    /// reports the scroll source (Wayland, macOS) does.
+    pub fn wheel_pixels_from(
+        &mut self,
+        point: Point,
+        dx: f64,
+        dy: f64,
+        source: crate::input::ScrollSource,
+    ) {
         self.pointer_move(point);
         // winit's deltas are positive for content moving right/down.
         let delta =
             winit::event::MouseScrollDelta::PixelDelta(winit::dpi::PhysicalPosition::new(-dx, dy));
-        self.runner.wheel(self.window, delta);
+        self.runner.wheel(self.window, delta, source);
         self.settle();
     }
 

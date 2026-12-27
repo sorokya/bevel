@@ -296,6 +296,7 @@ impl<M> Input<M> {
         &mut self,
         dx: f64,
         dy: f64,
+        source: crate::input::ScrollSource,
         modifiers: Modifiers,
         cx: &mut EventCx<'_, M>,
     ) -> bool {
@@ -303,7 +304,11 @@ impl<M> Input<M> {
             return false;
         }
         self.send(
-            MouseKind::WheelPixels { x: dx, y: dy },
+            MouseKind::WheelPixels {
+                x: dx,
+                y: dy,
+                source,
+            },
             self.pointer,
             modifiers,
             0,
@@ -617,10 +622,11 @@ impl<M: 'static> WidgetImpl<M> for Canvas<M> {
         &mut self,
         dx: f64,
         dy: f64,
+        source: crate::input::ScrollSource,
         modifiers: Modifiers,
         cx: &mut EventCx<'_, M>,
     ) -> bool {
-        self.input.pixel_scroll(dx, dy, modifiers, cx)
+        self.input.pixel_scroll(dx, dy, source, modifiers, cx)
     }
 
     fn zoom(

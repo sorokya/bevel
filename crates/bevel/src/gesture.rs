@@ -1,0 +1,129 @@
+//! Shared touchpad pan and zoom gesture accumulation (r4-libraries 3).
+//!
+//! Platforms send smooth scroll and pinch updates as many tiny deltas. This helper turns
+//! them into whole zoom steps for the app's zoom ladder and leaves plain two-finger scroll
+//! as incremental pan deltas. A mouse wheel (notched or a high-resolution wheel whose
+//! source the platform reports as [`ScrollSource::Wheel`]) zooms; plain two-finger scroll
+//! pans; Ctrl plus two-finger scroll zooms; a pinch gesture zooms regardless of Ctrl.
+
+use crate::input::{GesturePhase, Modifiers, MouseKind, ScrollSource};
+
+/// Logical pixels of smooth scroll (or Ctrl+scroll) that make one zoom step.
+pub const ZOOM_STEP_PIXELS: f64 = 15.0;
+/// Pinch scale change that makes one zoom step.
+pub const PINCH_ZOOM_STEP: f64 = 0.2;
+
+/// What a scroll or pinch event asks a zoomable view to do.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ScrollZoomAction {
+    /// The event was not a scroll/pinch update, or accumulated less than one step.
+    None,
+    /// Pan by `x` logical pixels right and `y` away from the user (up).
+    Pan { x: f64, y: f64 },
+    /// Zoom by `steps`: positive zooms in, negative zooms out.
+    Zoom { steps: i32 },
+}
+
+/// Accumulates smooth touchpad scroll and pinch deltas into pan deltas and whole zoom
+/// steps. Create one per view and feed it `MouseKind` events before the view handles them.
+#[derive(Debug, Clone)]
+pub struct ScrollZoom {
+    zoom_accum: f64,
+    pinch_accum: f64,
+    zoom_pixels_per_step: f64,
+    pinch_per_step: f64,
+    wheel_pixels_zoom: bool,
+}
+
+impl Default for ScrollZoom {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ScrollZoom {
+    /// A gesture accumulator with the standard thresholds.
+    pub fn new() -> Self {
+        Self {
+            zoom_accum: 0.0,
+            pinch_accum: 0.0,
+            zoom_pixels_per_step: ZOOM_STEP_PIXELS,
+            pinch_per_step: PINCH_ZOOM_STEP,
+            wheel_pixels_zoom: false,
+        }
+    }
+
+    /// Whether smooth scroll reported as coming from a physical wheel zooms (the map's
+    /// behaviour) instead of panning. Ctrl+scroll and pinch always zoom.
+    pub fn wheel_pixels_zoom(mut self, yes: bool) -> Self {
+        self.wheel_pixels_zoom = yes;
+        self
+    }
+
+    /// Feeds one event. Only `WheelPixels` and `Zoom` are handled; notched wheel lines,
+    /// buttons and pointer movement are the caller's own.
+    pub fn handle(&mut self, kind: MouseKind, modifiers: Modifiers) -> ScrollZoomAction {
+        match kind {
+            MouseKind::WheelPixels { x, y, source } => {
+                let touchpad = matches!(
+                    source,
+                    ScrollSource::Touchpad | ScrollSource::Momentum | ScrollSource::Unknown
+                );
+                if modifiers.ctrl || (source == ScrollSource::Wheel && self.wheel_pixels_zoom) {
+                    self.add_zoom_pixels(y)
+                } else if touchpad || source == ScrollSource::Wheel {
+                    ScrollZoomAction::Pan { x, y }
+                } else {
+                    ScrollZoomAction::None
+                }
+            }
+            MouseKind::Zoom { delta, phase } => match phase {
+                GesturePhase::Started | GesturePhase::Ended | GesturePhase::Cancelled => {
+                    self.pinch_accum = 0.0;
+                    ScrollZoomAction::None
+                }
+                GesturePhase::Moved => {
+                    if delta.abs() < f64::EPSILON {
+                        return ScrollZoomAction::None;
+                    }
+                    self.pinch_accum += delta;
+                    let mut steps = 0;
+                    while self.pinch_accum >= self.pinch_per_step {
+                        self.pinch_accum -= self.pinch_per_step;
+                        steps += 1;
+                    }
+                    while self.pinch_accum <= -self.pinch_per_step {
+                        self.pinch_accum += self.pinch_per_step;
+                        steps -= 1;
+                    }
+                    if steps == 0 {
+                        ScrollZoomAction::None
+                    } else {
+                        ScrollZoomAction::Zoom { steps }
+                    }
+                }
+            },
+            _ => ScrollZoomAction::None,
+        }
+    }
+
+    fn add_zoom_pixels(&mut self, y: f64) -> ScrollZoomAction {
+        self.zoom_accum += y;
+        let mut steps = 0;
+        while self.zoom_accum <= -self.zoom_pixels_per_step {
+            self.zoom_accum += self.zoom_pixels_per_step;
+            // Scrolling up/down on a touchpad: away from the user (negative y in bevel's
+            // event) zooms in, matching the paint and map wheel direction.
+            steps += 1;
+        }
+        while self.zoom_accum >= self.zoom_pixels_per_step {
+            self.zoom_accum -= self.zoom_pixels_per_step;
+            steps -= 1;
+        }
+        if steps == 0 {
+            ScrollZoomAction::None
+        } else {
+            ScrollZoomAction::Zoom { steps }
+        }
+    }
+}

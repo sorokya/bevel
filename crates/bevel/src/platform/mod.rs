@@ -1940,7 +1940,9 @@ impl<A: Application> Runner<A> {
                 }
                 _ => {}
             },
-            WindowEvent::MouseWheel { delta, .. } => self.wheel(window_id, delta),
+            WindowEvent::MouseWheel { delta, source, .. } => {
+                self.wheel(window_id, delta, input::ScrollSource::from_winit(source));
+            }
             WindowEvent::PinchGesture { delta, phase, .. } => {
                 self.zoom(window_id, delta, input::GesturePhase::from_winit(phase));
             }
@@ -2099,7 +2101,12 @@ impl<A: Application> Runner<A> {
 
     /// The mouse wheel: the widget under the pointer scrolls, or the nearest parent that
     /// can. While a dropdown is open, it scrolls instead; menus ignore the wheel.
-    fn wheel(&mut self, window_id: WindowId, delta: winit::event::MouseScrollDelta) {
+    fn wheel(
+        &mut self,
+        window_id: WindowId,
+        delta: winit::event::MouseScrollDelta,
+        source: input::ScrollSource,
+    ) {
         self.ui.dismiss_tooltip();
         let lines_per_notch = f64::from(self.ui.wheel_lines());
         let Some(host) = self.hosts.get(&window_id) else {
@@ -2143,7 +2150,7 @@ impl<A: Application> Runner<A> {
             _ => return,
         };
         if let Some((dx, dy)) = pixels
-            && self.deliver_pixel_scroll(window_id, dx, dy)
+            && self.deliver_pixel_scroll(window_id, dx, dy, source)
         {
             return;
         }
@@ -2188,7 +2195,13 @@ impl<A: Application> Runner<A> {
     /// Offers a smooth touchpad scroll delta (logical pixels, positive right and away from
     /// the user) to the widget under the pointer and its parents. Returns whether a Canvas
     /// or Viewport took it as a [`MouseKind::WheelPixels`](crate::MouseKind) event.
-    fn deliver_pixel_scroll(&mut self, window_id: WindowId, dx: f64, dy: f64) -> bool {
+    fn deliver_pixel_scroll(
+        &mut self,
+        window_id: WindowId,
+        dx: f64,
+        dy: f64,
+        source: input::ScrollSource,
+    ) -> bool {
         self.ui.dismiss_tooltip();
         let Some(host) = self.hosts.get(&window_id) else {
             return false;
@@ -2219,7 +2232,7 @@ impl<A: Application> Runner<A> {
         while let Some(id) = target {
             if self
                 .ui
-                .with_widget(id, |w, cx| w.pixel_scroll(dx, dy, modifiers, cx))
+                .with_widget(id, |w, cx| w.pixel_scroll(dx, dy, source, modifiers, cx))
                 == Some(true)
             {
                 return true;
