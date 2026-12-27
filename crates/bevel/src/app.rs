@@ -2894,6 +2894,22 @@ impl<M: Send + 'static> Ui<M> {
         }
     }
 
+    /// Moves focus from the currently focused widget to the next tab stop in its focus
+    /// scope. Returns whether another control took focus.
+    pub fn focus_next(&mut self) -> bool {
+        let Some(id) = self.focused() else {
+            return false;
+        };
+        let Some(form) = self.widgets.get(id).map(|entry| entry.form) else {
+            return false;
+        };
+        let Some(next) = self.next_tab_stop(form, Some(id), false) else {
+            return false;
+        };
+        self.set_focus(form, Some(next), FocusReason::Keyboard);
+        next != id
+    }
+
     /// Gives the keyboard focus back to a widget by its stable id (for example the
     /// control that opened a popup). Returns whether the widget could take focus.
     pub fn focus_widget_id(&mut self, id: WidgetId) -> bool {

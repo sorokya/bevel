@@ -149,7 +149,12 @@ impl<M: Send + 'static> Ui<M> {
 
         if event.pressed {
             match event.key {
-                Key::Tab if plain && !(wants.tabs && !m.shift) => {
+                Key::Tab
+                    if plain
+                        && !focus
+                            .and_then(|id| self.widgets.get(id))
+                            .is_some_and(|entry| entry.widget.takes_tab(m.shift)) =>
+                {
                     let next = self.next_tab_stop(form, focus, m.shift);
                     self.show_focus_cues(form);
                     if next.is_some() {
