@@ -142,6 +142,14 @@ impl<M> Default for Menu<M> {
     }
 }
 
+/// A separator item for widget menus that assemble their item lists.
+pub(crate) fn separator_item<M>() -> MenuItem<M> {
+    MenuItem {
+        action: Action::Separator,
+        ..MenuItem::new("")
+    }
+}
+
 impl<M> Menu<M> {
     /// An empty menu.
     pub fn new() -> Self {
@@ -156,10 +164,7 @@ impl<M> Menu<M> {
 
     /// Adds a separator line.
     pub fn separator(mut self) -> Self {
-        self.items.push(MenuItem {
-            action: Action::Separator,
-            ..MenuItem::new("")
-        });
+        self.items.push(separator_item());
         self
     }
 
@@ -237,6 +242,11 @@ impl<M> MenuItem<M> {
             image: None,
             action: Action::None,
         }
+    }
+
+    /// A separator line for menus built outside this crate (widget menus).
+    pub fn separator() -> Self {
+        separator_item()
     }
 
     /// The message choosing the item sends.
@@ -677,6 +687,13 @@ impl<M: Send + 'static> Ui<M> {
             Placement::At,
             None,
         );
+    }
+
+    /// Shows a popup menu directly below `anchor` in `form`'s client area, or directly
+    /// above it when there is no room below. Use the caret line's rectangle so the menu
+    /// opens under the caret's line rather than overlapping it.
+    pub fn popup_menu_below(&mut self, form: FormId, menu: Menu<M>, anchor: Rect) {
+        self.open_menu(form, menu, anchor, Placement::Below, None);
     }
 
     /// The system-menu icon's bottom-left corner in `form`'s client coordinates, or the

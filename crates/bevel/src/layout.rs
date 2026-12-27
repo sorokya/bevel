@@ -169,9 +169,12 @@ fn layout_content<M: 'static>(
                 entry.rect = placement.rect.translate(rect.origin());
                 entry.widget.base_mut().laid_out = Some(placement.rect.size());
                 entry.widget.base_mut().visible = placement.visible;
-                entry
-                    .widget
-                    .set_dock_hint(placement.active, placement.document, placement.pinned);
+                entry.widget.set_dock_hint(
+                    placement.active,
+                    placement.document,
+                    placement.pinned,
+                    placement.tabbed,
+                );
                 if let Some(state) = placement.mdi {
                     entry.widget.set_mdi_hint(placement.active, state);
                 }

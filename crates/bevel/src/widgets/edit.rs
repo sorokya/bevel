@@ -380,39 +380,41 @@ pub(crate) fn text_context_menu<M>(
     state: TextMenuState,
     strings: &crate::strings::EditMenuStrings,
 ) -> Menu<M> {
-    Menu::new()
-        .item(
-            MenuItem::new(strings.undo.as_ref())
-                .command(TEXT_MENU_UNDO)
-                .enabled(state.can_undo),
-        )
-        .separator()
-        .item(
-            MenuItem::new(strings.cut.as_ref())
-                .command(TEXT_MENU_CUT)
-                .enabled(state.has_selection && !state.read_only),
-        )
-        .item(
-            MenuItem::new(strings.copy.as_ref())
-                .command(TEXT_MENU_COPY)
-                .enabled(state.has_selection),
-        )
-        .item(
-            MenuItem::new(strings.paste.as_ref())
-                .command(TEXT_MENU_PASTE)
-                .enabled(state.clipboard && !state.read_only),
-        )
-        .item(
-            MenuItem::new(strings.delete.as_ref())
-                .command(TEXT_MENU_DELETE)
-                .enabled(state.has_selection && !state.read_only),
-        )
-        .separator()
-        .item(
-            MenuItem::new(strings.select_all.as_ref())
-                .command(TEXT_MENU_SELECT_ALL)
-                .enabled(!state.empty && !state.all_selected),
-        )
+    let mut menu = Menu::new();
+    for item in text_context_menu_items(state, strings) {
+        menu = menu.item(item);
+    }
+    menu
+}
+
+/// The built-in text menu's items as a list, so a widget can put app items before them
+/// and keep the normal edit commands below.
+pub(crate) fn text_context_menu_items<M>(
+    state: TextMenuState,
+    strings: &crate::strings::EditMenuStrings,
+) -> Vec<MenuItem<M>> {
+    vec![
+        MenuItem::new(strings.undo.as_ref())
+            .command(TEXT_MENU_UNDO)
+            .enabled(state.can_undo),
+        crate::menu::separator_item(),
+        MenuItem::new(strings.cut.as_ref())
+            .command(TEXT_MENU_CUT)
+            .enabled(state.has_selection && !state.read_only),
+        MenuItem::new(strings.copy.as_ref())
+            .command(TEXT_MENU_COPY)
+            .enabled(state.has_selection),
+        MenuItem::new(strings.paste.as_ref())
+            .command(TEXT_MENU_PASTE)
+            .enabled(state.clipboard && !state.read_only),
+        MenuItem::new(strings.delete.as_ref())
+            .command(TEXT_MENU_DELETE)
+            .enabled(state.has_selection && !state.read_only),
+        crate::menu::separator_item(),
+        MenuItem::new(strings.select_all.as_ref())
+            .command(TEXT_MENU_SELECT_ALL)
+            .enabled(!state.empty && !state.all_selected),
+    ]
 }
 
 /// A single-line edit box (VCL's `TEdit`).
