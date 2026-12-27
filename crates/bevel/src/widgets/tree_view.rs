@@ -18,7 +18,7 @@ use crate::{
     input::{Key, KeyEvent},
     paint::PaintCx,
     scroll::{Orientation, Scroll},
-    text::{Font, TextStyle},
+    text::{Font, TextStyle, measure},
     theme::{Edge, ThemeMetrics},
     tooltip::Tooltip,
     widget::{
@@ -61,6 +61,35 @@ const IMAGE_STEP: i32 = 19;
 const LABEL_TEXT: i32 = 2;
 /// Space between a node's caption and its grey detail text.
 const DETAIL_GAP: i32 = 4;
+
+/// Cuts a row's grey detail off with an ellipsis when it crosses the tree's
+/// right edge, as Win32 tree labels do.
+fn ellipsize_detail<'t>(
+    font: Option<&Font>,
+    text: &'t str,
+    width: i32,
+    style: TextStyle,
+) -> std::borrow::Cow<'t, str> {
+    if measure(font, text, style).width <= width {
+        return std::borrow::Cow::Borrowed(text);
+    }
+    let dots = measure(font, "\u{2026}", style).width;
+    if width < dots {
+        return std::borrow::Cow::Borrowed("");
+    }
+    let mut fitted = String::new();
+    let mut used = 0;
+    for ch in text.chars() {
+        let w = measure(font, ch.encode_utf8(&mut [0; 4]), style).width;
+        if used + w + dots > width {
+            break;
+        }
+        used += w;
+        fitted.push(ch);
+    }
+    fitted.push('\u{2026}');
+    std::borrow::Cow::Owned(fitted)
+}
 const H_LINE: i32 = 8;
 /// Levels deeper than this draw no ancestor lines.
 const MAX_LINE_LEVELS: usize = 64;
@@ -78,6 +107,8 @@ pub struct TreeNode {
     dimmed: bool,
     hint: String,
     tooltip: Option<Tooltip>,
+    /// Whether F2 may rename this node's label (default true when the tree allows edits).
+    renameable: Option<bool>,
 }
 
 impl TreeNode {
@@ -147,6 +178,16 @@ impl TreeNode {
         self.tooltip = Some(tooltip);
         self
     }
+
+    /// Whether F2 may rename this node in place when the tree has editable labels.
+    pub fn renameable(mut self, renameable: bool) -> Self {
+        self.renameable = Some(renameable);
+        self
+    }
+
+    fn is_renameable(&self) -> bool {
+        self.renameable.unwrap_or(true)
+    }
 }
 
 #[derive(Debug)]
@@ -195,6 +236,10 @@ pub struct TreeView<M> {
     roots: Vec<NodeId>,
     rows: Vec<Row>,
     selected: Option<NodeId>,
+    /// Every selected node, including `selected`; Ctrl/Shift multi-select.
+    selected_all: Vec<NodeId>,
+    /// The anchor a Shift-click range starts from.
+    anchor: Option<NodeId>,
     /// The node under the pointer (hot tracking; no hover painting in Classic).
     hovered: Option<NodeId>,
     vscroll: Scroll,
@@ -267,6 +312,8 @@ impl<M: 'static> TreeView<M> {
             roots: Vec::new(),
             rows: Vec::new(),
             selected: None,
+            selected_all: Vec::new(),
+            anchor: None,
             hovered: None,
             vscroll: Scroll::new(Orientation::Vertical),
             hscroll: Scroll::new(Orientation::Horizontal),
@@ -447,7 +494,7 @@ impl<M: 'static> TreeView<M> {
         let Some(node) = self.nodes.get(id) else {
             return false;
         };
-        if !self.editable_labels {
+        if !self.editable_labels || !node.data.is_renameable() {
             return false;
         }
         let original = node.data.caption.clone();
@@ -588,6 +635,8 @@ impl<M: 'static> TreeView<M> {
         self.nodes.clear();
         self.roots.clear();
         self.selected = None;
+        self.selected_all.clear();
+        self.anchor = None;
         self.hovered = None;
         self.rebuild();
     }
@@ -607,6 +656,10 @@ impl<M: 'static> TreeView<M> {
             if self.selected == Some(id) {
                 self.selected = node.parent;
             }
+            if self.anchor == Some(id) {
+                self.anchor = self.selected;
+            }
+            self.selected_all.retain(|other| *other != id);
             for child in node.children.unwrap_or_default() {
                 self.free(child);
             }
@@ -718,6 +771,50 @@ impl<M: 'static> TreeView<M> {
         self.selected
     }
 
+    /// Every selected node in visible row order (the primary selection included).
+    pub fn selected_nodes(&self) -> Vec<NodeId> {
+        let mut nodes: Vec<(usize, NodeId)> = self
+            .selected_all
+            .iter()
+            .copied()
+            .filter_map(|id| self.row_of(id).map(|row| (row, id)))
+            .collect();
+        nodes.sort_by_key(|(row, _)| *row);
+        nodes.into_iter().map(|(_, id)| id).collect()
+    }
+
+    /// Whether `id` is part of the current selection.
+    pub fn is_selected(&self, id: NodeId) -> bool {
+        self.selected_all.contains(&id)
+    }
+
+    /// Selects several nodes (expanding their ancestors and scrolling to the first),
+    /// without sending a message. Returns the primary node.
+    pub fn select_many(&mut self, ids: impl IntoIterator<Item = NodeId>) -> Option<NodeId> {
+        let mut nodes: Vec<NodeId> = Vec::new();
+        for id in ids {
+            if self.nodes.contains_key(id) && !nodes.contains(&id) {
+                nodes.push(id);
+            }
+        }
+        for id in &nodes {
+            let mut parent = self.nodes[*id].parent;
+            while let Some(p) = parent {
+                self.nodes[p].expanded = true;
+                parent = self.nodes[p].parent;
+            }
+        }
+        if !nodes.is_empty() {
+            self.rebuild();
+        }
+        let primary = nodes.first().copied();
+        self.selected = primary;
+        self.selected_all = nodes;
+        self.anchor = primary;
+        self.scroll_to_selection();
+        primary
+    }
+
     /// Selects a node (expanding its ancestors and scrolling to it), without sending a
     /// message.
     pub fn select(&mut self, id: Option<NodeId>) {
@@ -731,6 +828,8 @@ impl<M: 'static> TreeView<M> {
             self.rebuild();
         }
         self.selected = id;
+        self.selected_all = id.into_iter().collect();
+        self.anchor = id;
         self.scroll_to_selection();
     }
 
@@ -800,19 +899,61 @@ impl<M: 'static> TreeView<M> {
         if self.selected.is_some_and(|id| !self.nodes.contains_key(id)) {
             self.selected = None;
         }
+        self.selected_all.retain(|id| self.nodes.contains_key(*id));
+        if self.selected.is_none() && !self.selected_all.is_empty() {
+            self.selected = self.selected_all.first().copied();
+        }
+        if let Some(selected) = self.selected
+            && !self.selected_all.contains(&selected)
+        {
+            self.selected_all.push(selected);
+        }
+        if self.anchor.is_some_and(|id| !self.nodes.contains_key(id)) {
+            self.anchor = self.selected;
+        }
+    }
+
+    fn is_descendant_of(&self, mut node: NodeId, ancestor: NodeId) -> bool {
+        while let Some(n) = self.nodes.get(node) {
+            if let Some(parent) = n.parent {
+                if parent == ancestor {
+                    return true;
+                }
+                node = parent;
+            } else {
+                break;
+            }
+        }
+        false
     }
 
     /// After collapsing `id`, a selection hidden under it moves to it, as in Win32.
     fn after_collapse(&mut self, id: NodeId) -> bool {
-        let mut node = self.selected;
-        while let Some(n) = node {
-            node = self.nodes.get(n).and_then(|n| n.parent);
-            if node == Some(id) {
-                self.selected = Some(id);
-                return true;
-            }
+        let hidden: Vec<NodeId> = self
+            .selected_all
+            .iter()
+            .copied()
+            .filter(|node| self.is_descendant_of(*node, id))
+            .collect();
+        let primary_hidden = self
+            .selected
+            .is_some_and(|node| hidden.contains(&node) || self.is_descendant_of(node, id));
+        if hidden.is_empty() && !primary_hidden {
+            return false;
         }
-        false
+        self.selected_all.retain(|node| !hidden.contains(node));
+        if !self.selected_all.contains(&id) {
+            self.selected_all.push(id);
+        }
+        if primary_hidden {
+            self.selected = Some(id);
+        }
+        if self.anchor.is_some_and(|node| {
+            hidden.contains(&node) || node == id || self.is_descendant_of(node, id)
+        }) {
+            self.anchor = Some(id);
+        }
+        true
     }
 
     fn row_of(&self, id: NodeId) -> Option<usize> {
@@ -861,11 +1002,23 @@ impl<M: 'static> TreeView<M> {
         (image, Rect::new(label_x, y, width, height))
     }
 
-    /// The widest row, for the sideways scroll range.
+    /// The widest caption row, for the sideways scroll range. Details are cut
+    /// off with an ellipsis at the right edge instead of widening the tree.
     fn content_width(&self, font: Option<&Font>) -> i32 {
         self.rows
             .iter()
-            .map(|r| self.parts(r, 0, 16, font).1.right() + 2)
+            .map(|r| {
+                let x = self.content_x(r.level);
+                let image = self.images.as_ref().map(|list| list.image_size().width);
+                let label_x = if image.is_some() { x + IMAGE_STEP } else { x };
+                let node = &self.nodes[r.id].data;
+                let style = TextStyle {
+                    bold: node.bold,
+                    ..TextStyle::default()
+                };
+                let caption = measure(font, &node.caption, style).width;
+                label_x + caption + 2 * LABEL_TEXT + 2
+            })
             .max()
             .unwrap_or(0)
     }
@@ -988,13 +1141,68 @@ impl<M: 'static> TreeView<M> {
 
     /// Selects `id` as the user did: reports it and scrolls to it.
     fn choose(&mut self, id: Option<NodeId>, cx: &mut EventCx<'_, M>) {
-        if id == self.selected {
+        let id = id.filter(|id| self.nodes.contains_key(*id));
+        let all: Vec<NodeId> = id.into_iter().collect();
+        self.anchor = id;
+        if id == self.selected && self.selected_all == all {
             return;
         }
         self.selected = id;
+        self.selected_all = all;
         self.scroll_to_selection();
         if let Some(message) = &self.on_change {
             cx.emit(message(id));
+        }
+        cx.request_redraw();
+    }
+
+    /// Toggles `id` in the selection (Ctrl+click).
+    fn toggle_selection(&mut self, id: NodeId, cx: &mut EventCx<'_, M>) {
+        if !self.nodes.contains_key(id) {
+            return;
+        }
+        let before = (self.selected, self.selected_all.clone());
+        if let Some(position) = self.selected_all.iter().position(|other| *other == id) {
+            self.selected_all.remove(position);
+            if self.selected == Some(id) {
+                self.selected = self.selected_all.last().copied();
+            }
+            if self.anchor == Some(id) {
+                self.anchor = self.selected;
+            }
+        } else {
+            self.selected_all.push(id);
+            self.selected = Some(id);
+            self.anchor = Some(id);
+        }
+        if before != (self.selected, self.selected_all.clone()) {
+            self.scroll_to_selection();
+            if let Some(message) = &self.on_change {
+                cx.emit(message(self.selected));
+            }
+            cx.request_redraw();
+        }
+    }
+
+    /// Selects the visible rows from the anchor to `id` (Shift+click or Shift+arrow).
+    fn select_range(&mut self, id: NodeId, cx: &mut EventCx<'_, M>) {
+        let anchor = self.anchor.or(self.selected).unwrap_or(id);
+        let (Some(_), Some(target)) = (self.row_of(anchor), self.row_of(id)) else {
+            self.choose(Some(id), cx);
+            return;
+        };
+        let start = self.row_of(anchor).unwrap_or(target).min(target);
+        let end = self.row_of(anchor).unwrap_or(target).max(target);
+        let all: Vec<NodeId> = self.rows[start..=end].iter().map(|row| row.id).collect();
+        self.anchor = Some(anchor);
+        if self.selected == Some(id) && self.selected_all == all {
+            return;
+        }
+        self.selected = Some(id);
+        self.selected_all = all;
+        self.scroll_to_selection();
+        if let Some(message) = &self.on_change {
+            cx.emit(message(self.selected));
         }
         cx.request_redraw();
     }
@@ -1121,7 +1329,7 @@ impl<M: 'static> TreeView<M> {
             if self.show_buttons && node.has_children() && (row.level > 0 || root_lines) {
                 Self::paint_box(cx, Point::new(column(row.level), mid), node.expanded);
             }
-            let selected = show && self.selected == Some(row.id);
+            let selected = show && self.is_selected(row.id);
             let drop_here = show && self.drop_target == Some(row.id);
             let has_hot = cx.part_named("TreeView.Item.Hot").is_some();
             let hovered = has_hot && !selected && !drop_here && self.hovered == Some(row.id);
@@ -1148,7 +1356,7 @@ impl<M: 'static> TreeView<M> {
                 cx.list().fill_rect(selection_rect, sel_back);
             }
             if let (Some(image), Some(list)) = (image, &self.images) {
-                let index = if self.selected == Some(row.id) {
+                let index = if self.is_selected(row.id) {
                     node.data.selected_image.or(node.data.image)
                 } else {
                     node.data.image
@@ -1200,13 +1408,18 @@ impl<M: 'static> TreeView<M> {
                     } else {
                         s.gray_text
                     };
-                    cx.text(
-                        Point::new(text_x + text_width + DETAIL_GAP, text_y),
-                        &node.data.detail,
-                        detail_color,
-                        style,
-                        None,
-                    );
+                    let detail_x = text_x + text_width + DETAIL_GAP;
+                    let room = area.right() - detail_x;
+                    if room > 0 {
+                        let detail = ellipsize_detail(font, &node.data.detail, room, style);
+                        cx.text(
+                            Point::new(detail_x, text_y),
+                            &detail,
+                            detail_color,
+                            style,
+                            None,
+                        );
+                    }
                 }
                 if hovered && hot_link {
                     let underline_y = text_y + row_height(font) - 3;
@@ -1287,7 +1500,7 @@ impl<M: 'static> WidgetImpl<M> for TreeView<M> {
                 name: node.data.caption.clone(),
                 value: None,
                 checked: None,
-                selected: Some(self.selected == Some(row.id)),
+                selected: Some(self.is_selected(row.id)),
                 expanded: node.has_children().then_some(node.expanded),
                 disabled: false,
                 bounds: Rect::new(
@@ -1596,6 +1809,14 @@ impl<M: 'static> WidgetImpl<M> for TreeView<M> {
         let (image, label) = self.parts(&row, y, height, font);
         let left = image.map_or(label.x, |r| r.x);
         if x >= left && x < label.right() {
+            if event.ctrl && !event.shift {
+                self.toggle_selection(row.id, cx);
+                return;
+            }
+            if event.shift && !event.ctrl {
+                self.select_range(row.id, cx);
+                return;
+            }
             self.choose(Some(row.id), cx);
             if event.clicks == 1
                 && let Some(message) = &self.on_click
@@ -1657,9 +1878,36 @@ impl<M: 'static> WidgetImpl<M> for TreeView<M> {
             }
             return false;
         }
+        if event.key == Key::Char('a')
+            && event.modifiers.ctrl
+            && !event.modifiers.shift
+            && !event.modifiers.alt
+        {
+            let all: Vec<NodeId> = self.rows.iter().map(|row| row.id).collect();
+            if let Some(&first) = all.first() {
+                let primary = self.selected.or(Some(first));
+                let changed = self.selected != primary || self.selected_all != all;
+                self.selected = primary;
+                self.selected_all = all;
+                if self.anchor.is_none() {
+                    self.anchor = primary;
+                }
+                if changed {
+                    if let Some(message) = &self.on_change {
+                        cx.emit(message(self.selected));
+                    }
+                    cx.request_redraw();
+                }
+            }
+            return true;
+        }
         if event.key == Key::F(2)
             && self.editable_labels
             && let Some(id) = self.selected
+            && self
+                .nodes
+                .get(id)
+                .is_some_and(|node| node.data.is_renameable())
         {
             self.begin_edit(id);
             self.ensure_editing_focus(cx);
@@ -1704,7 +1952,11 @@ impl<M: 'static> WidgetImpl<M> for TreeView<M> {
             _ => return false,
         };
         let id = self.rows[target].id;
-        self.choose(Some(id), cx);
+        if event.modifiers.shift {
+            self.select_range(id, cx);
+        } else {
+            self.choose(Some(id), cx);
+        }
         true
     }
 
@@ -1854,6 +2106,36 @@ mod tests {
             label.width,
             bold_text + 2 * LABEL_TEXT,
             "the selection covers the full bold caption"
+        );
+    }
+
+    #[test]
+    fn details_do_not_widen_the_tree_and_are_ellipsized_with_unicode_ellipsis() {
+        const CLASSIC: &[u8] = include_bytes!("../../../../assets/fonts/wine-ms-sans-serif.bvf");
+        let font = crate::Font::from_bytes(CLASSIC).expect("the Classic strike");
+        let mut tree = TreeView::<u8>::new();
+        let plain = tree.add_root(TreeNode::new("Item"));
+        let with_detail = tree
+            .add_root(TreeNode::new("Item").detail("A very long detail that would widen the tree"));
+        let caption_width = tree.content_width(Some(&font));
+        tree.set_detail(plain, "");
+        tree.set_detail(with_detail, "");
+        assert_eq!(
+            caption_width,
+            tree.content_width(Some(&font)),
+            "details never widen the horizontal scroll range"
+        );
+        let style = TextStyle::default();
+        let cut = ellipsize_detail(Some(&font), "A very long detail", 60, style);
+        assert!(
+            cut.ends_with('\u{2026}'),
+            "cut detail ends with an ellipsis: {cut:?}"
+        );
+        assert!(measure(Some(&font), &cut, style).width <= 60);
+        assert_eq!(
+            ellipsize_detail(Some(&font), "short", 200, style),
+            "short",
+            "a detail that fits is untouched"
         );
     }
 
