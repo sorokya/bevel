@@ -19,9 +19,17 @@ pub enum ScrollZoomAction {
     /// The event was not a scroll/pinch update, or accumulated less than one step.
     None,
     /// Pan by `x` logical pixels right and `y` away from the user (up).
-    Pan { x: f64, y: f64 },
+    Pan {
+        /// Horizontal scroll in logical pixels, positive to the right.
+        x: f64,
+        /// Vertical scroll in logical pixels, positive away from the user (up).
+        y: f64,
+    },
     /// Zoom by `steps`: positive zooms in, negative zooms out.
-    Zoom { steps: i32 },
+    Zoom {
+        /// Whole zoom steps to apply, positive zooming in.
+        steps: i32,
+    },
 }
 
 /// Accumulates smooth touchpad scroll and pinch deltas into pan deltas and whole zoom
