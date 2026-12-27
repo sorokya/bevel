@@ -1320,6 +1320,12 @@ pub(crate) mod sealed {
         fn dialog_char(&mut self, _c: char, _cx: &mut EventCx<'_, M>) -> bool {
             false
         }
+        /// Whether Tab with `shift` held should be offered to this widget instead of moving
+        /// focus. By default `Wants::tabs` only claims plain Tab; controls such as an
+        /// entry-mode grid claim Shift+Tab too.
+        fn takes_tab(&self, shift: bool) -> bool {
+            self.wants().tabs && !shift
+        }
         /// The pointer's shape at `point` (widget-relative).
         fn cursor(&self, _point: crate::geometry::Point) -> super::Cursor {
             super::Cursor::Arrow

@@ -122,10 +122,9 @@ impl<M: Send + 'static> Ui<M> {
             .get(form)
             .is_some_and(|form| form.accelerators_first);
 
-        // Containers of the focused widget see some keys first: Ctrl+Tab for page controls.
-        if event.pressed
-            && let Some(focus) = focus
-        {
+        // Containers of the focused widget see some keys first: Ctrl+Tab for page controls,
+        // and key releases so a dock can end a held-modifier sequence.
+        if let Some(focus) = focus {
             let ancestry: Vec<WidgetId> = std::iter::successors(Some(focus), |id| {
                 self.widgets.get(*id).and_then(|e| e.parent)
             })
@@ -136,15 +135,26 @@ impl<M: Send + 'static> Ui<M> {
                         .with_widget(id, |widget, cx| widget.dialog_key(event, cx))
                         .unwrap_or(false)
                 {
-                    self.show_focus_cues(form);
+                    if event.pressed {
+                        self.show_focus_cues(form);
+                    }
                     return;
                 }
             }
         }
 
+        if event.pressed && self.form_key_first(form, event) {
+            return;
+        }
+
         if event.pressed {
             match event.key {
-                Key::Tab if plain && !(wants.tabs && !m.shift) => {
+                Key::Tab
+                    if plain
+                        && !focus
+                            .and_then(|id| self.widgets.get(id))
+                            .is_some_and(|entry| entry.widget.takes_tab(m.shift)) =>
+                {
                     let next = self.next_tab_stop(form, focus, m.shift);
                     self.show_focus_cues(form);
                     if next.is_some() {
@@ -323,6 +333,20 @@ impl<M: Send + 'static> Ui<M> {
         {
             self.with_widget(id, |widget, cx| widget.text(text, cx));
         }
+    }
+
+    /// Offers `event` to the form's pre-widget `on_key_first` handler.
+    fn form_key_first(&mut self, form: FormId, event: &KeyEvent) -> bool {
+        let Some(message) = self
+            .forms
+            .get(form)
+            .and_then(|form| form.on_key_first.as_ref())
+            .and_then(|handler| handler(event))
+        else {
+            return false;
+        };
+        self.queue.push_back(message);
+        true
     }
 
     /// Offers `event` to the form's `on_key` handler, queueing a message when it handles

@@ -2876,6 +2876,60 @@ impl<M: 'static> DockHost<M> {
         (!rect.is_empty()).then_some(rect)
     }
 
+    /// Advances the Ctrl+Tab document cycle (or starts one at the active
+    /// document) and returns the newly activated document's stable id.
+    pub fn cycle_document_id(&mut self, forward: bool) -> Option<String> {
+        let id = self.advance_document_cycle(forward)?;
+        self.entry(id).map(|entry| entry.panel_id.clone())
+    }
+
+    fn advance_document_cycle(&mut self, forward: bool) -> Option<WidgetId> {
+        if self.state.doc_count() == 0 {
+            return None;
+        }
+        if self.doc_cycle.is_none() {
+            self.sync_mru();
+            let order = self.document_cycle_order();
+            self.doc_cycle = Some(DocCycle { order, cursor: 0 });
+        }
+        let (id, cursor) = {
+            let cycle = self.doc_cycle.as_mut()?;
+            let len = cycle.order.len();
+            if len == 0 {
+                return None;
+            }
+            let mut cursor = cycle.cursor;
+            // Skip documents the user closed since the sequence began.
+            for _ in 0..len {
+                let candidate = if forward {
+                    (cursor + 1) % len
+                } else {
+                    (cursor + len - 1) % len
+                };
+                cursor = candidate;
+                if self
+                    .state
+                    .entries
+                    .iter()
+                    .any(|entry| entry.id == cycle.order[cursor] && !entry.closed)
+                {
+                    break;
+                }
+            }
+            (cycle.order[cursor], cursor)
+        };
+        if let Some(cycle) = self.doc_cycle.as_mut() {
+            cycle.cursor = cursor;
+        }
+        let doc_group = self.state.doc_group_of(id).unwrap_or(0);
+        self.state.doc_groups[doc_group].active = Some(id);
+        self.state.active_doc = Some(id);
+        self.state.active_doc_group = doc_group;
+        self.note_recent(id);
+        self.active_group = None;
+        Some(id)
+    }
+
     /// The open documents' stable ids in most-recently-used order, active first.
     pub fn document_mru_order(&self) -> Vec<&str> {
         self.document_cycle_order()
@@ -5876,6 +5930,9 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
     fn dialog_key(&mut self, event: &KeyEvent, cx: &mut EventCx<'_, M>) -> bool {
         let m = event.modifiers;
         if !event.pressed {
+            if event.key == Key::Control {
+                self.doc_cycle = None;
+            }
             return false;
         }
         if event.key == Key::Escape && self.drag.reorder {
@@ -5916,40 +5973,9 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
         // VS2002 cycles panes with F6 and Ctrl+F6 cycles the documents too.
         let document_cycle = event.key == Key::Tab || (event.key == Key::F(6) && m.ctrl);
         if document_cycle && m.ctrl && !m.alt && self.state.doc_count() > 0 {
-            if self.doc_cycle.is_none() {
-                self.sync_mru();
-                let order = self.document_cycle_order();
-                self.doc_cycle = Some(DocCycle { order, cursor: 0 });
-            }
-            let Some(cycle) = self.doc_cycle.as_mut() else {
+            let Some(id) = self.advance_document_cycle(!m.shift) else {
                 return false;
             };
-            let len = cycle.order.len();
-            let mut cursor = cycle.cursor;
-            // Skip documents the user closed since the sequence began.
-            for _ in 0..len {
-                cursor = if m.shift {
-                    (cursor + len - 1) % len
-                } else {
-                    (cursor + 1) % len
-                };
-                if self
-                    .state
-                    .entries
-                    .iter()
-                    .any(|entry| entry.id == cycle.order[cursor] && !entry.closed)
-                {
-                    break;
-                }
-            }
-            cycle.cursor = cursor;
-            let id = cycle.order[cursor];
-            let doc_group = self.state.doc_group_of(id).unwrap_or(0);
-            self.state.doc_groups[doc_group].active = Some(id);
-            self.state.active_doc = Some(id);
-            self.state.active_doc_group = doc_group;
-            self.note_recent(id);
-            self.active_group = None;
             if let Some(entry) = self.entry(id)
                 && let Some(message) = &self.on_activate
             {
