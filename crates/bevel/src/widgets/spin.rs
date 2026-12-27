@@ -162,6 +162,16 @@ impl<M: 'static> SpinEdit<M> {
         self.edit.selection()
     }
 
+    /// Moves the caret to the char `index` without selecting, silently.
+    pub fn set_caret(&mut self, index: usize) {
+        self.edit.select(index, index);
+    }
+
+    /// Selects the char range `anchor`..`caret`, silently.
+    pub fn select(&mut self, anchor: usize, caret: usize) {
+        self.edit.select(anchor, caret);
+    }
+
     /// The current value.
     pub fn get_value(&self) -> i32 {
         self.value
