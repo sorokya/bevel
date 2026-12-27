@@ -15,7 +15,7 @@ use std::{
 use crate::{
     color::Color,
     geometry::{Point, Rect, Size},
-    image::ImageList,
+    image::{Image, ImageList},
     input::{Key, KeyEvent},
     paint::PaintCx,
     scroll::{Orientation, Scroll},
@@ -294,6 +294,8 @@ pub struct ListView<M> {
     /// the scroll range and reveal a row without waiting for a key or paint.
     cached_font: RefCell<Option<Font>>,
     cached_metrics: Cell<ThemeMetrics>,
+    /// Sends `message(top_row)` when vertical scrolling changes the top visible row.
+    on_scroll: Option<Box<dyn Fn(usize) -> M>>,
     /// The item under the pointer (Vista hot tracking; XP has no list hot state).
     hovered: Option<usize>,
     /// The header has the mouse (a press or a divider drag started there).
@@ -396,6 +398,7 @@ impl<M: 'static> ListView<M> {
             hovered: None,
             header_mouse: false,
             on_change: None,
+            on_scroll: None,
             on_click: None,
             on_activate: None,
             on_column_click: None,
@@ -488,6 +491,14 @@ impl<M: 'static> ListView<M> {
     /// list by the image indices already on their rows. Silent.
     pub fn set_images(&mut self, images: ImageList) {
         self.images = Some(images);
+    }
+
+    /// Replaces one image in the row image list in place, keeping every row's image
+    /// index, the selection and the scroll position. Silent; returns whether `index` existed.
+    pub fn set_image(&mut self, index: usize, image: Image) -> bool {
+        self.images
+            .as_mut()
+            .is_some_and(|images| images.set(index, image))
     }
 
     /// The row image list, if one is set.
@@ -592,6 +603,14 @@ impl<M: 'static> ListView<M> {
     /// when the tooltip is read.
     pub fn on_hover(mut self, message: impl Fn(Option<usize>) -> M + 'static) -> Self {
         self.on_hover = Some(Box::new(message));
+        self
+    }
+
+    /// Sends `message(top_row)` when the view scrolls vertically to a new top row
+    /// (wheel, scroll bar, keyboard or keeping a selection visible). For the
+    /// large-icon grid, `top_row` is the top visible band.
+    pub fn on_scroll(mut self, message: impl Fn(usize) -> M + 'static) -> Self {
+        self.on_scroll = Some(Box::new(message));
         self
     }
 
@@ -1230,6 +1249,15 @@ impl<M: 'static> ListView<M> {
         }
         if changed.selection || changed.redraw {
             cx.request_redraw();
+        }
+    }
+
+    fn notify_scroll(&self, before_top: usize, cx: &mut EventCx<'_, M>) {
+        let after = self.top_row();
+        if after != before_top
+            && let Some(message) = &self.on_scroll
+        {
+            cx.emit(message(after));
         }
     }
 
@@ -2128,6 +2156,7 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
     }
 
     fn pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {
+        let scroll_before = self.top_row();
         let font = cx.font();
         let metrics = cx.metrics;
         let row = self.report_row_height(font);
@@ -2174,6 +2203,7 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
                     self.header.offset = self.hscroll.pos();
                     cx.request_redraw();
                 }
+                self.notify_scroll(scroll_before, cx);
                 return;
             }
         }
@@ -2237,6 +2267,7 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
                 {
                     cx.emit(message(item));
                 }
+                self.notify_scroll(scroll_before, cx);
             } else if layout.rows.contains(event.position) {
                 // A click past the last item clears the selection.
                 let had = !self.core.selected.is_empty();
@@ -2329,9 +2360,11 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
         {
             cx.emit(message(item));
         }
+        self.notify_scroll(scroll_before, cx);
     }
 
     fn timer(&mut self, cx: &mut EventCx<'_, M>) {
+        let scroll_before = self.top_row();
         let metrics = cx.metrics;
         let layout = self.sync(cx.font(), &metrics);
         for (bar, vertical) in [(layout.vbar, true), (layout.hbar, false)] {
@@ -2346,11 +2379,13 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
                     self.header.offset = self.hscroll.pos();
                     cx.request_redraw();
                 }
+                self.notify_scroll(scroll_before, cx);
                 return;
             }
         }
         let changed = self.core.timer(layout.rows, cx);
         self.report(changed, cx);
+        self.notify_scroll(scroll_before, cx);
     }
 
     fn key(&mut self, event: &KeyEvent, cx: &mut EventCx<'_, M>) -> bool {
@@ -2358,6 +2393,7 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
         if !event.pressed || event.modifiers.alt || event.key == Key::Escape {
             return false;
         }
+        let scroll_before = self.top_row();
         let metrics = cx.metrics;
         self.sync(cx.font(), &metrics);
         match event.key {
@@ -2401,6 +2437,7 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
                 return match self.core.key(event) {
                     Some(changed) => {
                         self.report(changed, cx);
+                        self.notify_scroll(scroll_before, cx);
                         true
                     }
                     None => false,
@@ -2486,6 +2523,7 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
                 },
                 cx,
             );
+            self.notify_scroll(scroll_before, cx);
             return true;
         }
         match self.core.key(event) {
@@ -2504,6 +2542,7 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
                     changed.selection = true;
                 }
                 self.report(changed, cx);
+                self.notify_scroll(scroll_before, cx);
                 true
             }
             None => false,
@@ -2531,6 +2570,7 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
     }
 
     fn wheel(&mut self, event: crate::widget::WheelEvent, cx: &mut EventCx<'_, M>) -> bool {
+        let scroll_before = self.top_row();
         let metrics = cx.metrics;
         self.sync(cx.font(), &metrics);
         let horizontal = event.horizontal || self.style == ListViewStyle::SmallIcon;
@@ -2550,6 +2590,7 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
         };
         if scrolled {
             cx.request_redraw();
+            self.notify_scroll(scroll_before, cx);
         }
         scrolled
     }
@@ -2729,6 +2770,28 @@ mod tests {
         assert!(view.set_row_checked(1, true));
         assert_eq!(view.row_checked(1), Some(true));
         assert!(!view.set_row_checked(2, true));
+    }
+
+    #[test]
+    fn set_image_replaces_one_list_image_in_place() {
+        let mut list = ListView::<u8>::new()
+            .style(ListViewStyle::LargeIcon)
+            .images(ImageList::new(2, 2))
+            .items([ListItem::new("a").image(0), ListItem::new("b").image(0)]);
+        let red = Image::from_rgba(2, 2, vec![255, 0, 0, 255].repeat(4)).expect("red");
+        let blue = Image::from_rgba(2, 2, vec![0, 0, 255, 255].repeat(4)).expect("blue");
+        let slot = list.image_list().map(|list| list.len()).unwrap_or(0);
+        assert_eq!(slot, 0);
+        assert!(!list.set_image(0, red.clone()), "no image list entries yet");
+        let mut images = ImageList::new(2, 2);
+        let index = images.push(red);
+        list.set_images(images);
+        assert!(list.set_image(index, blue.clone()));
+        assert_eq!(
+            list.image_list().and_then(|images| images.get(index)),
+            Some(&blue)
+        );
+        assert_eq!(list.selection(), None, "in-place update keeps selection");
     }
 
     #[test]
