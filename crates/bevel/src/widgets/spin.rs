@@ -152,6 +152,12 @@ impl<M: 'static> SpinEdit<M> {
         self.edit.text()
     }
 
+    /// Keeps typed (possibly invalid) text in the edit field without sending a
+    /// change message or changing the committed value.
+    pub fn set_text(&mut self, text: impl Into<String>) {
+        self.edit.set_text(text);
+    }
+
     /// The caret's character index inside the edit field.
     pub fn caret(&self) -> usize {
         self.edit.caret()
