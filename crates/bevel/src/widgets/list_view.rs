@@ -1256,8 +1256,10 @@ impl<M: 'static> ListView<M> {
         if item.checked.is_some() {
             left += CHECK_SPACE;
         }
-        let mut style = TextStyle::default();
-        style.bold = item.bold;
+        let style = TextStyle {
+            bold: item.bold,
+            ..TextStyle::default()
+        };
         let text = crate::text::measure(font, &item.caption, style).width;
         let width = (text + 2 * LABEL_TEXT + 1).min(first - left).max(0);
         (image, Rect::new(left, y, width, row))
@@ -1340,7 +1342,14 @@ impl<M: 'static> ListView<M> {
             };
             let (image, label) = self.label_rect(&item, y, row, font);
             let label = label.translate(Point::new(x0, 0));
-            let full = Rect::new(x0, y, total, row);
+            // Full-row selection covers the whole visible list width, including empty space
+            // to the right of the last column, as Explorer's details view does.
+            let full = Rect::new(
+                x0,
+                y,
+                total.max(area.width + self.header.offset.max(0)),
+                row,
+            );
             // Vista Explorer highlights the whole first-column cell (and has a hot
             // row); XP highlights the icon and label and has no hot row. The theme's
             // `ListView.Item.Hot` part marks the Vista behaviour.

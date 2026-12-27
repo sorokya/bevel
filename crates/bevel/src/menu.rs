@@ -689,6 +689,13 @@ impl<M: Send + 'static> Ui<M> {
         );
     }
 
+    /// Shows a popup menu directly below `anchor` in `form`'s client area, or directly
+    /// above it when there is no room below. Use the caret line's rectangle so the menu
+    /// opens under the caret's line rather than overlapping it.
+    pub fn popup_menu_below(&mut self, form: FormId, menu: Menu<M>, anchor: Rect) {
+        self.open_menu(form, menu, anchor, Placement::Below, None);
+    }
+
     /// The system-menu icon's bottom-left corner in `form`'s client coordinates, or the
     /// caption's left edge when the form shows no icon (Alt+Space still opens the menu).
     pub(crate) fn system_menu_anchor(&self, form: FormId) -> Option<Point> {

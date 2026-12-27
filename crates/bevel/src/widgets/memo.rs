@@ -61,8 +61,13 @@ const TAB_STOPS: i32 = 8;
 /// The minimum and maximum width of the line-number gutter, in logical pixels.
 const GUTTER_MIN: i32 = 24;
 const GUTTER_MAX: i32 = 64;
-/// The right-hand area of a hovered chip reserved for its drop-down arrow.
+/// The right-hand area reserved for a chip's drop-down arrow, whether or not the pointer
+/// is over the chip, so text after the chip never moves as the arrow appears.
 const CHIP_ARROW_WIDTH: i32 = 10;
+/// Left padding of a chip without an icon.
+const CHIP_PAD_LEFT: i32 = 2;
+/// Right padding of a chip without an arrow.
+const CHIP_PAD_RIGHT: i32 = 4;
 
 /// Makes input text use `\n` line breaks: `\r\n` and a lone `\r` become `\n`.
 fn normalize(text: &str) -> String {
@@ -765,7 +770,7 @@ struct RunStyle {
     bold: bool,
 }
 
-/// One display line: a range of characters, and the x of each caret position in it.
+/// One visual line: a range of characters, and the x of each caret position in it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct VisualLine {
     /// First character (char index in the whole text).
@@ -784,6 +789,14 @@ impl VisualLine {
     }
 }
 
+/// A chip's visual span in the whole document's character indices.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ChipSpan {
+    start: usize,
+    end: usize,
+    width: i32,
+}
+
 /// The wrapped (or unwrapped) text of a memo at one width.
 #[derive(Debug, Clone)]
 struct Layout {
@@ -792,9 +805,42 @@ struct Layout {
     lines: Vec<VisualLine>,
     /// The logical lines' character ranges, without their `\n`, for the highlighter.
     logical: Vec<(usize, usize)>,
+    /// Chips' visual spans, sorted by start; a chip replaces its source characters' widths.
+    chips: Vec<ChipSpan>,
     line_height: i32,
     /// The widest display line, for horizontal scrolling.
     max_width: i32,
+}
+
+/// The pixel size of a chip's icon for a line of `line_height`.
+fn chip_icon_size(line_height: i32) -> i32 {
+    (line_height - 4).clamp(6, 16)
+}
+
+/// How far from the chip's left edge its label starts, leaving room for the icon and
+/// paddings.
+fn chip_label_x(chip: &Chip, line_height: i32) -> i32 {
+    if chip.image.is_some() {
+        1 + chip_icon_size(line_height) + 2
+    } else {
+        CHIP_PAD_LEFT
+    }
+}
+
+/// The width a chip takes in the visual layout: its icon, label, padding and always-reserved
+/// drop-down arrow cell.
+fn chip_width(chip: &Chip, line_height: i32, font: Option<&Font>, style: TextStyle) -> i32 {
+    let left = chip_label_x(chip, line_height);
+    let label = chip
+        .label
+        .as_deref()
+        .map_or(0, |label| measure(font, label, style).width);
+    let right = if chip.arrow {
+        CHIP_ARROW_WIDTH
+    } else {
+        CHIP_PAD_RIGHT
+    };
+    left + label + right
 }
 
 /// The advance of `c` from an x of `x`, with tabs rounded up to the next tab stop.
@@ -809,6 +855,7 @@ fn advance(c: char, x: i32, tab: i32, font: Option<&Font>, style: TextStyle) -> 
 }
 
 /// The caret x positions in `chars`, starting at 0. Tabs advance to the next stop.
+#[cfg(test)]
 fn line_xs(chars: &[char], tab: i32, font: Option<&Font>, style: TextStyle) -> Vec<i32> {
     let mut xs = Vec::with_capacity(chars.len() + 1);
     xs.push(0);
@@ -820,15 +867,64 @@ fn line_xs(chars: &[char], tab: i32, font: Option<&Font>, style: TextStyle) -> V
     xs
 }
 
+/// The caret x positions with chip spans replacing their source characters' widths.
+/// Interior caret positions are spread across the chip so selection and clicks inside it
+/// stay on the chip; positions after it land behind its visual right edge.
+fn line_xs_chipped(
+    chars: &[char],
+    global_start: usize,
+    tab: i32,
+    font: Option<&Font>,
+    style: TextStyle,
+    chips: &[ChipSpan],
+) -> Vec<i32> {
+    let mut xs = Vec::with_capacity(chars.len() + 1);
+    xs.push(0);
+    let mut x = 0;
+    let mut i = 0;
+    while i < chars.len() {
+        let global = global_start + i;
+        if let Some(span) = chips.iter().find(|span| span.start == global) {
+            let end = span.end.saturating_sub(global_start).min(chars.len());
+            let count = end.saturating_sub(i);
+            if count > 0 {
+                for step in 1..=count {
+                    let offset = ((i64::from(span.width) * step as i64) / count as i64) as i32;
+                    xs.push(x + offset);
+                }
+                x += span.width;
+                i = end;
+                continue;
+            }
+        }
+        if chips
+            .iter()
+            .any(|span| span.start < global && global < span.end)
+        {
+            // A chip never starts before the line it is on, but keep positions monotonic if
+            // an out-of-range span reaches one.
+            xs.push(x);
+            i += 1;
+            continue;
+        }
+        x = advance(chars[i], x, tab, font, style);
+        xs.push(x);
+        i += 1;
+    }
+    xs
+}
+
 /// Greedy word wrap: breaks after the last space that fits, and splits a word wider than the
-/// line. The ranges cover every character exactly once; a space at a break stays at the end
-/// of the earlier line.
+/// line. A chip is treated as one atomic run and is never split. The ranges cover every
+/// character exactly once; a space at a break stays at the end of the earlier line.
 fn wrap_ranges(
     chars: &[char],
+    global_start: usize,
     width: i32,
     tab: i32,
     font: Option<&Font>,
     style: TextStyle,
+    chips: &[ChipSpan],
 ) -> Vec<(usize, usize)> {
     let width = width.max(1);
     let mut ranges = Vec::new();
@@ -838,15 +934,27 @@ fn wrap_ranges(
         let mut end = start;
         let mut last_space = None;
         while end < chars.len() {
-            let next = advance(chars[end], x, tab, font, style);
+            let global = global_start + end;
+            let (next, next_end) =
+                if let Some(span) = chips.iter().find(|span| span.start == global) {
+                    let step_end = span.end.saturating_sub(global_start).min(chars.len());
+                    (x + span.width, step_end.max(end + 1))
+                } else if chips
+                    .iter()
+                    .any(|span| span.start < global && global < span.end)
+                {
+                    (x, end + 1)
+                } else {
+                    (advance(chars[end], x, tab, font, style), end + 1)
+                };
             if next > width && end > start {
                 break;
             }
             x = next;
-            end += 1;
-            if chars[end - 1] == ' ' {
-                last_space = Some(end);
+            if next_end == end + 1 && chars[end] == ' ' {
+                last_space = Some(next_end);
             }
+            end = next_end;
         }
         if end == start {
             end = start + 1;
@@ -872,6 +980,7 @@ impl Layout {
         Self::with_tab_stops(text, width, word_wrap, font, style, TAB_STOPS)
     }
 
+    #[cfg(test)]
     fn with_tab_stops(
         text: &str,
         width: i32,
@@ -880,42 +989,78 @@ impl Layout {
         style: TextStyle,
         tab_stops: i32,
     ) -> Self {
+        Self::with_tab_stops_and_chips(
+            text,
+            width,
+            word_wrap,
+            font,
+            style,
+            tab_stops,
+            &[],
+            measure(font, "", style).height.max(1),
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn with_tab_stops_and_chips(
+        text: &str,
+        width: i32,
+        word_wrap: bool,
+        font: Option<&Font>,
+        style: TextStyle,
+        tab_stops: i32,
+        source_chips: &[Chip],
+        line_height: i32,
+    ) -> Self {
         let chars: Vec<char> = text.chars().collect();
         let tab = (measure(font, " ", style).width.max(1)) * tab_stops.max(1);
-        let mut lines = Vec::new();
         let mut logical = Vec::new();
         let mut logical_start = 0;
         for (index, &c) in chars.iter().enumerate() {
             if c == '\n' {
                 logical.push((logical_start, index));
-                Self::push_line(
-                    &mut lines,
-                    &chars,
-                    logical_start,
-                    index,
-                    logical.len() - 1,
-                    width,
-                    word_wrap,
-                    tab,
-                    font,
-                    style,
-                );
                 logical_start = index + 1;
             }
         }
         logical.push((logical_start, chars.len()));
-        Self::push_line(
-            &mut lines,
-            &chars,
-            logical_start,
-            chars.len(),
-            logical.len() - 1,
-            width,
-            word_wrap,
-            tab,
-            font,
-            style,
-        );
+
+        let mut chips: Vec<ChipSpan> = source_chips
+            .iter()
+            .filter_map(|chip| {
+                let (line, start_col, end_col) = chip.range;
+                let (line_start, line_end) = *logical.get(line)?;
+                let line_len = line_end.saturating_sub(line_start);
+                let from = start_col.min(line_len);
+                let to = end_col.min(line_len);
+                if to <= from {
+                    return None;
+                }
+                Some(ChipSpan {
+                    start: line_start + from,
+                    end: line_start + to,
+                    width: chip_width(chip, line_height, font, style),
+                })
+            })
+            .collect();
+        chips.sort_by_key(|span| span.start);
+        // Overlapping chips have no meaningful visual layout; keep the first.
+        let mut last_end = 0;
+        chips.retain(|span| {
+            if span.start < last_end {
+                false
+            } else {
+                last_end = span.end;
+                true
+            }
+        });
+
+        let mut lines = Vec::new();
+        for (line_index, &(start, end)) in logical.iter().enumerate() {
+            Self::push_line(
+                &mut lines, &chars, start, end, line_index, width, word_wrap, tab, font, style,
+                &chips,
+            );
+        }
         if lines.is_empty() {
             lines.push(VisualLine {
                 start: 0,
@@ -929,7 +1074,8 @@ impl Layout {
             chars,
             lines,
             logical,
-            line_height: measure(font, "", style).height.max(1),
+            chips,
+            line_height,
             max_width,
         }
     }
@@ -946,9 +1092,10 @@ impl Layout {
         tab: i32,
         font: Option<&Font>,
         style: TextStyle,
+        chips: &[ChipSpan],
     ) {
         if !word_wrap || end <= start {
-            let xs = line_xs(&chars[start..end], tab, font, style);
+            let xs = line_xs_chipped(&chars[start..end], start, tab, font, style, chips);
             lines.push(VisualLine {
                 start,
                 end,
@@ -957,8 +1104,15 @@ impl Layout {
             });
             return;
         }
-        for (from, to) in wrap_ranges(&chars[start..end], width, tab, font, style) {
-            let xs = line_xs(&chars[start + from..start + to], tab, font, style);
+        for (from, to) in wrap_ranges(&chars[start..end], start, width, tab, font, style, chips) {
+            let xs = line_xs_chipped(
+                &chars[start + from..start + to],
+                start + from,
+                tab,
+                font,
+                style,
+                chips,
+            );
             lines.push(VisualLine {
                 start: start + from,
                 end: start + to,
@@ -966,6 +1120,20 @@ impl Layout {
                 xs,
             });
         }
+    }
+
+    /// The chip span covering `index`, if any.
+    fn chip_covering(&self, index: usize) -> Option<&ChipSpan> {
+        let after = self.chips.partition_point(|span| span.start <= index);
+        let span = self.chips.get(after.checked_sub(1)?)?;
+        (index < span.end).then_some(span)
+    }
+
+    /// Whether a chip starts at `index`.
+    fn chip_starts_at(&self, index: usize) -> bool {
+        self.chips
+            .binary_search_by_key(&index, |span| span.start)
+            .is_ok()
     }
 
     /// The text of logical line `index`, without its `\n`.
@@ -1053,13 +1221,26 @@ fn draw_range(
     };
     let mut start = from;
     while start < to {
+        if let Some(span) = layout.chip_covering(start) {
+            if span.end <= start {
+                start += 1;
+            } else {
+                start = span.end.min(to);
+            }
+            continue;
+        }
         if layout.chars[start] == '\t' {
             start += 1;
             continue;
         }
         let current = run_style(start);
         let mut end = start + 1;
-        while end < to && layout.chars[end] != '\t' && run_style(end) == current {
+        while end < to
+            && layout.chars[end] != '\t'
+            && !layout.chip_starts_at(end)
+            && layout.chip_covering(end).is_none()
+            && run_style(end) == current
+        {
             end += 1;
         }
         let text = layout.string(start, end);
@@ -1080,6 +1261,7 @@ fn draw_range(
 
 /// Draws the inline chips on `line`: a filled pill over the range, an optional fitted icon
 /// at the left and an optional label clipped to the pill.
+#[allow(clippy::too_many_arguments)]
 fn draw_chips(
     cx: &mut PaintCx<'_>,
     layout: &Layout,
@@ -1087,6 +1269,7 @@ fn draw_chips(
     origin: Point,
     chips: &[Chip],
     hovered: Option<usize>,
+    style: TextStyle,
 ) {
     let (logical_start, _) = layout.logical[line.logical];
     for (index, chip) in chips.iter().enumerate() {
@@ -1119,7 +1302,7 @@ fn draw_chips(
                 .fill_rect(Rect::new(rect.right() - 1, rect.y, 1, rect.height), border);
         }
         let mut text_x = x0 + 2;
-        let icon_size = (layout.line_height - 4).clamp(6, 16);
+        let icon_size = chip_icon_size(layout.line_height);
         if let Some(image) = &chip.image {
             let icon = Rect::new(
                 x0 + 1,
@@ -1131,7 +1314,7 @@ fn draw_chips(
             text_x = icon.right() + 2;
         }
         if let Some(label) = &chip.label {
-            let clip_rect = if show_arrow {
+            let clip_rect = if chip.arrow {
                 Rect::new(
                     rect.x,
                     rect.y,
@@ -1146,7 +1329,7 @@ fn draw_chips(
                 Point::new(text_x, origin.y),
                 label,
                 chip.foreground,
-                TextStyle::default(),
+                style,
                 None,
             );
             cx.list().pop_clip();
@@ -2897,18 +3080,21 @@ impl<M: 'static> Memo<M> {
     }
 
     fn layout_for(&self, width: i32, font: Option<&Font>, style: TextStyle) -> Layout {
-        let mut layout = Layout::with_tab_stops(
+        let line_height = self.line_pitch.map_or_else(
+            || measure(font, "", style).height.max(1),
+            |pitch| pitch.max(1),
+        );
+        let chips = self.chips.borrow();
+        Layout::with_tab_stops_and_chips(
             self.text.text(),
             width,
             self.word_wrap,
             font,
             style,
             self.tab_stops,
-        );
-        if let Some(pitch) = self.line_pitch {
-            layout.line_height = pitch.max(1);
-        }
-        layout
+            &chips,
+            line_height,
+        )
     }
 
     /// Recomputes the frame from the widget's laid-out size. Input handlers run before the
@@ -3947,6 +4133,7 @@ impl<M: 'static> Memo<M> {
                 origin_line,
                 &chips,
                 self.hovered_chip.get(),
+                style,
             );
             if let Some(template) = &self.template
                 && let Some(field) = template.fields.get(template.active)

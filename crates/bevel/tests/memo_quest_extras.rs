@@ -5,8 +5,8 @@
 
 use bevel::{
     Application, Chip, ChipEvent, Color, CompletionContext, CompletionItem, CompletionKind,
-    CompletionStyle, Font, Handle, Key, Memo, Modifiers, Point, ScrollBars, Signature,
-    SignatureContext, Tooltip, TooltipOptions, Ui, testing::Harness,
+    CompletionStyle, Decoration, DecorationStyle, Font, Handle, Key, Memo, Modifiers, Point,
+    ScrollBars, Signature, SignatureContext, Tooltip, TooltipOptions, Ui, testing::Harness,
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -203,6 +203,190 @@ fn chip_clicks_hover_arrow_and_tooltip() {
             .iter()
             .any(|event| event.ctrl && event.clicks == 1),
         "Ctrl+click event: {ctrl_events:?}"
+    );
+}
+
+#[test]
+fn chip_visual_width_refits_text_and_surroundings() {
+    let bg = Color::rgb(0xe0_e8_ff);
+    let fg = Color::rgb(0x00_00_00);
+    let mut h = harness("AA xx BB");
+    let memo = h.app().memo;
+    let _ = h.render();
+    let baseline: Vec<i32> = (0..=8)
+        .map(|i| h.ui()[memo].caret_rect_at(i).unwrap().x)
+        .collect();
+    let source_width = baseline[5] - baseline[3];
+
+    // Wider chip than its two-character source.
+    h.ui()[memo].set_chips(vec![
+        Chip::new((0, 3, 5), bg).label("a much longer label", fg),
+    ]);
+    let _ = h.render();
+    let x: Vec<i32> = (0..=8)
+        .map(|i| h.ui()[memo].caret_rect_at(i).unwrap().x)
+        .collect();
+    assert_eq!(
+        &x[..=3],
+        &baseline[..=3],
+        "text before a wider chip keeps its positions"
+    );
+    let chip_width = x[5] - x[3];
+    assert!(
+        chip_width > source_width + 20,
+        "wider chip takes its label width: {chip_width} vs source {source_width}"
+    );
+    assert_eq!(
+        x[6] - x[5],
+        baseline[6] - baseline[5],
+        "the space after the chip keeps its spacing"
+    );
+    assert_eq!(
+        x[8] - x[5],
+        baseline[8] - baseline[5],
+        "text after the chip shifts by the chip's visual width"
+    );
+
+    // Moving the pointer over the chip does not move anything after it: the arrow area is
+    // reserved even when it is hidden.
+    let widget = h.widget_rect(memo).unwrap();
+    let row = h.ui()[memo].caret_rect_at(3).unwrap();
+    h.pointer_move(Point::new(
+        widget.x + x[3] + 4,
+        widget.y + row.y + row.height / 2,
+    ));
+    let _ = h.render();
+    assert_eq!(
+        h.ui()[memo].caret_rect_at(6).unwrap().x,
+        x[6],
+        "hovering the chip does not shift the text after it"
+    );
+    let arrow_local = Point::new(x[5] - 3, row.y + row.height / 2);
+    let hit = h.ui()[memo].chip_at_point(arrow_local).expect("arrow hit");
+    assert!(hit.arrow, "the reserved right edge is the drop-down arrow");
+    let left_local = Point::new(x[3] + 3, row.y + row.height / 2);
+    let hit = h.ui()[memo]
+        .chip_at_point(left_local)
+        .expect("chip body hit");
+    assert!(!hit.arrow);
+    h.pointer_move(Point::new(2, 2));
+
+    // A click after the chip lands in the text behind it, not in the chip.
+    let after = h.ui()[memo].caret_rect_at(6).unwrap();
+    h.click(Point::new(
+        widget.x + after.x + 2,
+        widget.y + after.y + after.height / 2,
+    ));
+    assert!(
+        h.ui()[memo].caret() >= 6,
+        "click after the chip placed the caret behind it: {}",
+        h.ui()[memo].caret()
+    );
+    assert_eq!(after.x, x[6]);
+
+    // Arrow keys cross the chip to its visual right edge.
+    h.focus_widget(memo);
+    h.ui()[memo].set_caret(3);
+    h.press_key(Key::Right, Modifiers::NONE);
+    h.press_key(Key::Right, Modifiers::NONE);
+    assert_eq!(h.ui()[memo].caret(), 5);
+    assert_eq!(h.ui()[memo].caret_rect_at(5).unwrap().x, x[5]);
+
+    // A selection after the chip is drawn behind the shifted suffix, not under the chip's
+    // old source position.
+    h.ui()[memo].set_caret(0);
+    let _ = h.render();
+    let probe_x = (widget.x + x[6] + 2).max(0) as u32;
+    let probe_y = (widget.y + after.y + after.height - 2).max(0) as u32;
+    let before_select = h.render().pixel(probe_x, probe_y);
+    h.focus_widget(memo);
+    h.ui()[memo].select(6, 8);
+    let selected_image = h.render();
+    let after_select = selected_image.pixel(probe_x, probe_y);
+    assert_ne!(
+        before_select, after_select,
+        "selection band follows text positioned after a wide chip"
+    );
+    h.ui()[memo].set_caret(0);
+    let _ = h.render();
+
+    // Decorations after the chip stay at the text's actual positions.
+    h.ui()[memo].set_decorations(vec![
+        Decoration::new((0, 6, 8), DecorationStyle::Squiggle(Color::rgb(0xc0_00_00)))
+            .hint("suffix mark"),
+    ]);
+    h.ui().set_tooltip_options(TooltipOptions {
+        initial: std::time::Duration::ZERO,
+        reshow: std::time::Duration::ZERO,
+        autopop: std::time::Duration::ZERO,
+        max_width: 0,
+    });
+    let _ = h.render();
+    let suffix = Point::new(widget.x + x[6] + 3, widget.y + after.y + after.height / 2);
+    h.pointer_move(suffix);
+    h.run_timers_after(std::time::Duration::from_millis(1));
+    assert_eq!(
+        h.ui().tooltip_text(),
+        Some("suffix mark"),
+        "squiggle and its hint follow the shifted suffix"
+    );
+    h.pointer_move(Point::new(2, 2));
+    h.ui()[memo].clear_decorations();
+
+    // Narrower chip than its long source token.
+    let long_text = "AA LongSourceToken BB";
+    h.ui()[memo].set_text(long_text);
+    h.ui()[memo].set_caret(0);
+    let _ = h.render();
+    let long_len = long_text.chars().count();
+    let base_long: Vec<i32> = (0..=long_len)
+        .map(|i| h.ui()[memo].caret_rect_at(i).unwrap().x)
+        .collect();
+    let long_source = base_long[18] - base_long[3];
+    h.ui()[memo].set_chips(vec![Chip::new((0, 3, 18), bg).label("x", fg)]);
+    let _ = h.render();
+    let y: Vec<i32> = (0..=long_len)
+        .map(|i| h.ui()[memo].caret_rect_at(i).unwrap().x)
+        .collect();
+    assert_eq!(&y[..=3], &base_long[..=3]);
+    let narrow_width = y[18] - y[3];
+    assert!(
+        narrow_width < long_source,
+        "narrower chip shrinks its source token: {narrow_width} vs {long_source}"
+    );
+    assert_eq!(
+        y[long_len] - y[18],
+        base_long[long_len] - base_long[18],
+        "text after a narrower chip keeps its spacing"
+    );
+    let after = h.ui()[memo].caret_rect_at(19).unwrap();
+    let widget = h.widget_rect(memo).unwrap();
+    h.click(Point::new(
+        widget.x + after.x + 2,
+        widget.y + after.y + after.height / 2,
+    ));
+    assert!(
+        h.ui()[memo].caret() >= 19,
+        "click after the narrower chip lands in the text behind it"
+    );
+
+    // Long-line horizontal scrolling accounts for a wider chip at the end of the line.
+    let long_line = format!("AA xx {}", "B".repeat(140));
+    h.ui()[memo].set_text(&long_line);
+    h.ui()[memo].set_caret(long_line.chars().count());
+    h.ui()[memo].clear_chips();
+    h.focus_widget(memo);
+    let _ = h.render();
+    let scrolled_without = h.ui()[memo].scroll_position().x;
+    h.ui()[memo].set_chips(vec![
+        Chip::new((0, 3, 5), bg).label("a much longer label", fg),
+    ]);
+    h.ui()[memo].set_caret(long_line.chars().count());
+    let _ = h.render();
+    let scrolled_with = h.ui()[memo].scroll_position().x;
+    assert!(
+        scrolled_with > scrolled_without + 20,
+        "long-line scroll range includes the chip's visual width: {scrolled_with} vs {scrolled_without}"
     );
 }
 
