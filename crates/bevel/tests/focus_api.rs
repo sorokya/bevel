@@ -123,3 +123,22 @@ fn hovered_tracks_the_widget_under_the_pointer() {
     h.pointer_leave();
     assert_eq!(h.ui().hovered(), None);
 }
+
+#[test]
+fn focused_has_caret_tracks_text_controls_not_buttons() {
+    let mut h = Harness::<FocusApp>::new(280, 180).expect("a GPU adapter");
+    let (first, button) = {
+        let app = h.app();
+        (app.first, app.button)
+    };
+    h.focus_widget(first);
+    assert!(
+        h.ui().focused_has_caret(),
+        "a focused Edit has a text caret"
+    );
+    h.focus_widget(button);
+    assert!(
+        !h.ui().focused_has_caret(),
+        "a focused Button does not have a text caret"
+    );
+}
