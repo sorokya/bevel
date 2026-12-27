@@ -2146,3 +2146,58 @@ fn mn_015_accelerators_first_routes_undo_but_keeps_clipboard_local() {
     assert_eq!(h.clipboard(), "abcd", "copy stays with the edit");
     assert_eq!(h.app().log, [AccelBehaviorMsg::Undo]);
 }
+
+#[derive(Debug, Clone, PartialEq)]
+enum FirstKeyMsg {
+    First,
+    Button,
+}
+
+struct FirstKeyApp {
+    button: Handle<Button<FirstKeyMsg>>,
+    log: Vec<FirstKeyMsg>,
+}
+
+impl Application for FirstKeyApp {
+    type Message = FirstKeyMsg;
+
+    fn init(ui: &mut Ui<FirstKeyMsg>) -> Self {
+        ui.set_font(bevel::Font::from_bytes(FONT).expect("valid font"));
+        let mut form = ui
+            .form()
+            .position(0, 0)
+            .size(260, 160)
+            .on_key_first(|event| {
+                (event.pressed && event.key == Key::Enter && event.modifiers == Modifiers::CTRL)
+                    .then_some(FirstKeyMsg::First)
+            });
+        let button = form.add(
+            Button::new("&Go")
+                .bounds(10, 10, 75, 23)
+                .on_click(FirstKeyMsg::Button),
+        );
+        FirstKeyApp {
+            button,
+            log: Vec::new(),
+        }
+    }
+
+    fn update(&mut self, message: FirstKeyMsg, _ui: &mut Ui<FirstKeyMsg>) {
+        self.log.push(message);
+    }
+}
+
+#[test]
+fn form_on_key_first_runs_before_the_focused_control() {
+    let mut h = Harness::<FirstKeyApp>::new(280, 180).expect("a GPU adapter");
+    let button = h.app().button;
+    h.focus_widget(button);
+    h.click_widget(button);
+    assert_eq!(h.app().log.last(), Some(&FirstKeyMsg::Button));
+    h.press_key(Key::Enter, Modifiers::CTRL);
+    assert_eq!(
+        h.app().log.last(),
+        Some(&FirstKeyMsg::First),
+        "the pre-widget handler handles Ctrl+Enter before the focused button"
+    );
+}

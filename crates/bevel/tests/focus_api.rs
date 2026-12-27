@@ -123,3 +123,51 @@ fn hovered_tracks_the_widget_under_the_pointer() {
     h.pointer_leave();
     assert_eq!(h.ui().hovered(), None);
 }
+
+struct AllFocusApp {
+    first: Handle<Edit<Msg>>,
+    button: Handle<Button<Msg>>,
+    log: Vec<Msg>,
+}
+
+impl Application for AllFocusApp {
+    type Message = Msg;
+
+    fn init(ui: &mut Ui<Msg>) -> Self {
+        ui.set_font(bevel::Font::from_bytes(FONT).expect("valid font"));
+        let mut form = ui
+            .form()
+            .caption("Focus All")
+            .position(0, 0)
+            .size(260, 150)
+            .on_focus_change(Msg::Focus)
+            .notify_programmatic_focus(true);
+        let first = form.add(Edit::new("one").bounds(10, 10, 160, 21));
+        let button = form.add(Button::new("&Go").bounds(10, 42, 75, 23));
+        AllFocusApp {
+            first,
+            button,
+            log: Vec::new(),
+        }
+    }
+
+    fn update(&mut self, message: Msg, _ui: &mut Ui<Msg>) {
+        self.log.push(message);
+    }
+}
+
+#[test]
+fn opt_in_form_receives_programmatic_focus_changes() {
+    let mut h = Harness::<AllFocusApp>::new(280, 180).expect("a GPU adapter");
+    let (first, button) = {
+        let app = h.app();
+        (app.first, app.button)
+    };
+    let _ = first;
+    h.focus_widget(button);
+    assert_eq!(
+        h.app().log.last(),
+        Some(&Msg::Focus(Some(first.id()), Some(button.id()))),
+        "programmatic focus sends the message when opted in"
+    );
+}

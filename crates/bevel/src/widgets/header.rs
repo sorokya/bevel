@@ -75,6 +75,10 @@ pub(crate) enum HeaderAction {
     Click(usize),
     /// A column's width changed (while dragging its divider).
     Resize(usize),
+    /// A divider drag finished; the column now has its final width.
+    ResizeEnd(usize),
+    /// A divider was double-clicked: let the column go back to autosize.
+    AutoSize(usize),
 }
 
 /// Columns, their look and the mouse: everything of a header but where it sits.
@@ -160,6 +164,11 @@ impl HeaderCore {
                     return None;
                 }
                 if let Some(index) = self.divider_at(p.x) {
+                    if event.clicks >= 2 {
+                        self.resizing = None;
+                        self.pressed = None;
+                        return Some(HeaderAction::AutoSize(index));
+                    }
                     self.resizing = Some((index, p.x, self.columns[index].width));
                 } else if let Some(index) = self.column_at(p.x) {
                     self.pressed = Some((index, true));
@@ -188,7 +197,10 @@ impl HeaderCore {
                 None
             }
             PointerKind::Up => {
-                self.resizing = None;
+                if let Some((index, _, start)) = self.resizing.take() {
+                    return (self.columns[index].width != start)
+                        .then_some(HeaderAction::ResizeEnd(index));
+                }
                 match self.pressed.take() {
                     Some((index, true)) => Some(HeaderAction::Click(index)),
                     _ => None,
@@ -440,7 +452,7 @@ impl<M: 'static> WidgetImpl<M> for Header<M> {
                     cx.emit(message(column, self.core.columns[column].width));
                 }
             }
-            None => {}
+            Some(HeaderAction::ResizeEnd(_) | HeaderAction::AutoSize(_)) | None => {}
         }
     }
 }
@@ -479,8 +491,14 @@ mod tests {
             h.pointer(event(PointerKind::Move, 127), 17),
             Some(HeaderAction::Resize(0))
         );
-        assert_eq!(h.pointer(event(PointerKind::Up, 127), 17), None);
+        assert_eq!(
+            h.pointer(event(PointerKind::Up, 127), 17),
+            Some(HeaderAction::ResizeEnd(0))
+        );
         assert_eq!(h.columns[0].width, 130);
+        let mut double = event(PointerKind::Down, 130);
+        double.clicks = 2;
+        assert_eq!(h.pointer(double, 17), Some(HeaderAction::AutoSize(0)));
         // Dragged off its column, a press doesn't click.
         h.pointer(event(PointerKind::Down, 150), 17);
         h.pointer(event(PointerKind::Move, 20), 17);

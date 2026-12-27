@@ -2203,7 +2203,10 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
             {
                 cx.emit(message(column));
             }
-            if matches!(action, Some(HeaderAction::Resize(_))) {
+            if matches!(
+                action,
+                Some(HeaderAction::Resize(_) | HeaderAction::ResizeEnd(_))
+            ) {
                 self.sync(font, &metrics);
             }
             if self.header_mouse || down || over_header {
