@@ -2594,7 +2594,7 @@ impl<M: Send + 'static> Ui<M> {
             // The host layout may already have hidden a pane or band that queued its float
             // action; its own tool window shows it.
             base.visible = true;
-            entry.widget.set_dock_hint(true, true, true);
+            entry.widget.set_dock_hint(true, true, true, false);
         }
         self.invalidate(main);
         self.invalidate(id);
@@ -2615,7 +2615,7 @@ impl<M: Send + 'static> Ui<M> {
         };
         self.reparent_widget(panel, Some(host), host_form);
         if let Some(entry) = self.widgets.get_mut(panel) {
-            entry.widget.set_dock_hint(true, false, true);
+            entry.widget.set_dock_hint(true, false, true, false);
         }
         if let Some(form) = self.forms.get_mut(form) {
             form.dock_panel = None;

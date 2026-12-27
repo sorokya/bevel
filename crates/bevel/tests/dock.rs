@@ -2763,6 +2763,103 @@ fn panel_badges_show_on_tabs_auto_hide_and_accessible_names() {
     assert_eq!(accessible.name, "Messages");
 }
 
+/// Counts pixels with a strong red component inside `rect` (the error badge's ink/fill).
+fn red_pixels(image: &Image, rect: Rect) -> usize {
+    let mut count = 0;
+    for y in rect.y.max(0)..rect.bottom().min(image.height as i32) {
+        for x in rect.x.max(0)..rect.right().min(image.width as i32) {
+            let [r, g, b, a] = image.pixel(x as u32, y as u32);
+            if a > 0 && r > 120 && r > g.saturating_add(40) && r > b.saturating_add(40) {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+#[test]
+fn badge_shows_in_a_caption_only_without_a_tab_strip() {
+    let mut h = harness();
+    let host = h.app().host;
+    let project = h.app().project;
+    let messages = h.app().messages;
+    h.ui().set_panel_badge(
+        project,
+        Some(
+            DockBadge::count(22)
+                .kind(BadgeKind::Error)
+                .accessible("22 errors"),
+        ),
+    );
+    h.ui().activate_panel(project);
+    h.render();
+    let image = h.render();
+    let host_rect = h.widget_rect(host).expect("host rect");
+    let desktop = |rect: Rect| {
+        Rect::new(
+            host_rect.x + rect.x,
+            host_rect.y + rect.y,
+            rect.width,
+            rect.height,
+        )
+    };
+    // Project shares the left group with Object Inspector: the bottom tab shows the badge.
+    let tab = desktop(h.ui()[host].tab_rect("project").expect("project tab"));
+    assert!(
+        red_pixels(&image, tab) > 0,
+        "the tab shows the error badge: {tab:?}"
+    );
+    // The active panel's own tool caption must not repeat it while the tab strip exists.
+    let panel = h.widget_rect(project).expect("project panel");
+    let caption = Rect::new(panel.x, panel.y, panel.width, 22);
+    assert_eq!(
+        red_pixels(&image, caption),
+        0,
+        "the tool caption omits the badge when a tab strip shows it"
+    );
+
+    // A panel alone in its group has no tab strip, so its tool caption is the only title bar.
+    h.ui().set_panel_badge(
+        messages,
+        Some(
+            DockBadge::count(7)
+                .kind(BadgeKind::Error)
+                .accessible("7 errors"),
+        ),
+    );
+    h.render();
+    let image = h.render();
+    let panel = h.widget_rect(messages).expect("messages panel");
+    let caption = Rect::new(panel.x, panel.y, panel.width, 22);
+    assert!(
+        red_pixels(&image, caption) > 0,
+        "a panel alone in its group shows the badge in its title bar"
+    );
+
+    // An auto-hidden panel sliding out as a flyout has no tab strip either.
+    pin_panel(&mut h, "messages");
+    h.render();
+    let strip = h.ui()[host]
+        .auto_hide_rect("messages")
+        .expect("auto-hide tab");
+    let strip = desktop(strip);
+    let image = h.render();
+    assert!(
+        red_pixels(&image, strip) > 0,
+        "the auto-hide tab keeps the badge"
+    );
+    let center = Point::new(strip.x + strip.width / 2, strip.y + strip.height / 2);
+    h.click(center);
+    h.render();
+    let flyout = h.widget_rect(messages).expect("flyout panel");
+    let flyout_caption = Rect::new(flyout.x, flyout.y, flyout.width, 22);
+    let image = h.render();
+    assert!(
+        red_pixels(&image, flyout_caption) > 0,
+        "the flyout title bar shows the badge"
+    );
+}
+
 #[test]
 fn squeezed_tabs_shorten_captions_before_their_badges() {
     let mut h = harness();

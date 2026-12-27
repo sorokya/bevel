@@ -835,6 +835,9 @@ pub struct ChildPlacement {
     pub document: bool,
     /// Whether a tool panel is pinned (the caption's pushpin points down).
     pub pinned: bool,
+    /// Whether a tab strip below the child already shows its title and badge, so the
+    /// tool caption omits the badge.
+    pub tabbed: bool,
     /// For an MDI host's child: its window state.
     pub mdi: Option<crate::widgets::mdi::MdiWindowState>,
 }
@@ -1246,9 +1249,10 @@ pub(crate) mod sealed {
             self.custom_layout(size, children, font, style, metrics)
         }
         /// The custom layout made `active` the child's group state (a dock panel's active
-        /// caption), `document` its pane kind and `pinned` its pushpin state; the layout also
-        /// sets the child's visibility from the placement.
-        fn set_dock_hint(&mut self, _active: bool, _document: bool, _pinned: bool) {}
+        /// caption), `document` its pane kind, `pinned` its pushpin state and `tabbed`
+        /// whether a tab strip below already shows the panel's title and badge; the layout
+        /// also sets the child's visibility from the placement.
+        fn set_dock_hint(&mut self, _active: bool, _document: bool, _pinned: bool, _tabbed: bool) {}
         /// An MDI host's layout: whether this child is the active window and its state. The
         /// host also sets the child's visibility from the placement.
         fn set_mdi_hint(&mut self, _active: bool, _state: crate::widgets::mdi::MdiWindowState) {}

@@ -265,6 +265,9 @@ pub struct DockPanel {
     active: bool,
     /// The host's pin state; the pushpin points down when pinned, left when not.
     pinned: bool,
+    /// Whether a tab strip below already shows this panel's title and badge; the tool
+    /// caption then omits the badge so it is not drawn twice.
+    tabbed: bool,
     /// The user pressed the caption; keep sending moves even outside it.
     dragging: bool,
     /// The click count of the press that started the drag (double-click detection).
@@ -317,6 +320,7 @@ impl DockPanel {
             dirty: false,
             active: false,
             pinned: false,
+            tabbed: false,
             dragging: false,
             clicks: 1,
             title_changed: false,
@@ -638,10 +642,11 @@ impl<M: 'static> WidgetImpl<M> for DockPanel {
         .then_some(Notify::DockTitle)
     }
 
-    fn set_dock_hint(&mut self, active: bool, document: bool, pinned: bool) {
+    fn set_dock_hint(&mut self, active: bool, document: bool, pinned: bool, tabbed: bool) {
         self.active = active;
         self.document = document;
         self.pinned = pinned;
+        self.tabbed = tabbed;
     }
 
     fn align_rect_themed(
@@ -715,7 +720,12 @@ impl<M: 'static> WidgetImpl<M> for DockPanel {
         let text_area = Rect::new(rect.x + 4, bar.y, (right - rect.x - 8).max(0), height);
         let text = crate::text::parse_mnemonic(&self.title).0;
         let style = cx.ui_style();
-        let badge_space = self.badge.as_ref().map_or(0, |badge| {
+        let caption_badge = if self.tabbed {
+            None
+        } else {
+            self.badge.as_ref()
+        };
+        let badge_space = caption_badge.map_or(0, |badge| {
             let width = badge_size(cx.text.font, style, badge).width;
             if width + BADGE_GAP <= text_area.width {
                 width + BADGE_GAP
@@ -737,7 +747,7 @@ impl<M: 'static> WidgetImpl<M> for DockPanel {
             self.base.enabled,
             None,
         );
-        if let Some(badge) = &self.badge
+        if let Some(badge) = caption_badge
             && badge_space > 0
         {
             let badge_size = badge_size(cx.text.font, style, badge);
@@ -5701,6 +5711,7 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
                 active: false,
                 document: false,
                 pinned: false,
+                tabbed: false,
                 mdi: None,
             };
             children.len()
@@ -5724,6 +5735,7 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
                         active: true,
                         document: false,
                         pinned: false,
+                        tabbed: false,
                         mdi: None,
                     };
                 }
@@ -5740,6 +5752,7 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
                     active: false,
                     document: true,
                     pinned: false,
+                    tabbed: false,
                     mdi: None,
                 };
             } else if let Some(group) = self.group_of_panel(*child)
@@ -5755,6 +5768,7 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
                     active: active && self.active_group == Some(group),
                     document: false,
                     pinned: true,
+                    tabbed: self.group_visible_count(group.zone, group.group) > 1,
                     mdi: None,
                 };
             }
