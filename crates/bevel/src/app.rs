@@ -2,8 +2,10 @@
 //! events delivered to the app as messages.
 
 use std::{
+    cell::RefCell,
     collections::{HashMap, HashSet, VecDeque},
     ops::{Index, IndexMut},
+    rc::Rc,
     sync::{Arc, Mutex},
 };
 
@@ -144,6 +146,14 @@ pub struct Ui<M> {
     pub(crate) clipboard_has_text: bool,
     /// The last clipboard text the UI copied, wrote or read (empty when unknown).
     pub(crate) clipboard_text: String,
+    /// A picture the UI put on the clipboard; the platform writes it out after this update.
+    pub(crate) clipboard_image_out: Option<Image>,
+    /// The last clipboard picture the UI copied, wrote or read.
+    pub(crate) clipboard_image: Option<Image>,
+    /// Whether the clipboard had a picture when the UI last read or wrote it.
+    pub(crate) clipboard_has_image: bool,
+    /// The platform clipboard, shared with [`Ui`] so a picture can be read on demand.
+    pub(crate) clipboard: Rc<RefCell<crate::platform::clipboard::Clipboard>>,
     /// A widget that asked for the clipboard's text.
     pub(crate) paste_request: Option<WidgetId>,
     /// The caret moved or the focus changed: restart the caret blink and update the IME.
@@ -516,6 +526,10 @@ impl<M: Send + 'static> Ui<M> {
             clipboard_out: None,
             clipboard_has_text: false,
             clipboard_text: String::new(),
+            clipboard_image_out: None,
+            clipboard_image: None,
+            clipboard_has_image: false,
+            clipboard: Rc::new(RefCell::new(crate::platform::clipboard::Clipboard::system())),
             paste_request: None,
             caret_moved: false,
             lock_keys: LockKeys::default(),
@@ -638,6 +652,34 @@ impl<M: Send + 'static> Ui<M> {
         self.clipboard_has_text = !text.is_empty();
         self.clipboard_text = text.clone();
         self.clipboard_out = Some(text);
+        self.clipboard_has_image = false;
+        self.clipboard_image = None;
+    }
+
+    /// Puts an RGBA picture on the system clipboard (the platform writes it out after this
+    /// update). The picture is copied pixel for pixel on desktop platforms.
+    pub fn set_clipboard_image(&mut self, image: Image) {
+        self.clipboard_has_image = true;
+        self.clipboard_image = Some(image.clone());
+        self.clipboard_image_out = Some(image);
+        self.clipboard_has_text = false;
+        self.clipboard_text.clear();
+    }
+
+    /// The clipboard's picture, if it has one that can be read right now. On the web the
+    /// clipboard is asynchronous, so this returns the last picture copied through the UI.
+    pub fn clipboard_image(&mut self) -> Option<Image> {
+        let image = self.clipboard.borrow_mut().get_image();
+        self.clipboard_has_image = image.is_some();
+        if image.is_some() {
+            self.clipboard_image = image.clone();
+        }
+        image
+    }
+
+    /// Whether the clipboard had a picture when the UI last read or wrote it.
+    pub fn clipboard_has_image(&self) -> bool {
+        self.clipboard_has_image
     }
 
     /// The clipboard text last copied, written or read through the UI (empty when unknown).
@@ -3966,6 +4008,8 @@ impl<M: Send + 'static> Ui<M> {
             self.clipboard_has_text = !copy.is_empty();
             self.clipboard_text = copy.clone();
             self.clipboard_out = Some(copy);
+            self.clipboard_has_image = false;
+            self.clipboard_image = None;
         }
         if paste {
             self.paste_request = Some(id);

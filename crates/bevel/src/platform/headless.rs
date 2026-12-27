@@ -12,6 +12,7 @@ use crate::{
     Error,
     app::{Application, FormId, Ui},
     geometry::{Point, Rect, Size},
+    image::Image as Picture,
     input::{Key, KeyEvent, Modifiers},
     render,
     widget::{Accessible, Handle, Widget},
@@ -82,7 +83,7 @@ impl<A: Application> Harness<A> {
         );
         runner.gpu = Some(render::init_headless()?);
         runner.gpu_state = GpuState::Ready;
-        runner.clipboard = Clipboard::Memory(String::new());
+        *runner.clipboard.borrow_mut() = Clipboard::memory();
         runner.app = Some(A::init(&mut runner.ui));
         let mut harness = Self { runner, window };
         harness.settle();
@@ -562,19 +563,45 @@ impl<A: Application> Harness<A> {
     }
 
     /// The text on the harness's clipboard (tests never touch the system clipboard).
-    pub fn clipboard(&self) -> &str {
-        match &self.runner.clipboard {
-            Clipboard::Memory(text) => text,
+    pub fn clipboard(&self) -> String {
+        match &*self.runner.clipboard.borrow() {
+            Clipboard::Memory(memory) => memory.text.clone(),
             #[allow(unreachable_patterns)]
-            _ => "",
+            _ => String::new(),
         }
     }
 
     /// Puts `text` on the harness's clipboard.
     pub fn set_clipboard(&mut self, text: &str) {
-        self.runner.clipboard = Clipboard::Memory(text.to_owned());
+        *self.runner.clipboard.borrow_mut() = Clipboard::memory();
+        if let Clipboard::Memory(memory) = &mut *self.runner.clipboard.borrow_mut() {
+            memory.text = text.to_owned();
+        }
         self.runner.ui.clipboard_has_text = !text.is_empty();
         self.runner.ui.clipboard_text = text.to_owned();
+        self.runner.ui.clipboard_has_image = false;
+        self.runner.ui.clipboard_image = None;
+    }
+
+    /// The picture on the harness's clipboard (tests never touch the system clipboard).
+    pub fn clipboard_image(&self) -> Option<Picture> {
+        match &*self.runner.clipboard.borrow() {
+            Clipboard::Memory(memory) => memory.image.clone(),
+            #[allow(unreachable_patterns)]
+            _ => None,
+        }
+    }
+
+    /// Puts an RGBA picture on the harness's clipboard.
+    pub fn set_clipboard_image(&mut self, image: Picture) {
+        *self.runner.clipboard.borrow_mut() = Clipboard::memory();
+        if let Clipboard::Memory(memory) = &mut *self.runner.clipboard.borrow_mut() {
+            memory.image = Some(image.clone());
+        }
+        self.runner.ui.clipboard_has_text = false;
+        self.runner.ui.clipboard_text.clear();
+        self.runner.ui.clipboard_has_image = true;
+        self.runner.ui.clipboard_image = Some(image);
     }
 
     /// Gives a widget the keyboard focus, as the app's `ui.focus(handle)` does.

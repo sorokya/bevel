@@ -8,7 +8,7 @@
 
 #[cfg(all(feature = "accessibility", not(target_arch = "wasm32")))]
 pub(crate) mod a11y;
-mod clipboard;
+pub(crate) mod clipboard;
 #[cfg(not(target_arch = "wasm32"))]
 mod dev;
 #[cfg(not(target_arch = "wasm32"))]
@@ -502,7 +502,7 @@ struct Runner<A: Application> {
     draw: DrawList,
     atlas: Atlas,
     glyphs: GlyphCache,
-    clipboard: Clipboard,
+    clipboard: Rc<RefCell<Clipboard>>,
     #[cfg(target_arch = "wasm32")]
     paste_slot: web::PasteSlot,
     /// Web: dropped files wait here for the event loop.
@@ -547,9 +547,11 @@ impl<A: Application> Runner<A> {
         mode: Mode,
         error: Rc<RefCell<Option<Error>>>,
     ) -> Self {
+        let ui = Ui::new(proxy);
+        let clipboard = ui.clipboard.clone();
         let mut runner = Self {
             app: None,
-            ui: Ui::new(proxy),
+            ui,
             mode,
             hosts: HashMap::new(),
             gpu: None,
@@ -559,7 +561,7 @@ impl<A: Application> Runner<A> {
             draw: DrawList::new(),
             atlas: Atlas::new(),
             glyphs: GlyphCache::default(),
-            clipboard: Clipboard::system(),
+            clipboard,
             #[cfg(target_arch = "wasm32")]
             paste_slot: Default::default(),
             #[cfg(target_arch = "wasm32")]
@@ -863,19 +865,24 @@ impl<A: Application> Runner<A> {
         }
     }
 
-    /// Writes copied text to the clipboard and delivers pasted text.
+    /// Writes copied text and pictures to the clipboard and delivers pasted text.
     fn flush_clipboard(&mut self) {
         if let Some(text) = self.ui.clipboard_out.take() {
             self.ui.clipboard_has_text = !text.is_empty();
             self.ui.clipboard_text = text.clone();
-            self.clipboard.set(text);
+            self.clipboard.borrow_mut().set(text);
+        }
+        if let Some(image) = self.ui.clipboard_image_out.take() {
+            self.ui.clipboard_has_image = true;
+            self.ui.clipboard_image = Some(image.clone());
+            self.clipboard.borrow_mut().set_image(&image);
         }
         if let Some(widget) = self.ui.paste_request.take() {
             #[cfg(target_arch = "wasm32")]
             if let Some(proxy) = self.ui.proxy.clone() {
                 web::clipboard_read(widget, self.paste_slot.clone(), proxy);
             }
-            if let Some(text) = self.clipboard.get() {
+            if let Some(text) = self.clipboard.borrow_mut().get() {
                 self.ui.clipboard_has_text = !text.is_empty();
                 self.ui.clipboard_text = text.clone();
                 self.ui
@@ -2338,7 +2345,7 @@ impl<A: Application> Runner<A> {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let text = self.clipboard.get().unwrap_or_default();
+            let text = self.clipboard.borrow_mut().get().unwrap_or_default();
             self.ui.clipboard_has_text = !text.is_empty();
             self.ui.clipboard_text = text;
         }

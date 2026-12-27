@@ -47,8 +47,9 @@ wgpu = { version = "31", features = ["webgl"] }
 winit = { version = "=0.31.0-beta.5", default-features = false, features = ["x11", "wayland", "wayland-dlopen"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-# The system clipboard. No default features: they add image support.
-arboard = { version = "3", default-features = false, features = ["wayland-data-control"] }
+# The system clipboard, with RGBA picture support (PNG on Linux, NSImage on macOS,
+# CF_DIB on Windows).
+arboard = { version = "3", default-features = false, features = ["wayland-data-control", "image-data"] }
 pollster = "1"
 # The AccessKit tree/diff core, shared by the per-platform adapters. No serialization
 # features: bevel builds and sends TreeUpdates directly.
