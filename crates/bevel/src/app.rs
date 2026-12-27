@@ -3899,6 +3899,45 @@ impl<M: Send + 'static> Ui<M> {
         }
     }
 
+    /// Opens the context menu of the topmost visible widget of `form` under `point`
+    /// (form-client coordinates). Returns whether a widget opened a menu, so an app's
+    /// form-level context-menu hook can defer to text boxes, grids and lists.
+    pub fn show_widget_context_menu_at(&mut self, form: FormId, point: Point) -> bool {
+        fn find<M: Send + 'static>(ui: &Ui<M>, ids: &[WidgetId], point: Point) -> Option<WidgetId> {
+            for id in ids.iter().rev() {
+                let entry = ui.widgets.get(*id)?;
+                let base = entry.widget.base();
+                if !base.visible || !entry.rect.contains(point) || !base.enabled {
+                    continue;
+                }
+                let clip = entry
+                    .widget
+                    .children_clip(entry.rect.size())
+                    .translate(entry.rect.origin());
+                if clip.contains(point)
+                    && let Some(child) = find(ui, &entry.children, point)
+                {
+                    return Some(child);
+                }
+                return Some(*id);
+            }
+            None
+        }
+        let widget = {
+            let Some(form) = self.forms.get(form) else {
+                return false;
+            };
+            find(self, &form.children, point)
+        };
+        let Some(widget) = widget else {
+            return false;
+        };
+        let Some(origin) = self.widgets.get(widget).map(|entry| entry.rect.origin()) else {
+            return false;
+        };
+        self.show_widget_context_menu(form, widget, point - origin)
+    }
+
     /// Opens the context menu for `widget` at `point` (widget coordinates): the app's menu
     /// set with [`set_widget_context_menu`](Self::set_widget_context_menu) if there is one,
     /// else the widget's own built-in menu. Returns whether a menu opened.

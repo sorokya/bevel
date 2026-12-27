@@ -69,7 +69,8 @@ pub use list::ListBox;
 pub use list_view::{ListGroup, ListItem, ListView, ListViewStyle};
 pub use mdi::{MdiChild, MdiHost, MdiWindowId, MdiWindowInfo, MdiWindowState};
 pub use memo::{
-    Chip, Decoration, DecorationStyle, Highlighter, HoverHint, MarkId, Memo, ScrollBars, Span,
+    Chip, ChipEvent, Decoration, DecorationStyle, Highlighter, HoverHint, MarkId, Memo,
+    MemoMenuInfo, ScrollBars, Span,
 };
 pub use menu_preview::{MenuBarPreview, MenuPreviewEvent, MenuPreviewStyle};
 pub use palette_properties::{PaletteProperties, PalettePropertiesEvent};

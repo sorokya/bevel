@@ -377,8 +377,8 @@ pub use widget::{
     WidgetId,
 };
 pub use widgets::{
-    Alignment, BadgeKind, Bevel, Button, Canvas, CheckBox, CheckState, Chip, Column, ComboBox,
-    ComboStyle, CompletionContext, CompletionItem, CompletionKind, CompletionStyle,
+    Alignment, BadgeKind, Bevel, Button, Canvas, CheckBox, CheckState, Chip, ChipEvent, Column,
+    ComboBox, ComboStyle, CompletionContext, CompletionItem, CompletionKind, CompletionStyle,
     CompletionTrigger, ComponentPalette, DateTimePicker, DateTimeValue, Decoration,
     DecorationStyle, DesignChange, DesignCreate, DesignEvent, DesignId, DesignItem, DesignKeyboard,
     DesignSurface, DirtyMarker, DockBadge, DockGroupLayout, DockHost, DockLayout, DockPanel,
@@ -386,8 +386,8 @@ pub use widgets::{
     DropPosition, DtpStyle, EdgeStyle, Edit, Grid, GridColumn, GridEdit, GridRowDetail, GroupBox,
     HandleStyle, Header, Highlighter, HoverHint, ImageView, Label, LinkLabel, ListBox, ListGroup,
     ListItem, ListView, ListViewStyle, MarkId, MdiChild, MdiHost, MdiWindowId, MdiWindowInfo,
-    MdiWindowState, Memo, MenuBarPreview, MenuPreviewEvent, MenuPreviewStyle, MonthCalendar,
-    NodeId, PageControl, PaletteItem, PaletteLayout, PalettePage, PaletteProperties,
+    MdiWindowState, Memo, MemoMenuInfo, MenuBarPreview, MenuPreviewEvent, MenuPreviewStyle,
+    MonthCalendar, NodeId, PageControl, PaletteItem, PaletteLayout, PalettePage, PaletteProperties,
     PalettePropertiesEvent, Panel, PanelBevel, PanelWidth, PickList, PickRow, PointerStyle,
     ProgressBar, ProgressStyle, PropertyGrid, PropertyId, PropertyKind, PropertyRow, PropertySort,
     RadioButton, ScrollBar, ScrollBars, ScrollBox, Signature, SignatureContext, Span, SpinEdit,

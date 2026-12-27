@@ -465,6 +465,33 @@ impl<A: Application> Harness<A> {
             .unwrap_or_default()
     }
 
+    /// The open menu's deepest level with each item's shortcut text, for tests that
+    /// check a menu shows the command key beside its caption.
+    pub fn menu_items_with_shortcuts(&self) -> Vec<(String, Option<String>)> {
+        let Some(mode) = &self.runner.ui.menu else {
+            return Vec::new();
+        };
+        let Some(level) = mode.levels.len().checked_sub(1) else {
+            return Vec::new();
+        };
+        self.runner
+            .ui
+            .level_menu(level)
+            .map(|menu| {
+                menu.items()
+                    .iter()
+                    .filter(|item| !item.is_separator())
+                    .map(|item| {
+                        (
+                            item.caption().to_owned(),
+                            item.shortcut_value().map(|shortcut| shortcut.to_string()),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
     /// The index of the highlighted menu bar item while the bar is in menu mode.
     pub fn menu_bar_highlight(&self) -> Option<usize> {
         self.runner.ui.menu.as_ref().and_then(|mode| mode.bar)
