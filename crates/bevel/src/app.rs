@@ -2969,6 +2969,15 @@ impl<M: Send + 'static> Ui<M> {
             .find_map(|form| form.focus)
     }
 
+    /// Whether the focused widget has a text caret (an edit, memo or other
+    /// text-entry control). Used to keep text-local shortcuts such as Ctrl+A
+    /// from falling through to the form's menu command.
+    pub fn focused_has_caret(&self) -> bool {
+        self.focused()
+            .and_then(|id| self.widgets.get(id))
+            .is_some_and(|entry| entry.widget.has_caret())
+    }
+
     /// The widget under the pointer in the active form, or `None` over an empty area, a
     /// popup or outside the window. Compare it with a handle using [`Handle::id`].
     pub fn hovered(&self) -> Option<WidgetId> {
