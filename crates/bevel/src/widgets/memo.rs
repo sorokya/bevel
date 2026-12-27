@@ -6,11 +6,13 @@ use crate::{
     color::Color,
     geometry::{Point, Rect, Size},
     input::{Key, KeyEvent},
+    menu::{Menu, MenuItem},
     paint::PaintCx,
     popup::Placement,
     scroll::{Orientation, SIZE as BAR, Scroll},
     text::{Font, TextStyle, measure},
     theme::{Edge, PartMargins},
+    tooltip::Tooltip,
     widget::{
         Accessible, Base, EditAction, EventCx, PointerEvent, PointerKind, Role, Wants, Widget,
         common_widget_methods, sealed::WidgetImpl,
@@ -23,7 +25,7 @@ use super::completion::{
 };
 use super::edit::{
     EditText, Motion, TEXT_MENU_COPY, TEXT_MENU_CUT, TEXT_MENU_DELETE, TEXT_MENU_PASTE,
-    TEXT_MENU_SELECT_ALL, TEXT_MENU_UNDO, TextMenuState, text_context_menu,
+    TEXT_MENU_SELECT_ALL, TEXT_MENU_UNDO, TextMenuState, text_context_menu_items,
 };
 
 /// Which scroll bars a memo asks for (VCL's `TMemo.ScrollBars`).
@@ -59,6 +61,8 @@ const TAB_STOPS: i32 = 8;
 /// The minimum and maximum width of the line-number gutter, in logical pixels.
 const GUTTER_MIN: i32 = 24;
 const GUTTER_MAX: i32 = 64;
+/// The right-hand area of a hovered chip reserved for its drop-down arrow.
+const CHIP_ARROW_WIDTH: i32 = 10;
 
 /// Makes input text use `\n` line breaks: `\r\n` and a lone `\r` become `\n`.
 fn normalize(text: &str) -> String {
@@ -375,6 +379,45 @@ pub struct Chip {
     pub label: Option<String>,
     /// Optional picture drawn at the chip's left edge, fitted to the line height.
     pub image: Option<crate::image::Image>,
+    /// A static rich tooltip shown while the pointer rests over the chip.
+    pub tooltip: Option<Tooltip>,
+    /// Draw a small drop-down arrow at the right edge while the pointer is over the chip.
+    pub arrow: bool,
+}
+
+/// A chip the pointer hovered or clicked.
+///
+/// Ranges are `(logical line, first column, one past the last column)` in the same character
+/// coordinates as [`Chip`]. `arrow` is true when the pointer was over the drop-down arrow
+/// area at the chip's right edge.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChipEvent {
+    /// The chip's index in [`Memo::chips`].
+    pub index: usize,
+    /// The chip's line and column range.
+    pub range: (usize, usize, usize),
+    /// Whether the pointer was over the drop-down arrow area.
+    pub arrow: bool,
+    /// 1 for a single click, 2 for a double click.
+    pub clicks: u8,
+    /// Ctrl was held.
+    pub ctrl: bool,
+    /// Shift was held.
+    pub shift: bool,
+    /// Alt was held.
+    pub alt: bool,
+}
+
+/// What the app's extra context-menu items receive: the character and byte indices under the
+/// menu point (for diagnostics and caret-aware commands) and the chip under it, if any.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MemoMenuInfo {
+    /// The character index under the menu point.
+    pub char_index: usize,
+    /// The UTF-8 byte offset of the character index in the memo's text.
+    pub byte_index: usize,
+    /// The chip under the menu point, if any.
+    pub chip: Option<usize>,
 }
 
 impl Chip {
@@ -387,6 +430,8 @@ impl Chip {
             border: None,
             label: None,
             image: None,
+            tooltip: None,
+            arrow: true,
         }
     }
 
@@ -407,6 +452,163 @@ impl Chip {
     pub fn image(mut self, image: crate::image::Image) -> Self {
         self.image = Some(image);
         self
+    }
+
+    /// Sets a static rich tooltip for the chip.
+    pub fn tooltip(mut self, tooltip: Tooltip) -> Self {
+        self.tooltip = Some(tooltip);
+        self
+    }
+
+    /// Chooses whether hovering the chip shows the drop-down arrow (on by default).
+    pub fn arrow(mut self, show: bool) -> Self {
+        self.arrow = show;
+        self
+    }
+}
+
+/// One editable template field after a completion item was accepted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct TemplateField {
+    start: usize,
+    end: usize,
+}
+
+/// The active snippet template: fields in character indices and the field the caret is in.
+#[derive(Debug, Clone)]
+struct TemplateState {
+    fields: Vec<TemplateField>,
+    active: usize,
+}
+
+/// Parses `$1` / `${1}` / `${1:default}` placeholders into rendered text and field ranges,
+/// sorted by placeholder number. A field range is `(start, end)` character offsets in the
+/// rendered text.
+fn parse_template(text: &str) -> (String, Vec<(usize, usize)>) {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::new();
+    let mut fields: Vec<(usize, usize, usize)> = Vec::new();
+    let mut index = 0;
+    let mut out_chars = 0usize;
+    while index < chars.len() {
+        if chars[index] != '$' {
+            out.push(chars[index]);
+            out_chars += 1;
+            index += 1;
+            continue;
+        }
+        let start_index = index;
+        index += 1;
+        let (number, default_text): (Option<usize>, Option<String>) =
+            if index < chars.len() && chars[index] == '{' {
+                index += 1;
+                let mut number = 0usize;
+                let mut has_digit = false;
+                while index < chars.len() && chars[index].is_ascii_digit() {
+                    number = number
+                        .saturating_mul(10)
+                        .saturating_add(chars[index] as usize - '0' as usize);
+                    has_digit = true;
+                    index += 1;
+                }
+                if !has_digit {
+                    out.push('$');
+                    out_chars += 1;
+                    index = start_index + 1;
+                    continue;
+                }
+                let mut default = None;
+                if index < chars.len() && chars[index] == ':' {
+                    index += 1;
+                    let start = index;
+                    while index < chars.len() && chars[index] != '}' {
+                        index += 1;
+                    }
+                    default = Some(chars[start..index].iter().collect());
+                }
+                if index < chars.len() && chars[index] == '}' {
+                    index += 1;
+                }
+                (Some(number), default)
+            } else if index < chars.len() && chars[index].is_ascii_digit() {
+                let mut number = 0usize;
+                while index < chars.len() && chars[index].is_ascii_digit() {
+                    number = number
+                        .saturating_mul(10)
+                        .saturating_add(chars[index] as usize - '0' as usize);
+                    index += 1;
+                }
+                (Some(number), None)
+            } else {
+                out.push('$');
+                out_chars += 1;
+                index += 1;
+                continue;
+            };
+        let Some(number) = number else {
+            continue;
+        };
+        let field_start = out_chars;
+        if let Some(default_text) = default_text {
+            out_chars += default_text.chars().count();
+            out.push_str(&default_text);
+            fields.push((number, field_start, out_chars));
+        } else {
+            fields.push((number, field_start, out_chars));
+        }
+    }
+    fields.sort_by_key(|(number, _, _)| *number);
+    let ranges = fields.into_iter().map(|(_, a, b)| (a, b)).collect();
+    (out, ranges)
+}
+
+/// Shifts template fields through an edit that turned `old` into `new`. The active field
+/// grows with the edit when typing at its edges and survives being emptied.
+fn shift_template(template: &mut TemplateState, old: &str, new: &str) {
+    let old_chars: Vec<char> = old.chars().collect();
+    let new_chars: Vec<char> = new.chars().collect();
+    let mut prefix = 0;
+    while prefix < old_chars.len()
+        && prefix < new_chars.len()
+        && old_chars[prefix] == new_chars[prefix]
+    {
+        prefix += 1;
+    }
+    let mut suffix = 0;
+    while suffix < old_chars.len().saturating_sub(prefix)
+        && suffix < new_chars.len().saturating_sub(prefix)
+        && old_chars[old_chars.len() - 1 - suffix] == new_chars[new_chars.len() - 1 - suffix]
+    {
+        suffix += 1;
+    }
+    let removed = old_chars
+        .len()
+        .saturating_sub(prefix)
+        .saturating_sub(suffix);
+    let inserted = new_chars
+        .len()
+        .saturating_sub(prefix)
+        .saturating_sub(suffix);
+    let after = prefix + removed;
+    let active = template.active;
+    for (index, field) in template.fields.iter_mut().enumerate() {
+        let is_active = index == active;
+        let start = if field.start < prefix || (is_active && field.start == prefix) {
+            field.start
+        } else if field.start >= after {
+            field.start + inserted - removed
+        } else {
+            prefix
+        };
+        let end = if field.end < prefix {
+            field.end
+        } else if field.end >= after {
+            field.end + inserted - removed
+        } else {
+            prefix + inserted
+        };
+        field.start = start.min(new_chars.len());
+        field.end = end.min(new_chars.len()).max(field.start);
     }
 }
 
@@ -546,6 +748,7 @@ type SignatureSource = Box<dyn Fn(&SignatureContext<'_>) -> Vec<Signature> + Sen
 /// An app key handler that runs after the completion popup and before editing: a console's
 /// Enter and history keys.
 type KeyHook<M> = Box<dyn Fn(&KeyEvent) -> Option<M>>;
+type ContextItems<M> = Box<dyn Fn(MemoMenuInfo, Point) -> Vec<MenuItem<M>>>;
 type FilesHandler<M> = Box<dyn Fn(&[crate::DroppedFile]) -> Option<M>>;
 
 /// The highlighter's cached spans, one entry per logical line. Cleared when the text changes;
@@ -883,9 +1086,10 @@ fn draw_chips(
     line: &VisualLine,
     origin: Point,
     chips: &[Chip],
+    hovered: Option<usize>,
 ) {
     let (logical_start, _) = layout.logical[line.logical];
-    for chip in chips {
+    for (index, chip) in chips.iter().enumerate() {
         let (marked_line, start, end) = chip.range;
         if marked_line != line.logical {
             continue;
@@ -903,6 +1107,7 @@ fn draw_chips(
         }
         let height = (layout.line_height - 1).max(1);
         let rect = Rect::new(x0, origin.y, width, height);
+        let show_arrow = chip.arrow && hovered == Some(index) && width >= CHIP_ARROW_WIDTH + 4;
         cx.list().fill_rect(rect, chip.background);
         if let Some(border) = chip.border {
             cx.list().hline(rect.x, rect.y, rect.width, border);
@@ -926,7 +1131,17 @@ fn draw_chips(
             text_x = icon.right() + 2;
         }
         if let Some(label) = &chip.label {
-            cx.list().push_clip(rect);
+            let clip_rect = if show_arrow {
+                Rect::new(
+                    rect.x,
+                    rect.y,
+                    (rect.width - CHIP_ARROW_WIDTH).max(1),
+                    rect.height,
+                )
+            } else {
+                rect
+            };
+            cx.list().push_clip(clip_rect);
             cx.text(
                 Point::new(text_x, origin.y),
                 label,
@@ -935,6 +1150,14 @@ fn draw_chips(
                 None,
             );
             cx.list().pop_clip();
+        }
+        if show_arrow {
+            let ax = rect.right() - CHIP_ARROW_WIDTH + 2;
+            let ay = origin.y + (layout.line_height - 1) / 2 - 1;
+            let color = chip.foreground;
+            cx.list().hline(ax, ay, 5, color);
+            cx.list().hline(ax + 1, ay + 1, 3, color);
+            cx.list().hline(ax + 2, ay + 2, 1, color);
         }
     }
 }
@@ -1227,8 +1450,26 @@ pub struct Memo<M> {
     chips_text: RefCell<String>,
     /// The app's per-point tooltip source.
     hover_hint: Option<HoverHint>,
+    /// The chip under the pointer, for the drop-down arrow and hand cursor.
+    hovered_chip: Cell<Option<usize>>,
+    /// Sent when a chip is double-clicked, Ctrl+clicked or its arrow is clicked.
+    on_chip_click: Option<Box<dyn Fn(ChipEvent) -> M>>,
+    /// Lazily supplies a rich tooltip for the chip at an index while hovered.
+    chip_tooltip: Option<Box<dyn Fn(usize) -> Option<Tooltip>>>,
+    /// Extra context-menu items to put before the built-in edit commands.
+    context_items: Option<ContextItems<M>>,
     /// Tab stops, in space widths (Win32's edit control defaults to eight).
     tab_stops: i32,
+    /// Keep the current line's indentation on Enter and add one level after `{`.
+    auto_indent: bool,
+    /// Insert the matching `}` after a typed `{`.
+    auto_close_braces: bool,
+    /// The text one indent level adds (`\t` unless set).
+    indent_unit: String,
+    /// The prefix Ctrl+/ toggles on the selected lines (`// ` when set).
+    line_comment: Option<String>,
+    /// The active completion template's fields and caret field.
+    template: Option<TemplateState>,
     /// Optional per-line syntax highlighting, called once per logical line when it is first
     /// painted after an edit.
     highlighter: Option<Highlighter>,
@@ -1347,7 +1588,16 @@ impl<M: 'static> Memo<M> {
             chips: RefCell::new(Vec::new()),
             chips_text: RefCell::new(text_initial),
             hover_hint: None,
+            hovered_chip: Cell::new(None),
+            on_chip_click: None,
+            chip_tooltip: None,
+            context_items: None,
             tab_stops: TAB_STOPS,
+            auto_indent: false,
+            auto_close_braces: false,
+            indent_unit: "\t".to_owned(),
+            line_comment: None,
+            template: None,
             highlighter: None,
             highlight: RefCell::new(HighlightCache::default()),
             completion_source: None,
@@ -1659,8 +1909,90 @@ impl<M: 'static> Memo<M> {
         self.tab_stops
     }
 
+    /// Sends `message(event)` when a chip is double-clicked, Ctrl+clicked, or its drop-down
+    /// arrow is clicked. A single click on a chip still places the caret.
+    pub fn on_chip_click(mut self, message: impl Fn(ChipEvent) -> M + 'static) -> Self {
+        self.on_chip_click = Some(Box::new(message));
+        self
+    }
+
+    /// Replaces the chip-click handler, silently.
+    pub fn set_on_chip_click(&mut self, handler: Option<impl Fn(ChipEvent) -> M + 'static>) {
+        self.on_chip_click =
+            handler.map(|handler| Box::new(handler) as Box<dyn Fn(ChipEvent) -> M>);
+    }
+
+    /// Supplies a rich tooltip for the chip at an index on hover (built lazily).
+    pub fn chip_tooltip(mut self, source: impl Fn(usize) -> Option<Tooltip> + 'static) -> Self {
+        self.chip_tooltip = Some(Box::new(source));
+        self
+    }
+
+    /// Replaces the chip tooltip source, silently.
+    pub fn set_chip_tooltip(
+        &mut self,
+        source: Option<impl Fn(usize) -> Option<Tooltip> + 'static>,
+    ) {
+        self.chip_tooltip = source.map(|source| Box::new(source) as _);
+    }
+
+    /// Adds app menu items above the built-in edit commands on right-click. The callback
+    /// receives the character index and chip under the menu point (and the point).
+    pub fn context_menu_items(
+        mut self,
+        items: impl Fn(MemoMenuInfo, Point) -> Vec<MenuItem<M>> + 'static,
+    ) -> Self {
+        self.context_items = Some(Box::new(items));
+        self
+    }
+
+    /// Sets whether Enter keeps the current line's indentation and adds one level after `{`.
+    pub fn auto_indent(mut self, auto_indent: bool) -> Self {
+        self.auto_indent = auto_indent;
+        self
+    }
+
+    /// Sets whether typing `{` inserts its closing `}` and puts the caret between them.
+    pub fn auto_close_braces(mut self, auto_close: bool) -> Self {
+        self.auto_close_braces = auto_close;
+        self
+    }
+
+    /// Sets the text one indent level adds (a tab by default).
+    pub fn indent_unit(mut self, unit: impl Into<String>) -> Self {
+        let unit = unit.into();
+        if !unit.is_empty() {
+            self.indent_unit = unit;
+        }
+        self
+    }
+
+    /// Sets the line comment prefix toggled by Ctrl+/ (off by default).
+    pub fn line_comment(mut self, prefix: impl Into<String>) -> Self {
+        self.line_comment = Some(prefix.into());
+        self
+    }
+
+    /// The chip under a widget-relative point, if any.
+    pub fn chip_at_point(&self, point: Point) -> Option<ChipEvent> {
+        let font = self.paint_font.borrow();
+        let style = self.paint_style.get();
+        let (index, arrow) = self.chip_hit(point, font.as_ref(), style)?;
+        let range = self.chips.borrow().get(index)?.range;
+        Some(ChipEvent {
+            index,
+            range,
+            arrow,
+            clicks: 1,
+            ctrl: false,
+            shift: false,
+            alt: false,
+        })
+    }
+
     /// Whether Tab inserts a tab (VCL's `TMemo.WantTabs`). Off by default: Tab moves the
-    /// focus. Shift+Tab still moves the focus.
+    /// focus. Shift+Tab still moves focus unless a template is active; with `want_tab` both
+    /// indent and outdent the selected lines.
     pub fn want_tab(mut self, want_tab: bool) -> Self {
         self.want_tab = want_tab;
         self
@@ -1944,6 +2276,8 @@ impl<M: 'static> Memo<M> {
         self.highlight.get_mut().lines.clear();
         self.completion = None;
         self.hint = None;
+        self.template = None;
+        self.hovered_chip.set(None);
     }
 
     /// Makes the memo read-only or editable again.
@@ -2089,6 +2423,7 @@ impl<M: 'static> Memo<M> {
             self.highlight.get_mut().lines.clear();
             self.completion = None;
             self.hint = None;
+            self.template = None;
         }
     }
 
@@ -2220,7 +2555,7 @@ impl<M: 'static> Memo<M> {
         )
     }
 
-    fn changed(&self, cx: &mut EventCx<'_, M>) {
+    fn changed(&mut self, cx: &mut EventCx<'_, M>) {
         let text = self.text.text().to_owned();
         let old = self.decorations_text.borrow().clone();
         if old != text {
@@ -2231,6 +2566,11 @@ impl<M: 'static> Memo<M> {
         if old_chips != text {
             shift_chips(&mut self.chips.borrow_mut(), &old_chips, &text);
             self.chips_text.replace(text.clone());
+        }
+        if let Some(template) = self.template.as_mut()
+            && old != text
+        {
+            shift_template(template, &old, &text);
         }
         if let Some(message) = &self.on_change {
             cx.emit(message(self.text.text().to_owned()));
@@ -2298,6 +2638,7 @@ impl<M: 'static> Memo<M> {
             items,
             filtered: Vec::new(),
             base: start,
+            open_caret: self.text.caret(),
             selected: None,
             scroll: Scroll::new(Orientation::Vertical),
             rows,
@@ -2380,22 +2721,66 @@ impl<M: 'static> Memo<M> {
             return;
         }
         let caret = self.text.caret();
-        let (replace_start, replace_end) = item.replace.unwrap_or((state.base, caret));
+        let open_caret = state.open_caret;
+        let delta = caret as isize - open_caret as isize;
+        let adjust = |position: usize, is_end: bool| -> usize {
+            let moves = if is_end {
+                position >= open_caret
+            } else {
+                position > open_caret
+            };
+            let shifted = if moves {
+                (position as isize + delta).max(0) as usize
+            } else {
+                position
+            };
+            shifted.min(self.text.len())
+        };
+        let (replace_start, replace_end) = item
+            .replace
+            .map(|(start, end)| (adjust(start, false), adjust(end, true)))
+            .unwrap_or((state.base, caret));
         if replace_end < replace_start || replace_start > self.text.len() {
             cx.close_popup();
             return;
         }
+        let (rendered, fields) = parse_template(&inserted);
+        let fallback_caret = item.caret;
         self.text.select(replace_start, replace_end);
-        if self.text.insert(&inserted, self.max_length, false) {
-            let inside = item
-                .caret
-                .unwrap_or_else(|| inserted.chars().count())
-                .min(inserted.chars().count());
-            self.text.set_caret(replace_start + inside, false);
+        if self.text.insert(&rendered, self.max_length, false) {
+            let (template, first_caret) = if !fields.is_empty() {
+                let len = self.text.len();
+                let fields: Vec<TemplateField> = fields
+                    .into_iter()
+                    .map(|(start, end)| TemplateField {
+                        start: (replace_start + start).min(len),
+                        end: (replace_start + end).min(len),
+                    })
+                    .collect();
+                let template = TemplateState { fields, active: 0 };
+                let first = template.fields[0];
+                (Some(template), (first.start, first.end))
+            } else {
+                let inside = fallback_caret
+                    .unwrap_or_else(|| rendered.chars().count())
+                    .min(rendered.chars().count());
+                (None, (replace_start + inside, replace_start + inside))
+            };
+            self.template = None;
+            self.text.select(first_caret.0, first_caret.1);
             self.sticky = None;
             self.changed(cx);
+            if let Some(template) = template {
+                let first = template.fields[template.active];
+                self.template = Some(template);
+                self.text.select(first.start, first.end);
+            }
             self.reveal_now(cx.font, cx.style, cx);
             self.notify_caret(cx);
+            if let Some(offset) = rendered.find('(') {
+                let open = replace_start + rendered[..offset].chars().count();
+                self.open_hint(open, cx);
+            }
             if let Some(message) = &self.on_completion {
                 cx.emit(message(inserted.clone()));
             }
@@ -2628,6 +3013,397 @@ impl<M: 'static> Memo<M> {
         layout.index_at(line, x)
     }
 
+    /// The chip under a widget-relative point and whether the point is over its drop-down
+    /// arrow.
+    fn chip_hit(
+        &self,
+        point: Point,
+        font: Option<&Font>,
+        style: TextStyle,
+    ) -> Option<(usize, bool)> {
+        let frame = self.frame.get();
+        if !frame.text.contains(point) {
+            return None;
+        }
+        let chips = self.chips.borrow();
+        if chips.is_empty() {
+            return None;
+        }
+        let layout = self.layout_for(
+            if self.word_wrap {
+                frame.text.width.max(1)
+            } else {
+                i32::MAX
+            },
+            font,
+            style,
+        );
+        let y = point.y - frame.text.y + self.vscroll.get().pos() * layout.line_height;
+        let line_index = (y / layout.line_height).clamp(0, layout.lines.len() as i32 - 1);
+        let line = &layout.lines[line_index as usize];
+        let logical = line.logical;
+        let (logical_start, _) = layout.logical[logical];
+        let x_local = point.x - frame.text.x + self.hscroll.get().pos();
+        for (index, chip) in chips.iter().enumerate() {
+            let (marked_line, start, end) = chip.range;
+            if marked_line != logical {
+                continue;
+            }
+            let from = (logical_start + start).clamp(line.start, line.end);
+            let to = (logical_start + end).clamp(line.start, line.end);
+            if to <= from {
+                continue;
+            }
+            let x0 = line.xs[from - line.start];
+            let x1 = line.xs[to - line.start];
+            if x_local >= x0 && x_local < x1 {
+                let arrow = chip.arrow && x_local >= x1 - CHIP_ARROW_WIDTH;
+                return Some((index, arrow));
+            }
+        }
+        None
+    }
+
+    fn select_template_field(&mut self, index: usize, cx: &mut EventCx<'_, M>) {
+        let Some(template) = &self.template else {
+            return;
+        };
+        let Some(field) = template.fields.get(index).copied() else {
+            return;
+        };
+        self.text.select(field.start, field.end);
+        self.sticky = None;
+        self.caret_dirty.set(true);
+        self.reveal_now(cx.font, cx.style, cx);
+        if self.hint.is_some() {
+            self.sync_hint(cx);
+        }
+        cx.request_redraw();
+    }
+
+    fn move_template_field(&mut self, forward: bool, cx: &mut EventCx<'_, M>) -> bool {
+        let Some(template) = &mut self.template else {
+            return false;
+        };
+        if forward {
+            if template.active + 1 < template.fields.len() {
+                template.active += 1;
+                let active = template.active;
+                self.select_template_field(active, cx);
+                self.notify_caret(cx);
+            } else {
+                let end = template
+                    .fields
+                    .get(template.active)
+                    .map_or(self.text.caret(), |field| field.end);
+                self.template = None;
+                self.text.set_caret(end, false);
+                self.caret_dirty.set(true);
+                cx.request_redraw();
+            }
+        } else {
+            template.active = template.active.saturating_sub(1);
+            let active = template.active;
+            self.select_template_field(active, cx);
+            self.notify_caret(cx);
+        }
+        true
+    }
+
+    /// Inserts a newline with the current line's indentation (and one extra level after a
+    /// `{`, splitting a `{|}` pair with the closing brace on its own line).
+    fn insert_auto_newline(&mut self, cx: &mut EventCx<'_, M>) {
+        if self.read_only {
+            return;
+        }
+        let chars: Vec<char> = self.text.text().chars().collect();
+        let caret = self.text.caret().min(chars.len());
+        let mut line_start = caret;
+        while line_start > 0 && chars[line_start - 1] != '\n' {
+            line_start -= 1;
+        }
+        let mut indent_len = 0;
+        while line_start + indent_len < caret
+            && matches!(chars[line_start + indent_len], ' ' | '\t')
+        {
+            indent_len += 1;
+        }
+        let indent: String = chars[line_start..line_start + indent_len].iter().collect();
+        let before: String = chars[line_start..caret].iter().collect();
+        let after = chars.get(caret).copied();
+        let unit = self.indent_unit.clone();
+        let (inserted, caret_new) = if self.auto_indent && before.trim_end().ends_with('{') {
+            if after == Some('}') {
+                let text = format!("\n{indent}{unit}\n{indent}");
+                let offset = 1 + indent.chars().count() + unit.chars().count();
+                (text, caret + offset)
+            } else {
+                let text = format!("\n{indent}{unit}");
+                let offset = text.chars().count();
+                (text, caret + offset)
+            }
+        } else if self.auto_indent {
+            let text = format!("\n{indent}");
+            let offset = text.chars().count();
+            (text, caret + offset)
+        } else {
+            ("\n".to_owned(), caret + 1)
+        };
+        if self.text.insert(&inserted, self.max_length, false) {
+            self.text.set_caret(caret_new.min(self.text.len()), false);
+            self.sticky = None;
+            self.changed(cx);
+            self.reveal_now(cx.font, cx.style, cx);
+            self.notify_caret(cx);
+            cx.request_redraw();
+        }
+    }
+
+    /// Maps a character position through a set of edits sorted by start offset.
+    fn map_position(pos: usize, edits: &[(usize, usize, usize)]) -> usize {
+        let mut shift = 0isize;
+        for &(start, end, inserted) in edits {
+            if pos < start {
+                break;
+            }
+            if pos >= end {
+                shift += inserted as isize - (end - start) as isize;
+            } else {
+                return (start as isize + shift + inserted as isize).max(0) as usize;
+            }
+        }
+        (pos as isize + shift).max(0) as usize
+    }
+
+    /// Indents or outdents the lines touched by the selection (or the current line). Each
+    /// edit is `(line_start, line_end, inserted_len)` in the old text.
+    fn block_indent(&mut self, outdent: bool, cx: &mut EventCx<'_, M>) -> bool {
+        if self.read_only {
+            return false;
+        }
+        let chars: Vec<char> = self.text.text().chars().collect();
+        let (sel_start, sel_end) = self.text.selection();
+        let sel_start = sel_start.min(chars.len());
+        let sel_end = sel_end.min(chars.len());
+        let mut first_line = sel_start;
+        while first_line > 0 && chars[first_line - 1] != '\n' {
+            first_line -= 1;
+        }
+        let mut last_line = sel_end;
+        if sel_end > sel_start && last_line > 0 && chars.get(last_line - 1) == Some(&'\n') {
+            last_line -= 1;
+        }
+        let mut line_starts = vec![first_line];
+        for (index, ch) in chars.iter().enumerate().take(last_line).skip(first_line) {
+            if *ch == '\n' {
+                line_starts.push(index + 1);
+            }
+        }
+        let unit: Vec<char> = self.indent_unit.chars().collect();
+        if unit.is_empty() {
+            return false;
+        }
+        let mut edits: Vec<(usize, usize, String)> = Vec::new();
+        for &start in &line_starts {
+            let mut line_end = start;
+            while line_end < chars.len() && chars[line_end] != '\n' {
+                line_end += 1;
+            }
+            if outdent {
+                if start >= line_end {
+                    continue;
+                }
+                if chars[start] == '\t' {
+                    edits.push((start, start + 1, String::new()));
+                } else {
+                    let mut remove = 0;
+                    while remove < unit.len()
+                        && start + remove < line_end
+                        && chars[start + remove] == ' '
+                    {
+                        remove += 1;
+                    }
+                    if remove > 0 {
+                        edits.push((start, start + remove, String::new()));
+                    } else if chars[start] == '\t' {
+                        edits.push((start, start + 1, String::new()));
+                    }
+                }
+            } else if start < line_end || line_starts.len() > 1 || sel_start == sel_end {
+                edits.push((start, start, self.indent_unit.clone()));
+            }
+        }
+        if edits.is_empty() {
+            return false;
+        }
+        // Build the new region covering the edited lines.
+        let region_start = first_line;
+        let mut region_end = last_line;
+        if let Some(last) = edits.last() {
+            region_end = region_end.max(last.1);
+        }
+        region_end = region_end.min(chars.len());
+        let mut new_region = String::new();
+        let mut cursor = region_start;
+        let char_edits: Vec<(usize, usize, usize)> = edits
+            .iter()
+            .map(|(start, end, text)| (*start, *end, text.chars().count()))
+            .collect();
+        for (start, end, text) in &edits {
+            if *start > cursor {
+                new_region.extend(&chars[cursor..*start]);
+            }
+            new_region.push_str(text);
+            cursor = *end;
+        }
+        if cursor < region_end {
+            new_region.extend(&chars[cursor..region_end]);
+        }
+        let mapped_start = Self::map_position(sel_start, &char_edits);
+        let mapped_end = Self::map_position(sel_end, &char_edits);
+        if !self
+            .text
+            .replace_char_range(region_start, region_end, &new_region)
+        {
+            return false;
+        }
+        let length = self.text.len();
+        let mapped_start = mapped_start.min(length);
+        let mapped_end = mapped_end.max(mapped_start).min(length);
+        if mapped_start == mapped_end {
+            // Shift+Tab on a caret keeps the caret at the same column where possible.
+            self.text.set_caret(mapped_start, false);
+        } else {
+            self.text.select(mapped_start, mapped_end);
+        }
+        self.sticky = None;
+        self.changed(cx);
+        self.reveal_now(cx.font, cx.style, cx);
+        self.notify_caret(cx);
+        cx.request_redraw();
+        true
+    }
+
+    /// Toggles the line-comment prefix on the lines touched by the selection (Ctrl+/).
+    fn toggle_line_comment(&mut self, cx: &mut EventCx<'_, M>) -> bool {
+        let Some(prefix) = self.line_comment.clone() else {
+            return false;
+        };
+        if self.read_only || prefix.is_empty() {
+            return false;
+        }
+        let chars: Vec<char> = self.text.text().chars().collect();
+        let (sel_start, sel_end) = self.text.selection();
+        let sel_start = sel_start.min(chars.len());
+        let sel_end = sel_end.min(chars.len());
+        let mut first_line = sel_start;
+        while first_line > 0 && chars[first_line - 1] != '\n' {
+            first_line -= 1;
+        }
+        let mut last_line = sel_end;
+        if sel_end > sel_start && last_line > 0 && chars.get(last_line - 1) == Some(&'\n') {
+            last_line -= 1;
+        }
+        let mut line_starts = vec![first_line];
+        for (index, ch) in chars.iter().enumerate().take(last_line).skip(first_line) {
+            if *ch == '\n' {
+                line_starts.push(index + 1);
+            }
+        }
+        let prefix_chars: Vec<char> = prefix.chars().collect();
+        // If every non-empty line already has the prefix after its indentation, remove it.
+        let commented = line_starts.iter().all(|&start| {
+            let mut index = start;
+            while index < chars.len() && matches!(chars[index], ' ' | '\t') {
+                index += 1;
+            }
+            let mut line_end = index;
+            while line_end < chars.len() && chars[line_end] != '\n' {
+                line_end += 1;
+            }
+            if line_end == index {
+                return true;
+            }
+            index + prefix_chars.len() <= chars.len()
+                && chars[index..index + prefix_chars.len()] == prefix_chars[..]
+        });
+        let mut edits: Vec<(usize, usize, String)> = Vec::new();
+        for &start in &line_starts {
+            let mut index = start;
+            while index < chars.len() && matches!(chars[index], ' ' | '\t') {
+                index += 1;
+            }
+            let mut line_end = index;
+            while line_end < chars.len() && chars[line_end] != '\n' {
+                line_end += 1;
+            }
+            if line_end == index && line_starts.len() > 1 {
+                continue;
+            }
+            if commented {
+                if index + prefix_chars.len() <= chars.len()
+                    && chars[index..index + prefix_chars.len()] == prefix_chars[..]
+                {
+                    // Also eat one space the prefix introduced (for "// " prefixes).
+                    let mut end = index + prefix_chars.len();
+                    if prefix.ends_with(' ') && chars.get(end) == Some(&' ') {
+                        end += 1;
+                    }
+                    edits.push((index, end, String::new()));
+                }
+            } else {
+                edits.push((index, index, prefix.clone()));
+            }
+        }
+        if edits.is_empty() {
+            return false;
+        }
+        let region_start = first_line;
+        let mut region_end = last_line;
+        if let Some(last) = edits.last() {
+            region_end = region_end.max(last.1);
+        }
+        region_end = region_end.min(chars.len());
+        let char_edits: Vec<(usize, usize, usize)> = edits
+            .iter()
+            .map(|(start, end, text)| (*start, *end, text.chars().count()))
+            .collect();
+        let mapped_start = Self::map_position(sel_start, &char_edits);
+        let mapped_end = Self::map_position(sel_end, &char_edits);
+        let mut new_region = String::new();
+        let mut cursor = region_start;
+        for (start, end, text) in &edits {
+            if *start > cursor {
+                new_region.extend(&chars[cursor..*start]);
+            }
+            new_region.push_str(text);
+            cursor = *end;
+        }
+        if cursor < region_end {
+            new_region.extend(&chars[cursor..region_end]);
+        }
+        if !self
+            .text
+            .replace_char_range(region_start, region_end, &new_region)
+        {
+            return false;
+        }
+        let length = self.text.len();
+        let mapped_start = mapped_start.min(length);
+        let mapped_end = mapped_end.max(mapped_start).min(length);
+        if mapped_start == mapped_end {
+            self.text.set_caret(mapped_start, false);
+        } else {
+            self.text.select(mapped_start, mapped_end);
+        }
+        self.sticky = None;
+        self.changed(cx);
+        self.reveal_now(cx.font, cx.style, cx);
+        self.notify_caret(cx);
+        cx.request_redraw();
+        true
+    }
+
     fn copy(&self, cx: &mut EventCx<'_, M>) {
         if self.text.has_selection() {
             cx.copy(self.text.selected_text());
@@ -2685,6 +3461,11 @@ impl<M: 'static> Memo<M> {
                 self.close_hint(cx);
                 return true;
             }
+            if self.template.is_some() {
+                self.template = None;
+                cx.request_redraw();
+                return true;
+            }
         }
         let plain = !m.ctrl && !m.alt && !m.logo;
         if self.completion.is_some() {
@@ -2732,6 +3513,19 @@ impl<M: 'static> Memo<M> {
             }
         } else if self.hint.is_some() && plain && matches!(event.key, Key::Up | Key::Down) {
             self.cycle_hint(event.key == Key::Down, cx);
+            return true;
+        }
+        if self.template.is_some() && event.key == Key::Tab && plain {
+            return self.move_template_field(!m.shift, cx);
+        }
+        if m.ctrl
+            && !m.alt
+            && !m.logo
+            && event.key == Key::Char('/')
+            && self.line_comment.is_some()
+            && !self.read_only
+            && self.toggle_line_comment(cx)
+        {
             return true;
         }
         if m.ctrl && event.key == Key::Char(' ') {
@@ -2865,12 +3659,22 @@ impl<M: 'static> Memo<M> {
                 }
             }
             Key::Enter if self.want_return && !self.read_only => {
-                self.insert_user("\n", false, cx);
+                self.template = None;
+                if self.auto_indent {
+                    self.insert_auto_newline(cx);
+                } else {
+                    self.insert_user("\n", false, cx);
+                }
             }
-            Key::Tab
-                if self.want_tab && !m.shift && !m.ctrl && !m.alt && !m.logo && !self.read_only =>
-            {
-                self.insert_user("\t", false, cx);
+            Key::Tab if self.want_tab && !m.ctrl && !m.alt && !m.logo && !self.read_only => {
+                if m.shift || self.text.has_selection() {
+                    if !self.block_indent(m.shift, cx) && m.shift {
+                        return true;
+                    }
+                } else {
+                    let unit = self.indent_unit.clone();
+                    self.insert_user(&unit, false, cx);
+                }
             }
             Key::Backspace | Key::Delete | Key::Insert | Key::Enter | Key::Tab => {}
             _ => return false,
@@ -3136,7 +3940,40 @@ impl<M: 'static> Memo<M> {
                     }
                 }
             }
-            draw_chips(cx, layout, line, origin_line, &chips);
+            draw_chips(
+                cx,
+                layout,
+                line,
+                origin_line,
+                &chips,
+                self.hovered_chip.get(),
+            );
+            if let Some(template) = &self.template
+                && let Some(field) = template.fields.get(template.active)
+            {
+                let from = field.start.max(line.start).min(line.end);
+                let to = field.end.max(from).min(line.end);
+                if from <= to && field.start <= line.end && field.end >= line.start {
+                    let x0 = if from == line.end {
+                        line.width()
+                    } else {
+                        line.xs[from - line.start]
+                    };
+                    let x1 = if to == line.end {
+                        line.width()
+                    } else {
+                        line.xs[to - line.start]
+                    };
+                    let y = origin_line.y + line_height - 2;
+                    let accent = cx.scheme.highlight;
+                    if x1 > x0 {
+                        cx.list().hline(origin_line.x + x0, y, x1 - x0, accent);
+                    } else {
+                        cx.list()
+                            .fill_rect(Rect::new(origin_line.x + x0, y, 5, 2), accent);
+                    }
+                }
+            }
             draw_decorations(cx, layout, line, origin_line, &decorations);
         }
 
@@ -3300,10 +4137,43 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
         self.caret_rect.get()
     }
 
+    fn takes_tab(&self, shift: bool) -> bool {
+        (self.want_tab && !self.read_only) || (!shift && self.completion.is_some())
+    }
+
     fn context_menu(&mut self, at: Point, cx: &mut EventCx<'_, M>) -> bool {
         let (start, end) = self.text.selection();
         let len = self.text.len();
-        let menu = text_context_menu(
+        let extra = if let Some(source) = &self.context_items {
+            self.refresh_frame();
+            let frame = self.frame.get();
+            let char_index = if frame.text.contains(at) {
+                self.hit(at, cx.font, cx.style)
+            } else {
+                self.text.caret()
+            };
+            let byte_index = byte_at(self.text.text(), char_index);
+            let chip = self.chip_hit(at, cx.font, cx.style).map(|(index, _)| index);
+            source(
+                MemoMenuInfo {
+                    char_index,
+                    byte_index,
+                    chip,
+                },
+                at,
+            )
+        } else {
+            Vec::new()
+        };
+        let mut menu = Menu::new();
+        let has_extra = !extra.is_empty();
+        for item in extra {
+            menu = menu.item(item);
+        }
+        if has_extra {
+            menu = menu.separator();
+        }
+        for item in text_context_menu_items(
             TextMenuState {
                 can_undo: self.text.can_undo(),
                 has_selection: start != end,
@@ -3313,7 +4183,9 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
                 all_selected: len > 0 && start == 0 && end == len,
             },
             &cx.strings.edit_menu,
-        );
+        ) {
+            menu = menu.item(item);
+        }
         cx.popup_widget_menu(
             menu,
             Rect::from_origin_size(at, Size::new(0, 0)),
@@ -3361,9 +4233,54 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
             || frame.gutter.is_some_and(|gutter| gutter.contains(point));
         if over_bar || over_margin {
             crate::widget::Cursor::Arrow
+        } else if self.hovered_chip.get().is_some() && !self.read_only {
+            let font = self.paint_font.borrow();
+            if self
+                .chip_hit(point, font.as_ref(), self.paint_style.get())
+                .is_some_and(|(_, arrow)| arrow)
+            {
+                crate::widget::Cursor::Hand
+            } else {
+                crate::widget::Cursor::Text
+            }
         } else {
             crate::widget::Cursor::Text
         }
+    }
+
+    fn tooltip_at(
+        &self,
+        point: Point,
+        font: Option<&Font>,
+        style: TextStyle,
+        metrics: &crate::theme::ThemeMetrics,
+        command_bar: crate::command_bar::CommandBarStyle,
+    ) -> Option<Tooltip> {
+        self.refresh_frame();
+        let frame = self.frame.get();
+        if frame.text.contains(point) {
+            let painted_font = self.paint_font.borrow();
+            let font = painted_font.as_ref().or(font);
+            let painted_style = self.paint_style.get();
+            if let Some((index, _)) = self.chip_hit(point, font, painted_style) {
+                if let Some(source) = &self.chip_tooltip
+                    && let Some(tooltip) = source(index)
+                {
+                    return Some(tooltip);
+                }
+                if let Some(chip) = self.chips.borrow().get(index)
+                    && let Some(tooltip) = &chip.tooltip
+                {
+                    return Some(tooltip.clone());
+                }
+            }
+        }
+        if let Some(tooltip) = &self.base.tooltip {
+            return (!tooltip.is_empty()).then(|| tooltip.clone());
+        }
+        self.hint_at_owned(point, font, style, metrics, command_bar)
+            .filter(|hint| !hint.is_empty())
+            .map(Tooltip::new)
     }
 
     fn hint_at_owned(
@@ -3697,6 +4614,24 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
         let mut h = self.hscroll.get();
         let over_v = frame.vbar.is_some_and(|bar| bar.contains(point));
         let over_h = frame.hbar.is_some_and(|bar| bar.contains(point));
+        if matches!(
+            event.kind,
+            PointerKind::Move | PointerKind::Enter | PointerKind::Leave
+        ) && !self.selecting
+            && !over_v
+            && !over_h
+        {
+            let hovered = if event.kind == PointerKind::Leave || !event.inside {
+                None
+            } else {
+                self.chip_hit(point, cx.font, cx.style)
+                    .map(|(index, _)| index)
+            };
+            if self.hovered_chip.get() != hovered {
+                self.hovered_chip.set(hovered);
+                cx.request_redraw();
+            }
+        }
         // A click in the gutter is the app's (breakpoints, bookmarks); it does not move the
         // caret or start a selection. A double click is left alone so a quick pair toggles
         // once, not twice.
@@ -3771,6 +4706,31 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
         }
         match event.kind {
             PointerKind::Down => {
+                self.template = None;
+                if let Some((chip_index, arrow)) = self.chip_hit(point, cx.font, cx.style)
+                    && let Some(handler) = &self.on_chip_click
+                    && (event.clicks >= 2 || (event.clicks == 1 && (arrow || event.ctrl)))
+                {
+                    let range = self
+                        .chips
+                        .borrow()
+                        .get(chip_index)
+                        .map(|chip| chip.range)
+                        .unwrap_or((0, 0, 0));
+                    let message = handler(ChipEvent {
+                        index: chip_index,
+                        range,
+                        arrow,
+                        clicks: event.clicks,
+                        ctrl: event.ctrl,
+                        shift: event.shift,
+                        alt: event.alt,
+                    });
+                    cx.emit(message);
+                    self.close_completion(cx);
+                    cx.request_redraw();
+                    return;
+                }
                 let caret = self.text.caret();
                 let index = self.hit(point, cx.font, cx.style);
                 // Pressing inside the selection keeps it, as RichEdit does, so the press can
@@ -3837,6 +4797,38 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
             return;
         }
         let caret_before = self.text.caret();
+        if self.auto_close_braces && text == "{" {
+            let (start, end) = self.text.selection();
+            let chars: Vec<char> = self.text.text().chars().collect();
+            let next_is_close = start == end && chars.get(end) == Some(&'}');
+            if !next_is_close {
+                let selected = self.text.selected_text();
+                let inserted = if start != end {
+                    format!("{{{selected}}}")
+                } else {
+                    "{}".to_owned()
+                };
+                self.text.select(start, end);
+                if self.text.insert(&inserted, self.max_length, false) {
+                    if start != end {
+                        let inner = start + 1;
+                        self.text.select(inner, inner + selected.chars().count());
+                    } else {
+                        self.text.set_caret(start + 1, false);
+                    }
+                    self.sticky = None;
+                    self.changed(cx);
+                    self.reveal_now(cx.font, cx.style, cx);
+                    self.close_completion(cx);
+                    self.sync_hint(cx);
+                    if self.text.caret() != caret_before {
+                        self.notify_caret(cx);
+                    }
+                    cx.request_redraw();
+                }
+                return;
+            }
+        }
         let typed = self.insert_user(&text, true, cx);
         // A typed `.`, `->` or `(` asks for code insight; other characters filter an open
         // list by the word now at the caret.

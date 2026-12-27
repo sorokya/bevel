@@ -142,6 +142,14 @@ impl<M> Default for Menu<M> {
     }
 }
 
+/// A separator item for widget menus that assemble their item lists.
+pub(crate) fn separator_item<M>() -> MenuItem<M> {
+    MenuItem {
+        action: Action::Separator,
+        ..MenuItem::new("")
+    }
+}
+
 impl<M> Menu<M> {
     /// An empty menu.
     pub fn new() -> Self {
@@ -156,10 +164,7 @@ impl<M> Menu<M> {
 
     /// Adds a separator line.
     pub fn separator(mut self) -> Self {
-        self.items.push(MenuItem {
-            action: Action::Separator,
-            ..MenuItem::new("")
-        });
+        self.items.push(separator_item());
         self
     }
 
@@ -237,6 +242,11 @@ impl<M> MenuItem<M> {
             image: None,
             action: Action::None,
         }
+    }
+
+    /// A separator line for menus built outside this crate (widget menus).
+    pub fn separator() -> Self {
+        separator_item()
     }
 
     /// The message choosing the item sends.

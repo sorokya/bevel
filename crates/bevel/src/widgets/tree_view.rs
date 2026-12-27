@@ -262,6 +262,7 @@ pub struct TreeView<M> {
     on_collapse: Option<Box<dyn Fn(NodeId) -> M>>,
     on_label_edit: Option<Box<dyn Fn(NodeId, String) -> M>>,
     on_hover: Option<Box<dyn Fn(Option<NodeId>) -> M>>,
+    on_context_menu: Option<Box<dyn Fn(NodeId, Point) -> M>>,
     /// Evaluates a node's tooltip on hover, so the app can build rich content lazily or
     /// supply it dynamically.
     tooltip_for: Option<Box<dyn Fn(NodeId) -> Option<Tooltip>>>,
@@ -333,6 +334,7 @@ impl<M: 'static> TreeView<M> {
             on_collapse: None,
             on_label_edit: None,
             on_hover: None,
+            on_context_menu: None,
             tooltip_for: None,
             drop_target: None,
             drop_position: DropPosition::On,
@@ -424,6 +426,13 @@ impl<M: 'static> TreeView<M> {
     /// evaluated synchronously when the tooltip is read.
     pub fn on_hover(mut self, message: impl Fn(Option<NodeId>) -> M + 'static) -> Self {
         self.on_hover = Some(Box::new(message));
+        self
+    }
+
+    /// Sends `message(node, point)` when a node is right-clicked (the point is relative to
+    /// the tree). A right-click on empty space opens nothing.
+    pub fn on_context_menu(mut self, message: impl Fn(NodeId, Point) -> M + 'static) -> Self {
+        self.on_context_menu = Some(Box::new(message));
         self
     }
 
@@ -1586,6 +1595,20 @@ impl<M: 'static> WidgetImpl<M> for TreeView<M> {
             return Some(tooltip.clone());
         }
         (!self.base.hint.is_empty()).then(|| Tooltip::new(self.base.hint.clone()))
+    }
+
+    fn context_menu(&mut self, at: Point, cx: &mut EventCx<'_, M>) -> bool {
+        let font = cx.font().cloned();
+        let metrics = cx.metrics;
+        let Some(id) = self.hit_test(at, font.as_ref(), &metrics) else {
+            return false;
+        };
+        let Some(handler) = &self.on_context_menu else {
+            return false;
+        };
+        let message = handler(id, at);
+        cx.emit(message);
+        true
     }
 
     fn wants(&self) -> Wants {
