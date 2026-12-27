@@ -1841,14 +1841,13 @@ impl<M: Send + 'static> Ui<M> {
         }
         let form = entry.form;
         self.invalidate(form);
-        if let Some(host) = self.host_owning(panel.id) {
-            if let Some(entry) = self.widgets.get_mut(host)
-                && let Some(host_widget) = downcast_mut::<M, crate::DockHost<M>>(&mut *entry.widget)
-            {
-                host_widget.set_panel_badge(panel.id, badge);
-                let host_form = entry.form;
-                self.invalidate(host_form);
-            }
+        if let Some(host) = self.host_owning(panel.id)
+            && let Some(entry) = self.widgets.get_mut(host)
+            && let Some(host_widget) = downcast_mut::<M, crate::DockHost<M>>(&mut *entry.widget)
+        {
+            host_widget.set_panel_badge(panel.id, badge);
+            let host_form = entry.form;
+            self.invalidate(host_form);
         }
     }
 

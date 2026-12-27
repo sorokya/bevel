@@ -4250,9 +4250,9 @@ impl<M: 'static> DockHost<M> {
         font: Option<&Font>,
         style: TextStyle,
         metrics: &ThemeMetrics,
-        closable: bool,
-        pinned: bool,
+        flags: (bool, bool),
     ) -> i32 {
+        let (closable, pinned) = flags;
         let mut width = self.tab_width(title, badge, font, style, metrics);
         if self.tab_close_buttons && closable {
             width += doc_tab_close_size(metrics) + 2;
@@ -4296,8 +4296,7 @@ impl<M: 'static> DockHost<M> {
                             font,
                             style,
                             metrics,
-                            closable,
-                            pinned,
+                            (closable, pinned),
                         );
                         (index, *id, caption, width, closable, entry.preview, pinned)
                     })
