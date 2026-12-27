@@ -56,8 +56,8 @@ pub use design_surface::{
     HandleStyle,
 };
 pub use dock::{
-    DirtyMarker, DockGroupLayout, DockHost, DockLayout, DockPanel, DockPanelLayout, DockPanelState,
-    DockRect, DockSide, DockSizes,
+    BadgeKind, DirtyMarker, DockBadge, DockGroupLayout, DockHost, DockLayout, DockPanel,
+    DockPanelLayout, DockPanelState, DockRect, DockSide, DockSizes,
 };
 pub use dropdown_panel::DropDownPanel;
 pub use edit::Edit;

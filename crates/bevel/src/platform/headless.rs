@@ -650,6 +650,33 @@ impl<A: Application> Harness<A> {
             .collect()
     }
 
+    /// Every widget tooltip currently set, for tests that audit hint length and line breaks:
+    /// `(accessible name, plain hint, rich tooltip lines)` for widgets with a hint or rich
+    /// tooltip, in creation order.
+    pub fn widget_tooltips(&self) -> Vec<(String, String, Vec<String>)> {
+        self.runner
+            .ui
+            .widgets
+            .iter()
+            .filter_map(|(_, entry)| {
+                let base = entry.widget.base();
+                let lines = base
+                    .tooltip
+                    .as_ref()
+                    .map(|tooltip| tooltip.lines().to_vec())
+                    .unwrap_or_default();
+                if base.hint.is_empty() && lines.is_empty() {
+                    return None;
+                }
+                Some((
+                    entry.widget.accessible_info().name,
+                    base.hint.clone(),
+                    lines,
+                ))
+            })
+            .collect()
+    }
+
     /// Presses at `from`, moves to `to` and releases: dragging a caption, border or widget.
     pub fn drag(&mut self, from: Point, to: Point) {
         self.pointer_move(from);

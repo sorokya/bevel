@@ -19,6 +19,7 @@ use crate::{
 pub struct GroupBox {
     base: Base,
     caption: String,
+    framed: bool,
 }
 
 /// Where a group box caption's text cell starts, from the left edge (measured on Windows 98:
@@ -41,10 +42,28 @@ impl GroupBox {
         Self {
             base: Base::with_size(185, 105),
             caption: caption.into(),
+            framed: true,
         }
     }
 
     common_widget_methods!();
+
+    /// Whether the frame and caption are painted. A frameless group box is a
+    /// plain container that still exposes its caption to accessibility.
+    pub fn framed(mut self, framed: bool) -> Self {
+        self.framed = framed;
+        self
+    }
+
+    /// Sets whether the frame and caption are painted.
+    pub fn set_framed(&mut self, framed: bool) {
+        self.framed = framed;
+    }
+
+    /// Whether the frame and caption are painted.
+    pub fn is_framed(&self) -> bool {
+        self.framed
+    }
 
     /// The group box's caption.
     pub fn caption(&self) -> &str {
@@ -88,6 +107,9 @@ impl<M: 'static> WidgetImpl<M> for GroupBox {
 
     /// Below the caption and inside the frame, as VCL's `AdjustClientRect`.
     fn align_rect(&self, size: Size, font: Option<&Font>, style: TextStyle) -> Rect {
+        if !self.framed {
+            return Rect::new(0, 0, size.width, size.height);
+        }
         let text_height = measure(font, "0", style).height;
         Rect::new(
             2,
@@ -98,6 +120,9 @@ impl<M: 'static> WidgetImpl<M> for GroupBox {
     }
 
     fn paint(&self, cx: &mut PaintCx<'_>) {
+        if !self.framed {
+            return;
+        }
         let rect = cx.rect;
         let (text, underline) = parse_mnemonic(&self.caption);
         let size = cx.measure(&text, cx.ui_style());
@@ -432,6 +457,22 @@ mod tests {
                 TextStyle::default(),
             ),
             Rect::new(2, 6, 96, 42)
+        );
+    }
+
+    #[test]
+    fn frameless_group_box_keeps_the_whole_client_area() {
+        let font = tiny_font();
+        let plain = GroupBox::new("A").framed(false);
+        assert!(!plain.is_framed());
+        assert_eq!(
+            WidgetImpl::<()>::align_rect(
+                &plain,
+                Size::new(100, 50),
+                Some(&font),
+                TextStyle::default(),
+            ),
+            Rect::new(0, 0, 100, 50)
         );
     }
 }
