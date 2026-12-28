@@ -6,7 +6,7 @@
 
 use crate::geometry::Rect;
 
-pub(crate) const ATLAS_SIZE: u32 = 1024;
+pub(crate) const ATLAS_SIZE: u32 = 2048;
 
 /// Space left between allocations so nearest sampling never bleeds into a neighbor.
 const PADDING: u32 = 1;
