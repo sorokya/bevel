@@ -485,6 +485,7 @@ dependencies = [
  "arboard",
  "bytemuck",
  "js-sys",
+ "libc",
  "log",
  "png",
  "pollster",

@@ -35,6 +35,7 @@ use crate::{
 
 /// A file drop handler: the item under the drop point (or `None`) and the files.
 type FilesDropHandler<M> = Box<dyn Fn(Option<usize>, &[crate::DroppedFile]) -> Option<M>>;
+type ToggleModifiersHandler<M> = Box<dyn Fn(usize, bool, Modifiers) -> M>;
 
 /// The first column's image starts this far in.
 const IMAGE_X: i32 = 2;
@@ -312,7 +313,7 @@ pub struct ListView<M> {
     /// or toggled with Space.
     on_toggle: Option<Box<dyn Fn(usize, bool) -> M>>,
     /// Like `on_toggle`, also reporting the modifier keys held for the click or key.
-    on_toggle_modifiers: Option<Box<dyn Fn(usize, bool, Modifiers) -> M>>,
+    on_toggle_modifiers: Option<ToggleModifiersHandler<M>>,
     /// Whether the selected rows can be dragged (the app supplies the drop targets).
     draggable: bool,
     /// Sends a message when files dropped from the OS land on the list, with the item under
@@ -2699,6 +2700,25 @@ mod tests {
     }
 
     #[test]
+    fn report_header_height_follows_the_font() {
+        let font = crate::text::test_font_with_height(24);
+        let layout = view().layout(Some(&font), &ThemeMetrics::default());
+        assert_eq!(
+            layout.header.height, 28,
+            "24 px text plus 2 px above and below"
+        );
+        assert!(
+            layout.header.height > 17,
+            "a larger font grows the report header"
+        );
+        assert_eq!(
+            view().layout(None, &ThemeMetrics::default()).header.height,
+            17,
+            "the default 13 px font keeps the classic 17 px header"
+        );
+    }
+
+    #[test]
     fn fixed_row_height_drives_layout_hit_testing_and_scrolling() {
         let metrics = ThemeMetrics::default();
         let mut v = ListView::<u8>::new()
@@ -2810,8 +2830,8 @@ mod tests {
             .style(ListViewStyle::LargeIcon)
             .images(ImageList::new(2, 2))
             .items([ListItem::new("a").image(0), ListItem::new("b").image(0)]);
-        let red = Image::from_rgba(2, 2, vec![255, 0, 0, 255].repeat(4)).expect("red");
-        let blue = Image::from_rgba(2, 2, vec![0, 0, 255, 255].repeat(4)).expect("blue");
+        let red = Image::from_rgba(2, 2, [255, 0, 0, 255].repeat(4)).expect("red");
+        let blue = Image::from_rgba(2, 2, [0, 0, 255, 255].repeat(4)).expect("blue");
         let slot = list.image_list().map(|list| list.len()).unwrap_or(0);
         assert_eq!(slot, 0);
         assert!(!list.set_image(0, red.clone()), "no image list entries yet");

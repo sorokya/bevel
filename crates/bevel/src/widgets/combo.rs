@@ -91,8 +91,10 @@ impl<M: 'static> ComboBox<M> {
     /// # }
     /// ```
     pub fn new() -> Self {
+        let mut base = Base::with_size(145, 21);
+        base.auto_size = true;
         Self {
-            base: Base::with_size(145, 21),
+            base,
             style: ComboStyle::DropDown,
             core: ListCore::new(Rows::Owned(Vec::new())),
             edit: Edit::new("").frameless(Point::new(1, 2)),
@@ -496,9 +498,10 @@ impl<M: 'static> WidgetImpl<M> for ComboBox<M> {
     /// The height follows the font, as Win32 sizes combo boxes: the text cell, 2 px of
     /// margin above and below, and the border.
     fn preferred_size(&self, font: Option<&Font>, _style: TextStyle) -> Option<Size> {
+        let bounds = self.base.bounds.size();
         Some(Size::new(
-            self.base.size().width,
-            row_height(font) + 4 + 2 * BORDER,
+            bounds.width,
+            bounds.height.max(row_height(font) + 4 + 2 * BORDER),
         ))
     }
 
@@ -506,14 +509,13 @@ impl<M: 'static> WidgetImpl<M> for ComboBox<M> {
         &self,
         font: Option<&Font>,
         _style: TextStyle,
-        metrics: &ThemeMetrics,
+        _metrics: &ThemeMetrics,
     ) -> Option<Size> {
-        let height = if metrics.combo_height > 0 {
-            metrics.combo_height
-        } else {
-            row_height(font) + 4 + 2 * BORDER
-        };
-        Some(Size::new(self.base.size().width, height))
+        let bounds = self.base.bounds.size();
+        Some(Size::new(
+            bounds.width,
+            bounds.height.max(row_height(font) + 4 + 2 * BORDER),
+        ))
     }
 
     fn paint(&self, cx: &mut PaintCx<'_>) {

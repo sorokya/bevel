@@ -43,8 +43,8 @@ impl Application for EntryApp {
             .on_insert_row(|| Msg::Insert)
             .on_duplicate_row(|| Msg::Duplicate)
             .on_move_row(Msg::Move)
-            .on_escape(|row, col| Msg::Escape(row, col))
-            .on_column_resized(|col, width| Msg::Resized(col, width))
+            .on_escape(Msg::Escape)
+            .on_column_resized(Msg::Resized)
             .on_column_autosize(Msg::AutoSized);
         grid = grid
             .column(GridColumn::new("Name").width(130))

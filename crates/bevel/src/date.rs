@@ -4,8 +4,8 @@
 //! [`Date`] is a civil date: month and day are normalized on construction, so
 //! `Date::new(2002, 1, 32)` is 1 February 2002. The day count uses Howard Hinnant's
 //! `days_from_civil`/`civil_from_days`, which are exact for every year in `1..=9999` and
-//! cheap enough to call while painting. There are no time zones: [`Date::today`] reads the
-//! system clock as UTC, which is also what the browser's `web_time::SystemTime` reports.
+//! cheap enough to call while painting. There is no time zone database: [`Date::today`]
+//! and [`Time::now`] apply the computer's current local UTC offset.
 
 /// A weekday, Sunday first as Win32's `SYSTEMTIME.wDayOfWeek`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -290,14 +290,132 @@ impl Date {
         }
     }
 
-    /// Today's date from the system clock, read as UTC.
+    /// Today's date from the system clock in the computer's local time zone.
     pub fn today() -> Self {
-        let seconds = web_time::SystemTime::now()
-            .duration_since(web_time::UNIX_EPOCH)
-            .map(|duration| duration.as_secs())
-            .unwrap_or(0) as i64;
-        Self::from_days(seconds.div_euclid(86_400))
+        let seconds = unix_seconds_now();
+        Self::from_days((seconds + local_offset_seconds_at(seconds)).div_euclid(86_400))
     }
+}
+
+/// Seconds since the Unix epoch, from the system clock.
+pub fn unix_seconds_now() -> i64 {
+    web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0) as i64
+}
+
+/// The computer's local time zone offset from UTC at `utc_seconds`, in seconds
+/// east of UTC (positive in Europe, negative in the Americas).
+pub fn local_offset_seconds_at(utc_seconds: i64) -> i64 {
+    #[cfg(all(unix, not(target_arch = "wasm32")))]
+    {
+        unix_local_offset(utc_seconds)
+    }
+    #[cfg(windows)]
+    {
+        let _ = utc_seconds;
+        windows_local_offset()
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = utc_seconds;
+        wasm_local_offset()
+    }
+    #[cfg(not(any(unix, windows, target_arch = "wasm32")))]
+    {
+        let _ = utc_seconds;
+        0
+    }
+}
+
+#[cfg(all(unix, not(target_arch = "wasm32")))]
+#[allow(unsafe_code)] // `localtime_r` fills a caller-owned `tm`; no pointers escape.
+fn unix_local_offset(utc_seconds: i64) -> i64 {
+    #[cfg(any(
+        target_os = "linux",
+        target_os = "android",
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "netbsd",
+        target_os = "openbsd",
+        target_os = "dragonfly",
+    ))]
+    {
+        let time = utc_seconds as libc::time_t;
+        let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+        let result = unsafe { libc::localtime_r(&time, &mut tm) };
+        if result.is_null() {
+            0
+        } else {
+            tm.tm_gmtoff as i64
+        }
+    }
+    #[cfg(not(any(
+        target_os = "linux",
+        target_os = "android",
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "netbsd",
+        target_os = "openbsd",
+        target_os = "dragonfly",
+    )))]
+    {
+        let _ = utc_seconds;
+        0
+    }
+}
+
+/// The local UTC offset in seconds from two clock readings of the same instant,
+/// local first and UTC second. Both dates are included, so offsets east of
+/// +12 hours (and west of -12) do not wrap into the previous or next day. The
+/// two clocks are read one after the other, so round to the nearest minute.
+#[cfg(any(windows, test))]
+fn offset_from_clocks(local: (Date, Time), utc: (Date, Time)) -> i64 {
+    let seconds = |(date, time): (Date, Time)| -> i64 {
+        date.to_days() * 86_400
+            + i64::from(time.hour) * 3600
+            + i64::from(time.minute) * 60
+            + i64::from(time.second)
+    };
+    let raw = seconds(local) - seconds(utc);
+    (raw + 30).div_euclid(60) * 60
+}
+
+#[cfg(windows)]
+#[allow(unsafe_code)] // Win32 reads the two system clocks into caller-owned structs.
+fn windows_local_offset() -> i64 {
+    use windows_sys::Win32::System::Time::{GetLocalTime, GetSystemTime, SYSTEMTIME};
+    let mut local: SYSTEMTIME = unsafe { std::mem::zeroed() };
+    let mut utc: SYSTEMTIME = unsafe { std::mem::zeroed() };
+    unsafe {
+        GetLocalTime(&mut local);
+        GetSystemTime(&mut utc);
+    }
+    let reading = |time: &SYSTEMTIME| -> (Date, Time) {
+        (
+            Date::new(
+                i32::from(time.wYear),
+                i32::from(time.wMonth),
+                i32::from(time.wDay),
+            ),
+            Time::new(
+                i32::from(time.wHour),
+                i32::from(time.wMinute),
+                i32::from(time.wSecond),
+            ),
+        )
+    };
+    offset_from_clocks(reading(&local), reading(&utc))
+}
+
+#[cfg(target_arch = "wasm32")]
+fn wasm_local_offset() -> i64 {
+    // `getTimezoneOffset` returns minutes west of UTC, the opposite sign.
+    let date = js_sys::Date::new_0();
+    (-(date.get_timezone_offset() * 60.0)) as i64
 }
 
 impl Default for Date {
@@ -325,6 +443,29 @@ impl Time {
             minute: minute.rem_euclid(60) as u32,
             second: second.rem_euclid(60) as u32,
         }
+    }
+
+    /// The current time of day in the computer's local time zone.
+    pub fn now() -> Self {
+        let seconds = unix_seconds_now();
+        let local = seconds + local_offset_seconds_at(seconds);
+        let day = local.rem_euclid(86_400);
+        Self::new(
+            (day / 3600) as i32,
+            ((day % 3600) / 60) as i32,
+            (day % 60) as i32,
+        )
+    }
+
+    /// The time of day at `local_seconds` on a local day (seconds since
+    /// midnight, as from a UTC instant plus the local offset).
+    pub const fn from_local_seconds(local_seconds: i64) -> Self {
+        let day = local_seconds.rem_euclid(86_400);
+        Self::new(
+            (day / 3600) as i32,
+            ((day % 3600) / 60) as i32,
+            (day % 60) as i32,
+        )
     }
 
     /// The 12-hour clock's hour, 12 at midnight and noon.
@@ -398,6 +539,89 @@ impl Default for Time {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_offset_and_time_follow_the_zone() {
+        let offset = local_offset_seconds_at(1_700_000_000);
+        assert!(
+            (-14 * 3600..=14 * 3600).contains(&offset),
+            "a real time zone is within World Time: {offset}"
+        );
+        assert_eq!(Time::from_local_seconds(0).format(), "12:00:00 AM");
+        assert_eq!(
+            Time::from_local_seconds(86_400 + 22 * 3600 + 4 * 60 + 1).format(),
+            "10:04:01 PM"
+        );
+        let now = Time::now();
+        let expected = Time::from_local_seconds(
+            unix_seconds_now() + local_offset_seconds_at(unix_seconds_now()),
+        );
+        let difference = |a: Time, b: Time| -> i64 {
+            let secs =
+                |t: Time| i64::from(t.hour) * 3600 + i64::from(t.minute) * 60 + i64::from(t.second);
+            let mut diff = (secs(a) - secs(b)).rem_euclid(86_400);
+            if diff > 43_200 {
+                diff -= 86_400;
+            }
+            diff
+        };
+        assert!(difference(now, expected).abs() <= 2);
+    }
+
+    #[test]
+    fn windows_clock_offset_handles_large_and_half_hour_zones_across_year_end() {
+        let local = |year, month, day, hour, minute| {
+            (Date::new(year, month, day), Time::new(hour, minute, 0))
+        };
+        // UTC+13, New Zealand in summer; local date is already the next year.
+        assert_eq!(
+            offset_from_clocks(
+                local(2026, 1, 1, 0, 0),
+                (Date::new(2025, 12, 31), Time::new(11, 0, 0)),
+            ),
+            13 * 3600
+        );
+        // UTC+14, Samoa/Kiritimati; nearly a full day ahead of UTC.
+        assert_eq!(
+            offset_from_clocks(
+                local(2026, 1, 1, 0, 0),
+                (Date::new(2025, 12, 31), Time::new(10, 0, 0)),
+            ),
+            14 * 3600
+        );
+        // UTC-11; local date is still the previous year while UTC crossed.
+        assert_eq!(
+            offset_from_clocks(
+                local(2025, 12, 31, 13, 0),
+                (Date::new(2026, 1, 1), Time::new(0, 0, 0)),
+            ),
+            -11 * 3600
+        );
+        // UTC+5:30, India.
+        assert_eq!(
+            offset_from_clocks(
+                local(2026, 1, 1, 5, 30),
+                (Date::new(2026, 1, 1), Time::new(0, 0, 0)),
+            ),
+            5 * 3600 + 30 * 60
+        );
+        // The clocks are read a moment apart: a one-second skew still rounds to
+        // the exact minute offset instead of being off by one second.
+        assert_eq!(
+            offset_from_clocks(
+                local(2026, 1, 1, 13, 0),
+                (Date::new(2026, 1, 1), Time::new(0, 0, 1)),
+            ),
+            13 * 3600
+        );
+        assert_eq!(
+            offset_from_clocks(
+                (Date::new(2026, 1, 1), Time::new(12, 59, 59)),
+                (Date::new(2026, 1, 1), Time::new(0, 0, 0)),
+            ),
+            13 * 3600
+        );
+    }
 
     #[test]
     fn leap_years_and_month_lengths() {

@@ -412,8 +412,8 @@ mod tests {
     }
     #[test]
     fn set_replaces_an_image_in_place_keeping_its_index() {
-        let red = Image::from_rgba(2, 2, vec![255, 0, 0, 255].repeat(4)).expect("2x2 red");
-        let blue = Image::from_rgba(2, 2, vec![0, 0, 255, 255].repeat(4)).expect("2x2 blue");
+        let red = Image::from_rgba(2, 2, [255, 0, 0, 255].repeat(4)).expect("2x2 red");
+        let blue = Image::from_rgba(2, 2, [0, 0, 255, 255].repeat(4)).expect("2x2 blue");
         let mut list = ImageList::new(2, 2);
         let index = list.push(red.clone());
         assert_eq!(index, 0);
