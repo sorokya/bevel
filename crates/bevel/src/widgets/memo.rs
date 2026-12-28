@@ -423,6 +423,18 @@ pub struct MemoMenuInfo {
     pub byte_index: usize,
     /// The chip under the menu point, if any.
     pub chip: Option<usize>,
+    /// Whether a non-empty selection was under the menu point (or kept at the caret).
+    pub has_selection: bool,
+    /// Whether the whole text is selected.
+    pub all_selected: bool,
+    /// Whether the memo is empty.
+    pub empty: bool,
+    /// Whether the memo is read-only.
+    pub read_only: bool,
+    /// Whether the clipboard held text when the menu opened.
+    pub clipboard_has_text: bool,
+    /// Whether the memo has an undo step.
+    pub can_undo: bool,
 }
 
 impl Chip {
@@ -1396,6 +1408,33 @@ fn draw_decorations(
     }
 }
 
+/// Draws the Ctrl+hover link underline over the part of `start..end` (character indices) on
+/// this display line.
+fn draw_link_underline(
+    cx: &mut PaintCx<'_>,
+    layout: &Layout,
+    line: &VisualLine,
+    origin: Point,
+    start: usize,
+    end: usize,
+    color: Color,
+) {
+    if line.end <= start || line.start >= end {
+        return;
+    }
+    let from = start.max(line.start);
+    let to = end.min(line.end);
+    if to <= from {
+        return;
+    }
+    let x0 = origin.x + line.xs[from - line.start];
+    let x1 = origin.x + line.xs[to - line.start];
+    if x1 > x0 {
+        cx.list()
+            .hline(x0, origin.y + layout.line_height - 2, x1 - x0, color);
+    }
+}
+
 /// How the field's content is inset: themed part margins, or Classic's 2 px border plus 1 px
 /// text margin. Kept from the last paint so input can compute the text area before the next
 /// frame is drawn.
@@ -1639,8 +1678,22 @@ pub struct Memo<M> {
     on_chip_click: Option<Box<dyn Fn(ChipEvent) -> M>>,
     /// Lazily supplies a rich tooltip for the chip at an index while hovered.
     chip_tooltip: Option<Box<dyn Fn(usize) -> Option<Tooltip>>>,
+    /// App-supplied link lookup: given a UTF-8 byte offset, returns the byte span of the
+    /// link there (if any).
+    link_at: Option<Box<dyn Fn(usize) -> Option<(usize, usize)> + Send + Sync>>,
+    /// Sent with the clicked UTF-8 byte offset on a Ctrl+click in the text.
+    on_link_click: Option<Box<dyn Fn(usize) -> M>>,
+    /// The link under the pointer while Ctrl is held, in character indices for painting.
+    hovered_link: Cell<Option<(usize, usize)>>,
+    /// The pointer's widget-relative position while inside the text, for modifier changes.
+    pointer_position: Cell<Option<Point>>,
+    /// Whether Ctrl is currently held.
+    ctrl_down: Cell<bool>,
     /// Extra context-menu items to put before the built-in edit commands.
     context_items: Option<ContextItems<M>>,
+    /// Whether the built-in Undo/Cut/Copy/Paste/Delete/Select All items follow the app's
+    /// context-menu items (on by default).
+    context_menu_edit_commands: bool,
     /// Tab stops, in space widths (Win32's edit control defaults to eight).
     tab_stops: i32,
     /// Keep the current line's indentation on Enter and add one level after `{`.
@@ -1774,7 +1827,13 @@ impl<M: 'static> Memo<M> {
             hovered_chip: Cell::new(None),
             on_chip_click: None,
             chip_tooltip: None,
+            link_at: None,
+            on_link_click: None,
+            hovered_link: Cell::new(None),
+            pointer_position: Cell::new(None),
+            ctrl_down: Cell::new(false),
             context_items: None,
+            context_menu_edit_commands: true,
             tab_stops: TAB_STOPS,
             auto_indent: false,
             auto_close_braces: false,
@@ -2129,6 +2188,85 @@ impl<M: 'static> Memo<M> {
         self
     }
 
+    /// Whether the built-in edit commands (Undo, Cut, Copy, Paste, Delete, Select All) follow
+    /// the app's context-menu items. On by default; an app that supplies the edit commands
+    /// itself (from its own command registry) turns it off.
+    pub fn context_menu_edit_commands(mut self, show: bool) -> Self {
+        self.context_menu_edit_commands = show;
+        self
+    }
+
+    /// Supplies a generic link lookup for Ctrl+hover and Ctrl+click. `find` gets a UTF-8 byte
+    /// offset in the text and returns the byte span `(start, end)` of the link there, or
+    /// `None`. While Ctrl is held over a link the memo underlines the span in the scheme's
+    /// link colour and shows a hand cursor; a Ctrl+click sends `click` with the clicked byte
+    /// offset. The memo itself knows nothing about what a link means.
+    pub fn link_at(
+        mut self,
+        find: impl Fn(usize) -> Option<(usize, usize)> + Send + Sync + 'static,
+    ) -> Self {
+        self.link_at = Some(Box::new(find));
+        self
+    }
+
+    /// Sets the link lookup silently.
+    pub fn set_link_at(
+        &mut self,
+        find: Option<impl Fn(usize) -> Option<(usize, usize)> + Send + Sync + 'static>,
+    ) {
+        self.link_at = find.map(|find| Box::new(find) as _);
+        self.hovered_link.set(None);
+    }
+
+    /// Sends `message(byte_offset)` on a Ctrl+click in the text (outside a chip).
+    pub fn on_link_click(mut self, message: impl Fn(usize) -> M + 'static) -> Self {
+        self.on_link_click = Some(Box::new(message));
+        self
+    }
+
+    /// Scrolls so the display line containing character `index` is visible with at least
+    /// `margin` display lines above and below it where the view has room, rather than
+    /// pinning it to the last row. Use it after programmatic navigation such as Go to
+    /// Definition.
+    pub fn reveal_index(&mut self, index: usize, margin: usize) {
+        self.refresh_frame();
+        let style = self.base.text_style(self.paint_style.get());
+        let font = self
+            .base
+            .font
+            .clone()
+            .or_else(|| self.paint_font.borrow().clone());
+        self.sync_scrolls(font.as_ref(), style);
+        let width = if self.word_wrap {
+            self.frame.get().text.width.max(1)
+        } else {
+            i32::MAX
+        };
+        let layout = self.layout_for(width, font.as_ref(), style);
+        let frame = self.frame.get();
+        let page = (frame.text.height / layout.line_height).max(1);
+        if page <= 1 {
+            return;
+        }
+        let (line, _) = layout.position(index.min(self.text.len()));
+        let margin = (margin as i32).min((page - 1) / 2).max(0);
+        let mut v = self.vscroll.get();
+        let max = (layout.lines.len() as i32 - page).max(0);
+        let pos = v.pos().clamp(0, max);
+        let line = line as i32;
+        let mut next = pos;
+        if line - margin < pos {
+            next = line - margin;
+        } else if line + margin >= pos + page {
+            next = line + margin - page + 1;
+        }
+        next = next.clamp(0, max);
+        v.set_range(layout.lines.len() as i32, page);
+        v.set_pos(next);
+        self.vscroll.set(v);
+        self.caret_dirty.set(false);
+    }
+
     /// Sets whether Enter keeps the current line's indentation and adds one level after `{`.
     pub fn auto_indent(mut self, auto_indent: bool) -> Self {
         self.auto_indent = auto_indent;
@@ -2461,6 +2599,8 @@ impl<M: 'static> Memo<M> {
         self.hint = None;
         self.template = None;
         self.hovered_chip.set(None);
+        self.hovered_link.set(None);
+        self.pointer_position.set(None);
     }
 
     /// Makes the memo read-only or editable again.
@@ -2759,6 +2899,7 @@ impl<M: 'static> Memo<M> {
             cx.emit(message(self.text.text().to_owned()));
         }
         self.highlight.borrow_mut().lines.clear();
+        self.hovered_link.set(None);
         self.caret_dirty.set(true);
         cx.request_redraw();
     }
@@ -3248,6 +3389,99 @@ impl<M: 'static> Memo<M> {
             }
         }
         None
+    }
+
+    /// The link span (in character indices) under `point` when the link lookup accepts the
+    /// byte offset there.
+    fn link_span_at_point(
+        &self,
+        point: Point,
+        font: Option<&Font>,
+        style: TextStyle,
+    ) -> Option<(usize, usize)> {
+        let find = self.link_at.as_ref()?;
+        let frame = self.frame.get();
+        if !frame.text.contains(point) {
+            return None;
+        }
+        let layout = self.layout_for(
+            if self.word_wrap {
+                frame.text.width.max(1)
+            } else {
+                i32::MAX
+            },
+            font,
+            style,
+        );
+        let y = point.y - frame.text.y + self.vscroll.get().pos() * layout.line_height;
+        let line_index = (y / layout.line_height).clamp(0, layout.lines.len() as i32 - 1) as usize;
+        let line = &layout.lines[line_index];
+        if line.end <= line.start {
+            return None;
+        }
+        let x = point.x - frame.text.x + self.hscroll.get().pos();
+        if x < 0 || x >= line.width() {
+            return None;
+        }
+        let mut local = 0;
+        while local + 1 < line.xs.len().saturating_sub(1) && x >= line.xs[local + 1] {
+            local += 1;
+        }
+        let char_index = line.start + local.min(line.end - line.start - 1);
+        let text = self.text.text();
+        let byte = byte_at(text, char_index);
+        let (start_byte, end_byte) = find(byte)?;
+        if start_byte >= end_byte || end_byte > text.len() {
+            return None;
+        }
+        let start = text
+            .get(..start_byte)
+            .map_or(0, |prefix| prefix.chars().count());
+        let end = text
+            .get(..end_byte)
+            .map_or(0, |prefix| prefix.chars().count());
+        (end > start).then_some((start, end))
+    }
+
+    /// Recomputes the Ctrl+hover link underline from the stored pointer position and Ctrl
+    /// state. Returns whether the underlined span changed.
+    fn update_hovered_link(&mut self, font: Option<&Font>, style: TextStyle) -> bool {
+        let link = if self.ctrl_down.get() {
+            self.pointer_position
+                .get()
+                .and_then(|point| self.link_span_at_point(point, font, style))
+        } else {
+            None
+        };
+        if self.hovered_link.get() == link {
+            return false;
+        }
+        self.hovered_link.set(link);
+        true
+    }
+
+    /// The chip at a character index (for the keyboard context-menu key at the caret).
+    fn chip_at_char(&self, index: usize) -> Option<usize> {
+        if self.chips.borrow().is_empty() {
+            return None;
+        }
+        let mut line = 0usize;
+        let mut col = 0usize;
+        for (at, ch) in self.text.text().chars().enumerate() {
+            if at >= index {
+                break;
+            }
+            if ch == '\n' {
+                line += 1;
+                col = 0;
+            } else {
+                col += 1;
+            }
+        }
+        self.chips.borrow().iter().position(|chip| {
+            let (chip_line, start, end) = chip.range;
+            chip_line == line && start <= col && col < end
+        })
     }
 
     fn select_template_field(&mut self, index: usize, cx: &mut EventCx<'_, M>) {
@@ -4162,6 +4396,9 @@ impl<M: 'static> Memo<M> {
                 }
             }
             draw_decorations(cx, layout, line, origin_line, &decorations);
+            if let Some((start, end)) = self.hovered_link.get() {
+                draw_link_underline(cx, layout, line, origin_line, start, end, cx.scheme.link);
+            }
         }
 
         let caret = Rect::new(
@@ -4328,27 +4565,62 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
         (self.want_tab && !self.read_only) || (!shift && self.completion.is_some())
     }
 
+    fn context_menu_point(
+        &self,
+        font: Option<&Font>,
+        style: TextStyle,
+        _metrics: &crate::theme::ThemeMetrics,
+    ) -> Option<Point> {
+        let caret = self.caret_rect_with(self.text.caret(), font, style);
+        Some(Point::new(caret.x + 1, caret.y + caret.height / 2))
+    }
+
     fn context_menu(&mut self, at: Point, cx: &mut EventCx<'_, M>) -> bool {
+        self.refresh_frame();
+        let frame = self.frame.get();
+        let (before_start, before_end) = self.text.selection();
+        let inside = frame.text.contains(at);
+        let click_index = inside.then(|| self.hit(at, cx.font, cx.style));
+        if let Some(index) = click_index {
+            let in_selection =
+                before_start != before_end && index >= before_start && index <= before_end;
+            if !in_selection {
+                let caret = self.text.caret();
+                self.text.set_caret(index, false);
+                self.sticky = None;
+                if self.hint.is_some() {
+                    self.sync_hint(cx);
+                }
+                if self.text.caret() != caret {
+                    self.notify_caret(cx);
+                }
+                cx.request_redraw();
+            }
+        }
+        if !self.focused {
+            cx.notify = Some(crate::widget::Notify::Focus);
+        }
         let (start, end) = self.text.selection();
         let len = self.text.len();
+        let char_index = click_index.unwrap_or_else(|| self.text.caret());
+        let byte_index = byte_at(self.text.text(), char_index);
+        let chip = self
+            .chip_hit(at, cx.font, cx.style)
+            .map(|(index, _)| index)
+            .or_else(|| self.chip_at_char(char_index));
+        let menu_info = MemoMenuInfo {
+            char_index,
+            byte_index,
+            chip,
+            has_selection: start != end,
+            all_selected: len > 0 && start == 0 && end == len,
+            empty: len == 0,
+            read_only: self.read_only,
+            clipboard_has_text: cx.clipboard_has_text,
+            can_undo: self.text.can_undo(),
+        };
         let extra = if let Some(source) = &self.context_items {
-            self.refresh_frame();
-            let frame = self.frame.get();
-            let char_index = if frame.text.contains(at) {
-                self.hit(at, cx.font, cx.style)
-            } else {
-                self.text.caret()
-            };
-            let byte_index = byte_at(self.text.text(), char_index);
-            let chip = self.chip_hit(at, cx.font, cx.style).map(|(index, _)| index);
-            source(
-                MemoMenuInfo {
-                    char_index,
-                    byte_index,
-                    chip,
-                },
-                at,
-            )
+            source(menu_info, at)
         } else {
             Vec::new()
         };
@@ -4357,21 +4629,23 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
         for item in extra {
             menu = menu.item(item);
         }
-        if has_extra {
-            menu = menu.separator();
-        }
-        for item in text_context_menu_items(
-            TextMenuState {
-                can_undo: self.text.can_undo(),
-                has_selection: start != end,
-                read_only: self.read_only,
-                clipboard: cx.clipboard_has_text,
-                empty: len == 0,
-                all_selected: len > 0 && start == 0 && end == len,
-            },
-            &cx.strings.edit_menu,
-        ) {
-            menu = menu.item(item);
+        if self.context_menu_edit_commands {
+            if has_extra {
+                menu = menu.separator();
+            }
+            for item in text_context_menu_items(
+                TextMenuState {
+                    can_undo: menu_info.can_undo,
+                    has_selection: menu_info.has_selection,
+                    read_only: menu_info.read_only,
+                    clipboard: menu_info.clipboard_has_text,
+                    empty: menu_info.empty,
+                    all_selected: menu_info.all_selected,
+                },
+                &cx.strings.edit_menu,
+            ) {
+                menu = menu.item(item);
+            }
         }
         cx.popup_widget_menu(
             menu,
@@ -4420,6 +4694,8 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
             || frame.gutter.is_some_and(|gutter| gutter.contains(point));
         if over_bar || over_margin {
             crate::widget::Cursor::Arrow
+        } else if self.hovered_link.get().is_some() {
+            crate::widget::Cursor::Hand
         } else if self.hovered_chip.get().is_some() && !self.read_only {
             let font = self.paint_font.borrow();
             if self
@@ -4819,6 +5095,17 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
                 cx.request_redraw();
             }
         }
+        if matches!(
+            event.kind,
+            PointerKind::Move | PointerKind::Enter | PointerKind::Leave
+        ) {
+            self.pointer_position
+                .set((event.kind != PointerKind::Leave && event.inside).then_some(point));
+            self.ctrl_down.set(event.ctrl);
+            if self.update_hovered_link(cx.font, cx.style) {
+                cx.request_redraw();
+            }
+        }
         // A click in the gutter is the app's (breakpoints, bookmarks); it does not move the
         // caret or start a selection. A double click is left alone so a quick pair toggles
         // once, not twice.
@@ -4920,6 +5207,21 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
                 }
                 let caret = self.text.caret();
                 let index = self.hit(point, cx.font, cx.style);
+                if event.ctrl && event.clicks == 1 && self.on_link_click.is_some() {
+                    let byte = byte_at(self.text.text(), index);
+                    let message = self.on_link_click.as_ref().map(|handler| handler(byte));
+                    self.text.set_caret(index, false);
+                    self.sticky = None;
+                    self.close_completion(cx);
+                    if let Some(message) = message {
+                        cx.emit(message);
+                    }
+                    if self.text.caret() != caret {
+                        self.notify_caret(cx);
+                    }
+                    cx.request_redraw();
+                    return;
+                }
                 // Pressing inside the selection keeps it, as RichEdit does, so the press can
                 // turn into a drag of the selected text.
                 let (start, end) = self.text.selection();
@@ -4969,10 +5271,24 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
     }
 
     fn key(&mut self, event: &KeyEvent, cx: &mut EventCx<'_, M>) -> bool {
+        if event.key == Key::Control {
+            self.ctrl_down.set(event.pressed);
+            if self.update_hovered_link(cx.font, cx.style) {
+                cx.request_redraw();
+            }
+            return false;
+        }
         if !event.pressed {
             return false;
         }
         self.edit_key(event, cx)
+    }
+
+    fn modifiers_changed(&mut self, modifiers: crate::input::Modifiers, cx: &mut EventCx<'_, M>) {
+        self.ctrl_down.set(modifiers.ctrl);
+        if self.update_hovered_link(cx.font, cx.style) {
+            cx.request_redraw();
+        }
     }
 
     fn text(&mut self, text: &str, cx: &mut EventCx<'_, M>) {
