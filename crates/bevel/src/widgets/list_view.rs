@@ -16,7 +16,7 @@ use crate::{
     color::Color,
     geometry::{Point, Rect, Size},
     image::ImageList,
-    input::{Key, KeyEvent},
+    input::{Key, KeyEvent, Modifiers},
     paint::PaintCx,
     scroll::{Orientation, Scroll},
     text::{Font, TextStyle, ellipsize},
@@ -309,6 +309,8 @@ pub struct ListView<M> {
     /// Sends `(row, new_state)` when a report-view include check box is clicked
     /// or toggled with Space.
     on_toggle: Option<Box<dyn Fn(usize, bool) -> M>>,
+    /// Like `on_toggle`, also reporting the modifier keys held for the click or key.
+    on_toggle_modifiers: Option<Box<dyn Fn(usize, bool, Modifiers) -> M>>,
     /// Whether the selected rows can be dragged (the app supplies the drop targets).
     draggable: bool,
     /// Sends a message when files dropped from the OS land on the list, with the item under
@@ -403,6 +405,7 @@ impl<M: 'static> ListView<M> {
             on_hover: None,
             tooltip_for: None,
             on_toggle: None,
+            on_toggle_modifiers: None,
             draggable: false,
             on_files_drop: None,
             file_hover: None,
@@ -638,6 +641,16 @@ impl<M: 'static> ListView<M> {
     /// with Space. Add a check box with [`ListItem::checked`].
     pub fn on_toggle(mut self, message: impl Fn(usize, bool) -> M + 'static) -> Self {
         self.on_toggle = Some(Box::new(message));
+        self
+    }
+
+    /// Like [`on_toggle`](Self::on_toggle), also passing the modifier keys held
+    /// when the check box was clicked or Space was pressed.
+    pub fn on_toggle_modifiers(
+        mut self,
+        message: impl Fn(usize, bool, Modifiers) -> M + 'static,
+    ) -> Self {
+        self.on_toggle_modifiers = Some(Box::new(message));
         self
     }
 
@@ -2311,7 +2324,15 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
                     CHECK_SIZE,
                 );
                 if check.contains(event.position) {
-                    if let Some(message) = &self.on_toggle {
+                    if let Some(message) = &self.on_toggle_modifiers {
+                        let modifiers = Modifiers {
+                            shift: event.shift,
+                            ctrl: event.ctrl,
+                            alt: event.alt,
+                            logo: event.logo,
+                        };
+                        cx.emit(message(item_index, !checked, modifiers));
+                    } else if let Some(message) = &self.on_toggle {
                         cx.emit(message(item_index, !checked));
                     }
                     let before = (self.core.selected.clone(), self.core.caret);
@@ -2376,7 +2397,9 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
                 {
                     let checked = self.items.get(item_index).checked;
                     if let Some(checked) = checked {
-                        if let Some(message) = &self.on_toggle {
+                        if let Some(message) = &self.on_toggle_modifiers {
+                            cx.emit(message(item_index, !checked, event.modifiers));
+                        } else if let Some(message) = &self.on_toggle {
                             cx.emit(message(item_index, !checked));
                         }
                         return true;
