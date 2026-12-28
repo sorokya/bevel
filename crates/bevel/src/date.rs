@@ -290,14 +290,120 @@ impl Date {
         }
     }
 
-    /// Today's date from the system clock, read as UTC.
+    /// Today's date from the system clock in the computer's local time zone.
     pub fn today() -> Self {
-        let seconds = web_time::SystemTime::now()
-            .duration_since(web_time::UNIX_EPOCH)
-            .map(|duration| duration.as_secs())
-            .unwrap_or(0) as i64;
-        Self::from_days(seconds.div_euclid(86_400))
+        let seconds = unix_seconds_now();
+        Self::from_days((seconds + local_offset_seconds_at(seconds)).div_euclid(86_400))
     }
+}
+
+/// Seconds since the Unix epoch, from the system clock.
+pub fn unix_seconds_now() -> i64 {
+    web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0) as i64
+}
+
+/// The computer's local time zone offset from UTC at `utc_seconds`, in seconds
+/// east of UTC (positive in Europe, negative in the Americas).
+pub fn local_offset_seconds_at(utc_seconds: i64) -> i64 {
+    #[cfg(all(unix, not(target_arch = "wasm32")))]
+    {
+        unix_local_offset(utc_seconds)
+    }
+    #[cfg(windows)]
+    {
+        let _ = utc_seconds;
+        windows_local_offset()
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = utc_seconds;
+        wasm_local_offset()
+    }
+    #[cfg(not(any(unix, windows, target_arch = "wasm32")))]
+    {
+        let _ = utc_seconds;
+        0
+    }
+}
+
+#[cfg(all(unix, not(target_arch = "wasm32")))]
+#[allow(unsafe_code)] // `localtime_r` fills a caller-owned `tm`; no pointers escape.
+fn unix_local_offset(utc_seconds: i64) -> i64 {
+    #[cfg(any(
+        target_os = "linux",
+        target_os = "android",
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "netbsd",
+        target_os = "openbsd",
+        target_os = "dragonfly",
+    ))]
+    {
+        let time = utc_seconds as libc::time_t;
+        let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+        let result = unsafe { libc::localtime_r(&time, &mut tm) };
+        if result.is_null() {
+            0
+        } else {
+            tm.tm_gmtoff as i64
+        }
+    }
+    #[cfg(not(any(
+        target_os = "linux",
+        target_os = "android",
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "netbsd",
+        target_os = "openbsd",
+        target_os = "dragonfly",
+    )))]
+    {
+        let _ = utc_seconds;
+        0
+    }
+}
+
+#[cfg(windows)]
+#[allow(unsafe_code)] // Win32 reads the two system clocks into caller-owned structs.
+fn windows_local_offset() -> i64 {
+    use windows_sys::Win32::System::Time::{GetLocalTime, GetSystemTime, SYSTEMTIME};
+    let mut local: SYSTEMTIME = unsafe { std::mem::zeroed() };
+    let mut utc: SYSTEMTIME = unsafe { std::mem::zeroed() };
+    unsafe {
+        GetLocalTime(&mut local);
+        GetSystemTime(&mut utc);
+    }
+    let seconds = |time: &SYSTEMTIME| -> i64 {
+        let date = Date::new(
+            i32::from(time.wYear),
+            i32::from(time.wMonth),
+            i32::from(time.wDay),
+        );
+        date.to_days() * 86_400
+            + i64::from(time.wHour) * 3600
+            + i64::from(time.wMinute) * 60
+            + i64::from(time.wSecond)
+    };
+    let mut offset = seconds(&local) - seconds(&utc);
+    while offset > 12 * 3600 {
+        offset -= 86_400;
+    }
+    while offset < -12 * 3600 {
+        offset += 86_400;
+    }
+    offset
+}
+
+#[cfg(target_arch = "wasm32")]
+fn wasm_local_offset() -> i64 {
+    // `getTimezoneOffset` returns minutes west of UTC, the opposite sign.
+    let date = js_sys::Date::new_0();
+    (-(date.get_timezone_offset() * 60.0)) as i64
 }
 
 impl Default for Date {
@@ -325,6 +431,29 @@ impl Time {
             minute: minute.rem_euclid(60) as u32,
             second: second.rem_euclid(60) as u32,
         }
+    }
+
+    /// The current time of day in the computer's local time zone.
+    pub fn now() -> Self {
+        let seconds = unix_seconds_now();
+        let local = seconds + local_offset_seconds_at(seconds);
+        let day = local.rem_euclid(86_400);
+        Self::new(
+            (day / 3600) as i32,
+            ((day % 3600) / 60) as i32,
+            (day % 60) as i32,
+        )
+    }
+
+    /// The time of day at `local_seconds` on a local day (seconds since
+    /// midnight, as from a UTC instant plus the local offset).
+    pub const fn from_local_seconds(local_seconds: i64) -> Self {
+        let day = local_seconds.rem_euclid(86_400);
+        Self::new(
+            (day / 3600) as i32,
+            ((day % 3600) / 60) as i32,
+            (day % 60) as i32,
+        )
     }
 
     /// The 12-hour clock's hour, 12 at midnight and noon.
@@ -398,6 +527,34 @@ impl Default for Time {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_offset_and_time_follow_the_zone() {
+        let offset = local_offset_seconds_at(1_700_000_000);
+        assert!(
+            (-14 * 3600..=14 * 3600).contains(&offset),
+            "a real time zone is within World Time: {offset}"
+        );
+        assert_eq!(Time::from_local_seconds(0).format(), "12:00:00 AM");
+        assert_eq!(
+            Time::from_local_seconds(86_400 + 22 * 3600 + 4 * 60 + 1).format(),
+            "10:04:01 PM"
+        );
+        let now = Time::now();
+        let expected = Time::from_local_seconds(
+            unix_seconds_now() + local_offset_seconds_at(unix_seconds_now()),
+        );
+        let difference = |a: Time, b: Time| -> i64 {
+            let secs =
+                |t: Time| i64::from(t.hour) * 3600 + i64::from(t.minute) * 60 + i64::from(t.second);
+            let mut diff = (secs(a) - secs(b)).rem_euclid(86_400);
+            if diff > 43_200 {
+                diff -= 86_400;
+            }
+            diff
+        };
+        assert!(difference(now, expected).abs() <= 2);
+    }
 
     #[test]
     fn leap_years_and_month_lengths() {
