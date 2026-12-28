@@ -2998,6 +2998,37 @@ impl<M: Send + 'static> Ui<M> {
     /// Lays `form` out again now, without waiting for the next platform update. Apps
     /// call this after programmatically activating a dock panel so the newly shown
     /// widgets can receive focus immediately.
+    /// Outer size that gives `form` a client area of `width × height` under the current
+    /// theme, scheme and font.
+    fn outer_size_for_client(&self, form: FormId, width: i32, height: i32) -> (i32, i32) {
+        let font = self.ui_font().cloned();
+        let style = self.ui_text_style();
+        let Some(form_state) = self.forms.get(form) else {
+            return (width, height);
+        };
+        let probe = Size::new(width.max(1), height.max(1));
+        let client = form_state.client_size_for_theme(
+            probe,
+            &self.scheme,
+            self.theme.as_ref(),
+            font.as_ref(),
+            style,
+        );
+        (
+            width.max(1) + (width.max(1) - client.width).max(0),
+            height.max(1) + (height.max(1) - client.height).max(0),
+        )
+    }
+
+    /// Sizes `form` so its client area is `width × height`, without changing the widget
+    /// bounds laid out inside it.
+    pub fn set_form_client_size(&mut self, form: FormId, width: i32, height: i32) {
+        let (outer_w, outer_h) = self.outer_size_for_client(form, width, height);
+        self.set_form_size(form, outer_w, outer_h);
+        self.relayout(form);
+    }
+
+    /// Lays out `form` again for its current outer size (for example after a theme change).
     pub fn relayout(&mut self, form: FormId) {
         let Some(f) = self.forms.get(form) else {
             return;
@@ -3012,6 +3043,30 @@ impl<M: Send + 'static> Ui<M> {
             style,
         );
         self.ensure_layout(form, client);
+    }
+
+    /// The direct child widgets of `form` that are currently shown, with their accessible
+    /// names and rectangles relative to the form's client area, in creation order.
+    pub fn form_child_rects(&self, form: FormId) -> Vec<(String, Rect)> {
+        let Some(form_state) = self.forms.get(form) else {
+            return Vec::new();
+        };
+        form_state
+            .children
+            .iter()
+            .filter_map(|id| {
+                let entry = self.widgets.get(*id)?;
+                if !self.is_shown(*id) {
+                    return None;
+                }
+                let base = entry.widget.base();
+                let name = base
+                    .accessible_name
+                    .clone()
+                    .unwrap_or_else(|| entry.widget.accessible_info().name);
+                Some((name, entry.rect))
+            })
+            .collect()
     }
 
     /// Moves the focus to the first tab stop inside `container`, in its current tab
@@ -4492,6 +4547,15 @@ impl<M: Send + 'static> FormBuilder<'_, M> {
             }
         }
         self
+    }
+
+    /// Sets the outer size so the client area (where widget bounds live) is
+    /// `width × height`, following the active theme's frame and caption sizes. Unlike
+    /// [`size`](Self::size), this keeps fixed-layout dialogs inside the window at any font
+    /// or theme.
+    pub fn client_size(self, width: i32, height: i32) -> Self {
+        let (outer_w, outer_h) = self.ui.outer_size_for_client(self.id, width, height);
+        self.size(outer_w, outer_h)
     }
 
     /// Adds a widget to the form. Its bounds are relative to the form's client area.
