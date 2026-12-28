@@ -480,6 +480,33 @@ impl<A: Application> Harness<A> {
             .unwrap_or_default()
     }
 
+    /// The open menu's deepest level with each item's shortcut text, for tests that
+    /// check a menu shows the command key beside its caption.
+    pub fn menu_items_with_shortcuts(&self) -> Vec<(String, Option<String>)> {
+        let Some(mode) = &self.runner.ui.menu else {
+            return Vec::new();
+        };
+        let Some(level) = mode.levels.len().checked_sub(1) else {
+            return Vec::new();
+        };
+        self.runner
+            .ui
+            .level_menu(level)
+            .map(|menu| {
+                menu.items()
+                    .iter()
+                    .filter(|item| !item.is_separator())
+                    .map(|item| {
+                        (
+                            item.caption().to_owned(),
+                            item.shortcut_value().map(|shortcut| shortcut.to_string()),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
     /// The index of the highlighted menu bar item while the bar is in menu mode.
     pub fn menu_bar_highlight(&self) -> Option<usize> {
         self.runner.ui.menu.as_ref().and_then(|mode| mode.bar)
@@ -660,6 +687,33 @@ impl<A: Application> Harness<A> {
             .filter_map(|(id, entry)| {
                 let any: &dyn std::any::Any = &*entry.widget;
                 any.is::<W>().then(|| Handle::new(id))
+            })
+            .collect()
+    }
+
+    /// Every widget tooltip currently set, for tests that audit hint length and line breaks:
+    /// `(accessible name, plain hint, rich tooltip lines)` for widgets with a hint or rich
+    /// tooltip, in creation order.
+    pub fn widget_tooltips(&self) -> Vec<(String, String, Vec<String>)> {
+        self.runner
+            .ui
+            .widgets
+            .iter()
+            .filter_map(|(_, entry)| {
+                let base = entry.widget.base();
+                let lines = base
+                    .tooltip
+                    .as_ref()
+                    .map(|tooltip| tooltip.lines().to_vec())
+                    .unwrap_or_default();
+                if base.hint.is_empty() && lines.is_empty() {
+                    return None;
+                }
+                Some((
+                    entry.widget.accessible_info().name,
+                    base.hint.clone(),
+                    lines,
+                ))
             })
             .collect()
     }

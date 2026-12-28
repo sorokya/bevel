@@ -30,6 +30,7 @@ enum Msg {
 }
 
 struct Tooltips {
+    form: bevel::FormId,
     toolbar: Handle<ToolBar<Msg>>,
     hint: Handle<Label>,
     corner: Handle<Label>,
@@ -41,6 +42,7 @@ impl Application for Tooltips {
     fn init(ui: &mut Ui<Msg>) -> Self {
         ui.set_font(Font::from_bytes(FONT).expect("valid Classic font"));
         let mut form = ui.form().caption("Tooltips").position(0, 0).size(400, 300);
+        let form_id = form.id();
         let toolbar = form.add(
             ToolBar::new()
                 .button(ToolButton::new("Back").on_click(|| Msg::Back))
@@ -62,6 +64,7 @@ impl Application for Tooltips {
                 .bounds(330, 260, 50, 13),
         );
         Tooltips {
+            form: form_id,
             toolbar,
             hint,
             corner,
@@ -453,4 +456,122 @@ fn image_tooltip_uses_the_classic_box() {
     let mut h = show_rich(at);
     assert!(h.ui().has_tooltip());
     h.assert_snapshot("tooltip_image_classic");
+}
+
+#[test]
+fn a_long_tooltip_wraps_at_the_width_cap() {
+    let mut h = harness();
+    let at = point(&h, |app| app.hint);
+    let hint = h.app().hint;
+    let long = "This is a deliberately long tooltip sentence that runs far past three hundred pixels without any chance of fitting on one line in a well behaved tooltip";
+    h.ui()[hint].set_hint(long);
+    let options = h.ui().tooltip_options();
+    h.ui().set_tooltip_options(TooltipOptions {
+        initial: Duration::ZERO,
+        ..options
+    });
+    show(&mut h, at);
+    assert!(h.ui().has_tooltip());
+    let image = h.render();
+    let (x0, y0, x1, y1) = info_rect(&image);
+    assert!(
+        x1 - x0 <= 310,
+        "the tooltip becomes no wider than about 300 px: {} px",
+        x1 - x0
+    );
+    assert!(y1 - y0 > 28, "the long hint wraps onto several lines");
+}
+
+#[test]
+fn an_unbroken_tooltip_word_wraps_at_the_width_cap() {
+    let mut h = harness();
+    let at = point(&h, |app| app.hint);
+    let hint = h.app().hint;
+    let long = "https://example.invalid/".repeat(30);
+    h.ui()[hint].set_hint(long);
+    let options = h.ui().tooltip_options();
+    h.ui().set_tooltip_options(TooltipOptions {
+        initial: Duration::ZERO,
+        ..options
+    });
+    show(&mut h, at);
+    let image = h.render();
+    let (x0, _, x1, _) = info_rect(&image);
+    assert!(
+        x1 - x0 <= 310,
+        "an unbroken word wraps instead of widening the tooltip: {} px",
+        x1 - x0
+    );
+}
+
+#[test]
+fn a_tooltip_avoids_the_hovered_widget_and_the_pointer() {
+    let mut h = harness();
+    let options = h.ui().tooltip_options();
+    h.ui().set_tooltip_options(TooltipOptions {
+        initial: Duration::ZERO,
+        ..options
+    });
+    let target = h.app().corner;
+    let at = point(&h, |app| app.corner);
+    let client = h
+        .form_client_rect(h.app().form)
+        .expect("the form client rectangle");
+    let target_rect = h
+        .widget_rect(target)
+        .expect("corner label")
+        .translate(bevel::Point::new(-client.x, -client.y));
+    show(&mut h, at);
+    let tip = h.ui().popup_rect(0).expect("the tooltip popup");
+    let intersects = |a: bevel::Rect, b: bevel::Rect| {
+        a.x < b.right() && a.right() > b.x && a.y < b.bottom() && a.bottom() > b.y
+    };
+    assert!(
+        !intersects(tip, target_rect),
+        "tooltip {tip:?} covers the hovered label {target_rect:?}"
+    );
+    let pointer_client = bevel::Point::new(at.x - client.x, at.y - client.y);
+    let pointer = bevel::Rect::new(pointer_client.x - 1, pointer_client.y - 1, 3, 3);
+    assert!(
+        !intersects(tip, pointer),
+        "tooltip {tip:?} covers the pointer {pointer_client:?}"
+    );
+}
+
+#[test]
+fn an_explicit_accessible_description_is_separate_from_the_tooltip() {
+    struct App2 {
+        label: Handle<Label>,
+    }
+    impl Application for App2 {
+        type Message = ();
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_font(Font::from_bytes(FONT).expect("valid Classic font"));
+            let mut form = ui.form().caption("Descriptions").size(320, 200);
+            let label = form.add(
+                Label::new("Plain")
+                    .accessible_description("Screen reader description")
+                    .bounds(20, 60, 120, 14),
+            );
+            App2 { label }
+        }
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+    let mut h = Harness::<App2>::new(320, 200).expect("a GPU adapter");
+    let accessible = h.accessible(h.app().label).expect("the label is shown");
+    assert_eq!(
+        accessible.description.as_deref(),
+        Some("Screen reader description")
+    );
+    let rect = h.widget_rect(h.app().label).expect("label rect");
+    h.pointer_move(Point::new(
+        rect.x + rect.width / 2,
+        rect.y + rect.height / 2,
+    ));
+    h.run_timers_after(Duration::from_millis(600));
+    assert_eq!(
+        h.ui().tooltip_text(),
+        None,
+        "a separate accessible description shows no tooltip"
+    );
 }

@@ -886,6 +886,7 @@ impl<M: 'static> WidgetImpl<M> for MdiHost<M> {
                 active: false,
                 document: false,
                 pinned: false,
+                tabbed: false,
                 mdi: None,
             };
             children.len()
@@ -908,6 +909,7 @@ impl<M: 'static> WidgetImpl<M> for MdiHost<M> {
                 active,
                 document: false,
                 pinned: false,
+                tabbed: false,
                 mdi: Some(entry.state),
             };
         }
@@ -1232,6 +1234,7 @@ impl<M: 'static> WidgetImpl<M> for MdiChild {
                     active: false,
                     document: true,
                     pinned: false,
+                    tabbed: false,
                     mdi: None,
                 })
                 .collect(),
