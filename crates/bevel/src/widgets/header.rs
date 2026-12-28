@@ -106,9 +106,14 @@ impl HeaderCore {
         }
     }
 
-    /// The header's height from the theme metrics.
-    pub fn height(_font: Option<&Font>, metrics: &ThemeMetrics) -> i32 {
-        metrics.header_height
+    /// The header's height: its text line plus 2 px above and below, and never
+    /// less than the theme's header height.
+    pub fn height(font: Option<&Font>, metrics: &ThemeMetrics) -> i32 {
+        let text_height = match crate::text::measure(font, "Ag", TextStyle::default()).height {
+            0 => 13,
+            height => height,
+        };
+        metrics.header_height.max(text_height + 4)
     }
 
     /// The total width of the columns.

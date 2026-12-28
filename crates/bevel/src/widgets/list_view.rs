@@ -2699,6 +2699,25 @@ mod tests {
     }
 
     #[test]
+    fn report_header_height_follows_the_font() {
+        let font = crate::text::test_font_with_height(24);
+        let layout = view().layout(Some(&font), &ThemeMetrics::default());
+        assert_eq!(
+            layout.header.height, 28,
+            "24 px text plus 2 px above and below"
+        );
+        assert!(
+            layout.header.height > 17,
+            "a larger font grows the report header"
+        );
+        assert_eq!(
+            view().layout(None, &ThemeMetrics::default()).header.height,
+            17,
+            "the default 13 px font keeps the classic 17 px header"
+        );
+    }
+
+    #[test]
     fn fixed_row_height_drives_layout_hit_testing_and_scrolling() {
         let metrics = ThemeMetrics::default();
         let mut v = ListView::<u8>::new()

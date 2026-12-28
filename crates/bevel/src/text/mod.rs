@@ -12,6 +12,16 @@ pub(crate) fn tiny_font() -> Font {
     Font::from_bytes(&font::tests::tiny_font_bytes()).expect("valid test font")
 }
 
+/// The tiny test font with its strike height changed, for font-dependent size tests.
+#[cfg(test)]
+pub(crate) fn test_font_with_height(height: u16) -> Font {
+    let mut bytes = font::tests::tiny_font_bytes();
+    let name_len = u16::from_le_bytes([bytes[6], bytes[7]]) as usize;
+    let height_at = 8 + name_len + 2; // after name_len, name and point_size
+    bytes[height_at..height_at + 2].copy_from_slice(&height.to_le_bytes());
+    Font::from_bytes(&bytes).expect("valid test font")
+}
+
 use crate::{
     color::Color,
     geometry::{Point, Rect, Size},
