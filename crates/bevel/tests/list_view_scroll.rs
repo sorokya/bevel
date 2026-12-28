@@ -62,7 +62,7 @@ impl Application for IconApp {
     fn init(ui: &mut Ui<()>) -> Self {
         let mut form = ui.form().caption("Icons").size(300, 320);
         let mut images = ImageList::new(16, 16);
-        let black = Image::from_rgba(16, 16, vec![0, 0, 0, 255].repeat(256)).expect("black");
+        let black = Image::from_rgba(16, 16, [0, 0, 0, 255].repeat(256)).expect("black");
         let first = images.push(black);
         let list = form.add(
             ListView::new()
@@ -82,7 +82,7 @@ fn set_image_replaces_a_slot_in_place() {
     let mut h = Harness::<IconApp>::new(320, 340).expect("a GPU adapter");
     h.render();
     let list = h.app().list;
-    let white = Image::from_rgba(16, 16, vec![255, 255, 255, 255].repeat(256)).expect("white");
+    let white = Image::from_rgba(16, 16, [255, 255, 255, 255].repeat(256)).expect("white");
     assert!(h.ui()[list].set_image(0, white.clone()));
     assert_eq!(
         h.ui()[list].image_list().and_then(|images| images.get(0)),

@@ -614,13 +614,14 @@ impl<M: 'static> WidgetImpl<M> for StatusBar<M> {
             }
             PointerKind::Up => {
                 let held = self.held.take();
-                if event.inside && held.is_some() && held == hit {
-                    if let Some(index) = hit
-                        && let Some(handler) = self.on_panel_click.as_ref()
-                    {
-                        let message = handler(index);
-                        cx.emit(message);
-                    }
+                if event.inside
+                    && held.is_some()
+                    && held == hit
+                    && let Some(index) = hit
+                    && let Some(handler) = self.on_panel_click.as_ref()
+                {
+                    let message = handler(index);
+                    cx.emit(message);
                 }
             }
             PointerKind::Leave => {

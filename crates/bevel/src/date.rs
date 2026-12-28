@@ -372,6 +372,7 @@ fn unix_local_offset(utc_seconds: i64) -> i64 {
 /// local first and UTC second. Both dates are included, so offsets east of
 /// +12 hours (and west of -12) do not wrap into the previous or next day. The
 /// two clocks are read one after the other, so round to the nearest minute.
+#[cfg(any(windows, test))]
 fn offset_from_clocks(local: (Date, Time), utc: (Date, Time)) -> i64 {
     let seconds = |(date, time): (Date, Time)| -> i64 {
         date.to_days() * 86_400
