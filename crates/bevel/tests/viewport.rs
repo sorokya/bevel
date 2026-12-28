@@ -177,7 +177,7 @@ impl Application for App {
                 .on_resize(Msg::Resized)
                 .on_mouse(|event| match event.kind {
                     MouseKind::Down(MouseButton::Left) => Some(Msg::Down(event.position)),
-                    MouseKind::WheelPixels { x, y } => Some(Msg::WheelPixels(x, y)),
+                    MouseKind::WheelPixels { x, y, .. } => Some(Msg::WheelPixels(x, y)),
                     MouseKind::Zoom { delta, phase } => Some(Msg::Zoom(delta, phase)),
                     _ => None,
                 }),

@@ -260,6 +260,33 @@ impl MouseButtons {
     }
 }
 
+/// What produced a smooth scroll event: a physical wheel with fine detents, fingers on a
+/// touchpad, or the system continuing a touchpad scroll with momentum. Platforms that do not
+/// report it use [`ScrollSource::Unknown`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum ScrollSource {
+    /// The platform did not say (X11, Windows, the browser and older Wayland paths).
+    #[default]
+    Unknown,
+    /// A physical wheel, including a high-resolution wheel sending smooth deltas.
+    Wheel,
+    /// Fingers moving on a touchpad.
+    Touchpad,
+    /// System momentum after the fingers left a touchpad.
+    Momentum,
+}
+
+impl ScrollSource {
+    pub(crate) fn from_winit(source: winit::event::ScrollSource) -> Self {
+        match source {
+            winit::event::ScrollSource::Wheel => Self::Wheel,
+            winit::event::ScrollSource::Finger => Self::Touchpad,
+            winit::event::ScrollSource::Momentum => Self::Momentum,
+            _ => Self::Unknown,
+        }
+    }
+}
+
 /// The phase of a continuous gesture such as a touchpad pinch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum GesturePhase {
@@ -315,6 +342,8 @@ pub enum MouseKind {
         x: f64,
         /// Vertical delta in logical pixels, positive away from the user (up).
         y: f64,
+        /// What produced the smooth scroll, when the platform knows.
+        source: ScrollSource,
     },
     /// A touchpad pinch gesture (Wayland and macOS).
     Zoom {

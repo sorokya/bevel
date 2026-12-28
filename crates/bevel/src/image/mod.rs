@@ -278,6 +278,28 @@ impl ImageList {
         self.images.len() - 1
     }
 
+    /// Replaces the image at `index` with `image`, cut or padded to the list's size.
+    /// Returns whether `index` existed. The index stays valid for existing rows.
+    pub fn set(&mut self, index: usize, image: Image) -> bool {
+        let Some(slot) = self.images.get_mut(index) else {
+            return false;
+        };
+        *slot = if image.size() == self.size {
+            image
+        } else {
+            let (w, h) = (self.size.width as u32, self.size.height as u32);
+            let mut rgba = vec![0; (w * h * 4) as usize];
+            for y in 0..h.min(image.height()) {
+                let n = (w.min(image.width()) * 4) as usize;
+                let from = (y * image.width() * 4) as usize;
+                let to = (y * w * 4) as usize;
+                rgba[to..to + n].copy_from_slice(&image.rgba()[from..from + n]);
+            }
+            Image::new(w, h, rgba)
+        };
+        true
+    }
+
     /// Adds every image of a horizontal strip, left to right (as `TImageList.Add` does with
     /// a wide bitmap). Returns the index of the first.
     pub fn add_strip(&mut self, strip: &Image) -> usize {
@@ -387,5 +409,16 @@ mod tests {
         assert_eq!(image.pixel(1, 0), Color::new(4, 5, 6, 255));
         assert!(Image::from_bytes(b"GIF89a").is_err());
         assert!(Image::from_rgba(2, 2, vec![0; 3]).is_err());
+    }
+    #[test]
+    fn set_replaces_an_image_in_place_keeping_its_index() {
+        let red = Image::from_rgba(2, 2, vec![255, 0, 0, 255].repeat(4)).expect("2x2 red");
+        let blue = Image::from_rgba(2, 2, vec![0, 0, 255, 255].repeat(4)).expect("2x2 blue");
+        let mut list = ImageList::new(2, 2);
+        let index = list.push(red.clone());
+        assert_eq!(index, 0);
+        assert!(list.set(index, blue.clone()));
+        assert_eq!(list.get(index), Some(&blue));
+        assert!(!list.set(5, red));
     }
 }

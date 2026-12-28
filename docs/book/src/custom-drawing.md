@@ -43,10 +43,18 @@ with `auto_size(true)` sizes itself to its drawing.
 captured from press to release, so a pan started on the canvas keeps receiving moves and the
 release outside the widget and window. `MouseKind::Wheel(lines)` and `HorizontalWheel(columns)`
 are notched wheel turns; a touchpad's smooth two-finger scroll arrives as fractional
-`MouseKind::WheelPixels { x, y }` in logical pixels (positive right and away from the user),
-and a touchpad pinch as `MouseKind::Zoom { delta, phase }` (positive zooms in). Canvas and
-Viewport take those smooth/gesture events directly instead of accumulating them into lines,
-and fall back to wheel lines when no handler is set.
+`MouseKind::WheelPixels { x, y, source }` in logical pixels (positive right and away from the
+user), and a touchpad pinch as `MouseKind::Zoom { delta, phase }` (positive zooms in). The
+`source` says whether the platform reported a physical wheel, touchpad fingers or momentum
+(Wayland and macOS report it; X11, Windows and the browser use `ScrollSource::Unknown`).
+Canvas and Viewport take those smooth/gesture events directly instead of accumulating them
+into lines, and fall back to wheel lines when no handler is set.
+
+For a zoomable view, use the shared `ScrollZoom` helper instead of handling tiny deltas one
+by one: it accumulates Ctrl+scroll and pinch deltas into whole `Zoom { steps }` actions and
+leaves plain smooth scroll as `Pan { x, y }` by default (for views with scroll bars). A view
+with no scroll bars can make plain smooth scroll zoom by configuring
+`ScrollZoom::new().scroll_zooms(true)`; Ctrl+scroll and pinch always zoom.
 
 The pointer shape over a canvas comes from `Cursor` (`Arrow`, `Text`, `Hand`, `Crosshair`,
 `Move`, `Grab`, `Grabbing`, resize shapes…). Set it before layout with `.cursor(Cursor::Crosshair)`
