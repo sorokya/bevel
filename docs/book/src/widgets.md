@@ -175,7 +175,9 @@ form.add_to(general, CheckBox::new("&Read only").bounds(10, 10, 160, 17));
 ## The shell: toolbar, status bar and menus
 
 `ToolBar` holds `ToolButton`s (push, check, drop-down, separator, divider) and can share an
-`ImageList`; `StatusBar` holds `StatusPanel`s. Menus are covered in
+`ImageList`; `StatusBar<M>` holds `StatusPanel`s. A panel can be a hidden until needed and a
+link (`.visible(false)`, `.link(true)`); `StatusBar::on_panel_click(|index| Msg::Panel(index))`
+receives clicks on linked panels. Menus are covered in
 [menus, toolbars and commands](menus.md).
 
 ```rust,ignore
@@ -189,7 +191,8 @@ let toolbar = form.add(
 form.add(
     StatusBar::new()
         .panel(StatusPanel::new("Ready").width(240))
-        .panel(StatusPanel::new("Ln 1, Col 1")),
+        .panel(StatusPanel::new("Ln 1, Col 1"))
+        .on_panel_click(|panel| Msg::StatusPanel(panel)),
 );
 ```
 

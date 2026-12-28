@@ -232,7 +232,7 @@ pub struct DataDesk {
     grid: Handle<Grid<Msg>>,
     tree: Handle<TreeView<Msg>>,
     nav: Handle<ToolBar<Msg>>,
-    status: Handle<StatusBar>,
+    status: Handle<StatusBar<Msg>>,
     pages: Handle<PageControl<Msg>>,
     memo: Handle<Memo<Msg>>,
     props: Handle<PropertyGrid<Msg>>,

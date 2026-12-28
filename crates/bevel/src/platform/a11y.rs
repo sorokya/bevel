@@ -1459,7 +1459,7 @@ mod tests {
         scrollbar: crate::widget::Handle<crate::widgets::ScrollBar<u32>>,
         combo: crate::widget::Handle<crate::widgets::ComboBox<u32>>,
         toolbar: crate::widget::Handle<crate::widgets::ToolBar<u32>>,
-        status: crate::widget::Handle<crate::widgets::StatusBar>,
+        status: crate::widget::Handle<crate::widgets::StatusBar<u32>>,
         disabled: crate::widget::Handle<crate::widgets::Button<u32>>,
         messages: Vec<u32>,
     }

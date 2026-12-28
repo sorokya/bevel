@@ -361,7 +361,7 @@ pub struct ImageEditor {
     palette: Handle<Canvas<Msg>>,
     toolbar: Handle<ToolBar<Msg>>,
     tool_bars: Vec<Handle<ToolBar<Msg>>>,
-    status: Handle<StatusBar>,
+    status: Handle<StatusBar<Msg>>,
     doc: Bitmap,
     file_name: String,
     depth: u8,

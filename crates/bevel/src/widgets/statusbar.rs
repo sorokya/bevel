@@ -6,12 +6,17 @@
 //! top-aligned, and the size grip in the bottom-right corner when the window can be resized.
 //! A simple (one-part) bar has no panel bevel.
 
+use std::fmt;
+
 use crate::{
     geometry::{Point, Rect, Size},
     paint::PaintCx,
     text::{Font, TextStyle},
     theme::{Edge, ThemeMetrics},
-    widget::{Accessible, Align, Base, Role, Widget, common_widget_methods, sealed::WidgetImpl},
+    widget::{
+        Accessible, Align, Base, EventCx, PointerEvent, PointerKind, Role, Widget,
+        common_widget_methods, sealed::WidgetImpl,
+    },
     widgets::Alignment,
 };
 
@@ -59,6 +64,8 @@ pub struct StatusPanel {
     width: PanelWidth,
     bevel: PanelBevel,
     alignment: Alignment,
+    link: bool,
+    visible: bool,
 }
 
 impl StatusPanel {
@@ -69,6 +76,8 @@ impl StatusPanel {
             width: PanelWidth::default(),
             bevel: PanelBevel::Lowered,
             alignment: Alignment::Left,
+            link: false,
+            visible: true,
         }
     }
 
@@ -108,20 +117,66 @@ impl StatusPanel {
         self.alignment = alignment;
         self
     }
+
+    /// Draws the panel as a hyperlink (link colour and underline) that reacts to the
+    /// pointer. Pair it with [`StatusBar::on_panel_click`] to receive the click.
+    pub fn link(mut self, link: bool) -> Self {
+        self.link = link;
+        self
+    }
+
+    /// Whether the panel is a hyperlink.
+    pub fn is_link(&self) -> bool {
+        self.link
+    }
+
+    /// Sets whether the panel is a hyperlink.
+    pub fn set_link(&mut self, link: bool) {
+        self.link = link;
+    }
+
+    /// Whether the panel takes space in the bar (default true).
+    pub fn visible(mut self, visible: bool) -> Self {
+        self.visible = visible;
+        self
+    }
+
+    /// Whether the panel takes space in the bar.
+    pub fn is_visible(&self) -> bool {
+        self.visible
+    }
+
+    /// Shows or hides the panel without changing its text or width.
+    pub fn set_visible(&mut self, visible: bool) {
+        self.visible = visible;
+    }
 }
 
 /// A bar along the bottom of a form showing status text, in one part or in panels (VCL's
 /// `TStatusBar`).
-#[derive(Debug)]
-pub struct StatusBar {
+pub struct StatusBar<M = ()> {
     base: Base,
     panels: Vec<StatusPanel>,
     /// One panel across the whole bar (VCL's `SimplePanel`).
     simple: Option<String>,
     size_grip: bool,
+    on_panel_click: Option<Box<dyn Fn(usize) -> M>>,
+    hovered: Option<usize>,
+    held: Option<usize>,
 }
 
-impl StatusBar {
+impl<M> fmt::Debug for StatusBar<M> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("StatusBar")
+            .field("base", &self.base)
+            .field("panels", &self.panels)
+            .field("simple", &self.simple)
+            .field("size_grip", &self.size_grip)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<M> StatusBar<M> {
     /// An empty bar aligned to the bottom, with a size grip.
     ///
     /// # Examples
@@ -144,6 +199,9 @@ impl StatusBar {
             panels: Vec::new(),
             simple: None,
             size_grip: true,
+            on_panel_click: None,
+            hovered: None,
+            held: None,
         }
     }
 
@@ -200,6 +258,31 @@ impl StatusBar {
         }
     }
 
+    /// Shows or hides panel `panel` without changing its text or width.
+    pub fn set_panel_visible(&mut self, panel: usize, visible: bool) {
+        if let Some(p) = self.panels.get_mut(panel) {
+            p.visible = visible;
+        }
+    }
+
+    /// Whether panel `panel` is visible.
+    pub fn panel_visible(&self, panel: usize) -> bool {
+        self.panels.get(panel).is_some_and(|p| p.visible)
+    }
+
+    /// Sets whether panel `panel` is drawn as a hyperlink.
+    pub fn set_panel_link(&mut self, panel: usize, link: bool) {
+        if let Some(p) = self.panels.get_mut(panel) {
+            p.link = link;
+        }
+    }
+
+    /// Sends `handler(panel_index)` when a linked panel is clicked.
+    pub fn on_panel_click(mut self, handler: impl Fn(usize) -> M + 'static) -> Self {
+        self.on_panel_click = Some(Box::new(handler));
+        self
+    }
+
     /// A panel's configured fixed width. Auto and spring panels have none. A last fixed
     /// panel still stretches to the bar's end when no panel asks to be a spring.
     pub fn panel_width(&self, panel: usize) -> Option<i32> {
@@ -238,21 +321,34 @@ impl StatusBar {
             return vec![Rect::new(0, metrics.status_top, size.width, height)];
         }
         let count = self.panels.len();
+        let mut rects = vec![Rect::new(0, metrics.status_top, 0, height); count];
+        let visible: Vec<usize> = self
+            .panels
+            .iter()
+            .enumerate()
+            .filter(|(_, panel)| panel.visible)
+            .map(|(index, _)| index)
+            .collect();
+        let visible_count = visible.len();
+        if visible_count == 0 {
+            return rects;
+        }
         let gap = metrics.status_gap;
         // A last fixed panel keeps the old "stretch to the end" behaviour only when no
         // panel asks to be a spring. Once springs are used, a fixed last panel stays fixed
         // so a right-hand group can sit at its measured widths (VS.NET's Ln/Col/INS).
-        let explicit_spring = self
-            .panels
+        let explicit_spring = visible
             .iter()
-            .any(|panel| panel.width == PanelWidth::Spring);
-        let mut widths: Vec<Option<i32>> = self
-            .panels
+            .any(|index| self.panels[*index].width == PanelWidth::Spring);
+        let mut widths: Vec<Option<i32>> = visible
             .iter()
             .enumerate()
-            .map(|(index, panel)| {
+            .map(|(visible_index, panel_index)| {
+                let panel = &self.panels[*panel_index];
                 let mode = match panel.width {
-                    PanelWidth::Fixed(_) if index + 1 == count && !explicit_spring => {
+                    PanelWidth::Fixed(_)
+                        if visible_index + 1 == visible_count && !explicit_spring =>
+                    {
                         PanelWidth::Spring
                     }
                     mode => mode,
@@ -261,7 +357,7 @@ impl StatusBar {
                     // A configured width includes the gap before an interior panel, as it
                     // always has: measured from the previous panel's right edge.
                     PanelWidth::Fixed(width) => {
-                        Some((width - if index == 0 { 0 } else { gap }).max(0))
+                        Some((width - if visible_index == 0 { 0 } else { gap }).max(0))
                     }
                     PanelWidth::Auto => {
                         Some((text_width(&panel.text) + 2 * metrics.status_text_left).max(0))
@@ -270,7 +366,7 @@ impl StatusBar {
                 }
             })
             .collect();
-        let gaps = gap * (count as i32 - 1).max(0);
+        let gaps = gap * (visible_count as i32 - 1).max(0);
         let content = (size.width - gaps).max(0);
         let fixed: i32 = widths.iter().flatten().sum();
         let springs = widths.iter().filter(|width| width.is_none()).count() as i32;
@@ -286,17 +382,21 @@ impl StatusBar {
                 }
             }
         }
-        let mut rects = Vec::with_capacity(count);
         let mut right = 0;
-        for (index, width) in widths.into_iter().enumerate() {
-            let left = if index == 0 { right } else { right + gap };
+        for (visible_index, (panel_index, width)) in visible.iter().zip(widths).enumerate() {
+            let left = if visible_index == 0 {
+                right
+            } else {
+                right + gap
+            };
             let width = width.unwrap_or(0);
-            rects.push(Rect::new(left, metrics.status_top, width, height));
+            rects[*panel_index] = Rect::new(left, metrics.status_top, width, height);
             right = left + width;
         }
         rects
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn paint_text(
         cx: &mut PaintCx<'_>,
         rect: Rect,
@@ -305,6 +405,7 @@ impl StatusBar {
         inset: i32,
         color: crate::color::Color,
         centered: bool,
+        underline: bool,
     ) {
         let size = cx.measure(text, cx.ui_style());
         let inner = rect.inset(1);
@@ -323,17 +424,23 @@ impl StatusBar {
         };
         cx.list().push_clip(inner);
         cx.text(Point::new(x, y), text, color, cx.ui_style(), None);
+        if underline && !text.is_empty() {
+            cx.list().fill_rect(
+                Rect::new(x, y + size.height - 1, size.width.max(1), 1),
+                color,
+            );
+        }
         cx.list().pop_clip();
     }
 }
 
-impl Default for StatusBar {
+impl<M> Default for StatusBar<M> {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl<M> WidgetImpl<M> for StatusBar {
+impl<M: 'static> WidgetImpl<M> for StatusBar<M> {
     fn base(&self) -> &Base {
         &self.base
     }
@@ -348,6 +455,7 @@ impl<M> WidgetImpl<M> for StatusBar {
             None => self
                 .panels
                 .iter()
+                .filter(|p| p.visible)
                 .map(|p| p.text.as_str())
                 .collect::<Vec<_>>()
                 .join(" "),
@@ -407,12 +515,25 @@ impl<M> WidgetImpl<M> for StatusBar {
         let inset = metrics.status_text_left;
         if let Some(text) = &self.simple {
             let r = rects[0].translate(rect.origin());
-            Self::paint_text(cx, r, text, Alignment::Left, inset, text_color, themed);
+            Self::paint_text(
+                cx,
+                r,
+                text,
+                Alignment::Left,
+                inset,
+                text_color,
+                themed,
+                false,
+            );
         } else {
-            for (i, (panel, r)) in self.panels.iter().zip(rects).enumerate() {
+            let mut first_visible = true;
+            for (panel, r) in self.panels.iter().zip(rects) {
+                if !panel.visible {
+                    continue;
+                }
                 let r = r.translate(rect.origin());
                 if themed && panel.bevel == PanelBevel::Lowered {
-                    if i > 0 {
+                    if !first_visible {
                         let sep = Rect::new(r.x - metrics.status_gap, r.y, 2, r.height);
                         cx.nine_slice_named("StatusBar.PanelSeparator.Normal", sep);
                     }
@@ -423,14 +544,21 @@ impl<M> WidgetImpl<M> for StatusBar {
                         PanelBevel::None => {}
                     }
                 }
+                first_visible = false;
+                let color = if panel.link {
+                    cx.scheme.link
+                } else {
+                    text_color
+                };
                 Self::paint_text(
                     cx,
                     r,
                     &panel.text,
                     panel.alignment,
                     inset,
-                    text_color,
+                    color,
                     themed,
+                    panel.link && self.base.enabled,
                 );
             }
         }
@@ -461,9 +589,68 @@ impl<M> WidgetImpl<M> for StatusBar {
             }
         }
     }
+
+    fn pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {
+        if !self.base.enabled {
+            return;
+        }
+        let rects = self.panel_rects(self.base.bounds.size(), &cx.metrics, |text| {
+            crate::text::measure(cx.font(), text, cx.style).width
+        });
+        let hit = rects.iter().enumerate().find_map(|(index, rect)| {
+            (self.panels[index].visible
+                && self.panels[index].link
+                && self.on_panel_click.is_some()
+                && rect.contains(event.position))
+            .then_some(index)
+        });
+        if self.hovered != hit {
+            self.hovered = hit;
+            cx.request_redraw();
+        }
+        match event.kind {
+            PointerKind::Down => {
+                self.held = hit;
+            }
+            PointerKind::Up => {
+                let held = self.held.take();
+                if event.inside && held.is_some() && held == hit {
+                    if let Some(index) = hit
+                        && let Some(handler) = self.on_panel_click.as_ref()
+                    {
+                        let message = handler(index);
+                        cx.emit(message);
+                    }
+                }
+            }
+            PointerKind::Leave => {
+                self.held = None;
+                if self.hovered.is_some() {
+                    self.hovered = None;
+                    cx.request_redraw();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn cursor(&self, point: Point) -> crate::widget::Cursor {
+        if self.base.enabled && self.on_panel_click.is_some() {
+            let rects =
+                self.panel_rects(self.base.bounds.size(), &ThemeMetrics::default(), |text| {
+                    text.chars().count() as i32 * 8
+                });
+            if rects.iter().enumerate().any(|(index, rect)| {
+                self.panels[index].visible && self.panels[index].link && rect.contains(point)
+            }) {
+                return crate::widget::Cursor::Hand;
+            }
+        }
+        crate::widget::Cursor::Arrow
+    }
 }
 
-impl<M> Widget<M> for StatusBar {}
+impl<M: 'static> Widget<M> for StatusBar<M> {}
 
 /// The part of a status bar of `size` that resizes the window: the bottom-right 17×17.
 pub(crate) fn grip_area(size: Size) -> Rect {
@@ -481,7 +668,7 @@ mod tests {
 
     #[test]
     fn panels_sit_two_pixels_apart_and_the_last_stretches() {
-        let bar = StatusBar::new()
+        let bar = StatusBar::<()>::new()
             .panel(StatusPanel::new("a").width(240))
             .panel(StatusPanel::new("b").width(80))
             .panel(StatusPanel::new("c"));
@@ -499,7 +686,7 @@ mod tests {
 
     #[test]
     fn springs_share_the_width_left_by_fixed_and_auto_panels() {
-        let bar = StatusBar::new()
+        let bar = StatusBar::<()>::new()
             .panel(StatusPanel::new("spring").spring())
             .panel(StatusPanel::new("auto").auto_width())
             .panel(StatusPanel::new("fixed").width(100));
@@ -522,7 +709,7 @@ mod tests {
 
     #[test]
     fn springs_follow_a_resize_while_the_fixed_panels_stay_put() {
-        let bar = StatusBar::new()
+        let bar = StatusBar::<()>::new()
             .panel(StatusPanel::new("message").spring())
             .panel(StatusPanel::new("Ln 1, Col 1").width(150))
             .panel(StatusPanel::new("INS").width(44));
@@ -540,8 +727,22 @@ mod tests {
     }
 
     #[test]
+    fn hidden_panels_take_no_space_and_visible_ones_close_the_gap() {
+        let bar = StatusBar::<()>::new()
+            .panel(StatusPanel::new("a").width(100))
+            .panel(StatusPanel::new("hidden").width(80).visible(false))
+            .panel(StatusPanel::new("b").width(100))
+            .panel(StatusPanel::new("c").spring());
+        let rects = bar.panel_rects(Size::new(500, 20), &ThemeMetrics::default(), |_| 0);
+        assert_eq!(rects[0], Rect::new(0, 4, 100, 16));
+        assert_eq!(rects[1], Rect::new(0, 4, 0, 16));
+        assert_eq!(rects[2], Rect::new(102, 4, 98, 16));
+        assert_eq!(rects[3], Rect::new(202, 4, 298, 16));
+    }
+
+    #[test]
     fn the_last_panel_can_be_auto_or_a_spring() {
-        let auto = StatusBar::new()
+        let auto = StatusBar::<()>::new()
             .panel(StatusPanel::new("a").width(100))
             .panel(StatusPanel::new("last").auto_width());
         let rects = auto.panel_rects(Size::new(500, 20), &ThemeMetrics::default(), |_| 30);
@@ -551,7 +752,7 @@ mod tests {
             Rect::new(102, 4, 34, 16),
             "text + 2×2, not the rest"
         );
-        let spring = StatusBar::new()
+        let spring = StatusBar::<()>::new()
             .panel(StatusPanel::new("a").width(100))
             .panel(StatusPanel::new("last").spring());
         let rects = spring.panel_rects(Size::new(500, 20), &ThemeMetrics::default(), |_| 0);

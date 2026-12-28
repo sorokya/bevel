@@ -912,7 +912,7 @@ pub struct Workbench {
     properties: Handle<PropertyGrid<Msg>>,
     object_box: Handle<ComboBox<Msg>>,
     sort_bar: Handle<ToolBar<Msg>>,
-    status: Handle<StatusBar>,
+    status: Handle<StatusBar<Msg>>,
     components: Vec<Component>,
     /// The component model as created, for the "changed" bold attributes.
     defaults: Vec<Component>,

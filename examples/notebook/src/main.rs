@@ -158,7 +158,7 @@ impl ThemeChoice {
 pub struct Notebook {
     pub main: FormId,
     pub host: Handle<MdiHost<Msg>>,
-    pub status: Handle<StatusBar>,
+    pub status: Handle<StatusBar<Msg>>,
     pub toolbar: Handle<ToolBar<Msg>>,
     pub docs: Vec<Document>,
     next_document: usize,

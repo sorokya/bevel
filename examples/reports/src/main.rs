@@ -688,7 +688,7 @@ struct Preview {
     form: FormId,
     workspace: Handle<Canvas<Msg>>,
     page_view: Handle<Viewport<Msg, PageRenderer>>,
-    status: Handle<StatusBar>,
+    status: Handle<StatusBar<Msg>>,
     page: usize,
     zoom: Zoom,
     /// The scroll box's viewport at opening; Zoom to fit uses it.
@@ -997,7 +997,7 @@ pub struct Reports {
     tree: Handle<TreeView<Msg>>,
     properties: Handle<PropertyGrid<Msg>>,
     page: Handle<Canvas<Msg>>,
-    status: Handle<StatusBar>,
+    status: Handle<StatusBar<Msg>>,
     theme: ThemeChoice,
     report_font: bevel::Font,
     revision: u64,

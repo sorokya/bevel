@@ -786,7 +786,7 @@ pub struct Ide {
     outline_timer: Option<TimerId>,
     rename_dialog: Option<RenameDialog>,
     messages: Handle<ListView<Msg>>,
-    status: Handle<StatusBar>,
+    status: Handle<StatusBar<Msg>>,
     inspector_box: Handle<ComboBox<Msg>>,
     inspector_pages: Handle<PageControl<Msg>>,
     properties: Handle<PropertyGrid<Msg>>,

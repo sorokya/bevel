@@ -159,7 +159,7 @@ struct Compose {
     cc: Handle<Edit<Msg>>,
     subject: Handle<Edit<Msg>>,
     body: Handle<Memo<Msg>>,
-    status: Handle<StatusBar>,
+    status: Handle<StatusBar<Msg>>,
     priority: Priority,
     attachment: Option<&'static str>,
 }
@@ -196,7 +196,7 @@ pub struct Mail {
     title: Handle<Canvas<Msg>>,
     header: Handle<Canvas<Msg>>,
     preview: Handle<Memo<Msg>>,
-    status: Handle<StatusBar>,
+    status: Handle<StatusBar<Msg>>,
     messages: Vec<Message>,
     folder: Folder,
     /// The column and whether it is ascending. Received descending is the default.

@@ -145,7 +145,7 @@ struct Mapper {
     zoom_bar: Handle<TrackBar<Msg>>,
     hbar: Handle<ScrollBar<Msg>>,
     vbar: Handle<ScrollBar<Msg>>,
-    status: Handle<StatusBar>,
+    status: Handle<StatusBar<Msg>>,
 }
 
 fn main_menu(grid: bool, animate: bool) -> Menu<Msg> {

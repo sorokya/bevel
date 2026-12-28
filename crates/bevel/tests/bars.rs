@@ -31,6 +31,7 @@ enum Msg {
     Copy,
     Align(u8),
     View(u8),
+    Panel(usize),
 }
 
 struct Bars {
@@ -38,7 +39,7 @@ struct Bars {
     form: FormId,
     raised: Handle<ToolBar<Msg>>,
     flat: Handle<ToolBar<Msg>>,
-    status: Handle<StatusBar>,
+    status: Handle<StatusBar<Msg>>,
 }
 
 fn icons() -> ImageList {
@@ -295,4 +296,59 @@ fn disabled_images_emboss_in_classic() {
         highlight > 100 && shadow > 100,
         "the emboss uses the highlight ({highlight}) and shadow ({shadow})"
     );
+}
+
+/// A status bar with a clickable link panel and a hidden panel between fixed panels.
+struct LinkBar {
+    status: Handle<StatusBar<Msg>>,
+    log: Vec<Msg>,
+}
+
+impl Application for LinkBar {
+    type Message = Msg;
+
+    fn init(ui: &mut Ui<Msg>) -> Self {
+        ui.set_font(bevel::Font::from_bytes(FONT).expect("the bundled font is valid"));
+        let mut form = ui.form().caption("Links").position(4, 4).size(300, 80);
+        let status = form.add(
+            StatusBar::new()
+                .on_panel_click(Msg::Panel)
+                .panel(StatusPanel::new("Done").width(100))
+                .panel(StatusPanel::new("Hidden").width(90).visible(false))
+                .panel(StatusPanel::new("Open Report").width(110).link(true))
+                .panel(StatusPanel::new("Right").width(80)),
+        );
+        LinkBar {
+            status,
+            log: Vec::new(),
+        }
+    }
+
+    fn update(&mut self, message: Msg, _ui: &mut Ui<Msg>) {
+        self.log.push(message);
+    }
+}
+
+#[test]
+fn status_bar_link_panels_are_clickable_and_hidden_panels_take_no_space() {
+    let mut h = Harness::<LinkBar>::new(320, 120).expect("a GPU adapter");
+    let status = h.app().status;
+    let rect = h.widget_rect(status).unwrap();
+    // First panel 0..100, hidden panel skipped, link panel 102..210 (fixed minus gap),
+    // last fixed panel stretches from 212 to the end.
+    let link_point = Point::new(rect.x + 150, rect.y + 12);
+    h.pointer_move(link_point);
+    assert_eq!(h.cursor(), bevel::Cursor::Hand);
+    h.click(link_point);
+    assert_eq!(h.app().log, [Msg::Panel(2)]);
+    // The hidden panel's old position now belongs to the link panel; no extra gap shows.
+    h.click(Point::new(rect.x + 80, rect.y + 12));
+    assert_eq!(
+        h.app().log,
+        [Msg::Panel(2)],
+        "hidden panel is not clickable"
+    );
+    // The plain panel on the right does not emit a click.
+    h.click(Point::new(rect.right() - 20, rect.y + 12));
+    assert_eq!(h.app().log, [Msg::Panel(2)]);
 }
