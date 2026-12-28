@@ -1795,6 +1795,11 @@ impl<M: Send + 'static> Ui<M> {
             return;
         };
         if let Some(widget) = downcast_mut::<M, crate::DockPanel>(&mut *entry.widget) {
+            if widget.title() == title {
+                // A repeated title must not invalidate the form and force a
+                // full relayout while the user types in a record field.
+                return;
+            }
             widget.set_title(title);
         }
         let form = entry.form;
