@@ -24,6 +24,7 @@ const THUMB_WIDTH: i32 = 11;
 /// From the client edge to the groove's ends, along the bar.
 const CHANNEL_INSET: i32 = 8;
 /// From the client edge to the first and last ticks (the thumb's middle at min and max).
+#[cfg(test)]
 const TICK_INSET: i32 = CHANNEL_INSET + THUMB_WIDTH / 2;
 /// How often a click held on the groove pages (Wine's comctl32; Windows is unmeasured).
 const REPEAT: Duration = Duration::from_millis(500);
@@ -67,6 +68,10 @@ pub struct TrackBar<M> {
     frequency: i32,
     ticks: TickMarks,
     wide: bool,
+    /// Compact 12-pixel thumb and 5-pixel end insets for tight panels.
+    compact: bool,
+    /// Value restored by a double-click, when set.
+    default_position: Option<i32>,
     pressed: Option<Press>,
     /// The pointer is over the thumb, for the XP hot look.
     hovered: bool,
@@ -123,6 +128,8 @@ impl<M: 'static> TrackBar<M> {
             frequency: 1,
             ticks: TickMarks::default(),
             wide: true,
+            compact: false,
+            default_position: None,
             pressed: None,
             hovered: false,
             pointer: Point::default(),
@@ -176,6 +183,22 @@ impl<M: 'static> TrackBar<M> {
         self
     }
 
+    /// A small track bar for compact panels: a 12-pixel thumb, 5-pixel end
+    /// insets and no tick marks (the caller can still set ticks afterwards).
+    pub fn compact(mut self) -> Self {
+        self.compact = true;
+        self.wide = false;
+        self.ticks = TickMarks::None;
+        self
+    }
+
+    /// Value a double-click on the bar resets to (`on_change` fires when it
+    /// moves).
+    pub fn default_position(mut self, position: i32) -> Self {
+        self.default_position = Some(position);
+        self
+    }
+
     /// Sends `message(position)` whenever the user moves the thumb, while dragging too.
     pub fn on_change(mut self, message: impl Fn(i32) -> M + 'static) -> Self {
         self.on_change = Some(Box::new(message));
@@ -206,7 +229,21 @@ impl<M: 'static> TrackBar<M> {
 
     /// The thumb's length across the bar: VCL fixes it at 20; Win32's default is 21.
     fn thumb_length(&self) -> i32 {
-        if self.wide { 20 } else { 21 }
+        if self.compact {
+            12
+        } else if self.wide {
+            20
+        } else {
+            21
+        }
+    }
+
+    fn channel_inset(&self) -> i32 {
+        if self.compact { 5 } else { CHANNEL_INSET }
+    }
+
+    fn tick_inset(&self) -> i32 {
+        self.channel_inset() + THUMB_WIDTH / 2
     }
 
     /// The bar's length along its groove.
@@ -235,8 +272,9 @@ impl<M: 'static> TrackBar<M> {
 
     /// The thumb's leading edge along the bar.
     fn thumb_along(&self) -> i32 {
-        let travel = self.length() - 2 * CHANNEL_INSET - THUMB_WIDTH;
-        self.place(self.position, CHANNEL_INSET, travel.max(0))
+        let inset = self.channel_inset();
+        let travel = self.length() - 2 * inset - THUMB_WIDTH;
+        self.place(self.position, inset, travel.max(0))
     }
 
     /// The thumb's edge across the bar, nearest the client edge.
@@ -289,12 +327,8 @@ impl<M: 'static> TrackBar<M> {
         } else {
             (top + 8, 4)
         };
-        self.rect(
-            CHANNEL_INSET,
-            across,
-            self.length() - 2 * CHANNEL_INSET,
-            thickness,
-        )
+        let inset = self.channel_inset();
+        self.rect(inset, across, self.length() - 2 * inset, thickness)
     }
 
     /// The values that get a tick: the first, the last, and every `frequency` between.
@@ -316,11 +350,12 @@ impl<M: 'static> TrackBar<M> {
 
     /// The position whose thumb starts at `along`.
     fn position_at(&self, along: i32) -> i32 {
-        let travel = self.length() - 2 * CHANNEL_INSET - THUMB_WIDTH;
+        let inset = self.channel_inset();
+        let travel = self.length() - 2 * inset - THUMB_WIDTH;
         if travel <= 0 {
             return self.min;
         }
-        let offset = i64::from(along - CHANNEL_INSET) * i64::from(self.span());
+        let offset = i64::from(along - inset) * i64::from(self.span());
         let value = (offset * 2 + i64::from(travel)).div_euclid(2 * i64::from(travel));
         (self.min + value as i32).clamp(self.min, self.max)
     }
@@ -395,11 +430,12 @@ impl<M: 'static> TrackBar<M> {
         let thumb_across = self.thumb_across();
         let length = self.thumb_length();
         let values = self.tick_values();
-        let travel = self.length() - 2 * TICK_INSET - 1;
+        let tick_inset = self.tick_inset();
+        let travel = self.length() - 2 * tick_inset - 1;
         // XP's theme metric makes each tick a single dot; Classic falls back to 3 px marks.
         let len = cx.metrics().track_tick_length.max(1);
         for value in &values {
-            let along = self.place(*value, TICK_INSET, travel);
+            let along = self.place(*value, tick_inset, travel);
             if matches!(self.ticks, TickMarks::BottomRight | TickMarks::Both) {
                 let start = thumb_across + length + 1;
                 let rect = self.rect(along, start, 1, len).translate(origin);
@@ -457,9 +493,10 @@ impl<M: 'static> TrackBar<M> {
         let thumb_across = self.thumb_across();
         let length = self.thumb_length();
         let values = self.tick_values();
-        let travel = self.length() - 2 * TICK_INSET - 1;
+        let tick_inset = self.tick_inset();
+        let travel = self.length() - 2 * tick_inset - 1;
         for value in &values {
-            let along = self.place(*value, TICK_INSET, travel);
+            let along = self.place(*value, tick_inset, travel);
             if matches!(self.ticks, TickMarks::BottomRight | TickMarks::Both) {
                 let start = thumb_across + length + 1;
                 let rect = self.rect(along, start, 1, 2).translate(origin);
@@ -651,6 +688,12 @@ impl<M: 'static> WidgetImpl<M> for TrackBar<M> {
         }
         match event.kind {
             PointerKind::Down => {
+                if event.clicks >= 2
+                    && let Some(position) = self.default_position
+                {
+                    self.move_to(position, cx);
+                    return;
+                }
                 let thumb = self.thumb_rect();
                 if thumb.contains(event.position) {
                     let grab = self.along(event.position) - self.thumb_along();
@@ -663,9 +706,10 @@ impl<M: 'static> WidgetImpl<M> for TrackBar<M> {
                 let across = self.across(event.position);
                 let along = self.along(event.position);
                 let thumb_across = self.thumb_across();
+                let inset = self.channel_inset();
                 let in_band = (thumb_across..thumb_across + self.thumb_length()).contains(&across)
                     && (self.along(channel.origin())
-                        ..self.along(channel.origin()) + self.length() - 2 * CHANNEL_INSET)
+                        ..self.along(channel.origin()) + self.length() - 2 * inset)
                         .contains(&along);
                 if in_band {
                     let direction = if along < self.thumb_along() { -1 } else { 1 };
@@ -780,6 +824,22 @@ mod tests {
             );
             assert_eq!(b.position_at(b.thumb_along()), v);
         }
+    }
+
+    #[test]
+    fn compact_bar_fits_a_panel_row_and_double_click_resets() {
+        let bar: TrackBar<()> = TrackBar::horizontal()
+            .compact()
+            .range(10, 100)
+            .position(35)
+            .default_position(35);
+        assert_eq!(bar.thumb_length(), 12);
+        assert_eq!(bar.channel_inset(), 5);
+        assert_eq!(bar.tick_inset(), 10);
+        assert!(bar.thumb_rect().bottom() <= 16);
+        let rows = thumb_rows(bar.ticks, bar.thumb_length());
+        assert_eq!(rows.len(), 12);
+        assert!(rows.iter().all(|row| row.len() == THUMB_WIDTH as usize));
     }
 
     #[test]
