@@ -1876,6 +1876,16 @@ impl<A: Application> Runner<A> {
             }
             WindowEvent::ModifiersChanged(modifiers) => {
                 host.modifiers = input::from_winit_modifiers(modifiers.state());
+                let state = host.modifiers;
+                let point = host.pointer;
+                self.ui.pointer_modifiers_changed(state);
+                if let Some(host) = self.hosts.get_mut(&window_id)
+                    && let Some(point) = point
+                {
+                    let cursor = host_cursor(&self.ui, host, point);
+                    host.set_cursor(cursor);
+                    host.window.request_redraw();
+                }
             }
             WindowEvent::KeyboardInput { event, .. } => {
                 log::trace!(
@@ -2346,6 +2356,22 @@ impl<A: Application> Runner<A> {
         if let Some(form) = host.active_form(&self.ui) {
             self.ui.key_event(form, event);
         }
+        if matches!(
+            event.key,
+            crate::input::Key::Control
+                | crate::input::Key::Shift
+                | crate::input::Key::Alt
+                | crate::input::Key::Super
+        ) {
+            self.ui.pointer_modifiers_changed(event.modifiers);
+            if let Some(host) = self.hosts.get_mut(&window_id)
+                && let Some(point) = host.pointer
+            {
+                let cursor = host_cursor(&self.ui, host, point);
+                host.set_cursor(cursor);
+                host.window.request_redraw();
+            }
+        }
     }
 
     /// Reads the clipboard now so a context menu's Paste item can be enabled from it. The
@@ -2703,6 +2729,7 @@ impl<A: Application> Runner<A> {
             return;
         };
         host.pointer = None;
+        host.set_cursor(Cursor::Arrow);
         if host.hot_caption.take().is_some() {
             host.window.request_redraw();
         }

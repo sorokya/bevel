@@ -1455,6 +1455,14 @@ pub(crate) mod sealed {
         fn key(&mut self, _event: &KeyEvent, _cx: &mut EventCx<'_, M>) -> bool {
             false
         }
+        /// The modifier keys held changed on the window, for the hovered widget (hover
+        /// feedback that depends on Ctrl, Alt or Shift). Widgets normally ignore this.
+        fn modifiers_changed(
+            &mut self,
+            _modifiers: crate::input::Modifiers,
+            _cx: &mut EventCx<'_, M>,
+        ) {
+        }
         /// Typed text (only for widgets that want characters).
         fn text(&mut self, _text: &str, _cx: &mut EventCx<'_, M>) {}
         /// IME composition text, empty when it ends.

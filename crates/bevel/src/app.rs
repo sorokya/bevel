@@ -3983,6 +3983,17 @@ impl<M: Send + 'static> Ui<M> {
             .min()
     }
 
+    /// Tells the hovered widget that the modifier keys changed (Ctrl hover links, for
+    /// example), without changing focus or the pointer.
+    pub(crate) fn pointer_modifiers_changed(&mut self, modifiers: crate::input::Modifiers) {
+        let Some(widget) = self.hovered_widget else {
+            return;
+        };
+        if self.widgets.contains_key(widget) {
+            self.with_widget(widget, |widget, cx| widget.modifiers_changed(modifiers, cx));
+        }
+    }
+
     /// Sends the form's context-menu message for `point` (client coordinates). Returns
     /// whether the app has a handler; when it doesn't, a widget's own or built-in menu is
     /// used.
