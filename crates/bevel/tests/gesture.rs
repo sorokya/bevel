@@ -1,5 +1,5 @@
-//! The shared touchpad scroll/pinch helper: tiny deltas accumulate into zoom steps and
-//! plain two-finger scroll stays a pan.
+//! The shared touchpad scroll/pinch helper: tiny deltas accumulate into zoom steps,
+//! plain scroll pans by default and zooms on views configured with `scroll_zooms(true)`.
 
 use bevel::{GesturePhase, Modifiers, MouseKind, ScrollSource, ScrollZoom, ScrollZoomAction};
 
@@ -65,20 +65,21 @@ fn ctrl_touchpad_scroll_and_pinch_accumulate_into_few_zoom_steps() {
 }
 
 #[test]
-fn plain_two_finger_scroll_pans_while_wheel_pixels_zoom_only_for_the_map_style() {
+fn plain_scroll_pans_by_default_and_zooms_with_scroll_zooms() {
     let mut touchpad = ScrollZoom::new();
     assert_eq!(
         touchpad.handle(wheel(3.0, -8.0, ScrollSource::Touchpad), Modifiers::NONE),
         ScrollZoomAction::Pan { x: 3.0, y: -8.0 }
     );
     // A high-resolution physical wheel scrolls the view by default...
-    let mut preview = ScrollZoom::new();
+    let mut view = ScrollZoom::new();
     assert_eq!(
-        preview.handle(wheel(0.0, -8.0, ScrollSource::Wheel), Modifiers::NONE),
+        view.handle(wheel(0.0, -8.0, ScrollSource::Wheel), Modifiers::NONE),
         ScrollZoomAction::Pan { x: 0.0, y: -8.0 }
     );
-    // ...or zooms on a map-style view when configured.
-    let mut map = ScrollZoom::new().wheel_pixels_zoom(true);
+
+    // ...or zooms on a view without scroll bars when configured.
+    let mut map = ScrollZoom::new().scroll_zooms(true);
     assert_eq!(
         map.handle(wheel(0.0, -8.0, ScrollSource::Wheel), Modifiers::NONE),
         ScrollZoomAction::None
@@ -87,9 +88,19 @@ fn plain_two_finger_scroll_pans_while_wheel_pixels_zoom_only_for_the_map_style()
         map.handle(wheel(0.0, -7.0, ScrollSource::Wheel), Modifiers::NONE),
         ScrollZoomAction::Zoom { steps: 1 }
     );
-    // Touchpad plain scroll still pans on the map-style view.
+    // Plain touchpad scroll zooms too, with the same sign as the map/Paint wheel:
+    // negative y (towards the user) zooms in, positive y zooms out.
     assert_eq!(
-        map.handle(wheel(2.0, 4.0, ScrollSource::Touchpad), Modifiers::NONE),
-        ScrollZoomAction::Pan { x: 2.0, y: 4.0 }
+        map.handle(wheel(2.0, 15.0, ScrollSource::Touchpad), Modifiers::NONE),
+        ScrollZoomAction::Zoom { steps: -1 }
+    );
+    assert_eq!(
+        map.handle(wheel(2.0, -30.0, ScrollSource::Touchpad), Modifiers::NONE),
+        ScrollZoomAction::Zoom { steps: 2 }
+    );
+    // Ctrl+scroll still zooms on a default scroll-bar view.
+    assert_eq!(
+        touchpad.handle(wheel(0.0, -15.0, ScrollSource::Touchpad), Modifiers::CTRL),
+        ScrollZoomAction::Zoom { steps: 1 }
     );
 }

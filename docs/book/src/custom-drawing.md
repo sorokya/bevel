@@ -51,9 +51,10 @@ Canvas and Viewport take those smooth/gesture events directly instead of accumul
 into lines, and fall back to wheel lines when no handler is set.
 
 For a zoomable view, use the shared `ScrollZoom` helper instead of handling tiny deltas one
-by one: it accumulates Ctrl+scroll and pinch deltas into whole `Zoom { steps }` actions,
-keeps plain two-finger scroll as `Pan { x, y }`, and lets map-style views zoom smooth
-physical-wheel scroll with `ScrollZoom::new().wheel_pixels_zoom(true)`.
+by one: it accumulates Ctrl+scroll and pinch deltas into whole `Zoom { steps }` actions and
+leaves plain smooth scroll as `Pan { x, y }` by default (for views with scroll bars). A view
+with no scroll bars can make plain smooth scroll zoom by configuring
+`ScrollZoom::new().scroll_zooms(true)`; Ctrl+scroll and pinch always zoom.
 
 The pointer shape over a canvas comes from `Cursor` (`Arrow`, `Text`, `Hand`, `Crosshair`,
 `Move`, `Grab`, `Grabbing`, resize shapes…). Set it before layout with `.cursor(Cursor::Crosshair)`
