@@ -310,6 +310,7 @@ mod error;
 mod font_dialog;
 mod frame;
 mod geometry;
+mod gesture;
 mod image;
 mod input;
 mod keyboard;
@@ -350,10 +351,11 @@ pub use error::{Error, ErrorKind};
 pub use font_dialog::{FontChoice, FontDialog, FontFamily};
 pub use frame::BorderStyle;
 pub use geometry::{Point, Rect, Size};
+pub use gesture::{ScrollZoom, ScrollZoomAction};
 pub use image::{Image, ImageList};
 pub use input::{
     GesturePhase, Key, KeyEvent, LockKeyState, LockKeys, Modifiers, MouseButton, MouseButtons,
-    MouseEvent, MouseKind,
+    MouseEvent, MouseKind, ScrollSource,
 };
 pub use menu::{Menu, MenuBarButton, MenuBarButtonKind, MenuItem, Shortcut};
 pub use platform::run;

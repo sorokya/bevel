@@ -31,6 +31,28 @@ widget's paste callback.
 Widgets that draw their own text on a `Canvas` use the same two calls; a custom widget menu
 is covered in [keyboard, focus and text input](keyboard.md).
 
+### Pictures
+
+The same clipboard also carries one RGBA picture (`bevel::Image`):
+
+```rust,ignore
+// Copy a picture out to another program.
+ui.set_clipboard_image(picture);
+
+// Paste a picture from another program (or from the last copy).
+if let Some(picture) = ui.clipboard_image() {
+    // ...
+}
+```
+
+`set_clipboard_image` queues the picture; the platform writes it out after `update` returns.
+On Linux it is PNG on the clipboard (X11 and Wayland), on macOS an `NSImage` and on Windows
+`CF_DIB`/`CF_BITMAP`, all through `arboard`. `clipboard_image` reads the clipboard right away
+on desktop platforms; on the web it returns the last picture copied through the UI because the
+browser clipboard is asynchronous. The headless harness keeps its clipboard in memory:
+`Harness::clipboard_image`/`set_clipboard_image` read and write it without touching the
+desktop.
+
 ## Files dropped from the OS
 
 A `DroppedFile` is either a path on the desktop or a name and bytes in the browser:
