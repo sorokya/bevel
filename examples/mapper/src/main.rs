@@ -603,7 +603,7 @@ impl Mapper {
             }
             // A touchpad's smooth two-finger scroll: pan by the fractional logical pixels, or
             // zoom with Ctrl held as the wheel does.
-            MouseKind::WheelPixels { x, y } => {
+            MouseKind::WheelPixels { x, y, .. } => {
                 if event.modifiers.ctrl {
                     let sign = if y < 0.0 {
                         1

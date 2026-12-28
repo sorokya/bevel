@@ -2,8 +2,10 @@
 //! events delivered to the app as messages.
 
 use std::{
+    cell::RefCell,
     collections::{HashMap, HashSet, VecDeque},
     ops::{Index, IndexMut},
+    rc::Rc,
     sync::{Arc, Mutex},
 };
 
@@ -144,6 +146,14 @@ pub struct Ui<M> {
     pub(crate) clipboard_has_text: bool,
     /// The last clipboard text the UI copied, wrote or read (empty when unknown).
     pub(crate) clipboard_text: String,
+    /// A picture the UI put on the clipboard; the platform writes it out after this update.
+    pub(crate) clipboard_image_out: Option<Image>,
+    /// The last clipboard picture the UI copied, wrote or read.
+    pub(crate) clipboard_image: Option<Image>,
+    /// Whether the clipboard had a picture when the UI last read or wrote it.
+    pub(crate) clipboard_has_image: bool,
+    /// The platform clipboard, shared with [`Ui`] so a picture can be read on demand.
+    pub(crate) clipboard: Rc<RefCell<crate::platform::clipboard::Clipboard>>,
     /// A widget that asked for the clipboard's text.
     pub(crate) paste_request: Option<WidgetId>,
     /// The caret moved or the focus changed: restart the caret blink and update the IME.
@@ -516,6 +526,10 @@ impl<M: Send + 'static> Ui<M> {
             clipboard_out: None,
             clipboard_has_text: false,
             clipboard_text: String::new(),
+            clipboard_image_out: None,
+            clipboard_image: None,
+            clipboard_has_image: false,
+            clipboard: Rc::new(RefCell::new(crate::platform::clipboard::Clipboard::system())),
             paste_request: None,
             caret_moved: false,
             lock_keys: LockKeys::default(),
@@ -638,6 +652,34 @@ impl<M: Send + 'static> Ui<M> {
         self.clipboard_has_text = !text.is_empty();
         self.clipboard_text = text.clone();
         self.clipboard_out = Some(text);
+        self.clipboard_has_image = false;
+        self.clipboard_image = None;
+    }
+
+    /// Puts an RGBA picture on the system clipboard (the platform writes it out after this
+    /// update). The picture is copied pixel for pixel on desktop platforms.
+    pub fn set_clipboard_image(&mut self, image: Image) {
+        self.clipboard_has_image = true;
+        self.clipboard_image = Some(image.clone());
+        self.clipboard_image_out = Some(image);
+        self.clipboard_has_text = false;
+        self.clipboard_text.clear();
+    }
+
+    /// The clipboard's picture, if it has one that can be read right now. On the web the
+    /// clipboard is asynchronous, so this returns the last picture copied through the UI.
+    pub fn clipboard_image(&mut self) -> Option<Image> {
+        let image = self.clipboard.borrow_mut().get_image();
+        self.clipboard_has_image = image.is_some();
+        if image.is_some() {
+            self.clipboard_image = image.clone();
+        }
+        image
+    }
+
+    /// Whether the clipboard had a picture when the UI last read or wrote it.
+    pub fn clipboard_has_image(&self) -> bool {
+        self.clipboard_has_image
     }
 
     /// The clipboard text last copied, written or read through the UI (empty when unknown).
@@ -2956,6 +2998,37 @@ impl<M: Send + 'static> Ui<M> {
     /// Lays `form` out again now, without waiting for the next platform update. Apps
     /// call this after programmatically activating a dock panel so the newly shown
     /// widgets can receive focus immediately.
+    /// Outer size that gives `form` a client area of `width × height` under the current
+    /// theme, scheme and font.
+    fn outer_size_for_client(&self, form: FormId, width: i32, height: i32) -> (i32, i32) {
+        let font = self.ui_font().cloned();
+        let style = self.ui_text_style();
+        let Some(form_state) = self.forms.get(form) else {
+            return (width, height);
+        };
+        let probe = Size::new(width.max(1), height.max(1));
+        let client = form_state.client_size_for_theme(
+            probe,
+            &self.scheme,
+            self.theme.as_ref(),
+            font.as_ref(),
+            style,
+        );
+        (
+            width.max(1) + (width.max(1) - client.width).max(0),
+            height.max(1) + (height.max(1) - client.height).max(0),
+        )
+    }
+
+    /// Sizes `form` so its client area is `width × height`, without changing the widget
+    /// bounds laid out inside it.
+    pub fn set_form_client_size(&mut self, form: FormId, width: i32, height: i32) {
+        let (outer_w, outer_h) = self.outer_size_for_client(form, width, height);
+        self.set_form_size(form, outer_w, outer_h);
+        self.relayout(form);
+    }
+
+    /// Lays out `form` again for its current outer size (for example after a theme change).
     pub fn relayout(&mut self, form: FormId) {
         let Some(f) = self.forms.get(form) else {
             return;
@@ -2970,6 +3043,30 @@ impl<M: Send + 'static> Ui<M> {
             style,
         );
         self.ensure_layout(form, client);
+    }
+
+    /// The direct child widgets of `form` that are currently shown, with their accessible
+    /// names and rectangles relative to the form's client area, in creation order.
+    pub fn form_child_rects(&self, form: FormId) -> Vec<(String, Rect)> {
+        let Some(form_state) = self.forms.get(form) else {
+            return Vec::new();
+        };
+        form_state
+            .children
+            .iter()
+            .filter_map(|id| {
+                let entry = self.widgets.get(*id)?;
+                if !self.is_shown(*id) {
+                    return None;
+                }
+                let base = entry.widget.base();
+                let name = base
+                    .accessible_name
+                    .clone()
+                    .unwrap_or_else(|| entry.widget.accessible_info().name);
+                Some((name, entry.rect))
+            })
+            .collect()
     }
 
     /// Moves the focus to the first tab stop inside `container`, in its current tab
@@ -4034,6 +4131,8 @@ impl<M: Send + 'static> Ui<M> {
             self.clipboard_has_text = !copy.is_empty();
             self.clipboard_text = copy.clone();
             self.clipboard_out = Some(copy);
+            self.clipboard_has_image = false;
+            self.clipboard_image = None;
         }
         if paste {
             self.paste_request = Some(id);
@@ -4448,6 +4547,15 @@ impl<M: Send + 'static> FormBuilder<'_, M> {
             }
         }
         self
+    }
+
+    /// Sets the outer size so the client area (where widget bounds live) is
+    /// `width × height`, following the active theme's frame and caption sizes. Unlike
+    /// [`size`](Self::size), this keeps fixed-layout dialogs inside the window at any font
+    /// or theme.
+    pub fn client_size(self, width: i32, height: i32) -> Self {
+        let (outer_w, outer_h) = self.ui.outer_size_for_client(self.id, width, height);
+        self.size(outer_w, outer_h)
     }
 
     /// Adds a widget to the form. Its bounds are relative to the form's client area.

@@ -296,10 +296,11 @@ impl<M: 'static, R: ViewportRenderer> WidgetImpl<M> for Viewport<M, R> {
         &mut self,
         dx: f64,
         dy: f64,
+        source: crate::input::ScrollSource,
         modifiers: Modifiers,
         cx: &mut EventCx<'_, M>,
     ) -> bool {
-        self.input.pixel_scroll(dx, dy, modifiers, cx)
+        self.input.pixel_scroll(dx, dy, source, modifiers, cx)
     }
 
     fn zoom(

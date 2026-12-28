@@ -8,7 +8,7 @@
 
 #[cfg(all(feature = "accessibility", not(target_arch = "wasm32")))]
 pub(crate) mod a11y;
-mod clipboard;
+pub(crate) mod clipboard;
 #[cfg(not(target_arch = "wasm32"))]
 mod dev;
 #[cfg(not(target_arch = "wasm32"))]
@@ -502,7 +502,7 @@ struct Runner<A: Application> {
     draw: DrawList,
     atlas: Atlas,
     glyphs: GlyphCache,
-    clipboard: Clipboard,
+    clipboard: Rc<RefCell<Clipboard>>,
     #[cfg(target_arch = "wasm32")]
     paste_slot: web::PasteSlot,
     /// Web: dropped files wait here for the event loop.
@@ -547,9 +547,11 @@ impl<A: Application> Runner<A> {
         mode: Mode,
         error: Rc<RefCell<Option<Error>>>,
     ) -> Self {
+        let ui = Ui::new(proxy);
+        let clipboard = ui.clipboard.clone();
         let mut runner = Self {
             app: None,
-            ui: Ui::new(proxy),
+            ui,
             mode,
             hosts: HashMap::new(),
             gpu: None,
@@ -559,7 +561,7 @@ impl<A: Application> Runner<A> {
             draw: DrawList::new(),
             atlas: Atlas::new(),
             glyphs: GlyphCache::default(),
-            clipboard: Clipboard::system(),
+            clipboard,
             #[cfg(target_arch = "wasm32")]
             paste_slot: Default::default(),
             #[cfg(target_arch = "wasm32")]
@@ -863,19 +865,24 @@ impl<A: Application> Runner<A> {
         }
     }
 
-    /// Writes copied text to the clipboard and delivers pasted text.
+    /// Writes copied text and pictures to the clipboard and delivers pasted text.
     fn flush_clipboard(&mut self) {
         if let Some(text) = self.ui.clipboard_out.take() {
             self.ui.clipboard_has_text = !text.is_empty();
             self.ui.clipboard_text = text.clone();
-            self.clipboard.set(text);
+            self.clipboard.borrow_mut().set(text);
+        }
+        if let Some(image) = self.ui.clipboard_image_out.take() {
+            self.ui.clipboard_has_image = true;
+            self.ui.clipboard_image = Some(image.clone());
+            self.clipboard.borrow_mut().set_image(&image);
         }
         if let Some(widget) = self.ui.paste_request.take() {
             #[cfg(target_arch = "wasm32")]
             if let Some(proxy) = self.ui.proxy.clone() {
                 web::clipboard_read(widget, self.paste_slot.clone(), proxy);
             }
-            if let Some(text) = self.clipboard.get() {
+            if let Some(text) = self.clipboard.borrow_mut().get() {
                 self.ui.clipboard_has_text = !text.is_empty();
                 self.ui.clipboard_text = text.clone();
                 self.ui
@@ -1933,7 +1940,9 @@ impl<A: Application> Runner<A> {
                 }
                 _ => {}
             },
-            WindowEvent::MouseWheel { delta, .. } => self.wheel(window_id, delta),
+            WindowEvent::MouseWheel { delta, source, .. } => {
+                self.wheel(window_id, delta, input::ScrollSource::from_winit(source));
+            }
             WindowEvent::PinchGesture { delta, phase, .. } => {
                 self.zoom(window_id, delta, input::GesturePhase::from_winit(phase));
             }
@@ -2092,7 +2101,12 @@ impl<A: Application> Runner<A> {
 
     /// The mouse wheel: the widget under the pointer scrolls, or the nearest parent that
     /// can. While a dropdown is open, it scrolls instead; menus ignore the wheel.
-    fn wheel(&mut self, window_id: WindowId, delta: winit::event::MouseScrollDelta) {
+    fn wheel(
+        &mut self,
+        window_id: WindowId,
+        delta: winit::event::MouseScrollDelta,
+        source: input::ScrollSource,
+    ) {
         self.ui.dismiss_tooltip();
         let lines_per_notch = f64::from(self.ui.wheel_lines());
         let Some(host) = self.hosts.get(&window_id) else {
@@ -2136,7 +2150,7 @@ impl<A: Application> Runner<A> {
             _ => return,
         };
         if let Some((dx, dy)) = pixels
-            && self.deliver_pixel_scroll(window_id, dx, dy)
+            && self.deliver_pixel_scroll(window_id, dx, dy, source)
         {
             return;
         }
@@ -2181,7 +2195,13 @@ impl<A: Application> Runner<A> {
     /// Offers a smooth touchpad scroll delta (logical pixels, positive right and away from
     /// the user) to the widget under the pointer and its parents. Returns whether a Canvas
     /// or Viewport took it as a [`MouseKind::WheelPixels`](crate::MouseKind) event.
-    fn deliver_pixel_scroll(&mut self, window_id: WindowId, dx: f64, dy: f64) -> bool {
+    fn deliver_pixel_scroll(
+        &mut self,
+        window_id: WindowId,
+        dx: f64,
+        dy: f64,
+        source: input::ScrollSource,
+    ) -> bool {
         self.ui.dismiss_tooltip();
         let Some(host) = self.hosts.get(&window_id) else {
             return false;
@@ -2212,7 +2232,7 @@ impl<A: Application> Runner<A> {
         while let Some(id) = target {
             if self
                 .ui
-                .with_widget(id, |w, cx| w.pixel_scroll(dx, dy, modifiers, cx))
+                .with_widget(id, |w, cx| w.pixel_scroll(dx, dy, source, modifiers, cx))
                 == Some(true)
             {
                 return true;
@@ -2338,7 +2358,7 @@ impl<A: Application> Runner<A> {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let text = self.clipboard.get().unwrap_or_default();
+            let text = self.clipboard.borrow_mut().get().unwrap_or_default();
             self.ui.clipboard_has_text = !text.is_empty();
             self.ui.clipboard_text = text;
         }

@@ -4,8 +4,8 @@
 
 use bevel::{
     Application, Button, Canvas, Color, Cursor, EdgeStyle, GesturePhase, Handle, Image, Key,
-    KeyboardCues, Modifiers, MouseButton, MouseEvent, MouseKind, Point, Rect, Scheme, Ui,
-    testing::Harness,
+    KeyboardCues, Modifiers, MouseButton, MouseEvent, MouseKind, Point, Rect, Scheme, ScrollSource,
+    Ui, testing::Harness,
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -335,7 +335,14 @@ fn smooth_pixel_scroll_and_pinch_reach_the_widget_under_the_pointer() {
     h.wheel_pixels(point, 1.25, -2.5);
     let events = mouse(&h);
     let smooth = events.last().expect("the smooth scroll event");
-    assert_eq!(smooth.kind, MouseKind::WheelPixels { x: 1.25, y: -2.5 });
+    assert_eq!(
+        smooth.kind,
+        MouseKind::WheelPixels {
+            x: 1.25,
+            y: -2.5,
+            source: ScrollSource::Touchpad
+        }
+    );
     assert_eq!(smooth.position, Point::new(5, 6));
     assert!(
         !events[before..].iter().any(|event| matches!(
@@ -369,7 +376,14 @@ fn smooth_pixel_scroll_and_pinch_reach_the_widget_under_the_pointer() {
     });
     h.wheel_pixels(point, 0.75, 0.25);
     let smooth = *mouse(&h).last().unwrap();
-    assert_eq!(smooth.kind, MouseKind::WheelPixels { x: 0.75, y: 0.25 });
+    assert_eq!(
+        smooth.kind,
+        MouseKind::WheelPixels {
+            x: 0.75,
+            y: 0.25,
+            source: ScrollSource::Touchpad
+        }
+    );
     assert!(smooth.modifiers.ctrl);
     h.hold(Modifiers::NONE);
 }
@@ -479,7 +493,11 @@ fn modifier_state_reaches_buttons_wheels_and_gestures() {
         MouseKind::Up(MouseButton::Middle),
         MouseKind::Wheel(3),
         MouseKind::HorizontalWheel(3),
-        MouseKind::WheelPixels { x: 1.0, y: -1.0 },
+        MouseKind::WheelPixels {
+            x: 1.0,
+            y: -1.0,
+            source: ScrollSource::Touchpad,
+        },
         MouseKind::Zoom {
             delta: 0.5,
             phase: GesturePhase::Moved,
@@ -591,4 +609,30 @@ fn back_and_forward_side_buttons_reach_capturing_widgets() {
         .find(|event| event.kind == MouseKind::Up(MouseButton::Forward))
         .unwrap();
     assert!(up.buttons.is_empty());
+}
+
+#[test]
+fn smooth_scroll_carries_its_platform_source() {
+    let mut h = harness();
+    let input = h.app().input;
+    let r = h.widget_rect(input).unwrap();
+    let point = r.origin() + Point::new(12, 34);
+    h.wheel_pixels_from(point, 0.0, -4.0, ScrollSource::Wheel);
+    assert_eq!(
+        mouse(&h).last().unwrap().kind,
+        MouseKind::WheelPixels {
+            x: 0.0,
+            y: -4.0,
+            source: ScrollSource::Wheel
+        }
+    );
+    h.wheel_pixels_from(point, 0.0, -4.0, ScrollSource::Touchpad);
+    assert_eq!(
+        mouse(&h).last().unwrap().kind,
+        MouseKind::WheelPixels {
+            x: 0.0,
+            y: -4.0,
+            source: ScrollSource::Touchpad,
+        }
+    );
 }
