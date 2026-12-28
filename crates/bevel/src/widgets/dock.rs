@@ -6709,6 +6709,39 @@ fn paint_auto_tab(cx: &mut PaintCx<'_>, tab: &AutoTab, origin: Point, active: bo
     cx.list().pop_clip();
 }
 
+/// Fits a zone tab caption into `width`. Wide captions ellipsize with dots;
+/// below about 24 px show the leading letters without dots so a very narrow
+/// dock strip still reads as the first letter of each tab.
+fn fit_tab_title<'t>(
+    font: Option<&Font>,
+    text: &'t str,
+    width: i32,
+    style: TextStyle,
+) -> std::borrow::Cow<'t, str> {
+    if measure(font, text, style).width <= width {
+        return std::borrow::Cow::Borrowed(text);
+    }
+    if width < 24 {
+        let mut fitted = String::new();
+        let mut used = 0;
+        for ch in text.chars() {
+            let mut buf = [0u8; 4];
+            let ch_text = ch.encode_utf8(&mut buf);
+            let w = measure(font, ch_text, style).width;
+            if used + w > width {
+                if fitted.is_empty() && width > 0 {
+                    fitted.push(ch);
+                }
+                break;
+            }
+            used += w;
+            fitted.push(ch);
+        }
+        return std::borrow::Cow::Owned(fitted);
+    }
+    crate::text::ellipsize(font, text, width, style)
+}
+
 fn paint_zone_tabs(
     cx: &mut PaintCx<'_>,
     tabs: &[TabHit],
@@ -6742,7 +6775,7 @@ fn paint_zone_tabs(
             BADGE_GAP + badge_size(cx.text.font, style, badge).width
         });
         let title_room = (rect.width - 2 * metrics.tab_pad - badge_part).max(0);
-        let title = crate::text::ellipsize(cx.text.font, &title, title_room, tab_style);
+        let title = fit_tab_title(cx.text.font, &title, title_room, tab_style);
         let size = cx.measure(&title, tab_style);
         let text_x = rect.x + metrics.tab_pad;
         let text_y = rect.y + (tab_height - size.height) / 2;
@@ -6851,5 +6884,28 @@ mod tests {
         )
         .unwrap_err();
         assert!(error.contains("dock layout"));
+    }
+
+    #[test]
+    fn narrow_tab_titles_keep_their_first_letters_without_dots() {
+        let font = Font::from_bytes(include_bytes!(
+            "../../../../assets/fonts/wine-ms-sans-serif.bvf"
+        ))
+        .expect("the bundled font is valid");
+        let font = Some(&font);
+        let style = TextStyle::default();
+        let full = fit_tab_title(font, "Problems", 1000, style);
+        assert_eq!(full, "Problems");
+        let wide = fit_tab_title(font, "Problems", 40, style);
+        assert!(wide.ends_with("..."), "wide squeeze ellipsizes: {wide:?}");
+        let narrow = fit_tab_title(font, "Problems", 18, style);
+        assert!(
+            narrow.starts_with('P') && !narrow.contains('.') && !narrow.contains('\u{2026}'),
+            "narrow tab shows its first letters without dots: {narrow:?}"
+        );
+        assert!(
+            measure(font, &narrow, style).width <= 18,
+            "narrow title still fits its text area: {narrow:?}"
+        );
     }
 }
