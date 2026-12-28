@@ -4567,12 +4567,18 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
 
     fn context_menu_point(
         &self,
-        font: Option<&Font>,
-        style: TextStyle,
+        _font: Option<&Font>,
+        _style: TextStyle,
         _metrics: &crate::theme::ThemeMetrics,
     ) -> Option<Point> {
-        let caret = self.caret_rect_with(self.text.caret(), font, style);
-        Some(Point::new(caret.x + 1, caret.y + caret.height / 2))
+        let font = self
+            .base
+            .font
+            .clone()
+            .or_else(|| self.paint_font.borrow().clone());
+        let style = self.base.text_style(self.paint_style.get());
+        let caret = self.caret_rect_with(self.text.caret(), font.as_ref(), style);
+        Some(Point::new(caret.x, caret.y + caret.height / 2))
     }
 
     fn context_menu(&mut self, at: Point, cx: &mut EventCx<'_, M>) -> bool {

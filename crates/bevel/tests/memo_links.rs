@@ -3,8 +3,11 @@
 
 #![cfg(not(target_arch = "wasm32"))]
 
+use std::sync::{Arc, Mutex};
+
 use bevel::{
-    Application, Color, Font, Handle, Key, Memo, Modifiers, Point, ScrollBars, Ui, testing::Harness,
+    Application, Color, Font, Handle, Key, Memo, MemoMenuInfo, Modifiers, Point, ScrollBars, Ui,
+    testing::Harness,
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -18,6 +21,7 @@ enum Msg {
 struct App {
     memo: Handle<Memo<Msg>>,
     links: Vec<usize>,
+    menu_info: Arc<Mutex<Vec<MemoMenuInfo>>>,
 }
 
 fn link_span(text: &str, offset: usize) -> Option<(usize, usize)> {
@@ -44,17 +48,24 @@ impl Application for App {
             .caption("Memo links")
             .position(0, 0)
             .size(400, 200);
+        let menu_info = Arc::new(Mutex::new(Vec::new()));
+        let menu_log = menu_info.clone();
         let memo = form.add(
             Memo::new(TEXT)
                 .bounds(8, 8, 384, 184)
                 .word_wrap(false)
                 .scroll_bars(ScrollBars::Both)
                 .link_at(|offset| link_span(TEXT, offset))
-                .on_link_click(Msg::Link),
+                .on_link_click(Msg::Link)
+                .context_menu_items(move |info, _point| {
+                    menu_log.lock().expect("menu log").push(info);
+                    Vec::new()
+                }),
         );
         App {
             memo,
             links: Vec::new(),
+            menu_info,
         }
     }
 
@@ -151,4 +162,92 @@ fn ctrl_hover_underlines_links_and_ctrl_click_reports_the_byte_offset() {
         "Ctrl+click sends the clicked byte offset inside the link: {:?}",
         h.app().links
     );
+}
+
+#[test]
+fn right_click_places_the_caret_and_keeps_a_selection_under_the_pointer() {
+    let text = TEXT;
+    let mut h = Harness::<App>::new(440, 240).expect("a GPU adapter");
+    let memo = h.app().memo;
+    h.focus_widget(memo);
+    let _ = h.render();
+    let second = text.rfind("link").expect("second link");
+    let point = point_on(&mut h, text, "link", 1);
+    h.right_click(point);
+    let _ = h.render();
+    let caret = h.ui()[memo].caret();
+    let caret_byte = h.ui()[memo].caret_byte();
+    assert!(
+        caret >= text[..second].chars().count()
+            && caret < text[..second + "link".len()].chars().count(),
+        "right-click puts the caret on the clicked character"
+    );
+    let info = *h
+        .app()
+        .menu_info
+        .lock()
+        .expect("menu info")
+        .last()
+        .expect("menu info");
+    assert_eq!(info.byte_index, caret_byte);
+    assert_eq!(info.char_index, caret);
+    assert!(!info.has_selection);
+    h.press_key(Key::Escape, Modifiers::NONE);
+    let _ = h.render();
+
+    // A selection under the pointer stays; outside it the click collapses it.
+    let start = text[..text.find("and another").expect("selection")]
+        .chars()
+        .count();
+    let end = start + "and another".chars().count();
+    h.ui()[memo].select(start, end);
+    let inside = point_on(&mut h, text, "another", 0);
+    h.right_click(inside);
+    let _ = h.render();
+    assert_eq!(h.ui()[memo].selection(), (start, end));
+    let info = *h
+        .app()
+        .menu_info
+        .lock()
+        .expect("menu info")
+        .last()
+        .expect("menu info");
+    assert!(info.has_selection);
+    h.press_key(Key::Escape, Modifiers::NONE);
+    let _ = h.render();
+
+    let outside = point_on(&mut h, text, "one", 0);
+    h.right_click(outside);
+    let _ = h.render();
+    let (sel_start, sel_end) = h.ui()[memo].selection();
+    assert_eq!(
+        sel_start, sel_end,
+        "clicking outside the selection collapses it"
+    );
+    let info = *h
+        .app()
+        .menu_info
+        .lock()
+        .expect("menu info")
+        .last()
+        .expect("menu info");
+    assert!(!info.has_selection);
+    h.press_key(Key::Escape, Modifiers::NONE);
+    let _ = h.render();
+
+    // Shift+F10 opens at the caret with the caret's byte offset.
+    let caret_index = text[..second].chars().count();
+    h.ui()[memo].set_caret(caret_index);
+    let _ = h.render();
+    h.press_key(Key::F(10), Modifiers::SHIFT);
+    let _ = h.render();
+    let info = *h
+        .app()
+        .menu_info
+        .lock()
+        .expect("menu info")
+        .last()
+        .expect("menu info");
+    assert_eq!(info.byte_index, second);
+    h.press_key(Key::Escape, Modifiers::NONE);
 }
