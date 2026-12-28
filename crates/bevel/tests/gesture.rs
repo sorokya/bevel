@@ -79,17 +79,18 @@ fn plain_scroll_pans_by_default_and_zooms_with_scroll_zooms() {
     );
 
     // ...or zooms on a view without scroll bars when configured.
+    // Turned away from the user (positive y) it zooms in, like a notched wheel.
     let mut map = ScrollZoom::new().scroll_zooms(true);
     assert_eq!(
-        map.handle(wheel(0.0, -8.0, ScrollSource::Wheel), Modifiers::NONE),
+        map.handle(wheel(0.0, 8.0, ScrollSource::Wheel), Modifiers::NONE),
         ScrollZoomAction::None
     );
     assert_eq!(
-        map.handle(wheel(0.0, -7.0, ScrollSource::Wheel), Modifiers::NONE),
+        map.handle(wheel(0.0, 7.0, ScrollSource::Wheel), Modifiers::NONE),
         ScrollZoomAction::Zoom { steps: 1 }
     );
-    // Plain touchpad scroll zooms too, with the same sign as the map/Paint wheel:
-    // negative y (towards the user) zooms in, positive y zooms out.
+    // A touchpad has the opposite sign: with natural scrolling, fingers moving up give
+    // negative y, which zooms in.
     assert_eq!(
         map.handle(wheel(2.0, 15.0, ScrollSource::Touchpad), Modifiers::NONE),
         ScrollZoomAction::Zoom { steps: -1 }

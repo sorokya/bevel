@@ -83,7 +83,8 @@ impl ScrollZoom {
                         | ScrollSource::Unknown
                 );
                 if modifiers.ctrl || self.scroll_zooms {
-                    self.add_zoom_pixels(y)
+                    // A smooth mouse wheel turns like a notched one: away from the user zooms in.
+                    self.add_zoom_pixels(if source == ScrollSource::Wheel { -y } else { y })
                 } else if scrolls {
                     ScrollZoomAction::Pan { x, y }
                 } else {
@@ -125,9 +126,9 @@ impl ScrollZoom {
         let mut steps = 0;
         while self.zoom_accum <= -self.zoom_pixels_per_step {
             self.zoom_accum += self.zoom_pixels_per_step;
-            // `MouseKind::WheelPixels` uses positive y away from the user (up); a swipe
-            // towards the user (negative y) zooms in, matching the map and Paint wheel
-            // direction.
+            // Negative y zooms in. That is the opposite of a mouse wheel (positive, away from
+            // the user, zooms in) and right for touchpads with natural scrolling, where
+            // moving the fingers up gives negative y.
             steps += 1;
         }
         while self.zoom_accum >= self.zoom_pixels_per_step {
