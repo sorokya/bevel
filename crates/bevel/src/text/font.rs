@@ -87,6 +87,7 @@ impl std::fmt::Debug for Font {
     }
 }
 
+#[derive(Clone)]
 pub(crate) struct Strike {
     pub name: String,
     pub point_size: u16,
@@ -132,6 +133,17 @@ impl Font {
         Ok(Font {
             strikes: Arc::new(strikes),
         })
+    }
+
+    /// Adds small fallback glyphs for common symbols a Latin-1 face did not
+    /// include, currently the right arrow `→` (U+2192). Parsed fonts keep the
+    /// file's exact glyph set until this opt-in is applied.
+    pub fn with_fallback_symbols(mut self) -> Self {
+        let strikes = Arc::make_mut(&mut self.strikes);
+        for strike in strikes.iter_mut() {
+            strike.add_missing_symbols();
+        }
+        self
     }
 
     /// The typeface name.
@@ -193,6 +205,49 @@ fn scale_rank(strike: u8, requested: u8) -> u8 {
 impl Strike {
     pub fn glyph(&self, c: char) -> Option<&Glyph> {
         self.glyphs.get(&c)
+    }
+
+    /// Adds a small right-arrow glyph when a Latin-1 face has no U+2192
+    /// (`→`), so plain text such as a before/after preview does not fall back
+    /// to `?`.
+    fn add_missing_symbols(&mut self) {
+        if self.glyphs.contains_key(&'\u{2192}') {
+            return;
+        }
+        let h = ((i32::from(self.height) / 2) - 1).clamp(3, 9);
+        let w = h + 2;
+        let cy = h / 2;
+        let offset = self.data.len() as u32;
+        let stride = if self.bits == 1 {
+            (w as usize).div_ceil(8)
+        } else {
+            w as usize
+        };
+        for y in 0..h {
+            let dy = (y - cy).abs();
+            let x_start = if y == cy { 0 } else { (w - 1 - dy).max(0) };
+            let mut row = vec![0u8; stride];
+            for x in x_start..w {
+                if self.bits == 1 {
+                    row[x as usize / 8] |= 0x80 >> (x % 8);
+                } else {
+                    row[x as usize] = 0xff;
+                }
+            }
+            self.data.extend_from_slice(&row);
+        }
+        let top = ((i32::from(self.height) - h) / 2).max(0) as i16;
+        self.glyphs.insert(
+            '\u{2192}',
+            Glyph {
+                advance: (w + 1) as u16,
+                left: 0,
+                top,
+                width: w as u16,
+                height: h as u16,
+                offset,
+            },
+        );
     }
 
     /// The glyph for `c`, or a fallback (`?`, then space) when the font doesn't have it.
@@ -565,6 +620,23 @@ pub(crate) mod tests {
         assert_eq!(strike.coverage(&glyph, 1, 1), 0xff);
         assert_eq!(strike.glyph_or_fallback('Z').map(|(c, _)| c), Some(' '));
         assert_eq!(strike.kerning('A', 'A'), 0);
+    }
+
+    #[test]
+    fn fallback_symbols_add_right_arrow_glyph() {
+        let font = Font::from_bytes(&tiny_font_bytes()).unwrap();
+        assert!(font.strikes[0].glyph('\u{2192}').is_none());
+        let font = font.with_fallback_symbols();
+        let strike = &font.strikes[0];
+        let glyph = *strike.glyph('\u{2192}').expect("arrow glyph added");
+        assert!(glyph.width > 0 && glyph.height > 0);
+        assert!(
+            (0..glyph.height).any(|y| (0..glyph.width).any(|x| strike.coverage(&glyph, x, y) != 0))
+        );
+        assert_eq!(
+            strike.glyph_or_fallback('\u{2192}').map(|(c, _)| c),
+            Some('\u{2192}')
+        );
     }
 
     #[test]

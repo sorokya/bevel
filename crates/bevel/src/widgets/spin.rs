@@ -152,6 +152,12 @@ impl<M: 'static> SpinEdit<M> {
         self.edit.text()
     }
 
+    /// Keeps typed (possibly invalid) text in the edit field without sending a
+    /// change message or changing the committed value.
+    pub fn set_text(&mut self, text: impl Into<String>) {
+        self.edit.set_text(text);
+    }
+
     /// The caret's character index inside the edit field.
     pub fn caret(&self) -> usize {
         self.edit.caret()
@@ -160,6 +166,16 @@ impl<M: 'static> SpinEdit<M> {
     /// The selection inside the edit field as an ordered char range.
     pub fn selection(&self) -> (usize, usize) {
         self.edit.selection()
+    }
+
+    /// Moves the caret to the char `index` without selecting, silently.
+    pub fn set_caret(&mut self, index: usize) {
+        self.edit.select(index, index);
+    }
+
+    /// Selects the char range `anchor`..`caret`, silently.
+    pub fn select(&mut self, anchor: usize, caret: usize) {
+        self.edit.select(anchor, caret);
     }
 
     /// The current value.
