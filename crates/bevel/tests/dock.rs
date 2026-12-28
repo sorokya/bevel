@@ -1305,6 +1305,7 @@ enum TabMsg {
     Close(String),
     Activate(String),
     Order(Vec<String>),
+    TabPin(String),
     LayoutChanged,
 }
 
@@ -1328,6 +1329,7 @@ impl Application for TabApp {
                 .middle_click_closes(true)
                 .on_close(|id| TabMsg::Close(id.to_owned()))
                 .on_activate(|id| TabMsg::Activate(id.to_owned()))
+                .on_tab_pin_clicked(|id| TabMsg::TabPin(id.to_owned()))
                 .on_document_order_changed(|order| {
                     TabMsg::Order(order.iter().map(|id| (*id).to_owned()).collect())
                 })
@@ -2465,6 +2467,29 @@ fn pinned_document_tabs_stay_left_and_are_never_previews() {
         h.ui()[host].document_order()[..3],
         ["doc2", "doc0", "doc1"],
         "a pinned tab moves to the left of the strip and keeps its order"
+    );
+    h.render();
+    assert!(
+        h.ui()[host].tab_close_rect("doc2").is_none(),
+        "a pinned tab shows a pin instead of the close x"
+    );
+    let pin = h.ui()[host]
+        .tab_pin_rect("doc2")
+        .expect("pinned tab pin glyph");
+    let active_before = h.ui()[host].active_document_id().map(str::to_owned);
+    let log_before = h.app().log.len();
+    h.click(tab_absolute(
+        &h,
+        Point::new(pin.x + pin.width / 2, pin.y + pin.height / 2),
+    ));
+    assert!(
+        h.app().log[log_before..].contains(&TabMsg::TabPin("doc2".to_owned())),
+        "clicking the pin glyph reports the panel"
+    );
+    assert_eq!(
+        h.ui()[host].active_document_id().map(str::to_owned),
+        active_before,
+        "clicking the pin glyph does not activate the tab"
     );
 
     // A pinned tab cannot be turned back into a preview (neither host nor widget).
