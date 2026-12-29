@@ -1079,3 +1079,79 @@ fn a_drag_readout_follows_the_pointer() {
     );
     h.pointer_up();
 }
+
+#[test]
+fn tab_cycles_items_and_escape_walks_to_the_parent_then_none() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    h.ui()[surface].set_items(vec![
+        DesignItem::outline(1, Rect::new(46, 60, 100, 60)),
+        DesignItem::outline(2, Rect::new(60, 70, 60, 30)).parent(1),
+        DesignItem::outline(3, Rect::new(142, 60, 60, 30)),
+        DesignItem::outline(4, Rect::new(142, 100, 10, 10)).hidden(true),
+    ]);
+    h.focus_widget(surface);
+    h.press_key(bevel::Key::Tab, Modifiers::NONE);
+    assert_eq!(selection(&mut h), [DesignId::new(1)]);
+    h.press_key(bevel::Key::Tab, Modifiers::NONE);
+    assert_eq!(selection(&mut h), [DesignId::new(2)]);
+    h.press_key(bevel::Key::Tab, Modifiers::SHIFT);
+    assert_eq!(selection(&mut h), [DesignId::new(1)]);
+    h.press_key(bevel::Key::Tab, Modifiers::SHIFT);
+    assert_eq!(
+        selection(&mut h),
+        [DesignId::new(3)],
+        "Shift+Tab wraps and skips hidden items"
+    );
+
+    // Esc selects the parent, then clears to none, then leaves Esc for the form.
+    h.press_key(bevel::Key::Tab, Modifiers::NONE);
+    assert_eq!(selection(&mut h), [DesignId::new(1)]);
+    h.press_key(bevel::Key::Tab, Modifiers::NONE);
+    assert_eq!(selection(&mut h), [DesignId::new(2)]);
+    h.press_key(bevel::Key::Escape, Modifiers::NONE);
+    assert_eq!(selection(&mut h), [DesignId::new(1)]);
+    h.press_key(bevel::Key::Escape, Modifiers::NONE);
+    assert!(selection(&mut h).is_empty());
+}
+
+#[test]
+fn keyboard_focus_draws_a_focus_cue_and_names_the_selection() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    h.ui()[surface].set_items(vec![
+        DesignItem::outline(1, Rect::new(46, 60, 100, 60)).handles(false),
+    ]);
+    h.focus_widget(surface);
+    let before = pixel_at(&mut h, Point::new(2, 1));
+    h.press_key(bevel::Key::Tab, Modifiers::NONE);
+    let after = pixel_at(&mut h, Point::new(2, 1));
+    assert_ne!(before, after, "the keyboard focus shows a dotted cue");
+    assert!(h.cues().1);
+    let info = h.accessible(surface).expect("accessible surface");
+    assert_eq!(info.role, bevel::Role::DesignSurface);
+    assert!(
+        info.value.as_deref().unwrap_or("").contains("Outline"),
+        "{info:?}"
+    );
+}
+
+#[test]
+fn align_selection_returns_form_coordinate_changes() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    h.ui()[surface].set_items(vec![
+        DesignItem::outline(1, Rect::new(46, 60, 40, 20)),
+        DesignItem::outline(2, Rect::new(142, 100, 60, 30)),
+        DesignItem::outline(3, Rect::new(142, 140, 20, 10)).locked(true),
+    ]);
+    h.ui()[surface].set_selection(vec![DesignId::new(1), DesignId::new(2), DesignId::new(3)]);
+    let changes = h.ui()[surface].align_selection(bevel::DesignAlignment::Left);
+    // Primary (last visible, unlocked) is item 2 at x=142 logical; item 1 moves to 142.
+    // Logical x=142 minus form content origin x=26 gives form x=116.
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0].id, DesignId::new(1));
+    assert_eq!(changes[0].before.x, 20);
+    assert_eq!(changes[0].after.x, 116);
+    assert_eq!(changes[0].before.y, 12);
+}

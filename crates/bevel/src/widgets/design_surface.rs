@@ -943,6 +943,54 @@ impl<M: 'static> DesignSurface<M> {
         true
     }
 
+    /// Runs an alignment operation on the current visible, unlocked selection, returning
+    /// changes in the designed form's client coordinates without modifying the surface.
+    pub fn align_selection(&self, op: DesignAlignment) -> Vec<DesignChange> {
+        let content = self.form_content_rect();
+        let pairs: Vec<(DesignId, Rect)> = self
+            .items
+            .iter()
+            .filter(|item| {
+                !item.hidden && !item.locked && !item.is_tray() && self.selection.contains(&item.id)
+            })
+            .map(|item| (item.id, form_rect(item.rect, content)))
+            .collect();
+        let selection: Vec<DesignId> = self
+            .selection
+            .iter()
+            .copied()
+            .filter(|id| pairs.iter().any(|(item, _)| item == id))
+            .collect();
+        align_items(&pairs, &selection, op)
+    }
+
+    fn cycle_selection(&mut self, forward: bool, cx: &mut EventCx<'_, M>) {
+        let ids: Vec<DesignId> = self
+            .items
+            .iter()
+            .filter(|item| !item.hidden && !item.is_tray())
+            .map(|item| item.id)
+            .collect();
+        if ids.is_empty() {
+            return;
+        }
+        let current = self
+            .selection
+            .last()
+            .and_then(|id| ids.iter().position(|candidate| candidate == id));
+        let next = match (current, forward) {
+            (Some(index), true) => (index + 1) % ids.len(),
+            (Some(index), false) => (index + ids.len() - 1) % ids.len(),
+            (None, true) => 0,
+            (None, false) => ids.len() - 1,
+        };
+        self.selection = vec![ids[next]];
+        self.click_cycle = None;
+        let selection = self.selection.clone();
+        self.emit(DesignEvent::Select(selection), cx);
+        cx.request_redraw();
+    }
+
     fn view(&self) -> View {
         View {
             origin: self.view_origin,
@@ -2038,12 +2086,9 @@ impl<M: 'static> DesignSurface<M> {
 
     fn move_selection(&mut self, dx: i32, dy: i32, cx: &mut EventCx<'_, M>) {
         let client = self.form_content_rect();
+        let ids = self.drag_origin_ids();
         let mut changes = Vec::new();
-        for item in self
-            .items
-            .iter_mut()
-            .filter(|item| self.selection.contains(&item.id))
-        {
+        for item in self.items.iter_mut().filter(|item| ids.contains(&item.id)) {
             if !item.movable || item.locked || item.is_tray() {
                 continue;
             }
@@ -2107,6 +2152,10 @@ impl<M: 'static> DesignSurface<M> {
         if !event.pressed {
             return true;
         }
+        if event.key == Key::Tab {
+            self.cycle_selection(!event.modifiers.shift, cx);
+            return true;
+        }
         if event.key == Key::Escape {
             if self.tab_order {
                 self.tab_order = false;
@@ -2115,6 +2164,21 @@ impl<M: 'static> DesignSurface<M> {
                 return true;
             }
             if self.drag.take().is_some() {
+                cx.request_redraw();
+                return true;
+            }
+            if let Some(primary) = self.selection.last().copied() {
+                let parent = self
+                    .items
+                    .iter()
+                    .find(|item| item.id == primary)
+                    .and_then(|item| item.parent);
+                self.selection = parent
+                    .filter(|id| self.items.iter().any(|item| item.id == *id))
+                    .map_or_else(Vec::new, |id| vec![id]);
+                self.click_cycle = None;
+                let selection = self.selection.clone();
+                self.emit(DesignEvent::Select(selection), cx);
                 cx.request_redraw();
                 return true;
             }
@@ -2631,6 +2695,34 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
     }
 
     fn accessible(&self) -> Accessible {
+        let names: Vec<String> = self
+            .selection
+            .iter()
+            .filter_map(|id| self.items.iter().find(|item| item.id == *id))
+            .map(|item| match &item.content {
+                Content::Component { name, .. } | Content::Tray { name, .. } => name.clone(),
+                Content::Control(widget) => {
+                    let info = widget.accessible_info();
+                    if info.name.is_empty() {
+                        widget.base().hint.clone()
+                    } else {
+                        info.name
+                    }
+                }
+                Content::Outline { label, .. } => {
+                    if label.is_empty() {
+                        "Outline".to_owned()
+                    } else {
+                        label.clone()
+                    }
+                }
+            })
+            .collect();
+        let value = if names.is_empty() {
+            format!("{} selected", self.selection.len())
+        } else {
+            format!("{} selected: {}", self.selection.len(), names.join(", "))
+        };
         Accessible {
             role: Role::DesignSurface,
             name: if self.caption.is_empty() {
@@ -2638,7 +2730,7 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
             } else {
                 self.caption.clone()
             },
-            value: Some(format!("{} selected", self.selection.len())),
+            value: Some(value),
             checked: None,
             description: None,
         }
@@ -2648,9 +2740,14 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
         true
     }
 
+    fn takes_tab(&self, _shift: bool) -> bool {
+        true
+    }
+
     fn wants(&self) -> Wants {
         Wants {
             arrows: true,
+            tabs: true,
             chars: self.menu_focus,
             // The surface handles Esc itself (cancelling a drag, leaving the Tab Order
             // view) instead of a dialog's cancel button taking it, and keeps default-button
@@ -2879,6 +2976,234 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
 
 impl<M: 'static> Widget<M> for DesignSurface<M> {}
 
+/// The alignment and spacing operations on a set of designed items. The primary item (the
+/// last in the selection) is the reference and never moves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DesignAlignment {
+    /// Match the primary's left edge.
+    Left,
+    /// Match the primary's horizontal centre.
+    Center,
+    /// Match the primary's right edge.
+    Right,
+    /// Match the primary's top edge.
+    Top,
+    /// Match the primary's vertical centre.
+    Middle,
+    /// Match the primary's bottom edge.
+    Bottom,
+    /// Match the primary's width.
+    SameWidth,
+    /// Match the primary's height.
+    SameHeight,
+    /// Match the primary's width and height.
+    SameSize,
+    /// Equal gaps horizontally between all selected items, keeping the primary fixed.
+    SpaceHorizontally,
+    /// Equal gaps vertically between all selected items, keeping the primary fixed.
+    SpaceVertically,
+}
+
+fn selected_pairs<'a>(
+    items: &'a [(DesignId, Rect)],
+    selection: &[DesignId],
+) -> Vec<(DesignId, Rect)> {
+    let mut out = Vec::new();
+    for id in selection {
+        if out.iter().any(|(seen, _)| seen == id) {
+            continue;
+        }
+        if let Some((_, rect)) = items.iter().find(|(item, _)| item == id) {
+            out.push((*id, *rect));
+        }
+    }
+    out
+}
+
+fn apply_spacing(mut pairs: Vec<(DesignId, Rect)>, horizontal: bool) -> Vec<DesignChange> {
+    if pairs.len() < 3 {
+        return Vec::new();
+    }
+    let primary = *pairs.last().expect("at least three");
+    let mut order: Vec<usize> = (0..pairs.len()).collect();
+    order.sort_by_key(|index| {
+        let rect = pairs[*index].1;
+        if horizontal {
+            (rect.x, rect.y, pairs[*index].0)
+        } else {
+            (rect.y, rect.x, pairs[*index].0)
+        }
+    });
+    if horizontal {
+        order.sort_by_key(|index| (pairs[*index].1.x, pairs[*index].0));
+    } else {
+        order.sort_by_key(|index| (pairs[*index].1.y, pairs[*index].0));
+    }
+    let first = pairs[order[0]].1;
+    let last = pairs[*order.last().unwrap()].1;
+    let (start, end) = if horizontal {
+        (first.x, last.right())
+    } else {
+        (first.y, last.bottom())
+    };
+    let total: i64 = order
+        .iter()
+        .map(|index| {
+            let rect = pairs[*index].1;
+            i64::from(if horizontal { rect.width } else { rect.height })
+        })
+        .sum();
+    let gaps = (order.len() - 1) as i64;
+    let gap = ((i64::from(end - start) - total) / gaps) as i32;
+    let mut cursor = start;
+    let mut placed = pairs.clone();
+    for index in order {
+        let size = if horizontal {
+            placed[index].1.width
+        } else {
+            placed[index].1.height
+        };
+        if horizontal {
+            placed[index].1.x = cursor;
+        } else {
+            placed[index].1.y = cursor;
+        }
+        cursor += size + gap;
+    }
+    // Shift the whole run so the primary stays where it was.
+    let primary_index = pairs
+        .iter()
+        .position(|(id, _)| *id == primary.0)
+        .expect("primary in pairs");
+    let shift = if horizontal {
+        primary.1.x - placed[primary_index].1.x
+    } else {
+        primary.1.y - placed[primary_index].1.y
+    };
+    for (_, rect) in &mut placed {
+        if horizontal {
+            rect.x += shift;
+        } else {
+            rect.y += shift;
+        }
+    }
+    let mut changes = Vec::new();
+    for ((id, before), (_, after)) in pairs.drain(..).zip(placed) {
+        if before != after {
+            changes.push(DesignChange { id, before, after });
+        }
+    }
+    changes
+}
+
+/// Runs `op` on `items` (rectangles in any one coordinate space) with the last id in
+/// `selection` as the primary reference. Returns a [`DesignChange`] for every rectangle that
+/// moves or resizes, in selection order.
+pub fn align_items(
+    items: &[(DesignId, Rect)],
+    selection: &[DesignId],
+    op: DesignAlignment,
+) -> Vec<DesignChange> {
+    let pairs = selected_pairs(items, selection);
+    if pairs.len() < 2 {
+        return Vec::new();
+    }
+    if matches!(
+        op,
+        DesignAlignment::SpaceHorizontally | DesignAlignment::SpaceVertically
+    ) {
+        return apply_spacing(pairs, op == DesignAlignment::SpaceHorizontally);
+    }
+    let primary = *pairs.last().expect("at least two");
+    let anchor = primary.1;
+    let mut changes = Vec::new();
+    for (id, before) in &pairs[..pairs.len() - 1] {
+        let mut after = *before;
+        match op {
+            DesignAlignment::Left => after.x = anchor.x,
+            DesignAlignment::Center => {
+                after.x = anchor.x + (anchor.width - before.width).div_euclid(2)
+            }
+            DesignAlignment::Right => after.x = anchor.right() - before.width,
+            DesignAlignment::Top => after.y = anchor.y,
+            DesignAlignment::Middle => {
+                after.y = anchor.y + (anchor.height - before.height).div_euclid(2)
+            }
+            DesignAlignment::Bottom => after.y = anchor.bottom() - before.height,
+            DesignAlignment::SameWidth => after.width = anchor.width,
+            DesignAlignment::SameHeight => after.height = anchor.height,
+            DesignAlignment::SameSize => {
+                after.width = anchor.width;
+                after.height = anchor.height;
+            }
+            DesignAlignment::SpaceHorizontally | DesignAlignment::SpaceVertically => {}
+        }
+        if after != *before {
+            changes.push(DesignChange {
+                id: *id,
+                before: *before,
+                after,
+            });
+        }
+    }
+    changes
+}
+
+/// Align selected items' left edges with the primary item.
+pub fn align_left(items: &[(DesignId, Rect)], selection: &[DesignId]) -> Vec<DesignChange> {
+    align_items(items, selection, DesignAlignment::Left)
+}
+
+/// Align selected items' horizontal centres with the primary item.
+pub fn align_center(items: &[(DesignId, Rect)], selection: &[DesignId]) -> Vec<DesignChange> {
+    align_items(items, selection, DesignAlignment::Center)
+}
+
+/// Align selected items' right edges with the primary item.
+pub fn align_right(items: &[(DesignId, Rect)], selection: &[DesignId]) -> Vec<DesignChange> {
+    align_items(items, selection, DesignAlignment::Right)
+}
+
+/// Align selected items' top edges with the primary item.
+pub fn align_top(items: &[(DesignId, Rect)], selection: &[DesignId]) -> Vec<DesignChange> {
+    align_items(items, selection, DesignAlignment::Top)
+}
+
+/// Align selected items' vertical centres with the primary item.
+pub fn align_middle(items: &[(DesignId, Rect)], selection: &[DesignId]) -> Vec<DesignChange> {
+    align_items(items, selection, DesignAlignment::Middle)
+}
+
+/// Align selected items' bottom edges with the primary item.
+pub fn align_bottom(items: &[(DesignId, Rect)], selection: &[DesignId]) -> Vec<DesignChange> {
+    align_items(items, selection, DesignAlignment::Bottom)
+}
+
+/// Give selected items the primary item's width.
+pub fn same_width(items: &[(DesignId, Rect)], selection: &[DesignId]) -> Vec<DesignChange> {
+    align_items(items, selection, DesignAlignment::SameWidth)
+}
+
+/// Give selected items the primary item's height.
+pub fn same_height(items: &[(DesignId, Rect)], selection: &[DesignId]) -> Vec<DesignChange> {
+    align_items(items, selection, DesignAlignment::SameHeight)
+}
+
+/// Give selected items the primary item's width and height.
+pub fn same_size(items: &[(DesignId, Rect)], selection: &[DesignId]) -> Vec<DesignChange> {
+    align_items(items, selection, DesignAlignment::SameSize)
+}
+
+/// Space selected items evenly horizontally, keeping the primary item fixed.
+pub fn space_horizontally(items: &[(DesignId, Rect)], selection: &[DesignId]) -> Vec<DesignChange> {
+    align_items(items, selection, DesignAlignment::SpaceHorizontally)
+}
+
+/// Space selected items evenly vertically, keeping the primary item fixed.
+pub fn space_vertically(items: &[(DesignId, Rect)], selection: &[DesignId]) -> Vec<DesignChange> {
+    align_items(items, selection, DesignAlignment::SpaceVertically)
+}
+
 /// The Tab Order box: at the control's top-left, at least two digits wide, and slid inside
 /// `content` when the control sits at the form's right or bottom edge.
 fn tab_box_rect(item: Rect, text_width: i32, two_digits: i32, content: Rect) -> Rect {
@@ -2987,8 +3312,24 @@ fn dotted_line(cx: &mut PaintCx<'_>, from: Point, to: Point) {
 
 #[cfg(test)]
 mod tests {
-    use super::tab_box_rect;
-    use crate::Rect;
+    use super::{
+        DesignAlignment, align_bottom, align_center, align_items, align_left, align_middle,
+        align_right, align_top, same_height, same_size, same_width, space_horizontally,
+        space_vertically, tab_box_rect,
+    };
+    use crate::{DesignId, Rect};
+
+    fn pairs() -> Vec<(DesignId, Rect)> {
+        vec![
+            (DesignId::new(1), Rect::new(10, 20, 30, 20)),
+            (DesignId::new(2), Rect::new(100, 80, 50, 40)),
+            (DesignId::new(3), Rect::new(40, 150, 20, 10)),
+        ]
+    }
+
+    fn selection() -> Vec<DesignId> {
+        vec![DesignId::new(1), DesignId::new(2), DesignId::new(3)]
+    }
 
     #[test]
     fn a_tab_order_box_fits_two_digits_and_stays_inside_the_form() {
@@ -3001,5 +3342,123 @@ mod tests {
         assert_eq!(edge.width, 14);
         assert!(edge.right() <= content.right());
         assert!(edge.bottom() <= content.bottom());
+    }
+
+    #[test]
+    fn align_edges_and_centres_use_the_primary_item() {
+        let items = pairs();
+        let selection = selection();
+        let primary = Rect::new(40, 150, 20, 10);
+        let left = align_left(&items, &selection);
+        assert_eq!(left.len(), 2);
+        assert!(left.iter().all(|change| change.after.x == 40));
+        assert_eq!(left[0].before, Rect::new(10, 20, 30, 20));
+        assert_eq!(left[0].after, Rect::new(40, 20, 30, 20));
+
+        let right = align_right(&items, &selection);
+        assert!(
+            right
+                .iter()
+                .all(|change| change.after.right() == primary.right())
+        );
+        let top = align_top(&items, &selection);
+        assert!(top.iter().all(|change| change.after.y == primary.y));
+        let bottom = align_bottom(&items, &selection);
+        assert!(
+            bottom
+                .iter()
+                .all(|change| change.after.bottom() == primary.bottom())
+        );
+        let center = align_center(&items, &selection);
+        for change in &center {
+            assert_eq!(
+                change.after.x + change.after.width / 2,
+                primary.x + primary.width / 2
+            );
+        }
+        let middle = align_middle(&items, &selection);
+        for change in &middle {
+            assert_eq!(
+                change.after.y + change.after.height / 2,
+                primary.y + primary.height / 2
+            );
+        }
+        // The primary is never in the returned changes.
+        for changes in [&left, &right, &top, &bottom, &center, &middle] {
+            assert!(changes.iter().all(|change| change.id != DesignId::new(3)));
+        }
+    }
+
+    #[test]
+    fn same_size_functions_copy_the_primary_dimensions() {
+        let items = pairs();
+        let selection = selection();
+        let width = same_width(&items, &selection);
+        assert_eq!(width.len(), 2);
+        assert!(width.iter().all(|change| change.after.width == 20));
+        let height = same_height(&items, &selection);
+        assert!(height.iter().all(|change| change.after.height == 10));
+        let size = same_size(&items, &selection);
+        assert!(
+            size.iter()
+                .all(|change| change.after.width == 20 && change.after.height == 10)
+        );
+        assert_eq!(
+            align_items(&items, &selection, DesignAlignment::SameWidth),
+            width
+        );
+    }
+
+    #[test]
+    fn equal_spacing_distributes_gaps_and_keeps_the_primary_fixed() {
+        let items = vec![
+            (DesignId::new(1), Rect::new(0, 0, 20, 10)),
+            (DesignId::new(2), Rect::new(30, 0, 20, 10)),
+            (DesignId::new(3), Rect::new(120, 0, 20, 10)),
+            (DesignId::new(4), Rect::new(200, 0, 30, 10)),
+        ];
+        // Primary is item 3 in the middle; items span 0..230, total widths 90.
+        let selection = vec![
+            DesignId::new(1),
+            DesignId::new(2),
+            DesignId::new(4),
+            DesignId::new(3),
+        ];
+        let changes = space_horizontally(&items, &selection);
+        assert_eq!(changes.len(), 3, "primary 3 stays where it was");
+        assert!(changes.iter().all(|change| change.id != DesignId::new(3)));
+        let mut rects: Vec<Rect> = items.iter().map(|(_, rect)| *rect).collect();
+        for change in &changes {
+            let index = items
+                .iter()
+                .position(|(id, _)| *id == change.id)
+                .expect("known id");
+            rects[index] = change.after;
+        }
+        assert_eq!(rects[2], Rect::new(120, 0, 20, 10));
+        let gaps: Vec<i32> = rects
+            .windows(2)
+            .map(|pair| pair[1].x - pair[0].right())
+            .collect();
+        assert!(gaps.windows(2).all(|pair| pair[0] == pair[1]), "{gaps:?}");
+        assert!(gaps[0] >= 0, "{gaps:?}");
+
+        // Two items have no spacing to distribute.
+        assert!(space_horizontally(&items[..2], &selection[..2]).is_empty());
+
+        // The vertical version does the same on the y axis.
+        let vertical = vec![
+            (DesignId::new(1), Rect::new(0, 0, 10, 20)),
+            (DesignId::new(2), Rect::new(0, 40, 10, 20)),
+            (DesignId::new(3), Rect::new(0, 150, 10, 20)),
+        ];
+        let changes = space_vertically(
+            &vertical,
+            &[DesignId::new(1), DesignId::new(2), DesignId::new(3)],
+        );
+        assert_eq!(changes.len(), 1);
+        assert_eq!(changes[0].id, DesignId::new(2));
+        assert_eq!(changes[0].after.y, 75);
+        assert!(changes.iter().all(|change| change.id != DesignId::new(3)));
     }
 }
