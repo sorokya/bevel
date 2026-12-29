@@ -443,6 +443,17 @@ impl Scheme {
         crate::color::color_to_hsl(self.window).2 < 0.5
     }
 
+    /// The second gray of a pressed/checked Classic button's 50% dither. Dark
+    /// schemes use a near neighbour of the face so the pattern stays calm and
+    /// the caption keeps its contrast.
+    pub(crate) fn pressed_dither(&self) -> Color {
+        if self.is_dark() {
+            self.button_light
+        } else {
+            self.button_highlight
+        }
+    }
+
     /// Reads a scheme from RON, as written by [`Scheme::to_ron`]. Colors are `"#rrggbb"`
     /// strings. Line endings may be LF or CRLF, so a file saved by Notepad on Windows loads.
     pub fn from_ron(text: &str) -> Result<Scheme, Error> {

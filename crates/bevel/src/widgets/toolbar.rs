@@ -898,7 +898,7 @@ impl<M: 'static> ToolBar<M> {
         }
         // Checked and not under the pointer: the dither inside the edge.
         if down && !hot {
-            checker(cx, rect.inset(2), s.button_highlight);
+            checker(cx, rect.inset(2), s.pressed_dither());
         }
     }
 
