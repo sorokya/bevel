@@ -68,7 +68,7 @@ x11rb = { version = "0.14", features = ["shape"] }
 accesskit_windows = { version = "0.35.3", optional = true }
 # `SystemParametersInfoW(SPI_GETWHEELSCROLLLINES)` for the default wheel lines per notch,
 # and the system clock for local time.
-windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging", "Win32_System_Time"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_SystemInformation", "Win32_UI_WindowsAndMessaging"] }
 
 [target.'cfg(all(unix, not(target_arch = "wasm32")))'.dependencies]
 # `localtime_r` gives the system's local UTC offset for the local clock.

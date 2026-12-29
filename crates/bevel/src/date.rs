@@ -387,7 +387,10 @@ fn offset_from_clocks(local: (Date, Time), utc: (Date, Time)) -> i64 {
 #[cfg(windows)]
 #[allow(unsafe_code)] // Win32 reads the two system clocks into caller-owned structs.
 fn windows_local_offset() -> i64 {
-    use windows_sys::Win32::System::Time::{GetLocalTime, GetSystemTime, SYSTEMTIME};
+    use windows_sys::Win32::{
+        Foundation::SYSTEMTIME,
+        System::SystemInformation::{GetLocalTime, GetSystemTime},
+    };
     let mut local: SYSTEMTIME = unsafe { std::mem::zeroed() };
     let mut utc: SYSTEMTIME = unsafe { std::mem::zeroed() };
     unsafe {
