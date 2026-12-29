@@ -1612,6 +1612,7 @@ impl<M: 'static> DesignSurface<M> {
                 pressed: None,
                 hot: None,
                 icon: None,
+                default_icon: false,
                 scheme: cx.scheme,
             },
             &self.caption,
@@ -1766,15 +1767,15 @@ impl<M: 'static> DesignSurface<M> {
             let box_rect = tab_box_rect(rect, text_width, two_digits, content);
             let (fill, border, text) = if item.tab_assigned {
                 (
-                    Color::rgb(0xffffff),
-                    Color::rgb(0x000000),
-                    Color::rgb(0x000000),
+                    cx.scheme.window,
+                    cx.scheme.window_text,
+                    cx.scheme.window_text,
                 )
             } else {
                 (
                     cx.scheme.highlight,
                     cx.scheme.highlight,
-                    Color::rgb(0xffffff),
+                    cx.scheme.highlight_text,
                 )
             };
             cx.list().fill_rect(box_rect, fill);
@@ -1794,8 +1795,8 @@ impl<M: 'static> DesignSurface<M> {
 
     /// A small padlock centred on the north-west handle, drawn from primitives.
     fn paint_lock(&self, cx: &mut PaintCx<'_>, rect: Rect) {
-        let black = Color::rgb(0x000000);
-        let white = Color::rgb(0xffffff);
+        let black = cx.scheme.window_text;
+        let white = cx.scheme.window;
         let x = rect.x - HANDLE / 2;
         let y = rect.y - HANDLE / 2;
         // The shackle: a 5×3 hollow arch above the body.
@@ -1813,19 +1814,15 @@ impl<M: 'static> DesignSurface<M> {
         let s = cx.scheme;
         match self.handle_style {
             HandleStyle::Solid => {
-                let color = if gray {
-                    s.button_shadow
-                } else {
-                    Color::rgb(0x000000)
-                };
+                let color = if gray { s.button_shadow } else { s.window_text };
                 cx.list().fill_rect(rect, color);
             }
             HandleStyle::Outline => {
                 if primary && !gray {
-                    cx.list().fill_rect(rect, Color::rgb(0x000000));
+                    cx.list().fill_rect(rect, s.window_text);
                 } else {
-                    cx.list().fill_rect(rect, Color::rgb(0xffffff));
-                    cx.frame_rect(rect, Color::rgb(0x000000));
+                    cx.list().fill_rect(rect, s.window);
+                    cx.frame_rect(rect, s.window_text);
                 }
             }
         }

@@ -3434,6 +3434,7 @@ impl<A: Application> Runner<A> {
                     pressed,
                     hot,
                     icon: form.icon.as_ref(),
+                    default_icon: false,
                     scheme: &ui.scheme,
                 },
                 &form.caption,

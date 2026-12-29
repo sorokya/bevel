@@ -505,8 +505,8 @@ impl<M: 'static> MonthCalendar<M> {
             };
             let mut color = if !enabled { s.gray_text } else { day_color };
             if adjacent {
-                // Vista greys the neighbouring month's days (#646464 measured).
-                color = Color::rgb(0x64_6464);
+                // Vista greys the neighbouring month's days (#646464 measured in Aero Basic).
+                color = s.secondary_text;
             }
             if selected {
                 if !cx.nine_slice_named(selected_part, box_rect) {
@@ -538,7 +538,7 @@ impl<M: 'static> MonthCalendar<M> {
             if today && !metrics.calendar_today_box && self.today_circle {
                 // Classic and XP circle today with a one-pixel red ring drawn from
                 // primitives (Derived: no capture shows the unselected XP marker).
-                self.paint_today_ring(cx, cell_rect, Color::rgb(0xcc_0000));
+                self.paint_today_ring(cx, cell_rect, s.error_text);
             }
             if selected && self.focused && !adjacent {
                 cx.focus_rect(box_rect);

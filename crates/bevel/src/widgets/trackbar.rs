@@ -7,7 +7,6 @@
 use std::time::Duration;
 
 use crate::{
-    color::Color,
     geometry::{Point, Rect},
     input::{Key, KeyEvent},
     paint::PaintCx,
@@ -484,7 +483,7 @@ impl<M: 'static> TrackBar<M> {
         // The groove: a sunken edge, white inside when wide.
         let channel = self.channel_rect().translate(origin);
         if self.wide {
-            cx.list().fill_rect(channel.inset(2), Color::rgb(0xffffff));
+            cx.list().fill_rect(channel.inset(2), s.window);
         }
         cx.edge(channel, Edge::Sunken);
 

@@ -480,7 +480,7 @@ crates/bevel/themes/xp/           # built-in data, inside the crate so `cargo pa
   schemes/blue.ron                # role colors + Classic system colors
   schemes/olive.ron
   schemes/silver.ron
-crates/bevel/themes/vista/        # the same five files, one Aero Basic scheme
+crates/bevel/themes/vista/        # the same files, Aero Basic and Aero Dark schemes
 assets/schemes/                   # Classic's scheme files (its drawing is code, not data)
 ```
 
@@ -525,11 +525,14 @@ theme lacks, so a new widget cannot silently look Classic in a themed app.
 - **Classic**: drawn entirely in code from about 30 system colors (`ButtonFace`,
   `ButtonHighlight`, `ButtonShadow`, `3DDarkShadow`, `ActiveCaption`, `GradientActiveCaption`,
   …) and metrics (border width, caption height, scrollbar width, menu fonts). This is the
-  Win98/2000 "Appearance" model, and a scheme file is exactly that table. Two extra roles
-  shared with data themes, `link` and `error_text`, cover hyperlinks and validation text;
-  both are serialized with defaults so older scheme files load. Widgets select them (or
-  `button_text`, `window_text`, `gray_text`, `highlight_text`) through
-  `TextColor::Role(ColorRole)`, or use an explicit `TextColor::Rgb(Color)`.
+  Win98/2000 "Appearance" model, and a scheme file is exactly that table. Extra roles shared
+  with data themes — `link` and `error_text`, plus the general UI colours `secondary_text`,
+  `warning`/`warning_text`, the code-insight colours, `value_text`, the capacity progress
+  colours and the built-in MDI icon colours — are serialized with defaults so older scheme
+  files load. Widgets select them (or `button_text`, `window_text`, `gray_text`,
+  `highlight_text`) through `TextColor::Role(ColorRole)`, or use an explicit
+  `TextColor::Rgb(Color)`. Built-in schemes: Windows Standard, Windows Classic and Classic
+  Dark; `Scheme::is_dark()` tests the window's lightness.
 - **XP/Vista**: the atlas is drawn in **neutral shading**. A second image, the role map, gives
   every pixel **two one-based role indices** (`R`, `G`) and a 0–255 blend (`B`); `0` means
   "no role". When the scheme changes, the atlas is recolored **once on the CPU**. For an atlas
@@ -594,9 +597,9 @@ theme lacks, so a new widget cannot silently look Classic in a themed app.
 
 Aero Basic is faked with gradients, a highlight sheen and opaque pixels only: no DWM glass,
 blur, live thumbnails or window animation. The only alpha is coverage outside the rounded
-frame, so the compositor can show what is behind the window's top corners. The theme ships one scheme (Aero
-Basic); alternates need reference screenshots before they are invented, and an app can still
-supply its own. The measured Vista frame bands, captions and caption buttons are
+frame, so the compositor can show what is behind the window's top corners. The theme ships
+two schemes: the measured Aero Basic and Aero Dark, the dark counterpart using the same
+role-mapped gradients; an app can still supply its own. The measured Vista frame bands, captions and caption buttons are
 size-independent art with short top glows; position-dependent sheen is not reproduced (§18).
 
 ### 7.6 Command-bar styles

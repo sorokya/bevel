@@ -1,7 +1,6 @@
 //! A progress bar (Win32's `msctls_progress32`, VCL's `TProgressBar`).
 
 use crate::{
-    color::Color,
     geometry::Rect,
     paint::PaintCx,
     scroll::Orientation,
@@ -273,12 +272,13 @@ impl<M: 'static> WidgetImpl<M> for ProgressBar {
 }
 
 impl ProgressBar {
-    /// The measured Vista Basic capacity bar: `#f3f3f3` trough, `#b2b2b2` rim and a
-    /// `#78e3f8 → #0aa0b6` glossy fill with a `#c8f4fc` top highlight.
+    /// The measured Vista Basic capacity bar: light trough, rim and glossy fill (the scheme
+    /// keeps the measured light values by default and darkens them in dark schemes).
     fn paint_capacity(&self, cx: &mut PaintCx<'_>, rect: Rect, vertical: bool) {
+        let s = cx.scheme;
         let list = cx.list();
-        list.fill_rect(rect, Color::rgb(0xf3f3f3));
-        let rim = Color::rgb(0xb2b2b2);
+        list.fill_rect(rect, s.capacity_track);
+        let rim = s.capacity_rim;
         list.fill_rect(Rect::new(rect.x, rect.y, rect.width, 1), rim);
         list.fill_rect(Rect::new(rect.x, rect.bottom() - 1, rect.width, 1), rim);
         list.fill_rect(Rect::new(rect.x, rect.y, 1, rect.height), rim);
@@ -297,7 +297,7 @@ impl ProgressBar {
         } else {
             Rect::new(inner.x, inner.y, filled, inner.height)
         };
-        list.fill_gradient_v(fill, Color::rgb(0x78e3f8), Color::rgb(0x0aa0b6));
+        list.fill_gradient_v(fill, s.capacity_fill, s.capacity_fill_dark);
         let highlight = if vertical {
             Rect::new(
                 fill.x,
@@ -308,7 +308,7 @@ impl ProgressBar {
         } else {
             Rect::new(fill.x, fill.y, fill.width, 2.min(fill.height))
         };
-        list.fill_rect(highlight, Color::rgb(0xc8f4fc));
+        list.fill_rect(highlight, s.capacity_highlight);
     }
 }
 

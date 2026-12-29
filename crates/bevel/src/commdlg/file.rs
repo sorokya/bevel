@@ -1181,12 +1181,14 @@ impl<M: 'static> WidgetImpl<M> for PlacesBar<M> {
                 || theme.resolve("Window.Frame.Resizable").is_some()
         });
         let background = if themed {
-            crate::Color::rgb(0xf9f8f3)
+            cx.role_color("places_background")
+                .unwrap_or(cx.scheme.button_face)
         } else {
             cx.scheme.button_shadow
         };
         let border = if themed {
-            crate::Color::rgb(0xd9d6c6)
+            cx.role_color("places_border")
+                .unwrap_or(cx.scheme.button_shadow)
         } else {
             cx.scheme.button_dark_shadow
         };
@@ -1213,14 +1215,15 @@ impl<M: 'static> WidgetImpl<M> for PlacesBar<M> {
                 cx.frame_rect(
                     panel.inset(1),
                     if themed {
-                        crate::Color::rgb(0x7a98af)
+                        cx.role_color("places_selected_border")
+                            .unwrap_or(cx.scheme.highlight)
                     } else {
                         cx.scheme.button_highlight
                     },
                 );
             } else if hovered {
                 let fill = if themed {
-                    crate::Color::rgb(0xedf4fd)
+                    cx.role_color("places_hover").unwrap_or(cx.scheme.window)
                 } else {
                     cx.scheme.button_highlight
                 };
@@ -1243,7 +1246,7 @@ impl<M: 'static> WidgetImpl<M> for PlacesBar<M> {
                     if themed {
                         cx.scheme.window_text
                     } else {
-                        cx.scheme.window
+                        cx.scheme.highlight_text
                     },
                     style,
                     None,

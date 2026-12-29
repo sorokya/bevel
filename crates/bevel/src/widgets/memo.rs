@@ -376,8 +376,8 @@ pub struct Chip {
     pub range: (usize, usize, usize),
     /// The chip's fill colour.
     pub background: Color,
-    /// The colour of the optional label text.
-    pub foreground: Color,
+    /// The colour of the optional label text; `None` follows the scheme's `window_text`.
+    pub foreground: Option<Color>,
     /// An optional one-pixel border colour.
     pub border: Option<Color>,
     /// Optional text drawn after the icon instead of the covered source characters.
@@ -443,7 +443,7 @@ impl Chip {
         Self {
             range,
             background,
-            foreground: Color::rgb(0x000000),
+            foreground: None,
             border: None,
             label: None,
             image: None,
@@ -455,7 +455,7 @@ impl Chip {
     /// Sets the label text and its colour.
     pub fn label(mut self, label: impl Into<String>, foreground: Color) -> Self {
         self.label = Some(label.into());
-        self.foreground = foreground;
+        self.foreground = Some(foreground);
         self
     }
 
@@ -767,6 +767,7 @@ type SignatureSource = Box<dyn Fn(&SignatureContext<'_>) -> Vec<Signature> + Sen
 type KeyHook<M> = Box<dyn Fn(&KeyEvent) -> Option<M>>;
 type ContextItems<M> = Box<dyn Fn(MemoMenuInfo, Point) -> Vec<MenuItem<M>>>;
 type FilesHandler<M> = Box<dyn Fn(&[crate::DroppedFile]) -> Option<M>>;
+type LinkLookup = Box<dyn Fn(usize) -> Option<(usize, usize)> + Send + Sync>;
 
 /// The highlighter's cached spans, one entry per logical line. Cleared when the text changes;
 /// lines that have scrolled into view are computed lazily and kept until the next edit.
@@ -1284,7 +1285,9 @@ fn draw_chips(
     style: TextStyle,
 ) {
     let (logical_start, _) = layout.logical[line.logical];
+    let default_foreground = cx.scheme.window_text;
     for (index, chip) in chips.iter().enumerate() {
+        let foreground = chip.foreground.unwrap_or(default_foreground);
         let (marked_line, start, end) = chip.range;
         if marked_line != line.logical {
             continue;
@@ -1337,19 +1340,13 @@ fn draw_chips(
                 rect
             };
             cx.list().push_clip(clip_rect);
-            cx.text(
-                Point::new(text_x, origin.y),
-                label,
-                chip.foreground,
-                style,
-                None,
-            );
+            cx.text(Point::new(text_x, origin.y), label, foreground, style, None);
             cx.list().pop_clip();
         }
         if show_arrow {
             let ax = rect.right() - CHIP_ARROW_WIDTH + 2;
             let ay = origin.y + (layout.line_height - 1) / 2 - 1;
-            let color = chip.foreground;
+            let color = foreground;
             cx.list().hline(ax, ay, 5, color);
             cx.list().hline(ax + 1, ay + 1, 3, color);
             cx.list().hline(ax + 2, ay + 2, 1, color);
@@ -1680,7 +1677,7 @@ pub struct Memo<M> {
     chip_tooltip: Option<Box<dyn Fn(usize) -> Option<Tooltip>>>,
     /// App-supplied link lookup: given a UTF-8 byte offset, returns the byte span of the
     /// link there (if any).
-    link_at: Option<Box<dyn Fn(usize) -> Option<(usize, usize)> + Send + Sync>>,
+    link_at: Option<LinkLookup>,
     /// Sent with the clicked UTF-8 byte offset on a Ctrl+click in the text.
     on_link_click: Option<Box<dyn Fn(usize) -> M>>,
     /// The link under the pointer while Ctrl is held, in character indices for painting.

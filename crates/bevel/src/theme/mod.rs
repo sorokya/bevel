@@ -20,3 +20,58 @@ mod roles;
 pub use data::{FontRole, FontRoles, PartMargins, PartState, Theme, ThemeMetrics, ThemePart};
 
 pub(crate) use classic::{Edge, Metrics, Scheme, draw_edge, frame_rect};
+
+/// One built-in theme a chooser can offer, compiled in by the crate features.
+#[derive(Debug, Clone, Copy)]
+pub struct BuiltinTheme {
+    name: &'static str,
+    load: fn() -> Result<Theme, crate::Error>,
+}
+
+impl BuiltinTheme {
+    /// The theme's short chooser name: `"Classic"`, `"XP"` or `"Vista"`.
+    pub fn name(&self) -> &'static str {
+        self.name
+    }
+
+    /// Decodes the theme's manifest, atlas and schemes. Its [`Theme::schemes`] are the
+    /// schemes to offer for it.
+    pub fn load(&self) -> Result<Theme, crate::Error> {
+        (self.load)()
+    }
+}
+
+fn load_classic() -> Result<Theme, crate::Error> {
+    Ok(Theme::classic())
+}
+
+#[cfg(feature = "theme-xp")]
+fn load_xp() -> Result<Theme, crate::Error> {
+    Theme::xp()
+}
+
+#[cfg(feature = "theme-vista")]
+fn load_vista() -> Result<Theme, crate::Error> {
+    Theme::vista()
+}
+
+/// Every built-in theme enabled by the crate features, in chooser order: Classic, then XP
+/// (with `theme-xp`), then Vista (with `theme-vista`). Each entry loads its
+/// [`Theme`] and lists its schemes through [`Theme::schemes`].
+pub fn builtin_themes() -> Vec<BuiltinTheme> {
+    let mut themes = vec![BuiltinTheme {
+        name: "Classic",
+        load: load_classic,
+    }];
+    #[cfg(feature = "theme-xp")]
+    themes.push(BuiltinTheme {
+        name: "XP",
+        load: load_xp,
+    });
+    #[cfg(feature = "theme-vista")]
+    themes.push(BuiltinTheme {
+        name: "Vista",
+        load: load_vista,
+    });
+    themes
+}

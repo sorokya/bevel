@@ -78,6 +78,8 @@ pub enum Msg {
     Theme(ThemeChoice),
     /// An element from either the combo box or the list.
     Element(Option<usize>),
+    /// A scheme from the active theme's scheme list.
+    Scheme(Option<usize>),
     /// A `#rrggbb` field: 0 is Color 1, 1 is Color 2.
     ColorText(usize, String),
     /// One of the five metric fields.
@@ -157,6 +159,8 @@ pub struct Appearance {
     path: Handle<Edit<Msg>>,
     ron: Handle<Edit<Msg>>,
     theme_radios: [Handle<RadioButton<Msg>>; 3],
+    scheme_box: Handle<ComboBox<Msg>>,
+    scheme_names: Vec<String>,
     toolbar: Handle<ToolBar<Msg>>,
 }
 
@@ -513,9 +517,20 @@ impl Appearance {
         }
     }
 
+    fn refresh_scheme_box(&self, ui: &mut Ui<Msg>) {
+        ui[self.scheme_box].set_items(self.scheme_names.clone());
+        let selected = self
+            .scheme_names
+            .iter()
+            .position(|name| name == &self.scheme.name);
+        ui[self.scheme_box].select(selected);
+    }
+
     fn set_theme(&mut self, ui: &mut Ui<Msg>, choice: ThemeChoice) -> String {
         self.theme = choice;
-        ui.set_theme(choice.build());
+        let theme = choice.build();
+        self.scheme_names = theme.schemes().map(|scheme| scheme.name.clone()).collect();
+        ui.set_theme(theme);
         self.scheme = ui.scheme().clone();
         self.elements = elements_for(choice);
         self.element = 0;
@@ -524,9 +539,26 @@ impl Appearance {
         self.refresh_metrics(ui);
         self.refresh_ron(ui);
         self.refresh_theme_radios(ui);
+        self.refresh_scheme_box(ui);
         let status = format!("Theme: {}, scheme: {}", choice.name(), self.scheme.name);
         ui[self.status].set_text(0, status.clone());
         status
+    }
+
+    fn select_scheme(&mut self, ui: &mut Ui<Msg>, index: Option<usize>) -> String {
+        let Some(index) = index else {
+            return "No scheme selected.".to_owned();
+        };
+        let Some(scheme) = ui
+            .theme()
+            .and_then(|theme| theme.schemes().nth(index))
+            .cloned()
+        else {
+            return "No such scheme.".to_owned();
+        };
+        self.scheme = scheme.clone();
+        self.apply(ui, format!("Scheme: {}", scheme.name));
+        format!("Scheme: {}", scheme.name)
     }
 
     fn select_element(&mut self, ui: &mut Ui<Msg>, index: Option<usize>) -> String {
@@ -594,6 +626,7 @@ impl Appearance {
                 self.refresh_items(ui);
                 self.refresh_element_fields(ui);
                 self.refresh_metrics(ui);
+                self.refresh_scheme_box(ui);
                 self.apply(ui, format!("Loaded {path}"));
                 format!("Loaded {path}")
             }
@@ -648,7 +681,12 @@ impl Application for Appearance {
         }
 
         let theme = initial_theme();
-        ui.set_theme(theme.build());
+        let built_theme = theme.build();
+        let scheme_names: Vec<String> = built_theme
+            .schemes()
+            .map(|scheme| scheme.name.clone())
+            .collect();
+        ui.set_theme(built_theme);
         let scheme = ui.scheme().clone();
         let elements = elements_for(theme);
         let labels: Vec<String> = elements.iter().map(|e| e.label.clone()).collect();
@@ -794,27 +832,32 @@ impl Application for Appearance {
             theme_box,
             RadioButton::new("&Classic")
                 .checked(theme == ThemeChoice::Classic)
-                .bounds(12, 20, 84, 17)
+                .bounds(12, 18, 84, 17)
                 .on_select(Msg::Theme(ThemeChoice::Classic)),
         );
         let xp_theme = form.add_to(
             theme_box,
             RadioButton::new("&XP")
                 .checked(theme == ThemeChoice::Xp)
-                .bounds(104, 20, 52, 17)
+                .bounds(104, 18, 52, 17)
                 .on_select(Msg::Theme(ThemeChoice::Xp)),
         );
         let vista_theme = form.add_to(
             theme_box,
             RadioButton::new("&Vista")
                 .checked(theme == ThemeChoice::Vista)
-                .bounds(164, 20, 66, 17)
+                .bounds(164, 18, 66, 17)
                 .on_select(Msg::Theme(ThemeChoice::Vista)),
         );
-        form.add_to(
+        form.add_to(theme_box, Label::new("&Scheme:").bounds(12, 41, 48, 13));
+        let scheme_box = form.add_to(
             theme_box,
-            Label::new("XP and Vista recolour their built-in atlas; Classic is drawn in code.")
-                .bounds(12, 40, 316, 13),
+            ComboBox::new()
+                .items(scheme_names.clone())
+                .selected(0)
+                .hint("Classic, XP and Vista each offer light and dark schemes.")
+                .bounds(64, 37, 264, 21)
+                .on_change(Msg::Scheme),
         );
 
         let item_box = form.add(GroupBox::new("Item").bounds(372, 106, 340, 140));
@@ -938,10 +981,13 @@ impl Application for Appearance {
             path,
             ron,
             theme_radios,
+            scheme_box,
+            scheme_names,
             toolbar,
         };
         {
             let ui = form.ui();
+            app.refresh_scheme_box(ui);
             app.refresh_element_fields(ui);
             app.refresh_metrics(ui);
             app.refresh_ron(ui);
@@ -957,6 +1003,7 @@ impl Application for Appearance {
         let status = match message {
             Msg::Theme(choice) => self.set_theme(ui, choice),
             Msg::Element(index) => self.select_element(ui, index),
+            Msg::Scheme(index) => self.select_scheme(ui, index),
             Msg::ColorText(slot, text) => {
                 self.edit_color(ui, slot, &text);
                 ui[self.status].text(1).unwrap_or_default().to_owned()
@@ -1075,6 +1122,40 @@ mod tests {
         h.send(Msg::Theme(ThemeChoice::Vista));
         h.assert_snapshot("appearance_vista");
         h.send(Msg::Theme(ThemeChoice::Classic));
+    }
+
+    #[test]
+    fn scheme_box_offers_and_applies_the_dark_schemes() {
+        let mut h = harness();
+        let names = h.app().scheme_names.clone();
+        assert!(names.contains(&"Classic Dark".to_owned()), "{names:?}");
+        let dark = names
+            .iter()
+            .position(|name| name == "Classic Dark")
+            .expect("Classic Dark in the list");
+        h.send(Msg::Scheme(Some(dark)));
+        assert_eq!(h.app().scheme.name, "Classic Dark");
+        assert!(h.app().scheme.is_dark());
+
+        h.send(Msg::Theme(ThemeChoice::Xp));
+        let names = h.app().scheme_names.clone();
+        let dark = names
+            .iter()
+            .position(|name| name == "Luna Dark")
+            .expect("Luna Dark in the list");
+        h.send(Msg::Scheme(Some(dark)));
+        assert_eq!(h.app().scheme.name, "Luna Dark");
+        assert!(h.app().scheme.is_dark());
+
+        h.send(Msg::Theme(ThemeChoice::Vista));
+        let names = h.app().scheme_names.clone();
+        let dark = names
+            .iter()
+            .position(|name| name == "Aero Dark")
+            .expect("Aero Dark in the list");
+        h.send(Msg::Scheme(Some(dark)));
+        assert_eq!(h.app().scheme.name, "Aero Dark");
+        assert!(h.app().scheme.is_dark());
     }
 
     #[test]
