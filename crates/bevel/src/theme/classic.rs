@@ -396,7 +396,7 @@ impl Scheme {
             caption_text: Color::rgb(0xffffff),
             inactive_caption_text: Color::rgb(0xc8c8c8),
             button_face: Color::rgb(0x3c3c3c),
-            button_highlight: Color::rgb(0x707070),
+            button_highlight: Color::rgb(0x8a8a8a),
             button_light: Color::rgb(0x4a4a4a),
             button_shadow: Color::rgb(0x262626),
             button_dark_shadow: Color::rgb(0x181818),

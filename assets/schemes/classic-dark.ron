@@ -11,7 +11,7 @@ Scheme(
     caption_text: "#ffffff",
     inactive_caption_text: "#c8c8c8",
     button_face: "#3c3c3c",
-    button_highlight: "#707070",
+    button_highlight: "#8a8a8a",
     button_light: "#4a4a4a",
     button_shadow: "#262626",
     button_dark_shadow: "#181818",
