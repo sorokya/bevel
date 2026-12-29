@@ -1,6 +1,7 @@
 //! The clipboard: the system's on desktop (through `arboard`), the browser's async Clipboard
 //! API on the web, and an in-memory one for tests.
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::borrow::Cow;
 
 use crate::image::Image;
@@ -39,6 +40,7 @@ impl Clipboard {
     }
 
     /// An empty in-memory clipboard (headless tests and the fake clipboard).
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn memory() -> Self {
         Clipboard::Memory(MemoryClipboard::default())
     }
