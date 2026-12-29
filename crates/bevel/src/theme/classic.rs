@@ -189,7 +189,7 @@ fn default_warning() -> Color {
     Color::rgb(0xb07c12)
 }
 fn default_warning_text() -> Color {
-    Color::rgb(0x7a5200)
+    Color::rgb(0x6b4000)
 }
 fn default_code_keyword() -> Color {
     Color::rgb(0x000080)

@@ -159,3 +159,19 @@ fn dark_schemes_have_fitting_link_error_gray_and_info_colours() {
         );
     }
 }
+#[test]
+fn warning_text_is_readable_on_window_and_button_face() {
+    for (theme, scheme) in builtin_schemes() {
+        for (surface, background) in [
+            ("window", scheme.window),
+            ("button face", scheme.button_face),
+        ] {
+            let ratio = contrast(scheme.warning_text, background);
+            assert!(
+                ratio >= 4.5,
+                "{} ({theme}) warning_text on {surface} is {ratio:.2}, needs 4.5",
+                scheme.name
+            );
+        }
+    }
+}

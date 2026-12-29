@@ -29,7 +29,7 @@ Scheme(
     error_text: "#a02818",
     secondary_text: "#646464",
     warning: "#b07c12",
-    warning_text: "#7a5200",
+    warning_text: "#6b4000",
     code_keyword: "#000080",
     code_type: "#008000",
     code_function: "#008080",
