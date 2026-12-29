@@ -466,7 +466,16 @@ impl<M: 'static> TrackBar<M> {
         } else {
             "Normal"
         };
-        cx.nine_slice_named(shape.part(state), thumb);
+        let thumb_part = shape.part(state);
+        let whole_source = cx
+            .part_named(thumb_part)
+            .map(|part| part.rect())
+            .is_some_and(|source| source.width != thumb.width || source.height != thumb.height);
+        if self.compact && whole_source {
+            let _ = cx.stretch_part_named(thumb_part, thumb);
+        } else {
+            let _ = cx.nine_slice_named(thumb_part, thumb);
+        }
         cx.list().pop_clip();
 
         if cx.focused {
