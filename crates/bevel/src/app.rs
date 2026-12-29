@@ -291,6 +291,7 @@ pub(crate) struct Form<M> {
     /// The caption icon, drawn in the system-menu cell.
     pub icon: Option<Image>,
     /// The OS taskbar/Alt+Tab icon, given to the OS at its own size.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub taskbar_icon: Option<Image>,
     /// Outer bounds. The position is only used for virtual windows and as a placement hint for
     /// native ones.
