@@ -454,6 +454,16 @@ impl Scheme {
         }
     }
 
+    /// The ink of a list group heading ("General", "Stats"). Light schemes keep
+    /// the measured selection blue; dark schemes use the readable link blue.
+    pub(crate) fn list_group_text(&self) -> Color {
+        if self.is_dark() {
+            self.link
+        } else {
+            self.highlight
+        }
+    }
+
     /// Reads a scheme from RON, as written by [`Scheme::to_ron`]. Colors are `"#rrggbb"`
     /// strings. Line endings may be LF or CRLF, so a file saved by Notepad on Windows loads.
     pub fn from_ron(text: &str) -> Result<Scheme, Error> {
