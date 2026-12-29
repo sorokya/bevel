@@ -86,6 +86,7 @@
 //! Windows Forms arrows move one pixel, Ctrl+arrows move one grid step and Ctrl+Shift+arrows
 //! resize one grid step.
 
+use std::cell::RefCell;
 use std::fmt;
 
 use super::menu_preview::{MenuBarPreview, MenuPreviewEvent, MenuPreviewStyle};
@@ -567,8 +568,11 @@ pub struct DesignSurface<M> {
     on_menu_event: Option<std::rc::Rc<dyn Fn(MenuPreviewEvent) -> M>>,
     /// A bare form has no frame or caption: the form is just its client area.
     bare: bool,
-    /// A picture painted behind the designed items, at the zoom with hard pixels.
+    /// A picture painted behind the designed items, at whole zoom with hard pixels
+    /// and at fractional fit zooms with area averaging.
     background: Option<Image>,
+    /// The area-averaged background for the current fractional zoom (width, height, image).
+    scaled_background: RefCell<Option<(i32, i32, Image)>>,
     /// Whole-number zoom, 1 to 8 (the legacy zoom API).
     zoom: i32,
     /// Actual scale in percent (25 to 800); whole zooms use 100, 200, ...
@@ -674,6 +678,70 @@ impl<M: 'static> Default for DesignSurface<M> {
     }
 }
 
+/// Scales a picture down with exact area averaging (box filter), so text and
+/// thin lines remain readable at fractional fit zooms.
+fn area_downscale(image: &Image, width: u32, height: u32) -> Option<Image> {
+    let (sw, sh) = (image.width(), image.height());
+    if width == 0 || height == 0 || sw == 0 || sh == 0 {
+        return None;
+    }
+    if width >= sw && height >= sh {
+        return Some(image.clone());
+    }
+    let src = image.rgba();
+    let mut dst = vec![0u8; (width as usize) * (height as usize) * 4];
+    let sx_scale = sw as f64 / width as f64;
+    let sy_scale = sh as f64 / height as f64;
+    for dy in 0..height {
+        let y0 = dy as f64 * sy_scale;
+        let y1 = (dy + 1) as f64 * sy_scale;
+        let sy0 = y0.floor() as u32;
+        let sy1 = (y1.ceil() as u32).min(sh);
+        for dx in 0..width {
+            let x0 = dx as f64 * sx_scale;
+            let x1 = (dx + 1) as f64 * sx_scale;
+            let sx0 = x0.floor() as u32;
+            let sx1 = (x1.ceil() as u32).min(sw);
+            let mut total = 0.0f64;
+            let mut sum_a = 0.0f64;
+            let mut sum_r = 0.0f64;
+            let mut sum_g = 0.0f64;
+            let mut sum_b = 0.0f64;
+            for sy in sy0..sy1 {
+                let wy = (y1.min((sy + 1) as f64) - y0.max(sy as f64)).max(0.0);
+                if wy <= 0.0 {
+                    continue;
+                }
+                for sx in sx0..sx1 {
+                    let wx = (x1.min((sx + 1) as f64) - x0.max(sx as f64)).max(0.0);
+                    if wx <= 0.0 {
+                        continue;
+                    }
+                    let at = ((sy as usize * sw as usize) + sx as usize) * 4;
+                    let Some(pixel) = src.get(at..at + 4) else {
+                        continue;
+                    };
+                    let weight = wx * wy;
+                    let alpha = f64::from(pixel[3]) / 255.0;
+                    total += weight;
+                    sum_a += alpha * weight;
+                    sum_r += f64::from(pixel[0]) * alpha * weight;
+                    sum_g += f64::from(pixel[1]) * alpha * weight;
+                    sum_b += f64::from(pixel[2]) * alpha * weight;
+                }
+            }
+            let out = ((dy as usize * width as usize) + dx as usize) * 4;
+            if total > 0.0 && sum_a > 0.0 {
+                dst[out] = (sum_r / sum_a).round().clamp(0.0, 255.0) as u8;
+                dst[out + 1] = (sum_g / sum_a).round().clamp(0.0, 255.0) as u8;
+                dst[out + 2] = (sum_b / sum_a).round().clamp(0.0, 255.0) as u8;
+                dst[out + 3] = (sum_a / total * 255.0).round().clamp(0.0, 255.0) as u8;
+            }
+        }
+    }
+    Image::from_rgba(width, height, dst).ok()
+}
+
 impl<M: 'static> DesignSurface<M> {
     /// A 480 × 360 surface with a 320 × 200 form, an 8 px grid, snapping on, C++Builder's
     /// black handles and no component tray.
@@ -708,6 +776,7 @@ impl<M: 'static> DesignSurface<M> {
             on_menu_event: None,
             bare: false,
             background: None,
+            scaled_background: RefCell::new(None),
             zoom: MIN_ZOOM,
             zoom_percent: 100,
             zoom_enabled: false,
@@ -831,12 +900,14 @@ impl<M: 'static> DesignSurface<M> {
     /// A picture painted behind the items at the current zoom with hard (nearest) pixels.
     pub fn background(mut self, image: Image) -> Self {
         self.background = Some(image);
+        self.scaled_background.replace(None);
         self
     }
 
     /// Replaces or clears the background picture without sending a message.
     pub fn set_background(&mut self, image: Option<Image>) {
         self.background = image;
+        self.scaled_background.replace(None);
     }
 
     /// The background picture, if one was set.
@@ -2344,7 +2415,15 @@ impl<M: 'static> DesignSurface<M> {
         self.paint_background(cx);
     }
 
+    fn smooth_background(&self) -> bool {
+        self.zoom_percent > 0 && self.zoom_percent < 100 && self.zoom_percent % 100 != 0
+    }
+
     fn paint_background(&self, cx: &mut PaintCx<'_>) {
+        if self.smooth_background() {
+            // Painted unscaled after the view transform, with area averaging.
+            return;
+        }
         let Some(image) = &self.background else {
             return;
         };
@@ -2353,6 +2432,43 @@ impl<M: 'static> DesignSurface<M> {
         let dest = Rect::from_origin_size(client.origin(), image.size());
         cx.list().push_clip(client);
         cx.image_part(dest, image, source, Color::rgb(0xffffff));
+        cx.list().pop_clip();
+    }
+
+    fn paint_smooth_background(&self, cx: &mut PaintCx<'_>, view: View) {
+        if !self.smooth_background() {
+            return;
+        }
+        let Some(image) = &self.background else {
+            return;
+        };
+        let client = self.form_client_rect();
+        let clip = view.rect(client);
+        if clip.width <= 0 || clip.height <= 0 {
+            return;
+        }
+        let dest_x = view.origin.x + (client.x as f32 * view.zoom).round() as i32;
+        let dest_y = view.origin.y + (client.y as f32 * view.zoom).round() as i32;
+        let dest_w = (image.width() as f32 * view.zoom).round().max(1.0) as i32;
+        let dest_h = (image.height() as f32 * view.zoom).round().max(1.0) as i32;
+        let scaled = {
+            let mut cache = self.scaled_background.borrow_mut();
+            if let Some((w, h, cached)) = cache.as_ref()
+                && *w == dest_w
+                && *h == dest_h
+            {
+                cached.clone()
+            } else {
+                let Some(image) = area_downscale(image, dest_w as u32, dest_h as u32) else {
+                    return;
+                };
+                *cache = Some((dest_w, dest_h, image.clone()));
+                image
+            }
+        };
+        let dest = Rect::new(dest_x, dest_y, dest_w, dest_h);
+        cx.list().push_clip(clip);
+        cx.image(dest, &scaled);
         cx.list().pop_clip();
     }
 
@@ -2880,6 +2996,7 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
         cx.list().push_zoom_scaled(view.origin, view.zoom);
         self.paint_form(cx);
         cx.list().pop_zoom();
+        self.paint_smooth_background(cx, view);
         self.paint_grid(cx, view);
         cx.list().push_zoom_scaled(view.origin, view.zoom);
         let content = self.form_content_rect();

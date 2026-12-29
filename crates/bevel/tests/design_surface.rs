@@ -818,6 +818,48 @@ fn bare_form_paints_a_hard_pixel_background_at_zoom() {
 }
 
 #[test]
+fn fractional_zoom_area_averages_the_background_while_whole_zoom_stays_exact() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    let mut rgba = Vec::new();
+    for y in 0..4u32 {
+        for x in 0..4u32 {
+            let value = if (x + y) % 2 == 0 { 0 } else { 255 };
+            rgba.extend_from_slice(&[value, value, value, 255]);
+        }
+    }
+    let image = bevel::Image::from_rgba(4, 4, rgba).unwrap();
+    h.ui()[surface].set_bare(true);
+    h.ui()[surface].set_form_size(4, 4);
+    h.ui()[surface].set_view_offset(Point::default());
+    h.ui()[surface].set_background(Some(image));
+    h.ui()[surface].set_items(Vec::new());
+    let origin = surface_rect(&h).origin();
+    let pixel = |h: &mut Harness<Design>, x: i32, y: i32| {
+        let image = h.render();
+        let sx = origin.x + x;
+        let sy = origin.y + y;
+        let i = ((sy * image.width as i32 + sx) * 4) as usize;
+        (image.pixels[i], image.pixels[i + 1], image.pixels[i + 2])
+    };
+
+    h.ui()[surface].set_zoom_percent(50);
+    let averaged = pixel(&mut h, 0, 0).0;
+    assert!(
+        (127..=128).contains(&averaged),
+        "50% averages a 2x2 checker block to mid grey, got {averaged}"
+    );
+
+    h.ui()[surface].set_zoom_percent(100);
+    assert_eq!(pixel(&mut h, 0, 0), (0, 0, 0), "100% keeps hard pixels");
+    assert_eq!(
+        pixel(&mut h, 1, 0),
+        (255, 255, 255),
+        "100% keeps hard pixels"
+    );
+}
+
+#[test]
 fn the_pixel_grid_is_off_by_default_and_thin_only_from_6x() {
     let mut h = harness();
     let surface = h.app().surface;
