@@ -459,8 +459,7 @@ impl Host {
     }
 
     /// Counts a left-button press at `point` towards a double or triple click.
-    fn count_click(&mut self, point: Point) -> u8 {
-        let now = Instant::now();
+    fn count_click(&mut self, point: Point, now: web_time::Instant) -> u8 {
         if let Some(clicks) = self.forced_click_count.take() {
             self.last_click = Some((now, point, clicks));
             return clicks;
@@ -925,7 +924,8 @@ impl<A: Application> Runner<A> {
                 host.window.request_redraw();
             }
             self.caret_on = true;
-            self.caret = window.map(|id| (id, Instant::now() + CARET_BLINK));
+            let now = self.ui.now();
+            self.caret = window.map(|id| (id, now + CARET_BLINK));
         }
         let next = self
             .caret
@@ -944,11 +944,12 @@ impl<A: Application> Runner<A> {
         let Some((window, when)) = self.caret else {
             return;
         };
-        if Instant::now() < when {
+        let now = self.ui.now();
+        if now < when {
             return;
         }
         self.caret_on = !self.caret_on;
-        let next = Instant::now() + CARET_BLINK;
+        let next = now + CARET_BLINK;
         self.caret = Some((window, next));
         if let Some(host) = self.hosts.get(&window) {
             host.window.request_redraw();
@@ -2694,8 +2695,9 @@ impl<A: Application> Runner<A> {
             match target {
                 Some((form, widget)) => {
                     let client = form_client(&self.ui, host, form);
+                    let now = self.ui.now();
                     self.ui
-                        .pointer_hover(form, widget, point - client.origin(), Instant::now());
+                        .pointer_hover(form, widget, point - client.origin(), now);
                 }
                 None => self.ui.pointer_leave(),
             }
@@ -2777,7 +2779,7 @@ impl<A: Application> Runner<A> {
             let point = host.and_then(|host| host.pointer);
             match (host, point) {
                 (Some(host), Some(point)) => {
-                    let now = Instant::now();
+                    let now = self.ui.now();
                     let forced_double = host.forced_click_count.is_some_and(|clicks| clicks >= 2);
                     let double = forced_double
                         || host.last_click.is_some_and(|(time, at, clicks)| {
@@ -2811,7 +2813,8 @@ impl<A: Application> Runner<A> {
         host.held.left = true;
         host.press_origin = None;
         let Some(point) = host.pointer else { return };
-        let clicks = host.count_click(point);
+        let now = self.ui.now();
+        let clicks = host.count_click(point, now);
         let Some((id, layout, part)) = hit_test(&self.ui, host, point) else {
             return;
         };
@@ -3229,7 +3232,7 @@ impl<A: Application> Runner<A> {
             host.last_frame = None;
             return;
         }
-        let now = Instant::now();
+        let now = self.ui.now();
         let since = host
             .last_frame
             .map_or(std::time::Duration::ZERO, |last| now - last);
@@ -4087,12 +4090,9 @@ impl<A: Application> ApplicationHandler for Runner<A> {
     fn new_events(&mut self, event_loop: &dyn ActiveEventLoop, cause: StartCause) {
         if let StartCause::ResumeTimeReached { .. } = cause {
             self.blink();
-            if self
-                .ui
-                .next_timer()
-                .is_some_and(|when| when <= Instant::now())
-            {
-                self.ui.fire_timers(Instant::now());
+            let now = self.ui.now();
+            if self.ui.next_timer().is_some_and(|when| when <= now) {
+                self.ui.fire_timers(now);
             }
             self.sync(event_loop);
         }

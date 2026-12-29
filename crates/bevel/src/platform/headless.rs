@@ -42,6 +42,7 @@ use crate::{
 pub struct Harness<A: Application> {
     runner: Runner<A>,
     window: WindowId,
+    virtual_clock: Option<(web_time::Instant, std::time::Duration)>,
 }
 
 /// Pixels rendered by a [`Harness`]: tightly packed RGBA rows.
@@ -85,7 +86,11 @@ impl<A: Application> Harness<A> {
         runner.gpu_state = GpuState::Ready;
         *runner.clipboard.borrow_mut() = Clipboard::memory();
         runner.app = Some(A::init(&mut runner.ui));
-        let mut harness = Self { runner, window };
+        let mut harness = Self {
+            runner,
+            window,
+            virtual_clock: None,
+        };
         harness.settle();
         Ok(harness)
     }
@@ -234,9 +239,31 @@ impl<A: Application> Harness<A> {
         self.settle();
     }
 
+    /// Uses a virtual clock for capture and replay: timers, tooltips and animation
+    /// frames read only the elapsed time set with [`Self::set_elapsed`], never the wall
+    /// clock. The clock starts at zero.
+    pub fn use_virtual_clock(&mut self) {
+        let base = web_time::Instant::now();
+        self.virtual_clock = Some((base, std::time::Duration::ZERO));
+        self.runner.ui.set_clock_override_for_test(Some(base));
+    }
+
+    /// Sets the elapsed virtual time (does nothing unless [`Self::use_virtual_clock`]
+    /// was called).
+    pub fn set_elapsed(&mut self, elapsed: std::time::Duration) {
+        let Some((base, current)) = &mut self.virtual_clock else {
+            return;
+        };
+        *current = elapsed;
+        self.runner
+            .ui
+            .set_clock_override_for_test(Some(*base + elapsed));
+    }
+
     /// Fires the timers that are due now, as the event loop does when it wakes for them.
     pub fn fire_due_timers(&mut self) {
-        self.runner.ui.fire_timers(web_time::Instant::now());
+        let now = self.runner.ui.now();
+        self.runner.ui.fire_timers(now);
         self.settle();
     }
 
@@ -269,7 +296,7 @@ impl<A: Application> Harness<A> {
     /// Timers they set again wait for the next call.
     pub fn run_timers(&mut self) {
         if self.runner.ui.next_timer().is_some() {
-            let later = web_time::Instant::now() + std::time::Duration::from_secs(3600);
+            let later = self.runner.ui.now() + std::time::Duration::from_secs(3600);
             self.runner.ui.fire_timers(later);
             self.settle();
         }
@@ -279,9 +306,8 @@ impl<A: Application> Harness<A> {
     /// with a later deadline stay pending, so a test can check a delay before it expires
     /// without sleeping.
     pub fn run_timers_after(&mut self, elapsed: std::time::Duration) {
-        self.runner
-            .ui
-            .fire_timers(web_time::Instant::now() + elapsed);
+        let now = self.runner.ui.now() + elapsed;
+        self.runner.ui.fire_timers(now);
         self.settle();
     }
 

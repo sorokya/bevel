@@ -169,6 +169,8 @@ pub struct Ui<M> {
     pub(crate) next_popup: u64,
     /// The open menu, if any (`crate::menu`).
     pub(crate) menu: Option<crate::menu::MenuMode>,
+    /// Fixed clock used by headless captures instead of the wall clock.
+    pub(crate) clock_override: Option<web_time::Instant>,
     /// Widget timers: when each fires.
     pub(crate) timers: Vec<(web_time::Instant, WidgetId)>,
     /// The hovered widget's tooltip, pending or shown (`crate::tooltip`).
@@ -543,6 +545,7 @@ impl<M: Send + 'static> Ui<M> {
             menu_button_hover: None,
             drag_bar: None,
             drag_cancelled: false,
+            clock_override: None,
             timers: Vec::new(),
             tooltip: None,
             tooltip_options: crate::tooltip::TooltipOptions::default(),
@@ -3280,6 +3283,17 @@ impl<M: Send + 'static> Ui<M> {
         crate::task::spawn(future, self.sender())
     }
 
+    /// The current time: a fixed virtual clock when a headless harness set one, else
+    /// the real clock.
+    pub(crate) fn now(&self) -> web_time::Instant {
+        self.clock_override.unwrap_or_else(web_time::Instant::now)
+    }
+
+    /// Sets the fixed clock used by the headless harness (or clears it).
+    pub fn set_clock_override_for_test(&mut self, now: Option<web_time::Instant>) {
+        self.clock_override = now;
+    }
+
     /// Starts a timer that sends `message` every `interval` (Win32 `SetTimer`, VCL
     /// `TTimer`), until [`kill_timer`](Self::kill_timer). Intervals below 10 ms count as
     /// 10 ms. Ticks don't pile up: if the app was busy past several ticks, one message is
@@ -3291,7 +3305,7 @@ impl<M: Send + 'static> Ui<M> {
         let interval = interval.max(TIMER_MINIMUM);
         self.app_timers.insert(AppTimer {
             interval,
-            next: web_time::Instant::now() + interval,
+            next: self.now() + interval,
             message: Box::new(move || message.clone()),
         })
     }
@@ -3962,7 +3976,7 @@ impl<M: Send + 'static> Ui<M> {
         }
         // The next tick is a full interval from the real time, not from `now` (the harness
         // passes a time far ahead to fire everything once).
-        let real_now = web_time::Instant::now();
+        let real_now = self.now();
         for timer in self.app_timers.values_mut() {
             if timer.next <= now {
                 self.queue.push_back((timer.message)());
@@ -4161,7 +4175,7 @@ impl<M: Send + 'static> Ui<M> {
         if let Some(timer) = timer {
             self.timers.retain(|(_, widget)| *widget != id);
             if let Some(delay) = timer {
-                self.timers.push((web_time::Instant::now() + delay, id));
+                self.timers.push((self.now() + delay, id));
             }
         }
         if scroll_parent != Point::default() {
