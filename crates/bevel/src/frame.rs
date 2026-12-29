@@ -1016,7 +1016,11 @@ pub(crate) fn paint(
     };
     let color = cx.text_color("Window", caption_part, caption_state, classic_color);
     let y = if themed_caption {
-        layout.caption.y + content.top
+        if layout.maximized() {
+            layout.caption.y + (layout.caption.height - height) / 2
+        } else {
+            layout.caption.y + content.top
+        }
     } else if layout.style == BorderStyle::ToolWindow {
         // The small caption keeps its measured geometry.
         text_area.y + (text_area.height - height) / 2
