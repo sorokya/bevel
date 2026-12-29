@@ -306,3 +306,55 @@ fn luna_and_vista_draw_the_system_menu() {
     h.click(Point::new(29, 22));
     h.assert_snapshot("system_menu_vista");
 }
+
+fn taskbar_icon() -> Image {
+    let mut rgba = Vec::with_capacity(256 * 256 * 4);
+    for y in 0..256 {
+        for x in 0..256 {
+            let color = if x < 8 || y < 8 || x >= 248 || y >= 248 {
+                [0x20, 0x20, 0x20, 0xff]
+            } else {
+                [0x2a, 0x5f, 0xa8, 0xff]
+            };
+            rgba.extend_from_slice(&color);
+        }
+    }
+    Image::from_rgba(256, 256, rgba).unwrap()
+}
+
+struct TaskbarIconApp;
+
+impl Application for TaskbarIconApp {
+    type Message = Msg;
+
+    fn init(ui: &mut Ui<Msg>) -> Self {
+        ui.set_font(Font::from_bytes(FONT).expect("valid font"));
+        let mut form = ui
+            .form()
+            .caption("Taskbar Icon")
+            .icon(icon())
+            .taskbar_icon(taskbar_icon())
+            .position(10, 10)
+            .size(320, 220);
+        form.add(bevel::Label::new("Caption and taskbar icons").bounds(8, 8, 200, 13));
+        TaskbarIconApp
+    }
+
+    fn update(&mut self, _message: Msg, _ui: &mut Ui<Msg>) {}
+}
+
+#[test]
+fn taskbar_icon_keeps_the_caption_icon_and_system_menu() {
+    let mut h = Harness::<TaskbarIconApp>::new(400, 300).expect("a GPU adapter");
+    h.click(Point::new(18, 17));
+    assert!(h.ui().has_popup());
+    let captions: Vec<String> = h
+        .menu_items()
+        .into_iter()
+        .filter(|(caption, _)| !caption.is_empty())
+        .map(|(caption, _)| caption)
+        .collect();
+    assert!(captions.contains(&"&Close".to_owned()), "{captions:?}");
+    h.press_key(Key::Escape, Modifiers::NONE);
+    assert!(!h.ui().has_popup());
+}

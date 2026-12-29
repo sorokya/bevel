@@ -41,6 +41,14 @@ pub trait Application: Sized + 'static {
 
     /// Handles one message, usually from a widget the app wired to it.
     fn update(&mut self, message: Self::Message, ui: &mut Ui<Self::Message>);
+
+    /// The application's desktop id, such as `"eostudio"`; `None` (the default) leaves it
+    /// unset. On Linux it is the Wayland `xdg_toplevel` app id and both parts of X11
+    /// `WM_CLASS`. Name the packaged `.desktop` file and its `Icon=` entry after the same id
+    /// so panels, taskbars and launchers find the application's icon and entry.
+    fn app_id() -> Option<&'static str> {
+        None
+    }
 }
 
 slotmap::new_key_type! {
@@ -282,6 +290,9 @@ pub(crate) struct Form<M> {
     pub caption: String,
     /// The caption icon, drawn in the system-menu cell.
     pub icon: Option<Image>,
+    /// The OS taskbar/Alt+Tab icon, given to the OS at its own size.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    pub taskbar_icon: Option<Image>,
     /// Outer bounds. The position is only used for virtual windows and as a placement hint for
     /// native ones.
     pub bounds: Rect,
@@ -565,6 +576,7 @@ impl<M: Send + 'static> Ui<M> {
         let id = self.forms.insert(Form {
             caption: String::new(),
             icon: None,
+            taskbar_icon: None,
             bounds: Rect::from_origin_size(Point::default(), size),
             design_size: size,
             positioned: false,
@@ -4595,12 +4607,25 @@ impl<M: Send + 'static> FormBuilder<'_, M> {
     }
 
     /// The form's caption icon, drawn into the system-menu cell at the caption's left edge
-    /// (16×16). bevel ships no application icons, so the app supplies original art. Clicking
-    /// the cell opens the window system menu; double-clicking closes the window. On native
-    /// windows the same art also becomes the OS window icon (taskbar and Alt+Tab), doubled
-    /// to 32×32. Tool and dialog frames show no icon, as Win32's do.
+    /// (16×16; pass 16×16 art to draw it 1:1). bevel ships no application icons, so the app
+    /// supplies original art. Clicking the cell opens the window system menu;
+    /// double-clicking closes the window. On native windows this art is also the OS window
+    /// icon (taskbar and Alt+Tab) when no [`taskbar_icon`](Self::taskbar_icon) is set,
+    /// doubled to 32×32 if it is smaller than that. Tool and dialog frames show no icon,
+    /// as Win32's do.
     pub fn icon(mut self, icon: Image) -> Self {
         self.form().icon = Some(icon);
+        self
+    }
+
+    /// The picture given to the OS as the taskbar and Alt+Tab icon, at its own size and
+    /// unscaled. On Windows this is the large (`ICON_BIG`) icon, which takes up to 256×256;
+    /// X11's `_NET_WM_ICON` and Wayland's `xdg-toplevel-icon` have one window icon, so they
+    /// receive this picture instead of the caption fallback and scale it. Without this, the
+    /// caption [`icon`](Self::icon) is the OS icon as before (art under 32 px doubled). It
+    /// does not change the 16×16 picture drawn in the caption.
+    pub fn taskbar_icon(mut self, icon: Image) -> Self {
+        self.form().taskbar_icon = Some(icon);
         self
     }
 
@@ -4916,6 +4941,33 @@ mod tests {
         assert!(ui.font_for(crate::TextRole::Ui).is_some());
         ui.set_theme(Theme::classic());
         assert_eq!(ui.missing_font_warning_count(), 1);
+    }
+
+    struct DefaultAppId;
+    impl Application for DefaultAppId {
+        type Message = ();
+        fn init(_ui: &mut Ui<()>) -> Self {
+            DefaultAppId
+        }
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    struct NamedApp;
+    impl Application for NamedApp {
+        type Message = ();
+        fn init(_ui: &mut Ui<()>) -> Self {
+            NamedApp
+        }
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+        fn app_id() -> Option<&'static str> {
+            Some("named-app")
+        }
+    }
+
+    #[test]
+    fn application_app_id_defaults_to_none_and_can_be_set() {
+        assert_eq!(DefaultAppId::app_id(), None);
+        assert_eq!(NamedApp::app_id(), Some("named-app"));
     }
 
     #[test]

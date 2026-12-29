@@ -137,19 +137,20 @@ fn physical(size: Size, scale: i32) -> PhysicalSize<u32> {
     )
 }
 
-/// The OS window icon (taskbar, Alt+Tab): the caption art doubled to 32×32 for the larger
-/// icon sizes Windows asks for. WASM has no OS icon, so this is native-only.
+/// Converts `image` to a winit RGBA icon. With `double_small`, art narrower or shorter than
+/// 32 pixels is doubled to 32×32, the caption icon's fallback for the OS window icon; a
+/// taskbar icon is passed at its own size. WASM has no OS window icon, so this is
+/// native-only.
 #[cfg(not(target_arch = "wasm32"))]
-fn window_icon(image: &crate::image::Image) -> Option<winit::icon::Icon> {
-    let (width, height) = (image.width(), image.height());
-    let (width, height) = if width < 32 || height < 32 {
-        (width * 2, height * 2)
+fn rgba_icon(image: &crate::image::Image, double_small: bool) -> Option<winit::icon::RgbaIcon> {
+    let (sw, sh) = (image.width(), image.height());
+    let (width, height) = if double_small && (sw < 32 || sh < 32) {
+        (sw * 2, sh * 2)
     } else {
-        (width, height)
+        (sw, sh)
     };
     let source = image.rgba();
     let mut rgba = Vec::with_capacity((width * height * 4) as usize);
-    let (sw, sh) = (image.width(), image.height());
     for y in 0..height {
         for x in 0..width {
             let sx = x * sw / width;
@@ -158,9 +159,41 @@ fn window_icon(image: &crate::image::Image) -> Option<winit::icon::Icon> {
             rgba.extend_from_slice(&source[at..at + 4]);
         }
     }
-    winit::icon::RgbaIcon::new(rgba, width, height)
-        .ok()
-        .map(Into::into)
+    winit::icon::RgbaIcon::new(rgba, width, height).ok()
+}
+
+/// The OS icons a form supplies. `common` is set through winit's cross-platform
+/// `Window::set_window_icon`; on Windows `taskbar` is the separate large (`ICON_BIG`)
+/// taskbar and Alt+Tab icon. A `taskbar_icon` is passed unscaled, and on platforms with a
+/// single window icon it replaces the caption fallback; without one, the caption icon is
+/// the OS icon as before (art under 32 px doubled to 32×32).
+#[cfg(not(target_arch = "wasm32"))]
+struct OsIcons {
+    common: Option<winit::icon::RgbaIcon>,
+    #[cfg(windows)]
+    taskbar: Option<winit::icon::RgbaIcon>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn os_icons(
+    icon: Option<&crate::image::Image>,
+    taskbar_icon: Option<&crate::image::Image>,
+) -> OsIcons {
+    #[cfg(windows)]
+    {
+        OsIcons {
+            common: icon.and_then(|image| rgba_icon(image, taskbar_icon.is_none())),
+            taskbar: taskbar_icon.and_then(|image| rgba_icon(image, false)),
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let common = match taskbar_icon {
+            Some(taskbar) => rgba_icon(taskbar, false),
+            None => icon.and_then(|image| rgba_icon(image, true)),
+        };
+        OsIcons { common }
+    }
 }
 
 /// The browser canvas's backing-store size in device pixels: its CSS content box times
@@ -1282,6 +1315,8 @@ impl<A: Application> Runner<A> {
         id: FormId,
     ) -> Result<Host, Error> {
         let form = &self.ui.forms[id];
+        #[cfg(not(target_arch = "wasm32"))]
+        let os_icons = os_icons(form.icon.as_ref(), form.taskbar_icon.as_ref());
         let scale = event_loop
             .primary_monitor()
             .map(|monitor| ui_scale(monitor.scale_factor()))
@@ -1304,9 +1339,31 @@ impl<A: Application> Runner<A> {
         #[cfg(windows)]
         {
             use winit::platform::windows::WindowAttributesWindows;
-            attributes = attributes.with_platform_attributes(Box::new(
-                WindowAttributesWindows::default().with_use_system_scroll_speed(false),
-            ));
+            let mut platform =
+                WindowAttributesWindows::default().with_use_system_scroll_speed(false);
+            if let Some(taskbar) = os_icons.taskbar.clone() {
+                platform = platform.with_taskbar_icon(Some(winit::icon::Icon::from(taskbar)));
+            }
+            attributes = attributes.with_platform_attributes(Box::new(platform));
+        }
+        // A Wayland app id (xdg_toplevel) and X11 WM_CLASS let panels, taskbars and
+        // launchers match the window to its .desktop file and icon theme. winit's platform
+        // attributes belong to one backend, so choose by the event loop's backend.
+        #[cfg(target_os = "linux")]
+        if let Some(app_id) = A::app_id() {
+            use winit::platform::{
+                wayland::{ActiveEventLoopExtWayland, WindowAttributesWayland},
+                x11::{ActiveEventLoopExtX11, WindowAttributesX11},
+            };
+            if event_loop.is_wayland() {
+                attributes = attributes.with_platform_attributes(Box::new(
+                    WindowAttributesWayland::default().with_name(app_id, app_id),
+                ));
+            } else if event_loop.is_x11() {
+                attributes = attributes.with_platform_attributes(Box::new(
+                    WindowAttributesX11::default().with_name(app_id, app_id),
+                ));
+            }
         }
         if form.state == WindowState::Maximized {
             attributes = attributes.with_maximized(true);
@@ -1354,11 +1411,14 @@ impl<A: Application> Runner<A> {
                     raw_window_handle::RawWindowHandle,
                 };
                 if let RawWindowHandle::Win32(handle) = handle {
-                    attributes = attributes.with_platform_attributes(Box::new(
-                        WindowAttributesWindows::default()
-                            .with_use_system_scroll_speed(false)
-                            .with_owner_window(handle.hwnd.get() as HWND),
-                    ));
+                    let mut platform = WindowAttributesWindows::default()
+                        .with_use_system_scroll_speed(false)
+                        .with_owner_window(handle.hwnd.get() as HWND);
+                    if let Some(taskbar) = os_icons.taskbar.clone() {
+                        platform =
+                            platform.with_taskbar_icon(Some(winit::icon::Icon::from(taskbar)));
+                    }
+                    attributes = attributes.with_platform_attributes(Box::new(platform));
                 }
             }
             // macOS and X11 make a child/transient window that can still be moved over the
@@ -1372,8 +1432,8 @@ impl<A: Application> Runner<A> {
         }
         let window: Arc<dyn Window> = Arc::from(event_loop.create_window(attributes)?);
         #[cfg(not(target_arch = "wasm32"))]
-        if let Some(icon) = form.icon.as_ref().and_then(window_icon) {
-            window.set_window_icon(Some(icon));
+        if let Some(icon) = os_icons.common {
+            window.set_window_icon(Some(winit::icon::Icon::from(icon)));
         }
         let mut host = Host::new(HostWindow::Winit(window.clone()), HostKind::Native(id));
         #[cfg(all(feature = "accessibility", not(target_arch = "wasm32")))]
@@ -4154,5 +4214,64 @@ impl<A: Application> ApplicationHandler for Runner<A> {
         if self.dev.done(self.hosts.len()) {
             event_loop.exit();
         }
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+    use crate::image::Image;
+
+    fn solid(width: u32, height: u32, shade: u8) -> Image {
+        let mut rgba = Vec::with_capacity((width * height * 4) as usize);
+        for _ in 0..width * height {
+            rgba.extend_from_slice(&[shade, shade, shade, 0xff]);
+        }
+        Image::from_rgba(width, height, rgba).expect("valid RGBA image")
+    }
+
+    #[test]
+    fn taskbar_icon_is_given_to_the_os_unscaled_and_the_caption_fallback_doubles() {
+        let caption = solid(16, 16, 0x11);
+        let taskbar = solid(256, 256, 0x22);
+
+        let with_taskbar = os_icons(Some(&caption), Some(&taskbar));
+        #[cfg(windows)]
+        {
+            let small = with_taskbar.common.expect("Windows small icon");
+            assert_eq!((small.width(), small.height()), (16, 16));
+            let big = with_taskbar.taskbar.expect("Windows taskbar icon");
+            assert_eq!((big.width(), big.height()), (256, 256));
+            assert_eq!(&big.buffer()[..4], &[0x22, 0x22, 0x22, 0xff]);
+        }
+        #[cfg(not(windows))]
+        {
+            let common = with_taskbar.common.expect("OS window icon");
+            assert_eq!((common.width(), common.height()), (256, 256));
+            assert_eq!(&common.buffer()[..4], &[0x22, 0x22, 0x22, 0xff]);
+        }
+
+        let odd = os_icons(None, Some(&solid(48, 48, 0x33)));
+        let chosen = {
+            #[cfg(windows)]
+            {
+                odd.taskbar.expect("Windows taskbar icon")
+            }
+            #[cfg(not(windows))]
+            {
+                odd.common.expect("OS window icon")
+            }
+        };
+        assert_eq!((chosen.width(), chosen.height()), (48, 48));
+
+        let without = os_icons(Some(&caption), None);
+        let fallback = without.common.expect("caption icon for the OS");
+        assert_eq!((fallback.width(), fallback.height()), (32, 32));
+        #[cfg(windows)]
+        assert!(without.taskbar.is_none());
+
+        let already_large = os_icons(Some(&solid(32, 32, 0x44)), None);
+        let common = already_large.common.expect("32 px caption icon");
+        assert_eq!((common.width(), common.height()), (32, 32));
     }
 }
