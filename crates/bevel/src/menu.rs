@@ -919,6 +919,7 @@ impl<M: Send + 'static> Ui<M> {
     /// has had `SUBMENU_DELAY` to travel into the submenu. The first deadline wins: moving
     /// across several siblings still closes the submenu one delay after leaving it.
     fn schedule_close(&mut self, level: usize, hot: Option<usize>) {
+        let now = self.now();
         let Some(mode) = self.menu.as_mut() else {
             return;
         };
@@ -929,7 +930,7 @@ impl<M: Send + 'static> Ui<M> {
             }
             None => {
                 mode.closing = Some(PendingClose {
-                    when: Instant::now() + SUBMENU_DELAY,
+                    when: now + SUBMENU_DELAY,
                     level,
                     hot,
                 });
@@ -1497,13 +1498,14 @@ impl<M: Send + 'static> Ui<M> {
                 } else {
                     self.set_hot(level, selectable);
                     // A submenu opens after the pointer rests on its item.
+                    let now = self.now();
                     if let Some(i) = selectable
                         && self
                             .hot_item(level)
                             .is_some_and(|it| it.submenu().is_some())
                         && let Some(mode) = self.menu.as_mut()
                     {
-                        mode.pending = Some((Instant::now() + SUBMENU_DELAY, level, i));
+                        mode.pending = Some((now + SUBMENU_DELAY, level, i));
                     }
                 }
                 if let Some(mode) = self.menu.as_mut() {
