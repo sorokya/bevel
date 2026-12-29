@@ -685,3 +685,184 @@ fn an_empty_menu_reserves_no_bar_and_shifts_no_control() {
     let after_origin = client_origin(&mut h);
     assert_eq!(after_origin.y, before_origin.y + row);
 }
+
+#[test]
+fn wheel_zooms_at_the_pointer_and_events_stay_unzoomed() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    h.ui()[surface].set_zoom(1);
+    let item_before = item_rect(&mut h, 1);
+    let origin = surface_rect(&h).origin();
+    // Point inside the item, away from its centre.
+    let local = h.ui()[surface].item_rect(DesignId::new(1)).unwrap();
+    let point = Point::new(origin.x + local.x + 12, origin.y + local.y + 10);
+    h.wheel(point, 1);
+    assert_eq!(h.ui()[surface].zoom_value(), 2);
+    assert_eq!(last_event(&h), Some(&DesignEvent::Zoom(2)));
+    assert_eq!(
+        item_rect(&mut h, 1),
+        item_before,
+        "item rects stay unzoomed"
+    );
+    // The logical point under the pointer stayed under it, so clicking the scaled item
+    // centre still selects it and reports the same form rectangle.
+    let rect = item_rect(&mut h, 1);
+    let view = h.ui()[surface].view_offset();
+    let scaled_center = Point::new(
+        origin.x + view.x + (rect.x + rect.width / 2) * 2,
+        origin.y + view.y + (rect.y + rect.height / 2) * 2,
+    );
+    h.click(scaled_center);
+    assert_eq!(
+        last_event(&h),
+        Some(&DesignEvent::Select(vec![DesignId::new(1)]))
+    );
+    // Dragging at 2× still snaps in logical (unzoomed) grid steps and reports form coords.
+    h.focus_widget(surface);
+    h.press_key(bevel::Key::Right, Modifiers::NONE);
+    let DesignEvent::Move(changes) = last_event(&h).cloned().unwrap() else {
+        panic!("expected a move");
+    };
+    assert_eq!(changes[0].after.x, changes[0].before.x + 1);
+}
+
+#[test]
+fn keyboard_zoom_controls_clamp_to_whole_steps() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    h.ui()[surface].set_zoom(1);
+    h.focus_widget(surface);
+    h.press_key(bevel::Key::Char('+'), Modifiers::CTRL);
+    assert_eq!(h.ui()[surface].zoom_value(), 2);
+    h.press_key(bevel::Key::Char('-'), Modifiers::CTRL);
+    assert_eq!(h.ui()[surface].zoom_value(), 1);
+    for _ in 0..12 {
+        h.press_key(bevel::Key::Char('+'), Modifiers::CTRL);
+    }
+    assert_eq!(h.ui()[surface].zoom_value(), 8);
+    h.press_key(bevel::Key::Char('0'), Modifiers::CTRL);
+    assert_eq!(h.ui()[surface].zoom_value(), 1);
+}
+
+#[test]
+fn bare_form_paints_a_hard_pixel_background_at_zoom() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    let image = bevel::Image::from_rgba(
+        2,
+        2,
+        vec![
+            255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255,
+        ],
+    )
+    .unwrap();
+    h.ui()[surface].set_bare(true);
+    h.ui()[surface].set_form_size(16, 16);
+    h.ui()[surface].set_background(Some(image));
+    h.ui()[surface].set_items(Vec::new());
+    h.ui()[surface].set_zoom(4);
+    h.render();
+    let origin = surface_rect(&h).origin();
+    let pixel = |h: &mut Harness<Design>, x: i32, y: i32| {
+        let image = h.render();
+        let sx = origin.x + x;
+        let sy = origin.y + y;
+        let i = ((sy * image.width as i32 + sx) * 4) as usize;
+        (image.pixels[i], image.pixels[i + 1], image.pixels[i + 2])
+    };
+    // A 2×2 picture becomes 8×8 screen pixels: each 4×4 block is one hard pixel.
+    assert_eq!(pixel(&mut h, 2, 2), (255, 0, 0));
+    assert_eq!(pixel(&mut h, 6, 2), (0, 255, 0));
+    assert_eq!(pixel(&mut h, 2, 6), (0, 0, 255));
+    assert_eq!(pixel(&mut h, 6, 6), (255, 255, 255));
+}
+
+#[test]
+fn right_drag_pans_and_right_click_opens_the_context_menu_event() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    h.ui()[surface].set_zoom(1);
+    let origin = surface_rect(&h).origin();
+    let start = Point::new(origin.x + 120, origin.y + 120);
+    h.pointer_move(start);
+    h.mouse_button(bevel::MouseButton::Right, true);
+    h.pointer_move(Point::new(start.x + 25, start.y + 15));
+    h.mouse_button(bevel::MouseButton::Right, false);
+    eprintln!(
+        "origin={origin:?} start={start:?} offset={:?}",
+        h.ui()[surface].view_offset()
+    );
+    assert_eq!(
+        h.ui()[surface].view_offset(),
+        Point::new(25, 15),
+        "right drag pans the view"
+    );
+    assert!(
+        h.app()
+            .events
+            .iter()
+            .all(|event| !matches!(event, DesignEvent::ContextMenu(..))),
+        "a right drag is not a context-menu click"
+    );
+
+    // A right click without drag reports the context menu event at the item.
+    h.ui()[surface].set_view_offset(Point::default());
+    let point = item_point(&mut h, 1);
+    h.right_click(point);
+    let Some(DesignEvent::ContextMenu(at, item)) = last_event(&h).cloned() else {
+        panic!("expected a context menu event");
+    };
+    assert_eq!(item, Some(DesignId::new(1)));
+    let content = h.ui()[surface].form_content_rect();
+    let local = h.ui()[surface].item_rect(DesignId::new(1)).unwrap();
+    let expected = Point::new(
+        local.x + local.width / 2 - content.x,
+        local.y + local.height / 2 - content.y,
+    );
+    assert_eq!(at, expected);
+}
+
+#[test]
+fn fit_and_scroll_to_adjust_the_view() {
+    struct FitDesign {
+        surface: bevel::Handle<DesignSurface<DesignEvent>>,
+    }
+    impl Application for FitDesign {
+        type Message = DesignEvent;
+        fn init(ui: &mut Ui<DesignEvent>) -> Self {
+            let surface = ui.form().size(500, 400).add(
+                DesignSurface::new()
+                    .bounds(0, 0, 480, 360)
+                    .bare(true)
+                    .form_size(100, 80)
+                    .on_event(|event| event),
+            );
+            ui[surface].set_items(vec![DesignItem::component(
+                7,
+                Rect::new(400, 300, 60, 40),
+                "Part",
+            )]);
+            FitDesign { surface }
+        }
+        fn update(&mut self, _: DesignEvent, _: &mut Ui<DesignEvent>) {}
+    }
+    let mut h = Harness::<FitDesign>::new(520, 420).expect("a GPU adapter");
+    let surface = h.app().surface;
+    assert_eq!(h.ui()[surface].fit_zoom(), 4);
+    assert_eq!(h.ui()[surface].fit(), 4);
+    assert_eq!(h.ui()[surface].zoom_value(), 4);
+    let offset = h.ui()[surface].view_offset();
+    // Fitted content is centred: 100*4=400 wide in 480 -> x=(480-400)/2=40.
+    assert_eq!(offset, Point::new(40, 20));
+    assert!(h.ui()[surface].scroll_to(DesignId::new(7)));
+    let after = h.ui()[surface].view_offset();
+    assert_ne!(after, offset);
+    // The item's centre now sits at the surface centre.
+    let item = h.ui()[surface].item_rect(DesignId::new(7)).unwrap();
+    let zoom = h.ui()[surface].zoom_value();
+    let screen_center = Point::new(
+        after.x + (item.x + item.width / 2) * zoom,
+        after.y + (item.y + item.height / 2) * zoom,
+    );
+    assert_eq!(screen_center, Point::new(240, 180));
+}

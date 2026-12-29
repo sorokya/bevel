@@ -4098,6 +4098,20 @@ impl<M: Send + 'static> Ui<M> {
         let ui_font = self.ui_font().cloned();
         let ui_style = self.ui_text_style();
         let menu_style = self.menu_text_style();
+        let parent = self.widgets.get(id)?.parent;
+        let can_scroll_parent = parent.is_some_and(|parent| {
+            let mut next = Some(parent);
+            while let Some(id) = next {
+                let Some(entry) = self.widgets.get(id) else {
+                    break;
+                };
+                if entry.widget.can_scroll() {
+                    return true;
+                }
+                next = entry.parent;
+            }
+            false
+        });
         let entry = self.widgets.get_mut(id)?;
         let (form, parent) = (entry.form, entry.parent);
         let widget_origin = entry.rect.origin();
@@ -4119,6 +4133,7 @@ impl<M: Send + 'static> Ui<M> {
             .theme
             .as_ref()
             .is_some_and(|theme| theme.name().contains("Vista"));
+        cx.can_scroll_parent = can_scroll_parent;
         let result = f(&mut *entry.widget, &mut cx);
         let EventCx {
             redraw,
@@ -4129,6 +4144,7 @@ impl<M: Send + 'static> Ui<M> {
             timer,
             menu,
             widget_menu,
+            scroll_parent,
             ..
         } = cx;
         if let Some(request) = popup {
@@ -4146,6 +4162,23 @@ impl<M: Send + 'static> Ui<M> {
             self.timers.retain(|(_, widget)| *widget != id);
             if let Some(delay) = timer {
                 self.timers.push((web_time::Instant::now() + delay, id));
+            }
+        }
+        if scroll_parent != Point::default() {
+            let mut parent = self.widgets.get(id).and_then(|entry| entry.parent);
+            while let Some(p) = parent {
+                let (moved, next) = match self.widgets.get_mut(p) {
+                    Some(entry) => {
+                        let moved = entry.widget.scroll_by(scroll_parent.x, scroll_parent.y);
+                        (moved, entry.parent)
+                    }
+                    None => break,
+                };
+                if moved {
+                    self.invalidate(form);
+                    break;
+                }
+                parent = next;
             }
         }
         if redraw {

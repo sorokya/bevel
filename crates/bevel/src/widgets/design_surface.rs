@@ -131,6 +131,11 @@ const TRAY_HEIGHT: i32 = 24;
 const TRAY_GAP: i32 = 12;
 /// How far the VS.NET tray strip reaches past the designed form's client area on each side.
 const TRAY_SIDE: i32 = 8;
+/// The smallest and largest whole-number zoom.
+const MIN_ZOOM: i32 = 1;
+const MAX_ZOOM: i32 = 8;
+/// The zoom from which the one-pixel grid shows over the surface.
+const PIXEL_GRID_ZOOM: i32 = 4;
 
 /// A stable identity for a designed item, chosen by the app (its component id).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -396,6 +401,12 @@ pub enum DesignEvent {
     TabOrder(DesignId),
     /// Esc left the Tab Order view (the app also leaves it from the menu command).
     TabOrderDone,
+    /// The user changed the zoom with the wheel, Ctrl+plus/minus/0, a pinch, or a zoom
+    /// command. Carries the new whole-number zoom (1 to 8).
+    Zoom(i32),
+    /// A right click without a drag asked for a context menu. The point is in the designed
+    /// form's client coordinates, and the item is the one under the pointer, if any.
+    ContextMenu(Point, Option<DesignId>),
 }
 
 type EventHandler<M> = Box<dyn Fn(DesignEvent) -> M>;
@@ -433,6 +444,63 @@ pub struct DesignSurface<M> {
     /// The menu preview had the last press inside its bar or an open panel.
     menu_focus: bool,
     on_menu_event: Option<std::rc::Rc<dyn Fn(MenuPreviewEvent) -> M>>,
+    /// A bare form has no frame or caption: the form is just its client area.
+    bare: bool,
+    /// A picture painted behind the designed items, at the zoom with hard pixels.
+    background: Option<Image>,
+    /// Whole-number zoom, 1 to 8.
+    zoom: i32,
+    /// Whether zoom interactions (wheel, keys, pinch) are enabled. Off until `zoom` or
+    /// `set_zoom` is called, so an existing surface still lets its scroll box take the wheel.
+    zoom_enabled: bool,
+    /// Whether pan interactions and two-finger scrolling are enabled.
+    pan_enabled: bool,
+    /// The view transform's top-left: where logical (0, 0) appears in the widget.
+    view_origin: Point,
+    /// The pointer's last position in widget coordinates, for zooming at the pointer.
+    pointer: Option<Point>,
+    /// Fractional two-finger scroll left after panning.
+    scroll_rest: (f64, f64),
+    /// A right or middle button drag panning the view.
+    pan_drag: Option<PanDrag>,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct PanDrag {
+    last: Point,
+    moved: bool,
+}
+
+/// The surface's view transform: logical surface coordinates to widget coordinates.
+#[derive(Debug, Clone, Copy)]
+struct View {
+    origin: Point,
+    zoom: i32,
+}
+
+impl View {
+    fn point(self, point: Point) -> Point {
+        Point::new(
+            self.origin.x + point.x * self.zoom,
+            self.origin.y + point.y * self.zoom,
+        )
+    }
+
+    fn rect(self, rect: Rect) -> Rect {
+        Rect::new(
+            self.origin.x + rect.x * self.zoom,
+            self.origin.y + rect.y * self.zoom,
+            rect.width * self.zoom,
+            rect.height * self.zoom,
+        )
+    }
+
+    fn logical_point(self, point: Point) -> Point {
+        Point::new(
+            (point.x - self.origin.x).div_euclid(self.zoom),
+            (point.y - self.origin.y).div_euclid(self.zoom),
+        )
+    }
 }
 
 struct DragState {
@@ -503,6 +571,15 @@ impl<M: 'static> DesignSurface<M> {
             menu_display_only: false,
             menu_focus: false,
             on_menu_event: None,
+            bare: false,
+            background: None,
+            zoom: MIN_ZOOM,
+            zoom_enabled: false,
+            pan_enabled: false,
+            view_origin: Point::default(),
+            pointer: None,
+            scroll_rest: (0.0, 0.0),
+            pan_drag: None,
         }
     }
 
@@ -593,6 +670,208 @@ impl<M: 'static> DesignSurface<M> {
     /// The designed form's client colour: the app's choice, or the theme's face colour.
     pub fn form_color_value(&self) -> Option<Color> {
         self.form_color
+    }
+
+    /// A bare form has no frame or caption: the form is just its client area at the
+    /// surface's top-left corner. Use it for picture-based screens where the app paints a
+    /// background picture and overlays items and click-area outlines.
+    pub fn bare(mut self, bare: bool) -> Self {
+        self.bare = bare;
+        self
+    }
+
+    /// Sets whether the form is bare (no frame or caption).
+    pub fn set_bare(&mut self, bare: bool) {
+        self.bare = bare;
+    }
+
+    /// Whether the form is bare.
+    pub fn is_bare(&self) -> bool {
+        self.bare
+    }
+
+    /// A picture painted behind the items at the current zoom with hard (nearest) pixels.
+    pub fn background(mut self, image: Image) -> Self {
+        self.background = Some(image);
+        self
+    }
+
+    /// Replaces or clears the background picture without sending a message.
+    pub fn set_background(&mut self, image: Option<Image>) {
+        self.background = image;
+    }
+
+    /// The background picture, if one was set.
+    pub fn background_image(&self) -> Option<&Image> {
+        self.background.as_ref()
+    }
+
+    /// The whole-number zoom (1 to 8) and enables zoom and pan interactions.
+    pub fn zoom(mut self, zoom: i32) -> Self {
+        self.set_zoom(zoom);
+        self
+    }
+
+    /// Sets the whole-number zoom (1 to 8), silently, enabling zoom and pan interactions.
+    pub fn set_zoom(&mut self, zoom: i32) {
+        self.zoom = zoom.clamp(MIN_ZOOM, MAX_ZOOM);
+        self.zoom_enabled = true;
+    }
+
+    /// The current whole-number zoom (1 to 8).
+    pub fn zoom_value(&self) -> i32 {
+        self.zoom
+    }
+
+    /// Enables or disables wheel, keyboard and pinch zooming. It is enabled by
+    /// [`zoom`](Self::zoom), [`set_zoom`](Self::set_zoom) and [`fit`](Self::fit).
+    pub fn zooming(mut self, enabled: bool) -> Self {
+        self.zoom_enabled = enabled;
+        self
+    }
+
+    /// Enables or disables wheel, keyboard and pinch zooming.
+    pub fn set_zooming(&mut self, enabled: bool) {
+        self.zoom_enabled = enabled;
+    }
+
+    /// Whether zoom interactions are enabled.
+    pub fn is_zooming(&self) -> bool {
+        self.zoom_enabled
+    }
+
+    /// Enables or disables panning with the right or middle button and two-finger scroll.
+    /// Zooming also enables panning.
+    pub fn pan(mut self, enabled: bool) -> Self {
+        self.pan_enabled = enabled;
+        self
+    }
+
+    /// Enables or disables panning.
+    pub fn set_pan(&mut self, enabled: bool) {
+        self.pan_enabled = enabled;
+    }
+
+    /// Whether panning is enabled.
+    pub fn is_panning(&self) -> bool {
+        self.pan_enabled || self.zoom_enabled
+    }
+
+    /// The view offset in widget pixels: where logical (0, 0) appears.
+    pub fn view_offset(&self) -> Point {
+        self.view_origin
+    }
+
+    /// Sets the view offset in widget pixels, without sending a message.
+    pub fn set_view_offset(&mut self, offset: Point) {
+        self.view_origin = offset;
+    }
+
+    /// Chooses the largest whole-number zoom (1 to 8) that fits the whole designed content
+    /// in the surface's current size, and centres it. Returns the new zoom. Sends nothing.
+    pub fn fit(&mut self) -> i32 {
+        let size = self.base.size();
+        let content = self.logical_content_size();
+        let zoom = (size.width / content.width.max(1))
+            .min(size.height / content.height.max(1))
+            .clamp(MIN_ZOOM, MAX_ZOOM);
+        self.zoom = zoom;
+        self.zoom_enabled = true;
+        let logical = self.logical_content_rect();
+        self.view_origin = Point::new(
+            (size.width - logical.width * zoom) / 2 - logical.x * zoom,
+            (size.height - logical.height * zoom) / 2 - logical.y * zoom,
+        );
+        zoom
+    }
+
+    /// The zoom [`fit`](Self::fit) would choose for the current size, without changing
+    /// anything.
+    pub fn fit_zoom(&self) -> i32 {
+        let size = self.base.size();
+        let content = self.logical_content_size();
+        (size.width / content.width.max(1))
+            .min(size.height / content.height.max(1))
+            .clamp(MIN_ZOOM, MAX_ZOOM)
+    }
+
+    /// Scrolls the view so `item` is centred in the surface, without sending a message.
+    /// Returns whether the item exists.
+    pub fn scroll_to(&mut self, item: impl Into<DesignId>) -> bool {
+        let id = item.into();
+        let Some(rect) = self.items.iter().find(|item| item.id == id).map(|i| i.rect) else {
+            return false;
+        };
+        let size = self.base.size();
+        let center = Point::new(rect.x + rect.width / 2, rect.y + rect.height / 2);
+        self.view_origin = Point::new(
+            size.width / 2 - center.x * self.zoom,
+            size.height / 2 - center.y * self.zoom,
+        );
+        true
+    }
+
+    fn view(&self) -> View {
+        View {
+            origin: self.view_origin,
+            zoom: self.zoom,
+        }
+    }
+
+    /// The logical extent of the designed content before zoom: the form and frame with
+    /// margins, or a bare form's client area.
+    fn logical_content_rect(&self) -> Rect {
+        let size = self.logical_content_size();
+        Rect::new(0, 0, size.width, size.height)
+    }
+
+    fn logical_content_size(&self) -> Size {
+        if self.bare {
+            return Size::new(self.form.width.max(1), self.form.height.max(1));
+        }
+        let client = self.form_client_rect();
+        let tray = if self.tray_shown() {
+            TRAY_GAP + TRAY_HEIGHT
+        } else {
+            0
+        };
+        Size::new(
+            client.right() + MARGIN + FRAME_SIDE,
+            client.bottom() + MARGIN + FRAME_BOTTOM + tray,
+        )
+    }
+
+    fn zoom_at(&mut self, zoom: i32, anchor: Point) -> bool {
+        let next = zoom.clamp(MIN_ZOOM, MAX_ZOOM);
+        if next == self.zoom {
+            return false;
+        }
+        // Keep the logical point under `anchor` fixed.
+        let old = self.view();
+        let logical = old.logical_point(anchor);
+        self.zoom = next;
+        self.zoom_enabled = true;
+        self.view_origin = Point::new(anchor.x - logical.x * next, anchor.y - logical.y * next);
+        true
+    }
+
+    fn zoom_by_user(&mut self, zoom: i32, anchor: Point, cx: &mut EventCx<'_, M>) {
+        if self.zoom_at(zoom, anchor) {
+            self.emit(DesignEvent::Zoom(self.zoom), cx);
+            cx.request_redraw();
+        }
+    }
+
+    fn pan_by_user(&mut self, dx: i32, dy: i32, cx: &mut EventCx<'_, M>) {
+        if dx == 0 && dy == 0 {
+            return;
+        }
+        if cx.can_scroll_parent() {
+            cx.scroll_parent_by(dx, dy);
+        } else {
+            self.view_origin = self.view_origin + Point::new(dx, dy);
+        }
+        cx.request_redraw();
     }
 
     /// The grid step in pixels; `None` hides the dots (snapping still uses the last step).
@@ -765,6 +1044,9 @@ impl<M: 'static> DesignSurface<M> {
     /// fixed across themes so the app's Left/Top values never move when the theme changes;
     /// the real frame is drawn around it.
     pub fn form_client_origin(&self) -> Point {
+        if self.bare {
+            return Point::new(0, self.effective_menu_bar_height());
+        }
         Point::new(
             MARGIN + FRAME_SIDE,
             MARGIN + FRAME_TOP + self.effective_menu_bar_height(),
@@ -774,6 +1056,9 @@ impl<M: 'static> DesignSurface<M> {
     /// The designed form's frame client rectangle, in surface coordinates. It includes the
     /// menu bar; controls live in [`form_content_rect`](Self::form_content_rect).
     pub fn form_client_rect(&self) -> Rect {
+        if self.bare {
+            return Rect::new(0, 0, self.form.width.max(1), self.form.height.max(1));
+        }
         Rect::new(
             MARGIN + FRAME_SIDE,
             MARGIN + FRAME_TOP,
@@ -796,7 +1081,7 @@ impl<M: 'static> DesignSurface<M> {
 
     /// The component-tray strip, when it is shown.
     pub fn tray_rect(&self) -> Option<Rect> {
-        if !self.tray_shown() {
+        if self.bare || !self.tray_shown() {
             return None;
         }
         let client = self.form_client_rect();
@@ -811,16 +1096,8 @@ impl<M: 'static> DesignSurface<M> {
     /// The size the surface wants for its form, margins and tray; `auto_size(true)` gives the
     /// surface this size.
     pub fn content_size(&self) -> Size {
-        let client = self.form_client_rect();
-        let tray = if self.tray_shown() {
-            TRAY_GAP + TRAY_HEIGHT
-        } else {
-            0
-        };
-        Size::new(
-            client.right() + MARGIN + FRAME_SIDE,
-            client.bottom() + MARGIN + FRAME_BOTTOM + tray,
-        )
+        let size = self.logical_content_size();
+        Size::new(size.width * self.zoom, size.height * self.zoom)
     }
 
     /// Sends every user action as a [`DesignEvent`].
@@ -953,6 +1230,19 @@ impl<M: 'static> DesignSurface<M> {
         }
     }
 
+    fn logical_point(&self, point: Point) -> Point {
+        self.view().logical_point(point)
+    }
+
+    fn screen_rect(&self, rect: Rect) -> Rect {
+        self.view().rect(rect)
+    }
+
+    fn form_point(&self, logical: Point) -> Point {
+        let content = self.form_content_rect();
+        Point::new(logical.x - content.x, logical.y - content.y)
+    }
+
     fn grid_origin(&self) -> Point {
         let client = self.form_content_rect();
         Point::new(client.x + GRID_INSET, client.y + GRID_INSET)
@@ -1031,7 +1321,8 @@ impl<M: 'static> DesignSurface<M> {
         ]
     }
 
-    /// A handle under `point`, when exactly one resizable item is selected.
+    /// A handle under `point` (widget coordinates), when exactly one resizable item is
+    /// selected. Handles keep their screen size at every zoom.
     fn handle_at(&self, point: Point) -> Option<(DesignId, Handle)> {
         if self.selection.len() != 1 {
             return None;
@@ -1041,7 +1332,8 @@ impl<M: 'static> DesignSurface<M> {
         if !item.resizable || item.locked || item.is_tray() {
             return None;
         }
-        Self::handle_rects(item.rect)
+        let rect = self.screen_rect(item.rect);
+        Self::handle_rects(rect)
             .into_iter()
             .find(|(_, rect)| rect.inset(-HANDLE_SLOP).contains(point))
             .map(|(handle, _)| (id, handle))
@@ -1054,7 +1346,19 @@ impl<M: 'static> DesignSurface<M> {
     }
 
     fn pointer_down(&mut self, event: &PointerEvent, cx: &mut EventCx<'_, M>) {
-        let point = event.position;
+        let screen = event.position;
+        self.pointer = Some(screen);
+        if matches!(
+            event.button,
+            crate::input::MouseButton::Right | crate::input::MouseButton::Middle
+        ) {
+            self.pan_drag = Some(PanDrag {
+                last: screen,
+                moved: false,
+            });
+            return;
+        }
+        let point = self.logical_point(screen);
         let client = self.form_content_rect();
         let frame_client = self.form_client_rect();
         let modifiers = event.shift || event.ctrl;
@@ -1108,7 +1412,7 @@ impl<M: 'static> DesignSurface<M> {
             return;
         }
 
-        if let Some((id, handle)) = self.handle_at(point) {
+        if let Some((id, handle)) = self.handle_at(screen) {
             let rect = self
                 .items
                 .iter()
@@ -1201,7 +1505,24 @@ impl<M: 'static> DesignSurface<M> {
     }
 
     fn pointer_move(&mut self, event: &PointerEvent, cx: &mut EventCx<'_, M>) {
-        let point = event.position;
+        let screen = event.position;
+        self.pointer = Some(screen);
+        if let Some(mut pan) = self.pan_drag.take() {
+            let delta = screen - pan.last;
+            pan.last = screen;
+            if delta != Point::default() {
+                pan.moved = true;
+                if cx.can_scroll_parent() {
+                    cx.scroll_parent_by(delta.x, delta.y);
+                } else {
+                    self.view_origin = self.view_origin + delta;
+                }
+                cx.request_redraw();
+            }
+            self.pan_drag = Some(pan);
+            return;
+        }
+        let point = self.logical_point(screen);
         let Some(mut drag) = self.drag.take() else {
             return;
         };
@@ -1307,6 +1628,15 @@ impl<M: 'static> DesignSurface<M> {
     }
 
     fn pointer_up(&mut self, event: &PointerEvent, cx: &mut EventCx<'_, M>) {
+        self.pointer = Some(event.position);
+        if let Some(pan) = self.pan_drag.take() {
+            if pan.moved {
+                cx.request_redraw();
+            }
+            return;
+        }
+        let screen = event.position;
+        let logical = self.logical_point(screen);
         let Some(drag) = self.drag.take() else {
             return;
         };
@@ -1316,7 +1646,7 @@ impl<M: 'static> DesignSurface<M> {
                 let mut rect = drag.preview_rect;
                 let clicked = rect.width <= 2 && rect.height <= 2;
                 if clicked {
-                    let at = self.snap_point(event.position);
+                    let at = self.snap_point(logical);
                     rect = Rect::new(
                         at.x,
                         at.y,
@@ -1553,6 +1883,26 @@ impl<M: 'static> DesignSurface<M> {
             }
             return true;
         }
+        let m = event.modifiers;
+        if m.ctrl && !m.alt && !m.logo {
+            let size = self.base.size();
+            let anchor = Point::new(size.width / 2, size.height / 2);
+            match event.key {
+                Key::Char('+' | '=') => {
+                    self.zoom_by_user(self.zoom + 1, anchor, cx);
+                    return true;
+                }
+                Key::Char('-') => {
+                    self.zoom_by_user(self.zoom - 1, anchor, cx);
+                    return true;
+                }
+                Key::Char('0') => {
+                    self.zoom_by_user(MIN_ZOOM, anchor, cx);
+                    return true;
+                }
+                _ => {}
+            }
+        }
         let (dx, dy) = match event.key {
             Key::Left => (-1, 0),
             Key::Right => (1, 0),
@@ -1560,7 +1910,6 @@ impl<M: 'static> DesignSurface<M> {
             Key::Down => (0, 1),
             _ => return false,
         };
-        let m = event.modifiers;
         let step = match self.keyboard {
             DesignKeyboard::Vcl => {
                 if m.ctrl && m.shift {
@@ -1592,14 +1941,19 @@ impl<M: 'static> DesignSurface<M> {
         true
     }
 
-    fn paint_form(&self, cx: &mut PaintCx<'_>, origin: Point) {
+    fn paint_form(&self, cx: &mut PaintCx<'_>) {
+        let client_rect = self.form_client_rect();
+        if self.bare {
+            let face = self.form_color.unwrap_or(cx.scheme.button_face);
+            cx.list().fill_rect(client_rect, face);
+            self.paint_background(cx);
+            return;
+        }
         // The designed form is painted with the same frame as a real window in the active
         // theme: the client stays at a fixed place, so the outer frame grows around it with
         // Classic's 3 px/18 px frame or XP/Vista's measured caption and border.
-        let logical_client = self.form_client_rect();
-        let client = logical_client.translate(origin);
         let sizes = FrameSizes::resolve(cx.scheme, cx.theme);
-        let outer = sizes.outer_for_client(client);
+        let outer = sizes.outer_for_client(client_rect);
         let mut layout = FrameLayout::new(outer, WindowState::Normal, &sizes, self.frame_style);
         if let Some(buttons) = self.caption_buttons {
             layout.set_caption_buttons(&sizes, buttons);
@@ -1619,27 +1973,65 @@ impl<M: 'static> DesignSurface<M> {
         );
         let client = layout.client;
         let face = self.form_color.unwrap_or(cx.scheme.button_face);
-        // CB5 draws the design dots black; the archived captures quantise them to a near
-        // black (see the measurement notes). `button_text` is black in every scheme, and is
-        // the theme's text colour if a scheme changes it.
-        let dot = cx.scheme.button_text;
-        let highlight = cx.scheme.highlight;
         cx.list().fill_rect(client, face);
-        if self.show_grid && self.grid > 0 {
-            let grid_origin = self.grid_origin() + origin;
-            let mut y = grid_origin.y;
-            while y < client.bottom() {
-                let mut x = grid_origin.x;
-                while x < client.right() {
-                    cx.list().fill_rect(Rect::new(x, y, 1, 1), dot);
-                    x += self.grid;
-                }
-                y += self.grid;
+        self.paint_background(cx);
+    }
+
+    fn paint_background(&self, cx: &mut PaintCx<'_>) {
+        let Some(image) = &self.background else {
+            return;
+        };
+        let client = self.form_client_rect();
+        let source = Rect::from_origin_size(Point::default(), image.size());
+        let dest = Rect::from_origin_size(client.origin(), image.size());
+        cx.list().push_clip(client);
+        cx.image_part(dest, image, source, Color::rgb(0xffffff));
+        cx.list().pop_clip();
+    }
+
+    fn paint_grid(&self, cx: &mut PaintCx<'_>, view: View) {
+        if !self.show_grid || self.grid <= 0 {
+            return;
+        }
+        let content = view.rect(self.form_content_rect());
+        let face = self.form_color.unwrap_or(cx.scheme.button_face);
+        // The design dots stay one screen pixel at every zoom, spaced by the grid times
+        // the zoom.
+        let origin = view.point(self.grid_origin());
+        let step = (self.grid * view.zoom).max(1);
+        let dot = cx.scheme.button_text;
+        cx.list().push_clip(content);
+        if view.zoom >= PIXEL_GRID_ZOOM {
+            // The one-pixel grid: one faint screen-pixel line at every logical pixel boundary.
+            let line = Color::new(
+                face.r / 2 + dot.r / 2,
+                face.g / 2 + dot.g / 2,
+                face.b / 2 + dot.b / 2,
+                110,
+            );
+            let mut y = content.y;
+            while y < content.bottom() {
+                cx.list()
+                    .fill_rect(Rect::new(content.x, y, content.width, 1), line);
+                y += view.zoom;
+            }
+            let mut x = content.x;
+            while x < content.right() {
+                cx.list()
+                    .fill_rect(Rect::new(x, content.y, 1, content.height), line);
+                x += view.zoom;
             }
         }
-        if self.selection.is_empty() {
-            cx.frame_rect(client.inset(1), highlight);
+        let mut y = origin.y;
+        while y < content.bottom() {
+            let mut x = origin.x;
+            while x < content.right() {
+                cx.list().fill_rect(Rect::new(x, y, 1, 1), dot);
+                x += step;
+            }
+            y += step;
         }
+        cx.list().pop_clip();
     }
 
     fn paint_generic_glyph(&self, cx: &mut PaintCx<'_>, rect: Rect) {
@@ -1653,10 +2045,10 @@ impl<M: 'static> DesignSurface<M> {
             .fill_rect(Rect::new(inset.x + 2, inset.y + 2, 3, 3), s.highlight);
     }
 
-    fn paint_item(&self, cx: &mut PaintCx<'_>, item: &DesignItem<M>, origin: Point) {
+    fn paint_item(&self, cx: &mut PaintCx<'_>, item: &DesignItem<M>) {
         match &item.content {
             Content::Control(widget) => {
-                let rect = item.rect.translate(origin);
+                let rect = item.rect;
                 cx.rect = rect;
                 cx.focused = false;
                 cx.is_default = false;
@@ -1670,7 +2062,7 @@ impl<M: 'static> DesignSurface<M> {
                 cx.list().pop_clip();
             }
             Content::Component { name, glyph } => {
-                let base = item.rect.translate(origin);
+                let base = item.rect;
                 let icon = Rect::new(base.x, base.y, 32, 32);
                 match glyph {
                     Some(image) => {
@@ -1691,7 +2083,7 @@ impl<M: 'static> DesignSurface<M> {
                 );
             }
             Content::Tray { glyph, .. } => {
-                let rect = item.rect.translate(origin);
+                let rect = item.rect;
                 match glyph {
                     Some(image) => {
                         let source = Rect::from_origin_size(Point::default(), image.size());
@@ -1703,15 +2095,15 @@ impl<M: 'static> DesignSurface<M> {
         }
     }
 
-    fn paint_selection(&self, cx: &mut PaintCx<'_>, origin: Point) {
+    fn paint_selection(&self, cx: &mut PaintCx<'_>, view: View) {
         let multiple = self.selection.len() > 1;
         let primary = self.selection.last().copied();
         for item in self.selected_items() {
             let is_primary = primary == Some(item.id);
             let rect = if matches!(item.content, Content::Component { .. }) {
-                Rect::new(item.rect.x, item.rect.y, 32, 32).translate(origin)
+                view.rect(Rect::new(item.rect.x, item.rect.y, 32, 32))
             } else {
-                item.rect.translate(origin)
+                view.rect(item.rect)
             };
             dotted_rect(cx, rect.inset(-1), cx.scheme.highlight);
             if item.is_tray() {
@@ -1746,14 +2138,18 @@ impl<M: 'static> DesignSurface<M> {
                 }
             }
         }
+        if self.selection.is_empty() {
+            let client = view.rect(self.form_client_rect());
+            cx.frame_rect(client.inset(1), cx.scheme.highlight);
+        }
     }
 
     /// The VS.NET Tab Order view: a small box in each control's top-left corner with its
     /// `TabIndex`. An unassigned control keeps the blue box and white number; an assigned one
     /// turns white with a black number and border.
-    fn paint_tab_order(&self, cx: &mut PaintCx<'_>, origin: Point) {
+    fn paint_tab_order(&self, cx: &mut PaintCx<'_>, view: View) {
         let style = cx.ui_style();
-        let content = self.form_content_rect().translate(origin);
+        let content = view.rect(self.form_content_rect());
         // Two digits stay readable: the minimum width is "00" plus ~2 px of padding on each
         // side. A box near the form's right or bottom edge slides inside the client.
         let two_digits = cx.measure("00", style).width + 4;
@@ -1761,7 +2157,7 @@ impl<M: 'static> DesignSurface<M> {
             if !matches!(item.content, Content::Control(_)) {
                 continue;
             }
-            let rect = item.rect.translate(origin);
+            let rect = view.rect(item.rect);
             let label = item.tab_index.to_string();
             let text_width = cx.measure(&label, style).width;
             let box_rect = tab_box_rect(rect, text_width, two_digits, content);
@@ -1828,46 +2224,36 @@ impl<M: 'static> DesignSurface<M> {
         }
     }
 
-    fn paint_drag(&self, cx: &mut PaintCx<'_>, origin: Point) {
+    fn paint_drag(&self, cx: &mut PaintCx<'_>, view: View) {
         let Some(drag) = &self.drag else {
             return;
         };
         match drag.kind {
             DragKind::Band | DragKind::Create => {
-                dotted_rect(
-                    cx,
-                    drag.preview_rect.translate(origin),
-                    cx.scheme.window_text,
-                );
+                dotted_rect(cx, view.rect(drag.preview_rect), cx.scheme.window_text);
             }
             DragKind::Move => {
                 for (_, rect) in &drag.preview {
-                    dotted_rect(cx, rect.translate(origin), cx.scheme.window_text);
+                    dotted_rect(cx, view.rect(*rect), cx.scheme.window_text);
                 }
             }
             DragKind::Resize(_) => {
-                dotted_rect(
-                    cx,
-                    drag.preview_rect.translate(origin),
-                    cx.scheme.window_text,
-                );
+                dotted_rect(cx, view.rect(drag.preview_rect), cx.scheme.window_text);
             }
         }
         if self.guides {
-            let client = self.form_content_rect().translate(origin);
+            let client = view.rect(self.form_content_rect());
             if let Some(x) = drag.guide_x {
+                let at = view.point(Point::new(x, 0)).x;
                 dotted_line(
                     cx,
-                    Point::new(x + origin.x, client.y),
-                    Point::new(x + origin.x, client.bottom()),
+                    Point::new(at, client.y),
+                    Point::new(at, client.bottom()),
                 );
             }
             if let Some(y) = drag.guide_y {
-                dotted_line(
-                    cx,
-                    Point::new(client.x, y + origin.y),
-                    Point::new(client.right(), y + origin.y),
-                );
+                let at = view.point(Point::new(0, y)).y;
+                dotted_line(cx, Point::new(client.x, at), Point::new(client.right(), at));
             }
         }
     }
@@ -1913,6 +2299,17 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
         }
     }
 
+    fn context_menu(&mut self, at: Point, cx: &mut EventCx<'_, M>) -> bool {
+        let logical = self.logical_point(at);
+        let item = self.item_at(logical).map(|item| item.id);
+        let point = self.form_point(logical);
+        if self.on_event.is_none() {
+            return false;
+        }
+        self.emit(DesignEvent::ContextMenu(point, item), cx);
+        true
+    }
+
     fn hint_at(
         &self,
         point: Point,
@@ -1921,6 +2318,7 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
         _metrics: &crate::theme::ThemeMetrics,
         _command_bar: crate::command_bar::CommandBarStyle,
     ) -> Option<&str> {
+        let point = self.logical_point(point);
         let item = self
             .items
             .iter()
@@ -1956,20 +2354,27 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
     fn paint(&self, cx: &mut PaintCx<'_>) {
         let area = cx.rect;
         let origin = area.origin();
+        let view = View {
+            origin: origin + self.view_origin,
+            zoom: self.zoom,
+        };
         cx.list().push_clip(area);
         let workspace = cx.scheme.app_workspace;
         cx.list().fill_rect(area, workspace);
-        self.paint_form(cx, origin);
-        let content = self.form_content_rect().translate(origin);
+        cx.list().push_zoom(view.origin, view.zoom);
+        self.paint_form(cx);
+        cx.list().pop_zoom();
+        self.paint_grid(cx, view);
+        cx.list().push_zoom(view.origin, view.zoom);
+        let content = self.form_content_rect();
         cx.list().push_clip(content);
         for item in &self.items {
             if !item.is_tray() {
-                self.paint_item(cx, item, origin);
+                self.paint_item(cx, item);
             }
         }
         cx.list().pop_clip();
         if let Some(tray) = self.tray_rect() {
-            let tray = tray.translate(origin);
             let face = cx.scheme.button_face;
             let shadow = cx.scheme.button_shadow;
             let highlight = cx.scheme.button_highlight;
@@ -1980,10 +2385,10 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
                 .fill_rect(Rect::new(tray.x, tray.y + 1, tray.width, 1), highlight);
         }
         for item in self.items.iter().filter(|item| item.is_tray()) {
-            self.paint_item(cx, item, origin);
+            self.paint_item(cx, item);
         }
         if let Some(preview) = &self.menu {
-            let client = self.form_client_rect().translate(origin);
+            let client = self.form_client_rect();
             cx.list().push_clip(client);
             let widget_rect = cx.rect;
             cx.rect = client;
@@ -1992,13 +2397,81 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
             cx.rect = widget_rect;
             cx.list().pop_clip();
         }
+        cx.list().pop_zoom();
         if self.tab_order {
-            self.paint_tab_order(cx, origin);
+            self.paint_tab_order(cx, view);
         } else {
-            self.paint_selection(cx, origin);
+            self.paint_selection(cx, view);
         }
-        self.paint_drag(cx, origin);
+        self.paint_drag(cx, view);
+        if cx.focused && cx.show_focus {
+            cx.focus_rect(area.inset(1));
+        }
         cx.list().pop_clip();
+    }
+
+    fn wheel(&mut self, event: crate::widget::WheelEvent, cx: &mut EventCx<'_, M>) -> bool {
+        if !self.zoom_enabled {
+            return false;
+        }
+        if event.horizontal {
+            let step = event.lines * 24;
+            self.pan_by_user(-step, 0, cx);
+            return true;
+        }
+        if event.lines == 0 {
+            return true;
+        }
+        let anchor = self.pointer.unwrap_or_else(|| {
+            let size = self.base.size();
+            Point::new(size.width / 2, size.height / 2)
+        });
+        self.zoom_by_user(self.zoom + event.lines.signum(), anchor, cx);
+        true
+    }
+
+    fn pixel_scroll(
+        &mut self,
+        dx: f64,
+        dy: f64,
+        _source: crate::input::ScrollSource,
+        _modifiers: crate::input::Modifiers,
+        cx: &mut EventCx<'_, M>,
+    ) -> bool {
+        if !self.is_panning() {
+            return false;
+        }
+        self.scroll_rest.0 += dx;
+        self.scroll_rest.1 += dy;
+        let step_x = self.scroll_rest.0.round() as i32;
+        let step_y = self.scroll_rest.1.round() as i32;
+        if step_x != 0 || step_y != 0 {
+            self.scroll_rest.0 -= step_x as f64;
+            self.scroll_rest.1 -= step_y as f64;
+            self.pan_by_user(-step_x, -step_y, cx);
+        }
+        true
+    }
+
+    fn zoom(
+        &mut self,
+        delta: f64,
+        _phase: crate::input::GesturePhase,
+        _modifiers: crate::input::Modifiers,
+        cx: &mut EventCx<'_, M>,
+    ) -> bool {
+        if !self.zoom_enabled {
+            return false;
+        }
+        if delta != 0.0 {
+            let anchor = self.pointer.unwrap_or_else(|| {
+                let size = self.base.size();
+                Point::new(size.width / 2, size.height / 2)
+            });
+            let step = if delta > 0.0 { 1 } else { -1 };
+            self.zoom_by_user(self.zoom + step, anchor, cx);
+        }
+        true
     }
 
     fn pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {
@@ -2006,8 +2479,13 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
             PointerKind::Down => self.pointer_down(&event, cx),
             PointerKind::Move => self.pointer_move(&event, cx),
             PointerKind::Up => self.pointer_up(&event, cx),
-            PointerKind::Enter | PointerKind::Leave => {}
+            PointerKind::Enter => self.pointer = Some(event.position),
+            PointerKind::Leave => {}
         }
+    }
+
+    fn wants_all_buttons(&self) -> bool {
+        true
     }
 
     fn key(&mut self, event: &KeyEvent, cx: &mut EventCx<'_, M>) -> bool {

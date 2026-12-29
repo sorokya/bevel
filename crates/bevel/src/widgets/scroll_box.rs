@@ -178,6 +178,22 @@ impl<M> WidgetImpl<M> for ScrollBox {
 
     /// As VCL's `TControlScrollBar.ScrollInView`: the least scrolling that shows the
     /// rectangle's near edge, or its far edge if that fits too.
+    fn can_scroll(&self) -> bool {
+        let (v, h) = self.bars(self.size);
+        v || h
+    }
+
+    fn scroll_by(&mut self, dx: i32, dy: i32) -> bool {
+        let mut moved = false;
+        if dx != 0 {
+            moved |= self.hscroll.set_pos(self.hscroll.pos() - dx);
+        }
+        if dy != 0 {
+            moved |= self.vscroll.set_pos(self.vscroll.pos() - dy);
+        }
+        moved
+    }
+
     fn scroll_into_view(&mut self, rect: Rect) -> bool {
         let client = self.client(self.size);
         let along = |scroll: &mut Scroll, start: i32, end: i32, lo: i32, hi: i32| {
