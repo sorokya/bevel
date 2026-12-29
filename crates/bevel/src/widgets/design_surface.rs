@@ -680,7 +680,7 @@ impl<M: 'static> Default for DesignSurface<M> {
 
 /// Scales a picture down with exact area averaging (box filter), so text and
 /// thin lines remain readable at fractional fit zooms.
-fn area_downscale(image: &Image, width: u32, height: u32) -> Option<Image> {
+pub fn area_downscale(image: &Image, width: u32, height: u32) -> Option<Image> {
     let (sw, sh) = (image.width(), image.height());
     if width == 0 || height == 0 || sw == 0 || sh == 0 {
         return None;
