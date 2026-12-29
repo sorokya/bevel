@@ -290,6 +290,8 @@ pub struct ListView<M> {
     show_header: bool,
     /// A fixed report-row height; `None` derives it from the font and small images.
     fixed_row_height: Option<i32>,
+    /// Optional large-icon grid cell `(width, height)` override.
+    large_cell: Option<(i32, i32)>,
     focused: bool,
     /// The last font and theme metrics the layout used, so programmatic selection can fit
     /// the scroll range and reveal a row without waiting for a key or paint.
@@ -395,6 +397,7 @@ impl<M: 'static> ListView<M> {
             hide_selection: true,
             show_header: true,
             fixed_row_height: None,
+            large_cell: None,
             focused: false,
             cached_font: RefCell::new(None),
             cached_metrics: Cell::new(ThemeMetrics::default()),
@@ -575,6 +578,22 @@ impl<M: 'static> ListView<M> {
     /// The fixed report-row height, if one was set with [`ListView::row_height`].
     pub fn fixed_row_height(&self) -> Option<i32> {
         self.fixed_row_height
+    }
+
+    /// Sets the large-icon grid cell size in pixels so captions can wrap over more lines.
+    pub fn large_cell_size(mut self, width: i32, height: i32) -> Self {
+        self.set_large_cell_size(width, height);
+        self
+    }
+
+    /// Sets the large-icon grid cell size silently.
+    pub fn set_large_cell_size(&mut self, width: i32, height: i32) {
+        self.large_cell = Some((width.max(1), height.max(1)));
+    }
+
+    /// The large-icon grid cell size, if one was set with [`ListView::large_cell_size`].
+    pub fn fixed_large_cell(&self) -> Option<(i32, i32)> {
+        self.large_cell
     }
 
     /// Shows or hides the column headers.
@@ -1035,7 +1054,17 @@ impl<M: 'static> ListView<M> {
             .images
             .as_ref()
             .map_or(0, |list| list.image_size().width);
-        LARGE_CELL.max(image + 8)
+        let width = self
+            .large_cell
+            .map_or(LARGE_CELL, |(width, _)| width.max(LARGE_CELL));
+        width.max(image + 8)
+    }
+
+    fn large_cell_height(&self) -> i32 {
+        let height = self
+            .large_cell
+            .map_or(LARGE_CELL, |(_, height)| height.max(LARGE_CELL));
+        height.max(self.small_icon_height() + 8)
     }
 
     fn small_icon_height(&self) -> i32 {
@@ -1089,7 +1118,7 @@ impl<M: 'static> ListView<M> {
         };
         let row = self.report_row_height(font);
         let small_row = self.small_row_height(font);
-        let cell_h = LARGE_CELL.max(self.small_icon_height() + 8);
+        let cell_h = self.large_cell_height();
         let small_w = self.small_cell_width(font);
         let count = self.display_len();
         let (mut vbar, mut hbar) = (false, false);
@@ -1156,7 +1185,7 @@ impl<M: 'static> ListView<M> {
             }
             ListViewStyle::LargeIcon => {
                 let bands = self.icon_bands(layout.rows.width);
-                let cell_h = LARGE_CELL.max(self.small_icon_height() + 8);
+                let cell_h = self.large_cell_height();
                 v.set_range(bands, ListCore::page(layout.rows.height, cell_h));
                 h.set_range(0, 0);
             }
@@ -1192,7 +1221,7 @@ impl<M: 'static> ListView<M> {
         let index = match self.style {
             ListViewStyle::LargeIcon => {
                 let cell_w = self.large_cell_width();
-                let cell_h = LARGE_CELL.max(self.small_icon_height() + 8);
+                let cell_h = self.large_cell_height();
                 let columns = self.icon_columns(area.width);
                 let column = (x / cell_w).max(0) as usize;
                 if column >= columns {
@@ -1223,7 +1252,7 @@ impl<M: 'static> ListView<M> {
             ListViewStyle::LargeIcon => {
                 let columns = self.icon_columns(area.width);
                 let band = item / columns;
-                let page = (area.height / LARGE_CELL.max(self.small_icon_height() + 8)).max(1);
+                let page = (area.height / self.large_cell_height()).max(1);
                 let top = self.core.scroll.pos() as usize;
                 if band < top {
                     self.core.scroll.set_pos(band as i32);
@@ -1527,7 +1556,7 @@ impl<M: 'static> ListView<M> {
             .height
             .max(1);
         let cell_w = self.large_cell_width();
-        let cell_h = LARGE_CELL.max(self.small_icon_height() + 8);
+        let cell_h = self.large_cell_height();
         let columns = self.icon_columns(area.width);
         let top = self.core.scroll.pos().max(0) as usize;
         let show = self.focused || !self.hide_selection;
@@ -1874,7 +1903,7 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
                 }
             }
             ListViewStyle::LargeIcon => {
-                let cell_h = LARGE_CELL.max(self.small_icon_height() + 8);
+                let cell_h = self.large_cell_height();
                 let cell_w = self.large_cell_width();
                 let columns = self.icon_columns(layout.rows.width).max(1);
                 let top = self.core.scroll.pos().max(0) as usize;
@@ -2001,7 +2030,7 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
             ListViewStyle::LargeIcon => {
                 let columns = self.icon_columns(area.width).max(1);
                 let cell_w = self.large_cell_width();
-                let cell_h = LARGE_CELL.max(self.small_icon_height() + 8);
+                let cell_h = self.large_cell_height();
                 let band = item / columns;
                 let column = item % columns;
                 let top = self.core.scroll.pos().max(0) as usize;
@@ -2474,8 +2503,7 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
             let target = match self.style {
                 ListViewStyle::LargeIcon => {
                     let columns = self.icon_columns(area.width);
-                    let page = (area.height / LARGE_CELL.max(self.small_icon_height() + 8)).max(1)
-                        as usize;
+                    let page = (area.height / self.large_cell_height()).max(1) as usize;
                     if no_caret
                         && !matches!(
                             event.key,

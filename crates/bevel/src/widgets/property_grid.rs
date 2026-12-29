@@ -2121,7 +2121,7 @@ impl<M: 'static> PropertyGrid<M> {
         };
         cx.list().push_clip(inner);
         let mut y = inner.y;
-        for text in row.value.as_text().unwrap_or("").split('\n') {
+        for text in row.display.split('\n') {
             if y + line > inner.bottom() + 1 {
                 break;
             }

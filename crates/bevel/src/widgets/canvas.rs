@@ -191,6 +191,7 @@ type KeyHandler<M> = Box<dyn Fn(&KeyEvent) -> Option<M>>;
 type ResizeHandler<M> = Box<dyn Fn(Size) -> M>;
 type FilesHandler<M> = Box<dyn Fn(&[crate::DroppedFile]) -> Option<M>>;
 type FilesAtHandler<M> = Box<dyn Fn(Point, &[crate::DroppedFile]) -> Option<M>>;
+type TooltipHandler = Box<dyn Fn(Point) -> Option<crate::tooltip::Tooltip>>;
 
 /// Mouse and key input turned into the app's messages: shared by Canvas and Viewport.
 pub(crate) struct Input<M> {
@@ -200,6 +201,7 @@ pub(crate) struct Input<M> {
     pub on_resize: Option<ResizeHandler<M>>,
     pub on_files_dropped: Option<FilesHandler<M>>,
     pub on_files_dropped_at: Option<FilesAtHandler<M>>,
+    pub on_tooltip: Option<TooltipHandler>,
     /// The size last reported to `on_resize`.
     reported: Option<Size>,
     buttons: MouseButtons,
@@ -216,6 +218,7 @@ impl<M> Default for Input<M> {
             on_resize: None,
             on_files_dropped: None,
             on_files_dropped_at: None,
+            on_tooltip: None,
             reported: None,
             buttons: MouseButtons::default(),
             pointer: Point::default(),
@@ -455,6 +458,16 @@ impl<M> Canvas<M> {
         self
     }
 
+    /// Asks `handler` for the pointer tooltip while the pointer rests on the canvas. `None`
+    /// falls back to the widget's hint or tooltip.
+    pub fn on_tooltip(
+        mut self,
+        handler: impl Fn(Point) -> Option<crate::tooltip::Tooltip> + 'static,
+    ) -> Self {
+        self.input.on_tooltip = Some(Box::new(handler));
+        self
+    }
+
     /// Sends a message with the canvas's size when it is first laid out and whenever the
     /// layout changes it (VCL `OnResize`), before the next frame is drawn.
     pub fn on_resize(mut self, handler: impl Fn(Size) -> M + 'static) -> Self {
@@ -672,6 +685,29 @@ impl<M: 'static> WidgetImpl<M> for Canvas<M> {
     fn after_layout(&mut self, cx: &mut EventCx<'_, M>) {
         let size = self.base.size();
         self.input.after_layout(size, cx);
+    }
+
+    fn tooltip_at(
+        &self,
+        point: Point,
+        font: Option<&Font>,
+        style: TextStyle,
+        metrics: &crate::theme::ThemeMetrics,
+        command_bar: crate::command_bar::CommandBarStyle,
+    ) -> Option<crate::tooltip::Tooltip> {
+        if let Some(handler) = &self.input.on_tooltip
+            && let Some(tooltip) = handler(point).filter(|tooltip| !tooltip.is_empty())
+        {
+            return Some(tooltip);
+        }
+        if let Some(tooltip) = &self.base.tooltip
+            && !tooltip.is_empty()
+        {
+            return Some(tooltip.clone());
+        }
+        self.hint_at_owned(point, font, style, metrics, command_bar)
+            .filter(|hint| !hint.is_empty())
+            .map(crate::tooltip::Tooltip::new)
     }
 }
 
