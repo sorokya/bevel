@@ -1,6 +1,8 @@
 //! The picture clipboard: RGBA copies go out to the (fake) system clipboard and come back
 //! as the same pixels.
 
+#![cfg(not(target_arch = "wasm32"))]
+
 use bevel::testing::Harness;
 use bevel::{Application, Image, Ui};
 

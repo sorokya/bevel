@@ -830,6 +830,7 @@ impl<A: Application> Runner<A> {
             self.wheel(
                 window,
                 winit::event::MouseScrollDelta::LineDelta(x as f32, y as f32),
+                input::ScrollSource::Unknown,
             );
         }
         let ime_events = self

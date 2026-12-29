@@ -1,5 +1,7 @@
 //! Deterministic headless time: timers and tooltip delays read only the virtual clock.
 
+#![cfg(not(target_arch = "wasm32"))]
+
 use bevel::{Application, Button, Font, FormId, Handle, Label, Point, Ui, testing::Harness};
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
