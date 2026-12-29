@@ -54,8 +54,8 @@ pub use datetime::{DateTimePicker, DateTimeValue, DtpStyle, MonthCalendar};
 pub use design_surface::{
     DesignAlignment, DesignChange, DesignCreate, DesignEvent, DesignId, DesignItem, DesignKeyboard,
     DesignSurface, HandleStyle, OutlineStyle, align_bottom, align_center, align_items, align_left,
-    align_middle, align_right, align_top, same_height, same_size, same_width, space_horizontally,
-    space_vertically,
+    align_middle, align_right, align_top, area_downscale, same_height, same_size, same_width,
+    space_horizontally, space_vertically,
 };
 pub use dock::{
     BadgeKind, DirtyMarker, DockBadge, DockGroupLayout, DockHost, DockLayout, DockPanel,
