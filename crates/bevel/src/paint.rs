@@ -221,10 +221,27 @@ impl<'a> PaintCx<'a> {
         true
     }
 
+    /// Draws a named theme part scaled as one whole image into `dest`, keeping TrueSize
+    /// art such as a track-bar thumb complete when a small widget needs a smaller thumb.
+    pub(crate) fn stretch_part_named(&mut self, name: &str, dest: Rect) -> bool {
+        let Some(theme_part) = self.part_named(name) else {
+            return false;
+        };
+        let source = theme_part.rect();
+        self.list().nine_slice(
+            dest,
+            source,
+            PartMargins::default(),
+            crate::render::TextureSource::Theme,
+        );
+        true
+    }
+
     /// The text color of a part named `Class.Part.State`, or `classic` when it has none.
     pub(crate) fn text_color_named(&self, name: &str, classic: Color) -> Color {
-        self.part_named(name)
-            .and_then(ThemePart::text_color)
+        let part = self.part_named(name);
+        self.theme
+            .and_then(|theme| part.and_then(|part| theme.part_text_color(part, self.scheme)))
             .unwrap_or(classic)
     }
 
@@ -257,8 +274,9 @@ impl<'a> PaintCx<'a> {
         state: PartState,
         classic: Color,
     ) -> Color {
-        self.part(class, part, state)
-            .and_then(ThemePart::text_color)
+        let part = self.part(class, part, state);
+        self.theme
+            .and_then(|theme| part.and_then(|part| theme.part_text_color(part, self.scheme)))
             .unwrap_or(classic)
     }
 
@@ -1339,6 +1357,7 @@ mod xp_review {
                 "Luna Blue" => "blue",
                 "Luna Olive Green" => "olive",
                 "Luna Silver" => "silver",
+                "Luna Dark" => "dark",
                 other => panic!("unexpected scheme {other:?}"),
             };
             let mut harness = Harness::<SheetApp>::new(960, 600).expect("a GPU adapter");

@@ -84,6 +84,7 @@ impl ThemeChoice {
 pub enum Which {
     Standard,
     Classic,
+    Dark,
     File,
 }
 
@@ -139,7 +140,7 @@ struct DemoWidgets {
 pub struct Gallery {
     form: FormId,
     /// The scheme radio buttons, in `Which` order (Classic only).
-    schemes: [Handle<RadioButton<Msg>>; 3],
+    schemes: [Handle<RadioButton<Msg>>; 4],
     scheme: Which,
     /// The controls that make up the Classic scheme row; hidden while a data theme is active.
     classic_row: Vec<ClassicRow>,
@@ -350,6 +351,7 @@ impl Gallery {
                 let scheme = match which {
                     Which::Standard => Scheme::windows_standard(),
                     Which::Classic => Scheme::windows_classic(),
+                    Which::Dark => Scheme::classic_dark(),
                     Which::File => self
                         .file_scheme
                         .clone()
@@ -689,17 +691,24 @@ impl Application for Gallery {
                 .bounds(184, 7, 112, 17)
                 .on_select(Msg::Scheme(Which::Classic)),
         );
+        let dark = form.add_to(
+            top,
+            RadioButton::new("Classic Dar&k")
+                .bounds(300, 7, 110, 17)
+                .on_select(Msg::Scheme(Which::Dark)),
+        );
         let file = form.add_to(
             top,
             RadioButton::new(file_caption)
                 .enabled(file_scheme.is_ok())
-                .bounds(300, 7, 200, 17)
+                .bounds(414, 7, 190, 17)
                 .on_select(Msg::Scheme(Which::File)),
         );
         let classic_row = vec![
             ClassicRow::Label(scheme_label),
             ClassicRow::Radio(standard),
             ClassicRow::Radio(classic),
+            ClassicRow::Radio(dark),
             ClassicRow::Radio(file),
         ];
 
@@ -984,7 +993,7 @@ impl Application for Gallery {
 
         form.add_to(
             client,
-            CheckBox::new("Always show &keyboard cues")
+            CheckBox::new("Always show keyboard c&ues")
                 .anchors(Anchors::LEFT | Anchors::BOTTOM)
                 .bounds(196, 278, 200, 17)
                 .on_change(Msg::Cues),
@@ -992,7 +1001,7 @@ impl Application for Gallery {
 
         let mut gallery = Gallery {
             form: form.id(),
-            schemes: [standard, classic, file],
+            schemes: [standard, classic, dark, file],
             scheme: Which::Standard,
             classic_row,
             theme_row: [classic_theme, xp_theme, vista_theme],
@@ -1046,6 +1055,7 @@ impl Application for Gallery {
                 let scheme = match which {
                     Which::Standard => Scheme::windows_standard(),
                     Which::Classic => Scheme::windows_classic(),
+                    Which::Dark => Scheme::classic_dark(),
                     Which::File => match &self.file_scheme {
                         Ok(scheme) => scheme.clone(),
                         Err(error) => {
@@ -1194,6 +1204,7 @@ fn scheme_menu(
         return Menu::new()
             .item(item("Windows &Standard", Which::Standard))
             .item(item("Windows &Classic", Which::Classic))
+            .item(item("Classic Dar&k", Which::Dark))
             .item(item("&RON File", Which::File).enabled(file_ok));
     }
     let mut menu = Menu::new();
@@ -1364,9 +1375,14 @@ mod tests {
     fn renders_in_every_scheme() {
         let mut h = harness();
         h.assert_snapshot("gallery_standard");
-        // Alt+L picks Windows Classic, Alt+S the scheme file (its caption is "&Sandstone").
+        // Alt+L picks Windows Classic, Alt+K Classic Dark, Alt+S the scheme file (its
+        // caption is "&Sandstone (RON file)").
         h.press_key(Key::Char('l'), Modifiers::ALT);
         h.assert_snapshot("gallery_classic");
+        h.press_key(Key::Char('k'), Modifiers::ALT);
+        let status = h.app().status;
+        assert_eq!(h.ui()[status].caption(), "Scheme: Classic Dark");
+        h.assert_snapshot("gallery_classic_dark");
         h.press_key(Key::Char('s'), Modifiers::ALT);
         h.assert_snapshot("gallery_sandstone");
     }
@@ -1425,10 +1441,10 @@ mod tests {
     #[test]
     fn the_menu_switches_themes() {
         let mut h = harness();
-        // Alt+V opens View; skip the three scheme items and the separator, open Theme, then
+        // Alt+V opens View; skip the four scheme items and the separator, open Theme, then
         // pick the second item: XP.
         h.press_key(Key::Char('v'), Modifiers::ALT);
-        for _ in 0..3 {
+        for _ in 0..4 {
             h.press_key(Key::Down, Modifiers::NONE);
         }
         h.press_key(Key::Right, Modifiers::NONE);
@@ -1454,8 +1470,12 @@ mod tests {
         h.assert_snapshot("gallery_xp_olive");
         h.send(Msg::ThemeScheme(Some(2)));
         h.assert_snapshot("gallery_xp_silver");
+        h.send(Msg::ThemeScheme(Some(3)));
+        h.assert_snapshot("gallery_xp_dark");
         h.send(Msg::Theme(ThemeChoice::Vista));
         h.assert_snapshot("gallery_vista");
+        h.send(Msg::ThemeScheme(Some(1)));
+        h.assert_snapshot("gallery_vista_dark");
         h.send(Msg::Theme(ThemeChoice::Classic));
         assert_eq!(
             classic,

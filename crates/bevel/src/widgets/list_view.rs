@@ -1346,7 +1346,7 @@ impl<M: 'static> ListView<M> {
                     let heading = &self.groups[group];
                     let mut group_style = style;
                     group_style.bold = true;
-                    let color = cx.text_color_named("ListView.Group", s.highlight);
+                    let color = cx.text_color_named("ListView.Group", s.list_group_text());
                     let x = area.x + 8;
                     cx.list().push_clip(Rect::new(area.x, y, area.width, row));
                     cx.text(

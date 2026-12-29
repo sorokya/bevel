@@ -80,6 +80,61 @@ pub struct Scheme {
     /// field load with the default red `#cc0000`.
     #[serde(default = "default_error_text")]
     pub error_text: Color,
+    /// Secondary text: de-emphasized labels, hints and neighbouring month days. Defaults to
+    /// the measured Vista grey `#646464`.
+    #[serde(default = "default_secondary_text")]
+    pub secondary_text: Color,
+    /// Warning accents (badge borders, warning icons).
+    #[serde(default = "default_warning")]
+    pub warning: Color,
+    /// Text on warning accents.
+    #[serde(default = "default_warning_text")]
+    pub warning_text: Color,
+    /// Code colour for keywords and identifiers in code-insight lists.
+    #[serde(default = "default_code_keyword")]
+    pub code_keyword: Color,
+    /// Code colour for type names.
+    #[serde(default = "default_code_type")]
+    pub code_type: Color,
+    /// Code colour for procedures and functions.
+    #[serde(default = "default_code_function")]
+    pub code_function: Color,
+    /// Code colour for code templates.
+    #[serde(default = "default_code_template")]
+    pub code_template: Color,
+    /// Muted code colour (the template page outline).
+    #[serde(default = "default_code_muted")]
+    pub code_muted: Color,
+    /// Letter ink on a completion kind badge.
+    #[serde(default = "default_code_badge_text")]
+    pub code_badge_text: Color,
+    /// Set property values in the inspectors (navy in Classic).
+    #[serde(default = "default_value_text")]
+    pub value_text: Color,
+    /// Capacity progress bar: trough fill.
+    #[serde(default = "default_capacity_track")]
+    pub capacity_track: Color,
+    /// Capacity progress bar: trough rim.
+    #[serde(default = "default_capacity_rim")]
+    pub capacity_rim: Color,
+    /// Capacity progress bar: fill gradient start.
+    #[serde(default = "default_capacity_fill")]
+    pub capacity_fill: Color,
+    /// Capacity progress bar: fill gradient end.
+    #[serde(default = "default_capacity_fill_dark")]
+    pub capacity_fill_dark: Color,
+    /// Capacity progress bar: top highlight.
+    #[serde(default = "default_capacity_highlight")]
+    pub capacity_highlight: Color,
+    /// The built-in MDI window icon's border.
+    #[serde(default = "default_icon_border")]
+    pub icon_border: Color,
+    /// The built-in MDI window icon's title bar.
+    #[serde(default = "default_icon_title")]
+    pub icon_title: Color,
+    /// The built-in MDI window icon's client area.
+    #[serde(default = "default_icon_face")]
+    pub icon_face: Color,
     /// `COLOR_MENU`: the menu bar and popup menus.
     pub menu: Color,
     /// `COLOR_MENUTEXT`: menu captions.
@@ -125,6 +180,61 @@ fn default_link() -> Color {
 /// The default error/validation red for scheme files that predate the `error_text` field.
 fn default_error_text() -> Color {
     Color::rgb(0xcc0000)
+}
+
+fn default_secondary_text() -> Color {
+    Color::rgb(0x646464)
+}
+fn default_warning() -> Color {
+    Color::rgb(0xb07c12)
+}
+fn default_warning_text() -> Color {
+    Color::rgb(0x6b4000)
+}
+fn default_code_keyword() -> Color {
+    Color::rgb(0x000080)
+}
+fn default_code_type() -> Color {
+    Color::rgb(0x008000)
+}
+fn default_code_function() -> Color {
+    Color::rgb(0x008080)
+}
+fn default_code_template() -> Color {
+    Color::rgb(0x800080)
+}
+fn default_code_muted() -> Color {
+    Color::rgb(0x808080)
+}
+fn default_code_badge_text() -> Color {
+    Color::rgb(0xffffff)
+}
+fn default_value_text() -> Color {
+    Color::rgb(0x000080)
+}
+fn default_capacity_track() -> Color {
+    Color::rgb(0xf3f3f3)
+}
+fn default_capacity_rim() -> Color {
+    Color::rgb(0xb2b2b2)
+}
+fn default_capacity_fill() -> Color {
+    Color::rgb(0x78e3f8)
+}
+fn default_capacity_fill_dark() -> Color {
+    Color::rgb(0x0aa0b6)
+}
+fn default_capacity_highlight() -> Color {
+    Color::rgb(0xc8f4fc)
+}
+fn default_icon_border() -> Color {
+    Color::rgb(0x404040)
+}
+fn default_icon_title() -> Color {
+    Color::rgb(0x0a246a)
+}
+fn default_icon_face() -> Color {
+    Color::rgb(0xffffff)
 }
 
 impl Default for Metrics {
@@ -184,6 +294,24 @@ impl Scheme {
             hot_light: Color::rgb(0x000080),
             link: Color::rgb(0x0000ff),
             error_text: Color::rgb(0xcc0000),
+            secondary_text: default_secondary_text(),
+            warning: default_warning(),
+            warning_text: default_warning_text(),
+            code_keyword: default_code_keyword(),
+            code_type: default_code_type(),
+            code_function: default_code_function(),
+            code_template: default_code_template(),
+            code_muted: default_code_muted(),
+            code_badge_text: default_code_badge_text(),
+            value_text: default_value_text(),
+            capacity_track: default_capacity_track(),
+            capacity_rim: default_capacity_rim(),
+            capacity_fill: default_capacity_fill(),
+            capacity_fill_dark: default_capacity_fill_dark(),
+            capacity_highlight: default_capacity_highlight(),
+            icon_border: default_icon_border(),
+            icon_title: default_icon_title(),
+            icon_face: default_icon_face(),
             menu: Color::rgb(0xd4d0c8),
             menu_text: Color::rgb(0x000000),
             scrollbar: Color::rgb(0xd4d0c8),
@@ -224,6 +352,24 @@ impl Scheme {
             hot_light: Color::rgb(0x000080),
             link: Color::rgb(0x0000ff),
             error_text: Color::rgb(0xcc0000),
+            secondary_text: default_secondary_text(),
+            warning: default_warning(),
+            warning_text: default_warning_text(),
+            code_keyword: default_code_keyword(),
+            code_type: default_code_type(),
+            code_function: default_code_function(),
+            code_template: default_code_template(),
+            code_muted: default_code_muted(),
+            code_badge_text: default_code_badge_text(),
+            value_text: default_value_text(),
+            capacity_track: default_capacity_track(),
+            capacity_rim: default_capacity_rim(),
+            capacity_fill: default_capacity_fill(),
+            capacity_fill_dark: default_capacity_fill_dark(),
+            capacity_highlight: default_capacity_highlight(),
+            icon_border: default_icon_border(),
+            icon_title: default_icon_title(),
+            icon_face: default_icon_face(),
             menu: Color::rgb(0xc0c0c0),
             menu_text: Color::rgb(0x000000),
             scrollbar: Color::rgb(0xc0c0c0),
@@ -231,6 +377,90 @@ impl Scheme {
             info_text: Color::rgb(0x000000),
             roles: BTreeMap::new(),
             metrics: Metrics::default(),
+        }
+    }
+
+    /// "Classic Dark": a dark counterpart to Windows Standard. Dark gray 3-D faces, a slightly
+    /// darker window, light text and a calm blue for captions and selections.
+    pub fn classic_dark() -> Self {
+        Self {
+            name: "Classic Dark".to_owned(),
+            desktop: Color::rgb(0x223c3c),
+            app_workspace: Color::rgb(0x333333),
+            active_border: Color::rgb(0x4a4a4a),
+            inactive_border: Color::rgb(0x3c3c3c),
+            active_caption: Color::rgb(0x1e3a6b),
+            gradient_active_caption: Color::rgb(0x2f5c9e),
+            inactive_caption: Color::rgb(0x3c3c3c),
+            gradient_inactive_caption: Color::rgb(0x4a4a4a),
+            caption_text: Color::rgb(0xffffff),
+            inactive_caption_text: Color::rgb(0xc8c8c8),
+            button_face: Color::rgb(0x3c3c3c),
+            button_highlight: Color::rgb(0x8a8a8a),
+            button_light: Color::rgb(0x4a4a4a),
+            button_shadow: Color::rgb(0x262626),
+            button_dark_shadow: Color::rgb(0x181818),
+            button_text: Color::rgb(0xe6e6e6),
+            window: Color::rgb(0x2a2a2a),
+            window_text: Color::rgb(0xe6e6e6),
+            window_frame: Color::rgb(0x8a8a8a),
+            gray_text: Color::rgb(0x9a9a9a),
+            highlight: Color::rgb(0x2f5f9f),
+            highlight_text: Color::rgb(0xffffff),
+            hot_light: Color::rgb(0x8ec1ff),
+            link: Color::rgb(0x8ab4ff),
+            error_text: Color::rgb(0xff9c9c),
+            secondary_text: Color::rgb(0xb0b0b0),
+            warning: Color::rgb(0xe0a030),
+            warning_text: Color::rgb(0xffd27a),
+            code_keyword: Color::rgb(0x8ab4ff),
+            code_type: Color::rgb(0x7fcf8a),
+            code_function: Color::rgb(0x6fd0d0),
+            code_template: Color::rgb(0xd09aff),
+            code_muted: Color::rgb(0x9a9a9a),
+            code_badge_text: Color::rgb(0xffffff),
+            value_text: Color::rgb(0x9cc4ff),
+            capacity_track: Color::rgb(0x2a2e32),
+            capacity_rim: Color::rgb(0x4a4e52),
+            capacity_fill: Color::rgb(0x2f9bb8),
+            capacity_fill_dark: Color::rgb(0x176878),
+            capacity_highlight: Color::rgb(0x6fd7ea),
+            icon_border: Color::rgb(0x9a9a9a),
+            icon_title: Color::rgb(0x4a7fc4),
+            icon_face: Color::rgb(0x2a2a2a),
+            menu: Color::rgb(0x3c3c3c),
+            menu_text: Color::rgb(0xe6e6e6),
+            scrollbar: Color::rgb(0x3c3c3c),
+            info_background: Color::rgb(0x34332a),
+            info_text: Color::rgb(0xf2f2e6),
+            roles: BTreeMap::new(),
+            metrics: Metrics::default(),
+        }
+    }
+
+    /// Whether this is a dark scheme, judged by the HSL lightness of its `window` colour.
+    pub fn is_dark(&self) -> bool {
+        crate::color::color_to_hsl(self.window).2 < 0.5
+    }
+
+    /// The second gray of a pressed/checked Classic button's 50% dither. Dark
+    /// schemes use a near neighbour of the face so the pattern stays calm and
+    /// the caption keeps its contrast.
+    pub(crate) fn pressed_dither(&self) -> Color {
+        if self.is_dark() {
+            self.button_light
+        } else {
+            self.button_highlight
+        }
+    }
+
+    /// The ink of a list group heading ("General", "Stats"). Light schemes keep
+    /// the measured selection blue; dark schemes use the readable link blue.
+    pub(crate) fn list_group_text(&self) -> Color {
+        if self.is_dark() {
+            self.link
+        } else {
+            self.highlight
         }
     }
 
@@ -340,6 +570,7 @@ mod tests {
         for (file, scheme) in [
             ("windows-standard.ron", Scheme::windows_standard()),
             ("windows-classic.ron", Scheme::windows_classic()),
+            ("classic-dark.ron", Scheme::classic_dark()),
         ] {
             std::fs::write(dir.join(file), scheme.to_ron() + "\n").unwrap();
         }
@@ -347,10 +578,62 @@ mod tests {
 
     #[test]
     fn schemes_round_trip_through_ron() {
-        for scheme in [Scheme::windows_standard(), Scheme::windows_classic()] {
+        for scheme in [
+            Scheme::windows_standard(),
+            Scheme::windows_classic(),
+            Scheme::classic_dark(),
+        ] {
             let text = scheme.to_ron();
             assert!(text.contains("button_face: \"#"), "{text}");
             assert_eq!(Scheme::from_ron(&text).unwrap(), scheme);
+        }
+    }
+
+    fn channel_luma(color: Color) -> u32 {
+        77 * u32::from(color.r) + 150 * u32::from(color.g) + 29 * u32::from(color.b)
+    }
+
+    /// Classic Dark keeps the Win32 3-D edge model: raised, sunken and etched edges still
+    /// read because the highlight is lighter than the face and the two shadows are darker.
+    #[test]
+    fn classic_dark_keeps_the_3d_look_and_has_no_black_surfaces() {
+        let s = Scheme::classic_dark();
+        let face = channel_luma(s.button_face);
+        assert!(
+            channel_luma(s.button_highlight) > face,
+            "highlight must be lighter than the face"
+        );
+        assert!(
+            channel_luma(s.button_light) > face,
+            "the light edge must be lighter than the face"
+        );
+        assert!(
+            channel_luma(s.button_shadow) < face,
+            "shadow must be darker than the face"
+        );
+        assert!(
+            channel_luma(s.button_dark_shadow) < channel_luma(s.button_shadow),
+            "the dark shadow is the darkest edge"
+        );
+        for (name, color) in [
+            ("desktop", s.desktop),
+            ("app_workspace", s.app_workspace),
+            ("button_face", s.button_face),
+            ("window", s.window),
+            ("menu", s.menu),
+            ("scrollbar", s.scrollbar),
+            ("active_caption", s.active_caption),
+        ] {
+            assert_ne!(color, Color::rgb(0x000000), "{name} must not be pure black");
+        }
+        // The window is slightly darker than the faces, and the text is light.
+        assert!(channel_luma(s.window) < face);
+        assert!(channel_luma(s.button_text) > face * 2);
+        assert!(channel_luma(s.window_text) > channel_luma(s.window) * 2);
+        // A calm blue caption and selection, not neon: blue leads, red is low.
+        for color in [s.active_caption, s.highlight] {
+            assert!(color.b > color.r && color.b > color.g, "{color:?}");
+            assert!(color.r < 0x60, "calm, not neon: {color:?}");
         }
     }
 
@@ -362,6 +645,49 @@ mod tests {
             "cross-platform RON must not carry CR: {text:?}"
         );
         assert!(text.contains('\n'), "{text:?}");
+    }
+
+    #[test]
+    fn old_scheme_files_default_the_general_colours() {
+        let text = Scheme::windows_standard().to_ron();
+        let new_fields = [
+            "secondary_text",
+            "warning",
+            "warning_text",
+            "code_keyword",
+            "code_type",
+            "code_function",
+            "code_template",
+            "code_muted",
+            "code_badge_text",
+            "value_text",
+            "capacity_track",
+            "capacity_rim",
+            "capacity_fill",
+            "capacity_fill_dark",
+            "capacity_highlight",
+            "icon_border",
+            "icon_title",
+            "icon_face",
+        ];
+        let without = text
+            .lines()
+            .filter(|line| {
+                let trimmed = line.trim_start();
+                !new_fields
+                    .iter()
+                    .any(|field| trimmed.starts_with(&format!("{field}:")))
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        for field in new_fields {
+            assert!(
+                !without.contains(&format!("{field}:")),
+                "{field} should have been stripped"
+            );
+        }
+        let scheme = Scheme::from_ron(&without).unwrap();
+        assert_eq!(scheme, Scheme::windows_standard());
     }
 
     #[test]
@@ -412,6 +738,10 @@ mod tests {
             (
                 include_str!("../../../../assets/schemes/windows-classic.ron"),
                 Scheme::windows_classic(),
+            ),
+            (
+                include_str!("../../../../assets/schemes/classic-dark.ron"),
+                Scheme::classic_dark(),
             ),
         ];
         for (text, scheme) in files {

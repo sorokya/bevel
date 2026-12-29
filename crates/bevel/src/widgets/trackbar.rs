@@ -7,7 +7,6 @@
 use std::time::Duration;
 
 use crate::{
-    color::Color,
     geometry::{Point, Rect},
     input::{Key, KeyEvent},
     paint::PaintCx,
@@ -467,7 +466,16 @@ impl<M: 'static> TrackBar<M> {
         } else {
             "Normal"
         };
-        cx.nine_slice_named(shape.part(state), thumb);
+        let thumb_part = shape.part(state);
+        let whole_source = cx
+            .part_named(thumb_part)
+            .map(|part| part.rect())
+            .is_some_and(|source| source.width != thumb.width || source.height != thumb.height);
+        if self.compact && whole_source {
+            let _ = cx.stretch_part_named(thumb_part, thumb);
+        } else {
+            let _ = cx.nine_slice_named(thumb_part, thumb);
+        }
         cx.list().pop_clip();
 
         if cx.focused {
@@ -484,7 +492,7 @@ impl<M: 'static> TrackBar<M> {
         // The groove: a sunken edge, white inside when wide.
         let channel = self.channel_rect().translate(origin);
         if self.wide {
-            cx.list().fill_rect(channel.inset(2), Color::rgb(0xffffff));
+            cx.list().fill_rect(channel.inset(2), s.window);
         }
         cx.edge(channel, Edge::Sunken);
 
@@ -512,13 +520,28 @@ impl<M: 'static> TrackBar<M> {
         // The thumb, pixel by pixel; disabled, its face is dithered with the highlight.
         let thumb = self.thumb_rect().translate(origin);
         let enabled = self.base.enabled;
+        // Classic dark schemes have a face almost the same as their window; a compact
+        // thumb needs a brighter body and edge so it stays visible in the narrow panel.
+        let compact_dark = self.compact && s.is_dark() && enabled;
         for (across, row) in thumb_rows(self.ticks, length).iter().enumerate() {
             let mut along = 0;
             for run in row.as_bytes().chunk_by(|a, b| a == b) {
                 let color = match run[0] {
-                    b'H' => Some(s.button_highlight),
-                    b'L' => Some(s.button_light),
-                    b'F' => Some(s.button_face),
+                    b'H' => Some(if compact_dark {
+                        s.button_text
+                    } else {
+                        s.button_highlight
+                    }),
+                    b'L' => Some(if compact_dark {
+                        s.button_highlight
+                    } else {
+                        s.button_light
+                    }),
+                    b'F' => Some(if compact_dark {
+                        s.gray_text
+                    } else {
+                        s.button_face
+                    }),
                     b'S' => Some(s.button_shadow),
                     b'K' => Some(s.button_dark_shadow),
                     _ => None,

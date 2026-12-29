@@ -14,11 +14,18 @@ Both switch at run time, and both relayout the app because a theme can change si
 Classic is the default and always compiled. A `Scheme` is the Windows 98/2000 Appearance
 table: system colours such as `button_face`, `active_caption`, `window` and `highlight`, plus
 `Metrics` (border width, caption height, caption button width, scroll bar size, menu height).
-It also carries the link and validation colours `link` and `error_text` that Win32 has no
-system-color constants for; both have sensible defaults for scheme files that predate them
-(`error_text` defaults to `#cc0000`). `Scheme::windows_standard()` and
-`Scheme::windows_classic()` are built in; the files in `assets/schemes/` hold the same values
-as RON.
+It also carries the link, validation and general UI colours that Win32 has no system-color
+constants for: `link`, `error_text`, `secondary_text`, `warning`/`warning_text`, the code
+insight colours (`code_keyword`, `code_type`, `code_function`, `code_template`, `code_muted`,
+`code_badge_text`), `value_text`, the capacity progress colours and the built-in MDI icon
+colours. All have defaults for scheme files that predate them. `Scheme::windows_standard()`,
+`Scheme::windows_classic()` and `Scheme::classic_dark()` are built in; the files in
+`assets/schemes/` hold the same values as RON (`windows-standard.ron`, `windows-classic.ron`
+and `classic-dark.ron`).
+
+`Classic Dark` keeps the 3-D edge model (a lighter highlight, darker shadow and dark shadow
+over dark gray faces), a slightly darker window field, light text and a calm blue caption and
+selection. `Scheme::is_dark()` reports the lightness test by the scheme's `window` colour.
 
 Widgets can draw their text in a scheme role with `TextColor::Role(ColorRole::...)` (for
 example `ErrorText` or `GrayText`) or an explicit colour with `TextColor::Rgb(Color)`, so
@@ -40,9 +47,11 @@ new texture on the next platform update.
 ## XP and Vista themes
 
 The `theme-xp` and `theme-vista` crate features compile the built-in data themes in.
-`Theme::xp()` reads the Luna atlas and its Blue, Olive and Silver schemes; `Theme::vista()`
-reads the Aero Basic atlas and its single scheme. Both return `Result<Theme, Error>` because
-their PNGs and RON are decoded and validated.
+`Theme::xp()` reads the Luna atlas and its Blue, Olive Green, Silver and Dark schemes;
+`Theme::vista()` reads the Aero Basic atlas and its Aero Basic and Aero Dark schemes. Both
+return `Result<Theme, Error>` because their PNGs and RON are decoded and validated. The dark
+schemes fill every one of the 255 atlas roles plus the manifest's `extra_roles` (part text
+roles and code-drawn chrome), so no role falls back to the light default scheme.
 
 ```rust,ignore
 #[cfg(feature = "theme-xp")]
@@ -66,7 +75,33 @@ read a theme directory or in-memory manifest, `Theme::from_static` is the embedd
 the `include_theme!` macro compiles a directory's manifest, atlas and schemes into the app.
 
 The gallery's theme switcher shows the API: build the theme, call `set_theme`, then pick a
-scheme with `theme.scheme(name)` and `set_scheme`.
+scheme with `theme.scheme(name)` and `set_scheme`. An app that wants a chooser without
+hard-coding the themes can ask for the compiled-in list:
+
+```rust,ignore
+for builtin in bevel::builtin_themes() {
+    let theme = builtin.load()?;      // "Classic", "XP" or "Vista"
+    println!("{}", builtin.name());
+    for scheme in theme.schemes() {
+        println!("  {} (dark: {})", scheme.name, scheme.is_dark());
+    }
+}
+```
+
+`builtin_themes()` returns Classic always, XP with `theme-xp`, and Vista with `theme-vista`,
+in that order. Each `BuiltinTheme` loads its `Theme`, whose `schemes()` list
+gives every scheme's name and `is_dark()` state. Switching themes and schemes at run time
+recolors the atlas, uploads one texture and clears the cached glyphs and themed fonts, so no
+widget keeps an old colour.
+
+## Theme roles and text
+
+A data theme's `theme.ron` lists the atlas roles in `roles` (at most 255, because the role
+map indexes them in a byte) and any other named colours in `extra_roles`. A part's `text`
+field is either a literal `"#rrggbb"` or a role name (for example `"chrome_text"` or the
+Classic colour `"window_text"`); real themes use roles so text follows every scheme and stays
+readable on dark backgrounds. A scheme provides every atlas role and every extra role it
+uses; the palette is recolored once per resolved palette and cached.
 
 ## Fonts and their licences
 

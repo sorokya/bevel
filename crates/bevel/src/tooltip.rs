@@ -688,7 +688,7 @@ pub(crate) fn paint(cx: &mut PaintCx<'_>, content: &TooltipContent<'_>) {
     let scheme = cx.scheme;
     if !cx.nine_slice_named("ToolTip.Background.Normal", rect) {
         cx.list().fill_rect(rect, scheme.info_background);
-        cx.frame_rect(rect, crate::color::Color::rgb(0x000000));
+        cx.frame_rect(rect, scheme.window_frame);
     } else if let (Some(top), Some(bottom)) =
         (cx.role_color("window"), cx.role_color("tooltip_bottom"))
     {

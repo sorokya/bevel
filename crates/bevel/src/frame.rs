@@ -770,7 +770,45 @@ pub(crate) struct FrameLook<'a> {
     pub hot: Option<CaptionButton>,
     /// The window's caption icon, drawn in the system-menu cell.
     pub icon: Option<&'a Image>,
+    /// Whether `icon` is the built-in MDI window glyph, painted in the scheme's icon colours.
+    pub default_icon: bool,
     pub scheme: &'a Scheme,
+}
+
+/// The built-in 16×16 MDI window glyph, painted from primitives in the scheme's icon colours.
+pub(crate) fn paint_default_icon(cx: &mut PaintCx<'_>, rect: Rect, s: &Scheme) {
+    const ROWS: [&str; 14] = [
+        "................",
+        "..BBBBBBBBBBBB..",
+        "..BTTTTTTTTTTB..",
+        "..BTTTTTTTTTTB..",
+        "..BTTTTTTTTTTB..",
+        "..BBBBBBBBBBBB..",
+        "..BWWWWWWWWWWB..",
+        "..BWWWWWWWWWWB..",
+        "..BWWWWWWWWWWB..",
+        "..BWWWWWWWWWWB..",
+        "..BWWWWWWWWWWB..",
+        "..BWWWWWWWWWWB..",
+        "..BBBBBBBBBBBB..",
+        "................",
+    ];
+    for (y, row) in ROWS.iter().enumerate() {
+        for (x, pixel) in row.chars().enumerate() {
+            let color = match pixel {
+                'B' => s.icon_border,
+                'T' => s.icon_title,
+                'W' => s.icon_face,
+                _ => continue,
+            };
+            let px = rect.x + x as i32;
+            let py = rect.y + y as i32 + 1;
+            if px >= rect.x + rect.width || py >= rect.y + rect.height {
+                continue;
+            }
+            cx.list().fill_rect(Rect::new(px, py, 1, 1), color);
+        }
+    }
 }
 
 /// A dark version of a caption color for the 1 px XP caption drop shadow. Derived from the
@@ -936,8 +974,12 @@ pub(crate) fn paint(
 
     // The caption icon in the system-menu cell, then the title text, left-aligned and
     // clipped short of the buttons. Tool windows have no icon (`icon_rect` is None).
-    if let (Some(image), Some(rect)) = (look.icon, layout.icon_rect()) {
-        cx.image(rect, image);
+    if let Some(rect) = layout.icon_rect() {
+        if look.default_icon {
+            paint_default_icon(cx, rect, s);
+        } else if let Some(image) = look.icon {
+            cx.image(rect, image);
+        }
     }
     let style = if layout.style == BorderStyle::ToolWindow {
         let mut style = cx.ui_style();
@@ -974,7 +1016,11 @@ pub(crate) fn paint(
     };
     let color = cx.text_color("Window", caption_part, caption_state, classic_color);
     let y = if themed_caption {
-        layout.caption.y + content.top
+        if layout.maximized() {
+            layout.caption.y + (layout.caption.height - height) / 2
+        } else {
+            layout.caption.y + content.top
+        }
     } else if layout.style == BorderStyle::ToolWindow {
         // The small caption keeps its measured geometry.
         text_area.y + (text_area.height - height) / 2

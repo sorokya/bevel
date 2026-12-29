@@ -682,7 +682,10 @@ fn mouse_transparent_canvas_paints_but_passes_pointer_to_widget_beneath() {
         }
         fn update(&mut self, message: Msg, _ui: &mut Ui<Msg>) {
             self.log.push(match message {
-                Msg::Below(_) => 1,
+                Msg::Below(event) => {
+                    let _ = event.kind;
+                    1
+                }
             });
         }
     }

@@ -351,7 +351,7 @@ impl<M: 'static> WidgetImpl<M> for Button<M> {
                 // disabled checked button keeps the sunken edge and dither, with grey text.
                 paint_button_edge(cx.list(), rect, true, s);
                 if checked_look && !self.pushed {
-                    crate::scroll::checker(cx, rect.inset(2), s.button_highlight);
+                    crate::scroll::checker(cx, rect.inset(2), s.pressed_dither());
                 }
             } else if self.pushed {
                 // A pushed default button: a flat shadow frame inside the outline.

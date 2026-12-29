@@ -352,3 +352,59 @@ fn status_bar_link_panels_are_clickable_and_hidden_panels_take_no_space() {
     h.click(Point::new(rect.right() - 20, rect.y + 12));
     assert_eq!(h.app().log, [Msg::Panel(2)]);
 }
+struct SwapImages {
+    bar: Handle<ToolBar<()>>,
+}
+
+fn solid_images(rgba: [u8; 4]) -> ImageList {
+    let mut images = ImageList::new(16, 16);
+    let pixels = rgba.repeat(16 * 16);
+    images.add(&Image::from_rgba(16, 16, pixels).expect("a 16×16 image"));
+    images
+}
+
+impl Application for SwapImages {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        ui.set_font(bevel::Font::from_bytes(FONT).expect("the bundled font is valid"));
+        let mut form = ui
+            .form()
+            .caption("Swap Images")
+            .position(4, 4)
+            .size(120, 60);
+        let bar = form.add(
+            ToolBar::new()
+                .images(solid_images([0xc0, 0x00, 0x00, 0xff]))
+                .button(ToolButton::new("One").image(0)),
+        );
+        SwapImages { bar }
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+#[test]
+fn set_images_replaces_toolbar_icons_in_place() {
+    let mut h = Harness::<SwapImages>::new(160, 100).expect("a GPU adapter");
+    let bar = h.app().bar;
+    let rect = h.widget_rect(bar).expect("toolbar visible");
+    let count = |image: &bevel::testing::Image, rgb: [u8; 3]| -> usize {
+        let mut total = 0;
+        for y in rect.y..rect.bottom() {
+            for x in rect.x..rect.right() {
+                let pixel = image.pixel(x as u32, y as u32);
+                if pixel[..3] == rgb {
+                    total += 1;
+                }
+            }
+        }
+        total
+    };
+    let first = h.render();
+    assert!(count(&first, [0xc0, 0x00, 0x00]) > 0, "first icon paints");
+    h.ui()[bar].set_images(solid_images([0x00, 0xc0, 0x00, 0xff]));
+    let second = h.render();
+    assert_eq!(count(&second, [0xc0, 0x00, 0x00]), 0, "old icon is gone");
+    assert!(count(&second, [0x00, 0xc0, 0x00]) > 0, "new icon paints");
+}

@@ -23,10 +23,14 @@ use bevel::Theme;
 fn xp_theme_has_an_atlas_parts_and_all_three_schemes() {
     let theme = Theme::xp().expect("the embedded XP theme loads");
     assert_eq!(theme.name(), "XP Luna");
-    assert_eq!(theme.schemes().count(), 3);
+    assert_eq!(theme.schemes().count(), 4);
     assert_eq!(theme.default_scheme().name, "Luna Blue");
     assert!(theme.scheme("Luna Olive Green").is_some());
     assert!(theme.scheme("Luna Silver").is_some());
+    assert!(theme.scheme("Luna Dark").is_some());
+    // Luna Dark fills every atlas role and every extra text role itself.
+    let roles = &theme.scheme("Luna Dark").unwrap().roles;
+    assert_eq!(roles.len(), theme.role_names().count() + 13);
     assert!(theme.atlas().is_some());
     assert!(theme.parts().count() >= 50);
     assert!(theme.resolve("Window.Caption.Active").is_some());
@@ -67,12 +71,13 @@ fn classic_only_build_has_no_data_theme() {
 
 #[cfg(feature = "theme-vista")]
 #[test]
-fn vista_theme_has_aero_basic_and_the_vista_parts() {
+fn vista_theme_has_aero_basic_aero_dark_and_the_vista_parts() {
     let theme = Theme::vista().expect("the embedded Vista theme loads");
     assert_eq!(theme.name(), "Vista Aero Basic");
-    assert_eq!(theme.schemes().count(), 1);
+    assert_eq!(theme.schemes().count(), 2);
     assert_eq!(theme.default_scheme().name, "Aero Basic");
     assert!(theme.scheme("Aero Basic").is_some());
+    assert!(theme.scheme("Aero Dark").is_some());
     assert!(theme.atlas().is_some());
     assert!(theme.parts().count() >= 158);
     assert!(theme.resolve("Window.Caption.Active").is_some());
@@ -86,9 +91,12 @@ fn vista_theme_has_aero_basic_and_the_vista_parts() {
     assert_eq!(theme.metrics().border_width, 6); // Metrics::frame() adds 3 → 9 px
     assert_eq!(theme.metrics().caption_button_width, 28);
     assert_eq!(theme.metrics().scrollbar_size, 16);
-    // The single scheme declares every role the art uses.
+    // Both schemes declare every role the art uses.
     assert!(theme.role_index("cap_grad_top").is_some());
     assert!(theme.default_scheme().roles.contains_key("cap_grad_top"));
+    let dark = theme.scheme("Aero Dark").expect("Aero Dark");
+    assert!(dark.roles.contains_key("cap_grad_top"));
+    assert_eq!(dark.roles.len(), theme.role_names().count() + 14);
 }
 
 /// Every XP part name must have a Vista counterpart so the paint code never forks. A
