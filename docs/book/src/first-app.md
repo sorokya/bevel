@@ -117,6 +117,24 @@ have one window icon, it is the picture the desktop scales for its taskbar. With
 smaller; the browser has no native window icon. MDI child frames use `MdiChild::icon` for the
 same caption cell and system menu.
 
+To match the window to its `.desktop` file and icon theme on Linux, name the application's
+desktop id on the `Application` implementation:
+
+```rust
+impl Application for App {
+    // ...
+    fn app_id() -> Option<&'static str> {
+        Some("hello")
+    }
+}
+```
+
+Wayland receives it as the `xdg_toplevel` app id and X11 as both parts of `WM_CLASS`. Name
+the packaged `.desktop` file and its `Icon=` entry after the same id. winit 0.31's Wayland
+backend also passes the window icon through the compositor's `xdg_toplevel_icon_manager_v1`
+when it is offered (one ARGB8888 picture at scale 1); when the compositor does not offer
+that protocol, the desktop uses the app id to find the installed `.desktop` file and icon.
+
 ## The headless test
 
 The example also tests itself without a display:

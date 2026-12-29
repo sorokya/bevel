@@ -1346,6 +1346,25 @@ impl<A: Application> Runner<A> {
             }
             attributes = attributes.with_platform_attributes(Box::new(platform));
         }
+        // A Wayland app id (xdg_toplevel) and X11 WM_CLASS let panels, taskbars and
+        // launchers match the window to its .desktop file and icon theme. winit's platform
+        // attributes belong to one backend, so choose by the event loop's backend.
+        #[cfg(target_os = "linux")]
+        if let Some(app_id) = A::app_id() {
+            use winit::platform::{
+                wayland::{ActiveEventLoopExtWayland, WindowAttributesWayland},
+                x11::{ActiveEventLoopExtX11, WindowAttributesX11},
+            };
+            if event_loop.is_wayland() {
+                attributes = attributes.with_platform_attributes(Box::new(
+                    WindowAttributesWayland::default().with_name(app_id, app_id),
+                ));
+            } else if event_loop.is_x11() {
+                attributes = attributes.with_platform_attributes(Box::new(
+                    WindowAttributesX11::default().with_name(app_id, app_id),
+                ));
+            }
+        }
         if form.state == WindowState::Maximized {
             attributes = attributes.with_maximized(true);
         }

@@ -41,6 +41,14 @@ pub trait Application: Sized + 'static {
 
     /// Handles one message, usually from a widget the app wired to it.
     fn update(&mut self, message: Self::Message, ui: &mut Ui<Self::Message>);
+
+    /// The application's desktop id, such as `"eostudio"`; `None` (the default) leaves it
+    /// unset. On Linux it is the Wayland `xdg_toplevel` app id and both parts of X11
+    /// `WM_CLASS`. Name the packaged `.desktop` file and its `Icon=` entry after the same id
+    /// so panels, taskbars and launchers find the application's icon and entry.
+    fn app_id() -> Option<&'static str> {
+        None
+    }
 }
 
 slotmap::new_key_type! {
@@ -4932,6 +4940,33 @@ mod tests {
         assert!(ui.font_for(crate::TextRole::Ui).is_some());
         ui.set_theme(Theme::classic());
         assert_eq!(ui.missing_font_warning_count(), 1);
+    }
+
+    struct DefaultAppId;
+    impl Application for DefaultAppId {
+        type Message = ();
+        fn init(_ui: &mut Ui<()>) -> Self {
+            DefaultAppId
+        }
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+
+    struct NamedApp;
+    impl Application for NamedApp {
+        type Message = ();
+        fn init(_ui: &mut Ui<()>) -> Self {
+            NamedApp
+        }
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+        fn app_id() -> Option<&'static str> {
+            Some("named-app")
+        }
+    }
+
+    #[test]
+    fn application_app_id_defaults_to_none_and_can_be_set() {
+        assert_eq!(DefaultAppId::app_id(), None);
+        assert_eq!(NamedApp::app_id(), Some("named-app"));
     }
 
     #[test]
