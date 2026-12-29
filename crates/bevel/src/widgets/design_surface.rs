@@ -86,6 +86,7 @@
 //! Windows Forms arrows move one pixel, Ctrl+arrows move one grid step and Ctrl+Shift+arrows
 //! resize one grid step.
 
+use std::cell::RefCell;
 use std::fmt;
 
 use super::menu_preview::{MenuBarPreview, MenuPreviewEvent, MenuPreviewStyle};
@@ -134,8 +135,8 @@ const TRAY_SIDE: i32 = 8;
 /// The smallest and largest whole-number zoom.
 const MIN_ZOOM: i32 = 1;
 const MAX_ZOOM: i32 = 8;
-/// The zoom from which the one-pixel grid shows over the surface.
-const PIXEL_GRID_ZOOM: i32 = 4;
+/// The zoom from which the optional one-pixel grid shows over the surface.
+const PIXEL_GRID_ZOOM: i32 = 6;
 
 /// A stable identity for a designed item, chosen by the app (its component id).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -540,6 +541,8 @@ pub struct DesignSurface<M> {
     form_color: Option<Color>,
     grid: i32,
     show_grid: bool,
+    /// Whether the one-pixel grid is drawn at high zoom (off by default: it is busy).
+    pixel_grid: bool,
     snap: bool,
     guides: bool,
     handle_style: HandleStyle,
@@ -565,10 +568,15 @@ pub struct DesignSurface<M> {
     on_menu_event: Option<std::rc::Rc<dyn Fn(MenuPreviewEvent) -> M>>,
     /// A bare form has no frame or caption: the form is just its client area.
     bare: bool,
-    /// A picture painted behind the designed items, at the zoom with hard pixels.
+    /// A picture painted behind the designed items, at whole zoom with hard pixels
+    /// and at fractional fit zooms with area averaging.
     background: Option<Image>,
-    /// Whole-number zoom, 1 to 8.
+    /// The area-averaged background for the current fractional zoom (width, height, image).
+    scaled_background: RefCell<Option<(i32, i32, Image)>>,
+    /// Whole-number zoom, 1 to 8 (the legacy zoom API).
     zoom: i32,
+    /// Actual scale in percent (25 to 800); whole zooms use 100, 200, ...
+    zoom_percent: i32,
     /// Whether zoom interactions (wheel, keys, pinch) are enabled. Off until `zoom` or
     /// `set_zoom` is called, so an existing surface still lets its scroll box take the wheel.
     zoom_enabled: bool,
@@ -605,30 +613,30 @@ struct PanDrag {
 #[derive(Debug, Clone, Copy)]
 struct View {
     origin: Point,
-    zoom: i32,
+    zoom: f32,
 }
 
 impl View {
     fn point(self, point: Point) -> Point {
         Point::new(
-            self.origin.x + point.x * self.zoom,
-            self.origin.y + point.y * self.zoom,
+            self.origin.x + (point.x as f32 * self.zoom).round() as i32,
+            self.origin.y + (point.y as f32 * self.zoom).round() as i32,
         )
     }
 
     fn rect(self, rect: Rect) -> Rect {
-        Rect::new(
-            self.origin.x + rect.x * self.zoom,
-            self.origin.y + rect.y * self.zoom,
-            rect.width * self.zoom,
-            rect.height * self.zoom,
-        )
+        let left = self.origin.x + (rect.x as f32 * self.zoom).round() as i32;
+        let top = self.origin.y + (rect.y as f32 * self.zoom).round() as i32;
+        let right = self.origin.x + ((rect.x + rect.width) as f32 * self.zoom).round() as i32;
+        let bottom = self.origin.y + ((rect.y + rect.height) as f32 * self.zoom).round() as i32;
+        Rect::new(left, top, (right - left).max(0), (bottom - top).max(0))
     }
 
     fn logical_point(self, point: Point) -> Point {
+        let zoom = self.zoom.max(0.01);
         Point::new(
-            (point.x - self.origin.x).div_euclid(self.zoom),
-            (point.y - self.origin.y).div_euclid(self.zoom),
+            ((point.x - self.origin.x) as f32 / zoom).floor() as i32,
+            ((point.y - self.origin.y) as f32 / zoom).floor() as i32,
         )
     }
 }
@@ -670,6 +678,70 @@ impl<M: 'static> Default for DesignSurface<M> {
     }
 }
 
+/// Scales a picture down with exact area averaging (box filter), so text and
+/// thin lines remain readable at fractional fit zooms.
+fn area_downscale(image: &Image, width: u32, height: u32) -> Option<Image> {
+    let (sw, sh) = (image.width(), image.height());
+    if width == 0 || height == 0 || sw == 0 || sh == 0 {
+        return None;
+    }
+    if width >= sw && height >= sh {
+        return Some(image.clone());
+    }
+    let src = image.rgba();
+    let mut dst = vec![0u8; (width as usize) * (height as usize) * 4];
+    let sx_scale = sw as f64 / width as f64;
+    let sy_scale = sh as f64 / height as f64;
+    for dy in 0..height {
+        let y0 = dy as f64 * sy_scale;
+        let y1 = (dy + 1) as f64 * sy_scale;
+        let sy0 = y0.floor() as u32;
+        let sy1 = (y1.ceil() as u32).min(sh);
+        for dx in 0..width {
+            let x0 = dx as f64 * sx_scale;
+            let x1 = (dx + 1) as f64 * sx_scale;
+            let sx0 = x0.floor() as u32;
+            let sx1 = (x1.ceil() as u32).min(sw);
+            let mut total = 0.0f64;
+            let mut sum_a = 0.0f64;
+            let mut sum_r = 0.0f64;
+            let mut sum_g = 0.0f64;
+            let mut sum_b = 0.0f64;
+            for sy in sy0..sy1 {
+                let wy = (y1.min((sy + 1) as f64) - y0.max(sy as f64)).max(0.0);
+                if wy <= 0.0 {
+                    continue;
+                }
+                for sx in sx0..sx1 {
+                    let wx = (x1.min((sx + 1) as f64) - x0.max(sx as f64)).max(0.0);
+                    if wx <= 0.0 {
+                        continue;
+                    }
+                    let at = ((sy as usize * sw as usize) + sx as usize) * 4;
+                    let Some(pixel) = src.get(at..at + 4) else {
+                        continue;
+                    };
+                    let weight = wx * wy;
+                    let alpha = f64::from(pixel[3]) / 255.0;
+                    total += weight;
+                    sum_a += alpha * weight;
+                    sum_r += f64::from(pixel[0]) * alpha * weight;
+                    sum_g += f64::from(pixel[1]) * alpha * weight;
+                    sum_b += f64::from(pixel[2]) * alpha * weight;
+                }
+            }
+            let out = ((dy as usize * width as usize) + dx as usize) * 4;
+            if total > 0.0 && sum_a > 0.0 {
+                dst[out] = (sum_r / sum_a).round().clamp(0.0, 255.0) as u8;
+                dst[out + 1] = (sum_g / sum_a).round().clamp(0.0, 255.0) as u8;
+                dst[out + 2] = (sum_b / sum_a).round().clamp(0.0, 255.0) as u8;
+                dst[out + 3] = (sum_a / total * 255.0).round().clamp(0.0, 255.0) as u8;
+            }
+        }
+    }
+    Image::from_rgba(width, height, dst).ok()
+}
+
 impl<M: 'static> DesignSurface<M> {
     /// A 480 × 360 surface with a 320 × 200 form, an 8 px grid, snapping on, C++Builder's
     /// black handles and no component tray.
@@ -683,6 +755,7 @@ impl<M: 'static> DesignSurface<M> {
             form_color: None,
             grid: GRID_STEP,
             show_grid: true,
+            pixel_grid: false,
             snap: true,
             guides: false,
             handle_style: HandleStyle::Solid,
@@ -703,7 +776,9 @@ impl<M: 'static> DesignSurface<M> {
             on_menu_event: None,
             bare: false,
             background: None,
+            scaled_background: RefCell::new(None),
             zoom: MIN_ZOOM,
+            zoom_percent: 100,
             zoom_enabled: false,
             pan_enabled: false,
             view_origin: Point::default(),
@@ -825,12 +900,14 @@ impl<M: 'static> DesignSurface<M> {
     /// A picture painted behind the items at the current zoom with hard (nearest) pixels.
     pub fn background(mut self, image: Image) -> Self {
         self.background = Some(image);
+        self.scaled_background.replace(None);
         self
     }
 
     /// Replaces or clears the background picture without sending a message.
     pub fn set_background(&mut self, image: Option<Image>) {
         self.background = image;
+        self.scaled_background.replace(None);
     }
 
     /// The background picture, if one was set.
@@ -847,12 +924,31 @@ impl<M: 'static> DesignSurface<M> {
     /// Sets the whole-number zoom (1 to 8), silently, enabling zoom and pan interactions.
     pub fn set_zoom(&mut self, zoom: i32) {
         self.zoom = zoom.clamp(MIN_ZOOM, MAX_ZOOM);
+        self.zoom_percent = self.zoom * 100;
         self.zoom_enabled = true;
     }
 
     /// The current whole-number zoom (1 to 8).
     pub fn zoom_value(&self) -> i32 {
         self.zoom
+    }
+
+    /// Sets a fractional zoom in percent (25 to 800), enabling zoom and pan interactions.
+    /// Whole-number values keep the legacy [`zoom_value`](Self::zoom_value) in step.
+    pub fn set_zoom_percent(&mut self, percent: i32) {
+        self.zoom_percent = percent.clamp(25, 800);
+        let whole = (self.zoom_percent / 100).clamp(MIN_ZOOM, MAX_ZOOM);
+        self.zoom = whole;
+        self.zoom_enabled = true;
+    }
+
+    /// The current zoom in percent (100 is 1×; 75 and 50 are the smooth fit zooms).
+    pub fn zoom_percent(&self) -> i32 {
+        self.zoom_percent
+    }
+
+    fn scale(&self) -> f32 {
+        self.zoom_percent as f32 / 100.0
     }
 
     /// Enables or disables wheel, keyboard and pinch zooming. It is enabled by
@@ -908,11 +1004,15 @@ impl<M: 'static> DesignSurface<M> {
             .min(size.height / content.height.max(1))
             .clamp(MIN_ZOOM, MAX_ZOOM);
         self.zoom = zoom;
+        self.zoom_percent = zoom * 100;
         self.zoom_enabled = true;
         let logical = self.logical_content_rect();
+        let scale = self.scale();
         self.view_origin = Point::new(
-            (size.width - logical.width * zoom) / 2 - logical.x * zoom,
-            (size.height - logical.height * zoom) / 2 - logical.y * zoom,
+            (size.width - (logical.width as f32 * scale).round() as i32) / 2
+                - (logical.x as f32 * scale).round() as i32,
+            (size.height - (logical.height as f32 * scale).round() as i32) / 2
+                - (logical.y as f32 * scale).round() as i32,
         );
         zoom
     }
@@ -936,9 +1036,10 @@ impl<M: 'static> DesignSurface<M> {
         };
         let size = self.base.size();
         let center = Point::new(rect.x + rect.width / 2, rect.y + rect.height / 2);
+        let scale = self.scale();
         self.view_origin = Point::new(
-            size.width / 2 - center.x * self.zoom,
-            size.height / 2 - center.y * self.zoom,
+            size.width / 2 - (center.x as f32 * scale).round() as i32,
+            size.height / 2 - (center.y as f32 * scale).round() as i32,
         );
         true
     }
@@ -994,7 +1095,7 @@ impl<M: 'static> DesignSurface<M> {
     fn view(&self) -> View {
         View {
             origin: self.view_origin,
-            zoom: self.zoom,
+            zoom: self.scale(),
         }
     }
 
@@ -1023,15 +1124,20 @@ impl<M: 'static> DesignSurface<M> {
 
     fn zoom_at(&mut self, zoom: i32, anchor: Point) -> bool {
         let next = zoom.clamp(MIN_ZOOM, MAX_ZOOM);
-        if next == self.zoom {
+        if next == self.zoom && self.zoom_percent == next * 100 {
             return false;
         }
         // Keep the logical point under `anchor` fixed.
         let old = self.view();
         let logical = old.logical_point(anchor);
         self.zoom = next;
+        self.zoom_percent = next * 100;
         self.zoom_enabled = true;
-        self.view_origin = Point::new(anchor.x - logical.x * next, anchor.y - logical.y * next);
+        let scale = self.scale();
+        self.view_origin = Point::new(
+            anchor.x - (logical.x as f32 * scale).round() as i32,
+            anchor.y - (logical.y as f32 * scale).round() as i32,
+        );
         true
     }
 
@@ -1075,6 +1181,23 @@ impl<M: 'static> DesignSurface<M> {
             }
             None => self.show_grid = false,
         }
+    }
+
+    /// Shows or hides the one-pixel grid at 6× and above (off by default). The grid
+    /// dots are unaffected.
+    pub fn pixel_grid(mut self, show: bool) -> Self {
+        self.pixel_grid = show;
+        self
+    }
+
+    /// Sets whether the one-pixel grid is drawn at 6× and above.
+    pub fn set_pixel_grid(&mut self, show: bool) {
+        self.pixel_grid = show;
+    }
+
+    /// Whether the one-pixel grid is enabled.
+    pub fn pixel_grid_on(&self) -> bool {
+        self.pixel_grid
     }
 
     /// Whether dragging snaps to the grid (Alt always bypasses it).
@@ -1277,7 +1400,11 @@ impl<M: 'static> DesignSurface<M> {
     /// surface this size.
     pub fn content_size(&self) -> Size {
         let size = self.logical_content_size();
-        Size::new(size.width * self.zoom, size.height * self.zoom)
+        let scale = self.scale();
+        Size::new(
+            (size.width as f32 * scale).round().max(1.0) as i32,
+            (size.height as f32 * scale).round().max(1.0) as i32,
+        )
     }
 
     /// Sends every user action as a [`DesignEvent`].
@@ -2288,7 +2415,15 @@ impl<M: 'static> DesignSurface<M> {
         self.paint_background(cx);
     }
 
+    fn smooth_background(&self) -> bool {
+        self.zoom_percent > 0 && self.zoom_percent < 100 && self.zoom_percent % 100 != 0
+    }
+
     fn paint_background(&self, cx: &mut PaintCx<'_>) {
+        if self.smooth_background() {
+            // Painted unscaled after the view transform, with area averaging.
+            return;
+        }
         let Some(image) = &self.background else {
             return;
         };
@@ -2297,6 +2432,43 @@ impl<M: 'static> DesignSurface<M> {
         let dest = Rect::from_origin_size(client.origin(), image.size());
         cx.list().push_clip(client);
         cx.image_part(dest, image, source, Color::rgb(0xffffff));
+        cx.list().pop_clip();
+    }
+
+    fn paint_smooth_background(&self, cx: &mut PaintCx<'_>, view: View) {
+        if !self.smooth_background() {
+            return;
+        }
+        let Some(image) = &self.background else {
+            return;
+        };
+        let client = self.form_client_rect();
+        let clip = view.rect(client);
+        if clip.width <= 0 || clip.height <= 0 {
+            return;
+        }
+        let dest_x = view.origin.x + (client.x as f32 * view.zoom).round() as i32;
+        let dest_y = view.origin.y + (client.y as f32 * view.zoom).round() as i32;
+        let dest_w = (image.width() as f32 * view.zoom).round().max(1.0) as i32;
+        let dest_h = (image.height() as f32 * view.zoom).round().max(1.0) as i32;
+        let scaled = {
+            let mut cache = self.scaled_background.borrow_mut();
+            if let Some((w, h, cached)) = cache.as_ref()
+                && *w == dest_w
+                && *h == dest_h
+            {
+                cached.clone()
+            } else {
+                let Some(image) = area_downscale(image, dest_w as u32, dest_h as u32) else {
+                    return;
+                };
+                *cache = Some((dest_w, dest_h, image.clone()));
+                image
+            }
+        };
+        let dest = Rect::new(dest_x, dest_y, dest_w, dest_h);
+        cx.list().push_clip(clip);
+        cx.image(dest, &scaled);
         cx.list().pop_clip();
     }
 
@@ -2309,28 +2481,28 @@ impl<M: 'static> DesignSurface<M> {
         // The design dots stay one screen pixel at every zoom, spaced by the grid times
         // the zoom.
         let origin = view.point(self.grid_origin());
-        let step = (self.grid * view.zoom).max(1);
+        let step = ((self.grid as f32 * view.zoom).max(1.0)) as i32;
         let dot = cx.scheme.button_text;
         cx.list().push_clip(content);
-        if view.zoom >= PIXEL_GRID_ZOOM {
-            // The one-pixel grid: one faint screen-pixel line at every logical pixel boundary.
+        if self.pixel_grid && view.zoom >= PIXEL_GRID_ZOOM as f32 {
+            // The one-pixel grid: one thin screen-pixel line at every logical pixel boundary.
             let line = Color::new(
-                face.r / 2 + dot.r / 2,
-                face.g / 2 + dot.g / 2,
-                face.b / 2 + dot.b / 2,
-                110,
+                face.r / 4 + dot.r / 4,
+                face.g / 4 + dot.g / 4,
+                face.b / 4 + dot.b / 4,
+                40,
             );
             let mut y = content.y;
             while y < content.bottom() {
                 cx.list()
                     .fill_rect(Rect::new(content.x, y, content.width, 1), line);
-                y += view.zoom;
+                y += (view.zoom.max(1.0)) as i32;
             }
             let mut x = content.x;
             while x < content.right() {
                 cx.list()
                     .fill_rect(Rect::new(x, content.y, 1, content.height), line);
-                x += view.zoom;
+                x += (view.zoom.max(1.0)) as i32;
             }
         }
         let mut y = origin.y;
@@ -2506,10 +2678,6 @@ impl<M: 'static> DesignSurface<M> {
                     self.paint_handle(cx, corner, is_primary, !is_primary);
                 }
             }
-        }
-        if self.selection.is_empty() {
-            let client = view.rect(self.form_client_rect());
-            cx.frame_rect(client.inset(1), cx.scheme.highlight);
         }
     }
 
@@ -2816,16 +2984,23 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
         let origin = area.origin();
         let view = View {
             origin: origin + self.view_origin,
-            zoom: self.zoom,
+            zoom: self.scale(),
         };
         cx.list().push_clip(area);
         let workspace = cx.scheme.app_workspace;
         cx.list().fill_rect(area, workspace);
-        cx.list().push_zoom(view.origin, view.zoom);
+        cx.list().push_zoom_scaled(view.origin, view.zoom);
         self.paint_form(cx);
         cx.list().pop_zoom();
+        self.paint_smooth_background(cx, view);
         self.paint_grid(cx, view);
-        cx.list().push_zoom(view.origin, view.zoom);
+        // An empty selection shows the form's blue border before the controls are
+        // painted, so icons at the client edge stay on top (the original order).
+        if self.selection.is_empty() {
+            let client = view.rect(self.form_client_rect());
+            cx.frame_rect(client.inset(1), cx.scheme.highlight);
+        }
+        cx.list().push_zoom_scaled(view.origin, view.zoom);
         let content = self.form_content_rect();
         cx.list().push_clip(content);
         for item in &self.items {

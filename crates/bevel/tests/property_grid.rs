@@ -929,6 +929,48 @@ fn named_colour_rows_show_their_name_and_offer_other() {
 }
 
 #[test]
+fn a_selected_named_colour_row_does_not_clip_its_text() {
+    let mut h = extra_harness();
+    let grid = h.app().grid;
+    let rect = h.widget_rect(grid).unwrap();
+    let base = h.ui().text_size("Ag", false).height + 3;
+    let y = rect.y + 2 + 48 + base / 2;
+    let value_x = rect.x + 2 + h.ui()[grid].name_width() + 2 + 6;
+    // Select the colour row so it paints with the sunken value editor.
+    h.click(Point::new(rect.x + 20, y));
+    assert_eq!(h.ui()[grid].selected(), Some(CUSTOM_COLOR));
+    let text_span = |h: &mut Harness<ExtraApp>, row_y: i32, color: bevel::Color| {
+        let image = h.render();
+        let x0 = (rect.x + 2 + h.ui()[grid].name_width() + 2 + 24) as u32;
+        let x1 = (rect.x + 2 + h.ui()[grid].name_width() + 2 + 80) as u32;
+        let mut top = None;
+        let mut bottom = None;
+        for py in (row_y as u32)..((row_y + base) as u32) {
+            for px in x0..x1 {
+                let i = ((py * image.width + px) * 4) as usize;
+                let pixel = (image.pixels[i], image.pixels[i + 1], image.pixels[i + 2]);
+                if pixel == (color.r, color.g, color.b) {
+                    top = Some(top.map_or(py, |v: u32| v.min(py)));
+                    bottom = Some(bottom.map_or(py, |v: u32| v.max(py)));
+                }
+            }
+        }
+        (top, bottom)
+    };
+    let selected_color = h.ui().scheme().window_text;
+    let selected = text_span(&mut h, y - base / 2, selected_color);
+    // Select another row; the colour row paints unselected (plain text).
+    h.ui()[grid].select(ORDINARY);
+    assert_eq!(h.ui()[grid].selected(), Some(ORDINARY));
+    let unselected_color = h.ui().scheme().value_text;
+    let unselected = text_span(&mut h, y - base / 2, unselected_color);
+    assert_eq!(
+        selected, unselected,
+        "the selected value editor shows the same full glyph height as an unselected row"
+    );
+}
+
+#[test]
 fn multiline_rows_are_taller_and_edit_in_their_own_memo() {
     let mut h = extra_harness();
     let grid = h.app().grid;

@@ -727,6 +727,50 @@ fn wheel_zooms_at_the_pointer_and_events_stay_unzoomed() {
 }
 
 #[test]
+fn fractional_zoom_scales_content_smoothly_and_keeps_events_logical() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    h.ui()[surface].set_zoom(1);
+    let full = h.ui()[surface].content_size();
+    assert_eq!(h.ui()[surface].zoom_percent(), 100);
+
+    h.ui()[surface].set_zoom_percent(75);
+    assert_eq!(h.ui()[surface].zoom_percent(), 75);
+    assert_eq!(h.ui()[surface].zoom_value(), 1);
+    let scaled = h.ui()[surface].content_size();
+    assert_eq!(scaled.width, (full.width as f32 * 0.75).round() as i32);
+    assert_eq!(scaled.height, (full.height as f32 * 0.75).round() as i32);
+
+    // Clicking the scaled item centre still selects it and reports logical form coords.
+    let origin = surface_rect(&h).origin();
+    let view = h.ui()[surface].view_offset();
+    let rect = item_rect(&mut h, 1);
+    let scaled_center = Point::new(
+        origin.x + view.x + ((rect.x + rect.width / 2) as f32 * 0.75).round() as i32,
+        origin.y + view.y + ((rect.y + rect.height / 2) as f32 * 0.75).round() as i32,
+    );
+    h.click(scaled_center);
+    assert_eq!(
+        last_event(&h),
+        Some(&DesignEvent::Select(vec![DesignId::new(1)]))
+    );
+    assert_eq!(item_rect(&mut h, 1), rect, "item rects stay logical");
+
+    // The legacy whole zoom stays in step and driving percent from it still works.
+    h.ui()[surface].set_zoom(2);
+    assert_eq!(h.ui()[surface].zoom_percent(), 200);
+    h.ui()[surface].set_zoom_percent(150);
+    assert_eq!(h.ui()[surface].zoom_percent(), 150);
+    assert_eq!(h.ui()[surface].zoom_value(), 1);
+    h.ui()[surface].set_zoom_percent(5);
+    assert_eq!(
+        h.ui()[surface].zoom_percent(),
+        25,
+        "percent clamps to 25..800"
+    );
+}
+
+#[test]
 fn keyboard_zoom_controls_clamp_to_whole_steps() {
     let mut h = harness();
     let surface = h.app().surface;
@@ -775,6 +819,83 @@ fn bare_form_paints_a_hard_pixel_background_at_zoom() {
     assert_eq!(pixel(&mut h, 6, 2), (0, 255, 0));
     assert_eq!(pixel(&mut h, 2, 6), (0, 0, 255));
     assert_eq!(pixel(&mut h, 6, 6), (255, 255, 255));
+}
+
+#[test]
+fn fractional_zoom_area_averages_the_background_while_whole_zoom_stays_exact() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    let mut rgba = Vec::new();
+    for y in 0..4u32 {
+        for x in 0..4u32 {
+            let value = if (x + y) % 2 == 0 { 0 } else { 255 };
+            rgba.extend_from_slice(&[value, value, value, 255]);
+        }
+    }
+    let image = bevel::Image::from_rgba(4, 4, rgba).unwrap();
+    h.ui()[surface].set_bare(true);
+    h.ui()[surface].set_form_size(4, 4);
+    h.ui()[surface].set_view_offset(Point::default());
+    h.ui()[surface].set_background(Some(image));
+    h.ui()[surface].set_items(Vec::new());
+    let origin = surface_rect(&h).origin();
+    let pixel = |h: &mut Harness<Design>, x: i32, y: i32| {
+        let image = h.render();
+        let sx = origin.x + x;
+        let sy = origin.y + y;
+        let i = ((sy * image.width as i32 + sx) * 4) as usize;
+        (image.pixels[i], image.pixels[i + 1], image.pixels[i + 2])
+    };
+
+    h.ui()[surface].set_zoom_percent(50);
+    let averaged = pixel(&mut h, 0, 0).0;
+    assert!(
+        (127..=128).contains(&averaged),
+        "50% averages a 2x2 checker block to mid grey, got {averaged}"
+    );
+
+    h.ui()[surface].set_zoom_percent(100);
+    assert_eq!(pixel(&mut h, 0, 0), (0, 0, 0), "100% keeps hard pixels");
+    assert_eq!(
+        pixel(&mut h, 1, 0),
+        (255, 255, 255),
+        "100% keeps hard pixels"
+    );
+}
+
+#[test]
+fn the_pixel_grid_is_off_by_default_and_thin_only_from_6x() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    let face = h.ui().scheme().button_face;
+    h.ui()[surface].set_bare(true);
+    h.ui()[surface].set_form_size(16, 16);
+    h.ui()[surface].set_items(Vec::new());
+    h.ui()[surface].set_zoom(6);
+    let origin = surface_rect(&h).origin();
+    let pixel = |h: &mut Harness<Design>, x: i32, y: i32| {
+        let image = h.render();
+        let sx = origin.x + x;
+        let sy = origin.y + y;
+        let i = ((sy * image.width as i32 + sx) * 4) as usize;
+        (image.pixels[i], image.pixels[i + 1], image.pixels[i + 2])
+    };
+    assert!(!h.ui()[surface].pixel_grid_on());
+    // Off by default: a logical pixel boundary (x = 6 at 6×) stays plain face.
+    assert_eq!(pixel(&mut h, 6, 7), (face.r, face.g, face.b));
+    // Below 6× the option still draws nothing.
+    h.ui()[surface].set_pixel_grid(true);
+    h.ui()[surface].set_zoom(5);
+    let face_pixel = pixel(&mut h, 7, 7);
+    assert_ne!(face_pixel, (0, 0, 0), "no grid dots over this point");
+    h.ui()[surface].set_zoom(6);
+    let line = pixel(&mut h, 6, 7);
+    assert_ne!(line, (face.r, face.g, face.b), "the pixel grid shows at 6×");
+    assert_eq!(
+        pixel(&mut h, 7, 7),
+        (face.r, face.g, face.b),
+        "the pixel grid is one screen pixel thick"
+    );
 }
 
 #[test]

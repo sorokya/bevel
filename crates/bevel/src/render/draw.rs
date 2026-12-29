@@ -55,7 +55,7 @@ pub(crate) struct DrawList {
     clips: Vec<Rect>,
     /// A widget view transform on top of `scale`: screen = origin + point * zoom, in logical
     /// host pixels. Empty when no transformed view is active.
-    transforms: Vec<(Point, i32)>,
+    transforms: Vec<(Point, f32)>,
     /// The viewports drawn this frame and their sizes in device pixels.
     viewports: Vec<(u64, (u32, u32))>,
     /// The active theme atlas's size in texels, for [`TextureSource::Theme`] UVs; `(0, 0)`
@@ -126,25 +126,30 @@ impl DrawList {
     }
 
     /// Starts a view transform for the following drawing: a logical point `p` lands at
-    /// `origin + p * zoom` in the host's logical pixels. Clips and quads both follow it;
-    /// images stay nearest-neighbour, so a whole-number zoom gives hard pixels.
-    pub(crate) fn push_zoom(&mut self, origin: Point, zoom: i32) {
-        self.transforms.push((origin, zoom.max(1)));
+    /// `origin + p * scale` in the host's logical pixels. Clips and quads both follow it;
+    /// images stay nearest-neighbour, so a whole-number zoom gives hard pixels. A
+    /// fractional scale (1.0 is 100 %, 0.75 is 75 %) gives the designer's smooth fit zoom.
+    pub(crate) fn push_zoom_scaled(&mut self, origin: Point, scale: f32) {
+        if scale.is_finite() && scale > 0.0 {
+            self.transforms.push((origin, scale));
+        }
     }
 
-    /// Ends the last [`push_zoom`](Self::push_zoom). Unmatched pops are ignored.
+    /// Ends the last zoom transform. Unmatched pops are ignored.
     pub(crate) fn pop_zoom(&mut self) {
         self.transforms.pop();
     }
 
     fn transform_rect(&self, rect: Rect) -> Rect {
         match self.transforms.last() {
-            Some(&(origin, zoom)) => Rect::new(
-                origin.x + rect.x * zoom,
-                origin.y + rect.y * zoom,
-                rect.width * zoom,
-                rect.height * zoom,
-            ),
+            Some(&(origin, zoom)) => {
+                let left = (origin.x as f32 + rect.x as f32 * zoom).round() as i32;
+                let top = (origin.y as f32 + rect.y as f32 * zoom).round() as i32;
+                let right = (origin.x as f32 + (rect.x + rect.width) as f32 * zoom).round() as i32;
+                let bottom =
+                    (origin.y as f32 + (rect.y + rect.height) as f32 * zoom).round() as i32;
+                Rect::new(left, top, (right - left).max(0), (bottom - top).max(0))
+            }
             None => rect,
         }
     }
@@ -387,12 +392,12 @@ impl DrawList {
             rect.bottom() * scale_y,
         );
         if let Some(&(origin, zoom)) = self.transforms.last() {
-            let ox = origin.x * s;
-            let oy = origin.y * s;
-            left = ox + left * zoom;
-            top = oy + top * zoom;
-            right = ox + right * zoom;
-            bottom = oy + bottom * zoom;
+            let ox = (origin.x * s) as f32;
+            let oy = (origin.y * s) as f32;
+            left = (ox + left as f32 * zoom).round() as i32;
+            top = (oy + top as f32 * zoom).round() as i32;
+            right = (ox + right as f32 * zoom).round() as i32;
+            bottom = (oy + bottom as f32 * zoom).round() as i32;
         }
         let device_rect = Rect::new(left, top, right - left, bottom - top);
         let device_clip =

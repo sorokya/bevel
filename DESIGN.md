@@ -1147,7 +1147,7 @@ changes (`set_items`, like `PropertyGrid::set_rows`, sends no message).
 - Screen-shaped design: whole-number zoom 1–8 (`zoom`/`set_zoom`, wheel at the pointer,
   Ctrl+plus/minus/0, pinch, `fit`, event `Zoom`) keeps model rectangles, events and snapping
   in unzoomed form coordinates while handles, dots and guides stay their screen size; the
-  one-pixel grid appears from 4×. Panning works with right/middle drag and two-finger scroll
+  optional one-pixel grid (`pixel_grid(true)`) is off by default and appears thin from 6×. Panning works with right/middle drag and two-finger scroll
   (the surrounding scroll box scrolls when it can), `scroll_to(item)` centres an item, and a
   right click without drag sends `DesignEvent::ContextMenu(point, item)`. A bare form
   (`bare(true)`) is just its client area; `background(Image)` paints hard pixels behind items.
