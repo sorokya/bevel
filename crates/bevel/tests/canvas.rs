@@ -708,3 +708,41 @@ fn mouse_transparent_canvas_paints_but_passes_pointer_to_widget_beneath() {
         "the transparent canvas still paints"
     );
 }
+
+#[test]
+fn canvas_on_tooltip_names_the_pointed_row() {
+    use std::time::Duration;
+    struct TipApp {
+        canvas: Handle<Canvas<()>>,
+    }
+    impl Application for TipApp {
+        type Message = ();
+        fn init(ui: &mut Ui<()>) -> Self {
+            ui.set_font(bevel::Font::from_bytes(FONT).expect("valid font"));
+            let mut form = ui.form().caption("Tips").position(4, 4).size(240, 180);
+            let canvas = form.add(
+                Canvas::new()
+                    .bounds(10, 10, 160, 80)
+                    .color(Color::rgb(0xffffff))
+                    .on_tooltip(|point| {
+                        let row = point.y / 20;
+                        (row == 1).then(|| bevel::Tooltip::new("Second row"))
+                    }),
+            );
+            TipApp { canvas }
+        }
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+    }
+    let mut h = Harness::<TipApp>::new(320, 240).expect("GPU");
+    h.ui().set_tooltip_options(bevel::TooltipOptions {
+        initial: Duration::from_millis(10),
+        reshow: Duration::from_millis(10),
+        autopop: Duration::from_secs(5),
+        max_width: 0,
+    });
+    let rect = h.widget_rect(h.app().canvas).unwrap();
+    h.pointer_move(rect.origin() + Point::new(20, 25));
+    assert_eq!(h.ui().tooltip_text(), Some("Second row"));
+    h.run_timers_after(Duration::from_millis(20));
+    assert!(h.ui().has_tooltip());
+}
