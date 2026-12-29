@@ -2679,10 +2679,6 @@ impl<M: 'static> DesignSurface<M> {
                 }
             }
         }
-        if self.selection.is_empty() {
-            let client = view.rect(self.form_client_rect());
-            cx.frame_rect(client.inset(1), cx.scheme.highlight);
-        }
     }
 
     /// The VS.NET Tab Order view: a small box in each control's top-left corner with its
@@ -2998,6 +2994,12 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
         cx.list().pop_zoom();
         self.paint_smooth_background(cx, view);
         self.paint_grid(cx, view);
+        // An empty selection shows the form's blue border before the controls are
+        // painted, so icons at the client edge stay on top (the original order).
+        if self.selection.is_empty() {
+            let client = view.rect(self.form_client_rect());
+            cx.frame_rect(client.inset(1), cx.scheme.highlight);
+        }
         cx.list().push_zoom_scaled(view.origin, view.zoom);
         let content = self.form_content_rect();
         cx.list().push_clip(content);

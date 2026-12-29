@@ -1620,14 +1620,17 @@ impl<M: 'static> ListView<M> {
                 let left = x + (cell_w - width) / 2;
                 let line_rect = Rect::new(left, y + label_top + n as i32 * row, width, row);
                 if highlighted {
-                    let bounds = Rect::new(x + 2, line_rect.y, cell_w - 4, row);
+                    let bounds = Rect::new(left, line_rect.y, width.max(1), row + 2);
                     if !cx.nine_slice_named("ListView.Item.Selected", bounds) {
                         cx.list().fill_rect(bounds, back);
                     }
                 }
                 cx.list().push_clip(cell_clip);
                 cx.text(
-                    Point::new(left, line_rect.y),
+                    Point::new(
+                        left,
+                        line_rect.y + if highlighted { 1 } else { 0 },
+                    ),
                     &text,
                     if highlighted { fore } else { text_color },
                     style,
