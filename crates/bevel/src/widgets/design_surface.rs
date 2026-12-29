@@ -1396,6 +1396,12 @@ impl<M: 'static> DesignSurface<M> {
         ))
     }
 
+    /// The logical point in the designed form under `point` (surface coordinates), after
+    /// zoom and pan; compare with [`form_content_rect`](Self::form_content_rect) for controls.
+    pub fn logical_point_at(&self, point: Point) -> Point {
+        self.logical_point(point)
+    }
+
     /// The size the surface wants for its form, margins and tray; `auto_size(true)` gives the
     /// surface this size.
     pub fn content_size(&self) -> Size {
