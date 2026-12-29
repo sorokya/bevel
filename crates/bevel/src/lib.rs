@@ -401,8 +401,8 @@ pub use widgets::{
     ToolBandCustomizeModel, ToolBandCustomizeResult, ToolBandEntry, ToolBandLayout, ToolBar,
     ToolButton, ToolButtonStyle, TrackBar, TreeNode, TreeNodeDrag, TreeView, Value, Viewport,
     ViewportCx, ViewportRenderer, align_bottom, align_center, align_items, align_left,
-    align_middle, align_right, align_top, same_height, same_size, same_width, space_horizontally,
-    space_vertically,
+    align_middle, align_right, align_top, area_downscale, same_height, same_size, same_width,
+    space_horizontally, space_vertically,
 };
 
 /// Testing apps without a display: simulated input and snapshot tests.
