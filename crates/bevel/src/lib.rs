@@ -370,7 +370,10 @@ pub use strings::{
 pub use task::{MaybeSend, Task};
 pub use text::{Font, StrikeInfo, TextRole, TextRotation, TextStyle};
 pub use theme::classic::{Metrics, Scheme};
-pub use theme::{FontRole, FontRoles, PartMargins, PartState, Theme, ThemeMetrics, ThemePart};
+pub use theme::{
+    BuiltinTheme, FontRole, FontRoles, PartMargins, PartState, Theme, ThemeMetrics, ThemePart,
+    builtin_themes,
+};
 pub use tooltip::{TOOLTIP_IMAGE_MAX, Tooltip, TooltipImagePosition, TooltipOptions};
 /// The wgpu version bevel draws with, for [`ViewportRenderer`]s.
 pub use wgpu;

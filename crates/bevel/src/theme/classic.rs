@@ -438,6 +438,11 @@ impl Scheme {
         }
     }
 
+    /// Whether this is a dark scheme, judged by the HSL lightness of its `window` colour.
+    pub fn is_dark(&self) -> bool {
+        crate::color::color_to_hsl(self.window).2 < 0.5
+    }
+
     /// Reads a scheme from RON, as written by [`Scheme::to_ron`]. Colors are `"#rrggbb"`
     /// strings. Line endings may be LF or CRLF, so a file saved by Notepad on Windows loads.
     pub fn from_ron(text: &str) -> Result<Scheme, Error> {

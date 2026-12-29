@@ -37,10 +37,6 @@ fn contrast(a: Color, b: Color) -> f64 {
     (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
 }
 
-fn is_dark(scheme: &Scheme) -> bool {
-    luminance(scheme.window) < 0.5
-}
-
 fn builtin_schemes() -> Vec<(String, Scheme)> {
     let mut schemes = Vec::new();
     let mut push = |theme: Theme| {
@@ -117,7 +113,7 @@ fn built_in_schemes_meet_the_contrast_bar_or_are_known_light_exceptions() {
         if failures.is_empty() {
             continue;
         }
-        if is_dark(&scheme) {
+        if scheme.is_dark() {
             panic!(
                 "dark scheme {} ({theme}) fails contrast: {}",
                 scheme.name,
@@ -136,7 +132,7 @@ fn built_in_schemes_meet_the_contrast_bar_or_are_known_light_exceptions() {
 #[test]
 fn dark_schemes_have_fitting_link_error_gray_and_info_colours() {
     for (_theme, scheme) in builtin_schemes() {
-        if !is_dark(&scheme) {
+        if !scheme.is_dark() {
             continue;
         }
         assert!(
