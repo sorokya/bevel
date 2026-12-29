@@ -8,6 +8,7 @@ use web_time::Instant;
 
 use crate::{
     geometry::{Point, Rect},
+    image::Image,
     input::{Key, KeyEvent},
     paint::PaintCx,
     scroll::{Orientation, Scroll},
@@ -81,6 +82,14 @@ pub(crate) struct ListCore {
     anchor: Option<usize>,
     /// Per-row text indent in pixels (a combo box's tree rows).
     pub indents: Vec<i32>,
+    /// Non-selectable section heading rows, painted bold.
+    pub headings: BTreeSet<usize>,
+    /// Optional small picture before a row's text.
+    pub images: Vec<Option<Image>>,
+    /// Fixed row height override in pixels.
+    pub fixed_row_height: Option<i32>,
+    /// Width of the centred picture column (0 keeps each picture's own width).
+    pub image_column: i32,
     /// Ctrl and Shift extend the selection (VCL's `MultiSelect` with `ExtendedSelect`).
     pub multi: bool,
     /// The letters typed in the current incremental search.
@@ -112,6 +121,10 @@ impl ListCore {
             scroll: Scroll::new(Orientation::Vertical),
             selected: BTreeSet::new(),
             indents: Vec::new(),
+            headings: BTreeSet::new(),
+            images: Vec::new(),
+            fixed_row_height: None,
+            image_column: 0,
             caret: None,
             anchor: None,
             multi: false,
@@ -147,22 +160,67 @@ impl ListCore {
         self.selected.first().copied()
     }
 
-    /// Selects `row` alone, makes it the caret and the anchor.
+    /// Whether `row` is a non-selectable section heading.
+    pub fn is_heading(&self, row: usize) -> bool {
+        self.headings.contains(&row)
+    }
+
+    fn selectable(&self, row: usize) -> bool {
+        row < self.len() && !self.is_heading(row)
+    }
+
+    fn first_selectable(&self) -> Option<usize> {
+        (0..self.len()).find(|row| self.selectable(*row))
+    }
+
+    fn last_selectable(&self) -> Option<usize> {
+        (0..self.len()).rev().find(|row| self.selectable(*row))
+    }
+
+    /// The next selectable row above (`-1`) or below (`1`) `row`.
+    fn step_selectable(&self, row: usize, step: isize) -> Option<usize> {
+        let len = i64::try_from(self.len()).ok()?;
+        let mut candidate = i64::try_from(row).ok()? + step as i64;
+        while (0..len).contains(&candidate) {
+            let index = candidate as usize;
+            if self.selectable(index) {
+                return Some(index);
+            }
+            candidate += step as i64;
+        }
+        None
+    }
+
+    /// Selects `row` alone, makes it the caret and the anchor. Headings are never selected.
     pub fn select(&mut self, row: Option<usize>) {
+        let row = row.filter(|row| self.selectable(*row));
         self.selected.clear();
         self.selected.extend(row);
         self.caret = row;
         self.anchor = row;
     }
 
-    /// Drops rows past the end after the count shrank.
+    /// Drops rows past the end after the count shrank, and drops any heading from the
+    /// selection or caret.
     pub fn clamp(&mut self) {
         let len = self.len();
-        self.selected.retain(|row| *row < len);
-        if self.caret.is_some_and(|row| row >= len) {
-            self.caret = len.checked_sub(1);
+        self.headings.retain(|row| *row < len);
+        self.selected
+            .retain(|row| *row < len && !self.headings.contains(row));
+        if self
+            .caret
+            .is_some_and(|row| row >= len || self.headings.contains(&row))
+        {
+            let mut candidate = len.checked_sub(1);
+            while candidate.is_some_and(|row| !self.selectable(row)) {
+                candidate = candidate.and_then(|row| row.checked_sub(1));
+            }
+            self.caret = candidate;
         }
-        if self.anchor.is_some_and(|row| row >= len) {
+        if self
+            .anchor
+            .is_some_and(|row| row >= len || self.headings.contains(&row))
+        {
             self.anchor = None;
         }
     }
@@ -183,6 +241,9 @@ impl ListCore {
 
     /// Moves the caret to `row`, selecting as a click or key with these modifiers does.
     pub(crate) fn go_to(&mut self, row: usize, shift: bool, ctrl: bool, toggle: bool) -> bool {
+        if !self.selectable(row) {
+            return false;
+        }
         let before = (self.selected.clone(), self.caret);
         if self.multi && shift {
             let anchor = self.anchor.unwrap_or(row);
@@ -221,35 +282,58 @@ impl ListCore {
         if !event.pressed {
             return None;
         }
-        let len = self.len();
+        if self.len() == 0 || self.first_selectable().is_none() {
+            return None;
+        }
         let m = event.modifiers;
         let page = self.scroll.page().max(1) as usize;
         let caret = self.caret;
-        let last = len.checked_sub(1)?;
+        let first = self.first_selectable()?;
+        let last = self.last_selectable()?;
+        let edge = |mut row: usize, step: isize| -> usize {
+            row = row.min(self.len() - 1);
+            while !self.selectable(row) {
+                match self.step_selectable(row, step) {
+                    Some(next) => row = next,
+                    None => break,
+                }
+            }
+            if self.selectable(row) {
+                row
+            } else if step < 0 {
+                first
+            } else {
+                last
+            }
+        };
         let target = match event.key {
-            Key::Up => caret.map_or(0, |c| c.saturating_sub(1)),
-            Key::Down => caret.map_or(0, |c| (c + 1).min(last)),
-            Key::Home => 0,
+            Key::Up => caret
+                .and_then(|c| self.step_selectable(c, -1))
+                .unwrap_or(first),
+            Key::Down => caret
+                .and_then(|c| self.step_selectable(c, 1))
+                .unwrap_or(first),
+            Key::Home => first,
             Key::End => last,
             // Page keys go to the edge of the page first, as Win32 does.
             Key::PageUp => {
                 let top = self.top();
                 match caret {
-                    Some(c) if c > top => top,
-                    Some(c) => c.saturating_sub(page - 1),
-                    None => 0,
+                    Some(c) if c > top => edge(top, 1),
+                    Some(c) => edge(c.saturating_sub(page - 1), 1),
+                    None => first,
                 }
             }
             Key::PageDown => {
-                let bottom = (self.top() + page - 1).min(last);
+                let bottom = (self.top() + page - 1).min(self.len() - 1);
                 match caret {
-                    Some(c) if c < bottom => bottom,
-                    Some(c) => (c + page - 1).min(last),
-                    None => 0,
+                    Some(c) if c < bottom => edge(bottom, -1),
+                    Some(c) => edge((c + page - 1).min(self.len() - 1), -1),
+                    None => first,
                 }
             }
             Key::Space if self.multi => {
-                let row = caret.unwrap_or(0);
+                let row = caret.filter(|row| self.selectable(*row)).unwrap_or(first);
                 return Some(Changed {
                     selection: self.go_to(row, m.shift, true, true),
                     redraw: true,
@@ -306,6 +390,7 @@ impl ListCore {
         let needle = self.search.to_lowercase();
         let found = (0..len)
             .map(|i| (self.search_start + i) % len)
+            .filter(|row| self.selectable(*row))
             .find(|row| label(*row).to_lowercase().starts_with(&needle));
         match found {
             Some(row) => Changed {
@@ -336,6 +421,9 @@ impl ListCore {
                     return (changed, None);
                 }
                 if let Some(index) = self.row_at(local.y, row) {
+                    if self.is_heading(index) {
+                        return (changed, None);
+                    }
                     changed.selection = self.go_to(index, event.shift, event.ctrl, true);
                     changed.redraw = true;
                     if event.clicks == 2 {
@@ -373,7 +461,7 @@ impl ListCore {
         let Some(index) = self.row_at(y, row) else {
             return Changed::default();
         };
-        if self.caret == Some(index) {
+        if self.caret == Some(index) || !self.selectable(index) {
             return Changed::default();
         }
         // Dragging extends from the anchor in a multi-select list.
@@ -444,11 +532,49 @@ impl ListCore {
             };
             let text = self.rows.text(index);
             let indent = self.indents.get(index).copied().unwrap_or(0);
+            let mut style = cx.ui_style();
+            if self.is_heading(index) {
+                style.bold = true;
+            }
+            let image = self.images.get(index).and_then(Option::as_ref);
+            let image_width = if self.image_column > 0 {
+                if let Some(image) = image {
+                    let width = image.width() as i32;
+                    let height = image.height() as i32;
+                    let image_rect = Rect::new(
+                        rect.x + text_left + (self.image_column - width) / 2,
+                        rect.y + (row - height) / 2,
+                        width,
+                        height,
+                    );
+                    cx.list().push_clip(rect);
+                    cx.image(image_rect, image);
+                    cx.list().pop_clip();
+                }
+                self.image_column + 3
+            } else {
+                image.map_or(0, |image| {
+                    let width = image.width() as i32;
+                    let height = image.height() as i32;
+                    let image_rect = Rect::new(
+                        rect.x + text_left,
+                        rect.y + (row - height) / 2,
+                        width,
+                        height,
+                    );
+                    cx.list().push_clip(rect);
+                    cx.image(image_rect, image);
+                    cx.list().pop_clip();
+                    width + 3
+                })
+            };
+            let text_height = cx.measure("", style).height;
+            let text_y = rect.y + ((row - text_height) / 2).max(0);
             cx.text(
-                Point::new(rect.x + text_left + indent, rect.y),
+                Point::new(rect.x + text_left + image_width + indent, text_y),
                 &text,
                 color,
-                cx.ui_style(),
+                style,
                 None,
             );
             if focused && self.caret.map_or(index == 0, |c| c == index) {
@@ -551,6 +677,97 @@ impl<M: 'static> ListBox<M> {
     pub fn set_items<S: Into<String>>(&mut self, items: impl IntoIterator<Item = S>) {
         self.core.rows = Rows::Owned(items.into_iter().map(Into::into).collect());
         self.core.clamp();
+    }
+
+    /// Marks `rows` as non-selectable, bold section headings.
+    pub fn headings(mut self, rows: impl IntoIterator<Item = usize>) -> Self {
+        self.set_headings(rows);
+        self
+    }
+
+    /// Replaces the heading rows.
+    pub fn set_headings(&mut self, rows: impl IntoIterator<Item = usize>) {
+        let len = self.core.len();
+        self.core.headings = rows
+            .into_iter()
+            .filter(|row| *row < len)
+            .collect::<BTreeSet<_>>();
+        self.core.clamp();
+    }
+
+    /// Whether `row` is a heading.
+    pub fn is_heading(&self, row: usize) -> bool {
+        self.core.is_heading(row)
+    }
+
+    /// Sets the per-row text indents in pixels.
+    pub fn row_indents(mut self, indents: impl IntoIterator<Item = i32>) -> Self {
+        self.set_row_indents(indents);
+        self
+    }
+
+    /// Replaces the per-row text indents in pixels.
+    pub fn set_row_indents(&mut self, indents: impl IntoIterator<Item = i32>) {
+        self.core.indents = indents.into_iter().collect();
+    }
+
+    /// The text indent of `row` in pixels.
+    pub fn row_indent(&self, row: usize) -> i32 {
+        self.core.indents.get(row).copied().unwrap_or(0)
+    }
+
+    /// Sets the optional small picture shown before each row's text.
+    pub fn row_images(mut self, images: impl IntoIterator<Item = Option<Image>>) -> Self {
+        self.set_row_images(images);
+        self
+    }
+
+    /// Replaces the optional small pictures shown before the rows' text.
+    pub fn set_row_images(&mut self, images: impl IntoIterator<Item = Option<Image>>) {
+        self.core.images = images.into_iter().collect();
+    }
+
+    /// The optional small picture of `row`.
+    pub fn row_image(&self, row: usize) -> Option<&Image> {
+        self.core.images.get(row).and_then(Option::as_ref)
+    }
+
+    /// Fixes every row's height in pixels.
+    pub fn row_height(mut self, height: i32) -> Self {
+        self.set_row_height(height);
+        self
+    }
+
+    /// Fixes the row height silently.
+    pub fn set_row_height(&mut self, height: i32) {
+        self.core.fixed_row_height = Some(height.max(1));
+    }
+
+    /// The fixed row height, if one was set.
+    pub fn fixed_row_height(&self) -> Option<i32> {
+        self.core.fixed_row_height
+    }
+
+    /// Centers row pictures in a column of this fixed width.
+    pub fn picture_column(mut self, width: i32) -> Self {
+        self.set_picture_column(width);
+        self
+    }
+
+    /// Sets the fixed picture column width silently.
+    pub fn set_picture_column(&mut self, width: i32) {
+        self.core.image_column = width.max(0);
+    }
+
+    /// The fixed picture column width in pixels.
+    pub fn image_column_width(&self) -> i32 {
+        self.core.image_column
+    }
+
+    fn row_height_for(&self, font: Option<&Font>, metrics: &ThemeMetrics) -> i32 {
+        self.core
+            .fixed_row_height
+            .unwrap_or_else(|| themed_row_height(font, metrics))
     }
 
     /// Changes the number of virtual rows (the text function stays).
@@ -658,7 +875,7 @@ impl<M: 'static> WidgetImpl<M> for ListBox<M> {
     }
 
     fn accessible_children(&self, cx: &AccessibilityCx<'_>) -> Vec<AccessibleChild> {
-        let row = themed_row_height(cx.font, cx.metrics);
+        let row = self.row_height_for(cx.font, cx.metrics);
         let (area, _) = self.geometry(row, cx.metrics.scrollbar_size, cx.metrics.field_border);
         let top = self.core.top();
         let visible = (area.height / row).max(0) as usize;
@@ -682,7 +899,7 @@ impl<M: 'static> WidgetImpl<M> for ListBox<M> {
 
     fn a11y_click(&mut self, id: u64, cx: &mut EventCx<'_, M>) -> bool {
         let row = id as usize;
-        if row >= self.core.len() {
+        if row >= self.core.len() || self.core.is_heading(row) {
             return false;
         }
         let changed = self.core.go_to(row, false, false, false);
@@ -726,7 +943,7 @@ impl<M: 'static> WidgetImpl<M> for ListBox<M> {
         let s = cx.scheme;
         let metrics = *cx.metrics();
         let rect = cx.rect;
-        let row = themed_row_height(cx.text.font, &metrics);
+        let row = self.row_height_for(cx.text.font, &metrics);
         let field = if self.base.enabled {
             "ListBox.Field.Normal"
         } else {
@@ -761,7 +978,7 @@ impl<M: 'static> WidgetImpl<M> for ListBox<M> {
 
     fn pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {
         let metrics = cx.metrics;
-        let row = themed_row_height(cx.font(), &metrics);
+        let row = self.row_height_for(cx.font(), &metrics);
         let (area, bar) = self.sync(row, metrics.scrollbar_size, metrics.field_border);
         if let Some(bar) = bar
             && (self.core.scroll.is_pressed()
@@ -781,7 +998,7 @@ impl<M: 'static> WidgetImpl<M> for ListBox<M> {
 
     fn timer(&mut self, cx: &mut EventCx<'_, M>) {
         let metrics = cx.metrics;
-        let row = themed_row_height(cx.font(), &metrics);
+        let row = self.row_height_for(cx.font(), &metrics);
         let (area, bar) = self.sync(row, metrics.scrollbar_size, metrics.field_border);
         if let Some(bar) = bar
             && self.core.scroll.is_pressed()
@@ -801,7 +1018,7 @@ impl<M: 'static> WidgetImpl<M> for ListBox<M> {
             return false;
         }
         let metrics = cx.metrics;
-        let row = themed_row_height(cx.font(), &metrics);
+        let row = self.row_height_for(cx.font(), &metrics);
         self.sync(row, metrics.scrollbar_size, metrics.field_border);
         match self.core.key(event) {
             Some(changed) => {
@@ -814,7 +1031,7 @@ impl<M: 'static> WidgetImpl<M> for ListBox<M> {
 
     fn text(&mut self, text: &str, cx: &mut EventCx<'_, M>) {
         let metrics = cx.metrics;
-        let row = themed_row_height(cx.font(), &metrics);
+        let row = self.row_height_for(cx.font(), &metrics);
         self.sync(row, metrics.scrollbar_size, metrics.field_border);
         let changed = self.core.type_letter(text);
         self.report(changed, cx);
@@ -827,7 +1044,7 @@ impl<M: 'static> WidgetImpl<M> for ListBox<M> {
         }
         let lines = event.lines;
         let metrics = cx.metrics;
-        let row = themed_row_height(cx.font(), &metrics);
+        let row = self.row_height_for(cx.font(), &metrics);
         self.sync(row, metrics.scrollbar_size, metrics.field_border);
         let pos = self.core.scroll.pos();
         let scrolled = self.core.scroll.set_pos(pos - lines);

@@ -169,6 +169,8 @@ pub struct Base {
     pub(crate) constraints: Constraints,
     pub(crate) enabled: bool,
     pub(crate) visible: bool,
+    /// Whether mouse input passes through this widget to whatever is beneath it.
+    pub(crate) mouse_transparent: bool,
     /// Position among the siblings in tab order; `None` keeps creation order.
     pub(crate) tab_order: Option<i32>,
     /// Whether Tab stops at the widget; `None` uses the widget's default.
@@ -211,6 +213,7 @@ impl Default for Base {
             constraints: Constraints::default(),
             enabled: true,
             visible: true,
+            mouse_transparent: false,
             tab_order: None,
             tab_stop: None,
             focus_scope: false,
@@ -331,6 +334,13 @@ macro_rules! common_widget_methods {
             self
         }
 
+        /// Lets mouse input pass through this widget to the widget beneath it.
+        /// The widget still paints normally.
+        pub fn mouse_transparent(mut self, transparent: bool) -> Self {
+            self.base.mouse_transparent = transparent;
+            self
+        }
+
         /// Position among its siblings when tabbing; lower comes first. Widgets without one
         /// keep creation order.
         pub fn tab_order(mut self, tab_order: i32) -> Self {
@@ -429,6 +439,16 @@ macro_rules! common_widget_methods {
         /// Shows or hides the widget.
         pub fn set_visible(&mut self, visible: bool) {
             self.base.visible = visible;
+        }
+
+        /// Whether mouse input passes through this widget.
+        pub fn is_mouse_transparent(&self) -> bool {
+            self.base.mouse_transparent
+        }
+
+        /// Sets whether mouse input passes through this widget.
+        pub fn set_mouse_transparent(&mut self, transparent: bool) {
+            self.base.mouse_transparent = transparent;
         }
 
         /// Whether the widget is visible.
@@ -1454,6 +1474,14 @@ pub(crate) mod sealed {
         /// A key went down or up while the widget had the focus. Returns whether it used it.
         fn key(&mut self, _event: &KeyEvent, _cx: &mut EventCx<'_, M>) -> bool {
             false
+        }
+        /// The modifier keys held changed on the window, for the hovered widget (hover
+        /// feedback that depends on Ctrl, Alt or Shift). Widgets normally ignore this.
+        fn modifiers_changed(
+            &mut self,
+            _modifiers: crate::input::Modifiers,
+            _cx: &mut EventCx<'_, M>,
+        ) {
         }
         /// Typed text (only for widgets that want characters).
         fn text(&mut self, _text: &str, _cx: &mut EventCx<'_, M>) {}

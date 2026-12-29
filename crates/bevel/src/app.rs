@@ -3573,6 +3573,11 @@ impl<M: Send + 'static> Ui<M> {
         self.close(id);
     }
 
+    /// Whether any open modal dialog currently blocks `form`'s input.
+    pub fn has_modal(&self, form: FormId) -> bool {
+        self.modal_for(form).is_some()
+    }
+
     /// The modal form that blocks `form`'s input: the innermost one if modal forms are
     /// stacked.
     pub(crate) fn modal_for(&self, form: FormId) -> Option<FormId> {
@@ -3983,6 +3988,17 @@ impl<M: Send + 'static> Ui<M> {
             .min()
     }
 
+    /// Tells the hovered widget that the modifier keys changed (Ctrl hover links, for
+    /// example), without changing focus or the pointer.
+    pub(crate) fn pointer_modifiers_changed(&mut self, modifiers: crate::input::Modifiers) {
+        let Some(widget) = self.hovered_widget else {
+            return;
+        };
+        if self.widgets.contains_key(widget) {
+            self.with_widget(widget, |widget, cx| widget.modifiers_changed(modifiers, cx));
+        }
+    }
+
     /// Sends the form's context-menu message for `point` (client coordinates). Returns
     /// whether the app has a handler; when it doesn't, a widget's own or built-in menu is
     /// used.
@@ -4009,7 +4025,11 @@ impl<M: Send + 'static> Ui<M> {
             for id in ids.iter().rev() {
                 let entry = ui.widgets.get(*id)?;
                 let base = entry.widget.base();
-                if !base.visible || !entry.rect.contains(point) || !base.enabled {
+                if !base.visible
+                    || base.mouse_transparent
+                    || !entry.rect.contains(point)
+                    || !base.enabled
+                {
                     continue;
                 }
                 let clip = entry

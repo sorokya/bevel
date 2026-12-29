@@ -74,6 +74,11 @@ impl ScrollBox {
         self.fill_viewport = fill;
     }
 
+    /// Which scroll bars are shown at the current size: `(vertical, horizontal)`.
+    pub fn scroll_bars(&self) -> (bool, bool) {
+        self.bars(self.size)
+    }
+
     /// How far the content is scrolled.
     pub fn position(&self) -> Point {
         Point::new(self.hscroll.pos(), self.vscroll.pos())

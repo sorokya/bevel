@@ -1100,12 +1100,12 @@ struct TabHit {
     title: String,
     rect: Rect,
     close: Option<Rect>,
+    /// The pin glyph of a pinned document tab, where the close glyph would sit.
+    pin: Option<Rect>,
     zone: Option<usize>,
     group: Option<usize>,
     /// Draws the title in italics (a preview document tab).
     preview: bool,
-    /// Draws a pin marker on a pinned document tab.
-    pinned: bool,
     /// Optional count badge drawn after the caption.
     badge: Option<DockBadge>,
 }
@@ -1346,6 +1346,7 @@ pub struct DockHost<M> {
     on_layout_changed: Option<LayoutMessage<M>>,
     on_document_order_changed: Option<OrderMessage<M>>,
     on_tab_double_click: Option<PanelMessage<M>>,
+    on_tab_pin_clicked: Option<PanelMessage<M>>,
     /// Layout entries for lazily created panels that were not registered when a
     /// saved layout was applied; each is restored when its panel is inserted.
     pending_panels: Vec<DockPanelLayout>,
@@ -1416,6 +1417,7 @@ impl<M: 'static> DockHost<M> {
             on_layout_changed: None,
             on_document_order_changed: None,
             on_tab_double_click: None,
+            on_tab_pin_clicked: None,
             pending_panels: Vec::new(),
             pending_groups: Vec::new(),
             pending_group_map: std::array::from_fn(|_| Vec::new()),
@@ -1485,6 +1487,14 @@ impl<M: 'static> DockHost<M> {
     /// tab is already active; a preview tab can be promoted to a persistent one here.
     pub fn on_tab_double_click(mut self, message: impl Fn(&str) -> M + 'static) -> Self {
         self.on_tab_double_click = Some(Box::new(message));
+        self
+    }
+
+    /// Sends `message(panel_id)` when the user clicks the pin glyph on a pinned document
+    /// tab. The tab is not activated and the host does not change its pinned state; the
+    /// app unpins it through [`Ui::set_panel_tab_pinned`](crate::Ui::set_panel_tab_pinned).
+    pub fn on_tab_pin_clicked(mut self, message: impl Fn(&str) -> M + 'static) -> Self {
+        self.on_tab_pin_clicked = Some(Box::new(message));
         self
     }
 
@@ -3127,6 +3137,20 @@ impl<M: 'static> DockHost<M> {
             .and_then(|tab| tab.close)
     }
 
+    /// A pinned document tab's pin glyph, at the right end where the close glyph sits on
+    /// an unpinned tab.
+    pub fn tab_pin_rect(&self, panel: &str) -> Option<Rect> {
+        let entry = self
+            .state
+            .entries
+            .iter()
+            .find(|entry| entry.panel_id == panel)?;
+        self.tabs
+            .iter()
+            .find(|tab| tab.panel == entry.id)
+            .and_then(|tab| tab.pin)
+    }
+
     /// The close button of a tool panel's caption, in host coordinates.
     pub fn close_rect(&self, panel: &str) -> Option<Rect> {
         let entry = self
@@ -4264,10 +4288,7 @@ impl<M: 'static> DockHost<M> {
     ) -> i32 {
         let (closable, pinned) = flags;
         let mut width = self.tab_width(title, badge, font, style, metrics);
-        if self.tab_close_buttons && closable {
-            width += doc_tab_close_size(metrics) + 2;
-        }
-        if pinned {
+        if pinned || (self.tab_close_buttons && closable) {
             width += doc_tab_close_size(metrics) + 2;
         }
         width
@@ -4394,23 +4415,23 @@ impl<M: 'static> DockHost<M> {
                 }
                 let tab_height = metrics.tab_height.max(12);
                 let tab_y = strip.y + metrics.tab_top;
-                let close = (self.tab_close_buttons && *closable).then(|| {
-                    Rect::new(
-                        x + width - glyph - 2,
-                        tab_y + (tab_height - glyph) / 2,
-                        glyph,
-                        glyph,
-                    )
-                });
+                let glyph_rect = Rect::new(
+                    x + width - glyph - 2,
+                    tab_y + (tab_height - glyph) / 2,
+                    glyph,
+                    glyph,
+                );
+                let close = (!*pinned && self.tab_close_buttons && *closable).then_some(glyph_rect);
+                let pin = (*pinned).then_some(glyph_rect);
                 self.tabs.push(TabHit {
                     panel: *id,
                     title: title.clone(),
                     rect: Rect::new(x, tab_y, *width, tab_height),
                     close,
+                    pin,
                     zone: None,
                     group: Some(doc_group),
                     preview: *preview,
-                    pinned: *pinned,
                     badge: self.entry(*id).and_then(|entry| entry.badge.clone()),
                 });
                 x += *width;
@@ -4508,10 +4529,10 @@ impl<M: 'static> DockHost<M> {
                         title,
                         rect: Rect::new(x, tab_y, width, tab_height),
                         close: None,
+                        pin: None,
                         zone: Some(zone),
                         group: Some(geometry_for_group.group),
                         preview: false,
-                        pinned: false,
                         badge,
                     });
                     x += width;
@@ -5969,6 +5990,11 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
             }
             return;
         }
+        // Right-button events only open the app's tab menu; they must not activate or drag
+        // the tab under the pointer.
+        if event.button != MouseButton::Left {
+            return;
+        }
         match event.kind {
             PointerKind::Down => {
                 let auto = self
@@ -6081,6 +6107,20 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
                     }
                 }
                 if let Some(tab) = self.hit_tab(point) {
+                    if let Some(pin) = tab.pin
+                        && pin.contains(point)
+                    {
+                        let panel_id = self
+                            .entry(tab.panel)
+                            .filter(|entry| entry.tab_pinned)
+                            .map(|entry| entry.panel_id.clone());
+                        if let (Some(panel_id), Some(message)) =
+                            (panel_id, self.on_tab_pin_clicked.as_ref())
+                        {
+                            cx.emit(message(&panel_id));
+                        }
+                        return;
+                    }
                     if let Some(close) = tab.close
                         && close.contains(point)
                     {
@@ -6446,10 +6486,11 @@ fn paint_document_tabs(
             ..style
         };
         let close = tab.close.map(|rect| rect.translate(origin));
-        let text_right = close.map_or(rect.right(), |close| close.x);
-        let glyph = (rect.height.clamp(12, 28) - 6).clamp(8, 12);
-        let pin_space = if tab.pinned { glyph + 2 } else { 0 };
-        let text_left = rect.x + pin_space;
+        let pin = tab.pin.map(|rect| rect.translate(origin));
+        let text_right = pin
+            .or(close)
+            .map_or(rect.right(), |glyph_rect| glyph_rect.x);
+        let text_left = rect.x;
         let badge_part = tab.badge.as_ref().map_or(0, |badge| {
             BADGE_GAP + badge_size(cx.text.font, style, badge).width
         });
@@ -6533,17 +6574,7 @@ fn paint_document_tabs(
                 );
             }
         }
-        if tab.pinned {
-            let pin = Rect::new(
-                rect.x + 2,
-                if selected {
-                    rect.y - 2 + (rect.height + 2 - glyph) / 2
-                } else {
-                    rect.y + (rect.height - glyph) / 2
-                },
-                glyph,
-                glyph,
-            );
+        if let Some(pin) = pin {
             paint_pin_glyph(cx, pin, scheme.button_text, true);
         }
         if let Some(close) = close {
