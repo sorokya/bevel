@@ -7476,6 +7476,7 @@ impl Workbench {
                 DesignEvent::Activate(_) => {}
                 DesignEvent::TabOrder(id) => self.assign_tab_order(ui, id),
                 DesignEvent::TabOrderDone => self.toggle_tab_order(ui, false),
+                DesignEvent::Zoom(_) | DesignEvent::ContextMenu(..) => {}
             },
             Msg::Menu(event) => self.apply_menu_event(ui, event),
             Msg::ToolboxPick(node) => {

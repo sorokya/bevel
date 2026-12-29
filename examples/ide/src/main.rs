@@ -6678,6 +6678,7 @@ impl Application for Ide {
                 }
                 // The C++Builder-style studio has no Tab Order view.
                 DesignEvent::TabOrder(_) | DesignEvent::TabOrderDone => {}
+                DesignEvent::Zoom(_) | DesignEvent::ContextMenu(..) => {}
             },
             Msg::EditComponent(id) => self.edit_component(id, ui),
             Msg::DataNav(command) => self.data_navigate(command, ui),

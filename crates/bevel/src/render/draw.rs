@@ -53,6 +53,9 @@ pub(crate) struct DrawList {
     batches: Vec<Batch>,
     /// Active clips in logical pixels, innermost last (already intersected).
     clips: Vec<Rect>,
+    /// A widget view transform on top of `scale`: screen = origin + point * zoom, in logical
+    /// host pixels. Empty when no transformed view is active.
+    transforms: Vec<(Point, i32)>,
     /// The viewports drawn this frame and their sizes in device pixels.
     viewports: Vec<(u64, (u32, u32))>,
     /// The active theme atlas's size in texels, for [`TextureSource::Theme`] UVs; `(0, 0)`
@@ -68,6 +71,7 @@ impl DrawList {
             indices: Vec::new(),
             batches: Vec::new(),
             clips: Vec::new(),
+            transforms: Vec::new(),
             viewports: Vec::new(),
             theme_size: (0, 0),
         }
@@ -80,6 +84,7 @@ impl DrawList {
         self.indices.clear();
         self.batches.clear();
         self.clips.clear();
+        self.transforms.clear();
         self.viewports.clear();
         self.theme_size = (0, 0);
     }
@@ -120,8 +125,33 @@ impl DrawList {
         );
     }
 
+    /// Starts a view transform for the following drawing: a logical point `p` lands at
+    /// `origin + p * zoom` in the host's logical pixels. Clips and quads both follow it;
+    /// images stay nearest-neighbour, so a whole-number zoom gives hard pixels.
+    pub(crate) fn push_zoom(&mut self, origin: Point, zoom: i32) {
+        self.transforms.push((origin, zoom.max(1)));
+    }
+
+    /// Ends the last [`push_zoom`](Self::push_zoom). Unmatched pops are ignored.
+    pub(crate) fn pop_zoom(&mut self) {
+        self.transforms.pop();
+    }
+
+    fn transform_rect(&self, rect: Rect) -> Rect {
+        match self.transforms.last() {
+            Some(&(origin, zoom)) => Rect::new(
+                origin.x + rect.x * zoom,
+                origin.y + rect.y * zoom,
+                rect.width * zoom,
+                rect.height * zoom,
+            ),
+            None => rect,
+        }
+    }
+
     /// Restricts drawing to `rect` (intersected with any enclosing clip) until `pop_clip`.
     pub fn push_clip(&mut self, rect: Rect) {
+        let rect = self.transform_rect(rect);
         let rect = match self.clips.last() {
             Some(outer) => intersect(*outer, rect),
             None => rect,
@@ -350,10 +380,20 @@ impl DrawList {
         let clip = self.clips.last().copied();
         let s = self.scale;
         let (scale_x, scale_y) = if to_device { (s, s) } else { (1, 1) };
-        let left = rect.x * scale_x;
-        let top = rect.y * scale_y;
-        let right = rect.right() * scale_x;
-        let bottom = rect.bottom() * scale_y;
+        let (mut left, mut top, mut right, mut bottom) = (
+            rect.x * scale_x,
+            rect.y * scale_y,
+            rect.right() * scale_x,
+            rect.bottom() * scale_y,
+        );
+        if let Some(&(origin, zoom)) = self.transforms.last() {
+            let ox = origin.x * s;
+            let oy = origin.y * s;
+            left = ox + left * zoom;
+            top = oy + top * zoom;
+            right = ox + right * zoom;
+            bottom = oy + bottom * zoom;
+        }
         let device_rect = Rect::new(left, top, right - left, bottom - top);
         let device_clip =
             clip.map(|clip| Rect::new(clip.x * s, clip.y * s, clip.width * s, clip.height * s));

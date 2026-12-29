@@ -641,7 +641,8 @@ impl<M: Send + 'static> Ui<M> {
 fn is_focus_cue_key(key: Key) -> bool {
     matches!(
         key,
-        Key::Up
+        Key::Tab
+            | Key::Up
             | Key::Down
             | Key::Left
             | Key::Right

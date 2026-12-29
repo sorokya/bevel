@@ -662,6 +662,11 @@ pub struct EventCx<'a, M> {
     pub(crate) strings: &'a crate::strings::Strings,
     /// The date controls' locale.
     pub(crate) locale: &'a crate::strings::Locale,
+    /// Whether an ancestor can scroll (a scroll box with active bars), for widgets that pan
+    /// their own content and prefer scrolling the container when it can.
+    pub(crate) can_scroll_parent: bool,
+    /// A scroll delta for the widget's nearest scrollable ancestor, applied after its event.
+    pub(crate) scroll_parent: Point,
 }
 
 impl<'a, M> EventCx<'a, M> {
@@ -688,6 +693,8 @@ impl<'a, M> EventCx<'a, M> {
             command_bar_style: CommandBarStyle::Native,
             strings: crate::strings::default_strings(),
             locale: crate::strings::default_locale(),
+            can_scroll_parent: false,
+            scroll_parent: Point::default(),
         }
     }
 
@@ -697,6 +704,21 @@ impl<'a, M> EventCx<'a, M> {
 
     pub fn request_redraw(&mut self) {
         self.redraw = true;
+    }
+
+    /// Whether an ancestor scroll box can currently scroll (its content is larger than
+    /// its client area). Pan widgets use this to scroll the container instead of moving
+    /// their own view.
+    pub(crate) fn can_scroll_parent(&self) -> bool {
+        self.can_scroll_parent
+    }
+
+    /// Asks the widget's nearest scrollable ancestor to scroll by a screen delta: positive
+    /// `dx`/`dy` moves the content right/down (the scroll position decreases), as dragging
+    /// the content does. The ancestor scrolls after the widget's event returns.
+    pub(crate) fn scroll_parent_by(&mut self, dx: i32, dy: i32) {
+        self.scroll_parent.x += dx;
+        self.scroll_parent.y += dy;
     }
 
     pub(crate) fn copy(&mut self, text: String) {
@@ -1349,6 +1371,16 @@ pub(crate) mod sealed {
         /// Scrolls so that `rect` (widget-relative, where a child is now) shows. Returns
         /// whether it scrolled.
         fn scroll_into_view(&mut self, _rect: Rect) -> bool {
+            false
+        }
+        /// Whether this widget can scroll its content right now (a scroll box whose content
+        /// is larger than its client area).
+        fn can_scroll(&self) -> bool {
+            false
+        }
+        /// Scrolls the content by a screen delta: positive moves the content right/down,
+        /// decreasing the scroll position. Returns whether it moved.
+        fn scroll_by(&mut self, _dx: i32, _dy: i32) -> bool {
             false
         }
         /// A page's tab caption (a tab sheet).

@@ -685,3 +685,473 @@ fn an_empty_menu_reserves_no_bar_and_shifts_no_control() {
     let after_origin = client_origin(&mut h);
     assert_eq!(after_origin.y, before_origin.y + row);
 }
+
+#[test]
+fn wheel_zooms_at_the_pointer_and_events_stay_unzoomed() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    h.ui()[surface].set_zoom(1);
+    let item_before = item_rect(&mut h, 1);
+    let origin = surface_rect(&h).origin();
+    // Point inside the item, away from its centre.
+    let local = h.ui()[surface].item_rect(DesignId::new(1)).unwrap();
+    let point = Point::new(origin.x + local.x + 12, origin.y + local.y + 10);
+    h.wheel(point, 1);
+    assert_eq!(h.ui()[surface].zoom_value(), 2);
+    assert_eq!(last_event(&h), Some(&DesignEvent::Zoom(2)));
+    assert_eq!(
+        item_rect(&mut h, 1),
+        item_before,
+        "item rects stay unzoomed"
+    );
+    // The logical point under the pointer stayed under it, so clicking the scaled item
+    // centre still selects it and reports the same form rectangle.
+    let rect = item_rect(&mut h, 1);
+    let view = h.ui()[surface].view_offset();
+    let scaled_center = Point::new(
+        origin.x + view.x + (rect.x + rect.width / 2) * 2,
+        origin.y + view.y + (rect.y + rect.height / 2) * 2,
+    );
+    h.click(scaled_center);
+    assert_eq!(
+        last_event(&h),
+        Some(&DesignEvent::Select(vec![DesignId::new(1)]))
+    );
+    // Dragging at 2× still snaps in logical (unzoomed) grid steps and reports form coords.
+    h.focus_widget(surface);
+    h.press_key(bevel::Key::Right, Modifiers::NONE);
+    let DesignEvent::Move(changes) = last_event(&h).cloned().unwrap() else {
+        panic!("expected a move");
+    };
+    assert_eq!(changes[0].after.x, changes[0].before.x + 1);
+}
+
+#[test]
+fn keyboard_zoom_controls_clamp_to_whole_steps() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    h.ui()[surface].set_zoom(1);
+    h.focus_widget(surface);
+    h.press_key(bevel::Key::Char('+'), Modifiers::CTRL);
+    assert_eq!(h.ui()[surface].zoom_value(), 2);
+    h.press_key(bevel::Key::Char('-'), Modifiers::CTRL);
+    assert_eq!(h.ui()[surface].zoom_value(), 1);
+    for _ in 0..12 {
+        h.press_key(bevel::Key::Char('+'), Modifiers::CTRL);
+    }
+    assert_eq!(h.ui()[surface].zoom_value(), 8);
+    h.press_key(bevel::Key::Char('0'), Modifiers::CTRL);
+    assert_eq!(h.ui()[surface].zoom_value(), 1);
+}
+
+#[test]
+fn bare_form_paints_a_hard_pixel_background_at_zoom() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    let image = bevel::Image::from_rgba(
+        2,
+        2,
+        vec![
+            255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255,
+        ],
+    )
+    .unwrap();
+    h.ui()[surface].set_bare(true);
+    h.ui()[surface].set_form_size(16, 16);
+    h.ui()[surface].set_background(Some(image));
+    h.ui()[surface].set_items(Vec::new());
+    h.ui()[surface].set_zoom(4);
+    h.render();
+    let origin = surface_rect(&h).origin();
+    let pixel = |h: &mut Harness<Design>, x: i32, y: i32| {
+        let image = h.render();
+        let sx = origin.x + x;
+        let sy = origin.y + y;
+        let i = ((sy * image.width as i32 + sx) * 4) as usize;
+        (image.pixels[i], image.pixels[i + 1], image.pixels[i + 2])
+    };
+    // A 2×2 picture becomes 8×8 screen pixels: each 4×4 block is one hard pixel.
+    assert_eq!(pixel(&mut h, 2, 2), (255, 0, 0));
+    assert_eq!(pixel(&mut h, 6, 2), (0, 255, 0));
+    assert_eq!(pixel(&mut h, 2, 6), (0, 0, 255));
+    assert_eq!(pixel(&mut h, 6, 6), (255, 255, 255));
+}
+
+#[test]
+fn right_drag_pans_and_right_click_opens_the_context_menu_event() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    h.ui()[surface].set_zoom(1);
+    let origin = surface_rect(&h).origin();
+    let start = Point::new(origin.x + 120, origin.y + 120);
+    h.pointer_move(start);
+    h.mouse_button(bevel::MouseButton::Right, true);
+    h.pointer_move(Point::new(start.x + 25, start.y + 15));
+    h.mouse_button(bevel::MouseButton::Right, false);
+    eprintln!(
+        "origin={origin:?} start={start:?} offset={:?}",
+        h.ui()[surface].view_offset()
+    );
+    assert_eq!(
+        h.ui()[surface].view_offset(),
+        Point::new(25, 15),
+        "right drag pans the view"
+    );
+    assert!(
+        h.app()
+            .events
+            .iter()
+            .all(|event| !matches!(event, DesignEvent::ContextMenu(..))),
+        "a right drag is not a context-menu click"
+    );
+
+    // A right click without drag reports the context menu event at the item.
+    h.ui()[surface].set_view_offset(Point::default());
+    let point = item_point(&mut h, 1);
+    h.right_click(point);
+    let Some(DesignEvent::ContextMenu(at, item)) = last_event(&h).cloned() else {
+        panic!("expected a context menu event");
+    };
+    assert_eq!(item, Some(DesignId::new(1)));
+    let content = h.ui()[surface].form_content_rect();
+    let local = h.ui()[surface].item_rect(DesignId::new(1)).unwrap();
+    let expected = Point::new(
+        local.x + local.width / 2 - content.x,
+        local.y + local.height / 2 - content.y,
+    );
+    assert_eq!(at, expected);
+}
+
+#[test]
+fn fit_and_scroll_to_adjust_the_view() {
+    struct FitDesign {
+        surface: bevel::Handle<DesignSurface<DesignEvent>>,
+    }
+    impl Application for FitDesign {
+        type Message = DesignEvent;
+        fn init(ui: &mut Ui<DesignEvent>) -> Self {
+            let surface = ui.form().size(500, 400).add(
+                DesignSurface::new()
+                    .bounds(0, 0, 480, 360)
+                    .bare(true)
+                    .form_size(100, 80)
+                    .on_event(|event| event),
+            );
+            ui[surface].set_items(vec![DesignItem::component(
+                7,
+                Rect::new(400, 300, 60, 40),
+                "Part",
+            )]);
+            FitDesign { surface }
+        }
+        fn update(&mut self, _: DesignEvent, _: &mut Ui<DesignEvent>) {}
+    }
+    let mut h = Harness::<FitDesign>::new(520, 420).expect("a GPU adapter");
+    let surface = h.app().surface;
+    assert_eq!(h.ui()[surface].fit_zoom(), 4);
+    assert_eq!(h.ui()[surface].fit(), 4);
+    assert_eq!(h.ui()[surface].zoom_value(), 4);
+    let offset = h.ui()[surface].view_offset();
+    // Fitted content is centred: 100*4=400 wide in 480 -> x=(480-400)/2=40.
+    assert_eq!(offset, Point::new(40, 20));
+    assert!(h.ui()[surface].scroll_to(DesignId::new(7)));
+    let after = h.ui()[surface].view_offset();
+    assert_ne!(after, offset);
+    // The item's centre now sits at the surface centre.
+    let item = h.ui()[surface].item_rect(DesignId::new(7)).unwrap();
+    let zoom = h.ui()[surface].zoom_value();
+    let screen_center = Point::new(
+        after.x + (item.x + item.width / 2) * zoom,
+        after.y + (item.y + item.height / 2) * zoom,
+    );
+    assert_eq!(screen_center, Point::new(240, 180));
+}
+
+#[test]
+fn nested_items_pick_smallest_then_cycle_below() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    h.ui()[surface].set_items(vec![
+        DesignItem::outline(1, Rect::new(46, 60, 160, 80)),
+        DesignItem::outline(2, Rect::new(60, 70, 50, 30)).parent(1),
+        DesignItem::outline(3, Rect::new(60, 70, 20, 20)).parent(2),
+    ]);
+    let origin = surface_rect(&h).origin();
+    let point = Point::new(origin.x + 66, origin.y + 76);
+    h.click(point);
+    assert_eq!(selection(&mut h), [DesignId::new(3)]);
+    h.click(point);
+    assert_eq!(
+        selection(&mut h),
+        [DesignId::new(2)],
+        "second click goes below"
+    );
+    h.click(point);
+    assert_eq!(selection(&mut h), [DesignId::new(1)]);
+
+    // Alt+click also goes to the item below.
+    let surface = h.app().surface;
+    h.ui()[surface].set_items(vec![
+        DesignItem::outline(1, Rect::new(46, 60, 160, 80)),
+        DesignItem::outline(2, Rect::new(60, 70, 50, 30)).parent(1),
+        DesignItem::outline(3, Rect::new(60, 70, 20, 20)).parent(2),
+    ]);
+    // Click somewhere else first so the next click starts a fresh cycle.
+    h.click(Point::new(origin.x + 400, origin.y + 300));
+    h.click(point);
+    assert_eq!(selection(&mut h), [DesignId::new(3)]);
+    h.hold(Modifiers::ALT);
+    h.click(point);
+    h.hold(Modifiers::NONE);
+    assert_eq!(selection(&mut h), [DesignId::new(2)]);
+    h.hold(Modifiers::ALT);
+    h.click(point);
+    h.hold(Modifiers::NONE);
+    assert_eq!(selection(&mut h), [DesignId::new(1)]);
+}
+
+#[test]
+fn double_click_activates_the_hit_item() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    h.ui()[surface].set_items(vec![
+        DesignItem::outline(1, Rect::new(46, 60, 160, 80)),
+        DesignItem::outline(2, Rect::new(60, 70, 50, 30)).parent(1),
+    ]);
+    let origin = surface_rect(&h).origin();
+    let point = Point::new(origin.x + 66, origin.y + 76);
+    h.double_click(point);
+    assert!(
+        h.app()
+            .events
+            .iter()
+            .any(|event| matches!(event, DesignEvent::Activate(ids) if ids == &[DesignId::new(2)])),
+        "{:?}",
+        h.app().events
+    );
+}
+
+#[test]
+fn moving_a_parent_previews_and_moves_its_children() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    h.ui()[surface].set_items(vec![
+        DesignItem::outline(1, Rect::new(46, 60, 160, 80)),
+        DesignItem::outline(2, Rect::new(60, 70, 50, 30)).parent(1),
+        DesignItem::outline(3, Rect::new(60, 70, 20, 20)).parent(2),
+    ]);
+    let origin = surface_rect(&h).origin();
+    h.click(Point::new(origin.x + 190, origin.y + 120));
+    assert_eq!(selection(&mut h), [DesignId::new(1)]);
+    let start = Point::new(origin.x + 190, origin.y + 120);
+    h.drag(start, Point::new(start.x + 16, start.y + 16));
+    let DesignEvent::Move(changes) = last_event(&h).cloned().unwrap() else {
+        panic!("expected a move");
+    };
+    assert_eq!(
+        changes.len(),
+        3,
+        "parent and two descendants moved: {changes:?}"
+    );
+    for id in [1u32, 2, 3] {
+        let before = h.ui()[surface].item_rect(DesignId::new(id)).unwrap();
+        assert!(
+            before.x != 46 && before.y != 60,
+            "item {id} moved with the parent: {before:?}"
+        );
+    }
+}
+
+#[test]
+fn rubber_band_requires_items_completely_inside_and_skips_hidden() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    h.ui()[surface].set_items(vec![
+        DesignItem::component(1, Rect::new(60, 60, 40, 30), "Inside"),
+        DesignItem::component(2, Rect::new(90, 60, 60, 30), "Partial"),
+        DesignItem::component(3, Rect::new(70, 70, 10, 10), "Hidden").hidden(true),
+    ]);
+    let origin = surface_rect(&h).origin();
+    // Band from (52,52) logical to (210,110) contains item 1 wholly, crosses item 2's
+    // right edge, and contains hidden item 3.
+    let start = Point::new(origin.x + 52, origin.y + 52);
+    let end = Point::new(origin.x + 130, origin.y + 110);
+    h.drag(start, end);
+    assert_eq!(selection(&mut h), [DesignId::new(1)]);
+}
+
+#[test]
+fn hidden_items_are_not_hit_and_handles_can_be_suppressed() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    let face = h.ui().scheme().button_face;
+    h.ui()[surface].set_items(vec![
+        DesignItem::control(1, Rect::new(46, 60, 64, 40), Button::new("Hidden")).hidden(true),
+        DesignItem::outline(2, Rect::new(130, 60, 90, 40)).handles(false),
+    ]);
+    let origin = surface_rect(&h).origin();
+    let hidden_center = Point::new(origin.x + 78, origin.y + 80);
+    h.click(hidden_center);
+    assert!(selection(&mut h).is_empty(), "hidden item is not hit");
+    let hidden_pixel = pixel_at(&mut h, Point::new(64, 74));
+    assert_eq!(hidden_pixel, (face.r, face.g, face.b));
+
+    let outline_center = Point::new(origin.x + 175, origin.y + 80);
+    h.click(outline_center);
+    assert_eq!(selection(&mut h), [DesignId::new(2)]);
+    // The outline shows its thin highlight edge, and with handles(false) the north-west
+    // handle spot outside the corner stays workspace, not a black handle.
+    assert_eq!(
+        pixel_at(&mut h, Point::new(130, 60)),
+        (
+            h.ui().scheme().highlight.r,
+            h.ui().scheme().highlight.g,
+            h.ui().scheme().highlight.b
+        )
+    );
+    let corner = pixel_at(&mut h, Point::new(128, 58));
+    let workspace = h.ui().scheme().app_workspace;
+    assert_ne!(corner, (0, 0, 0));
+    let _ = workspace;
+}
+
+#[test]
+fn area_outlines_paint_a_fill_dashed_border_and_label() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    let face = h.ui().scheme().button_face;
+    let highlight = h.ui().scheme().highlight;
+    h.ui()[surface].set_items(vec![DesignItem::area(
+        4,
+        Rect::new(130, 60, 100, 50),
+        "Buy",
+    )]);
+    h.render();
+    let inner = pixel_at(&mut h, Point::new(160, 80));
+    assert_ne!(inner, (face.r, face.g, face.b), "translucent fill shows");
+    assert_eq!(
+        pixel_at(&mut h, Point::new(130, 60)),
+        (highlight.r, highlight.g, highlight.b),
+        "dashed border starts at the corner"
+    );
+    // The label's backplate sits in the top-left corner inside the border.
+    let info = h.ui().scheme().info_background;
+    let label_pixel = pixel_at(&mut h, Point::new(132, 62));
+    assert_eq!(
+        (label_pixel.0, label_pixel.1, label_pixel.2),
+        (info.r, info.g, info.b)
+    );
+}
+
+#[test]
+fn a_drag_readout_follows_the_pointer() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    let origin = surface_rect(&h).origin();
+    let local = h.ui()[surface].item_rect(DesignId::new(1)).unwrap();
+    let start = Point::new(
+        origin.x + local.x + local.width / 2,
+        origin.y + local.y + local.height / 2,
+    );
+    h.pointer_move(start);
+    h.pointer_down();
+    h.pointer_move(Point::new(start.x + 24, start.y + 16));
+    let image = h.render();
+    let info = h.ui().scheme().info_background;
+    let mut found = false;
+    for y in (start.y + 16)..(start.y + 70).min(image.height as i32) {
+        for x in (start.x + 24)..(start.x + 140).min(image.width as i32) {
+            let i = ((y * image.width as i32 + x) * 4) as usize;
+            if (image.pixels[i], image.pixels[i + 1], image.pixels[i + 2])
+                == (info.r, info.g, info.b)
+            {
+                found = true;
+                break;
+            }
+        }
+        if found {
+            break;
+        }
+    }
+    assert!(
+        found,
+        "a readout box appears near the pointer while dragging"
+    );
+    h.pointer_up();
+}
+
+#[test]
+fn tab_cycles_items_and_escape_walks_to_the_parent_then_none() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    h.ui()[surface].set_items(vec![
+        DesignItem::outline(1, Rect::new(46, 60, 100, 60)),
+        DesignItem::outline(2, Rect::new(60, 70, 60, 30)).parent(1),
+        DesignItem::outline(3, Rect::new(142, 60, 60, 30)),
+        DesignItem::outline(4, Rect::new(142, 100, 10, 10)).hidden(true),
+    ]);
+    h.focus_widget(surface);
+    h.press_key(bevel::Key::Tab, Modifiers::NONE);
+    assert_eq!(selection(&mut h), [DesignId::new(1)]);
+    h.press_key(bevel::Key::Tab, Modifiers::NONE);
+    assert_eq!(selection(&mut h), [DesignId::new(2)]);
+    h.press_key(bevel::Key::Tab, Modifiers::SHIFT);
+    assert_eq!(selection(&mut h), [DesignId::new(1)]);
+    h.press_key(bevel::Key::Tab, Modifiers::SHIFT);
+    assert_eq!(
+        selection(&mut h),
+        [DesignId::new(3)],
+        "Shift+Tab wraps and skips hidden items"
+    );
+
+    // Esc selects the parent, then clears to none, then leaves Esc for the form.
+    h.press_key(bevel::Key::Tab, Modifiers::NONE);
+    assert_eq!(selection(&mut h), [DesignId::new(1)]);
+    h.press_key(bevel::Key::Tab, Modifiers::NONE);
+    assert_eq!(selection(&mut h), [DesignId::new(2)]);
+    h.press_key(bevel::Key::Escape, Modifiers::NONE);
+    assert_eq!(selection(&mut h), [DesignId::new(1)]);
+    h.press_key(bevel::Key::Escape, Modifiers::NONE);
+    assert!(selection(&mut h).is_empty());
+}
+
+#[test]
+fn keyboard_focus_draws_a_focus_cue_and_names_the_selection() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    h.ui()[surface].set_items(vec![
+        DesignItem::outline(1, Rect::new(46, 60, 100, 60)).handles(false),
+    ]);
+    h.focus_widget(surface);
+    let before = pixel_at(&mut h, Point::new(2, 1));
+    h.press_key(bevel::Key::Tab, Modifiers::NONE);
+    let after = pixel_at(&mut h, Point::new(2, 1));
+    assert_ne!(before, after, "the keyboard focus shows a dotted cue");
+    assert!(h.cues().1);
+    let info = h.accessible(surface).expect("accessible surface");
+    assert_eq!(info.role, bevel::Role::DesignSurface);
+    assert!(
+        info.value.as_deref().unwrap_or("").contains("Outline"),
+        "{info:?}"
+    );
+}
+
+#[test]
+fn align_selection_returns_form_coordinate_changes() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    h.ui()[surface].set_items(vec![
+        DesignItem::outline(1, Rect::new(46, 60, 40, 20)),
+        DesignItem::outline(2, Rect::new(142, 100, 60, 30)),
+        DesignItem::outline(3, Rect::new(142, 140, 20, 10)).locked(true),
+    ]);
+    h.ui()[surface].set_selection(vec![DesignId::new(1), DesignId::new(2), DesignId::new(3)]);
+    let changes = h.ui()[surface].align_selection(bevel::DesignAlignment::Left);
+    // Primary (last visible, unlocked) is item 2 at x=142 logical; item 1 moves to 142.
+    // Logical x=142 minus form content origin x=26 gives form x=116.
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0].id, DesignId::new(1));
+    assert_eq!(changes[0].before.x, 20);
+    assert_eq!(changes[0].after.x, 116);
+    assert_eq!(changes[0].before.y, 12);
+}

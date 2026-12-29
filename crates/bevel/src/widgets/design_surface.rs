@@ -131,6 +131,11 @@ const TRAY_HEIGHT: i32 = 24;
 const TRAY_GAP: i32 = 12;
 /// How far the VS.NET tray strip reaches past the designed form's client area on each side.
 const TRAY_SIDE: i32 = 8;
+/// The smallest and largest whole-number zoom.
+const MIN_ZOOM: i32 = 1;
+const MAX_ZOOM: i32 = 8;
+/// The zoom from which the one-pixel grid shows over the surface.
+const PIXEL_GRID_ZOOM: i32 = 4;
 
 /// A stable identity for a designed item, chosen by the app (its component id).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -165,6 +170,18 @@ pub enum HandleStyle {
     /// multi-selection the primary (last selected) control's handles are filled black and
     /// the others stay hollow.
     Outline,
+}
+
+/// How a [`DesignItem::outline`] paints. A thin outline appears only while hovered or
+/// selected; an area (a click area overlay) always shows a translucent fill, a dashed
+/// border and its label.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum OutlineStyle {
+    /// Nothing painted but a thin one-pixel outline when hovered or selected.
+    #[default]
+    Thin,
+    /// A translucent fill with a dashed border and a label, used for click areas.
+    Area,
 }
 
 /// The tools' keyboard conventions for moving and resizing a selection.
@@ -203,7 +220,10 @@ pub struct DesignItem<M> {
     id: DesignId,
     rect: Rect,
     min: Size,
+    parent: Option<DesignId>,
+    hidden: bool,
     locked: bool,
+    handles: bool,
     movable: bool,
     resizable: bool,
     tab_index: i32,
@@ -215,6 +235,7 @@ enum Content<M> {
     Control(Box<dyn Widget<M>>),
     Component { name: String, glyph: Option<Image> },
     Tray { name: String, glyph: Option<Image> },
+    Outline { style: OutlineStyle, label: String },
 }
 
 impl<M: 'static> fmt::Debug for DesignItem<M> {
@@ -237,7 +258,10 @@ impl<M: 'static> DesignItem<M> {
             id: id.into(),
             rect,
             min: Size::new(MIN_SIZE, MIN_SIZE),
+            parent: None,
+            hidden: false,
             locked: false,
+            handles: true,
             movable: true,
             resizable: true,
             tab_index: 0,
@@ -253,7 +277,10 @@ impl<M: 'static> DesignItem<M> {
             id: id.into(),
             rect,
             min: Size::new(32, 32),
+            parent: None,
+            hidden: false,
             locked: false,
+            handles: true,
             movable: true,
             resizable: false,
             tab_index: 0,
@@ -272,7 +299,10 @@ impl<M: 'static> DesignItem<M> {
             id: id.into(),
             rect: Rect::default(),
             min: Size::new(16, 16),
+            parent: None,
+            hidden: false,
             locked: false,
+            handles: true,
             movable: false,
             resizable: false,
             tab_index: 0,
@@ -284,10 +314,100 @@ impl<M: 'static> DesignItem<M> {
         }
     }
 
+    /// An outline item: nothing is painted but a thin outline when it is hovered or
+    /// selected (the app paints the picture into the surface background). Use
+    /// [`outline_style`](Self::outline_style) or [`area`](Self::area) for click-area
+    /// overlays.
+    pub fn outline(id: impl Into<DesignId>, rect: Rect) -> Self {
+        let mut item = Self::control(id, rect, crate::widgets::Label::new(""));
+        item.min = Size::new(MIN_SIZE, MIN_SIZE);
+        item.resizable = true;
+        item.movable = true;
+        item.content = Content::Outline {
+            style: OutlineStyle::Thin,
+            label: String::new(),
+        };
+        item
+    }
+
+    /// A click-area overlay: a translucent fill, a dashed border and a label.
+    pub fn area(id: impl Into<DesignId>, rect: Rect, label: impl Into<String>) -> Self {
+        let mut item = Self::outline(id, rect);
+        item.content = Content::Outline {
+            style: OutlineStyle::Area,
+            label: label.into(),
+        };
+        item
+    }
+
+    /// Chooses the thin or area outline style.
+    pub fn outline_style(mut self, style: OutlineStyle) -> Self {
+        if let Content::Outline { style: current, .. } = &mut self.content {
+            *current = style;
+        }
+        self
+    }
+
+    /// The label shown on an area outline.
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        if let Content::Outline { label: current, .. } = &mut self.content {
+            *current = label.into();
+        }
+        self
+    }
+
+    /// The item's outline style, if it is an outline item.
+    pub fn outline_kind(&self) -> Option<OutlineStyle> {
+        match &self.content {
+            Content::Outline { style, .. } => Some(*style),
+            _ => None,
+        }
+    }
+
+    /// Makes this item a child of `parent`: the parent's moves carry it, Esc selects the
+    /// parent, and nested hit testing picks the smallest item first.
+    pub fn parent(mut self, parent: impl Into<DesignId>) -> Self {
+        self.parent = Some(parent.into());
+        self
+    }
+
+    /// The parent item's id, if any.
+    pub fn parent_id(&self) -> Option<DesignId> {
+        self.parent
+    }
+
+    /// Hides the item: it is not painted or hit tested. It stays in the model.
+    pub fn hidden(mut self, hidden: bool) -> Self {
+        self.hidden = hidden;
+        self
+    }
+
+    /// Whether the item is hidden.
+    pub fn is_hidden(&self) -> bool {
+        self.hidden
+    }
+
+    /// Whether the item shows sizing handles when selected. `false` keeps only the
+    /// selection outline, for overlay parts such as click areas.
+    pub fn handles(mut self, handles: bool) -> Self {
+        self.handles = handles;
+        self
+    }
+
+    /// Whether the item shows handles when selected.
+    pub fn shows_handles(&self) -> bool {
+        self.handles
+    }
+
+    /// Whether the item is locked.
+    pub fn is_locked(&self) -> bool {
+        self.locked
+    }
+
     /// The small picture a component glyph or tray item shows.
     pub fn glyph(mut self, image: Image) -> Self {
         match &mut self.content {
-            Content::Control(_) => {}
+            Content::Control(_) | Content::Outline { .. } => {}
             Content::Component { glyph, .. } | Content::Tray { glyph, .. } => {
                 *glyph = Some(image);
             }
@@ -345,6 +465,10 @@ impl<M: 'static> DesignItem<M> {
             Content::Control(_) => "control",
             Content::Component { .. } => "component",
             Content::Tray { .. } => "tray",
+            Content::Outline { style, .. } => match style {
+                OutlineStyle::Thin => "outline",
+                OutlineStyle::Area => "area",
+            },
         }
     }
 }
@@ -396,6 +520,12 @@ pub enum DesignEvent {
     TabOrder(DesignId),
     /// Esc left the Tab Order view (the app also leaves it from the menu command).
     TabOrderDone,
+    /// The user changed the zoom with the wheel, Ctrl+plus/minus/0, a pinch, or a zoom
+    /// command. Carries the new whole-number zoom (1 to 8).
+    Zoom(i32),
+    /// A right click without a drag asked for a context menu. The point is in the designed
+    /// form's client coordinates, and the item is the one under the pointer, if any.
+    ContextMenu(Point, Option<DesignId>),
 }
 
 type EventHandler<M> = Box<dyn Fn(DesignEvent) -> M>;
@@ -433,6 +563,74 @@ pub struct DesignSurface<M> {
     /// The menu preview had the last press inside its bar or an open panel.
     menu_focus: bool,
     on_menu_event: Option<std::rc::Rc<dyn Fn(MenuPreviewEvent) -> M>>,
+    /// A bare form has no frame or caption: the form is just its client area.
+    bare: bool,
+    /// A picture painted behind the designed items, at the zoom with hard pixels.
+    background: Option<Image>,
+    /// Whole-number zoom, 1 to 8.
+    zoom: i32,
+    /// Whether zoom interactions (wheel, keys, pinch) are enabled. Off until `zoom` or
+    /// `set_zoom` is called, so an existing surface still lets its scroll box take the wheel.
+    zoom_enabled: bool,
+    /// Whether pan interactions and two-finger scrolling are enabled.
+    pan_enabled: bool,
+    /// The view transform's top-left: where logical (0, 0) appears in the widget.
+    view_origin: Point,
+    /// The pointer's last position in widget coordinates, for zooming at the pointer.
+    pointer: Option<Point>,
+    /// Fractional two-finger scroll left after panning.
+    scroll_rest: (f64, f64),
+    /// A right or middle button drag panning the view.
+    pan_drag: Option<PanDrag>,
+    /// The outline/area item under the pointer.
+    hovered: Option<DesignId>,
+    /// The click cycle through overlapping items at one place.
+    click_cycle: Option<ClickCycle>,
+}
+
+#[derive(Debug, Clone)]
+struct ClickCycle {
+    point: Point,
+    stack: Vec<DesignId>,
+    index: usize,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct PanDrag {
+    last: Point,
+    moved: bool,
+}
+
+/// The surface's view transform: logical surface coordinates to widget coordinates.
+#[derive(Debug, Clone, Copy)]
+struct View {
+    origin: Point,
+    zoom: i32,
+}
+
+impl View {
+    fn point(self, point: Point) -> Point {
+        Point::new(
+            self.origin.x + point.x * self.zoom,
+            self.origin.y + point.y * self.zoom,
+        )
+    }
+
+    fn rect(self, rect: Rect) -> Rect {
+        Rect::new(
+            self.origin.x + rect.x * self.zoom,
+            self.origin.y + rect.y * self.zoom,
+            rect.width * self.zoom,
+            rect.height * self.zoom,
+        )
+    }
+
+    fn logical_point(self, point: Point) -> Point {
+        Point::new(
+            (point.x - self.origin.x).div_euclid(self.zoom),
+            (point.y - self.origin.y).div_euclid(self.zoom),
+        )
+    }
 }
 
 struct DragState {
@@ -503,6 +701,17 @@ impl<M: 'static> DesignSurface<M> {
             menu_display_only: false,
             menu_focus: false,
             on_menu_event: None,
+            bare: false,
+            background: None,
+            zoom: MIN_ZOOM,
+            zoom_enabled: false,
+            pan_enabled: false,
+            view_origin: Point::default(),
+            pointer: None,
+            scroll_rest: (0.0, 0.0),
+            pan_drag: None,
+            hovered: None,
+            click_cycle: None,
         }
     }
 
@@ -593,6 +802,256 @@ impl<M: 'static> DesignSurface<M> {
     /// The designed form's client colour: the app's choice, or the theme's face colour.
     pub fn form_color_value(&self) -> Option<Color> {
         self.form_color
+    }
+
+    /// A bare form has no frame or caption: the form is just its client area at the
+    /// surface's top-left corner. Use it for picture-based screens where the app paints a
+    /// background picture and overlays items and click-area outlines.
+    pub fn bare(mut self, bare: bool) -> Self {
+        self.bare = bare;
+        self
+    }
+
+    /// Sets whether the form is bare (no frame or caption).
+    pub fn set_bare(&mut self, bare: bool) {
+        self.bare = bare;
+    }
+
+    /// Whether the form is bare.
+    pub fn is_bare(&self) -> bool {
+        self.bare
+    }
+
+    /// A picture painted behind the items at the current zoom with hard (nearest) pixels.
+    pub fn background(mut self, image: Image) -> Self {
+        self.background = Some(image);
+        self
+    }
+
+    /// Replaces or clears the background picture without sending a message.
+    pub fn set_background(&mut self, image: Option<Image>) {
+        self.background = image;
+    }
+
+    /// The background picture, if one was set.
+    pub fn background_image(&self) -> Option<&Image> {
+        self.background.as_ref()
+    }
+
+    /// The whole-number zoom (1 to 8) and enables zoom and pan interactions.
+    pub fn zoom(mut self, zoom: i32) -> Self {
+        self.set_zoom(zoom);
+        self
+    }
+
+    /// Sets the whole-number zoom (1 to 8), silently, enabling zoom and pan interactions.
+    pub fn set_zoom(&mut self, zoom: i32) {
+        self.zoom = zoom.clamp(MIN_ZOOM, MAX_ZOOM);
+        self.zoom_enabled = true;
+    }
+
+    /// The current whole-number zoom (1 to 8).
+    pub fn zoom_value(&self) -> i32 {
+        self.zoom
+    }
+
+    /// Enables or disables wheel, keyboard and pinch zooming. It is enabled by
+    /// [`zoom`](Self::zoom), [`set_zoom`](Self::set_zoom) and [`fit`](Self::fit).
+    pub fn zooming(mut self, enabled: bool) -> Self {
+        self.zoom_enabled = enabled;
+        self
+    }
+
+    /// Enables or disables wheel, keyboard and pinch zooming.
+    pub fn set_zooming(&mut self, enabled: bool) {
+        self.zoom_enabled = enabled;
+    }
+
+    /// Whether zoom interactions are enabled.
+    pub fn is_zooming(&self) -> bool {
+        self.zoom_enabled
+    }
+
+    /// Enables or disables panning with the right or middle button and two-finger scroll.
+    /// Zooming also enables panning.
+    pub fn pan(mut self, enabled: bool) -> Self {
+        self.pan_enabled = enabled;
+        self
+    }
+
+    /// Enables or disables panning.
+    pub fn set_pan(&mut self, enabled: bool) {
+        self.pan_enabled = enabled;
+    }
+
+    /// Whether panning is enabled.
+    pub fn is_panning(&self) -> bool {
+        self.pan_enabled || self.zoom_enabled
+    }
+
+    /// The view offset in widget pixels: where logical (0, 0) appears.
+    pub fn view_offset(&self) -> Point {
+        self.view_origin
+    }
+
+    /// Sets the view offset in widget pixels, without sending a message.
+    pub fn set_view_offset(&mut self, offset: Point) {
+        self.view_origin = offset;
+    }
+
+    /// Chooses the largest whole-number zoom (1 to 8) that fits the whole designed content
+    /// in the surface's current size, and centres it. Returns the new zoom. Sends nothing.
+    pub fn fit(&mut self) -> i32 {
+        let size = self.base.size();
+        let content = self.logical_content_size();
+        let zoom = (size.width / content.width.max(1))
+            .min(size.height / content.height.max(1))
+            .clamp(MIN_ZOOM, MAX_ZOOM);
+        self.zoom = zoom;
+        self.zoom_enabled = true;
+        let logical = self.logical_content_rect();
+        self.view_origin = Point::new(
+            (size.width - logical.width * zoom) / 2 - logical.x * zoom,
+            (size.height - logical.height * zoom) / 2 - logical.y * zoom,
+        );
+        zoom
+    }
+
+    /// The zoom [`fit`](Self::fit) would choose for the current size, without changing
+    /// anything.
+    pub fn fit_zoom(&self) -> i32 {
+        let size = self.base.size();
+        let content = self.logical_content_size();
+        (size.width / content.width.max(1))
+            .min(size.height / content.height.max(1))
+            .clamp(MIN_ZOOM, MAX_ZOOM)
+    }
+
+    /// Scrolls the view so `item` is centred in the surface, without sending a message.
+    /// Returns whether the item exists.
+    pub fn scroll_to(&mut self, item: impl Into<DesignId>) -> bool {
+        let id = item.into();
+        let Some(rect) = self.items.iter().find(|item| item.id == id).map(|i| i.rect) else {
+            return false;
+        };
+        let size = self.base.size();
+        let center = Point::new(rect.x + rect.width / 2, rect.y + rect.height / 2);
+        self.view_origin = Point::new(
+            size.width / 2 - center.x * self.zoom,
+            size.height / 2 - center.y * self.zoom,
+        );
+        true
+    }
+
+    /// Runs an alignment operation on the current visible, unlocked selection, returning
+    /// changes in the designed form's client coordinates without modifying the surface.
+    pub fn align_selection(&self, op: DesignAlignment) -> Vec<DesignChange> {
+        let content = self.form_content_rect();
+        let pairs: Vec<(DesignId, Rect)> = self
+            .items
+            .iter()
+            .filter(|item| {
+                !item.hidden && !item.locked && !item.is_tray() && self.selection.contains(&item.id)
+            })
+            .map(|item| (item.id, form_rect(item.rect, content)))
+            .collect();
+        let selection: Vec<DesignId> = self
+            .selection
+            .iter()
+            .copied()
+            .filter(|id| pairs.iter().any(|(item, _)| item == id))
+            .collect();
+        align_items(&pairs, &selection, op)
+    }
+
+    fn cycle_selection(&mut self, forward: bool, cx: &mut EventCx<'_, M>) {
+        let ids: Vec<DesignId> = self
+            .items
+            .iter()
+            .filter(|item| !item.hidden && !item.is_tray())
+            .map(|item| item.id)
+            .collect();
+        if ids.is_empty() {
+            return;
+        }
+        let current = self
+            .selection
+            .last()
+            .and_then(|id| ids.iter().position(|candidate| candidate == id));
+        let next = match (current, forward) {
+            (Some(index), true) => (index + 1) % ids.len(),
+            (Some(index), false) => (index + ids.len() - 1) % ids.len(),
+            (None, true) => 0,
+            (None, false) => ids.len() - 1,
+        };
+        self.selection = vec![ids[next]];
+        self.click_cycle = None;
+        let selection = self.selection.clone();
+        self.emit(DesignEvent::Select(selection), cx);
+        cx.request_redraw();
+    }
+
+    fn view(&self) -> View {
+        View {
+            origin: self.view_origin,
+            zoom: self.zoom,
+        }
+    }
+
+    /// The logical extent of the designed content before zoom: the form and frame with
+    /// margins, or a bare form's client area.
+    fn logical_content_rect(&self) -> Rect {
+        let size = self.logical_content_size();
+        Rect::new(0, 0, size.width, size.height)
+    }
+
+    fn logical_content_size(&self) -> Size {
+        if self.bare {
+            return Size::new(self.form.width.max(1), self.form.height.max(1));
+        }
+        let client = self.form_client_rect();
+        let tray = if self.tray_shown() {
+            TRAY_GAP + TRAY_HEIGHT
+        } else {
+            0
+        };
+        Size::new(
+            client.right() + MARGIN + FRAME_SIDE,
+            client.bottom() + MARGIN + FRAME_BOTTOM + tray,
+        )
+    }
+
+    fn zoom_at(&mut self, zoom: i32, anchor: Point) -> bool {
+        let next = zoom.clamp(MIN_ZOOM, MAX_ZOOM);
+        if next == self.zoom {
+            return false;
+        }
+        // Keep the logical point under `anchor` fixed.
+        let old = self.view();
+        let logical = old.logical_point(anchor);
+        self.zoom = next;
+        self.zoom_enabled = true;
+        self.view_origin = Point::new(anchor.x - logical.x * next, anchor.y - logical.y * next);
+        true
+    }
+
+    fn zoom_by_user(&mut self, zoom: i32, anchor: Point, cx: &mut EventCx<'_, M>) {
+        if self.zoom_at(zoom, anchor) {
+            self.emit(DesignEvent::Zoom(self.zoom), cx);
+            cx.request_redraw();
+        }
+    }
+
+    fn pan_by_user(&mut self, dx: i32, dy: i32, cx: &mut EventCx<'_, M>) {
+        if dx == 0 && dy == 0 {
+            return;
+        }
+        if cx.can_scroll_parent() {
+            cx.scroll_parent_by(dx, dy);
+        } else {
+            self.view_origin = self.view_origin + Point::new(dx, dy);
+        }
+        cx.request_redraw();
     }
 
     /// The grid step in pixels; `None` hides the dots (snapping still uses the last step).
@@ -765,6 +1224,9 @@ impl<M: 'static> DesignSurface<M> {
     /// fixed across themes so the app's Left/Top values never move when the theme changes;
     /// the real frame is drawn around it.
     pub fn form_client_origin(&self) -> Point {
+        if self.bare {
+            return Point::new(0, self.effective_menu_bar_height());
+        }
         Point::new(
             MARGIN + FRAME_SIDE,
             MARGIN + FRAME_TOP + self.effective_menu_bar_height(),
@@ -774,6 +1236,9 @@ impl<M: 'static> DesignSurface<M> {
     /// The designed form's frame client rectangle, in surface coordinates. It includes the
     /// menu bar; controls live in [`form_content_rect`](Self::form_content_rect).
     pub fn form_client_rect(&self) -> Rect {
+        if self.bare {
+            return Rect::new(0, 0, self.form.width.max(1), self.form.height.max(1));
+        }
         Rect::new(
             MARGIN + FRAME_SIDE,
             MARGIN + FRAME_TOP,
@@ -796,7 +1261,7 @@ impl<M: 'static> DesignSurface<M> {
 
     /// The component-tray strip, when it is shown.
     pub fn tray_rect(&self) -> Option<Rect> {
-        if !self.tray_shown() {
+        if self.bare || !self.tray_shown() {
             return None;
         }
         let client = self.form_client_rect();
@@ -811,16 +1276,8 @@ impl<M: 'static> DesignSurface<M> {
     /// The size the surface wants for its form, margins and tray; `auto_size(true)` gives the
     /// surface this size.
     pub fn content_size(&self) -> Size {
-        let client = self.form_client_rect();
-        let tray = if self.tray_shown() {
-            TRAY_GAP + TRAY_HEIGHT
-        } else {
-            0
-        };
-        Size::new(
-            client.right() + MARGIN + FRAME_SIDE,
-            client.bottom() + MARGIN + FRAME_BOTTOM + tray,
-        )
+        let size = self.logical_content_size();
+        Size::new(size.width * self.zoom, size.height * self.zoom)
     }
 
     /// Sends every user action as a [`DesignEvent`].
@@ -953,6 +1410,19 @@ impl<M: 'static> DesignSurface<M> {
         }
     }
 
+    fn logical_point(&self, point: Point) -> Point {
+        self.view().logical_point(point)
+    }
+
+    fn screen_rect(&self, rect: Rect) -> Rect {
+        self.view().rect(rect)
+    }
+
+    fn form_point(&self, logical: Point) -> Point {
+        let content = self.form_content_rect();
+        Point::new(logical.x - content.x, logical.y - content.y)
+    }
+
     fn grid_origin(&self) -> Point {
         let client = self.form_content_rect();
         Point::new(client.x + GRID_INSET, client.y + GRID_INSET)
@@ -969,11 +1439,74 @@ impl<M: 'static> DesignSurface<M> {
         origin + ((value - origin) as f64 / self.grid as f64).round() as i32 * self.grid
     }
 
-    fn item_at(&self, point: Point) -> Option<&DesignItem<M>> {
-        self.items
+    /// Every visible item under `point`, topmost smallest first: nested children beat their
+    /// parents, and later items beat earlier ones of the same size.
+    fn items_at(&self, point: Point) -> Vec<&DesignItem<M>> {
+        let mut hits: Vec<(usize, &DesignItem<M>)> = self
+            .items
             .iter()
-            .rev()
-            .find(|item| item.rect.contains(point))
+            .enumerate()
+            .filter(|(_, item)| !item.hidden && self.hit_rect(item).contains(point))
+            .collect();
+        hits.sort_by_key(|(index, item)| {
+            let area = i64::from(item.rect.width.max(1)) * i64::from(item.rect.height.max(1));
+            (area, usize::MAX - *index)
+        });
+        hits.into_iter().map(|(_, item)| item).collect()
+    }
+
+    /// The rectangle an item is hit tested by: components are their 32×32 glyph.
+    fn hit_rect(&self, item: &DesignItem<M>) -> Rect {
+        if matches!(item.content, Content::Component { .. }) {
+            Rect::new(item.rect.x, item.rect.y, 32, 32)
+        } else {
+            item.rect
+        }
+    }
+
+    fn item_at(&self, point: Point) -> Option<&DesignItem<M>> {
+        self.items_at(point).into_iter().next()
+    }
+
+    fn descendant_ids(&self, id: DesignId) -> Vec<DesignId> {
+        let mut out = Vec::new();
+        let mut queue = vec![id];
+        while let Some(current) = queue.pop() {
+            for item in &self.items {
+                if item.parent == Some(current) && !out.contains(&item.id) && item.id != id {
+                    out.push(item.id);
+                    queue.push(item.id);
+                }
+            }
+        }
+        out
+    }
+
+    /// The ids moved with a drag of the selected items: each selected item and its
+    /// descendants, in item order, skipping locked and tray items.
+    fn drag_origin_ids(&self) -> Vec<DesignId> {
+        let mut ids = Vec::new();
+        for item in &self.items {
+            if self.selection.contains(&item.id) && item.movable && !item.locked && !item.is_tray()
+            {
+                if !ids.contains(&item.id) {
+                    ids.push(item.id);
+                }
+                for child in self.descendant_ids(item.id) {
+                    if !ids.contains(&child) {
+                        ids.push(child);
+                    }
+                }
+            }
+        }
+        ids.into_iter()
+            .filter(|id| {
+                self.items
+                    .iter()
+                    .find(|item| item.id == *id)
+                    .is_some_and(|item| item.movable && !item.locked && !item.is_tray())
+            })
+            .collect()
     }
 
     /// The eight handle rectangles of `rect`, in painting order.
@@ -1031,7 +1564,8 @@ impl<M: 'static> DesignSurface<M> {
         ]
     }
 
-    /// A handle under `point`, when exactly one resizable item is selected.
+    /// A handle under `point` (widget coordinates), when exactly one resizable item is
+    /// selected. Handles keep their screen size at every zoom.
     fn handle_at(&self, point: Point) -> Option<(DesignId, Handle)> {
         if self.selection.len() != 1 {
             return None;
@@ -1041,7 +1575,8 @@ impl<M: 'static> DesignSurface<M> {
         if !item.resizable || item.locked || item.is_tray() {
             return None;
         }
-        Self::handle_rects(item.rect)
+        let rect = self.screen_rect(item.rect);
+        Self::handle_rects(rect)
             .into_iter()
             .find(|(_, rect)| rect.inset(-HANDLE_SLOP).contains(point))
             .map(|(handle, _)| (id, handle))
@@ -1050,11 +1585,23 @@ impl<M: 'static> DesignSurface<M> {
     fn selected_items(&self) -> impl Iterator<Item = &DesignItem<M>> {
         self.items
             .iter()
-            .filter(|item| self.selection.contains(&item.id))
+            .filter(|item| !item.hidden && self.selection.contains(&item.id))
     }
 
     fn pointer_down(&mut self, event: &PointerEvent, cx: &mut EventCx<'_, M>) {
-        let point = event.position;
+        let screen = event.position;
+        self.pointer = Some(screen);
+        if matches!(
+            event.button,
+            crate::input::MouseButton::Right | crate::input::MouseButton::Middle
+        ) {
+            self.pan_drag = Some(PanDrag {
+                last: screen,
+                moved: false,
+            });
+            return;
+        }
+        let point = self.logical_point(screen);
         let client = self.form_content_rect();
         let frame_client = self.form_client_rect();
         let modifiers = event.shift || event.ctrl;
@@ -1108,7 +1655,7 @@ impl<M: 'static> DesignSurface<M> {
             return;
         }
 
-        if let Some((id, handle)) = self.handle_at(point) {
+        if let Some((id, handle)) = self.handle_at(screen) {
             let rect = self
                 .items
                 .iter()
@@ -1129,7 +1676,39 @@ impl<M: 'static> DesignSurface<M> {
             return;
         }
 
-        if let Some(id) = self.item_at(point).map(|item| item.id) {
+        // Nested items: the topmost smallest item is hit first. A second single click at
+        // the same place (or Alt+click) cycles to the item below it.
+        let stack: Vec<DesignId> = self.items_at(point).iter().map(|item| item.id).collect();
+        if !stack.is_empty() {
+            let id = if event.clicks >= 2 {
+                self.click_cycle = None;
+                stack[0]
+            } else {
+                let same_place = self.click_cycle.as_ref().is_some_and(|cycle| {
+                    (screen.x - cycle.point.x).abs() <= 2
+                        && (screen.y - cycle.point.y).abs() <= 2
+                        && cycle.stack == stack
+                });
+                let index = if event.alt {
+                    stack
+                        .iter()
+                        .rposition(|id| self.selection.contains(id))
+                        .map_or(1.min(stack.len() - 1), |index| {
+                            (index + 1).min(stack.len() - 1)
+                        })
+                } else if same_place {
+                    let next = self.click_cycle.as_ref().map_or(0, |cycle| cycle.index + 1);
+                    next.min(stack.len() - 1)
+                } else {
+                    0
+                };
+                self.click_cycle = Some(ClickCycle {
+                    point: screen,
+                    stack: stack.clone(),
+                    index,
+                });
+                stack[index]
+            };
             if event.clicks >= 2 {
                 self.emit(DesignEvent::Activate(vec![id]), cx);
             }
@@ -1142,7 +1721,7 @@ impl<M: 'static> DesignSurface<M> {
                     self.selection.push(id);
                     changed = true;
                 }
-            } else if !self.selection.contains(&id) {
+            } else if !self.selection.contains(&id) || event.alt {
                 self.selection = vec![id];
                 changed = true;
             }
@@ -1152,9 +1731,14 @@ impl<M: 'static> DesignSurface<M> {
             }
             if self.selection.contains(&id) {
                 let origin: Vec<(DesignId, Rect)> = self
-                    .selected_items()
-                    .filter(|item| item.movable && !item.locked && !item.is_tray())
-                    .map(|item| (item.id, item.rect))
+                    .drag_origin_ids()
+                    .into_iter()
+                    .filter_map(|id| {
+                        self.items
+                            .iter()
+                            .find(|item| item.id == id)
+                            .map(|item| (id, item.rect))
+                    })
                     .collect();
                 if !origin.is_empty() {
                     self.drag = Some(DragState {
@@ -1173,6 +1757,7 @@ impl<M: 'static> DesignSurface<M> {
             }
             return;
         }
+        self.click_cycle = None;
 
         // The workspace around the form is part of the surface too: a click there selects
         // the form (an empty selection), and a drag from it can marquee across the form.
@@ -1201,7 +1786,30 @@ impl<M: 'static> DesignSurface<M> {
     }
 
     fn pointer_move(&mut self, event: &PointerEvent, cx: &mut EventCx<'_, M>) {
-        let point = event.position;
+        let screen = event.position;
+        self.pointer = Some(screen);
+        let logical_hover = self.logical_point(screen);
+        let hovered = self.item_at(logical_hover).map(|item| item.id);
+        if hovered != self.hovered {
+            self.hovered = hovered;
+            cx.request_redraw();
+        }
+        if let Some(mut pan) = self.pan_drag.take() {
+            let delta = screen - pan.last;
+            pan.last = screen;
+            if delta != Point::default() {
+                pan.moved = true;
+                if cx.can_scroll_parent() {
+                    cx.scroll_parent_by(delta.x, delta.y);
+                } else {
+                    self.view_origin = self.view_origin + delta;
+                }
+                cx.request_redraw();
+            }
+            self.pan_drag = Some(pan);
+            return;
+        }
+        let point = self.logical_point(screen);
         let Some(mut drag) = self.drag.take() else {
             return;
         };
@@ -1227,7 +1835,9 @@ impl<M: 'static> DesignSurface<M> {
                     let others: Vec<Rect> = self
                         .items
                         .iter()
-                        .filter(|item| !self.selection.contains(&item.id) && !item.is_tray())
+                        .filter(|item| {
+                            !item.hidden && !self.selection.contains(&item.id) && !item.is_tray()
+                        })
                         .map(|item| item.rect)
                         .collect();
                     let moved = primary_rect.translate(Point::new(dx, dy));
@@ -1307,6 +1917,15 @@ impl<M: 'static> DesignSurface<M> {
     }
 
     fn pointer_up(&mut self, event: &PointerEvent, cx: &mut EventCx<'_, M>) {
+        self.pointer = Some(event.position);
+        if let Some(pan) = self.pan_drag.take() {
+            if pan.moved {
+                cx.request_redraw();
+            }
+            return;
+        }
+        let screen = event.position;
+        let logical = self.logical_point(screen);
         let Some(drag) = self.drag.take() else {
             return;
         };
@@ -1316,7 +1935,7 @@ impl<M: 'static> DesignSurface<M> {
                 let mut rect = drag.preview_rect;
                 let clicked = rect.width <= 2 && rect.height <= 2;
                 if clicked {
-                    let at = self.snap_point(event.position);
+                    let at = self.snap_point(logical);
                     rect = Rect::new(
                         at.x,
                         at.y,
@@ -1345,7 +1964,13 @@ impl<M: 'static> DesignSurface<M> {
                 let band = drag.preview_rect;
                 let mut selection = drag.base;
                 for item in &self.items {
-                    if intersects(item.rect, band) && !selection.contains(&item.id) {
+                    let rect = item.rect;
+                    let fully_inside = !item.hidden
+                        && band.x <= rect.x
+                        && band.y <= rect.y
+                        && rect.right() <= band.right()
+                        && rect.bottom() <= band.bottom();
+                    if fully_inside && !selection.contains(&item.id) {
                         selection.push(item.id);
                     }
                 }
@@ -1461,12 +2086,9 @@ impl<M: 'static> DesignSurface<M> {
 
     fn move_selection(&mut self, dx: i32, dy: i32, cx: &mut EventCx<'_, M>) {
         let client = self.form_content_rect();
+        let ids = self.drag_origin_ids();
         let mut changes = Vec::new();
-        for item in self
-            .items
-            .iter_mut()
-            .filter(|item| self.selection.contains(&item.id))
-        {
+        for item in self.items.iter_mut().filter(|item| ids.contains(&item.id)) {
             if !item.movable || item.locked || item.is_tray() {
                 continue;
             }
@@ -1530,6 +2152,10 @@ impl<M: 'static> DesignSurface<M> {
         if !event.pressed {
             return true;
         }
+        if event.key == Key::Tab {
+            self.cycle_selection(!event.modifiers.shift, cx);
+            return true;
+        }
         if event.key == Key::Escape {
             if self.tab_order {
                 self.tab_order = false;
@@ -1538,6 +2164,21 @@ impl<M: 'static> DesignSurface<M> {
                 return true;
             }
             if self.drag.take().is_some() {
+                cx.request_redraw();
+                return true;
+            }
+            if let Some(primary) = self.selection.last().copied() {
+                let parent = self
+                    .items
+                    .iter()
+                    .find(|item| item.id == primary)
+                    .and_then(|item| item.parent);
+                self.selection = parent
+                    .filter(|id| self.items.iter().any(|item| item.id == *id))
+                    .map_or_else(Vec::new, |id| vec![id]);
+                self.click_cycle = None;
+                let selection = self.selection.clone();
+                self.emit(DesignEvent::Select(selection), cx);
                 cx.request_redraw();
                 return true;
             }
@@ -1553,6 +2194,26 @@ impl<M: 'static> DesignSurface<M> {
             }
             return true;
         }
+        let m = event.modifiers;
+        if m.ctrl && !m.alt && !m.logo {
+            let size = self.base.size();
+            let anchor = Point::new(size.width / 2, size.height / 2);
+            match event.key {
+                Key::Char('+' | '=') => {
+                    self.zoom_by_user(self.zoom + 1, anchor, cx);
+                    return true;
+                }
+                Key::Char('-') => {
+                    self.zoom_by_user(self.zoom - 1, anchor, cx);
+                    return true;
+                }
+                Key::Char('0') => {
+                    self.zoom_by_user(MIN_ZOOM, anchor, cx);
+                    return true;
+                }
+                _ => {}
+            }
+        }
         let (dx, dy) = match event.key {
             Key::Left => (-1, 0),
             Key::Right => (1, 0),
@@ -1560,7 +2221,6 @@ impl<M: 'static> DesignSurface<M> {
             Key::Down => (0, 1),
             _ => return false,
         };
-        let m = event.modifiers;
         let step = match self.keyboard {
             DesignKeyboard::Vcl => {
                 if m.ctrl && m.shift {
@@ -1592,14 +2252,19 @@ impl<M: 'static> DesignSurface<M> {
         true
     }
 
-    fn paint_form(&self, cx: &mut PaintCx<'_>, origin: Point) {
+    fn paint_form(&self, cx: &mut PaintCx<'_>) {
+        let client_rect = self.form_client_rect();
+        if self.bare {
+            let face = self.form_color.unwrap_or(cx.scheme.button_face);
+            cx.list().fill_rect(client_rect, face);
+            self.paint_background(cx);
+            return;
+        }
         // The designed form is painted with the same frame as a real window in the active
         // theme: the client stays at a fixed place, so the outer frame grows around it with
         // Classic's 3 px/18 px frame or XP/Vista's measured caption and border.
-        let logical_client = self.form_client_rect();
-        let client = logical_client.translate(origin);
         let sizes = FrameSizes::resolve(cx.scheme, cx.theme);
-        let outer = sizes.outer_for_client(client);
+        let outer = sizes.outer_for_client(client_rect);
         let mut layout = FrameLayout::new(outer, WindowState::Normal, &sizes, self.frame_style);
         if let Some(buttons) = self.caption_buttons {
             layout.set_caption_buttons(&sizes, buttons);
@@ -1619,27 +2284,65 @@ impl<M: 'static> DesignSurface<M> {
         );
         let client = layout.client;
         let face = self.form_color.unwrap_or(cx.scheme.button_face);
-        // CB5 draws the design dots black; the archived captures quantise them to a near
-        // black (see the measurement notes). `button_text` is black in every scheme, and is
-        // the theme's text colour if a scheme changes it.
-        let dot = cx.scheme.button_text;
-        let highlight = cx.scheme.highlight;
         cx.list().fill_rect(client, face);
-        if self.show_grid && self.grid > 0 {
-            let grid_origin = self.grid_origin() + origin;
-            let mut y = grid_origin.y;
-            while y < client.bottom() {
-                let mut x = grid_origin.x;
-                while x < client.right() {
-                    cx.list().fill_rect(Rect::new(x, y, 1, 1), dot);
-                    x += self.grid;
-                }
-                y += self.grid;
+        self.paint_background(cx);
+    }
+
+    fn paint_background(&self, cx: &mut PaintCx<'_>) {
+        let Some(image) = &self.background else {
+            return;
+        };
+        let client = self.form_client_rect();
+        let source = Rect::from_origin_size(Point::default(), image.size());
+        let dest = Rect::from_origin_size(client.origin(), image.size());
+        cx.list().push_clip(client);
+        cx.image_part(dest, image, source, Color::rgb(0xffffff));
+        cx.list().pop_clip();
+    }
+
+    fn paint_grid(&self, cx: &mut PaintCx<'_>, view: View) {
+        if !self.show_grid || self.grid <= 0 {
+            return;
+        }
+        let content = view.rect(self.form_content_rect());
+        let face = self.form_color.unwrap_or(cx.scheme.button_face);
+        // The design dots stay one screen pixel at every zoom, spaced by the grid times
+        // the zoom.
+        let origin = view.point(self.grid_origin());
+        let step = (self.grid * view.zoom).max(1);
+        let dot = cx.scheme.button_text;
+        cx.list().push_clip(content);
+        if view.zoom >= PIXEL_GRID_ZOOM {
+            // The one-pixel grid: one faint screen-pixel line at every logical pixel boundary.
+            let line = Color::new(
+                face.r / 2 + dot.r / 2,
+                face.g / 2 + dot.g / 2,
+                face.b / 2 + dot.b / 2,
+                110,
+            );
+            let mut y = content.y;
+            while y < content.bottom() {
+                cx.list()
+                    .fill_rect(Rect::new(content.x, y, content.width, 1), line);
+                y += view.zoom;
+            }
+            let mut x = content.x;
+            while x < content.right() {
+                cx.list()
+                    .fill_rect(Rect::new(x, content.y, 1, content.height), line);
+                x += view.zoom;
             }
         }
-        if self.selection.is_empty() {
-            cx.frame_rect(client.inset(1), highlight);
+        let mut y = origin.y;
+        while y < content.bottom() {
+            let mut x = origin.x;
+            while x < content.right() {
+                cx.list().fill_rect(Rect::new(x, y, 1, 1), dot);
+                x += step;
+            }
+            y += step;
         }
+        cx.list().pop_clip();
     }
 
     fn paint_generic_glyph(&self, cx: &mut PaintCx<'_>, rect: Rect) {
@@ -1653,10 +2356,10 @@ impl<M: 'static> DesignSurface<M> {
             .fill_rect(Rect::new(inset.x + 2, inset.y + 2, 3, 3), s.highlight);
     }
 
-    fn paint_item(&self, cx: &mut PaintCx<'_>, item: &DesignItem<M>, origin: Point) {
+    fn paint_item(&self, cx: &mut PaintCx<'_>, item: &DesignItem<M>) {
         match &item.content {
             Content::Control(widget) => {
-                let rect = item.rect.translate(origin);
+                let rect = item.rect;
                 cx.rect = rect;
                 cx.focused = false;
                 cx.is_default = false;
@@ -1670,7 +2373,7 @@ impl<M: 'static> DesignSurface<M> {
                 cx.list().pop_clip();
             }
             Content::Component { name, glyph } => {
-                let base = item.rect.translate(origin);
+                let base = item.rect;
                 let icon = Rect::new(base.x, base.y, 32, 32);
                 match glyph {
                     Some(image) => {
@@ -1691,7 +2394,7 @@ impl<M: 'static> DesignSurface<M> {
                 );
             }
             Content::Tray { glyph, .. } => {
-                let rect = item.rect.translate(origin);
+                let rect = item.rect;
                 match glyph {
                     Some(image) => {
                         let source = Rect::from_origin_size(Point::default(), image.size());
@@ -1700,20 +2403,78 @@ impl<M: 'static> DesignSurface<M> {
                     None => self.paint_generic_glyph(cx, rect),
                 }
             }
+            Content::Outline { .. } => {}
         }
     }
 
-    fn paint_selection(&self, cx: &mut PaintCx<'_>, origin: Point) {
+    /// Outlines and click-area overlays, drawn in screen pixels after the zoomed content
+    /// so borders, dashes and labels keep their size at every zoom.
+    fn paint_outlines(&self, cx: &mut PaintCx<'_>, view: View) {
+        let style = cx.ui_style();
+        for item in &self.items {
+            if item.hidden {
+                continue;
+            }
+            let Content::Outline { style: kind, label } = &item.content else {
+                continue;
+            };
+            let rect = view.rect(item.rect);
+            match kind {
+                OutlineStyle::Thin => {
+                    if self.hovered == Some(item.id) || self.selection.contains(&item.id) {
+                        cx.frame_rect(rect, cx.scheme.highlight);
+                    }
+                }
+                OutlineStyle::Area => {
+                    let highlight = cx.scheme.highlight;
+                    cx.list()
+                        .fill_rect(rect, Color::new(highlight.r, highlight.g, highlight.b, 48));
+                    dashed_frame(cx, rect, cx.scheme.highlight);
+                    if !label.is_empty() {
+                        let line = crate::text::measure(cx.text.font, "Ag", style)
+                            .height
+                            .max(1);
+                        let font = cx.text.font;
+                        let text =
+                            crate::text::ellipsize(font, label, (rect.width - 4).max(0), style);
+                        let width = cx.measure(&text, style).width;
+                        let label_rect = Rect::new(
+                            rect.x + 1,
+                            rect.y + 1,
+                            (width + 4).min((rect.width - 2).max(1)),
+                            line + 2,
+                        );
+                        let back = cx.scheme.info_background;
+                        cx.list().fill_rect(label_rect, back);
+                        cx.list().push_clip(label_rect);
+                        cx.text(
+                            Point::new(label_rect.x + 2, label_rect.y + 1),
+                            &text,
+                            cx.scheme.info_text,
+                            style,
+                            None,
+                        );
+                        cx.list().pop_clip();
+                    }
+                }
+            }
+        }
+    }
+
+    fn paint_selection(&self, cx: &mut PaintCx<'_>, view: View) {
         let multiple = self.selection.len() > 1;
         let primary = self.selection.last().copied();
         for item in self.selected_items() {
             let is_primary = primary == Some(item.id);
             let rect = if matches!(item.content, Content::Component { .. }) {
-                Rect::new(item.rect.x, item.rect.y, 32, 32).translate(origin)
+                view.rect(Rect::new(item.rect.x, item.rect.y, 32, 32))
             } else {
-                item.rect.translate(origin)
+                view.rect(item.rect)
             };
             dotted_rect(cx, rect.inset(-1), cx.scheme.highlight);
+            if !item.handles {
+                continue;
+            }
             if item.is_tray() {
                 for corner in Self::corner_rects(rect) {
                     self.paint_handle(cx, corner, is_primary, true);
@@ -1746,14 +2507,18 @@ impl<M: 'static> DesignSurface<M> {
                 }
             }
         }
+        if self.selection.is_empty() {
+            let client = view.rect(self.form_client_rect());
+            cx.frame_rect(client.inset(1), cx.scheme.highlight);
+        }
     }
 
     /// The VS.NET Tab Order view: a small box in each control's top-left corner with its
     /// `TabIndex`. An unassigned control keeps the blue box and white number; an assigned one
     /// turns white with a black number and border.
-    fn paint_tab_order(&self, cx: &mut PaintCx<'_>, origin: Point) {
+    fn paint_tab_order(&self, cx: &mut PaintCx<'_>, view: View) {
         let style = cx.ui_style();
-        let content = self.form_content_rect().translate(origin);
+        let content = view.rect(self.form_content_rect());
         // Two digits stay readable: the minimum width is "00" plus ~2 px of padding on each
         // side. A box near the form's right or bottom edge slides inside the client.
         let two_digits = cx.measure("00", style).width + 4;
@@ -1761,7 +2526,7 @@ impl<M: 'static> DesignSurface<M> {
             if !matches!(item.content, Content::Control(_)) {
                 continue;
             }
-            let rect = item.rect.translate(origin);
+            let rect = view.rect(item.rect);
             let label = item.tab_index.to_string();
             let text_width = cx.measure(&label, style).width;
             let box_rect = tab_box_rect(rect, text_width, two_digits, content);
@@ -1828,48 +2593,95 @@ impl<M: 'static> DesignSurface<M> {
         }
     }
 
-    fn paint_drag(&self, cx: &mut PaintCx<'_>, origin: Point) {
+    fn paint_drag(&self, cx: &mut PaintCx<'_>, view: View) {
         let Some(drag) = &self.drag else {
             return;
         };
         match drag.kind {
             DragKind::Band | DragKind::Create => {
-                dotted_rect(
-                    cx,
-                    drag.preview_rect.translate(origin),
-                    cx.scheme.window_text,
-                );
+                dotted_rect(cx, view.rect(drag.preview_rect), cx.scheme.window_text);
             }
             DragKind::Move => {
                 for (_, rect) in &drag.preview {
-                    dotted_rect(cx, rect.translate(origin), cx.scheme.window_text);
+                    dotted_rect(cx, view.rect(*rect), cx.scheme.window_text);
                 }
             }
             DragKind::Resize(_) => {
-                dotted_rect(
-                    cx,
-                    drag.preview_rect.translate(origin),
-                    cx.scheme.window_text,
-                );
+                dotted_rect(cx, view.rect(drag.preview_rect), cx.scheme.window_text);
             }
         }
         if self.guides {
-            let client = self.form_content_rect().translate(origin);
+            let client = view.rect(self.form_content_rect());
             if let Some(x) = drag.guide_x {
+                let at = view.point(Point::new(x, 0)).x;
                 dotted_line(
                     cx,
-                    Point::new(x + origin.x, client.y),
-                    Point::new(x + origin.x, client.bottom()),
+                    Point::new(at, client.y),
+                    Point::new(at, client.bottom()),
                 );
             }
             if let Some(y) = drag.guide_y {
-                dotted_line(
-                    cx,
-                    Point::new(client.x, y + origin.y),
-                    Point::new(client.right(), y + origin.y),
-                );
+                let at = view.point(Point::new(0, y)).y;
+                dotted_line(cx, Point::new(client.x, at), Point::new(client.right(), at));
             }
         }
+        let rect = match drag.kind {
+            DragKind::Band => return,
+            DragKind::Move => drag
+                .preview
+                .iter()
+                .find(|(id, _)| *id == drag.primary)
+                .map_or(drag.preview_rect, |(_, rect)| *rect),
+            DragKind::Resize(_) | DragKind::Create => drag.preview_rect,
+        };
+        let content = self.form_content_rect();
+        let local = Rect::new(
+            rect.x - content.x,
+            rect.y - content.y,
+            rect.width,
+            rect.height,
+        );
+        let text = format!(
+            "{}, {}   {} x {}",
+            local.x, local.y, local.width, local.height
+        );
+        let style = cx.ui_style();
+        let line = cx.measure(&text, style);
+        let screen_origin = view.origin - self.view_origin;
+        let pointer = self
+            .pointer
+            .unwrap_or_else(|| view.point(drag.last) - screen_origin);
+        let size = self.base.size();
+        let local_box = Rect::new(
+            pointer.x + 14,
+            pointer.y + 18,
+            line.width + 8,
+            line.height + 4,
+        );
+        let local_box = Rect::new(
+            local_box
+                .x
+                .min((size.width - local_box.width - 2).max(0))
+                .max(0),
+            local_box
+                .y
+                .min((size.height - local_box.height - 2).max(0))
+                .max(0),
+            local_box.width,
+            local_box.height,
+        );
+        let box_rect = local_box.translate(screen_origin);
+        let back = cx.scheme.info_background;
+        let frame_color = cx.scheme.window_frame;
+        cx.list().fill_rect(box_rect, back);
+        cx.frame_rect(box_rect, frame_color);
+        cx.text(
+            Point::new(box_rect.x + 4, box_rect.y + 2),
+            &text,
+            cx.scheme.info_text,
+            style,
+            None,
+        );
     }
 }
 
@@ -1883,6 +2695,34 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
     }
 
     fn accessible(&self) -> Accessible {
+        let names: Vec<String> = self
+            .selection
+            .iter()
+            .filter_map(|id| self.items.iter().find(|item| item.id == *id))
+            .map(|item| match &item.content {
+                Content::Component { name, .. } | Content::Tray { name, .. } => name.clone(),
+                Content::Control(widget) => {
+                    let info = widget.accessible_info();
+                    if info.name.is_empty() {
+                        widget.base().hint.clone()
+                    } else {
+                        info.name
+                    }
+                }
+                Content::Outline { label, .. } => {
+                    if label.is_empty() {
+                        "Outline".to_owned()
+                    } else {
+                        label.clone()
+                    }
+                }
+            })
+            .collect();
+        let value = if names.is_empty() {
+            format!("{} selected", self.selection.len())
+        } else {
+            format!("{} selected: {}", self.selection.len(), names.join(", "))
+        };
         Accessible {
             role: Role::DesignSurface,
             name: if self.caption.is_empty() {
@@ -1890,7 +2730,7 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
             } else {
                 self.caption.clone()
             },
-            value: Some(format!("{} selected", self.selection.len())),
+            value: Some(value),
             checked: None,
             description: None,
         }
@@ -1900,9 +2740,14 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
         true
     }
 
+    fn takes_tab(&self, _shift: bool) -> bool {
+        true
+    }
+
     fn wants(&self) -> Wants {
         Wants {
             arrows: true,
+            tabs: true,
             chars: self.menu_focus,
             // The surface handles Esc itself (cancelling a drag, leaving the Tab Order
             // view) instead of a dialog's cancel button taking it, and keeps default-button
@@ -1913,6 +2758,17 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
         }
     }
 
+    fn context_menu(&mut self, at: Point, cx: &mut EventCx<'_, M>) -> bool {
+        let logical = self.logical_point(at);
+        let item = self.item_at(logical).map(|item| item.id);
+        let point = self.form_point(logical);
+        if self.on_event.is_none() {
+            return false;
+        }
+        self.emit(DesignEvent::ContextMenu(point, item), cx);
+        true
+    }
+
     fn hint_at(
         &self,
         point: Point,
@@ -1921,6 +2777,7 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
         _metrics: &crate::theme::ThemeMetrics,
         _command_bar: crate::command_bar::CommandBarStyle,
     ) -> Option<&str> {
+        let point = self.logical_point(point);
         let item = self
             .items
             .iter()
@@ -1932,6 +2789,7 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
                 let hint = &widget.base().hint;
                 (!hint.is_empty()).then_some(hint.as_str())
             }
+            Content::Outline { label, .. } => (!label.is_empty()).then_some(label.as_str()),
         }
     }
 
@@ -1956,20 +2814,27 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
     fn paint(&self, cx: &mut PaintCx<'_>) {
         let area = cx.rect;
         let origin = area.origin();
+        let view = View {
+            origin: origin + self.view_origin,
+            zoom: self.zoom,
+        };
         cx.list().push_clip(area);
         let workspace = cx.scheme.app_workspace;
         cx.list().fill_rect(area, workspace);
-        self.paint_form(cx, origin);
-        let content = self.form_content_rect().translate(origin);
+        cx.list().push_zoom(view.origin, view.zoom);
+        self.paint_form(cx);
+        cx.list().pop_zoom();
+        self.paint_grid(cx, view);
+        cx.list().push_zoom(view.origin, view.zoom);
+        let content = self.form_content_rect();
         cx.list().push_clip(content);
         for item in &self.items {
             if !item.is_tray() {
-                self.paint_item(cx, item, origin);
+                self.paint_item(cx, item);
             }
         }
         cx.list().pop_clip();
         if let Some(tray) = self.tray_rect() {
-            let tray = tray.translate(origin);
             let face = cx.scheme.button_face;
             let shadow = cx.scheme.button_shadow;
             let highlight = cx.scheme.button_highlight;
@@ -1980,10 +2845,10 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
                 .fill_rect(Rect::new(tray.x, tray.y + 1, tray.width, 1), highlight);
         }
         for item in self.items.iter().filter(|item| item.is_tray()) {
-            self.paint_item(cx, item, origin);
+            self.paint_item(cx, item);
         }
         if let Some(preview) = &self.menu {
-            let client = self.form_client_rect().translate(origin);
+            let client = self.form_client_rect();
             cx.list().push_clip(client);
             let widget_rect = cx.rect;
             cx.rect = client;
@@ -1992,13 +2857,82 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
             cx.rect = widget_rect;
             cx.list().pop_clip();
         }
+        cx.list().pop_zoom();
+        self.paint_outlines(cx, view);
         if self.tab_order {
-            self.paint_tab_order(cx, origin);
+            self.paint_tab_order(cx, view);
         } else {
-            self.paint_selection(cx, origin);
+            self.paint_selection(cx, view);
         }
-        self.paint_drag(cx, origin);
+        self.paint_drag(cx, view);
+        if cx.focused && cx.show_focus {
+            cx.focus_rect(area.inset(1));
+        }
         cx.list().pop_clip();
+    }
+
+    fn wheel(&mut self, event: crate::widget::WheelEvent, cx: &mut EventCx<'_, M>) -> bool {
+        if !self.zoom_enabled {
+            return false;
+        }
+        if event.horizontal {
+            let step = event.lines * 24;
+            self.pan_by_user(-step, 0, cx);
+            return true;
+        }
+        if event.lines == 0 {
+            return true;
+        }
+        let anchor = self.pointer.unwrap_or_else(|| {
+            let size = self.base.size();
+            Point::new(size.width / 2, size.height / 2)
+        });
+        self.zoom_by_user(self.zoom + event.lines.signum(), anchor, cx);
+        true
+    }
+
+    fn pixel_scroll(
+        &mut self,
+        dx: f64,
+        dy: f64,
+        _source: crate::input::ScrollSource,
+        _modifiers: crate::input::Modifiers,
+        cx: &mut EventCx<'_, M>,
+    ) -> bool {
+        if !self.is_panning() {
+            return false;
+        }
+        self.scroll_rest.0 += dx;
+        self.scroll_rest.1 += dy;
+        let step_x = self.scroll_rest.0.round() as i32;
+        let step_y = self.scroll_rest.1.round() as i32;
+        if step_x != 0 || step_y != 0 {
+            self.scroll_rest.0 -= step_x as f64;
+            self.scroll_rest.1 -= step_y as f64;
+            self.pan_by_user(-step_x, -step_y, cx);
+        }
+        true
+    }
+
+    fn zoom(
+        &mut self,
+        delta: f64,
+        _phase: crate::input::GesturePhase,
+        _modifiers: crate::input::Modifiers,
+        cx: &mut EventCx<'_, M>,
+    ) -> bool {
+        if !self.zoom_enabled {
+            return false;
+        }
+        if delta != 0.0 {
+            let anchor = self.pointer.unwrap_or_else(|| {
+                let size = self.base.size();
+                Point::new(size.width / 2, size.height / 2)
+            });
+            let step = if delta > 0.0 { 1 } else { -1 };
+            self.zoom_by_user(self.zoom + step, anchor, cx);
+        }
+        true
     }
 
     fn pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {
@@ -2006,8 +2940,17 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
             PointerKind::Down => self.pointer_down(&event, cx),
             PointerKind::Move => self.pointer_move(&event, cx),
             PointerKind::Up => self.pointer_up(&event, cx),
-            PointerKind::Enter | PointerKind::Leave => {}
+            PointerKind::Enter => self.pointer = Some(event.position),
+            PointerKind::Leave => {
+                if self.hovered.take().is_some() {
+                    cx.request_redraw();
+                }
+            }
         }
+    }
+
+    fn wants_all_buttons(&self) -> bool {
+        true
     }
 
     fn key(&mut self, event: &KeyEvent, cx: &mut EventCx<'_, M>) -> bool {
@@ -2032,6 +2975,231 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
 }
 
 impl<M: 'static> Widget<M> for DesignSurface<M> {}
+
+/// The alignment and spacing operations on a set of designed items. The primary item (the
+/// last in the selection) is the reference and never moves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DesignAlignment {
+    /// Match the primary's left edge.
+    Left,
+    /// Match the primary's horizontal centre.
+    Center,
+    /// Match the primary's right edge.
+    Right,
+    /// Match the primary's top edge.
+    Top,
+    /// Match the primary's vertical centre.
+    Middle,
+    /// Match the primary's bottom edge.
+    Bottom,
+    /// Match the primary's width.
+    SameWidth,
+    /// Match the primary's height.
+    SameHeight,
+    /// Match the primary's width and height.
+    SameSize,
+    /// Equal gaps horizontally between all selected items, keeping the primary fixed.
+    SpaceHorizontally,
+    /// Equal gaps vertically between all selected items, keeping the primary fixed.
+    SpaceVertically,
+}
+
+fn selected_pairs(items: &[(DesignId, Rect)], selection: &[DesignId]) -> Vec<(DesignId, Rect)> {
+    let mut out = Vec::new();
+    for id in selection {
+        if out.iter().any(|(seen, _)| seen == id) {
+            continue;
+        }
+        if let Some((_, rect)) = items.iter().find(|(item, _)| item == id) {
+            out.push((*id, *rect));
+        }
+    }
+    out
+}
+
+fn apply_spacing(mut pairs: Vec<(DesignId, Rect)>, horizontal: bool) -> Vec<DesignChange> {
+    if pairs.len() < 3 {
+        return Vec::new();
+    }
+    let primary = *pairs.last().expect("at least three");
+    let mut order: Vec<usize> = (0..pairs.len()).collect();
+    order.sort_by_key(|index| {
+        let rect = pairs[*index].1;
+        if horizontal {
+            (rect.x, rect.y, pairs[*index].0)
+        } else {
+            (rect.y, rect.x, pairs[*index].0)
+        }
+    });
+    if horizontal {
+        order.sort_by_key(|index| (pairs[*index].1.x, pairs[*index].0));
+    } else {
+        order.sort_by_key(|index| (pairs[*index].1.y, pairs[*index].0));
+    }
+    let first = pairs[order[0]].1;
+    let last = pairs[*order.last().unwrap()].1;
+    let (start, end) = if horizontal {
+        (first.x, last.right())
+    } else {
+        (first.y, last.bottom())
+    };
+    let total: i64 = order
+        .iter()
+        .map(|index| {
+            let rect = pairs[*index].1;
+            i64::from(if horizontal { rect.width } else { rect.height })
+        })
+        .sum();
+    let gaps = (order.len() - 1) as i64;
+    let gap = ((i64::from(end - start) - total) / gaps) as i32;
+    let mut cursor = start;
+    let mut placed = pairs.clone();
+    for index in order {
+        let size = if horizontal {
+            placed[index].1.width
+        } else {
+            placed[index].1.height
+        };
+        if horizontal {
+            placed[index].1.x = cursor;
+        } else {
+            placed[index].1.y = cursor;
+        }
+        cursor += size + gap;
+    }
+    // Shift the whole run so the primary stays where it was.
+    let primary_index = pairs
+        .iter()
+        .position(|(id, _)| *id == primary.0)
+        .expect("primary in pairs");
+    let shift = if horizontal {
+        primary.1.x - placed[primary_index].1.x
+    } else {
+        primary.1.y - placed[primary_index].1.y
+    };
+    for (_, rect) in &mut placed {
+        if horizontal {
+            rect.x += shift;
+        } else {
+            rect.y += shift;
+        }
+    }
+    let mut changes = Vec::new();
+    for ((id, before), (_, after)) in pairs.drain(..).zip(placed) {
+        if before != after {
+            changes.push(DesignChange { id, before, after });
+        }
+    }
+    changes
+}
+
+/// Runs `op` on `items` (rectangles in any one coordinate space) with the last id in
+/// `selection` as the primary reference. Returns a [`DesignChange`] for every rectangle that
+/// moves or resizes, in selection order.
+pub fn align_items(
+    items: &[(DesignId, Rect)],
+    selection: &[DesignId],
+    op: DesignAlignment,
+) -> Vec<DesignChange> {
+    let pairs = selected_pairs(items, selection);
+    if pairs.len() < 2 {
+        return Vec::new();
+    }
+    if matches!(
+        op,
+        DesignAlignment::SpaceHorizontally | DesignAlignment::SpaceVertically
+    ) {
+        return apply_spacing(pairs, op == DesignAlignment::SpaceHorizontally);
+    }
+    let primary = *pairs.last().expect("at least two");
+    let anchor = primary.1;
+    let mut changes = Vec::new();
+    for (id, before) in &pairs[..pairs.len() - 1] {
+        let mut after = *before;
+        match op {
+            DesignAlignment::Left => after.x = anchor.x,
+            DesignAlignment::Center => {
+                after.x = anchor.x + (anchor.width - before.width).div_euclid(2)
+            }
+            DesignAlignment::Right => after.x = anchor.right() - before.width,
+            DesignAlignment::Top => after.y = anchor.y,
+            DesignAlignment::Middle => {
+                after.y = anchor.y + (anchor.height - before.height).div_euclid(2)
+            }
+            DesignAlignment::Bottom => after.y = anchor.bottom() - before.height,
+            DesignAlignment::SameWidth => after.width = anchor.width,
+            DesignAlignment::SameHeight => after.height = anchor.height,
+            DesignAlignment::SameSize => {
+                after.width = anchor.width;
+                after.height = anchor.height;
+            }
+            DesignAlignment::SpaceHorizontally | DesignAlignment::SpaceVertically => {}
+        }
+        if after != *before {
+            changes.push(DesignChange {
+                id: *id,
+                before: *before,
+                after,
+            });
+        }
+    }
+    changes
+}
+
+/// Align selected items' left edges with the primary item.
+pub fn align_left(items: &[(DesignId, Rect)], selection: &[DesignId]) -> Vec<DesignChange> {
+    align_items(items, selection, DesignAlignment::Left)
+}
+
+/// Align selected items' horizontal centres with the primary item.
+pub fn align_center(items: &[(DesignId, Rect)], selection: &[DesignId]) -> Vec<DesignChange> {
+    align_items(items, selection, DesignAlignment::Center)
+}
+
+/// Align selected items' right edges with the primary item.
+pub fn align_right(items: &[(DesignId, Rect)], selection: &[DesignId]) -> Vec<DesignChange> {
+    align_items(items, selection, DesignAlignment::Right)
+}
+
+/// Align selected items' top edges with the primary item.
+pub fn align_top(items: &[(DesignId, Rect)], selection: &[DesignId]) -> Vec<DesignChange> {
+    align_items(items, selection, DesignAlignment::Top)
+}
+
+/// Align selected items' vertical centres with the primary item.
+pub fn align_middle(items: &[(DesignId, Rect)], selection: &[DesignId]) -> Vec<DesignChange> {
+    align_items(items, selection, DesignAlignment::Middle)
+}
+
+/// Align selected items' bottom edges with the primary item.
+pub fn align_bottom(items: &[(DesignId, Rect)], selection: &[DesignId]) -> Vec<DesignChange> {
+    align_items(items, selection, DesignAlignment::Bottom)
+}
+
+/// Give selected items the primary item's width.
+pub fn same_width(items: &[(DesignId, Rect)], selection: &[DesignId]) -> Vec<DesignChange> {
+    align_items(items, selection, DesignAlignment::SameWidth)
+}
+
+/// Give selected items the primary item's height.
+pub fn same_height(items: &[(DesignId, Rect)], selection: &[DesignId]) -> Vec<DesignChange> {
+    align_items(items, selection, DesignAlignment::SameHeight)
+}
+
+/// Give selected items the primary item's width and height.
+pub fn same_size(items: &[(DesignId, Rect)], selection: &[DesignId]) -> Vec<DesignChange> {
+    align_items(items, selection, DesignAlignment::SameSize)
+}
+
+/// Space selected items evenly horizontally, keeping the primary item fixed.
+pub fn space_horizontally(items: &[(DesignId, Rect)], selection: &[DesignId]) -> Vec<DesignChange> {
+    align_items(items, selection, DesignAlignment::SpaceHorizontally)
+}
+
+/// Space selected items evenly vertically, keeping the primary item fixed.
+pub fn space_vertically(items: &[(DesignId, Rect)], selection: &[DesignId]) -> Vec<DesignChange> {
+    align_items(items, selection, DesignAlignment::SpaceVertically)
+}
 
 /// The Tab Order box: at the control's top-left, at least two digits wide, and slid inside
 /// `content` when the control sits at the form's right or bottom edge.
@@ -2058,10 +3226,6 @@ fn normalized(a: Point, b: Point) -> Rect {
         (a.x - b.x).abs(),
         (a.y - b.y).abs(),
     )
-}
-
-fn intersects(a: Rect, b: Rect) -> bool {
-    a.x < b.right() && b.x < a.right() && a.y < b.bottom() && b.y < a.bottom()
 }
 
 fn form_rect(rect: Rect, client: Rect) -> Rect {
@@ -2097,6 +3261,30 @@ fn dotted_rect(cx: &mut PaintCx<'_>, rect: Rect, color: Color) {
     }
 }
 
+/// A one-pixel dashed border just inside `rect`: four pixels on, three off.
+fn dashed_frame(cx: &mut PaintCx<'_>, rect: Rect, color: Color) {
+    if rect.width <= 1 || rect.height <= 1 {
+        cx.frame_rect(rect, color);
+        return;
+    }
+    let mut x = rect.x;
+    while x < rect.right() {
+        let run = (rect.right() - x).min(4);
+        cx.list().fill_rect(Rect::new(x, rect.y, run, 1), color);
+        cx.list()
+            .fill_rect(Rect::new(x, rect.bottom() - 1, run, 1), color);
+        x += 7;
+    }
+    let mut y = rect.y + 1;
+    while y < rect.bottom() - 1 {
+        let run = (rect.bottom() - 1 - y).min(4);
+        cx.list().fill_rect(Rect::new(rect.x, y, 1, run), color);
+        cx.list()
+            .fill_rect(Rect::new(rect.right() - 1, y, 1, run), color);
+        y += 7;
+    }
+}
+
 /// A one-pixel dotted line from `from` to `to`.
 fn dotted_line(cx: &mut PaintCx<'_>, from: Point, to: Point) {
     let color = cx.scheme.highlight;
@@ -2117,8 +3305,24 @@ fn dotted_line(cx: &mut PaintCx<'_>, from: Point, to: Point) {
 
 #[cfg(test)]
 mod tests {
-    use super::tab_box_rect;
-    use crate::Rect;
+    use super::{
+        DesignAlignment, align_bottom, align_center, align_items, align_left, align_middle,
+        align_right, align_top, same_height, same_size, same_width, space_horizontally,
+        space_vertically, tab_box_rect,
+    };
+    use crate::{DesignId, Rect};
+
+    fn pairs() -> Vec<(DesignId, Rect)> {
+        vec![
+            (DesignId::new(1), Rect::new(10, 20, 30, 20)),
+            (DesignId::new(2), Rect::new(100, 80, 50, 40)),
+            (DesignId::new(3), Rect::new(40, 150, 20, 10)),
+        ]
+    }
+
+    fn selection() -> Vec<DesignId> {
+        vec![DesignId::new(1), DesignId::new(2), DesignId::new(3)]
+    }
 
     #[test]
     fn a_tab_order_box_fits_two_digits_and_stays_inside_the_form() {
@@ -2131,5 +3335,123 @@ mod tests {
         assert_eq!(edge.width, 14);
         assert!(edge.right() <= content.right());
         assert!(edge.bottom() <= content.bottom());
+    }
+
+    #[test]
+    fn align_edges_and_centres_use_the_primary_item() {
+        let items = pairs();
+        let selection = selection();
+        let primary = Rect::new(40, 150, 20, 10);
+        let left = align_left(&items, &selection);
+        assert_eq!(left.len(), 2);
+        assert!(left.iter().all(|change| change.after.x == 40));
+        assert_eq!(left[0].before, Rect::new(10, 20, 30, 20));
+        assert_eq!(left[0].after, Rect::new(40, 20, 30, 20));
+
+        let right = align_right(&items, &selection);
+        assert!(
+            right
+                .iter()
+                .all(|change| change.after.right() == primary.right())
+        );
+        let top = align_top(&items, &selection);
+        assert!(top.iter().all(|change| change.after.y == primary.y));
+        let bottom = align_bottom(&items, &selection);
+        assert!(
+            bottom
+                .iter()
+                .all(|change| change.after.bottom() == primary.bottom())
+        );
+        let center = align_center(&items, &selection);
+        for change in &center {
+            assert_eq!(
+                change.after.x + change.after.width / 2,
+                primary.x + primary.width / 2
+            );
+        }
+        let middle = align_middle(&items, &selection);
+        for change in &middle {
+            assert_eq!(
+                change.after.y + change.after.height / 2,
+                primary.y + primary.height / 2
+            );
+        }
+        // The primary is never in the returned changes.
+        for changes in [&left, &right, &top, &bottom, &center, &middle] {
+            assert!(changes.iter().all(|change| change.id != DesignId::new(3)));
+        }
+    }
+
+    #[test]
+    fn same_size_functions_copy_the_primary_dimensions() {
+        let items = pairs();
+        let selection = selection();
+        let width = same_width(&items, &selection);
+        assert_eq!(width.len(), 2);
+        assert!(width.iter().all(|change| change.after.width == 20));
+        let height = same_height(&items, &selection);
+        assert!(height.iter().all(|change| change.after.height == 10));
+        let size = same_size(&items, &selection);
+        assert!(
+            size.iter()
+                .all(|change| change.after.width == 20 && change.after.height == 10)
+        );
+        assert_eq!(
+            align_items(&items, &selection, DesignAlignment::SameWidth),
+            width
+        );
+    }
+
+    #[test]
+    fn equal_spacing_distributes_gaps_and_keeps_the_primary_fixed() {
+        let items = vec![
+            (DesignId::new(1), Rect::new(0, 0, 20, 10)),
+            (DesignId::new(2), Rect::new(30, 0, 20, 10)),
+            (DesignId::new(3), Rect::new(120, 0, 20, 10)),
+            (DesignId::new(4), Rect::new(200, 0, 30, 10)),
+        ];
+        // Primary is item 3 in the middle; items span 0..230, total widths 90.
+        let selection = vec![
+            DesignId::new(1),
+            DesignId::new(2),
+            DesignId::new(4),
+            DesignId::new(3),
+        ];
+        let changes = space_horizontally(&items, &selection);
+        assert_eq!(changes.len(), 3, "primary 3 stays where it was");
+        assert!(changes.iter().all(|change| change.id != DesignId::new(3)));
+        let mut rects: Vec<Rect> = items.iter().map(|(_, rect)| *rect).collect();
+        for change in &changes {
+            let index = items
+                .iter()
+                .position(|(id, _)| *id == change.id)
+                .expect("known id");
+            rects[index] = change.after;
+        }
+        assert_eq!(rects[2], Rect::new(120, 0, 20, 10));
+        let gaps: Vec<i32> = rects
+            .windows(2)
+            .map(|pair| pair[1].x - pair[0].right())
+            .collect();
+        assert!(gaps.windows(2).all(|pair| pair[0] == pair[1]), "{gaps:?}");
+        assert!(gaps[0] >= 0, "{gaps:?}");
+
+        // Two items have no spacing to distribute.
+        assert!(space_horizontally(&items[..2], &selection[..2]).is_empty());
+
+        // The vertical version does the same on the y axis.
+        let vertical = vec![
+            (DesignId::new(1), Rect::new(0, 0, 10, 20)),
+            (DesignId::new(2), Rect::new(0, 40, 10, 20)),
+            (DesignId::new(3), Rect::new(0, 150, 10, 20)),
+        ];
+        let changes = space_vertically(
+            &vertical,
+            &[DesignId::new(1), DesignId::new(2), DesignId::new(3)],
+        );
+        assert_eq!(changes.len(), 1);
+        assert_eq!(changes[0].id, DesignId::new(2));
+        assert_eq!(changes[0].after.y, 75);
+        assert!(changes.iter().all(|change| change.id != DesignId::new(3)));
     }
 }
