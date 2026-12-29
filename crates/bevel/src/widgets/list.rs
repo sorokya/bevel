@@ -8,6 +8,7 @@ use web_time::Instant;
 
 use crate::{
     geometry::{Point, Rect},
+    image::Image,
     input::{Key, KeyEvent},
     paint::PaintCx,
     scroll::{Orientation, Scroll},
@@ -83,6 +84,8 @@ pub(crate) struct ListCore {
     pub indents: Vec<i32>,
     /// Non-selectable section heading rows, painted bold.
     pub headings: BTreeSet<usize>,
+    /// Optional small picture before a row's text.
+    pub images: Vec<Option<Image>>,
     /// Ctrl and Shift extend the selection (VCL's `MultiSelect` with `ExtendedSelect`).
     pub multi: bool,
     /// The letters typed in the current incremental search.
@@ -115,6 +118,7 @@ impl ListCore {
             selected: BTreeSet::new(),
             indents: Vec::new(),
             headings: BTreeSet::new(),
+            images: Vec::new(),
             caret: None,
             anchor: None,
             multi: false,
@@ -201,7 +205,11 @@ impl ListCore {
             .caret
             .is_some_and(|row| row >= len || self.headings.contains(&row))
         {
-            self.caret = self.first_selectable();
+            let mut candidate = len.checked_sub(1);
+            while candidate.is_some_and(|row| !self.selectable(row)) {
+                candidate = candidate.and_then(|row| row.checked_sub(1));
+            }
+            self.caret = candidate;
         }
         if self
             .anchor
@@ -522,8 +530,23 @@ impl ListCore {
             if self.is_heading(index) {
                 style.bold = true;
             }
+            let image = self.images.get(index).and_then(Option::as_ref);
+            let image_width = image.map_or(0, |image| {
+                let width = image.width() as i32;
+                let height = image.height() as i32;
+                let image_rect = Rect::new(
+                    rect.x + text_left,
+                    rect.y + (row - height) / 2,
+                    width,
+                    height,
+                );
+                cx.list().push_clip(rect);
+                cx.image(image_rect, image);
+                cx.list().pop_clip();
+                width + 3
+            });
             cx.text(
-                Point::new(rect.x + text_left + indent, rect.y),
+                Point::new(rect.x + text_left + image_width + indent, rect.y),
                 &text,
                 color,
                 style,
@@ -666,6 +689,22 @@ impl<M: 'static> ListBox<M> {
     /// The text indent of `row` in pixels.
     pub fn row_indent(&self, row: usize) -> i32 {
         self.core.indents.get(row).copied().unwrap_or(0)
+    }
+
+    /// Sets the optional small picture shown before each row's text.
+    pub fn row_images(mut self, images: impl IntoIterator<Item = Option<Image>>) -> Self {
+        self.set_row_images(images);
+        self
+    }
+
+    /// Replaces the optional small pictures shown before the rows' text.
+    pub fn set_row_images(&mut self, images: impl IntoIterator<Item = Option<Image>>) {
+        self.core.images = images.into_iter().collect();
+    }
+
+    /// The optional small picture of `row`.
+    pub fn row_image(&self, row: usize) -> Option<&Image> {
+        self.core.images.get(row).and_then(Option::as_ref)
     }
 
     /// Changes the number of virtual rows (the text function stays).
