@@ -59,8 +59,6 @@ const DROP_ROWS: usize = 8;
 /// lines, as VS2002's Properties window shows it (derived from the 2003 screenshots; the
 /// pane is about three 16 px rows tall including its etched top line).
 const DESCRIPTION_HEIGHT: i32 = 58;
-/// The navy the Object Inspector draws set values in (`clNavy`).
-const NAVY: Color = Color::rgb(0x000080);
 /// The up-down buddy inside a `.spin()` row's value editor.
 const SPIN_WIDTH: i32 = 16;
 
@@ -1763,7 +1761,7 @@ impl<M: 'static> PropertyGrid<M> {
         } else if categorized {
             s.window_text
         } else {
-            NAVY
+            s.value_text
         };
         let mut text_left = cell.x + TEXT_PAD;
         if let Some(image) = &row.image {

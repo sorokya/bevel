@@ -1341,6 +1341,7 @@ mod xp_review {
                 "Luna Blue" => "blue",
                 "Luna Olive Green" => "olive",
                 "Luna Silver" => "silver",
+                "Luna Dark" => "dark",
                 other => panic!("unexpected scheme {other:?}"),
             };
             let mut harness = Harness::<SheetApp>::new(960, 600).expect("a GPU adapter");

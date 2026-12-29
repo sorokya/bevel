@@ -9,7 +9,6 @@
 //! [`Ui::set_menu_bar_buttons`](crate::Ui::set_menu_bar_buttons).
 
 use crate::{
-    color::Color,
     frame::{
         self, BorderStyle, CaptionButton, Edge as FrameEdge, FrameLayout, FrameLook, FrameSizes,
         Part,
@@ -1092,6 +1091,8 @@ pub struct MdiChild {
     base: Base,
     title: String,
     icon: Image,
+    /// Whether `icon` is the built-in window glyph, painted in scheme colours.
+    icon_is_default: bool,
     state: MdiWindowState,
     active: bool,
     /// The frame sizes from the last layout, for hit testing and cursors.
@@ -1119,6 +1120,7 @@ impl MdiChild {
             base: Base::with_size(320, 220),
             title: title.into(),
             icon: default_icon(),
+            icon_is_default: true,
             state: MdiWindowState::Normal,
             active: false,
             frame: FrameSizes::from_metrics(&ThemeMetrics::default()),
@@ -1133,6 +1135,7 @@ impl MdiChild {
     /// Uses `icon` as the 16×16 system-menu icon instead of the built-in window glyph.
     pub fn icon(mut self, icon: Image) -> Self {
         self.icon = icon;
+        self.icon_is_default = false;
         self
     }
 
@@ -1261,6 +1264,7 @@ impl<M: 'static> WidgetImpl<M> for MdiChild {
                     pressed: self.pressed,
                     hot: self.hot,
                     icon: Some(&self.icon),
+                    default_icon: self.icon_is_default,
                     scheme: cx.scheme,
                 };
                 frame::paint(cx, &layout, &look, &self.title);
@@ -1397,7 +1401,11 @@ impl MdiChild {
             16,
         );
         if icon.bottom() <= inner.bottom() {
-            cx.image(icon, &self.icon);
+            if self.icon_is_default {
+                frame::paint_default_icon(cx, icon, scheme);
+            } else {
+                cx.image(icon, &self.icon);
+            }
         }
         let text_x = icon.right() + 2;
         let classic = if self.active {
@@ -1431,7 +1439,8 @@ impl<M: 'static> Widget<M> for MdiChild {}
 
 impl crate::Container for MdiChild {}
 
-/// A 16×16 window glyph for MDI child captions: an original drawing, not copied art.
+/// A 16×16 window glyph for MDI child captions: an original drawing, not copied art. The
+/// default paints in the active scheme's icon colours; this image backs `icon_image()`.
 fn default_icon() -> Image {
     const ROWS: [&str; 14] = [
         "................",
@@ -1449,13 +1458,14 @@ fn default_icon() -> Image {
         "..BBBBBBBBBBBB..",
         "................",
     ];
+    let standard = crate::theme::classic::Scheme::windows_standard();
     let mut rgba = vec![0u8; 16 * 16 * 4];
     for (y, row) in ROWS.iter().enumerate() {
         for (x, pixel) in row.chars().enumerate() {
             let color = match pixel {
-                'B' => Color::rgb(0x404040),
-                'T' => Color::rgb(0x0a246a),
-                'W' => Color::rgb(0xffffff),
+                'B' => standard.icon_border,
+                'T' => standard.icon_title,
+                'W' => standard.icon_face,
                 _ => continue,
             };
             let offset = ((y + 1) * 16 + x) * 4;

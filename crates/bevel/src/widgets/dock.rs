@@ -6369,12 +6369,8 @@ fn paint_badge(cx: &mut PaintCx<'_>, badge: &DockBadge, at: Point, style: TextSt
             scheme.error_text,
         ),
         BadgeKind::Warning => {
-            let border = Color::rgb(0xb07c12);
-            (
-                tint(scheme.window, border, 28),
-                border,
-                Color::rgb(0x7a5200),
-            )
+            let border = scheme.warning;
+            (tint(scheme.window, border, 28), border, scheme.warning_text)
         }
     };
     // A small rounded box: one-pixel inset corners over a solid centre.

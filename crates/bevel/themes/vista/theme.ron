@@ -267,6 +267,10 @@ ThemeManifest(
         "radio_pressed_mark_halo",
     ],
     extra_roles: [
+        "places_background",
+        "places_border",
+        "places_hover",
+        "places_selected_border",
         "button_disabled_text",
         "calendar_header_text",
         "calendar_selected_text",

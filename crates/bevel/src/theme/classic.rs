@@ -80,6 +80,61 @@ pub struct Scheme {
     /// field load with the default red `#cc0000`.
     #[serde(default = "default_error_text")]
     pub error_text: Color,
+    /// Secondary text: de-emphasized labels, hints and neighbouring month days. Defaults to
+    /// the measured Vista grey `#646464`.
+    #[serde(default = "default_secondary_text")]
+    pub secondary_text: Color,
+    /// Warning accents (badge borders, warning icons).
+    #[serde(default = "default_warning")]
+    pub warning: Color,
+    /// Text on warning accents.
+    #[serde(default = "default_warning_text")]
+    pub warning_text: Color,
+    /// Code colour for keywords and identifiers in code-insight lists.
+    #[serde(default = "default_code_keyword")]
+    pub code_keyword: Color,
+    /// Code colour for type names.
+    #[serde(default = "default_code_type")]
+    pub code_type: Color,
+    /// Code colour for procedures and functions.
+    #[serde(default = "default_code_function")]
+    pub code_function: Color,
+    /// Code colour for code templates.
+    #[serde(default = "default_code_template")]
+    pub code_template: Color,
+    /// Muted code colour (the template page outline).
+    #[serde(default = "default_code_muted")]
+    pub code_muted: Color,
+    /// Letter ink on a completion kind badge.
+    #[serde(default = "default_code_badge_text")]
+    pub code_badge_text: Color,
+    /// Set property values in the inspectors (navy in Classic).
+    #[serde(default = "default_value_text")]
+    pub value_text: Color,
+    /// Capacity progress bar: trough fill.
+    #[serde(default = "default_capacity_track")]
+    pub capacity_track: Color,
+    /// Capacity progress bar: trough rim.
+    #[serde(default = "default_capacity_rim")]
+    pub capacity_rim: Color,
+    /// Capacity progress bar: fill gradient start.
+    #[serde(default = "default_capacity_fill")]
+    pub capacity_fill: Color,
+    /// Capacity progress bar: fill gradient end.
+    #[serde(default = "default_capacity_fill_dark")]
+    pub capacity_fill_dark: Color,
+    /// Capacity progress bar: top highlight.
+    #[serde(default = "default_capacity_highlight")]
+    pub capacity_highlight: Color,
+    /// The built-in MDI window icon's border.
+    #[serde(default = "default_icon_border")]
+    pub icon_border: Color,
+    /// The built-in MDI window icon's title bar.
+    #[serde(default = "default_icon_title")]
+    pub icon_title: Color,
+    /// The built-in MDI window icon's client area.
+    #[serde(default = "default_icon_face")]
+    pub icon_face: Color,
     /// `COLOR_MENU`: the menu bar and popup menus.
     pub menu: Color,
     /// `COLOR_MENUTEXT`: menu captions.
@@ -125,6 +180,61 @@ fn default_link() -> Color {
 /// The default error/validation red for scheme files that predate the `error_text` field.
 fn default_error_text() -> Color {
     Color::rgb(0xcc0000)
+}
+
+fn default_secondary_text() -> Color {
+    Color::rgb(0x646464)
+}
+fn default_warning() -> Color {
+    Color::rgb(0xb07c12)
+}
+fn default_warning_text() -> Color {
+    Color::rgb(0x7a5200)
+}
+fn default_code_keyword() -> Color {
+    Color::rgb(0x000080)
+}
+fn default_code_type() -> Color {
+    Color::rgb(0x008000)
+}
+fn default_code_function() -> Color {
+    Color::rgb(0x008080)
+}
+fn default_code_template() -> Color {
+    Color::rgb(0x800080)
+}
+fn default_code_muted() -> Color {
+    Color::rgb(0x808080)
+}
+fn default_code_badge_text() -> Color {
+    Color::rgb(0xffffff)
+}
+fn default_value_text() -> Color {
+    Color::rgb(0x000080)
+}
+fn default_capacity_track() -> Color {
+    Color::rgb(0xf3f3f3)
+}
+fn default_capacity_rim() -> Color {
+    Color::rgb(0xb2b2b2)
+}
+fn default_capacity_fill() -> Color {
+    Color::rgb(0x78e3f8)
+}
+fn default_capacity_fill_dark() -> Color {
+    Color::rgb(0x0aa0b6)
+}
+fn default_capacity_highlight() -> Color {
+    Color::rgb(0xc8f4fc)
+}
+fn default_icon_border() -> Color {
+    Color::rgb(0x404040)
+}
+fn default_icon_title() -> Color {
+    Color::rgb(0x0a246a)
+}
+fn default_icon_face() -> Color {
+    Color::rgb(0xffffff)
 }
 
 impl Default for Metrics {
@@ -184,6 +294,24 @@ impl Scheme {
             hot_light: Color::rgb(0x000080),
             link: Color::rgb(0x0000ff),
             error_text: Color::rgb(0xcc0000),
+            secondary_text: default_secondary_text(),
+            warning: default_warning(),
+            warning_text: default_warning_text(),
+            code_keyword: default_code_keyword(),
+            code_type: default_code_type(),
+            code_function: default_code_function(),
+            code_template: default_code_template(),
+            code_muted: default_code_muted(),
+            code_badge_text: default_code_badge_text(),
+            value_text: default_value_text(),
+            capacity_track: default_capacity_track(),
+            capacity_rim: default_capacity_rim(),
+            capacity_fill: default_capacity_fill(),
+            capacity_fill_dark: default_capacity_fill_dark(),
+            capacity_highlight: default_capacity_highlight(),
+            icon_border: default_icon_border(),
+            icon_title: default_icon_title(),
+            icon_face: default_icon_face(),
             menu: Color::rgb(0xd4d0c8),
             menu_text: Color::rgb(0x000000),
             scrollbar: Color::rgb(0xd4d0c8),
@@ -224,6 +352,24 @@ impl Scheme {
             hot_light: Color::rgb(0x000080),
             link: Color::rgb(0x0000ff),
             error_text: Color::rgb(0xcc0000),
+            secondary_text: default_secondary_text(),
+            warning: default_warning(),
+            warning_text: default_warning_text(),
+            code_keyword: default_code_keyword(),
+            code_type: default_code_type(),
+            code_function: default_code_function(),
+            code_template: default_code_template(),
+            code_muted: default_code_muted(),
+            code_badge_text: default_code_badge_text(),
+            value_text: default_value_text(),
+            capacity_track: default_capacity_track(),
+            capacity_rim: default_capacity_rim(),
+            capacity_fill: default_capacity_fill(),
+            capacity_fill_dark: default_capacity_fill_dark(),
+            capacity_highlight: default_capacity_highlight(),
+            icon_border: default_icon_border(),
+            icon_title: default_icon_title(),
+            icon_face: default_icon_face(),
             menu: Color::rgb(0xc0c0c0),
             menu_text: Color::rgb(0x000000),
             scrollbar: Color::rgb(0xc0c0c0),
@@ -264,6 +410,24 @@ impl Scheme {
             hot_light: Color::rgb(0x8ec1ff),
             link: Color::rgb(0x8ab4ff),
             error_text: Color::rgb(0xff9c9c),
+            secondary_text: Color::rgb(0xb0b0b0),
+            warning: Color::rgb(0xe0a030),
+            warning_text: Color::rgb(0xffd27a),
+            code_keyword: Color::rgb(0x8ab4ff),
+            code_type: Color::rgb(0x7fcf8a),
+            code_function: Color::rgb(0x6fd0d0),
+            code_template: Color::rgb(0xd09aff),
+            code_muted: Color::rgb(0x9a9a9a),
+            code_badge_text: Color::rgb(0xffffff),
+            value_text: Color::rgb(0x9cc4ff),
+            capacity_track: Color::rgb(0x2a2e32),
+            capacity_rim: Color::rgb(0x4a4e52),
+            capacity_fill: Color::rgb(0x2f9bb8),
+            capacity_fill_dark: Color::rgb(0x176878),
+            capacity_highlight: Color::rgb(0x6fd7ea),
+            icon_border: Color::rgb(0x9a9a9a),
+            icon_title: Color::rgb(0x4a7fc4),
+            icon_face: Color::rgb(0x2a2a2a),
             menu: Color::rgb(0x3c3c3c),
             menu_text: Color::rgb(0xe6e6e6),
             scrollbar: Color::rgb(0x3c3c3c),
@@ -455,6 +619,49 @@ mod tests {
             "cross-platform RON must not carry CR: {text:?}"
         );
         assert!(text.contains('\n'), "{text:?}");
+    }
+
+    #[test]
+    fn old_scheme_files_default_the_general_colours() {
+        let text = Scheme::windows_standard().to_ron();
+        let new_fields = [
+            "secondary_text",
+            "warning",
+            "warning_text",
+            "code_keyword",
+            "code_type",
+            "code_function",
+            "code_template",
+            "code_muted",
+            "code_badge_text",
+            "value_text",
+            "capacity_track",
+            "capacity_rim",
+            "capacity_fill",
+            "capacity_fill_dark",
+            "capacity_highlight",
+            "icon_border",
+            "icon_title",
+            "icon_face",
+        ];
+        let without = text
+            .lines()
+            .filter(|line| {
+                let trimmed = line.trim_start();
+                !new_fields
+                    .iter()
+                    .any(|field| trimmed.starts_with(&format!("{field}:")))
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        for field in new_fields {
+            assert!(
+                !without.contains(&format!("{field}:")),
+                "{field} should have been stripped"
+            );
+        }
+        let scheme = Scheme::from_ron(&without).unwrap();
+        assert_eq!(scheme, Scheme::windows_standard());
     }
 
     #[test]

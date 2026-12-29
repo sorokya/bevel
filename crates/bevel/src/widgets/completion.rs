@@ -57,13 +57,14 @@ impl CompletionKind {
 
     /// The colour of the kind word. **Derived** from the documented 2002 ide defaults:
     /// procedures/properties teal, keywords navy, field and type names in the editor's
-    /// normal colours, templates the code-template purple.
-    fn color(self) -> Color {
+    /// normal colours, templates the code-template purple. The scheme's code colours carry
+    /// these defaults and adapt to dark schemes.
+    fn color(self, scheme: &crate::theme::classic::Scheme) -> Color {
         match self {
-            Self::Method | Self::Property => Color::rgb(0x008080),
-            Self::Field | Self::Keyword => Color::rgb(0x000080),
-            Self::Type => Color::rgb(0x008000),
-            Self::Template => Color::rgb(0x800080),
+            Self::Method | Self::Property => scheme.code_function,
+            Self::Field | Self::Keyword => scheme.code_keyword,
+            Self::Type => scheme.code_type,
+            Self::Template => scheme.code_template,
         }
     }
 
@@ -79,14 +80,14 @@ impl CompletionKind {
         }
     }
 
-    fn badge(self) -> Color {
+    fn badge(self, scheme: &crate::theme::classic::Scheme) -> Color {
         match self {
-            Self::Method => Color::rgb(0x800080),
-            Self::Property => Color::rgb(0x000080),
-            Self::Field => Color::rgb(0x008080),
-            Self::Type => Color::rgb(0x008000),
-            Self::Keyword => Color::rgb(0x000080),
-            Self::Template => Color::rgb(0x808080),
+            Self::Method => scheme.code_template,
+            Self::Property => scheme.code_keyword,
+            Self::Field => scheme.code_function,
+            Self::Type => scheme.code_type,
+            Self::Keyword => scheme.code_keyword,
+            Self::Template => scheme.code_muted,
         }
     }
 }
@@ -652,7 +653,7 @@ pub(crate) fn paint_completion(state: &CompletionState, cx: &mut PaintCx<'_>) {
                 let kind_color = if selected {
                     s.highlight_text
                 } else {
-                    item.kind.color()
+                    item.kind.color(s)
                 };
                 cx.text(
                     Point::new(row_rect.right() - TEXT_LEFT - width, y),
@@ -703,19 +704,20 @@ pub(crate) fn paint_completion(state: &CompletionState, cx: &mut PaintCx<'_>) {
 /// Draws one original 16×16 kind glyph: a coloured badge with a white letter, or a small
 /// page for a template. Painted from rectangles and text, not copied from any product art.
 fn paint_glyph(cx: &mut PaintCx<'_>, rect: Rect, kind: CompletionKind) {
+    let scheme = cx.scheme;
     if kind == CompletionKind::Template {
         let page = Rect::new(rect.x + 3, rect.y + 1, 10, 14);
-        cx.list().fill_rect(page, Color::rgb(0xffffff));
-        cx.frame_rect(page, Color::rgb(0x808080));
+        cx.list().fill_rect(page, scheme.window);
+        cx.frame_rect(page, scheme.code_muted);
         for line in 0..3 {
             let y = page.y + 3 + line * 3;
             cx.list()
-                .fill_rect(Rect::new(page.x + 2, y, 6, 1), kind.color());
+                .fill_rect(Rect::new(page.x + 2, y, 6, 1), kind.color(scheme));
         }
         return;
     }
     let badge = Rect::new(rect.x + 2, rect.y + 2, 12, 12);
-    cx.list().fill_rect(badge, kind.badge());
+    cx.list().fill_rect(badge, kind.badge(scheme));
     let Some(letter) = kind.letter() else {
         return;
     };
@@ -728,7 +730,7 @@ fn paint_glyph(cx: &mut PaintCx<'_>, rect: Rect, kind: CompletionKind) {
     cx.text(
         Point::new(badge.x + (badge.width - width) / 2, badge.y + 2),
         letter,
-        Color::rgb(0xffffff),
+        scheme.code_badge_text,
         style,
         None,
     );
@@ -765,7 +767,7 @@ pub(crate) fn paint_hint(
     let themed = cx.nine_slice_named("ToolTip.Background.Normal", rect);
     if !themed {
         cx.list().fill_rect(rect, scheme.info_background);
-        cx.frame_rect(rect, Color::rgb(0x000000));
+        cx.frame_rect(rect, scheme.window_frame);
     }
     let Some(signature) = signatures.get(selected) else {
         return;
