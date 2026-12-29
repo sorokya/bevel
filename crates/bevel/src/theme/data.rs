@@ -1042,7 +1042,11 @@ impl Theme {
             fonts: FontRoles::default(),
             roles: Vec::new(),
             parts: HashMap::new(),
-            schemes: vec![Scheme::windows_standard(), Scheme::windows_classic()],
+            schemes: vec![
+                Scheme::windows_standard(),
+                Scheme::windows_classic(),
+                Scheme::classic_dark(),
+            ],
             default_scheme: 0,
             atlas: None,
             role_map: None,
@@ -2136,6 +2140,8 @@ mod tests {
         assert!(theme.atlas().is_none());
         assert_eq!(theme.default_scheme().name, "Windows Standard");
         assert!(theme.scheme("Windows Classic").is_some());
+        assert!(theme.scheme("Classic Dark").is_some());
+        assert_eq!(theme.schemes().count(), 3);
         assert!(theme.scheme("Nope").is_none());
         assert_eq!(theme.role_names().count(), 0);
         assert_eq!(Theme::default().name(), "Classic");

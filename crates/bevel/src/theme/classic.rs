@@ -234,6 +234,46 @@ impl Scheme {
         }
     }
 
+    /// "Classic Dark": a dark counterpart to Windows Standard. Dark gray 3-D faces, a slightly
+    /// darker window, light text and a calm blue for captions and selections.
+    pub fn classic_dark() -> Self {
+        Self {
+            name: "Classic Dark".to_owned(),
+            desktop: Color::rgb(0x223c3c),
+            app_workspace: Color::rgb(0x333333),
+            active_border: Color::rgb(0x4a4a4a),
+            inactive_border: Color::rgb(0x3c3c3c),
+            active_caption: Color::rgb(0x1e3a6b),
+            gradient_active_caption: Color::rgb(0x2f5c9e),
+            inactive_caption: Color::rgb(0x3c3c3c),
+            gradient_inactive_caption: Color::rgb(0x4a4a4a),
+            caption_text: Color::rgb(0xffffff),
+            inactive_caption_text: Color::rgb(0xc8c8c8),
+            button_face: Color::rgb(0x3c3c3c),
+            button_highlight: Color::rgb(0x707070),
+            button_light: Color::rgb(0x4a4a4a),
+            button_shadow: Color::rgb(0x262626),
+            button_dark_shadow: Color::rgb(0x181818),
+            button_text: Color::rgb(0xe6e6e6),
+            window: Color::rgb(0x2a2a2a),
+            window_text: Color::rgb(0xe6e6e6),
+            window_frame: Color::rgb(0x8a8a8a),
+            gray_text: Color::rgb(0x9a9a9a),
+            highlight: Color::rgb(0x2f5f9f),
+            highlight_text: Color::rgb(0xffffff),
+            hot_light: Color::rgb(0x8ec1ff),
+            link: Color::rgb(0x8ab4ff),
+            error_text: Color::rgb(0xff9c9c),
+            menu: Color::rgb(0x3c3c3c),
+            menu_text: Color::rgb(0xe6e6e6),
+            scrollbar: Color::rgb(0x3c3c3c),
+            info_background: Color::rgb(0x34332a),
+            info_text: Color::rgb(0xf2f2e6),
+            roles: BTreeMap::new(),
+            metrics: Metrics::default(),
+        }
+    }
+
     /// Reads a scheme from RON, as written by [`Scheme::to_ron`]. Colors are `"#rrggbb"`
     /// strings. Line endings may be LF or CRLF, so a file saved by Notepad on Windows loads.
     pub fn from_ron(text: &str) -> Result<Scheme, Error> {
@@ -340,6 +380,7 @@ mod tests {
         for (file, scheme) in [
             ("windows-standard.ron", Scheme::windows_standard()),
             ("windows-classic.ron", Scheme::windows_classic()),
+            ("classic-dark.ron", Scheme::classic_dark()),
         ] {
             std::fs::write(dir.join(file), scheme.to_ron() + "\n").unwrap();
         }
@@ -347,10 +388,62 @@ mod tests {
 
     #[test]
     fn schemes_round_trip_through_ron() {
-        for scheme in [Scheme::windows_standard(), Scheme::windows_classic()] {
+        for scheme in [
+            Scheme::windows_standard(),
+            Scheme::windows_classic(),
+            Scheme::classic_dark(),
+        ] {
             let text = scheme.to_ron();
             assert!(text.contains("button_face: \"#"), "{text}");
             assert_eq!(Scheme::from_ron(&text).unwrap(), scheme);
+        }
+    }
+
+    fn channel_luma(color: Color) -> u32 {
+        77 * u32::from(color.r) + 150 * u32::from(color.g) + 29 * u32::from(color.b)
+    }
+
+    /// Classic Dark keeps the Win32 3-D edge model: raised, sunken and etched edges still
+    /// read because the highlight is lighter than the face and the two shadows are darker.
+    #[test]
+    fn classic_dark_keeps_the_3d_look_and_has_no_black_surfaces() {
+        let s = Scheme::classic_dark();
+        let face = channel_luma(s.button_face);
+        assert!(
+            channel_luma(s.button_highlight) > face,
+            "highlight must be lighter than the face"
+        );
+        assert!(
+            channel_luma(s.button_light) > face,
+            "the light edge must be lighter than the face"
+        );
+        assert!(
+            channel_luma(s.button_shadow) < face,
+            "shadow must be darker than the face"
+        );
+        assert!(
+            channel_luma(s.button_dark_shadow) < channel_luma(s.button_shadow),
+            "the dark shadow is the darkest edge"
+        );
+        for (name, color) in [
+            ("desktop", s.desktop),
+            ("app_workspace", s.app_workspace),
+            ("button_face", s.button_face),
+            ("window", s.window),
+            ("menu", s.menu),
+            ("scrollbar", s.scrollbar),
+            ("active_caption", s.active_caption),
+        ] {
+            assert_ne!(color, Color::rgb(0x000000), "{name} must not be pure black");
+        }
+        // The window is slightly darker than the faces, and the text is light.
+        assert!(channel_luma(s.window) < face);
+        assert!(channel_luma(s.button_text) > face * 2);
+        assert!(channel_luma(s.window_text) > channel_luma(s.window) * 2);
+        // A calm blue caption and selection, not neon: blue leads, red is low.
+        for color in [s.active_caption, s.highlight] {
+            assert!(color.b > color.r && color.b > color.g, "{color:?}");
+            assert!(color.r < 0x60, "calm, not neon: {color:?}");
         }
     }
 
@@ -412,6 +505,10 @@ mod tests {
             (
                 include_str!("../../../../assets/schemes/windows-classic.ron"),
                 Scheme::windows_classic(),
+            ),
+            (
+                include_str!("../../../../assets/schemes/classic-dark.ron"),
+                Scheme::classic_dark(),
             ),
         ];
         for (text, scheme) in files {
