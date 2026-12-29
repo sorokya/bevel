@@ -935,7 +935,6 @@ fn a_selected_named_colour_row_does_not_clip_its_text() {
     let rect = h.widget_rect(grid).unwrap();
     let base = h.ui().text_size("Ag", false).height + 3;
     let y = rect.y + 2 + 48 + base / 2;
-    let value_x = rect.x + 2 + h.ui()[grid].name_width() + 2 + 6;
     // Select the colour row so it paints with the sunken value editor.
     h.click(Point::new(rect.x + 20, y));
     assert_eq!(h.ui()[grid].selected(), Some(CUSTOM_COLOR));
@@ -1056,4 +1055,72 @@ fn different_rows_show_different_and_setters_are_silent() {
     assert!(!h.ui()[grid].row_by_id(CHANGED).unwrap().is_changed());
     assert!(h.ui()[grid].row_by_id(ORDINARY).unwrap().is_changed());
     assert!(h.app().log.is_empty(), "programmatic setters send nothing");
+}
+
+#[test]
+fn different_multiline_rows_paint_the_different_value() {
+    let mut h = extra_harness();
+    let grid = h.app().grid;
+    h.ui()[grid].select(PICTURE);
+    let before = h.render();
+    h.ui()[grid].set_different(NOTES, true);
+    let after = h.render();
+    let rect = h.widget_rect(grid).unwrap();
+    let base = h.ui().text_size("Ag", false).height + 3;
+    let notes_y = rect.y + 2 + 48 + base;
+    let mut changed = 0;
+    for y in (notes_y as u32)..((notes_y + (base - 3) * 3 + 3) as u32) {
+        for x in (rect.x as u32)..((rect.x + 340) as u32) {
+            if before.pixel(x, y) != after.pixel(x, y) {
+                changed += 1;
+            }
+        }
+    }
+    assert!(
+        changed > 0,
+        "the multiline value is redrawn as '(different)'"
+    );
+    assert_eq!(
+        h.ui()[grid].row_by_id(NOTES).unwrap().display_text(),
+        "(different)"
+    );
+}
+
+#[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
+#[test]
+fn selected_text_row_editor_keeps_the_full_glyph_height_in_luna_dark() {
+    let mut h = harness();
+    let theme = Theme::xp().expect("the XP theme is embedded");
+    let dark = theme.scheme("Luna Dark").expect("Luna Dark").clone();
+    h.ui().set_theme(theme);
+    h.ui().set_scheme(dark);
+    let grid = h.app().grid;
+    h.ui()[grid].select(CAPTION);
+    let rect = h.widget_rect(grid).unwrap();
+    let row_h = h.ui().text_size("Ag", false).height + 3;
+    let caption_y = rect.y + 2 + row_h;
+    let value_x = rect.x + 2 + h.ui()[grid].name_width() + 2;
+    let span = |h: &mut Harness<GridApp>| {
+        let image = h.render();
+        let background = image.pixel((value_x + 110) as u32, (caption_y + row_h / 2) as u32);
+        let mut top = None;
+        let mut bottom = None;
+        for py in ((caption_y + 2) as u32)..((caption_y + row_h - 2) as u32) {
+            for px in ((value_x + 4) as u32)..((value_x + 80) as u32) {
+                if image.pixel(px, py) != background {
+                    top = Some(top.map_or(py, |v: u32| v.min(py)));
+                    bottom = Some(bottom.map_or(py, |v: u32| v.max(py)));
+                }
+            }
+        }
+        (top, bottom)
+    };
+    let selected = span(&mut h);
+    h.ui()[grid].select(LEFT);
+    let unselected = span(&mut h);
+    assert!(selected.0.is_some() && unselected.0.is_some());
+    assert_eq!(
+        selected, unselected,
+        "the selected editor shows the same full glyph rows as an unselected row"
+    );
 }

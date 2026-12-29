@@ -972,6 +972,8 @@ impl<M: 'static> WidgetImpl<M> for Edit<M> {
         } else {
             "Edit.Field.Normal"
         };
+        let style = cx.ui_style();
+        let height = cx.measure("", style).height;
         let themed = self.frame && cx.nine_slice_named(part_name, rect);
         let (inner, offset, visible) = if themed {
             let m = cx.content_margins_named(part_name);
@@ -998,9 +1000,19 @@ impl<M: 'static> WidgetImpl<M> for Edit<M> {
             };
             (inner, self.text_origin, (inner.width - 2 * MARGIN).max(1))
         };
+        // A short box (such as a property-grid row) can have less content height
+        // than a full line of the taller dark-scheme fonts: centre the line and
+        // clip to the border's interior instead of cutting the glyphs.
+        let (offset, clip) = if inner.height < height {
+            let dy = (inner.height - height).div_euclid(2);
+            (
+                Point::new(offset.x, (inner.y - rect.y) + dy),
+                Rect::new(inner.x, rect.y + 1, inner.width, (rect.height - 2).max(1)),
+            )
+        } else {
+            (offset, inner)
+        };
         self.painted_origin.set(offset);
-        let style = cx.ui_style();
-        let height = cx.measure("", style).height;
 
         // Caret positions of the displayed text, with the composition text at the caret.
         let display = self.text.display(self.password);
@@ -1034,7 +1046,7 @@ impl<M: 'static> WidgetImpl<M> for Edit<M> {
             s.gray_text
         };
 
-        cx.list().push_clip(inner);
+        cx.list().push_clip(clip);
         if self.text.len() == 0 && self.preedit.is_empty() && !self.placeholder.is_empty() {
             cx.text(origin, &self.placeholder, s.gray_text, style, None);
         }
