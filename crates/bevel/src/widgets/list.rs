@@ -86,6 +86,10 @@ pub(crate) struct ListCore {
     pub headings: BTreeSet<usize>,
     /// Optional small picture before a row's text.
     pub images: Vec<Option<Image>>,
+    /// Fixed row height override in pixels.
+    pub fixed_row_height: Option<i32>,
+    /// Width of the centred picture column (0 keeps each picture's own width).
+    pub image_column: i32,
     /// Ctrl and Shift extend the selection (VCL's `MultiSelect` with `ExtendedSelect`).
     pub multi: bool,
     /// The letters typed in the current incremental search.
@@ -119,6 +123,8 @@ impl ListCore {
             indents: Vec::new(),
             headings: BTreeSet::new(),
             images: Vec::new(),
+            fixed_row_height: None,
+            image_column: 0,
             caret: None,
             anchor: None,
             multi: false,
@@ -531,22 +537,41 @@ impl ListCore {
                 style.bold = true;
             }
             let image = self.images.get(index).and_then(Option::as_ref);
-            let image_width = image.map_or(0, |image| {
-                let width = image.width() as i32;
-                let height = image.height() as i32;
-                let image_rect = Rect::new(
-                    rect.x + text_left,
-                    rect.y + (row - height) / 2,
-                    width,
-                    height,
-                );
-                cx.list().push_clip(rect);
-                cx.image(image_rect, image);
-                cx.list().pop_clip();
-                width + 3
-            });
+            let image_width = if self.image_column > 0 {
+                if let Some(image) = image {
+                    let width = image.width() as i32;
+                    let height = image.height() as i32;
+                    let image_rect = Rect::new(
+                        rect.x + text_left + (self.image_column - width) / 2,
+                        rect.y + (row - height) / 2,
+                        width,
+                        height,
+                    );
+                    cx.list().push_clip(rect);
+                    cx.image(image_rect, image);
+                    cx.list().pop_clip();
+                }
+                self.image_column + 3
+            } else {
+                image.map_or(0, |image| {
+                    let width = image.width() as i32;
+                    let height = image.height() as i32;
+                    let image_rect = Rect::new(
+                        rect.x + text_left,
+                        rect.y + (row - height) / 2,
+                        width,
+                        height,
+                    );
+                    cx.list().push_clip(rect);
+                    cx.image(image_rect, image);
+                    cx.list().pop_clip();
+                    width + 3
+                })
+            };
+            let text_height = cx.measure("", style).height;
+            let text_y = rect.y + ((row - text_height) / 2).max(0);
             cx.text(
-                Point::new(rect.x + text_left + image_width + indent, rect.y),
+                Point::new(rect.x + text_left + image_width + indent, text_y),
                 &text,
                 color,
                 style,
@@ -707,6 +732,44 @@ impl<M: 'static> ListBox<M> {
         self.core.images.get(row).and_then(Option::as_ref)
     }
 
+    /// Fixes every row's height in pixels.
+    pub fn row_height(mut self, height: i32) -> Self {
+        self.set_row_height(height);
+        self
+    }
+
+    /// Fixes the row height silently.
+    pub fn set_row_height(&mut self, height: i32) {
+        self.core.fixed_row_height = Some(height.max(1));
+    }
+
+    /// The fixed row height, if one was set.
+    pub fn fixed_row_height(&self) -> Option<i32> {
+        self.core.fixed_row_height
+    }
+
+    /// Centers row pictures in a column of this fixed width.
+    pub fn picture_column(mut self, width: i32) -> Self {
+        self.set_picture_column(width);
+        self
+    }
+
+    /// Sets the fixed picture column width silently.
+    pub fn set_picture_column(&mut self, width: i32) {
+        self.core.image_column = width.max(0);
+    }
+
+    /// The fixed picture column width in pixels.
+    pub fn image_column_width(&self) -> i32 {
+        self.core.image_column
+    }
+
+    fn row_height_for(&self, font: Option<&Font>, metrics: &ThemeMetrics) -> i32 {
+        self.core
+            .fixed_row_height
+            .unwrap_or_else(|| themed_row_height(font, metrics))
+    }
+
     /// Changes the number of virtual rows (the text function stays).
     pub fn set_count(&mut self, count: usize) {
         if let Rows::Virtual { count: c, .. } = &mut self.core.rows {
@@ -812,7 +875,7 @@ impl<M: 'static> WidgetImpl<M> for ListBox<M> {
     }
 
     fn accessible_children(&self, cx: &AccessibilityCx<'_>) -> Vec<AccessibleChild> {
-        let row = themed_row_height(cx.font, cx.metrics);
+        let row = self.row_height_for(cx.font, cx.metrics);
         let (area, _) = self.geometry(row, cx.metrics.scrollbar_size, cx.metrics.field_border);
         let top = self.core.top();
         let visible = (area.height / row).max(0) as usize;
@@ -880,7 +943,7 @@ impl<M: 'static> WidgetImpl<M> for ListBox<M> {
         let s = cx.scheme;
         let metrics = *cx.metrics();
         let rect = cx.rect;
-        let row = themed_row_height(cx.text.font, &metrics);
+        let row = self.row_height_for(cx.text.font, &metrics);
         let field = if self.base.enabled {
             "ListBox.Field.Normal"
         } else {
@@ -915,7 +978,7 @@ impl<M: 'static> WidgetImpl<M> for ListBox<M> {
 
     fn pointer(&mut self, event: PointerEvent, cx: &mut EventCx<'_, M>) {
         let metrics = cx.metrics;
-        let row = themed_row_height(cx.font(), &metrics);
+        let row = self.row_height_for(cx.font(), &metrics);
         let (area, bar) = self.sync(row, metrics.scrollbar_size, metrics.field_border);
         if let Some(bar) = bar
             && (self.core.scroll.is_pressed()
@@ -935,7 +998,7 @@ impl<M: 'static> WidgetImpl<M> for ListBox<M> {
 
     fn timer(&mut self, cx: &mut EventCx<'_, M>) {
         let metrics = cx.metrics;
-        let row = themed_row_height(cx.font(), &metrics);
+        let row = self.row_height_for(cx.font(), &metrics);
         let (area, bar) = self.sync(row, metrics.scrollbar_size, metrics.field_border);
         if let Some(bar) = bar
             && self.core.scroll.is_pressed()
@@ -955,7 +1018,7 @@ impl<M: 'static> WidgetImpl<M> for ListBox<M> {
             return false;
         }
         let metrics = cx.metrics;
-        let row = themed_row_height(cx.font(), &metrics);
+        let row = self.row_height_for(cx.font(), &metrics);
         self.sync(row, metrics.scrollbar_size, metrics.field_border);
         match self.core.key(event) {
             Some(changed) => {
@@ -968,7 +1031,7 @@ impl<M: 'static> WidgetImpl<M> for ListBox<M> {
 
     fn text(&mut self, text: &str, cx: &mut EventCx<'_, M>) {
         let metrics = cx.metrics;
-        let row = themed_row_height(cx.font(), &metrics);
+        let row = self.row_height_for(cx.font(), &metrics);
         self.sync(row, metrics.scrollbar_size, metrics.field_border);
         let changed = self.core.type_letter(text);
         self.report(changed, cx);
@@ -981,7 +1044,7 @@ impl<M: 'static> WidgetImpl<M> for ListBox<M> {
         }
         let lines = event.lines;
         let metrics = cx.metrics;
-        let row = themed_row_height(cx.font(), &metrics);
+        let row = self.row_height_for(cx.font(), &metrics);
         self.sync(row, metrics.scrollbar_size, metrics.field_border);
         let pos = self.core.scroll.pos();
         let scrolled = self.core.scroll.set_pos(pos - lines);
