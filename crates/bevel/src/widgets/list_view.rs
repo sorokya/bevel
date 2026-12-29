@@ -1627,10 +1627,7 @@ impl<M: 'static> ListView<M> {
                 }
                 cx.list().push_clip(cell_clip);
                 cx.text(
-                    Point::new(
-                        left,
-                        line_rect.y + if highlighted { 1 } else { 0 },
-                    ),
+                    Point::new(left, line_rect.y + if highlighted { 1 } else { 0 }),
                     &text,
                     if highlighted { fore } else { text_color },
                     style,
@@ -1640,8 +1637,7 @@ impl<M: 'static> ListView<M> {
                 block.height += row;
             }
             if caret {
-                let ring =
-                    Rect::new(block.x - 2, block.y - 1, block.width + 4, block.height + 2);
+                let ring = Rect::new(block.x - 2, block.y - 1, block.width + 4, block.height + 2);
                 cx.focus_rect_over(ring, if highlighted { back } else { s.window });
             }
         }

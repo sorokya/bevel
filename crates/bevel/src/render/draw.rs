@@ -145,8 +145,7 @@ impl DrawList {
             Some(&(origin, zoom)) => {
                 let left = (origin.x as f32 + rect.x as f32 * zoom).round() as i32;
                 let top = (origin.y as f32 + rect.y as f32 * zoom).round() as i32;
-                let right =
-                    (origin.x as f32 + (rect.x + rect.width) as f32 * zoom).round() as i32;
+                let right = (origin.x as f32 + (rect.x + rect.width) as f32 * zoom).round() as i32;
                 let bottom =
                     (origin.y as f32 + (rect.y + rect.height) as f32 * zoom).round() as i32;
                 Rect::new(left, top, (right - left).max(0), (bottom - top).max(0))

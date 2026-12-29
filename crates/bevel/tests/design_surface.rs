@@ -763,7 +763,11 @@ fn fractional_zoom_scales_content_smoothly_and_keeps_events_logical() {
     assert_eq!(h.ui()[surface].zoom_percent(), 150);
     assert_eq!(h.ui()[surface].zoom_value(), 1);
     h.ui()[surface].set_zoom_percent(5);
-    assert_eq!(h.ui()[surface].zoom_percent(), 25, "percent clamps to 25..800");
+    assert_eq!(
+        h.ui()[surface].zoom_percent(),
+        25,
+        "percent clamps to 25..800"
+    );
 }
 
 #[test]

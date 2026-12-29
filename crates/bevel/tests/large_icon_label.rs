@@ -4,8 +4,7 @@
 #![cfg(not(target_arch = "wasm32"))]
 
 use bevel::{
-    Application, Handle, Image, ImageList, ListItem, ListView, ListViewStyle, Ui,
-    testing::Harness,
+    Application, Handle, Image, ImageList, ListItem, ListView, ListViewStyle, Ui, testing::Harness,
 };
 
 struct LargeIcons {
