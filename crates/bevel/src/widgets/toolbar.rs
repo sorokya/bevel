@@ -504,6 +504,12 @@ impl<M: 'static> ToolBar<M> {
         self
     }
 
+    /// Replaces the button images without rebuilding the toolbar or changing button
+    /// visibility, enabled or checked state. Silent.
+    pub fn set_images(&mut self, images: ImageList) {
+        self.images = Some(images);
+    }
+
     /// Flat buttons, framed only under the pointer (VCL's `Flat`, IE4 and later).
     pub fn flat(mut self, flat: bool) -> Self {
         self.flat = flat;
