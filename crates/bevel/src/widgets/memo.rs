@@ -767,6 +767,7 @@ type SignatureSource = Box<dyn Fn(&SignatureContext<'_>) -> Vec<Signature> + Sen
 type KeyHook<M> = Box<dyn Fn(&KeyEvent) -> Option<M>>;
 type ContextItems<M> = Box<dyn Fn(MemoMenuInfo, Point) -> Vec<MenuItem<M>>>;
 type FilesHandler<M> = Box<dyn Fn(&[crate::DroppedFile]) -> Option<M>>;
+type LinkLookup = Box<dyn Fn(usize) -> Option<(usize, usize)> + Send + Sync>;
 
 /// The highlighter's cached spans, one entry per logical line. Cleared when the text changes;
 /// lines that have scrolled into view are computed lazily and kept until the next edit.
@@ -1676,7 +1677,7 @@ pub struct Memo<M> {
     chip_tooltip: Option<Box<dyn Fn(usize) -> Option<Tooltip>>>,
     /// App-supplied link lookup: given a UTF-8 byte offset, returns the byte span of the
     /// link there (if any).
-    link_at: Option<Box<dyn Fn(usize) -> Option<(usize, usize)> + Send + Sync>>,
+    link_at: Option<LinkLookup>,
     /// Sent with the clicked UTF-8 byte offset on a Ctrl+click in the text.
     on_link_click: Option<Box<dyn Fn(usize) -> M>>,
     /// The link under the pointer while Ctrl is held, in character indices for painting.

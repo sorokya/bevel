@@ -54,7 +54,7 @@ impl Application for Sheet {
                     .submenu("&Edit", Menu::new().item(MenuItem::new("&Copy"))),
             );
         let mut pixels = vec![0u8; 16 * 16 * 4];
-        for (i, chunk) in pixels.chunks_exact_mut(4).enumerate() {
+        for (i, chunk) in pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let x = i % 16;
             let y = i / 16;
             let c = if x == 0 || y == 0 || x == 15 || y == 15 {
