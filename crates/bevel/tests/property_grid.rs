@@ -789,3 +789,229 @@ fn the_description_pane_can_be_hidden() {
     h.ui()[grid].set_description_visible(true);
     assert!(h.ui()[grid].description_visible());
 }
+
+// ---------------------------------------------------------------------------
+// Picture, named colour, multiline, changed/Reset and multi-selection rows
+
+const PICTURE: PropertyId = PropertyId::new(20);
+const CUSTOM_COLOR: PropertyId = PropertyId::new(21);
+const NOTES: PropertyId = PropertyId::new(22);
+const CHANGED: PropertyId = PropertyId::new(23);
+const DIFFERENT: PropertyId = PropertyId::new(24);
+const ORDINARY: PropertyId = PropertyId::new(25);
+
+#[derive(Debug, Clone, PartialEq)]
+enum ExtraMsg {
+    Change(PropertyId, Value),
+    Activate(PropertyId),
+    Reset(PropertyId),
+}
+
+struct ExtraApp {
+    grid: Handle<PropertyGrid<ExtraMsg>>,
+    log: Vec<ExtraMsg>,
+}
+
+fn extra_rows() -> Vec<PropertyRow> {
+    let red = bevel::Image::from_rgba(4, 4, [255u8, 0, 0, 255].repeat(16)).unwrap();
+    vec![
+        PropertyRow::picture("Picture", red).id(PICTURE),
+        PropertyRow::color("Color", Color::rgb(0x336699))
+            .id(CUSTOM_COLOR)
+            .color_name("Dialog")
+            .palette([
+                ("Dialog", Color::rgb(0x336699)),
+                ("Text", Color::rgb(0x101010)),
+                ("Highlight", Color::rgb(0x000080)),
+            ]),
+        PropertyRow::multiline("Notes", "Line one\nLine two\nLine three").id(NOTES),
+        PropertyRow::integer("Changed", 9, 0, 100)
+            .id(CHANGED)
+            .default_value(Value::Integer(5)),
+        PropertyRow::text("Name", "Same")
+            .id(DIFFERENT)
+            .different(true),
+        PropertyRow::text("Ordinary", "Value").id(ORDINARY),
+    ]
+}
+
+impl Application for ExtraApp {
+    type Message = ExtraMsg;
+    fn init(ui: &mut Ui<ExtraMsg>) -> Self {
+        ui.set_font(Font::from_bytes(FONT).expect("valid font"));
+        let mut widget = PropertyGrid::new().bounds(4, 4, 340, 300);
+        for row in extra_rows() {
+            widget = widget.row(row);
+        }
+        let grid = ui.form().size(360, 320).add(
+            widget
+                .on_change(ExtraMsg::Change)
+                .on_activate(ExtraMsg::Activate)
+                .on_reset(ExtraMsg::Reset),
+        );
+        ExtraApp {
+            grid,
+            log: Vec::new(),
+        }
+    }
+    fn update(&mut self, message: ExtraMsg, _ui: &mut Ui<ExtraMsg>) {
+        self.log.push(message);
+    }
+}
+
+fn extra_harness() -> Harness<ExtraApp> {
+    Harness::new(420, 380).expect("a GPU adapter")
+}
+
+#[test]
+fn picture_rows_draw_a_fitted_preview_and_activate_the_button() {
+    let mut h = extra_harness();
+    let grid = h.app().grid;
+    let rect = h.widget_rect(grid).unwrap();
+    let image = h.render();
+    assert!(
+        h.ui()[grid]
+            .row_by_id(PICTURE)
+            .unwrap()
+            .value()
+            .as_picture()
+            .is_some()
+    );
+    // The red 4×4 picture is drawn fitted in the picture row's value area.
+    let mut found = false;
+    for y in (rect.y + 2)..(rect.y + 52).min(image.height as i32) {
+        for x in (rect.x + 120)..(rect.x + 320).min(image.width as i32) {
+            let i = ((y * image.width as i32 + x) * 4) as usize;
+            if (image.pixels[i], image.pixels[i + 1], image.pixels[i + 2]) == (255, 0, 0) {
+                found = true;
+                break;
+            }
+        }
+        if found {
+            break;
+        }
+    }
+    assert!(found, "the picture preview is drawn fitted");
+    // Clicking the `…` button at the right activates the row.
+    h.click(Point::new(rect.right() - 12, rect.y + 24));
+    assert_eq!(h.app().log.last(), Some(&ExtraMsg::Activate(PICTURE)));
+}
+
+#[test]
+fn named_colour_rows_show_their_name_and_offer_other() {
+    let mut h = extra_harness();
+    let grid = h.app().grid;
+    assert_eq!(
+        h.ui()[grid].row_by_id(CUSTOM_COLOR).unwrap().display_text(),
+        "Dialog"
+    );
+    let rect = h.widget_rect(grid).unwrap();
+    // Select the colour row (it is the second row, after the 48 px picture row).
+    let base = h.ui().text_size("Ag", false).height + 3;
+    let y = rect.y + 2 + 48 + base / 2;
+    h.click(Point::new(rect.x + 20, y));
+    assert_eq!(h.ui()[grid].selected(), Some(CUSTOM_COLOR));
+    // Open its list and pick the final "Other..." entry.
+    let value_x = rect.x + 2 + h.ui()[grid].name_width() + 2 + 6;
+    h.click(Point::new(value_x, y));
+    h.focus_widget(grid);
+    h.press_key(Key::Down, Modifiers::ALT);
+    assert!(h.ui()[grid].is_drop_down());
+    h.press_key(Key::End, Modifiers::NONE);
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert!(!h.ui()[grid].is_drop_down());
+    assert_eq!(h.app().log.last(), Some(&ExtraMsg::Activate(CUSTOM_COLOR)));
+    assert_eq!(
+        h.ui()[grid].value(CUSTOM_COLOR),
+        Some(&Value::Color(Color::rgb(0x336699))),
+        "Other... does not overwrite the colour"
+    );
+}
+
+#[test]
+fn multiline_rows_are_taller_and_edit_in_their_own_memo() {
+    let mut h = extra_harness();
+    let grid = h.app().grid;
+    let rect = h.widget_rect(grid).unwrap();
+    let base = h.ui().text_size("Ag", false).height + 3;
+    let notes_y = rect.y + 2 + 48 + base; // Notes starts below the 48 px picture row.
+    let multiline_height = (base - 3) * 3 + 3;
+    let third_line_y = notes_y + base * 2 + base / 2;
+    // Clicking the ordinary row (which lies below the three-line Notes row) selects it,
+    // proving the taller row pushes the following rows down.
+    let ordinary_y = notes_y + multiline_height + base + base + base / 2;
+    h.click(Point::new(rect.x + 20, ordinary_y));
+    assert_eq!(h.ui()[grid].selected(), Some(ORDINARY));
+    assert!(third_line_y < ordinary_y);
+
+    // Edit Notes: Enter starts the inline multiline memo, typing and Enter add lines,
+    // Ctrl+Enter commits.
+    h.ui()[grid].select(NOTES);
+    h.focus_widget(grid);
+    h.press_key(Key::Enter, Modifiers::NONE);
+    h.type_text("X");
+    h.press_key(Key::Enter, Modifiers::NONE);
+    h.type_text("Y");
+    h.press_key(Key::Enter, command_enter());
+    let text = h.ui()[grid]
+        .value(NOTES)
+        .and_then(Value::as_text)
+        .unwrap_or("")
+        .to_owned();
+    assert!(text.contains('X') && text.contains('Y'), "{text:?}");
+    assert!(
+        text.lines().count() >= 2,
+        "the memo accepts line breaks: {text:?}"
+    );
+    assert!(
+        matches!(
+            h.app().log.last(),
+            Some(ExtraMsg::Change(NOTES, Value::Text(_)))
+        ),
+        "{:?}",
+        h.app().log.last()
+    );
+}
+
+#[test]
+fn changed_rows_offer_reset_in_their_context_menu() {
+    let mut h = extra_harness();
+    let grid = h.app().grid;
+    let base = h.ui().text_size("Ag", false).height + 3;
+    let rect = h.widget_rect(grid).unwrap();
+    let changed_y = rect.y + 2 + 48 + base + ((base - 3) * 3 + 3) + base / 2;
+    assert!(h.ui()[grid].row_by_id(CHANGED).unwrap().is_changed());
+    h.right_click(Point::new(rect.x + 30, changed_y));
+    assert!(h.ui().has_popup(), "the changed row opens a menu");
+    let items: Vec<String> = h.menu_items().into_iter().map(|(name, _)| name).collect();
+    assert_eq!(items, ["Reset"]);
+    h.press_key(Key::Down, Modifiers::NONE);
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert_eq!(h.app().log.last(), Some(&ExtraMsg::Reset(CHANGED)));
+
+    // An unchanged row has no Reset menu.
+    let ordinary_y = rect.y + 2 + 48 + base + ((base - 3) * 3 + 3) + base + base + base / 2;
+    h.right_click(Point::new(rect.x + 30, ordinary_y));
+    assert!(!h.ui().has_popup());
+}
+
+#[test]
+fn different_rows_show_different_and_setters_are_silent() {
+    let mut h = extra_harness();
+    let grid = h.app().grid;
+    assert_eq!(
+        h.ui()[grid].row_by_id(DIFFERENT).unwrap().display_text(),
+        "(different)"
+    );
+    assert!(h.ui()[grid].row_by_id(DIFFERENT).unwrap().is_different());
+    h.ui()[grid].set_different(DIFFERENT, false);
+    assert_eq!(
+        h.ui()[grid].row_by_id(DIFFERENT).unwrap().display_text(),
+        "Same"
+    );
+    h.ui()[grid].set_changed(CHANGED, false);
+    h.ui()[grid].set_changed(ORDINARY, true);
+    assert!(!h.ui()[grid].row_by_id(CHANGED).unwrap().is_changed());
+    assert!(h.ui()[grid].row_by_id(ORDINARY).unwrap().is_changed());
+    assert!(h.app().log.is_empty(), "programmatic setters send nothing");
+}

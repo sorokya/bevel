@@ -22,7 +22,9 @@ use crate::{
     geometry::{Point, Rect, Size},
     image::Image,
     input::{Key, KeyEvent},
+    menu::{Menu, MenuItem},
     paint::PaintCx,
+    popup::Placement,
     scroll::Scroll,
     text::{Font, TextStyle, ellipsize, measure},
     theme::{Edge, ThemeMetrics},
@@ -31,7 +33,7 @@ use crate::{
         common_widget_methods, sealed::WidgetImpl,
     },
     widgets::{
-        Edit,
+        Edit, Memo, ScrollBars,
         list::{ListCore, Rows},
     },
 };
@@ -61,6 +63,12 @@ const DROP_ROWS: usize = 8;
 const DESCRIPTION_HEIGHT: i32 = 58;
 /// The up-down buddy inside a `.spin()` row's value editor.
 const SPIN_WIDTH: i32 = 16;
+/// The default height of a picture row: room for a fitted preview and its `...` button.
+const PICTURE_ROW_HEIGHT: i32 = 48;
+/// The default number of lines in a multiline text row.
+const MULTILINE_LINES: u16 = 3;
+/// The widget-menu command for resetting a changed row.
+const RESET_COMMAND: u64 = 1;
 
 /// How a grid with per-row category metadata orders its rows.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -105,7 +113,7 @@ impl From<u32> for PropertyId {
 }
 
 /// The data and editor kind of a [`PropertyRow`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Value {
     /// Text, shown as-is and edited in a single-line edit.
     Text(String),
@@ -119,6 +127,8 @@ pub enum Value {
     Color(Color),
     /// A set of names, drawn as `[a,b]`.
     Set(Vec<String>),
+    /// A picture preview (the app's image), drawn fitted with an ellipsis button.
+    Picture(Option<Image>),
 }
 
 impl Value {
@@ -169,6 +179,14 @@ impl Value {
             _ => None,
         }
     }
+
+    /// The picture, if this is a picture value with an image.
+    pub fn as_picture(&self) -> Option<&Image> {
+        match self {
+            Value::Picture(image) => image.as_ref(),
+            _ => None,
+        }
+    }
 }
 
 /// How a row's value is edited and drawn.
@@ -191,6 +209,10 @@ pub enum PropertyKind {
     Color,
     /// A set of names, drawn `[a,b]`; not edited in place.
     Set,
+    /// A picture preview with a `…` button; activating it sends `on_activate`.
+    Picture,
+    /// Multi-line text, edited in an inline memo over several lines.
+    Multiline,
     /// Text with a small `…` button. Activating it sends `on_activate`; the app opens a
     /// dialog (a font picker, for example).
     Ellipsis,
@@ -224,6 +246,18 @@ pub struct PropertyRow {
     spin: bool,
     /// A colour row also shows an ellipsis button that opens a colour dialog.
     dialog: bool,
+    /// An explicit changed override; `None` compares the value with `default`.
+    changed_override: Option<bool>,
+    /// Draw "(different)" for a multi-selection.
+    different: bool,
+    /// A colour row's display name, overriding the palette lookup.
+    color_name: Option<String>,
+    /// Custom named colours for a colour row (instead of the standard VGA names).
+    color_palette: Option<Vec<(String, Color)>>,
+    /// The number of lines a multiline text row shows (and edits).
+    lines: u16,
+    /// A minimum row height in pixels.
+    height: Option<i32>,
 }
 
 impl PropertyRow {
@@ -242,6 +276,12 @@ impl PropertyRow {
             image: None,
             spin: false,
             dialog: false,
+            changed_override: None,
+            different: false,
+            color_name: None,
+            color_palette: None,
+            lines: MULTILINE_LINES,
+            height: None,
         };
         let defaults = crate::strings::default_strings();
         row.refresh_display(&defaults.property_grid, &defaults.colors);
@@ -298,6 +338,69 @@ impl PropertyRow {
     /// Text with a `…` button; activating it sends the grid's `on_activate` message.
     pub fn ellipsis(name: impl Into<String>, value: impl Into<String>) -> Self {
         Self::new(name, Value::Text(value.into()), PropertyKind::Ellipsis)
+    }
+
+    /// A picture row: the app's image is drawn fitted in the value cell with a `…`
+    /// button that sends the grid's `on_activate` message.
+    pub fn picture(name: impl Into<String>, image: impl Into<Option<Image>>) -> Self {
+        Self::new(name, Value::Picture(image.into()), PropertyKind::Picture)
+    }
+
+    /// A text row with more than one line: it shows and edits `lines` lines (three by
+    /// default).
+    pub fn multiline(name: impl Into<String>, value: impl Into<String>) -> Self {
+        Self::new(name, Value::Text(value.into()), PropertyKind::Multiline)
+    }
+
+    /// Sets the number of visible/edited lines of a multiline row.
+    pub fn lines(mut self, lines: u16) -> Self {
+        self.lines = lines.max(1);
+        self
+    }
+
+    /// A minimum row height in pixels (picture rows default to 48).
+    pub fn height(mut self, height: i32) -> Self {
+        self.height = Some(height.max(1));
+        self
+    }
+
+    /// Shows this row as "(different)" for a multi-selection.
+    pub fn different(mut self, different: bool) -> Self {
+        self.different = different;
+        self
+    }
+
+    /// Whether the row shows "(different)".
+    pub fn is_different(&self) -> bool {
+        self.different
+    }
+
+    /// Marks the row changed (or not) explicitly, overriding the default comparison.
+    pub fn changed(mut self, changed: bool) -> Self {
+        self.changed_override = Some(changed);
+        self
+    }
+
+    /// The display name of a colour row, shown beside the swatch instead of the palette
+    /// name or hex value.
+    pub fn color_name(mut self, name: impl Into<String>) -> Self {
+        self.color_name = Some(name.into());
+        self
+    }
+
+    /// Custom named colours for a colour row's drop-down list (the standard VGA colours
+    /// are used when unset).
+    pub fn palette<S: Into<String>>(
+        mut self,
+        colors: impl IntoIterator<Item = (S, Color)>,
+    ) -> Self {
+        self.color_palette = Some(
+            colors
+                .into_iter()
+                .map(|(name, color)| (name.into(), color))
+                .collect(),
+        );
+        self
     }
 
     /// Greyed text the user cannot change.
@@ -358,11 +461,15 @@ impl PropertyRow {
         self.category_name.as_deref()
     }
 
-    /// Whether the row's current value differs from its [`default_value`](Self::default_value).
+    /// Whether the row is changed: the explicit [`changed`](Self::changed) flag when set,
+    /// otherwise whether the value differs from its
+    /// [`default_value`](Self::default_value).
     pub fn is_changed(&self) -> bool {
-        self.default
-            .as_ref()
-            .is_some_and(|default| *default != self.value)
+        self.changed_override.unwrap_or_else(|| {
+            self.default
+                .as_ref()
+                .is_some_and(|default| *default != self.value)
+        })
     }
 
     /// Whether the row shows an up-down buddy for its integer value.
@@ -372,7 +479,7 @@ impl PropertyRow {
 
     /// Whether the row opens an app dialog from its `…` button or Ctrl+Enter.
     pub fn has_dialog(&self) -> bool {
-        matches!(self.kind, PropertyKind::Ellipsis)
+        matches!(self.kind, PropertyKind::Ellipsis | PropertyKind::Picture)
             || (matches!(self.kind, PropertyKind::Color) && self.dialog)
     }
 
@@ -447,6 +554,10 @@ impl PropertyRow {
         strings: &crate::strings::PropertyGridStrings,
         colors: &crate::strings::ColorStrings,
     ) {
+        if self.different {
+            self.display = strings.different.as_ref().to_owned();
+            return;
+        }
         self.display = match &self.value {
             Value::Text(text) => text.clone(),
             Value::Integer(value) => value.to_string(),
@@ -461,8 +572,20 @@ impl PropertyRow {
                 PropertyKind::Enum(options) => options.get(*index).cloned().unwrap_or_default(),
                 _ => String::new(),
             },
-            Value::Color(color) => color_text(*color, colors),
+            Value::Color(color) => {
+                if let Some(name) = &self.color_name {
+                    name.clone()
+                } else if let Some(palette) = &self.color_palette {
+                    palette
+                        .iter()
+                        .find(|(_, value)| value == color)
+                        .map_or_else(|| color.to_hex(), |(name, _)| name.clone())
+                } else {
+                    color_text(*color, colors)
+                }
+            }
             Value::Set(items) => format!("[{}]", items.join(",")),
+            Value::Picture(_) => String::new(),
         };
     }
 }
@@ -513,6 +636,8 @@ pub struct PropertyGrid<M> {
     /// The id of the row being edited in the inline edit.
     editing: Option<PropertyId>,
     edit: Edit<M>,
+    /// The inline editor for a multiline text row.
+    memo: Memo<M>,
     drop: Option<DropList>,
     scroll: Scroll,
     /// A fixed name-column width; 0 means the default split.
@@ -526,6 +651,12 @@ pub struct PropertyGrid<M> {
     last_name_width: Cell<i32>,
     /// The rows that fit, from the last layout.
     last_page: Cell<i32>,
+    /// The base row height in pixels from the last layout.
+    last_row_height: Cell<i32>,
+    /// The visible rows area height in pixels from the last layout.
+    last_view_height: Cell<i32>,
+    /// The row whose context menu is open, for its Reset command.
+    context_row: Option<PropertyId>,
     /// Whether the grid shows the description pane under its rows.
     description_pane: bool,
     /// The row order: the app's, alphabetical or categorized.
@@ -536,6 +667,7 @@ pub struct PropertyGrid<M> {
     on_change: Option<Box<dyn Fn(PropertyId, Value) -> M>>,
     on_activate: Option<Box<dyn Fn(PropertyId) -> M>>,
     on_select: Option<Box<dyn Fn(PropertyId) -> M>>,
+    on_reset: Option<Box<dyn Fn(PropertyId) -> M>>,
 }
 
 impl<M> std::fmt::Debug for PropertyGrid<M> {
@@ -620,6 +752,7 @@ impl<M: 'static> PropertyGrid<M> {
             selected: None,
             editing: None,
             edit: Edit::new(""),
+            memo: Memo::new("").word_wrap(true).scroll_bars(ScrollBars::None),
             drop: None,
             scroll: Scroll::new(crate::scroll::Orientation::Vertical),
             name_width: 0,
@@ -629,6 +762,9 @@ impl<M: 'static> PropertyGrid<M> {
             last_divider: Cell::new(0),
             last_name_width: Cell::new(0),
             last_page: Cell::new(1),
+            last_row_height: Cell::new(16),
+            last_view_height: Cell::new(0),
+            context_row: None,
             description_pane: false,
             sort: PropertySort::None,
             accessible_name: "Properties".to_owned(),
@@ -637,6 +773,7 @@ impl<M: 'static> PropertyGrid<M> {
             on_change: None,
             on_activate: None,
             on_select: None,
+            on_reset: None,
         }
     }
 
@@ -701,10 +838,16 @@ impl<M: 'static> PropertyGrid<M> {
             return;
         };
         row.value = value;
+        row.different = false;
         row.refresh_display(&self.strings, &self.colors);
         if editing {
             let text = row.display.clone();
-            self.edit.set_text(text);
+            if matches!(row.kind, PropertyKind::Multiline) {
+                self.memo
+                    .set_text(row.value.as_text().unwrap_or("").to_owned());
+            } else {
+                self.edit.set_text(text);
+            }
         } else {
             self.sync_editor_text();
         }
@@ -770,7 +913,22 @@ impl<M: 'static> PropertyGrid<M> {
 
     /// The first visible row.
     pub fn top_row(&self) -> usize {
-        self.scroll.pos().max(0) as usize
+        let position = self.scroll.pos().max(0);
+        if position == 0 || self.visible.is_empty() {
+            return 0;
+        }
+        let base = self.last_row_height.get().max(1);
+        let mut top = 0;
+        for index in 0..self.visible.len() {
+            let height = self
+                .visible_row(index)
+                .map_or(base, |row| self.row_height_for(row, base));
+            if position < top + height {
+                return index;
+            }
+            top += height;
+        }
+        self.visible.len().saturating_sub(1)
     }
 
     /// How many rows are visible, counting a partly shown last row.
@@ -853,6 +1011,29 @@ impl<M: 'static> PropertyGrid<M> {
     pub fn on_select(mut self, message: impl Fn(PropertyId) -> M + 'static) -> Self {
         self.on_select = Some(Box::new(message));
         self
+    }
+
+    /// Sends `message(id)` when the user chooses Reset on a changed row's context menu.
+    pub fn on_reset(mut self, message: impl Fn(PropertyId) -> M + 'static) -> Self {
+        self.on_reset = Some(Box::new(message));
+        self
+    }
+
+    /// Marks a row changed or unchanged without sending a message.
+    pub fn set_changed(&mut self, id: PropertyId, changed: bool) {
+        if let Some(row) = row_mut(&mut self.rows, id) {
+            row.changed_override = Some(changed);
+        }
+    }
+
+    /// Marks a row as "(different)" (or not) for a multi-selection, without sending a
+    /// message.
+    pub fn set_different(&mut self, id: PropertyId, different: bool) {
+        if let Some(row) = row_mut(&mut self.rows, id) {
+            row.different = different;
+            row.refresh_display(&self.strings, &self.colors);
+            self.sync_editor_text();
+        }
     }
 
     fn selected_id(&self) -> Option<PropertyId> {
@@ -977,21 +1158,65 @@ impl<M: 'static> PropertyGrid<M> {
         walk(&self.rows, 0, &mut prefix, &mut self.visible);
     }
 
+    fn row_height_for(&self, row: &PropertyRow, base: i32) -> i32 {
+        let line = (base - ROW_EXTRA).max(1);
+        let mut height = base;
+        match row.kind {
+            PropertyKind::Multiline => {
+                height = line
+                    .saturating_mul(i32::from(row.lines.max(1)))
+                    .saturating_add(ROW_EXTRA);
+            }
+            PropertyKind::Picture => {
+                height = height.max(PICTURE_ROW_HEIGHT);
+            }
+            _ => {}
+        }
+        if let Some(requested) = row.height {
+            height = height.max(requested);
+        }
+        height.max(base)
+    }
+
+    fn visible_heights(&self, base: i32) -> Vec<i32> {
+        (0..self.visible.len())
+            .map(|index| {
+                self.visible_row(index)
+                    .map_or(base, |row| self.row_height_for(row, base))
+            })
+            .collect()
+    }
+
+    fn row_offset(&self, index: usize, base: i32) -> i32 {
+        (0..index.min(self.visible.len()))
+            .map(|i| {
+                self.visible_row(i)
+                    .map_or(base, |row| self.row_height_for(row, base))
+            })
+            .sum()
+    }
+
     fn page_rows(&self) -> i32 {
         self.last_page.get().max(1)
     }
 
     fn ensure_visible(&mut self, index: usize) {
-        let page = self.page_rows() as usize;
-        let top = self.scroll.pos().max(0) as usize;
-        let target = if index < top {
-            index as i32
-        } else if index >= top + page {
-            (index + 1 - page) as i32
-        } else {
+        if index >= self.visible.len() {
             return;
-        };
-        self.scroll.set_pos(target);
+        }
+        let base = self.last_row_height.get().max(1);
+        let top = self.scroll.pos().max(0);
+        let row_top = self.row_offset(index, base);
+        let row_height = self
+            .visible_row(index)
+            .map_or(base, |row| self.row_height_for(row, base));
+        let row_bottom = row_top + row_height;
+        let view = self.last_view_height.get().max(base);
+        if row_top < top {
+            self.scroll.set_pos(row_top);
+        } else if row_bottom > top + view {
+            self.scroll.set_pos(row_bottom - view);
+        }
     }
 
     fn ensure_selected_visible(&mut self) {
@@ -1021,7 +1246,9 @@ impl<M: 'static> PropertyGrid<M> {
             0
         };
         let content_height = (inner.height - pane_h).max(0);
-        let content = self.visible.len() as i64 * i64::from(row_h);
+        self.last_row_height.set(row_h);
+        let heights = self.visible_heights(row_h);
+        let content: i64 = heights.iter().map(|height| i64::from(*height)).sum();
         let bar = metrics.scrollbar_size.max(1);
         let vbar = content > i64::from(content_height) && content_height > bar * 2;
         let rows = Rect::new(
@@ -1044,6 +1271,7 @@ impl<M: 'static> PropertyGrid<M> {
         self.last_divider.set(divider);
         self.last_name_width.set(name_width);
         self.last_page.set((rows.height / row_h).max(1));
+        self.last_view_height.set(rows.height.max(0));
         Layout {
             rows,
             row_height: row_h,
@@ -1057,8 +1285,12 @@ impl<M: 'static> PropertyGrid<M> {
     /// Updates the scroll range for the current size and returns the layout.
     fn sync(&mut self, font: Option<&Font>, style: TextStyle, metrics: &ThemeMetrics) -> Layout {
         let layout = self.layout(font, style, metrics);
-        let total = i32::try_from(self.visible.len()).unwrap_or(i32::MAX);
-        let page = (layout.rows.height / layout.row_height).max(1);
+        let total: i32 = self
+            .visible_heights(layout.row_height)
+            .iter()
+            .fold(0i32, |sum, height| sum.saturating_add(*height));
+        let page = layout.rows.height.max(1);
+        self.scroll.line = layout.row_height.max(1);
         self.scroll.set_range(total, page);
         layout
     }
@@ -1137,6 +1369,17 @@ impl<M: 'static> PropertyGrid<M> {
         };
         let id = row.id;
         let current = row.display.clone();
+        let raw = row.value.as_text().unwrap_or("").to_owned();
+        if matches!(row.kind, PropertyKind::Multiline) {
+            let text = initial.unwrap_or(raw);
+            self.commit(cx);
+            self.selected = Some(index);
+            self.editing = Some(id);
+            self.memo.set_text(text);
+            <Memo<M> as WidgetImpl<M>>::focus(&mut self.memo, true, select_all, cx);
+            cx.request_redraw();
+            return;
+        }
         let text = match (&row.kind, initial) {
             (PropertyKind::Text, Some(text)) => text,
             (PropertyKind::Text, None) => current,
@@ -1158,13 +1401,16 @@ impl<M: 'static> PropertyGrid<M> {
         cx.request_redraw();
     }
 
-    /// Commits the inline edit. Text and integers only; an unparsable integer reverts.
+    /// Commits the inline edit. Text, multiline text and integers only; an unparsable
+    /// integer reverts.
     fn commit(&mut self, cx: &mut EventCx<'_, M>) {
         let Some(id) = self.editing.take() else {
             return;
         };
         <Edit<M> as WidgetImpl<M>>::focus(&mut self.edit, false, false, cx);
-        let text = self.edit.text().to_owned();
+        <Memo<M> as WidgetImpl<M>>::focus(&mut self.memo, false, false, cx);
+        let edit_text = self.edit.text().to_owned();
+        let memo_text = self.memo.text().to_owned();
         let change = {
             let Some(row) = row_mut(&mut self.rows, id) else {
                 self.sync_editor_text();
@@ -1172,8 +1418,9 @@ impl<M: 'static> PropertyGrid<M> {
                 return;
             };
             let value = match &row.kind {
-                PropertyKind::Text => Some(Value::Text(text)),
-                PropertyKind::Integer { min, max } => text
+                PropertyKind::Text => Some(Value::Text(edit_text)),
+                PropertyKind::Multiline => Some(Value::Text(memo_text)),
+                PropertyKind::Integer { min, max } => edit_text
                     .trim()
                     .parse::<i32>()
                     .ok()
@@ -1183,6 +1430,7 @@ impl<M: 'static> PropertyGrid<M> {
             match value {
                 Some(value) if value != row.value => {
                     row.value = value.clone();
+                    row.different = false;
                     row.refresh_display(&self.strings, &self.colors);
                     Some(value)
                 }
@@ -1200,17 +1448,32 @@ impl<M: 'static> PropertyGrid<M> {
     fn cancel_edit(&mut self, cx: &mut EventCx<'_, M>) {
         if self.editing.take().is_some() {
             <Edit<M> as WidgetImpl<M>>::focus(&mut self.edit, false, false, cx);
+            <Memo<M> as WidgetImpl<M>>::focus(&mut self.memo, false, false, cx);
             self.sync_editor_text();
             cx.request_redraw();
         }
     }
 
-    /// The choices an open list would show for `row`, or `None` when it has no list.
+    /// The named colours a colour row offers: its custom palette, or the standard VGA
+    /// colours with their localized names.
+    fn color_entries(&self, row: &PropertyRow) -> Vec<(String, Color)> {
+        if let Some(palette) = &row.color_palette {
+            return palette.clone();
+        }
+        NAMED_COLORS
+            .iter()
+            .zip(self.colors.names.iter())
+            .map(|(color, name)| (name.as_ref().to_owned(), *color))
+            .collect()
+    }
+
+    /// The choices an open list would show for `row`, or `None` when it has no list. A
+    /// colour row appends the "Other..." entry after its named colours.
     fn drop_len(&self, row: &PropertyRow) -> Option<usize> {
         match row.kind {
             PropertyKind::Bool => Some(2),
             PropertyKind::Enum(ref options) => Some(options.len()),
-            PropertyKind::Color => Some(NAMED_COLORS.len()),
+            PropertyKind::Color => Some(self.color_entries(row).len() + 1),
             _ => None,
         }
     }
@@ -1219,16 +1482,17 @@ impl<M: 'static> PropertyGrid<M> {
         match (&row.kind, &row.value) {
             (PropertyKind::Bool, Value::Bool(value)) => Some(usize::from(!*value)),
             (PropertyKind::Enum(_), Value::Enum(index)) => Some(*index),
-            (PropertyKind::Color, Value::Color(color)) => {
-                NAMED_COLORS.iter().position(|value| value == color)
-            }
+            (PropertyKind::Color, Value::Color(color)) => self
+                .color_entries(row)
+                .iter()
+                .position(|(_, value)| value == color),
             _ => None,
         }
     }
 
     fn drop_item_color(&self, row: &PropertyRow, index: usize) -> Option<Color> {
         match row.kind {
-            PropertyKind::Color => NAMED_COLORS.get(index).copied(),
+            PropertyKind::Color => self.color_entries(row).get(index).map(|(_, color)| *color),
             _ => None,
         }
     }
@@ -1252,13 +1516,12 @@ impl<M: 'static> PropertyGrid<M> {
         let font = cx.font;
         let font = font.cloned();
         let layout = self.sync(font.as_ref(), style, &metrics);
-        let top = self.scroll.pos().max(0) as usize;
-        let y = layout.rows.y + index.saturating_sub(top) as i32 * layout.row_height;
+        let row_rect = self.row_rect(&layout, index);
         let value = Rect::new(
             layout.value_x,
-            y,
+            row_rect.y,
             (layout.rows.right() - layout.value_x).max(1),
-            layout.row_height,
+            row_rect.height,
         );
         let rows = len.min(DROP_ROWS) as i32;
         let size = Size::new(value.width.max(90), rows * layout.row_height + 2);
@@ -1268,7 +1531,7 @@ impl<M: 'static> PropertyGrid<M> {
         // Show the current item, with as many following items as fit.
         if let Some(current) = current {
             core.scroll
-                .set_pos(current.min(len.saturating_sub(DROP_ROWS)) as i32);
+                .set_pos(current.saturating_sub(1).min(len.saturating_sub(DROP_ROWS)) as i32);
         }
         self.drop = Some(DropList {
             row: id,
@@ -1285,7 +1548,13 @@ impl<M: 'static> PropertyGrid<M> {
             return;
         };
         cx.close_popup();
+        let mut other = false;
         if commit {
+            let entries = self
+                .row_by_id(drop.row)
+                .filter(|row| matches!(row.kind, PropertyKind::Color))
+                .map(|row| self.color_entries(row))
+                .unwrap_or_default();
             let change = {
                 let Some(row) = row_mut(&mut self.rows, drop.row) else {
                     cx.request_redraw();
@@ -1296,13 +1565,19 @@ impl<M: 'static> PropertyGrid<M> {
                     (PropertyKind::Bool, Some(index)) => Some(Value::Bool(index == 0)),
                     (PropertyKind::Enum(_), Some(index)) => Some(Value::Enum(index)),
                     (PropertyKind::Color, Some(index)) => {
-                        NAMED_COLORS.get(index).map(|color| Value::Color(*color))
+                        if index >= entries.len() {
+                            other = true;
+                            None
+                        } else {
+                            entries.get(index).map(|(_, color)| Value::Color(*color))
+                        }
                     }
                     _ => None,
                 };
                 match value {
                     Some(value) if value != row.value => {
                         row.value = value.clone();
+                        row.different = false;
                         row.refresh_display(&self.strings, &self.colors);
                         Some(value)
                     }
@@ -1311,6 +1586,9 @@ impl<M: 'static> PropertyGrid<M> {
             };
             if let (Some(value), Some(message)) = (change, &self.on_change) {
                 cx.emit(message(drop.row, value));
+            }
+            if other {
+                self.activate(drop.row, cx);
             }
         }
         cx.request_redraw();
@@ -1372,12 +1650,12 @@ impl<M: 'static> PropertyGrid<M> {
         let kind = row.kind.clone();
         let has_children = !row.children.is_empty();
         match kind {
-            PropertyKind::Text | PropertyKind::Integer { .. } => {
+            PropertyKind::Text | PropertyKind::Integer { .. } | PropertyKind::Multiline => {
                 self.begin_edit(index, None, true, cx);
             }
             PropertyKind::Bool => self.toggle_bool(index, cx),
             PropertyKind::Enum(_) | PropertyKind::Color => self.open_drop(index, cx),
-            PropertyKind::Ellipsis => self.activate(id, cx),
+            PropertyKind::Ellipsis | PropertyKind::Picture => self.activate(id, cx),
             PropertyKind::Set | PropertyKind::ReadOnly | PropertyKind::Category => {
                 if has_children {
                     self.toggle_expand(index, cx);
@@ -1402,8 +1680,8 @@ impl<M: 'static> PropertyGrid<M> {
                 self.set_user_value(index, Value::Enum(next), cx);
             }
             PropertyKind::Color => self.open_drop(index, cx),
-            PropertyKind::Ellipsis => self.activate(id, cx),
-            PropertyKind::Text | PropertyKind::Integer { .. } => {
+            PropertyKind::Ellipsis | PropertyKind::Picture => self.activate(id, cx),
+            PropertyKind::Text | PropertyKind::Integer { .. } | PropertyKind::Multiline => {
                 self.begin_edit(index, None, true, cx);
             }
             PropertyKind::Set | PropertyKind::ReadOnly | PropertyKind::Category => {
@@ -1435,6 +1713,7 @@ impl<M: 'static> PropertyGrid<M> {
                 None
             } else {
                 row.value = value.clone();
+                row.different = false;
                 row.refresh_display(&self.strings, &self.colors);
                 Some(value)
             }
@@ -1481,19 +1760,28 @@ impl<M: 'static> PropertyGrid<M> {
         if y < layout.rows.y || y >= layout.rows.bottom() {
             return None;
         }
-        let offset = (y - layout.rows.y) / layout.row_height.max(1);
-        let index = self.scroll.pos().max(0) as usize + offset.max(0) as usize;
-        (index < self.visible.len()).then_some(index)
+        let base = layout.row_height.max(1);
+        let offset = y - layout.rows.y + self.scroll.pos().max(0);
+        let mut top = 0;
+        for index in 0..self.visible.len() {
+            let height = self
+                .visible_row(index)
+                .map_or(base, |row| self.row_height_for(row, base));
+            if offset >= top && offset < top + height {
+                return Some(index);
+            }
+            top += height;
+        }
+        None
     }
 
     fn row_rect(&self, layout: &Layout, index: usize) -> Rect {
-        let top = self.scroll.pos().max(0) as usize;
-        Rect::new(
-            layout.rows.x,
-            layout.rows.y + (index - top) as i32 * layout.row_height,
-            layout.rows.width,
-            layout.row_height,
-        )
+        let base = layout.row_height.max(1);
+        let y = layout.rows.y + self.row_offset(index, base) - self.scroll.pos().max(0);
+        let height = self
+            .visible_row(index)
+            .map_or(base, |row| self.row_height_for(row, base));
+        Rect::new(layout.rows.x, y, layout.rows.width, height)
     }
 
     fn name_cell(&self, layout: &Layout, index: usize) -> Rect {
@@ -1705,7 +1993,9 @@ impl<M: 'static> PropertyGrid<M> {
                     .max(1);
                 let button = Rect::new(right - width, inner.y, width, inner.height);
                 text_width = (button.x - text_left - TEXT_PAD).max(0);
-                if let Some(swatch) = row.value.as_color() {
+                if let Some(swatch) = row.value.as_color()
+                    && !row.different
+                {
                     let rect = Rect::new(inner.x + pad, inner.y + (inner.height - 9) / 2, 13, 9);
                     cx.list().fill_rect(rect, swatch);
                     cx.frame_rect(rect, s.window_frame);
@@ -1742,6 +2032,98 @@ impl<M: 'static> PropertyGrid<M> {
             .any(|row| matches!(row.kind, PropertyKind::Category))
     }
 
+    /// A picture row: the app's image drawn fitted inside the value cell, with a `…`
+    /// button at the right.
+    fn paint_picture_value(
+        &self,
+        cx: &mut PaintCx<'_>,
+        row: &PropertyRow,
+        cell: Rect,
+        enabled: bool,
+    ) {
+        let s = cx.scheme;
+        let button = Self::ellipsis_button(cell);
+        let area = Rect::new(
+            cell.x + 2,
+            cell.y + 2,
+            (button.x - cell.x - 4).max(1),
+            (cell.height - 4).max(1),
+        );
+        cx.list().fill_rect(area, s.window);
+        cx.edge(area, Edge::Sunken);
+        if let Some(image) = row.value.as_picture() {
+            let inner = area.inset(BORDER);
+            let (iw, ih) = (image.width().max(1) as i32, image.height().max(1) as i32);
+            // Fit the picture inside the area, preserving its aspect ratio.
+            let scale = (inner.width as f64 / iw as f64)
+                .min(inner.height as f64 / ih as f64)
+                .max(0.0);
+            let width = ((iw as f64 * scale).round() as i32).clamp(1, inner.width.max(1));
+            let height = ((ih as f64 * scale).round() as i32).clamp(1, inner.height.max(1));
+            let dest = Rect::new(
+                inner.x + (inner.width - width) / 2,
+                inner.y + (inner.height - height) / 2,
+                width,
+                height,
+            );
+            let source = Rect::from_origin_size(Point::default(), image.size());
+            cx.list().push_clip(inner);
+            cx.image_part(dest, image, source, Color::rgb(0xffffff));
+            cx.list().pop_clip();
+        }
+        self.paint_ellipsis_button(cx, button, enabled);
+    }
+
+    /// A multiline text row: a sunken field with its lines, or the inline memo while it is
+    /// being edited.
+    fn paint_multiline_value(
+        &self,
+        cx: &mut PaintCx<'_>,
+        row: &PropertyRow,
+        cell: Rect,
+        enabled: bool,
+        editing: bool,
+    ) {
+        if editing {
+            let old_rect = cx.rect;
+            let old_focused = cx.focused;
+            cx.rect = cell;
+            cx.focused = old_focused;
+            <Memo<M> as WidgetImpl<M>>::paint(&self.memo, cx);
+            cx.focused = old_focused;
+            cx.rect = old_rect;
+            return;
+        }
+        let s = cx.scheme;
+        let style = cx.ui_style();
+        let font = cx.text.font;
+        cx.list()
+            .fill_rect(cell, if enabled { s.window } else { s.button_face });
+        cx.edge(cell, Edge::Sunken);
+        let inner = cell.inset(BORDER);
+        let line = measure(font, "Ag", style).height.max(1);
+        let color = if enabled {
+            if self.has_categories() {
+                s.window_text
+            } else {
+                s.value_text
+            }
+        } else {
+            s.gray_text
+        };
+        cx.list().push_clip(inner);
+        let mut y = inner.y;
+        for text in row.value.as_text().unwrap_or("").split('\n') {
+            if y + line > inner.bottom() + 1 {
+                break;
+            }
+            let fitted = ellipsize(font, text, inner.width.max(0), style);
+            cx.text(Point::new(inner.x + 1, y), &fitted, color, style, None);
+            y += line;
+        }
+        cx.list().pop_clip();
+    }
+
     fn paint_value(
         &self,
         cx: &mut PaintCx<'_>,
@@ -1769,7 +2151,9 @@ impl<M: 'static> PropertyGrid<M> {
             cx.image(rect, image);
             text_left = rect.right() + 4;
         }
-        if let Some(swatch) = row.value.as_color() {
+        if let Some(swatch) = row.value.as_color()
+            && !row.different
+        {
             let rect = Rect::new(cell.x + TEXT_PAD, cell.y + (cell.height - 9) / 2, 13, 9);
             cx.list().fill_rect(rect, swatch);
             cx.frame_rect(rect, s.window_frame);
@@ -1887,34 +2271,33 @@ impl<M: 'static> PropertyGrid<M> {
         // row separators; the selected name frame and inline editor stop short of it.
         let divider = Rect::new(divider_x, rows.y, DIVIDER, rows.height);
 
+        let base = layout.row_height.max(1);
+        let heights = self.visible_heights(base);
+        let total: i32 = heights.iter().fold(0i32, |sum, h| sum.saturating_add(*h));
         // A local copy keeps the range right even before the next event syncs it.
         let mut scroll = self.scroll;
-        scroll.set_range(
-            i32::try_from(self.visible.len()).unwrap_or(i32::MAX),
-            (rows.height / layout.row_height).max(1),
-        );
-        let top = scroll.pos().max(0) as usize;
-        let count = (rows.height + layout.row_height - 1) / layout.row_height;
+        scroll.set_range(total, rows.height.max(1));
+        let scroll_top = scroll.pos().max(0);
         let editing_index = self.editing.and_then(|id| self.visible_index(id));
         let line_height = measure(cx.text.font, "Ag", style).height;
 
         cx.list().push_clip(rows);
-        for offset in 0..count.max(0) as usize {
-            let index = top + offset;
+        let mut y = rows.y - scroll_top;
+        for index in 0..self.visible.len() {
+            let row_h = heights.get(index).copied().unwrap_or(base);
+            let row_y = y;
+            y += row_h;
+            if row_y + row_h <= rows.y || row_y >= rows.bottom() {
+                continue;
+            }
             let Some(visible) = self.visible_row_ref(index) else {
-                break;
+                continue;
             };
             let Some(row) = self.visible_row(index) else {
                 continue;
             };
-            let y = rows.y + offset as i32 * layout.row_height;
-            let name = Rect::new(rows.x, y, divider_x - rows.x, layout.row_height);
-            let value = Rect::new(
-                value_x,
-                y,
-                (rows.right() - value_x).max(1),
-                layout.row_height,
-            );
+            let name = Rect::new(rows.x, row_y, divider_x - rows.x, row_h);
+            let value = Rect::new(value_x, row_y, (rows.right() - value_x).max(1), row_h);
             let enabled = self.base.enabled && !matches!(row.kind, PropertyKind::ReadOnly);
             let selected = self.selected == Some(index);
             let category = matches!(row.kind, PropertyKind::Category);
@@ -1929,18 +2312,13 @@ impl<M: 'static> PropertyGrid<M> {
             if category {
                 // VS2002's categorized view paints the header as a full-width face band
                 // with no divider between its two columns.
-                cx.list().fill_rect(
-                    Rect::new(rows.x, y, rows.width, layout.row_height),
-                    s.button_face,
-                );
+                cx.list()
+                    .fill_rect(Rect::new(rows.x, row_y, rows.width, row_h), s.button_face);
             }
 
             // The dotted/etched line between rows, under the text.
-            if !category && offset + 1 < count as usize && index + 1 < self.visible.len() {
-                Self::paint_row_separator(
-                    cx,
-                    Rect::new(rows.x, y + layout.row_height - 1, rows.width, 1),
-                );
+            if !category && index + 1 < self.visible.len() {
+                Self::paint_row_separator(cx, Rect::new(rows.x, row_y + row_h - 1, rows.width, 1));
             }
 
             if selected && !category {
@@ -1948,17 +2326,22 @@ impl<M: 'static> PropertyGrid<M> {
             }
 
             let indent = i32::from(visible.depth) * INDENT;
-            let expander = self
-                .expander_box(&layout, index, &metrics)
-                .map(|box_rect| box_rect.translate(origin));
+            let expander = self.expander_box(&layout, index, &metrics).map(|box_rect| {
+                Rect::new(
+                    box_rect.x + origin.x,
+                    row_y + (row_h - box_rect.height) / 2,
+                    box_rect.width,
+                    box_rect.height,
+                )
+            });
             let name_x = if let Some(box_rect) = expander {
                 self.paint_expander(cx, box_rect, row.is_expanded(), enabled);
                 box_rect.right() + TEXT_PAD
             } else {
                 name.x + TEXT_PAD + indent
             };
-            // VS2002 draws a changed property's name bold in the categorized view.
-            let name_style = if categorized && row.is_changed() {
+            // Changed properties draw their name bold.
+            let name_style = if row.is_changed() {
                 TextStyle {
                     bold: true,
                     ..style
@@ -1972,9 +2355,9 @@ impl<M: 'static> PropertyGrid<M> {
                 (name.right() - name_x - TEXT_PAD).max(0),
                 name_style,
             );
-            let name_origin = Point::new(name_x, y + (layout.row_height - line_height) / 2);
+            let name_origin = Point::new(name_x, row_y + (row_h - line_height) / 2);
             cx.list()
-                .push_clip(Rect::new(name.x, y, name.width, layout.row_height));
+                .push_clip(Rect::new(name.x, row_y, name.width, row_h));
             cx.text(name_origin, &name_text, name_color, name_style, None);
             cx.list().pop_clip();
 
@@ -1991,7 +2374,20 @@ impl<M: 'static> PropertyGrid<M> {
                     | PropertyKind::Color
                     | PropertyKind::Ellipsis
             );
-            if selected && enabled && editable_text {
+            if matches!(row.kind, PropertyKind::Picture) {
+                self.paint_picture_value(cx, row, value, enabled);
+            } else if matches!(row.kind, PropertyKind::Multiline) {
+                if selected && enabled && editing_index == Some(index) {
+                    self.editor_rect.set(value);
+                }
+                self.paint_multiline_value(
+                    cx,
+                    row,
+                    value,
+                    enabled,
+                    selected && enabled && editing_index == Some(index),
+                );
+            } else if selected && enabled && editable_text {
                 let editor = if row.has_spin() {
                     let (up, _down) = Self::spin_buttons(value);
                     Rect::new(value.x, value.y, (up.x - value.x).max(1), value.height)
@@ -2109,9 +2505,18 @@ impl<M: 'static> WidgetImpl<M> for PropertyGrid<M> {
     }
 
     fn caret(&self) -> Option<Rect> {
-        self.editing?;
+        let id = self.editing?;
         let cell = self.editor_rect.get();
-        <Edit<M> as WidgetImpl<M>>::caret(&self.edit).map(|caret| caret.translate(cell.origin()))
+        let multiline = self
+            .row_by_id(id)
+            .is_some_and(|row| matches!(row.kind, PropertyKind::Multiline));
+        if multiline {
+            <Memo<M> as WidgetImpl<M>>::caret(&self.memo)
+                .map(|caret| caret.translate(cell.origin()))
+        } else {
+            <Edit<M> as WidgetImpl<M>>::caret(&self.edit)
+                .map(|caret| caret.translate(cell.origin()))
+        }
     }
 
     fn cursor(&self, point: Point) -> crate::widget::Cursor {
@@ -2207,6 +2612,14 @@ impl<M: 'static> WidgetImpl<M> for PropertyGrid<M> {
         }
         self.move_selection(index, cx);
         if self.editing == Some(id) {
+            if matches!(kind, PropertyKind::Multiline) {
+                let mut local = event;
+                local.position = event.position - value_cell.origin();
+                self.editor_rect.set(value_cell);
+                <Memo<M> as WidgetImpl<M>>::pointer(&mut self.memo, local, cx);
+                cx.request_redraw();
+                return;
+            }
             let row_has_spin = self.visible_row(index).is_some_and(PropertyRow::has_spin);
             if row_has_spin {
                 let (up, down) = Self::spin_buttons(value_cell);
@@ -2261,7 +2674,13 @@ impl<M: 'static> WidgetImpl<M> for PropertyGrid<M> {
                     self.double_click(index, cx);
                 }
             }
-            PropertyKind::Text | PropertyKind::Integer { .. } => {
+            PropertyKind::Picture => {
+                let button = Self::ellipsis_button(value_cell);
+                if button.contains(event.position) || event.clicks >= 2 {
+                    self.activate(id, cx);
+                }
+            }
+            PropertyKind::Text | PropertyKind::Integer { .. } | PropertyKind::Multiline => {
                 self.begin_edit(index, None, true, cx);
             }
             PropertyKind::Set | PropertyKind::ReadOnly | PropertyKind::Category => {
@@ -2269,6 +2688,55 @@ impl<M: 'static> WidgetImpl<M> for PropertyGrid<M> {
                     self.toggle_expand(index, cx);
                 }
             }
+        }
+    }
+
+    fn context_menu_point(
+        &self,
+        font: Option<&Font>,
+        style: TextStyle,
+        metrics: &ThemeMetrics,
+    ) -> Option<Point> {
+        let index = self.selected?;
+        let layout = self.layout(font, style, metrics);
+        let rect = self.row_rect(&layout, index);
+        Some(Point::new(rect.x + 12, rect.y + rect.height / 2))
+    }
+
+    fn context_menu(&mut self, at: Point, cx: &mut EventCx<'_, M>) -> bool {
+        let metrics = cx.metrics;
+        let style = cx.style;
+        let font = cx.font.cloned();
+        let layout = self.sync(font.as_ref(), style, &metrics);
+        let Some(index) = self.row_at_y(&layout, at.y) else {
+            return false;
+        };
+        let Some(row) = self.visible_row(index) else {
+            return false;
+        };
+        if !row.is_changed() || self.on_reset.is_none() {
+            return false;
+        }
+        let id = row.id;
+        let anchor = self.row_rect(&layout, index);
+        self.selected = Some(index);
+        self.context_row = Some(id);
+        let menu =
+            Menu::new().item(MenuItem::new(self.strings.reset.as_ref()).command(RESET_COMMAND));
+        cx.popup_widget_menu(menu, anchor, Placement::Below);
+        cx.request_redraw();
+        true
+    }
+
+    fn menu_command(&mut self, command: u64, cx: &mut EventCx<'_, M>) {
+        if command != RESET_COMMAND {
+            return;
+        }
+        if let Some(id) = self.context_row.take() {
+            if let Some(message) = &self.on_reset {
+                cx.emit(message(id));
+            }
+            cx.request_redraw();
         }
     }
 
@@ -2315,6 +2783,21 @@ impl<M: 'static> WidgetImpl<M> for PropertyGrid<M> {
             if event.key == Key::Escape {
                 self.cancel_edit(cx);
                 return true;
+            }
+            let editing_multiline = self
+                .editing
+                .and_then(|id| self.row_by_id(id))
+                .is_some_and(|row| matches!(row.kind, PropertyKind::Multiline));
+            if editing_multiline {
+                if event.key == Key::Enter && m.command() {
+                    self.commit(cx);
+                    return true;
+                }
+                let handled = <Memo<M> as WidgetImpl<M>>::key(&mut self.memo, event, cx);
+                if handled {
+                    cx.request_redraw();
+                }
+                return handled;
             }
             if self.editing_spin().is_some() {
                 let step = match event.key {
@@ -2509,6 +2992,11 @@ impl<M: 'static> WidgetImpl<M> for PropertyGrid<M> {
                 .editing
                 .and_then(|id| self.row_by_id(id))
                 .map(|row| row.kind.clone());
+            if matches!(kind, Some(PropertyKind::Multiline)) {
+                <Memo<M> as WidgetImpl<M>>::text(&mut self.memo, text, cx);
+                cx.request_redraw();
+                return;
+            }
             let text = match kind {
                 Some(PropertyKind::Integer { min, .. }) => filter_integer(text, min),
                 _ => text.to_owned(),
@@ -2527,7 +3015,7 @@ impl<M: 'static> WidgetImpl<M> for PropertyGrid<M> {
             return;
         };
         let initial = self.visible_row(index).and_then(|row| match &row.kind {
-            PropertyKind::Text => Some(text.to_owned()),
+            PropertyKind::Text | PropertyKind::Multiline => Some(text.to_owned()),
             PropertyKind::Integer { min, .. } => {
                 let text = filter_integer(text, *min);
                 (!text.is_empty()).then_some(text)
@@ -2541,7 +3029,15 @@ impl<M: 'static> WidgetImpl<M> for PropertyGrid<M> {
 
     fn preedit(&mut self, text: &str, cx: &mut EventCx<'_, M>) {
         if self.editing.is_some() {
-            <Edit<M> as WidgetImpl<M>>::preedit(&mut self.edit, text, cx);
+            let multiline = self
+                .editing
+                .and_then(|id| self.row_by_id(id))
+                .is_some_and(|row| matches!(row.kind, PropertyKind::Multiline));
+            if multiline {
+                <Memo<M> as WidgetImpl<M>>::preedit(&mut self.memo, text, cx);
+            } else {
+                <Edit<M> as WidgetImpl<M>>::preedit(&mut self.edit, text, cx);
+            }
             cx.request_redraw();
         }
     }
@@ -2559,7 +3055,11 @@ impl<M: 'static> WidgetImpl<M> for PropertyGrid<M> {
             if text.is_empty() {
                 return;
             }
-            <Edit<M> as WidgetImpl<M>>::paste(&mut self.edit, &text, cx);
+            if matches!(kind, Some(PropertyKind::Multiline)) {
+                <Memo<M> as WidgetImpl<M>>::paste(&mut self.memo, &text, cx);
+            } else {
+                <Edit<M> as WidgetImpl<M>>::paste(&mut self.edit, &text, cx);
+            }
             cx.request_redraw();
         }
     }
@@ -2571,9 +3071,19 @@ impl<M: 'static> WidgetImpl<M> for PropertyGrid<M> {
                 cx.close_popup();
             }
         }
+        let multiline = self
+            .editing
+            .and_then(|id| self.row_by_id(id))
+            .is_some_and(|row| matches!(row.kind, PropertyKind::Multiline));
         <Edit<M> as WidgetImpl<M>>::focus(
             &mut self.edit,
-            focused && self.editing.is_some(),
+            focused && self.editing.is_some() && !multiline,
+            select,
+            cx,
+        );
+        <Memo<M> as WidgetImpl<M>>::focus(
+            &mut self.memo,
+            focused && self.editing.is_some() && multiline,
             select,
             cx,
         );
@@ -2597,9 +3107,12 @@ impl<M: 'static> WidgetImpl<M> for PropertyGrid<M> {
         let metrics = cx.metrics;
         let style = cx.style;
         let font = cx.font.cloned();
-        self.sync(font.as_ref(), style, &metrics);
+        let layout = self.sync(font.as_ref(), style, &metrics);
         let pos = self.scroll.pos();
-        if self.scroll.set_pos(pos - event.lines) {
+        if self
+            .scroll
+            .set_pos(pos - event.lines * layout.row_height.max(1))
+        {
             cx.request_redraw();
         }
         true
@@ -2651,7 +3164,7 @@ impl<M: 'static> WidgetImpl<M> for PropertyGrid<M> {
         let style = cx.ui_style();
         let rect = cx.rect;
         let value_strings = &self.strings;
-        let color_names = &self.colors.names;
+        let color_entries = self.color_entries(row);
         if !cx.nine_slice_named("ListBox.Field.Normal", rect) {
             cx.list().fill_rect(rect, s.window);
             cx.frame_rect(rect, s.window_frame);
@@ -2712,7 +3225,15 @@ impl<M: 'static> WidgetImpl<M> for PropertyGrid<M> {
                     }
                 }
                 PropertyKind::Enum(options) => options.get(index).map_or("", String::as_str),
-                PropertyKind::Color => color_names.get(index).map_or("", |name| name.as_ref()),
+                PropertyKind::Color => {
+                    if index == color_entries.len() {
+                        value_strings.other_color.as_ref()
+                    } else {
+                        color_entries
+                            .get(index)
+                            .map_or("", |(name, _)| name.as_str())
+                    }
+                }
                 _ => "",
             };
             let line = measure(cx.text.font, "Ag", style).height;

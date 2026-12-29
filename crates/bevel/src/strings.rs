@@ -739,6 +739,12 @@ pub struct PropertyGridStrings {
     pub false_text: Cow<'static, str>,
     /// The default category band's name.
     pub misc: Cow<'static, str>,
+    /// The value shown when selected items differ.
+    pub different: Cow<'static, str>,
+    /// The colour drop-down entry that opens the colour dialog.
+    pub other_color: Cow<'static, str>,
+    /// The context-menu command that resets a changed row to its default.
+    pub reset: Cow<'static, str>,
 }
 
 impl Default for PropertyGridStrings {
@@ -747,6 +753,9 @@ impl Default for PropertyGridStrings {
             true_text: s("True"),
             false_text: s("False"),
             misc: s("Misc"),
+            different: s("(different)"),
+            other_color: s("Other..."),
+            reset: s("Reset"),
         }
     }
 }
