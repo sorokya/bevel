@@ -4025,7 +4025,11 @@ impl<M: Send + 'static> Ui<M> {
             for id in ids.iter().rev() {
                 let entry = ui.widgets.get(*id)?;
                 let base = entry.widget.base();
-                if !base.visible || !entry.rect.contains(point) || !base.enabled {
+                if !base.visible
+                    || base.mouse_transparent
+                    || !entry.rect.contains(point)
+                    || !base.enabled
+                {
                     continue;
                 }
                 let clip = entry

@@ -3855,7 +3855,7 @@ fn widget_at<M: Send + 'static>(
         for id in ids.iter().rev() {
             let entry = ui.widgets.get(*id)?;
             let base = entry.widget.base();
-            if !base.visible || !entry.rect.contains(point) {
+            if !base.visible || base.mouse_transparent || !entry.rect.contains(point) {
                 continue;
             }
             if !base.enabled {
