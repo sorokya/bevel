@@ -2021,8 +2021,13 @@ impl<M: 'static> PropertyGrid<M> {
             _ => {}
         }
         let text = ellipsize(font, &row.display, text_width, style);
-        let origin = Point::new(text_left, inner.y + pad);
-        cx.list().push_clip(inner);
+        let line = measure(font, "Ag", style).height;
+        // Centre the line in the cell and clip to the cell edge, not the sunken inner rect:
+        // the inner rect is 12 px tall in Classic, one pixel shorter than the glyph line, and
+        // clipped the lower edge (the descender of "Theme Navy").
+        let text_y = cell.y + ((cell.height - line) / 2).max(0);
+        let origin = Point::new(text_left, text_y);
+        cx.list().push_clip(cell);
         cx.text(origin, &text, color, style, None);
         cx.list().pop_clip();
     }

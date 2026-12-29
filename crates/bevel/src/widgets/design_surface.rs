@@ -134,8 +134,8 @@ const TRAY_SIDE: i32 = 8;
 /// The smallest and largest whole-number zoom.
 const MIN_ZOOM: i32 = 1;
 const MAX_ZOOM: i32 = 8;
-/// The zoom from which the one-pixel grid shows over the surface.
-const PIXEL_GRID_ZOOM: i32 = 4;
+/// The zoom from which the optional one-pixel grid shows over the surface.
+const PIXEL_GRID_ZOOM: i32 = 6;
 
 /// A stable identity for a designed item, chosen by the app (its component id).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -540,6 +540,8 @@ pub struct DesignSurface<M> {
     form_color: Option<Color>,
     grid: i32,
     show_grid: bool,
+    /// Whether the one-pixel grid is drawn at high zoom (off by default: it is busy).
+    pixel_grid: bool,
     snap: bool,
     guides: bool,
     handle_style: HandleStyle,
@@ -683,6 +685,7 @@ impl<M: 'static> DesignSurface<M> {
             form_color: None,
             grid: GRID_STEP,
             show_grid: true,
+            pixel_grid: false,
             snap: true,
             guides: false,
             handle_style: HandleStyle::Solid,
@@ -1075,6 +1078,23 @@ impl<M: 'static> DesignSurface<M> {
             }
             None => self.show_grid = false,
         }
+    }
+
+    /// Shows or hides the one-pixel grid at 6× and above (off by default). The grid
+    /// dots are unaffected.
+    pub fn pixel_grid(mut self, show: bool) -> Self {
+        self.pixel_grid = show;
+        self
+    }
+
+    /// Sets whether the one-pixel grid is drawn at 6× and above.
+    pub fn set_pixel_grid(&mut self, show: bool) {
+        self.pixel_grid = show;
+    }
+
+    /// Whether the one-pixel grid is enabled.
+    pub fn pixel_grid_on(&self) -> bool {
+        self.pixel_grid
     }
 
     /// Whether dragging snaps to the grid (Alt always bypasses it).
@@ -2312,13 +2332,13 @@ impl<M: 'static> DesignSurface<M> {
         let step = (self.grid * view.zoom).max(1);
         let dot = cx.scheme.button_text;
         cx.list().push_clip(content);
-        if view.zoom >= PIXEL_GRID_ZOOM {
-            // The one-pixel grid: one faint screen-pixel line at every logical pixel boundary.
+        if self.pixel_grid && view.zoom >= PIXEL_GRID_ZOOM {
+            // The one-pixel grid: one thin screen-pixel line at every logical pixel boundary.
             let line = Color::new(
-                face.r / 2 + dot.r / 2,
-                face.g / 2 + dot.g / 2,
-                face.b / 2 + dot.b / 2,
-                110,
+                face.r / 4 + dot.r / 4,
+                face.g / 4 + dot.g / 4,
+                face.b / 4 + dot.b / 4,
+                40,
             );
             let mut y = content.y;
             while y < content.bottom() {

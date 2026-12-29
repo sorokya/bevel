@@ -778,6 +778,41 @@ fn bare_form_paints_a_hard_pixel_background_at_zoom() {
 }
 
 #[test]
+fn the_pixel_grid_is_off_by_default_and_thin_only_from_6x() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    let face = h.ui().scheme().button_face;
+    h.ui()[surface].set_bare(true);
+    h.ui()[surface].set_form_size(16, 16);
+    h.ui()[surface].set_items(Vec::new());
+    h.ui()[surface].set_zoom(6);
+    let origin = surface_rect(&h).origin();
+    let pixel = |h: &mut Harness<Design>, x: i32, y: i32| {
+        let image = h.render();
+        let sx = origin.x + x;
+        let sy = origin.y + y;
+        let i = ((sy * image.width as i32 + sx) * 4) as usize;
+        (image.pixels[i], image.pixels[i + 1], image.pixels[i + 2])
+    };
+    assert!(!h.ui()[surface].pixel_grid_on());
+    // Off by default: a logical pixel boundary (x = 6 at 6×) stays plain face.
+    assert_eq!(pixel(&mut h, 6, 7), (face.r, face.g, face.b));
+    // Below 6× the option still draws nothing.
+    h.ui()[surface].set_pixel_grid(true);
+    h.ui()[surface].set_zoom(5);
+    let face_pixel = pixel(&mut h, 7, 7);
+    assert_ne!(face_pixel, (0, 0, 0), "no grid dots over this point");
+    h.ui()[surface].set_zoom(6);
+    let line = pixel(&mut h, 6, 7);
+    assert_ne!(line, (face.r, face.g, face.b), "the pixel grid shows at 6×");
+    assert_eq!(
+        pixel(&mut h, 7, 7),
+        (face.r, face.g, face.b),
+        "the pixel grid is one screen pixel thick"
+    );
+}
+
+#[test]
 fn right_drag_pans_and_right_click_opens_the_context_menu_event() {
     let mut h = harness();
     let surface = h.app().surface;
