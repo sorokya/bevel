@@ -69,3 +69,50 @@ fn selected_large_icon_caption_stays_inside_its_cell() {
         "a long selected label must not paint into the neighbouring cell"
     );
 }
+
+struct LargeCellIcons {
+    list: Handle<ListView<()>>,
+}
+
+impl Application for LargeCellIcons {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        let mut images = ImageList::new(48, 48);
+        images.push(icon());
+        let list = ui.form().size(180, 140).add(
+            ListView::new()
+                .style(ListViewStyle::LargeIcon)
+                .large_cell_size(96, 88)
+                .images(images)
+                .items([ListItem::new("Change Password").image(0)])
+                .bounds(4, 4, 140, 110),
+        );
+        LargeCellIcons { list }
+    }
+
+    fn update(&mut self, _: (), _: &mut Ui<()>) {}
+}
+
+#[test]
+fn large_cell_size_wraps_a_two_line_caption() {
+    let mut h = Harness::<LargeCellIcons>::new(200, 160).expect("a GPU adapter");
+    let list = h.app().list;
+    assert_eq!(h.ui()[list].fixed_large_cell(), Some((96, 88)));
+    let window = h.ui().scheme().window;
+    let image = h.render();
+    let mut painted = 0;
+    for y in 68..80 {
+        for x in 6..96 {
+            let i = ((y * image.width as i32 + x) * 4) as usize;
+            let pixel = &image.pixels[i..i + 4];
+            if pixel[0] != window.r || pixel[1] != window.g || pixel[2] != window.b {
+                painted += 1;
+            }
+        }
+    }
+    assert!(
+        painted > 0,
+        "the second caption line wraps below the default 75 px cell"
+    );
+}
