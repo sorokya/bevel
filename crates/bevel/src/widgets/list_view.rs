@@ -1602,58 +1602,44 @@ impl<M: 'static> ListView<M> {
                 }
             }
             let label_width = (cell_w - 6).max(1);
-            if highlighted {
-                // Win32 unwraps the selected item's label and highlights the whole line.
-                let text = ellipsize(font, &entry.caption, (area.width - 4).max(1), style);
-                let width = cx.measure(&text, style).width;
+            let label = crate::widgets::Label::new(entry.caption.as_str())
+                .show_accel_char(false)
+                .word_wrap(true);
+            let lines = label.lines(&entry.caption, font, style, label_width);
+            let shown = lines.len().min(max_lines);
+            let mut block = Rect::new(x + 2, y + label_top, cell_w - 4, 0);
+            let cell_clip = Rect::new(x, y, cell_w, cell_h);
+            for (n, (_, line)) in lines.iter().enumerate().take(shown) {
+                let last = n + 1 == lines.len().min(max_lines);
+                let text = if last && lines.len() > max_lines {
+                    ellipsize(font, line, label_width, style)
+                } else {
+                    Cow::Borrowed(line.as_str())
+                };
+                let width = cx.measure(&text, style).width.min(label_width);
                 let left = x + (cell_w - width) / 2;
-                let bounds = Rect::new(left, y + label_top, width.max(1), row + 2);
-                if !cx.nine_slice_named("ListView.Item.Selected", bounds) {
-                    cx.list().fill_rect(bounds, back);
+                let line_rect = Rect::new(left, y + label_top + n as i32 * row, width, row);
+                if highlighted {
+                    let bounds = Rect::new(x + 2, line_rect.y, cell_w - 4, row);
+                    if !cx.nine_slice_named("ListView.Item.Selected", bounds) {
+                        cx.list().fill_rect(bounds, back);
+                    }
                 }
-                cx.list().push_clip(area);
+                cx.list().push_clip(cell_clip);
                 cx.text(
-                    Point::new(left, y + label_top + 1),
+                    Point::new(left, line_rect.y),
                     &text,
-                    fore,
+                    if highlighted { fore } else { text_color },
                     style,
                     None,
                 );
                 cx.list().pop_clip();
-                if caret {
-                    cx.focus_rect_over(bounds, back);
-                }
-            } else {
-                let label = crate::widgets::Label::new(entry.caption.as_str())
-                    .show_accel_char(false)
-                    .word_wrap(true);
-                let lines = label.lines(&entry.caption, font, style, label_width);
-                let shown = lines.len().min(max_lines);
-                let mut block = Rect::new(x + 2, y + label_top, cell_w - 4, 0);
-                for (n, (_, line)) in lines.iter().enumerate().take(shown) {
-                    let last = n + 1 == lines.len().min(max_lines);
-                    let text = if last && lines.len() > max_lines {
-                        ellipsize(font, line, label_width, style)
-                    } else {
-                        Cow::Borrowed(line.as_str())
-                    };
-                    let width = cx.measure(&text, style).width;
-                    let left = x + (cell_w - width) / 2;
-                    let line_rect = Rect::new(left, y + label_top + n as i32 * row, width, row);
-                    cx.text(
-                        Point::new(left, line_rect.y),
-                        &text,
-                        text_color,
-                        style,
-                        None,
-                    );
-                    block.height += row;
-                }
-                if caret {
-                    let ring =
-                        Rect::new(block.x - 2, block.y - 1, block.width + 4, block.height + 2);
-                    cx.focus_rect_over(ring, s.window);
-                }
+                block.height += row;
+            }
+            if caret {
+                let ring =
+                    Rect::new(block.x - 2, block.y - 1, block.width + 4, block.height + 2);
+                cx.focus_rect_over(ring, if highlighted { back } else { s.window });
             }
         }
         cx.list().pop_clip();
