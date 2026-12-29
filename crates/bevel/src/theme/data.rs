@@ -822,6 +822,29 @@ impl Default for FontRoles {
     }
 }
 
+/// A part's text colour: an explicit `#rrggbb` or a named scheme role.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum PartText {
+    /// A literal colour from the manifest.
+    Color(Color),
+    /// A role name resolved through the active scheme.
+    Role(String),
+}
+
+impl PartText {
+    fn parse(text: &str) -> Result<Self, String> {
+        if text.starts_with('#') {
+            Color::from_hex(text)
+                .map(Self::Color)
+                .ok_or_else(|| format!("text: {text:?} is not \"#rrggbb\""))
+        } else if text.is_empty() {
+            Err("text: a role name must not be empty".to_owned())
+        } else {
+            Ok(Self::Role(text.to_owned()))
+        }
+    }
+}
+
 /// One themed part: where its artwork is in the atlas and how it is sliced.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ThemePart {
@@ -829,7 +852,7 @@ pub struct ThemePart {
     rect: Rect,
     margins: PartMargins,
     content: PartMargins,
-    text: Option<Color>,
+    text: Option<PartText>,
     sizing: PartSizing,
     #[cfg(debug_assertions)]
     uniformity: PartUniformity,
@@ -856,9 +879,22 @@ impl ThemePart {
         self.content
     }
 
-    /// The text color for this state, if the theme overrides the scheme's default.
+    /// The colour role this part's text uses, if its `text` names one instead of a literal
+    /// colour. Resolve it with [`Theme::part_text_color`].
+    pub fn text_role(&self) -> Option<&str> {
+        match &self.text {
+            Some(PartText::Role(role)) => Some(role),
+            _ => None,
+        }
+    }
+
+    /// The literal text colour for this state, if the manifest gives `#rrggbb` instead of a
+    /// role name. Role-based text is resolved through the active scheme instead.
     pub fn text_color(&self) -> Option<Color> {
-        self.text
+        match self.text {
+            Some(PartText::Color(color)) => Some(color),
+            _ => None,
+        }
     }
 
     /// Whether the part is a non-stretchable glyph drawn at its native size.
@@ -1168,6 +1204,17 @@ impl Theme {
             .or_else(|| self.default_scheme().roles.get(name).copied())
     }
 
+    /// The colour `part`'s text resolves to in `scheme`: its literal colour, or the scheme
+    /// role it names (through the default scheme, then the matching Classic system colour).
+    pub fn part_text_color(&self, part: &ThemePart, scheme: &Scheme) -> Option<Color> {
+        match part.text.as_ref()? {
+            PartText::Color(color) => Some(*color),
+            PartText::Role(name) => self
+                .scheme_role(scheme, name)
+                .or_else(|| Some(classic_role_color(name, scheme))),
+        }
+    }
+
     /// The scheme [`Ui::set_theme`](crate::Ui::set_theme) applies.
     pub fn default_scheme(&self) -> &Scheme {
         &self.schemes[self.default_scheme]
@@ -1354,6 +1401,7 @@ impl Theme {
             name,
             default_scheme,
             roles,
+            extra_roles,
             metrics,
             fonts,
             parts,
@@ -1382,6 +1430,18 @@ impl Theme {
                 return Err(error(
                     manifest_file,
                     format!("roles: duplicate role name {role:?}"),
+                ));
+            }
+        }
+        let mut extra_role_names = HashSet::new();
+        for role in &extra_roles {
+            if role.is_empty() {
+                return Err(error(manifest_file, "extra_roles: a role name is empty"));
+            }
+            if !seen_roles.insert(role.as_str()) || !extra_role_names.insert(role.as_str()) {
+                return Err(error(
+                    manifest_file,
+                    format!("extra_roles: duplicate role name {role:?}"),
                 ));
             }
         }
@@ -1450,12 +1510,29 @@ impl Theme {
                 Some(rect),
             )?;
             validate_margins(manifest_file, &full_name, "content", def.content, None)?;
+            let text = match def.text {
+                Some(text) => Some(PartText::parse(&text).map_err(|message| {
+                    error(manifest_file, format!("part {full_name:?}: {message}"))
+                })?),
+                None => None,
+            };
+            if let Some(PartText::Role(role)) = &text
+                && !seen_roles.contains(role.as_str())
+                && !is_classic_role_name(role)
+            {
+                return Err(error(
+                    manifest_file,
+                    format!(
+                        "part {full_name:?}: text: {role:?} is not in the theme's roles or a Classic scheme colour"
+                    ),
+                ));
+            }
             let part = ThemePart {
                 name: full_name.clone(),
                 rect,
                 margins: def.margins,
                 content: def.content,
-                text: def.text,
+                text,
                 sizing: def.sizing,
                 #[cfg(debug_assertions)]
                 uniformity: PartUniformity::compute(&atlas, &role_map, rect, def.margins),
@@ -1483,7 +1560,7 @@ impl Theme {
         for (file, text) in schemes {
             let scheme = Scheme::from_ron(text).map_err(|e| error(file, e))?;
             for role in scheme.roles.keys() {
-                if !seen_roles.contains(role.as_str()) {
+                if !seen_roles.contains(role.as_str()) && !is_classic_role_name(role) {
                     return Err(error(
                         file,
                         format!("roles: {role:?} is not in the theme's role list"),
@@ -1531,9 +1608,9 @@ impl Theme {
 
 #[cfg(feature = "theme-xp")]
 impl Theme {
-    /// The built-in XP Luna theme, with the Blue, Olive Green and Silver schemes.
+    /// The built-in XP Luna theme, with the Blue, Olive Green, Silver and Dark schemes.
     ///
-    /// The manifest, both atlases and the three schemes are compiled in by the `theme-xp`
+    /// The manifest, both atlases and the four schemes are compiled in by the `theme-xp`
     /// feature. Decoding happens here rather than on the first frame; the images are a
     /// 512×192 atlas (under 4 KB of neutral luminance) and its role map, so the explicit
     /// `Theme::xp()` call is the only cost and a Classic-only app never includes or decodes
@@ -1543,21 +1620,26 @@ impl Theme {
             "../../themes/xp",
             "schemes/blue.ron",
             "schemes/olive.ron",
-            "schemes/silver.ron"
+            "schemes/silver.ron",
+            "schemes/luna-dark.ron"
         )
     }
 }
 
 #[cfg(feature = "theme-vista")]
 impl Theme {
-    /// The built-in Vista Aero Basic theme, with its single "Aero Basic" scheme.
+    /// The built-in Vista Aero theme, with the "Aero Basic" and "Aero Dark" schemes.
     ///
-    /// The manifest, both atlases and the scheme are compiled in by the `theme-vista`
+    /// The manifest, both atlases and the schemes are compiled in by the `theme-vista`
     /// feature. The art is opaque only: the Aero Basic look is faked with gradients and a
     /// highlight sheen rather than DWM glass (the "Vista look" decision). The atlas is
     /// recolored lazily by `Theme::recolored_atlas`.
     pub fn vista() -> Result<Self, Error> {
-        crate::include_theme!("../../themes/vista", "schemes/aero-basic.ron")
+        crate::include_theme!(
+            "../../themes/vista",
+            "schemes/aero-basic.ron",
+            "schemes/aero-dark.ron"
+        )
     }
 }
 
@@ -1565,6 +1647,56 @@ impl Default for Theme {
     fn default() -> Self {
         Self::classic()
     }
+}
+
+/// Whether `name` is one of the Classic [`Scheme`] colour names (or an alias) that a theme
+/// role may reference without listing it in its manifest `roles`.
+fn is_classic_role_name(name: &str) -> bool {
+    matches!(
+        name,
+        "caption"
+            | "active_caption"
+            | "gradient_active_caption"
+            | "caption_gradient"
+            | "inactive_caption"
+            | "gradient_inactive_caption"
+            | "inactive_caption_gradient"
+            | "caption_text"
+            | "inactive_caption_text"
+            | "face"
+            | "button_face"
+            | "highlight"
+            | "button_highlight"
+            | "light"
+            | "button_light"
+            | "shadow"
+            | "button_shadow"
+            | "dark_shadow"
+            | "button_dark_shadow"
+            | "text"
+            | "button_text"
+            | "window"
+            | "window_text"
+            | "window_frame"
+            | "border"
+            | "gray_text"
+            | "selection"
+            | "highlight_selection"
+            | "selection_text"
+            | "highlight_text"
+            | "hot_light"
+            | "link"
+            | "error_text"
+            | "menu"
+            | "menu_text"
+            | "scrollbar"
+            | "info_background"
+            | "info_text"
+            | "desktop"
+            | "app_workspace"
+            | "active_border"
+            | "inactive_border"
+    )
 }
 
 /// The Classic system color a role falls back to when no scheme names it.
@@ -1870,6 +2002,10 @@ struct ThemeManifest {
     default_scheme: String,
     #[serde(default)]
     roles: Vec<String>,
+    /// Named colours outside the atlas role map (part text roles and code-drawn chrome);
+    /// schemes may fill them too, without using one of the 255 role-map slots.
+    #[serde(default)]
+    extra_roles: Vec<String>,
     metrics: ThemeMetrics,
     fonts: FontRoles,
     parts: PartTable,
@@ -1921,8 +2057,8 @@ struct PartDef {
     margins: PartMargins,
     #[serde(default)]
     content: PartMargins,
-    #[serde(default, deserialize_with = "optional_color")]
-    text: Option<Color>,
+    #[serde(default, deserialize_with = "optional_string")]
+    text: Option<String>,
     #[serde(default)]
     sizing: PartSizing,
 }
@@ -1934,13 +2070,6 @@ struct RectDef {
     y: i32,
     width: i32,
     height: i32,
-}
-
-/// A part's `text` field is either absent or a plain `"#rrggbb"`, not RON's `Some(...)`.
-fn optional_color<'de, D: serde::Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Option<Color>, D::Error> {
-    Color::deserialize(deserializer).map(Some)
 }
 
 /// A font role's `color` field is a plain role name, not RON's `Some("...")`.

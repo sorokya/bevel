@@ -223,8 +223,9 @@ impl<'a> PaintCx<'a> {
 
     /// The text color of a part named `Class.Part.State`, or `classic` when it has none.
     pub(crate) fn text_color_named(&self, name: &str, classic: Color) -> Color {
-        self.part_named(name)
-            .and_then(ThemePart::text_color)
+        let part = self.part_named(name);
+        self.theme
+            .and_then(|theme| part.and_then(|part| theme.part_text_color(part, self.scheme)))
             .unwrap_or(classic)
     }
 
@@ -257,8 +258,9 @@ impl<'a> PaintCx<'a> {
         state: PartState,
         classic: Color,
     ) -> Color {
-        self.part(class, part, state)
-            .and_then(ThemePart::text_color)
+        let part = self.part(class, part, state);
+        self.theme
+            .and_then(|theme| part.and_then(|part| theme.part_text_color(part, self.scheme)))
             .unwrap_or(classic)
     }
 
