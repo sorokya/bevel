@@ -92,20 +92,30 @@ fn icon() -> Image {
     Image::from_rgba(16, 16, [0x0a, 0x24, 0x6a, 0xff].repeat(256)).expect("16×16 RGBA")
 }
 
+fn taskbar_icon() -> Image {
+    // 256×256 RGBA pixels: the large icon the OS shows in its taskbar and Alt+Tab.
+    Image::from_rgba(256, 256, [0x0a, 0x24, 0x6a, 0xff].repeat(256 * 256))
+        .expect("256×256 RGBA")
+}
+
 fn build(ui: &mut Ui<()>) {
     ui.form()
         .caption("Hello")
         .icon(icon())
+        .taskbar_icon(taskbar_icon())
         .size(300, 200);
 }
 ```
 
 Clicking the icon opens the window's system menu (Restore, Move, Size, Minimize, Maximize,
 Close); double-clicking it closes the window. Dialog and tool-window frames show no
-caption icon, as Win32's `DS_MODALFRAME` and small tool captions do. On native Windows the
-same art becomes the taskbar and Alt+Tab icon (doubled to 32×32); the browser has no native
-window icon. MDI child frames use `MdiChild::icon` for the same caption cell and system
-menu.
+caption icon, as Win32's `DS_MODALFRAME` and small tool captions do. `icon` is the 16×16
+caption picture. `taskbar_icon` is given to the OS at its own size, unscaled: on Windows it
+is the large `ICON_BIG` icon (256×256 is the largest Windows uses), and on X11/Wayland, which
+have one window icon, it is the picture the desktop scales for its taskbar. Without
+`taskbar_icon`, the caption art is used as the OS icon as before, doubled to 32×32 when it is
+smaller; the browser has no native window icon. MDI child frames use `MdiChild::icon` for the
+same caption cell and system menu.
 
 ## The headless test
 

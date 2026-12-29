@@ -235,9 +235,13 @@ Alt+Space opens it from the keyboard, and a double click closes the window. The 
 Win32 system menu: Restore, Move, Size, Minimize, Maximize, a separator and a bold Close
 (Alt+F4), with items enabled by the window state and `WS_MINIMIZEBOX`/`WS_MAXIMIZEBOX`; MDI
 children get the same menu with Ctrl+F4/Ctrl+F6. Dialog (`DS_MODALFRAME`) and tool-window
-frames show no icon. bevel ships no application icons, so the app supplies original art; on
-native windows the same art becomes the OS window icon (taskbar/Alt+Tab) as a 32×32 RGBA icon,
-and the conversion is a no-op on WASM. Keyboard Move/Size are the one recorded gap: the items
+frames show no icon. bevel ships no application icons, so the app supplies original art.
+`FormBuilder::taskbar_icon(Image)` gives the OS a separate taskbar/Alt+Tab picture at its own
+size and unscaled: on Windows it is the large `ICON_BIG` icon (up to 256×256), while the
+caption icon is the small one; X11's `_NET_WM_ICON` and Wayland's `xdg-toplevel-icon` have one
+window icon, so they receive the taskbar picture and scale it. Without `taskbar_icon`, the
+caption art is the OS window icon as before, doubled to 32×32 when it is smaller, and the
+conversion is a no-op on WASM. Keyboard Move/Size are the one recorded gap: the items
 are shown enabled but do nothing until the frame gains keyboard move/size. `FormBuilder::maximized` opens a form filling its work area: a native host
 asks the OS to maximize the window, while the virtual/headless desktop draws it at the desktop
 rectangle.

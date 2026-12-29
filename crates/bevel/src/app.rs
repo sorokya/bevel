@@ -282,6 +282,8 @@ pub(crate) struct Form<M> {
     pub caption: String,
     /// The caption icon, drawn in the system-menu cell.
     pub icon: Option<Image>,
+    /// The OS taskbar/Alt+Tab icon, given to the OS at its own size.
+    pub taskbar_icon: Option<Image>,
     /// Outer bounds. The position is only used for virtual windows and as a placement hint for
     /// native ones.
     pub bounds: Rect,
@@ -565,6 +567,7 @@ impl<M: Send + 'static> Ui<M> {
         let id = self.forms.insert(Form {
             caption: String::new(),
             icon: None,
+            taskbar_icon: None,
             bounds: Rect::from_origin_size(Point::default(), size),
             design_size: size,
             positioned: false,
@@ -4595,12 +4598,25 @@ impl<M: Send + 'static> FormBuilder<'_, M> {
     }
 
     /// The form's caption icon, drawn into the system-menu cell at the caption's left edge
-    /// (16×16). bevel ships no application icons, so the app supplies original art. Clicking
-    /// the cell opens the window system menu; double-clicking closes the window. On native
-    /// windows the same art also becomes the OS window icon (taskbar and Alt+Tab), doubled
-    /// to 32×32. Tool and dialog frames show no icon, as Win32's do.
+    /// (16×16; pass 16×16 art to draw it 1:1). bevel ships no application icons, so the app
+    /// supplies original art. Clicking the cell opens the window system menu;
+    /// double-clicking closes the window. On native windows this art is also the OS window
+    /// icon (taskbar and Alt+Tab) when no [`taskbar_icon`](Self::taskbar_icon) is set,
+    /// doubled to 32×32 if it is smaller than that. Tool and dialog frames show no icon,
+    /// as Win32's do.
     pub fn icon(mut self, icon: Image) -> Self {
         self.form().icon = Some(icon);
+        self
+    }
+
+    /// The picture given to the OS as the taskbar and Alt+Tab icon, at its own size and
+    /// unscaled. On Windows this is the large (`ICON_BIG`) icon, which takes up to 256×256;
+    /// X11's `_NET_WM_ICON` and Wayland's `xdg-toplevel-icon` have one window icon, so they
+    /// receive this picture instead of the caption fallback and scale it. Without this, the
+    /// caption [`icon`](Self::icon) is the OS icon as before (art under 32 px doubled). It
+    /// does not change the 16×16 picture drawn in the caption.
+    pub fn taskbar_icon(mut self, icon: Image) -> Self {
+        self.form().taskbar_icon = Some(icon);
         self
     }
 
