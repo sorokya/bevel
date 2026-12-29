@@ -84,6 +84,7 @@ attribution notices. The licenses are:
 | `bevel-vista-sans.bvf` | Apache License 2.0 | [LICENSE-Apache-2.0-DroidSans.txt](LICENSE-Apache-2.0-DroidSans.txt) |
 | `bevel-ui-sans.bvf` | SIL Open Font License 1.1 | [LICENSE-OFL-1.1-Selawik.txt](LICENSE-OFL-1.1-Selawik.txt) |
 | `bevel-caption-sans.bvf` | SIL Open Font License 1.1 | [LICENSE-OFL-1.1-FiraSans.txt](LICENSE-OFL-1.1-FiraSans.txt) |
+| `bevel-arial-metric.bvf` | SIL Open Font License 1.1 | [LICENSE-OFL-1.1-Liberation.txt](LICENSE-OFL-1.1-Liberation.txt) |
 | `bevel-mono.bvf` | SIL Open Font License 1.1 | [LICENSE-OFL-1.1-Cousine.txt](LICENSE-OFL-1.1-Cousine.txt) |
 | `bevel-mono-smooth.bvf` | SIL Open Font License 1.1 | [LICENSE-OFL-1.1-Cousine.txt](LICENSE-OFL-1.1-Cousine.txt) |
 | `wine-ms-sans-serif.bvf` | LGPL-2.1-or-later | [LICENSE-Wine-fonts.txt](LICENSE-Wine-fonts.txt) |
@@ -256,6 +257,56 @@ caption is not pure 1-bit: its white glyph edges blend into the gradient, for ex
   characters (mostly box drawing, blocks and legacy symbols).
 - **Measured 1× bold:** 16 px cell, 13 px ascent. Advances are File 21, Edit 24, Format 42,
   View 28, Help 28 px; the 2× strikes are 32 px/25 px.
+
+## bevel-arial-metric.bvf
+
+The client GUI face for Arial: Liberation Sans at the Endless Online client's Arial point
+sizes (6, 7, 8, 9, 10, 16 and 20 pt at 96 DPI), regular and bold, at 1× (96 DPI), in 1-bit
+coverage with the mono hinting target. Liberation Sans is metric-compatible with Arial, so
+the advances match Windows' Arial at the same size.
+
+- **License:** SIL Open Font License 1.1, with Reserved Font Name "Liberation". See
+  [LICENSE-OFL-1.1-Liberation.txt](LICENSE-OFL-1.1-Liberation.txt).
+- **Copyright:** Digitized data copyright © 2010 Google Corporation, with Reserved Font
+  Arimo, Tinos and Cousine. Copyright © 2012 Red Hat, Inc., with Reserved Font Name
+  Liberation.
+- **Source:** the official Liberation Fonts 2.1.5 release archive,
+  `liberation-fonts-ttf-2.1.5.tar.gz` from
+  `https://github.com/liberationfonts/liberation-fonts/files/7261482/liberation-fonts-ttf-2.1.5.tar.gz`
+  (release tag `2.1.5`), SHA-256
+  `7191c669bf38899f73a2094ed00f7b800553364f90e2637010a69c0e268f25d0`. From it:
+  - `LiberationSans-Regular.ttf`, SHA-256
+    `76d04c18ea243f426b7de1f3ad208e927008f961dc5945e5aad352d0dfde8ee8`.
+  - `LiberationSans-Bold.ttf`, SHA-256
+    `788abee4c806d660e8aee46689dd8540cd4bb98da03dcc9d171ce3efd99a9173`.
+  - `LICENSE`, SHA-256
+    `93fed46019c38bbe566b479d22148e2e8a1e85ada614accb0211c37b2c61c19b`.
+- **Modifications (2026-12-29):** subset to WGL4, rasterized by `tools/fontgen` at the
+  Windows `lfHeight` pixel sizes 8, 9, 11, 12, 13, 21 and 27 px (6/7/8/9/10/16/20 pt),
+  1-bit with mono hinting, and the family name changed from "Liberation Sans" to "bevel
+  Metric Sans". OFL-1.1 §3 forbids a Modified Version from using the Reserved Font Name
+  "Liberation"; the new name also avoids using the Arial trademark as branding. The
+  outlines are not retained.
+- **Rebuild:**
+  ```sh
+  cargo run -p fontgen -- ttf --family "bevel Metric Sans" --size 6,7,8,9,10,16,20 \
+      --scales 1 --ppem 8,9,11,12,13,21,27 --bits 1 --charset wgl4 \
+      LiberationSans-Regular.ttf LiberationSans-Bold.ttf -o bevel-arial-metric.bvf
+  ```
+  Output SHA-256 `ee2330caa599d2cb7a0fec1e8abbf91a7293c62035e6c603705283c3c49630df`
+  (316,507 bytes). Each of the 14 strikes has all 650 WGL4 characters and no kerning pairs.
+- **Measured against the reference captures:** over all 11,793 `kind = "text"` records in
+  `target/gui-reference` and `target/gui-reference-0.0.28` (Arial 7/9/10/16/20 pt), the
+  width delta is 0 px on every record (average and worst 0). The Windows Arial cells are
+  7 pt 12/9, 8 pt 14/11, 9 pt 15/12, 10 pt 16/13, 16 pt 24/19 and 20 pt 32/26 px
+  (height/ascent; bold is 11/9 at 7 pt and 32/25 at 20 pt); these strikes are 11/9, 13/10,
+  14/11, 15/12, 24/20 and 31/25 for both weights, so the line cell is at most 1 px shorter
+  (and the ascent at 16 pt is 1 px taller). Bold is the real Liberation Sans Bold face
+  (Windows Arial bold has no synthetic overhang). MS Sans Serif
+  (`wine-ms-sans-serif.bvf`) is unchanged and exact: 7 pt maps to the 8 pt strike, 8/10/12
+  pt heights are 13/16/20 px and all widths match with 0 px delta; GDI synthetic bold
+  (advance +1 px per glyph, overhang +1 px per string) matches the four bold help-heading
+  records in the 0.0.28 capture exactly.
 
 ## bevel-mono.bvf
 
