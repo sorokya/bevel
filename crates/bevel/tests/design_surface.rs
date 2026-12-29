@@ -727,6 +727,46 @@ fn wheel_zooms_at_the_pointer_and_events_stay_unzoomed() {
 }
 
 #[test]
+fn fractional_zoom_scales_content_smoothly_and_keeps_events_logical() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    h.ui()[surface].set_zoom(1);
+    let full = h.ui()[surface].content_size();
+    assert_eq!(h.ui()[surface].zoom_percent(), 100);
+
+    h.ui()[surface].set_zoom_percent(75);
+    assert_eq!(h.ui()[surface].zoom_percent(), 75);
+    assert_eq!(h.ui()[surface].zoom_value(), 1);
+    let scaled = h.ui()[surface].content_size();
+    assert_eq!(scaled.width, (full.width as f32 * 0.75).round() as i32);
+    assert_eq!(scaled.height, (full.height as f32 * 0.75).round() as i32);
+
+    // Clicking the scaled item centre still selects it and reports logical form coords.
+    let origin = surface_rect(&h).origin();
+    let view = h.ui()[surface].view_offset();
+    let rect = item_rect(&mut h, 1);
+    let scaled_center = Point::new(
+        origin.x + view.x + ((rect.x + rect.width / 2) as f32 * 0.75).round() as i32,
+        origin.y + view.y + ((rect.y + rect.height / 2) as f32 * 0.75).round() as i32,
+    );
+    h.click(scaled_center);
+    assert_eq!(
+        last_event(&h),
+        Some(&DesignEvent::Select(vec![DesignId::new(1)]))
+    );
+    assert_eq!(item_rect(&mut h, 1), rect, "item rects stay logical");
+
+    // The legacy whole zoom stays in step and driving percent from it still works.
+    h.ui()[surface].set_zoom(2);
+    assert_eq!(h.ui()[surface].zoom_percent(), 200);
+    h.ui()[surface].set_zoom_percent(150);
+    assert_eq!(h.ui()[surface].zoom_percent(), 150);
+    assert_eq!(h.ui()[surface].zoom_value(), 1);
+    h.ui()[surface].set_zoom_percent(5);
+    assert_eq!(h.ui()[surface].zoom_percent(), 25, "percent clamps to 25..800");
+}
+
+#[test]
 fn keyboard_zoom_controls_clamp_to_whole_steps() {
     let mut h = harness();
     let surface = h.app().surface;

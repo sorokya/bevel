@@ -569,8 +569,10 @@ pub struct DesignSurface<M> {
     bare: bool,
     /// A picture painted behind the designed items, at the zoom with hard pixels.
     background: Option<Image>,
-    /// Whole-number zoom, 1 to 8.
+    /// Whole-number zoom, 1 to 8 (the legacy zoom API).
     zoom: i32,
+    /// Actual scale in percent (25 to 800); whole zooms use 100, 200, ...
+    zoom_percent: i32,
     /// Whether zoom interactions (wheel, keys, pinch) are enabled. Off until `zoom` or
     /// `set_zoom` is called, so an existing surface still lets its scroll box take the wheel.
     zoom_enabled: bool,
@@ -607,30 +609,30 @@ struct PanDrag {
 #[derive(Debug, Clone, Copy)]
 struct View {
     origin: Point,
-    zoom: i32,
+    zoom: f32,
 }
 
 impl View {
     fn point(self, point: Point) -> Point {
         Point::new(
-            self.origin.x + point.x * self.zoom,
-            self.origin.y + point.y * self.zoom,
+            self.origin.x + (point.x as f32 * self.zoom).round() as i32,
+            self.origin.y + (point.y as f32 * self.zoom).round() as i32,
         )
     }
 
     fn rect(self, rect: Rect) -> Rect {
-        Rect::new(
-            self.origin.x + rect.x * self.zoom,
-            self.origin.y + rect.y * self.zoom,
-            rect.width * self.zoom,
-            rect.height * self.zoom,
-        )
+        let left = self.origin.x + (rect.x as f32 * self.zoom).round() as i32;
+        let top = self.origin.y + (rect.y as f32 * self.zoom).round() as i32;
+        let right = self.origin.x + ((rect.x + rect.width) as f32 * self.zoom).round() as i32;
+        let bottom = self.origin.y + ((rect.y + rect.height) as f32 * self.zoom).round() as i32;
+        Rect::new(left, top, (right - left).max(0), (bottom - top).max(0))
     }
 
     fn logical_point(self, point: Point) -> Point {
+        let zoom = self.zoom.max(0.01);
         Point::new(
-            (point.x - self.origin.x).div_euclid(self.zoom),
-            (point.y - self.origin.y).div_euclid(self.zoom),
+            ((point.x - self.origin.x) as f32 / zoom).floor() as i32,
+            ((point.y - self.origin.y) as f32 / zoom).floor() as i32,
         )
     }
 }
@@ -707,6 +709,7 @@ impl<M: 'static> DesignSurface<M> {
             bare: false,
             background: None,
             zoom: MIN_ZOOM,
+            zoom_percent: 100,
             zoom_enabled: false,
             pan_enabled: false,
             view_origin: Point::default(),
@@ -850,12 +853,31 @@ impl<M: 'static> DesignSurface<M> {
     /// Sets the whole-number zoom (1 to 8), silently, enabling zoom and pan interactions.
     pub fn set_zoom(&mut self, zoom: i32) {
         self.zoom = zoom.clamp(MIN_ZOOM, MAX_ZOOM);
+        self.zoom_percent = self.zoom * 100;
         self.zoom_enabled = true;
     }
 
     /// The current whole-number zoom (1 to 8).
     pub fn zoom_value(&self) -> i32 {
         self.zoom
+    }
+
+    /// Sets a fractional zoom in percent (25 to 800), enabling zoom and pan interactions.
+    /// Whole-number values keep the legacy [`zoom_value`](Self::zoom_value) in step.
+    pub fn set_zoom_percent(&mut self, percent: i32) {
+        self.zoom_percent = percent.clamp(25, 800);
+        let whole = (self.zoom_percent / 100).clamp(MIN_ZOOM, MAX_ZOOM);
+        self.zoom = whole;
+        self.zoom_enabled = true;
+    }
+
+    /// The current zoom in percent (100 is 1×; 75 and 50 are the smooth fit zooms).
+    pub fn zoom_percent(&self) -> i32 {
+        self.zoom_percent
+    }
+
+    fn scale(&self) -> f32 {
+        self.zoom_percent as f32 / 100.0
     }
 
     /// Enables or disables wheel, keyboard and pinch zooming. It is enabled by
@@ -911,11 +933,15 @@ impl<M: 'static> DesignSurface<M> {
             .min(size.height / content.height.max(1))
             .clamp(MIN_ZOOM, MAX_ZOOM);
         self.zoom = zoom;
+        self.zoom_percent = zoom * 100;
         self.zoom_enabled = true;
         let logical = self.logical_content_rect();
+        let scale = self.scale();
         self.view_origin = Point::new(
-            (size.width - logical.width * zoom) / 2 - logical.x * zoom,
-            (size.height - logical.height * zoom) / 2 - logical.y * zoom,
+            (size.width - (logical.width as f32 * scale).round() as i32) / 2
+                - (logical.x as f32 * scale).round() as i32,
+            (size.height - (logical.height as f32 * scale).round() as i32) / 2
+                - (logical.y as f32 * scale).round() as i32,
         );
         zoom
     }
@@ -939,9 +965,10 @@ impl<M: 'static> DesignSurface<M> {
         };
         let size = self.base.size();
         let center = Point::new(rect.x + rect.width / 2, rect.y + rect.height / 2);
+        let scale = self.scale();
         self.view_origin = Point::new(
-            size.width / 2 - center.x * self.zoom,
-            size.height / 2 - center.y * self.zoom,
+            size.width / 2 - (center.x as f32 * scale).round() as i32,
+            size.height / 2 - (center.y as f32 * scale).round() as i32,
         );
         true
     }
@@ -997,7 +1024,7 @@ impl<M: 'static> DesignSurface<M> {
     fn view(&self) -> View {
         View {
             origin: self.view_origin,
-            zoom: self.zoom,
+            zoom: self.scale(),
         }
     }
 
@@ -1026,15 +1053,20 @@ impl<M: 'static> DesignSurface<M> {
 
     fn zoom_at(&mut self, zoom: i32, anchor: Point) -> bool {
         let next = zoom.clamp(MIN_ZOOM, MAX_ZOOM);
-        if next == self.zoom {
+        if next == self.zoom && self.zoom_percent == next * 100 {
             return false;
         }
         // Keep the logical point under `anchor` fixed.
         let old = self.view();
         let logical = old.logical_point(anchor);
         self.zoom = next;
+        self.zoom_percent = next * 100;
         self.zoom_enabled = true;
-        self.view_origin = Point::new(anchor.x - logical.x * next, anchor.y - logical.y * next);
+        let scale = self.scale();
+        self.view_origin = Point::new(
+            anchor.x - (logical.x as f32 * scale).round() as i32,
+            anchor.y - (logical.y as f32 * scale).round() as i32,
+        );
         true
     }
 
@@ -1297,7 +1329,11 @@ impl<M: 'static> DesignSurface<M> {
     /// surface this size.
     pub fn content_size(&self) -> Size {
         let size = self.logical_content_size();
-        Size::new(size.width * self.zoom, size.height * self.zoom)
+        let scale = self.scale();
+        Size::new(
+            (size.width as f32 * scale).round().max(1.0) as i32,
+            (size.height as f32 * scale).round().max(1.0) as i32,
+        )
     }
 
     /// Sends every user action as a [`DesignEvent`].
@@ -2329,10 +2365,10 @@ impl<M: 'static> DesignSurface<M> {
         // The design dots stay one screen pixel at every zoom, spaced by the grid times
         // the zoom.
         let origin = view.point(self.grid_origin());
-        let step = (self.grid * view.zoom).max(1);
+        let step = ((self.grid as f32 * view.zoom).max(1.0)) as i32;
         let dot = cx.scheme.button_text;
         cx.list().push_clip(content);
-        if self.pixel_grid && view.zoom >= PIXEL_GRID_ZOOM {
+        if self.pixel_grid && view.zoom >= PIXEL_GRID_ZOOM as f32 {
             // The one-pixel grid: one thin screen-pixel line at every logical pixel boundary.
             let line = Color::new(
                 face.r / 4 + dot.r / 4,
@@ -2344,13 +2380,13 @@ impl<M: 'static> DesignSurface<M> {
             while y < content.bottom() {
                 cx.list()
                     .fill_rect(Rect::new(content.x, y, content.width, 1), line);
-                y += view.zoom;
+                y += (view.zoom.max(1.0)) as i32;
             }
             let mut x = content.x;
             while x < content.right() {
                 cx.list()
                     .fill_rect(Rect::new(x, content.y, 1, content.height), line);
-                x += view.zoom;
+                x += (view.zoom.max(1.0)) as i32;
             }
         }
         let mut y = origin.y;
@@ -2836,16 +2872,16 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
         let origin = area.origin();
         let view = View {
             origin: origin + self.view_origin,
-            zoom: self.zoom,
+            zoom: self.scale(),
         };
         cx.list().push_clip(area);
         let workspace = cx.scheme.app_workspace;
         cx.list().fill_rect(area, workspace);
-        cx.list().push_zoom(view.origin, view.zoom);
+        cx.list().push_zoom_scaled(view.origin, view.zoom);
         self.paint_form(cx);
         cx.list().pop_zoom();
         self.paint_grid(cx, view);
-        cx.list().push_zoom(view.origin, view.zoom);
+        cx.list().push_zoom_scaled(view.origin, view.zoom);
         let content = self.form_content_rect();
         cx.list().push_clip(content);
         for item in &self.items {
