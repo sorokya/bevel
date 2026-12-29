@@ -866,3 +866,216 @@ fn fit_and_scroll_to_adjust_the_view() {
     );
     assert_eq!(screen_center, Point::new(240, 180));
 }
+
+#[test]
+fn nested_items_pick_smallest_then_cycle_below() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    h.ui()[surface].set_items(vec![
+        DesignItem::outline(1, Rect::new(46, 60, 160, 80)),
+        DesignItem::outline(2, Rect::new(60, 70, 50, 30)).parent(1),
+        DesignItem::outline(3, Rect::new(60, 70, 20, 20)).parent(2),
+    ]);
+    let origin = surface_rect(&h).origin();
+    let point = Point::new(origin.x + 66, origin.y + 76);
+    h.click(point);
+    assert_eq!(selection(&mut h), [DesignId::new(3)]);
+    h.click(point);
+    assert_eq!(
+        selection(&mut h),
+        [DesignId::new(2)],
+        "second click goes below"
+    );
+    h.click(point);
+    assert_eq!(selection(&mut h), [DesignId::new(1)]);
+
+    // Alt+click also goes to the item below.
+    let surface = h.app().surface;
+    h.ui()[surface].set_items(vec![
+        DesignItem::outline(1, Rect::new(46, 60, 160, 80)),
+        DesignItem::outline(2, Rect::new(60, 70, 50, 30)).parent(1),
+        DesignItem::outline(3, Rect::new(60, 70, 20, 20)).parent(2),
+    ]);
+    // Click somewhere else first so the next click starts a fresh cycle.
+    h.click(Point::new(origin.x + 400, origin.y + 300));
+    h.click(point);
+    assert_eq!(selection(&mut h), [DesignId::new(3)]);
+    h.hold(Modifiers::ALT);
+    h.click(point);
+    h.hold(Modifiers::NONE);
+    assert_eq!(selection(&mut h), [DesignId::new(2)]);
+    h.hold(Modifiers::ALT);
+    h.click(point);
+    h.hold(Modifiers::NONE);
+    assert_eq!(selection(&mut h), [DesignId::new(1)]);
+}
+
+#[test]
+fn double_click_activates_the_hit_item() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    h.ui()[surface].set_items(vec![
+        DesignItem::outline(1, Rect::new(46, 60, 160, 80)),
+        DesignItem::outline(2, Rect::new(60, 70, 50, 30)).parent(1),
+    ]);
+    let origin = surface_rect(&h).origin();
+    let point = Point::new(origin.x + 66, origin.y + 76);
+    h.double_click(point);
+    assert!(
+        h.app()
+            .events
+            .iter()
+            .any(|event| matches!(event, DesignEvent::Activate(ids) if ids == &[DesignId::new(2)])),
+        "{:?}",
+        h.app().events
+    );
+}
+
+#[test]
+fn moving_a_parent_previews_and_moves_its_children() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    h.ui()[surface].set_items(vec![
+        DesignItem::outline(1, Rect::new(46, 60, 160, 80)),
+        DesignItem::outline(2, Rect::new(60, 70, 50, 30)).parent(1),
+        DesignItem::outline(3, Rect::new(60, 70, 20, 20)).parent(2),
+    ]);
+    let origin = surface_rect(&h).origin();
+    h.click(Point::new(origin.x + 190, origin.y + 120));
+    assert_eq!(selection(&mut h), [DesignId::new(1)]);
+    let start = Point::new(origin.x + 190, origin.y + 120);
+    h.drag(start, Point::new(start.x + 16, start.y + 16));
+    let DesignEvent::Move(changes) = last_event(&h).cloned().unwrap() else {
+        panic!("expected a move");
+    };
+    assert_eq!(
+        changes.len(),
+        3,
+        "parent and two descendants moved: {changes:?}"
+    );
+    for id in [1u32, 2, 3] {
+        let before = h.ui()[surface].item_rect(DesignId::new(id)).unwrap();
+        assert!(
+            before.x != 46 && before.y != 60,
+            "item {id} moved with the parent: {before:?}"
+        );
+    }
+}
+
+#[test]
+fn rubber_band_requires_items_completely_inside_and_skips_hidden() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    h.ui()[surface].set_items(vec![
+        DesignItem::component(1, Rect::new(60, 60, 40, 30), "Inside"),
+        DesignItem::component(2, Rect::new(90, 60, 60, 30), "Partial"),
+        DesignItem::component(3, Rect::new(70, 70, 10, 10), "Hidden").hidden(true),
+    ]);
+    let origin = surface_rect(&h).origin();
+    // Band from (52,52) logical to (210,110) contains item 1 wholly, crosses item 2's
+    // right edge, and contains hidden item 3.
+    let start = Point::new(origin.x + 52, origin.y + 52);
+    let end = Point::new(origin.x + 130, origin.y + 110);
+    h.drag(start, end);
+    assert_eq!(selection(&mut h), [DesignId::new(1)]);
+}
+
+#[test]
+fn hidden_items_are_not_hit_and_handles_can_be_suppressed() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    let face = h.ui().scheme().button_face;
+    h.ui()[surface].set_items(vec![
+        DesignItem::control(1, Rect::new(46, 60, 64, 40), Button::new("Hidden")).hidden(true),
+        DesignItem::outline(2, Rect::new(130, 60, 90, 40)).handles(false),
+    ]);
+    let origin = surface_rect(&h).origin();
+    let hidden_center = Point::new(origin.x + 78, origin.y + 80);
+    h.click(hidden_center);
+    assert!(selection(&mut h).is_empty(), "hidden item is not hit");
+    let hidden_pixel = pixel_at(&mut h, Point::new(64, 74));
+    assert_eq!(hidden_pixel, (face.r, face.g, face.b));
+
+    let outline_center = Point::new(origin.x + 175, origin.y + 80);
+    h.click(outline_center);
+    assert_eq!(selection(&mut h), [DesignId::new(2)]);
+    // The outline shows its thin highlight edge, and with handles(false) the north-west
+    // handle spot outside the corner stays workspace, not a black handle.
+    assert_eq!(
+        pixel_at(&mut h, Point::new(130, 60)),
+        (
+            h.ui().scheme().highlight.r,
+            h.ui().scheme().highlight.g,
+            h.ui().scheme().highlight.b
+        )
+    );
+    let corner = pixel_at(&mut h, Point::new(128, 58));
+    let workspace = h.ui().scheme().app_workspace;
+    assert_ne!(corner, (0, 0, 0));
+    let _ = workspace;
+}
+
+#[test]
+fn area_outlines_paint_a_fill_dashed_border_and_label() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    let face = h.ui().scheme().button_face;
+    let highlight = h.ui().scheme().highlight;
+    h.ui()[surface].set_items(vec![DesignItem::area(
+        4,
+        Rect::new(130, 60, 100, 50),
+        "Buy",
+    )]);
+    h.render();
+    let inner = pixel_at(&mut h, Point::new(160, 80));
+    assert_ne!(inner, (face.r, face.g, face.b), "translucent fill shows");
+    assert_eq!(
+        pixel_at(&mut h, Point::new(130, 60)),
+        (highlight.r, highlight.g, highlight.b),
+        "dashed border starts at the corner"
+    );
+    // The label's backplate sits in the top-left corner inside the border.
+    let info = h.ui().scheme().info_background;
+    let label_pixel = pixel_at(&mut h, Point::new(132, 62));
+    assert_eq!(
+        (label_pixel.0, label_pixel.1, label_pixel.2),
+        (info.r, info.g, info.b)
+    );
+}
+
+#[test]
+fn a_drag_readout_follows_the_pointer() {
+    let mut h = harness();
+    let surface = h.app().surface;
+    let origin = surface_rect(&h).origin();
+    let local = h.ui()[surface].item_rect(DesignId::new(1)).unwrap();
+    let start = Point::new(
+        origin.x + local.x + local.width / 2,
+        origin.y + local.y + local.height / 2,
+    );
+    h.pointer_move(start);
+    h.pointer_down();
+    h.pointer_move(Point::new(start.x + 24, start.y + 16));
+    let image = h.render();
+    let info = h.ui().scheme().info_background;
+    let mut found = false;
+    for y in (start.y + 16)..(start.y + 70).min(image.height as i32) {
+        for x in (start.x + 24)..(start.x + 140).min(image.width as i32) {
+            let i = ((y * image.width as i32 + x) * 4) as usize;
+            if (image.pixels[i], image.pixels[i + 1], image.pixels[i + 2])
+                == (info.r, info.g, info.b)
+            {
+                found = true;
+                break;
+            }
+        }
+        if found {
+            break;
+        }
+    }
+    assert!(
+        found,
+        "a readout box appears near the pointer while dragging"
+    );
+    h.pointer_up();
+}

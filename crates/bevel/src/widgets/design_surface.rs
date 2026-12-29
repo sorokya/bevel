@@ -172,6 +172,18 @@ pub enum HandleStyle {
     Outline,
 }
 
+/// How a [`DesignItem::outline`] paints. A thin outline appears only while hovered or
+/// selected; an area (a click area overlay) always shows a translucent fill, a dashed
+/// border and its label.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum OutlineStyle {
+    /// Nothing painted but a thin one-pixel outline when hovered or selected.
+    #[default]
+    Thin,
+    /// A translucent fill with a dashed border and a label, used for click areas.
+    Area,
+}
+
 /// The tools' keyboard conventions for moving and resizing a selection.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum DesignKeyboard {
@@ -208,7 +220,10 @@ pub struct DesignItem<M> {
     id: DesignId,
     rect: Rect,
     min: Size,
+    parent: Option<DesignId>,
+    hidden: bool,
     locked: bool,
+    handles: bool,
     movable: bool,
     resizable: bool,
     tab_index: i32,
@@ -220,6 +235,7 @@ enum Content<M> {
     Control(Box<dyn Widget<M>>),
     Component { name: String, glyph: Option<Image> },
     Tray { name: String, glyph: Option<Image> },
+    Outline { style: OutlineStyle, label: String },
 }
 
 impl<M: 'static> fmt::Debug for DesignItem<M> {
@@ -242,7 +258,10 @@ impl<M: 'static> DesignItem<M> {
             id: id.into(),
             rect,
             min: Size::new(MIN_SIZE, MIN_SIZE),
+            parent: None,
+            hidden: false,
             locked: false,
+            handles: true,
             movable: true,
             resizable: true,
             tab_index: 0,
@@ -258,7 +277,10 @@ impl<M: 'static> DesignItem<M> {
             id: id.into(),
             rect,
             min: Size::new(32, 32),
+            parent: None,
+            hidden: false,
             locked: false,
+            handles: true,
             movable: true,
             resizable: false,
             tab_index: 0,
@@ -277,7 +299,10 @@ impl<M: 'static> DesignItem<M> {
             id: id.into(),
             rect: Rect::default(),
             min: Size::new(16, 16),
+            parent: None,
+            hidden: false,
             locked: false,
+            handles: true,
             movable: false,
             resizable: false,
             tab_index: 0,
@@ -289,10 +314,100 @@ impl<M: 'static> DesignItem<M> {
         }
     }
 
+    /// An outline item: nothing is painted but a thin outline when it is hovered or
+    /// selected (the app paints the picture into the surface background). Use
+    /// [`outline_style`](Self::outline_style) or [`area`](Self::area) for click-area
+    /// overlays.
+    pub fn outline(id: impl Into<DesignId>, rect: Rect) -> Self {
+        let mut item = Self::control(id, rect, crate::widgets::Label::new(""));
+        item.min = Size::new(MIN_SIZE, MIN_SIZE);
+        item.resizable = true;
+        item.movable = true;
+        item.content = Content::Outline {
+            style: OutlineStyle::Thin,
+            label: String::new(),
+        };
+        item
+    }
+
+    /// A click-area overlay: a translucent fill, a dashed border and a label.
+    pub fn area(id: impl Into<DesignId>, rect: Rect, label: impl Into<String>) -> Self {
+        let mut item = Self::outline(id, rect);
+        item.content = Content::Outline {
+            style: OutlineStyle::Area,
+            label: label.into(),
+        };
+        item
+    }
+
+    /// Chooses the thin or area outline style.
+    pub fn outline_style(mut self, style: OutlineStyle) -> Self {
+        if let Content::Outline { style: current, .. } = &mut self.content {
+            *current = style;
+        }
+        self
+    }
+
+    /// The label shown on an area outline.
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        if let Content::Outline { label: current, .. } = &mut self.content {
+            *current = label.into();
+        }
+        self
+    }
+
+    /// The item's outline style, if it is an outline item.
+    pub fn outline_kind(&self) -> Option<OutlineStyle> {
+        match &self.content {
+            Content::Outline { style, .. } => Some(*style),
+            _ => None,
+        }
+    }
+
+    /// Makes this item a child of `parent`: the parent's moves carry it, Esc selects the
+    /// parent, and nested hit testing picks the smallest item first.
+    pub fn parent(mut self, parent: impl Into<DesignId>) -> Self {
+        self.parent = Some(parent.into());
+        self
+    }
+
+    /// The parent item's id, if any.
+    pub fn parent_id(&self) -> Option<DesignId> {
+        self.parent
+    }
+
+    /// Hides the item: it is not painted or hit tested. It stays in the model.
+    pub fn hidden(mut self, hidden: bool) -> Self {
+        self.hidden = hidden;
+        self
+    }
+
+    /// Whether the item is hidden.
+    pub fn is_hidden(&self) -> bool {
+        self.hidden
+    }
+
+    /// Whether the item shows sizing handles when selected. `false` keeps only the
+    /// selection outline, for overlay parts such as click areas.
+    pub fn handles(mut self, handles: bool) -> Self {
+        self.handles = handles;
+        self
+    }
+
+    /// Whether the item shows handles when selected.
+    pub fn shows_handles(&self) -> bool {
+        self.handles
+    }
+
+    /// Whether the item is locked.
+    pub fn is_locked(&self) -> bool {
+        self.locked
+    }
+
     /// The small picture a component glyph or tray item shows.
     pub fn glyph(mut self, image: Image) -> Self {
         match &mut self.content {
-            Content::Control(_) => {}
+            Content::Control(_) | Content::Outline { .. } => {}
             Content::Component { glyph, .. } | Content::Tray { glyph, .. } => {
                 *glyph = Some(image);
             }
@@ -350,6 +465,10 @@ impl<M: 'static> DesignItem<M> {
             Content::Control(_) => "control",
             Content::Component { .. } => "component",
             Content::Tray { .. } => "tray",
+            Content::Outline { style, .. } => match style {
+                OutlineStyle::Thin => "outline",
+                OutlineStyle::Area => "area",
+            },
         }
     }
 }
@@ -463,6 +582,17 @@ pub struct DesignSurface<M> {
     scroll_rest: (f64, f64),
     /// A right or middle button drag panning the view.
     pan_drag: Option<PanDrag>,
+    /// The outline/area item under the pointer.
+    hovered: Option<DesignId>,
+    /// The click cycle through overlapping items at one place.
+    click_cycle: Option<ClickCycle>,
+}
+
+#[derive(Debug, Clone)]
+struct ClickCycle {
+    point: Point,
+    stack: Vec<DesignId>,
+    index: usize,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -580,6 +710,8 @@ impl<M: 'static> DesignSurface<M> {
             pointer: None,
             scroll_rest: (0.0, 0.0),
             pan_drag: None,
+            hovered: None,
+            click_cycle: None,
         }
     }
 
@@ -1259,11 +1391,74 @@ impl<M: 'static> DesignSurface<M> {
         origin + ((value - origin) as f64 / self.grid as f64).round() as i32 * self.grid
     }
 
-    fn item_at(&self, point: Point) -> Option<&DesignItem<M>> {
-        self.items
+    /// Every visible item under `point`, topmost smallest first: nested children beat their
+    /// parents, and later items beat earlier ones of the same size.
+    fn items_at(&self, point: Point) -> Vec<&DesignItem<M>> {
+        let mut hits: Vec<(usize, &DesignItem<M>)> = self
+            .items
             .iter()
-            .rev()
-            .find(|item| item.rect.contains(point))
+            .enumerate()
+            .filter(|(_, item)| !item.hidden && self.hit_rect(item).contains(point))
+            .collect();
+        hits.sort_by_key(|(index, item)| {
+            let area = i64::from(item.rect.width.max(1)) * i64::from(item.rect.height.max(1));
+            (area, usize::MAX - *index)
+        });
+        hits.into_iter().map(|(_, item)| item).collect()
+    }
+
+    /// The rectangle an item is hit tested by: components are their 32×32 glyph.
+    fn hit_rect(&self, item: &DesignItem<M>) -> Rect {
+        if matches!(item.content, Content::Component { .. }) {
+            Rect::new(item.rect.x, item.rect.y, 32, 32)
+        } else {
+            item.rect
+        }
+    }
+
+    fn item_at(&self, point: Point) -> Option<&DesignItem<M>> {
+        self.items_at(point).into_iter().next()
+    }
+
+    fn descendant_ids(&self, id: DesignId) -> Vec<DesignId> {
+        let mut out = Vec::new();
+        let mut queue = vec![id];
+        while let Some(current) = queue.pop() {
+            for item in &self.items {
+                if item.parent == Some(current) && !out.contains(&item.id) && item.id != id {
+                    out.push(item.id);
+                    queue.push(item.id);
+                }
+            }
+        }
+        out
+    }
+
+    /// The ids moved with a drag of the selected items: each selected item and its
+    /// descendants, in item order, skipping locked and tray items.
+    fn drag_origin_ids(&self) -> Vec<DesignId> {
+        let mut ids = Vec::new();
+        for item in &self.items {
+            if self.selection.contains(&item.id) && item.movable && !item.locked && !item.is_tray()
+            {
+                if !ids.contains(&item.id) {
+                    ids.push(item.id);
+                }
+                for child in self.descendant_ids(item.id) {
+                    if !ids.contains(&child) {
+                        ids.push(child);
+                    }
+                }
+            }
+        }
+        ids.into_iter()
+            .filter(|id| {
+                self.items
+                    .iter()
+                    .find(|item| item.id == *id)
+                    .is_some_and(|item| item.movable && !item.locked && !item.is_tray())
+            })
+            .collect()
     }
 
     /// The eight handle rectangles of `rect`, in painting order.
@@ -1342,7 +1537,7 @@ impl<M: 'static> DesignSurface<M> {
     fn selected_items(&self) -> impl Iterator<Item = &DesignItem<M>> {
         self.items
             .iter()
-            .filter(|item| self.selection.contains(&item.id))
+            .filter(|item| !item.hidden && self.selection.contains(&item.id))
     }
 
     fn pointer_down(&mut self, event: &PointerEvent, cx: &mut EventCx<'_, M>) {
@@ -1433,7 +1628,39 @@ impl<M: 'static> DesignSurface<M> {
             return;
         }
 
-        if let Some(id) = self.item_at(point).map(|item| item.id) {
+        // Nested items: the topmost smallest item is hit first. A second single click at
+        // the same place (or Alt+click) cycles to the item below it.
+        let stack: Vec<DesignId> = self.items_at(point).iter().map(|item| item.id).collect();
+        if !stack.is_empty() {
+            let id = if event.clicks >= 2 {
+                self.click_cycle = None;
+                stack[0]
+            } else {
+                let same_place = self.click_cycle.as_ref().is_some_and(|cycle| {
+                    (screen.x - cycle.point.x).abs() <= 2
+                        && (screen.y - cycle.point.y).abs() <= 2
+                        && cycle.stack == stack
+                });
+                let index = if event.alt {
+                    stack
+                        .iter()
+                        .rposition(|id| self.selection.contains(id))
+                        .map_or(1.min(stack.len() - 1), |index| {
+                            (index + 1).min(stack.len() - 1)
+                        })
+                } else if same_place {
+                    let next = self.click_cycle.as_ref().map_or(0, |cycle| cycle.index + 1);
+                    next.min(stack.len() - 1)
+                } else {
+                    0
+                };
+                self.click_cycle = Some(ClickCycle {
+                    point: screen,
+                    stack: stack.clone(),
+                    index,
+                });
+                stack[index]
+            };
             if event.clicks >= 2 {
                 self.emit(DesignEvent::Activate(vec![id]), cx);
             }
@@ -1446,7 +1673,7 @@ impl<M: 'static> DesignSurface<M> {
                     self.selection.push(id);
                     changed = true;
                 }
-            } else if !self.selection.contains(&id) {
+            } else if !self.selection.contains(&id) || event.alt {
                 self.selection = vec![id];
                 changed = true;
             }
@@ -1456,9 +1683,14 @@ impl<M: 'static> DesignSurface<M> {
             }
             if self.selection.contains(&id) {
                 let origin: Vec<(DesignId, Rect)> = self
-                    .selected_items()
-                    .filter(|item| item.movable && !item.locked && !item.is_tray())
-                    .map(|item| (item.id, item.rect))
+                    .drag_origin_ids()
+                    .into_iter()
+                    .filter_map(|id| {
+                        self.items
+                            .iter()
+                            .find(|item| item.id == id)
+                            .map(|item| (id, item.rect))
+                    })
                     .collect();
                 if !origin.is_empty() {
                     self.drag = Some(DragState {
@@ -1477,6 +1709,7 @@ impl<M: 'static> DesignSurface<M> {
             }
             return;
         }
+        self.click_cycle = None;
 
         // The workspace around the form is part of the surface too: a click there selects
         // the form (an empty selection), and a drag from it can marquee across the form.
@@ -1507,6 +1740,12 @@ impl<M: 'static> DesignSurface<M> {
     fn pointer_move(&mut self, event: &PointerEvent, cx: &mut EventCx<'_, M>) {
         let screen = event.position;
         self.pointer = Some(screen);
+        let logical_hover = self.logical_point(screen);
+        let hovered = self.item_at(logical_hover).map(|item| item.id);
+        if hovered != self.hovered {
+            self.hovered = hovered;
+            cx.request_redraw();
+        }
         if let Some(mut pan) = self.pan_drag.take() {
             let delta = screen - pan.last;
             pan.last = screen;
@@ -1548,7 +1787,9 @@ impl<M: 'static> DesignSurface<M> {
                     let others: Vec<Rect> = self
                         .items
                         .iter()
-                        .filter(|item| !self.selection.contains(&item.id) && !item.is_tray())
+                        .filter(|item| {
+                            !item.hidden && !self.selection.contains(&item.id) && !item.is_tray()
+                        })
                         .map(|item| item.rect)
                         .collect();
                     let moved = primary_rect.translate(Point::new(dx, dy));
@@ -1675,7 +1916,13 @@ impl<M: 'static> DesignSurface<M> {
                 let band = drag.preview_rect;
                 let mut selection = drag.base;
                 for item in &self.items {
-                    if intersects(item.rect, band) && !selection.contains(&item.id) {
+                    let rect = item.rect;
+                    let fully_inside = !item.hidden
+                        && band.x <= rect.x
+                        && band.y <= rect.y
+                        && rect.right() <= band.right()
+                        && rect.bottom() <= band.bottom();
+                    if fully_inside && !selection.contains(&item.id) {
                         selection.push(item.id);
                     }
                 }
@@ -2092,6 +2339,61 @@ impl<M: 'static> DesignSurface<M> {
                     None => self.paint_generic_glyph(cx, rect),
                 }
             }
+            Content::Outline { .. } => {}
+        }
+    }
+
+    /// Outlines and click-area overlays, drawn in screen pixels after the zoomed content
+    /// so borders, dashes and labels keep their size at every zoom.
+    fn paint_outlines(&self, cx: &mut PaintCx<'_>, view: View) {
+        let style = cx.ui_style();
+        for item in &self.items {
+            if item.hidden {
+                continue;
+            }
+            let Content::Outline { style: kind, label } = &item.content else {
+                continue;
+            };
+            let rect = view.rect(item.rect);
+            match kind {
+                OutlineStyle::Thin => {
+                    if self.hovered == Some(item.id) || self.selection.contains(&item.id) {
+                        cx.frame_rect(rect, cx.scheme.highlight);
+                    }
+                }
+                OutlineStyle::Area => {
+                    let highlight = cx.scheme.highlight;
+                    cx.list()
+                        .fill_rect(rect, Color::new(highlight.r, highlight.g, highlight.b, 48));
+                    dashed_frame(cx, rect, cx.scheme.highlight);
+                    if !label.is_empty() {
+                        let line = crate::text::measure(cx.text.font, "Ag", style)
+                            .height
+                            .max(1);
+                        let font = cx.text.font;
+                        let text =
+                            crate::text::ellipsize(font, label, (rect.width - 4).max(0), style);
+                        let width = cx.measure(&text, style).width;
+                        let label_rect = Rect::new(
+                            rect.x + 1,
+                            rect.y + 1,
+                            (width + 4).min((rect.width - 2).max(1)),
+                            line + 2,
+                        );
+                        let back = cx.scheme.info_background;
+                        cx.list().fill_rect(label_rect, back);
+                        cx.list().push_clip(label_rect);
+                        cx.text(
+                            Point::new(label_rect.x + 2, label_rect.y + 1),
+                            &text,
+                            cx.scheme.info_text,
+                            style,
+                            None,
+                        );
+                        cx.list().pop_clip();
+                    }
+                }
+            }
         }
     }
 
@@ -2106,6 +2408,9 @@ impl<M: 'static> DesignSurface<M> {
                 view.rect(item.rect)
             };
             dotted_rect(cx, rect.inset(-1), cx.scheme.highlight);
+            if !item.handles {
+                continue;
+            }
             if item.is_tray() {
                 for corner in Self::corner_rects(rect) {
                     self.paint_handle(cx, corner, is_primary, true);
@@ -2256,6 +2561,63 @@ impl<M: 'static> DesignSurface<M> {
                 dotted_line(cx, Point::new(client.x, at), Point::new(client.right(), at));
             }
         }
+        let rect = match drag.kind {
+            DragKind::Band => return,
+            DragKind::Move => drag
+                .preview
+                .iter()
+                .find(|(id, _)| *id == drag.primary)
+                .map_or(drag.preview_rect, |(_, rect)| *rect),
+            DragKind::Resize(_) | DragKind::Create => drag.preview_rect,
+        };
+        let content = self.form_content_rect();
+        let local = Rect::new(
+            rect.x - content.x,
+            rect.y - content.y,
+            rect.width,
+            rect.height,
+        );
+        let text = format!(
+            "{}, {}   {} x {}",
+            local.x, local.y, local.width, local.height
+        );
+        let style = cx.ui_style();
+        let line = cx.measure(&text, style);
+        let screen_origin = view.origin - self.view_origin;
+        let pointer = self
+            .pointer
+            .unwrap_or_else(|| view.point(drag.last) - screen_origin);
+        let size = self.base.size();
+        let local_box = Rect::new(
+            pointer.x + 14,
+            pointer.y + 18,
+            line.width + 8,
+            line.height + 4,
+        );
+        let local_box = Rect::new(
+            local_box
+                .x
+                .min((size.width - local_box.width - 2).max(0))
+                .max(0),
+            local_box
+                .y
+                .min((size.height - local_box.height - 2).max(0))
+                .max(0),
+            local_box.width,
+            local_box.height,
+        );
+        let box_rect = local_box.translate(screen_origin);
+        let back = cx.scheme.info_background;
+        let frame_color = cx.scheme.window_frame;
+        cx.list().fill_rect(box_rect, back);
+        cx.frame_rect(box_rect, frame_color);
+        cx.text(
+            Point::new(box_rect.x + 4, box_rect.y + 2),
+            &text,
+            cx.scheme.info_text,
+            style,
+            None,
+        );
     }
 }
 
@@ -2330,6 +2692,7 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
                 let hint = &widget.base().hint;
                 (!hint.is_empty()).then_some(hint.as_str())
             }
+            Content::Outline { label, .. } => (!label.is_empty()).then_some(label.as_str()),
         }
     }
 
@@ -2398,6 +2761,7 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
             cx.list().pop_clip();
         }
         cx.list().pop_zoom();
+        self.paint_outlines(cx, view);
         if self.tab_order {
             self.paint_tab_order(cx, view);
         } else {
@@ -2480,7 +2844,11 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
             PointerKind::Move => self.pointer_move(&event, cx),
             PointerKind::Up => self.pointer_up(&event, cx),
             PointerKind::Enter => self.pointer = Some(event.position),
-            PointerKind::Leave => {}
+            PointerKind::Leave => {
+                if self.hovered.take().is_some() {
+                    cx.request_redraw();
+                }
+            }
         }
     }
 
@@ -2572,6 +2940,30 @@ fn dotted_rect(cx: &mut PaintCx<'_>, rect: Rect, color: Color) {
         cx.list()
             .fill_rect(Rect::new(rect.right() - 1, y, 1, 1), color);
         y += 2;
+    }
+}
+
+/// A one-pixel dashed border just inside `rect`: four pixels on, three off.
+fn dashed_frame(cx: &mut PaintCx<'_>, rect: Rect, color: Color) {
+    if rect.width <= 1 || rect.height <= 1 {
+        cx.frame_rect(rect, color);
+        return;
+    }
+    let mut x = rect.x;
+    while x < rect.right() {
+        let run = (rect.right() - x).min(4);
+        cx.list().fill_rect(Rect::new(x, rect.y, run, 1), color);
+        cx.list()
+            .fill_rect(Rect::new(x, rect.bottom() - 1, run, 1), color);
+        x += 7;
+    }
+    let mut y = rect.y + 1;
+    while y < rect.bottom() - 1 {
+        let run = (rect.bottom() - 1 - y).min(4);
+        cx.list().fill_rect(Rect::new(rect.x, y, 1, run), color);
+        cx.list()
+            .fill_rect(Rect::new(rect.right() - 1, y, 1, run), color);
+        y += 7;
     }
 }
 

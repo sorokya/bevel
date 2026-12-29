@@ -392,14 +392,14 @@ pub use widgets::{
     HandleStyle, Header, Highlighter, HoverHint, ImageView, Label, LinkLabel, ListBox, ListGroup,
     ListItem, ListView, ListViewStyle, MarkId, MdiChild, MdiHost, MdiWindowId, MdiWindowInfo,
     MdiWindowState, Memo, MemoMenuInfo, MenuBarPreview, MenuPreviewEvent, MenuPreviewStyle,
-    MonthCalendar, NodeId, PageControl, PaletteItem, PaletteLayout, PalettePage, PaletteProperties,
-    PalettePropertiesEvent, Panel, PanelBevel, PanelWidth, PickList, PickRow, PointerStyle,
-    ProgressBar, ProgressStyle, PropertyGrid, PropertyId, PropertyKind, PropertyRow, PropertySort,
-    RadioButton, ScrollBar, ScrollBars, ScrollBox, Signature, SignatureContext, Span, SpinEdit,
-    Splitter, StatusBar, StatusPanel, TabControl, TabSheet, TickMarks, ToolBand, ToolBandCommand,
-    ToolBandCustomize, ToolBandCustomizeModel, ToolBandCustomizeResult, ToolBandEntry,
-    ToolBandLayout, ToolBar, ToolButton, ToolButtonStyle, TrackBar, TreeNode, TreeNodeDrag,
-    TreeView, Value, Viewport, ViewportCx, ViewportRenderer,
+    MonthCalendar, NodeId, OutlineStyle, PageControl, PaletteItem, PaletteLayout, PalettePage,
+    PaletteProperties, PalettePropertiesEvent, Panel, PanelBevel, PanelWidth, PickList, PickRow,
+    PointerStyle, ProgressBar, ProgressStyle, PropertyGrid, PropertyId, PropertyKind, PropertyRow,
+    PropertySort, RadioButton, ScrollBar, ScrollBars, ScrollBox, Signature, SignatureContext, Span,
+    SpinEdit, Splitter, StatusBar, StatusPanel, TabControl, TabSheet, TickMarks, ToolBand,
+    ToolBandCommand, ToolBandCustomize, ToolBandCustomizeModel, ToolBandCustomizeResult,
+    ToolBandEntry, ToolBandLayout, ToolBar, ToolButton, ToolButtonStyle, TrackBar, TreeNode,
+    TreeNodeDrag, TreeView, Value, Viewport, ViewportCx, ViewportRenderer,
 };
 
 /// Testing apps without a display: simulated input and snapshot tests.

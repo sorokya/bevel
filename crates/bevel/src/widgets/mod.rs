@@ -53,7 +53,7 @@ pub use container::{Bevel, GroupBox, Panel};
 pub use datetime::{DateTimePicker, DateTimeValue, DtpStyle, MonthCalendar};
 pub use design_surface::{
     DesignChange, DesignCreate, DesignEvent, DesignId, DesignItem, DesignKeyboard, DesignSurface,
-    HandleStyle,
+    HandleStyle, OutlineStyle,
 };
 pub use dock::{
     BadgeKind, DirtyMarker, DockBadge, DockGroupLayout, DockHost, DockLayout, DockPanel,
