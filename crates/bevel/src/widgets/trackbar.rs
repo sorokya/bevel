@@ -520,13 +520,28 @@ impl<M: 'static> TrackBar<M> {
         // The thumb, pixel by pixel; disabled, its face is dithered with the highlight.
         let thumb = self.thumb_rect().translate(origin);
         let enabled = self.base.enabled;
+        // Classic dark schemes have a face almost the same as their window; a compact
+        // thumb needs a brighter body and edge so it stays visible in the narrow panel.
+        let compact_dark = self.compact && s.is_dark() && enabled;
         for (across, row) in thumb_rows(self.ticks, length).iter().enumerate() {
             let mut along = 0;
             for run in row.as_bytes().chunk_by(|a, b| a == b) {
                 let color = match run[0] {
-                    b'H' => Some(s.button_highlight),
-                    b'L' => Some(s.button_light),
-                    b'F' => Some(s.button_face),
+                    b'H' => Some(if compact_dark {
+                        s.button_text
+                    } else {
+                        s.button_highlight
+                    }),
+                    b'L' => Some(if compact_dark {
+                        s.button_highlight
+                    } else {
+                        s.button_light
+                    }),
+                    b'F' => Some(if compact_dark {
+                        s.gray_text
+                    } else {
+                        s.button_face
+                    }),
                     b'S' => Some(s.button_shadow),
                     b'K' => Some(s.button_dark_shadow),
                     _ => None,

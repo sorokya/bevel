@@ -14,9 +14,9 @@
 use std::collections::HashMap;
 
 use bevel::{
-    Application, Bevel, CheckBox, CheckState, ComboBox, Date, Font, Handle, MonthCalendar, Panel,
-    Point, RadioButton, Rect, ScrollBar, SpinEdit, StatusBar, Theme, TrackBar, TreeNode, TreeView,
-    Ui,
+    Application, Bevel, CheckBox, CheckState, ComboBox, Date, Font, Handle, MonthCalendar,
+    MouseButton, Panel, Point, RadioButton, Rect, ScrollBar, SpinEdit, StatusBar, Theme, TrackBar,
+    TreeNode, TreeView, Ui,
     testing::{Harness, Image},
 };
 
@@ -768,6 +768,119 @@ fn dark_schemes_arrows_and_thumb_meet_contrast() {
     assert!(
         failures.is_empty(),
         "dark contrast failures:\n{}",
+        failures.join("\n")
+    );
+}
+
+struct CompactThumbApp {
+    trackbar: Handle<TrackBar<()>>,
+    trackbar_disabled: Handle<TrackBar<()>>,
+}
+
+impl Application for CompactThumbApp {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        register_fonts(ui);
+        let mut form = ui
+            .form()
+            .caption("Compact thumbs")
+            .position(4, 4)
+            .size(180, 90);
+        let trackbar = form.add(
+            TrackBar::horizontal()
+                .compact()
+                .range(10, 100)
+                .position(35)
+                .bounds(20, 20, 48, 16),
+        );
+        let trackbar_disabled = form.add(
+            TrackBar::horizontal()
+                .compact()
+                .range(10, 100)
+                .position(35)
+                .enabled(false)
+                .bounds(20, 48, 48, 16),
+        );
+        CompactThumbApp {
+            trackbar,
+            trackbar_disabled,
+        }
+    }
+
+    fn update(&mut self, _: (), _: &mut Ui<()>) {}
+}
+
+fn compact_thumb(rect: Rect) -> Rect {
+    // 48 px bar, 5 px insets, 11 px thumb, travel 27; position 35 of 10..100 -> 13.
+    Rect::new(rect.x + 13, rect.y + 1, 11, 12)
+}
+
+fn thumb_body_and_edge(image: &Image, thumb: Rect, face: [u8; 3]) -> (f64, f64) {
+    let mut edge = 1.0_f64;
+    let mut counts: HashMap<[u8; 3], usize> = HashMap::new();
+    for y in 0..thumb.height {
+        for x in 0..thumb.width {
+            let color = rgb(image.pixel((thumb.x + x) as u32, (thumb.y + y) as u32));
+            if x == 0 || x == thumb.width - 1 || y == 0 || y == thumb.height - 1 {
+                edge = edge.max(contrast(color, face));
+            } else if x >= 2 && x < thumb.width - 2 && y >= 2 && y < thumb.height - 2 {
+                *counts.entry(color).or_default() += 1;
+            }
+        }
+    }
+    let body = counts
+        .into_iter()
+        .max_by_key(|(_, count)| *count)
+        .map(|(color, _)| contrast(color, face))
+        .unwrap_or(1.0);
+    (body, edge)
+}
+
+#[test]
+fn dark_schemes_compact_trackbar_body_and_edge_meet_contrast() {
+    let mut failures = Vec::new();
+    for (name, theme, scheme_name) in dark_cases() {
+        let mut r = Report::new(name);
+        let mut h = Harness::<CompactThumbApp>::new(200, 120).expect("a GPU adapter");
+        apply_dark(&mut h, &theme, scheme_name);
+        let face = {
+            let s = h.ui().scheme();
+            [s.button_face.r, s.button_face.g, s.button_face.b]
+        };
+        let normal_rect = compact_thumb(h.widget_rect(h.app().trackbar).expect("compact bar"));
+        let disabled_rect = compact_thumb(
+            h.widget_rect(h.app().trackbar_disabled)
+                .expect("disabled compact bar"),
+        );
+        let image = h.render();
+        let (normal_body, normal_edge) = thumb_body_and_edge(&image, normal_rect, face);
+        r.at_least("compact thumb body", normal_body, 2.0);
+        r.at_least("compact thumb edge", normal_edge, 3.0);
+
+        let center = center(normal_rect);
+        h.pointer_move(center);
+        let hot = h.render();
+        let (hot_body, hot_edge) = thumb_body_and_edge(&hot, normal_rect, face);
+        r.at_least("compact hot thumb body", hot_body, 2.0);
+        r.at_least("compact hot thumb edge", hot_edge, 3.0);
+
+        h.mouse_button(MouseButton::Left, true);
+        let pressed = h.render();
+        let (pressed_body, pressed_edge) = thumb_body_and_edge(&pressed, normal_rect, face);
+        r.at_least("compact pressed thumb body", pressed_body, 2.0);
+        r.at_least("compact pressed thumb edge", pressed_edge, 3.0);
+        h.mouse_button(MouseButton::Left, false);
+        h.pointer_leave();
+
+        let (disabled_body, disabled_edge) = thumb_body_and_edge(&image, disabled_rect, face);
+        r.not_stronger("disabled compact thumb body", disabled_body, normal_body);
+        r.not_stronger("disabled compact thumb edge", disabled_edge, normal_edge);
+        failures.extend(r.failures);
+    }
+    assert!(
+        failures.is_empty(),
+        "dark compact trackbar contrast failures:\n{}",
         failures.join("\n")
     );
 }
