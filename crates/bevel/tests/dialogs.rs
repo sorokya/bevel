@@ -244,11 +244,13 @@ fn modal_forms_and_closing_the_owner() {
     );
     let dialog = form.id();
     h.render();
+    assert!(h.ui().has_modal(main));
     h.assert_snapshot("modal_dialog");
     h.click_widget(ok);
     h.render();
     assert_eq!(h.app().log, [Msg::Result(ModalResult::Ok)]);
     assert!(h.form_rect(dialog).is_none());
+    assert!(!h.ui().has_modal(main));
 
     // Closing the owner closes its modal form.
     let id = message_box(&mut h, "Bye.", MessageIcon::None, MessageButtons::Ok);

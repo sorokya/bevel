@@ -3573,6 +3573,11 @@ impl<M: Send + 'static> Ui<M> {
         self.close(id);
     }
 
+    /// Whether any open modal dialog currently blocks `form`'s input.
+    pub fn has_modal(&self, form: FormId) -> bool {
+        self.modal_for(form).is_some()
+    }
+
     /// The modal form that blocks `form`'s input: the innermost one if modal forms are
     /// stacked.
     pub(crate) fn modal_for(&self, form: FormId) -> Option<FormId> {
@@ -4020,7 +4025,11 @@ impl<M: Send + 'static> Ui<M> {
             for id in ids.iter().rev() {
                 let entry = ui.widgets.get(*id)?;
                 let base = entry.widget.base();
-                if !base.visible || !entry.rect.contains(point) || !base.enabled {
+                if !base.visible
+                    || base.mouse_transparent
+                    || !entry.rect.contains(point)
+                    || !base.enabled
+                {
                     continue;
                 }
                 let clip = entry

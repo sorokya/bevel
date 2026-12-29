@@ -636,3 +636,72 @@ fn smooth_scroll_carries_its_platform_source() {
         }
     );
 }
+
+#[test]
+fn mouse_transparent_canvas_paints_but_passes_pointer_to_widget_beneath() {
+    #[derive(Clone)]
+    enum Msg {
+        Below(MouseEvent),
+    }
+    struct PassApp {
+        below: Handle<Canvas<Msg>>,
+        overlay: Handle<Canvas<Msg>>,
+        log: Vec<u8>,
+    }
+    impl Application for PassApp {
+        type Message = Msg;
+        fn init(ui: &mut Ui<Msg>) -> Self {
+            ui.set_font(bevel::Font::from_bytes(FONT).expect("valid font"));
+            let mut form = ui.form().caption("Pass").position(4, 4).size(300, 200);
+            let below = form.add(
+                Canvas::new()
+                    .bounds(20, 20, 200, 160)
+                    .color(Color::rgb(0xffffff))
+                    .on_mouse(|event| Some(Msg::Below(event))),
+            );
+            let overlay = form.add(
+                Canvas::new()
+                    .bounds(0, 0, 300, 200)
+                    .mouse_transparent(true)
+                    .color(Color::rgb(0x000000)),
+            );
+            ui[overlay].draw(|d| {
+                d.rectangle(
+                    Rect::new(10, 10, 20, 20),
+                    Color::rgb(0xff0000),
+                    Color::rgb(0x00ff00),
+                );
+            });
+            let app = Self {
+                below,
+                overlay,
+                log: Vec::new(),
+            };
+            let _ = (app.below, app.overlay);
+            app
+        }
+        fn update(&mut self, message: Msg, _ui: &mut Ui<Msg>) {
+            self.log.push(match message {
+                Msg::Below(_) => 1,
+            });
+        }
+    }
+    let mut h = Harness::<PassApp>::new(400, 300).expect("GPU");
+    let r = h.widget_rect(h.app().below).expect("below rect");
+    let before = h.app().log.len();
+    h.pointer_move(r.origin() + Point::new(5, 5));
+    h.pointer_down();
+    h.pointer_up();
+    assert!(
+        h.app().log.len() > before,
+        "the widget beneath receives pointer input through the transparent canvas"
+    );
+    let overlay_rect = h.widget_rect(h.app().overlay).expect("overlay rect");
+    let image = h.render();
+    let pixel = image.pixel(overlay_rect.x as u32 + 15, overlay_rect.y as u32 + 15);
+    assert_eq!(
+        &pixel[..3],
+        &[0, 255, 0],
+        "the transparent canvas still paints"
+    );
+}
