@@ -1144,6 +1144,21 @@ changes (`set_items`, like `PropertyGrid::set_rows`, sends no message).
   and tray (`auto_size`), so a `ScrollBox` provides scrolling and correct hit testing. Put it
   in a scroll box with `fill_viewport(true)` so a form smaller than the pane still paints the
   workspace over the whole viewport and workspace clicks reach the surface.
+- Screen-shaped design: whole-number zoom 1–8 (`zoom`/`set_zoom`, wheel at the pointer,
+  Ctrl+plus/minus/0, pinch, `fit`, event `Zoom`) keeps model rectangles, events and snapping
+  in unzoomed form coordinates while handles, dots and guides stay their screen size; the
+  one-pixel grid appears from 4×. Panning works with right/middle drag and two-finger scroll
+  (the surrounding scroll box scrolls when it can), `scroll_to(item)` centres an item, and a
+  right click without drag sends `DesignEvent::ContextMenu(point, item)`. A bare form
+  (`bare(true)`) is just its client area; `background(Image)` paints hard pixels behind items.
+  `DesignItem::outline`/`area` draw nothing, a thin hover/selection outline, or a click-area
+  overlay (translucent fill, dashed border, label); `parent`, `hidden`, `locked` and
+  `handles(false)` complete nested editing. A click selects the topmost smallest item, a
+  second click or Alt+click goes below it, and moving a parent carries its children. Rubber
+  band selection requires complete containment, a drag shows a position/size readout, Tab
+  cycles items, Esc walks to the parent and then none, and alignment helpers
+  (`DesignAlignment`, `align_items` and the `align_*`/`same_*`/`space_*` functions) return
+  `DesignChange`s with the primary item as reference.
 
 ### 13.2 Property editing
 
@@ -1153,10 +1168,16 @@ a category (`category_of`), a default (`default_value`), a 16×16 value image, a
 inline spin, and a colour-dialog ellipsis. `PropertyGrid::sort(PropertySort::{Name,
 Category})` is a stable order: Name sorts alphabetically, Category groups rows into
 synthetic bands (categories and rows alphabetically, ties keeping the app's order). A row
-whose value differs from its default draws its name bold, as VS2002 does. The grid itself
-sends only user actions (`on_change`, `on_select`, `on_activate`); `set_rows`, `set_value`,
-`select`, `expand` and `set_sort` are silent. The Font and Color rows' activation messages
-open the dialogs above; the app writes the typed result back into its model and designer.
+whose value differs from its default draws its name bold, as VS2002 does, and changed rows
+offer Reset in their context menu (`on_reset`). Picture rows (`PropertyRow::picture`,
+`Value::Picture`) draw the app's image fitted with a `…` button; colour rows can show a name
+and custom named palette plus "Other..." (which activates the app dialog); multiline text
+rows (`PropertyRow::multiline`, `.lines`) grow to several lines and edit in an inline memo;
+`.different(true)` shows "(different)" for a multi-selection. The grid itself sends only
+user actions (`on_change`, `on_select`, `on_activate`, `on_reset`); `set_rows`, `set_value`,
+`set_changed`, `set_different`, `select`, `expand` and `set_sort` are silent. The Font and
+Color rows' activation messages open the dialogs above; the app writes the typed result back
+into its model and designer.
 
 ### 13.3 Data grids
 

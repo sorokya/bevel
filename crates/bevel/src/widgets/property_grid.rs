@@ -6,8 +6,11 @@
 //! value columns, the name in the window-text colour and values in navy (a read-only row is
 //! greyed). The selected name cell gets a one-pixel sunken frame and the value cell becomes
 //! an inline [`Edit`]; boolean, enum and colour rows show a 16 px drop button instead, and an
-//! ellipsis row shows a small button that reports an activate message. Nested rows (a font's
-//! name, size and style) get a `+`/`−` box before the name and are indented.
+//! ellipsis row shows a small button that reports an activate message. Picture rows draw the
+//! app's image fitted with an ellipsis button, colour rows can show a name and custom palette
+//! plus "Other...", multiline rows grow and edit in a memo, changed rows offer Reset in their
+//! context menu, and `.different(true)` shows "(different)" for a multi-selection. Nested rows
+//! (a font's name, size and style) get a `+`/`−` box before the name and are indented.
 //!
 //! There is no column header: in the real tools the Properties/Events tabs sit above the
 //! grid. A [`PropertyRow::category`] row spans both columns as a tinted, expandable band

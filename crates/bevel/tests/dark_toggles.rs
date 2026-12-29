@@ -74,7 +74,7 @@ fn check_pressed_dither(h: &mut Harness<Toggles>, rect: bevel::Rect, label: &str
         }
     }
     let mut ranked: Vec<([u8; 3], usize)> = counts.into_iter().collect();
-    ranked.sort_by(|a, b| b.1.cmp(&a.1));
+    ranked.sort_by_key(|a| std::cmp::Reverse(a.1));
     let first = ranked[0].0;
     let second = ranked
         .iter()

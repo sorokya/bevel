@@ -3004,10 +3004,7 @@ pub enum DesignAlignment {
     SpaceVertically,
 }
 
-fn selected_pairs<'a>(
-    items: &'a [(DesignId, Rect)],
-    selection: &[DesignId],
-) -> Vec<(DesignId, Rect)> {
+fn selected_pairs(items: &[(DesignId, Rect)], selection: &[DesignId]) -> Vec<(DesignId, Rect)> {
     let mut out = Vec::new();
     for id in selection {
         if out.iter().any(|(seen, _)| seen == id) {
@@ -3229,10 +3226,6 @@ fn normalized(a: Point, b: Point) -> Rect {
         (a.x - b.x).abs(),
         (a.y - b.y).abs(),
     )
-}
-
-fn intersects(a: Rect, b: Rect) -> bool {
-    a.x < b.right() && b.x < a.right() && a.y < b.bottom() && b.y < a.bottom()
 }
 
 fn form_rect(rect: Rect, client: Rect) -> Rect {
