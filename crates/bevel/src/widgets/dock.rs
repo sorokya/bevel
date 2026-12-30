@@ -5912,16 +5912,11 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
         for tab in &self.auto_tabs {
             paint_auto_tab(cx, tab, offset, self.flyout == Some(tab.panel));
         }
-    }
-
-    fn paint_overlay(&self, cx: &mut PaintCx<'_>) {
         // Visual Studio 6 / Office 2000 docked tool windows: every pinned panel carries a
-        // 2 px classic raised frame around its whole rectangle (caption included), the
-        // document client area sits in a 2 px sunken client edge, and auto-hide flyouts use
-        // the same raised frame as pinned panes. The frame occupies the outer 2 px of each
-        // allocation and the children are inset to match, so it never covers content.
-        let geometry = self.geometry(cx.rect.size(), &self.metrics);
-        let offset = cx.rect.origin();
+        // 2 px classic raised frame around its whole rectangle (caption included) and the
+        // document client area sits in a 2 px sunken client edge. Both sit below the
+        // children (pinned panes are inset by `DOCK_FRAME`), so an open flyout child always
+        // covers them. Only the flyout's own frame belongs in `paint_overlay`.
         for groups in &geometry.groups {
             for group in groups {
                 let rect = group.rect.translate(offset);
@@ -5936,6 +5931,10 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
                 cx.edge(doc, Edge::Sunken);
             }
         }
+    }
+
+    fn paint_overlay(&self, cx: &mut PaintCx<'_>) {
+        let offset = cx.rect.origin();
         if self.flyout.is_some() && !self.flyout_rect.is_empty() {
             paint_raised_frame(cx, self.flyout_rect.translate(offset));
         }
