@@ -8,7 +8,7 @@ use bevel::{
     Application, Button, CheckBox, CheckState, ComboBox, ComboStyle, Edit, FormId, GroupBox,
     Handle, Key, Label, ListBox, Memo, Menu, MenuItem, Modifiers, NodeId, Point, RadioButton,
     ScrollBar, Shortcut, TrackBar, TreeNode, TreeView, Ui,
-    testing::{Harness, Image},
+    testing::{Harness, Image, command_modifiers},
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -19,18 +19,6 @@ fn alt() -> Modifiers {
 
 fn ctrl() -> Modifiers {
     Modifiers::CTRL
-}
-
-/// The editing-shortcut modifier: Ctrl on Windows and Linux, Command on macOS.
-fn command() -> Modifiers {
-    if cfg!(target_os = "macos") {
-        Modifiers {
-            logo: true,
-            ..Modifiers::NONE
-        }
-    } else {
-        Modifiers::CTRL
-    }
 }
 
 /// The word-motion modifier: Ctrl on Windows and Linux, Option on macOS (DESIGN.md §9.3).
@@ -1095,7 +1083,7 @@ fn ed_006_ctrl_a_is_ignored_before_vista() {
     let (name, notes) = (h.app().name, h.app().notes);
     // A multiline edit always supports Ctrl+A.
     h.focus_widget(notes);
-    h.press_key(Key::Char('a'), command());
+    h.press_key(Key::Char('a'), command_modifiers());
     assert_eq!(h.ui()[notes].selected_text(), "one\ntwo\nthree");
     if cfg!(target_os = "macos") {
         // The macOS convention wins over the Windows-version rule: Command+A selects all
@@ -1103,7 +1091,7 @@ fn ed_006_ctrl_a_is_ignored_before_vista() {
         h.focus_widget(name);
         h.ui()[name].set_text("hello");
         h.press_key(Key::Home, Modifiers::NONE);
-        h.press_key(Key::Char('a'), command());
+        h.press_key(Key::Char('a'), command_modifiers());
         assert_eq!(h.ui()[name].selected_text(), "hello");
         return;
     }
@@ -1140,7 +1128,7 @@ fn ed_006_vista_ctrl_a_selects_all_in_a_single_line_edit() {
     h.focus_widget(name);
     h.ui()[name].set_text("hello");
     h.press_key(Key::Home, Modifiers::NONE);
-    h.press_key(Key::Char('a'), command());
+    h.press_key(Key::Char('a'), command_modifiers());
     assert_eq!(h.ui()[name].selected_text(), "hello");
 }
 
@@ -1319,7 +1307,7 @@ fn ed_008_memo_has_the_same_menu() {
     let mut h = dialog();
     let notes = h.app().notes;
     h.focus_widget(notes);
-    h.press_key(Key::Char('a'), command());
+    h.press_key(Key::Char('a'), command_modifiers());
     right_click_widget(&mut h, notes);
     assert_eq!(
         menu_flags(&h),
@@ -2123,11 +2111,11 @@ fn mn_015_accelerators_first_routes_undo_but_keeps_clipboard_local() {
     h.focus_widget(edit);
     h.press_key(Key::End, Modifiers::NONE);
     h.type_text("d");
-    h.press_key(Key::Char('z'), command());
+    h.press_key(Key::Char('z'), command_modifiers());
     assert_eq!(h.ui()[edit].text(), "abc", "default: the edit's undo ran");
     assert!(h.app().log.is_empty());
     h.ui()[edit].select(0, 3);
-    h.press_key(Key::Char('c'), command());
+    h.press_key(Key::Char('c'), command_modifiers());
     assert_eq!(h.clipboard(), "abc");
     assert!(h.app().log.is_empty());
 
@@ -2137,12 +2125,12 @@ fn mn_015_accelerators_first_routes_undo_but_keeps_clipboard_local() {
     h.focus_widget(edit);
     h.press_key(Key::End, Modifiers::NONE);
     h.type_text("d");
-    h.press_key(Key::Char('z'), command());
+    h.press_key(Key::Char('z'), command_modifiers());
     assert_eq!(h.app().log, [AccelBehaviorMsg::Undo]);
     assert_eq!(h.ui()[edit].text(), "abcd", "the menu undo ran instead");
     h.ui()[edit].select(0, 4);
     h.set_clipboard("");
-    h.press_key(Key::Char('c'), command());
+    h.press_key(Key::Char('c'), command_modifiers());
     assert_eq!(h.clipboard(), "abcd", "copy stays with the edit");
     assert_eq!(h.app().log, [AccelBehaviorMsg::Undo]);
 }

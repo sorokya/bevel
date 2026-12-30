@@ -8,7 +8,8 @@
 use bevel::Theme;
 use bevel::{
     Application, Button, CheckState, Color, Font, Handle, Key, Modifiers, Point, Rect, Scheme, Ui,
-    Value, testing::Harness,
+    Value,
+    testing::{Harness, command_modifiers},
 };
 use bevel::{PropertyGrid, PropertyId, PropertyKind, PropertyRow};
 
@@ -176,18 +177,6 @@ fn click_drop_item(h: &mut Harness<GridApp>, index: i32, item: i32) {
     let x = value_x(h, grid) + 20;
     let y = rect.y + 2 + index * row + row + 1 + item * row + row / 2;
     h.click(Point::new(x, y));
-}
-
-/// The modifiers of Ctrl+Enter, Command+Enter on macOS.
-fn command_enter() -> Modifiers {
-    if cfg!(target_os = "macos") {
-        Modifiers {
-            logo: true,
-            ..Modifiers::NONE
-        }
-    } else {
-        Modifiers::CTRL
-    }
 }
 
 #[test]
@@ -500,7 +489,7 @@ fn ellipsis_rows_activate_from_the_keyboard_button_and_double_click() {
     let grid = h.app().grid;
     h.focus_widget(grid);
     h.ui()[grid].select(FONT_ROW);
-    h.press_key(Key::Enter, command_enter());
+    h.press_key(Key::Enter, command_modifiers());
     assert_eq!(h.app().log.last(), Some(&Msg::Activate(FONT_ROW)));
 
     let rect = h.widget_rect(grid).unwrap();
@@ -993,7 +982,7 @@ fn multiline_rows_are_taller_and_edit_in_their_own_memo() {
     h.type_text("X");
     h.press_key(Key::Enter, Modifiers::NONE);
     h.type_text("Y");
-    h.press_key(Key::Enter, command_enter());
+    h.press_key(Key::Enter, command_modifiers());
     let text = h.ui()[grid]
         .value(NOTES)
         .and_then(Value::as_text)

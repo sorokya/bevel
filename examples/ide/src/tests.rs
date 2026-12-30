@@ -3,7 +3,7 @@
 
 use bevel::{
     DockSide, FileDialogAction, Key, MenuPreviewEvent, Modifiers, Point, TooltipOptions,
-    testing::Harness,
+    testing::{Harness, command_modifiers},
 };
 
 use super::{
@@ -14,18 +14,6 @@ use std::time::Duration;
 
 fn harness() -> Harness<Ide> {
     Harness::new(WINDOW.0 as u32 + 20, WINDOW.1 as u32 + 20).expect("a GPU adapter")
-}
-
-/// The modifier for document start/end shortcuts: Command on macOS, Ctrl elsewhere.
-fn command() -> Modifiers {
-    if cfg!(target_os = "macos") {
-        Modifiers {
-            logo: true,
-            ..Modifiers::NONE
-        }
-    } else {
-        Modifiers::CTRL
-    }
 }
 
 /// A point in the design surface at the centre of component `index`.
@@ -362,7 +350,7 @@ fn the_gutter_matches_the_memo_at_each_scroll_position() {
     );
     assert_gutter_matches(&mut h, memo);
 
-    h.press_key(Key::Home, command());
+    h.press_key(Key::Home, command_modifiers());
     assert_eq!(h.ui()[memo].first_visible_line(), 0);
     assert_gutter_matches(&mut h, memo);
 
@@ -373,7 +361,7 @@ fn the_gutter_matches_the_memo_at_each_scroll_position() {
     );
     assert_gutter_matches(&mut h, memo);
 
-    h.press_key(Key::End, command());
+    h.press_key(Key::End, command_modifiers());
     let first = h.ui()[memo].first_visible_line();
     let visible = h.ui()[memo].visible_lines() as usize;
     let total = h.ui()[memo].lines().count();
@@ -1324,7 +1312,7 @@ fn cpu_go_to_address_moves_the_memory_and_disassembly() {
     h.send(Msg::CpuCommand(super::cpu_view::Command::GoTo(
         super::cpu_view::Pane::Memory,
     )));
-    h.press_key(Key::Char('a'), Modifiers::CTRL);
+    h.press_key(Key::Char('a'), command_modifiers());
     h.type_text("12F5E0");
     h.press_key(Key::Enter, Modifiers::NONE);
     let (memory, base) = {
@@ -1337,7 +1325,7 @@ fn cpu_go_to_address_moves_the_memory_and_disassembly() {
     h.send(Msg::CpuCommand(super::cpu_view::Command::GoTo(
         super::cpu_view::Pane::Disassembly,
     )));
-    h.press_key(Key::Char('a'), Modifiers::CTRL);
+    h.press_key(Key::Char('a'), command_modifiers());
     h.type_text("401AAD");
     h.press_key(Key::Enter, Modifiers::NONE);
     let disassembly = h.app().cpu.as_ref().unwrap().disassembly;

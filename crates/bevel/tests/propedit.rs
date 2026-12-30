@@ -9,7 +9,7 @@ use bevel::Theme;
 use bevel::{
     Button, Color, Font, FontChoice, Handle, Key, Modifiers, Point, PropertyGrid, PropertyId,
     PropertyRow, PropertySort, Rect, SpinEdit, Ui, Value, color_to_hsl, hsl_to_color,
-    testing::Harness,
+    testing::{Harness, command_modifiers},
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -502,14 +502,7 @@ fn colour_and_font_rows_activate_their_dialogs() {
     let mut h = grid_harness();
     let grid = h.app().grid;
     // Ctrl+Enter is Command+Enter on macOS, like the other editing shortcuts.
-    let command = if cfg!(target_os = "macos") {
-        Modifiers {
-            logo: true,
-            ..Modifiers::NONE
-        }
-    } else {
-        Modifiers::CTRL
-    };
+    let command = command_modifiers();
     h.ui()[grid].set_sort(PropertySort::Category);
     h.ui()[grid].select(TINT);
     h.render();

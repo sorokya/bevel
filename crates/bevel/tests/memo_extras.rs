@@ -7,7 +7,7 @@
 use bevel::{
     Application, Chip, Color, CompletionContext, CompletionItem, CompletionKind, CompletionStyle,
     Font, Handle, Image, Key, Memo, Modifiers, ScrollBars, Signature, SignatureContext, Ui,
-    testing::Harness,
+    testing::{Harness, command_modifiers},
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -135,7 +135,7 @@ fn replace_byte_range_is_undoable_and_sends_no_message() {
     assert!(h.ui()[memo].can_undo());
     assert!(h.app().changes.is_empty(), "programmatic edit is silent");
     // Undo through the memo's own single-level undo keeps working.
-    h.press_key(Key::Char('z'), Modifiers::CTRL);
+    h.press_key(Key::Char('z'), command_modifiers());
     assert_eq!(h.ui()[memo].text(), "state Begin {}");
 }
 

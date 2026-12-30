@@ -5,7 +5,8 @@
 
 use bevel::{
     Application, BorderStyle, Button, Font, Handle, Key, Memo, Modifiers, Point, Rect, Role,
-    Scheme, ScrollBars, Ui, testing::Harness,
+    Scheme, ScrollBars, Ui,
+    testing::{Harness, command_modifiers},
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -68,18 +69,6 @@ fn harness() -> Harness<App> {
     let memo = h.app().memo;
     h.focus_widget(memo);
     h
-}
-
-/// The modifier for clipboard and undo shortcuts: Command on macOS, Ctrl elsewhere.
-fn command() -> Modifiers {
-    if cfg!(target_os = "macos") {
-        Modifiers {
-            logo: true,
-            ..Modifiers::NONE
-        }
-    } else {
-        Modifiers::CTRL
-    }
 }
 
 /// The modifier that moves by words: Option on macOS, Ctrl elsewhere.
@@ -216,9 +205,9 @@ fn home_end_and_their_document_forms() {
     assert_eq!(caret(&mut h), 4);
     h.press_key(Key::End, Modifiers::NONE);
     assert_eq!(caret(&mut h), 7);
-    h.press_key(Key::Home, command());
+    h.press_key(Key::Home, command_modifiers());
     assert_eq!(caret(&mut h), 0);
-    h.press_key(Key::End, command());
+    h.press_key(Key::End, command_modifiers());
     assert_eq!(caret(&mut h), 11);
 }
 
@@ -265,7 +254,7 @@ fn shift_extends_the_selection() {
     assert_eq!(selection(&mut h), (0, 5));
     h.press_key(Key::End, Modifiers::SHIFT);
     assert_eq!(selection(&mut h), (0, 11));
-    h.press_key(Key::Char('a'), command());
+    h.press_key(Key::Char('a'), command_modifiers());
     assert_eq!(selection(&mut h), (0, 11));
 }
 
@@ -305,7 +294,7 @@ fn double_click_selects_a_word_and_triple_click_selects_all() {
     h.click(Point::new(rect.x + 4, rect.y + 4));
     // The harness only tracks double clicks, so two clicks in quick succession plus a third
     // is not a triple click; select all through the menu key instead.
-    h.press_key(Key::Char('a'), command());
+    h.press_key(Key::Char('a'), command_modifiers());
     assert_eq!(selection(&mut h), (0, 7));
 }
 
@@ -315,7 +304,7 @@ fn clipboard_shortcuts_copy_cut_and_paste() {
     let memo = h.app().memo;
     h.ui()[memo].set_text("one\ntwo");
     h.ui()[memo].select_all();
-    h.press_key(Key::Char('c'), command());
+    h.press_key(Key::Char('c'), command_modifiers());
     assert_eq!(h.clipboard(), "one\ntwo");
 
     h.press_key(Key::Delete, Modifiers::SHIFT);
@@ -323,7 +312,7 @@ fn clipboard_shortcuts_copy_cut_and_paste() {
     assert_eq!(h.clipboard(), "one\ntwo");
 
     h.set_clipboard("a\r\nb");
-    h.press_key(Key::Char('v'), command());
+    h.press_key(Key::Char('v'), command_modifiers());
     assert_eq!(h.ui()[memo].text(), "a\nb");
 
     h.ui()[memo].select_all();
@@ -346,10 +335,10 @@ fn read_only_allows_copying_but_not_editing() {
     h.type_text("x");
     h.press_key(Key::Enter, Modifiers::NONE);
     h.set_clipboard("paste");
-    h.press_key(Key::Char('v'), command());
+    h.press_key(Key::Char('v'), command_modifiers());
     assert_eq!(h.ui()[memo].text(), "keep\nthese");
-    h.press_key(Key::Char('a'), command());
-    h.press_key(Key::Char('c'), command());
+    h.press_key(Key::Char('a'), command_modifiers());
+    h.press_key(Key::Char('c'), command_modifiers());
     assert_eq!(h.clipboard(), "keep\nthese");
 }
 
@@ -363,7 +352,7 @@ fn max_length_limits_typing_and_pasting() {
     h.type_text("defg");
     assert_eq!(h.ui()[memo].text(), "abcde");
     h.set_clipboard("123456");
-    h.press_key(Key::Char('v'), command());
+    h.press_key(Key::Char('v'), command_modifiers());
     assert_eq!(h.ui()[memo].text(), "abcde");
 }
 
@@ -374,10 +363,10 @@ fn undo_groups_typing_and_toggles() {
     h.ui()[memo].set_text("");
     h.focus_widget(memo);
     h.type_text("abc");
-    h.press_key(Key::Char('z'), command());
+    h.press_key(Key::Char('z'), command_modifiers());
     assert_eq!(h.ui()[memo].text(), "");
     assert!(h.ui()[memo].can_undo());
-    h.press_key(Key::Char('z'), command());
+    h.press_key(Key::Char('z'), command_modifiers());
     assert_eq!(h.ui()[memo].text(), "abc", "a second undo redoes");
     assert_eq!(
         h.app().changes.last().map(String::as_str),
@@ -423,7 +412,7 @@ fn the_wheel_scrolls_three_lines_and_reveals_the_caret() {
     assert_eq!(h.ui()[memo].scroll_position().y, 0);
     h.wheel(Point::new(rect.x + 20, rect.y + 20), -1);
     assert_eq!(h.ui()[memo].scroll_position().y, 3);
-    h.press_key(Key::End, command());
+    h.press_key(Key::End, command_modifiers());
     h.render();
     assert!(
         h.ui()[memo].scroll_position().y > 0,
@@ -476,7 +465,7 @@ fn user_scrolls_notify_but_programmatic_changes_do_not() {
     assert_eq!(h.ui()[memo].first_visible_line(), 0);
     assert_eq!(h.app().scrolls, 1, "programmatic caret moves are silent");
 
-    h.press_key(Key::End, command());
+    h.press_key(Key::End, command_modifiers());
     let first = h.ui()[memo].first_visible_line();
     let visible = h.ui()[memo].visible_lines() as usize;
     let total = h.ui()[memo].lines().count();

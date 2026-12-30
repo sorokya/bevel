@@ -4,22 +4,11 @@
 
 use bevel::{
     Application, Canvas, Edit, Grid, GridColumn, Handle, Key, Memo, Menu, MenuItem, Modifiers,
-    Shortcut, SpinEdit, Ui, testing::Harness,
+    Shortcut, SpinEdit, Ui,
+    testing::{Harness, command_modifiers},
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
-
-/// The editing-shortcut modifier: Ctrl on Windows and Linux, Command on macOS.
-fn command() -> Modifiers {
-    if cfg!(target_os = "macos") {
-        Modifiers {
-            logo: true,
-            ..Modifiers::NONE
-        }
-    } else {
-        Modifiers::CTRL
-    }
-}
 
 #[derive(Debug, Clone, PartialEq)]
 enum CommitMsg {
@@ -315,13 +304,13 @@ fn clipboard_select_all_and_home_end_belong_to_the_open_grid_cell() {
     h.focus_widget(grid);
     h.press_key(Key::F(2), Modifiers::NONE);
     h.type_text("abcd");
-    h.press_key(Key::Char('a'), command());
-    h.press_key(Key::Char('c'), command());
+    h.press_key(Key::Char('a'), command_modifiers());
+    h.press_key(Key::Char('c'), command_modifiers());
     h.render();
     assert_eq!(h.clipboard(), "abcd");
     no_menu_message(&h);
     h.press_key(Key::End, Modifiers::NONE);
-    h.press_key(Key::Char('v'), command());
+    h.press_key(Key::Char('v'), command_modifiers());
     h.render();
     h.press_key(Key::Enter, Modifiers::NONE);
     assert_eq!(
@@ -332,8 +321,8 @@ fn clipboard_select_all_and_home_end_belong_to_the_open_grid_cell() {
 
     // Ctrl+A then Ctrl+X cuts the cell text, not the row.
     h.press_key(Key::F(2), Modifiers::NONE);
-    h.press_key(Key::Char('a'), command());
-    h.press_key(Key::Char('x'), command());
+    h.press_key(Key::Char('a'), command_modifiers());
+    h.press_key(Key::Char('x'), command_modifiers());
     h.render();
     h.press_key(Key::Enter, Modifiers::NONE);
     assert_eq!(h.app().log.last(), Some(&KeyMsg::Edit(0, 1, String::new())));
