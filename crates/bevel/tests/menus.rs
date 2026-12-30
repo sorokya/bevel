@@ -372,6 +372,33 @@ fn right_click_shows_the_context_menu() {
 }
 
 #[test]
+fn control_left_click_opens_the_context_menu_on_macos() {
+    let mut h = harness();
+    h.set_control_click_context_menu(true);
+    h.pointer_move(Point::new(150, 150));
+    h.hold(Modifiers::CTRL);
+    h.pointer_down();
+    // The release still belongs to the right button even if Control is let go first.
+    h.hold(Modifiers::NONE);
+    h.pointer_up();
+    assert!(matches!(h.app().log[..], [Msg::ContextMenu(_)]));
+    assert!(h.ui().has_popup());
+    h.right_click(Point::new(170, 150 + 3 + 17 + 9 + 8)); // Paste
+    assert_eq!(h.app().log[1..], [Msg::Paste]);
+}
+
+#[test]
+fn control_left_click_is_a_primary_click_off_macos() {
+    let mut h = harness();
+    h.set_control_click_context_menu(false);
+    h.hold(Modifiers::CTRL);
+    h.click(Point::new(150, 150));
+    h.hold(Modifiers::NONE);
+    assert!(!matches!(h.app().log[..], [Msg::ContextMenu(_)]));
+    assert!(!h.ui().has_popup());
+}
+
+#[test]
 fn right_drag_past_the_threshold_does_not_open_the_context_menu() {
     let mut h = harness();
     let start = Point::new(150, 150);

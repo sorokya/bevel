@@ -416,6 +416,15 @@ impl<A: Application> Harness<A> {
         }
     }
 
+    /// Sets whether Control+left-click asks for a context menu, as a secondary click does on
+    /// macOS. Defaults to the host platform, so tests on any platform can exercise the rule.
+    pub fn set_control_click_context_menu(&mut self, enabled: bool) {
+        if let Some(host) = self.runner.hosts.get_mut(&self.window) {
+            host.control_click_context_menu = enabled;
+            host.control_click = false;
+        }
+    }
+
     /// Holds `modifiers` for the following pointer and wheel events (none releases them).
     pub fn hold(&mut self, modifiers: Modifiers) {
         if let Some(host) = self.runner.hosts.get_mut(&self.window) {
