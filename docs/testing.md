@@ -155,8 +155,10 @@ cargo test --release -p bevel --all-features \
     theme::recolor::tests::time_builtin_theme_load_and_scheme_switch -- --ignored --nocapture
 ```
 
-Snapshots are the same on every platform. Shortcuts use Command on macOS, so tests that
-press them pick the modifier per platform.
+Snapshots are the same on every platform. Shortcuts that bevel maps through its
+command-key modifier use Command on macOS and Ctrl elsewhere, so tests press them with
+`bevel::testing::command_modifiers()`; shortcuts that stay Ctrl on every platform (such as
+Ctrl+Tab) use `Modifiers::CTRL` directly.
 
 ## 2. Linux desktops in Docker
 

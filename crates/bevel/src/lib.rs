@@ -408,7 +408,7 @@ pub use widgets::{
 /// Testing apps without a display: simulated input and snapshot tests.
 #[cfg(not(target_arch = "wasm32"))]
 pub mod testing {
-    pub use crate::platform::headless::{Harness, Image};
+    pub use crate::platform::headless::{Harness, Image, command_modifiers};
     pub use crate::theme::coverage::record_requests;
 }
 

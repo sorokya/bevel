@@ -9,7 +9,8 @@ use bevel::{
     GridColumn, GroupBox, Handle, Key, Label, LinkLabel, ListBox, ListItem, ListView,
     ListViewStyle, Memo, Menu, MenuBarPreview, MenuItem, Modifiers, MonthCalendar, PageControl,
     PaletteItem, PalettePage, Panel, PickList, Point, PropertyGrid, PropertyRow, RadioButton,
-    ScrollBar, Shortcut, SpinEdit, TabControl, TrackBar, TreeNode, TreeView, Ui, testing::Harness,
+    ScrollBar, Shortcut, SpinEdit, TabControl, TrackBar, TreeNode, TreeView, Ui,
+    testing::{Harness, command_modifiers},
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -120,18 +121,6 @@ impl Application for Dialog {
 
 fn harness() -> Harness<Dialog> {
     Harness::new(320, 240).expect("a GPU adapter (or a software one)")
-}
-
-/// The modifier for clipboard and undo shortcuts: Command on macOS, Ctrl elsewhere.
-fn command() -> Modifiers {
-    if cfg!(target_os = "macos") {
-        Modifiers {
-            logo: true,
-            ..Modifiers::NONE
-        }
-    } else {
-        Modifiers::CTRL
-    }
 }
 
 fn press(harness: &mut Harness<Dialog>, key: Key) {
@@ -322,9 +311,9 @@ fn edit_typing_selection_and_undo() {
     assert_eq!(h.ui()[name].selected_text(), "Ti");
     h.press_key(Key::Backspace, Modifiers::NONE);
     assert_eq!(h.ui()[name].text(), "mes");
-    h.press_key(Key::Char('z'), command());
+    h.press_key(Key::Char('z'), command_modifiers());
     assert_eq!(h.ui()[name].text(), "Times");
-    h.press_key(Key::Char('z'), command());
+    h.press_key(Key::Char('z'), command_modifiers());
     assert_eq!(h.ui()[name].text(), "mes", "a second undo redoes");
     let changes = h
         .app()
@@ -339,7 +328,7 @@ fn edit_typing_selection_and_undo() {
 fn edit_clipboard() {
     let mut h = harness();
     let name = h.app().name;
-    let command = command();
+    let command = command_modifiers();
     h.press_key(Key::Char('c'), command);
     assert_eq!(h.clipboard(), "Arial");
     h.press_key(Key::End, Modifiers::NONE);
@@ -568,7 +557,7 @@ fn accel_harness<const FIRST: bool>() -> Harness<Accel<FIRST>> {
 fn accelerators_run_after_text_controls_by_default() {
     let mut h = accel_harness::<false>();
     let (edit, memo, spin) = (h.app().edit, h.app().memo, h.app().spin);
-    let command = command();
+    let command = command_modifiers();
     h.focus_widget(edit);
     h.press_key(Key::End, Modifiers::NONE);
     h.type_text("d");
@@ -599,7 +588,7 @@ fn accelerators_run_after_text_controls_by_default() {
 fn accelerators_first_routes_undo_to_the_menu() {
     let mut h = accel_harness::<true>();
     let (edit, memo, spin) = (h.app().edit, h.app().memo, h.app().spin);
-    let command = command();
+    let command = command_modifiers();
     h.focus_widget(edit);
     h.press_key(Key::End, Modifiers::NONE);
     h.type_text("d");
@@ -656,7 +645,7 @@ fn accelerators_first_routes_undo_to_the_menu() {
 fn accelerators_first_falls_back_to_local_undo_when_nothing_matches() {
     let mut h = accel_harness::<true>();
     let (form, edit) = (h.app().form, h.app().edit);
-    let command = command();
+    let command = command_modifiers();
     h.focus_widget(edit);
     h.press_key(Key::End, Modifiers::NONE);
     h.type_text("d");
@@ -1266,7 +1255,7 @@ fn canvas_in_a_dock_gets_tool_clipboard_and_escape_keys_before_menus() {
     for c in ['b', 'e', 'g', 'i', 's'] {
         h.press_key(Key::Char(c), Modifiers::NONE);
     }
-    let command = command();
+    let command = command_modifiers();
     for c in ['c', 'x', 'v'] {
         h.press_key(Key::Char(c), command);
     }

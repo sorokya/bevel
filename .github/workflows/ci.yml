@@ -41,33 +41,51 @@ jobs:
       - name: Install a software Vulkan driver (lavapipe) for the snapshot tests
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - run: cargo test --workspace --locked
-      - name: Clippy and tests with the default (Classic-only) features
-        run: |
-          cargo clippy -p bevel --all-targets --locked -- -D warnings
-          cargo test -p bevel --locked
-      - name: Clippy and tests with every theme
-        run: |
-          cargo clippy -p bevel --all-targets --all-features --locked -- -D warnings
-          cargo test -p bevel --all-features --locked
+      - name: Clippy (workspace)
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Tests (workspace)
+        if: ${{ !cancelled() }}
+        run: cargo test --workspace --locked --no-fail-fast
+      - name: Clippy with default (Classic-only) features
+        if: ${{ !cancelled() }}
+        run: cargo clippy -p bevel --all-targets --locked -- -D warnings
+      - name: Tests with default (Classic-only) features
+        if: ${{ !cancelled() }}
+        run: cargo test -p bevel --locked --no-fail-fast
+      - name: Clippy with every theme
+        if: ${{ !cancelled() }}
+        run: cargo clippy -p bevel --all-targets --all-features --locked -- -D warnings
+      - name: Tests with every theme
+        if: ${{ !cancelled() }}
+        run: cargo test -p bevel --all-features --locked --no-fail-fast
       - name: Check the committed theme atlases
+        if: ${{ !cancelled() }}
         run: cargo run -p atlas-gen -- all --check
-      - run: cargo test -p atlas-gen
-      - name: Check the theme feature combinations
-        run: |
-          cargo check -p bevel --no-default-features --locked
-          cargo check -p bevel --no-default-features --features theme-xp --locked
-          cargo check -p bevel --no-default-features --features theme-vista --locked
-          cargo check -p bevel --all-features --locked
+      - name: Test atlas-gen
+        if: ${{ !cancelled() }}
+        run: cargo test -p atlas-gen --locked --no-fail-fast
+      - name: Check theme features (no defaults)
+        if: ${{ !cancelled() }}
+        run: cargo check -p bevel --no-default-features --locked
+      - name: Check theme features (XP)
+        if: ${{ !cancelled() }}
+        run: cargo check -p bevel --no-default-features --features theme-xp --locked
+      - name: Check theme features (Vista)
+        if: ${{ !cancelled() }}
+        run: cargo check -p bevel --no-default-features --features theme-vista --locked
+      - name: Check theme features (all)
+        if: ${{ !cancelled() }}
+        run: cargo check -p bevel --all-features --locked
       - name: Upload snapshot differences
-        if: failure()
+        if: ${{ failure() && !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
           name: snapshots-${{ matrix.os }}
           path: "**/tests/snapshots/*.new.png"
           if-no-files-found: ignore
-      - run: cargo doc --workspace --no-deps --locked
+      - name: Documentation
+        if: ${{ !cancelled() }}
+        run: cargo doc --workspace --no-deps --locked
         env:
           RUSTDOCFLAGS: -D warnings
 
@@ -81,10 +99,13 @@ jobs:
           components: clippy
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
-      - run: cargo clippy --workspace --exclude xtask --all-targets --locked --target wasm32-unknown-unknown -- -D warnings
+      - name: Clippy for wasm (workspace)
+        run: cargo clippy --workspace --exclude xtask --all-targets --locked --target wasm32-unknown-unknown -- -D warnings
       - name: Clippy for wasm with the default (Classic-only) features
+        if: ${{ !cancelled() }}
         run: cargo clippy -p bevel --all-targets --locked --target wasm32-unknown-unknown -- -D warnings
       - name: Clippy for wasm with every theme
+        if: ${{ !cancelled() }}
         run: cargo clippy -p bevel --all-targets --all-features --locked --target wasm32-unknown-unknown -- -D warnings
 
   release-warnings:
@@ -102,7 +123,9 @@ jobs:
       # checks warn only in release. Build native and wasm with warnings denied.
       - run: cargo build --workspace --release --locked
       - run: cargo build -p bevel --release --all-features --locked
+        if: ${{ !cancelled() }}
       - run: cargo build --workspace --exclude xtask --release --locked --target wasm32-unknown-unknown
+        if: ${{ !cancelled() }}
 
   linux-desktop:
     name: Linux desktops (X11, Wayland)
@@ -114,7 +137,7 @@ jobs:
       # Builds the image in tools/linux-ui and runs tools/linux-ui/smoke.sh in it.
       - run: cargo xtask linux-ui all
       - name: Upload screenshots and logs
-        if: always()
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
           name: linux-desktop
@@ -138,8 +161,9 @@ jobs:
         working-directory: tests/web
         run: npm ci && npx playwright install --with-deps chromium
       - run: cargo xtask web-test
+        if: ${{ !cancelled() }}
       - name: Upload the report
-        if: failure()
+        if: ${{ failure() && !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
           name: playwright-report
@@ -190,7 +214,7 @@ jobs:
             cargo xtask size --no-web
           fi
       - name: Upload web build
-        if: runner.os == 'Linux'
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
         uses: actions/upload-artifact@v7
         with:
           name: web-hello

@@ -531,6 +531,29 @@ mod tests {
     }
 
     #[test]
+    fn downscaled_image_samples_are_biased_off_texel_boundaries() {
+        // A 32 px image drawn 16 px wide samples at texel 1, 3, ... in the source. Without
+        // a bias those are exact texel boundaries where nearest sampling has no unique
+        // answer, and GPUs choose different neighbours (the mail caption icon snapshots
+        // differed between lavapipe and hardware). The bias must pick the higher texel
+        // without moving ordinary samples noticeably.
+        let source = Rect::new(10, 20, 32, 32);
+        let uvs = image_uvs(source);
+        let tx =
+            (uvs[0][0] + (uvs[1][0] - uvs[0][0]) * (0.5 / 16.0)) * crate::render::ATLAS_SIZE as f32;
+        assert!(
+            (11.0..11.5).contains(&tx) && tx > 11.0,
+            "the first sample is just inside texel 11, not on its boundary: {tx}"
+        );
+        let ty =
+            (uvs[0][1] + (uvs[3][1] - uvs[0][1]) * (0.5 / 16.0)) * crate::render::ATLAS_SIZE as f32;
+        assert!(
+            (21.0..21.5).contains(&ty) && ty > 21.0,
+            "the vertical sample is biased the same way: {ty}"
+        );
+    }
+
+    #[test]
     fn counter_clockwise_images_sample_the_opposite_corners() {
         let mut list = DrawList::new();
         list.reset(1);

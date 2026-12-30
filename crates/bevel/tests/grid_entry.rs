@@ -5,7 +5,8 @@
 
 use bevel::{
     Application, BorderStyle, Button, Grid, GridColumn, Handle, Key, ModalResult, Modifiers, Point,
-    Ui, testing::Harness,
+    Ui,
+    testing::{Harness, command_modifiers},
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -145,7 +146,7 @@ fn row_shortcuts_report_to_the_app() {
     assert_eq!(h.app().log.last(), Some(&Msg::Move(1)));
     h.press_key(Key::Up, Modifiers::ALT);
     assert_eq!(h.app().log.last(), Some(&Msg::Move(-1)));
-    h.press_key(Key::Char('d'), Modifiers::CTRL);
+    h.press_key(Key::Char('d'), command_modifiers());
     assert_eq!(h.app().log.last(), Some(&Msg::Duplicate));
     h.press_key(Key::Insert, Modifiers::NONE);
     assert_eq!(h.app().log.last(), Some(&Msg::Insert));

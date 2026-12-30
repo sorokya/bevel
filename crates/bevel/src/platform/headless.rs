@@ -18,6 +18,22 @@ use crate::{
     widget::{Accessible, Handle, Widget},
 };
 
+/// The editing-shortcut modifier for tests: Command on macOS, Ctrl elsewhere.
+///
+/// Use this for shortcuts bevel routes through its command-key modifier (select all,
+/// copy, cut, paste, undo, Grid's duplicate-row shortcut, ...). Shortcuts that stay Ctrl
+/// on macOS (Ctrl+Tab, Ctrl+click, Ctrl+Space, ...) use [`Modifiers::CTRL`] directly.
+pub fn command_modifiers() -> Modifiers {
+    if cfg!(target_os = "macos") {
+        Modifiers {
+            logo: true,
+            ..Modifiers::NONE
+        }
+    } else {
+        Modifiers::CTRL
+    }
+}
+
 /// Runs an [`Application`] in memory: its forms are virtual windows on an in-memory desktop
 /// (as in the browser), input is simulated, and frames are rendered offscreen. Input goes
 /// through the same hit testing, capture and dispatch as real windows.

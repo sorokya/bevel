@@ -2885,7 +2885,7 @@ impl<M: 'static> DockHost<M> {
         self.queue_action(DockAction::Redock { panel });
     }
 
-    /// Whether the panel is temporarily hidden with [`hide_panel`](Self::hide_panel).
+    /// Whether the panel is temporarily hidden with `hide_panel`.
     pub fn is_panel_hidden(&self, panel: &str) -> Option<bool> {
         self.state
             .entries

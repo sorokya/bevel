@@ -2,7 +2,10 @@
 //! selection and the Properties grid, the Start Page and Solution Explorer, the Task List's
 //! jump, the build timer's Output log, sorting, and the View/Window layout commands.
 
-use bevel::{DockSide, Key, Modifiers, Point, PropertyKind, TooltipOptions, testing::Harness};
+use bevel::{
+    DockSide, Key, Modifiers, Point, PropertyKind, TooltipOptions,
+    testing::{Harness, command_modifiers},
+};
 
 use super::{
     ClassSort, Msg, Severity, ThemeChoice, WINDOW, Workbench,
@@ -15,18 +18,6 @@ use std::time::Duration;
 
 fn harness() -> Harness<Workbench> {
     Harness::new(WINDOW.0 as u32 + 20, WINDOW.1 as u32 + 20).expect("a GPU adapter")
-}
-
-/// The modifier for document start/end shortcuts: Command on macOS, Ctrl elsewhere.
-fn command() -> Modifiers {
-    if cfg!(target_os = "macos") {
-        Modifiers {
-            logo: true,
-            ..Modifiers::NONE
-        }
-    } else {
-        Modifiers::CTRL
-    }
 }
 
 /// A point in the designer at the centre of component `index`.
@@ -640,7 +631,7 @@ fn the_gutter_follows_the_code_page() {
         "the Memo reserved a gutter column"
     );
     h.focus_widget(code);
-    h.press_key(Key::End, command());
+    h.press_key(Key::End, command_modifiers());
     assert!(
         h.ui()[code].first_visible_line() > 0,
         "the end scrolls the page"
