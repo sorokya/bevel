@@ -931,6 +931,20 @@ impl<A: Application> Harness<A> {
         self.runner.draw.batches().len()
     }
 
+    /// Paints the next frame offscreen without reading the pixels back.
+    ///
+    /// Use this when a test only needs the frame to run (layout, layout messages,
+    /// animations, draw-list and atlas state) and does not inspect the pixels.
+    /// [`render`](Self::render) does the same plus the full-target capture and CPU
+    /// readback, which is much slower on software GPU adapters such as Windows' WARP.
+    pub fn paint(&mut self) {
+        self.settle();
+        let _ = self
+            .runner
+            .build_frame(self.window)
+            .expect("the harness has its desktop");
+    }
+
     /// Renders the desktop offscreen.
     pub fn render(&mut self) -> Image {
         self.settle();
