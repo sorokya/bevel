@@ -64,16 +64,16 @@ jobs:
       - name: Test atlas-gen
         if: ${{ !cancelled() }}
         run: cargo test -p atlas-gen --locked --no-fail-fast
-      - name: Check theme features: no defaults
+      - name: Check theme features (no defaults)
         if: ${{ !cancelled() }}
         run: cargo check -p bevel --no-default-features --locked
-      - name: Check theme features: XP
+      - name: Check theme features (XP)
         if: ${{ !cancelled() }}
         run: cargo check -p bevel --no-default-features --features theme-xp --locked
-      - name: Check theme features: Vista
+      - name: Check theme features (Vista)
         if: ${{ !cancelled() }}
         run: cargo check -p bevel --no-default-features --features theme-vista --locked
-      - name: Check theme features: all
+      - name: Check theme features (all)
         if: ${{ !cancelled() }}
         run: cargo check -p bevel --all-features --locked
       - name: Upload snapshot differences
