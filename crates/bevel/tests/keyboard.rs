@@ -502,12 +502,10 @@ fn accel_menu() -> Menu<AccelMsg> {
 }
 
 fn is_command_shift_z(event: &bevel::KeyEvent) -> bool {
-    let command = if cfg!(target_os = "macos") {
-        event.modifiers.logo
-    } else {
-        event.modifiers.ctrl
-    };
-    event.pressed && command && event.modifiers.shift && event.key == Key::Char('z')
+    event.pressed
+        && event.modifiers.command()
+        && event.modifiers.shift
+        && event.key == Key::Char('z')
 }
 
 impl<const FIRST: bool> Application for Accel<FIRST> {

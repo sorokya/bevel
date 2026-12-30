@@ -23,7 +23,7 @@ fn ctrl() -> Modifiers {
 
 /// The word-motion modifier: Ctrl on Windows and Linux, Option on macOS (DESIGN.md §9.3).
 fn word() -> Modifiers {
-    if cfg!(target_os = "macos") {
+    if bevel::is_macos() {
         Modifiers::ALT
     } else {
         Modifiers::CTRL
@@ -417,7 +417,7 @@ fn menus() -> Harness<Menus> {
 /// Opens the menu bar item with mnemonic `c`: Alt+letter on Windows/Linux, or F10 then the
 /// letter on macOS, where Option+letter types in the focused text box.
 fn open_menu(h: &mut Harness<Menus>, c: char) {
-    if cfg!(target_os = "macos") {
+    if bevel::is_macos() {
         h.press_key(Key::F(10), Modifiers::NONE);
         h.press_key(Key::Char(c), Modifiers::NONE);
     } else {
@@ -1085,7 +1085,7 @@ fn ed_006_ctrl_a_is_ignored_before_vista() {
     h.focus_widget(notes);
     h.press_key(Key::Char('a'), command_modifiers());
     assert_eq!(h.ui()[notes].selected_text(), "one\ntwo\nthree");
-    if cfg!(target_os = "macos") {
+    if bevel::is_macos() {
         // The macOS convention wins over the Windows-version rule: Command+A selects all
         // in a single-line edit under every theme.
         h.focus_widget(name);
@@ -1459,12 +1459,12 @@ fn ls_004_ctrl_arrows_move_the_caret_alone() {
     h.focus_widget(multi);
     h.press_key(Key::Down, Modifiers::NONE);
     assert_eq!(h.ui()[multi].selected_rows(), [0]);
-    h.press_key(Key::Down, ctrl());
-    h.press_key(Key::Down, ctrl());
+    h.press_key(Key::Down, command_modifiers());
+    h.press_key(Key::Down, command_modifiers());
     assert_eq!(
         h.ui()[multi].selected_rows(),
         [0],
-        "Ctrl+Down moves the focus rectangle only"
+        "command+Down moves the focus rectangle only"
     );
 }
 
@@ -1475,8 +1475,8 @@ fn ls_005_ctrl_space_toggles_the_caret_row() {
     let multi = h.app().multi;
     h.focus_widget(multi);
     h.press_key(Key::Down, Modifiers::NONE);
-    h.press_key(Key::Down, ctrl());
-    h.press_key(Key::Down, ctrl());
+    h.press_key(Key::Down, command_modifiers());
+    h.press_key(Key::Down, command_modifiers());
     h.press_key(Key::Space, ctrl());
     assert_eq!(h.ui()[multi].selected_rows(), [0, 2]);
     h.press_key(Key::Space, ctrl());
@@ -1654,7 +1654,7 @@ fn mn_004_escape_closes_one_level() {
 #[test]
 fn mn_005_menu_mnemonics_choose_items() {
     let mut h = menus();
-    if cfg!(target_os = "macos") {
+    if bevel::is_macos() {
         // Option+letter types in the focused edit instead of opening a bar menu.
         h.press_key(Key::Char('f'), alt());
         assert!(!h.ui().has_popup(), "Option+F does not open File on macOS");
@@ -2156,7 +2156,7 @@ impl Application for FirstKeyApp {
             .position(0, 0)
             .size(260, 160)
             .on_key_first(|event| {
-                (event.pressed && event.key == Key::Enter && event.modifiers == Modifiers::CTRL)
+                (event.pressed && event.key == Key::Enter && event.modifiers.command())
                     .then_some(FirstKeyMsg::First)
             });
         let button = form.add(
@@ -2182,10 +2182,10 @@ fn form_on_key_first_runs_before_the_focused_control() {
     h.focus_widget(button);
     h.click_widget(button);
     assert_eq!(h.app().log.last(), Some(&FirstKeyMsg::Button));
-    h.press_key(Key::Enter, Modifiers::CTRL);
+    h.press_key(Key::Enter, command_modifiers());
     assert_eq!(
         h.app().log.last(),
         Some(&FirstKeyMsg::First),
-        "the pre-widget handler handles Ctrl+Enter before the focused button"
+        "the pre-widget handler handles command+Enter before the focused button"
     );
 }

@@ -2828,10 +2828,9 @@ impl<A: Application> Runner<A> {
 
     fn pointer_pressed(&mut self, window_id: WindowId) {
         // macOS asks for a context menu on Control+left-click just as on a right click.
-        let control_click = self
-            .hosts
-            .get(&window_id)
-            .is_some_and(|host| host.control_click_context_menu && host.modifiers.ctrl);
+        let control_click = self.hosts.get(&window_id).is_some_and(|host| {
+            host.control_click_context_menu && host.modifiers.ctrl && !host.modifiers.logo
+        });
         if control_click {
             if let Some(host) = self.hosts.get_mut(&window_id) {
                 host.control_click = true;

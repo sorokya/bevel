@@ -311,7 +311,7 @@ fn alt_alone_selects_the_bar_and_arrows_move_through_it() {
 #[test]
 fn alt_and_a_letter_opens_that_menu_and_letters_choose_items() {
     let mut h = harness();
-    if cfg!(target_os = "macos") {
+    if bevel::is_macos() {
         // Option+letter types in a focused text box on macOS (é, ñ, ©), so it is not an
         // accelerator there (DESIGN.md §10). Alt alone still selects the bar, and the
         // letter then opens the menu.

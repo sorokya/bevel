@@ -73,7 +73,7 @@ fn harness() -> Harness<App> {
 
 /// The modifier that moves by words: Option on macOS, Ctrl elsewhere.
 fn word() -> Modifiers {
-    if cfg!(target_os = "macos") {
+    if bevel::is_macos() {
         Modifiers::ALT
     } else {
         Modifiers::CTRL
@@ -316,7 +316,7 @@ fn clipboard_shortcuts_copy_cut_and_paste() {
     assert_eq!(h.ui()[memo].text(), "a\nb");
 
     h.ui()[memo].select_all();
-    h.press_key(Key::Insert, Modifiers::CTRL);
+    h.press_key(Key::Insert, command_modifiers());
     assert_eq!(h.clipboard(), "a\nb");
 
     h.ui()[memo].select_all();

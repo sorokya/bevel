@@ -7,7 +7,8 @@
 use bevel::Theme;
 use bevel::{
     Application, CompletionContext, CompletionItem, CompletionKind, CompletionStyle, Font, Handle,
-    Key, Memo, Modifiers, Point, Rect, Signature, SignatureContext, Ui, testing::Harness,
+    Key, Memo, Modifiers, Point, Rect, Signature, SignatureContext, Ui,
+    testing::{Harness, command_modifiers},
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -323,7 +324,7 @@ fn templates_insert_their_body_and_place_the_caret() {
     let caret = h.ui()[memo].text().find("    \n").expect("the body line") + 4;
     h.ui()[memo].set_caret(caret);
     h.ui()[memo].select(caret, caret);
-    h.press_key(Key::Char('j'), Modifiers::CTRL);
+    h.press_key(Key::Char('j'), command_modifiers());
     assert!(
         h.ui()[memo].completion_open(),
         "Ctrl+J opened the templates"

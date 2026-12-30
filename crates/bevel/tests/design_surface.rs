@@ -5,7 +5,8 @@
 
 use bevel::{
     Application, Button, CheckBox, DesignCreate, DesignEvent, DesignId, DesignItem, DesignKeyboard,
-    DesignSurface, Menu, MenuItem, Modifiers, Point, Rect, ScrollBox, Theme, Ui, testing::Harness,
+    DesignSurface, Menu, MenuItem, Modifiers, Point, Rect, ScrollBox, Theme, Ui,
+    testing::{Harness, command_modifiers},
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -279,35 +280,26 @@ fn arrow_keys_nudge_and_shift_arrows_resize() {
     };
     assert_eq!(changes[0].after.width, changes[0].before.width + 1);
 
+    let command = command_modifiers();
+    let shift_command = Modifiers {
+        shift: true,
+        ..command
+    };
     // VCL's grid move.
-    h.press_key(
-        bevel::Key::Right,
-        Modifiers {
-            ctrl: true,
-            shift: true,
-            ..Modifiers::NONE
-        },
-    );
+    h.press_key(bevel::Key::Right, shift_command);
     let DesignEvent::Move(changes) = last_event(&h).cloned().unwrap() else {
         panic!("expected a move");
     };
     assert_eq!(changes[0].after.x, changes[0].before.x + 8);
 
-    // VS.NET's Ctrl+arrow moves a grid step; Ctrl+Shift+arrow resizes one pixel.
+    // VS.NET's command+arrow moves a grid step; command+Shift+arrow resizes one pixel.
     h.ui()[surface].set_keyboard_style(DesignKeyboard::Windows);
-    h.press_key(bevel::Key::Down, Modifiers::CTRL);
+    h.press_key(bevel::Key::Down, command);
     let DesignEvent::Move(changes) = last_event(&h).cloned().unwrap() else {
         panic!("expected a move");
     };
     assert_eq!(changes[0].after.y, changes[0].before.y + 8);
-    h.press_key(
-        bevel::Key::Down,
-        Modifiers {
-            ctrl: true,
-            shift: true,
-            ..Modifiers::NONE
-        },
-    );
+    h.press_key(bevel::Key::Down, shift_command);
     let DesignEvent::Resize(changes) = last_event(&h).cloned().unwrap() else {
         panic!("expected a resize");
     };
@@ -776,15 +768,16 @@ fn keyboard_zoom_controls_clamp_to_whole_steps() {
     let surface = h.app().surface;
     h.ui()[surface].set_zoom(1);
     h.focus_widget(surface);
-    h.press_key(bevel::Key::Char('+'), Modifiers::CTRL);
+    let command = command_modifiers();
+    h.press_key(bevel::Key::Char('+'), command);
     assert_eq!(h.ui()[surface].zoom_value(), 2);
-    h.press_key(bevel::Key::Char('-'), Modifiers::CTRL);
+    h.press_key(bevel::Key::Char('-'), command);
     assert_eq!(h.ui()[surface].zoom_value(), 1);
     for _ in 0..12 {
-        h.press_key(bevel::Key::Char('+'), Modifiers::CTRL);
+        h.press_key(bevel::Key::Char('+'), command);
     }
     assert_eq!(h.ui()[surface].zoom_value(), 8);
-    h.press_key(bevel::Key::Char('0'), Modifiers::CTRL);
+    h.press_key(bevel::Key::Char('0'), command);
     assert_eq!(h.ui()[surface].zoom_value(), 1);
 }
 

@@ -128,6 +128,11 @@ impl Modifiers {
             self.ctrl
         }
     }
+
+    /// Whether a drag copies: Command elsewhere; on macOS Option as well, the Mac habit.
+    pub(crate) fn drag_copy(&self) -> bool {
+        self.command() || (crate::is_macos() && self.alt)
+    }
 }
 
 /// How a lock key's state is known.

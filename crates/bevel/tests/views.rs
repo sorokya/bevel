@@ -8,7 +8,8 @@ use std::{cell::Cell, rc::Rc};
 
 use bevel::{
     Alignment, Application, Column, Handle, Image, ImageList, Key, ListGroup, ListItem, ListView,
-    Modifiers, NodeId, Point, Scheme, Tooltip, TreeNode, TreeView, Ui, testing::Harness,
+    Modifiers, NodeId, Point, Scheme, Tooltip, TreeNode, TreeView, Ui,
+    testing::{Harness, command_modifiers},
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -265,20 +266,20 @@ fn ctrl_and_shift_select_multiple_tree_rows() {
     let first = h.ui()[tree].selection().expect("selected row");
     assert_eq!(h.ui()[tree].caption(first), Some("Program Files"));
 
-    // Ctrl+click adds another row; Ctrl+click again removes it.
-    h.hold(Modifiers::CTRL);
+    // Command+click adds another row; Command+click again removes it.
+    h.hold(command_modifiers());
     h.click(tree_row(&h, 80, 4));
     h.hold(Modifiers::NONE);
     let selected = h.ui()[tree].selected_nodes();
-    assert_eq!(selected.len(), 2, "Ctrl+click adds to the selection");
+    assert_eq!(selected.len(), 2, "Command+click adds to the selection");
     assert_eq!(h.ui()[tree].caption(selected[1]), Some("Windows"));
-    h.hold(Modifiers::CTRL);
+    h.hold(command_modifiers());
     h.click(tree_row(&h, 80, 4));
     h.hold(Modifiers::NONE);
     assert_eq!(
         h.ui()[tree].selected_nodes(),
         vec![first],
-        "Ctrl+click toggles the row off"
+        "Command+click toggles the row off"
     );
 
     // Shift+click selects the visible range from the anchor.
@@ -296,9 +297,9 @@ fn ctrl_and_shift_select_multiple_tree_rows() {
         "the clicked row is the primary selection"
     );
 
-    // Ctrl+A selects every visible row.
+    // Command+A selects every visible row.
     h.focus_widget(tree);
-    h.press_key(Key::Char('a'), Modifiers::CTRL);
+    h.press_key(Key::Char('a'), command_modifiers());
     assert_eq!(
         h.ui()[tree].selected_nodes().len(),
         h.ui()[tree].visible_nodes().len()

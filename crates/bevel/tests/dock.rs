@@ -8,7 +8,7 @@ use bevel::{
     Application, BadgeKind, Bevel, ComboBox, ComboStyle, DirtyMarker, DockBadge, DockGroupLayout,
     DockHost, DockLayout, DockPanel, DockPanelLayout, DockPanelState, DockSide, Edit, FormId,
     Handle, Key, Label, Memo, Menu, MenuItem, Modifiers, MouseButton, Panel, Point, Rect, Ui,
-    testing::{Harness, Image},
+    testing::{Harness, Image, command_modifiers},
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -1660,7 +1660,7 @@ fn ctrl_f4_closes_the_active_document() {
     let docs = h.app().docs.clone();
     h.ui().activate_panel(docs[3]);
     h.ui().focus(host);
-    h.press_key(Key::F(4), Modifiers::CTRL);
+    h.press_key(Key::F(4), command_modifiers());
     assert_eq!(h.ui()[host].is_panel_closed("doc3"), Some(true));
     assert!(h.app().log.contains(&TabMsg::Close("doc3".to_owned())));
 }

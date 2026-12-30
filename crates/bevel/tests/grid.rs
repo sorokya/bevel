@@ -8,7 +8,8 @@
 use bevel::Theme;
 use bevel::{
     Alignment, Application, FormId, Grid, GridColumn, Handle, Image, Key, Modifiers, PickList,
-    PickRow, Point, Rect, Scheme, Ui, testing::Harness,
+    PickRow, Point, Rect, Scheme, Ui,
+    testing::{Harness, command_modifiers},
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -180,9 +181,9 @@ fn home_end_and_pages() {
     let mut h = harness();
     let grid = h.app().grid;
     h.focus_widget(grid);
-    h.press_key(Key::End, Modifiers::CTRL);
+    h.press_key(Key::End, command_modifiers());
     assert_eq!(h.ui()[grid].caret(), Some((39, 3)));
-    h.press_key(Key::Home, Modifiers::CTRL);
+    h.press_key(Key::Home, command_modifiers());
     assert_eq!(h.ui()[grid].caret(), Some((0, 0)));
     h.press_key(Key::PageDown, Modifiers::NONE);
     assert_eq!(h.ui()[grid].caret(), Some((5, 0)), "five rows fit");
@@ -343,7 +344,7 @@ fn a_hundred_thousand_rows_are_virtual() {
     assert_eq!(h.ui()[big].rows(), 100_000);
     h.focus_widget(big);
     let start = std::time::Instant::now();
-    h.press_key(Key::End, Modifiers::CTRL);
+    h.press_key(Key::End, command_modifiers());
     assert!(start.elapsed().as_millis() < 2000);
     assert_eq!(h.ui()[big].caret(), Some((99_999, 3)));
     h.press_key(Key::Up, Modifiers::NONE);
@@ -562,7 +563,7 @@ fn image_cell_setters_keep_selection_and_scroll() {
     let mut h = harness();
     let grid = h.app().grid;
     h.focus_widget(grid);
-    h.press_key(Key::End, Modifiers::CTRL);
+    h.press_key(Key::End, command_modifiers());
     let caret = h.ui()[grid].caret();
     let selection = h.ui()[grid].selection();
     let r = h.widget_rect(grid).unwrap();

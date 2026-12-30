@@ -1136,13 +1136,11 @@ mod tests {
         list.key(&press(Key::Down, Modifiers::SHIFT));
         list.key(&press(Key::Down, Modifiers::SHIFT));
         assert_eq!(list.selected.iter().copied().collect::<Vec<_>>(), [2, 3, 4]);
-        // Ctrl+Down moves the caret alone, Ctrl+Space adds its row.
-        let ctrl = Modifiers {
-            ctrl: true,
-            ..Modifiers::NONE
-        };
-        list.key(&press(Key::Down, ctrl));
-        list.key(&press(Key::Down, ctrl));
+        // Command+Down moves the caret alone; Ctrl+Space stays raw Ctrl and adds its row.
+        let command = Modifiers::command_modifier();
+        let ctrl = Modifiers::CTRL;
+        list.key(&press(Key::Down, command));
+        list.key(&press(Key::Down, command));
         list.key(&press(Key::Space, ctrl));
         assert_eq!(
             list.selected.iter().copied().collect::<Vec<_>>(),
