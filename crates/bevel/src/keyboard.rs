@@ -8,10 +8,6 @@ use crate::{
     widget::{Mnemonic, Role, WidgetId},
 };
 
-/// Whether Option+letter types a character on this platform (see the accelerator rule in
-/// [`Ui::key_event`]).
-const OPTION_TYPES: bool = cfg!(target_os = "macos");
-
 impl<M: Send + 'static> Ui<M> {
     /// Handles a key going down or up in `form`.
     pub(crate) fn key_event(&mut self, form: FormId, event: &KeyEvent) {
@@ -273,7 +269,7 @@ impl<M: Send + 'static> Ui<M> {
             // On macOS Option+letter types characters (é, ñ, ©), so in a text box it types
             // and is no accelerator; elsewhere (lists included) it works as Alt+letter does
             // on Windows.
-            let alt_only = m.alt && !m.ctrl && !m.logo && !(OPTION_TYPES && typing);
+            let alt_only = m.alt && !m.ctrl && !m.logo && !(crate::is_macos() && typing);
             // Tab captions first (VCL's CM_DIALOGCHAR goes to every control).
             if alt_only || (plain && !wants.chars) {
                 for id in self.tab_sequence(form) {

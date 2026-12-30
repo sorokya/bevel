@@ -351,22 +351,25 @@ fn option_letters_type_in_text_boxes_on_macos_only() {
     let mut h = harness();
     let (name, bold) = (h.app().name, h.app().bold);
     h.press_key(Key::Char('b'), Modifiers::ALT);
-    assert_eq!(h.ui()[bold].is_checked(), !cfg!(target_os = "macos"));
-    assert_eq!(h.has_focus(name), cfg!(target_os = "macos"));
+    let macos = bevel::is_macos();
+    assert_eq!(h.ui()[bold].is_checked(), !macos);
+    assert_eq!(h.has_focus(name), macos);
 }
 
 #[test]
-#[cfg_attr(
-    target_os = "macos",
-    ignore = "Option+N types in the edit box on macOS"
-)]
 fn an_accelerator_onto_the_focused_edit_box_selects_its_text() {
     let mut h = harness();
     let name = h.app().name;
     h.press_key(Key::End, Modifiers::NONE);
     assert_eq!(h.ui()[name].selected_text(), "");
     h.press_key(Key::Char('n'), Modifiers::ALT);
-    assert_eq!(h.ui()[name].selected_text(), "Arial");
+    if bevel::is_macos() {
+        // Option+letter types in the edit box on macOS, so it is not an accelerator.
+        assert_eq!(h.ui()[name].selected_text(), "");
+        assert!(h.has_focus(name));
+    } else {
+        assert_eq!(h.ui()[name].selected_text(), "Arial");
+    }
 }
 
 #[test]
@@ -502,12 +505,10 @@ fn accel_menu() -> Menu<AccelMsg> {
 }
 
 fn is_command_shift_z(event: &bevel::KeyEvent) -> bool {
-    let command = if cfg!(target_os = "macos") {
-        event.modifiers.logo
-    } else {
-        event.modifiers.ctrl
-    };
-    event.pressed && command && event.modifiers.shift && event.key == Key::Char('z')
+    event.pressed
+        && event.modifiers.command()
+        && event.modifiers.shift
+        && event.key == Key::Char('z')
 }
 
 impl<const FIRST: bool> Application for Accel<FIRST> {

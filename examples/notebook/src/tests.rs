@@ -2,7 +2,7 @@
 //! by click and Ctrl+F6, maximize/minimize state, Ctrl+F4, the Window menu list and snapshots
 //! of the cascaded, maximized, tiled and icon arrangements in every theme.
 
-use bevel::testing::Harness;
+use bevel::testing::{Harness, command_modifiers};
 use bevel::{Key, Modifiers, Point, Rect, Scheme};
 
 use super::{CLIENT_SIZE, Msg, Notebook, STARTER, ThemeChoice, WINDOW_SIZE};
@@ -134,22 +134,16 @@ fn click_and_ctrl_f6_activate_windows() {
     h.click_widget(memo);
     assert_eq!(windows(&mut h)[2].id, active(&mut h));
 
-    // Ctrl+F6 and Ctrl+Shift+F6 cycle in creation order, from wherever the focus is.
+    // Command+F6 and Command+Shift+F6 cycle in creation order, from wherever the focus is.
     h.focus_widget(h.app().docs[2].memo);
-    h.press_key(
-        Key::F(6),
-        Modifiers {
-            ctrl: true,
-            ..Modifiers::NONE
-        },
-    );
+    let command = command_modifiers();
+    h.press_key(Key::F(6), command);
     assert_eq!(windows(&mut h)[3].id, active(&mut h));
     h.press_key(
         Key::F(6),
         Modifiers {
-            ctrl: true,
             shift: true,
-            ..Modifiers::NONE
+            ..command
         },
     );
     assert_eq!(windows(&mut h)[2].id, active(&mut h));
@@ -234,13 +228,7 @@ fn ctrl_f4_closes_the_active_window() {
     let second = windows(&mut h)[1].id;
     h.send(Msg::SelectWindow(second));
     assert_eq!(windows(&mut h).len(), 4);
-    h.press_key(
-        Key::F(4),
-        Modifiers {
-            ctrl: true,
-            ..Modifiers::NONE
-        },
-    );
+    h.press_key(Key::F(4), command_modifiers());
     assert_eq!(windows(&mut h).len(), 3);
     assert_eq!(h.app().docs.len(), 3);
     assert_eq!(windows(&mut h)[0].title, "Untitled1");

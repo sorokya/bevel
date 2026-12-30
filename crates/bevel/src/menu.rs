@@ -421,11 +421,7 @@ impl fmt::Display for Shortcut {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let m = self.modifiers;
         if m.logo {
-            f.write_str(if cfg!(target_os = "macos") {
-                "Cmd+"
-            } else {
-                "Win+"
-            })?;
+            f.write_str(if crate::is_macos() { "Cmd+" } else { "Win+" })?;
         }
         // VCL's order (`ShortCutToText`): Shift, Ctrl, Alt.
         if m.shift {

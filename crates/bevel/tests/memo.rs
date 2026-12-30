@@ -73,18 +73,10 @@ fn harness() -> Harness<App> {
 
 /// The modifier that moves by words: Option on macOS, Ctrl elsewhere.
 fn word() -> Modifiers {
-    if cfg!(target_os = "macos") {
+    if bevel::is_macos() {
         Modifiers::ALT
     } else {
         Modifiers::CTRL
-    }
-}
-
-#[cfg(target_os = "macos")]
-fn logo() -> Modifiers {
-    Modifiers {
-        logo: true,
-        ..Modifiers::NONE
     }
 }
 
@@ -211,20 +203,22 @@ fn home_end_and_their_document_forms() {
     assert_eq!(caret(&mut h), 11);
 }
 
-#[cfg(target_os = "macos")]
 #[test]
 fn command_arrows_follow_macos_text_view_conventions() {
+    if !bevel::is_macos() {
+        return;
+    }
     let mut h = harness();
     set_text(&mut h, "abc\ndef\nghi");
     let memo = h.app().memo;
     h.ui()[memo].set_caret(5);
-    h.press_key(Key::Left, logo());
+    h.press_key(Key::Left, command_modifiers());
     assert_eq!(caret(&mut h), 4, "Command+Left goes to the line start");
-    h.press_key(Key::Right, logo());
+    h.press_key(Key::Right, command_modifiers());
     assert_eq!(caret(&mut h), 7, "Command+Right goes to the line end");
-    h.press_key(Key::Up, logo());
+    h.press_key(Key::Up, command_modifiers());
     assert_eq!(caret(&mut h), 0, "Command+Up goes to the document start");
-    h.press_key(Key::Down, logo());
+    h.press_key(Key::Down, command_modifiers());
     assert_eq!(caret(&mut h), 11, "Command+Down goes to the document end");
 }
 
@@ -316,7 +310,7 @@ fn clipboard_shortcuts_copy_cut_and_paste() {
     assert_eq!(h.ui()[memo].text(), "a\nb");
 
     h.ui()[memo].select_all();
-    h.press_key(Key::Insert, Modifiers::CTRL);
+    h.press_key(Key::Insert, command_modifiers());
     assert_eq!(h.clipboard(), "a\nb");
 
     h.ui()[memo].select_all();

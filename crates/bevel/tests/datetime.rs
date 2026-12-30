@@ -5,7 +5,8 @@
 
 use bevel::{
     Application, Date, DateTimePicker, DateTimeValue, DtpStyle, Font, Handle, Key, Modifiers,
-    MonthCalendar, Point, Rect, Theme, Time, Ui, Weekday, testing::Harness,
+    MonthCalendar, Point, Rect, Theme, Time, Ui, Weekday,
+    testing::{Harness, command_modifiers},
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -105,13 +106,6 @@ fn rect<W: bevel::Widget<Msg>>(h: &Harness<DateTimeApp>, widget: Handle<W>) -> R
     h.widget_rect(widget).expect("shown")
 }
 
-fn ctrl() -> Modifiers {
-    Modifiers {
-        ctrl: true,
-        ..Modifiers::NONE
-    }
-}
-
 #[cfg(any(feature = "theme-xp", feature = "theme-vista"))]
 fn register_fonts(ui: &mut Ui<Msg>) {
     ui.set_theme_font(
@@ -169,7 +163,7 @@ fn keyboard_moves_the_day_and_the_month() {
     assert_eq!(h.ui()[calendar].get_date(), Date::new(2002, 1, 9));
     h.press_key(Key::PageDown, Modifiers::NONE);
     assert_eq!(h.ui()[calendar].get_date(), Date::new(2002, 2, 9));
-    h.press_key(Key::PageDown, ctrl());
+    h.press_key(Key::PageDown, command_modifiers());
     assert_eq!(h.ui()[calendar].get_date(), Date::new(2003, 2, 9));
     h.press_key(Key::Home, Modifiers::NONE);
     assert_eq!(h.ui()[calendar].get_date(), Date::new(2003, 2, 1));

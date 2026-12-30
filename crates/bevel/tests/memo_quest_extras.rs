@@ -6,7 +6,8 @@
 use bevel::{
     Application, Chip, ChipEvent, Color, CompletionContext, CompletionItem, CompletionKind,
     CompletionStyle, Decoration, DecorationStyle, Font, Handle, Key, Memo, Modifiers, Point,
-    ScrollBars, Signature, SignatureContext, Tooltip, TooltipOptions, Ui, testing::Harness,
+    ScrollBars, Signature, SignatureContext, Tooltip, TooltipOptions, Ui,
+    testing::{Harness, command_modifiers},
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -188,7 +189,7 @@ fn chip_clicks_hover_arrow_and_tooltip() {
         "arrow click event: {arrow_events:?}"
     );
     let baseline = h.app().events.len();
-    h.hold(Modifiers::CTRL);
+    h.hold(command_modifiers());
     h.click(center);
     h.hold(Modifiers::NONE);
     let ctrl_events: Vec<ChipEvent> = h.app().events[baseline..]
@@ -432,9 +433,9 @@ fn indent_braces_comments_and_undo_helpers() {
     // Ctrl+/ comments and uncomments the selected lines.
     h.ui()[memo].set_text("one\ntwo");
     h.ui()[memo].select(0, 7);
-    h.press_key(Key::Char('/'), Modifiers::CTRL);
+    h.press_key(Key::Char('/'), command_modifiers());
     assert_eq!(h.ui()[memo].text(), "// one\n// two");
-    h.press_key(Key::Char('/'), Modifiers::CTRL);
+    h.press_key(Key::Char('/'), command_modifiers());
     assert_eq!(h.ui()[memo].text(), "one\ntwo");
 }
 

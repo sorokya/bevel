@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use bevel::{
     Application, Color, Font, Handle, Key, Memo, MemoMenuInfo, Modifiers, Point, ScrollBars, Ui,
-    testing::Harness,
+    testing::{Harness, command_modifiers},
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -107,8 +107,14 @@ fn ctrl_hover_underlines_links_and_ctrl_click_reports_the_byte_offset() {
     h.pointer_move(point);
     let _ = h.render();
     assert_ne!(h.cursor(), bevel::Cursor::Hand, "plain hover is not a link");
-    h.hold(Modifiers::CTRL);
-    h.key_down(Key::Control, Modifiers::CTRL);
+    let command = command_modifiers();
+    let command_key = if bevel::is_macos() {
+        Key::Super
+    } else {
+        Key::Control
+    };
+    h.hold(command);
+    h.key_down(command_key, command);
     h.pointer_move(point);
     let _ = h.render();
     assert_eq!(h.cursor(), bevel::Cursor::Hand, "Ctrl+hover shows a hand");
@@ -127,7 +133,7 @@ fn ctrl_hover_underlines_links_and_ctrl_click_reports_the_byte_offset() {
     );
 
     h.hold(Modifiers::NONE);
-    h.key_up(Key::Control, Modifiers::NONE);
+    h.key_up(command_key, Modifiers::NONE);
     let _ = h.render();
     assert_ne!(
         h.cursor(),
@@ -145,7 +151,7 @@ fn ctrl_hover_underlines_links_and_ctrl_click_reports_the_byte_offset() {
         "Ctrl release removes the underline"
     );
 
-    h.hold(Modifiers::CTRL);
+    h.hold(command);
     h.pointer_move(point);
     h.pointer_leave();
     let _ = h.render();

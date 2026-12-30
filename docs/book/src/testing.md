@@ -36,6 +36,24 @@ fn increment_counts_clicks() {
   wheels), `wheel_pixels` (by device pixels for smooth scrolling/touchpads) and
   `mouse_button(button, pressed)`.
 - Keyboard: `press_key(key, modifiers)`, `type_text`, `hold(modifiers)`, `hold_shift`.
+  `bevel::testing::command_modifiers()` returns the editing and menu shortcut modifier for
+  the active platform rules: Command on macOS, Ctrl elsewhere.
+
+## Testing the macOS rules on another host
+
+Platform conventions (Command shortcuts, Option word motion and text entry, Control+click
+as a context click, and `Cmd+` shortcut names) all go through `bevel::is_macos()`. In debug
+and test builds, setting `BEVEL_TEST_PLATFORM=macos` makes it answer as on a Mac, so the
+whole suite can run with macOS rules on Linux or Windows:
+
+```sh
+BEVEL_TEST_PLATFORM=macos cargo test --workspace --locked --no-fail-fast
+```
+
+Release builds keep the compile-time target check and ignore the variable. Tests that work
+with shortcuts should use `command_modifiers()` for command shortcuts, and raw
+`Modifiers::CTRL` only where Ctrl really stays Ctrl on macOS (Ctrl+Tab, Ctrl+Space and the
+Control+click context gesture).
 - IME: `ime_preedit` and `ime_commit`.
 - Clipboard: `clipboard()` and `set_clipboard(text)`.
 - Time: `run_timers`, `run_timers_after(elapsed)`, `fire_due_timers`;

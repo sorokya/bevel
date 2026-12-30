@@ -709,7 +709,7 @@ impl<M: 'static> Edit<M> {
             return false;
         }
         // macOS: Command+arrows go to the ends of the line.
-        let line_end = cfg!(target_os = "macos") && m.logo;
+        let line_end = crate::is_macos() && m.logo;
         let motion = |plain: Motion, word: Motion, end: Motion| {
             if line_end {
                 end
@@ -751,7 +751,7 @@ impl<M: 'static> Edit<M> {
                 // The Edit control's keyboard interface documents Ctrl+A for multiline
                 // edits; XP's single-line edit ignores it and Vista's supports it. macOS
                 // Command+A selects all as everywhere on that platform.
-                if cfg!(target_os = "macos") || cx.vista {
+                if crate::is_macos() || cx.vista {
                     self.text.select_all();
                 } else {
                     return false;

@@ -2617,7 +2617,7 @@ fn format_commands_align_and_size_a_three_control_selection() {
     show_designer(&mut h);
     let point = design_point(&mut h, 1);
     h.click(point);
-    h.hold(Modifiers::CTRL);
+    h.hold(command_modifiers());
     for index in [2, 3] {
         let point = design_point(&mut h, index);
         h.click(point);
@@ -2683,7 +2683,7 @@ fn layout_toolbar_buttons_enable_with_the_selection() {
         "one control can align to the grid"
     );
 
-    h.hold(Modifiers::CTRL);
+    h.hold(command_modifiers());
     for index in [2, 3] {
         let point = design_point(&mut h, index);
         h.click(point);
@@ -2816,7 +2816,7 @@ fn the_designer_shows_three_selected_controls_and_the_layout_toolbar() {
     show_designer(&mut h);
     let point = design_point(&mut h, 1);
     h.click(point);
-    h.hold(Modifiers::CTRL);
+    h.hold(command_modifiers());
     for index in [2, 3] {
         let point = design_point(&mut h, index);
         h.click(point);

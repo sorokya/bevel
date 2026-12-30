@@ -412,5 +412,34 @@ pub mod testing {
     pub use crate::theme::coverage::record_requests;
 }
 
+/// Whether platform conventions are macOS's.
+///
+/// This is the single switch for the command modifier (`Cmd` instead of Ctrl), Option
+/// text motion, Control+click as a context click and `Cmd+` shortcut names. Release and
+/// shipped builds answer with the compile-time target; debug/test builds also read
+/// `BEVEL_TEST_PLATFORM=macos` once so the macOS rules can be exercised on any CI host.
+#[inline]
+pub fn is_macos() -> bool {
+    #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
+    {
+        static MACOS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *MACOS.get_or_init(|| match std::env::var("BEVEL_TEST_PLATFORM").as_deref() {
+            Ok(value) if value.eq_ignore_ascii_case("macos") => true,
+            Ok(value)
+                if value.eq_ignore_ascii_case("windows")
+                    || value.eq_ignore_ascii_case("linux")
+                    || value.eq_ignore_ascii_case("other") =>
+            {
+                false
+            }
+            _ => cfg!(target_os = "macos"),
+        })
+    }
+    #[cfg(not(all(debug_assertions, not(target_arch = "wasm32"))))]
+    {
+        cfg!(target_os = "macos")
+    }
+}
+
 /// The version of bevel this app was built with.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

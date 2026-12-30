@@ -1,7 +1,12 @@
 //! The shared touchpad scroll/pinch helper: tiny deltas accumulate into zoom steps,
 //! plain scroll pans by default and zooms on views configured with `scroll_zooms(true)`.
 
-use bevel::{GesturePhase, Modifiers, MouseKind, ScrollSource, ScrollZoom, ScrollZoomAction};
+#![cfg(not(target_arch = "wasm32"))]
+
+use bevel::{
+    GesturePhase, Modifiers, MouseKind, ScrollSource, ScrollZoom, ScrollZoomAction,
+    testing::command_modifiers,
+};
 
 fn wheel(x: f64, y: f64, source: ScrollSource) -> MouseKind {
     MouseKind::WheelPixels { x, y, source }
@@ -13,18 +18,27 @@ fn ctrl_touchpad_scroll_and_pinch_accumulate_into_few_zoom_steps() {
     // A gentle swipe: five 2 px events do not zoom; the sixth crosses one step.
     for _ in 0..5 {
         assert_eq!(
-            gesture.handle(wheel(0.0, -2.0, ScrollSource::Touchpad), Modifiers::CTRL),
+            gesture.handle(
+                wheel(0.0, -2.0, ScrollSource::Touchpad),
+                command_modifiers()
+            ),
             ScrollZoomAction::None
         );
     }
     assert_eq!(
-        gesture.handle(wheel(0.0, -6.0, ScrollSource::Touchpad), Modifiers::CTRL),
+        gesture.handle(
+            wheel(0.0, -6.0, ScrollSource::Touchpad),
+            command_modifiers()
+        ),
         ScrollZoomAction::Zoom { steps: 1 }
     );
     // A long swipe does not jump from 100% to 1600%: 30 px is two steps.
     let mut long = ScrollZoom::new();
     assert_eq!(
-        long.handle(wheel(0.0, 30.0, ScrollSource::Touchpad), Modifiers::CTRL),
+        long.handle(
+            wheel(0.0, 30.0, ScrollSource::Touchpad),
+            command_modifiers()
+        ),
         ScrollZoomAction::Zoom { steps: -2 }
     );
 
@@ -101,7 +115,10 @@ fn plain_scroll_pans_by_default_and_zooms_with_scroll_zooms() {
     );
     // Ctrl+scroll still zooms on a default scroll-bar view.
     assert_eq!(
-        touchpad.handle(wheel(0.0, -15.0, ScrollSource::Touchpad), Modifiers::CTRL),
+        touchpad.handle(
+            wheel(0.0, -15.0, ScrollSource::Touchpad),
+            command_modifiers()
+        ),
         ScrollZoomAction::Zoom { steps: 1 }
     );
 }

@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use bevel::{
     Application, Canvas, DragData, DropEffect, DroppedFile, Font, Handle, Key, ListItem,
     ListViewDrag, LockKeyState, LockKeys, Memo, Modifiers, NodeId, Point, TreeView, Ui,
-    testing::Harness,
+    testing::{Harness, command_modifiers},
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -228,8 +228,8 @@ fn esc_cancels_a_drag_without_dropping() {
     assert!(h.app().drops.is_empty());
 }
 
-/// Drags the memo's `0..3` selection to the end of its text, with Ctrl for a copy.
-fn drag_memo_selection(h: &mut Harness<App>, copy: bool) {
+/// Drags the memo's `0..3` selection to the end of its text, holding `modifier` if given.
+fn drag_memo_selection(h: &mut Harness<App>, modifier: Option<Modifiers>, expected: DropEffect) {
     let memo = h.app().memo;
     let rect = h.widget_rect(memo).unwrap();
     let from = Point::new(rect.x + 2, rect.y + 6);
@@ -238,26 +238,20 @@ fn drag_memo_selection(h: &mut Harness<App>, copy: bool) {
     h.pointer_down();
     // Leave the start point so the drag starts.
     h.pointer_move(Point::new(from.x + 20, from.y + 6));
-    if copy {
-        h.hold(Modifiers::CTRL);
+    if let Some(modifier) = modifier {
+        h.hold(modifier);
     }
     let to = Point::new(rect.x + rect.width - 20, from.y + 6);
     h.pointer_move(to);
-    assert_eq!(
-        h.drag_effect(),
-        if copy {
-            DropEffect::Copy
-        } else {
-            DropEffect::Move
-        }
-    );
+    assert_eq!(h.drag_effect(), expected);
     h.pointer_up();
+    h.hold(Modifiers::NONE);
 }
 
 #[test]
 fn memo_text_drag_moves_the_selection() {
     let mut h = harness();
-    drag_memo_selection(&mut h, false);
+    drag_memo_selection(&mut h, None, DropEffect::Move);
     let memo = h.app().memo;
     assert_eq!(h.ui()[memo].text(), "defabc");
 }
@@ -265,9 +259,29 @@ fn memo_text_drag_moves_the_selection() {
 #[test]
 fn ctrl_makes_the_memo_drag_a_copy() {
     let mut h = harness();
-    drag_memo_selection(&mut h, true);
+    drag_memo_selection(&mut h, Some(command_modifiers()), DropEffect::Copy);
     let memo = h.app().memo;
     assert_eq!(h.ui()[memo].text(), "abcdefabc");
+}
+
+#[test]
+fn option_drag_copy_is_macos_only() {
+    let mut h = harness();
+    let expected = if bevel::is_macos() {
+        DropEffect::Copy
+    } else {
+        DropEffect::Move
+    };
+    drag_memo_selection(&mut h, Some(Modifiers::ALT), expected);
+    let memo = h.app().memo;
+    assert_eq!(
+        h.ui()[memo].text(),
+        if bevel::is_macos() {
+            "abcdefabc"
+        } else {
+            "defabc"
+        }
+    );
 }
 
 #[test]
