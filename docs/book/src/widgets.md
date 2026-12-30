@@ -86,6 +86,13 @@ let label = form.add(
 );
 ```
 
+A tooltip stands next to the pointer and clear of the hovered part. Widgets with per-item
+content report the part under the pointer (a list row, tree node, grid cell, memo line or
+chip, toolbar button, palette item, dock tab, design item, or the canvas area); a plain
+widget keeps the whole-widget clearance. For a large part such as a canvas or a tall cell,
+the tooltip stays beside the pointer rather than jumping outside the whole part. Moving to
+another row with the same text moves a showing tooltip with the pointer.
+
 `TreeView` and `ListView` add per-node and per-row tooltips (`TreeNode::hint`,
 `TreeNode::tooltip`, `ListItem::hint`, `ListItem::tooltip`, and `tooltip_for` callbacks
 evaluated on hover) as well as `on_hover` messages for the hovered node/row; see

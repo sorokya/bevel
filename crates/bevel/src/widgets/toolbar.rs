@@ -1452,6 +1452,24 @@ impl<M: 'static> WidgetImpl<M> for ToolBar<M> {
             })
     }
 
+    fn tooltip_part_at(
+        &self,
+        point: Point,
+        font: Option<&Font>,
+        style: TextStyle,
+        metrics: &ThemeMetrics,
+        command_bar: CommandBarStyle,
+    ) -> Option<Rect> {
+        let layout =
+            self.overflow_layout(self.base.size().width, font, style, metrics, command_bar);
+        layout
+            .rects
+            .iter()
+            .flatten()
+            .find(|rect| rect.contains(point))
+            .copied()
+    }
+
     /// As tall as the buttons, with the border and margins (29 px for 22 px buttons).
     fn preferred_size(&self, font: Option<&Font>, style: TextStyle) -> Option<Size> {
         let metrics = ThemeMetrics::default();
