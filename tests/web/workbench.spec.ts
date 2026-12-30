@@ -85,7 +85,7 @@ test("workbench: breakpoint, debug toolbar and step", async ({ page }) => {
   await expect.poll(() => frames(page), { timeout: 15_000 }).toBeGreaterThan(0);
 
   // The Form1.cs code tab, then the caret to the button's Location assignment.
-  await andFrame(page, () => page.mouse.click(230, 152));
+  await andFrame(page, () => page.mouse.click(230, 113));
   await andFrame(page, () => page.mouse.click(400, 230));
   await page.keyboard.press("Control+Home");
   for (let i = 0; i < 28; i++) await page.keyboard.press("ArrowDown");
