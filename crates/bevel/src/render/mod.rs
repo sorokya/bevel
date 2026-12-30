@@ -39,6 +39,14 @@ pub(crate) struct Gpu {
     index_buffer: Option<wgpu::Buffer>,
     /// Each viewport's render target, by the viewport's texture id.
     viewports: std::collections::HashMap<u64, ViewportTarget>,
+    /// Whether this GPU's driver calls take the process-wide headless lock. Only the test
+    /// harness's offscreen GPUs do; windowed apps never take it.
+    #[cfg(not(target_arch = "wasm32"))]
+    serialized: bool,
+    /// Acquired by `Drop` so every wgpu field above drops while the lock is held; it must
+    /// stay the last field so it is released after the device and its resources are gone.
+    #[cfg(not(target_arch = "wasm32"))]
+    drop_lock: Option<GpuLock>,
 }
 
 /// The texture a viewport renders into, and the bind group bevel draws it with.
@@ -152,15 +160,73 @@ pub(crate) async fn init(
             ..Default::default()
         })
         .await?;
-    let gpu = Gpu::new(instance, adapter, device, queue);
+    let gpu = Gpu::new(instance, adapter, device, queue, false);
     let surface = gpu.configure_surface(surface, size.width, size.height, transparent)?;
     Ok((gpu, surface))
+}
+
+/// Serializes calls into a headless test GPU's driver on desktop. Tests run in parallel with
+/// separate devices, but Mesa's software drivers are not safe to drive from several threads
+/// at once: the GL driver crashes during parallel initialization, and lavapipe's Vulkan/LLVM
+/// work races the same way. This is the likely cause of the Ubuntu CI job's SIGSEGV on
+/// GitHub (29 December 2026), though it was not reproduced locally. Windowed GPUs never take
+/// this lock. It is reentrant per thread so a frame can call the `Gpu` methods it owns and a
+/// test may hold several harnesses at once without deadlocking.
+#[cfg(not(target_arch = "wasm32"))]
+static GPU_MUTEX: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[cfg(not(target_arch = "wasm32"))]
+thread_local! {
+    static GPU_LOCK_DEPTH: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static GPU_LOCK_GUARD: std::cell::RefCell<Option<std::sync::MutexGuard<'static, ()>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// A guard for [`lock_gpu`]; dropping the outermost guard on a thread releases the lock.
+pub(crate) struct GpuLock {
+    /// The lock state is thread-local, so the guard must stay on its thread.
+    _not_send: std::marker::PhantomData<*const ()>,
+}
+
+impl Drop for GpuLock {
+    fn drop(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        GPU_LOCK_DEPTH.with(|depth| {
+            let current = depth.get();
+            if current <= 1 {
+                depth.set(0);
+                drop(GPU_LOCK_GUARD.with(|guard| guard.borrow_mut().take()));
+            } else {
+                depth.set(current - 1);
+            }
+        });
+    }
+}
+
+/// Acquires the process-wide GPU lock, reentrantly for the current thread.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn lock_gpu() -> GpuLock {
+    #[cfg(not(target_arch = "wasm32"))]
+    GPU_LOCK_DEPTH.with(|depth| {
+        let current = depth.get();
+        if current == 0 {
+            let guard = GPU_MUTEX
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            GPU_LOCK_GUARD.with(|slot| *slot.borrow_mut() = Some(guard));
+        }
+        depth.set(current + 1);
+    });
+    GpuLock {
+        _not_send: std::marker::PhantomData,
+    }
 }
 
 /// Creates a GPU context with no window, for offscreen rendering in tests. Falls back to a
 /// software adapter (WARP, lavapipe, llvmpipe) when there is no usable GPU.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn init_headless() -> Result<Gpu, Error> {
+    let _gpu = lock_gpu();
     // Native backend first, as for windows: besides being faster, this keeps tests running in
     // parallel from initializing Mesa's GL driver on several threads at once, which crashes.
     let mut found = None;
@@ -193,7 +259,16 @@ pub(crate) fn init_headless() -> Result<Gpu, Error> {
         memory_hints: wgpu::MemoryHints::MemoryUsage,
         ..Default::default()
     }))?;
-    Ok(Gpu::new(instance, adapter, device, queue))
+    Ok(Gpu::new(instance, adapter, device, queue, true))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Drop for Gpu {
+    fn drop(&mut self) {
+        if self.serialized {
+            self.drop_lock = Some(lock_gpu());
+        }
+    }
 }
 
 impl Gpu {
@@ -202,7 +277,10 @@ impl Gpu {
         adapter: wgpu::Adapter,
         device: wgpu::Device,
         queue: wgpu::Queue,
+        serialized: bool,
     ) -> Self {
+        #[cfg(target_arch = "wasm32")]
+        let _ = serialized;
         let shader = device.create_shader_module(wgpu::include_wgsl!("shader.wgsl"));
         let bind_group_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("bevel"),
@@ -304,6 +382,23 @@ impl Gpu {
             vertex_buffer: None,
             index_buffer: None,
             viewports: std::collections::HashMap::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            serialized,
+            #[cfg(not(target_arch = "wasm32"))]
+            drop_lock: None,
+        }
+    }
+
+    /// Takes the headless GPU lock when this is an offscreen test GPU; a windowed GPU
+    /// returns `None` and runs unlocked.
+    pub(crate) fn lock(&self) -> Option<GpuLock> {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.serialized.then(lock_gpu)
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            None
         }
     }
 
@@ -323,6 +418,7 @@ impl Gpu {
     /// texture has the same format, sampler and bind group layout as the glyph atlas, so the
     /// pipeline and WebGL2 bindings are unchanged: only the bound texture differs.
     pub fn set_theme(&mut self, image: &Image) {
+        let _gpu = self.lock();
         let (width, height) = (image.width().max(1), image.height().max(1));
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("bevel theme"),
@@ -383,6 +479,7 @@ impl Gpu {
 
     /// Frees the theme texture: the active theme has no atlas (Classic).
     pub fn clear_theme(&mut self) {
+        let _gpu = self.lock();
         self.theme_texture = None;
         self.theme_bind_group = None;
     }
@@ -390,6 +487,7 @@ impl Gpu {
     /// Viewport `id`'s render target at `size` (device pixels), made or remade as needed.
     /// The flag says it is new: whatever it held is gone.
     pub fn viewport_target(&mut self, id: u64, size: (u32, u32)) -> (wgpu::TextureView, bool) {
+        let _gpu = self.lock();
         if let Some(target) = self.viewports.get(&id)
             && target.size == size
         {
@@ -445,6 +543,7 @@ impl Gpu {
 
     /// Frees the render targets of viewports for which `live` is false.
     pub fn retain_viewports(&mut self, live: impl Fn(u64) -> bool) {
+        let _gpu = self.lock();
         self.viewports.retain(|id, _| live(*id));
     }
 
@@ -508,6 +607,7 @@ impl Gpu {
     }
 
     pub fn resize(&self, target: &mut RenderSurface, width: u32, height: u32) {
+        let _gpu = self.lock();
         if width == 0 || height == 0 {
             return;
         }
@@ -529,6 +629,7 @@ impl Gpu {
         clear: Color,
         pre_present: impl FnOnce(),
     ) -> FrameResult {
+        let _gpu = self.lock();
         if !target.configured {
             return FrameResult::Skipped;
         }
@@ -575,6 +676,7 @@ impl Gpu {
         (width, height): (u32, u32),
         clear: Color,
     ) -> wgpu::CommandEncoder {
+        let _gpu = self.lock();
         if let Some((dirty, pixels)) = atlas.take_dirty() {
             let row = atlas::ATLAS_SIZE * 4;
             self.queue.write_texture(
@@ -703,6 +805,7 @@ impl Gpu {
         (width, height): (u32, u32),
         clear: Color,
     ) -> Vec<u8> {
+        let _gpu = self.lock();
         let format = wgpu::TextureFormat::Rgba8Unorm;
         let extent = wgpu::Extent3d {
             width: width.max(1),
@@ -775,6 +878,7 @@ impl Gpu {
 
     /// Returns the pipeline for `format`, creating it on first use.
     fn pipeline(&mut self, format: wgpu::TextureFormat) -> wgpu::RenderPipeline {
+        let _gpu = self.lock();
         if let Some((_, pipeline)) = self.pipelines.iter().find(|(f, _)| *f == format) {
             return pipeline.clone();
         }

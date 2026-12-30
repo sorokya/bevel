@@ -19,7 +19,7 @@ test.use({ viewport: { width: 740, height: 620 } });
  * caption heights (Classic 19+4, XP 30+5, Vista 28+8), so each step gets its own point. */
 const XP_IN_CLASSIC = { x: 505, y: 93 };
 const VISTA_IN_XP = { x: 565, y: 105 };
-const CLASSIC_IN_VISTA = { x: 415, y: 106 };
+const CLASSIC_IN_VISTA = { x: 435, y: 97 };
 
 test("appearance: switches themes and shows the RON", async ({ page }) => {
   const problems: string[] = [];

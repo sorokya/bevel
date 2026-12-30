@@ -61,7 +61,7 @@ fn apply_theme<A: Application>(h: &mut Harness<A>, theme: Option<Theme>) {
             h.ui().set_theme(theme);
         }
         #[cfg(not(any(feature = "theme-xp", feature = "theme-vista")))]
-        let _ = theme;
+        let _ = (h, theme);
     }
 }
 

@@ -2,9 +2,11 @@
 
 #![cfg(not(target_arch = "wasm32"))]
 
+#[cfg(any(feature = "theme-xp", feature = "theme-vista"))]
+use bevel::Theme;
 use bevel::{
     Application, Button, CheckBox, Edit, Font, ListBox, Memo, Menu, MenuItem, MonthCalendar,
-    Scheme, ScrollBars, Theme, Ui, builtin_themes, testing::Harness,
+    Scheme, ScrollBars, Ui, builtin_themes, testing::Harness,
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -98,6 +100,7 @@ fn fresh_sheet() -> Harness<Sheet> {
     harness
 }
 
+#[cfg(any(feature = "theme-xp", feature = "theme-vista"))]
 fn loaded_with(theme: Theme) -> Harness<Sheet> {
     let mut harness = Harness::<Sheet>::new(360, 320).expect("a GPU adapter");
     harness.ui().set_theme(theme);
@@ -116,11 +119,13 @@ fn classic_dark_is_dark_and_the_light_classic_schemes_are_not() {
 fn builtin_themes_list_their_names_and_schemes() {
     let themes = builtin_themes();
     let names: Vec<&str> = themes.iter().map(|theme| theme.name()).collect();
-    let mut expected = vec!["Classic"];
-    #[cfg(feature = "theme-xp")]
-    expected.push("XP");
-    #[cfg(feature = "theme-vista")]
-    expected.push("Vista");
+    let expected = [
+        "Classic",
+        #[cfg(feature = "theme-xp")]
+        "XP",
+        #[cfg(feature = "theme-vista")]
+        "Vista",
+    ];
     assert_eq!(names, expected);
 
     for builtin in &themes {

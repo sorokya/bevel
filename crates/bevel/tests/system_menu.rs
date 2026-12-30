@@ -4,8 +4,7 @@
 #![cfg(not(target_arch = "wasm32"))]
 
 use bevel::{
-    Application, BorderStyle, Font, FormId, Image, Key, Modifiers, Point, Theme, Ui,
-    testing::Harness,
+    Application, BorderStyle, Font, FormId, Image, Key, Modifiers, Point, Ui, testing::Harness,
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -291,17 +290,18 @@ fn style_bits_gray_out_unavailable_commands() {
     assert_eq!(maximized, Some(true));
 }
 
+#[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
 #[test]
 fn luna_and_vista_draw_the_system_menu() {
     let mut h = harness();
     h.ui()
-        .set_theme(Theme::xp().expect("the embedded XP theme loads"));
+        .set_theme(bevel::Theme::xp().expect("the embedded XP theme loads"));
     h.click(Point::new(18, 17));
     h.assert_snapshot("system_menu_xp");
     h.press_key(Key::Escape, Modifiers::NONE);
 
     h.ui()
-        .set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+        .set_theme(bevel::Theme::vista().expect("the embedded Vista theme loads"));
     // The Vista frame is 9 px wide: the icon cell starts at x 10 + 11.
     h.click(Point::new(29, 22));
     h.assert_snapshot("system_menu_vista");
