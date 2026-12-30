@@ -92,6 +92,13 @@ impl Drawing {
         self.fill_rect(rect, fill).frame_rect(rect, border)
     }
 
+    /// A plain color swatch: `rect` filled with `color` and a one-pixel contrasting
+    /// border from [`Color::swatch_border`]. The same look as a property grid color row.
+    pub fn color_swatch(&mut self, rect: Rect, color: Color) -> &mut Self {
+        self.fill_rect(rect, color)
+            .frame_rect(rect, color.swatch_border())
+    }
+
     /// A one-pixel line from `from` up to `to`, which is not drawn (GDI `MoveTo` and
     /// `LineTo`): lines drawn end to end don't overlap.
     pub fn line(&mut self, from: Point, to: Point, color: Color) -> &mut Self {

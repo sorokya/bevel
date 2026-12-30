@@ -1217,9 +1217,10 @@ impl<M: 'static> FontDialog<M> {
 
     fn paint_color_field(&self, cx: &mut PaintCx<'_>, field: Rect) {
         self.paint_field(cx, field, "", Focus::Color, true);
-        let swatch = Rect::new(field.x + 3, field.y + 3, 13, field.height - 6);
+        let side = (field.height - 6).clamp(3, 14);
+        let swatch = Rect::new(field.x + 3, field.y + (field.height - side) / 2, side, side);
         cx.list().fill_rect(swatch, self.color);
-        cx.frame_rect(swatch, cx.scheme.window_frame);
+        cx.frame_rect(swatch, self.color.swatch_border());
         let name = COLORS
             .iter()
             .position(|color| *color == self.color)
