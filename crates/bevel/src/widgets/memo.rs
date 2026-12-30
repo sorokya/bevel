@@ -4748,6 +4748,90 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
             .map(Tooltip::new)
     }
 
+    fn tooltip_part_at(
+        &self,
+        point: Point,
+        font: Option<&Font>,
+        _style: TextStyle,
+        _metrics: &crate::theme::ThemeMetrics,
+        _command_bar: crate::command_bar::CommandBarStyle,
+    ) -> Option<Rect> {
+        self.refresh_frame();
+        let frame = self.frame.get();
+        if !frame.text.contains(point) {
+            return None;
+        }
+        let painted_font = self.paint_font.borrow();
+        let font = painted_font.as_ref().or(font);
+        let style = self.paint_style.get();
+        let width = if self.word_wrap {
+            frame.text.width.max(1)
+        } else {
+            i32::MAX
+        };
+        let layout = self.layout_for(width, font, style);
+        let y = point.y - frame.text.y + self.vscroll.get().pos() * layout.line_height;
+        let line_index = (y / layout.line_height).clamp(0, layout.lines.len() as i32 - 1) as usize;
+        let line = &layout.lines[line_index];
+        let top = frame.text.y - self.vscroll.get().pos() * layout.line_height
+            + line_index as i32 * layout.line_height;
+        let x_local = point.x - frame.text.x + self.hscroll.get().pos();
+        let logical = line.logical;
+        let (logical_start, _) = layout.logical[logical];
+        {
+            let chips = self.chips.borrow();
+            for chip in chips.iter() {
+                let (marked_line, start, end) = chip.range;
+                if marked_line != logical {
+                    continue;
+                }
+                let from = (logical_start + start).clamp(line.start, line.end);
+                let to = (logical_start + end).clamp(line.start, line.end);
+                if to <= from {
+                    continue;
+                }
+                let x0 = line.xs[from - line.start];
+                let x1 = line.xs[to - line.start];
+                if x_local >= x0 && x_local < x1 {
+                    return Some(Rect::new(
+                        frame.text.x - self.hscroll.get().pos() + x0,
+                        top,
+                        (x1 - x0).max(1),
+                        layout.line_height,
+                    ));
+                }
+            }
+        }
+        let index = self.hit(point, font, style);
+        let column = index.saturating_sub(layout.logical[line.logical].0);
+        let decorations = self.decorations.borrow();
+        if let Some(decoration) = decorations.iter().rev().find(|decoration| {
+            let (marked, start, end) = decoration.range;
+            marked == line.logical && column >= start && column < end
+        }) {
+            let (marked, start, end) = decoration.range;
+            let (logical_start, _) = layout.logical[marked];
+            let from = (logical_start + start).clamp(line.start, line.end);
+            let to = (logical_start + end).clamp(line.start, line.end);
+            if to > from {
+                let x0 = line.xs[from - line.start];
+                let x1 = line.xs[to - line.start];
+                return Some(Rect::new(
+                    frame.text.x - self.hscroll.get().pos() + x0,
+                    top,
+                    (x1 - x0).max(1),
+                    layout.line_height,
+                ));
+            }
+        }
+        Some(Rect::new(
+            frame.text.x,
+            top,
+            frame.text.width,
+            layout.line_height,
+        ))
+    }
+
     fn hint_at_owned(
         &self,
         point: Point,

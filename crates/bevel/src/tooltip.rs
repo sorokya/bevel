@@ -425,11 +425,16 @@ impl<M: Send + 'static> Ui<M> {
             return;
         };
         let local = point - entry.rect.origin();
-        let target = entry.rect;
         let ui_font = self.ui_font().cloned();
         let style = entry.widget.base().text_style(self.ui_text_style());
         let metrics = self.metrics();
         let command_bar = self.command_bar_style;
+        let target = entry
+            .widget
+            .tooltip_part_at(local, ui_font.as_ref(), style, &metrics, command_bar)
+            .filter(|rect| !rect.is_empty())
+            .map(|rect| rect.translate(entry.rect.origin()))
+            .unwrap_or(entry.rect);
         let content = entry
             .widget
             .tooltip_at(local, ui_font.as_ref(), style, &metrics, command_bar)
@@ -444,14 +449,44 @@ impl<M: Send + 'static> Ui<M> {
             .tooltip
             .as_ref()
             .is_some_and(|tooltip| tooltip.popup.is_some());
-        if let Some(tooltip) = &mut self.tooltip
-            && tooltip.widget == widget
-            && tooltip.content == content
-        {
-            if tooltip.popup.is_some() || tooltip.show_at.is_some() {
-                // Moving inside the same tool does not restart its delay or move it.
-                if tooltip.popup.is_none() {
+        let same = self
+            .tooltip
+            .as_ref()
+            .is_some_and(|tooltip| tooltip.widget == widget && tooltip.content == content);
+        if same {
+            let (popup, active) = self.tooltip.as_ref().map_or((None, false), |tooltip| {
+                (
+                    tooltip.popup,
+                    tooltip.popup.is_some() || tooltip.show_at.is_some(),
+                )
+            });
+            if active {
+                // Moving inside the same tool does not restart its delay. Moving to
+                // another part with the same text (another row of the same list)
+                // moves the showing tooltip with the pointer.
+                let changed = self
+                    .tooltip
+                    .as_ref()
+                    .is_some_and(|tooltip| tooltip.point != point || tooltip.target != target);
+                if let Some(tooltip) = &mut self.tooltip {
                     tooltip.point = point;
+                    tooltip.target = target;
+                }
+                if let Some(popup_id) = popup
+                    && changed
+                {
+                    let size = self.popup(popup_id).map_or(Size::default(), |p| p.size);
+                    let bounds = self
+                        .forms
+                        .get(form)
+                        .map_or(Rect::new(0, 0, 10_000, 10_000), |form| {
+                            Rect::from_origin_size(Point::default(), form.bounds.size())
+                        });
+                    let origin = place_tooltip(point, target, size, bounds);
+                    if let Some(popup) = self.popups.iter_mut().find(|p| p.id == popup_id) {
+                        popup.anchor = Rect::new(origin.x, origin.y, 0, 0);
+                    }
+                    self.request_redraw(form);
                 }
                 return;
             }
@@ -627,8 +662,27 @@ fn place_tooltip(point: Point, target: Rect, size: Size, bounds: Rect) -> Point 
         }
     };
     let rect_at = |x: i32, y: i32| Rect::from_origin_size(Point::new(clamp_x(x), clamp_y(y)), size);
-    // First, candidates beside the hovered widget (below/above/right/left), clear of both
-    // the widget and the pointer.
+    let pointer_candidates = [
+        (point.x + CURSOR_RIGHT, point.y + CURSOR_DOWN),
+        (point.x - size.width - CURSOR_RIGHT, point.y + CURSOR_DOWN),
+        (point.x + CURSOR_RIGHT, point.y - size.height - 4),
+        (
+            point.x - size.width - CURSOR_RIGHT,
+            point.y - size.height - 4,
+        ),
+    ];
+    // A large part (a whole canvas or a tall cell) cannot be avoided while staying
+    // next to the pointer: stand beside the pointer instead.
+    if target.height > 32 {
+        for (x, y) in pointer_candidates {
+            let rect = rect_at(x, y);
+            if !intersects(rect, pointer) {
+                return rect.origin();
+            }
+        }
+    }
+    // First, candidates beside the hovered part (below/above/right/left), clear of both
+    // the part and the pointer.
     let side_y = point.y - size.height / 2;
     for (x, y) in [
         (
@@ -645,15 +699,7 @@ fn place_tooltip(point: Point, target: Rect, size: Size, bounds: Rect) -> Point 
         }
     }
     // Otherwise stay near the pointer but on whichever side keeps the pointer visible.
-    for (x, y) in [
-        (point.x + CURSOR_RIGHT, point.y + CURSOR_DOWN),
-        (point.x - size.width - CURSOR_RIGHT, point.y + CURSOR_DOWN),
-        (point.x + CURSOR_RIGHT, point.y - size.height - 4),
-        (
-            point.x - size.width - CURSOR_RIGHT,
-            point.y - size.height - 4,
-        ),
-    ] {
+    for (x, y) in pointer_candidates {
         let rect = rect_at(x, y);
         if !intersects(rect, pointer) {
             return rect.origin();

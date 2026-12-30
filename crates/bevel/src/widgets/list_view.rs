@@ -2680,6 +2680,71 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
         }
         (!self.base.hint.is_empty()).then(|| Tooltip::new(self.base.hint.clone()))
     }
+
+    fn tooltip_part_at(
+        &self,
+        point: Point,
+        font: Option<&Font>,
+        _style: TextStyle,
+        metrics: &ThemeMetrics,
+        _command_bar: crate::command_bar::CommandBarStyle,
+    ) -> Option<Rect> {
+        let layout = self.layout(font, metrics);
+        self.hit_test(point, font, metrics)?;
+        match self.style {
+            ListViewStyle::Report => {
+                if !layout.rows.contains(point) {
+                    return None;
+                }
+                let row = self.report_row_height(font);
+                if row <= 0 {
+                    return None;
+                }
+                let offset = ((point.y - layout.rows.y) / row).max(0);
+                Some(Rect::new(
+                    layout.rows.x,
+                    layout.rows.y + offset * row,
+                    layout.rows.width,
+                    row,
+                ))
+            }
+            ListViewStyle::List => {
+                let row = self.small_row_height(font).max(1);
+                let offset = ((point.y - layout.rows.y) / row).max(0);
+                Some(Rect::new(
+                    layout.rows.x,
+                    layout.rows.y + offset * row,
+                    layout.rows.width,
+                    row,
+                ))
+            }
+            ListViewStyle::LargeIcon => {
+                let cell_w = self.large_cell_width().max(1);
+                let cell_h = self.large_cell_height().max(1);
+                let col = ((point.x - layout.rows.x) / cell_w).max(0);
+                let row = ((point.y - layout.rows.y) / cell_h).max(0);
+                Some(Rect::new(
+                    layout.rows.x + col * cell_w,
+                    layout.rows.y + row * cell_h,
+                    cell_w,
+                    cell_h,
+                ))
+            }
+            ListViewStyle::SmallIcon => {
+                let cell_w = self.small_cell_width(font).max(1);
+                let row_h = self.small_row_height(font).max(1);
+                let local_x = point.x - layout.rows.x + self.hscroll.pos();
+                let col = (local_x / cell_w).max(0);
+                let row = ((point.y - layout.rows.y) / row_h).max(0);
+                Some(Rect::new(
+                    layout.rows.x + col * cell_w - self.hscroll.pos(),
+                    layout.rows.y + row * row_h,
+                    cell_w,
+                    row_h,
+                ))
+            }
+        }
+    }
 }
 
 impl<M: 'static> Widget<M> for ListView<M> {}

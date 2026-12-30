@@ -1691,6 +1691,19 @@ impl<M: 'static> WidgetImpl<M> for Grid<M> {
         (!self.base.hint.is_empty()).then_some(self.base.hint.as_str())
     }
 
+    fn tooltip_part_at(
+        &self,
+        point: Point,
+        font: Option<&crate::text::Font>,
+        _style: crate::text::TextStyle,
+        metrics: &crate::theme::ThemeMetrics,
+        _command_bar: crate::command_bar::CommandBarStyle,
+    ) -> Option<Rect> {
+        let layout = self.layout(font, metrics);
+        let (row, col) = self.cell_at_point(&layout, point)?;
+        Some(self.cell_rect(layout.cells, row, col))
+    }
+
     fn wants(&self) -> Wants {
         Wants {
             keys_first: false,

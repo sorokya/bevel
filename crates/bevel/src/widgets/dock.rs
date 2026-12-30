@@ -5684,6 +5684,23 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
         None
     }
 
+    fn tooltip_part_at(
+        &self,
+        point: crate::geometry::Point,
+        _font: Option<&Font>,
+        _style: TextStyle,
+        _metrics: &ThemeMetrics,
+        _command_bar: CommandBarStyle,
+    ) -> Option<Rect> {
+        if let Some(tab) = self.tabs.iter().find(|tab| tab.rect.contains(point)) {
+            return Some(tab.rect);
+        }
+        if let Some(tab) = self.auto_tabs.iter().find(|tab| tab.rect.contains(point)) {
+            return Some(tab.rect);
+        }
+        None
+    }
+
     fn focusable(&self) -> bool {
         true
     }

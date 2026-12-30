@@ -1597,6 +1597,29 @@ impl<M: 'static> WidgetImpl<M> for TreeView<M> {
         (!self.base.hint.is_empty()).then(|| Tooltip::new(self.base.hint.clone()))
     }
 
+    fn tooltip_part_at(
+        &self,
+        point: Point,
+        font: Option<&Font>,
+        _style: TextStyle,
+        metrics: &ThemeMetrics,
+        _command_bar: crate::command_bar::CommandBarStyle,
+    ) -> Option<Rect> {
+        self.hit_test(point, font, metrics)?;
+        let (area, _, _) = self.layout(font, metrics);
+        if !area.contains(point) {
+            return None;
+        }
+        let height = self.row_height(font, metrics).max(1);
+        let offset = ((point.y - area.y) / height).max(0);
+        Some(Rect::new(
+            area.x,
+            area.y + offset * height,
+            area.width,
+            height,
+        ))
+    }
+
     fn context_menu(&mut self, at: Point, cx: &mut EventCx<'_, M>) -> bool {
         let font = cx.font().cloned();
         let metrics = cx.metrics;

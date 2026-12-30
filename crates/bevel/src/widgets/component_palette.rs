@@ -1146,6 +1146,28 @@ impl<M: 'static> WidgetImpl<M> for ComponentPalette<M> {
             })
     }
 
+    fn tooltip_part_at(
+        &self,
+        point: Point,
+        font: Option<&Font>,
+        style: TextStyle,
+        metrics: &ThemeMetrics,
+        _command_bar: crate::command_bar::CommandBarStyle,
+    ) -> Option<Rect> {
+        if !self.show_hints {
+            return None;
+        }
+        let layout = self.strip_layout(self.base.size(), font, style, metrics);
+        if layout.pointer.contains(point) {
+            return Some(layout.pointer);
+        }
+        layout
+            .items
+            .iter()
+            .find(|(_, rect)| rect.contains(point))
+            .map(|(_, rect)| *rect)
+    }
+
     fn preferred_size(&self, _font: Option<&Font>, _style: TextStyle) -> Option<Size> {
         Some(Size::new(
             self.base.bounds.width,
