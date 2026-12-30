@@ -187,7 +187,7 @@ pub struct TooltipOptions {
     pub reshow: Duration,
     /// How long a tooltip stays up while the pointer rests; [`Duration::ZERO`] keeps it up.
     pub autopop: Duration,
-    /// Wrap long hints at this width in logical pixels. Zero uses [`TOOLTIP_MAX_WIDTH`]
+    /// Wrap long hints at this width in logical pixels. Zero uses `TOOLTIP_MAX_WIDTH`
     /// unless the hint has its own newlines. A tooltip never gets wider than that cap.
     pub max_width: i32,
 }
