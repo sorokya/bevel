@@ -174,6 +174,24 @@ impl<M: 'static> ComboBox<M> {
         });
     }
 
+    /// Sets the optional small pictures shown before each row's text in the
+    /// dropped-down list. A `DropDownList` also shows the selected row's
+    /// picture in its closed field.
+    pub fn row_images(mut self, images: impl IntoIterator<Item = Option<Image>>) -> Self {
+        self.set_row_images(images);
+        self
+    }
+
+    /// Replaces the optional small pictures shown before the rows' text.
+    pub fn set_row_images(&mut self, images: impl IntoIterator<Item = Option<Image>>) {
+        self.core.images = images.into_iter().collect();
+    }
+
+    /// The optional small picture of `row`.
+    pub fn row_image(&self, row: usize) -> Option<&Image> {
+        self.core.images.get(row).and_then(Option::as_ref)
+    }
+
     /// How many items the list holds.
     pub fn len(&self) -> usize {
         self.core.len()
@@ -579,7 +597,7 @@ impl<M: 'static> WidgetImpl<M> for ComboBox<M> {
                 };
                 if let Some(sel) = self.core.selection() {
                     let text = self.core.rows.text(sel);
-                    let (text_x, text_y) = if themed {
+                    let (mut text_x, text_y) = if themed {
                         (
                             rect.x + metrics.combo_text_left,
                             rect.y + metrics.combo_text_top,
@@ -588,6 +606,14 @@ impl<M: 'static> WidgetImpl<M> for ComboBox<M> {
                         (rect.x + 3, rect.y + 4)
                     };
                     cx.list().push_clip(field);
+                    if let Some(image) = self.core.images.get(sel).and_then(Option::as_ref) {
+                        let width = image.width() as i32;
+                        let height = image.height() as i32;
+                        let image_rect =
+                            Rect::new(text_x, rect.y + (rect.height - height) / 2, width, height);
+                        cx.image(image_rect, image);
+                        text_x += width + 3;
+                    }
                     cx.text(
                         Point::new(text_x, text_y),
                         &text,
