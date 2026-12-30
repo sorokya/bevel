@@ -178,7 +178,7 @@ gallery_menus() {
     sleep 0.3
     $shot context
     $keys Escape                # closes the context menu
-    $keys alt+h Return          # Help, then its only item
+    $keys alt+h End Return      # Help, then its last item (About)
     status "Bevel Gallery, bevel"
 }
 
