@@ -1,6 +1,8 @@
 //! The shared touchpad scroll/pinch helper: tiny deltas accumulate into zoom steps,
 //! plain scroll pans by default and zooms on views configured with `scroll_zooms(true)`.
 
+#![cfg(not(target_arch = "wasm32"))]
+
 use bevel::{
     GesturePhase, Modifiers, MouseKind, ScrollSource, ScrollZoom, ScrollZoomAction,
     testing::command_modifiers,
