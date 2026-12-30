@@ -6249,17 +6249,19 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
             cx.notify = Some(Notify::Layout);
             return true;
         }
-        // Ctrl+F4 closes the active document (VS2002's Window → Close).
-        if event.key == Key::F(4) && m.ctrl && !m.alt && !m.shift {
+        // Command+F4 (Ctrl+F4 on Windows and Linux) closes the active document.
+        if event.key == Key::F(4) && m.command() && !m.alt && !m.shift {
             if let Some(id) = self.state.active_doc {
                 self.close_user(id, cx);
             }
             return true;
         }
         // Ctrl+Tab and Ctrl+Shift+Tab walk the document list in most-recently-used order;
-        // VS2002 cycles panes with F6 and Ctrl+F6 cycles the documents too.
-        let document_cycle = event.key == Key::Tab || (event.key == Key::F(6) && m.ctrl);
-        if document_cycle && m.ctrl && !m.alt && self.state.doc_count() > 0 {
+        // VS2002 cycles panes with F6 and Command+F6 (Ctrl+F6 elsewhere) cycles the documents
+        // too. Ctrl+Tab stays Ctrl on macOS because Command+Tab switches applications.
+        let document_cycle =
+            (event.key == Key::Tab && m.ctrl) || (event.key == Key::F(6) && m.command());
+        if document_cycle && !m.alt && self.state.doc_count() > 0 {
             let Some(id) = self.advance_document_cycle(!m.shift) else {
                 return false;
             };
@@ -6272,7 +6274,7 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
             cx.notify = Some(Notify::DockActivate);
             return true;
         }
-        if event.key == Key::F(6) && !m.ctrl && !m.alt {
+        if event.key == Key::F(6) && !m.command() && !m.ctrl && !m.alt {
             self.cycle_pane(m.shift, cx);
             return true;
         }

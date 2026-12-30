@@ -745,7 +745,7 @@ impl<M: 'static> Edit<M> {
                     self.changed(cx);
                 }
             }
-            Key::Insert if m.ctrl => self.copy(cx),
+            Key::Insert if m.command() => self.copy(cx),
             Key::Insert if m.shift && !self.read_only => cx.request_paste(),
             Key::Char('a') if m.command() => {
                 // The Edit control's keyboard interface documents Ctrl+A for multiline

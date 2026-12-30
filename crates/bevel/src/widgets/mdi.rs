@@ -927,7 +927,7 @@ impl<M: 'static> WidgetImpl<M> for MdiHost<M> {
     }
 
     fn dialog_key(&mut self, event: &KeyEvent, cx: &mut EventCx<'_, M>) -> bool {
-        if !event.pressed || !event.modifiers.ctrl || event.modifiers.alt {
+        if !event.pressed || !event.modifiers.command() || event.modifiers.alt {
             return false;
         }
         match event.key {
@@ -1002,7 +1002,7 @@ impl<M: 'static> MdiHost<M> {
                     .command(Self::system_command(window, 5))
                     .shortcut(crate::menu::Shortcut::new(
                         Key::F(4),
-                        crate::input::Modifiers::CTRL,
+                        crate::input::Modifiers::command_modifier(),
                     ))
                     .default(true),
             )
@@ -1012,7 +1012,7 @@ impl<M: 'static> MdiHost<M> {
                     .command(Self::system_command(window, 6))
                     .shortcut(crate::menu::Shortcut::new(
                         Key::F(6),
-                        crate::input::Modifiers::CTRL,
+                        crate::input::Modifiers::command_modifier(),
                     ))
                     .enabled(self.entries.len() > 1),
             )

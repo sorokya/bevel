@@ -3423,7 +3423,7 @@ impl<M: Send + 'static> Ui<M> {
                     .with_widget(widget, |target, _| target.can_drop(&session.data, point))
                     .unwrap_or(false);
                 if accepted {
-                    if modifiers.ctrl {
+                    if modifiers.command() {
                         DropEffect::Copy
                     } else {
                         DropEffect::Move

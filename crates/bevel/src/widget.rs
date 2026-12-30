@@ -602,6 +602,19 @@ pub struct PointerEvent {
     pub button: crate::input::MouseButton,
 }
 
+impl PointerEvent {
+    /// The platform command modifier was held: Command on macOS, Ctrl elsewhere.
+    pub fn command(&self) -> bool {
+        crate::input::Modifiers {
+            shift: self.shift,
+            ctrl: self.ctrl,
+            alt: self.alt,
+            logo: self.logo,
+        }
+        .command()
+    }
+}
+
 /// A turn of the mouse wheel, or a touchpad's two-finger scroll, as widgets get it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WheelEvent {

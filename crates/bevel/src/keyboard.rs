@@ -175,7 +175,7 @@ impl<M: Send + 'static> Ui<M> {
                         return;
                     }
                 }
-                Key::Enter if !m.ctrl && !m.alt && !wants.all_keys && !wants.enter => {
+                Key::Enter if !m.command() && !m.alt && !wants.all_keys && !wants.enter => {
                     // Without a default button (a main window, not a dialog), Enter goes to
                     // the focused widget: a list view opens its item.
                     if let Some(button) = self.default_button(form) {
@@ -662,7 +662,7 @@ fn is_text_local_key(event: &KeyEvent) -> bool {
     }
     match event.key {
         Key::Char('a' | 'c' | 'x' | 'v') if m.command() => true,
-        Key::Insert if m.ctrl || m.shift => true,
+        Key::Insert if m.command() || m.shift => true,
         Key::Delete if m.shift => true,
         Key::Backspace | Key::Delete | Key::Home | Key::End if !m.alt => true,
         _ => false,

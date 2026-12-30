@@ -378,6 +378,12 @@ struct Host {
     right_dragged: bool,
     /// The mouse buttons held down over this window.
     held: input::MouseButtons,
+    /// Whether Control+left-click is a secondary click that asks for a context menu, as it is
+    /// on macOS. Tests can override it for hosts on other platforms.
+    control_click_context_menu: bool,
+    /// The current left-button press was a Control+click routed to the right button, so its
+    /// release goes there too even if Control was let go first.
+    control_click: bool,
     /// The last frame showed an animating viewport: keep drawing frames.
     animating: bool,
     /// When the last animation frame was drawn.
@@ -428,6 +434,8 @@ impl Host {
             right_press_origin: None,
             right_dragged: false,
             held: input::MouseButtons::default(),
+            control_click_context_menu: cfg!(target_os = "macos"),
+            control_click: false,
             animating: false,
             last_frame: None,
             focused: false,
@@ -2819,6 +2827,18 @@ impl<A: Application> Runner<A> {
     }
 
     fn pointer_pressed(&mut self, window_id: WindowId) {
+        // macOS asks for a context menu on Control+left-click just as on a right click.
+        let control_click = self
+            .hosts
+            .get(&window_id)
+            .is_some_and(|host| host.control_click_context_menu && host.modifiers.ctrl);
+        if control_click {
+            if let Some(host) = self.hosts.get_mut(&window_id) {
+                host.control_click = true;
+            }
+            self.right_button(window_id, true);
+            return;
+        }
         if let Some(point) = self.hosts.get(&window_id).and_then(|host| host.pointer) {
             self.record_pointer(window_id, point);
         }
@@ -3036,6 +3056,17 @@ impl<A: Application> Runner<A> {
     }
 
     fn pointer_released(&mut self, window_id: WindowId) {
+        if self
+            .hosts
+            .get(&window_id)
+            .is_some_and(|host| host.control_click)
+        {
+            if let Some(host) = self.hosts.get_mut(&window_id) {
+                host.control_click = false;
+            }
+            self.right_button(window_id, false);
+            return;
+        }
         let dragging = self
             .hosts
             .get(&window_id)

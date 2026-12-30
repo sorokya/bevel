@@ -97,8 +97,22 @@ impl Modifiers {
         ..Modifiers::NONE
     };
 
+    /// The platform's command modifier alone: Command on macOS, Ctrl elsewhere.
+    pub const fn command_modifier() -> Self {
+        if cfg!(target_os = "macos") {
+            Modifiers {
+                shift: false,
+                ctrl: false,
+                alt: false,
+                logo: true,
+            }
+        } else {
+            Modifiers::CTRL
+        }
+    }
+
     /// The modifier for editing shortcuts: Command on macOS, Ctrl elsewhere.
-    pub(crate) fn command(&self) -> bool {
+    pub fn command(&self) -> bool {
         if cfg!(target_os = "macos") {
             self.logo
         } else {
@@ -397,7 +411,9 @@ impl KeyEvent {
                 };
                 Some(c.to_string())
             }
-            Key::Space if !modifiers.ctrl && !modifiers.alt => Some(" ".to_owned()),
+            Key::Space if !modifiers.ctrl && !modifiers.alt && !modifiers.logo => {
+                Some(" ".to_owned())
+            }
             _ => None,
         };
         Self {

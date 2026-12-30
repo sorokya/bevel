@@ -1832,11 +1832,11 @@ impl<M: 'static> WidgetImpl<M> for TreeView<M> {
         let (image, label) = self.parts(&row, y, height, font);
         let left = image.map_or(label.x, |r| r.x);
         if x >= left && x < label.right() {
-            if event.ctrl && !event.shift {
+            if event.command() && !event.shift {
                 self.toggle_selection(row.id, cx);
                 return;
             }
-            if event.shift && !event.ctrl {
+            if event.shift && !event.command() {
                 self.select_range(row.id, cx);
                 return;
             }
@@ -1902,7 +1902,7 @@ impl<M: 'static> WidgetImpl<M> for TreeView<M> {
             return false;
         }
         if event.key == Key::Char('a')
-            && event.modifiers.ctrl
+            && event.modifiers.command()
             && !event.modifiers.shift
             && !event.modifiers.alt
         {

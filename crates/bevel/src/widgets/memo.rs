@@ -405,7 +405,7 @@ pub struct ChipEvent {
     pub arrow: bool,
     /// 1 for a single click, 2 for a double click.
     pub clicks: u8,
-    /// Ctrl was held.
+    /// The platform command modifier was held: Command on macOS, Ctrl elsewhere.
     pub ctrl: bool,
     /// Shift was held.
     pub shift: bool,
@@ -3935,9 +3935,8 @@ impl<M: 'static> Memo<M> {
         if self.template.is_some() && event.key == Key::Tab && plain {
             return self.move_template_field(!m.shift, cx);
         }
-        if m.ctrl
+        if m.command()
             && !m.alt
-            && !m.logo
             && event.key == Key::Char('/')
             && self.line_comment.is_some()
             && !self.read_only
@@ -3949,7 +3948,7 @@ impl<M: 'static> Memo<M> {
             self.open_completion(CompletionTrigger::Explicit, cx);
             return true;
         }
-        if m.ctrl && event.key == Key::Char('j') && self.completion_source.is_some() {
+        if m.command() && event.key == Key::Char('j') && self.completion_source.is_some() {
             self.open_completion(CompletionTrigger::Template, cx);
             return true;
         }
@@ -4059,7 +4058,7 @@ impl<M: 'static> Memo<M> {
                     self.changed(cx);
                 }
             }
-            Key::Insert if m.ctrl => self.copy(cx),
+            Key::Insert if m.command() => self.copy(cx),
             Key::Insert if m.shift && !self.read_only => cx.request_paste(),
             Key::Char('a') if m.command() => {
                 self.text.select_all();
@@ -5104,7 +5103,7 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
         ) {
             self.pointer_position
                 .set((event.kind != PointerKind::Leave && event.inside).then_some(point));
-            self.ctrl_down.set(event.ctrl);
+            self.ctrl_down.set(event.command());
             if self.update_hovered_link(cx.font, cx.style) {
                 cx.request_redraw();
             }
@@ -5186,7 +5185,7 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
                 self.template = None;
                 if let Some((chip_index, arrow)) = self.chip_hit(point, cx.font, cx.style)
                     && let Some(handler) = &self.on_chip_click
-                    && (event.clicks >= 2 || (event.clicks == 1 && (arrow || event.ctrl)))
+                    && (event.clicks >= 2 || (event.clicks == 1 && (arrow || event.command())))
                 {
                     let range = self
                         .chips
@@ -5199,7 +5198,7 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
                         range,
                         arrow,
                         clicks: event.clicks,
-                        ctrl: event.ctrl,
+                        ctrl: event.command(),
                         shift: event.shift,
                         alt: event.alt,
                     });
@@ -5210,7 +5209,7 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
                 }
                 let caret = self.text.caret();
                 let index = self.hit(point, cx.font, cx.style);
-                if event.ctrl && event.clicks == 1 && self.on_link_click.is_some() {
+                if event.command() && event.clicks == 1 && self.on_link_click.is_some() {
                     let byte = byte_at(self.text.text(), index);
                     let message = self.on_link_click.as_ref().map(|handler| handler(byte));
                     self.text.set_caret(index, false);
@@ -5274,8 +5273,13 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
     }
 
     fn key(&mut self, event: &KeyEvent, cx: &mut EventCx<'_, M>) -> bool {
-        if event.key == Key::Control {
-            self.ctrl_down.set(event.pressed);
+        if matches!(event.key, Key::Control | Key::Super) {
+            let command = if cfg!(target_os = "macos") {
+                event.key == Key::Super
+            } else {
+                event.key == Key::Control
+            };
+            self.ctrl_down.set(event.pressed && command);
             if self.update_hovered_link(cx.font, cx.style) {
                 cx.request_redraw();
             }
@@ -5288,7 +5292,7 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
     }
 
     fn modifiers_changed(&mut self, modifiers: crate::input::Modifiers, cx: &mut EventCx<'_, M>) {
-        self.ctrl_down.set(modifiers.ctrl);
+        self.ctrl_down.set(modifiers.command());
         if self.update_hovered_link(cx.font, cx.style) {
             cx.request_redraw();
         }
