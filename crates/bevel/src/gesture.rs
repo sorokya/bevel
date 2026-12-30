@@ -9,7 +9,7 @@
 
 use crate::input::{GesturePhase, Modifiers, MouseKind, ScrollSource};
 
-/// Logical pixels of smooth scroll (or Ctrl+scroll) that make one zoom step.
+/// Logical pixels of smooth scroll (or Command/Ctrl+scroll) that make one zoom step.
 pub const ZOOM_STEP_PIXELS: f64 = 15.0;
 /// Pinch scale change that makes one zoom step.
 pub const PINCH_ZOOM_STEP: f64 = 0.2;
@@ -64,7 +64,7 @@ impl ScrollZoom {
 
     /// Whether plain smooth scroll zooms instead of panning. Use this for views without
     /// scroll bars (the map, Paint, previews); views with scroll bars keep the default so
-    /// plain scroll scrolls and Ctrl+scroll zooms.
+    /// plain scroll scrolls and Command+scroll (Ctrl+scroll on Windows and Linux) zooms.
     pub fn scroll_zooms(mut self, yes: bool) -> Self {
         self.scroll_zooms = yes;
         self
@@ -82,7 +82,7 @@ impl ScrollZoom {
                         | ScrollSource::Momentum
                         | ScrollSource::Unknown
                 );
-                if modifiers.ctrl || self.scroll_zooms {
+                if modifiers.command() || self.scroll_zooms {
                     // A smooth mouse wheel turns like a notched one: away from the user zooms in.
                     self.add_zoom_pixels(if source == ScrollSource::Wheel { -y } else { y })
                 } else if scrolls {

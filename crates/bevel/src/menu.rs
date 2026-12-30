@@ -405,15 +405,10 @@ impl Shortcut {
 
     /// The platform's command key and a letter: Cmd on macOS, Ctrl elsewhere.
     pub fn command(c: char) -> Self {
-        let modifiers = if cfg!(target_os = "macos") {
-            Modifiers {
-                logo: true,
-                ..Modifiers::NONE
-            }
-        } else {
-            Modifiers::CTRL
-        };
-        Self::new(Key::Char(c.to_ascii_lowercase()), modifiers)
+        Self::new(
+            Key::Char(c.to_ascii_lowercase()),
+            Modifiers::command_modifier(),
+        )
     }
 
     /// The shortcut a key press makes, if it can be one.

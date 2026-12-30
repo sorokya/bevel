@@ -332,7 +332,7 @@ impl ListCore {
                     None => first,
                 }
             }
-            Key::Space if self.multi => {
+            Key::Space if self.multi && !m.alt && !m.logo => {
                 let row = caret.filter(|row| self.selectable(*row)).unwrap_or(first);
                 return Some(Changed {
                     selection: self.go_to(row, m.shift, true, true),
@@ -341,14 +341,15 @@ impl ListCore {
             }
             _ => return None,
         };
-        // Ctrl+arrows move the caret alone in a multi-select list.
-        let moved = if self.multi && m.ctrl && !m.shift {
+        // Command+arrows (Ctrl+arrows on Windows and Linux) move the caret alone in a
+        // multi-select list.
+        let moved = if self.multi && m.command() && !m.shift {
             let changed = self.caret != Some(target);
             self.caret = Some(target);
             self.ensure_visible(target);
             changed
         } else {
-            self.go_to(target, m.shift, m.ctrl, false)
+            self.go_to(target, m.shift, m.command(), false)
         };
         Some(Changed {
             selection: moved,
@@ -424,7 +425,7 @@ impl ListCore {
                     if self.is_heading(index) {
                         return (changed, None);
                     }
-                    changed.selection = self.go_to(index, event.shift, event.ctrl, true);
+                    changed.selection = self.go_to(index, event.shift, event.command(), true);
                     changed.redraw = true;
                     if event.clicks == 2 {
                         double = Some(index);
@@ -443,7 +444,7 @@ impl ListCore {
                     cx.set_timer(DRAG_SCROLL);
                 }
                 if !outside && (self.dragging || area.contains(event.position)) {
-                    changed = self.track_to(local.y, row, event.ctrl);
+                    changed = self.track_to(local.y, row, event.command());
                 }
             }
             PointerKind::Up => {

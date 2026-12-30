@@ -702,14 +702,14 @@ impl<M: 'static> WidgetImpl<M> for MonthCalendar<M> {
         if !event.pressed || !self.base.enabled {
             return false;
         }
-        let ctrl = event.modifiers.ctrl;
+        let command = event.modifiers.command();
         let target = match event.key {
             Key::Left => Some(self.date.add_days(-1)),
             Key::Right => Some(self.date.add_days(1)),
             Key::Up => Some(self.date.add_days(-7)),
             Key::Down => Some(self.date.add_days(7)),
-            Key::PageUp if ctrl => Some(self.date.add_years(-1)),
-            Key::PageDown if ctrl => Some(self.date.add_years(1)),
+            Key::PageUp if command => Some(self.date.add_years(-1)),
+            Key::PageDown if command => Some(self.date.add_years(1)),
             Key::PageUp => Some(self.date.add_months(-1)),
             Key::PageDown => Some(self.date.add_months(1)),
             Key::Home => Some(self.date.first_of_month()),

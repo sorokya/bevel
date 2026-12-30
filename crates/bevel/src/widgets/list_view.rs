@@ -2285,7 +2285,7 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
                 return;
             }
             if let Some(item) = self.item_at(layout.rows, event.position, font) {
-                let changed = self.core.go_to(item, event.shift, event.ctrl, true);
+                let changed = self.core.go_to(item, event.shift, event.command(), true);
                 self.ensure_icon_visible(item, layout.rows, font);
                 self.report(
                     Changed {
@@ -2558,9 +2558,12 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
             let Some(target) = target else {
                 return false;
             };
-            let changed =
-                self.core
-                    .go_to(target, event.modifiers.shift, event.modifiers.ctrl, false);
+            let changed = self.core.go_to(
+                target,
+                event.modifiers.shift,
+                event.modifiers.command(),
+                false,
+            );
             self.ensure_icon_visible(target, area, font);
             self.report(
                 Changed {

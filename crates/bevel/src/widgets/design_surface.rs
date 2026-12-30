@@ -1737,7 +1737,7 @@ impl<M: 'static> DesignSurface<M> {
         let point = self.logical_point(screen);
         let client = self.form_content_rect();
         let frame_client = self.form_client_rect();
-        let modifiers = event.shift || event.ctrl;
+        let modifiers = event.shift || event.command();
 
         // The design-time menu bar and its panels sit over the form's client. They take the
         // press first; anything outside them still selects and drags controls.
@@ -2328,7 +2328,7 @@ impl<M: 'static> DesignSurface<M> {
             return true;
         }
         let m = event.modifiers;
-        if m.ctrl && !m.alt && !m.logo {
+        if m.command() && !m.alt {
             let size = self.base.size();
             let anchor = Point::new(size.width / 2, size.height / 2);
             match event.key {
@@ -2356,16 +2356,16 @@ impl<M: 'static> DesignSurface<M> {
         };
         let step = match self.keyboard {
             DesignKeyboard::Vcl => {
-                if m.ctrl && m.shift {
+                if m.command() && m.shift {
                     self.grid
                 } else {
                     1
                 }
             }
             DesignKeyboard::Windows => {
-                if m.ctrl && m.shift {
+                if m.command() && m.shift {
                     1
-                } else if m.ctrl {
+                } else if m.command() {
                     self.grid
                 } else {
                     1
@@ -2375,7 +2375,7 @@ impl<M: 'static> DesignSurface<M> {
         let resizes = if self.keyboard == DesignKeyboard::Windows {
             m.shift
         } else {
-            m.shift && !m.ctrl
+            m.shift && !m.command()
         };
         if resizes {
             self.resize_selection(dx * step, dy * step, cx);
