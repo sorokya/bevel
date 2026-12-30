@@ -41,6 +41,7 @@ fn classic_is_the_default_theme() {
     assert_eq!(harness.ui().scheme().name, "Windows Standard");
 }
 
+#[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
 #[test]
 fn explorer_tree_rows_are_measured_per_theme() {
     assert_eq!(

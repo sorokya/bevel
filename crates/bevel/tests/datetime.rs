@@ -9,9 +9,13 @@ use bevel::{
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
+#[cfg(any(feature = "theme-xp", feature = "theme-vista"))]
 const XP_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf");
+#[cfg(any(feature = "theme-xp", feature = "theme-vista"))]
 const CAPTION_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf");
+#[cfg(any(feature = "theme-xp", feature = "theme-vista"))]
 const VISTA_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
+#[cfg(any(feature = "theme-xp", feature = "theme-vista"))]
 const VISTA_UI_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf");
 
 /// The capture date, and the day the reference VMs show as today.
@@ -108,6 +112,7 @@ fn ctrl() -> Modifiers {
     }
 }
 
+#[cfg(any(feature = "theme-xp", feature = "theme-vista"))]
 fn register_fonts(ui: &mut Ui<Msg>) {
     ui.set_theme_font(
         "bevel XP Sans",
@@ -127,6 +132,7 @@ fn register_fonts(ui: &mut Ui<Msg>) {
     );
 }
 
+#[cfg(any(feature = "theme-xp", feature = "theme-vista"))]
 fn with_theme(h: &mut Harness<DateTimeApp>, theme: Theme) {
     register_fonts(h.ui());
     h.ui().set_theme(theme);
@@ -185,6 +191,7 @@ fn clicking_a_day_selects_it() {
     assert_eq!(h.app().log, [Msg::Date(Date::new(2026, 12, 15))]);
 }
 
+#[cfg(feature = "theme-vista")]
 #[test]
 fn clicking_a_trailing_day_moves_to_it() {
     let mut h = harness();
@@ -307,12 +314,19 @@ fn accessibility_reports_roles_and_values() {
 fn renders_classic_xp_and_vista() {
     let mut h = harness();
     h.assert_snapshot("datetime_classic");
-    with_theme(&mut h, Theme::xp().expect("XP"));
-    h.assert_snapshot("datetime_xp");
-    with_theme(&mut h, Theme::vista().expect("Vista"));
-    h.assert_snapshot("datetime_vista");
+    #[cfg(feature = "theme-xp")]
+    {
+        with_theme(&mut h, Theme::xp().expect("XP"));
+        h.assert_snapshot("datetime_xp");
+    }
+    #[cfg(feature = "theme-vista")]
+    {
+        with_theme(&mut h, Theme::vista().expect("Vista"));
+        h.assert_snapshot("datetime_vista");
+    }
 }
 
+#[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
 #[test]
 fn open_drop_down_in_each_theme() {
     let mut h = harness();
@@ -331,13 +345,19 @@ fn open_drop_down_in_each_theme() {
 fn every_day_cell_is_inside_the_calendar() {
     let mut h = harness();
     let calendar = h.app().calendar;
-    for theme in [
+    let themes: &[Option<Theme>] = &[
         None,
+        #[cfg(feature = "theme-xp")]
         Some(Theme::xp().expect("XP")),
+        #[cfg(feature = "theme-vista")]
         Some(Theme::vista().expect("Vista")),
-    ] {
+    ];
+    for theme in themes {
         match theme {
-            Some(theme) => with_theme(&mut h, theme),
+            Some(_theme) => {
+                #[cfg(any(feature = "theme-xp", feature = "theme-vista"))]
+                with_theme(&mut h, _theme.clone());
+            }
             None => {
                 h.ui().set_theme(Theme::classic());
             }
@@ -369,10 +389,12 @@ fn every_day_cell_is_inside_the_calendar() {
 // ---------------------------------------------------------------------------
 
 /// One calendar at the measured size, with nothing else on the form.
+#[cfg(any(feature = "theme-xp", feature = "theme-vista"))]
 struct ReferenceCalendar {
     calendar: Handle<MonthCalendar<()>>,
 }
 
+#[cfg(any(feature = "theme-xp", feature = "theme-vista"))]
 impl Application for ReferenceCalendar {
     type Message = ();
 
@@ -403,6 +425,7 @@ impl Application for ReferenceCalendar {
     fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
 }
 
+#[cfg(feature = "theme-xp")]
 #[test]
 fn xp_calendar_at_capture_size() {
     let mut h = Harness::<ReferenceCalendar>::new(240, 280).expect("a GPU adapter");
@@ -412,6 +435,7 @@ fn xp_calendar_at_capture_size() {
     h.assert_snapshot("calendar_xp_at_capture_size");
 }
 
+#[cfg(feature = "theme-vista")]
 #[test]
 fn vista_calendar_at_capture_size() {
     let mut h = Harness::<ReferenceCalendar>::new(240, 280).expect("a GPU adapter");
@@ -425,6 +449,7 @@ fn vista_calendar_at_capture_size() {
     h.assert_snapshot("calendar_vista_at_capture_size");
 }
 
+#[cfg(any(feature = "theme-xp", feature = "theme-vista"))]
 fn with_reference_theme(h: &mut Harness<ReferenceCalendar>, theme: Theme) {
     h.ui().set_theme_font(
         "bevel XP Sans",
