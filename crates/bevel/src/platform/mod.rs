@@ -3331,6 +3331,7 @@ impl<A: Application> Runner<A> {
             ..
         } = self;
         let Some(gpu) = gpu.as_mut() else { return };
+        let _gpu = crate::render::lock_gpu();
         let requests = draw.viewports();
         let mut animating = false;
         let mut encoder: Option<wgpu::CommandEncoder> = None;

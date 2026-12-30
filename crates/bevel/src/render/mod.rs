@@ -157,10 +157,60 @@ pub(crate) async fn init(
     Ok((gpu, surface))
 }
 
+/// Serializes GPU driver calls on desktop. Tests run in parallel with separate devices, but
+/// Mesa's software drivers are not safe to drive from several threads at once: the GL driver
+/// crashes during parallel initialization, and lavapipe's Vulkan/LLVM pipeline work races the
+/// same way. The lock is reentrant per thread so a frame can call the `Gpu` methods it owns
+/// and a test may hold several harnesses at once without deadlocking.
+#[cfg(not(target_arch = "wasm32"))]
+static GPU_MUTEX: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[cfg(not(target_arch = "wasm32"))]
+thread_local! {
+    static GPU_LOCK_DEPTH: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static GPU_LOCK_GUARD: std::cell::RefCell<Option<std::sync::MutexGuard<'static, ()>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// A guard for [`lock_gpu`]; dropping the outermost guard on a thread releases the lock.
+pub(crate) struct GpuLock;
+
+impl Drop for GpuLock {
+    fn drop(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        GPU_LOCK_DEPTH.with(|depth| {
+            let current = depth.get();
+            if current <= 1 {
+                depth.set(0);
+                drop(GPU_LOCK_GUARD.with(|guard| guard.borrow_mut().take()));
+            } else {
+                depth.set(current - 1);
+            }
+        });
+    }
+}
+
+/// Acquires the process-wide GPU lock, reentrantly for the current thread.
+pub(crate) fn lock_gpu() -> GpuLock {
+    #[cfg(not(target_arch = "wasm32"))]
+    GPU_LOCK_DEPTH.with(|depth| {
+        let current = depth.get();
+        if current == 0 {
+            let guard = GPU_MUTEX
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            GPU_LOCK_GUARD.with(|slot| *slot.borrow_mut() = Some(guard));
+        }
+        depth.set(current + 1);
+    });
+    GpuLock
+}
+
 /// Creates a GPU context with no window, for offscreen rendering in tests. Falls back to a
 /// software adapter (WARP, lavapipe, llvmpipe) when there is no usable GPU.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn init_headless() -> Result<Gpu, Error> {
+    let _gpu = lock_gpu();
     // Native backend first, as for windows: besides being faster, this keeps tests running in
     // parallel from initializing Mesa's GL driver on several threads at once, which crashes.
     let mut found = None;
@@ -323,6 +373,7 @@ impl Gpu {
     /// texture has the same format, sampler and bind group layout as the glyph atlas, so the
     /// pipeline and WebGL2 bindings are unchanged: only the bound texture differs.
     pub fn set_theme(&mut self, image: &Image) {
+        let _gpu = lock_gpu();
         let (width, height) = (image.width().max(1), image.height().max(1));
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("bevel theme"),
@@ -383,6 +434,7 @@ impl Gpu {
 
     /// Frees the theme texture: the active theme has no atlas (Classic).
     pub fn clear_theme(&mut self) {
+        let _gpu = lock_gpu();
         self.theme_texture = None;
         self.theme_bind_group = None;
     }
@@ -390,6 +442,7 @@ impl Gpu {
     /// Viewport `id`'s render target at `size` (device pixels), made or remade as needed.
     /// The flag says it is new: whatever it held is gone.
     pub fn viewport_target(&mut self, id: u64, size: (u32, u32)) -> (wgpu::TextureView, bool) {
+        let _gpu = lock_gpu();
         if let Some(target) = self.viewports.get(&id)
             && target.size == size
         {
@@ -445,6 +498,7 @@ impl Gpu {
 
     /// Frees the render targets of viewports for which `live` is false.
     pub fn retain_viewports(&mut self, live: impl Fn(u64) -> bool) {
+        let _gpu = lock_gpu();
         self.viewports.retain(|id, _| live(*id));
     }
 
@@ -508,6 +562,7 @@ impl Gpu {
     }
 
     pub fn resize(&self, target: &mut RenderSurface, width: u32, height: u32) {
+        let _gpu = lock_gpu();
         if width == 0 || height == 0 {
             return;
         }
@@ -529,6 +584,7 @@ impl Gpu {
         clear: Color,
         pre_present: impl FnOnce(),
     ) -> FrameResult {
+        let _gpu = lock_gpu();
         if !target.configured {
             return FrameResult::Skipped;
         }
@@ -703,6 +759,7 @@ impl Gpu {
         (width, height): (u32, u32),
         clear: Color,
     ) -> Vec<u8> {
+        let _gpu = lock_gpu();
         let format = wgpu::TextureFormat::Rgba8Unorm;
         let extent = wgpu::Extent3d {
             width: width.max(1),
