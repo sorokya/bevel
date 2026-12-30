@@ -11,6 +11,12 @@ pub(crate) const ATLAS_SIZE: u32 = 2048;
 /// Space left between allocations so nearest sampling never bleeds into a neighbor.
 const PADDING: u32 = 1;
 
+/// How far, in texels, sampled texture corners are nudged past an edge. An exact even
+/// downscale maps pixel centres exactly onto texel boundaries, where nearest sampling has
+/// no unique answer and GPUs choose differently; nudging toward the higher texel makes every
+/// backend choose the same one.
+const SAMPLE_BIAS: f32 = 1.0 / 512.0;
+
 pub(crate) struct Atlas {
     pixels: Vec<u8>,
     /// Shelves: (y, height, next free x).
@@ -104,9 +110,14 @@ impl Atlas {
         [0.5 / ATLAS_SIZE as f32, 0.5 / ATLAS_SIZE as f32]
     }
 
-    /// Converts a texel position to texture coordinates.
+    /// Converts a texel edge position to texture coordinates, biased slightly into the
+    /// texel at `x`/`y` so nearest sampling is deterministic on every backend.
     pub fn uv(x: i32, y: i32) -> [f32; 2] {
-        [x as f32 / ATLAS_SIZE as f32, y as f32 / ATLAS_SIZE as f32]
+        let bias = SAMPLE_BIAS / ATLAS_SIZE as f32;
+        [
+            x as f32 / ATLAS_SIZE as f32 + bias,
+            y as f32 / ATLAS_SIZE as f32 + bias,
+        ]
     }
 }
 
