@@ -1072,7 +1072,38 @@ impl<A: Application> Runner<A> {
 
     /// Dispatches pending messages and drops closed forms. Returns false once the app's last
     /// form has closed.
+    /// Refreshes the raw window handles of every form's host window for the native pickers.
+    #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+    fn sync_parent_windows(&mut self) {
+        let mut parents = HashMap::new();
+        for host in self.hosts.values() {
+            let Some(window) = host.window.winit() else {
+                continue;
+            };
+            let Some(parent) = crate::commdlg::native::PickerParent::from_window(window.as_ref())
+            else {
+                continue;
+            };
+            match &host.kind {
+                HostKind::Native(form) => {
+                    parents.insert(*form, parent);
+                }
+                HostKind::Desktop { z_order } => {
+                    for form in z_order {
+                        parents.insert(*form, parent);
+                    }
+                }
+                HostKind::Popup(_) => {}
+            }
+        }
+        self.ui.parent_windows = parents;
+    }
+
     fn update_forms(&mut self) -> bool {
+        #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+        self.ui.process_native_completions();
+        #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+        self.sync_parent_windows();
         if let Some(app) = self.app.as_mut() {
             while let Some(message) = self.ui.next_message() {
                 #[cfg(not(target_arch = "wasm32"))]

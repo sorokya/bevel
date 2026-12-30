@@ -643,6 +643,9 @@ impl Gallery {
             FileDialogResult::Cancelled => {
                 ui[self.status].set_caption("File dialog cancelled");
             }
+            FileDialogResult::Failed { message } => {
+                ui[self.status].set_caption(message);
+            }
         }
     }
 }

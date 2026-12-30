@@ -170,6 +170,18 @@ impl<A: Application> Harness<A> {
         &mut self.runner.ui
     }
 
+    /// Replaces the native file picker backend, for tests that must not open real dialogs.
+    #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+    pub fn set_native_picker(&mut self, picker: Box<dyn crate::commdlg::native::PickerBackend>) {
+        self.runner.ui.set_native_picker(picker);
+    }
+
+    /// Restores the default system picker backend.
+    #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+    pub fn clear_native_picker(&mut self) {
+        self.runner.ui.clear_native_picker();
+    }
+
     /// The window state of `form` as a name (`"normal"`, `"maximized"`, `"minimized"`).
     pub fn form_state(&self, form: FormId) -> Option<&'static str> {
         Some(match self.runner.ui.forms.get(form)?.state {
@@ -288,7 +300,17 @@ impl<A: Application> Harness<A> {
                 .inbox
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .is_empty();
+                .is_empty()
+                || {
+                    #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+                    {
+                        self.runner.ui.has_pending_native_completion()
+                    }
+                    #[cfg(not(all(feature = "native-dialogs", not(target_arch = "wasm32"))))]
+                    {
+                        false
+                    }
+                };
             if arrived {
                 self.settle();
                 return true;

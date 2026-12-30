@@ -287,6 +287,8 @@ pub struct ListView<M> {
     small_images: Option<ImageList>,
     row_select: bool,
     hide_selection: bool,
+    /// Whether selected row images blend with the highlight (ILD_BLEND50).
+    blend_selected_images: bool,
     show_header: bool,
     /// A fixed report-row height; `None` derives it from the font and small images.
     fixed_row_height: Option<i32>,
@@ -395,6 +397,7 @@ impl<M: 'static> ListView<M> {
             small_images: None,
             row_select: false,
             hide_selection: true,
+            blend_selected_images: true,
             show_header: true,
             fixed_row_height: None,
             large_cell: None,
@@ -558,6 +561,14 @@ impl<M: 'static> ListView<M> {
     /// `HideSelection`, on by default). Off, it shows in the face color.
     pub fn hide_selection(mut self, hide: bool) -> Self {
         self.hide_selection = hide;
+        self
+    }
+
+    /// Whether selected row images blend 50% with the highlight color (Windows'
+    /// `ILD_BLEND50`, on by default). Turn off to keep a color swatch its true color in a
+    /// selected row.
+    pub fn blend_selected_images(mut self, blend: bool) -> Self {
+        self.blend_selected_images = blend;
         self
     }
 
@@ -1458,7 +1469,7 @@ impl<M: 'static> ListView<M> {
             {
                 let dest = image_rect.translate(Point::new(x0, 0));
                 cx.image(dest, picture);
-                if highlighted && (self.focused || drop_here) {
+                if highlighted && (self.focused || drop_here) && self.blend_selected_images {
                     // ILD_BLEND50: the icon half covered by the highlight color.
                     let mask = picture.silhouette().clone();
                     let source = Rect::from_origin_size(Point::default(), mask.size());
@@ -1484,37 +1495,47 @@ impl<M: 'static> ListView<M> {
                         Rect::new(cell.x + CELL_LEFT, y, room, row),
                     )
                 };
-                let mut icon_room = 0;
-                if column > 0
+                let subitem_icon = if column > 0
                     && let Some(index) = item.subitem_images.get(column - 1).copied().flatten()
                     && let Some(list) = self.active_images()
                     && let Some(picture) = list.get(index)
                 {
-                    let size = list.image_size();
-                    let dest = Rect::new(
-                        cell.x + ((cell.width - size.width) / 2).max(0),
-                        y + (row - size.height) / 2,
-                        size.width,
-                        size.height,
-                    );
+                    Some((list.image_size(), picture))
+                } else {
+                    None
+                };
+                let icon_room = subitem_icon.map_or(0, |(size, _)| size.width + 2);
+                let text = ellipsize(font, text, (bounds.width - icon_room).max(0), row_style);
+                let width = cx.measure(&text, row_style).width;
+                let (x, icon_x) = if column == 0 {
+                    (bounds.x, None)
+                } else {
+                    match c.alignment {
+                        Alignment::Left => (bounds.x + icon_room, subitem_icon.map(|_| bounds.x)),
+                        Alignment::Center => {
+                            let group = icon_room + width;
+                            let start = bounds.x + (bounds.width - group).max(0) / 2;
+                            (start + icon_room, subitem_icon.map(|_| start))
+                        }
+                        Alignment::Right => {
+                            let text_x = bounds.right() - width;
+                            (text_x, subitem_icon.map(|_| text_x - icon_room))
+                        }
+                    }
+                };
+                if let (Some(icon_x), Some((size, picture))) = (icon_x, subitem_icon) {
+                    let dest =
+                        Rect::new(icon_x, y + (row - size.height) / 2, size.width, size.height);
                     cx.list().push_clip(cell);
                     cx.image(dest, picture);
-                    if highlighted && (self.focused || drop_here) {
+                    if highlighted && (self.focused || drop_here) && self.blend_selected_images {
                         let mask = picture.silhouette().clone();
                         let source = Rect::from_origin_size(Point::default(), mask.size());
                         let tint = Color::new(back.r, back.g, back.b, 0x80);
                         cx.image_part(dest, &mask, source, tint);
                     }
                     cx.list().pop_clip();
-                    icon_room = size.width + 2;
                 }
-                let text = ellipsize(font, text, (bounds.width - icon_room).max(0), row_style);
-                let width = cx.measure(&text, row_style).width;
-                let x = match (column, c.alignment) {
-                    (0, _) | (_, Alignment::Left) => bounds.x + icon_room,
-                    (_, Alignment::Center) => bounds.x + (bounds.width - width) / 2,
-                    (_, Alignment::Right) => bounds.right() - width,
-                };
                 let color = if highlighted && (column == 0 || self.row_select || drop_here) {
                     fore
                 } else {
@@ -1622,7 +1643,7 @@ impl<M: 'static> ListView<M> {
                 );
                 if let Some(picture) = list.get(index) {
                     cx.image(dest, picture);
-                    if highlighted && (self.focused || drop_here) {
+                    if highlighted && (self.focused || drop_here) && self.blend_selected_images {
                         let mask = picture.silhouette().clone();
                         let source = Rect::from_origin_size(Point::default(), mask.size());
                         let tint = Color::new(back.r, back.g, back.b, 0x80);
@@ -1772,7 +1793,7 @@ impl<M: 'static> ListView<M> {
                 && let Some(picture) = list.get(image)
             {
                 cx.image(dest, picture);
-                if highlighted && (self.focused || drop_here) {
+                if highlighted && (self.focused || drop_here) && self.blend_selected_images {
                     let mask = picture.silhouette().clone();
                     let source = Rect::from_origin_size(Point::default(), mask.size());
                     let tint = Color::new(back.r, back.g, back.b, 0x80);

@@ -259,6 +259,7 @@ macro_rules! dialog_app {
                             FileDialogResult::Open { path, .. } => format!("open {path}"),
                             FileDialogResult::Save { path, .. } => format!("save {path}"),
                             FileDialogResult::Cancelled => "cancelled".to_owned(),
+                            FileDialogResult::Failed { message } => format!("failed {message}"),
                         });
                         dialogs.results.push(result);
                         dialogs.file = None;
@@ -275,6 +276,7 @@ macro_rules! dialog_app {
                         dialogs.messages.push(match &result {
                             FolderDialogResult::Folder { path } => format!("folder {path}"),
                             FolderDialogResult::Cancelled => "cancelled".to_owned(),
+                            FolderDialogResult::Failed { message } => format!("failed {message}"),
                         });
                         dialogs.folder_results.push(result);
                         dialogs.folder = None;
@@ -896,7 +898,14 @@ fn open_and_save_control_rects_match_the_xp_captures() {
         } else {
             Msg::ShowOpen
         });
-        let form = h.app().dialogs.file.as_ref().expect("file dialog").form();
+        let form = h
+            .app()
+            .dialogs
+            .file
+            .as_ref()
+            .expect("file dialog")
+            .form()
+            .expect("bevel dialog form");
         assert_open_geometry(&mut h, form, false, save_as);
 
         let mut h = harness::<ClassicDialogs>();
@@ -905,7 +914,14 @@ fn open_and_save_control_rects_match_the_xp_captures() {
         } else {
             Msg::ShowOpen
         });
-        let form = h.app().dialogs.file.as_ref().expect("file dialog").form();
+        let form = h
+            .app()
+            .dialogs
+            .file
+            .as_ref()
+            .expect("file dialog")
+            .form()
+            .expect("bevel dialog form");
         assert_open_geometry(&mut h, form, true, save_as);
     }
 }

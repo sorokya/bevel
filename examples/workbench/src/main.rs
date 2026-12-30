@@ -5456,6 +5456,9 @@ impl Workbench {
             FileDialogResult::Cancelled => {
                 ui[self.status].set_text(2, "File dialog cancelled");
             }
+            FileDialogResult::Failed { message } => {
+                ui[self.status].set_text(2, &message);
+            }
         }
     }
 }

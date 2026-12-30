@@ -205,6 +205,10 @@ pub struct Ui<M> {
     /// Native forms' outer origins on the desktop, in logical pixels, as the platform
     /// reports them. Used to translate drags between a floating tool window and its host.
     pub(crate) form_origins: HashMap<FormId, Point>,
+    #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+    pub(crate) parent_windows: HashMap<FormId, crate::commdlg::native::PickerParent>,
+    #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+    pub(crate) native_pickers: crate::commdlg::native::NativePickerRegistry<M>,
     /// Native forms whose bounds the platform has to apply (a floated pane moved by the
     /// programmatic API or a restored layout).
     pub(crate) window_moves: Vec<FormId>,
@@ -565,6 +569,10 @@ impl<M: Send + 'static> Ui<M> {
             app_timers: SlotMap::with_key(),
             virtual_desktop: true,
             form_origins: HashMap::new(),
+            #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+            parent_windows: HashMap::new(),
+            #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+            native_pickers: Default::default(),
             window_moves: Vec::new(),
             window_commands: Vec::new(),
         }
@@ -618,6 +626,8 @@ impl<M: Send + 'static> Ui<M> {
 
     /// Closes a form. When the last form closes, the app exits.
     pub fn close(&mut self, form: FormId) {
+        #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+        self.close_native_picker_for(form);
         if let Some(form) = self.forms.get_mut(form) {
             form.closed = true;
             self.dirty = true;
@@ -3271,6 +3281,18 @@ impl<M: Send + 'static> Ui<M> {
         Sender::new(self.inbox.clone(), self.proxy.clone())
     }
 
+    /// Replaces the native picker backend (for tests or an app-provided picker).
+    #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+    pub fn set_native_picker(&mut self, picker: Box<dyn crate::commdlg::native::PickerBackend>) {
+        self.native_pickers.backend = Some(picker);
+    }
+
+    /// Restores the default system picker backend.
+    #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+    pub fn clear_native_picker(&mut self) {
+        self.native_pickers.backend = None;
+    }
+
     /// Runs `future` in the background and delivers its output to `update` as a message.
     ///
     /// On desktop the future runs on a thread of its own, so it may block (read a file,
@@ -3528,6 +3550,10 @@ impl<M: Send + 'static> Ui<M> {
 
     /// Asks to close `form`: sends its close message if it has one, otherwise closes it.
     pub(crate) fn request_close(&mut self, id: FormId) {
+        #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+        if self.native_picker_blocks(id) {
+            return;
+        }
         let Some(form) = self.forms.get(id) else {
             return;
         };
@@ -3607,6 +3633,10 @@ impl<M: Send + 'static> Ui<M> {
     /// The modal form that blocks `form`'s input: the innermost one if modal forms are
     /// stacked.
     pub(crate) fn modal_for(&self, form: FormId) -> Option<FormId> {
+        #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+        if self.native_picker_blocks(form) {
+            return Some(form);
+        }
         let modal = self.order.iter().copied().find(|id| {
             *id != form
                 && self
@@ -3667,6 +3697,10 @@ impl<M: Send + 'static> Ui<M> {
             .map(|id| (id, self.forms.get(id).and_then(|f| f.owner)))
             .collect();
         if !closed.is_empty() {
+            #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+            for (id, _) in &closed {
+                self.close_native_picker_for(*id);
+            }
             let closed_forms: HashSet<FormId> = closed.iter().map(|(id, _)| *id).collect();
             let mut removed_widgets = HashSet::new();
             self.widgets.retain(|id, entry| {

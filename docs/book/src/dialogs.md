@@ -101,12 +101,43 @@ match result {
     FileDialogResult::Open { path, .. } => self.open(ui, &path),
     FileDialogResult::Save { path, .. } => self.save(ui, &path),
     FileDialogResult::Cancelled => {}
+    FileDialogResult::Failed { message } => self.status(ui, &message),
 }
 ```
 
 `FileDialog::save` takes the same arguments. The dialog stays alive while the user navigates:
 feed its own messages back by keeping the `FileDialog` value (as the gallery does) and close
 it when the result arrives.
+
+### System file pickers
+
+With the optional `native-dialogs` feature, `FileDialog` and `FolderDialog` use the system's
+own picker when one is available: the Windows common item dialog, macOS
+`NSOpenPanel`/`NSSavePanel`, and the XDG desktop portal on Linux (never GTK). The same
+`FileDialogOptions`, `FileFilter`, `FolderDialogOptions`, `FileDialogResult` and
+`FolderDialogResult` types are used. The picker belongs to the owner window, is modal to it,
+and runs in a bevel task so the window keeps painting and answering the compositor. On macOS
+the panel is created on the main thread as rfd requires.
+
+Titles, start folders, suggested names and filters carry over; `*.ext` patterns become
+extension filters and `*.*` becomes the all-files filter. If the system has no picker (no
+portal running on Linux), on the web, or on a build without the feature, the call falls back
+to bevel's own dialog as before. A second request while one is open is ignored, and an
+answer for a closed form is ignored. On Linux, if the system picker returns cancelled within
+300 ms of opening, bevel treats the portal as unavailable, opens its own dialog instead,
+and skips the system picker for the rest of the session.
+
+`FileDialogResult::Failed { message }` and `FolderDialogResult::Failed { message }` are
+separate from `Cancelled` and show a clear message box for errors such as a chosen path
+that is not valid UTF-8. rfd reports a failed system dialog the same as cancel, so cancel
+and system failure share `Cancelled`. Save asks before overwriting when the system does;
+if the platform did not add a missing filter extension, bevel adds it as before and asks
+before overwriting that resulting name.
+
+`FileDialog::form()` returns `Option<FormId>` (it is `None` for a system picker). Tests never
+open real system pickers: install `bevel::testing::FakePicker` with `Ui::set_native_picker`
+(or `Harness::set_native_picker`) to record requests and answer them. The gallery example
+enables the feature.
 
 ## Folder picker
 
@@ -137,6 +168,7 @@ self.folder = Some(FolderDialog::browse(
 match result {
     FolderDialogResult::Folder { path } => self.set_project_folder(ui, &path),
     FolderDialogResult::Cancelled => {}
+    FolderDialogResult::Failed { message } => self.status(ui, &message),
 }
 ```
 
