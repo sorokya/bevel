@@ -59,19 +59,21 @@ fn load_vista() -> Result<Theme, crate::Error> {
 /// (with `theme-xp`), then Vista (with `theme-vista`). Each entry loads its
 /// [`Theme`] and lists its schemes through [`Theme::schemes`].
 pub fn builtin_themes() -> Vec<BuiltinTheme> {
-    let mut themes = vec![BuiltinTheme {
-        name: "Classic",
-        load: load_classic,
-    }];
-    #[cfg(feature = "theme-xp")]
-    themes.push(BuiltinTheme {
-        name: "XP",
-        load: load_xp,
-    });
-    #[cfg(feature = "theme-vista")]
-    themes.push(BuiltinTheme {
-        name: "Vista",
-        load: load_vista,
-    });
-    themes
+    let themes = [
+        BuiltinTheme {
+            name: "Classic",
+            load: load_classic,
+        },
+        #[cfg(feature = "theme-xp")]
+        BuiltinTheme {
+            name: "XP",
+            load: load_xp,
+        },
+        #[cfg(feature = "theme-vista")]
+        BuiltinTheme {
+            name: "Vista",
+            load: load_vista,
+        },
+    ];
+    themes.to_vec()
 }

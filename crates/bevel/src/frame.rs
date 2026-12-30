@@ -1059,7 +1059,7 @@ pub(crate) fn paint(
 /// `scale` that [`paint`] draws, mapped to device pixels. `None` means the frame is square
 /// (Classic, minimized/maximized, or art with opaque corners) and any previous shape must be
 /// cleared.
-#[cfg(any(target_os = "linux", test))]
+#[cfg(any(target_os = "linux", all(test, feature = "theme-xp")))]
 pub(crate) fn rounded_shape_rectangles(
     theme: &crate::Theme,
     layout: &FrameLayout,
@@ -1163,7 +1163,7 @@ pub(crate) fn rounded_shape_rectangles(
 }
 
 /// Shrinks 9-slice margins the way the draw path does when the destination is too small.
-#[cfg(any(target_os = "linux", test))]
+#[cfg(any(target_os = "linux", all(test, feature = "theme-xp")))]
 fn fitted_margins(near: i32, far: i32, dest: i32, source: i32) -> (i32, i32) {
     let limit = dest.min(source).max(0);
     let far = far.clamp(0, limit);
