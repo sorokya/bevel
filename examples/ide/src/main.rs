@@ -4378,6 +4378,9 @@ impl Ide {
             FileDialogResult::Cancelled => {
                 ui[self.status].set_text(3, "File dialog cancelled");
             }
+            FileDialogResult::Failed { message } => {
+                ui[self.status].set_text(3, &message);
+            }
         }
     }
 
@@ -6294,8 +6297,10 @@ impl Application for Ide {
                 }
             }
             Msg::FileResult(result) => {
-                if let Some(dialog) = self.file.take() {
-                    ui.close(dialog.form());
+                if let Some(dialog) = self.file.take()
+                    && let Some(form) = dialog.form()
+                {
+                    ui.close(form);
                 }
                 self.file_result(result, ui);
             }

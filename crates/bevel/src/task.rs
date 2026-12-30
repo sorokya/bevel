@@ -106,6 +106,32 @@ where
     task
 }
 
+/// Runs `future` on a background thread and ignores its output. Used by native dialogs,
+/// which report their outcome through their own completion queue.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn spawn_detached<F>(future: F) -> Task
+where
+    F: Future<Output = ()> + MaybeSend + 'static,
+{
+    let state = Arc::new(State::default());
+    let task = Task {
+        state: state.clone(),
+    };
+    let run = async move {
+        let abortable = Abortable {
+            future: Box::pin(future),
+            state: state.clone(),
+        };
+        let _ = abortable.await;
+        state.finished.store(true, Ordering::SeqCst);
+    };
+    std::thread::Builder::new()
+        .name("bevel task".into())
+        .spawn(move || pollster::block_on(run))
+        .expect("the OS can start a thread");
+    task
+}
+
 /// A future that ends early, with `None`, once its task is aborted.
 struct Abortable<F> {
     future: Pin<Box<F>>,

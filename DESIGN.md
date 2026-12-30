@@ -26,7 +26,10 @@ Win32/VCL applications**, the kind built with Borland C++ Builder 5 or Visual St
 - Complex text scripts beyond WGL4 (shaping, bidirectional text, CJK, Arabic/Hebrew).
   Basic Unicode plus the WGL4 coverage of the bundled fonts (Western and Central European
   Latin, Greek, Cyrillic and Turkish) only; bevel adds no fonts or scripts and does no bidi.
-- Native OS widgets. Everything is drawn by the library.
+- Native OS widgets. Everything is drawn by the library. Exception: the optional
+  `native-dialogs` feature uses the system's own file and folder pickers (Windows common
+  item dialog, macOS NSOpenPanel/NSSavePanel, Linux XDG desktop portal); every other
+  control stays drawn by bevel.
 - Pixel-exact reproduction of Microsoft artwork. All theme assets are original.
 
 ## 2. Summary of decisions

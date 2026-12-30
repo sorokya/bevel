@@ -9,7 +9,7 @@ publish = false
 workspace = true
 
 [dependencies]
-bevel = { workspace = true, features = ["theme-xp", "theme-vista", "accessibility"] }
+bevel = { workspace = true, features = ["theme-xp", "theme-vista", "accessibility", "native-dialogs"] }
 log = "0.4"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]

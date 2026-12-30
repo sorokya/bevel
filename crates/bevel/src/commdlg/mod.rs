@@ -16,6 +16,8 @@ mod find;
 mod folder;
 pub mod fs;
 mod icons;
+#[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+pub(crate) mod native;
 mod search;
 
 pub use file::{

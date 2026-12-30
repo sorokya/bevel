@@ -26,6 +26,10 @@ theme-vista = []
 # AccessKit wiring (DESIGN.md §11, docs/milestones/M6.md). Opt-in for now (about 3.95 MB
 # native on Linux, and macOS is not wired yet); desktop only, cfg-gated off wasm32.
 accessibility = ["dep:accesskit", "dep:accesskit_unix", "dep:accesskit_windows"]
+# Use the system's own Open/Save and folder pickers (Windows common item dialog, macOS
+# NSOpenPanel/NSSavePanel, XDG desktop portal on Linux). Off, or when no system picker is
+# available, FileDialog and FolderDialog fall back to bevel's own dialogs. Ignored on wasm.
+native-dialogs = ["dep:rfd"]
 
 [lints]
 workspace = true
@@ -51,6 +55,10 @@ winit = { version = "=0.31.0-beta.5", default-features = false, features = ["x11
 # CF_DIB on Windows).
 arboard = { version = "3", default-features = false, features = ["wayland-data-control", "image-data"] }
 pollster = "1"
+# Native Open/Save and folder pickers (optional feature `native-dialogs`). Linux uses the
+# XDG desktop portal only, never GTK; `wayland` passes the parent window through
+# xdg-foreign on Wayland. Pinned because 0.18 needs Rust 1.92 while bevel declares 1.88.
+rfd = { version = "=0.17.2", optional = true, default-features = false, features = ["xdg-portal", "wayland"] }
 # The AccessKit tree/diff core, shared by the per-platform adapters. No serialization
 # features: bevel builds and sends TreeUpdates directly.
 accesskit = { version = "0.25.2", optional = true, default-features = false }

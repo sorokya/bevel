@@ -73,7 +73,7 @@ impl FileFilter {
     }
 
     /// The first pattern's extension without the dot, for Save As.
-    fn extension(&self) -> Option<&str> {
+    pub(crate) fn extension(&self) -> Option<&str> {
         let pattern = self.patterns.first()?;
         let suffix = pattern.strip_prefix("*.")?;
         (!suffix.is_empty() && suffix != "*").then_some(suffix)
@@ -239,10 +239,45 @@ pub enum FileDialogResult {
     },
     /// The dialog was cancelled or closed.
     Cancelled,
+    /// The picker could not give a usable answer (for example a path that is not valid
+    /// Unicode), or the system picker failed. Cancel is separate.
+    Failed {
+        /// A plain message for the user.
+        message: String,
+    },
 }
 
-/// A live Open or Save As dialog.
-pub struct FileDialog<M> {
+/// Fills in the default title, filter and localized All files label, matching what the
+/// bevel dialog has always shown. Shared by the system picker and the fallback dialog.
+fn prepare_file_options(
+    strings: &crate::strings::Strings,
+    mode: FileDialogMode,
+    mut options: FileDialogOptions,
+) -> FileDialogOptions {
+    let file_strings = &strings.file_dialog;
+    if options.filters.is_empty() {
+        options.filters = vec![FileFilter::new(file_strings.all_files.as_ref(), ["*.*"])];
+    } else if file_strings.all_files.as_ref() != crate::strings::DEFAULT_FILE_FILTER {
+        for filter in &mut options.filters {
+            if filter.label == crate::strings::DEFAULT_FILE_FILTER {
+                filter.label = file_strings.all_files.as_ref().to_owned();
+            }
+        }
+    }
+    if options.filter_index >= options.filters.len() {
+        options.filter_index = 0;
+    }
+    if options.title.is_empty() {
+        options.title = match mode {
+            FileDialogMode::Open => file_strings.open.as_ref().to_owned(),
+            FileDialogMode::Save => file_strings.save_as.as_ref().to_owned(),
+        };
+    }
+    options
+}
+
+/// The bevel-drawn Open or Save As dialog.
+struct BevelFileDialog<M> {
     form: FormId,
     mode: FileDialogMode,
     fs: Box<dyn FileSystem>,
@@ -264,77 +299,19 @@ pub struct FileDialog<M> {
     result: Rc<dyn Fn(FileDialogResult) -> M>,
 }
 
-impl<M: Send + Clone + 'static> FileDialog<M> {
-    /// Shows an Open dialog over `owner`. `message` maps the dialog's user actions to the
-    /// app's messages; `result` produces the typed result message when the dialog ends.
-    pub fn open(
-        ui: &mut Ui<M>,
-        owner: FormId,
-        options: FileDialogOptions,
-        fs: Box<dyn FileSystem>,
-        message: fn(FileDialogAction) -> M,
-        result: impl Fn(FileDialogResult) -> M + 'static,
-    ) -> Self {
-        Self::show(
-            ui,
-            owner,
-            FileDialogMode::Open,
-            options,
-            fs,
-            message,
-            result,
-        )
-    }
-
-    /// Shows a Save As dialog over `owner`.
-    pub fn save(
-        ui: &mut Ui<M>,
-        owner: FormId,
-        options: FileDialogOptions,
-        fs: Box<dyn FileSystem>,
-        message: fn(FileDialogAction) -> M,
-        result: impl Fn(FileDialogResult) -> M + 'static,
-    ) -> Self {
-        Self::show(
-            ui,
-            owner,
-            FileDialogMode::Save,
-            options,
-            fs,
-            message,
-            result,
-        )
-    }
-
+impl<M: Send + Clone + 'static> BevelFileDialog<M> {
     fn show(
         ui: &mut Ui<M>,
         owner: FormId,
         mode: FileDialogMode,
-        mut options: FileDialogOptions,
+        options: FileDialogOptions,
         fs: Box<dyn FileSystem>,
         message: fn(FileDialogAction) -> M,
         result: impl Fn(FileDialogResult) -> M + 'static,
     ) -> Self {
+        let options = prepare_file_options(&ui.strings, mode, options);
         let strings = ui.strings.clone();
         let file_strings = strings.file_dialog.clone();
-        if options.filters.is_empty() {
-            options.filters = vec![FileFilter::new(file_strings.all_files.as_ref(), ["*.*"])];
-        } else if file_strings.all_files.as_ref() != crate::strings::DEFAULT_FILE_FILTER {
-            for filter in &mut options.filters {
-                if filter.label == crate::strings::DEFAULT_FILE_FILTER {
-                    filter.label = file_strings.all_files.as_ref().to_owned();
-                }
-            }
-        }
-        if options.filter_index >= options.filters.len() {
-            options.filter_index = 0;
-        }
-        if options.title.is_empty() {
-            options.title = match mode {
-                FileDialogMode::Open => file_strings.open.as_ref().to_owned(),
-                FileDialogMode::Save => file_strings.save_as.as_ref().to_owned(),
-            };
-        }
         let places = fs.places();
         let cwd = options
             .initial_dir
@@ -983,6 +960,166 @@ impl<M: Send + Clone + 'static> FileDialog<M> {
             return path;
         };
         format!("{path}.{extension}")
+    }
+}
+
+/// A live Open or Save As dialog.
+///
+/// With the `native-dialogs` feature this uses the system's own picker when one is available
+/// and falls back to bevel's drawn dialog on the web, in tests and when no system picker is
+/// running. The options and result types are the same either way.
+pub struct FileDialog<M> {
+    inner: FileDialogInner<M>,
+}
+
+enum FileDialogInner<M> {
+    Bevel(Box<BevelFileDialog<M>>),
+    #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+    Native(crate::commdlg::native::NativeFileDialog<M>),
+}
+
+impl<M: Send + Clone + 'static> FileDialog<M> {
+    /// Shows an Open dialog over `owner`. `message` maps the dialog's user actions to the
+    /// app's messages; `result` produces the typed result message when the dialog ends.
+    pub fn open(
+        ui: &mut Ui<M>,
+        owner: FormId,
+        options: FileDialogOptions,
+        fs: Box<dyn FileSystem>,
+        message: fn(FileDialogAction) -> M,
+        result: impl Fn(FileDialogResult) -> M + 'static,
+    ) -> Self {
+        Self::show_dialog(
+            ui,
+            owner,
+            FileDialogMode::Open,
+            options,
+            fs,
+            message,
+            result,
+        )
+    }
+
+    /// Shows a Save As dialog over `owner`.
+    pub fn save(
+        ui: &mut Ui<M>,
+        owner: FormId,
+        options: FileDialogOptions,
+        fs: Box<dyn FileSystem>,
+        message: fn(FileDialogAction) -> M,
+        result: impl Fn(FileDialogResult) -> M + 'static,
+    ) -> Self {
+        Self::show_dialog(
+            ui,
+            owner,
+            FileDialogMode::Save,
+            options,
+            fs,
+            message,
+            result,
+        )
+    }
+
+    fn show_dialog(
+        ui: &mut Ui<M>,
+        owner: FormId,
+        mode: FileDialogMode,
+        options: FileDialogOptions,
+        fs: Box<dyn FileSystem>,
+        message: fn(FileDialogAction) -> M,
+        result: impl Fn(FileDialogResult) -> M + 'static,
+    ) -> Self {
+        #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+        if ui.native_picker_available(owner) {
+            let options = prepare_file_options(&ui.strings, mode, options);
+            let native = ui
+                .start_native_file_picker(owner, mode, options, message, result)
+                .expect("the native picker was available");
+            return Self {
+                inner: FileDialogInner::Native(native),
+            };
+        }
+        let bevel = BevelFileDialog::show(ui, owner, mode, options, fs, message, result);
+        Self {
+            inner: FileDialogInner::Bevel(Box::new(bevel)),
+        }
+    }
+
+    /// The dialog's form, when bevel owns the dialog. `None` for a system picker.
+    pub fn form(&self) -> Option<FormId> {
+        match &self.inner {
+            FileDialogInner::Bevel(dialog) => Some(dialog.form()),
+            #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+            FileDialogInner::Native(_) => None,
+        }
+    }
+
+    /// Whether this is a system picker rather than bevel's own dialog.
+    pub fn is_native(&self) -> bool {
+        match &self.inner {
+            FileDialogInner::Bevel(_) => false,
+            #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+            FileDialogInner::Native(_) => true,
+        }
+    }
+
+    /// The folder the dialog is showing (the starting folder for a system picker).
+    pub fn directory(&self) -> &str {
+        match &self.inner {
+            FileDialogInner::Bevel(dialog) => dialog.directory(),
+            #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+            FileDialogInner::Native(dialog) => &dialog.directory,
+        }
+    }
+
+    /// Applies a user action. The app forwards [`FileDialogAction`] values here; the dialog
+    /// updates its widgets, and sends the typed result when the user accepts or cancels.
+    pub fn handle(&mut self, action: FileDialogAction, ui: &mut Ui<M>) {
+        match &mut self.inner {
+            FileDialogInner::Bevel(dialog) => dialog.handle(action, ui),
+            #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+            FileDialogInner::Native(dialog) => {
+                if let FileDialogAction::Overwrite(yes) = action {
+                    ui.resolve_native_overwrite(&dialog.state, yes);
+                }
+            }
+        }
+    }
+
+    /// The entries the list is showing, in display order.
+    pub fn visible_entries(&self) -> &[FileEntry] {
+        match &self.inner {
+            FileDialogInner::Bevel(dialog) => dialog.visible_entries(),
+            #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+            FileDialogInner::Native(_) => &[],
+        }
+    }
+
+    /// The chosen Files of type index.
+    pub fn filter_index(&self) -> usize {
+        match &self.inner {
+            FileDialogInner::Bevel(dialog) => dialog.filter_index(),
+            #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+            FileDialogInner::Native(dialog) => dialog.filter_index,
+        }
+    }
+
+    /// The current list view style.
+    pub fn view(&self) -> FileView {
+        match &self.inner {
+            FileDialogInner::Bevel(dialog) => dialog.view(),
+            #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+            FileDialogInner::Native(dialog) => dialog.view,
+        }
+    }
+
+    /// Puts the keyboard focus in the File name box.
+    pub fn focus_name(&self, ui: &mut Ui<M>) {
+        match &self.inner {
+            FileDialogInner::Bevel(dialog) => dialog.focus_name(ui),
+            #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+            FileDialogInner::Native(_) => {}
+        }
     }
 }
 

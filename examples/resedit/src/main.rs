@@ -1670,6 +1670,7 @@ impl ResourceEditor {
                 }
             }
             FileDialogResult::Cancelled => self.message = "File dialog cancelled".to_owned(),
+            FileDialogResult::Failed { message } => self.message = message,
         }
         self.sync(ui);
     }

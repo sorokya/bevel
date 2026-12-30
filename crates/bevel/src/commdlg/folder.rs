@@ -120,10 +120,16 @@ pub enum FolderDialogResult {
     },
     /// The dialog was cancelled or closed.
     Cancelled,
+    /// The picker could not give a usable answer (for example a path that is not valid
+    /// Unicode), or the system picker failed. Cancel is separate.
+    Failed {
+        /// A plain message for the user.
+        message: String,
+    },
 }
 
-/// A live Browse for Folder dialog.
-pub struct FolderDialog<M> {
+/// The bevel-drawn Browse for Folder dialog.
+struct BevelFolderDialog<M> {
     form: FormId,
     fs: Box<dyn FileSystem>,
     cwd: String,
@@ -138,7 +144,7 @@ pub struct FolderDialog<M> {
     result: Rc<dyn Fn(FolderDialogResult) -> M>,
 }
 
-impl<M: Send + Clone + 'static> FolderDialog<M> {
+impl<M: Send + Clone + 'static> BevelFolderDialog<M> {
     /// Shows a folder picker over `owner`. `message` maps the dialog's user actions to the
     /// app's messages; `result` produces the typed result message when the dialog ends.
     pub fn browse(
@@ -555,6 +561,116 @@ impl<M: Send + Clone + 'static> FolderDialog<M> {
                     list.select(Some(row));
                 }
             }
+        }
+    }
+}
+
+/// A live Browse for Folder dialog.
+///
+/// With the `native-dialogs` feature this uses the system's own folder picker when one is
+/// available and falls back to bevel's drawn dialog on the web, in tests and when no system
+/// picker is running. The options and result types are the same either way.
+pub struct FolderDialog<M> {
+    inner: FolderDialogInner<M>,
+}
+
+enum FolderDialogInner<M> {
+    Bevel(Box<BevelFolderDialog<M>>),
+    #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+    Native(crate::commdlg::native::NativeFolderDialog),
+}
+
+impl<M: Send + Clone + 'static> FolderDialog<M> {
+    /// Shows a folder picker over `owner`. `message` maps the dialog's user actions to the
+    /// app's messages; `result` produces the typed result message when the dialog ends.
+    pub fn browse(
+        ui: &mut Ui<M>,
+        owner: FormId,
+        options: FolderDialogOptions,
+        fs: Box<dyn FileSystem>,
+        message: fn(FolderDialogAction) -> M,
+        result: impl Fn(FolderDialogResult) -> M + 'static,
+    ) -> Self {
+        #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+        if ui.native_picker_available(owner) {
+            let mut options = options;
+            if options.title.is_empty() {
+                options.title = ui.strings.file_dialog.browse_folder.as_ref().to_owned();
+            }
+            let native = ui
+                .start_native_folder_picker(owner, options, message, result)
+                .expect("the native picker was available");
+            return Self {
+                inner: FolderDialogInner::Native(native),
+            };
+        }
+        let bevel = BevelFolderDialog::browse(ui, owner, options, fs, message, result);
+        Self {
+            inner: FolderDialogInner::Bevel(Box::new(bevel)),
+        }
+    }
+
+    /// The dialog's form, when bevel owns the dialog. `None` for a system picker.
+    pub fn form(&self) -> Option<FormId> {
+        match &self.inner {
+            FolderDialogInner::Bevel(dialog) => Some(dialog.form()),
+            #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+            FolderDialogInner::Native(_) => None,
+        }
+    }
+
+    /// Whether this is a system picker rather than bevel's own dialog.
+    pub fn is_native(&self) -> bool {
+        match &self.inner {
+            FolderDialogInner::Bevel(_) => false,
+            #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+            FolderDialogInner::Native(_) => true,
+        }
+    }
+
+    /// The folder the dialog is showing (the starting folder for a system picker).
+    pub fn directory(&self) -> &str {
+        match &self.inner {
+            FolderDialogInner::Bevel(dialog) => dialog.directory(),
+            #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+            FolderDialogInner::Native(dialog) => &dialog.directory,
+        }
+    }
+
+    /// The folder entries the list is showing, in display order.
+    pub fn visible_entries(&self) -> &[FileEntry] {
+        match &self.inner {
+            FolderDialogInner::Bevel(dialog) => dialog.visible_entries(),
+            #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+            FolderDialogInner::Native(_) => &[],
+        }
+    }
+
+    /// The current list view style.
+    pub fn view(&self) -> FileView {
+        match &self.inner {
+            FolderDialogInner::Bevel(dialog) => dialog.view(),
+            #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+            FolderDialogInner::Native(dialog) => dialog.view,
+        }
+    }
+
+    /// Puts the keyboard focus in the folder list.
+    pub fn focus_list(&self, ui: &mut Ui<M>) {
+        match &self.inner {
+            FolderDialogInner::Bevel(dialog) => dialog.focus_list(ui),
+            #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+            FolderDialogInner::Native(_) => {}
+        }
+    }
+
+    /// Applies a user action. The app forwards [`FolderDialogAction`] values here; the dialog
+    /// updates its widgets and sends the typed result when the user accepts or cancels.
+    pub fn handle(&mut self, action: FolderDialogAction, ui: &mut Ui<M>) {
+        match &mut self.inner {
+            FolderDialogInner::Bevel(dialog) => dialog.handle(action, ui),
+            #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+            FolderDialogInner::Native(_) => {}
         }
     }
 }

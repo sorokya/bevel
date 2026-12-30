@@ -13,6 +13,12 @@
 //! [repository](https://github.com/sorokya/bevel) for the design, the progress and the
 //! [book](https://github.com/sorokya/bevel/tree/master/docs/book).
 //!
+//! The optional `native-dialogs` feature makes [`FileDialog`] and [`FolderDialog`] use the
+//! system's own pickers: the Windows common item dialog, macOS `NSOpenPanel`/`NSSavePanel`,
+//! and the XDG desktop portal on Linux (never GTK). When the feature is off, on the web, in
+//! tests, or when no system picker is running, they fall back to bevel's own dialogs with
+//! the same options and result types.
+//!
 //! ## A minimal app
 //!
 //! ```no_run
@@ -338,6 +344,10 @@ pub use color_dialog::ColorDialog;
 pub use command_bar::CommandBarStyle;
 #[cfg(not(target_arch = "wasm32"))]
 pub use commdlg::StdFileSystem;
+#[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+pub use commdlg::native::{
+    FakePicker, PickerBackend, PickerFuture, PickerOutcome, PickerParent, PickerRequest,
+};
 pub use commdlg::{
     FileDialog, FileDialogAction, FileDialogMode, FileDialogOptions, FileDialogResult, FileEntry,
     FileFilter, FileSystem, FileView, FindAction, FindDialog, FindDialogOptions, FindDirection,
@@ -408,6 +418,8 @@ pub use widgets::{
 /// Testing apps without a display: simulated input and snapshot tests.
 #[cfg(not(target_arch = "wasm32"))]
 pub mod testing {
+    #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+    pub use crate::commdlg::native::FakePicker;
     pub use crate::platform::headless::{Harness, Image, command_modifiers};
     pub use crate::theme::coverage::record_requests;
 }
