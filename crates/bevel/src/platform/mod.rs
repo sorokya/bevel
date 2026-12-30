@@ -434,7 +434,7 @@ impl Host {
             right_press_origin: None,
             right_dragged: false,
             held: input::MouseButtons::default(),
-            control_click_context_menu: cfg!(target_os = "macos"),
+            control_click_context_menu: crate::is_macos(),
             control_click: false,
             animating: false,
             last_frame: None,
@@ -460,7 +460,7 @@ impl Host {
     /// window, see the `SurfaceResized` handler). Only bevel's caption buttons maximize a
     /// borderless window there, so bevel keeps track itself.
     fn is_maximized(&self) -> bool {
-        if cfg!(target_os = "macos") {
+        if crate::is_macos() {
             self.maximized.is_some()
         } else {
             self.window.is_maximized()
@@ -3222,7 +3222,7 @@ impl<A: Application> Runner<A> {
                     self.minimize_dock_children(id, true);
                 }
                 CaptionButton::Maximize => {
-                    if cfg!(target_os = "macos") {
+                    if crate::is_macos() {
                         let position = window.outer_position().unwrap_or_default();
                         host.maximized = Some((position, window.surface_size()));
                     }

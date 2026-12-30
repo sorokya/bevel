@@ -98,8 +98,8 @@ impl Modifiers {
     };
 
     /// The platform's command modifier alone: Command on macOS, Ctrl elsewhere.
-    pub const fn command_modifier() -> Self {
-        if cfg!(target_os = "macos") {
+    pub fn command_modifier() -> Self {
+        if crate::is_macos() {
             Modifiers {
                 shift: false,
                 ctrl: false,
@@ -113,7 +113,7 @@ impl Modifiers {
 
     /// The modifier for editing shortcuts: Command on macOS, Ctrl elsewhere.
     pub fn command(&self) -> bool {
-        if cfg!(target_os = "macos") {
+        if crate::is_macos() {
             self.logo
         } else {
             self.ctrl
@@ -122,7 +122,7 @@ impl Modifiers {
 
     /// The modifier that moves by words: Option on macOS, Ctrl elsewhere.
     pub(crate) fn word(&self) -> bool {
-        if cfg!(target_os = "macos") {
+        if crate::is_macos() {
             self.alt
         } else {
             self.ctrl
@@ -444,7 +444,7 @@ pub(crate) fn types_text(modifiers: Modifiers) -> bool {
     match (modifiers.ctrl, modifiers.alt) {
         (false, false) | (true, true) => true,
         (true, false) => false,
-        (false, true) => cfg!(target_os = "macos"),
+        (false, true) => crate::is_macos(),
     }
 }
 
@@ -543,7 +543,7 @@ mod tests {
             alt: true,
             ..Modifiers::NONE
         }));
-        assert_eq!(types_text(Modifiers::ALT), cfg!(target_os = "macos"));
+        assert_eq!(types_text(Modifiers::ALT), crate::is_macos());
     }
 
     #[test]

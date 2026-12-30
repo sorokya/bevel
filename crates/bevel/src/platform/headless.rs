@@ -24,14 +24,7 @@ use crate::{
 /// copy, cut, paste, undo, Grid's duplicate-row shortcut, ...). Shortcuts that stay Ctrl
 /// on macOS (Ctrl+Tab, Ctrl+click, Ctrl+Space, ...) use [`Modifiers::CTRL`] directly.
 pub fn command_modifiers() -> Modifiers {
-    if cfg!(target_os = "macos") {
-        Modifiers {
-            logo: true,
-            ..Modifiers::NONE
-        }
-    } else {
-        Modifiers::CTRL
-    }
+    Modifiers::command_modifier()
 }
 
 /// Runs an [`Application`] in memory: its forms are virtual windows on an in-memory desktop

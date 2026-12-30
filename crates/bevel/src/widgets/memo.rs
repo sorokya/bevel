@@ -3866,7 +3866,7 @@ impl<M: 'static> Memo<M> {
     fn edit_key(&mut self, event: &KeyEvent, cx: &mut EventCx<'_, M>) -> bool {
         let m = event.modifiers;
         let extend = m.shift;
-        let mac_line = cfg!(target_os = "macos") && m.logo;
+        let mac_line = crate::is_macos() && m.logo;
         let before = (self.text.caret(), self.text.selection());
         // Code insight gets its own keys first while its popup is open.
         if event.key == Key::Escape {
@@ -5274,7 +5274,7 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
 
     fn key(&mut self, event: &KeyEvent, cx: &mut EventCx<'_, M>) -> bool {
         if matches!(event.key, Key::Control | Key::Super) {
-            let command = if cfg!(target_os = "macos") {
+            let command = if crate::is_macos() {
                 event.key == Key::Super
             } else {
                 event.key == Key::Control
