@@ -277,7 +277,7 @@ fn prepare_file_options(
 }
 
 /// The bevel-drawn Open or Save As dialog.
-struct BevelFileDialog<M> {
+pub(crate) struct BevelFileDialog<M> {
     form: FormId,
     mode: FileDialogMode,
     fs: Box<dyn FileSystem>,
@@ -300,7 +300,7 @@ struct BevelFileDialog<M> {
 }
 
 impl<M: Send + Clone + 'static> BevelFileDialog<M> {
-    fn show(
+    pub(super) fn show(
         ui: &mut Ui<M>,
         owner: FormId,
         mode: FileDialogMode,
@@ -1032,8 +1032,22 @@ impl<M: Send + Clone + 'static> FileDialog<M> {
         #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
         if ui.native_picker_available(owner) {
             let options = prepare_file_options(&ui.strings, mode, options);
+            let result: Rc<dyn Fn(FileDialogResult) -> M> = Rc::new(result);
+            let factory_options = options.clone();
+            let factory_result = result.clone();
+            let fallback = Box::new(move |ui: &mut Ui<M>| {
+                BevelFileDialog::show(
+                    ui,
+                    owner,
+                    mode,
+                    factory_options,
+                    fs,
+                    message,
+                    move |result_value| factory_result(result_value),
+                )
+            });
             let native = ui
-                .start_native_file_picker(owner, mode, options, message, result)
+                .start_native_file_picker(owner, mode, options, result, fallback, message)
                 .expect("the native picker was available");
             return Self {
                 inner: FileDialogInner::Native(native),
@@ -1050,7 +1064,12 @@ impl<M: Send + Clone + 'static> FileDialog<M> {
         match &self.inner {
             FileDialogInner::Bevel(dialog) => Some(dialog.form()),
             #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
-            FileDialogInner::Native(_) => None,
+            FileDialogInner::Native(dialog) => dialog
+                .state
+                .borrow()
+                .fallback
+                .as_ref()
+                .map(BevelFileDialog::form),
         }
     }
 
@@ -1059,7 +1078,7 @@ impl<M: Send + Clone + 'static> FileDialog<M> {
         match &self.inner {
             FileDialogInner::Bevel(_) => false,
             #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
-            FileDialogInner::Native(_) => true,
+            FileDialogInner::Native(dialog) => dialog.state.borrow().fallback.is_none(),
         }
     }
 
@@ -1079,7 +1098,23 @@ impl<M: Send + Clone + 'static> FileDialog<M> {
             FileDialogInner::Bevel(dialog) => dialog.handle(action, ui),
             #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
             FileDialogInner::Native(dialog) => {
-                if let FileDialogAction::Overwrite(yes) = action {
+                if dialog.state.borrow().fallback.is_some() {
+                    if let Some(fallback) = dialog.state.borrow_mut().fallback.as_mut() {
+                        fallback.handle(action, ui);
+                    }
+                    let update = dialog.state.borrow().fallback.as_ref().map(|fallback| {
+                        (
+                            fallback.directory().to_owned(),
+                            fallback.filter_index(),
+                            fallback.view(),
+                        )
+                    });
+                    if let Some((directory, filter_index, view)) = update {
+                        dialog.directory = directory;
+                        dialog.filter_index = filter_index;
+                        dialog.view = view;
+                    }
+                } else if let FileDialogAction::Overwrite(yes) = action {
                     ui.resolve_native_overwrite(&dialog.state, yes);
                 }
             }
@@ -1118,7 +1153,11 @@ impl<M: Send + Clone + 'static> FileDialog<M> {
         match &self.inner {
             FileDialogInner::Bevel(dialog) => dialog.focus_name(ui),
             #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
-            FileDialogInner::Native(_) => {}
+            FileDialogInner::Native(dialog) => {
+                if let Some(fallback) = dialog.state.borrow().fallback.as_ref() {
+                    fallback.focus_name(ui);
+                }
+            }
         }
     }
 }

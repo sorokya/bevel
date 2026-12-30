@@ -14,6 +14,7 @@ use std::{
     rc::Rc,
     sync::{Arc, Mutex},
     task::{Context, Poll, Waker},
+    time::Duration,
 };
 
 use crate::{
@@ -24,7 +25,8 @@ use crate::{
 
 use super::{
     FileDialogAction, FileDialogMode, FileDialogOptions, FileDialogResult, FileFilter,
-    FolderDialogAction, FolderDialogOptions, FolderDialogResult,
+    FolderDialogAction, FolderDialogOptions, FolderDialogResult, file::BevelFileDialog,
+    folder::BevelFolderDialog,
 };
 
 /// The parent window a system picker belongs to.
@@ -444,15 +446,75 @@ fn portal_available() -> bool {
     for dir in data_dirs.split(':').filter(|dir| !dir.is_empty()) {
         candidates.push(Path::new(dir).join("xdg-desktop-portal/portals"));
     }
-    candidates.into_iter().any(|dir| {
-        std::fs::read_dir(dir).is_ok_and(|mut entries| {
-            entries.any(|entry| {
-                entry.ok().is_some_and(|entry| {
-                    entry.path().extension().is_some_and(|ext| ext == "portal")
-                })
-            })
-        })
+    portal_available_in_dirs(&candidates)
+}
+
+/// Whether any of `dirs` holds a `.portal` file whose `[portal]` section lists the
+/// `org.freedesktop.impl.portal.FileChooser` interface. Kept free of environment lookups so
+/// it can be tested with temporary folders.
+#[cfg(any(
+    target_os = "linux",
+    target_os = "freebsd",
+    target_os = "dragonfly",
+    target_os = "netbsd",
+    target_os = "openbsd"
+))]
+fn portal_available_in_dirs(dirs: &[PathBuf]) -> bool {
+    dirs.iter().any(|dir| portal_dir_has_file_chooser(dir))
+}
+
+#[cfg(any(
+    target_os = "linux",
+    target_os = "freebsd",
+    target_os = "dragonfly",
+    target_os = "netbsd",
+    target_os = "openbsd"
+))]
+fn portal_dir_has_file_chooser(dir: &Path) -> bool {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return false;
+    };
+    entries.filter_map(Result::ok).any(|entry| {
+        let path = entry.path();
+        path.extension().is_some_and(|ext| ext == "portal") && portal_file_has_file_chooser(&path)
     })
+}
+
+#[cfg(any(
+    target_os = "linux",
+    target_os = "freebsd",
+    target_os = "dragonfly",
+    target_os = "netbsd",
+    target_os = "openbsd"
+))]
+fn portal_file_has_file_chooser(path: &Path) -> bool {
+    use std::io::Read;
+    const MAX_PORTAL_BYTES: u64 = 64 * 1024;
+    let Ok(file) = std::fs::File::open(path) else {
+        return false;
+    };
+    let mut bytes = Vec::new();
+    if file.take(MAX_PORTAL_BYTES).read_to_end(&mut bytes).is_err() {
+        return false;
+    }
+    let text = String::from_utf8_lossy(&bytes);
+    let mut in_portal = false;
+    for line in text.lines() {
+        let line = line.trim();
+        if line.starts_with('[') && line.ends_with(']') {
+            in_portal = line == "[portal]";
+            continue;
+        }
+        if in_portal
+            && let Some((key, value)) = line.split_once('=')
+            && key.trim() == "Interfaces"
+        {
+            return value
+                .split(';')
+                .any(|interface| interface.trim() == "org.freedesktop.impl.portal.FileChooser");
+        }
+    }
+    false
 }
 
 pub(crate) struct NativeFileState<M> {
@@ -461,6 +523,9 @@ pub(crate) struct NativeFileState<M> {
     pub(crate) options: FileDialogOptions,
     pub(crate) pending: Option<FileDialogResult>,
     pub(crate) finished: bool,
+    pub(crate) started: web_time::Instant,
+    pub(crate) fallback_factory: Option<Box<dyn FnOnce(&mut Ui<M>) -> BevelFileDialog<M>>>,
+    pub(crate) fallback: Option<BevelFileDialog<M>>,
     pub(crate) message: fn(FileDialogAction) -> M,
     pub(crate) result: Rc<dyn Fn(FileDialogResult) -> M>,
 }
@@ -469,6 +534,9 @@ pub(crate) struct NativeFolderState<M> {
     pub(crate) token: u64,
     pub(crate) owner: FormId,
     pub(crate) finished: bool,
+    pub(crate) started: web_time::Instant,
+    pub(crate) fallback_factory: Option<Box<dyn FnOnce(&mut Ui<M>) -> BevelFolderDialog<M>>>,
+    pub(crate) fallback: Option<BevelFolderDialog<M>>,
     pub(crate) message: fn(FolderDialogAction) -> M,
     pub(crate) result: Rc<dyn Fn(FolderDialogResult) -> M>,
 }
@@ -500,6 +568,9 @@ pub(crate) struct NativePickerRegistry<M> {
     active: Option<ActivePicker<M>>,
     completions: Arc<Mutex<Vec<(u64, PickerOutcome)>>>,
     pub(crate) backend: Option<Box<dyn PickerBackend>>,
+    /// Linux: a picker returned cancelled almost immediately, so the portal is unusable.
+    /// Later requests go straight to bevel's own dialog for the rest of the session.
+    pub(crate) linux_picker_broken: bool,
 }
 
 impl<M> Default for NativePickerRegistry<M> {
@@ -509,6 +580,7 @@ impl<M> Default for NativePickerRegistry<M> {
             active: None,
             completions: Arc::new(Mutex::new(Vec::new())),
             backend: None,
+            linux_picker_broken: false,
         }
     }
 }
@@ -540,7 +612,8 @@ impl<M> Clone for NativeFileDialog<M> {
 }
 
 /// A native folder dialog handle kept by [`FolderDialog`](super::FolderDialog).
-pub(crate) struct NativeFolderDialog {
+pub(crate) struct NativeFolderDialog<M> {
+    pub(crate) state: Rc<RefCell<NativeFolderState<M>>>,
     pub(crate) directory: String,
     pub(crate) view: crate::FileView,
 }
@@ -551,6 +624,10 @@ impl<M: Send + 'static> Ui<M> {
     }
 
     pub(crate) fn native_picker_available(&self, owner: FormId) -> bool {
+        #[cfg(target_os = "linux")]
+        if self.native_pickers.linux_picker_broken {
+            return false;
+        }
         let parent = self.native_parent(owner);
         match &self.native_pickers.backend {
             Some(backend) => backend.available(),
@@ -667,6 +744,12 @@ impl<M: Send + 'static> Ui<M> {
         }
     }
 
+    #[cfg(target_os = "linux")]
+    fn quick_cancel_needs_fallback(&self, started: web_time::Instant) -> bool {
+        const QUICK_CANCEL: Duration = Duration::from_millis(300);
+        self.now().saturating_duration_since(started) < QUICK_CANCEL
+    }
+
     fn handle_native_file_outcome(
         &mut self,
         token: u64,
@@ -676,6 +759,28 @@ impl<M: Send + 'static> Ui<M> {
     ) {
         match outcome {
             PickerOutcome::Cancelled => {
+                #[cfg(target_os = "linux")]
+                if self.quick_cancel_needs_fallback(state.borrow().started) {
+                    self.native_pickers.linux_picker_broken = true;
+                    let factory = {
+                        let mut file_state = state.borrow_mut();
+                        file_state.finished = true;
+                        file_state.fallback_factory.take()
+                    };
+                    if self
+                        .native_pickers
+                        .active
+                        .as_ref()
+                        .is_some_and(|active| active.token == token)
+                    {
+                        self.native_pickers.active = None;
+                    }
+                    if let Some(factory) = factory {
+                        let bevel = factory(self);
+                        state.borrow_mut().fallback = Some(bevel);
+                    }
+                    return;
+                }
                 self.finish_native_file(token, &state, FileDialogResult::Cancelled);
             }
             PickerOutcome::Failed(message) => {
@@ -789,6 +894,28 @@ impl<M: Send + 'static> Ui<M> {
         let owner = state.borrow().owner;
         match outcome {
             PickerOutcome::Cancelled => {
+                #[cfg(target_os = "linux")]
+                if self.quick_cancel_needs_fallback(state.borrow().started) {
+                    self.native_pickers.linux_picker_broken = true;
+                    let factory = {
+                        let mut folder_state = state.borrow_mut();
+                        folder_state.finished = true;
+                        folder_state.fallback_factory.take()
+                    };
+                    if self
+                        .native_pickers
+                        .active
+                        .as_ref()
+                        .is_some_and(|active| active.token == token)
+                    {
+                        self.native_pickers.active = None;
+                    }
+                    if let Some(factory) = factory {
+                        let bevel = factory(self);
+                        state.borrow_mut().fallback = Some(bevel);
+                    }
+                    return;
+                }
                 self.finish_native_folder(token, &state, FolderDialogResult::Cancelled);
             }
             PickerOutcome::Failed(message) => {
@@ -942,8 +1069,9 @@ impl<M: Send + 'static> Ui<M> {
         owner: FormId,
         mode: FileDialogMode,
         options: FileDialogOptions,
+        result: Rc<dyn Fn(FileDialogResult) -> M>,
+        fallback_factory: Box<dyn FnOnce(&mut Ui<M>) -> BevelFileDialog<M>>,
         message: fn(FileDialogAction) -> M,
-        result: impl Fn(FileDialogResult) -> M + 'static,
     ) -> Option<NativeFileDialog<M>> {
         if !self.native_picker_available(owner) {
             return None;
@@ -957,8 +1085,11 @@ impl<M: Send + 'static> Ui<M> {
             options: options.clone(),
             pending: None,
             finished: false,
+            started: self.now(),
+            fallback_factory: Some(fallback_factory),
+            fallback: None,
             message,
-            result: Rc::new(result),
+            result,
         }));
         if self.native_pickers.active.is_some() {
             // Only one system picker at a time. The active one stays; this inert handle
@@ -988,9 +1119,10 @@ impl<M: Send + 'static> Ui<M> {
         &mut self,
         owner: FormId,
         options: FolderDialogOptions,
+        result: Rc<dyn Fn(FolderDialogResult) -> M>,
+        fallback_factory: Box<dyn FnOnce(&mut Ui<M>) -> BevelFolderDialog<M>>,
         message: fn(FolderDialogAction) -> M,
-        result: impl Fn(FolderDialogResult) -> M + 'static,
-    ) -> Option<NativeFolderDialog> {
+    ) -> Option<NativeFolderDialog<M>> {
         if !self.native_picker_available(owner) {
             return None;
         }
@@ -1000,19 +1132,30 @@ impl<M: Send + 'static> Ui<M> {
             token: 0,
             owner,
             finished: false,
+            started: self.now(),
+            fallback_factory: Some(fallback_factory),
+            fallback: None,
             message,
-            result: Rc::new(result),
+            result,
         }));
         if self.native_pickers.active.is_some() {
             state.borrow_mut().finished = true;
-            return Some(NativeFolderDialog { directory, view });
+            return Some(NativeFolderDialog {
+                state,
+                directory,
+                view,
+            });
         }
         self.spawn_picker(
             owner,
             PickerRequest::Folder(options),
             NativePickerState::Folder(state.clone()),
         );
-        Some(NativeFolderDialog { directory, view })
+        Some(NativeFolderDialog {
+            state,
+            directory,
+            view,
+        })
     }
 }
 
@@ -1064,6 +1207,88 @@ fn infer_filter_index(path: &str, options: &FileDialogOptions) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(any(
+        target_os = "linux",
+        target_os = "freebsd",
+        target_os = "dragonfly",
+        target_os = "netbsd",
+        target_os = "openbsd"
+    ))]
+    fn portal_test_dir(name: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("bevel-portal-test-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("create temp portal folder");
+        dir
+    }
+
+    #[cfg(any(
+        target_os = "linux",
+        target_os = "freebsd",
+        target_os = "dragonfly",
+        target_os = "netbsd",
+        target_os = "openbsd"
+    ))]
+    #[test]
+    fn portal_files_must_implement_file_chooser() {
+        let root = portal_test_dir("parse");
+        let only_kwallet = root.join("kwallet");
+        std::fs::create_dir_all(&only_kwallet).expect("kwallet dir");
+        std::fs::write(
+            only_kwallet.join("kwallet.portal"),
+            "[portal]\nDBusName=org.freedesktop.impl.portal.desktop.kwallet\nInterfaces=org.freedesktop.impl.portal.Secret;\n",
+        )
+        .expect("write kwallet portal");
+        assert!(!portal_available_in_dirs(std::slice::from_ref(
+            &only_kwallet
+        )));
+
+        let with_chooser = root.join("chooser");
+        std::fs::create_dir_all(&with_chooser).expect("chooser dir");
+        std::fs::write(
+            with_chooser.join("kde.portal"),
+            "[portal]\nDBusName=org.freedesktop.impl.portal.desktop.kde\nInterfaces=org.freedesktop.impl.portal.Access;org.freedesktop.impl.portal.FileChooser;org.freedesktop.impl.portal.Settings\n",
+        )
+        .expect("write kde portal");
+        assert!(portal_available_in_dirs(&[
+            root.join("missing"),
+            only_kwallet,
+            with_chooser
+        ]));
+
+        let wrong_section = root.join("wrong-section");
+        std::fs::create_dir_all(&wrong_section).expect("wrong section dir");
+        std::fs::write(
+            wrong_section.join("fake.portal"),
+            "[other]\nInterfaces=org.freedesktop.impl.portal.FileChooser\n",
+        )
+        .expect("write wrong section portal");
+        assert!(!portal_available_in_dirs(&[wrong_section]));
+
+        let unreadable = root.join("unreadable");
+        std::fs::create_dir_all(unreadable.join("broken.portal")).expect("broken portal dir");
+        assert!(!portal_available_in_dirs(&[unreadable]));
+
+        let too_long = root.join("too-long");
+        std::fs::create_dir_all(&too_long).expect("too long dir");
+        let mut long = "#".repeat(65 * 1024);
+        long.push_str("\n[portal]\nInterfaces=org.freedesktop.impl.portal.FileChooser\n");
+        std::fs::write(too_long.join("long.portal"), long).expect("write long portal");
+        assert!(
+            !portal_available_in_dirs(&[too_long]),
+            "only the first 64 KiB are read"
+        );
+
+        let long_match = root.join("long-match");
+        std::fs::create_dir_all(&long_match).expect("long match dir");
+        let mut long =
+            String::from("[portal]\nInterfaces=org.freedesktop.impl.portal.FileChooser\n");
+        long.push_str(&"#".repeat(70 * 1024));
+        std::fs::write(long_match.join("long.portal"), long).expect("write long match portal");
+        assert!(portal_available_in_dirs(&[long_match]));
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn filters_become_bare_extensions_including_all_files() {

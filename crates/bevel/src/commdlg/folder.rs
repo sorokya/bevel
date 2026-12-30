@@ -129,7 +129,7 @@ pub enum FolderDialogResult {
 }
 
 /// The bevel-drawn Browse for Folder dialog.
-struct BevelFolderDialog<M> {
+pub(crate) struct BevelFolderDialog<M> {
     form: FormId,
     fs: Box<dyn FileSystem>,
     cwd: String,
@@ -577,7 +577,7 @@ pub struct FolderDialog<M> {
 enum FolderDialogInner<M> {
     Bevel(Box<BevelFolderDialog<M>>),
     #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
-    Native(crate::commdlg::native::NativeFolderDialog),
+    Native(crate::commdlg::native::NativeFolderDialog<M>),
 }
 
 impl<M: Send + Clone + 'static> FolderDialog<M> {
@@ -597,8 +597,21 @@ impl<M: Send + Clone + 'static> FolderDialog<M> {
             if options.title.is_empty() {
                 options.title = ui.strings.file_dialog.browse_folder.as_ref().to_owned();
             }
+            let result: Rc<dyn Fn(FolderDialogResult) -> M> = Rc::new(result);
+            let factory_options = options.clone();
+            let factory_result = result.clone();
+            let fallback = Box::new(move |ui: &mut Ui<M>| {
+                BevelFolderDialog::browse(
+                    ui,
+                    owner,
+                    factory_options,
+                    fs,
+                    message,
+                    move |result_value| factory_result(result_value),
+                )
+            });
             let native = ui
-                .start_native_folder_picker(owner, options, message, result)
+                .start_native_folder_picker(owner, options, result, fallback, message)
                 .expect("the native picker was available");
             return Self {
                 inner: FolderDialogInner::Native(native),
@@ -615,7 +628,12 @@ impl<M: Send + Clone + 'static> FolderDialog<M> {
         match &self.inner {
             FolderDialogInner::Bevel(dialog) => Some(dialog.form()),
             #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
-            FolderDialogInner::Native(_) => None,
+            FolderDialogInner::Native(dialog) => dialog
+                .state
+                .borrow()
+                .fallback
+                .as_ref()
+                .map(BevelFolderDialog::form),
         }
     }
 
@@ -624,7 +642,7 @@ impl<M: Send + Clone + 'static> FolderDialog<M> {
         match &self.inner {
             FolderDialogInner::Bevel(_) => false,
             #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
-            FolderDialogInner::Native(_) => true,
+            FolderDialogInner::Native(dialog) => dialog.state.borrow().fallback.is_none(),
         }
     }
 
@@ -660,7 +678,11 @@ impl<M: Send + Clone + 'static> FolderDialog<M> {
         match &self.inner {
             FolderDialogInner::Bevel(dialog) => dialog.focus_list(ui),
             #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
-            FolderDialogInner::Native(_) => {}
+            FolderDialogInner::Native(dialog) => {
+                if let Some(fallback) = dialog.state.borrow().fallback.as_ref() {
+                    fallback.focus_list(ui);
+                }
+            }
         }
     }
 
@@ -670,7 +692,23 @@ impl<M: Send + Clone + 'static> FolderDialog<M> {
         match &mut self.inner {
             FolderDialogInner::Bevel(dialog) => dialog.handle(action, ui),
             #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
-            FolderDialogInner::Native(_) => {}
+            FolderDialogInner::Native(dialog) => {
+                if dialog.state.borrow().fallback.is_some() {
+                    if let Some(fallback) = dialog.state.borrow_mut().fallback.as_mut() {
+                        fallback.handle(action, ui);
+                    }
+                    let update = dialog
+                        .state
+                        .borrow()
+                        .fallback
+                        .as_ref()
+                        .map(|fallback| (fallback.directory().to_owned(), fallback.view()));
+                    if let Some((directory, view)) = update {
+                        dialog.directory = directory;
+                        dialog.view = view;
+                    }
+                }
+            }
         }
     }
 }
