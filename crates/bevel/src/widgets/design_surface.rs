@@ -2967,6 +2967,23 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
         }
     }
 
+    fn tooltip_part_at(
+        &self,
+        point: Point,
+        _font: Option<&crate::text::Font>,
+        _style: crate::text::TextStyle,
+        _metrics: &crate::theme::ThemeMetrics,
+        _command_bar: crate::command_bar::CommandBarStyle,
+    ) -> Option<Rect> {
+        let logical = self.logical_point(point);
+        let item = self
+            .items
+            .iter()
+            .rev()
+            .find(|item| item.rect.contains(logical))?;
+        Some(self.screen_rect(item.rect))
+    }
+
     fn cursor(&self, point: Point) -> Cursor {
         match self.handle_at(point).map(|(_, handle)| handle) {
             Some(Handle::West | Handle::East) => Cursor::ResizeHorizontal,

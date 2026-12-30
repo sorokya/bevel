@@ -6,8 +6,9 @@
 
 use bevel::{
     Application, BadgeKind, Bevel, ComboBox, ComboStyle, DirtyMarker, DockBadge, DockGroupLayout,
-    DockHost, DockLayout, DockPanel, DockPanelLayout, DockPanelState, DockSide, Edit, FormId,
-    Handle, Key, Label, Memo, Menu, MenuItem, Modifiers, MouseButton, Panel, Point, Rect, Ui,
+    DockHost, DockLayout, DockPanel, DockPanelLayout, DockPanelState, DockSide, DockSizes, Edit,
+    FormId, Handle, Key, Label, Memo, Menu, MenuItem, Modifiers, MouseButton, Panel, Point, Rect,
+    Ui,
     testing::{Harness, Image, command_modifiers},
 };
 
@@ -2129,6 +2130,257 @@ fn dock_activation_shows_the_new_document_before_on_activate() {
         "clicking a tab activates it before reporting"
     );
     assert!(h.has_focus(cpp_edit));
+}
+
+// ==== Auto-hide flyout paint order over pinned panes and document edges =====================
+
+struct FlyoutPanesApp {
+    host: Handle<DockHost<()>>,
+    left: Handle<DockPanel>,
+    right: Handle<DockPanel>,
+    top: Handle<DockPanel>,
+    bottom: Handle<DockPanel>,
+}
+
+const FLYOUT_PANES_WIDTH: i32 = 720;
+const FLYOUT_PANES_HEIGHT: i32 = 520;
+const FLYOUT_PANES_SIDES: [DockSide; 4] = [
+    DockSide::Left,
+    DockSide::Right,
+    DockSide::Top,
+    DockSide::Bottom,
+];
+
+fn flyout_side_id(side: DockSide) -> &'static str {
+    match side {
+        DockSide::Left => "left",
+        DockSide::Right => "right",
+        DockSide::Top => "top",
+        DockSide::Bottom => "bottom",
+        _ => unreachable!("only tool sides have flyouts"),
+    }
+}
+
+impl FlyoutPanesApp {
+    fn panel(&self, side: DockSide) -> Handle<DockPanel> {
+        match side {
+            DockSide::Left => self.left,
+            DockSide::Right => self.right,
+            DockSide::Top => self.top,
+            DockSide::Bottom => self.bottom,
+            _ => unreachable!("only tool sides have flyouts"),
+        }
+    }
+}
+
+impl Application for FlyoutPanesApp {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        ui.set_font(bevel::Font::from_bytes(FONT).expect("valid font"));
+        let mut form = ui
+            .form()
+            .caption("Flyout Panes")
+            .position(4, 4)
+            .size(FLYOUT_PANES_WIDTH, FLYOUT_PANES_HEIGHT);
+        let host = form.add(DockHost::new().sizes(DockSizes {
+            left: 130,
+            right: 130,
+            top: 100,
+            bottom: 100,
+        }));
+        let (left, _) = form.ui().dock_tool(
+            host,
+            DockPanel::new("Left").id("left"),
+            DockSide::Left,
+            panel_content("Left"),
+        );
+        let (right, _) = form.ui().dock_tool(
+            host,
+            DockPanel::new("Right").id("right"),
+            DockSide::Right,
+            panel_content("Right"),
+        );
+        let (top, _) = form.ui().dock_tool(
+            host,
+            DockPanel::new("Top").id("top"),
+            DockSide::Top,
+            panel_content("Top"),
+        );
+        let (bottom, _) = form.ui().dock_tool(
+            host,
+            DockPanel::new("Bottom").id("bottom"),
+            DockSide::Bottom,
+            panel_content("Bottom"),
+        );
+        let _ = form.ui().dock_document(
+            host,
+            DockPanel::new("Doc A").id("doc_a"),
+            panel_content("Doc A"),
+        );
+        let _ = form.ui().dock_document(
+            host,
+            DockPanel::new("Doc B").id("doc_b"),
+            panel_content("Doc B"),
+        );
+        Self {
+            host,
+            left,
+            right,
+            top,
+            bottom,
+        }
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+fn flyout_panes_harness(scale: u32) -> Harness<FlyoutPanesApp> {
+    if scale == 1 {
+        Harness::<FlyoutPanesApp>::new(760, 560).expect("a GPU adapter")
+    } else {
+        Harness::<FlyoutPanesApp>::with_scale(760, 560, scale).expect("a GPU adapter")
+    }
+}
+
+fn apply_flyout_theme(h: &mut Harness<FlyoutPanesApp>, name: &str) {
+    let theme = match name {
+        "classic" => bevel::Theme::classic(),
+        #[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
+        "xp" => bevel::Theme::xp().expect("XP is embedded"),
+        #[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
+        "vista" => bevel::Theme::vista().expect("Vista is embedded"),
+        _ => unreachable!("unknown theme"),
+    };
+    h.ui().set_theme(theme);
+}
+
+fn reset_flyout_panes(h: &mut Harness<FlyoutPanesApp>) {
+    let host = h.app().host;
+    let form = h.ui().form_of(host).expect("the host has a form");
+    h.ui()
+        .set_form_size(form, FLYOUT_PANES_WIDTH, FLYOUT_PANES_HEIGHT);
+    for side in FLYOUT_PANES_SIDES {
+        let id = flyout_side_id(side);
+        let panel = h.app().panel(side);
+        if h.ui()[host].panel_state(id) == Some(DockPanelState::AutoHidden) {
+            assert!(h.ui().set_panel_auto_hidden(panel, false));
+        }
+        if h.ui()[host].is_panel_closed(id) == Some(true) {
+            h.ui().show_panel(panel);
+        }
+    }
+    h.paint();
+}
+
+/// Opens `side`'s auto-hide flyout through a real hover over its edge tab and returns the
+/// frame plus the flyout rectangle in desktop logical pixels.
+fn hover_flyout(h: &mut Harness<FlyoutPanesApp>, side: DockSide) -> (Image, Rect) {
+    let host = h.app().host;
+    let id = flyout_side_id(side);
+    let panel = h.app().panel(side);
+    if h.ui()[host].panel_state(id) != Some(DockPanelState::AutoHidden) {
+        assert!(h.ui().set_panel_auto_hidden(panel, true));
+    }
+    h.paint();
+    let host_rect = h.widget_rect(host).expect("the host is laid out");
+    let tab = h.ui()[host]
+        .auto_hide_rect(id)
+        .unwrap_or_else(|| panic!("{id} has an auto-hide tab"));
+    h.pointer_move(Point::new(1, 1));
+    h.pointer_move(host_rect.origin() + Point::new(tab.x + tab.width / 2, tab.y + tab.height / 2));
+    h.run_timers();
+    assert!(
+        h.ui()[host].is_flyout_open(id),
+        "{id}'s flyout opens on hovering its tab"
+    );
+    let image = h.render();
+    let rect = h.ui()[host]
+        .flyout_rect()
+        .expect("the flyout has a rectangle")
+        .translate(host_rect.origin());
+    (image, rect)
+}
+
+#[test]
+fn pinned_panes_do_not_draw_over_an_open_flyout() {
+    let mut themes = vec!["classic"];
+    #[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
+    {
+        themes.push("xp");
+        themes.push("vista");
+    }
+    for scale in [1u32, 2] {
+        let mut h = flyout_panes_harness(scale);
+        for theme in &themes {
+            apply_flyout_theme(&mut h, theme);
+            h.render();
+            for side in FLYOUT_PANES_SIDES {
+                reset_flyout_panes(&mut h);
+                let (docked_image, docked_rect) = hover_flyout(&mut h, side);
+                let host = h.app().host;
+                let host_rect = h.widget_rect(host).expect("the host is laid out");
+
+                // Close every other side's pane, keeping the document area and the target
+                // pane's auto-hide strip. The flyout itself must look exactly the same.
+                for other in FLYOUT_PANES_SIDES {
+                    if other == side {
+                        continue;
+                    }
+                    let id = flyout_side_id(other);
+                    if h.ui()[host].is_panel_closed(id) != Some(true) {
+                        let panel = h.app().panel(other);
+                        h.ui().close_panel(panel);
+                    }
+                }
+                let target = h.app().panel(side);
+                assert!(h.ui().set_panel_auto_hidden(target, false));
+                assert!(h.ui().set_panel_auto_hidden(target, true));
+                if matches!(side, DockSide::Top | DockSide::Bottom) {
+                    // A top/bottom flyout spans the centre between the left and right zones.
+                    // Give the pane-less host the same centre width so both flyouts have the
+                    // same rectangle size and content, and compare them relative to their
+                    // origins.
+                    let form = h.ui().form_of(host).expect("the host has a form");
+                    let width = FLYOUT_PANES_WIDTH - host_rect.width + docked_rect.width;
+                    h.ui().set_form_size(form, width, FLYOUT_PANES_HEIGHT);
+                    h.paint();
+                }
+                let (plain_image, plain_rect) = hover_flyout(&mut h, side);
+
+                assert_eq!(
+                    docked_rect.size(),
+                    plain_rect.size(),
+                    "{theme} {side:?} at {scale}x: the flyout keeps its size with and without the other panes"
+                );
+                let s = scale as i32;
+                let width = docked_rect.width * s;
+                let height = docked_rect.height * s;
+                let mut differing = 0usize;
+                let mut first = None;
+                for y in 0..height {
+                    for x in 0..width {
+                        let a = docked_image.pixel(
+                            (docked_rect.x * s + x) as u32,
+                            (docked_rect.y * s + y) as u32,
+                        );
+                        let b = plain_image
+                            .pixel((plain_rect.x * s + x) as u32, (plain_rect.y * s + y) as u32);
+                        if a != b {
+                            differing += 1;
+                            if first.is_none() {
+                                first = Some((x, y, a, b));
+                            }
+                        }
+                    }
+                }
+                assert_eq!(
+                    differing, 0,
+                    "{theme} {side:?} at {scale}x: {differing} pixels inside the flyout changed when the other panes were removed (first {first:?})"
+                );
+            }
+        }
+    }
 }
 
 // ==== Auto-hide flyout hover across children, popups and focus ===============================

@@ -1232,6 +1232,21 @@ pub(crate) mod sealed {
                 .filter(|hint| !hint.is_empty())
                 .map(crate::tooltip::Tooltip::new)
         }
+        /// The part of the widget under the pointer, in widget-relative coordinates, for
+        /// the tooltip to stand next to. `None` means the whole widget (a plain button or
+        /// label); a list returns the hovered row, a grid its cell, a tree its node, a
+        /// toolbar its tool, and so on. A large part (a canvas, a tall row) keeps the
+        /// tooltip near the pointer instead of outside the whole part.
+        fn tooltip_part_at(
+            &self,
+            _point: crate::geometry::Point,
+            _font: Option<&Font>,
+            _style: TextStyle,
+            _metrics: &ThemeMetrics,
+            _command_bar: CommandBarStyle,
+        ) -> Option<crate::geometry::Rect> {
+            None
+        }
         /// Paints the widget into `cx.rect`.
         fn paint(&self, cx: &mut PaintCx<'_>);
         /// Paints over the widget's children, still clipped to the widget. The dock host
