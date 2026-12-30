@@ -517,6 +517,9 @@ fn portal_file_has_file_chooser(path: &Path) -> bool {
     false
 }
 
+pub(crate) type FileFallbackFactory<M> = Box<dyn FnOnce(&mut Ui<M>) -> BevelFileDialog<M>>;
+pub(crate) type FolderFallbackFactory<M> = Box<dyn FnOnce(&mut Ui<M>) -> BevelFolderDialog<M>>;
+
 pub(crate) struct NativeFileState<M> {
     pub(crate) token: u64,
     pub(crate) mode: FileDialogMode,
@@ -524,7 +527,7 @@ pub(crate) struct NativeFileState<M> {
     pub(crate) pending: Option<FileDialogResult>,
     pub(crate) finished: bool,
     pub(crate) started: web_time::Instant,
-    pub(crate) fallback_factory: Option<Box<dyn FnOnce(&mut Ui<M>) -> BevelFileDialog<M>>>,
+    pub(crate) fallback_factory: Option<FileFallbackFactory<M>>,
     pub(crate) fallback: Option<BevelFileDialog<M>>,
     pub(crate) message: fn(FileDialogAction) -> M,
     pub(crate) result: Rc<dyn Fn(FileDialogResult) -> M>,
@@ -535,7 +538,7 @@ pub(crate) struct NativeFolderState<M> {
     pub(crate) owner: FormId,
     pub(crate) finished: bool,
     pub(crate) started: web_time::Instant,
-    pub(crate) fallback_factory: Option<Box<dyn FnOnce(&mut Ui<M>) -> BevelFolderDialog<M>>>,
+    pub(crate) fallback_factory: Option<FolderFallbackFactory<M>>,
     pub(crate) fallback: Option<BevelFolderDialog<M>>,
     pub(crate) message: fn(FolderDialogAction) -> M,
     pub(crate) result: Rc<dyn Fn(FolderDialogResult) -> M>,
@@ -1070,7 +1073,7 @@ impl<M: Send + 'static> Ui<M> {
         mode: FileDialogMode,
         options: FileDialogOptions,
         result: Rc<dyn Fn(FileDialogResult) -> M>,
-        fallback_factory: Box<dyn FnOnce(&mut Ui<M>) -> BevelFileDialog<M>>,
+        fallback_factory: FileFallbackFactory<M>,
         message: fn(FileDialogAction) -> M,
     ) -> Option<NativeFileDialog<M>> {
         if !self.native_picker_available(owner) {
@@ -1120,7 +1123,7 @@ impl<M: Send + 'static> Ui<M> {
         owner: FormId,
         options: FolderDialogOptions,
         result: Rc<dyn Fn(FolderDialogResult) -> M>,
-        fallback_factory: Box<dyn FnOnce(&mut Ui<M>) -> BevelFolderDialog<M>>,
+        fallback_factory: FolderFallbackFactory<M>,
         message: fn(FolderDialogAction) -> M,
     ) -> Option<NativeFolderDialog<M>> {
         if !self.native_picker_available(owner) {
