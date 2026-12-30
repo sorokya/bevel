@@ -46,6 +46,11 @@ jobs:
       - name: Tests (workspace)
         if: ${{ !cancelled() }}
         run: cargo test --workspace --locked --no-fail-fast
+      - name: Tests (macOS rules on Linux)
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        env:
+          BEVEL_TEST_PLATFORM: macos
+        run: cargo test --workspace --locked --no-fail-fast
       - name: Clippy with default (Classic-only) features
         if: ${{ !cancelled() }}
         run: cargo clippy -p bevel --all-targets --locked -- -D warnings
