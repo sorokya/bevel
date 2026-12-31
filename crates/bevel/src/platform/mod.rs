@@ -412,6 +412,9 @@ struct Host {
     /// desired geometry changes.
     #[cfg(target_os = "linux")]
     x11_shape: Option<Option<Vec<Rect>>>,
+    /// The form whose X11 window owns this one through `WM_TRANSIENT_FOR`, if any.
+    #[cfg(target_os = "linux")]
+    x11_parent: Option<FormId>,
 }
 
 impl Host {
@@ -452,6 +455,8 @@ impl Host {
             a11y: a11y::HostA11y::default(),
             #[cfg(target_os = "linux")]
             x11_shape: None,
+            #[cfg(target_os = "linux")]
+            x11_parent: None,
         }
     }
 
@@ -695,6 +700,8 @@ impl<A: Application> Runner<A> {
         }
         self.create_surfaces(event_loop);
         self.apply_window_moves();
+        #[cfg(target_os = "linux")]
+        self.sync_native_parents();
         #[cfg(target_os = "linux")]
         self.sync_x11_shapes();
         self.update_caret(event_loop);
@@ -1198,6 +1205,12 @@ impl<A: Application> Runner<A> {
                 HostKind::Native(id) if *id == form => {
                     if let Some(window) = host.window.winit() {
                         window.focus_window();
+                        #[cfg(target_os = "linux")]
+                        if is_wayland_window(window.as_ref()) {
+                            window.request_user_attention(Some(
+                                winit::window::UserAttentionType::Critical,
+                            ));
+                        }
                     }
                 }
                 HostKind::Desktop { z_order } if z_order.contains(&form) => {
@@ -1239,6 +1252,61 @@ impl<A: Application> Runner<A> {
         }
     }
 
+    /// Ties a native X11 window to its owner with `WM_TRANSIENT_FOR`. Windows, macOS and
+    /// Wayland get the relationship from winit at creation; X11's winit parent handle would
+    /// make the window an embedded child instead of a transient top-level window.
+    #[cfg(target_os = "linux")]
+    fn set_x11_parent(&mut self, host: &mut Host, form: FormId) {
+        let parent = self.ui.form_parent(form);
+        let Some(child) = host
+            .window
+            .winit()
+            .and_then(|window| x11::X11Shape::window_id(window.as_ref()))
+        else {
+            // Wayland (and other backends): winit owns the parent relation, but remember
+            // the desired link so the sync does not keep retrying it.
+            host.x11_parent = parent;
+            return;
+        };
+        let Some(parent) = parent else {
+            self.x11.clear_transient_for(child);
+            host.x11_parent = None;
+            return;
+        };
+        let Some(owner) = self
+            .hosts
+            .values()
+            .find(|host| matches!(host.kind, HostKind::Native(id) if id == parent))
+            .and_then(|host| host.window.winit())
+            .and_then(|window| x11::X11Shape::window_id(window.as_ref()))
+        else {
+            return;
+        };
+        self.x11.set_transient_for(child, owner);
+        host.x11_parent = Some(parent);
+    }
+
+    /// Updates `WM_TRANSIENT_FOR` when a form's owner changes after its window was created.
+    #[cfg(target_os = "linux")]
+    fn sync_native_parents(&mut self) {
+        let mut changes = Vec::new();
+        for host in self.hosts.values() {
+            let HostKind::Native(form) = host.kind else {
+                continue;
+            };
+            let parent = self.ui.form_parent(form);
+            if host.x11_parent != parent {
+                changes.push((host.window.id(), form));
+            }
+        }
+        for (window_id, form) in changes {
+            if let Some(mut host) = self.hosts.remove(&window_id) {
+                self.set_x11_parent(&mut host, form);
+                self.hosts.insert(window_id, host);
+            }
+        }
+    }
+
     /// Lays out every form whose widgets or size changed.
     fn layout_hosts(&mut self) {
         let mut forms = Vec::new();
@@ -1261,9 +1329,17 @@ impl<A: Application> Runner<A> {
                     .values()
                     .any(|host| matches!(host.kind, HostKind::Native(form) if form == id));
                 if !hosted {
-                    let host = self.create_native_host(event_loop, id)?;
+                    #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
+                    let mut host = self.create_native_host(event_loop, id)?;
                     if let Some(origin) = native_origin(&host) {
                         self.ui.set_form_origin(id, origin);
+                    }
+                    #[cfg(target_os = "linux")]
+                    self.set_x11_parent(&mut host, id);
+                    // Show the window only after its owner relationship is in place, so a
+                    // compositor or window manager never sees an unowned dialog first.
+                    if let Some(window) = host.window.winit() {
+                        window.set_visible(true);
                     }
                     self.hosts.insert(host.window.id(), host);
                 }
@@ -1426,9 +1502,10 @@ impl<A: Application> Runner<A> {
                 at.y + (screen.height as i32 - size.height as i32) / 2,
             ));
         }
-        // A floating tool window is owned by its main window: the OS keeps it above and
-        // minimizes it with the owner.
-        if let Some(owner) = form.dock_owner
+        // A modal form, a floating tool window or any other form with an owner is tied to
+        // its owner's window: the OS keeps it above the owner and (for tool windows)
+        // minimizes it with the owner. Nested modals each tie to the form that opened them.
+        if let Some(owner) = form.owner.or(form.dock_owner)
             && let Some(handle) = self
                 .hosts
                 .values()
@@ -1461,12 +1538,31 @@ impl<A: Application> Runner<A> {
                     attributes = attributes.with_platform_attributes(Box::new(platform));
                 }
             }
-            // macOS and X11 make a child/transient window that can still be moved over the
-            // desktop, and the Wayland path uses the compositor's parent hints.
-            #[cfg(not(windows))]
+            // Wayland: winit calls `xdg_toplevel.set_parent` before mapping the window and
+            // uses `xdg-dialog-v1`'s modal hint where the compositor supports it (falling
+            // back to a normal window with the same parent). That is xdg-shell's own
+            // parent relationship, so no xdg-foreign export/import is needed.
+            #[cfg(target_os = "linux")]
+            {
+                use winit::platform::wayland::ActiveEventLoopExtWayland;
+                if event_loop.is_wayland() {
+                    attributes = attributes
+                        .with_window_type(winit::window::WindowType::Dialog)
+                        .with_modal(form.owner.is_some());
+                    // SAFETY: `handle` is the owner's live window handle. The owner form
+                    // outlives this child: closing an owner closes its modal forms and
+                    // floating tool windows (`Ui::close` and `remove_closed`).
+                    attributes = unsafe { attributes.with_parent_window(Some(handle)) };
+                }
+                // On X11 `with_parent_window` creates a child window embedded in the owner;
+                // `create_hosts` sets `WM_TRANSIENT_FOR` before showing this window instead.
+            }
+            // macOS: winit adds the window as a child window ordered above its owner. (Other
+            // X11 Unix targets keep the previous parent handle behaviour.)
+            #[cfg(all(not(windows), not(target_os = "linux")))]
             {
                 // SAFETY: `handle` is the owner's live window handle. The owner form outlives
-                // its floating dock windows (`Ui::close` closes them with the owner).
+                // its floating dock windows and modal forms.
                 attributes = unsafe { attributes.with_parent_window(Some(handle)) };
             }
         }
@@ -1483,7 +1579,6 @@ impl<A: Application> Runner<A> {
             let _ = window.request_surface_size(physical(form.bounds.size(), host.scale).into());
         }
         host.title.clone_from(&form.caption);
-        window.set_visible(true);
         Ok(host)
     }
 
@@ -1967,12 +2062,18 @@ impl<A: Application> Runner<A> {
                     self.ui.close_dock_flyouts();
                 }
                 host.window.request_redraw();
-                // Activating a blocked owner (the taskbar, Alt+Tab) activates its modal form.
-                if focused
-                    && let HostKind::Native(id) = host.kind
-                    && self.ui.modal_for(id).is_some()
-                {
-                    self.activate_form(id);
+                if let HostKind::Native(id) = host.kind {
+                    #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+                    if focused {
+                        self.ui.native_picker_focus_returned(id);
+                    } else {
+                        self.ui.native_picker_focus_lost(id);
+                    }
+                    // Activating a blocked owner (the taskbar, Alt+Tab) activates its modal
+                    // form.
+                    if focused && self.ui.modal_for(id).is_some() {
+                        self.activate_form(id);
+                    }
                 }
             }
             WindowEvent::ModifiersChanged(modifiers) => {
@@ -2929,6 +3030,11 @@ impl<A: Application> Runner<A> {
         let Some((id, layout, part)) = hit_test(&self.ui, host, point) else {
             return;
         };
+        // Clicks wait while a system picker belonging to this form is open.
+        #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+        if self.ui.native_picker_blocks(id) {
+            return;
+        }
         // A click on a form blocked by a modal one brings the modal form forward instead.
         if self.ui.modal_for(id).is_some() {
             self.activate_form(id);
@@ -4337,4 +4443,14 @@ mod tests {
         let common = already_large.common.expect("32 px caption icon");
         assert_eq!((common.width(), common.height()), (32, 32));
     }
+}
+
+/// Whether a winit window uses the Wayland backend (its raw handle is a wl_surface).
+#[cfg(target_os = "linux")]
+fn is_wayland_window(window: &dyn Window) -> bool {
+    use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    matches!(
+        window.window_handle().map(|handle| handle.as_raw()),
+        Ok(RawWindowHandle::Wayland(_))
+    )
 }

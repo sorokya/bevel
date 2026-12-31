@@ -11,6 +11,20 @@ use crate::{
 impl<M: Send + 'static> Ui<M> {
     /// Handles a key going down or up in `form`.
     pub(crate) fn key_event(&mut self, form: FormId, event: &KeyEvent) {
+        // A form waiting for a system picker is not a dead end: Esc abandons the picker
+        // (its late answer is ignored) and returns the form to normal input; Alt+F4 still
+        // closes the form. Other keys wait for the picker.
+        #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+        if self.native_picker_blocks(form) {
+            let m = event.modifiers;
+            if event.pressed && event.key == Key::Escape && !m.ctrl && !m.alt && !m.logo {
+                self.cancel_native_picker(form);
+                return;
+            }
+            if !(event.pressed && m.alt && !m.ctrl && event.key == Key::F(4)) {
+                return;
+            }
+        }
         // Esc cancels an in-app drag.
         if event.pressed && event.key == Key::Escape && self.cancel_drag() {
             return;

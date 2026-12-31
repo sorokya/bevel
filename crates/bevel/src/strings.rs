@@ -275,6 +275,12 @@ pub struct FileDialogStrings {
     pub replace_prompt: Cow<'static, str>,
     /// The missing-file message.
     pub file_not_found: Cow<'static, str>,
+    /// Shown when a waiting folder window did not come back in front of its form.
+    pub picker_still_open_folder: Cow<'static, str>,
+    /// Shown when a waiting file window did not come back in front of its form.
+    pub picker_still_open_file: Cow<'static, str>,
+    /// The button that abandons a hidden system picker.
+    pub picker_stop_waiting: Cow<'static, str>,
     /// The numbered New Folder name; `{}` is the number.
     pub new_folder_numbered: Cow<'static, str>,
     /// A file size in megabytes; `{}` is the number.
@@ -336,6 +342,13 @@ impl Default for FileDialogStrings {
             confirm_save_as: s("Confirm Save As"),
             replace_prompt: s("\"{}\" already exists.\nDo you want to replace it?"),
             file_not_found: s("File not found.\nCheck the file name and try again."),
+            picker_still_open_folder: s(
+                "The folder window is still open. It may be behind this window.",
+            ),
+            picker_still_open_file: s(
+                "The file window is still open. It may be behind this window.",
+            ),
+            picker_stop_waiting: s("Stop Waiting"),
             new_folder_numbered: s("New Folder ({})"),
             size_mb: s("{} MB"),
             size_kb: s("{} KB"),

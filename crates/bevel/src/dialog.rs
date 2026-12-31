@@ -161,6 +161,37 @@ impl<M: Send + 'static> Ui<M> {
         buttons: MessageButtons,
         on_result: impl Fn(ModalResult) -> M + 'static,
     ) -> FormId {
+        let results = buttons.results();
+        let button_captions: Vec<String> = results
+            .iter()
+            .map(|result| result.caption_with(&self.strings).to_owned())
+            .collect();
+        self.message_box_with(
+            owner,
+            text,
+            caption,
+            icon,
+            results,
+            &button_captions,
+            buttons.cancel(),
+            Some(Box::new(on_result)),
+        )
+    }
+
+    /// A message box with explicit button captions and an optional result callback. Used by
+    /// the internal picker watchdog, which closes itself without an app message.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn message_box_with(
+        &mut self,
+        owner: FormId,
+        text: &str,
+        caption: &str,
+        icon: MessageIcon,
+        results: &[ModalResult],
+        button_captions: &[String],
+        cancel: Option<ModalResult>,
+        on_result: Option<Box<dyn Fn(ModalResult) -> M>>,
+    ) -> FormId {
         let font = self.ui_font().cloned();
         let font = font.as_ref();
         let style = self.ui_text_style();
@@ -204,13 +235,8 @@ impl<M: Send + 'static> Ui<M> {
             Some(_) => (text_x, margin, margin + text_height),
             None => (margin, margin, margin + text_height),
         };
-        let results = buttons.results();
-        let button_captions: Vec<String> = results
-            .iter()
-            .map(|result| result.caption_with(&self.strings).to_owned())
-            .collect();
         let count = results.len() as i32;
-        let row = count * button_width + (count - 1) * button_gap;
+        let row = count * button_width + (count - 1).max(0) * button_gap;
         let caption_style = self.text_style(crate::TextRole::Caption);
         let caption_font = self.font_for(crate::TextRole::Caption);
         // Room for the caption beside the close button.
@@ -243,15 +269,16 @@ impl<M: Send + 'static> Ui<M> {
         let outer_width = client_width + 2 * frame;
         let outer_height = client_height + 2 * frame + caption_height;
 
-        let cancel = buttons.cancel();
         let mut form = self
             .form()
             .caption(caption)
             .size(outer_width, outer_height)
             .border(BorderStyle::Dialog)
             .modal(owner)
-            .centered()
-            .on_result(on_result);
+            .centered();
+        if let Some(on_result) = on_result {
+            form = form.on_result(on_result);
+        }
         if let Some(image) = image {
             form.add(ImageView::new(image).bounds(margin, margin, icon_size, icon_size));
         }
@@ -275,6 +302,29 @@ impl<M: Send + 'static> Ui<M> {
         let f = &mut self.forms[id];
         f.close_result = cancel;
         id
+    }
+
+    /// A picker watchdog message box with one button; closing it in any way ends the box
+    /// and lets the native picker code abandon the waiting picker.
+    #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+    pub(crate) fn picker_watch_box(
+        &mut self,
+        owner: FormId,
+        caption: &str,
+        text: &str,
+        button_caption: &str,
+    ) -> FormId {
+        let captions = [button_caption.to_owned()];
+        self.message_box_with(
+            owner,
+            text,
+            caption,
+            MessageIcon::Warning,
+            &[ModalResult::Ok],
+            &captions,
+            Some(ModalResult::Ok),
+            None,
+        )
     }
 }
 

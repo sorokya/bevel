@@ -29,6 +29,10 @@ use super::{
     folder::BevelFolderDialog,
 };
 
+/// How long a waiting form must keep the focus before the watchdog offers a way out of a
+/// system picker that stayed behind it.
+const PICKER_WATCH_DELAY: Duration = Duration::from_millis(400);
+
 /// The parent window a system picker belongs to.
 ///
 /// Bevel passes the raw window and display handles of the form's window to the picker. The
@@ -561,14 +565,37 @@ impl<M> Clone for NativePickerState<M> {
 struct ActivePicker<M> {
     token: u64,
     owner: FormId,
+    /// The picker window's title, used as the watchdog message box's caption.
+    title: String,
+    /// Whether this is a folder picker (its message says "folder window" rather than "file
+    /// window").
+    folder: bool,
     state: NativePickerState<M>,
     #[allow(dead_code)]
     task: Task,
 }
 
+/// The watchdog for a system picker whose window did not share its form's focus.
+///
+/// KDE's portal (xdg-desktop-portal-kde 6.8.4 started with a session-like environment) does
+/// import `parent_window`: it binds `zxdg_importer_v2`, calls `import_toplevel` and
+/// `set_parent_of` for file pickers. Folder pickers (`directory=true`) still ignore the
+/// parent and can open behind the waiting form. Rather than guessing the backend, the
+/// watchdog only starts when the waiting form really regains the keyboard focus, so a
+/// picker that stays in front never shows the box.
+struct PickerWatch {
+    owner: FormId,
+    deadline: web_time::Instant,
+    title: String,
+    folder: bool,
+    /// The one message box this watch has shown, if the deadline passed.
+    box_form: Option<FormId>,
+}
+
 pub(crate) struct NativePickerRegistry<M> {
     next_token: u64,
     active: Option<ActivePicker<M>>,
+    watch: Option<PickerWatch>,
     completions: Arc<Mutex<Vec<(u64, PickerOutcome)>>>,
     pub(crate) backend: Option<Box<dyn PickerBackend>>,
     /// Linux: a picker returned cancelled almost immediately, so the portal is unusable.
@@ -581,6 +608,7 @@ impl<M> Default for NativePickerRegistry<M> {
         Self {
             next_token: 0,
             active: None,
+            watch: None,
             completions: Arc::new(Mutex::new(Vec::new())),
             backend: None,
             linux_picker_broken: false,
@@ -644,6 +672,12 @@ impl<M: Send + 'static> Ui<M> {
             NativePickerState::File(file) => file.borrow_mut().token = token,
             NativePickerState::Folder(folder) => folder.borrow_mut().token = token,
         }
+        let (title, folder) = match &request {
+            PickerRequest::Folder(options) => (options.title.clone(), true),
+            PickerRequest::Open(options) | PickerRequest::Save(options) => {
+                (options.title.clone(), false)
+            }
+        };
         let parent = self.native_parent(owner);
         let future = match self.native_pickers.backend.as_deref() {
             Some(backend) => backend.pick(request, parent),
@@ -661,20 +695,167 @@ impl<M: Send + 'static> Ui<M> {
                 proxy.wake_up();
             }
         });
+        self.native_pickers.watch = None;
         self.native_pickers.active = Some(ActivePicker {
             token,
             owner,
+            title,
+            folder,
             state,
             task,
         });
     }
 
-    /// Whether a system picker is open on `form`.
+    /// Whether a system picker is waiting on `form`.
     pub(crate) fn native_picker_blocks(&self, form: FormId) -> bool {
         self.native_pickers
             .active
             .as_ref()
             .is_some_and(|active| active.owner == form && self.form_is_open(form))
+    }
+
+    /// Whether `form` is the waiting picker's form or an owner blocked by it.
+    fn form_is_picker_owner_or_blocked(&self, form: FormId, owner: FormId) -> bool {
+        let mut current = form;
+        for _ in 0..self.order.len() {
+            if current == owner {
+                return true;
+            }
+            match self.modal_for(current) {
+                Some(next) if next != current => current = next,
+                _ => return false,
+            }
+        }
+        false
+    }
+
+    /// Called when a native form gains the keyboard focus. If it belongs to the form waiting
+    /// for a system picker (or is blocked by that form), start the watchdog: when the picker
+    /// is in front the form does not get the focus, so no box appears then.
+    pub(crate) fn native_picker_focus_returned(&mut self, form: FormId) {
+        let Some(active) = self.native_pickers.active.as_ref() else {
+            return;
+        };
+        let owner = active.owner;
+        if !self.form_is_open(owner) || !self.form_is_picker_owner_or_blocked(form, owner) {
+            return;
+        }
+        if self.native_pickers.watch.is_some() {
+            return;
+        }
+        let title = active.title.clone();
+        let folder = active.folder;
+        self.native_pickers.watch = Some(PickerWatch {
+            owner,
+            deadline: self.now() + PICKER_WATCH_DELAY,
+            title,
+            folder,
+            box_form: None,
+        });
+    }
+
+    /// Called when a native form loses the focus. A box that is already shown stays; a
+    /// pending watchdog is dropped if the focus went away before the delay passed.
+    pub(crate) fn native_picker_focus_lost(&mut self, form: FormId) {
+        let Some(watch) = self.native_pickers.watch.as_ref() else {
+            return;
+        };
+        if watch.box_form.is_none() && self.form_is_picker_owner_or_blocked(form, watch.owner) {
+            self.native_pickers.watch = None;
+        }
+    }
+
+    /// When the picker watchdog will fire, if it is waiting.
+    pub(crate) fn native_picker_watch_next(&self) -> Option<web_time::Instant> {
+        self.native_pickers
+            .watch
+            .as_ref()
+            .filter(|watch| watch.box_form.is_none())
+            .map(|watch| watch.deadline)
+    }
+
+    /// Shows the picker watchdog box when its delay has passed. Never shows more than one.
+    pub(crate) fn fire_native_picker_watch(&mut self, now: web_time::Instant) {
+        let Some(watch) = self.native_pickers.watch.as_ref() else {
+            return;
+        };
+        if watch.box_form.is_some() || now < watch.deadline {
+            return;
+        }
+        let owner = watch.owner;
+        let title = watch.title.clone();
+        let folder = watch.folder;
+        if !self.form_is_open(owner) {
+            self.native_pickers.watch = None;
+            return;
+        }
+        let text = if folder {
+            self.strings
+                .file_dialog
+                .picker_still_open_folder
+                .to_string()
+        } else {
+            self.strings.file_dialog.picker_still_open_file.to_string()
+        };
+        let button = self.strings.file_dialog.picker_stop_waiting.to_string();
+        let box_form = self.picker_watch_box(owner, &title, &text, &button);
+        if let Some(watch) = self.native_pickers.watch.as_mut() {
+            watch.box_form = Some(box_form);
+        }
+    }
+
+    /// Removes the watchdog without canceling the picker, closing its box if it was shown.
+    fn dismiss_picker_watch(&mut self) {
+        let Some(watch) = self.native_pickers.watch.take() else {
+            return;
+        };
+        if let Some(box_form) = watch.box_form
+            && self.forms.get(box_form).is_some_and(|form| !form.closed)
+        {
+            self.close(box_form);
+        }
+    }
+
+    /// Called from [`Ui::close`]: closing the watchdog box abandons the waiting picker like
+    /// Esc does.
+    pub(crate) fn picker_watch_closing(&mut self, form: FormId) {
+        if self
+            .native_pickers
+            .watch
+            .as_ref()
+            .is_some_and(|watch| watch.box_form == Some(form))
+            && let Some(watch) = self.native_pickers.watch.take()
+            && self
+                .native_pickers
+                .active
+                .as_ref()
+                .is_some_and(|active| active.owner == watch.owner)
+        {
+            self.cancel_native_picker(watch.owner);
+        }
+    }
+
+    /// Abandons the system picker waiting on `form`, delivering `Cancelled` to its result
+    /// callback and ignoring the picker's late answer. Returns whether one was waiting.
+    pub(crate) fn cancel_native_picker(&mut self, form: FormId) -> bool {
+        let Some(active) = self.native_pickers.active.take() else {
+            return false;
+        };
+        if active.owner != form {
+            self.native_pickers.active = Some(active);
+            return false;
+        }
+        self.dismiss_picker_watch();
+        let token = active.token;
+        match active.state {
+            NativePickerState::File(state) => {
+                self.finish_native_file(token, &state, FileDialogResult::Cancelled);
+            }
+            NativePickerState::Folder(state) => {
+                self.finish_native_folder(token, &state, FolderDialogResult::Cancelled);
+            }
+        }
+        true
     }
 
     fn form_is_open(&self, form: FormId) -> bool {
@@ -696,6 +877,7 @@ impl<M: Send + 'static> Ui<M> {
                 NativePickerState::File(state) => state.borrow_mut().finished = true,
                 NativePickerState::Folder(state) => state.borrow_mut().finished = true,
             }
+            self.dismiss_picker_watch();
         }
     }
 
@@ -733,6 +915,7 @@ impl<M: Send + 'static> Ui<M> {
         }
         let owner = active.owner;
         let state = active.state.clone();
+        self.dismiss_picker_watch();
         if !self.form_is_open(owner) {
             self.close_native_picker_for(owner);
             return;
