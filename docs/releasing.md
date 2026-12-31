@@ -23,8 +23,8 @@ environment.
 
 crates.io trusted publishing can only publish a crate that already exists on crates.io
 (“Your crate must already be published to crates.io (initial publish requires an API
-token)”, <https://crates.io/docs/trusted-publishing>). `bevel` already exists as the
-0.0.1 placeholder owned by the owner, but `bevel-fonts` has never been published.
+token)”, <https://crates.io/docs/trusted-publishing>). This was done for `bevel-fonts`
+0.1.0 on 2026-12-31; the steps stay here for any crate added later.
 
 For `0.1.0` this is done after the release commit passes CI (steps 1-3 under "Every
 release" below) and before tagging/pushing the `v0.1.0` tag (step 5). From that release

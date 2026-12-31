@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0
 
 The first release of **bevel**, a cross-platform Rust GUI library for building desktop and
 WebAssembly apps that look and feel like classic 2002-era Win32 programs.
