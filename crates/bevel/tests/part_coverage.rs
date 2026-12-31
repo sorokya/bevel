@@ -6,8 +6,7 @@
 //! closes the other end: it renders the whole widget set, in every state it can reach, and
 //! records the full `Class.Part.State` names the widgets actually ask for. A name that neither
 //! XP nor Vista defines would silently fall back to Classic drawing, which is exactly the bug
-//! the milestone's "a test fails if a widget asks for a part the active theme lacks" sentence
-//! asks for.
+//! rule that "a test fails if a widget asks for a part the active theme lacks" asks for.
 //!
 //! The recorder is `bevel::testing::record_requests`; it is inert outside the capture.
 

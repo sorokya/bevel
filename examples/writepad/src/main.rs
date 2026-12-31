@@ -2185,7 +2185,7 @@ fn sample_document(default: Style) -> Document {
 
     let body = Style::new(FACE_UI, 10);
     let mut intro = Document::paragraph(
-        "Bevel Write is a demonstration rich-text editor built from the bevel widget library. Each paragraph keeps its own alignment, indents and bullets, and each run its own face, size, weight and colour.",
+        "Bevel Write is a demonstration rich-text editor built from the bevel widget library. Each paragraph keeps its own alignment, indents and bullets, and each run its own face, size, weight and color.",
         body,
     );
     style_part(
@@ -2196,7 +2196,7 @@ fn sample_document(default: Style) -> Document {
     style_part(&mut intro, "indents", body.italic());
     style_part(
         &mut intro,
-        "colour",
+        "color",
         body.underline().color(Color::rgb(0x204080)),
     );
     doc.push(intro);

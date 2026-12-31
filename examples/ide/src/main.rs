@@ -4376,7 +4376,7 @@ impl Ide {
                 }
             }
             FileDialogResult::Cancelled => {
-                ui[self.status].set_text(3, "File dialog cancelled");
+                ui[self.status].set_text(3, "File dialog canceled");
             }
             FileDialogResult::Failed { message } => {
                 ui[self.status].set_text(3, &message);
@@ -6926,7 +6926,7 @@ impl Application for Ide {
                         if let Some(layout) = self.palette_before.take() {
                             ui.apply_palette_layout(self.palette, &layout);
                         }
-                        ui[self.status].set_text(3, "Palette properties cancelled");
+                        ui[self.status].set_text(3, "Palette properties canceled");
                     }
                 }
                 if matches!(event, PalettePropertiesEvent::Applied(_)) {

@@ -43,7 +43,7 @@ of visible rows only.
 with a filter edit at the top. Add it to the form once, give it rows and callbacks, and open
 it anchored to a widget rectangle or a point in the form's client coordinates. It keeps the
 keyboard focus in its filter edit while open and shows a virtual list of rows with an optional
-image (16×16 or 32×32), primary text and optional right-aligned grey detail text.
+image (16×16 or 32×32), primary text and optional right-aligned gray detail text.
 
 ```rust,ignore
 let pick = form.add(
@@ -148,11 +148,11 @@ for name in ["src", "tests", "Cargo.toml"] {
 ui[tree].expand(root);
 ```
 
-`TreeNode` carries a caption, an optional grey secondary caption (`.detail("#1")`), an
+`TreeNode` carries a caption, an optional gray secondary caption (`.detail("#1")`), an
 optional app key, image indices, bold/dimmed state and `has_children` for lazy loading: a
 node with `has_children(true)` shows a `+` before its children arrive, and expanding it sends
 `on_expand`. The detail text is drawn after the main caption in `gray_text` (or the selection
-text colour when the row is selected) and is part of the row's label for hit testing and
+text color when the row is selected) and is part of the row's label for hit testing and
 horizontal scrolling; `set_detail` updates it silently. Use `set_children` to fill it,
 `key(id)` and `find(key)` to map back to app data, `selection`/`select` for the selection and
 `on_label_edit` for in-place renaming.
@@ -214,16 +214,16 @@ cell into view without changing the selection; both are silent. `on_select` rece
 A cell can also show an optional `Image` to the left of its text with
 `set_cell_image(row, col, Some(image))` (or clear it with `None`; `cell_image(row, col)`
 reads it back). The image is drawn at its own pixel size (16×16 is typical), vertically
-centred, with a 4 px gap before the text; selected rows draw the image unchanged. The setter
+centered, with a 4 px gap before the text; selected rows draw the image unchanged. The setter
 is silent and keeps the selection, caret and scroll position, so background decoders can
 fill images in as they arrive. It works for owned and virtual cells. `set_cells` and
 `set_virtual_cells` clear the images; inserting or removing a row moves them with the rows.
 
-A cell's text colour is set the same silent way with `set_cell_color(row, col,
+A cell's text color is set the same silent way with `set_cell_color(row, col,
 Option<TextColor>)` (read back with `cell_color(row, col)`). A `TextColor` is a scheme role
 such as `TextColor::Role(ColorRole::ErrorText)` or `ColorRole::GrayText`, or an explicit
-`TextColor::Rgb(Color)`. Selected cells keep the selection text colour, as Win32 does, and a
-disabled grid draws `gray_text`; clearing the cells clears the colours and inserting or
+`TextColor::Rgb(Color)`. Selected cells keep the selection text color, as Win32 does, and a
+disabled grid draws `gray_text`; clearing the cells clears the colors and inserting or
 removing a row moves them with their rows.
 
 A `GridEdit::App` column (`.app_edit()`) delegates editing to the app instead of starting a

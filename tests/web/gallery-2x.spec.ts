@@ -67,7 +67,7 @@ function decodePng(buffer: Buffer): DecodedPng {
   }
   const channels = colorType === 6 ? 4 : colorType === 2 ? 3 : 0;
   if (bitDepth !== 8 || channels === 0) {
-    throw new Error(`unsupported PNG (depth ${bitDepth}, colour type ${colorType})`);
+    throw new Error(`unsupported PNG (depth ${bitDepth}, color type ${colorType})`);
   }
 
   const raw = zlib.inflateSync(Buffer.concat(idat));
@@ -116,7 +116,7 @@ function decodePng(buffer: Buffer): DecodedPng {
 }
 
 /**
- * Every device pixel must be one of a 2×2 block of identical colours: the browser may not
+ * Every device pixel must be one of a 2×2 block of identical colors: the browser may not
  * resample bevel's 2× backing store (that is what bilinear CSS upscaling of a 1× canvas looks
  * like). A ±2 channel allowance covers the GPU interpolating the few gradient quads, the same
  * tolerance the in-process snapshot harness uses.
@@ -148,7 +148,7 @@ function assertTwoTimesBlocks(png: DecodedPng) {
   expect(differing, `blurred; first at ${first}`).toBe(0);
 }
 
-/** How many distinct colours a screenshot has (a bilinear scale invents many new ones). */
+/** How many distinct colors a screenshot has (a bilinear scale invents many new ones). */
 function uniqueColours(png: DecodedPng): number {
   const { channels, pixels } = png;
   const seen = new Set<number>();

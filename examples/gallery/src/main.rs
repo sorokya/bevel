@@ -519,7 +519,7 @@ impl Gallery {
                 form.add(Label::new("Pick a row or click the link.").bounds(300, 12, 220, 13));
 
             let text_group =
-                form.add(GroupBox::new("Text colours and toggles").bounds(12, 132, 516, 104));
+                form.add(GroupBox::new("Text colors and toggles").bounds(12, 132, 516, 104));
             form.add_to(
                 text_group,
                 Label::new("Error: missing reference")
@@ -528,13 +528,13 @@ impl Gallery {
             );
             form.add_to(
                 text_group,
-                Label::new("Explicit colour")
+                Label::new("Explicit color")
                     .text_color(Color::rgb(0x0000aa))
                     .bounds(206, 20, 140, 14),
             );
             form.add_to(
                 text_group,
-                Label::new("Secondary grey")
+                Label::new("Secondary gray")
                     .text_color(ColorRole::GrayText)
                     .bounds(360, 20, 140, 14),
             );
@@ -641,7 +641,7 @@ impl Gallery {
                 }
             }
             FileDialogResult::Cancelled => {
-                ui[self.status].set_caption("File dialog cancelled");
+                ui[self.status].set_caption("File dialog canceled");
             }
             FileDialogResult::Failed { message } => {
                 ui[self.status].set_caption(message);
@@ -1147,9 +1147,9 @@ impl Application for Gallery {
             Msg::DemoCancel => {
                 if let Some(demo) = &self.demo {
                     let status = demo.status;
-                    ui[status].set_caption("Pick list cancelled.");
+                    ui[status].set_caption("Pick list canceled.");
                 }
-                "Pick list cancelled.".into()
+                "Pick list canceled.".into()
             }
             Msg::DemoLink => {
                 if let Some(demo) = &self.demo {

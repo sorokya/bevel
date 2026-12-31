@@ -288,10 +288,7 @@ fn disabled_images_emboss_in_classic() {
             }
         }
     }
-    assert_eq!(
-        glyph, 0,
-        "the disabled glyph is not drawn in its own colour"
-    );
+    assert_eq!(glyph, 0, "the disabled glyph is not drawn in its own color");
     assert!(
         highlight > 100 && shadow > 100,
         "the emboss uses the highlight ({highlight}) and shadow ({shadow})"

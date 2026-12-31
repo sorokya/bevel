@@ -213,7 +213,7 @@ impl<M> ToolButton<M> {
         self
     }
 
-    /// The tooltip text (shown from milestone 6).
+    /// The tooltip text.
     pub fn hint(mut self, hint: impl Into<String>) -> Self {
         self.hint = hint.into();
         self

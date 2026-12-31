@@ -158,7 +158,7 @@ fn classic_light_dark_light_matches_a_fresh_start() {
     assert_eq!(
         h.render(),
         baseline.render(),
-        "switching Classic light -> dark -> light leaves no stale colours"
+        "switching Classic light -> dark -> light leaves no stale colors"
     );
 }
 
@@ -177,7 +177,7 @@ fn xp_light_dark_light_matches_a_fresh_start() {
         .expect("Luna Dark");
     h.ui().set_scheme(dark);
     let dark_frame = h.render();
-    assert_ne!(dark_frame, light, "Luna Dark must recolour the atlas");
+    assert_ne!(dark_frame, light, "Luna Dark must recolor the atlas");
     let blue = h
         .ui()
         .theme()
@@ -188,7 +188,7 @@ fn xp_light_dark_light_matches_a_fresh_start() {
     assert_eq!(
         h.render(),
         baseline.render(),
-        "switching XP light -> dark -> light leaves no stale colours"
+        "switching XP light -> dark -> light leaves no stale colors"
     );
 
     // Returning from a dark data theme to Classic (and then back) is a fresh frame too.
@@ -222,7 +222,7 @@ fn vista_light_dark_light_matches_a_fresh_start() {
         .expect("Aero Dark");
     h.ui().set_scheme(dark);
     let dark_frame = h.render();
-    assert_ne!(dark_frame, light, "Aero Dark must recolour the atlas");
+    assert_ne!(dark_frame, light, "Aero Dark must recolor the atlas");
     let basic = h
         .ui()
         .theme()
@@ -233,6 +233,6 @@ fn vista_light_dark_light_matches_a_fresh_start() {
     assert_eq!(
         h.render(),
         baseline.render(),
-        "switching Vista light -> dark -> light leaves no stale colours"
+        "switching Vista light -> dark -> light leaves no stale colors"
     );
 }

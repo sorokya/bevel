@@ -612,7 +612,7 @@ fn the_auto_hidden_strips_leave_the_designer_room() {
         assert!(surface.x > strip, "the designer starts right of the strip");
     }
     assert!(surface.width > 400, "the form itself is laid out");
-    assert!(document.width > 600, "the designer gets the centre");
+    assert!(document.width > 600, "the designer gets the center");
 }
 
 #[test]
@@ -799,7 +799,7 @@ fn the_form_back_color_is_control_and_follows_the_theme() {
     assert_eq!(
         h.ui()[properties].value(super::prop::BACK_COLOR),
         Some(&bevel::Value::Color(face)),
-        "the default form colour follows the theme"
+        "the default form color follows the theme"
     );
 
     let custom = bevel::Color::rgb(0x123456);

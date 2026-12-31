@@ -664,7 +664,7 @@ fn the_form_color_is_clbtnface_and_follows_the_theme() {
     assert_eq!(
         h.ui()[properties].value(super::prop::COLOR),
         Some(&bevel::Value::Color(face)),
-        "the default form colour follows the theme"
+        "the default form color follows the theme"
     );
 
     let custom = bevel::Color::rgb(0x123456);
@@ -1166,7 +1166,7 @@ fn run_stops_at_the_breakpoint_and_steps_update_the_locals() {
             super::debug::EXEC_BG.g,
             super::debug::EXEC_BG.b
         ),
-        "the execution row colour takes precedence"
+        "the execution row color takes precedence"
     );
 
     h.press_key(Key::F(8), Modifiers::NONE);
@@ -1182,7 +1182,7 @@ fn run_stops_at_the_breakpoint_and_steps_update_the_locals() {
             super::debug::EXEC_BG.g,
             super::debug::EXEC_BG.b
         ),
-        "a stepped-to line without a breakpoint uses the execution colour"
+        "a stepped-to line without a breakpoint uses the execution color"
     );
 
     h.press_key(Key::F(2), Modifiers::CTRL);

@@ -76,7 +76,7 @@ fn page_flow_skips_the_custom_page_for_a_typical_setup() {
 
     reach_license(&mut h);
     assert!(back_enabled(&mut h));
-    assert!(!next_enabled(&mut h), "the licence gate holds Next");
+    assert!(!next_enabled(&mut h), "the license gate holds Next");
 
     let accept = h.app().accept;
     h.click_widget(accept);

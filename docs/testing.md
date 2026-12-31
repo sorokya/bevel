@@ -571,7 +571,8 @@ creates local QEMU/KVM guests, boots the owner's own installation ISO, takes los
 screenshots of the guest framebuffer, and scripts pointer and keyboard input so a reference
 state (a hover, a pressed button, an open menu) can be reproduced. This is a measurement source,
 not a fifth CI layer: it needs the owner's Windows ISOs and is never run in CI. Theme
-measurements, method and appearance parity are described in `docs/themes.md`.
+measurements and method are described in `docs/themes.md`; appearance parity is in
+`docs/parity.md`.
 
 bevel never downloads Windows and never asks for or stores a product key. The installation ISO
 path is recorded only in `target/vm/<guest>/config`, which is inside the git-ignored `target/`.

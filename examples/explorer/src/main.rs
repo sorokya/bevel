@@ -803,7 +803,7 @@ impl Application for Explorer {
             Msg::About => {
                 ui.message_box(
                     self.main,
-                    "Explorer\nA demo of the bevel toolkit's M2 widgets.\n\nThe files you see are made up.",
+                    "Explorer\nA demo of the bevel toolkit's app widgets.\n\nThe files you see are made up.",
                     "About Explorer",
                     MessageIcon::Information,
                     MessageButtons::Ok,

@@ -476,7 +476,7 @@ fn widget_rects_are_window_relative_and_match_the_desktop() {
     assert_eq!(
         h.ui()[host].panel_state("inspector"),
         Some(DockPanelState::AutoHidden),
-        "the centre of the logged pin rectangle is on the pin"
+        "the center of the logged pin rectangle is on the pin"
     );
 }
 
@@ -1466,7 +1466,7 @@ fn escape_cancels_a_document_reorder() {
             .log
             .iter()
             .any(|message| matches!(message, TabMsg::Order(_))),
-        "a cancelled reorder sends no message"
+        "a canceled reorder sends no message"
     );
 }
 
@@ -1621,7 +1621,7 @@ fn closing_a_document_activates_mru_then_neighbour_never_first_tab() {
     assert_eq!(
         h.ui()[host].active_document_id(),
         Some("doc4"),
-        "the most recently used remaining document wins over the left neighbour"
+        "the most recently used remaining document wins over the left neighbor"
     );
     // Closing a non-active tab leaves the active document alone.
     h.ui().remove_panel(docs[1]);
@@ -1634,7 +1634,7 @@ fn closing_a_document_activates_mru_then_neighbour_never_first_tab() {
     assert_eq!(
         h.ui()[host].active_document_id(),
         Some("doc3"),
-        "closing the active tab with no remaining MRU history picks its left neighbour"
+        "closing the active tab with no remaining MRU history picks its left neighbor"
     );
 
     // Ctrl+Tab uses the same MRU order and records the visited document.

@@ -122,7 +122,7 @@ fn rubber_band_shapes_wait_for_mouse_up() {
     assert_eq!(
         h.app().doc.pixel(6, 13),
         RED,
-        "the ellipse covers its centre"
+        "the ellipse covers its center"
     );
     assert_eq!(
         h.app().doc.pixel(2, 11),
@@ -316,7 +316,7 @@ fn new_and_resize_change_the_document() {
     assert_eq!(
         h.app().doc.pixel(2, 2),
         RED,
-        "nearest neighbour keeps the pixel"
+        "nearest neighbor keeps the pixel"
     );
     assert_eq!(
         h.app().doc.pixel(3, 3),

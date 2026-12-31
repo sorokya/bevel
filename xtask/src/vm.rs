@@ -1617,7 +1617,7 @@ a suspended guest keeps its open desktop, so captures can continue after a resum
             3 => "palette",
             4 => "grayscale+alpha",
             6 => "RGBA",
-            _ => "colour type",
+            _ => "color type",
         }
     }
 

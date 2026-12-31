@@ -2876,7 +2876,7 @@ impl Workbench {
                 .category_of("Appearance")
                 .dialog()
                 .default_value(Value::Color(d.back_color))
-                .description("The background colour of the object."),
+                .description("The background color of the object."),
             PropertyRow::choice("BorderStyle", BORDERS, c.border)
                 .id(prop::BORDER)
                 .category_of("Appearance")
@@ -2910,7 +2910,7 @@ impl Workbench {
                 .category_of("Appearance")
                 .dialog()
                 .default_value(Value::Color(d.fore_color))
-                .description("The foreground colour of the object's text."),
+                .description("The foreground color of the object's text."),
             PropertyRow::text("Text", c.text.clone())
                 .id(prop::TEXT)
                 .category_of("Appearance")
@@ -5453,7 +5453,7 @@ impl Workbench {
                 }
             }
             FileDialogResult::Cancelled => {
-                ui[self.status].set_text(2, "File dialog cancelled");
+                ui[self.status].set_text(2, "File dialog canceled");
             }
             FileDialogResult::Failed { message } => {
                 ui[self.status].set_text(2, &message);

@@ -625,7 +625,7 @@ fn category_rows() -> Vec<PropertyRow> {
             vec![
                 PropertyRow::color("BackColor", Color::rgb(0xf0f0f0))
                     .id(CAT_BACK_COLOR)
-                    .description("The background colour of the control."),
+                    .description("The background color of the control."),
                 PropertyRow::text("Text", "Form1")
                     .id(CAT_TEXT)
                     .description("The text associated with the control."),
@@ -731,7 +731,7 @@ fn the_description_pane_follows_the_selection() {
     h.ui()[grid].select(CAT_BACK_COLOR);
     assert_eq!(
         h.ui()[grid].selected_description(),
-        Some("The background colour of the control.")
+        Some("The background color of the control.")
     );
     h.ui()[grid].select(CAT_TEXT);
     assert_eq!(
@@ -913,7 +913,7 @@ fn named_colour_rows_show_their_name_and_offer_other() {
     assert_eq!(
         h.ui()[grid].value(CUSTOM_COLOR),
         Some(&Value::Color(Color::rgb(0x336699))),
-        "Other... does not overwrite the colour"
+        "Other... does not overwrite the color"
     );
 }
 

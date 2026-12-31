@@ -421,7 +421,7 @@ impl OptionsDialog {
         );
         form.add_to(
             fonts,
-            CheckBox::new("&Custom colours...")
+            CheckBox::new("&Custom colors...")
                 .bounds(180, 178, 150, 17)
                 .on_change(|_| Msg::Options(OptionsAction::CustomForeground)),
         );
@@ -657,7 +657,7 @@ impl OptionsDialog {
             OptionsAction::Foreground(row) => {
                 if let Some(row) = row {
                     if row >= PALETTE.len() {
-                        self.message = Some("Custom foreground: open the colour dialog".to_owned());
+                        self.message = Some("Custom foreground: open the color dialog".to_owned());
                     } else {
                         self.state.elements[self.selected].fg = PALETTE[row].1;
                         self.refresh_fonts(ui);
@@ -667,7 +667,7 @@ impl OptionsDialog {
             OptionsAction::Background(row) => {
                 if let Some(row) = row {
                     if row >= PALETTE.len() {
-                        self.message = Some("Custom background: open the colour dialog".to_owned());
+                        self.message = Some("Custom background: open the color dialog".to_owned());
                     } else {
                         self.state.elements[self.selected].bg = PALETTE[row].1;
                         self.refresh_fonts(ui);

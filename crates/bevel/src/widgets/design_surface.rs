@@ -59,7 +59,7 @@
 //!   numbered box at each control's top-left corner. The box is blue (the selection
 //!   highlight) with a white number until a click assigns that control the next index; it
 //!   then turns white with a black number and border. The pack's measurements are the
-//!   `taborder*.gif` figures listed in the milestone notes; the 13 px box and 1 px inset
+//!   `taborder*.gif` figures listed in `docs/themes.md`; the 13 px box and 1 px inset
 //!   are derived from them.
 //! - **Rubber band**: a one-pixel broken/dotted rectangle that includes every control it
 //!   touches (Delphi/C++Builder documentation and the archived `design8.gif`).

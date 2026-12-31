@@ -706,7 +706,7 @@ fn build_document(
             );
             ui.add(
                 body,
-                Label::new("Click a cell to paint; choose a colour below.").bounds(272, 8, 260, 14),
+                Label::new("Click a cell to paint; choose a color below.").bounds(272, 8, 260, 14),
             );
             Doc {
                 panel,
@@ -1669,7 +1669,7 @@ impl ResourceEditor {
                     Err(error) => self.message = format!("Cannot save {path}: {error}"),
                 }
             }
-            FileDialogResult::Cancelled => self.message = "File dialog cancelled".to_owned(),
+            FileDialogResult::Cancelled => self.message = "File dialog canceled".to_owned(),
             FileDialogResult::Failed { message } => self.message = message,
         }
         self.sync(ui);
@@ -2290,7 +2290,7 @@ impl Application for ResourceEditor {
                 if let Some(color) = model::PALETTE.get(slot) {
                     self.icon_color = *color;
                     self.draw_icon(ui, index);
-                    self.message = "Colour picked".to_owned();
+                    self.message = "Color picked".to_owned();
                     self.sync(ui);
                 }
             }

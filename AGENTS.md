@@ -63,7 +63,8 @@ exactly to `=0.31.0-beta.5`.
 - `assets/` — `fonts/` (the `.bvf` strikes and their licenses), `icons/`, `schemes/` (Classic).
 - `docs/` — an index in [docs/README.md](docs/README.md): [behavior.md](docs/behavior.md)
   (the Win32/VCL behavior rule catalog), [themes.md](docs/themes.md) (Classic/XP/Vista
-  reference measurements, method and appearance parity matrix), [testing.md](docs/testing.md),
+  reference measurements and method), [parity.md](docs/parity.md) (the appearance parity
+  matrix and gap worklist), [testing.md](docs/testing.md),
   [performance.md](docs/performance.md), and [book/](docs/book/src/SUMMARY.md), the
   mdBook-layout user guide (chapters in `docs/book/src/`, no mdBook build dependency). The
   crate guide is the `//!` documentation in `crates/bevel/src/lib.rs`; keep both accurate
@@ -78,7 +79,7 @@ Everything is in the single `bevel` crate until the interfaces settle.
 [DESIGN.md](DESIGN.md) §17 lists what is implemented. XP and Vista appearance work continues
 against lossless references captured from local QEMU VMs (`cargo xtask vm`, docs/testing.md);
 those captures stay untracked in `target/reference/`. The appearance parity matrix and its
-ranked gap worklist are in [docs/themes.md](docs/themes.md); promote a cell to "measured"
+ranked gap worklist are in [docs/parity.md](docs/parity.md); promote a cell to "measured"
 only with a capture file named there.
 
 ## Build, run, test
@@ -199,8 +200,8 @@ cargo xtask size          # `cargo xtask size --no-web` on non-Linux
 
 ## Design rules and invariants
 
-From [DESIGN.md](DESIGN.md), [docs/themes.md](docs/themes.md) and
-[docs/behavior.md](docs/behavior.md); follow these unless a design change is recorded first.
+From [DESIGN.md](DESIGN.md), [docs/themes.md](docs/themes.md), [docs/parity.md](docs/parity.md)
+and [docs/behavior.md](docs/behavior.md); follow these unless a design change is recorded first.
 
 - **Architecture**: retained widget tree; mutations through typed `Handle<W>`; events become
   app-defined messages handled in `update`. No `Rc<RefCell<…>>` in app code. Keep the single
@@ -257,7 +258,7 @@ iterates art by comparing reference screenshots side by side (§7.4). Snapshot t
 widgets against archived Windows 98/2000 screenshots and the VM captures; details no
 screenshot shows are marked "Derived, not seen". The `xp_fidelity`/`vista_fidelity` harnesses
 print per-region pixel error as guidance: the art rule is original primitives, not copied
-pixels. [docs/themes.md](docs/themes.md) is the single source of truth for per-widget/state
+pixels. [docs/parity.md](docs/parity.md) is the single source of truth for per-widget/state
 parity and the ranked gap worklist; promote a cell to "measured" only with a capture file
 named there.
 
@@ -268,11 +269,6 @@ archived screenshots, and have measurements plus derived details recorded in
 [docs/testing.md](docs/testing.md) §5. An agent using them must take the session lock, start
 the VM, capture, restore the guest to how it found it, suspend, and unlock again; never leave
 a guest running or in a changed state (see "Reference VM captures" in Build, run, test).
-
-## Worktrees
-
-For parallel work, use one git worktree and target folder per task. Review the diff and zoomed
-pixel comparisons before merging, and remove the worktree and its target folder afterwards.
 
 ## Conventions
 
@@ -316,7 +312,7 @@ pixel comparisons before merging, and remove the worktree and its target folder 
 - [ ] Performance/size changes: re-run `cargo xtask size` and/or `cargo xtask measure` and
       update [docs/performance.md](docs/performance.md)
 - [ ] Documentation changes: run `cargo xtask check-links`
-- [ ] Update [DESIGN.md](DESIGN.md) for architectural choices and [docs/themes.md](docs/themes.md)
-      for theme measurements
+- [ ] Update [DESIGN.md](DESIGN.md) for architectural choices, [docs/themes.md](docs/themes.md)
+      for theme measurements and [docs/parity.md](docs/parity.md) for appearance parity
 - [ ] Do not introduce dependencies, unsafe code, or new platform assumptions without a
       documented reason

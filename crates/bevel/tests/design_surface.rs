@@ -633,7 +633,7 @@ fn the_form_client_defaults_to_the_theme_face_with_black_grid_dots() {
     assert_eq!(
         pixel_at(&mut h, Point::new(327, 249)),
         (face.r, face.g, face.b),
-        "an unset form colour is the theme face (clBtnFace/Control)"
+        "an unset form color is the theme face (clBtnFace/Control)"
     );
     assert_eq!(
         pixel_at(&mut h, Point::new(30, 52)),
@@ -646,7 +646,7 @@ fn the_form_client_defaults_to_the_theme_face_with_black_grid_dots() {
     assert_eq!(
         pixel_at(&mut h, Point::new(327, 249)),
         (0x12, 0x34, 0x56),
-        "the app's form colour wins"
+        "the app's form color wins"
     );
 }
 
@@ -844,7 +844,7 @@ fn fractional_zoom_area_averages_the_background_while_whole_zoom_stays_exact() {
     let averaged = pixel(&mut h, 0, 0).0;
     assert!(
         (127..=128).contains(&averaged),
-        "50% averages a 2x2 checker block to mid grey, got {averaged}"
+        "50% averages a 2x2 checker block to mid gray, got {averaged}"
     );
 
     h.ui()[surface].set_zoom_percent(100);

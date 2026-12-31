@@ -2,7 +2,7 @@
 
 bevel's headless harness runs an app without a display. It lays out the forms, injects
 pointer, keyboard, IME, clipboard and timer input, and renders frames through the platform's
-GPU (or its software fallback), so behaviour and pixels can be asserted in ordinary Rust
+GPU (or its software fallback), so behavior and pixels can be asserted in ordinary Rust
 tests. It is available as `bevel::testing` on non-WASM targets.
 
 ```rust,ignore
@@ -88,7 +88,7 @@ examples' own `tests/snapshots/`.
 
 The examples test themselves this way: the counter clicks by coordinates and checks a
 snapshot, Explorer and Data Desk drive trees, lists and grids by messages, and the dock
-examples save and restore layouts. For a widget's keyboard behaviour, a harness test that
+examples save and restore layouts. For a widget's keyboard behavior, a harness test that
 presses keys is usually clearer (and faster) than a screenshot. Use snapshots for appearance
 and for the few interactions whose result is only visible in pixels. Hover changes are tested
 by moving the pointer over tree nodes/list rows and checking the `on_hover` messages and

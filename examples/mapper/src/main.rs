@@ -896,7 +896,7 @@ impl Mapper {
             ui.kill_timer(timer);
         }
         let _ = generation.dialog;
-        self.hint(ui, "Generation cancelled");
+        self.hint(ui, "Generation canceled");
     }
 }
 

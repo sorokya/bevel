@@ -2776,7 +2776,7 @@ mod tests {
         assert_eq!(
             grid.cell_color(2, 0),
             Some(TextColor::Role(ColorRole::ErrorText)),
-            "colours follow inserted rows"
+            "colors follow inserted rows"
         );
         grid.remove_cells(0);
         assert_eq!(
@@ -2786,7 +2786,7 @@ mod tests {
         grid.set_cell_color(2, 0, None);
         assert_eq!(grid.cell_color(2, 0), None);
         grid.set_cells([vec!["new".into()]]);
-        assert_eq!(grid.cell_color(1, 0), None, "new cells clear colours");
+        assert_eq!(grid.cell_color(1, 0), None, "new cells clear colors");
     }
 
     #[test]

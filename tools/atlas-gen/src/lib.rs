@@ -861,7 +861,7 @@ impl Primitive {
                 }
                 if symbols.len() > 4 {
                     return Err(format!(
-                        "atlas.ron: part {part:?} uses {} pattern symbols (at most 4); a hand-designed glyph keeps to a few colours — draw shading with primitives",
+                        "atlas.ron: part {part:?} uses {} pattern symbols (at most 4); a hand-designed glyph keeps to a few colors — draw shading with primitives",
                         symbols.len()
                     ));
                 }

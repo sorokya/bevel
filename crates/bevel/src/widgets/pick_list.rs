@@ -139,13 +139,13 @@ impl<M: 'static> PickList<M> {
     ///
     /// ```no_run
     /// # use bevel::{PickList, PickRow, Ui};
-    /// # #[derive(Clone)] enum Msg { Picked(usize), Cancelled }
+    /// # #[derive(Clone)] enum Msg { Picked(usize), Canceled }
     /// # fn build(ui: &mut Ui<Msg>) {
     /// let pick = ui.form().add(
     ///     PickList::new()
     ///         .rows([PickRow::new("Wooden sword").detail("Weapon")])
     ///         .on_pick(Msg::Picked)
-    ///         .on_cancel(Msg::Cancelled),
+    ///         .on_cancel(Msg::Canceled),
     /// );
     /// ui.open_pick_list(pick, bevel::Rect::new(10, 40, 160, 21));
     /// # }

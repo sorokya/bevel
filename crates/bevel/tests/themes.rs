@@ -2575,7 +2575,7 @@ mod frame_geometry {
                         assert!(
                             !faces.contains(&pixel),
                             "{what}: the {side} column ({column}) at row {row} is frame-face \
-                             coloured {pixel:?}"
+                             colored {pixel:?}"
                         );
                     }
                 }

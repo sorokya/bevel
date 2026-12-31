@@ -340,7 +340,7 @@ fn mdi_captions_are_active_and_inactive_in_every_theme() {
                 scheme.inactive_caption.g,
                 scheme.inactive_caption.b
             ),
-            "{theme:?}: the inactive caption is inactive-coloured"
+            "{theme:?}: the inactive caption is inactive-colored"
         );
         assert_eq!(
             (active[0], active[1], active[2]),
@@ -349,7 +349,7 @@ fn mdi_captions_are_active_and_inactive_in_every_theme() {
                 scheme.active_caption.g,
                 scheme.active_caption.b
             ),
-            "{theme:?}: the active caption is active-coloured"
+            "{theme:?}: the active caption is active-colored"
         );
     }
 }

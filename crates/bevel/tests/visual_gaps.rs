@@ -79,7 +79,7 @@ impl Application for TextColorsApp {
         ui.set_keyboard_cues(KeyboardCues::Always);
         let mut form = ui
             .form()
-            .caption("Text colours")
+            .caption("Text colors")
             .position(4, 4)
             .size(500, 320);
         form.add(
@@ -93,7 +93,7 @@ impl Application for TextColorsApp {
                 .bounds(12, 30, 180, 14),
         );
         form.add(
-            bevel::Label::new("Secondary grey")
+            bevel::Label::new("Secondary gray")
                 .text_color(ColorRole::GrayText)
                 .bounds(12, 50, 180, 14),
         );

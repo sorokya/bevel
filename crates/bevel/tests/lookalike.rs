@@ -4187,7 +4187,7 @@ fn vm_review() {
         Rect::new(50, 150, 360, 125),
         |_| {},
         "The same Find layout in the Windows Standard Classic scheme.",
-        "Classic's caption is drawn in code with the scheme's measured colours.",
+        "Classic's caption is drawn in code with the scheme's measured colors.",
     );
     compare_vm_as::<XpReplaceVm>(
         &mut rows,
@@ -4231,7 +4231,7 @@ fn vm_review() {
         Rect::new(119, 75, 562, 450),
         |_| {},
         "The XP common-dialog layout in Windows Classic, with Classic widget drawing.",
-        "Classic's places bar selection and list selection use the scheme colours.",
+        "Classic's places bar selection and list selection use the scheme colors.",
     );
 
     // ----- Windows XP SP3, Luna -------------------------------------------------
@@ -4520,8 +4520,8 @@ fn vm_review() {
         Rect::new(22, 29, 404, 448),
         Rect::new(22, 29, 404, 448),
         |_| {},
-        "The appearance preview is an original Canvas drawing of the classic sample (grey frames, navy caption, face message box); the combo boxes, buttons and tabs are real widgets.",
-        "Same origin as Luna 08 and the same 398×423 client; the window is 7 px shorter. The preview layout reuses the XP sample rectangles with the Windows Standard colours, so its pixels are a stand-in, not a measured copy.",
+        "The appearance preview is an original Canvas drawing of the classic sample (gray frames, navy caption, face message box); the combo boxes, buttons and tabs are real widgets.",
+        "Same origin as Luna 08 and the same 398×423 client; the window is 7 px shorter. The preview layout reuses the XP sample rectangles with the Windows Standard colors, so its pixels are a stand-in, not a measured copy.",
     );
     compare_vm_as::<ClassicMessageBoxVm>(
         &mut rows,
@@ -4597,8 +4597,8 @@ fn vm_review() {
         classic_note,
         classic_note,
         |_| {},
-        "Same Notepad builder as 01, with the Windows Classic scheme (the older grey look).",
-        "The c0c0c0 face, 000080→1084d0 caption and black 3-D dark shadow are the measured scheme colours.",
+        "Same Notepad builder as 01, with the Windows Classic scheme (the older gray look).",
+        "The c0c0c0 face, 000080→1084d0 caption and black 3-D dark shadow are the measured scheme colors.",
     );
     compare_vm_as::<ClassicNotepadFileMenuOldVm>(
         &mut rows,
@@ -4608,8 +4608,8 @@ fn vm_review() {
         classic_note,
         classic_note,
         open_file_menu::<ClassicNotepadFileMenuOldVm>,
-        "Same as 02 with the Windows Classic scheme (the older grey look).",
-        "The menu highlight and popup border take the c0c0c0/000080 scheme colours.",
+        "Same as 02 with the Windows Classic scheme (the older gray look).",
+        "The menu highlight and popup border take the c0c0c0/000080 scheme colors.",
     );
     compare_vm_as::<ClassicMouseOldVm>(
         &mut rows,
@@ -4619,8 +4619,8 @@ fn vm_review() {
         Rect::new(44, 44, 404, 448),
         Rect::new(44, 44, 404, 448),
         |_| {},
-        "Same as 04 with the Windows Classic scheme (the older grey look).",
-        "The c0c0c0 face, 000080→1084d0 caption and black dark shadow are the measured scheme colours.",
+        "Same as 04 with the Windows Classic scheme (the older gray look).",
+        "The c0c0c0 face, 000080→1084d0 caption and black dark shadow are the measured scheme colors.",
     );
 
     // ----- Windows Vista SP2, Vista Basic ---------------------------------------
@@ -4663,7 +4663,7 @@ fn vm_review() {
         Rect::new(46, 46, 414, 459),
         Rect::new(46, 46, 418, 463),
         |_| {},
-        "The mouse picture is an original 93×100 grey-band stand-in at (275,50); the folder is a 28×30 glyph at (322,206); all other controls are real widgets.",
+        "The mouse picture is an original 93×100 gray-band stand-in at (275,50); the folder is a 28×30 glyph at (322,206); all other controls are real widgets.",
         "The client area is 398×423 (shared with the XP dialog). The measured Vista metrics put the push buttons at 73×21, the trackbar at (106,222,116,30) and the check box at x=30.",
     );
     compare_vm::<VistaPointerOptionsVm>(
@@ -4704,7 +4704,7 @@ fn vm_review() {
         Rect::new(286, 226, 247, 176),
         |_| {},
         "The warning icon is a Canvas triangle; text and OK are real widgets.",
-        "The white body is 84 rows and the grey command strip the rest; the 86×24 OK sits at (131,97).",
+        "The white body is 84 rows and the gray command strip the rest; the 86×24 OK sits at (131,97).",
     );
     compare_vm::<VistaDateTimeVm>(
         &mut rows,

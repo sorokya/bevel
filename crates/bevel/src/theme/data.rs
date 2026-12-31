@@ -1523,7 +1523,7 @@ impl Theme {
                 return Err(error(
                     manifest_file,
                     format!(
-                        "part {full_name:?}: text: {role:?} is not in the theme's roles or a Classic scheme colour"
+                        "part {full_name:?}: text: {role:?} is not in the theme's roles or a Classic scheme color"
                     ),
                 ));
             }

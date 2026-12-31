@@ -1365,7 +1365,7 @@ MDI; Canvas, Viewport, background tasks and timers; AccessKit behind the opt-in
 `accessibility` feature; the standard dialogs; the code-insight, property-editing, data-grid
 and form-design widgets; and the example applications under `examples/`.
 
-Open work and appearance gaps are tracked in `DESIGN.md` §18 and `docs/themes.md`.
+Open work and appearance gaps are tracked in `DESIGN.md` §18 and `docs/parity.md`.
 
 ## 18. Open questions
 

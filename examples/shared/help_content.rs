@@ -150,7 +150,7 @@ do not move when theme art changes. The examples load the theme font strikes fro
 
 ## Tests
 
-Every example with behaviour worth asserting has a `src/tests.rs` driven by
+Every example with behavior worth asserting has a `src/tests.rs` driven by
 `bevel::testing::Harness`. The harness runs the real application on an in-memory desktop,
 sends input through the same hit testing as a window, renders offscreen and compares PNG
 snapshots. `BEVEL_UPDATE_SNAPSHOTS=1` rewrites snapshots; review the images before committing
@@ -193,9 +193,9 @@ resize an aligned neighbor; scroll boxes scroll their children; toolbars and sta
 themselves to an edge. Menus, tooltips and message boxes are owned by the UI rather than
 placed on a form.
 
-## Behaviour and accessibility
+## Behavior and accessibility
 
-Widgets implement the keyboard, mouse, focus and popup behaviour of their Win32 and VCL
+Widgets implement the keyboard, mouse, focus and popup behavior of their Win32 and VCL
 counterparts. Every widget also exposes an accessible role, name, value, state and bounds from
 day one; AccessKit wiring arrives later.
 
@@ -227,7 +227,7 @@ Escape press it. In a dialog, pair the two with `modal_result(ModalResult::Ok)` 
 
 ## State
 
-`set_caption` changes the text, `set_default` moves the default outline and `set_enabled` greys
+`set_caption` changes the text, `set_default` moves the default outline and `set_enabled` grays
 the button. Like every setter, they are *silent*: the application drives them, they never send a
 message back.
 
@@ -275,7 +275,7 @@ Ctrl+Insert following the old clipboard conventions.
 
 `password('*')` paints every character as the mask while `text()` still returns the real
 string. `read_only(true)` keeps selection, scrolling and copying available but refuses edits.
-The read-only look uses the window background, not the greyed disabled colour.
+The read-only look uses the window background, not the grayed disabled color.
 ",
     },
     Topic {
@@ -292,16 +292,16 @@ let code = form.add(
         .align(Align::Client)
         .want_return(true)
         .scroll_bars(ScrollBars::Both)
-        .highlighter(|line, spans| { /* colours */ }),
+        .highlighter(|line, spans| { /* colors */ }),
 );
 ```
 
 ## The highlighter
 
 The highlighter receives one logical line and fills a list of `Span`s: a character range, an
-optional colour and a bold flag. A span replaces only the properties it names. The result is
+optional color and a bold flag. A span replaces only the properties it names. The result is
 cached per line and recomputed only when the text changes or the line scrolls into view, so a
-large file does not recolour per frame.
+large file does not recolor per frame.
 
 `set_decorations` adds squiggles, underlines or boxes over a range, with an optional hover
 hint. `set_mark_image` draws a gutter mark such as a breakpoint. These are the hooks the IDE
@@ -380,7 +380,7 @@ let kind = form.add(
 
 `items` replaces the list, `selected` chooses a row and `text` reads the visible text. An
 editable combo reports the typed text as well as the selected row. The popup list is bevel's
-menu system, so it gets the theme's list colours, keyboard navigation and click-away routing
+menu system, so it gets the theme's list colors, keyboard navigation and click-away routing
 without a second popup implementation.
 
 ## Keyboard
@@ -402,7 +402,7 @@ list box or a list view; for a yes/no decision use a check box.
         body: "
 `ListView` is the report-style list with columns, optional icons, row selection and a header
 (Win32's `SysListView32`, VCL's `TListView`). It is the control behind file lists, search
-results and the Data Desk's catalogue.
+results and the Data Desk's catalog.
 
 ```
 let results = form.add(
@@ -511,7 +511,7 @@ that rectangle, so a client-aligned list fills the sheet even when the window re
         title: "Grid",
         parent: Some("widgets"),
         body: "
-`Grid` is the tabular control added for the M6 data tools. One widget covers the string grid
+`Grid` is the tabular control for the data tools. One widget covers the string grid
 and the database grid looks: columns come from `GridColumn`, rows are cells, and an optional
 indicator column marks the current row.
 
@@ -715,7 +715,7 @@ let side = form.add(
 
 `Splitter` itself has `min_size`, which limits the widget before it and the space left over.
 The splitter's `auto_snap(true)` (the default) collapses the neighbor when the drag goes below
-that minimum, matching the VCL splitter's behaviour.
+that minimum, matching the VCL splitter's behavior.
 
 ## With autosize
 
@@ -844,8 +844,8 @@ intent, application to widgets for presentation.
 - Theme, scheme and font changes.
 - Opening a popup or message box, except when the user later chooses a result.
 
-This split is recorded in the M1 design decisions and every widget follows it, including the
-new M6 grid and the M5 dock host.
+This split is recorded in the design decisions and every widget follows it, including the grid
+and the dock host.
 ",
     },
     Topic {
@@ -885,7 +885,7 @@ go through a runtime the application chooses, not through `update`.
 Closing a form does not automatically cancel an arbitrary future. Send a cancellation message
 or check a shared flag when the result arrives, and ignore results for a closed form.
 
-The Data Desk's generated catalogue and the Explorer's virtual rows are synchronous because
+The Data Desk's generated catalog and the Explorer's virtual rows are synchronous because
 they are tiny; the Map Viewer is the timer and future example.
 ",
     },
@@ -929,9 +929,9 @@ it has focus and whether it is checked or selected.
         title: "Themes",
         parent: None,
         body: "
-bevel ships three looks. Classic is drawn in code from the Windows 98/2000 colour scheme and
+bevel ships three looks. Classic is drawn in code from the Windows 98/2000 color scheme and
 metrics. XP and Vista are data: a manifest, a neutral atlas, a role map that gives every pixel
-two colour roles and a blend, and colour scheme files.
+two color roles and a blend, and color scheme files.
 
 Switch at run time with `ui.set_theme(Theme::xp()?)`, `Theme::vista()?` or `Theme::classic()`.
 The XP and Vista themes are behind the `theme-xp` and `theme-vista` features; the default
@@ -944,19 +944,19 @@ tooltips, splitters and status bars. A part the theme does not provide falls bac
 and a test fails if a widget asks for a part the theme is missing, so a new widget cannot
 silently lose its XP look.
 
-## Colour schemes
+## Color schemes
 
-A scheme resolves the theme's roles to colours. Changing the scheme recolours the atlas once on
+A scheme resolves the theme's roles to colors. Changing the scheme recolors the atlas once on
 the CPU (lerp between the two roles, multiply by the sRGB luminance), caches by the resolved
-palette and uploads one texture. There is no per-widget colour computation.
+palette and uploads one texture. There is no per-widget color computation.
 
 ## Switching cost
 
 Theme loading decodes the embedded atlas and prepares the role map; scheme changes only
-recolour. Both are measured in `docs/performance.md`, and the examples' snapshots cover
+recolor. Both are measured in `docs/performance.md`, and the examples' snapshots cover
 Classic, XP and Vista.
 
-See also [[theme-data|Classic, XP and Vista]], [[schemes|Colour schemes]] and
+See also [[theme-data|Classic, XP and Vista]], [[schemes|Color schemes]] and
 [[theme-fonts|Theme fonts]].
 ",
     },
@@ -965,7 +965,7 @@ See also [[theme-data|Classic, XP and Vista]], [[schemes|Colour schemes]] and
         title: "Classic, XP and Vista",
         parent: Some("themes"),
         body: "
-Classic is code. Its `Scheme` holds the system colours and metrics; its painting functions
+Classic is code. Its `Scheme` holds the system colors and metrics; its painting functions
 draw the 3D edges, scroll bar arrows, caption gradient and menu glyphs directly. It has no
 atlas and no feature gate.
 
@@ -975,7 +975,7 @@ XP and Vista are data in `crates/bevel/themes/{xp,vista}/`:
 manifest.ron    parts, states and atlas recipes
 atlas.png       the neutral art, generated by atlas-gen
 atlas.roles.png the two roles and blend for every atlas pixel
-schemes/        the colour schemes (Luna Blue, Olive, Silver, Aero Basic, ...)
+schemes/        the color schemes (Luna Blue, Olive, Silver, Aero Basic, ...)
 ```
 
 ## The atlas
@@ -995,16 +995,16 @@ lacks one, with an explicit allow-list for intentional Classic fallbacks.
 ## Fidelity
 
 The art is original. Reference screenshots supply measurements and shapes, never pixels:
-the milestone notes mark each detail as measured or derived. M4 records the XP and Vista
+docs/themes.md marks each detail as measured or derived. It records the XP and Vista
 matrices; the appearance example is the scheme editor over the same data.
 ",
     },
     Topic {
         id: "schemes",
-        title: "Colour schemes",
+        title: "Color schemes",
         parent: Some("themes"),
         body: "
-A scheme is a named set of colours. Classic schemes are RON files in `assets/schemes/`; XP and
+A scheme is a named set of colors. Classic schemes are RON files in `assets/schemes/`; XP and
 Vista schemes live with their theme and fill the roles the theme declares.
 
 ```
@@ -1015,26 +1015,26 @@ ui.set_scheme(scheme);
 
 ## Classic fields
 
-`Scheme` exposes the Windows system colours: desktop, button face, highlight and highlight
-text, window and window text, caption colours, menu colours, grey text, the scroll-bar track
+`Scheme` exposes the Windows system colors: desktop, button face, highlight and highlight
+text, window and window text, caption colors, menu colors, gray text, the scroll-bar track
 and the info background. Metrics carry the caption height, border width, scroll-bar size and
 menu height.
 
 ## Theme roles
 
-A data theme's scheme also has a `roles` map from role name to colour. The atlas's role map
-names two roles per pixel plus a blend; recolouring lerps them and multiplies by the sRGB
-luminance. A pixel that names no role keeps its neutral atlas colour.
+A data theme's scheme also has a `roles` map from role name to color. The atlas's role map
+names two roles per pixel plus a blend; recoloring lerps them and multiplies by the sRGB
+luminance. A pixel that names no role keeps its neutral atlas color.
 
 ## Switching
 
-`ui.set_scheme` recolours once and repaints. The Appearance example edits the fields live and
+`ui.set_scheme` recolors once and repaints. The Appearance example edits the fields live and
 can load or save a scheme; `Theme::from_ron` / `Scheme::from_ron` read the same format. Missing
 roles fall back to the manifest's defaults, and a missing part falls back to Classic.
 
 ## When to add a field
 
-Only colours that a real scheme could change belong in `Scheme`. Widget-internal detail colours
+Only colors that a real scheme could change belong in `Scheme`. Widget-internal detail colors
 are derived from the scheme or the theme's art so a scheme change remains one operation.
 ",
     },
@@ -1082,7 +1082,7 @@ Captions are bold, menus use the menu role, and code uses a fixed-width face.
         title: "Docking",
         parent: None,
         body: "
-bevel's M5 docking model builds IDE-style shells inside one window. A `DockHost` owns four
+bevel's docking model builds IDE-style shells inside one window. A `DockHost` owns four
 tool zones (left, right, bottom, top) and a document area; `DockPanel`s are moved between them
 by drag and drop, by a layout, or by application messages.
 
@@ -1170,8 +1170,8 @@ follow the theme.
 
 Wayland does not provide a standard child-popup drag protocol here
 (`xdg-toplevel-drag-v1` is documented as not used). The in-client tab and caption gestures are
-the fallback, and the floating windows behave as virtual windows there. The M5 notes record the
-decision.
+the fallback, and the floating windows behave as virtual windows there. `docs/themes.md` records
+the decision.
 ",
     },
     Topic {
@@ -1242,7 +1242,7 @@ for the 2002 Windows look and keeps the library small; see [[theme-fonts|Theme f
 
 ## Rich text
 
-There is no rich-text widget. A highlighter can colour and bold ranges of a memo ([[memo|Memo]]
+There is no rich-text widget. A highlighter can color and bold ranges of a memo ([[memo|Memo]]
 has the hook), and an application can draw styled runs on a `Canvas`. The help viewer lays out
 its own paragraphs, links and code blocks to show how.
 ",
@@ -1268,7 +1268,7 @@ canvas drawing. The image index is a plain usize; the widget does not own the li
 
 ## Pixel rules
 
-Classic and 9-slice art use nearest-neighbour sampling so a 1-pixel border stays one pixel.
+Classic and 9-slice art use nearest-neighbor sampling so a 1-pixel border stays one pixel.
 Scaled photographs and viewports may use linear filtering. Coordinates are snapped to whole
 device pixels, and `ui_scale` is a whole number, so 2× art is selected rather than stretched.
 
@@ -1292,7 +1292,7 @@ filtered. Applications use bevel's re-exported `bevel::wgpu` so the version cann
         body: "
 The library and examples build for `wasm32-unknown-unknown`. `cargo xtask web --serve` builds
 the selected examples, copies the HTML shells and serves them; `--release` uses the
-size-optimised wasm profile and runs `wasm-opt` when it is installed.
+size-optimized wasm profile and runs `wasm-opt` when it is installed.
 
 ```
 rustup target add wasm32-unknown-unknown
@@ -1360,17 +1360,17 @@ for Wayland popups; it is narrowly scoped and documented in the design notes.
         title: "About this viewer",
         parent: None,
         body: "
-**Bevel Help Viewer** is an original demonstration of bevel's M2 widgets and M6 polish. Its
+**Bevel Help Viewer** is an original demonstration of bevel's app widgets and polish. Its
 layout follows the compiled-help viewers that shipped with 2000-era systems and IDEs: a four-
 button navigation pane, a splitter, a topic pane and a toolbar whose buttons have captions
 below their icons.
 
-The name, colours, icons and every line of text are original. No Microsoft or Borland bitmap,
+The name, colors, icons and every line of text are original. No Microsoft or Borland bitmap,
 topic file, name or logo is copied; the shape of the window is the only reference.
 
 ## What is real
 
-- The Contents tree, index, word search, favorites and history are real widget behaviour.
+- The Contents tree, index, word search, favorites and history are real widget behavior.
 - Search is a word search over the bundled topics with word matching, phrase-type ranking and
   the three options.
 - Links, the wheel, the scroll bar and Alt+Left/Right navigate for real.

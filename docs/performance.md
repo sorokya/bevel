@@ -110,7 +110,7 @@ cargo test --release -p bevel --all-features \
 
 - **Linux laptop**: Intel Core Ultra 5 335 (Panther Lake, integrated GPU), 30 GiB RAM, Arch
   Linux, KDE Plasma 6.8 on Wayland, scale factor 2, Mesa 26.3.1 (Vulkan), rustc 1.100.1.
-- **MacBook**: Apple M1 Pro, 16 GiB RAM, macOS 26.7.2, scale factor 2, Metal, rustc 1.99.1.
+- **MacBook**: Apple silicon (integrated GPU), 16 GiB RAM, macOS 26.7.2, scale factor 2, Metal, rustc 1.99.1.
   Measured over SSH inside the desktop session.
 - **Windows laptop**: Intel Core i7-11800H, 64 GiB RAM, NVIDIA GeForce RTX 3070 Laptop GPU
   (the only GPU Windows exposes), Windows 10 21H2, scale factor 1, rustc 1.100.1.
@@ -302,7 +302,7 @@ each, release builds. Startup and RSS are medians; idle CPU is the worst run.
 
 | Machine | App | Startup | Idle RSS | Idle CPU |
 | --- | --- | ---: | ---: | ---: |
-| MacBook (Apple M1 Pro, Metal, 2×) | `hello` | 140 ms | 77.6 MiB | 0.16% |
+| MacBook (Apple silicon, Metal, 2×) | `hello` | 140 ms | 77.6 MiB | 0.16% |
 | MacBook | `gallery`, Classic | 120 ms | 79.1 MiB | 0.14% |
 | MacBook | `gallery`, XP | 123 ms | 80.6 MiB | 0.16% |
 | MacBook | `gallery`, Vista | 125 ms | 81.2 MiB | 0.16% |

@@ -3,7 +3,7 @@
 A dialog is an ordinary form with a dialog border, made modal to its owner, usually centered
 on the screen. Its buttons carry a `ModalResult`; when one is clicked the form closes and its
 owner gets the result. bevel also provides the standard message box and the Win32-style
-common dialogs (file, folder, find/replace, colour and font).
+common dialogs (file, folder, find/replace, color and font).
 
 ## A custom modal dialog
 
@@ -123,7 +123,7 @@ Titles, start folders, suggested names and filters carry over; `*.ext` patterns 
 extension filters and `*.*` becomes the all-files filter. If the system has no picker (no
 portal running on Linux), on the web, or on a build without the feature, the call falls back
 to bevel's own dialog as before. A second request while one is open is ignored, and an
-answer for a closed form is ignored. If the system picker returns cancelled within 300 ms of
+answer for a closed form is ignored. If the system picker returns canceled within 300 ms of
 opening (as when it could not open), bevel opens its own dialog instead; on Linux it also
 treats the portal as unavailable and skips the system picker for the rest of the session.
 
@@ -197,14 +197,14 @@ if let Some(request) = self.find.as_mut().and_then(|dialog| dialog.handle(action
 `FindRequest` carries the text, direction and options; `find_next` and `replace_all` are
 helpers for a memo or editor's text.
 
-## Colour and font dialogs
+## Color and font dialogs
 
 ```rust,ignore
 ui.color_dialog(self.main, self.color, Msg::ColorChosen);
 ui.font_dialog(self.main, self.choice.clone(), Msg::FontChosen);
 ```
 
-`color_dialog` shows the Windows ChooseColor sheet (basic and custom colours, an expanded
+`color_dialog` shows the Windows ChooseColor sheet (basic and custom colors, an expanded
 definition area) and sends the chosen `Color`. `font_dialog` shows ChooseFont over the faces
 the app supplied (`Ui::font_families` reports the default and theme fonts with their strike
 sizes) and sends a `FontChoice`.

@@ -115,6 +115,6 @@ fn the_flat_selected_row_keeps_dark_menu_text() {
     });
     assert!(
         dark,
-        "the flat selected caption is drawn in the normal dark text colour"
+        "the flat selected caption is drawn in the normal dark text color"
     );
 }
