@@ -21,8 +21,9 @@ use editor::{
 };
 use glyphs::icon;
 
-/// The fallback face, embedded so the demo starts even without `crates/bevel-fonts/fonts` on disk.
-const UI_FONT: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf");
+/// The Classic and XP dialog face, embedded so the demo starts even without
+/// `crates/bevel-fonts/fonts` on disk.
+const UI_FONT: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-classic-sans.bvf");
 
 /// The point sizes the format bar offers, from the Font dialog's small-size list.
 const SIZES: [u16; 14] = [8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 28, 32, 36];
@@ -1392,8 +1393,10 @@ impl Application for WriteApp {
         let fallback = Font::from_bytes(UI_FONT).expect("the bundled face is valid");
         ui.set_font(fallback.clone());
         let families = [
+            ("MS Sans Serif", "bevel-classic-sans.bvf"),
             ("bevel UI Sans", "bevel-ui-sans.bvf"),
             ("bevel XP Sans", "bevel-xp-sans.bvf"),
+            ("bevel Vista UI Sans", "bevel-vista-sans.bvf"),
             ("bevel Caption Sans", "bevel-caption-sans.bvf"),
             ("bevel Mono", "bevel-mono.bvf"),
         ];
@@ -1854,11 +1857,17 @@ mod theme_fonts {
 
     pub fn load(file: &str) -> Option<Font> {
         let bytes: &[u8] = match file {
+            "bevel-classic-sans.bvf" => {
+                include_bytes!("../../../crates/bevel-fonts/fonts/bevel-classic-sans.bvf")
+            }
             "bevel-ui-sans.bvf" => {
                 include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf")
             }
             "bevel-xp-sans.bvf" => {
                 include_bytes!("../../../crates/bevel-fonts/fonts/bevel-xp-sans.bvf")
+            }
+            "bevel-vista-sans.bvf" => {
+                include_bytes!("../../../crates/bevel-fonts/fonts/bevel-vista-sans.bvf")
             }
             "bevel-caption-sans.bvf" => {
                 include_bytes!("../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf")
@@ -2080,6 +2089,7 @@ enum ToggleKind {
 fn format_toolbar(kind: ToggleKind) -> ToolBar<Msg> {
     let mut bar = ToolBar::new()
         .flat(true)
+        .transparent(true)
         .align(Align::None)
         .button_size(TOOL_BUTTON, 22)
         .with_images(glyphs::images());
