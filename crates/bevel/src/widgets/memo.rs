@@ -1782,7 +1782,10 @@ impl<M: 'static> Memo<M> {
         let mut hscroll = Scroll::new(Orientation::Horizontal);
         hscroll.line = 8;
         Self {
-            base: Base::with_size(185, 89),
+            base: Base {
+                monospace: true,
+                ..Base::with_size(185, 89)
+            },
             text,
             read_only: false,
             window_background: false,
@@ -5586,8 +5589,10 @@ mod tests {
     }
 
     fn mono() -> Font {
-        Font::from_bytes(include_bytes!("../../../../assets/fonts/bevel-mono.bvf"))
-            .expect("the bevel Mono strike")
+        Font::from_bytes(include_bytes!(
+            "../../../../crates/bevel-fonts/fonts/bevel-mono.bvf"
+        ))
+        .expect("the bevel Mono strike")
     }
 
     fn mono_style() -> TextStyle {

@@ -286,7 +286,7 @@ a run on its own display wasn't made.
 2026-12-12. XP and Vista are data themes behind `theme-xp` and `theme-vista`; Classic stays
 the only default feature and `hello` stays a Classic-only app. `gallery`, `explorer` and
 `appearance` enable both features in their own `Cargo.toml`. Native builds read the three
-`.bvf` strikes from `assets/fonts/`; browser builds embed them with `include_bytes!`, together
+`.bvf` strikes from `crates/bevel-fonts/fonts/`; browser builds embed them with `include_bytes!`, together
 with both built-in atlases. `bevel` itself packages the atlases but no font data.
 
 ### Sizes
@@ -342,7 +342,7 @@ code editor. Measured 2026-12-13 with `cargo xtask size --example ide`: WASM 380
 (1512.7 KiB gzipped), native 14524.9 KiB (4507.2 gzipped). With the strike removed the WASM
 is 3614.6 KiB (1447.1 gzipped) and native is unchanged, so embedding bevel Mono costs
 **+195.1 KiB of WASM, +65.6 KiB gzipped** and nothing native (native builds read it from
-`assets/fonts/`). `bevel-mono-smooth.bvf` (804,140 bytes) is used only by the Vista Notepad
+`crates/bevel-fonts/fonts/`). `bevel-mono-smooth.bvf` (804,140 bytes) is used only by the Vista Notepad
 lookalike in the test binary, not by an example.
 
 The `workbench` example (added after M5) embeds the same strikes as `ide`, including bevel
@@ -618,3 +618,31 @@ query once and scans ASCII rows with a byte-window case-insensitive match, and t
 is measured once when the list opens (fixed `.width(...)` skips even that). The unit test
 `widgets::pick_list::tests::ten_thousand_row_filter_is_fast` records the same four-query
 loop at 17 ms debug (~4.3 ms per keystroke).
+
+## M6: bundled fonts and the free Classic face (p1-fonts, 2026-12-31)
+
+`bevel` now has a default `bundled-fonts` feature that depends on the separate
+`bevel-fonts` crate. It embeds only the faces needed by the compiled-in themes: the free
+`bevel Classic Sans` (Liberation Sans, 8 pt 1-bit, 97,525 bytes) and `bevel Mono` (199,359
+bytes) for the default Classic-only build; `bevel-xp-sans.bvf` + `bevel-caption-sans.bvf`
+only with `theme-xp`; `bevel-vista-sans.bvf` + `bevel-ui-sans.bvf` + `bevel-mono-smooth.bvf`
+only with `theme-vista`. The Wine face stays in `assets/fonts/` for existing examples,
+snapshots and EO Studio and is never linked by `bevel-fonts`.
+
+`cargo xtask size --example hello`, Linux x86_64, unstripped release and `wasm-release` +
+`wasm-opt -Oz`:
+
+| Artifact | Before (hello with `theme-xp`/`theme-vista` and Wine embedded) | After (default features, Classic only + bundled free faces) | Change |
+| --- | ---: | ---: | ---: |
+| native binary (linux-x86_64) | 14,457.2 KiB (4,486.7 gz) | 13,872.9 KiB (4,292.5 gz) | −584.3 KiB (−4.0 %), −194.2 gz |
+| wasm | 2,459.6 KiB (998.2 gz) | 2,639.5 KiB (1,055.8 gz) | +179.9 KiB (+7.3 %), +57.6 gz |
+| wasm-bindgen JS glue | 163.4 KiB (24.3 gz) | 161.7 KiB (24.1 gz) | −1.7 KiB, −0.2 gz |
+
+The native drop is the XP/Vista theme data (`hello` is now a default-feature Classic app);
+the WASM growth is the 97,525-byte Classic face plus the 199,359-byte mono face replacing the
+26,555-byte Wine face that the old example embedded. `grep -a` on both the release native
+binary and `hello_bg.wasm` finds `bevel Classic Sans` and `bevel Mono` and none of `bevel XP
+Sans`, `bevel Caption Sans`, `bevel Vista UI Sans`, `bevel UI Sans`, `bevel Mono Smooth` or
+`MS Sans Serif`, so the uncompiled themes' font data is absent. The temporary proof apps with
+`features = ["theme-xp"]` and `["theme-vista"]` (same 30-line code, `Theme::xp()`/`vista()`)
+embed their own faces and render correctly.

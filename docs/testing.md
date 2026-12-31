@@ -119,7 +119,7 @@ cargo test -p bevel --features theme-vista vista_fidelity -- --nocapture
 ```
 
 The gallery, explorer, appearance, ide, workbench, datadesk, imagedit, helpview, writepad,
-setup and reports examples enable the theme features themselves and load the strikes from `assets/fonts/` on
+setup and reports examples enable the theme features themselves and load the strikes from `crates/bevel-fonts/fonts/` on
 desktop (their READMEs list the paths); their snapshots include the XP and Vista frames and
 the switch back to Classic.
 
@@ -344,10 +344,10 @@ backend each browser used is attached to the test as an annotation.
 The examples that show XP and Vista (`gallery`, `explorer`, `appearance`, `ide`,
 `workbench`, `datadesk`, `imagedit`, `helpview`, `writepad`, `resedit`, `spy`, `notebook`, `setup`, `mail`, `reports`) enable
 the `theme-xp` and `theme-vista` features in their own `Cargo.toml`;
-bevel's default feature set stays Classic-only. They load the `.bvf` strikes from
-`assets/fonts/` on desktop (see the
+bevel's default feature set stays Classic-only. They load the free `.bvf` strikes from
+`crates/bevel-fonts/fonts/` on desktop (see the
 examples' READMEs) and embed them with `include_bytes!` for the browser, because the fonts are
-not part of the MIT crate. A missing desktop font falls back to MS Sans Serif and is reported
+not part of the MIT `bevel` crate. A missing desktop font falls back to MS Sans Serif and is reported
 in the status line or the log.
 
 Without a GPU (CI runners have none):

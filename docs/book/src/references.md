@@ -52,7 +52,8 @@ reference screenshot's pixels. Screenshots supply measurements only.
 The theme art is generated from `atlas.ron` recipes; `atlas-gen` enforces the pattern limits
 (16-cell patterns, four symbols, eight-stop gradients) so the art stays original and
 compact. Fonts are pre-drawn `.bvf` strikes built by `tools/fontgen` from open-source faces;
-see `assets/fonts/README.md` for the licences and rebuild commands.
+see `assets/fonts/README.md` for the licences and rebuild commands; the free faces are in
+`crates/bevel-fonts/`.
 
 ## Where the API is documented
 

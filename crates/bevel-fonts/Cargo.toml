@@ -1,0 +1,41 @@
+[package]
+name = "bevel-fonts"
+description = "Freely licensed pre-drawn .bvf font strikes for bevel apps"
+readme = "README.md"
+keywords = ["gui", "ui", "fonts", "bitmap"]
+categories = ["gui"]
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+# The crate's own code is MIT; the bundled faces are Apache-2.0 (Droid Sans) and
+# OFL-1.1 (Liberation, Selawik, Fira Sans, Cousine). Every license text ships in the package.
+license = "MIT AND Apache-2.0 AND OFL-1.1"
+authors.workspace = true
+repository.workspace = true
+include = ["src/**", "fonts/**", "licenses/**", "LICENSE", "README.md"]
+
+[features]
+# Nothing is enabled by default: enable only the faces the app embeds. `bevel`'s
+# `bundled-fonts` feature enables just the faces its compiled-in themes use.
+default = []
+classic-sans = []
+xp-sans = []
+vista-sans = []
+ui-sans = []
+caption-sans = []
+arial-metric = []
+mono = []
+mono-smooth = []
+all = [
+    "classic-sans",
+    "xp-sans",
+    "vista-sans",
+    "ui-sans",
+    "caption-sans",
+    "arial-metric",
+    "mono",
+    "mono-smooth",
+]
+
+[lints]
+workspace = true

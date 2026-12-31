@@ -18,7 +18,7 @@ restores it pixel for pixel.
 
 bevel is MIT and ships no font data. This example enables the `theme-xp`, `theme-vista`
 and opt-in `accessibility` (AccessKit) features and loads the strikes from
-`assets/fonts/`:
+`crates/bevel-fonts/fonts/`:
 
 The `accessibility` feature is bevel's opt-in AccessKit wiring (gallery is the showcase app);
 other examples stay on the default features.
@@ -28,14 +28,14 @@ other examples stay on the default features.
 - `bevel-ui-sans.bvf` (Vista caption and menu text),
 - `bevel-caption-sans.bvf` (XP captions).
 
-Native builds look for them in `$BEVEL_FONTS`, `assets/fonts/` (the current directory), the
-workspace's `assets/fonts/` (`cargo run`/`cargo test` from a checkout), and `assets/fonts` or
+Native builds look for them in `$BEVEL_FONTS`, `crates/bevel-fonts/fonts/` (the current directory), the
+workspace's `crates/bevel-fonts/fonts/` (`cargo run`/`cargo test` from a checkout), and `crates/bevel-fonts/fonts` or
 `fonts` beside the executable. If a family is missing the app falls back to MS Sans Serif and
 says so in the status line. The browser build embeds the strikes with `include_bytes!` so it
 works without a file system.
 
 **Distribution:** an app that embeds these strikes must ship their licenses too. The XP face
-is Apache-2.0 (`assets/fonts/LICENSE-Apache-2.0-DroidSans.txt`); the Vista and caption faces
+is Apache-2.0 (`crates/bevel-fonts/licenses/LICENSE-Apache-2.0-DroidSans.txt`); the Vista and caption faces
 are OFL-1.1 (`LICENSE-OFL-1.1-Selawik.txt`, `LICENSE-OFL-1.1-FiraSans.txt`). See
 `assets/fonts/README.md` for provenance and rebuild commands.
 

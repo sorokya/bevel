@@ -187,7 +187,7 @@ impl ClassicRow {
 /// The theme faces the examples use. Fonts are not part of the MIT `bevel` crate
 /// (`assets/fonts/README.md`); an app that embeds one must ship its license.
 ///
-/// Native builds read the `.bvf` strikes from `assets/fonts/` (the current directory, the
+/// Native builds read the `.bvf` strikes from `crates/bevel-fonts/fonts/` (the current directory, the
 /// workspace beside this source tree, or next to the executable). The browser build embeds
 /// them with `include_bytes!` because it has no file system.
 #[cfg(not(target_arch = "wasm32"))]
@@ -211,15 +211,15 @@ mod theme_fonts {
         if let Some(dir) = std::env::var_os("BEVEL_FONTS") {
             dirs.push(PathBuf::from(dir));
         }
-        dirs.push(PathBuf::from("assets/fonts"));
+        dirs.push(PathBuf::from("crates/bevel-fonts/fonts"));
         dirs.push(PathBuf::from(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../assets/fonts"
+            "/../../crates/bevel-fonts/fonts"
         )));
         if let Ok(exe) = std::env::current_exe()
             && let Some(dir) = exe.parent()
         {
-            dirs.push(dir.join("assets/fonts"));
+            dirs.push(dir.join("crates/bevel-fonts/fonts"));
             dirs.push(dir.join("fonts"));
         }
         dirs.into_iter().map(|dir| dir.join(file)).collect()
@@ -248,10 +248,11 @@ mod theme_fonts {
 mod theme_fonts {
     use bevel::Font;
 
-    const XP: &[u8] = include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf");
-    const UI: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
-    const VISTA: &[u8] = include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf");
-    const CAPTION: &[u8] = include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf");
+    const XP: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-xp-sans.bvf");
+    const UI: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf");
+    const VISTA: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-vista-sans.bvf");
+    const CAPTION: &[u8] =
+        include_bytes!("../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf");
 
     pub fn register<M: Send + 'static>(ui: &mut bevel::Ui<M>) -> Vec<&'static str> {
         for (family, bytes) in [
@@ -764,7 +765,7 @@ impl Application for Gallery {
             "Tab, arrows, Alt+letters, Enter and Esc all work.".to_string()
         } else {
             format!(
-                "Fonts not found ({}); using MS Sans Serif. See assets/fonts/.",
+                "Fonts not found ({}); using MS Sans Serif. See crates/bevel-fonts/fonts/.",
                 missing_fonts.join(", ")
             )
         };

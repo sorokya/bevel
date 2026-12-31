@@ -282,8 +282,9 @@ mod xp_snapshots {
 
     const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
 
-    const XP_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf");
-    const CAPTION_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf");
+    const XP_FONT: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-xp-sans.bvf");
+    const CAPTION_FONT: &[u8] =
+        include_bytes!("../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf");
 
     fn use_xp_fonts<M: Send + 'static>(ui: &mut Ui<M>) {
         ui.set_theme_font(
@@ -704,8 +705,9 @@ mod xp_widgets {
 
     const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
 
-    const XP_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf");
-    const CAPTION_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf");
+    const XP_FONT: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-xp-sans.bvf");
+    const CAPTION_FONT: &[u8] =
+        include_bytes!("../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf");
 
     fn use_xp_fonts<M: Send + 'static>(ui: &mut Ui<M>) {
         ui.set_theme_font(
@@ -1146,8 +1148,9 @@ mod xp_text_metrics {
     use super::*;
     use bevel::{Font, TextRole};
 
-    const XP_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf");
-    const CAPTION_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf");
+    const XP_FONT: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-xp-sans.bvf");
+    const CAPTION_FONT: &[u8] =
+        include_bytes!("../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf");
     const MS_SANS: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
 
     struct App;
@@ -1205,8 +1208,9 @@ mod vista_text_metrics {
     use super::*;
     use bevel::{Font, TextRole};
 
-    const VISTA_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
-    const VISTA_UI_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf");
+    const VISTA_FONT: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf");
+    const VISTA_UI_FONT: &[u8] =
+        include_bytes!("../../../crates/bevel-fonts/fonts/bevel-vista-sans.bvf");
 
     struct App;
 
@@ -1258,8 +1262,9 @@ mod vista_snapshots {
 
     const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
 
-    const VISTA_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
-    const VISTA_UI_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf");
+    const VISTA_FONT: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf");
+    const VISTA_UI_FONT: &[u8] =
+        include_bytes!("../../../crates/bevel-fonts/fonts/bevel-vista-sans.bvf");
 
     fn use_vista_fonts<M: Send + 'static>(ui: &mut Ui<M>) {
         ui.set_theme_font(
@@ -1647,8 +1652,9 @@ mod vista_widgets {
 
     const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
 
-    const VISTA_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
-    const VISTA_UI_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf");
+    const VISTA_FONT: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf");
+    const VISTA_UI_FONT: &[u8] =
+        include_bytes!("../../../crates/bevel-fonts/fonts/bevel-vista-sans.bvf");
 
     fn use_vista_fonts<M: Send + 'static>(ui: &mut Ui<M>) {
         ui.set_theme_font(
@@ -2018,10 +2024,12 @@ mod switching {
     use super::*;
     use bevel::{Button, CheckBox, Color, Edit, Font, Handle, Label};
 
-    const XP_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf");
-    const CAPTION_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf");
-    const VISTA_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
-    const VISTA_UI_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf");
+    const XP_FONT: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-xp-sans.bvf");
+    const CAPTION_FONT: &[u8] =
+        include_bytes!("../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf");
+    const VISTA_FONT: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf");
+    const VISTA_UI_FONT: &[u8] =
+        include_bytes!("../../../crates/bevel-fonts/fonts/bevel-vista-sans.bvf");
     const BLUE_RON: &str = include_str!("../themes/xp/schemes/blue.ron");
 
     struct SwitchSample {
@@ -2240,10 +2248,12 @@ mod small_frames {
     use super::*;
     use bevel::{BorderStyle, Color, Font};
 
-    const VISTA_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
-    const VISTA_UI_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf");
-    const XP_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf");
-    const CAPTION_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf");
+    const VISTA_FONT: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf");
+    const VISTA_UI_FONT: &[u8] =
+        include_bytes!("../../../crates/bevel-fonts/fonts/bevel-vista-sans.bvf");
+    const XP_FONT: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-xp-sans.bvf");
+    const CAPTION_FONT: &[u8] =
+        include_bytes!("../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf");
 
     fn use_fonts(ui: &mut Ui<()>) {
         ui.set_theme_font(
@@ -2389,10 +2399,12 @@ mod frame_geometry {
     use super::*;
     use bevel::{BorderStyle, Color, Font, Rect, ThemeMetrics};
 
-    const VISTA_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
-    const VISTA_UI_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf");
-    const XP_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf");
-    const CAPTION_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf");
+    const VISTA_FONT: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf");
+    const VISTA_UI_FONT: &[u8] =
+        include_bytes!("../../../crates/bevel-fonts/fonts/bevel-vista-sans.bvf");
+    const XP_FONT: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-xp-sans.bvf");
+    const CAPTION_FONT: &[u8] =
+        include_bytes!("../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf");
     const DESKTOP: [u8; 4] = [0xff, 0x00, 0xff, 0xff];
 
     fn use_fonts(ui: &mut Ui<()>) {

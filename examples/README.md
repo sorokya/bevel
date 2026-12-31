@@ -1,7 +1,7 @@
 # bevel examples
 
 Each example is a workspace member exercising one slice of the library. Run one with
-`cargo run -p <name>`; the all-theme examples load the theme faces from `assets/fonts/` (see
+`cargo run -p <name>`; the all-theme examples load the theme faces from `crates/bevel-fonts/fonts/` (see
 each README) and can be built for the browser with `cargo xtask web --example <name> --serve`.
 
 | Example | What it shows |

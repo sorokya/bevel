@@ -1,7 +1,13 @@
 # Fonts
 
-These fonts are **not part of the `bevel` crate** (which is MIT) and are not published with
-it. They are used by the examples and are licensed separately, as described below.
+These fonts are **not part of the `bevel` crate** (which is MIT). The freely licensed faces
+(Apache-2.0 and OFL-1.1) live in the `bevel-fonts` workspace crate
+(`crates/bevel-fonts/fonts/`, published as `bevel-fonts`) and are embedded by `bevel`'s
+default `bundled-fonts` feature; the Wine face stays here for the workspace's snapshots,
+examples and EO Studio and is **never** part of `bevel-fonts`. The license texts are in
+`crates/bevel-fonts/licenses/` (the Wine text remains in this directory). `assets/fonts/`
+symlinks the moved free faces and texts so older workspace paths such as EO Studio's keep
+working. Every face is licensed separately, as described below.
 
 No Microsoft font is included. "MS Sans Serif", "Tahoma", "Segoe UI", "Trebuchet MS" and
 "Arial" are Microsoft/Monotype trademarks, used only to describe what a face stands in for,
@@ -17,7 +23,7 @@ and an optional kerning table.
 A `.fon` input uses the original command (the output is byte-for-byte reproducible):
 
 ```sh
-cargo run -p fontgen -- sserife.fon wine-ms-sans-serif.bvf
+cargo run -p fontgen -- sserife.fon assets/fonts/wine-ms-sans-serif.bvf
 ```
 
 TrueType/OpenType inputs are rasterized with the font's own TrueType bytecode when it has any,
@@ -27,7 +33,7 @@ each input comes from its OS/2 table, so a regular and a bold face merge into on
 
 ```sh
 cargo run -p fontgen -- ttf --family "bevel UI Sans" --size 9 --scales 1,2 \
-    --charset wgl4 regular.ttf bold.ttf -o bevel-ui-sans.bvf
+    --charset wgl4 regular.ttf bold.ttf -o crates/bevel-fonts/fonts/bevel-ui-sans.bvf
 ```
 
 `--bits 1` (or `--mono`) hints with the mono target (`RasterTarget::Mono`, strong horizontal
@@ -80,13 +86,14 @@ attribution notices. The licenses are:
 
 | Strike | License | License text |
 |---|---|---|
-| `bevel-xp-sans.bvf` | Apache License 2.0 | [LICENSE-Apache-2.0-DroidSans.txt](LICENSE-Apache-2.0-DroidSans.txt) |
-| `bevel-vista-sans.bvf` | Apache License 2.0 | [LICENSE-Apache-2.0-DroidSans.txt](LICENSE-Apache-2.0-DroidSans.txt) |
-| `bevel-ui-sans.bvf` | SIL Open Font License 1.1 | [LICENSE-OFL-1.1-Selawik.txt](LICENSE-OFL-1.1-Selawik.txt) |
-| `bevel-caption-sans.bvf` | SIL Open Font License 1.1 | [LICENSE-OFL-1.1-FiraSans.txt](LICENSE-OFL-1.1-FiraSans.txt) |
-| `bevel-arial-metric.bvf` | SIL Open Font License 1.1 | [LICENSE-OFL-1.1-Liberation.txt](LICENSE-OFL-1.1-Liberation.txt) |
-| `bevel-mono.bvf` | SIL Open Font License 1.1 | [LICENSE-OFL-1.1-Cousine.txt](LICENSE-OFL-1.1-Cousine.txt) |
-| `bevel-mono-smooth.bvf` | SIL Open Font License 1.1 | [LICENSE-OFL-1.1-Cousine.txt](LICENSE-OFL-1.1-Cousine.txt) |
+| `bevel-classic-sans.bvf` | SIL Open Font License 1.1 | [LICENSE-OFL-1.1-Liberation.txt](../../crates/bevel-fonts/licenses/LICENSE-OFL-1.1-Liberation.txt) |
+| `bevel-xp-sans.bvf` | Apache License 2.0 | [LICENSE-Apache-2.0-DroidSans.txt](../../crates/bevel-fonts/licenses/LICENSE-Apache-2.0-DroidSans.txt) |
+| `bevel-vista-sans.bvf` | Apache License 2.0 | [LICENSE-Apache-2.0-DroidSans.txt](../../crates/bevel-fonts/licenses/LICENSE-Apache-2.0-DroidSans.txt) |
+| `bevel-ui-sans.bvf` | SIL Open Font License 1.1 | [LICENSE-OFL-1.1-Selawik.txt](../../crates/bevel-fonts/licenses/LICENSE-OFL-1.1-Selawik.txt) |
+| `bevel-caption-sans.bvf` | SIL Open Font License 1.1 | [LICENSE-OFL-1.1-FiraSans.txt](../../crates/bevel-fonts/licenses/LICENSE-OFL-1.1-FiraSans.txt) |
+| `bevel-arial-metric.bvf` | SIL Open Font License 1.1 | [LICENSE-OFL-1.1-Liberation.txt](../../crates/bevel-fonts/licenses/LICENSE-OFL-1.1-Liberation.txt) |
+| `bevel-mono.bvf` | SIL Open Font License 1.1 | [LICENSE-OFL-1.1-Cousine.txt](../../crates/bevel-fonts/licenses/LICENSE-OFL-1.1-Cousine.txt) |
+| `bevel-mono-smooth.bvf` | SIL Open Font License 1.1 | [LICENSE-OFL-1.1-Cousine.txt](../../crates/bevel-fonts/licenses/LICENSE-OFL-1.1-Cousine.txt) |
 | `wine-ms-sans-serif.bvf` | LGPL-2.1-or-later | [LICENSE-Wine-fonts.txt](LICENSE-Wine-fonts.txt) |
 
 Apache-2.0 also asks that modified files carry a prominent notice that they were changed; the
@@ -96,6 +103,60 @@ distributes the strike must additionally offer the corresponding source: Wine's
 repository. The Apache-2.0 and OFL faces do not require a source offer, but the conversion is
 reproducible with the commands and input hashes below anyway.
 
+`bevel-fonts` offers each license text as a `LICENSE_*` constant, on `Face::license`, and
+through `license_texts(&faces)` and `embedded_license_notices()` so an app can show them in
+an About box or ship them in a license file. `bevel`'s default `bundled-fonts` feature embeds
+the faces of the compiled-in themes; an app using it ships the matching Apache-2.0 and
+OFL-1.1 texts from `bevel-fonts`.
+
+## bevel-classic-sans.bvf
+
+The free Classic UI face: a stand-in for MS Sans Serif 8 pt at 96 DPI (11 px), regular and
+bold, at 1× (11 px) and 2× (22 px), 1-bit with TrueType hinting. Windows 98/2000 dialogs draw
+MS Sans Serif as a crisp bitmap; this face has the same 13 px cell, 8 px cap and 6 px
+x-height as the Wine reference and covers all 650 WGL4 characters.
+
+- **License:** SIL Open Font License 1.1, with Reserved Font Name "Liberation". See
+  [LICENSE-OFL-1.1-Liberation.txt](../../crates/bevel-fonts/licenses/LICENSE-OFL-1.1-Liberation.txt).
+- **Copyright:** Digitized data copyright © 2010 Google Corporation, with Reserved Font
+  Arimo, Tinos and Cousine. Copyright © 2012 Red Hat, Inc., with Reserved Font Name
+  Liberation.
+- **Source:** the official Liberation Fonts 2.1.5 release archive,
+  `liberation-fonts-ttf-2.1.5.tar.gz` from
+  `https://github.com/liberationfonts/liberation-fonts/files/7261482/liberation-fonts-ttf-2.1.5.tar.gz`
+  (release tag `2.1.5`), SHA-256
+  `7191c669bf38899f73a2094ed00f7b800553364f90e2637010a69c0e268f25d0`. From it:
+  - `LiberationSans-Regular.ttf`, SHA-256
+    `76d04c18ea243f426b7de1f3ad208e927008f961dc5945e5aad352d0dfde8ee8`.
+  - `LiberationSans-Bold.ttf`, SHA-256
+    `788abee4c806d660e8aee46689dd8540cd4bb98da03dcc9d171ce3efd99a9173`.
+  - `LICENSE`, SHA-256
+    `93fed46019c38bbe566b479d22148e2e8a1e85ada614accb0211c37b2c61c19b`.
+- **Choosing the face (2026-12-31):** candidates were rasterized to the same 8 pt, 1-bit,
+  1×/2× WGL4 specification from Droid Sans, Liberation Sans and Selawik and rendered in a
+  real Classic dialog beside `wine-ms-sans-serif.bvf` (`target/review/classic-font-*.png`).
+  Liberation Sans matched the Wine face's compact dialog texture most closely; Droid Sans
+  read more like Tahoma and would duplicate the XP face, and Selawik has a 15 px cell and
+  only 324 WGL4 glyphs. Liberation Sans was chosen.
+- **Modifications (2026-12-31):** subset to WGL4, rasterized by `tools/fontgen` at ppem 11
+  and 22 with the mono hinting target and 1-bit thresholding, and the family name changed
+  from "Liberation Sans" to "bevel Classic Sans". OFL-1.1 §3 forbids a Modified Version from
+  using the Reserved Font Name "Liberation"; the new name also avoids using the Arial
+  trademark as branding. The outlines are not retained.
+- **Rebuild:**
+  ```sh
+  cargo run -p fontgen -- ttf --family "bevel Classic Sans" --size 8 --scales 1,2 \
+      --ppem 11,22 --bits 1 --charset wgl4 \
+      LiberationSans-Regular.ttf LiberationSans-Bold.ttf -o crates/bevel-fonts/fonts/bevel-classic-sans.bvf
+  ```
+  Output SHA-256 `074e06f716eb26095fda7ecd92c4c5440f25c9742844d33c10591d04e01ad291`
+  (97,525 bytes). Each of the four strikes has all 650 WGL4 characters and no kerning
+  pairs.
+- **Measured 1× regular:** 13 px cell, 10 px ascent, cap height 8 px, x-height 6 px, 1 px
+  stems. Advances are File 16, Edit 17, Format 33, View 26, Help 21 px; bold has 2 px stems.
+  The 2× strikes are drawn at ppem 22. Compared with the Wine face's compact 11 px ascent,
+  the 10 px ascent sits one pixel higher in the cell.
+
 ## bevel-xp-sans.bvf
 
 The XP UI face: a stand-in for Tahoma 8 pt at 96 DPI (11 px), regular and bold, at 1× (11 px)
@@ -103,7 +164,7 @@ and 2× (22 px). XP renders this text 1-bit with TrueType hinting (no grayscale 
 so the strikes are `--bits 1`.
 
 - **License:** Apache License 2.0. See
-  [LICENSE-Apache-2.0-DroidSans.txt](LICENSE-Apache-2.0-DroidSans.txt).
+  [LICENSE-Apache-2.0-DroidSans.txt](../../crates/bevel-fonts/licenses/LICENSE-Apache-2.0-DroidSans.txt).
 - **Copyright:** Digitized data copyright © 2007, Google Corporation. The AOSP font
   distribution also carries "Copyright (c) 2005-2008, The Android Open Source Project".
 - **Source:** Droid Sans from the Android Open Source Project, tag `android-4.4_r1`:
@@ -123,7 +184,7 @@ so the strikes are `--bits 1`.
   ```sh
   cargo run -p fontgen -- ttf --family "bevel XP Sans" --size 8 --scales 1,2 \
       --ppem 11,22 --bits 1 --charset wgl4 \
-      DroidSans.ttf DroidSans-Bold.ttf -o bevel-xp-sans.bvf
+      DroidSans.ttf DroidSans-Bold.ttf -o crates/bevel-fonts/fonts/bevel-xp-sans.bvf
   ```
   Output SHA-256 `fa3cfcbe2bc0a61d5d0c001ab67f10a77070e559ac08380831a35db6b6236a36`
   (84,441 bytes). Each 1× and 2× strike has 560 glyphs; Droid Sans lacks 90 of WGL4's 650
@@ -149,7 +210,7 @@ below and in `docs/milestones/M4.md`. Captions and menus do not use this face: V
 them in Segoe UI 9 pt, which `bevel-ui-sans.bvf` supplies.
 
 - **License:** Apache License 2.0. See
-  [LICENSE-Apache-2.0-DroidSans.txt](LICENSE-Apache-2.0-DroidSans.txt).
+  [LICENSE-Apache-2.0-DroidSans.txt](../../crates/bevel-fonts/licenses/LICENSE-Apache-2.0-DroidSans.txt).
 - **Copyright:** Digitized data copyright © 2007, Google Corporation. The AOSP font
   distribution also carries "Copyright (c) 2005-2008, The Android Open Source Project".
 - **Source:** the same pinned Droid Sans faces as `bevel-xp-sans.bvf` (AOSP
@@ -165,7 +226,7 @@ them in Segoe UI 9 pt, which `bevel-ui-sans.bvf` supplies.
   ```sh
   cargo run -p fontgen -- ttf --family "bevel Vista UI Sans" --size 8 --scales 1,2 \
       --ppem 11,22 --bits 8 --hint none --gamma 0.783 --darken 0.86 \
-      --charset wgl4 DroidSans.ttf DroidSans-Bold.ttf -o bevel-vista-sans.bvf
+      --charset wgl4 DroidSans.ttf DroidSans-Bold.ttf -o crates/bevel-fonts/fonts/bevel-vista-sans.bvf
   ```
   Output SHA-256 `6c06b0d70495f8c18ef365d3501dd8760c2e098c0ad6a4a2f5eeb06ee37553bd`
   (319,022 bytes). Each 1× and 2× strike has 560 glyphs; Droid Sans lacks 90 of WGL4's 650
@@ -195,7 +256,7 @@ The Vista UI face: a stand-in for Segoe UI 9 pt at 96 DPI (12 px), regular and b
 unhinted 8-bit grayscale with the fitted gamma/contrast curve.
 
 - **License:** SIL Open Font License 1.1, with Reserved Font Name "Selawik". See
-  [LICENSE-OFL-1.1-Selawik.txt](LICENSE-OFL-1.1-Selawik.txt).
+  [LICENSE-OFL-1.1-Selawik.txt](../../crates/bevel-fonts/licenses/LICENSE-OFL-1.1-Selawik.txt).
 - **Copyright:** © 2015 Microsoft Corporation (www.microsoft.com), with Reserved Font Name
   Selawik. Selawik is a trademark of Microsoft Corporation in the United States and/or other
   countries.
@@ -214,7 +275,7 @@ unhinted 8-bit grayscale with the fitted gamma/contrast curve.
   ```sh
   cargo run -p fontgen -- ttf --family "bevel UI Sans" --size 9 --scales 1,2 \
       --ppem 12,24 --bits 8 --hint none --gamma 0.783 --darken 0.86 \
-      --charset wgl4 selawk.ttf selawkb.ttf -o bevel-ui-sans.bvf
+      --charset wgl4 selawk.ttf selawkb.ttf -o crates/bevel-fonts/fonts/bevel-ui-sans.bvf
   ```
   Output SHA-256 `6537881046a0e42d580bf9696d5155aa6e1947a01d0410af0fdfe6bea416eead`
   (207,450 bytes). Each strike has 324 glyphs: Selawik 1.01 covers only 324 of WGL4's 650
@@ -233,7 +294,7 @@ caption is not pure 1-bit: its white glyph edges blend into the gradient, for ex
 (10,24,131) drop shadow one pixel down and right.
 
 - **License:** SIL Open Font License 1.1. See
-  [LICENSE-OFL-1.1-FiraSans.txt](LICENSE-OFL-1.1-FiraSans.txt). OFL-1.1 declares no Reserved
+  [LICENSE-OFL-1.1-FiraSans.txt](../../crates/bevel-fonts/licenses/LICENSE-OFL-1.1-FiraSans.txt). OFL-1.1 declares no Reserved
   Font Name for this release.
 - **Copyright:** Digitized data copyright 2012-2016, The Mozilla Foundation and Telefonica
   S.A.
@@ -250,7 +311,7 @@ caption is not pure 1-bit: its white glyph edges blend into the gradient, for ex
   ```sh
   cargo run -p fontgen -- ttf --family "bevel Caption Sans" --size 10 --scales 1,2 \
       --ppem 13,26 --bits 8 --charset wgl4 \
-      FiraSans-Bold.ttf -o bevel-caption-sans.bvf
+      FiraSans-Bold.ttf -o crates/bevel-fonts/fonts/bevel-caption-sans.bvf
   ```
   Output SHA-256 `9c3b5a2e144d6b3ee609151401345e1ba168f2be00fdcc54de9389f865376610`
   (217,574 bytes). Each strike has 556 glyphs; Fira Sans Bold lacks 94 of WGL4's 650
@@ -266,7 +327,7 @@ coverage with the mono hinting target. Liberation Sans is metric-compatible with
 the advances match Windows' Arial at the same size.
 
 - **License:** SIL Open Font License 1.1, with Reserved Font Name "Liberation". See
-  [LICENSE-OFL-1.1-Liberation.txt](LICENSE-OFL-1.1-Liberation.txt).
+  [LICENSE-OFL-1.1-Liberation.txt](../../crates/bevel-fonts/licenses/LICENSE-OFL-1.1-Liberation.txt).
 - **Copyright:** Digitized data copyright © 2010 Google Corporation, with Reserved Font
   Arimo, Tinos and Cousine. Copyright © 2012 Red Hat, Inc., with Reserved Font Name
   Liberation.
@@ -291,7 +352,7 @@ the advances match Windows' Arial at the same size.
   ```sh
   cargo run -p fontgen -- ttf --family "bevel Metric Sans" --size 6,7,8,9,10,16,20 \
       --scales 1 --ppem 8,9,11,12,13,21,27 --bits 1 --charset wgl4 \
-      LiberationSans-Regular.ttf LiberationSans-Bold.ttf -o bevel-arial-metric.bvf
+      LiberationSans-Regular.ttf LiberationSans-Bold.ttf -o crates/bevel-fonts/fonts/bevel-arial-metric.bvf
   ```
   Output SHA-256 `ee2330caa599d2cb7a0fec1e8abbf91a7293c62035e6c603705283c3c49630df`
   (316,507 bytes). Each of the 14 strikes has all 650 WGL4 characters and no kerning pairs.
@@ -317,7 +378,7 @@ line metrics. Two sizes (8 and 10 pt), regular and bold, at 1× (96 DPI) and 2×
 hinted with the mono target and thresholded to 1-bit coverage for the XP and classic look.
 
 - **License:** SIL Open Font License 1.1. See
-  [LICENSE-OFL-1.1-Cousine.txt](LICENSE-OFL-1.1-Cousine.txt). The release declares no
+  [LICENSE-OFL-1.1-Cousine.txt](../../crates/bevel-fonts/licenses/LICENSE-OFL-1.1-Cousine.txt). The release declares no
   Reserved Font Name; "Cousine" is a trademark of Google (the face's nameID 7 says so), so
   the converted family is named "bevel Mono" rather than "Cousine".
 - **Copyright:** Copyright 2026 The Cousine Project Authors
@@ -339,7 +400,7 @@ hinted with the mono target and thresholded to 1-bit coverage for the XP and cla
   ```sh
   cargo run -p fontgen -- ttf --family "bevel Mono" --size 8,10 --scales 1,2 \
       --ppem 11,22,13,26 --bits 1 --charset wgl4 \
-      Cousine-Regular.ttf Cousine-Bold.ttf -o bevel-mono.bvf
+      Cousine-Regular.ttf Cousine-Bold.ttf -o crates/bevel-fonts/fonts/bevel-mono.bvf
   ```
   Output SHA-256 `2e49519e99cb16daa2e9db848ac41d27923fb9a24a217fa3572d3c254d2b9650`
   (199,359 bytes). Every strike has all 650 WGL4 characters and no kerning pairs (kerning is
@@ -372,7 +433,7 @@ family name "bevel Mono Smooth", `--hint none --gamma 0.783 --darken 0.86`:
 ```sh
 cargo run -p fontgen -- ttf --family "bevel Mono Smooth" --size 8,10 --scales 1,2 \
     --ppem 11,22,13,26 --bits 8 --hint none --gamma 0.783 --darken 0.86 \
-    --charset wgl4 Cousine-Regular.ttf Cousine-Bold.ttf -o bevel-mono-smooth.bvf
+    --charset wgl4 Cousine-Regular.ttf Cousine-Bold.ttf -o crates/bevel-fonts/fonts/bevel-mono-smooth.bvf
 ```
 
 Output SHA-256 `a1b1c33098f76759cd331b134c1a60c04767592e18c3436c9452287e1d7b59d4`
@@ -396,7 +457,7 @@ A replacement for the Windows bitmap font MS Sans Serif (8, 10 and 12 pt at 96 D
 - **Modifications (2026-12-11):** converted from FNT resources to bevel's `.bvf` strike format
   by `tools/fontgen` in this repository; the glyph bitmaps are unchanged. Characters are
   mapped from Windows-1252 to Unicode.
-- **Rebuild:** `cargo run -p fontgen -- sserife.fon wine-ms-sans-serif.bvf`
+- **Rebuild:** `cargo run -p fontgen -- sserife.fon assets/fonts/wine-ms-sans-serif.bvf`
   (output SHA-256 `4bef598dcdc60c1a7857221092cae77fad0a41aa4efb5934d150130eb11ad95e`).
 - **Corresponding source:** the Wine source above (`fonts/ms_sans_serif.sfd` and the build
   rules that produce `sserife.fon`) plus `tools/fontgen` in this repository.

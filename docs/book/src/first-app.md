@@ -4,9 +4,7 @@ This chapter walks through `examples/hello`, the counter from `DESIGN.md` §3.1,
 It is the smallest complete bevel app: one form, a label, a button and one message.
 
 ```rust
-use bevel::{Application, Button, Font, Handle, Label, Ui};
-
-const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
+use bevel::{Application, Button, Handle, Label, Ui};
 
 #[derive(Debug, Clone)]
 enum Msg {
@@ -22,7 +20,6 @@ impl Application for App {
     type Message = Msg;
 
     fn init(ui: &mut Ui<Msg>) -> Self {
-        ui.set_font(Font::from_bytes(FONT).expect("the bundled font is valid"));
         let mut form = ui.form().caption("Hello").size(300, 200);
         let label = form.add(Label::new("0").bounds(10, 10, 100, 20));
         form.add(
@@ -55,10 +52,13 @@ fn main() -> Result<(), bevel::Error> {
 as an enum. The app owns ordinary fields (`count`, `label`) — no shared mutable state and no
 `Rc<RefCell<…>>`.
 
-**The font.** bevel ships no fonts (DESIGN.md §9.2). `set_font` installs the default face
-used for all text until the app supplies a theme family with `set_theme_font`. This example
-embeds Wine's LGPL MS Sans Serif replacement; `assets/fonts/README.md` lists the licenses.
-Without a font, no text is drawn.
+**The font.** bevel's default `bundled-fonts` feature embeds the free faces for the
+compiled-in themes (DESIGN.md §9.2), so this example sets no font and still draws readable
+Classic text; adding `theme-xp` or `theme-vista` and calling `ui.set_theme(...)` switches to
+those faces automatically. An app can supply its own `.bvf` strikes with `set_font` and
+`set_theme_font` (the `bevel-fonts` crate has the free ones, with their license texts) or turn
+default features off to embed no font data. Without a font and without the feature, bevel logs
+what to do and draws no text.
 
 **`ui.form()`** creates a top-level window and returns a `FormBuilder`. `caption` sets the
 title; `size` sets the outer size in logical pixels at 96 DPI. `add` places a widget in the
