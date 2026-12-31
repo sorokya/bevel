@@ -180,8 +180,9 @@ x-height as the Wine reference and covers all 650 WGL4 characters.
   original pixel drawings derived from measured proportions, not traced from any bitmap
   face. The tests in `crates/bevel/src/text/font.rs` check the checked-in 217-character
   advance table, twenty caption sums, the 0/1 bearings and space advances, separate accent
-  dots, every ASCII letter pair's gap against the Wine face (at most one column different;
-  zero gaps only where Wine has them) and the 2× advances. `tools/fontgen --patch` parses
+  dots, every ASCII letter pair's gap against the Wine face (no pair touches where Wine has
+  a gap; pairs differing by more than one column are listed, four from W's narrower drawing)
+  and the 2× advances. `tools/fontgen --patch` parses
   the patch, replaces regular glyphs, applies metric-only lines and derives bold sections.
   OFL-1.1 §3 forbids a Modified Version from using the Reserved Font Name "Liberation"; the
   new name also avoids using the Arial trademark as branding. The outlines are not retained.

@@ -535,9 +535,10 @@ impl<M: 'static> MonthCalendar<M> {
                 cell_rect.y + (cell_rect.height - cell_text_height).max(0) / 2,
             );
             cx.text(origin, &text, color, style, None);
-            if today && !metrics.calendar_today_box && self.today_circle {
+            if today && !selected && !metrics.calendar_today_box && self.today_circle {
                 // Classic and XP circle today with a one-pixel red ring drawn from
-                // primitives (Derived: no capture shows the unselected XP marker).
+                // primitives. The Windows controls hide the ring while today is selected
+                // (its selection box replaces the marker).
                 self.paint_today_ring(cx, cell_rect, s.error_text);
             }
             if selected && self.focused && !adjacent {
@@ -1340,7 +1341,7 @@ impl<M: 'static> WidgetImpl<M> for DateTimePicker<M> {
         } else {
             let style = cx.ui_style();
             let segments = self.time_segments(|text| cx.measure(text, style));
-            for (part, segment) in segments {
+            for &(part, segment) in &segments {
                 let segment = segment.translate(rect.origin());
                 let text = match part {
                     TimePart::Hour => self.hour_text(),
@@ -1358,6 +1359,21 @@ impl<M: 'static> WidgetImpl<M> for DateTimePicker<M> {
                     text_color
                 };
                 cx.text(Point::new(segment.x, segment.y), &text, color, style, None);
+            }
+            // The separators are part of the time text: `:` between hour, minute and
+            // second, and the space before AM/PM (which only reserves width). Draw them
+            // after the segment fills so a selected field's highlight never covers a colon.
+            for &(part, segment) in &segments {
+                if matches!(part, TimePart::Hour | TimePart::Minute) {
+                    let segment = segment.translate(rect.origin());
+                    cx.text(
+                        Point::new(segment.right(), segment.y),
+                        ":",
+                        text_color,
+                        style,
+                        None,
+                    );
+                }
             }
         }
         if !self.is_date_style() {

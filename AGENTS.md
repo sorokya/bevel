@@ -116,6 +116,8 @@ cargo test -p bevel --features theme-xp,theme-vista --test part_coverage
 BEVEL_UPDATE_SNAPSHOTS=1 cargo test -p bevel --features theme-xp,theme-vista --test themes
 cargo test -p atlas-gen                # theme recipe primitives and determinism
 cargo run -p atlas-gen -- all --check  # regenerate and byte-compare both theme atlases
+cargo xtask guide-pictures --check     # the README and guide pictures are current
+mdbook build docs/book                 # the app-author guide (samples compile as a workspace crate)
 cargo xtask linux-ui                   # real X11 + Wayland windows in Docker; `x11` / `wayland` / `all`
 cargo xtask web-test                   # Playwright, Chromium only; `--update` accepts new screenshots
 cargo xtask web-test --project=chromium-2x  # just the 2× browser case

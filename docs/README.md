@@ -7,6 +7,16 @@
 - [testing.md](testing.md): the test layers, commands, snapshots, browser tests, desktop tests and reference VMs.
 - [performance.md](performance.md): performance targets, how to measure and the current numbers.
 - [book/src/SUMMARY.md](book/src/SUMMARY.md): the user guide (mdBook layout).
+- [book/src/SUMMARY.md](book/src/SUMMARY.md): the guide for app authors, built with mdBook.
 - [api-conventions.md](api-conventions.md): the public API rules, examples and exceptions; [CHANGELOG.md](../CHANGELOG.md) lists the pre-0.1.0 renames.
+
+The guide's Rust programs live in `docs/book/samples` (a workspace crate included in the
+chapters) and its pictures in `docs/book/src/images/` are rendered by
+`cargo xtask guide-pictures`. Contributors find the build and picture commands in
+[CONTRIBUTING.md](../CONTRIBUTING.md).
+
+The behavior and appearance rules behind the implementation live in [behavior.md](behavior.md),
+[themes.md](themes.md), [parity.md](parity.md), [testing.md](testing.md) and
+[performance.md](performance.md), plus [DESIGN.md](../DESIGN.md).
 
 See [CONTRIBUTING.md](../CONTRIBUTING.md) for building, testing and proposing a change.

@@ -1,85 +1,98 @@
-# Web and WASM deployment
+# Browser
 
 bevel builds for `wasm32-unknown-unknown`. The same app source runs in the browser: forms
-become virtual windows inside one canvas, and the platform supplies the canvas, input, the
-clipboard and the animation clock.
+become virtual windows inside one canvas, and the platform supplies the canvas, pointer and
+keyboard input, clipboard, files and animation clock.
 
 ## Building
 
 ```sh
 rustup target add wasm32-unknown-unknown
-cargo xtask web --serve                 # debug build, served on http://127.0.0.1:8080/
-cargo xtask web --release --serve       # optimized build (runs wasm-opt when installed)
+cargo xtask web --serve                 # serve hello on http://127.0.0.1:8080/
+cargo xtask web --release --serve       # optimized wasm-release build (runs wasm-opt if available)
 cargo xtask web --example gallery --serve
 ```
 
-`xtask web` builds the example's WASM, runs `wasm-bindgen` and writes the page it serves.
-Install [binaryen](https://github.com/WebAssembly/binaryen) for `wasm-opt`, or set `WASM_OPT`
-to its path.
+`cargo xtask web` builds the chosen example's WASM, runs `wasm-bindgen` and writes an
+`index.html` and JS glue. Install [binaryen](https://github.com/WebAssembly/binaryen) for
+`wasm-opt`, or set `WASM_OPT` to its path. `--example a,b` serves the first at `/` and the
+others under `/<name>/`.
 
-## The app's entry point
+## Entry point
 
-On desktop the app calls `bevel::run`; on WASM the same call fills the page's `<body>`. To
-mount into a specific element, use `run_in` (WASM only), which needs an `HtmlElement`:
+On desktop the app calls `bevel::run`. On WASM the same call fills the page's `<body>`. To
+mount into a specific element, use `bevel::run_in` (WASM only), which takes an
+`HtmlElement`:
 
-```rust,ignore
-#[cfg(target_arch = "wasm32")]
-fn main() {
-    use wasm_bindgen::JsCast;
-
-    let element = web_sys::window()
-        .and_then(|window| window.document())
-        .and_then(|document| document.get_element_by_id("app"))
-        .and_then(|element| element.dyn_into::<web_sys::HtmlElement>().ok())
-        .expect("the page has a #app element");
-    if let Err(error) = bevel::run_in::<App>(element) {
-        web_sys::console::error_1(&format!("{error}").into());
-    }
-}
+```rust
+{{#include ../samples/src/bin/snippets.rs:web-run-in}}
 ```
 
 A `<canvas>` element is drawn into directly; any other element gets a canvas that fills it.
-bevel styles a canvas it creates as 100% of its parent, so the page controls the size.
+bevel styles a canvas it creates as 100% of its parent, so the page controls the size. The
+sample omits the `Application` implementation; it is the same app you run natively.
 
-The app's `Cargo.toml` needs the WASM dependencies the examples use:
+The sample crate for this guide shows the WASM dependencies an app needs:
 
 ```toml
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen.workspace = true
-log = "0.4"
 web-sys = { workspace = true, features = ["console", "Document", "Element", "HtmlElement", "Window"] }
 ```
+
+For a standalone crate, set `wasm-bindgen = "0.2"` and `web-sys = { version = "0.3", features =
+[ ... ] }` to compatible versions that match bevel's pinned `wasm-bindgen` if you call it
+directly.
 
 ## Differences from desktop
 
 - One OS window: every form is a virtual window inside the canvas. Floating dock windows are
   virtual too.
-- Background tasks run on the page's event loop, not on threads, and their futures need not
-  be `Send`. A blocking task stalls the page, so await or yield instead.
+- Background tasks run on the page event loop, not on threads; their futures need not be
+  `Send` (`MaybeSend` is empty in the browser). A blocking task stalls the page, so use
+  non-blocking futures or `set_timer` steps.
 - The clipboard is asynchronous: a paste arrives through the widget's paste path after
-  `Ui::paste_into`, not during the call.
+  `Ui::paste_into`, not during the call. `Ui::clipboard_image` returns the last picture copied
+  through the UI.
 - Dropped files arrive as names and bytes (`DroppedFile { name, bytes, .. }`), because the
   browser never exposes paths. Desktop drops give a path.
 - Lock keys are exact from `KeyboardEvent.getModifierState` (`LockKeyState::Known`) once the
-  first key event has arrived.
+  first key event arrives.
 - IME composition uses a transparent textarea at the caret, because winit's web backend has
   no hidden input; its key and composition events are forwarded to the canvas.
-- In-app drags use bevel's own pointer events, not HTML5 drag events, so no browser drag
-  image is shown; the drop cursor still follows Ctrl/Move/NoDrop.
+- In-app drags use bevel's own pointer events, not HTML5 drag events, so there is no browser
+  drag image; the drop cursor still follows Ctrl/Move/NoDrop.
 - `run` installs a panic hook that logs Rust panics to the console.
-- `Font::from_bytes` still reads embedded strikes; there is no system font lookup.
-- The browser tests are Chromium-only (WebGL2 and WebGPU projects). Firefox works but is not
-  automated; check it by hand with `cargo xtask web --serve`.
+- `Font::from_bytes` reads embedded `.bvf` strikes; there is no system font lookup. Include
+  the strike bytes in the WASM binary or embed them with `include_bytes!`.
+- The canvas backing store is CSS size times `ui_scale`. Fractional browser zoom uses a
+  whole-number scale and nearest-neighbor sampling; `image-rendering: pixelated` keeps art
+  crisp.
 
-## Testing in the browser
+## Browser tests
 
 ```sh
-cargo xtask web-test                 # all Playwright specs, Chromium
+cargo xtask web-test                 # Playwright specs in Chromium (WebGL2 and WebGPU)
 cargo xtask web-test --update        # accept new screenshots
 cargo xtask web-test --project=chromium-2x
 ```
 
-The specs live in `tests/web/`; they load the built examples, drive them and compare
-screenshots. See `docs/testing.md` for the full matrix.
+The specs live in `tests/web/`; they load built examples, drive them with real browser
+input, compare screenshots and fail on console errors. Chromium is the automated browser.
+Firefox works but has no automated suite; check it by hand with `cargo xtask web --serve`
+when web platform code changes. The 2× project covers the device-pixel-ratio canvas sizing.
+See [docs/testing.md](../../../docs/testing.md) for the full test matrix.
 
-Next: [behavior and look references](references.md).
+## Traps
+
+- `bevel::run_in` exists only for `wasm32`; keep it behind `#[cfg(target_arch = "wasm32")]`
+  and call `bevel::run` on other targets.
+- `Default` assets such as local files are not available in the browser; embed data or fetch
+  it asynchronously and deliver it as a message.
+- `std::thread::spawn` does not work in the browser; use `Ui::spawn` or timers.
+- `FileDialog` and `FolderDialog` need a `MemoryFileSystem` or app-provided `FileSystem` on
+  WASM because there is no `StdFileSystem` there.
+- Text input in the browser goes through the hidden textarea; test IME and typing through
+  `Harness` first, then verify once in Chromium.
+
+Next: [packaging an app](packaging.md).
