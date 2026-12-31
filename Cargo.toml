@@ -49,3 +49,6 @@ opt-level = 2
 
 [workspace.lints.rust]
 unsafe_code = "deny"
+# docs.rs builds with `--cfg docsrs` for feature labels; declare it so stable builds do not
+# warn about an unexpected cfg.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(docsrs)'] }
