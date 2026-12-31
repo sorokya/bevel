@@ -138,7 +138,7 @@
 //!
 //! Classic is drawn in code from a [`Scheme`]: a table of Win32 system colors plus
 //! [`Metrics`]. [`Ui::set_scheme`] switches colors and relayouts. The `theme-xp` and
-//! `theme-vista` features compile in data-driven themes (`Theme::xp`, `Theme::vista`),
+//! `theme-vista` features compile in data-driven themes (`Theme::try_xp`, `Theme::try_vista`),
 //! which the app turns on with [`Ui::set_theme`]. A data theme recolors
 //! its atlas once per distinct palette and falls back to Classic for parts it does not
 //! define.
@@ -154,7 +154,7 @@
 //! # fn fonts(ui: &mut Ui<()>, bytes: &[u8]) -> Result<(), bevel::Error> {
 //! ui.set_font(Font::from_bytes(bytes)?);
 //! #[cfg(feature = "theme-xp")]
-//! ui.set_theme(Theme::xp()?);
+//! ui.set_theme(Theme::try_xp()?);
 //! # Ok(())
 //! # }
 //! ```
@@ -296,8 +296,8 @@
 //! ## Features
 //!
 //! - `theme-classic` (default): Classic's color-scheme data.
-//! - `theme-xp`: the XP Luna theme data and `Theme::xp()`.
-//! - `theme-vista`: the Vista Aero Basic theme data and `Theme::vista()`.
+//! - `theme-xp`: the XP Luna theme data and `Theme::try_xp()`.
+//! - `theme-vista`: the Vista Aero Basic theme data and `Theme::try_vista()`.
 //! - `accessibility` (opt-in, desktop only): AccessKit wiring for screen readers. It adds
 //!   about 3.95 MB to a native Linux binary and is not yet wired on macOS, so apps enable
 //!   it explicitly (`features = ["accessibility"]`); `gallery` is the showcase.

@@ -1258,8 +1258,10 @@ impl DockLayout {
     }
 
     /// Reads a layout written by [`save`](Self::save). Errors name the problem.
-    pub fn load(text: &str) -> Result<Self, String> {
-        ron::from_str(text).map_err(|error| format!("dock layout: {error}"))
+    pub fn load(text: &str) -> Result<Self, crate::Error> {
+        ron::from_str(text).map_err(|error| {
+            crate::Error::new(crate::ErrorKind::Layout, format!("dock layout: {error}"))
+        })
     }
 }
 
@@ -6928,7 +6930,7 @@ mod tests {
             groups: Vec::new(),
         };
         let text = layout.save();
-        assert_eq!(DockLayout::load(&text), Ok(layout));
+        assert_eq!(DockLayout::load(&text).expect("the RON loads"), layout);
     }
 
     #[test]
@@ -6937,7 +6939,8 @@ mod tests {
             "(panels: [], sizes: (left: 1, right: 2, top: 3, bottom: 4, extra: 5))",
         )
         .unwrap_err();
-        assert!(error.contains("dock layout"));
+        assert!(error.to_string().contains("dock layout"));
+        assert_eq!(error.kind(), crate::ErrorKind::Layout);
     }
 
     #[test]

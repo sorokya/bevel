@@ -191,7 +191,7 @@ fn clicking_a_trailing_day_moves_to_it() {
     let mut h = harness();
     let calendar = h.app().calendar;
     h.ui()[calendar].set_date(Date::new(2026, 11, 30));
-    with_theme(&mut h, Theme::vista().expect("Vista"));
+    with_theme(&mut h, Theme::try_vista().expect("Vista"));
     let r = rect(&h, calendar);
     // November 2026 starts on Sunday; its last row shows 29, 30 and 1..5 December.
     // The 3 December cell is row 4, column 4 (Sunday-first).
@@ -331,12 +331,12 @@ fn renders_classic_xp_and_vista() {
     h.assert_snapshot("datetime_classic");
     #[cfg(feature = "theme-xp")]
     {
-        with_theme(&mut h, Theme::xp().expect("XP"));
+        with_theme(&mut h, Theme::try_xp().expect("XP"));
         h.assert_snapshot("datetime_xp");
     }
     #[cfg(feature = "theme-vista")]
     {
-        with_theme(&mut h, Theme::vista().expect("Vista"));
+        with_theme(&mut h, Theme::try_vista().expect("Vista"));
         h.assert_snapshot("datetime_vista");
     }
 }
@@ -347,11 +347,11 @@ fn open_drop_down_in_each_theme() {
     let mut h = harness();
     let short = h.app().short;
     let r = rect(&h, short);
-    with_theme(&mut h, Theme::xp().expect("XP"));
+    with_theme(&mut h, Theme::try_xp().expect("XP"));
     h.click(Point::new(r.right() - 9, r.y + 10));
     h.assert_snapshot("datetime_drop_down_xp");
     h.press_key(Key::Escape, Modifiers::NONE);
-    with_theme(&mut h, Theme::vista().expect("Vista"));
+    with_theme(&mut h, Theme::try_vista().expect("Vista"));
     h.click(Point::new(r.right() - 9, r.y + 10));
     h.assert_snapshot("datetime_drop_down_vista");
 }
@@ -363,9 +363,9 @@ fn every_day_cell_is_inside_the_calendar() {
     let themes: &[Option<Theme>] = &[
         None,
         #[cfg(feature = "theme-xp")]
-        Some(Theme::xp().expect("XP")),
+        Some(Theme::try_xp().expect("XP")),
         #[cfg(feature = "theme-vista")]
-        Some(Theme::vista().expect("Vista")),
+        Some(Theme::try_vista().expect("Vista")),
     ];
     for theme in themes {
         match theme {
@@ -444,7 +444,7 @@ impl Application for ReferenceCalendar {
 #[test]
 fn xp_calendar_at_capture_size() {
     let mut h = Harness::<ReferenceCalendar>::new(240, 280).expect("a GPU adapter");
-    with_reference_theme(&mut h, Theme::xp().expect("XP"));
+    with_reference_theme(&mut h, Theme::try_xp().expect("XP"));
     let rect = h.widget_rect(h.app().calendar).expect("shown");
     println!("xp calendar rect: {rect:?}");
     h.assert_snapshot("calendar_xp_at_capture_size");
@@ -454,7 +454,7 @@ fn xp_calendar_at_capture_size() {
 #[test]
 fn vista_calendar_at_capture_size() {
     let mut h = Harness::<ReferenceCalendar>::new(240, 280).expect("a GPU adapter");
-    with_reference_theme(&mut h, Theme::vista().expect("Vista"));
+    with_reference_theme(&mut h, Theme::try_vista().expect("Vista"));
     let calendar = h.app().calendar;
     h.ui()[calendar].set_show_caption(true);
     h.ui()[calendar].set_bounds(8, 8, 176, 143);

@@ -46,9 +46,9 @@ fn builtin_schemes() -> Vec<(String, Scheme)> {
     };
     push(Theme::classic());
     #[cfg(feature = "theme-xp")]
-    push(Theme::xp().expect("the embedded XP theme loads"));
+    push(Theme::try_xp().expect("the embedded XP theme loads"));
     #[cfg(feature = "theme-vista")]
-    push(Theme::vista().expect("the embedded Vista theme loads"));
+    push(Theme::try_vista().expect("the embedded Vista theme loads"));
     schemes
 }
 

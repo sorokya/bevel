@@ -78,11 +78,12 @@ fn the_gutter_scrolls_with_the_memo_in_every_theme() {
         "PageDown scrolls the gutter with the text"
     );
 
-    h.ui().set_theme(Theme::xp().expect("the XP theme loads"));
+    h.ui()
+        .set_theme(Theme::try_xp().expect("the XP theme loads"));
     h.render();
     h.assert_snapshot("memo_gutter_xp");
     h.ui()
-        .set_theme(Theme::vista().expect("the Vista theme loads"));
+        .set_theme(Theme::try_vista().expect("the Vista theme loads"));
     h.render();
     h.assert_snapshot("memo_gutter_vista");
 }

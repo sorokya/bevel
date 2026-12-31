@@ -547,13 +547,13 @@ fn renders_in_every_theme() {
     #[cfg(feature = "theme-xp")]
     {
         h.ui()
-            .set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            .set_theme(Theme::try_xp().expect("the embedded XP theme loads"));
         h.assert_snapshot("grid_xp");
     }
     #[cfg(feature = "theme-vista")]
     {
         h.ui()
-            .set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            .set_theme(Theme::try_vista().expect("the embedded Vista theme loads"));
         h.assert_snapshot("grid_vista");
     }
 }
@@ -901,13 +901,13 @@ fn grid_images_and_app_editor_render_in_every_theme() {
     #[cfg(feature = "theme-xp")]
     {
         h.ui()
-            .set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            .set_theme(Theme::try_xp().expect("the embedded XP theme loads"));
         h.assert_snapshot("grid_images_xp");
     }
     #[cfg(feature = "theme-vista")]
     {
         h.ui()
-            .set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            .set_theme(Theme::try_vista().expect("the embedded Vista theme loads"));
         h.assert_snapshot("grid_images_vista");
     }
 }

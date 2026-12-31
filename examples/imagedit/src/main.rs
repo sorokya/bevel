@@ -42,8 +42,8 @@ impl ThemeChoice {
     fn build(self) -> Theme {
         match self {
             ThemeChoice::Classic => Theme::classic(),
-            ThemeChoice::Xp => Theme::xp().expect("the embedded XP theme loads"),
-            ThemeChoice::Vista => Theme::vista().expect("the embedded Vista theme loads"),
+            ThemeChoice::Xp => Theme::try_xp().expect("the embedded XP theme loads"),
+            ThemeChoice::Vista => Theme::try_vista().expect("the embedded Vista theme loads"),
         }
     }
 }
@@ -1533,6 +1533,7 @@ impl ImageEditor {
                 let decoded = self
                     .files
                     .read(&path)
+                    .map_err(|error| error.to_string())
                     .and_then(|text| bmp::decode(&bmp::from_text(&text)));
                 match decoded {
                     Ok(bitmap) => {

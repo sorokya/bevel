@@ -933,7 +933,7 @@ bevel ships three looks. Classic is drawn in code from the Windows 98/2000 colou
 metrics. XP and Vista are data: a manifest, a neutral atlas, a role map that gives every pixel
 two colour roles and a blend, and colour scheme files.
 
-Switch at run time with `ui.set_theme(Theme::xp()?)`, `Theme::vista()?` or `Theme::classic()`.
+Switch at run time with `ui.set_theme(Theme::try_xp()?)`, `Theme::try_vista()?` or `Theme::classic()`.
 The XP and Vista themes are behind the `theme-xp` and `theme-vista` features; the default
 feature set is Classic-only for size and startup.
 

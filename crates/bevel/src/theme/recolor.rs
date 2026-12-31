@@ -522,8 +522,8 @@ mod tests {
         let mut harness = Harness::<Blank>::new(40, 40).expect("a GPU adapter");
         assert_eq!(harness.ui().theme_upload_count(), 0);
 
-        let xp = Theme::xp().expect("the XP theme");
-        let vista = Theme::vista().expect("the Vista theme");
+        let xp = Theme::try_xp().expect("the XP theme");
+        let vista = Theme::try_vista().expect("the Vista theme");
         for cycle in 0..4 {
             harness.ui().set_theme(xp.clone());
             harness.render();
@@ -631,8 +631,8 @@ mod tests {
             }
             best
         };
-        let xp_decode = decode(Theme::xp);
-        let vista_decode = decode(Theme::vista);
+        let xp_decode = decode(Theme::try_xp);
+        let vista_decode = decode(Theme::try_vista);
 
         let idle = best(|| {
             harness.render();
@@ -641,7 +641,9 @@ mod tests {
         let xp_first = best(|| {
             harness.ui().set_theme(Theme::classic());
             harness.render();
-            harness.ui().set_theme(Theme::xp().expect("the XP theme"));
+            harness
+                .ui()
+                .set_theme(Theme::try_xp().expect("the XP theme"));
             harness.render();
         });
         let vista_first = best(|| {
@@ -649,14 +651,16 @@ mod tests {
             harness.render();
             harness
                 .ui()
-                .set_theme(Theme::vista().expect("the Vista theme"));
+                .set_theme(Theme::try_vista().expect("the Vista theme"));
             harness.render();
         });
 
         // Blue is the active scheme. An edited role is a palette the cache has not seen, so
         // each run pays the recolor a real switch pays (switching back to a cached palette
         // would only upload); the appearance editor edits roles exactly like this.
-        harness.ui().set_theme(Theme::xp().expect("the XP theme"));
+        harness
+            .ui()
+            .set_theme(Theme::try_xp().expect("the XP theme"));
         let base = harness.ui().scheme().clone();
         let scheme_switch = {
             let mut best = std::time::Duration::MAX;

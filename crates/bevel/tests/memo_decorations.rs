@@ -219,11 +219,12 @@ fn decorations_are_drawn_in_each_theme() {
     h.render();
     h.assert_snapshot("memo_decorations");
 
-    h.ui().set_theme(Theme::xp().expect("the XP theme loads"));
+    h.ui()
+        .set_theme(Theme::try_xp().expect("the XP theme loads"));
     h.render();
     h.assert_snapshot("memo_decorations_xp");
     h.ui()
-        .set_theme(Theme::vista().expect("the Vista theme loads"));
+        .set_theme(Theme::try_vista().expect("the Vista theme loads"));
     h.render();
     h.assert_snapshot("memo_decorations_vista");
 }

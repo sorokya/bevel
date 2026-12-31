@@ -1592,7 +1592,7 @@ mod tests {
     #[cfg(feature = "theme-xp")]
     #[test]
     fn rounded_shape_cuts_the_xp_caption_corner_texels_at_one_and_two_x() {
-        let theme = crate::Theme::xp().expect("the XP theme");
+        let theme = crate::Theme::try_xp().expect("the XP theme");
         let sizes = FrameSizes::themed(theme.metrics());
         let layout = FrameLayout::new(
             Rect::new(0, 0, 300, 200),

@@ -452,14 +452,14 @@ fn classic_surface_with_a_selection() {
 #[cfg(feature = "theme-xp")]
 #[test]
 fn xp_surface_with_a_selection() {
-    let mut h = selected_fixture(Theme::xp().expect("the embedded XP theme"));
+    let mut h = selected_fixture(Theme::try_xp().expect("the embedded XP theme"));
     h.assert_snapshot("design_surface_xp");
 }
 
 #[cfg(feature = "theme-vista")]
 #[test]
 fn vista_surface_with_a_selection() {
-    let mut h = selected_fixture(Theme::vista().expect("the embedded Vista theme"));
+    let mut h = selected_fixture(Theme::try_vista().expect("the embedded Vista theme"));
     h.assert_snapshot("design_surface_vista");
 }
 

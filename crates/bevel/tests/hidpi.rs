@@ -203,7 +203,7 @@ mod xp {
         fn init(ui: &mut Ui<()>) -> Self {
             ui.set_font(Font::from_bytes(CLASSIC_FONT).expect("valid Classic font"));
             use_fonts(ui);
-            ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            ui.set_theme(Theme::try_xp().expect("the embedded XP theme loads"));
             ui.form().caption("").position(0, 0).size(220, 150);
             Frame
         }
@@ -222,7 +222,7 @@ mod xp {
         fn init(ui: &mut Ui<()>) -> Self {
             ui.set_font(Font::from_bytes(CLASSIC_FONT).expect("valid Classic font"));
             use_fonts(ui);
-            ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            ui.set_theme(Theme::try_xp().expect("the embedded XP theme loads"));
             let mut form = ui.form().caption("").position(0, 0).size(220, 150);
             let label = form.add(Label::new("Format").bounds(10, 10, 120, 20));
             Text {
@@ -394,7 +394,7 @@ mod vista {
                 "bevel Vista UI Sans",
                 Font::from_bytes(VISTA_UI_FONT).expect("the Vista UI strike is valid"),
             );
-            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            ui.set_theme(Theme::try_vista().expect("the embedded Vista theme loads"));
             ui.form().caption("").position(0, 0).size(220, 150);
             Frame
         }
@@ -419,7 +419,7 @@ mod vista {
                 "bevel Vista UI Sans",
                 Font::from_bytes(VISTA_UI_FONT).expect("the Vista UI strike is valid"),
             );
-            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            ui.set_theme(Theme::try_vista().expect("the embedded Vista theme loads"));
             let mut form = ui.form().caption("").position(0, 0).size(220, 150);
             let label = form.add(Label::new("Format").bounds(10, 10, 120, 20));
             Text { label }

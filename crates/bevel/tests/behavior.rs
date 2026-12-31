@@ -1106,7 +1106,8 @@ fn ed_006_ctrl_a_is_ignored_before_vista() {
     );
     #[cfg(feature = "theme-xp")]
     {
-        h.ui().set_theme(bevel::Theme::xp().expect("the XP theme"));
+        h.ui()
+            .set_theme(bevel::Theme::try_xp().expect("the XP theme"));
         h.press_key(Key::Home, Modifiers::NONE);
         h.press_key(Key::Char('a'), ctrl());
         assert_eq!(
@@ -1124,7 +1125,7 @@ fn ed_006_vista_ctrl_a_selects_all_in_a_single_line_edit() {
     let mut h = dialog();
     let name = h.app().name;
     h.ui()
-        .set_theme(bevel::Theme::vista().expect("the Vista theme"));
+        .set_theme(bevel::Theme::try_vista().expect("the Vista theme"));
     h.focus_widget(name);
     h.ui()[name].set_text("hello");
     h.press_key(Key::Home, Modifiers::NONE);

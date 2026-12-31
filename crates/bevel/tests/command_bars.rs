@@ -140,7 +140,7 @@ impl Application for XpFlatMenu {
             ))
             .expect("the caption strike is valid"),
         );
-        ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
+        ui.set_theme(Theme::try_xp().expect("the embedded XP theme loads"));
         ui.set_command_bar_style(CommandBarStyle::Flat);
         ui.set_menu_images(menu_images());
         let mut form = ui
@@ -182,7 +182,7 @@ impl Application for VistaFlatMenu {
             ))
             .expect("the caption strike is valid"),
         );
-        ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+        ui.set_theme(Theme::try_vista().expect("the embedded Vista theme loads"));
         ui.set_command_bar_style(CommandBarStyle::Flat);
         ui.set_menu_images(menu_images());
         let mut form = ui
@@ -284,7 +284,7 @@ fn luna_flat_menu_shadow_starts_below_the_popup_top() {
 #[cfg(feature = "theme-xp")]
 #[test]
 fn every_luna_scheme_has_the_same_shadow_offset() {
-    let theme = Theme::xp().expect("the embedded XP theme loads");
+    let theme = Theme::try_xp().expect("the embedded XP theme loads");
     for name in ["Luna Blue", "Luna Olive Green", "Luna Silver"] {
         let mut h = Harness::<XpFlatMenu>::new(360, 260).expect("a GPU adapter");
         h.ui()
@@ -322,7 +322,7 @@ fn flat_menu_follows_luna() {
 #[cfg(feature = "theme-xp")]
 #[test]
 fn flat_menu_follows_the_other_luna_schemes() {
-    let theme = Theme::xp().expect("the embedded XP theme loads");
+    let theme = Theme::try_xp().expect("the embedded XP theme loads");
     let mut h = Harness::<XpFlatMenu>::new(360, 260).expect("a GPU adapter");
     h.press_key(Key::Alt, Modifiers::NONE);
     h.press_key(Key::Down, Modifiers::NONE);

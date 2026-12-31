@@ -9,7 +9,7 @@ use super::{
     form_client, hit_test, layouts, widget_at,
 };
 use crate::{
-    Error,
+    Error, ErrorKind,
     app::{Application, FormId, Ui},
     geometry::{Point, Rect, Size},
     image::Image as Picture,
@@ -1103,20 +1103,27 @@ impl Screenshot {
     }
 
     /// Saves the image as an 8-bit RGBA PNG.
-    pub fn save_png(&self, path: &std::path::Path) -> std::io::Result<()> {
-        super::dev::write_png(path, self.width, self.height, &self.pixels)
+    pub fn save_png(&self, path: &std::path::Path) -> Result<(), Error> {
+        super::dev::write_png(path, self.width, self.height, &self.pixels).map_err(|error| {
+            Error::with_source(ErrorKind::Io, "couldn't write the screenshot", error)
+        })
     }
 
     /// Loads an 8-bit RGBA PNG (as written by [`Screenshot::save_png`]).
-    pub fn load_png(path: &std::path::Path) -> std::io::Result<Screenshot> {
-        let decoder = png::Decoder::new(std::io::BufReader::new(std::fs::File::open(path)?));
-        let mut reader = decoder.read_info().map_err(std::io::Error::other)?;
+    pub fn load_png(path: &std::path::Path) -> Result<Screenshot, Error> {
+        let file = std::fs::File::open(path).map_err(|error| {
+            Error::with_source(ErrorKind::Io, "couldn't open the screenshot", error)
+        })?;
+        let decoder = png::Decoder::new(std::io::BufReader::new(file));
+        let mut reader = decoder.read_info().map_err(|error| {
+            Error::with_source(ErrorKind::Image, "invalid screenshot PNG", error)
+        })?;
         let mut pixels = vec![0; reader.output_buffer_size().unwrap_or(0)];
-        let info = reader
-            .next_frame(&mut pixels)
-            .map_err(std::io::Error::other)?;
+        let info = reader.next_frame(&mut pixels).map_err(|error| {
+            Error::with_source(ErrorKind::Image, "invalid screenshot PNG", error)
+        })?;
         if info.color_type != png::ColorType::Rgba || info.bit_depth != png::BitDepth::Eight {
-            return Err(std::io::Error::other("not an 8-bit RGBA PNG"));
+            return Err(Error::new(ErrorKind::Image, "not an 8-bit RGBA PNG"));
         }
         pixels.truncate(info.buffer_size());
         Ok(Screenshot {

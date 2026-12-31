@@ -158,7 +158,7 @@ fn sections(bar: Rect) -> (Rect, Rect) {
 fn aero_horizontal_scrollbar_arrows_point_outward() {
     for scheme_name in ["Aero Basic", "Aero Dark"] {
         let mut h = Harness::<ArrowApp>::new(240, 140).expect("a GPU adapter");
-        let theme = Theme::vista().expect("the embedded Vista theme loads");
+        let theme = Theme::try_vista().expect("the embedded Vista theme loads");
         let scheme = theme
             .scheme(scheme_name)
             .unwrap_or_else(|| panic!("scheme {scheme_name} exists"))

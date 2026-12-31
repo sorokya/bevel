@@ -114,10 +114,10 @@ fn check_groups(label: &str, theme: Theme, scheme_name: &str) {
 #[test]
 fn dark_scheme_list_group_headings_meet_contrast() {
     check_groups("Classic Dark", Theme::classic(), "Classic Dark");
-    check_groups("Luna Dark", Theme::xp().expect("XP theme"), "Luna Dark");
+    check_groups("Luna Dark", Theme::try_xp().expect("XP theme"), "Luna Dark");
     check_groups(
         "Aero Dark",
-        Theme::vista().expect("Vista theme"),
+        Theme::try_vista().expect("Vista theme"),
         "Aero Dark",
     );
 }

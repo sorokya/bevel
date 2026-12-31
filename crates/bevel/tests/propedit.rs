@@ -560,9 +560,9 @@ fn register_theme_fonts<M: Send + 'static>(ui: &mut Ui<M>) {
 fn themed_dialogs(ui: &mut Ui<Msg>, vista: bool) {
     register_theme_fonts(ui);
     ui.set_theme(if vista {
-        Theme::vista().expect("Vista loads")
+        Theme::try_vista().expect("Vista loads")
     } else {
-        Theme::xp().expect("XP loads")
+        Theme::try_xp().expect("XP loads")
     });
     let families = ui.font_families();
     let mut form = ui

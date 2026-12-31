@@ -675,7 +675,7 @@ mod xp {
             Font::from_bytes(CAPTION_FONT).expect("the XP caption strike is valid"),
         );
         h.ui()
-            .set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            .set_theme(Theme::try_xp().expect("the embedded XP theme loads"));
         h.ui().set_keyboard_cues(KeyboardCues::Always);
         let wrapped = h.app().wrapped;
         h.ui()[wrapped].set_selection(0, 24);
@@ -715,7 +715,7 @@ mod vista {
             Font::from_bytes(VISTA_UI_FONT).expect("the Vista control strike is valid"),
         );
         h.ui()
-            .set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            .set_theme(Theme::try_vista().expect("the embedded Vista theme loads"));
         h.ui().set_keyboard_cues(KeyboardCues::Always);
         let wrapped = h.app().wrapped;
         h.ui()[wrapped].set_selection(0, 24);

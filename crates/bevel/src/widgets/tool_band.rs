@@ -149,8 +149,13 @@ impl ToolBandLayout {
     }
 
     /// Reads a layout written by [`save`](Self::save). Errors name the problem.
-    pub fn load(text: &str) -> Result<Self, String> {
-        ron::from_str(text).map_err(|error| format!("tool band layout: {error}"))
+    pub fn load(text: &str) -> Result<Self, crate::Error> {
+        ron::from_str(text).map_err(|error| {
+            crate::Error::new(
+                crate::ErrorKind::Layout,
+                format!("tool band layout: {error}"),
+            )
+        })
     }
 
     /// The saved entry for band `id`.
@@ -1022,7 +1027,7 @@ mod tests {
             }],
         };
         let text = layout.save();
-        assert_eq!(ToolBandLayout::load(&text), Ok(layout));
+        assert_eq!(ToolBandLayout::load(&text).expect("the RON loads"), layout);
     }
 
     #[test]
@@ -1043,6 +1048,9 @@ mod tests {
         let layout = ToolBandLayout::load(old).expect("a layout saved by the old code loads");
         assert_eq!(layout.bands[0].caption, "Standard");
         assert!(layout.save().contains("title: \"Standard\""));
-        assert_eq!(ToolBandLayout::load(&layout.save()), Ok(layout));
+        assert_eq!(
+            ToolBandLayout::load(&layout.save()).expect("the RON loads"),
+            layout
+        );
     }
 }

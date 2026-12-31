@@ -667,8 +667,8 @@ fn the_status_panels_fit_every_theme() {
     ];
     for theme in [
         bevel::Theme::classic(),
-        bevel::Theme::xp().expect("XP"),
-        bevel::Theme::vista().expect("Vista"),
+        bevel::Theme::try_xp().expect("XP"),
+        bevel::Theme::try_vista().expect("Vista"),
     ] {
         h.ui().set_theme(theme);
         for text in texts {

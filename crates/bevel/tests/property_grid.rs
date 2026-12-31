@@ -208,10 +208,10 @@ fn renders_the_selected_rows_editor_in_xp_and_vista() {
     let grid = h.app().grid;
     h.ui()[grid].set_selected(COLOR);
     h.ui()
-        .set_theme(Theme::xp().expect("the XP theme is embedded"));
+        .set_theme(Theme::try_xp().expect("the XP theme is embedded"));
     h.assert_snapshot("property_grid_selected_color_xp");
     h.ui()
-        .set_theme(Theme::vista().expect("the Vista theme is embedded"));
+        .set_theme(Theme::try_vista().expect("the Vista theme is embedded"));
     h.assert_snapshot("property_grid_selected_color_vista");
 }
 
@@ -220,10 +220,10 @@ fn renders_the_selected_rows_editor_in_xp_and_vista() {
 fn renders_in_xp_and_vista() {
     let mut h = harness();
     h.ui()
-        .set_theme(Theme::xp().expect("the XP theme is embedded"));
+        .set_theme(Theme::try_xp().expect("the XP theme is embedded"));
     h.assert_snapshot("property_grid_xp");
     h.ui()
-        .set_theme(Theme::vista().expect("the Vista theme is embedded"));
+        .set_theme(Theme::try_vista().expect("the Vista theme is embedded"));
     h.assert_snapshot("property_grid_vista");
 }
 
@@ -716,10 +716,10 @@ fn renders_the_categories_and_the_description_pane() {
     #[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
     {
         h.ui()
-            .set_theme(Theme::xp().expect("the XP theme is embedded"));
+            .set_theme(Theme::try_xp().expect("the XP theme is embedded"));
         h.assert_snapshot("property_grid_categories_xp");
         h.ui()
-            .set_theme(Theme::vista().expect("the Vista theme is embedded"));
+            .set_theme(Theme::try_vista().expect("the Vista theme is embedded"));
         h.assert_snapshot("property_grid_categories_vista");
     }
 }
@@ -1079,7 +1079,7 @@ fn different_multiline_rows_paint_the_different_value() {
 #[test]
 fn selected_text_row_editor_keeps_the_full_glyph_height_in_luna_dark() {
     let mut h = harness();
-    let theme = Theme::xp().expect("the XP theme is embedded");
+    let theme = Theme::try_xp().expect("the XP theme is embedded");
     let dark = theme.scheme("Luna Dark").expect("Luna Dark").clone();
     h.ui().set_theme(theme);
     h.ui().set_scheme(dark);

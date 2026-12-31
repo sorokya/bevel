@@ -276,8 +276,8 @@ fn the_hint_is_the_accessible_description() {
 fn snapshots_of_a_shown_tooltip_in_every_theme() {
     for (name, theme) in [
         ("classic", None),
-        ("xp", Some(Theme::xp().expect("the XP theme"))),
-        ("vista", Some(Theme::vista().expect("the Vista theme"))),
+        ("xp", Some(Theme::try_xp().expect("the XP theme"))),
+        ("vista", Some(Theme::try_vista().expect("the Vista theme"))),
     ] {
         let mut h = harness();
         if let Some(theme) = theme {

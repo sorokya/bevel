@@ -1056,10 +1056,10 @@ fn every_theme_paints_tool_captions_and_tabs() {
     let mut h = harness();
     h.assert_snapshot("dock_classic");
     h.ui()
-        .set_theme(bevel::Theme::xp().expect("XP is embedded"));
+        .set_theme(bevel::Theme::try_xp().expect("XP is embedded"));
     h.assert_snapshot("dock_xp");
     h.ui()
-        .set_theme(bevel::Theme::vista().expect("Vista is embedded"));
+        .set_theme(bevel::Theme::try_vista().expect("Vista is embedded"));
     h.assert_snapshot("dock_vista");
 }
 
@@ -1072,10 +1072,10 @@ fn floating_and_auto_hide_render_in_every_theme() {
     h.render();
     h.assert_snapshot("dock_floating_classic");
     h.ui()
-        .set_theme(bevel::Theme::xp().expect("XP is embedded"));
+        .set_theme(bevel::Theme::try_xp().expect("XP is embedded"));
     h.assert_snapshot("dock_floating_xp");
     h.ui()
-        .set_theme(bevel::Theme::vista().expect("Vista is embedded"));
+        .set_theme(bevel::Theme::try_vista().expect("Vista is embedded"));
     h.assert_snapshot("dock_floating_vista");
 
     // Auto-hide strip and flyout in each theme.
@@ -1089,10 +1089,10 @@ fn floating_and_auto_hide_render_in_every_theme() {
     h.ui().set_theme(bevel::Theme::classic());
     h.assert_snapshot("dock_flyout_classic");
     h.ui()
-        .set_theme(bevel::Theme::xp().expect("XP is embedded"));
+        .set_theme(bevel::Theme::try_xp().expect("XP is embedded"));
     h.assert_snapshot("dock_flyout_xp");
     h.ui()
-        .set_theme(bevel::Theme::vista().expect("Vista is embedded"));
+        .set_theme(bevel::Theme::try_vista().expect("Vista is embedded"));
     h.assert_snapshot("dock_flyout_vista");
 }
 
@@ -1266,10 +1266,10 @@ fn renders_two_groups_in_every_theme() {
     h.ui().dock_new_group(project, DockSide::Left);
     h.assert_snapshot("dock_groups_classic");
     h.ui()
-        .set_theme(bevel::Theme::xp().expect("XP is embedded"));
+        .set_theme(bevel::Theme::try_xp().expect("XP is embedded"));
     h.assert_snapshot("dock_groups_xp");
     h.ui()
-        .set_theme(bevel::Theme::vista().expect("Vista is embedded"));
+        .set_theme(bevel::Theme::try_vista().expect("Vista is embedded"));
     h.assert_snapshot("dock_groups_vista");
 }
 
@@ -2040,10 +2040,10 @@ fn the_document_strip_with_a_dirty_tab_and_open_list_renders_in_every_theme() {
     assert_eq!(h.ui().popup_count(), 1);
     h.assert_snapshot("dock_docs_menu_classic");
     h.ui()
-        .set_theme(bevel::Theme::xp().expect("XP is embedded"));
+        .set_theme(bevel::Theme::try_xp().expect("XP is embedded"));
     h.assert_snapshot("dock_docs_menu_xp");
     h.ui()
-        .set_theme(bevel::Theme::vista().expect("Vista is embedded"));
+        .set_theme(bevel::Theme::try_vista().expect("Vista is embedded"));
     h.assert_snapshot("dock_docs_menu_vista");
 }
 
@@ -2250,9 +2250,9 @@ fn apply_flyout_theme(h: &mut Harness<FlyoutPanesApp>, name: &str) {
     let theme = match name {
         "classic" => bevel::Theme::classic(),
         #[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
-        "xp" => bevel::Theme::xp().expect("XP is embedded"),
+        "xp" => bevel::Theme::try_xp().expect("XP is embedded"),
         #[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
-        "vista" => bevel::Theme::vista().expect("Vista is embedded"),
+        "vista" => bevel::Theme::try_vista().expect("Vista is embedded"),
         _ => unreachable!("unknown theme"),
     };
     h.ui().set_theme(theme);

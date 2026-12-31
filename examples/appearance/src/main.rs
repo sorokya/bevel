@@ -40,8 +40,8 @@ impl ThemeChoice {
     fn build(self) -> Theme {
         match self {
             ThemeChoice::Classic => Theme::classic(),
-            ThemeChoice::Xp => Theme::xp().expect("the embedded XP theme loads"),
-            ThemeChoice::Vista => Theme::vista().expect("the embedded Vista theme loads"),
+            ThemeChoice::Xp => Theme::try_xp().expect("the embedded XP theme loads"),
+            ThemeChoice::Vista => Theme::try_vista().expect("the embedded Vista theme loads"),
         }
     }
 }
@@ -409,9 +409,9 @@ fn pretty_name(name: &str) -> String {
 fn elements_for(theme: ThemeChoice) -> Vec<Element> {
     match theme {
         ThemeChoice::Classic => classic_elements(),
-        ThemeChoice::Xp => role_elements(&Theme::xp().expect("the embedded XP theme loads")),
+        ThemeChoice::Xp => role_elements(&Theme::try_xp().expect("the embedded XP theme loads")),
         ThemeChoice::Vista => {
-            role_elements(&Theme::vista().expect("the embedded Vista theme loads"))
+            role_elements(&Theme::try_vista().expect("the embedded Vista theme loads"))
         }
     }
 }
@@ -573,7 +573,7 @@ impl Appearance {
     }
 
     fn edit_color(&mut self, ui: &mut Ui<Msg>, slot: usize, text: &str) {
-        let Some(color) = Color::from_hex(text.trim()) else {
+        let Ok(color) = Color::from_hex(text.trim()) else {
             ui[self.status].set_text(1, format!("Color {}: {text:?} is not #rrggbb", slot + 1));
             return;
         };

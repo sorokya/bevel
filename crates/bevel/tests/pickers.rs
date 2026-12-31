@@ -642,8 +642,8 @@ fn snapshots_in_classic() {
 #[test]
 fn snapshots_in_xp_and_vista() {
     for (name, theme) in [
-        ("xp", Some(Theme::xp().expect("the XP theme"))),
-        ("vista", Some(Theme::vista().expect("the Vista theme"))),
+        ("xp", Some(Theme::try_xp().expect("the XP theme"))),
+        ("vista", Some(Theme::try_vista().expect("the Vista theme"))),
     ] {
         snapshot_pick_list(name, theme.clone());
         snapshot_images_and_links(name, theme);

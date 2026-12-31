@@ -409,8 +409,8 @@ fn register_theme_fonts(h: &mut Harness<Editor>, theme: &Theme) {
 fn snapshots_of_an_open_completion_list_in_every_theme() {
     for (name, theme) in [
         ("classic", None),
-        ("xp", Some(Theme::xp().expect("the XP theme"))),
-        ("vista", Some(Theme::vista().expect("the Vista theme"))),
+        ("xp", Some(Theme::try_xp().expect("the XP theme"))),
+        ("vista", Some(Theme::try_vista().expect("the Vista theme"))),
     ] {
         let mut h = harness("Button1->");
         if let Some(theme) = theme {
@@ -426,8 +426,8 @@ fn snapshots_of_an_open_completion_list_in_every_theme() {
 fn snapshots_of_a_parameter_hint_in_every_theme() {
     for (name, theme) in [
         ("classic", None),
-        ("xp", Some(Theme::xp().expect("the XP theme"))),
-        ("vista", Some(Theme::vista().expect("the Vista theme"))),
+        ("xp", Some(Theme::try_xp().expect("the XP theme"))),
+        ("vista", Some(Theme::try_vista().expect("the Vista theme"))),
     ] {
         let mut h = harness("");
         if let Some(theme) = theme {

@@ -149,8 +149,10 @@ impl ThemeChoice {
     pub fn build(self) -> bevel::Theme {
         match self {
             ThemeChoice::Classic => bevel::Theme::classic(),
-            ThemeChoice::Xp => bevel::Theme::xp().expect("the embedded XP theme loads"),
-            ThemeChoice::Vista => bevel::Theme::vista().expect("the embedded Vista theme loads"),
+            ThemeChoice::Xp => bevel::Theme::try_xp().expect("the embedded XP theme loads"),
+            ThemeChoice::Vista => {
+                bevel::Theme::try_vista().expect("the embedded Vista theme loads")
+            }
         }
     }
 }

@@ -44,10 +44,14 @@ fn register_fonts(ui: &mut Ui<()>) {
 fn dark_cases() -> [(&'static str, Theme, &'static str); 3] {
     [
         ("Classic Dark", Theme::classic(), "Classic Dark"),
-        ("Luna Dark", Theme::xp().expect("the XP theme"), "Luna Dark"),
+        (
+            "Luna Dark",
+            Theme::try_xp().expect("the XP theme"),
+            "Luna Dark",
+        ),
         (
             "Aero Dark",
-            Theme::vista().expect("the Vista theme"),
+            Theme::try_vista().expect("the Vista theme"),
             "Aero Dark",
         ),
     ]

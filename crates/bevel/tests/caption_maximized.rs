@@ -73,10 +73,14 @@ macro_rules! caption_app {
     };
 }
 
-caption_app!(XpCaption, Theme::xp, "EO Studio — A4 Test Project");
-caption_app!(XpBlank, Theme::xp, "");
-caption_app!(VistaCaption, Theme::vista, "EO Studio — A4 Test Project");
-caption_app!(VistaBlank, Theme::vista, "");
+caption_app!(XpCaption, Theme::try_xp, "EO Studio — A4 Test Project");
+caption_app!(XpBlank, Theme::try_xp, "");
+caption_app!(
+    VistaCaption,
+    Theme::try_vista,
+    "EO Studio — A4 Test Project"
+);
+caption_app!(VistaBlank, Theme::try_vista, "");
 
 fn maximize<A: Application>(h: &mut Harness<A>, form: FormId) {
     h.press_key(Key::Space, Modifiers::ALT);

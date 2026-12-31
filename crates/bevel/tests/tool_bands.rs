@@ -327,7 +327,10 @@ fn a_band_layout_round_trips_and_reset_restores_the_first_arrangement() {
     let host = h.app().host;
     let before = h.ui().tool_band_layout(host).expect("a layout");
     let text = before.save();
-    assert_eq!(bevel::ToolBandLayout::load(&text), Ok(before.clone()));
+    assert_eq!(
+        bevel::ToolBandLayout::load(&text).expect("the RON loads"),
+        before
+    );
     let mut moved = before.clone();
     moved.bands[0].row = 3;
     moved.bands[0].offset = 12;
@@ -433,7 +436,7 @@ fn snapshot_chevron_popup_classic() {
 #[test]
 fn snapshot_chevron_popup_xp() {
     let mut h = narrow();
-    let theme = bevel::Theme::xp().expect("the XP theme loads");
+    let theme = bevel::Theme::try_xp().expect("the XP theme loads");
     h.ui().set_theme(theme);
     let bar = h.app().bar;
     let rect = h.widget_rect(bar).expect("the band is laid out");

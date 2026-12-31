@@ -20,6 +20,12 @@ pub enum ErrorKind {
     Theme,
     /// An image file is invalid or unsupported.
     Image,
+    /// A color value is invalid.
+    Color,
+    /// A saved dock, band or palette layout is invalid.
+    Layout,
+    /// A file could not be read or written.
+    Io,
 }
 
 /// An error from running a bevel app.
@@ -31,7 +37,8 @@ pub struct Error {
 }
 
 impl Error {
-    pub(crate) fn new(kind: ErrorKind, message: impl Into<String>) -> Self {
+    /// An error of `kind` with a plain, I/O- or parse-level `message`.
+    pub fn new(kind: ErrorKind, message: impl Into<String>) -> Self {
         Self {
             kind,
             message: message.into(),
@@ -39,7 +46,8 @@ impl Error {
         }
     }
 
-    pub(crate) fn with_source(
+    /// An error of `kind` wrapping a lower-level `source`.
+    pub fn with_source(
         kind: ErrorKind,
         message: impl Into<String>,
         source: impl std::error::Error + Send + Sync + 'static,

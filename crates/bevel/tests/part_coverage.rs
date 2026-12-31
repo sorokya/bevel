@@ -882,26 +882,26 @@ const PART_FALLBACKS: &[&str] = &[
 
 #[test]
 fn every_part_a_widget_requests_exists_in_xp_and_vista() {
-    let xp = Theme::xp().expect("the embedded XP theme loads");
-    let vista = Theme::vista().expect("the embedded Vista theme loads");
+    let xp = Theme::try_xp().expect("the embedded XP theme loads");
+    let vista = Theme::try_vista().expect("the embedded Vista theme loads");
 
     let ((), names) = record_requests(|| {
         let mut widgets = Harness::<Widgets>::new(820, 600).expect("a GPU adapter");
-        widgets.ui().set_theme(Theme::xp().expect("XP"));
+        widgets.ui().set_theme(Theme::try_xp().expect("XP"));
         capture_widgets(&mut widgets);
-        widgets.ui().set_theme(Theme::vista().expect("Vista"));
+        widgets.ui().set_theme(Theme::try_vista().expect("Vista"));
         capture_widgets(&mut widgets);
 
         let mut frames = Harness::<Frames>::new(560, 420).expect("a GPU adapter");
-        frames.ui().set_theme(Theme::xp().expect("XP"));
+        frames.ui().set_theme(Theme::try_xp().expect("XP"));
         capture_frames(&mut frames);
-        frames.ui().set_theme(Theme::vista().expect("Vista"));
+        frames.ui().set_theme(Theme::try_vista().expect("Vista"));
         capture_frames(&mut frames);
 
         let mut dialogs = Harness::<Dialogs>::new(460, 320).expect("a GPU adapter");
-        dialogs.ui().set_theme(Theme::xp().expect("XP"));
+        dialogs.ui().set_theme(Theme::try_xp().expect("XP"));
         capture_message_box(&mut dialogs);
-        dialogs.ui().set_theme(Theme::vista().expect("Vista"));
+        dialogs.ui().set_theme(Theme::try_vista().expect("Vista"));
         capture_message_box(&mut dialogs);
     });
 

@@ -34,7 +34,7 @@ fn setup_xp(ui: &mut Ui<Msg>) {
         "bevel Caption Sans",
         bevel::Font::from_bytes(CAPTION_FONT).expect("the XP caption strike is valid"),
     );
-    ui.set_theme(bevel::Theme::xp().expect("the embedded XP theme loads"));
+    ui.set_theme(bevel::Theme::try_xp().expect("the embedded XP theme loads"));
 }
 
 fn setup_vista(ui: &mut Ui<Msg>) {
@@ -47,7 +47,7 @@ fn setup_vista(ui: &mut Ui<Msg>) {
         "bevel Vista UI Sans",
         bevel::Font::from_bytes(VISTA_UI_FONT).expect("the Vista UI strike is valid"),
     );
-    ui.set_theme(bevel::Theme::vista().expect("the embedded Vista theme loads"));
+    ui.set_theme(bevel::Theme::try_vista().expect("the embedded Vista theme loads"));
 }
 
 #[derive(Debug, Clone, PartialEq)]

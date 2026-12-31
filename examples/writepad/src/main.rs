@@ -65,8 +65,8 @@ impl ThemeChoice {
     fn build(self) -> Theme {
         match self {
             Self::Classic => Theme::classic(),
-            Self::Xp => Theme::xp().expect("the embedded XP theme loads"),
-            Self::Vista => Theme::vista().expect("the embedded Vista theme loads"),
+            Self::Xp => Theme::try_xp().expect("the embedded XP theme loads"),
+            Self::Vista => Theme::try_vista().expect("the embedded Vista theme loads"),
         }
     }
 

@@ -303,7 +303,7 @@ auto-hide panes, or float as their own windows. Documents are tabbed.
 - **M6 document tabs** fill the M5 strip gaps. A document tab drag reorders live at the tab
   midpoints after the Win32 4 px drag threshold; Esc restores the original order and
   `on_document_order_changed` reports the committed order, while leaving the strip vertically
-  falls back to the existing dock/float drag. `DockPanel::dirty` plus `Ui::set_panel_dirty`
+  falls back to the existing dock/float drag. `DockPanel::dirty` plus `Ui::set_dirty`
   drive a per-host `DirtyMarker` (`None` for C++Builder, `*` for VS2002). The host can draw a
   close glyph on each tab (`tab_close_buttons`) and close on middle-click
   (`middle_click_closes`), both off by default; the single × stays. VS2002's ▼ "Active Files"
@@ -507,7 +507,7 @@ assets/schemes/                   # Classic's scheme files (its drawing is code,
 - Built-in themes sit behind cargo features (`theme-classic`, `theme-xp`, `theme-vista`),
   with `theme-classic` the only default, so apps only pay for the themes they ship. The
   built-in XP/Vista data is compiled in but decoded, recolored and uploaded only when the
-  app asks for it with `Theme::xp()`/`Theme::vista()`; a Classic-only app contains none of
+  app asks for it with `Theme::try_xp()`/`Theme::try_vista()`; a Classic-only app contains none of
   the bytes.
 - Loading: `Theme::load(path)` reads a directory; `include_theme!("themes/xp", …)` embeds
   the manifest, both PNGs and the scheme files in the calling app; `Theme::from_bytes(…)`

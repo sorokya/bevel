@@ -165,7 +165,7 @@ fn classic_light_dark_light_matches_a_fresh_start() {
 #[cfg(feature = "theme-xp")]
 #[test]
 fn xp_light_dark_light_matches_a_fresh_start() {
-    let theme = Theme::xp().expect("the XP theme");
+    let theme = Theme::try_xp().expect("the XP theme");
     let mut baseline = loaded_with(theme.clone());
     let mut h = loaded_with(theme.clone());
     let light = h.render();
@@ -210,7 +210,7 @@ fn xp_light_dark_light_matches_a_fresh_start() {
 #[cfg(feature = "theme-vista")]
 #[test]
 fn vista_light_dark_light_matches_a_fresh_start() {
-    let theme = Theme::vista().expect("the Vista theme");
+    let theme = Theme::try_vista().expect("the Vista theme");
     let mut baseline = loaded_with(theme.clone());
     let mut h = loaded_with(theme.clone());
     let light = h.render();

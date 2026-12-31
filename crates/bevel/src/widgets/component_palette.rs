@@ -158,8 +158,10 @@ impl PaletteLayout {
     }
 
     /// Parses a layout saved with [`save`](Self::save).
-    pub fn load(text: &str) -> Result<Self, String> {
-        ron::from_str(text).map_err(|error| error.to_string())
+    pub fn load(text: &str) -> Result<Self, crate::Error> {
+        ron::from_str(text).map_err(|error| {
+            crate::Error::new(crate::ErrorKind::Layout, format!("palette layout: {error}"))
+        })
     }
 
     /// Hides or shows a page without deleting its components.

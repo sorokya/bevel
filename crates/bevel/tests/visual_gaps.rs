@@ -456,13 +456,13 @@ fn assert_selected_tree_image_visible(theme: Theme) {
 #[cfg(feature = "theme-xp")]
 #[test]
 fn selected_tree_image_is_visible_in_xp() {
-    assert_selected_tree_image_visible(Theme::xp().expect("the XP theme"));
+    assert_selected_tree_image_visible(Theme::try_xp().expect("the XP theme"));
 }
 
 #[cfg(feature = "theme-vista")]
 #[test]
 fn selected_tree_image_is_visible_in_vista() {
-    assert_selected_tree_image_visible(Theme::vista().expect("the Vista theme"));
+    assert_selected_tree_image_visible(Theme::try_vista().expect("the Vista theme"));
 }
 
 #[test]
@@ -476,7 +476,7 @@ fn snapshots_in_classic() {
 #[cfg(feature = "theme-xp")]
 #[test]
 fn snapshots_in_xp() {
-    let theme = Theme::xp().expect("the XP theme");
+    let theme = Theme::try_xp().expect("the XP theme");
     snapshot_text_colors("xp", Some(theme.clone()));
     snapshot_link_image("xp", Some(theme.clone()));
     snapshot_tree_detail("xp", Some(theme.clone()));
@@ -486,7 +486,7 @@ fn snapshots_in_xp() {
 #[cfg(feature = "theme-vista")]
 #[test]
 fn snapshots_in_vista() {
-    let theme = Theme::vista().expect("the Vista theme");
+    let theme = Theme::try_vista().expect("the Vista theme");
     snapshot_text_colors("vista", Some(theme.clone()));
     snapshot_link_image("vista", Some(theme.clone()));
     snapshot_tree_detail("vista", Some(theme.clone()));
