@@ -3630,6 +3630,21 @@ impl<M: Send + 'static> Ui<M> {
         self.modal_for(form).is_some()
     }
 
+    /// The form whose native window owns `form`: its modal owner, or the main window of a
+    /// floating dock window (`dock_owner`).
+    pub fn form_parent(&self, form: FormId) -> Option<FormId> {
+        let form = self.forms.get(form)?;
+        form.owner.or(form.dock_owner)
+    }
+
+    /// Open forms that belong to `form` (its modal dialogs and floating tool windows), in
+    /// creation order.
+    pub fn form_children(&self, form: FormId) -> Vec<FormId> {
+        self.open_forms()
+            .filter(|id| self.form_parent(*id) == Some(form))
+            .collect()
+    }
+
     /// The modal form that blocks `form`'s input: the innermost one if modal forms are
     /// stacked.
     pub(crate) fn modal_for(&self, form: FormId) -> Option<FormId> {
@@ -3686,9 +3701,12 @@ impl<M: Send + 'static> Ui<M> {
                 self.forms[id].closed = true;
             }
         }
+        // Children before their owners: native child windows must be destroyed before the
+        // parent window they are attached to (xdg-shell requires children to go first).
         let closed: Vec<_> = self
             .order
             .iter()
+            .rev()
             .copied()
             .filter(|id| self.forms.get(*id).is_some_and(|form| form.closed))
             .collect();
@@ -5010,6 +5028,32 @@ mod tests {
         assert_eq!(ui.text_style(crate::TextRole::Ui).size, 8);
         assert!(!ui.text_style(crate::TextRole::Ui).bold);
         assert!(ui.text_style(crate::TextRole::Caption).bold);
+    }
+
+    #[test]
+    fn ownership_bookkeeping_closes_children_first_and_reparents_reopened_forms() {
+        let mut ui = Ui::<()>::new(None);
+        let main = ui.form().caption("Main").id();
+        let dialog = ui.form().caption("Dialog").modal(main).id();
+        let nested = ui.form().caption("Nested").modal(dialog).id();
+        assert_eq!(ui.form_parent(dialog), Some(main));
+        assert_eq!(ui.form_parent(nested), Some(dialog));
+        assert_eq!(ui.form_children(main), vec![dialog]);
+        assert_eq!(ui.form_children(dialog), vec![nested]);
+
+        // Closing an owner closes its nested modals; removal takes children before owners.
+        ui.close(dialog);
+        let closed: Vec<FormId> = ui.remove_closed().into_iter().map(|(id, _)| id).collect();
+        assert_eq!(closed, vec![nested, dialog]);
+        assert!(ui.form_caption(dialog).is_none());
+        assert!(ui.form_caption(nested).is_none());
+        assert_eq!(ui.form_children(main), Vec::<FormId>::new());
+
+        // Reopening a dialog under the same owner gives fresh ownership with no stale link.
+        let reopened = ui.form().caption("Dialog").modal(main).id();
+        assert_ne!(reopened, dialog);
+        assert_eq!(ui.form_parent(reopened), Some(main));
+        assert_eq!(ui.form_children(main), vec![reopened]);
     }
 
     #[test]

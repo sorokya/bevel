@@ -11,9 +11,10 @@ use winit::window::Window;
 use x11rb::{
     protocol::{
         shape::{self, ConnectionExt as _},
-        xproto::{self, ClipOrdering},
+        xproto::{self, ClipOrdering, ConnectionExt as _},
     },
     rust_connection::RustConnection,
+    wrapper::ConnectionExt as _,
 };
 
 use crate::geometry::Rect;
@@ -114,6 +115,50 @@ impl X11Shape {
                 }
             }
             Err(error) => log::debug!("X11 SHAPE: request for window {window:#x} failed: {error}"),
+        }
+    }
+
+    /// Makes `window` a transient dialog of `owner` with ICCCM's `WM_TRANSIENT_FOR`, so
+    /// the window manager keeps it above its owner. Called before the window is mapped.
+    pub(crate) fn set_transient_for(&mut self, window: u32, owner: u32) {
+        let Some(connection) = self.connection() else {
+            return;
+        };
+        let cookie = connection.change_property32(
+            xproto::PropMode::REPLACE,
+            window,
+            xproto::AtomEnum::WM_TRANSIENT_FOR,
+            xproto::AtomEnum::WINDOW,
+            &[owner],
+        );
+        match cookie {
+            Ok(cookie) => {
+                if let Err(error) = cookie.check() {
+                    log::debug!("X11 TRANSIENT: setting {window:#x} -> {owner:#x} failed: {error}");
+                }
+            }
+            Err(error) => {
+                log::debug!("X11 TRANSIENT: request for window {window:#x} failed: {error}")
+            }
+        }
+    }
+
+    /// Removes `WM_TRANSIENT_FOR` from `window` when it no longer has an owner.
+    pub(crate) fn clear_transient_for(&mut self, window: u32) {
+        let Some(connection) = self.connection() else {
+            return;
+        };
+        let cookie =
+            connection.delete_property(window, u32::from(xproto::AtomEnum::WM_TRANSIENT_FOR));
+        match cookie {
+            Ok(cookie) => {
+                if let Err(error) = cookie.check() {
+                    log::debug!("X11 TRANSIENT: clearing window {window:#x} failed: {error}");
+                }
+            }
+            Err(error) => {
+                log::debug!("X11 TRANSIENT: request for window {window:#x} failed: {error}")
+            }
         }
     }
 }

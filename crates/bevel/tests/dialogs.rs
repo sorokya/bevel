@@ -260,3 +260,108 @@ fn modal_forms_and_closing_the_owner() {
     assert!(h.form_rect(id).is_none());
     assert!(h.form_rect(second).is_some());
 }
+
+#[test]
+fn nested_modals_trace_their_owners_and_close_with_them() {
+    let mut h = harness();
+    let main = h.app().main;
+    let dialog = h
+        .ui()
+        .form()
+        .caption("Middle")
+        .size(180, 100)
+        .modal(main)
+        .on_result(Msg::Result)
+        .id();
+    h.render();
+    let inner = h.ui().message_box(
+        dialog,
+        "Nested.",
+        "Inner",
+        MessageIcon::None,
+        MessageButtons::Ok,
+        Msg::Result,
+    );
+    h.render();
+    assert_eq!(h.ui().form_parent(dialog), Some(main));
+    assert_eq!(h.ui().form_parent(inner), Some(dialog));
+    assert_eq!(h.ui().form_children(main), vec![dialog]);
+    assert_eq!(h.ui().form_children(dialog), vec![inner]);
+    assert!(h.ui().has_modal(main));
+
+    // Closing the middle form closes the message box above it and leaves main usable.
+    h.ui().close(dialog);
+    h.render();
+    assert!(h.form_rect(dialog).is_none());
+    assert!(h.form_rect(inner).is_none());
+    assert!(!h.ui().has_modal(main));
+
+    // Reopening under the same owner has fresh ids and the right parent chain.
+    let reopened = h
+        .ui()
+        .form()
+        .caption("Middle")
+        .size(180, 100)
+        .modal(main)
+        .on_result(Msg::Result)
+        .id();
+    h.render();
+    assert_ne!(reopened, dialog);
+    assert_eq!(h.ui().form_parent(reopened), Some(main));
+    assert_eq!(h.ui().form_children(main), vec![reopened]);
+    assert!(h.form_rect(inner).is_none());
+
+    // Closing the main owner closes the reopened modal too.
+    h.ui().close(main);
+    h.render();
+    assert!(h.form_rect(reopened).is_none());
+    assert!(h.form_rect(main).is_none());
+}
+
+#[test]
+fn clicking_a_blocked_owner_activates_the_innermost_modal() {
+    let mut h = harness();
+    let main = h.app().main;
+    let mut form = h
+        .ui()
+        .form()
+        .caption("Middle")
+        .position(30, 30)
+        .size(180, 110)
+        .modal(main)
+        .on_result(Msg::Result);
+    form.add(
+        Button::new("Cancel")
+            .bounds(16, 60, 75, 23)
+            .cancel(true)
+            .modal_result(ModalResult::Cancel),
+    );
+    let dialog = form.id();
+    h.render();
+    let inner = h.ui().message_box(
+        dialog,
+        "Nested.",
+        "Inner",
+        MessageIcon::None,
+        MessageButtons::Ok,
+        Msg::Result,
+    );
+    h.render();
+
+    // Click an exposed part of the blocked owner: the innermost modal gets the keyboard.
+    let owner_point = Point::new(8, 195);
+    h.click(owner_point);
+    h.press_key(Key::Enter, Modifiers::NONE);
+    h.render();
+    assert_eq!(h.app().log, [Msg::Result(ModalResult::Ok)]);
+    assert!(h.form_rect(inner).is_none());
+    assert!(h.form_rect(dialog).is_some());
+
+    // Clicking the owner again activates the middle modal, not the owner.
+    h.click(owner_point);
+    h.press_key(Key::Escape, Modifiers::NONE);
+    h.render();
+    assert_eq!(h.app().log.last(), Some(&Msg::Result(ModalResult::Cancel)));
+    assert!(h.form_rect(dialog).is_none());
+    assert!(!h.ui().has_modal(main));
+}
