@@ -48,20 +48,6 @@ impl Color {
         Self::new(!self.r, !self.g, !self.b, self.a)
     }
 
-    /// The border color for a color swatch filled with this color.
-    ///
-    /// A swatch is a filled square with a one-pixel border. The border is white for a dark
-    /// fill and black for a light fill, so the square stays visible on light, dark and
-    /// selected rows and for fills near the row background.
-    pub fn swatch_border(self) -> Self {
-        let luma = 299 * u32::from(self.r) + 587 * u32::from(self.g) + 114 * u32::from(self.b);
-        if luma >= 128_000 {
-            Self::rgb(0x000000)
-        } else {
-            Self::rgb(0xffffff)
-        }
-    }
-
     /// `"#rrggbb"`, or `"#rrggbbaa"` if the color isn't opaque.
     pub fn to_hex(self) -> String {
         if self.a == 0xff {
@@ -247,14 +233,6 @@ mod tests {
     #[test]
     fn rgb_unpacks_channels() {
         assert_eq!(Color::rgb(0x0a246a), Color::new(0x0a, 0x24, 0x6a, 0xff));
-    }
-
-    #[test]
-    fn swatch_border_contrasts_with_light_and_dark_fills() {
-        assert_eq!(Color::rgb(0x000000).swatch_border(), Color::rgb(0xffffff));
-        assert_eq!(Color::rgb(0xffffff).swatch_border(), Color::rgb(0x000000));
-        assert_eq!(Color::rgb(0x2a2a2a).swatch_border(), Color::rgb(0xffffff));
-        assert_eq!(Color::rgb(0xf0f0f0).swatch_border(), Color::rgb(0x000000));
     }
 
     #[test]

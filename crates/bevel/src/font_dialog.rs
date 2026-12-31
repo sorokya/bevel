@@ -1220,7 +1220,7 @@ impl<M: 'static> FontDialog<M> {
         let side = (field.height - 6).clamp(3, 14);
         let swatch = Rect::new(field.x + 3, field.y + (field.height - side) / 2, side, side);
         cx.list().fill_rect(swatch, self.color);
-        cx.frame_rect(swatch, self.color.swatch_border());
+        cx.frame_rect(swatch, cx.scheme.window_text);
         let name = COLORS
             .iter()
             .position(|color| *color == self.color)

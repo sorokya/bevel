@@ -74,13 +74,13 @@ impl Image {
         }))
     }
 
-    /// A plain square color swatch: `color` filled inside a one-pixel contrasting border.
+    /// A plain square color swatch: `color` filled inside a one-pixel `border`.
     ///
-    /// `size` is clamped to at least 3 so the border can surround the fill. The border
-    /// follows [`Color::swatch_border`], the same as the property grid's color rows.
-    pub fn color_swatch(color: Color, size: u32) -> Self {
+    /// `size` is clamped to at least 3 so the border can surround the fill. Callers
+    /// pass the text color of the place the swatch is drawn in (black on light
+    /// schemes, light on dark schemes), the same as the property grid's color rows.
+    pub fn color_swatch(color: Color, border: Color, size: u32) -> Self {
         let size = size.max(3);
-        let border = color.swatch_border();
         let mut rgba = Vec::with_capacity((size * size * 4) as usize);
         for y in 0..size {
             for x in 0..size {
@@ -415,24 +415,25 @@ mod tests {
 
     #[test]
     fn color_swatch_is_a_plain_fill_with_a_one_pixel_border() {
-        let black = Image::color_swatch(Color::rgb(0x000000), 14);
+        let border = Color::rgb(0x101010);
+        let black = Image::color_swatch(Color::rgb(0x000000), border, 14);
         assert_eq!(black.size(), Size::new(14, 14));
         for y in 0..14 {
             for x in 0..14 {
                 let edge = x == 0 || y == 0 || x == 13 || y == 13;
-                let expected = if edge {
-                    Color::rgb(0xffffff)
-                } else {
-                    Color::rgb(0x000000)
-                };
+                let expected = if edge { border } else { Color::rgb(0x000000) };
                 assert_eq!(black.pixel(x, y), expected, "black swatch pixel ({x}, {y})");
             }
         }
-        let white = Image::color_swatch(Color::rgb(0xffffff), 14);
-        assert_eq!(white.pixel(0, 0), Color::rgb(0x000000));
+        let white = Image::color_swatch(Color::rgb(0xffffff), border, 14);
+        assert_eq!(white.pixel(0, 0), border);
         assert_eq!(white.pixel(1, 1), Color::rgb(0xffffff));
+        let light = Color::rgb(0xe6e6e6);
+        let red = Image::color_swatch(Color::rgb(0xff0000), light, 14);
+        assert_eq!(red.pixel(0, 0), light);
+        assert_eq!(red.pixel(1, 1), Color::rgb(0xff0000));
         assert_eq!(
-            Image::color_swatch(Color::rgb(0x123456), 1).size(),
+            Image::color_swatch(Color::rgb(0x123456), border, 1).size(),
             Size::new(3, 3)
         );
     }
