@@ -38,10 +38,10 @@ commands:
   guide-pictures [--check]
           render the README and guide pictures from the book samples into
           docs/book/src/images/ (--check reports out-of-date pictures)
-  measure run hello, explorer, mapper and the baselines (release builds) and report startup,
+  measure run smoke-app, explorer, mapper and the baselines (release builds) and report startup,
           idle memory and idle CPU, and the CPU and frame rate of the mapper's animation
           (docs/performance.md); --example <names> measures those examples instead, and
-          --web measures the browser build in Chromium
+          --web measures the browser build (hello by default) in Chromium
 
 testing (docs/testing.md):
   linux-ui [x11|wayland|all]
@@ -485,9 +485,10 @@ fn kib(bytes: u64) -> String {
     format!("{:.1} KiB", bytes as f64 / 1024.0)
 }
 
-/// The apps `measure` runs: bevel's example and the two baselines.
+/// The apps `measure` runs: the counter test app (hello has no logger to report its first
+/// frame), explorer, mapper and the two baselines.
 const MEASURED: &[&str] = &[
-    "hello",
+    "smoke-app",
     "explorer",
     "mapper",
     "baseline-wgpu",

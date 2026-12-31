@@ -37,8 +37,8 @@ worthwhile optional backend, with the strongest case on Windows.
 ## How to measure
 
 ```sh
-cargo xtask measure          # startup, idle memory, idle CPU: hello, explorer, mapper, both
-                             # baselines; then the mapper animation: CPU and frame rate
+cargo xtask measure          # startup, idle memory, idle CPU: smoke-app, explorer, mapper,
+                             # both baselines; then the mapper animation: CPU and frame rate
 cargo xtask measure --example gallery,appearance   # chosen examples instead (any comma list)
 cargo xtask measure --web    # hello in Chromium with WebGL2 and with WebGPU
 cargo xtask measure --web --example gallery,appearance  # theme examples, plus theme switches
@@ -49,8 +49,9 @@ cargo xtask size --no-web    # native binary only
 `measure` builds release binaries and runs each app 5 times (`--runs <n>` changes this). For
 each run:
 
-- **Startup** is from spawning the process to the app's first presented frame. Each app
-  prints `first frame presented` on stderr right after its first `present`.
+- **Startup** is from spawning the process to the app's first presented frame. Each native
+  app prints `first frame presented` on stderr right after its first `present`: `smoke-app`
+  through `env_logger`, the baselines directly.
 - **Idle RSS** is the resident set size 2 s after the first frame.
 - **Idle CPU** is CPU time used over the next 5 s as a percentage of one core.
 
@@ -61,16 +62,19 @@ The default apps:
 
 | App | What it is |
 | --- | --- |
-| `hello` | the counter example: one 300×200 window with a frame, a label and a button |
+| `smoke-app` | the counter test program (`tools/smoke-app`): the same 300×200 window as `hello`, with a label and a button, plus `env_logger` so `measure` can read its first frame |
 | `explorer` | a file-browser-style main window with menus, a toolbar, tree, list view, splitter and status bar |
 | `mapper` | the Canvas/Viewport example: a 640×480 map drawn by the app's wgpu pipeline, two Canvases, a track bar and a status bar |
 | `baseline-wgpu` | bare winit + wgpu: one 300×200 window cleared to a color, same device settings as bevel except wgpu's default backend selection |
 | `baseline-softbuffer` | bare winit + softbuffer: one 300×200 window filled on the CPU |
 
-Each app uses the same winit version and features as bevel. The mapper animation run sets
-`MAPPER_ANIMATE=1`; `cargo xtask measure` does this itself. With `--example` the native list is
-replaced by the named examples and the mapper animation is skipped unless `mapper` is in the
-list.
+Each app uses the same winit version and features as bevel. The native default roster uses
+`smoke-app` rather than the README's minimal `hello` example, which installs no logger and so
+prints no `first frame presented`; `measure --web` still measures `hello`, which reports frames
+through its canvas. Tables below that name `hello` as the measured counter were recorded
+before that split. The mapper animation run sets `MAPPER_ANIMATE=1`; `cargo xtask measure` does
+this itself. With `--example` the native list is replaced by the named examples and the mapper
+animation is skipped unless `mapper` is in the list.
 
 `measure --web` measures Chromium in headless mode. **Startup** runs from navigation start
 (fetching and compiling the WASM included) to the first presented frame. **WASM memory** and
