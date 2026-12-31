@@ -2001,7 +2001,7 @@ impl<M: 'static> PropertyGrid<M> {
                 {
                     let rect = Rect::new(inner.x + pad, inner.y + (inner.height - 12) / 2, 12, 12);
                     cx.list().fill_rect(rect, swatch);
-                    cx.frame_rect(rect, swatch.swatch_border());
+                    cx.frame_rect(rect, color);
                     text_left = rect.right() + 4;
                     text_width = (button.x - text_left - pad).max(0);
                 }
@@ -2164,7 +2164,7 @@ impl<M: 'static> PropertyGrid<M> {
         {
             let rect = Rect::new(cell.x + TEXT_PAD, cell.y + (cell.height - 12) / 2, 12, 12);
             cx.list().fill_rect(rect, swatch);
-            cx.frame_rect(rect, swatch.swatch_border());
+            cx.frame_rect(rect, color);
             text_left = rect.right() + 4;
         }
         let text_width = (cell.right() - text_left - TEXT_PAD).max(0);
@@ -3222,7 +3222,7 @@ impl<M: 'static> WidgetImpl<M> for PropertyGrid<M> {
                 let swatch =
                     Rect::new(row_rect.x + TEXT_PAD, row_rect.y + (row_h - 12) / 2, 12, 12);
                 cx.list().fill_rect(swatch, color);
-                cx.frame_rect(swatch, color.swatch_border());
+                cx.frame_rect(swatch, text_color);
                 text_left = swatch.right() + 4;
             }
             let text = match &row.kind {
