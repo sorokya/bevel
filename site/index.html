@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>bevel: a Rust GUI library for classic 2002-era desktop apps</title>
+<meta name="description" content="bevel is a Rust GUI library for building apps that look and feel like 2002-era Win32 and VCL applications. Runs on Windows, macOS, Linux and the browser.">
+<link rel="icon" type="image/svg+xml" href="img/favicon.svg">
+<link rel="stylesheet" href="style.css">
+<script src="site.js"></script>
+</head>
+<body>
+<div class="desk">
+<div class="sheet">
+<header class="site-header">
+  <div class="brand-row">
+    <a class="brand" href="./">bevel</a>
+    <span class="brand-note">a Rust GUI library for 2002-era desktop apps</span>
+    <button type="button" class="theme-toggle" data-theme-toggle aria-label="Switch between light and dark">Dark</button>
+  </div>
+  <nav class="site-nav" aria-label="Site">
+    <a href="guide/">Guide</a>
+    <a href="https://docs.rs/bevel/">API on docs.rs</a>
+    <a href="https://github.com/sorokya/bevel">Source</a>
+    <a href="examples/">Examples</a>
+  </nav>
+</header>
+
+<main id="top">
+<section class="intro">
+  <h1>bevel</h1>
+  <p class="lead">A Rust GUI library for building apps that look and feel like 2002-era Win32 and VCL applications.</p>
+  <p class="meta">Version {{version}} <span class="dot">&middot;</span> MIT license <span class="dot">&middot;</span> Desktop and WebAssembly</p>
+</section>
+
+<section class="run-block" aria-label="Hello program">
+  <div class="run-window">
+    <figure class="live-window" data-live data-js-url="program/hello/hello.js" data-wasm-url="program/hello/hello_bg.wasm" data-wasm-bytes="{{hello_wasm_bytes}}" data-js-bytes="{{hello_js_bytes}}" data-wasm-gz="{{hello_wasm_gz}}" data-js-gz="{{hello_js_gz}}" data-width="320" data-height="220" data-title="Hello">
+      {{image:examples/hello|Hello: a bevel window with a label showing 0 and an Increment button|eager}}
+      <div class="live-slot" hidden></div>
+      <div class="load-state" hidden aria-live="polite"><span class="load-label">Loading&hellip;</span><span class="load-bar"><span></span></span></div>
+    </figure>
+    <div class="run-controls">
+      <button type="button" class="run-button" data-run>Run it here, {{hello_size}}</button>
+      <p class="stage-status" data-status role="status" aria-live="polite" hidden></p>
+      <p class="phone-note" data-phone hidden>This needs a mouse; here is the picture.</p>
+    </div>
+    <p class="caption">The real <code>hello</code> example, rendered by bevel's window code. Run it above, then click Increment.</p>
+  </div>
+  <div class="run-source">
+    <div class="command-line"><span class="prompt">$</span> <code>cargo add bevel</code></div>
+    <pre class="source"><code>{{hello_highlighted}}</code></pre>
+    <p class="source-note">The complete <code>examples/hello/src/main.rs</code>, read when this page is built.</p>
+  </div>
+</section>
+
+<section id="themes">
+  <h2>Themes and schemes</h2>
+  <p class="section-intro">Classic is drawn in code from system colors. XP and Vista are data-driven atlases, recolored at run time for each scheme. All three are shown here in the same Gallery window.</p>
+  <div class="theme-controls">
+    <div class="button-row" role="group" aria-label="Theme">
+      <button type="button" data-theme-pick="classic" aria-pressed="true">Classic</button>
+      <button type="button" data-theme-pick="xp" aria-pressed="false">XP</button>
+      <button type="button" data-theme-pick="vista" aria-pressed="false">Vista</button>
+    </div>
+    <div class="button-row" role="group" aria-label="Scheme">
+      <button type="button" data-scheme-pick="light" aria-pressed="true">Light</button>
+      <button type="button" data-scheme-pick="dark" aria-pressed="false">Dark</button>
+    </div>
+  </div>
+  <figure class="theme-figure" id="theme-figure" data-theme-base="media/front/themes/">
+    {{image:front/themes/classic|Bevel Gallery in the Classic theme with the Windows Standard light scheme}}
+    <figcaption><span data-theme-caption>Classic, Windows Standard</span>. One real Gallery window; the buttons above switch the theme and scheme.</figcaption>
+  </figure>
+</section>
+
+<section id="widgets">
+  <h2>The parts</h2>
+  <p class="section-intro">Every window, control and dialog is drawn by bevel from the theme data. These pictures are cut from the examples at 1:1, with no mockups.</p>
+  <div class="widget-list">
+    <article class="widget">
+      <div class="widget-text">
+        <h3>Menus</h3>
+        <p>Menus are plain data: submenus, shortcuts, checks and icons, with the Win32 menu loop for hover, arrows, letters, Enter and Esc. Open Explorer's View menu and walk it with the mouse or the keyboard.</p>
+        <p class="source-links"><a href="examples/explorer/">Explorer</a></p>
+      </div>
+      <figure>{{image:front/widget-menu|Explorer with the View menu open}}</figure>
+    </article>
+    <article class="widget">
+      <div class="widget-text">
+        <h3>Trees</h3>
+        <p>Trees expand, select and scroll with the mouse and the keyboard; node glyphs come from an image list. Explorer's folder tree follows the list beside it.</p>
+        <p class="source-links"><a href="examples/explorer/">Explorer</a></p>
+      </div>
+      <figure class="narrow">{{image:front/widget-tree|The folder tree in Explorer}}</figure>
+    </article>
+    <article class="widget">
+      <div class="widget-text">
+        <h3>Lists with 100,000 rows</h3>
+        <p>The report list view asks for a cell only when it is on screen, so a huge folder opens at once. Explorer's Logs folder has 100,000 generated rows and scrolls to the last one without loading the middle.</p>
+        <p class="source-links"><a href="examples/explorer/">Explorer</a></p>
+      </div>
+      <figure>{{image:front/widget-list|Explorer showing the 100,000-row Logs folder}}</figure>
+    </article>
+    <article class="widget">
+      <div class="widget-text">
+        <h3>Grids</h3>
+        <p>The grid has a fixed header and indicator column, inline editing, check and combo cells, and both scroll bars. Click a header to sort and edit a cell in place.</p>
+        <p class="source-links"><a href="examples/datadesk/">Data Desk</a></p>
+      </div>
+      <figure>{{image:front/widget-grid|The Data Desk grid and field inspector}}</figure>
+    </article>
+    <article class="widget widget-wide">
+      <div class="widget-text">
+        <h3>Docking</h3>
+        <p>Tool panes dock, tab, split, float and auto-hide along the edges. Drag a pane's caption or press F6 to cycle them; View restores the layout.</p>
+        <p class="source-links"><a href="examples/ide/">Bevel Studio</a></p>
+      </div>
+      <figure>{{image:examples/ide|Bevel Studio with docked tool panes and document tabs}}</figure>
+    </article>
+    <article class="widget widget-wide">
+      <div class="widget-text">
+        <h3>MDI</h3>
+        <p>MDI children cascade, tile, minimize to icon bars and maximize into the menu bar. Captions, system menus, Ctrl+F6 and Ctrl+F4 behave like Win32.</p>
+        <p class="source-links"><a href="examples/notebook/">Bevel Notebook</a></p>
+      </div>
+      <figure>{{image:examples/notebook|Bevel Notebook with four cascaded MDI text windows}}</figure>
+    </article>
+    <article class="widget">
+      <div class="widget-text">
+        <h3>Text editor</h3>
+        <p>A rich-text editor with bold, italic, underline, alignment, a ruler with indent markers and a styled page. Find, undo and page settings work like 2002.</p>
+        <p class="source-links"><a href="examples/writepad/">Bevel Write</a></p>
+      </div>
+      <figure>{{image:examples/writepad|Bevel Write with the sample memo, toolbar, format bar and ruler}}</figure>
+    </article>
+    <article class="widget">
+      <div class="widget-text">
+        <h3>Dialogs</h3>
+        <p>Modal dialogs, message boxes and the common file, folder, find, color and font dialogs are drawn by the toolkit too. Explorer's Options dialog has pages, tabs and a scroll box.</p>
+        <p class="source-links"><a href="examples/explorer/">Explorer</a></p>
+      </div>
+      <figure>{{image:front/widget-dialog|Explorer with the Options dialog open over the main window}}</figure>
+    </article>
+  </div>
+</section>
+
+<section id="runs">
+  <h2>What runs where</h2>
+  <table class="facts">
+    <tbody>
+      <tr><th>Windows</th><td>Native framed windows, with the frame, caption, system menu, buttons and all controls drawn by bevel. Optional system file and folder pickers.</td></tr>
+      <tr><th>macOS</th><td>Native windows with the menu bar inside the window, not the global bar; the same drawn controls and themes.</td></tr>
+      <tr><th>Linux</th><td>X11 and Wayland. Wayland's limits on window positions are handled by the virtual-window fallbacks described in DESIGN.md.</td></tr>
+      <tr><th>Browser</th><td>WebAssembly through WebGL2 or WebGPU, with forms as virtual windows inside one canvas. The examples on this page are the same sources built for <code>wasm32-unknown-unknown</code>.</td></tr>
+    </tbody>
+  </table>
+  <p class="note">bevel builds with Rust 1.88 or newer. The crate has a small dependency set and draws everything itself; the browser build uses the same widget tree and drawing code as the desktop.</p>
+</section>
+
+<section id="not-yet">
+  <h2>What bevel doesn't do</h2>
+  <ul class="plain-list">
+    <li><strong>It is early software.</strong> The API is incomplete and public names may still change. Version {{version}} is pre-1.0; the guide and DESIGN.md record what is finished and what is open.</li>
+    <li><strong>No right-to-left text or complex shaping.</strong> Text is basic Unicode plus the WGL4 coverage of the bundled faces: Latin including Central European, Greek, Cyrillic and Turkish. There is no bidi, Arabic or Hebrew, CJK, or HarfBuzz-style shaping.</li>
+    <li><strong>No native controls.</strong> Everything is drawn by bevel. The optional <code>native-dialogs</code> feature borrows the system's file and folder pickers; every other control, including dialogs, is bevel's own.</li>
+    <li><strong>Accessibility is optional and incomplete.</strong> Widgets expose role, name, value, state and bounds from day one, and AccessKit is wired behind the opt-in <code>accessibility</code> feature. It is off by default, WASM builds omit it, and macOS is not wired yet.</li>
+    <li><strong>No visual designer application.</strong> <code>DesignSurface</code> is a building block for apps such as Bevel Studio; bevel does not own projects, source generation or a form designer.</li>
+    <li><strong>No Microsoft art or fonts.</strong> All Classic, XP and Vista theme art is drawn from original primitives. The bundled faces are open look-alikes under the SIL Open Font License 1.1 and Apache License 2.0.</li>
+    <li><strong>No exact Windows snap or real Vista glass.</strong> Frameless windows do not take Aero Snap on Windows, and Vista glass is painted with gradients; Wayland floating panes land where the compositor puts them.</li>
+  </ul>
+</section>
+
+<section id="users">
+  <h2>Who uses it</h2>
+  <div class="user-block">
+    <div class="widget-text">
+      <h3>EO Studio</h3>
+      <p>EO Studio, the editor for Endless Online worlds, is built on bevel for its windows, menus, docked panes, trees, grids, object inspector and dialogs. It is a Windows, macOS and Linux desktop program.</p>
+      <p class="source-links"><a href="https://sorokya.github.io/eostudio/">EO Studio</a> <span class="dot">&middot;</span> <a href="https://github.com/sorokya/eostudio">Source</a></p>
+    </div>
+    <figure>
+      <a href="https://sorokya.github.io/eostudio/"><img src="img/eostudio.png" width="1024" height="768" alt="EO Studio editing a map, with the layer list on the left and the tile palette on the right" loading="lazy" decoding="async"></a>
+      <figcaption>EO Studio's map editor. The screenshot is from the EO Studio website.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="license">
+  <h2>License and art</h2>
+  <p>bevel is MIT licensed. All theme art is drawn new from primitives in the atlas recipes: there are no Microsoft bitmaps, icons or fonts. The bundled typefaces in <code>bevel-fonts</code> are open look-alikes under the SIL Open Font License 1.1 and Apache License 2.0. This page's pixel headings use a web font generated when the page is built from bevel Classic Sans (<a href="fonts/LICENSE-OFL-1.1-Liberation.txt">font license</a>); body text uses the system's normal sans serif.</p>
+</section>
+</main>
+
+<footer class="site-footer">
+  <p>bevel {{version}} <span class="dot">&middot;</span> MIT license <span class="dot">&middot;</span> <a href="https://github.com/sorokya/bevel">github.com/sorokya/bevel</a></p>
+  <p><a href="guide/">Guide</a> <span class="dot">&middot;</span> <a href="examples/">Examples</a> <span class="dot">&middot;</span> <a href="https://docs.rs/bevel/">API on docs.rs</a></p>
+</footer>
+</div>
+</div>
+</body>
+</html>

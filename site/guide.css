@@ -1,0 +1,261 @@
+/* The guide's theme: the site's palette and header, with normal text at 16 px for long
+   reading. Loaded after mdBook's own stylesheets in guide/css/site-guide.css. */
+
+@font-face {
+  font-family: "Bevel Pixel";
+  src: url("../../fonts/pixel-11.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Bevel Pixel";
+  src: url("../../fonts/pixel-11-bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+html.light {
+  --bg: #ffffff;
+  --fg: #1a1a1a;
+  --sidebar-bg: #ece9e1;
+  --sidebar-fg: #1a1a1a;
+  --sidebar-non-existant: #6b6b6b;
+  --sidebar-active: #0a246a;
+  --sidebar-spacer: #b8b4aa;
+  --scrollbar: #808080;
+  --icons: #404040;
+  --icons-hover: #0a246a;
+  --links: #0000cc;
+  --inline-code-color: #7a2020;
+  --theme-popup-bg: #d4d0c8;
+  --theme-popup-border: #404040;
+  --theme-hover: #c4c0b8;
+  --quote-bg: #f4f3ef;
+  --quote-border: #b8b4aa;
+  --warning-border: #b07c12;
+  --table-border-color: #b8b4aa;
+  --table-header-bg: #e4e1d9;
+  --table-alternate-bg: #f8f7f4;
+  --searchbar-border-color: #808080;
+  --searchbar-bg: #ffffff;
+  --searchbar-fg: #000000;
+  --searchbar-shadow-color: #b8b4aa;
+  --searchresults-header-fg: #646464;
+  --searchresults-border-color: #808080;
+  --searchresults-li-bg: #f8f7f4;
+  --search-mark-bg: #ffe58a;
+  --color-scheme: light;
+  --footnote-highlight: #0a246a;
+  --overlay-bg: rgba(0, 0, 0, 0.25);
+  --blockquote-note-color: #0000cc;
+  --blockquote-tip-color: #008000;
+  --blockquote-important-color: #800080;
+  --blockquote-warning-color: #b07c12;
+  --blockquote-caution-color: #cc0000;
+  --sidebar-header-border-color: #808080;
+  --guide-face: #d4d0c8;
+  --guide-face-light: #ffffff;
+  --guide-face-dark: #404040;
+  --guide-face-shadow: #808080;
+  --guide-heading: #0a246a;
+  --guide-code-bg: #f4f3ef;
+  --guide-rule: #b8b4aa;
+}
+
+html.navy {
+  --bg: #2a2a2a;
+  --fg: #e6e6e6;
+  --sidebar-bg: #333333;
+  --sidebar-fg: #e6e6e6;
+  --sidebar-non-existant: #9a9a9a;
+  --sidebar-active: #8ec1ff;
+  --sidebar-spacer: #4a4a4a;
+  --scrollbar: #8a8a8a;
+  --icons: #c8c8c8;
+  --icons-hover: #ffffff;
+  --links: #8ab4ff;
+  --inline-code-color: #ffb0a0;
+  --theme-popup-bg: #3c3c3c;
+  --theme-popup-border: #8a8a8a;
+  --theme-hover: #4a4a4a;
+  --quote-bg: #242424;
+  --quote-border: #4a4a4a;
+  --warning-border: #e0a030;
+  --table-border-color: #4a4a4a;
+  --table-header-bg: #343434;
+  --table-alternate-bg: #2e2e2e;
+  --searchbar-border-color: #8a8a8a;
+  --searchbar-bg: #242424;
+  --searchbar-fg: #e6e6e6;
+  --searchbar-shadow-color: #4a4a4a;
+  --searchresults-header-fg: #b0b0b0;
+  --searchresults-border-color: #4a4a4a;
+  --searchresults-li-bg: #242424;
+  --search-mark-bg: #6b5b1e;
+  --color-scheme: dark;
+  --footnote-highlight: #8ec1ff;
+  --overlay-bg: rgba(0, 0, 0, 0.45);
+  --blockquote-note-color: #8ab4ff;
+  --blockquote-tip-color: #7fcf8a;
+  --blockquote-important-color: #d09aff;
+  --blockquote-warning-color: #e0a030;
+  --blockquote-caution-color: #ff9c9c;
+  --sidebar-header-border-color: #4a4a4a;
+  --guide-face: #3c3c3c;
+  --guide-face-light: #8a8a8a;
+  --guide-face-dark: #181818;
+  --guide-face-shadow: #262626;
+  --guide-heading: #8ec1ff;
+  --guide-code-bg: #242424;
+  --guide-rule: #4a4a4a;
+}
+
+:root {
+  --sidebar-target-width: 280px;
+  --content-max-width: 820px;
+  --menu-bar-height: 44px;
+}
+
+html { font-size: 100%; }
+body {
+  font-family: "Segoe UI", "Helvetica Neue", Arial, "DejaVu Sans", sans-serif;
+  font-size: 16px;
+  line-height: 1.65;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+#mdbook-menu-bar,
+#mdbook-menu-bar-hover-placeholder {
+  background: var(--guide-face);
+  border-bottom: 1px solid var(--guide-face-dark);
+  box-shadow: inset 0 -1px var(--guide-face-light);
+}
+#mdbook-menu-bar .icon-button,
+#mdbook-menu-bar a { color: var(--fg); }
+#mdbook-menu-bar .icon-button:hover { color: var(--guide-heading); }
+.site-guide-back {
+  display: inline-block;
+  font: 700 22px/44px "Bevel Pixel", Verdana, sans-serif;
+  color: var(--guide-heading) !important;
+  text-decoration: none;
+  padding: 0 10px 0 8px;
+}
+.site-guide-back:hover { text-decoration: underline; }
+.menu-title {
+  font: 400 11px/44px "Bevel Pixel", Verdana, sans-serif;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--fg);
+}
+.site-guide-theme {
+  align-self: center;
+  margin: 0 10px 0 6px;
+  font: 11px/14px "Bevel Pixel", Verdana, sans-serif;
+  color: var(--fg);
+  background: var(--guide-face);
+  border: 1px solid;
+  border-color: var(--guide-face-light) var(--guide-face-dark) var(--guide-face-dark) var(--guide-face-light);
+  box-shadow: inset -1px -1px var(--guide-face-shadow);
+  border-radius: 0;
+  padding: 3px 10px 4px;
+  cursor: pointer;
+}
+.site-guide-theme:active { box-shadow: inset 1px 1px var(--guide-face-shadow); }
+#mdbook-theme-toggle,
+#mdbook-theme-list { display: none !important; }
+#mdbook-sidebar {
+  border-right: 1px solid var(--guide-rule);
+}
+#mdbook-sidebar .chapter li a { display: block; font-size: 14px; line-height: 1.45; padding: 2px 8px; }
+#mdbook-sidebar .chapter li a.active {
+  background: var(--highlight);
+  color: var(--highlight-text);
+}
+#mdbook-sidebar .chapter li a:hover { background: var(--theme-hover); color: var(--sidebar-fg); }
+#mdbook-sidebar .chapter li a.active:hover { background: var(--highlight); color: var(--highlight-text); }
+#mdbook-content {
+  padding: 22px 34px 60px;
+}
+#mdbook-content main {
+  max-width: var(--content-max-width);
+  margin: 0 auto;
+}
+#mdbook-content p,
+#mdbook-content li { font-size: 16px; line-height: 1.65; }
+#mdbook-content h1,
+#mdbook-content h2,
+#mdbook-content h3,
+#mdbook-content h4 {
+  font-family: "Segoe UI", "Helvetica Neue", Arial, "DejaVu Sans", sans-serif;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--guide-heading);
+}
+#mdbook-content h1 { font-size: 30px; margin: 0 0 18px; padding-bottom: 8px; border-bottom: 1px solid var(--guide-rule); }
+#mdbook-content h2 { font-size: 23px; margin: 34px 0 10px; padding-bottom: 5px; border-bottom: 1px solid var(--guide-rule); }
+#mdbook-content h3 { font-size: 18px; margin: 24px 0 8px; }
+#mdbook-content h4 { font-size: 16px; margin: 18px 0 6px; }
+#mdbook-content a { color: var(--links); }
+#mdbook-content a:hover { text-decoration: underline; }
+#mdbook-content code {
+  font-family: "Cascadia Mono", "DejaVu Sans Mono", "Liberation Mono", Consolas, monospace;
+  font-size: 0.88em;
+  background: var(--guide-code-bg);
+  border: 1px solid var(--guide-rule);
+  padding: 1px 3px;
+  border-radius: 2px;
+}
+#mdbook-content pre {
+  background: var(--guide-code-bg);
+  border: 1px solid var(--guide-rule);
+  border-radius: 2px;
+  padding: 10px 12px;
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-x: auto;
+}
+#mdbook-content pre code {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font-size: 14px;
+  line-height: 1.55;
+}
+#mdbook-content blockquote {
+  border-left: 4px solid var(--guide-rule);
+  margin: 14px 0;
+  padding: 4px 14px;
+  background: var(--quote-bg);
+}
+#mdbook-content table {
+  border-collapse: collapse;
+  margin: 14px 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+#mdbook-content th, #mdbook-content td {
+  border: 1px solid var(--table-border-color);
+  padding: 5px 8px;
+}
+#mdbook-content th { background: var(--table-header-bg); text-align: left; }
+#mdbook-sidebar .sidebar-scrollbox { padding: 10px 4px; }
+#mdbook-searchbar { font-size: 14px; }
+.nav-wrapper, .nav-wide-wrapper { font-size: 13px; }
+.nav-chapters { color: var(--links); }
+.nav-chapters:hover { color: var(--guide-heading); }
+@media (max-width: 700px) {
+  #mdbook-content { padding: 16px 18px 44px; }
+  #mdbook-content h1 { font-size: 24px; }
+  #mdbook-content h2 { font-size: 20px; }
+  #mdbook-content p, #mdbook-content li { font-size: 16px; }
+  .site-guide-back { font-size: 22px; }
+  .menu-title { display: none; }
+}
+@media print {
+  #mdbook-menu-bar, #mdbook-sidebar, .site-guide-theme { display: none !important; }
+  #mdbook-content { padding: 0; }
+  body { font-size: 11pt; }
+}
