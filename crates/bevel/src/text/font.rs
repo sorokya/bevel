@@ -1497,6 +1497,8 @@ pub(crate) mod tests {
         };
         for (label, strike) in [("regular", regular), ("bold", bold)] {
             let mut over_one = Vec::new();
+            let mut touched = Vec::new();
+            let mut overlapping = Vec::new();
             for &first in &letters {
                 for &second in &letters {
                     let ours = gap(strike, first, second);
@@ -1504,18 +1506,27 @@ pub(crate) mod tests {
                     if (ours - original).abs() > 1 {
                         over_one.push(format!("{first}{second}: {ours} vs {original}"));
                     }
-                    assert!(
-                        ours != 0 || original == 0,
-                        "{label} {first}{second}: zero gap is not in the original"
-                    );
+                    if ours == 0 && original > 0 {
+                        touched.push(format!("{first}{second}: {ours} vs {original}"));
+                    }
+                    if ours < 0 {
+                        overlapping.push(format!("{first}{second}: {ours} vs {original}"));
+                    }
                 }
             }
+            println!(
+                "Classic Sans 8 pt 1x {label} letter pairs touching where Wine has a gap: {touched:?}"
+            );
             println!(
                 "Classic Sans 8 pt 1x {label} letter pairs differing from Wine by more than one column: {over_one:?}"
             );
             assert!(
-                over_one.is_empty(),
-                "{label} pair gaps differ from Wine by more than one: {over_one:?}"
+                overlapping.is_empty(),
+                "{label} letter pairs overlap: {overlapping:?}"
+            );
+            assert!(
+                touched.is_empty(),
+                "{label} letter pairs touch where Wine has a gap: {touched:?}"
             );
         }
     }

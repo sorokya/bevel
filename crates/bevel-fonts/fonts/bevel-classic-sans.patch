@@ -339,14 +339,14 @@ U+0027 advance=2 top=2 left=1
 #..#
 .##.
 'K' advance=7 top=2 left=1
-#....#
-#...#.
-#..#..
-#.#...
-##....
-##....
-#.#...
-#....#
+#...#
+#..#.
+#.#..
+##...
+##...
+#.#..
+#..#.
+#...#
 'L' advance=6 top=2 left=1
 #....
 #....
@@ -413,14 +413,14 @@ U+0027 advance=2 top=2 left=1
 #...#.
 #....#
 'S' advance=7 top=2 left=1
-.####
+.###.
 #...#
 #....
 .###.
 ....#
 ....#
 #...#
-.####
+.###.
 'T' advance=7 top=2 left=1
 #####
 ..#..
@@ -448,15 +448,15 @@ U+0027 advance=2 top=2 left=1
 ..#.#..
 ..#.#..
 ...#...
-'W' advance=11 top=2 left=0
-#....#....#
-#....#....#
-#....#....#
-.#..#.#..#.
-.#..#.#..#.
-.#..#.#..#.
-..#..#..#..
-..#..#..#..
+'W' advance=11 top=2 left=1
+#...#...#
+#...#...#
+#...#...#
+.#.#.#.#.
+.#.#.#.#.
+.#.#.#.#.
+..#...#..
+..#...#..
 'X' advance=7 top=2 left=0
 #....#
 #....#
@@ -713,10 +713,10 @@ U+005C advance=5 top=2 left=1
 .#...#.
 'x' advance=5 top=4 left=1
 #..#
+#..#
 .##.
 .##.
-.##.
-.##.
+#..#
 #..#
 'y' advance=5 top=4 left=1
 #..#
@@ -1679,6 +1679,30 @@ U+00A0 advance=3 top=0 left=0
 .###.
 ...#.
 ..#..
+'Ķ' advance=7 top=2 left=1
+#...#
+#..#.
+#.#..
+##...
+##...
+#.#..
+#..#.
+#...#
+.....
+..#..
+..#..
+'ķ' advance=6 top=2 left=1
+#....
+#....
+#..#.
+#.#..
+##...
+#.#..
+#..#.
+#...#
+.....
+..#..
+..#..
 'Ł' advance=6 top=2 left=1
 .#...
 .#...
@@ -1721,14 +1745,14 @@ U+00A0 advance=3 top=0 left=0
 'Ś' advance=7 top=0 left=1
 ...#.
 ..#..
-.####
+.###.
 #...#
 #....
 .###.
 ....#
 ....#
 #...#
-.####
+.###.
 'ś' advance=5 top=1 left=1
 ..#.
 .#..
@@ -1739,6 +1763,70 @@ U+00A0 advance=3 top=0 left=0
 ...#
 ...#
 ###.
+'Ş' advance=7 top=2 left=1
+.###.
+#...#
+#....
+.###.
+....#
+....#
+#...#
+.###.
+.##..
+..#..
+.#...
+'ş' advance=5 top=4 left=1
+.###
+#...
+.##.
+...#
+...#
+###.
+.##.
+..#.
+.#..
+'Š' advance=7 top=0 left=1
+.#.#.
+..#..
+.###.
+#...#
+#....
+.###.
+....#
+....#
+#...#
+.###.
+'š' advance=5 top=1 left=1
+#..#
+.##.
+....
+.###
+#...
+.##.
+...#
+...#
+###.
+'Ŵ' advance=11 top=0 left=1
+....#....
+...#.#...
+#...#...#
+#...#...#
+#...#...#
+.#.#.#.#.
+.#.#.#.#.
+.#.#.#.#.
+..#...#..
+..#...#..
+'ŵ' advance=8 top=1 left=1
+...#...
+..#.#..
+.......
+#..#..#
+#..#..#
+#..#..#
+#.#.#.#
+.#...#.
+.#...#.
 'Ź' advance=7 top=0 left=0
 ...#..
 ..#...
@@ -1806,6 +1894,53 @@ U+00A0 advance=3 top=0 left=0
 'ˆ' advance=3 top=0 left=0
 .#.
 #.#
+'Ќ' advance=7 top=0 left=1
+...#.
+..#..
+#...#
+#..#.
+#.#..
+##...
+##...
+#.#..
+#..#.
+#...#
+'К' advance=7 top=2 left=1
+#...#
+#..#.
+#.#..
+##...
+##...
+#.#..
+#..#.
+#...#
+'к' advance=6 top=2 left=1
+#....
+#....
+#..#.
+#.#..
+##...
+#.#..
+#..#.
+#...#
+'х' advance=5 top=4 left=1
+#..#
+#..#
+.##.
+.##.
+#..#
+#..#
+'ќ' advance=6 top=0 left=1
+...#.
+..#..
+#....
+#....
+#..#.
+#.#..
+##...
+#.#..
+#..#.
+#...#
 '–' advance=5 top=6 left=1
 ###
 '—' advance=6 top=6 left=0
@@ -1879,8 +2014,6 @@ U+00A0 advance=3 top=0 left=0
 'ĳ' advance=4 left=0
 'Ĵ' advance=6 left=1
 'ĵ' advance=4 left=0
-'Ķ' advance=6 left=0
-'ķ' advance=5 left=0
 'ĸ' advance=6 left=0
 'Ĺ' advance=6 left=0
 'ĺ' advance=2 left=0
@@ -1913,10 +2046,6 @@ U+00A0 advance=3 top=0 left=0
 'ř' advance=5 left=0
 'Ŝ' advance=6 left=0
 'ŝ' advance=5 left=0
-'Ş' advance=6 left=0
-'ş' advance=5 left=0
-'Š' advance=7 left=0
-'š' advance=5 left=0
 'Ţ' advance=7 left=1
 'ţ' advance=4 left=1
 'Ť' advance=7 left=1
@@ -1935,8 +2064,6 @@ U+00A0 advance=3 top=0 left=0
 'ű' advance=5 left=0
 'Ų' advance=6 left=0
 'ų' advance=5 left=0
-'Ŵ' advance=11 left=1
-'ŵ' advance=9 left=0
 'Ŷ' advance=7 left=0
 'ŷ' advance=7 left=1
 'Ÿ' advance=7 left=-1
@@ -2030,7 +2157,6 @@ U+00A0 advance=3 top=0 left=0
 'Љ' advance=12 left=1
 'Њ' advance=10 left=0
 'Ћ' advance=9 left=1
-'Ќ' advance=7 left=0
 'Ў' advance=7 left=0
 'Џ' advance=6 left=0
 'А' advance=9 left=1
@@ -2043,7 +2169,6 @@ U+00A0 advance=3 top=0 left=0
 'З' advance=6 left=0
 'И' advance=8 left=1
 'Й' advance=8 left=1
-'К' advance=7 left=0
 'Л' advance=7 left=1
 'М' advance=7 left=0
 'Н' advance=6 left=0
@@ -2075,7 +2200,6 @@ U+00A0 advance=3 top=0 left=0
 'з' advance=5 left=0
 'и' advance=5 left=0
 'й' advance=5 left=0
-'к' advance=5 left=0
 'л' advance=6 left=1
 'м' advance=7 left=0
 'н' advance=5 left=0
@@ -2086,7 +2210,6 @@ U+00A0 advance=3 top=0 left=0
 'т' advance=7 left=1
 'у' advance=7 left=1
 'ф' advance=9 left=1
-'х' advance=5 left=0
 'ц' advance=6 left=0
 'ч' advance=5 left=0
 'ш' advance=7 left=0
@@ -2108,7 +2231,6 @@ U+00A0 advance=3 top=0 left=0
 'љ' advance=10 left=1
 'њ' advance=8 left=0
 'ћ' advance=6 left=1
-'ќ' advance=5 left=0
 'ў' advance=7 left=1
 'џ' advance=5 left=0
 'Ґ' advance=5 left=0
@@ -2363,8 +2485,6 @@ U+00A0 advance=3 top=0 left=0
 'ĳ' advance=5 left=0
 'Ĵ' advance=7 left=1
 'ĵ' advance=5 left=0
-'Ķ' advance=7 left=0
-'ķ' advance=7 left=0
 'ĸ' advance=7 left=0
 'Ĺ' advance=7 left=0
 'ĺ' advance=3 left=0
@@ -2397,10 +2517,6 @@ U+00A0 advance=3 top=0 left=0
 'ř' advance=6 left=0
 'Ŝ' advance=7 left=0
 'ŝ' advance=6 left=0
-'Ş' advance=7 left=0
-'ş' advance=6 left=0
-'Š' advance=8 left=0
-'š' advance=6 left=0
 'Ţ' advance=8 left=1
 'ţ' advance=5 left=1
 'Ť' advance=8 left=1
@@ -2419,8 +2535,6 @@ U+00A0 advance=3 top=0 left=0
 'ű' advance=6 left=0
 'Ų' advance=7 left=0
 'ų' advance=7 left=0
-'Ŵ' advance=12 left=1
-'ŵ' advance=11 left=0
 'Ŷ' advance=8 left=1
 'ŷ' advance=8 left=1
 'Ÿ' advance=8 left=1
@@ -2514,7 +2628,6 @@ U+00A0 advance=3 top=0 left=0
 'Љ' advance=13 left=1
 'Њ' advance=12 left=0
 'Ћ' advance=10 left=1
-'Ќ' advance=8 left=0
 'Ў' advance=8 left=1
 'Џ' advance=7 left=0
 'А' advance=10 left=1
@@ -2527,7 +2640,6 @@ U+00A0 advance=3 top=0 left=0
 'З' advance=7 left=0
 'И' advance=9 left=0
 'Й' advance=9 left=0
-'К' advance=8 left=0
 'Л' advance=8 left=1
 'М' advance=9 left=0
 'Н' advance=7 left=0
@@ -2559,7 +2671,6 @@ U+00A0 advance=3 top=0 left=0
 'з' advance=6 left=0
 'и' advance=6 left=0
 'й' advance=6 left=0
-'к' advance=6 left=0
 'л' advance=7 left=1
 'м' advance=8 left=0
 'н' advance=6 left=0
@@ -2570,7 +2681,6 @@ U+00A0 advance=3 top=0 left=0
 'т' advance=8 left=1
 'у' advance=8 left=1
 'ф' advance=10 left=1
-'х' advance=7 left=1
 'ц' advance=7 left=0
 'ч' advance=6 left=1
 'ш' advance=8 left=0
@@ -2592,7 +2702,6 @@ U+00A0 advance=3 top=0 left=0
 'љ' advance=11 left=1
 'њ' advance=9 left=0
 'ћ' advance=7 left=1
-'ќ' advance=6 left=0
 'ў' advance=8 left=1
 'џ' advance=6 left=0
 'Ґ' advance=6 left=0
@@ -2666,7 +2775,7 @@ U+0027 advance=4 left=2
 'H' advance=16 left=1
 'I' advance=6 left=2
 'J' advance=10 left=-1
-'K' advance=14 left=1
+'K' advance=14 left=0
 'L' advance=12 left=1
 'M' advance=18 left=1
 'N' advance=16 left=1
@@ -2678,7 +2787,7 @@ U+0027 advance=4 left=2
 'T' advance=14 left=0
 'U' advance=16 left=1
 'V' advance=15 left=0
-'W' advance=22 left=0
+'W' advance=23 left=1
 'X' advance=14 left=-1
 'Y' advance=14 left=-1
 'Z' advance=14 left=-1
@@ -2868,8 +2977,8 @@ U+00A0 advance=6 left=0
 'ĳ' advance=8 left=1
 'Ĵ' advance=12 left=1
 'ĵ' advance=8 left=1
-'Ķ' advance=13 left=0
-'ķ' advance=10 left=1
+'Ķ' advance=14 left=0
+'ķ' advance=12 left=2
 'ĸ' advance=12 left=2
 'Ĺ' advance=12 left=1
 'ĺ' advance=5 left=0
@@ -2908,7 +3017,7 @@ U+00A0 advance=6 left=0
 'ś' advance=10 left=0
 'Ŝ' advance=14 left=1
 'ŝ' advance=10 left=0
-'Ş' advance=14 left=1
+'Ş' advance=15 left=1
 'ş' advance=10 left=0
 'Š' advance=15 left=1
 'š' advance=10 left=0
@@ -2930,8 +3039,8 @@ U+00A0 advance=6 left=0
 'ű' advance=11 left=1
 'Ų' advance=13 left=0
 'ų' advance=10 left=1
-'Ŵ' advance=22 left=1
-'ŵ' advance=18 left=1
+'Ŵ' advance=23 left=1
+'ŵ' advance=16 left=0
 'Ŷ' advance=14 left=1
 'ŷ' advance=14 left=2
 'Ÿ' advance=14 left=-1
@@ -3085,7 +3194,7 @@ U+00A0 advance=6 left=0
 'з' advance=10 left=1
 'и' advance=11 left=1
 'й' advance=11 left=1
-'к' advance=10 left=1
+'к' advance=12 left=1
 'л' advance=12 left=1
 'м' advance=14 left=1
 'н' advance=10 left=1
@@ -3118,7 +3227,7 @@ U+00A0 advance=6 left=0
 'љ' advance=21 left=1
 'њ' advance=17 left=0
 'ћ' advance=12 left=1
-'ќ' advance=10 left=1
+'ќ' advance=12 left=1
 'ў' advance=14 left=2
 'џ' advance=11 left=1
 'Ґ' advance=10 left=1
@@ -3318,7 +3427,7 @@ U+0027 advance=6 left=2
 'H' advance=18 left=2
 'I' advance=8 left=2
 'J' advance=12 left=-1
-'K' advance=16 left=2
+'K' advance=16 left=1
 'L' advance=14 left=2
 'M' advance=20 left=2
 'N' advance=18 left=2
@@ -3330,7 +3439,7 @@ U+0027 advance=6 left=2
 'T' advance=17 left=1
 'U' advance=18 left=2
 'V' advance=16 left=0
-'W' advance=24 left=0
+'W' advance=24 left=2
 'X' advance=16 left=-1
 'Y' advance=16 left=-1
 'Z' advance=16 left=-1
@@ -3520,7 +3629,7 @@ U+00A0 advance=8 left=0
 'ĳ' advance=11 left=1
 'Ĵ' advance=14 left=1
 'ĵ' advance=10 left=1
-'Ķ' advance=15 left=1
+'Ķ' advance=16 left=1
 'ķ' advance=14 left=2
 'ĸ' advance=14 left=2
 'Ĺ' advance=14 left=2
@@ -3560,7 +3669,7 @@ U+00A0 advance=8 left=0
 'ś' advance=12 left=1
 'Ŝ' advance=14 left=0
 'ŝ' advance=12 left=1
-'Ş' advance=14 left=0
+'Ş' advance=16 left=1
 'ş' advance=12 left=1
 'Š' advance=16 left=1
 'š' advance=12 left=1
@@ -3583,7 +3692,7 @@ U+00A0 advance=8 left=0
 'Ų' advance=16 left=1
 'ų' advance=14 left=2
 'Ŵ' advance=24 left=2
-'ŵ' advance=22 left=1
+'ŵ' advance=20 left=0
 'Ŷ' advance=16 left=1
 'ŷ' advance=16 left=2
 'Ÿ' advance=16 left=1
@@ -3737,7 +3846,7 @@ U+00A0 advance=8 left=0
 'з' advance=12 left=1
 'и' advance=12 left=1
 'й' advance=12 left=1
-'к' advance=12 left=1
+'к' advance=14 left=1
 'л' advance=14 left=2
 'м' advance=16 left=2
 'н' advance=12 left=1
@@ -3748,7 +3857,7 @@ U+00A0 advance=8 left=0
 'т' advance=16 left=1
 'у' advance=16 left=2
 'ф' advance=20 left=1
-'х' advance=14 left=2
+'х' advance=13 left=1
 'ц' advance=14 left=1
 'ч' advance=12 left=1
 'ш' advance=16 left=1
@@ -3770,7 +3879,7 @@ U+00A0 advance=8 left=0
 'љ' advance=22 left=2
 'њ' advance=18 left=0
 'ћ' advance=14 left=2
-'ќ' advance=12 left=1
+'ќ' advance=14 left=1
 'ў' advance=16 left=2
 'џ' advance=12 left=1
 'Ґ' advance=12 left=1

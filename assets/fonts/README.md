@@ -157,17 +157,20 @@ x-height as the Wine reference and covers all 650 WGL4 characters.
   round-4 spacing/accents; round-5 MS Sans Serif metrics):** subset to WGL4, rasterized by
   `tools/fontgen` at ppem 11 and 22 with the mono hinting target and 1-bit thresholding, and
   the family name changed from "Liberation Sans" to "bevel Classic Sans". The 1× regular
-  strike is then patched with `crates/bevel-fonts/fonts/bevel-classic-sans.patch`: 216
-  regular entries (214 hand-drawn 1-bit glyph grids covering printable ASCII, Latin-1, the
-  Polish WGL4 letters and the extended punctuation and fractions, plus the two space
-  advances) plus metric-only lines for rasterized glyphs (extended shared symbols and
-  non-Wine Greek, Cyrillic and other letters). Advance widths of the 1× regular strike equal
+  strike is then patched with `crates/bevel-fonts/fonts/bevel-classic-sans.patch`: 229
+  regular entries (227 hand-drawn 1-bit glyph grids covering printable ASCII, Latin-1, the
+  Polish WGL4 letters, the extended punctuation/fractions and the accented/Cyrillic K, W, S
+  and x relatives, plus the two space advances) plus metric-only lines for rasterized glyphs
+  (extended shared symbols and non-Wine Greek, Cyrillic and other letters). Advance widths of the 1× regular strike equal
   the metric-compatible Wine MS Sans Serif face for every character both have (217
   characters); space is 3 px, and bearings follow one column (left 0 or 1, right the rest;
   zero-gap pairs only where the Wine face has them). Narrower drawings keep that rhythm
   (`s`/`x`/`y`/`z` 4 px, `t`/`f` 2 px, wider `W`/`B`/`D`/`K`/`P`, narrower `O`/`Q`/`S`/`G`,
-  redrawn `@`, `%`, parentheses and dashes). Accented letters take their base letter's
-  advance; non-Wine Greek and Cyrillic letters use the same one-column rule. The 1× bold
+  redrawn `@`, `%`, parentheses and dashes). The K, W, S and x drawings keep their round-4
+  shapes where those fit the advance (K 5 px inside 7, W 9 px inside 11 with one column on
+  each side, symmetric S top/bottom and two-row x diagonals); accented/Cyrillic relatives
+  (`К Ķ Ќ Ŵ Ś Š Ş …`) are built from those repaired bases. Accented letters take their base
+  letter's advance; non-Wine Greek and Cyrillic letters use the same one-column rule. The 1× bold
   strike is derived by `fontgen` from the finished regular glyphs (OR with the glyph moved
   one column right, one column wider, advance + 1), with separated bold umlaut dots (1px
   for the narrow ï/Ï), 1px tilde waves, two-mark quotation marks and space/no-break space
@@ -190,8 +193,8 @@ x-height as the Wine reference and covers all 650 WGL4 characters.
       LiberationSans-Regular.ttf LiberationSans-Bold.ttf \
       -o crates/bevel-fonts/fonts/bevel-classic-sans.bvf
   ```
-  Output SHA-256 `3a395fc0236c126d327cac1f3784da5221443c5a952f2564bee0f6a3a2283e76`
-  (97,284 bytes). Each of the four strikes has all 650 WGL4 characters and no kerning
+  Output SHA-256 `dd0eecfa997c75f81fbe7f96919c2b3f67d0cdbe0bc3cf81a02628f87b5cc511`
+  (97,262 bytes). Each of the four strikes has all 650 WGL4 characters and no kerning
   pairs.
 - **Measured 1× regular:** 13 px cell, 10 px ascent, cap height 8 px, x-height 6 px, 1 px
   stems. Advances match the Wine MS Sans Serif face: File 16, Edit 18, Format 32, View 23,

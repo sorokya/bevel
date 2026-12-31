@@ -863,15 +863,16 @@ only to describe what a face stands in for, never as branding.
 - **The free Classic face (2026-12-31):** `bevel-classic-sans.bvf` is Liberation Sans 2.1.5
   rasterized at 8 pt, 1-bit, 1×/2× (WGL4, regular and bold, 13 px cell, 10 px ascent, cap 8,
   x-height 6), with its 1× regular primarily hand-patched from
-  `crates/bevel-fonts/fonts/bevel-classic-sans.patch` (214 hand-drawn regular glyphs covering
-  printable ASCII, Latin-1, Polish and the extended punctuation/fractions, plus metric-only
-  lines for rasterized glyphs). The 1× regular advances equal the metric-compatible Wine MS
+  `crates/bevel-fonts/fonts/bevel-classic-sans.patch` (227 hand-drawn regular glyphs covering
+  printable ASCII, Latin-1, Polish, the extended punctuation/fractions and the K/W/S/x
+  accented/Cyrillic relatives, plus metric-only lines for rasterized glyphs). The 1× regular advances equal the metric-compatible Wine MS
   Sans Serif face for all 217 shared characters with one-column bearings (left 0 or 1, right
   the rest; zero-gap pairs only where Wine has them), and non-Wine letters follow the same
   rule; see `assets/fonts/README.md`. Its 1× bold glyphs are derived by `fontgen` from the
   finished regular strike (OR with one-column-right shift, advance + 1), with separated bold
-  umlaut dots, 1px tilde waves and two-mark quotation marks. The 2× strikes keep their
-  rasterized smooth outlines with metric-only advances as close as possible to twice the 1×
+  umlaut dots, 1px tilde waves and two-mark quotation marks; K, W, S and x keep compact
+  round-4 shapes inside their Wine advances and their accented/Cyrillic relatives follow
+  them. The 2× strikes keep their rasterized smooth outlines with metric-only advances as close as possible to twice the 1×
   face without touching letters. Candidates from Droid Sans, Liberation Sans and Selawik
   were rendered in a Classic dialog beside the Wine face; Liberation matched the compact MS
   Sans Serif dialog texture, has all 650 WGL4 glyphs and avoids the reserved name

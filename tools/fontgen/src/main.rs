@@ -2051,21 +2051,24 @@ mod tests {
             ),
             (700, 2, 650)
         );
-        assert_eq!(sections[0].glyphs.len(), 216);
+        assert_eq!(sections[0].glyphs.len(), 229);
         assert!(
             sections[0]
                 .glyphs
                 .iter()
                 .all(|glyph| !glyph.rows.is_empty())
         );
-        assert_eq!(sections[1].glyphs.len(), 306);
+        assert_eq!(sections[1].glyphs.len(), 293);
         assert!(sections[1].glyphs.iter().all(|glyph| glyph.rows.is_empty()));
         assert_eq!(sections[2].glyphs.len(), 17);
-        assert_eq!(sections[3].glyphs.len(), 306);
+        assert_eq!(sections[3].glyphs.len(), 293);
         assert!(sections[3].glyphs.iter().all(|glyph| glyph.rows.is_empty()));
         assert!(sections[4].glyphs.iter().all(|glyph| glyph.rows.is_empty()));
         assert!(sections[5].glyphs.iter().all(|glyph| glyph.rows.is_empty()));
-        for c in ['0', '8', 'W', 'w', 'é', 'ż', 'Ł', '½', '¼', '¾', '©', '®'] {
+        for c in [
+            '0', '8', 'K', 'W', 'S', 'x', 'w', 'é', 'ż', 'Ł', 'Ś', 'Ŵ', 'К', '½', '¼', '¾', '©',
+            '®',
+        ] {
             assert!(sections[0].glyphs.iter().any(|glyph| glyph.c == c), "{c:?}");
         }
         for c in ['ä', 'ï', 'ñ', 'Ã', 'Ñ'] {

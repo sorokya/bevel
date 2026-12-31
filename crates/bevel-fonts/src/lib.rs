@@ -36,7 +36,7 @@
 #[cfg(feature = "classic-sans")]
 /// The Classic UI face: "bevel Classic Sans", 8 pt at 96 DPI, regular and bold, 1×/2×,
 /// 1-bit. A free stand-in for MS Sans Serif in Classic dialogs and XP's `MS Shell Dlg`
-/// controls (97,284 bytes, 4 strikes, all 650 WGL4 glyphs; the 1x regular strike is hand-tuned
+/// controls (97,262 bytes, 4 strikes, all 650 WGL4 glyphs; the 1x regular strike is hand-tuned
 /// through `fonts/bevel-classic-sans.patch` to the Wine MS Sans Serif advances and 1x bold is derived from it). Derived from Liberation Sans
 /// 2.1.5 under OFL-1.1; the family was renamed from the Reserved Font Name "Liberation".
 /// License: [`LICENSE_OFL_1_1_LIBERATION`].
