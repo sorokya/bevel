@@ -8,7 +8,7 @@ use std::{cell::Cell, rc::Rc};
 
 use bevel::{
     Alignment, Application, Column, Handle, Image, ImageList, Key, ListGroup, ListItem, ListView,
-    Modifiers, NodeId, Point, Scheme, Tooltip, TreeNode, TreeView, Ui,
+    Modifiers, NodeId, Point, Rect, Scheme, Tooltip, TreeNode, TreeView, Ui,
     testing::{Harness, command_modifiers},
 };
 
@@ -377,6 +377,160 @@ fn rows_select_and_open() {
     h.click(row(5));
     assert_eq!(h.app().log.last(), Some(&Msg::File(None)));
     assert_eq!(h.ui()[list].selection(), None);
+}
+
+struct SubitemIcons {
+    icon_only: Handle<ListView<()>>,
+    with_text: Handle<ListView<()>>,
+}
+
+const SUBITEM_ICON_COLORS: [[u8; 4]; 7] = [
+    [255, 0, 0, 255],
+    [0, 255, 0, 255],
+    [0, 0, 255, 255],
+    [255, 255, 0, 255],
+    [0, 255, 255, 255],
+    [255, 0, 255, 255],
+    [128, 0, 255, 255],
+];
+
+impl Application for SubitemIcons {
+    type Message = ();
+
+    fn init(ui: &mut Ui<()>) -> Self {
+        ui.set_font(bevel::Font::from_bytes(FONT).expect("valid font"));
+        let mut form = ui
+            .form()
+            .caption("Subitem Icons")
+            .position(4, 4)
+            .size(300, 190);
+        let mut images = ImageList::new(16, 16);
+        for color in SUBITEM_ICON_COLORS {
+            images.push(solid(16, color));
+        }
+        let mut item = ListItem::new("Row")
+            .subitem("")
+            .subitem("")
+            .subitem("")
+            .subitem("")
+            .subitem("");
+        for column in 1..=5 {
+            item = item.subitem_image(column, column - 1);
+        }
+        let icon_only = form.add(
+            ListView::new()
+                .images(images.clone())
+                .column(Column::new("Name").width(60))
+                .column(Column::new("18").width(18).alignment(Alignment::Center))
+                .column(Column::new("19").width(19).alignment(Alignment::Center))
+                .column(Column::new("20").width(20).alignment(Alignment::Center))
+                .column(Column::new("21").width(21).alignment(Alignment::Center))
+                .column(Column::new("22").width(22).alignment(Alignment::Center))
+                .items([item])
+                .bounds(10, 10, 270, 70),
+        );
+        let with_text = form.add(
+            ListView::new()
+                .images(images)
+                .column(Column::new("Name").width(60))
+                .column(Column::new("Narrow").width(20))
+                .column(Column::new("Wide").width(90))
+                .items([ListItem::new("Row")
+                    .subitem("Hello")
+                    .subitem_image(1, 5)
+                    .subitem("Hello")
+                    .subitem_image(2, 6)])
+                .bounds(10, 90, 270, 70),
+        );
+        Self {
+            icon_only,
+            with_text,
+        }
+    }
+
+    fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
+}
+
+#[test]
+fn subitem_icons_centre_alone_and_keep_their_pixels_with_text() {
+    let mut h = Harness::<SubitemIcons>::new(340, 240).expect("a GPU adapter");
+    let image = h.render();
+    let border = h.ui().theme_metrics().field_border.max(0);
+    let bbox = |rect: Rect, color: [u8; 4]| {
+        let (mut count, mut min_x, mut max_x, mut min_y, mut max_y) =
+            (0usize, u32::MAX, 0u32, u32::MAX, 0u32);
+        for y in rect.y.max(0) as u32..(rect.bottom().min(image.height as i32)).max(0) as u32 {
+            for x in rect.x.max(0) as u32..(rect.right().min(image.width as i32)).max(0) as u32 {
+                if image.pixel(x, y) == color {
+                    count += 1;
+                    min_x = min_x.min(x);
+                    max_x = max_x.max(x);
+                    min_y = min_y.min(y);
+                    max_y = max_y.max(y);
+                }
+            }
+        }
+        (count, min_x, max_x, min_y, max_y)
+    };
+
+    let rect = h
+        .widget_rect(h.app().icon_only)
+        .expect("the list is laid out");
+    let mut cell_x = rect.x + border + 60;
+    for (width, color) in [18, 19, 20, 21, 22].into_iter().zip(SUBITEM_ICON_COLORS) {
+        let (count, min_x, max_x, min_y, max_y) = bbox(rect, color);
+        assert_eq!(
+            count,
+            16 * 16,
+            "the {width} px column draws every icon pixel"
+        );
+        assert_eq!(
+            min_x as i32,
+            cell_x + ((width - 16) / 2).max(0),
+            "the icon is centred in the {width} px column"
+        );
+        assert_eq!(max_x - min_x + 1, 16);
+        assert_eq!(max_y - min_y + 1, 16);
+        cell_x += width;
+    }
+
+    let rect = h
+        .widget_rect(h.app().with_text)
+        .expect("the list is laid out");
+    let narrow_x = rect.x + border + 60;
+    let (count, min_x, max_x, min_y, max_y) = bbox(rect, SUBITEM_ICON_COLORS[5]);
+    assert_eq!(
+        count,
+        16 * 16,
+        "the narrow text cell draws every icon pixel"
+    );
+    assert_eq!(
+        min_x as i32,
+        narrow_x + 4,
+        "the left padding shrinks to the room a 20 px column has"
+    );
+    assert_eq!(max_x - min_x + 1, 16);
+    assert_eq!(max_y - min_y + 1, 16);
+
+    let wide_x = narrow_x + 20;
+    let (count, min_x, max_x, min_y, max_y) = bbox(rect, SUBITEM_ICON_COLORS[6]);
+    assert_eq!(count, 16 * 16, "the wide text cell draws every icon pixel");
+    assert_eq!(
+        min_x as i32,
+        wide_x + 6,
+        "a wide cell puts the icon at its content edge"
+    );
+    assert_eq!(max_x - min_x + 1, 16);
+    let mut text_pixels = 0;
+    for y in min_y..=max_y {
+        for x in (max_x + 1)..(wide_x + 90) as u32 {
+            let pixel = image.pixel(x, y);
+            if pixel[0] < 100 && pixel[1] < 100 && pixel[2] < 100 {
+                text_pixels += 1;
+            }
+        }
+    }
+    assert!(text_pixels > 0, "the text draws to the right of the icon");
 }
 
 #[test]

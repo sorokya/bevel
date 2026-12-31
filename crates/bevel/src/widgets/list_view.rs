@@ -1505,23 +1505,51 @@ impl<M: 'static> ListView<M> {
                     None
                 };
                 let icon_room = subitem_icon.map_or(0, |(size, _)| size.width + 2);
+                // An empty cell keeps the old centred icon; a cell with text puts the icon
+                // at the content edge before the text. In a column too narrow for the icon,
+                // reduce the left padding so the icon keeps every pixel it can show.
+                let empty_text = text.is_empty();
                 let text = ellipsize(font, text, (bounds.width - icon_room).max(0), row_style);
                 let width = cx.measure(&text, row_style).width;
                 let (x, icon_x) = if column == 0 {
                     (bounds.x, None)
-                } else {
-                    match c.alignment {
-                        Alignment::Left => (bounds.x + icon_room, subitem_icon.map(|_| bounds.x)),
-                        Alignment::Center => {
-                            let group = icon_room + width;
-                            let start = bounds.x + (bounds.width - group).max(0) / 2;
-                            (start + icon_room, subitem_icon.map(|_| start))
-                        }
-                        Alignment::Right => {
-                            let text_x = bounds.right() - width;
-                            (text_x, subitem_icon.map(|_| text_x - icon_room))
+                } else if let Some((size, _)) = subitem_icon {
+                    let icon_min = cell.x;
+                    let icon_max = cell.x + (cell.width - size.width).max(0);
+                    if empty_text {
+                        let icon_x = cell.x + ((cell.width - size.width) / 2).max(0);
+                        let x = match c.alignment {
+                            Alignment::Left => bounds.x + icon_room,
+                            Alignment::Center => bounds.x + (bounds.width - width) / 2,
+                            Alignment::Right => bounds.right() - width,
+                        };
+                        (x, Some(icon_x))
+                    } else {
+                        match c.alignment {
+                            Alignment::Left => {
+                                let start = bounds.x.clamp(icon_min, icon_max);
+                                (start + icon_room, Some(start))
+                            }
+                            Alignment::Center => {
+                                let group = icon_room + width;
+                                let start = (bounds.x + (bounds.width - group).max(0) / 2)
+                                    .clamp(icon_min, icon_max);
+                                (start + icon_room, Some(start))
+                            }
+                            Alignment::Right => {
+                                let start =
+                                    (bounds.right() - width - icon_room).clamp(icon_min, icon_max);
+                                (start + icon_room, Some(start))
+                            }
                         }
                     }
+                } else {
+                    let x = match c.alignment {
+                        Alignment::Left => bounds.x,
+                        Alignment::Center => bounds.x + (bounds.width - width) / 2,
+                        Alignment::Right => bounds.right() - width,
+                    };
+                    (x, None)
                 };
                 if let (Some(icon_x), Some((size, picture))) = (icon_x, subitem_icon) {
                     let dest =
