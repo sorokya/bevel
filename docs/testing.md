@@ -192,8 +192,11 @@ cargo xtask linux-ui            # both; or `x11` / `wayland`
 ```
 
 Builds the image in `tools/linux-ui/` (Ubuntu 24.04, Mesa's software Vulkan) and runs
-`tools/linux-ui/smoke.sh` in it. For each desktop it runs the hello example as native windows
-and:
+`tools/linux-ui/smoke.sh` in it. Outside the container, `BEVEL_SMOKE_ROOT` and
+`BEVEL_SMOKE_OUT` override its `/src` tree and output folder, and `BEVEL_SMOKE_DISPLAY` and
+`BEVEL_SMOKE_RUNTIME_DIR` choose the X11 display and Wayland runtime directory. For each
+desktop it runs the `smoke-app` counter (`tools/smoke-app`, the original hello test program
+with logging) as native windows and:
 
 1. clicks Increment three times with OS-level input and checks that three messages reached
    `update` (the app logs them with `RUST_LOG=bevel::dev=debug`);
@@ -406,7 +409,7 @@ The counterpart of `linux-ui` for Windows and macOS. It builds `tools/desktop-dr
 it inside the desktop session. The helper moves the real pointer, so don't use the machine
 while it runs (a few seconds per test):
 
-- `window`: hello. Clicks Increment three times, drags the caption, drags the bottom-right
+- `window`: `smoke-app` (`tools/smoke-app`). Clicks Increment three times, drags the caption, drags the bottom-right
   corner, maximizes, restores, closes, then minimizes a second instance. It checks each step
   through the app's log and the window's position and size as the OS reports them.
 - `popup`: the popup spike. Opens the popup, checks that it hangs from the button and
@@ -481,7 +484,7 @@ cargo xtask remote win --fetch target/desktop-drive -- cargo xtask desktop-test 
 
 # First-frame screenshots of real windows.
 cargo xtask remote mac --fetch target/shots -- \
-    cargo xtask gui-run --env BEVEL_SCREENSHOT=target/shots -- cargo run -p hello
+    cargo xtask gui-run --env BEVEL_SCREENSHOT=target/shots -- cargo run -p smoke-app
 ```
 
 `BEVEL_SSH` overrides the ssh command, for example `BEVEL_SSH="ssh -F ./ssh_config"`.

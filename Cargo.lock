@@ -3262,6 +3262,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "smoke-app"
+version = "0.0.0"
+dependencies = [
+ "bevel",
+ "env_logger",
+]
+
+[[package]]
 name = "smol_str"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"

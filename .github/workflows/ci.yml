@@ -41,8 +41,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustdoc
       - uses: Swatinem/rust-cache@v2
       - name: Install cargo-semver-checks 0.52.0
         run: |

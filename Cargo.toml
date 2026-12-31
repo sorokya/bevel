@@ -8,6 +8,7 @@ members = [
     "tools/atlas-gen",
     "tools/desktop-drive",
     "tools/fontgen",
+    "tools/smoke-app",
     "tools/wl-input",
     "xtask",
 ]
