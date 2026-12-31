@@ -1,6 +1,7 @@
 //! Development tasks for bevel. Run with `cargo xtask <command>`.
 
 mod links;
+mod site;
 mod testing;
 mod vm;
 
@@ -24,6 +25,16 @@ commands:
   size    build an example natively and for the browser, and report artifact sizes
   check-links
           check relative links between the repository's Markdown files
+  site capture [--list] [scene...]
+          render every website picture from the examples into site/media (1x and 2x)
+  site check
+          check the built site in target/site: links, guide, sizes, unused files, wasm
+  site build
+          build the website into target/site (wasm, guide, pages, captures, fonts)
+  site serve [--port <port>]
+          serve target/site on http://127.0.0.1:<port>/ (builds it first if needed)
+  site publish
+          build, then write target/site as one commit on the local gh-pages branch
   measure run hello, explorer, mapper and the baselines (release builds) and report startup,
           idle memory and idle CPU, and the CPU and frame rate of the mapper's animation
           (docs/performance.md); --example <names> measures those examples instead, and
@@ -180,6 +191,7 @@ fn run() -> Result {
         Some("size") => size(&Options::parse(args)?)?,
         Some("check-links") => links::check(&workspace_root())?,
         Some("measure") => measure(&Options::parse(args)?)?,
+        Some("site") => site::run(&mut args)?,
         Some("linux-ui") => testing::linux_ui(&args.collect::<Vec<_>>())?,
         Some("web-test") => testing::web_test(&args.collect::<Vec<_>>())?,
         Some("remote") => testing::remote(&args.collect::<Vec<_>>())?,

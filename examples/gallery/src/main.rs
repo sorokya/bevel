@@ -1540,3 +1540,6 @@ mod tests {
         assert_eq!(h.ui()[status].caption(), "Picked #2: Health potion");
     }
 }
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod site;

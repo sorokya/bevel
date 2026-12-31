@@ -1,0 +1,539 @@
+/* A software maker's page from 2002, made from bevel's own Classic parts:
+   flat colors, square bevels, a small pixel heading face and normal sans body text.
+   The palette comes from bevel's Windows Standard and Classic Dark schemes. */
+
+:root {
+  --desktop: #008080;
+  --window: #ffffff;
+  --face: #d4d0c8;
+  --face-light: #ffffff;
+  --face-shadow: #808080;
+  --face-dark: #404040;
+  --face-pressed: #c4c0b8;
+  --ink: #000000;
+  --muted: #646464;
+  --rule: #b8b4aa;
+  --heading: #0a246a;
+  --link: #0000cc;
+  --visited: #551a8b;
+  --hover: #cc0000;
+  --field: #ffffff;
+  --code-bg: #f4f3ef;
+  --code-border: #b8b4aa;
+  --code-ink: #111111;
+  --code-keyword: #000080;
+  --code-type: #006400;
+  --code-function: #008080;
+  --code-template: #800080;
+  --code-string: #800000;
+  --code-comment: #777777;
+  --code-number: #800080;
+  --highlight: #0a246a;
+  --highlight-text: #ffffff;
+  --focus: #000000;
+  --stage-bg: #008080;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --desktop: #223c3c;
+    --window: #2a2a2a;
+    --face: #3c3c3c;
+    --face-light: #8a8a8a;
+    --face-shadow: #262626;
+    --face-dark: #181818;
+    --face-pressed: #343434;
+    --ink: #e6e6e6;
+    --muted: #b0b0b0;
+    --rule: #4a4a4a;
+    --heading: #8ec1ff;
+    --link: #8ab4ff;
+    --visited: #c8a8ff;
+    --hover: #ff9c9c;
+    --field: #2a2a2a;
+    --code-bg: #242424;
+    --code-border: #4a4a4a;
+    --code-ink: #e6e6e6;
+    --code-keyword: #8ab4ff;
+    --code-type: #7fcf8a;
+    --code-function: #6fd0d0;
+    --code-template: #d09aff;
+    --code-string: #ffb0a0;
+    --code-comment: #9a9a9a;
+    --code-number: #d09aff;
+    --highlight: #2f5f9f;
+    --highlight-text: #ffffff;
+    --focus: #e6e6e6;
+    --stage-bg: #2a2a2a;
+  }
+}
+
+:root[data-theme="dark"] {
+  --desktop: #223c3c;
+  --window: #2a2a2a;
+  --face: #3c3c3c;
+  --face-light: #8a8a8a;
+  --face-shadow: #262626;
+  --face-dark: #181818;
+  --face-pressed: #343434;
+  --ink: #e6e6e6;
+  --muted: #b0b0b0;
+  --rule: #4a4a4a;
+  --heading: #8ec1ff;
+  --link: #8ab4ff;
+  --visited: #c8a8ff;
+  --hover: #ff9c9c;
+  --field: #2a2a2a;
+  --code-bg: #242424;
+  --code-border: #4a4a4a;
+  --code-ink: #e6e6e6;
+  --code-keyword: #8ab4ff;
+  --code-type: #7fcf8a;
+  --code-function: #6fd0d0;
+  --code-template: #d09aff;
+  --code-string: #ffb0a0;
+  --code-comment: #9a9a9a;
+  --code-number: #d09aff;
+  --highlight: #2f5f9f;
+  --highlight-text: #ffffff;
+  --focus: #e6e6e6;
+  --stage-bg: #2a2a2a;
+}
+
+@font-face {
+  font-family: "Bevel Pixel";
+  src: url("fonts/pixel-11.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Bevel Pixel";
+  src: url("fonts/pixel-11-bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { background: var(--desktop); color-scheme: light; }
+html[data-theme="dark"] { color-scheme: dark; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { color-scheme: dark; }
+}
+body {
+  margin: 0;
+  font: 14px/1.6 Verdana, "DejaVu Sans", Geneva, sans-serif;
+  color: var(--ink);
+  background: var(--desktop);
+}
+a { color: var(--link); }
+a:visited { color: var(--visited); }
+a:hover { color: var(--hover); }
+a:focus-visible, button:focus-visible {
+  outline: 1px dotted var(--focus);
+  outline-offset: 2px;
+}
+code, pre {
+  font-family: "Cascadia Mono", "DejaVu Sans Mono", "Liberation Mono", Consolas, monospace;
+}
+p { margin: 0 0 12px; }
+
+.desk { padding: 16px 12px 28px; }
+.sheet {
+  width: 1120px;
+  max-width: 100%;
+  margin: 0 auto;
+  background: var(--window);
+  border: 1px solid var(--face-dark);
+  box-shadow: 2px 2px 0 var(--face-shadow);
+}
+
+/* Header and menu-bar-like navigation. */
+.site-header {
+  background: var(--face);
+  border-bottom: 1px solid var(--face-dark);
+  padding: 8px 20px 0;
+}
+.brand-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 4px;
+}
+.brand {
+  font: 700 22px/26px "Bevel Pixel", Verdana, sans-serif;
+  color: var(--heading);
+  text-decoration: none;
+  letter-spacing: 0;
+}
+.brand:visited { color: var(--heading); }
+.brand:hover { color: var(--hover); text-decoration: none; }
+.brand-note {
+  flex: 1 1 auto;
+  font: 11px/14px "Bevel Pixel", Verdana, sans-serif;
+  color: var(--ink);
+}
+.theme-toggle {
+  font: 11px/14px "Bevel Pixel", Verdana, sans-serif;
+  color: var(--ink);
+  background: var(--face);
+  border: 1px solid;
+  border-color: var(--face-light) var(--face-dark) var(--face-dark) var(--face-light);
+  box-shadow: inset -1px -1px var(--face-shadow);
+  padding: 3px 10px 4px;
+  cursor: pointer;
+}
+.theme-toggle:active { border-color: var(--face-dark) var(--face-light) var(--face-light) var(--face-dark); box-shadow: inset 1px 1px var(--face-shadow); }
+.site-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+  margin: 0 -20px;
+  padding: 0 20px;
+  border-top: 1px solid var(--face-light);
+  border-bottom: 1px solid var(--face-dark);
+  background: var(--window);
+}
+.site-nav a {
+  font: 11px/22px "Bevel Pixel", Verdana, sans-serif;
+  text-decoration: none;
+  padding: 0 10px;
+  color: var(--ink);
+}
+.site-nav a:visited { color: var(--ink); }
+.site-nav a:hover, .site-nav a:focus-visible { background: var(--highlight); color: var(--highlight-text); text-decoration: none; }
+
+main { padding: 20px 24px 36px; }
+.intro { margin-bottom: 18px; }
+.intro .command-line { margin: 12px 0 0; max-width: 340px; }
+h1 {
+  margin: 0 0 8px;
+  font: 700 33px/36px "Bevel Pixel", Verdana, sans-serif;
+  color: var(--heading);
+}
+.lead { font-size: 16px; line-height: 1.5; max-width: 760px; margin-bottom: 8px; }
+.meta { font: 11px/16px "Bevel Pixel", Verdana, sans-serif; color: var(--muted); margin-bottom: 0; }
+.dot { color: var(--muted); padding: 0 3px; }
+
+section { margin-top: 38px; }
+.hero { margin-top: 6px; }
+h2 {
+  margin: 0 0 12px;
+  padding-bottom: 5px;
+  font: 700 22px/26px "Bevel Pixel", Verdana, sans-serif;
+  color: var(--heading);
+  border-bottom: 1px solid var(--heading);
+}
+h3 {
+  margin: 0 0 6px;
+  font: 700 15px/20px Verdana, "DejaVu Sans", sans-serif;
+  color: var(--ink);
+}
+.section-intro { max-width: 780px; }
+.note { color: var(--muted); font-size: 13px; }
+
+/* Beveled Win32-style buttons. */
+button.run-button, .button-row button {
+  font: 11px/14px "Bevel Pixel", Verdana, sans-serif;
+  color: var(--ink);
+  background: var(--face);
+  border: 1px solid;
+  border-color: var(--face-light) var(--face-dark) var(--face-dark) var(--face-light);
+  box-shadow: inset -1px -1px var(--face-shadow);
+  border-radius: 0;
+  padding: 4px 12px 5px;
+  cursor: pointer;
+}
+button.run-button:active, .button-row button[aria-pressed="true"] {
+  border-color: var(--face-dark) var(--face-light) var(--face-light) var(--face-dark);
+  box-shadow: inset 1px 1px var(--face-shadow);
+  background: var(--face-pressed);
+  padding: 5px 11px 4px 13px;
+}
+button:disabled { color: var(--muted); cursor: default; }
+
+/* Pixel pictures stay at 1:1: scroll inside their box, or crop on a phone. */
+.pixel-scroll {
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.pixel-scroll img {
+  display: block;
+  max-width: none;
+  width: auto;
+  height: auto;
+}
+figure { margin: 0; }
+figure img { display: block; outline: 1px solid var(--face-dark); outline-offset: -1px; }
+figcaption { margin-top: 6px; font-size: 12px; line-height: 1.5; color: var(--muted); }
+
+/* The programs: Bevel Studio first, then hello and its source. */
+.run-window { min-width: 0; max-width: 100%; }
+.run-block {
+  display: flex;
+  gap: 26px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+.run-window { flex: 0 0 auto; }
+.hello-window { flex: 0 1 380px; width: 380px; max-width: 100%; }
+.hello-window .program-keys { max-width: 380px; }
+.run-source { flex: 1 1 440px; min-width: 0; }
+.hero-window { display: block; }
+.live-window, .stage {
+  position: relative;
+  display: grid;
+  margin: 0;
+  padding: 0;
+  width: var(--stage-w);
+  height: var(--stage-h);
+  max-width: none;
+  overflow: hidden;
+  background: var(--stage-bg);
+  outline: 1px solid var(--face-dark);
+  outline-offset: 0;
+}
+.live-window > *, .stage > * { grid-area: 1 / 1; min-width: 0; min-height: 0; }
+.live-window img, .stage img {
+  display: block;
+  width: auto;
+  max-width: none;
+  height: auto;
+  outline: 0;
+}
+.run-controls { margin-top: 8px; min-height: 44px; }
+.caption { margin: 8px 0 0; max-width: 760px; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.source-links { font-size: 12px; margin-bottom: 0; }
+
+.live-slot {
+  position: relative;
+  overflow: hidden;
+  background: var(--stage-bg);
+  visibility: hidden;
+}
+.ready > .live-slot { visibility: visible; }
+.bevel-app { position: relative; }
+.bevel-app canvas { display: block; width: 100%; height: 100%; }
+.ready > .live-slot > .bevel-app { transform: translate(-8px, -8px); }
+.bevel-app:focus-within { outline: 2px solid var(--focus); outline-offset: -2px; }
+.load-state {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px 5px;
+  background: var(--face);
+  border-top: 1px solid var(--face-dark);
+  font: 11px/14px "Bevel Pixel", Verdana, sans-serif;
+}
+.load-bar {
+  flex: 1 1 auto;
+  height: 10px;
+  background: var(--field);
+  border: 1px solid;
+  border-color: var(--face-shadow) var(--face-light) var(--face-light) var(--face-shadow);
+}
+.load-bar > span { display: block; width: 0; height: 100%; background: var(--highlight); }
+.stage-status { margin: 8px 0 0; min-height: 18px; font-size: 13px; color: var(--muted); }
+.phone-note { margin: 8px 0 0; font-size: 13px; color: var(--ink); }
+.program-keys {
+  margin: 8px 0 0;
+  max-width: 760px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.program-keys:focus { outline: 1px dotted var(--focus); outline-offset: 2px; }
+
+.command-line {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 10px;
+  margin-bottom: 8px;
+  background: var(--face);
+  border: 1px solid;
+  border-color: var(--face-light) var(--face-dark) var(--face-dark) var(--face-light);
+  font-size: 13px;
+}
+.command-line .prompt { color: var(--muted); }
+pre.source {
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--code-bg);
+  border: 1px solid var(--code-border);
+  overflow-x: auto;
+  color: var(--code-ink);
+  font-size: 11px;
+  line-height: 1.5;
+  tab-size: 4;
+}
+.source-note { margin: 6px 0 0; font-size: 12px; color: var(--muted); }
+.source-notes { margin-top: 18px; max-width: 380px; }
+.source-notes h3 { margin-bottom: 8px; }
+.source-notes ul { margin: 0; padding: 0; list-style: none; }
+.source-notes li {
+  margin: 0 0 9px;
+  padding: 0 0 0 10px;
+  border-left: 2px solid var(--rule);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.source-notes li strong { color: var(--heading); }
+.source-notes code { font-size: 12px; background: var(--code-bg); border: 1px solid var(--code-border); padding: 0 3px; }
+.kw { color: var(--code-keyword); }
+.typ { color: var(--code-type); }
+.str { color: var(--code-string); }
+.cmt { color: var(--code-comment); }
+.attr { color: var(--code-template); }
+.num { color: var(--code-number); }
+
+/* Theme switcher. */
+.theme-controls { display: flex; flex-wrap: wrap; gap: 12px 22px; align-items: center; margin-bottom: 12px; }
+.button-row { display: flex; gap: 4px; }
+.theme-figure { margin: 0; max-width: 100%; }
+
+/* Widgets: pictures are shown at 1:1; scroll their own box when the sheet is narrower. */
+.widget-list { margin-top: 4px; }
+.widget {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 22px;
+  align-items: flex-start;
+  padding: 16px 0 18px;
+  border-top: 1px solid var(--rule);
+}
+.widget:first-child { border-top: 0; }
+.widget-text { flex: 1 1 300px; max-width: 560px; min-width: 0; }
+.widget figure { flex: 0 1 auto; max-width: 100%; min-width: 0; margin: 0; }
+.widget-wide { flex-direction: column; gap: 10px; }
+.widget-wide .widget-text { flex: 0 1 auto; max-width: 760px; }
+.widget figure img { max-width: none; }
+
+/* Facts and limits. */
+.facts { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.55; }
+.facts th {
+  width: 110px;
+  text-align: left;
+  vertical-align: top;
+  font-weight: bold;
+  color: var(--heading);
+}
+.facts th, .facts td { border-top: 1px solid var(--rule); padding: 6px 12px 6px 0; }
+.facts tr:last-child > * { border-bottom: 1px solid var(--rule); }
+.plain-list { margin: 0; padding: 0 0 0 18px; list-style: square; }
+.plain-list li { margin-bottom: 7px; max-width: 900px; }
+.plain-list li::marker { color: var(--heading); }
+
+.user-block { display: flex; flex-direction: column; gap: 14px; align-items: flex-start; }
+.user-block .widget-text { flex: 0 1 auto; max-width: 760px; }
+.user-block figure { flex: 0 0 auto; width: 100%; min-width: 0; }
+
+/* Examples index: two columns of equal 1:1 cut-outs. */
+.examples-page .lead { max-width: 760px; }
+.example-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 24px;
+  margin-top: 20px;
+  align-items: start;
+}
+.example {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 14px 0 16px;
+  border-top: 1px solid var(--rule);
+  min-width: 0;
+}
+.example-picture { display: block; width: 280px; max-width: none; line-height: 0; }
+.example-picture img { display: block; width: 280px; height: 180px; max-width: none; outline: 1px solid var(--face-dark); outline-offset: -1px; }
+.example-text { min-width: 0; max-width: 420px; }
+.example-text h2 {
+  margin: 0 0 5px;
+  padding: 0;
+  border: 0;
+  font-size: 15px;
+  line-height: 20px;
+  font-family: Verdana, "DejaVu Sans", sans-serif;
+}
+.example-text h2 a { text-decoration: none; color: var(--heading); }
+.example-text h2 a:hover { text-decoration: underline; }
+.example-text p { margin-bottom: 6px; }
+.example-text .links { font: 11px/16px "Bevel Pixel", Verdana, sans-serif; color: var(--muted); margin-bottom: 0; }
+.example-text .size { color: var(--muted); }
+
+/* One example page. */
+.site-header.slim .brand-row { padding-bottom: 2px; }
+.example-head { margin-bottom: 16px; }
+.example-head .lead { margin-bottom: 0; }
+.stage-wrap { max-width: 100%; }
+.stage-scroll { margin: 0 0 10px; }
+.stage-wrap .stage { margin: 0; }
+.stage-links { margin: 8px 0 6px; font-size: 13px; }
+.stage-note { max-width: 760px; margin: 6px 0 0; font-size: 12px; line-height: 1.55; color: var(--muted); }
+.stage .load-state { font-size: 11px; }
+
+.site-footer {
+  background: var(--face);
+  border-top: 1px solid var(--face-dark);
+  padding: 10px 20px 12px;
+  font-size: 11px;
+  line-height: 16px;
+  font-family: "Bevel Pixel", Verdana, sans-serif;
+  color: var(--ink);
+}
+.site-footer p { margin: 0 0 2px; }
+.site-footer a { color: var(--ink); }
+.site-footer a:hover { color: var(--hover); }
+
+@media (max-width: 900px) {
+  .desk { padding: 8px 6px 18px; }
+  main { padding: 16px 16px 28px; }
+  .site-header { padding: 8px 16px 0; }
+  .site-nav { margin: 0 -16px; padding: 0 10px; }
+  .site-nav a { padding: 0 8px; }
+  .run-source { flex-basis: 100%; }
+  .widget-text { max-width: 100%; }
+}
+@media (max-width: 760px) {
+  .example-list { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 700px) {
+  h1 { font-size: 22px; line-height: 26px; }
+  h2 { font-size: 22px; line-height: 26px; }
+  .lead { font-size: 15px; }
+  .desk { padding: 0; }
+  .sheet { border-width: 0; box-shadow: none; }
+  .run-controls { min-height: 0; }
+  .caption { max-width: 100%; }
+  .widget { padding: 14px 0; }
+  .example { padding: 12px 0 14px; }
+  .pixel-scroll { overflow: hidden; max-height: 280px; }
+  .stage-scroll { max-height: 320px; }
+  .facts th { width: 82px; }
+  pre.source { font-size: 10px; }
+}
+
+@media (max-width: 560px) {
+  .brand-note { flex-basis: 100%; order: 3; }
+  .brand-row { justify-content: space-between; }
+  .site-nav a { line-height: 26px; }
+  .plain-list { padding-left: 18px; }
+}
+
+@media print {
+  .desk { padding: 0; }
+  .sheet { border: 0; box-shadow: none; width: auto; }
+  .theme-controls, .run-controls, .load-state { display: none; }
+  a { color: inherit; }
+}

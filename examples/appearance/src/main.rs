@@ -1202,3 +1202,6 @@ mod tests {
         assert_eq!(h.app().scheme.active_caption, Color::rgb(0xff0000));
     }
 }
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod site;
