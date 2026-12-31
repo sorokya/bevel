@@ -28,13 +28,13 @@ indentation, small pictures in rows and fixed row metrics.
 
 ## ListView
 
-![The Library app: a category tree on the left and a filtered report list on the right with Title, Author, Category and Status columns, with a context menu of Toggle read and Open.](images/lists.png)
+<img src="images/lists.png" width="628" alt="The Library app: a category tree on the left and a filtered report list on the right with Title, Author, Category and Status columns.">
 
 ```rust
 {{#include ../samples/src/bin/list_tree.rs}}
 ```
 
-![The same Library app with the row context menu open.](images/lists-context.png)
+<img src="images/lists-context.png" width="628" alt="The same Library app with the row context menu open over a selected row, offering Toggle read and Open.">
 
 - **Styles**: `ListViewStyle::Report` is the default table; `LargeIcon`, `SmallIcon` and
   `List` are the icon views. `row_select(true)` highlights whole rows.
@@ -101,7 +101,7 @@ The tree in the sample has a `Categories` root with child nodes. `TreeView::new(
 
 ## Grid and PropertyGrid
 
-![The Inventory app: an editable grid with Name, Kind, Count and Fragile columns and a selected row, beside a PropertyGrid with Item and Notes categories.](images/grid.png)
+<img src="images/grid.png" width="708" alt="The Inventory app: an editable grid with Name, Kind, Count and Fragile columns and a selected row, beside a PropertyGrid with Item and Notes categories.">
 
 ```rust
 {{#include ../samples/src/bin/grid_property.rs}}
@@ -120,7 +120,8 @@ is `Text`, `None`, `Check`, `Combo(Vec<String>)` or `App`; cells are only string
   `.on_column_resized(Fn(usize, i32) -> M)`, `.on_column_autosize(Fn(usize) -> M)`,
   `.on_context_menu(Fn(usize, usize, Point) -> M)`.
 - Data: `set_columns`, `set_cells(rows)`, `set_virtual_cells(rows, |row, col| text)`,
-  `set_text(row, col, text)`, `set_cell_image(row, col, Some(image))`,
+  `set_text(row, col, text)`, `set_cell_image(row, col, Some(image))` (the sample puts a small
+item icon beside each Name),
   `set_cell_color(row, col, Some(TextColor::Role(ColorRole::ErrorText)))`,
   `set_cell_hint(row, col, Some(text))`, `insert_cells(row)`, `remove_cells(row)`,
   `set_insert_row(Some(row))`, `set_row_details(GridRowDetail { .. })`.
@@ -165,7 +166,7 @@ Runtime: `set_rows(rows)`, `set_value(id, value)`, `set_selected(id)`, `expand(i
 
 ## PickList
 
-![The searchable picker opened below a button: a filter box and five rows with colored icons, book titles and right-aligned categories.](images/picker.png)
+<img src="images/picker.png" width="300" alt="The searchable picker opened below a button: a filter box and five rows with colored icons, book titles and right-aligned categories.">
 
 ```rust
 {{#include ../samples/src/bin/pick_list.rs}}

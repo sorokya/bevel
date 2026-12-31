@@ -4,7 +4,7 @@
 the app renders itself with wgpu. Both are ordinary widgets: they clip to their parent, are
 covered by menus and dialogs, can be focused, and send messages like any other control.
 
-![A Chart window with a Canvas showing a grid, three colored bars, a diagonal line, two markers and the caption Weekly totals.](images/canvas.png)
+<img src="images/canvas.png" width="520" alt="A Chart window with a Canvas showing a grid, three colored bars, a diagonal line, two markers and the caption Weekly totals.">
 
 ```rust
 {{#include ../samples/src/bin/canvas.rs}}
@@ -80,7 +80,7 @@ points.
 
 ## Viewport and wgpu
 
-![A Viewport showing a gradient triangle on a dark background inside a window.](images/viewport.png)
+<img src="images/viewport.png" width="428" alt="A Viewport showing a gradient triangle on a dark background inside a window.">
 
 ```rust
 {{#include ../samples/src/bin/viewport.rs}}

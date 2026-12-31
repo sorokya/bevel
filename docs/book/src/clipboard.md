@@ -65,7 +65,7 @@ update the model in `update`.
 
 ## Dragging between widgets
 
-![The Drag and drop app: a tree with Shelves and two folders beside a report list of three books and a status line.](images/drag-drop.png)
+<img src="images/drag-drop.png" width="608" alt="The Drag and drop app: a tree with Shelves and two folders beside a report list of three books and a status line.">
 
 ```rust
 {{#include ../samples/src/bin/drag_drop.rs}}

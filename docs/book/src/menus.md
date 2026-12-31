@@ -5,9 +5,9 @@ Menus are plain data. The app builds a `Menu` of `MenuItem`s and gives it to a f
 it carries. While a menu is open, bevel runs the Win32 menu loop and keeps the keyboard away
 from the form.
 
-![A Notes window with a File/View/Help menu bar, a toolbar with New, Open, Bold and Insert buttons, a memo and a status bar.](images/menus-toolbar.png)
+<img src="images/menus-toolbar.png" width="568" alt="A Notes window with a File/View/Help menu bar, a toolbar with New, Open, Bold and Insert buttons, a memo and a status bar.">
 
-![The same window with a context menu open over the memo: Insert note and About.](images/menus-context.png)
+<img src="images/menus-context.png" width="568" alt="The same window with a context menu open over the memo: Insert note and About.">
 
 ```rust
 {{#include ../samples/src/bin/menus_toolbar.rs}}

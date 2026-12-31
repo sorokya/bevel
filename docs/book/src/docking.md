@@ -4,7 +4,7 @@ bevel has two ways to partition a form: a `DockHost` with dockable tool windows 
 tabs (the Visual Studio 2002 shell), and an `MdiHost` with classic multiple-document child
 windows (the SysEdit/Word 97 model). Both are ordinary widgets.
 
-![A Workbench window with a Library tree on the left, a Field Guide.txt document tab marked dirty in the center, and an Inspector property grid on the right.](images/docking.png)
+<img src="images/docking.png" width="768" alt="A Workbench window with a Library tree on the left, a Field Guide.txt document tab marked dirty in the center, and an Inspector property grid on the right.">
 
 ```rust
 {{#include ../samples/src/bin/docking.rs}}

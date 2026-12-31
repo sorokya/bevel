@@ -1,10 +1,10 @@
 # Your first app
 
 This chapter builds a reading list: a form with fields for a book's title and author, an Add
-button, a report list of books, a Mark read button, a Remove button and a status bar. It is a
+button, a report list of books, a Read button, a Remove button and a status bar. It is a
 small program that can do something useful, and it shows every piece a bevel app needs.
 
-![The finished reading list app: a form with title and author fields, Add and Mark read buttons, a list of four books, and a status bar reading 4 books, 2 read.](images/reading-list.png)
+<img src="images/reading-list.png" width="528" alt="The finished reading list app: title and author fields with Add and Read buttons, a table of four books, a Remove button and a status bar reading 4 books, 2 read.">
 
 The complete program:
 
@@ -31,9 +31,13 @@ but it does not send `Msg`; only a user action does. That is why `refresh` and `
 change several widgets without causing a loop.
 
 **Building the form.** `ui.form()` returns a `FormBuilder`. `.caption` sets the title and
-`.size(600, 420)` is the outer window size in logical pixels at 96 DPI. `form.add(widget)`
-places a widget in the form's client area and returns its handle. `form.add_to(parent,
-widget)` places one inside a container in the container's coordinates.
+`.client_size(520, 320)` asks for a client area in logical pixels at 96 DPI, sized to fit
+this layout. The 11 px margins and 75×23 buttons are bevel's standard dialog measurements
+(`dialog_margin`, `dialog_button_width` and `dialog_button_height` in the theme metrics);
+the 8 px gap before the buttons and the list column widths are chosen for this form.
+`form.add(widget)` places a widget in the form's client area and returns its handle.
+`form.add_to(parent, widget)` places one inside a container in the container's
+coordinates.
 
 The top panel uses `Align::Top`, the list body uses `Align::Client`, and the status bar uses
 `Align::Bottom`, so the window can be resized and the list takes the remaining space. Fields

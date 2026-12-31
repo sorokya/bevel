@@ -21,14 +21,19 @@ them automatically, and `mdbook build docs/book` builds the guide with no networ
 plugins.
 
 `docs/book/src/images/` holds the README and guide pictures. They are rendered offscreen from
-the samples with `bevel::testing::Harness` at 2× into deterministic palette PNGs:
+the samples with `bevel::testing::Harness` at 1×, each pixel doubled into a deterministic
+palette PNG, and shown at half width in HTML; the HiDPI section of the themes chapter also
+has a native 2× pair. The same command rewrites the hello code block of both READMEs from
+`examples/hello/src/main.rs`:
 
 ```sh
-cargo xtask guide-pictures             # rewrite pictures into docs/book/src/images/
-cargo xtask guide-pictures --check     # report out-of-date or missing pictures
+cargo xtask guide-pictures             # rewrite pictures and both README hello blocks
+cargo xtask guide-pictures --check     # report out-of-date READMEs or missing/changed pictures
 ```
 
-Review changed images before committing them.
+Like the snapshot tests, `--check` allows a small per-channel tolerance for GPU gradient
+rounding so the pictures pass on both a hardware GPU and software lavapipe. Review changed
+images before committing them.
 
 ## 1. In-process harness and snapshots
 

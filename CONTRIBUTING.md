@@ -54,12 +54,14 @@ testing the workspace compiles every sample. The README's hello program is check
 The guide pictures in `docs/book/src/images/` are rendered offscreen from those samples:
 
 ```sh
-cargo xtask guide-pictures             # rewrite changed pictures (deterministic palette PNGs)
-cargo xtask guide-pictures --check     # report out-of-date or missing pictures
+cargo xtask guide-pictures             # rewrite changed pictures and sync both README hello blocks
+cargo xtask guide-pictures --check     # report out-of-date READMEs or missing/changed pictures
 ```
 
 Review new images before committing them. The picture script uses `bevel::testing::Harness`
-at 2× from the same sample apps shown in the guide.
+at 1× and doubles each pixel into the palette PNG; the HTML shows it at logical width so
+the classic pixel art stays crisp. The themes chapter's HiDPI section also compares native
+1× and 2× strikes.
 
 ## Environment variables
 

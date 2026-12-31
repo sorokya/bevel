@@ -5,7 +5,7 @@ and Shift+Tab walk the tab order, arrows move inside groups, Alt letters are mne
 and Esc press default and cancel buttons, and text controls use the standard editing keys.
 The exact rule catalog with Win32/VCL sources is [docs/behavior.md](../../behavior.md).
 
-![The Keyboard sample: a filter edit with an Esc hint, Name and Comment fields, two radio groups, a focus help label and OK and Cancel buttons.](images/keyboard.png)
+<img src="images/keyboard.png" width="448" alt="The Keyboard sample: a filter edit with an Esc hint, Name and Comment fields, two radio groups, a focus help label and OK and Cancel buttons.">
 
 ```rust
 {{#include ../samples/src/bin/keyboard.rs}}

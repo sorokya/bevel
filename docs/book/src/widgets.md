@@ -15,7 +15,7 @@ Every widget has the shared builders: `.bounds(x, y, w, h)`, `.anchors(...)`,
 
 ## Labels, links and text
 
-![Text widgets: plain, bold, error-colored, gray and image labels, a link label, an edit field with a placeholder, read-only and password fields, and a memo inside a group box.](images/widgets-text.png)
+<img src="images/widgets-text.png" width="488" alt="Text widgets: plain, bold, error-colored, gray and image labels, a link label, an edit field with a placeholder, read-only and password fields, and a memo inside a group box.">
 
 ```rust
 {{#include ../samples/src/bin/widgets_text.rs}}
@@ -86,7 +86,7 @@ For code editors, `Memo` also has optional syntax highlighting and code insight:
 
 ## Buttons, check boxes and radio buttons
 
-![Buttons: OK, a Save button with an icon, a disabled Cancel button, checked and unchecked toggle buttons, checked, unchecked, grayed and disabled check boxes, and a radio group with a disabled option.](images/widgets-buttons.png)
+<img src="images/widgets-buttons.png" width="271" alt="Buttons: OK, a Save button with an icon, a disabled Cancel button, checked and unchecked toggle buttons, checked, unchecked, grayed and disabled check boxes, and a radio group with a disabled option.">
 
 ```rust
 {{#include ../samples/src/bin/widgets_buttons.rs}}
@@ -117,7 +117,7 @@ Tab enters a group at its checked button and the arrow keys move inside it.
 
 ## Choices and ranges
 
-![Choices and ranges: a list box, two combo boxes, a spin edit, a horizontal track bar, a segmented progress bar and a vertical scroll bar.](images/widgets-choices.png)
+<img src="images/widgets-choices.png" width="448" alt="Choices and ranges: a list box, two combo boxes, a spin edit, a horizontal track bar, a segmented progress bar and a vertical scroll bar.">
 
 ```rust
 {{#include ../samples/src/bin/widgets_choices.rs}}
@@ -163,7 +163,7 @@ commit; `.on_text` receives the live text when validation needs it.
 
 ## Tabs and pages
 
-![A page control with General and Advanced tabs; the General tab shows a read-only check box, a name label and an edit box.](images/widgets-tabs.png)
+<img src="images/widgets-tabs.png" width="348" alt="A page control with General and Advanced tabs; the General tab shows an unchecked Read only check box, a Name label and an edit box.">
 
 ```rust
 {{#include ../samples/src/bin/widgets_tabs.rs}}
@@ -185,7 +185,7 @@ container per page.
 
 ## Dates and pictures
 
-![Dates and pictures: a December 2026 month calendar, a short date picker, a time picker showing 9 30 00 AM, and a centered 64×64 striped circle image.](images/widgets-dates.png)
+<img src="images/widgets-dates.png" width="428" alt="Dates and pictures: a December 2026 month calendar, a short date picker, a time picker showing 9:30:00 AM, and a centered 64×64 landscape picture with a sun and hills.">
 
 ```rust
 {{#include ../samples/src/bin/widgets_dates.rs}}

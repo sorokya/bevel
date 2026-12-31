@@ -42,7 +42,7 @@ closes, the app exits.
 With `.on_close(message)`, the close request only sends the message. The app decides what to
 do and calls `ui.close(form)` itself. This is how an editor asks about unsaved changes:
 
-![The Notes window with a modal warning asking whether to save changes, with Yes, No and Cancel buttons.](images/close-confirm.png)
+<img src="images/close-confirm.png" width="460" alt="The Notes window with a modal warning asking whether to save changes, with Yes, No and Cancel buttons.">
 
 ```rust
 {{#include ../samples/src/bin/close_confirm.rs}}

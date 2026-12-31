@@ -66,7 +66,7 @@ mod widgets_tabs;
 mod widgets_text;
 
 use std::collections::HashMap;
-use std::io::Write as _;
+use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 
 use bevel::testing::{Harness, Screenshot};
@@ -111,7 +111,7 @@ mod hello_picture {
     }
 }
 
-const SCALE: u32 = 2;
+const SCALE: u32 = 1;
 
 type Picture = (&'static str, fn() -> Screenshot);
 
@@ -136,6 +136,8 @@ pub fn run() {
 }
 
 fn run_pictures(out: &Path, check: bool) -> Result<(), String> {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let stale_readme = sync_readmes(&root, check)?;
     let pictures: Vec<Picture> = vec![
         ("hello.png", hello),
         ("reading-list.png", reading_list),
@@ -163,14 +165,17 @@ fn run_pictures(out: &Path, check: bool) -> Result<(), String> {
         ("theme-classic.png", theme_classic),
         ("theme-xp.png", theme_xp),
         ("theme-vista.png", theme_vista),
+        ("hidpi-1x.png", hidpi_1x),
+        ("hidpi-2x.png", hidpi_2x),
     ];
     if check {
-        let mut stale = 0;
+        let mut stale = usize::from(stale_readme);
         for (name, render) in &pictures {
             let path = out.join(name);
-            let actual = encode_png(&render()).map_err(|error| format!("{name}: {error}"))?;
+            let image = render();
+            let fresh = encode_png(&image).map_err(|error| format!("{name}: {error}"))?;
             match std::fs::read(&path) {
-                Ok(expected) if expected == actual => {}
+                Ok(expected) if expected == fresh || picture_matches(&expected, &image) => {}
                 Ok(_) => {
                     println!("out of date: docs/book/src/images/{name}");
                     stale += 1;
@@ -183,7 +188,7 @@ fn run_pictures(out: &Path, check: bool) -> Result<(), String> {
         }
         if stale > 0 {
             return Err(format!(
-                "{stale} picture(s) out of date; run `cargo xtask guide-pictures`"
+                "{stale} item(s) out of date; run `cargo xtask guide-pictures`"
             ));
         }
         println!("{} pictures are up to date", pictures.len());
@@ -207,6 +212,31 @@ fn run_pictures(out: &Path, check: bool) -> Result<(), String> {
 
 fn harness<A: Application>(width: u32, height: u32) -> Harness<A> {
     Harness::scaled(width, height, SCALE).expect("a GPU adapter")
+}
+
+/// Double each logical pixel into a 2×2 block so the 1× Classic-style rendering stays
+/// crisp on a HiDPI display when the HTML shows the image at half this width.
+fn doubled(image: Screenshot) -> Screenshot {
+    let mut pixels = Vec::with_capacity(image.pixels.len() * 4);
+    for y in 0..image.height {
+        for _ in 0..2 {
+            for x in 0..image.width {
+                let at = ((y * image.width + x) * 4) as usize;
+                let pixel = &image.pixels[at..at + 4];
+                pixels.extend_from_slice(pixel);
+                pixels.extend_from_slice(pixel);
+            }
+        }
+    }
+    Screenshot {
+        width: image.width * 2,
+        height: image.height * 2,
+        pixels,
+    }
+}
+
+fn window(image: &Screenshot) -> Screenshot {
+    doubled(crop_window(image))
 }
 
 /// Crop to the drawn window (and any dialog) on the plain desktop.
@@ -270,60 +300,60 @@ fn hello() -> Screenshot {
         .expect("the Increment button");
     harness.click_widget(button);
     harness.click_widget(button);
-    crop_window(&harness.render())
+    window(&harness.render())
 }
 
 fn reading_list() -> Screenshot {
     let mut harness = harness::<reading_list::App>(620, 440);
-    crop_window(&harness.render())
+    window(&harness.render())
 }
 
 fn close_confirm() -> Screenshot {
     let mut harness = harness::<close_confirm::App>(620, 420);
     harness.send(close_confirm::Msg::Changed);
     harness.send(close_confirm::Msg::CloseRequested);
-    crop_window(&harness.render())
+    window(&harness.render())
 }
 
 fn layout() -> Screenshot {
     let mut harness = harness::<layout::App>(720, 480);
-    crop_window(&harness.render())
+    window(&harness.render())
 }
 
 fn widgets_text() -> Screenshot {
     let mut harness = harness::<widgets_text::App>(500, 380);
-    crop_window(&harness.render())
+    window(&harness.render())
 }
 
 fn widgets_buttons() -> Screenshot {
     let mut harness = harness::<widgets_buttons::App>(460, 320);
-    crop_window(&harness.render())
+    window(&harness.render())
 }
 
 fn widgets_choices() -> Screenshot {
     let mut harness = harness::<widgets_choices::App>(520, 380);
-    crop_window(&harness.render())
+    window(&harness.render())
 }
 
 fn widgets_tabs() -> Screenshot {
     let mut harness = harness::<widgets_tabs::App>(460, 320);
-    crop_window(&harness.render())
+    window(&harness.render())
 }
 
 fn widgets_dates() -> Screenshot {
     let mut harness = harness::<widgets_dates::App>(480, 360);
-    crop_window(&harness.render())
+    window(&harness.render())
 }
 
 fn menus_toolbar() -> Screenshot {
     let mut harness = harness::<menus_toolbar::App>(660, 440);
-    crop_window(&harness.render())
+    window(&harness.render())
 }
 
 fn menus_context() -> Screenshot {
     let mut harness = harness::<menus_toolbar::App>(660, 440);
     harness.send(menus_toolbar::Msg::ContextMenu(Point::new(120, 120)));
-    crop_window(&harness.render())
+    window(&harness.render())
 }
 
 fn dialogs() -> Screenshot {
@@ -331,82 +361,205 @@ fn dialogs() -> Screenshot {
     harness.send(dialogs::Msg::OpenOptions);
     let form = harness.app().dialog.expect("the options dialog");
     let rect = harness.form_rect(form).expect("the dialog rect");
-    crop_rect(&harness.render(), rect, SCALE)
+    doubled(crop_rect(&harness.render(), rect, SCALE))
 }
 
 fn lists() -> Screenshot {
     let mut harness = harness::<list_tree::App>(780, 500);
-    crop_window(&harness.render())
+    window(&harness.render())
 }
 
 fn lists_context() -> Screenshot {
     let mut harness = harness::<list_tree::App>(780, 500);
     harness.send(list_tree::Msg::ContextMenu(2, Point::new(120, 46)));
-    crop_window(&harness.render())
+    window(&harness.render())
 }
 
 fn grid() -> Screenshot {
     let mut harness = harness::<grid_property::App>(740, 400);
-    crop_window(&harness.render())
+    window(&harness.render())
 }
 
 fn picker() -> Screenshot {
     let mut harness = harness::<pick_list::App>(440, 260);
     harness.send(pick_list::Msg::Open);
-    crop_window(&harness.render())
+    window(&harness.render())
 }
 
 fn docking() -> Screenshot {
     let mut harness = harness::<docking::App>(840, 560);
-    crop_window(&harness.render())
+    window(&harness.render())
 }
 
 fn canvas() -> Screenshot {
     let mut harness = harness::<canvas::App>(540, 360);
-    crop_window(&harness.render())
+    window(&harness.render())
 }
 
 fn viewport() -> Screenshot {
     let mut harness = harness::<viewport::App>(480, 360);
-    crop_window(&harness.render())
+    window(&harness.render())
 }
 
 fn keyboard() -> Screenshot {
     let mut harness = harness::<keyboard::App>(500, 320);
     harness.send(keyboard::Msg::Clear);
-    crop_window(&harness.render())
+    window(&harness.render())
 }
 
 fn drag_drop() -> Screenshot {
     let mut harness = harness::<drag_drop::App>(640, 380);
-    crop_window(&harness.render())
+    window(&harness.render())
 }
 
 fn background_work() -> Screenshot {
     let mut harness = harness::<background::App>(460, 220);
-    crop_window(&harness.render())
+    window(&harness.render())
 }
 
 fn translation() -> Screenshot {
     let mut harness = harness::<translation::App>(500, 360);
+    window(&harness.render())
+}
+
+fn hidpi_1x() -> Screenshot {
+    let mut harness = Harness::<widgets_text::App>::scaled(520, 380, 1).expect("a GPU adapter");
+    doubled(crop_window(&harness.render()))
+}
+
+fn hidpi_2x() -> Screenshot {
+    let mut harness = Harness::<widgets_text::App>::scaled(520, 380, 2).expect("a GPU adapter");
     crop_window(&harness.render())
 }
 
 fn theme_classic() -> Screenshot {
     let mut harness = harness::<themes::App>(520, 340);
-    crop_window(&harness.render())
+    window(&harness.render())
 }
 
 fn theme_xp() -> Screenshot {
     let mut harness = harness::<themes::App>(520, 340);
     harness.send(themes::Msg::Theme(themes::ThemeChoice::Xp));
-    crop_window(&harness.render())
+    window(&harness.render())
 }
 
 fn theme_vista() -> Screenshot {
     let mut harness = harness::<themes::App>(520, 340);
     harness.send(themes::Msg::Theme(themes::ThemeChoice::Vista));
-    crop_window(&harness.render())
+    window(&harness.render())
+}
+
+/// Replaces the first fenced Rust block in both READMEs with the hello example's text.
+fn sync_readmes(root: &Path, check: bool) -> Result<bool, String> {
+    let hello = std::fs::read_to_string(root.join("examples/hello/src/main.rs"))
+        .map_err(|error| format!("examples/hello/src/main.rs: {error}"))?;
+    let mut stale = false;
+    for relative in ["README.md", "crates/bevel/README.md"] {
+        let path = root.join(relative);
+        let text = std::fs::read_to_string(&path)
+            .map_err(|error| format!("{}: {error}", path.display()))?;
+        let Some(open) = text.find("```rust\n") else {
+            return Err(format!("{relative}: no Rust code block"));
+        };
+        let content_start = open + "```rust\n".len();
+        let Some(close) = text[content_start..].find("```") else {
+            return Err(format!("{relative}: unterminated Rust code block"));
+        };
+        let content_end = content_start + close;
+        let updated = format!(
+            "{}{}{}",
+            &text[..content_start],
+            hello,
+            &text[content_end..]
+        );
+        if updated != text {
+            stale = true;
+            if check {
+                println!("out of date: {relative}");
+            } else {
+                std::fs::write(&path, updated)
+                    .map_err(|error| format!("{}: {error}", path.display()))?;
+                println!("updated {relative} from examples/hello/src/main.rs");
+            }
+        }
+    }
+    Ok(stale)
+}
+
+/// Compares a committed palette PNG with a fresh screenshot. Snapshot tests allow ±2 per
+/// channel for GPU gradient differences; palette quantization can turn a small gradient
+/// difference into a slightly larger color shift, so pictures use a 16-level tolerance.
+fn picture_matches(png: &[u8], image: &Screenshot) -> bool {
+    let Some((width, height, palette, rows)) = decode_palette_png(png) else {
+        return false;
+    };
+    if width != image.width || height != image.height {
+        return false;
+    }
+    let row_len = width as usize;
+    for y in 0..height as usize {
+        let row = &rows[y * (row_len + 1)..(y + 1) * (row_len + 1)];
+        if row[0] != 0 {
+            return false;
+        }
+        for x in 0..row_len {
+            let Some(color) = palette.get(usize::from(row[x + 1])) else {
+                return false;
+            };
+            let at = (y * row_len + x) * 4;
+            let pixel = &image.pixels[at..at + 4];
+            const TOLERANCE: u8 = 16;
+            for channel in 0..3 {
+                if pixel[channel].abs_diff(color[channel]) > TOLERANCE {
+                    return false;
+                }
+            }
+        }
+    }
+    true
+}
+
+type PalettePng = (u32, u32, Vec<[u8; 3]>, Vec<u8>);
+
+fn decode_palette_png(png: &[u8]) -> Option<PalettePng> {
+    if png.len() < 8 || &png[..8] != b"\x89PNG\r\n\x1a\n" {
+        return None;
+    }
+    let mut at = 8;
+    let mut width = 0;
+    let mut height = 0;
+    let mut palette = Vec::new();
+    let mut compressed = Vec::new();
+    while at + 12 <= png.len() {
+        let length = u32::from_be_bytes(png[at..at + 4].try_into().ok()?) as usize;
+        let kind = &png[at + 4..at + 8];
+        let data = png.get(at + 8..at + 8 + length)?;
+        at += 12 + length;
+        match kind {
+            b"IHDR" if data.len() >= 10 => {
+                if data[8] != 8 || data[9] != 3 {
+                    return None;
+                }
+                width = u32::from_be_bytes(data[0..4].try_into().ok()?);
+                height = u32::from_be_bytes(data[4..8].try_into().ok()?);
+            }
+            b"PLTE" => palette = data.as_chunks::<3>().0.to_vec(),
+            b"IDAT" => compressed.extend_from_slice(data),
+            b"IEND" => break,
+            _ => {}
+        }
+    }
+    if width == 0 || height == 0 || palette.is_empty() {
+        return None;
+    }
+    let mut rows = Vec::new();
+    flate2::read::ZlibDecoder::new(compressed.as_slice())
+        .read_to_end(&mut rows)
+        .ok()?;
+    if rows.len() != (width as usize + 1) * height as usize {
+        return None;
+    }
+    Some((width, height, palette, rows))
 }
 
 // Palette PNG encoding, deterministic for the same pixels.

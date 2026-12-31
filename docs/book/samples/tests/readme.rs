@@ -42,10 +42,25 @@ fn crate_readme_uses_absolute_links_and_pictures() {
             "relative link in crates/bevel/README.md: {target}"
         );
     }
+    let mut pictures = Vec::new();
+    let mut rest = readme.as_str();
+    while let Some(start) = rest.find("<img src=\"") {
+        rest = &rest[start + "<img src=\"".len()..];
+        let end = rest.find('"').expect("a closed image source");
+        pictures.push(&rest[..end]);
+        rest = &rest[end + 1..];
+    }
+    assert!(!pictures.is_empty());
+    for picture in pictures {
+        assert!(
+            picture.starts_with("https://"),
+            "relative picture in crates/bevel/README.md: {picture}"
+        );
+    }
     assert!(readme.contains(
-        "https://raw.githubusercontent.com/sorokya/bevel/master/docs/book/src/images/hello.png"
+        "<img src=\"https://raw.githubusercontent.com/sorokya/bevel/master/docs/book/src/images/hello.png\""
     ));
-    assert!(
-        readme.contains("https://raw.githubusercontent.com/sorokya/bevel/master/docs/book/src/images/reading-list.png")
-    );
+    assert!(readme.contains(
+        "<img src=\"https://raw.githubusercontent.com/sorokya/bevel/master/docs/book/src/images/reading-list.png\""
+    ));
 }

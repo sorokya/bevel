@@ -5,7 +5,7 @@ centered on the screen. Its buttons carry a `ModalResult`; closing the dialog se
 result to the owner. bevel also provides the standard message box and the Win32-style
 common dialogs for files, folders, find/replace, color and fonts.
 
-![A dialog titled Options over its owner: a display name edit box, a Show finished books checkbox, and OK and Cancel buttons.](images/dialogs.png)
+<img src="images/dialogs.png" width="328" alt="A dialog titled Options over its owner: a display name edit box, a Show finished books checkbox, and OK and Cancel buttons.">
 
 ```rust
 {{#include ../samples/src/bin/dialogs.rs}}

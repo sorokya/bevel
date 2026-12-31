@@ -10,7 +10,7 @@ through one of three APIs, and its result arrives in `update` as a message:
 All three deliver messages in send order and none keeps the app alive after its last form
 closes.
 
-![The Background work sample: Start and Stop buttons, an empty progress bar and the status label Ready.](images/background.png)
+<img src="images/background.png" width="308" alt="The Background work sample: Start and Stop buttons, an empty progress bar and the status label Ready.">
 
 ```rust
 {{#include ../samples/src/bin/background.rs}}

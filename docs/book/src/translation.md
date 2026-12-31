@@ -5,7 +5,7 @@ the window system menu, the Edit/Memo context menu, message box buttons, the fil
 find, font and color dialogs, MDI and toolbar menus, the Palette Properties dialog and date
 controls. Those built-ins come from one replaceable string table, `Strings`, and a `Locale`.
 
-![The Translation sample: a header label, a January 2026 month calendar starting on Monday with the month named janvier, a short date 15.1.2026, and a time field.](images/translation.png)
+<img src="images/translation.png" width="418" alt="The Translation sample: a header label, a January 2026 month calendar starting on Monday with the month named janvier, a short date 15.1.2026, and a time field.">
 
 ```rust
 {{#include ../samples/src/bin/translation.rs}}

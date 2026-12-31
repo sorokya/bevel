@@ -11,7 +11,7 @@ Both switch at run time and both relayout the app because a theme can change met
 
 | Classic | XP | Vista |
 | --- | --- | --- |
-| ![The Theme sample window in Classic: gray face, navy caption and Classic controls.](images/theme-classic.png) | ![The same window in XP Luna Blue: blue caption, beige face and XP controls.](images/theme-xp.png) | ![The same window in Vista Aero Basic: pale blue glass-style caption and Vista controls.](images/theme-vista.png) |
+| <img src="images/theme-classic.png" width="468" alt="The Theme sample window in Classic: gray face, navy caption and Classic controls."> | <img src="images/theme-xp.png" width="468" alt="The same window in XP Luna Blue: blue caption, beige face and XP controls."> | <img src="images/theme-vista.png" width="468" alt="The same window in Vista Aero Basic: pale blue glass-style caption and Vista controls."> |
 
 ```rust
 {{#include ../samples/src/bin/themes.rs}}
@@ -121,6 +121,13 @@ is no fractional scaling, so pixel art stays crisp with nearest-neighbor samplin
 Apps keep writing 96-DPI coordinates. Canvas and Viewport receive logical sizes; a
 `ViewportRenderer` gets `cx.scale` and a device-pixel `cx.size` and multiplies coordinates by
 `cx.scale`. The test harness can render at 2× with `Harness::<App>::scaled(width, height, 2)`.
+
+The same Classic form rendered with the 1× strike (left, doubled to whole pixels for the
+picture) and the 2× strike (right, native 2× pixels), both shown at the same logical width:
+
+| 1× strike | 2× strike |
+| --- | --- |
+| <img src="images/hidpi-1x.png" width="488" alt="The Classic text sample rendered from the 1× strike and doubled to whole pixels."> | <img src="images/hidpi-2x.png" width="488" alt="The Classic text sample rendered from the 2× strike at native 192 DPI."> |
 
 ## Traps
 

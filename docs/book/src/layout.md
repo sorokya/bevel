@@ -4,7 +4,7 @@ bevel uses explicit layout. A widget has bounds, optional anchors, an alignment,
 size constraints. A layout pass runs when something that affects layout changes: a widget is
 added or removed, a form resizes, the font or theme changes. It never runs once per frame.
 
-![The layout example: a toolbar on top, a tree on the left, a splitter, a find group box, a memo and a status bar.](images/layout.png)
+<img src="images/layout.png" width="648" alt="The layout example: a toolbar on top, a tree on the left, a splitter, a find group box, a memo and a status bar.">
 
 ```rust
 {{#include ../samples/src/bin/layout.rs}}
