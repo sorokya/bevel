@@ -16,7 +16,7 @@ members = [
 exclude = ["examples/shared"]
 
 [workspace.package]
-version = "0.0.1"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
 license = "MIT"
@@ -24,10 +24,12 @@ authors = ["Richard Leek <richard@richardleek.com>"]
 repository = "https://github.com/sorokya/bevel"
 
 [workspace.dependencies]
-bevel = { path = "crates/bevel", version = "0.0.1" }
-bevel-fonts = { path = "crates/bevel-fonts", version = "0.0.1" }
-# Pinned exactly: xtask's wasm-bindgen-cli-support must match the version in Cargo.lock.
-wasm-bindgen = "=0.2.130"
+bevel = { path = "crates/bevel", version = "0.1.0" }
+bevel-fonts = { path = "crates/bevel-fonts", version = "0.1.0" }
+# A normal range, not a pin: a library must let an app unify this with its own
+# wasm-bindgen requirement. Cargo.lock holds the exact 0.2.130 that xtask's
+# wasm-bindgen-cli-support (pinned below in xtask) generates glue for.
+wasm-bindgen = "0.2"
 web-sys = "0.3"
 
 [profile.release]

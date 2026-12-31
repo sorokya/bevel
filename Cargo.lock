@@ -477,7 +477,7 @@ dependencies = [
 
 [[package]]
 name = "bevel"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "accesskit",
  "accesskit_unix",
@@ -506,7 +506,7 @@ dependencies = [
 
 [[package]]
 name = "bevel-fonts"
-version = "0.0.1"
+version = "0.1.0"
 
 [[package]]
 name = "bindgen"

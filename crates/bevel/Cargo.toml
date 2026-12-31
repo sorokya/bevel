@@ -1,6 +1,8 @@
 [package]
 name = "bevel"
-description = "A cross-platform (desktop + WASM) GUI library for building apps that look and feel like classic 2002-era Win32 applications"
+description = "A classic Win32-style GUI library for desktop and WebAssembly apps"
+documentation = "https://docs.rs/bevel"
+homepage = "https://sorokya.github.io/bevel"
 readme = "README.md"
 keywords = ["gui", "ui", "widgets", "win32", "retro"]
 categories = ["gui", "wasm"]
@@ -10,9 +12,19 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-# Snapshot tests embed fonts from the workspace, so they stay out of the package. The
-# built-in XP/Vista theme data is packaged with the crate.
-include = ["src/**", "themes/**", "LICENSE", "README.md"]
+# Snapshot tests and repository-only fixtures embed fonts from the workspace, so they stay
+# out of the package. The built-in XP/Vista theme data is packaged with the crate.
+include = ["src/**", "themes/**", "build.rs", "LICENSE", "README.md"]
+
+[package.metadata.docs.rs]
+all-features = true
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "x86_64-pc-windows-msvc",
+    "x86_64-apple-darwin",
+    "wasm32-unknown-unknown",
+]
+rustdoc-args = ["--cfg", "docsrs"]
 
 [features]
 # Classic's drawing code is always compiled because it is the fallback; the feature selects
@@ -53,6 +65,9 @@ web-time = "1"
 # Default backends (Vulkan, Metal, DX12, GLES, WebGPU) plus WebGL2 as the browser fallback.
 wgpu = { version = "31", features = ["webgl"] }
 # No default features: bevel draws its own window decorations, so the Adwaita CSD is not needed.
+# Pinned to the exact pre-release: winit 0.31 is still in beta (0.30.x is the latest stable),
+# and a newer beta may change or break the API bevel builds against. Relax to `0.31` when
+# 0.31.0 is stable.
 winit = { version = "=0.31.0-beta.5", default-features = false, features = ["x11", "wayland", "wayland-dlopen"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
@@ -62,8 +77,9 @@ arboard = { version = "3", default-features = false, features = ["wayland-data-c
 pollster = "1"
 # Native Open/Save and folder pickers (optional feature `native-dialogs`). Linux uses the
 # XDG desktop portal only, never GTK; `wayland` passes the parent window through
-# xdg-foreign on Wayland. Pinned because 0.18 needs Rust 1.92 while bevel declares 1.88.
-rfd = { version = "=0.17.2", optional = true, default-features = false, features = ["xdg-portal", "wayland"] }
+# xdg-foreign on Wayland. Staying on 0.17: rfd 0.18 needs Rust 1.92 while bevel declares
+# 1.88, and the caret range `0.17.2` already excludes 0.18.
+rfd = { version = "0.17.2", optional = true, default-features = false, features = ["xdg-portal", "wayland"] }
 # The AccessKit tree/diff core, shared by the per-platform adapters. No serialization
 # features: bevel builds and sends TreeUpdates directly.
 accesskit = { version = "0.25.2", optional = true, default-features = false }

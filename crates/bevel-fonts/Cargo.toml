@@ -1,8 +1,10 @@
 [package]
 name = "bevel-fonts"
-description = "Freely licensed pre-drawn .bvf font strikes for bevel apps"
+description = "Free pre-drawn bitmap font strikes for bevel apps"
+documentation = "https://docs.rs/bevel-fonts"
+homepage = "https://sorokya.github.io/bevel"
 readme = "README.md"
-keywords = ["gui", "ui", "fonts", "bitmap"]
+keywords = ["gui", "ui", "fonts", "bitmap", "retro"]
 categories = ["gui"]
 version.workspace = true
 edition.workspace = true
@@ -13,6 +15,16 @@ license = "MIT AND Apache-2.0 AND OFL-1.1"
 authors.workspace = true
 repository.workspace = true
 include = ["src/**", "fonts/**", "licenses/**", "LICENSE", "README.md"]
+
+[package.metadata.docs.rs]
+all-features = true
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "x86_64-pc-windows-msvc",
+    "x86_64-apple-darwin",
+    "wasm32-unknown-unknown",
+]
+rustdoc-args = ["--cfg", "docsrs"]
 
 [features]
 # Nothing is enabled by default: enable only the faces the app embeds. `bevel`'s
