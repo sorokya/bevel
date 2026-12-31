@@ -26,9 +26,11 @@ crates.io trusted publishing can only publish a crate that already exists on cra
 token)”, <https://crates.io/docs/trusted-publishing>). `bevel` already exists as the
 0.0.1 placeholder owned by the owner, but `bevel-fonts` has never been published.
 
-From the release commit (the commit that has the release's version in `Cargo.toml` and the
-finished `CHANGELOG.md`), create a crates.io API token in **Account Settings → API Tokens**
-with publish access for `bevel-fonts` (or the narrowest token crates.io offers), then:
+For `0.1.0` this is done after the release commit passes CI (steps 1-3 under "Every
+release" below) and before tagging/pushing the `v0.1.0` tag (step 5). From that release
+commit (the commit that has the release's version in `Cargo.toml` and the finished
+`CHANGELOG.md`), create a crates.io API token in **Account Settings → API Tokens** with
+publish access for `bevel-fonts` (or the narrowest token crates.io offers), then:
 
 ```sh
 cargo login
