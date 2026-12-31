@@ -105,7 +105,18 @@ uses; the palette is recolored once per resolved palette and cached.
 
 ## Fonts and their licenses
 
-bevel ships no fonts. The app embeds `.bvf` strikes and registers them:
+By default (`bundled-fonts`) bevel embeds the free faces of the compiled-in themes from the
+`bevel-fonts` crate, so an app that sets no font draws text in Classic, XP and Vista and
+follows runtime `set_theme` switches. The UI, caption, menu and monospace (Memo) roles pick
+the face for the active theme: the free `bevel Classic Sans` in Classic (and XP's `MS Sans
+Serif` role), `bevel XP Sans` and `bevel Caption Sans` in XP, and `bevel Vista UI Sans`,
+`bevel UI Sans` and `bevel Mono Smooth` in Vista. `bevel Mono` is the classic/XP fixed-width
+face. Only the faces of compiled-in themes are linked, so a Classic-only app does not embed
+the XP or Vista data.
+
+An app can still supply `.bvf` strikes itself. Calling `set_font` or `set_theme_font` keeps
+the historical behaviour: the app's faces are used and the bundled defaults stay out of the
+way:
 
 ```rust,ignore
 ui.set_font(Font::from_bytes(include_bytes!("wine-ms-sans-serif.bvf"))?); // the fallback
@@ -118,17 +129,23 @@ A theme's `fonts` roles name the families they need. XP asks for `MS Sans Serif`
 default face is used when it is that family), `bevel XP Sans` for menus and
 `bevel Caption Sans` for captions. Vista asks for `bevel Vista UI Sans`, `bevel UI Sans` and
 `bevel Caption Sans`. A family that is not supplied falls back to the `set_font` face and logs
-a warning once.
+a warning once. With `default-features = false` nothing is embedded; without a font bevel logs
+how to supply one and draws no text.
 
-The example strikes and their licenses (see `assets/fonts/README.md`):
+The free faces live in `crates/bevel-fonts/fonts/` (`bevel-fonts`, per-face Cargo features,
+license texts as constants and helpers) and the Wine face used by the workspace examples and
+snapshots stays in `assets/fonts/`. Their source, licences and rebuild commands are in
+`assets/fonts/README.md`:
 
 | Strike | Family | Source | License |
 |---|---|---|---|
-| `wine-ms-sans-serif.bvf` | MS Sans Serif | Wine `sserife.fon` | LGPL-2.1-or-later |
+| `bevel-classic-sans.bvf` | bevel Classic Sans | Liberation Sans | SIL OFL 1.1 |
 | `bevel-xp-sans.bvf` | bevel XP Sans | Droid Sans | Apache-2.0 |
 | `bevel-vista-sans.bvf` | bevel Vista UI Sans | Droid Sans | Apache-2.0 |
 | `bevel-ui-sans.bvf` | bevel UI Sans | Selawik | SIL OFL 1.1 |
 | `bevel-caption-sans.bvf` | bevel Caption Sans | Fira Sans Bold | SIL OFL 1.1 |
+| `bevel-mono.bvf` / `bevel-mono-smooth.bvf` | Fixed width | Cousine | SIL OFL 1.1 |
+| `wine-ms-sans-serif.bvf` (examples/snapshots only) | MS Sans Serif | Wine `sserife.fon` | LGPL-2.1-or-later |
 
 The `.bvf` files are separate works, not part of bevel's MIT source. An app that embeds a
 strike must ship that strike's license text; the LGPL Wine face also needs a source offer.

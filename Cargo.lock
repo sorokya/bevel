@@ -483,6 +483,7 @@ dependencies = [
  "accesskit_unix",
  "accesskit_windows",
  "arboard",
+ "bevel-fonts",
  "bytemuck",
  "js-sys",
  "libc",
@@ -502,6 +503,10 @@ dependencies = [
  "winit",
  "x11rb 0.14.0",
 ]
+
+[[package]]
+name = "bevel-fonts"
+version = "0.0.1"
 
 [[package]]
 name = "bindgen"
@@ -1496,10 +1501,6 @@ name = "hello"
 version = "0.0.0"
 dependencies = [
  "bevel",
- "env_logger",
- "log",
- "wasm-bindgen",
- "web-sys",
 ]
 
 [[package]]

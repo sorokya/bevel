@@ -74,10 +74,10 @@ uses that clock; nothing reads the system time.
 ## Fonts
 
 bevel ships no font data. The example enables `theme-xp` and `theme-vista` and loads the
-strikes from `assets/fonts/`: `bevel-ui-sans.bvf` (the default face), `bevel-xp-sans.bvf`,
+strikes from `crates/bevel-fonts/fonts/`: `bevel-ui-sans.bvf` (the default face), `bevel-xp-sans.bvf`,
 `bevel-caption-sans.bvf` and `bevel-mono.bvf`. Native builds search `$BEVEL_FONTS`, the
-current directory's `assets/fonts/`, the workspace's `assets/fonts/` and the executable's
-`assets/fonts`/`fonts`; the browser embeds the same strikes. A missing family falls back to
+current directory's `crates/bevel-fonts/fonts/`, the workspace's `crates/bevel-fonts/fonts/` and the executable's
+`crates/bevel-fonts/fonts`/`fonts`; the browser embeds the same strikes. A missing family falls back to
 the embedded UI face. **Distribution:** shipping the app means shipping the strikes'
 licenses (Apache-2.0 for the XP face, OFL-1.1 for the UI, caption and mono faces); see
 `assets/fonts/README.md`.

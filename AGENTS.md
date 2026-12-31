@@ -33,7 +33,11 @@ exactly to `=0.31.0-beta.5`.
   `platform`, `theme`, `text`, `image`, `scroll`, `task`, `widgets`. Tests live in
   `crates/bevel/tests/` with `snapshots/`. The built-in XP/Vista theme data (manifest, atlas
   recipes, generated PNGs and schemes) lives in `crates/bevel/themes/{xp,vista}/` so the
-  crate can package it; Classic's scheme files stay in `assets/schemes/`.
+  crate can package it; Classic's scheme files stay in `assets/schemes/`. `crates/bevel-fonts/`
+  is the separate `bevel-fonts` crate with the free (Apache-2.0/OFL-1.1) `.bvf` faces and their
+  license texts, enabled per face by Cargo features; `bevel`'s default `bundled-fonts` feature
+  embeds only the faces of compiled-in themes. The Wine face stays in `assets/fonts/` for
+  workspace examples/tests/EO Studio and is never part of `bevel-fonts`.
 - `examples/` — workspace members: `hello` (counter), `gallery` (the core widgets and the theme
   switcher), `explorer` (app widgets and a fake file system), `mapper` (Canvas/Viewport),
   `appearance` (scheme editor), `ide` (the 2002-era IDE shell and widget-gap driver),
@@ -229,11 +233,15 @@ and [docs/behavior.md](docs/behavior.md); follow these unless a design change is
   measurements only; every part is drawn from primitives in `atlas.ron`, and `atlas-gen
   --check`'s guards (16-cell / four-symbol patterns, eight-stop gradients) enforce it. Fonts
   are pre-drawn `.bvf` v2 strikes (per-strike scale 1/2 and weight, optional kerning, 1-bit
-  or 8-bit coverage), built by `tools/fontgen` from open-source TrueType faces (Droid Sans →
-  "bevel XP Sans", Selawik → "bevel UI Sans", Fira Sans Bold → "bevel Caption Sans", WGL4
-  subset) with no runtime rasterizer. Font files are not part of the MIT crate (DESIGN §9,
-  [assets/fonts/README.md](assets/fonts/README.md)); apps that embed them ship the font's
-  license, and the LGPL Classic Wine face also needs its source offer.
+  or 8-bit coverage), built by `tools/fontgen` from open-source TrueType faces (Liberation
+  Sans → "bevel Classic Sans", Droid Sans → "bevel XP Sans", Selawik → "bevel UI Sans", Fira
+  Sans Bold → "bevel Caption Sans", Cousine → "bevel Mono", WGL4 subset) with no runtime
+  rasterizer. Free faces live in `crates/bevel-fonts/fonts/` and ship in the
+  `bevel-fonts` crate (see [assets/fonts/README.md](assets/fonts/README.md)); the Wine face
+  stays in `assets/fonts/` for workspace examples/snapshots and is never part of
+  `bevel-fonts`. Apps that embed a face ship its license; the LGPL Wine face also needs its
+  source offer. `bevel`'s default `bundled-fonts` feature embeds only the free faces of the
+  compiled-in themes and is off with `default-features = false`.
 - **Dependencies**: minimal, default features off where possible; measure size and startup.
   `unsafe_code = "deny"` in workspace lints — any exception must be narrowly scoped and
   justified. The only planned one is winit's raw parent-handle call for Wayland popups

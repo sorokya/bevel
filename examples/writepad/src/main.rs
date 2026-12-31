@@ -21,8 +21,8 @@ use editor::{
 };
 use glyphs::icon;
 
-/// The fallback face, embedded so the demo starts even without `assets/fonts` on disk.
-const UI_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
+/// The fallback face, embedded so the demo starts even without `crates/bevel-fonts/fonts` on disk.
+const UI_FONT: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf");
 
 /// The point sizes the format bar offers, from the Font dialog's small-size list.
 const SIZES: [u16; 14] = [8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 28, 32, 36];
@@ -1814,7 +1814,7 @@ impl Application for WriteApp {
 }
 
 /// Theme faces are not part of the MIT `bevel` crate (`assets/fonts/README.md`). Native
-/// builds read them from `assets/fonts`; the browser embeds them.
+/// builds read them from `crates/bevel-fonts/fonts`; the browser embeds them.
 #[cfg(not(target_arch = "wasm32"))]
 mod theme_fonts {
     use std::path::PathBuf;
@@ -1826,15 +1826,15 @@ mod theme_fonts {
         if let Some(dir) = std::env::var_os("BEVEL_FONTS") {
             dirs.push(PathBuf::from(dir));
         }
-        dirs.push(PathBuf::from("assets/fonts"));
+        dirs.push(PathBuf::from("crates/bevel-fonts/fonts"));
         dirs.push(PathBuf::from(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../assets/fonts"
+            "/../../crates/bevel-fonts/fonts"
         )));
         if let Ok(exe) = std::env::current_exe()
             && let Some(dir) = exe.parent()
         {
-            dirs.push(dir.join("assets/fonts"));
+            dirs.push(dir.join("crates/bevel-fonts/fonts"));
             dirs.push(dir.join("fonts"));
         }
         dirs.into_iter().map(|dir| dir.join(file)).collect()
@@ -1854,12 +1854,16 @@ mod theme_fonts {
 
     pub fn load(file: &str) -> Option<Font> {
         let bytes: &[u8] = match file {
-            "bevel-ui-sans.bvf" => include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf"),
-            "bevel-xp-sans.bvf" => include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf"),
-            "bevel-caption-sans.bvf" => {
-                include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf")
+            "bevel-ui-sans.bvf" => {
+                include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf")
             }
-            "bevel-mono.bvf" => include_bytes!("../../../assets/fonts/bevel-mono.bvf"),
+            "bevel-xp-sans.bvf" => {
+                include_bytes!("../../../crates/bevel-fonts/fonts/bevel-xp-sans.bvf")
+            }
+            "bevel-caption-sans.bvf" => {
+                include_bytes!("../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf")
+            }
+            "bevel-mono.bvf" => include_bytes!("../../../crates/bevel-fonts/fonts/bevel-mono.bvf"),
             _ => return None,
         };
         Font::from_bytes(bytes).ok()

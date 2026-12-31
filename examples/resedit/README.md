@@ -58,10 +58,10 @@ View → Theme switches Classic, XP and Vista; start in another theme with `--th
 ## Theme fonts
 
 bevel is MIT and ships no font data. This example enables `theme-xp` and `theme-vista` and
-loads the strikes from `assets/fonts/` (`bevel-xp-sans.bvf`, `bevel-ui-sans.bvf`,
+loads the strikes from `crates/bevel-fonts/fonts/` (`bevel-xp-sans.bvf`, `bevel-ui-sans.bvf`,
 `bevel-vista-sans.bvf`, `bevel-caption-sans.bvf`). Native builds search `$BEVEL_FONTS`, the
-current directory's `assets/fonts/`, the workspace's `assets/fonts/`, and the executable's
-`assets/fonts/` or `fonts/`; a missing family falls back to MS Sans Serif and is logged. The
+current directory's `crates/bevel-fonts/fonts/`, the workspace's `crates/bevel-fonts/fonts/`, and the executable's
+`crates/bevel-fonts/fonts/` or `fonts/`; a missing family falls back to MS Sans Serif and is logged. The
 browser build embeds the same strikes. **Distribution:** shipping the app means shipping the
 strikes' licenses (Apache-2.0 for the XP face, OFL-1.1 for the Vista and caption faces); see
 `assets/fonts/README.md`.

@@ -20,7 +20,7 @@ use bevel::{
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
-const MONO: &[u8] = include_bytes!("../../../assets/fonts/bevel-mono.bvf");
+const MONO: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-mono.bvf");
 
 const ERROR: Color = Color::rgb(0xc0_00_00);
 const WARNING: Color = Color::rgb(0x00_80_00);

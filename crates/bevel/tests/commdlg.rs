@@ -15,10 +15,12 @@ use bevel::{
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
-const XP_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf");
-const CAPTION_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf");
-const VISTA_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
-const VISTA_UI_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf");
+const XP_FONT: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-xp-sans.bvf");
+const CAPTION_FONT: &[u8] =
+    include_bytes!("../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf");
+const VISTA_FONT: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf");
+const VISTA_UI_FONT: &[u8] =
+    include_bytes!("../../../crates/bevel-fonts/fonts/bevel-vista-sans.bvf");
 
 fn setup_classic(ui: &mut Ui<Msg>) {
     ui.set_font(bevel::Font::from_bytes(FONT).expect("valid font"));

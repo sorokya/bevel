@@ -755,8 +755,10 @@ pub(crate) mod tests {
     fn xp_sans_asset_matches_the_xp_measurements() {
         // Droid Sans regular + bold, 11 px (8 pt) and 22 px at 1× and 2×, hinted and
         // thresholded to 1 bit. See assets/fonts/README.md for the provenance.
-        let font =
-            Font::from_bytes(include_bytes!("../../../../assets/fonts/bevel-xp-sans.bvf")).unwrap();
+        let font = Font::from_bytes(include_bytes!(
+            "../../../../crates/bevel-fonts/fonts/bevel-xp-sans.bvf"
+        ))
+        .unwrap();
         assert_eq!(font.name(), "bevel XP Sans");
         assert_eq!(
             font.strikes().collect::<Vec<_>>(),
@@ -835,8 +837,10 @@ pub(crate) mod tests {
     #[test]
     fn ui_sans_asset_is_eight_bit_coverage() {
         // Selawik regular + bold, 12 px (9 pt) and 24 px at 1× and 2×.
-        let font =
-            Font::from_bytes(include_bytes!("../../../../assets/fonts/bevel-ui-sans.bvf")).unwrap();
+        let font = Font::from_bytes(include_bytes!(
+            "../../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf"
+        ))
+        .unwrap();
         assert_eq!(font.name(), "bevel UI Sans");
         assert_eq!(font.strikes().count(), 4);
         assert!(font.strikes().all(|strike| {
@@ -875,7 +879,7 @@ pub(crate) mod tests {
     fn vista_ui_sans_asset_is_eight_bit_tahoma_metrics() {
         // Droid Sans regular + bold, 11 px (8 pt) and 22 px at 1× and 2×, 8-bit coverage.
         let font = Font::from_bytes(include_bytes!(
-            "../../../../assets/fonts/bevel-vista-sans.bvf"
+            "../../../../crates/bevel-fonts/fonts/bevel-vista-sans.bvf"
         ))
         .unwrap();
         assert_eq!(font.name(), "bevel Vista UI Sans");
@@ -912,7 +916,7 @@ pub(crate) mod tests {
     fn caption_sans_asset_is_bold_eight_bit_coverage() {
         // Fira Sans Bold, 13 px (10 pt) and 26 px at 1× and 2×.
         let font = Font::from_bytes(include_bytes!(
-            "../../../../assets/fonts/bevel-caption-sans.bvf"
+            "../../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf"
         ))
         .unwrap();
         assert_eq!(font.name(), "bevel Caption Sans");
@@ -955,8 +959,10 @@ pub(crate) mod tests {
     fn mono_asset_is_courier_new_metrics() {
         // Cousine regular + bold, 8 and 10 pt at 1× and 2×, hinted and thresholded to 1 bit.
         // Cousine is metric-compatible with Courier New: 0.6 em advance, 1.133 em line.
-        let font =
-            Font::from_bytes(include_bytes!("../../../../assets/fonts/bevel-mono.bvf")).unwrap();
+        let font = Font::from_bytes(include_bytes!(
+            "../../../../crates/bevel-fonts/fonts/bevel-mono.bvf"
+        ))
+        .unwrap();
         assert_eq!(font.name(), "bevel Mono");
         assert_eq!(
             font.strikes().collect::<Vec<_>>(),
@@ -1056,7 +1062,7 @@ pub(crate) mod tests {
     fn mono_smooth_asset_is_eight_bit_coverage() {
         // The same Cousine strikes with hinted 8-bit coverage for Vista's smoothed text.
         let font = Font::from_bytes(include_bytes!(
-            "../../../../assets/fonts/bevel-mono-smooth.bvf"
+            "../../../../crates/bevel-fonts/fonts/bevel-mono-smooth.bvf"
         ))
         .unwrap();
         assert_eq!(font.name(), "bevel Mono Smooth");

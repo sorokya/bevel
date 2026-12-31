@@ -794,13 +794,14 @@ upstream source, and the source needed to rebuild it.
 
 | Theme | Original | Look-alike | License |
 |---|---|---|---|
-| Classic | MS Sans Serif 8pt (bitmap) | Wine's `sserife.fon` replacement | LGPL-2.1-or-later |
+| Classic (free, bundled) | MS Sans Serif 8pt (bitmap) | Liberation Sans 8pt → "bevel Classic Sans" (1-bit) | OFL-1.1 |
 | XP UI | Tahoma 8pt (1-bit) | Droid Sans 8pt → "bevel XP Sans" | Apache-2.0 |
 | XP caption | Trebuchet MS Bold 10pt | Fira Sans Bold 10pt → "bevel Caption Sans" | OFL-1.1 |
 | Vista dialog/control text | Tahoma 8pt (ClearType) | Droid Sans 8pt → "bevel Vista UI Sans" | Apache-2.0 |
 | Vista caption/menu | Segoe UI 9pt | Selawik (Microsoft's open Segoe UI fallback) → "bevel UI Sans" | OFL-1.1, Reserved Font Name "Selawik" |
-| (apps) | Arial | Liberation Sans | OFL-1.1 |
+| (apps) | Arial | Liberation Sans → "bevel Metric Sans" | OFL-1.1 |
 | Documents/IDE | Lucida Console 10pt (Notepad), Courier New 10pt (C++Builder/VS2002) | Cousine 10pt → "bevel Mono" (1-bit) / "bevel Mono Smooth" (8-bit) | OFL-1.1 |
+| Workspace examples/snapshots | MS Sans Serif 8pt (bitmap) | Wine's `sserife.fon` replacement (not in `bevel-fonts`) | LGPL-2.1-or-later |
 
 "MS Sans Serif", "Tahoma", "Trebuchet MS", "Segoe UI", "Droid", "Fira Sans", "Selawik",
 "Arial", "Lucida Console", "Courier New" and "Cousine" are trademarks of their owners, used
@@ -818,9 +819,10 @@ only to describe what a face stands in for, never as branding.
   `fontgen --bits 1` at 11 px and 22 px, because the XP screenshots contain no grayscale
   antialiasing. See [docs/themes.md](docs/themes.md) for the per-word numbers.
 - Several XP dialogs (Display Properties, Mouse) use MS Sans Serif through the "MS Shell Dlg"
-  alias rather than Tahoma, so the Classic `wine-ms-sans-serif.bvf` remains the right face for
-  them. Notepad's menu is Tahoma. The theme font roles may point different dialogs at either
-  face; the theme font roles choose per dialog.
+  alias rather than Tahoma, so the free Classic face `bevel-classic-sans.bvf` supplies that
+  role in the bundled fonts; the Wine `wine-ms-sans-serif.bvf` stays in `assets/fonts/` for
+  the workspace examples and snapshots and is never part of `bevel-fonts`. Notepad's menu is
+  Tahoma. The theme font roles choose per dialog.
 - Wine's Tahoma replacement also credits Larry Snyder / Bitstream Vera for its outlines and is
   LGPL-2.1-or-later, but none of it is shipped. Wine's `marlett.ttf` (caption and scroll-bar
   glyphs) is LGPL too; the Classic theme already draws those glyphs as pixel patterns.
@@ -851,18 +853,30 @@ only to describe what a face stands in for, never as branding.
   Droid Sans source as XP's face, rasterized with 8-bit coverage because Vista smooths text.
   Captions and menus stay `bevel-ui-sans.bvf` (Selawik 9 pt). The Vista strikes use unhinted
   outlines with a fitted grayscale curve (`--hint none --gamma 0.783 --darken 0.86`).
-- The Classic font is `assets/fonts/wine-ms-sans-serif.bvf` with its provenance in
-  `assets/fonts/README.md`.
+- **The free Classic face (2026-12-31):** `bevel-classic-sans.bvf` is Liberation Sans 2.1.5
+  rasterized at 8 pt, 1-bit, 1×/2× (WGL4, regular and bold, 13 px cell, 10 px ascent, cap 8,
+  x-height 6), with its 1× regular and bold glyphs hand-patched from
+  `crates/bevel-fonts/fonts/bevel-classic-sans.patch` (printable ASCII, Latin-1 and Polish
+  letters; see `assets/fonts/README.md`). Candidates from Droid Sans, Liberation Sans and Selawik were rendered in a
+  Classic dialog beside the Wine face; Liberation matched the compact MS Sans Serif dialog
+  texture, has all 650 WGL4 glyphs and avoids the reserved name "Liberation". The Wine
+  `wine-ms-sans-serif.bvf` remains in `assets/fonts/` for existing examples, EO Studio and
+  snapshots that name it; its provenance is in `assets/fonts/README.md`.
 
-**Licensing and distribution:** the converted faces stay in `assets/fonts/`
-with their license texts, provenance, input and output SHA-256 hashes and exact rebuild
-commands. Shipped strikes are subset to WGL4 (`fontgen --charset wgl4`) so an app embeds only
-the ~650 characters XP-era UI fonts covered; characters a face lacks are skipped. The
-`bevel` crate stays MIT and does not package the font data; there is no `bevel-fonts` crate.
-An app that embeds a strike must ship that strike's license text with its program. The
-Apache-2.0 (Droid) and OFL (Selawik, Fira) faces require no source offer; the LGPL Wine face
-used by Classic additionally requires offering its corresponding source (Wine's
-`fonts/ms_sans_serif.sfd` and build rules, plus `tools/fontgen`).
+**Licensing and distribution (updated 2026-12-31 for `bevel-fonts`):** the converted free
+faces live in `crates/bevel-fonts/fonts/` with their license texts, provenance, input and
+output SHA-256 hashes and exact rebuild commands; the Wine face stays in `assets/fonts/` and
+is never part of `bevel-fonts` (LGPL, source offer required). Shipped strikes are subset to
+WGL4 (`fontgen --charset wgl4`) so an app embeds only the ~650 characters XP-era UI fonts
+covered; characters a face lacks are skipped. The `bevel` crate stays MIT; the separate
+`bevel-fonts` crate (MIT code, `MIT AND Apache-2.0 AND OFL-1.1` package expression) holds the
+free faces under per-face Cargo features and offers their license texts as constants and
+helper functions. `bevel` has a default `bundled-fonts` feature that embeds only the faces of
+compiled-in themes (Classic and mono always; XP and Vista faces only with
+`theme-xp`/`theme-vista`) and uses them when the app sets no font; `default-features = false`
+embeds nothing and logs how to supply a face. An app that embeds a strike must ship that
+strike's license text with its program. The Apache-2.0 (Droid) and OFL (Liberation, Selawik,
+Fira, Cousine) faces require no source offer.
 
 ### 9.3 Editing
 

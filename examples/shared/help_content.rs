@@ -146,7 +146,7 @@ for example `/helpview/`.
 The examples that show XP and Vista enable the `theme-xp` and `theme-vista` features in their
 own `Cargo.toml`. Classic is always the default, so the first frame and the Classic snapshots
 do not move when theme art changes. The examples load the theme font strikes from
-`assets/fonts/` on the desktop and embed them for the browser; see [[theme-fonts|Theme fonts]].
+`crates/bevel-fonts/fonts/` on the desktop and embed them for the browser; see [[theme-fonts|Theme fonts]].
 
 ## Tests
 
@@ -1062,7 +1062,7 @@ own licenses (`assets/fonts/README.md`). An application that embeds them ships t
 ## Loading
 
 ```
-let bytes = std::fs::read(\"assets/fonts/bevel-ui-sans.bvf\")?;
+let bytes = std::fs::read(\"crates/bevel-fonts/fonts/bevel-ui-sans.bvf\")?;
 ui.set_theme_font(\"bevel UI Sans\", Font::from_bytes(&bytes)?);
 ```
 
@@ -1331,7 +1331,7 @@ font or theme art that carries another license.
 
 ## Fonts
 
-The `.bvf` strikes in `assets/fonts/` are not part of the crate. They come from open-source
+The `.bvf` strikes in `crates/bevel-fonts/fonts/` are not part of the crate. They come from open-source
 faces and keep their own licenses: Apache-2.0 for the XP face, OFL-1.1 for the Vista, caption
 and mono faces, and LGPL for the Classic Wine face. An application that embeds them must ship
 the licenses, and the LGPL Classic face also needs a source offer. See

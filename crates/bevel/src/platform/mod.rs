@@ -3435,6 +3435,7 @@ impl<A: Application> Runner<A> {
             self.update_forms();
             self.apply_changes();
         }
+        self.ui.warn_no_font();
         let clear = self.paint_frame(window_id)?;
         let clear = if self.atlas.take_overflow() {
             log::debug!("the atlas is full: starting it over");
@@ -3548,6 +3549,13 @@ impl<A: Application> Runner<A> {
 
     fn paint_frame(&mut self, window_id: WindowId) -> Option<Color> {
         self.layout_hosts();
+        // A screenshot (`BEVEL_SCREENSHOT`) is taken without the compositor having sent
+        // `Focused(true)` yet, so the first frame would show an inactive gray caption.
+        // Treat the captured window as the active front window in that mode only.
+        #[cfg(not(target_arch = "wasm32"))]
+        let screenshot = self.dev.screenshot_mode();
+        #[cfg(target_arch = "wasm32")]
+        let screenshot = false;
         let Self {
             ui,
             hosts,
@@ -3610,7 +3618,7 @@ impl<A: Application> Runner<A> {
         }
         for (id, layout) in &layouts {
             let active = match host.kind {
-                HostKind::Native(_) => host.focused,
+                HostKind::Native(_) => host.focused || screenshot,
                 HostKind::Popup(_) => false,
                 HostKind::Desktop { .. } => Some(*id) == top,
             };
@@ -3742,7 +3750,7 @@ impl<A: Application> Runner<A> {
                     .is_some_and(RenderSurface::transparent)
                 {
                     Color::new(0, 0, 0, 0)
-                } else if host.focused {
+                } else if host.focused || screenshot {
                     ui.scheme.active_border
                 } else {
                     ui.scheme.inactive_border
@@ -3996,7 +4004,8 @@ fn paint_popup_content<M: Send + 'static>(
         crate::popup::PopupOwner::Widget(id) => {
             if let Some(entry) = ui.widgets.get(id) {
                 let base = entry.widget.base();
-                cx.with_widget_font(base.font.as_ref(), base.font_size, |cx| {
+                let (font, size) = ui.widget_font(base);
+                cx.with_widget_font(font, size, |cx| {
                     entry.widget.paint_popup(cx);
                 });
             }
@@ -4004,7 +4013,8 @@ fn paint_popup_content<M: Send + 'static>(
         crate::popup::PopupOwner::Hint(id) => {
             if let Some(entry) = ui.widgets.get(id) {
                 let base = entry.widget.base();
-                cx.with_widget_font(base.font.as_ref(), base.font_size, |cx| {
+                let (font, size) = ui.widget_font(base);
+                cx.with_widget_font(font, size, |cx| {
                     entry.widget.paint_hint(cx);
                 });
             }
@@ -4051,7 +4061,8 @@ fn paint_widgets<M: Send + 'static>(
         cx.size_grip = state.grip == Some(*id);
         cx.list().push_clip(rect);
         let base = entry.widget.base();
-        cx.with_widget_font(base.font.as_ref(), base.font_size, |cx| {
+        let (font, size) = ui.widget_font(base);
+        cx.with_widget_font(font, size, |cx| {
             entry.widget.paint(cx);
         });
         if !entry.children.is_empty() {
@@ -4065,7 +4076,8 @@ fn paint_widgets<M: Send + 'static>(
         }
         cx.rect = rect;
         let base = entry.widget.base();
-        cx.with_widget_font(base.font.as_ref(), base.font_size, |cx| {
+        let (font, size) = ui.widget_font(base);
+        cx.with_widget_font(font, size, |cx| {
             entry.widget.paint_overlay(cx);
         });
         cx.list().pop_clip();

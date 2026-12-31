@@ -16,13 +16,17 @@ include = ["src/**", "themes/**", "LICENSE", "README.md"]
 
 [features]
 # Classic's drawing code is always compiled because it is the fallback; the feature selects
-# its data (DESIGN.md §7.1). `theme-xp` compiles the Luna atlas and its three schemes in and
-# enables `Theme::xp()`; `theme-vista` compiles the Aero Basic atlas and its single scheme in
-# and enables `Theme::vista()`.
-default = ["theme-classic"]
+# its data (DESIGN.md §7.1). `theme-xp` compiles the Luna atlas and its schemes in and enables
+# `Theme::xp()`; `theme-vista` compiles the Aero Basic atlas and its schemes in and enables
+# `Theme::vista()`. `bundled-fonts` (default) embeds the free faces from `bevel-fonts` for the
+# compiled-in themes so an app that sets no font still draws text; theme-specific faces are
+# only pulled in when that theme is compiled in. Turn default features off and the crate
+# embeds no font data at all (DESIGN.md §9.2).
+default = ["theme-classic", "bundled-fonts"]
 theme-classic = []
-theme-xp = []
-theme-vista = []
+theme-xp = ["bevel-fonts?/xp-sans", "bevel-fonts?/caption-sans"]
+theme-vista = ["bevel-fonts?/vista-sans", "bevel-fonts?/ui-sans", "bevel-fonts?/mono-smooth"]
+bundled-fonts = ["dep:bevel-fonts", "bevel-fonts/classic-sans", "bevel-fonts/mono"]
 # AccessKit wiring (DESIGN.md §11). Opt-in for now (about 3.95 MB
 # native on Linux, and macOS is not wired yet); desktop only, cfg-gated off wasm32.
 accessibility = ["dep:accesskit", "dep:accesskit_unix", "dep:accesskit_windows"]
@@ -35,6 +39,7 @@ native-dialogs = ["dep:rfd"]
 workspace = true
 
 [dependencies]
+bevel-fonts = { workspace = true, optional = true }
 bytemuck = { version = "1", features = ["derive"] }
 log = "0.4"
 # PNG images (BMP is decoded by bevel itself).

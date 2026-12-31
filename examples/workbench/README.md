@@ -281,9 +281,9 @@ Derived, not seen in the references:
 
 bevel is MIT and ships no font data. This example enables `theme-xp` and `theme-vista` and
 loads `bevel-xp-sans.bvf`, `bevel-ui-sans.bvf`, `bevel-vista-sans.bvf`,
-`bevel-caption-sans.bvf` and the editor's `bevel-mono.bvf` from `assets/fonts/`. Native builds
-search `$BEVEL_FONTS`, the current directory's `assets/fonts/`, the workspace's
-`assets/fonts/`, and the executable's `assets/fonts/` or `fonts/`; a missing family falls back
+`bevel-caption-sans.bvf` and the editor's `bevel-mono.bvf` from `crates/bevel-fonts/fonts/`. Native builds
+search `$BEVEL_FONTS`, the current directory's `crates/bevel-fonts/fonts/`, the workspace's
+`crates/bevel-fonts/fonts/`, and the executable's `crates/bevel-fonts/fonts/` or `fonts/`; a missing family falls back
 to the classic UI face and is logged. The browser build embeds the same strikes with
 `include_bytes!`.
 

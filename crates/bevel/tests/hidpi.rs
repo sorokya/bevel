@@ -175,8 +175,9 @@ mod xp {
     use super::*;
     use bevel::{Point, Theme};
 
-    const XP_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf");
-    const CAPTION_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf");
+    const XP_FONT: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-xp-sans.bvf");
+    const CAPTION_FONT: &[u8] =
+        include_bytes!("../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf");
 
     fn use_fonts(ui: &mut Ui<()>) {
         ui.set_theme_font(
@@ -376,8 +377,9 @@ mod vista {
     use super::*;
     use bevel::{Point, Theme};
 
-    const VISTA_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
-    const VISTA_UI_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf");
+    const VISTA_FONT: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf");
+    const VISTA_UI_FONT: &[u8] =
+        include_bytes!("../../../crates/bevel-fonts/fonts/bevel-vista-sans.bvf");
 
     struct Frame;
 

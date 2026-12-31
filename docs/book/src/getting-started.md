@@ -2,8 +2,10 @@
 
 bevel is a Rust GUI library for apps that look and behave like 2002-era Win32 programs. It
 draws its own window frames, controls and themes, runs on Windows, macOS, Linux (X11 and
-Wayland) and in the browser through WebAssembly, and ships no fonts: an app embeds the font
-strikes it has licensed.
+Wayland) and in the browser through WebAssembly. Its default `bundled-fonts` feature embeds
+the free faces for the compiled-in themes so a small app draws text out of the box; an app
+can replace them with its own licensed strikes or turn them off with `default-features =
+false`.
 
 **bevel is early software.** The API is incomplete and will change. The crates are not
 published yet, so the examples in this repository are the best starting point.
@@ -69,7 +71,9 @@ bevel = { path = "../bevel" }
 
 Classic drawing is always compiled. The `theme-classic` feature (the default) selects
 Classic's built-in schemes; `theme-xp` and `theme-vista` compile in the data-driven themes.
-The theme examples enable both.
+The theme examples enable both. `bundled-fonts` (also default) embeds the free faces of the
+compiled-in themes; `default-features = false` embeds no font data and expects the app to
+call `Ui::set_font`.
 
 ## Environment variables
 

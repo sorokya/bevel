@@ -172,7 +172,7 @@ fn align_fills_the_form_and_follows_resizes() {
     h.assert_snapshot("align_resized");
 }
 
-const MONO_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-mono.bvf");
+const MONO_FONT: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-mono.bvf");
 
 struct MonoLayout {
     label: bevel::Handle<Label>,
