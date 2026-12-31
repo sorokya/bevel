@@ -115,15 +115,28 @@
     return bytes;
   };
 
+  const isProgramElement = (element) =>
+    element?.tagName === "CANVAS" ||
+    (element?.tagName === "TEXTAREA" && element.getAttribute("aria-hidden") === "true");
+  const blurProgram = () => {
+    const active = document.activeElement;
+    if (isProgramElement(active) && typeof active.blur === "function") active.blur();
+    const hidden = document.querySelector('textarea[aria-hidden="true"]');
+    if (hidden && document.activeElement === hidden) hidden.blur();
+  };
+  const stageScope = (stage) => stage?.closest(".run-window, .stage-wrap") || document;
+
   const startProgram = async (stage) => {
     if (state.current) {
       if (state.current.stage === stage) return;
       state.current.stop();
     }
-    const scope = stage.closest(".run-window, .stage-wrap") || document;
+    const scope = stageScope(stage);
     const status = scope.querySelector("[data-status]");
     const phone = scope.querySelector("[data-phone]");
+    const keys = scope.querySelector("[data-keys]");
     const runButton = scope.querySelector("[data-run]");
+    const runLabel = runButton?.textContent;
     const image = stage.querySelector("img");
     const slot = stage.querySelector(".live-slot");
     const loader = stage.querySelector(".load-state");
@@ -132,6 +145,7 @@
 
     if (isPhone()) {
       if (phone) phone.hidden = false;
+      if (keys) keys.hidden = true;
       if (runButton) runButton.hidden = true;
       if (status) status.hidden = true;
       return;
@@ -159,10 +173,14 @@
       slot.replaceChildren();
       if (loader) loader.hidden = true;
       if (image) image.hidden = false;
+      if (status) {
+        status.hidden = true;
+        status.textContent = "";
+      }
       if (runButton) {
         runButton.hidden = false;
         runButton.disabled = false;
-        runButton.textContent = "Run it here";
+        runButton.textContent = runLabel || "Run it here";
       }
     };
     state.current = live;
@@ -215,7 +233,7 @@
       if (loader) loader.hidden = true;
       if (status) {
         status.hidden = false;
-        status.textContent = "Running. Click inside to use the keyboard; Tab leaves the program.";
+        status.textContent = "Running. Click inside for the keyboard; click outside or press Ctrl+M to return to the page.";
       }
       if (runButton) {
         runButton.hidden = true;
@@ -226,9 +244,9 @@
       if (canvas) {
         canvas.setAttribute(
           "aria-label",
-          `${title} program. Click inside to focus; Tab returns to the page.`,
+          `${title} program. Click inside to focus; click outside or press Ctrl+M to return to the page.`,
         );
-        if (!canvas.hasAttribute("tabindex")) canvas.setAttribute("tabindex", "0");
+        canvas.setAttribute("tabindex", "-1");
       }
     } catch (error) {
       if (live.stopped) return;
@@ -280,20 +298,58 @@
         updateThemeSample();
       });
     }
-    // An embedded program keeps bevel's Win32 keyboard navigation, except that Tab leaves
-    // the program for the page: the document capture listener runs before winit's canvas or
-    // hidden-IME listeners, which would otherwise cancel the browser's own Tab focus move.
+    // While a program has the keyboard every key goes to it, including Tab. Clicking
+    // outside or pressing Ctrl+M (which the browser lets a page cancel) returns focus to
+    // the page. Browser shortcuts the page cannot own (Ctrl+W, Ctrl+T, F5, Ctrl+R, F11,
+    // F12, ...) are stopped before winit's canvas listener without cancelling the browser.
+    const browserShortcut = (event) => {
+      if (event.key === "F5" || event.key === "F11" || event.key === "F12") return true;
+      const modifier = event.ctrlKey || event.metaKey;
+      if (!modifier || event.altKey) return false;
+      const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+      return (
+        ["w", "t", "n", "r", "l"].includes(key) ||
+        key === "Tab" ||
+        key === "PageUp" ||
+        key === "PageDown"
+      );
+    };
     document.addEventListener(
       "keydown",
       (event) => {
-        if (event.key !== "Tab") return;
+        if (!isProgramElement(document.activeElement)) return;
+        if (!browserShortcut(event)) return;
+        event.stopPropagation();
+      },
+      true,
+    );
+    document.addEventListener(
+      "keydown",
+      (event) => {
+        if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+        if (event.key !== "m" && event.key !== "M") return;
         const active = document.activeElement;
+        if (!isProgramElement(active)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const stage = document.querySelector("[data-live].ready");
+        blurProgram();
+        const keys = stageScope(stage).querySelector("[data-keys]");
+        if (keys) keys.focus({ preventScroll: true });
+      },
+      true,
+    );
+    document.addEventListener(
+      "pointerdown",
+      (event) => {
+        const target = event.target;
         const stage = document.querySelector("[data-live].ready");
         const canvas = stage?.querySelector("canvas");
-        const hiddenInput =
-          active?.tagName === "TEXTAREA" && active.getAttribute("aria-hidden") === "true";
-        if (canvas && (active === canvas || hiddenInput)) {
-          event.stopPropagation();
+        if (!canvas) return;
+        if (target === canvas) {
+          canvas.focus({ preventScroll: true });
+        } else {
+          blurProgram();
         }
       },
       true,
@@ -310,10 +366,12 @@
     } else {
       for (const stage of document.querySelectorAll("[data-live]")) {
         if (isPhone()) {
-          const scope = stage.closest(".run-window, .stage-wrap") || document;
+          const scope = stageScope(stage);
           const phone = scope.querySelector("[data-phone]");
+          const keys = scope.querySelector("[data-keys]");
           const button = scope.querySelector("[data-run]");
           if (phone) phone.hidden = false;
+          if (keys) keys.hidden = true;
           if (button) button.hidden = true;
         }
       }

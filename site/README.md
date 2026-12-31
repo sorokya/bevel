@@ -19,7 +19,9 @@ cargo xtask site publish             # build and write one commit on local gh-pa
 screenshot and the favicon) and the generated `media/` captures. `site/media/` is written only
 by `site capture`: every picture is rendered from an example through bevel's headless test
 harness at 1x and 2x (`<name>.png`, `<name>@2x.png`), with a virtual clock and no caret blink,
-so the files are deterministic. Do not paint or edit captures by hand; rerun capture.
+so the files are deterministic. Example captures are cut to the active window, and each also
+writes a 280×180 top-left cut-out under `media/index/<example>.png` for the examples index.
+Do not paint or edit captures by hand; rerun capture.
 
 `site build` needs `mdbook` (on `PATH` or `MDBOOK`), `wasm-opt` from binaryen (on `PATH` or
 `WASM_OPT`), the `wasm32-unknown-unknown` Rust target and the release dependencies. It builds

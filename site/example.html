@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{title}} - bevel examples</title>
-<meta name="description" content="{{title}}: a real bevel example that runs in the browser.">
+<meta name="description" content="{{title}}: a bevel example that runs in the browser.">
 <link rel="icon" type="image/svg+xml" href="../../img/favicon.svg">
 <link rel="stylesheet" href="../../style.css">
 <script src="../../site.js"></script>
@@ -31,16 +31,19 @@
     <p class="lead">{{summary}}</p>
   </div>
   <div class="stage-wrap">
-    <figure class="stage" data-live data-autostart data-js-url="../../program/{{name}}/{{name}}.js" data-wasm-url="../../program/{{name}}/{{name}}_bg.wasm" data-wasm-bytes="{{wasm_bytes}}" data-js-bytes="{{js_bytes}}" data-wasm-gz="{{wasm_gz}}" data-js-gz="{{js_gz}}" data-width="{{width}}" data-height="{{height}}" data-title="{{title}}">
-      {{image:examples/{{name}}|{{title}} screenshot|eager}}
-      <div class="live-slot" hidden></div>
-      <div class="load-state" hidden role="status" aria-live="polite"><span class="load-label">Loading&hellip;</span><span class="load-bar"><span></span></span></div>
-    </figure>
+    <div class="pixel-scroll stage-scroll">
+      <figure class="stage" data-live data-autostart data-js-url="../../program/{{name}}/{{name}}.js" data-wasm-url="../../program/{{name}}/{{name}}_bg.wasm" data-wasm-bytes="{{wasm_bytes}}" data-js-bytes="{{js_bytes}}" data-wasm-gz="{{wasm_gz}}" data-js-gz="{{js_gz}}" data-width="{{canvas_width}}" data-height="{{canvas_height}}" data-title="{{title}}" style="--stage-w:{{width}}px;--stage-h:{{height}}px">
+        {{image:examples/{{name}}|{{title}} screenshot|eager}}
+        <div class="live-slot" hidden></div>
+        <div class="load-state" hidden aria-live="polite"><span class="load-label">Loading&hellip;</span><span class="load-bar"><span></span></span></div>
+      </figure>
+    </div>
     <p class="stage-status" data-status role="status" aria-live="polite" hidden></p>
     <p class="phone-note" data-phone hidden>This is a desktop program: it needs a mouse and a desktop-sized window. Here is the picture; <a href="{{source_url}}">the source is on GitHub</a>.</p>
     <noscript><p class="stage-note">JavaScript is off: here is the picture instead of the program.</p></noscript>
+    <p class="program-keys" data-keys tabindex="-1">Click inside the picture to give the program the keyboard; Tab and other keys then go to the program. Click outside or press Ctrl+M to return to the page.</p>
     <p class="stage-links"><a href="{{source_url}}">Source on GitHub</a> <span class="dot">&middot;</span> <a href="../">All examples</a> <span class="dot">&middot;</span> <a href="../../guide/">Guide</a></p>
-    <p class="stage-note">The picture is the real window at 1:1. The program is the same example compiled to WebAssembly, {{size}} compressed including its JS glue. Click inside it to use the keyboard; Tab moves back out to the page.</p>
+    <p class="stage-note">The picture is the window at 1:1. The program is the same example compiled to WebAssembly, {{size}} compressed including its JS glue.</p>
   </div>
 </main>
 <footer class="site-footer">

@@ -70,7 +70,7 @@ const EXAMPLES: &[Example] = &[
     Example {
         name: "ide",
         title: "Bevel Studio",
-        summary: "A 2002-era C++ IDE shell: docking, component palette, form designer, code editor, Object Inspector and Messages. Built from real bevel widgets, with no product names or icons.",
+        summary: "A 2002-era C++ IDE shell with docking, a component palette, form designer, code editor, Object Inspector and Messages.",
     },
     Example {
         name: "workbench",
@@ -80,22 +80,22 @@ const EXAMPLES: &[Example] = &[
     Example {
         name: "datadesk",
         title: "Data Desk",
-        summary: "A data-grid table browser with indicator column, navigator, field inspector and SQL filter page. The catalog is made up; the grid is real.",
+        summary: "A data-grid table browser with indicator column, navigator, field inspector and SQL filter page.",
     },
     Example {
         name: "imagedit",
         title: "Image Editor",
-        summary: "A 2002-era bitmap and icon editor: tools, palette, zoomed canvas, actual-size preview and undo. Opens and saves real BMP files.",
+        summary: "A 2002-era bitmap and icon editor with tools, palette, zoomed canvas, actual-size preview and undo. Opens and saves BMP files.",
     },
     Example {
         name: "helpview",
         title: "Help Viewer",
-        summary: "A compiled-help viewer with Contents, Index, Search and Favorites, and a rich topic pane. Its 37 topics are original bevel documentation.",
+        summary: "A compiled-help viewer with Contents, Index, Search and Favorites plus a rich topic pane with 37 sample topics.",
     },
     Example {
         name: "writepad",
         title: "Bevel Write",
-        summary: "A rich-text word processor with format bar, ruler and styled page. Dialogs, find, undo and the sample memo are all real widgets.",
+        summary: "A rich-text word processor with a format bar, ruler, styled page, find, undo and dialog forms.",
     },
     Example {
         name: "resedit",
@@ -105,7 +105,7 @@ const EXAMPLES: &[Example] = &[
     Example {
         name: "spy",
         title: "Bevel Spy",
-        summary: "A window and message inspector with MDI-style trees, a finder with live preview and a timer-driven log. The desktop it inspects is a fixed fake.",
+        summary: "A window and message inspector with MDI-style trees, a finder with live preview and a timer-driven log over a sample desktop.",
     },
     Example {
         name: "notebook",
@@ -115,12 +115,12 @@ const EXAMPLES: &[Example] = &[
     Example {
         name: "setup",
         title: "Bevel Setup",
-        summary: "A 2002-era installer wizard with Welcome, License, Customer, Setup Type, Custom Setup and Installing pages. Feature menus, disk-space checks and progress are real.",
+        summary: "A 2002-era installer wizard with Welcome, License, Customer, Setup Type, Custom Setup and Installing pages, feature menus, disk-space checks and progress.",
     },
     Example {
         name: "mail",
         title: "Bevel Mail",
-        summary: "A three-pane mail and news client with folder tree, message list, preview and compose window. Send and Receive, Find, Address Book and Options work on made-up messages.",
+        summary: "A three-pane mail and news client with folder tree, message list, preview, compose window, Send and Receive, Find, Address Book and Options.",
     },
     Example {
         name: "reports",
@@ -171,6 +171,16 @@ fn expected_scenes() -> Vec<String> {
     scenes
 }
 
+/// Every media picture the pages use: each scene, plus the equal top-left index cut-out of
+/// every example.
+fn expected_media_files() -> Vec<String> {
+    let mut files = expected_scenes();
+    for example in EXAMPLES {
+        files.push(format!("index/{}", example.name));
+    }
+    files
+}
+
 fn clear_media(media: &Path, names: Option<&[String]>) -> Result {
     fs::create_dir_all(media)?;
     match names {
@@ -187,13 +197,11 @@ fn clear_media(media: &Path, names: Option<&[String]>) -> Result {
         }
         Some(names) => {
             for name in names {
-                for suffix in ["png", "png2"] {
-                    let file = if suffix == "png" {
-                        media.join(format!("{name}.png"))
-                    } else {
-                        media.join(format!("{name}@2x.png"))
-                    };
-                    let _ = fs::remove_file(file);
+                for suffix in ["", "@2x"] {
+                    let _ = fs::remove_file(media.join(format!("{name}{suffix}.png")));
+                    if let Some(example) = name.strip_prefix("examples/") {
+                        let _ = fs::remove_file(media.join(format!("index/{example}{suffix}.png")));
+                    }
                 }
             }
         }
@@ -300,7 +308,20 @@ fn capture(args: &[String], root: &Path) -> Result {
     if !status.success() {
         return Err(format!("site capture failed (status {status})").into());
     }
-    let check_names = if names.is_empty() { all_scenes } else { names };
+    let check_names = if names.is_empty() {
+        expected_media_files()
+    } else {
+        names
+            .iter()
+            .flat_map(|name| {
+                let mut list = vec![name.clone()];
+                if let Some(example) = name.strip_prefix("examples/") {
+                    list.push(format!("index/{example}"));
+                }
+                list
+            })
+            .collect()
+    };
     let mut count = 0usize;
     for name in &check_names {
         for suffix in ["", "@2x"] {
@@ -330,7 +351,7 @@ fn build(root: &Path) -> Result {
     check_tool(&mut wasm_opt_probe, "wasm-opt (binaryen)", "WASM_OPT")?;
 
     let media = root.join(MEDIA_DIR);
-    for scene in expected_scenes() {
+    for scene in expected_media_files() {
         for suffix in ["", "@2x"] {
             let path = media.join(format!("{scene}{suffix}.png"));
             if !path.is_file() {
@@ -752,14 +773,42 @@ fn render_pages(root: &Path, stage: &Path, sizes: &BTreeMap<String, ProgramSizes
     let template = fs::read_to_string(site.join("index.html"))?;
     let hello_source = fs::read_to_string(root.join("examples/hello/src/main.rs"))?;
     let hello = sizes.get("hello").copied().ok_or("no hello wasm build")?;
+    let ide = sizes.get("ide").copied().ok_or("no ide wasm build")?;
+    let (hello_width, hello_height) = png_size(&stage.join("media/examples/hello.png"))?;
+    let (ide_width, ide_height) = png_size(&stage.join("media/examples/ide.png"))?;
     let mut html = template
         .replace("{{version}}", &html_escape(&version))
         .replace("{{hello_highlighted}}", &highlight_rust(&hello_source))
+        .replace("{{hello_width}}", &hello_width.to_string())
+        .replace("{{hello_height}}", &hello_height.to_string())
+        .replace(
+            "{{hello_canvas_width}}",
+            &(hello_width + LIVE_DESKTOP_MARGIN).to_string(),
+        )
+        .replace(
+            "{{hello_canvas_height}}",
+            &(hello_height + LIVE_DESKTOP_MARGIN).to_string(),
+        )
         .replace("{{hello_wasm_bytes}}", &hello.wasm.to_string())
         .replace("{{hello_js_bytes}}", &hello.js.to_string())
         .replace("{{hello_wasm_gz}}", &hello.wasm_gz.to_string())
         .replace("{{hello_js_gz}}", &hello.js_gz.to_string())
-        .replace("{{hello_size}}", &format_size(hello.transfer()));
+        .replace("{{hello_size}}", &format_size(hello.transfer()))
+        .replace("{{ide_width}}", &ide_width.to_string())
+        .replace("{{ide_height}}", &ide_height.to_string())
+        .replace(
+            "{{ide_canvas_width}}",
+            &(ide_width + LIVE_DESKTOP_MARGIN).to_string(),
+        )
+        .replace(
+            "{{ide_canvas_height}}",
+            &(ide_height + LIVE_DESKTOP_MARGIN).to_string(),
+        )
+        .replace("{{ide_wasm_bytes}}", &ide.wasm.to_string())
+        .replace("{{ide_js_bytes}}", &ide.js.to_string())
+        .replace("{{ide_wasm_gz}}", &ide.wasm_gz.to_string())
+        .replace("{{ide_js_gz}}", &ide.js_gz.to_string())
+        .replace("{{ide_size}}", &format_size(ide.transfer()));
     html = expand_images(&html, &site, stage, "")?;
     finish_template(&html, root, &site.join("index.html"))?;
     fs::write(stage.join("index.html"), html)?;
@@ -793,6 +842,14 @@ fn render_pages(root: &Path, stage: &Path, sizes: &BTreeMap<String, ProgramSizes
             .replace("{{summary}}", &html_escape(item.summary))
             .replace("{{width}}", &width.to_string())
             .replace("{{height}}", &height.to_string())
+            .replace(
+                "{{canvas_width}}",
+                &(width + LIVE_DESKTOP_MARGIN).to_string(),
+            )
+            .replace(
+                "{{canvas_height}}",
+                &(height + LIVE_DESKTOP_MARGIN).to_string(),
+            )
             .replace("{{size}}", &format_size(sizes.transfer()))
             .replace("{{wasm_bytes}}", &sizes.wasm.to_string())
             .replace("{{js_bytes}}", &sizes.js.to_string())
@@ -811,6 +868,10 @@ fn render_pages(root: &Path, stage: &Path, sizes: &BTreeMap<String, ProgramSizes
     Ok(())
 }
 
+/// Every live capture is rendered on a desktop 16 logical pixels wider and taller than the
+/// window, so the form sits at (8, 8); the page shifts it by -8 and clips to the window.
+const LIVE_DESKTOP_MARGIN: u32 = 16;
+
 fn examples_cards(stage: &Path, sizes: &BTreeMap<String, ProgramSizes>) -> Result<String> {
     let mut out = String::new();
     for item in EXAMPLES {
@@ -818,13 +879,13 @@ fn examples_cards(stage: &Path, sizes: &BTreeMap<String, ProgramSizes>) -> Resul
             .get(item.name)
             .copied()
             .ok_or_else(|| format!("no wasm build for {}", item.name))?;
-        let media_rel = format!("examples/{}", item.name);
+        let media_rel = format!("index/{}", item.name);
         let img = image_tag(
             stage,
             "../",
             &media_rel,
             &format!("{} screenshot", item.title),
-            true,
+            false,
         )?;
         let source_url = format!(
             "https://github.com/sorokya/bevel/blob/master/examples/{}/src/main.rs",
@@ -832,11 +893,11 @@ fn examples_cards(stage: &Path, sizes: &BTreeMap<String, ProgramSizes>) -> Resul
         );
         out.push_str(&format!(
             "      <article class=\"example\">\n\
-             \x20       <a class=\"example-picture\" href=\"{name}/\" aria-label=\"{title}: run in the browser\">{img}</a>\n\
+             \x20       <a class=\"example-picture\" href=\"{name}/\" aria-label=\"{title}: open the example\">{img}</a>\n\
              \x20       <div class=\"example-text\">\n\
              \x20         <h2><a href=\"{name}/\">{title}</a></h2>\n\
              \x20         <p>{summary}</p>\n\
-             \x20         <p class=\"links\"><a href=\"{name}/\">Run in the browser</a> <span class=\"size\">({size})</span> <span class=\"dot\">&middot;</span> <a href=\"{source}\">Source</a></p>\n\
+             \x20         <p class=\"links\"><a href=\"{name}/\">Open</a> <span class=\"size\">({size})</span> <span class=\"dot\">&middot;</span> <a href=\"{source}\">Source</a></p>\n\
              \x20       </div>\n\
              \x20     </article>\n",
             name = html_escape(item.name),
@@ -1641,13 +1702,26 @@ fn inspect_site(stage: &Path) -> Result<Report> {
         }
     }
 
-    // Every example has its own page, and every example program is loaded by a page.
+    // Every example has its own page, an equal 280x180 index cut-out, and its program is
+    // loaded by a page.
     for example in EXAMPLES {
         let page = stage.join("examples").join(example.name).join("index.html");
         if !page.is_file() {
             report
                 .errors
                 .push(format!("missing example page examples/{}/", example.name));
+        }
+        let index = stage.join(format!("media/index/{}.png", example.name));
+        match png_size(&index) {
+            Ok((280, 180)) => {}
+            Ok((w, h)) => report.errors.push(format!(
+                "{} is {w}x{h}, expected the 280x180 index cut-out",
+                index.display()
+            )),
+            Err(error) => report.errors.push(format!(
+                "missing index cut-out {}: {error}",
+                index.display()
+            )),
         }
         for file in [
             format!("program/{}/{}_bg.wasm", example.name, example.name),

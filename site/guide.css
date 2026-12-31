@@ -200,6 +200,20 @@ body {
 #mdbook-content h4 { font-size: 16px; margin: 18px 0 6px; }
 #mdbook-content a { color: var(--links); }
 #mdbook-content a:hover { text-decoration: underline; }
+#mdbook-content h1 a,
+#mdbook-content h2 a,
+#mdbook-content h3 a,
+#mdbook-content h4 a {
+  color: var(--guide-heading);
+  text-decoration: none;
+}
+#mdbook-content h1 a:hover,
+#mdbook-content h2 a:hover,
+#mdbook-content h3 a:hover,
+#mdbook-content h4 a:hover {
+  color: var(--guide-heading);
+  text-decoration: none;
+}
 #mdbook-content code {
   font-family: "Cascadia Mono", "DejaVu Sans Mono", "Liberation Mono", Consolas, monospace;
   font-size: 0.88em;
