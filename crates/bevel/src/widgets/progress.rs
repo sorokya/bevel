@@ -51,7 +51,7 @@ impl ProgressBar {
     /// ```no_run
     /// # use bevel::{ProgressBar, Ui};
     /// # fn build(ui: &mut Ui<()>) {
-    /// let bar = ui.form().add(ProgressBar::horizontal().range(0, 100));
+    /// let bar = ui.form().add(ProgressBar::horizontal().with_range(0, 100));
     /// ui[bar].set_position(40);
     /// # }
     /// ```

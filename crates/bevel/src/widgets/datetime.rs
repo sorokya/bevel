@@ -98,7 +98,7 @@ impl<M: 'static> MonthCalendar<M> {
     /// ```no_run
     /// # use bevel::{Date, MonthCalendar, Ui};
     /// # fn build(ui: &mut Ui<()>) {
-    /// ui.form().add(MonthCalendar::new().date(Date::new(2026, 12, 14)));
+    /// ui.form().add(MonthCalendar::new().with_date(Date::new(2026, 12, 14)));
     /// # }
     /// ```
     pub fn new() -> Self {

@@ -1768,7 +1768,7 @@ impl<M: 'static> Memo<M> {
     /// ui.form().add(
     ///     Memo::new("Notes")
     ///         .word_wrap(true)
-    ///         .scroll_bars(ScrollBars::Both)
+    ///         .with_scroll_bars(ScrollBars::Both)
     ///         .bounds(10, 10, 240, 120),
     /// );
     /// # }

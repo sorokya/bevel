@@ -352,7 +352,7 @@ impl<M: 'static> Grid<M> {
     /// ```no_run
     /// # use bevel::{Grid, GridColumn, Ui};
     /// # fn build(ui: &mut Ui<()>) {
-    /// let grid = ui.form().add(Grid::new().column(GridColumn::new("Name").width(160)));
+    /// let grid = ui.form().add(Grid::new().column(GridColumn::new("Name").with_width(160)));
     /// ui[grid].set_cells([vec!["readme.txt".into()]]);
     /// # }
     /// ```
