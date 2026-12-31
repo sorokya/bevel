@@ -160,8 +160,8 @@ fn a_new_message_takes_its_title_from_the_subject() {
     h.send(Msg::NewMessage);
     let form = h.app().compose.as_ref().expect("the compose window").form;
     assert_eq!(h.ui().form_caption(form), Some("New Message"));
-    h.send(Msg::ComposeSubject("M6 toolbar notes".to_owned()));
-    assert_eq!(h.ui().form_caption(form), Some("M6 toolbar notes"));
+    h.send(Msg::ComposeSubject("Toolbar notes".to_owned()));
+    assert_eq!(h.ui().form_caption(form), Some("Toolbar notes"));
     h.send(Msg::ComposeSubject(String::new()));
     assert_eq!(h.ui().form_caption(form), Some("New Message"));
 }
@@ -193,7 +193,7 @@ fn send_moves_the_message_to_sent_items_through_the_progress_dialog() {
     let compose = h.app().compose.as_ref().expect("the compose window");
     let (to, subject, body) = (compose.to, compose.subject, compose.body);
     h.ui()[to].set_text("priya@bevel.example");
-    h.ui()[subject].set_text("M6 toolbar notes");
+    h.ui()[subject].set_text("Toolbar notes");
     h.ui()[body].set_text("Priya,\n\nHere are the toolbar measurements.\n\nAlex");
     h.send(Msg::ComposeSend);
 
@@ -213,7 +213,7 @@ fn send_moves_the_message_to_sent_items_through_the_progress_dialog() {
         .app()
         .messages
         .iter()
-        .find(|message| message.subject == "M6 toolbar notes")
+        .find(|message| message.subject == "Toolbar notes")
         .expect("the sent message");
     assert_eq!(sent.folder, Folder::Sent);
 }

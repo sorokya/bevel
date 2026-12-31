@@ -383,8 +383,8 @@ at 17 ms debug (about 4.3 ms per keystroke).
 `bevel Classic Sans` (Liberation Sans, 8 pt 1-bit, 97,384 bytes) and `bevel Mono` (199,359
 bytes) for the default Classic-only build; `bevel-xp-sans.bvf` + `bevel-caption-sans.bvf`
 only with `theme-xp`; `bevel-vista-sans.bvf` + `bevel-ui-sans.bvf` + `bevel-mono-smooth.bvf`
-only with `theme-vista`. The Wine face stays in `assets/fonts/` for existing examples,
-snapshots and EO Studio and is never linked by `bevel-fonts`.
+only with `theme-vista`. The Wine face stays in `assets/fonts/` for bevel's own rendering
+tests and is never linked by `bevel-fonts`.
 
 `cargo xtask size --example hello`, Linux x86_64, unstripped release and `wasm-release` +
 `wasm-opt -Oz`:

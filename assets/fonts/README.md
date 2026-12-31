@@ -1,10 +1,11 @@
 # Fonts
 
-These fonts are **not part of the `bevel` crate** (which is MIT). The freely licensed faces
+These fonts are **not part of the `bevel` crate's MIT source**. The freely licensed faces
 (Apache-2.0 and OFL-1.1) live in the `bevel-fonts` workspace crate
 (`crates/bevel-fonts/fonts/`, published as `bevel-fonts`) and are embedded by `bevel`'s
-default `bundled-fonts` feature; the Wine face stays here for the workspace's snapshots,
-examples and EO Studio and is **never** part of `bevel-fonts`. The license texts are in
+default `bundled-fonts` feature; the Wine face stays here only for bevel's own tests
+(`crates/bevel/tests`), which compare rendering against real Windows pictures, and is
+**never** part of `bevel-fonts` or used by the examples. The license texts are in
 `crates/bevel-fonts/licenses/` (the Wine text remains in this directory). `assets/fonts/`
 holds only the Wine face, its license and this README; apps such as EO Studio depend on
 `bevel-fonts` for the free faces and license texts. Every face is licensed separately, as

@@ -26,9 +26,6 @@ use topic::{Doc, Layout, Style};
 #[path = "../../shared/app_icons.rs"]
 mod app_icons;
 
-const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
-const MONO_FILE: &str = "bevel-mono.bvf";
-
 /// The themes the viewer can wear. Classic is the default, so its first frame is the Classic
 /// snapshots.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,99 +50,6 @@ impl ThemeChoice {
             ThemeChoice::Xp => Theme::try_xp().expect("the embedded XP theme loads"),
             ThemeChoice::Vista => Theme::try_vista().expect("the embedded Vista theme loads"),
         }
-    }
-}
-
-/// Theme faces are not part of the MIT `bevel` crate (`assets/fonts/README.md`). Native builds
-/// read them from `crates/bevel-fonts/fonts`; the browser embeds them.
-#[cfg(not(target_arch = "wasm32"))]
-mod theme_fonts {
-    use std::path::PathBuf;
-
-    use bevel::Font;
-
-    pub const FAMILIES: [(&str, &str); 4] = [
-        ("bevel XP Sans", "bevel-xp-sans.bvf"),
-        ("bevel UI Sans", "bevel-ui-sans.bvf"),
-        ("bevel Vista UI Sans", "bevel-vista-sans.bvf"),
-        ("bevel Caption Sans", "bevel-caption-sans.bvf"),
-    ];
-
-    pub fn candidates(file: &str) -> Vec<PathBuf> {
-        let mut dirs = Vec::new();
-        if let Some(dir) = std::env::var_os("BEVEL_FONTS") {
-            dirs.push(PathBuf::from(dir));
-        }
-        dirs.push(PathBuf::from("crates/bevel-fonts/fonts"));
-        dirs.push(PathBuf::from(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../crates/bevel-fonts/fonts"
-        )));
-        if let Ok(exe) = std::env::current_exe()
-            && let Some(dir) = exe.parent()
-        {
-            dirs.push(dir.join("crates/bevel-fonts/fonts"));
-            dirs.push(dir.join("fonts"));
-        }
-        dirs.into_iter().map(|dir| dir.join(file)).collect()
-    }
-
-    pub fn load(file: &str) -> Option<Font> {
-        candidates(file).into_iter().find_map(|path| {
-            let bytes = std::fs::read(path).ok()?;
-            Font::from_bytes(&bytes).ok()
-        })
-    }
-
-    pub fn register<M: Send + 'static>(ui: &mut bevel::Ui<M>) -> Vec<&'static str> {
-        let mut missing = Vec::new();
-        for (family, file) in FAMILIES {
-            match load(file) {
-                Some(font) => ui.set_theme_font(family, font),
-                None => missing.push(family),
-            }
-        }
-        missing
-    }
-}
-
-#[cfg(target_arch = "wasm32")]
-mod theme_fonts {
-    use bevel::Font;
-
-    pub fn load(file: &str) -> Option<Font> {
-        let bytes: &[u8] = match file {
-            "bevel-xp-sans.bvf" => {
-                include_bytes!("../../../crates/bevel-fonts/fonts/bevel-xp-sans.bvf")
-            }
-            "bevel-ui-sans.bvf" => {
-                include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf")
-            }
-            "bevel-vista-sans.bvf" => {
-                include_bytes!("../../../crates/bevel-fonts/fonts/bevel-vista-sans.bvf")
-            }
-            "bevel-caption-sans.bvf" => {
-                include_bytes!("../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf")
-            }
-            "bevel-mono.bvf" => include_bytes!("../../../crates/bevel-fonts/fonts/bevel-mono.bvf"),
-            _ => return None,
-        };
-        Font::from_bytes(bytes).ok()
-    }
-
-    pub fn register<M: Send + 'static>(ui: &mut bevel::Ui<M>) -> Vec<&'static str> {
-        let families = [
-            ("bevel XP Sans", "bevel-xp-sans.bvf"),
-            ("bevel UI Sans", "bevel-ui-sans.bvf"),
-            ("bevel Vista UI Sans", "bevel-vista-sans.bvf"),
-            ("bevel Caption Sans", "bevel-caption-sans.bvf"),
-        ];
-        for (family, file) in families {
-            if let Some(font) = load(file) {
-                ui.set_theme_font(family, font);
-            }
-        }
-        Vec::new()
     }
 }
 
@@ -467,18 +371,11 @@ impl Application for HelpViewer {
     type Message = Msg;
 
     fn init(ui: &mut Ui<Msg>) -> Self {
-        ui.set_font(bevel::Font::from_bytes(FONT).expect("the bundled font is valid"));
-        let missing = theme_fonts::register(ui);
-        if !missing.is_empty() {
-            log::warn!(
-                "theme fonts not found ({}); falling back to MS Sans Serif",
-                missing.join(", ")
-            );
-        }
-        let mono = theme_fonts::load(MONO_FILE);
-        if mono.is_none() {
-            log::warn!("{MONO_FILE} not found; code blocks use the UI face");
-        }
+        let mono = ui
+            .font_families()
+            .into_iter()
+            .find(|family| family.name == "bevel Mono")
+            .map(|family| family.font);
         let theme = initial_theme();
         ui.set_theme(theme.build());
 
@@ -678,16 +575,13 @@ impl Application for HelpViewer {
         );
         let mut code_memos = Vec::new();
         for _ in 0..4 {
-            let mut memo = Memo::new("")
+            let memo = Memo::new("")
                 .bounds(8, 0, 100, 60)
                 .read_only(true)
                 .word_wrap(false)
                 .with_scroll_bars(ScrollBars::None)
                 .tab_stop(false)
                 .visible(false);
-            if let Some(font) = mono.clone() {
-                memo = memo.font(font);
-            }
             code_memos.push(form.add_to(topic_panel, memo));
         }
 

@@ -63,19 +63,15 @@ nothing while the frame is painted.
 
 There is no italic strike in bevel's pre-drawn `.bvf` faces, so italic runs are **synthesized**:
 the run is drawn in three clipped horizontal bands, the top shifted two pixels and the middle
-one. Block code is a real mono `Memo` (`bevel-mono.bvf`) positioned over the canvas, which is
+one. Block code is a real mono `Memo` (bevel Mono) positioned over the canvas, which is
 why code is monospace and selectable.
 
 ## Theme fonts
-
-bevel is MIT and ships no font data. This example enables `theme-xp` and `theme-vista` and loads
-the strikes from `crates/bevel-fonts/fonts/` (`bevel-xp-sans.bvf`, `bevel-ui-sans.bvf`,
-`bevel-vista-sans.bvf`, `bevel-caption-sans.bvf`, `bevel-mono.bvf`). Native builds search
-`$BEVEL_FONTS`, the current directory's `crates/bevel-fonts/fonts/`, the workspace's `crates/bevel-fonts/fonts/`, and
-the executable's `crates/bevel-fonts/fonts/` or `fonts/`; a missing family falls back to MS Sans Serif and
-is logged. The browser build embeds the same strikes. **Distribution:** shipping the app means
-shipping the strikes' licenses (Apache-2.0 for the XP face, OFL-1.1 for the Vista, caption and
-mono faces); see `assets/fonts/README.md`.
+bevel's default `bundled-fonts` feature embeds the free faces from `bevel-fonts`, so this
+example sets no fonts and carries no font-loading code. Classic uses bevel Classic Sans;
+XP and Vista use the theme's default faces and runtime theme switches bring the right
+face with them. The faces are Apache-2.0 and SIL OFL-1.1 with their license texts in
+`crates/bevel-fonts/`; see `assets/fonts/README.md` for provenance and rebuild commands.
 
 ## Tests
 

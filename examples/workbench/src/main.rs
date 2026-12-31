@@ -79,8 +79,6 @@ use glyphs::icon;
 #[path = "../../shared/app_icons.rs"]
 mod app_icons;
 
-const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
-
 /// The window's outer size. The snapshot harness and the browser test viewport match it.
 pub const WINDOW: (i32, i32) = (1120, 760);
 
@@ -945,7 +943,7 @@ pub struct Workbench {
     /// The toolbar band arrangement at the first layout.
     default_bands: Option<ToolBandLayout>,
     /// What the gutter last drew, for the harness: its first display line and row count.
-    /// The code editor's fixed-width face, when the app found it.
+    /// The code editor's fixed-width face from bevel's bundled faces.
     mono_font: Option<Font>,
     find: Option<FindDialog<Msg>>,
     replace: Option<FindDialog<Msg>>,
@@ -981,94 +979,6 @@ pub struct Workbench {
     server: server_explorer::ServerExplorer,
     /// The Macro Explorer tree and its sample macros.
     macro_explorer: macro_explorer::MacroExplorer,
-}
-
-/// The theme faces are not part of the MIT `bevel` crate. Native builds read the strikes
-/// from `crates/bevel-fonts/fonts`; the browser embeds them. See `README.md` for the license duty.
-#[cfg(not(target_arch = "wasm32"))]
-mod theme_fonts {
-    use std::path::PathBuf;
-
-    use bevel::Font;
-
-    pub const FAMILIES: [(&str, &str); 4] = [
-        ("bevel XP Sans", "bevel-xp-sans.bvf"),
-        ("bevel UI Sans", "bevel-ui-sans.bvf"),
-        ("bevel Vista UI Sans", "bevel-vista-sans.bvf"),
-        ("bevel Caption Sans", "bevel-caption-sans.bvf"),
-    ];
-
-    fn candidates(file: &str) -> Vec<PathBuf> {
-        let mut dirs = Vec::new();
-        if let Some(dir) = std::env::var_os("BEVEL_FONTS") {
-            dirs.push(PathBuf::from(dir));
-        }
-        dirs.push(PathBuf::from("crates/bevel-fonts/fonts"));
-        dirs.push(PathBuf::from(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../crates/bevel-fonts/fonts"
-        )));
-        if let Ok(exe) = std::env::current_exe()
-            && let Some(dir) = exe.parent()
-        {
-            dirs.push(dir.join("crates/bevel-fonts/fonts"));
-            dirs.push(dir.join("fonts"));
-        }
-        dirs.into_iter().map(|dir| dir.join(file)).collect()
-    }
-
-    pub fn register<M: Send + 'static>(ui: &mut bevel::Ui<M>) -> Vec<&'static str> {
-        let mut missing = Vec::new();
-        for (family, file) in FAMILIES {
-            let font = candidates(file).into_iter().find_map(|path| {
-                let bytes = std::fs::read(path).ok()?;
-                Font::from_bytes(&bytes).ok()
-            });
-            match font {
-                Some(font) => ui.set_theme_font(family, font),
-                None => missing.push(family),
-            }
-        }
-        missing
-    }
-
-    pub fn mono() -> Option<Font> {
-        candidates("bevel-mono.bvf").into_iter().find_map(|path| {
-            let bytes = std::fs::read(path).ok()?;
-            Font::from_bytes(&bytes).ok()
-        })
-    }
-}
-
-#[cfg(target_arch = "wasm32")]
-mod theme_fonts {
-    use bevel::Font;
-
-    const XP: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-xp-sans.bvf");
-    const UI: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf");
-    const VISTA: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-vista-sans.bvf");
-    const CAPTION: &[u8] =
-        include_bytes!("../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf");
-    const MONO: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-mono.bvf");
-
-    pub fn register<M: Send + 'static>(ui: &mut bevel::Ui<M>) -> Vec<&'static str> {
-        for (family, bytes) in [
-            ("bevel XP Sans", XP),
-            ("bevel UI Sans", UI),
-            ("bevel Vista UI Sans", VISTA),
-            ("bevel Caption Sans", CAPTION),
-        ] {
-            ui.set_theme_font(
-                family,
-                Font::from_bytes(bytes).expect("the bundled strike is valid"),
-            );
-        }
-        Vec::new()
-    }
-
-    pub fn mono() -> Option<Font> {
-        Font::from_bytes(MONO).ok()
-    }
 }
 
 fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
@@ -6062,16 +5972,11 @@ impl Application for Workbench {
     type Message = Msg;
 
     fn init(ui: &mut Ui<Msg>) -> Self {
-        ui.set_font(Font::from_bytes(FONT).expect("the bundled font is valid"));
-        let missing_fonts = theme_fonts::register(ui);
-        let mono = theme_fonts::mono();
-        if !missing_fonts.is_empty() {
-            log::warn!(
-                target: "workbench",
-                "theme fonts not found ({}); falling back to the classic UI face (crates/bevel-fonts/fonts)",
-                missing_fonts.join(", ")
-            );
-        }
+        let mono = ui
+            .font_families()
+            .into_iter()
+            .find(|family| family.name == "bevel Mono")
+            .map(|family| family.font);
         let theme = initial_theme();
         ui.set_theme(theme.build());
         let images = glyphs::images();

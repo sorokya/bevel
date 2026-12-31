@@ -10,7 +10,7 @@ mod glyphs;
 
 use bevel::{
     Align, Application, Bevel, BorderStyle, Button, Canvas, Color, ComboBox, ComboStyle,
-    DroppedFile, Edit, FindAction, FindDialog, FindDialogOptions, FindDirection, FindRequest, Font,
+    DroppedFile, Edit, FindAction, FindDialog, FindDialogOptions, FindDirection, FindRequest,
     FontChoice, FormId, Handle, Key, KeyEvent, Label, ListBox, LockKeys, Menu, MenuItem,
     ModalResult, MouseButton, MouseEvent, MouseKind, Panel, Point, RadioButton, Rect, Shortcut,
     Size, StatusBar, StatusPanel, Theme, ToolBar, ToolButton, Ui, find_next,
@@ -20,9 +20,6 @@ use editor::{
     MARGIN, PAGE_BORDER, Pos, RULER_HEIGHT, Selection, Style,
 };
 use glyphs::icon;
-
-/// The fallback face, embedded so the demo starts even without `crates/bevel-fonts/fonts` on disk.
-const UI_FONT: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf");
 
 /// The point sizes the format bar offers, from the Font dialog's small-size list.
 const SIZES: [u16; 14] = [8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 28, 32, 36];
@@ -1389,37 +1386,32 @@ impl Application for WriteApp {
     type Message = Msg;
 
     fn init(ui: &mut Ui<Msg>) -> Self {
-        let fallback = Font::from_bytes(UI_FONT).expect("the bundled face is valid");
-        ui.set_font(fallback.clone());
-        let families = [
-            ("bevel UI Sans", "bevel-ui-sans.bvf"),
-            ("bevel XP Sans", "bevel-xp-sans.bvf"),
-            ("bevel Caption Sans", "bevel-caption-sans.bvf"),
-            ("bevel Mono", "bevel-mono.bvf"),
-        ];
-        for (family, file) in families {
-            let font = theme_fonts::load(file).unwrap_or_else(|| fallback.clone());
-            ui.set_theme_font(family, font);
-        }
-        let all = ui.font_families();
-        let faces: Vec<Face> = [
-            "bevel UI Sans",
-            "bevel XP Sans",
-            "bevel Caption Sans",
-            "bevel Mono",
-        ]
-        .iter()
-        .map(|name| Face {
-            name: (*name).to_owned(),
-            font: all
-                .iter()
-                .find(|family| family.name == *name)
-                .map(|family| family.font.clone())
-                .unwrap_or_else(|| fallback.clone()),
-        })
-        .collect();
         let theme = initial_theme();
         ui.set_theme(theme.build());
+        let all = ui.font_families();
+        let fallback = ui.font().cloned().expect("bevel bundles the UI face");
+        let mut names = vec![
+            "bevel UI Sans".to_owned(),
+            "bevel XP Sans".to_owned(),
+            "bevel Caption Sans".to_owned(),
+            "bevel Mono".to_owned(),
+        ];
+        for family in &all {
+            if !names.contains(&family.name) {
+                names.push(family.name.clone());
+            }
+        }
+        let faces: Vec<Face> = names
+            .into_iter()
+            .map(|name| Face {
+                font: all
+                    .iter()
+                    .find(|family| family.name == name)
+                    .map(|family| family.font.clone())
+                    .unwrap_or_else(|| fallback.clone()),
+                name,
+            })
+            .collect();
         let default = Style::new(FACE_UI, 10);
         let doc = sample_document(default);
         let typing = doc.style_at(Pos::new(0, 0));
@@ -1813,63 +1805,6 @@ impl Application for WriteApp {
     }
 }
 
-/// Theme faces are not part of the MIT `bevel` crate (`assets/fonts/README.md`). Native
-/// builds read them from `crates/bevel-fonts/fonts`; the browser embeds them.
-#[cfg(not(target_arch = "wasm32"))]
-mod theme_fonts {
-    use std::path::PathBuf;
-
-    use bevel::Font;
-
-    pub fn candidates(file: &str) -> Vec<PathBuf> {
-        let mut dirs = Vec::new();
-        if let Some(dir) = std::env::var_os("BEVEL_FONTS") {
-            dirs.push(PathBuf::from(dir));
-        }
-        dirs.push(PathBuf::from("crates/bevel-fonts/fonts"));
-        dirs.push(PathBuf::from(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../crates/bevel-fonts/fonts"
-        )));
-        if let Ok(exe) = std::env::current_exe()
-            && let Some(dir) = exe.parent()
-        {
-            dirs.push(dir.join("crates/bevel-fonts/fonts"));
-            dirs.push(dir.join("fonts"));
-        }
-        dirs.into_iter().map(|dir| dir.join(file)).collect()
-    }
-
-    pub fn load(file: &str) -> Option<Font> {
-        candidates(file).into_iter().find_map(|path| {
-            let bytes = std::fs::read(path).ok()?;
-            Font::from_bytes(&bytes).ok()
-        })
-    }
-}
-
-#[cfg(target_arch = "wasm32")]
-mod theme_fonts {
-    use bevel::Font;
-
-    pub fn load(file: &str) -> Option<Font> {
-        let bytes: &[u8] = match file {
-            "bevel-ui-sans.bvf" => {
-                include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf")
-            }
-            "bevel-xp-sans.bvf" => {
-                include_bytes!("../../../crates/bevel-fonts/fonts/bevel-xp-sans.bvf")
-            }
-            "bevel-caption-sans.bvf" => {
-                include_bytes!("../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf")
-            }
-            "bevel-mono.bvf" => include_bytes!("../../../crates/bevel-fonts/fonts/bevel-mono.bvf"),
-            _ => return None,
-        };
-        Font::from_bytes(bytes).ok()
-    }
-}
-
 /// Which keys the page consumes. Everything else falls through to the form's global keys and
 /// the menu shortcuts, so Ctrl+S and the theme cycle still work while the text has focus.
 fn editor_key_message(event: &KeyEvent) -> Option<Msg> {
@@ -2079,6 +2014,7 @@ enum ToggleKind {
 
 fn format_toolbar(kind: ToggleKind) -> ToolBar<Msg> {
     let mut bar = ToolBar::new()
+        .transparent(true)
         .flat(true)
         .align(Align::None)
         .button_size(TOOL_BUTTON, 22)
@@ -2221,14 +2157,14 @@ fn sample_document(default: Style) -> Document {
     }
 
     let mut mixed = Document::paragraph(
-        "Try the ruler: drag a marker, click to add a tab stop, or use Format > Paragraph. Faces here: bevel UI Sans, bevel XP Sans and bevel-mono.bvf.",
+        "Try the ruler: drag a marker, click to add a tab stop, or use Format > Paragraph. Faces here: bevel UI Sans, bevel XP Sans and bevel Mono.",
         body,
     );
     style_part(&mut mixed, "bevel UI Sans", body.bold());
     style_part(&mut mixed, "bevel XP Sans", body.bold());
     style_part(
         &mut mixed,
-        "bevel-mono.bvf",
+        "bevel Mono",
         Style::new(FACE_MONO, 9).color(Color::rgb(0x404040)),
     );
     doc.push(mixed);

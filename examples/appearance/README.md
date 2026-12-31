@@ -26,17 +26,11 @@ default).
   in the read-only box so it can be selected and copied, and Save refreshes that box.
 
 ## Theme fonts
-
-bevel is MIT and ships no font data. This example enables `theme-xp` and `theme-vista` and
-loads `bevel-xp-sans.bvf`, `bevel-vista-sans.bvf`, `bevel-ui-sans.bvf` and
-`bevel-caption-sans.bvf` from
-`crates/bevel-fonts/fonts/` at startup (`$BEVEL_FONTS`, the current directory, the workspace tree, or
-beside the executable); a missing family falls back to MS Sans Serif with a status-line
-message. The browser build embeds them with `include_bytes!`.
-
-**Distribution:** anyone shipping this editor with the strikes must ship their licenses:
-Apache-2.0 for `bevel-xp-sans.bvf` and `bevel-vista-sans.bvf`, OFL-1.1 for
-`bevel-ui-sans.bvf` and `bevel-caption-sans.bvf`. See `assets/fonts/README.md`.
+bevel's default `bundled-fonts` feature embeds the free faces from `bevel-fonts`, so this
+example sets no fonts and carries no font-loading code. Classic uses bevel Classic Sans;
+XP and Vista use the theme's default faces and runtime theme switches bring the right
+face with them. The faces are Apache-2.0 and SIL OFL-1.1 with their license texts in
+`crates/bevel-fonts/`; see `assets/fonts/README.md` for provenance and rebuild commands.
 
 ## Tests
 

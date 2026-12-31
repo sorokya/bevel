@@ -23,8 +23,6 @@ use bevel::{
 
 use glyphs::{Banner, Option as OptionGlyph};
 
-const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
-
 /// The standard Windows Installer wizard window at 96 DPI: 503×385 outer pixels.
 const OUTER: (i32, i32) = (503, 385);
 /// The white banner's height on an interior page.
@@ -66,10 +64,10 @@ sample data chosen to exercise the dialog.
 
 4. Fonts and theme art
 
-The theme faces shipped with the examples are covered by their own licenses (Apache-2.0 and
-the SIL Open Font License); see assets/fonts/README.md. The XP and Vista theme art is drawn
-from original recipes in the bevel crate. No Microsoft, Borland or InstallShield bitmap, icon
-or logo is included.
+bevel embeds the free Classic, XP and Vista font faces under the Apache-2.0 and SIL Open Font
+License; their license texts ship with the crate. The XP and Vista theme art is drawn from
+original recipes in the bevel crate. No Microsoft, Borland or InstallShield bitmap, icon or
+logo is included.
 
 If you agree to these terms, choose \"I accept\" and click Next.";
 
@@ -114,94 +112,6 @@ fn client_size(theme: ThemeChoice) -> (i32, i32) {
         ThemeChoice::Classic => (OUTER.0 - 6, OUTER.1 - 3 - 18 - 1 - 3),
         ThemeChoice::Xp => (OUTER.0 - 6, OUTER.1 - 3 - 29 - 3),
         ThemeChoice::Vista => (OUTER.0 - 16, OUTER.1 - 8 - 28 - 8),
-    }
-}
-
-/// Theme faces are not part of the MIT `bevel` crate (`assets/fonts/README.md`). Native builds
-/// read them from `crates/bevel-fonts/fonts`; the browser embeds them.
-#[cfg(not(target_arch = "wasm32"))]
-mod theme_fonts {
-    use std::path::PathBuf;
-
-    use bevel::Font;
-
-    pub const FAMILIES: [(&str, &str); 4] = [
-        ("bevel XP Sans", "bevel-xp-sans.bvf"),
-        ("bevel UI Sans", "bevel-ui-sans.bvf"),
-        ("bevel Vista UI Sans", "bevel-vista-sans.bvf"),
-        ("bevel Caption Sans", "bevel-caption-sans.bvf"),
-    ];
-
-    pub fn load(file: &str) -> Option<Font> {
-        let mut dirs = Vec::new();
-        if let Some(dir) = std::env::var_os("BEVEL_FONTS") {
-            dirs.push(PathBuf::from(dir));
-        }
-        dirs.push(PathBuf::from("crates/bevel-fonts/fonts"));
-        dirs.push(PathBuf::from(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../crates/bevel-fonts/fonts"
-        )));
-        if let Ok(exe) = std::env::current_exe()
-            && let Some(dir) = exe.parent()
-        {
-            dirs.push(dir.join("crates/bevel-fonts/fonts"));
-            dirs.push(dir.join("fonts"));
-        }
-        dirs.into_iter().find_map(|dir| {
-            let bytes = std::fs::read(dir.join(file)).ok()?;
-            Font::from_bytes(&bytes).ok()
-        })
-    }
-
-    pub fn register<M: Send + 'static>(ui: &mut bevel::Ui<M>) -> Vec<&'static str> {
-        let mut missing = Vec::new();
-        for (family, file) in FAMILIES {
-            match load(file) {
-                Some(font) => ui.set_theme_font(family, font),
-                None => missing.push(family),
-            }
-        }
-        missing
-    }
-}
-
-#[cfg(target_arch = "wasm32")]
-mod theme_fonts {
-    use bevel::Font;
-
-    pub fn load(file: &str) -> Option<Font> {
-        let bytes: &[u8] = match file {
-            "bevel-xp-sans.bvf" => {
-                include_bytes!("../../../crates/bevel-fonts/fonts/bevel-xp-sans.bvf")
-            }
-            "bevel-ui-sans.bvf" => {
-                include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf")
-            }
-            "bevel-vista-sans.bvf" => {
-                include_bytes!("../../../crates/bevel-fonts/fonts/bevel-vista-sans.bvf")
-            }
-            "bevel-caption-sans.bvf" => {
-                include_bytes!("../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf")
-            }
-            _ => return None,
-        };
-        Font::from_bytes(bytes).ok()
-    }
-
-    pub fn register<M: Send + 'static>(ui: &mut bevel::Ui<M>) -> Vec<&'static str> {
-        let families = [
-            ("bevel XP Sans", "bevel-xp-sans.bvf"),
-            ("bevel UI Sans", "bevel-ui-sans.bvf"),
-            ("bevel Vista UI Sans", "bevel-vista-sans.bvf"),
-            ("bevel Caption Sans", "bevel-caption-sans.bvf"),
-        ];
-        for (family, file) in families {
-            if let Some(font) = load(file) {
-                ui.set_theme_font(family, font);
-            }
-        }
-        Vec::new()
     }
 }
 
@@ -432,7 +342,7 @@ fn initial_features() -> Vec<Feature> {
             key: "themes",
             name: "Themes and Fonts",
             size: 3,
-            description: "The Classic, XP and Vista theme data and the pre-drawn font strikes.",
+            description: "The Classic, XP and Vista theme data and the bundled free font faces.",
             state: FeatureState::Local,
             depth: 0,
             parent: None,
@@ -471,15 +381,6 @@ impl Application for Setup {
     type Message = Msg;
 
     fn init(ui: &mut Ui<Msg>) -> Self {
-        ui.set_font(bevel::Font::from_bytes(FONT).expect("the bundled font is valid"));
-        let missing = theme_fonts::register(ui);
-        if !missing.is_empty() {
-            log::warn!(
-                "theme fonts not found ({}); falling back to MS Sans Serif",
-                missing.join(", ")
-            );
-        }
-
         let theme = initial_theme();
         ui.set_theme(theme.build());
         // The feature drop-down carries 16×16 item icons; the flat 2002 command-bar menu

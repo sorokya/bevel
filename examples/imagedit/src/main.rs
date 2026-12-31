@@ -12,15 +12,13 @@ mod glyphs;
 
 use bevel::{
     Align, Application, BorderStyle, Button, Canvas, Color, Drawing, EdgeStyle, FileDialog,
-    FileDialogAction, FileDialogOptions, FileDialogResult, FileFilter, FileSystem, FileView, Font,
+    FileDialogAction, FileDialogOptions, FileDialogResult, FileFilter, FileSystem, FileView,
     FormId, Handle, Key, KeyEvent, Label, MemoryFileSystem, Menu, MenuItem, MessageButtons,
     MessageIcon, MouseButton, MouseEvent, MouseKind, Panel, RadioButton, ScrollBox, Shortcut,
     SpinEdit, StatusBar, StatusPanel, Theme, ToolBar, ToolButton, Ui,
 };
 use document::Bitmap;
 use glyphs::icon;
-
-const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
 
 /// The themes the editor can wear. Classic is the default.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,89 +43,6 @@ impl ThemeChoice {
             ThemeChoice::Xp => Theme::try_xp().expect("the embedded XP theme loads"),
             ThemeChoice::Vista => Theme::try_vista().expect("the embedded Vista theme loads"),
         }
-    }
-}
-
-/// Theme faces are not part of the MIT `bevel` crate (`assets/fonts/README.md`). Native builds
-/// read them from `crates/bevel-fonts/fonts`; the browser embeds them.
-#[cfg(not(target_arch = "wasm32"))]
-mod theme_fonts {
-    use std::path::PathBuf;
-
-    use bevel::Font;
-
-    pub const FAMILIES: [(&str, &str); 4] = [
-        ("bevel XP Sans", "bevel-xp-sans.bvf"),
-        ("bevel UI Sans", "bevel-ui-sans.bvf"),
-        ("bevel Vista UI Sans", "bevel-vista-sans.bvf"),
-        ("bevel Caption Sans", "bevel-caption-sans.bvf"),
-    ];
-
-    fn candidates(file: &str) -> Vec<PathBuf> {
-        let mut dirs = Vec::new();
-        if let Some(dir) = std::env::var_os("BEVEL_FONTS") {
-            dirs.push(PathBuf::from(dir));
-        }
-        dirs.push(PathBuf::from("crates/bevel-fonts/fonts"));
-        dirs.push(PathBuf::from(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../crates/bevel-fonts/fonts"
-        )));
-        if let Ok(exe) = std::env::current_exe()
-            && let Some(dir) = exe.parent()
-        {
-            dirs.push(dir.join("crates/bevel-fonts/fonts"));
-            dirs.push(dir.join("fonts"));
-        }
-        dirs.into_iter().map(|dir| dir.join(file)).collect()
-    }
-
-    pub fn register<M: Send + 'static>(ui: &mut bevel::Ui<M>) -> Vec<&'static str> {
-        let mut missing = Vec::new();
-        for (family, file) in FAMILIES {
-            let font = candidates(file).into_iter().find_map(|path| {
-                let bytes = std::fs::read(path).ok()?;
-                Font::from_bytes(&bytes).ok()
-            });
-            match font {
-                Some(font) => ui.set_theme_font(family, font),
-                None => missing.push(family),
-            }
-        }
-        missing
-    }
-}
-
-#[cfg(target_arch = "wasm32")]
-mod theme_fonts {
-    use bevel::Font;
-
-    pub fn register<M: Send + 'static>(ui: &mut bevel::Ui<M>) -> Vec<&'static str> {
-        let families = [
-            (
-                "bevel XP Sans",
-                &include_bytes!("../../../crates/bevel-fonts/fonts/bevel-xp-sans.bvf")[..],
-            ),
-            (
-                "bevel UI Sans",
-                &include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf")[..],
-            ),
-            (
-                "bevel Vista UI Sans",
-                &include_bytes!("../../../crates/bevel-fonts/fonts/bevel-vista-sans.bvf")[..],
-            ),
-            (
-                "bevel Caption Sans",
-                &include_bytes!("../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf")[..],
-            ),
-        ];
-        for (family, bytes) in families {
-            ui.set_theme_font(
-                family,
-                Font::from_bytes(bytes).expect("an embedded theme strike is valid"),
-            );
-        }
-        Vec::new()
     }
 }
 
@@ -590,14 +505,6 @@ impl Application for ImageEditor {
     type Message = Msg;
 
     fn init(ui: &mut Ui<Msg>) -> Self {
-        ui.set_font(Font::from_bytes(FONT).expect("the bundled font is valid"));
-        let missing_fonts = theme_fonts::register(ui);
-        if !missing_fonts.is_empty() {
-            log::warn!(
-                "theme fonts not found ({}); falling back to MS Sans Serif",
-                missing_fonts.join(", ")
-            );
-        }
         let theme = initial_theme();
         ui.set_theme(theme.build());
         let images = glyphs::images();
@@ -738,9 +645,6 @@ impl Application for ImageEditor {
             size_form: None,
             theme,
         };
-        if !missing_fonts.is_empty() {
-            app.message = format!("Fonts missing: {}", missing_fonts.join(", "));
-        }
         app.redraw_all(ui);
         app.sync(ui);
         if theme != ThemeChoice::Classic {

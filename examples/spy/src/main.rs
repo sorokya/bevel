@@ -12,19 +12,16 @@ use std::time::Duration;
 
 use bevel::{
     Align, Application, Bevel, BorderStyle, Button, Canvas, CheckBox, Color, Drawing, EdgeStyle,
-    Edit, Font, FormId, Handle, Key, Label, ListBox, Memo, Menu, MenuItem, MessageButtons,
-    MessageIcon, Modifiers, MouseButton, MouseEvent, MouseKind, NodeId, PageControl, Panel, Point,
-    RadioButton, Rect, ScrollBars, Shortcut, Size, StatusBar, StatusPanel, TabSheet, Theme,
-    TimerId, ToolBar, ToolButton, TreeNode, TreeView, Ui,
+    Edit, FormId, Handle, Key, Label, ListBox, Memo, Menu, MenuItem, MessageButtons, MessageIcon,
+    Modifiers, MouseButton, MouseEvent, MouseKind, NodeId, PageControl, Panel, Point, RadioButton,
+    Rect, ScrollBars, Shortcut, Size, StatusBar, StatusPanel, TabSheet, Theme, TimerId, ToolBar,
+    ToolButton, TreeNode, TreeView, Ui,
 };
 use glyphs::icon;
 use model::{DesktopModel, EDITOR_FRAME, FakeWindow, LogEntry, MessageGenerator, MessageGroup};
 
 #[path = "../../shared/app_icons.rs"]
 mod app_icons;
-
-const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
-const MONO_FILE: &str = "bevel-mono.bvf";
 
 /// The client size the window asks for; the harness and the browser use the frame around it.
 pub const CLIENT_SIZE: (i32, i32) = (960, 600);
@@ -95,97 +92,6 @@ impl ThemeChoice {
             ThemeChoice::Xp => Theme::try_xp().expect("the embedded XP theme loads"),
             ThemeChoice::Vista => Theme::try_vista().expect("the embedded Vista theme loads"),
         }
-    }
-}
-
-/// Theme faces are not part of the MIT `bevel` crate (`assets/fonts/README.md`).
-#[cfg(not(target_arch = "wasm32"))]
-mod theme_fonts {
-    use std::path::PathBuf;
-
-    use bevel::Font;
-
-    pub const FAMILIES: [(&str, &str); 4] = [
-        ("bevel XP Sans", "bevel-xp-sans.bvf"),
-        ("bevel UI Sans", "bevel-ui-sans.bvf"),
-        ("bevel Vista UI Sans", "bevel-vista-sans.bvf"),
-        ("bevel Caption Sans", "bevel-caption-sans.bvf"),
-    ];
-
-    fn candidates(file: &str) -> Vec<PathBuf> {
-        let mut dirs = Vec::new();
-        if let Some(dir) = std::env::var_os("BEVEL_FONTS") {
-            dirs.push(PathBuf::from(dir));
-        }
-        dirs.push(PathBuf::from("crates/bevel-fonts/fonts"));
-        dirs.push(PathBuf::from(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../crates/bevel-fonts/fonts"
-        )));
-        if let Ok(exe) = std::env::current_exe()
-            && let Some(dir) = exe.parent()
-        {
-            dirs.push(dir.join("crates/bevel-fonts/fonts"));
-            dirs.push(dir.join("fonts"));
-        }
-        dirs.into_iter().map(|dir| dir.join(file)).collect()
-    }
-
-    pub fn load(file: &str) -> Option<Font> {
-        candidates(file).into_iter().find_map(|path| {
-            let bytes = std::fs::read(path).ok()?;
-            Font::from_bytes(&bytes).ok()
-        })
-    }
-
-    pub fn register<M: Send + 'static>(ui: &mut bevel::Ui<M>) -> Vec<&'static str> {
-        let mut missing = Vec::new();
-        for (family, file) in FAMILIES {
-            match load(file) {
-                Some(font) => ui.set_theme_font(family, font),
-                None => missing.push(family),
-            }
-        }
-        missing
-    }
-}
-
-#[cfg(target_arch = "wasm32")]
-mod theme_fonts {
-    use bevel::Font;
-
-    pub fn load(file: &str) -> Option<Font> {
-        let bytes: &[u8] = match file {
-            "bevel-xp-sans.bvf" => {
-                include_bytes!("../../../crates/bevel-fonts/fonts/bevel-xp-sans.bvf")
-            }
-            "bevel-ui-sans.bvf" => {
-                include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf")
-            }
-            "bevel-vista-sans.bvf" => {
-                include_bytes!("../../../crates/bevel-fonts/fonts/bevel-vista-sans.bvf")
-            }
-            "bevel-caption-sans.bvf" => {
-                include_bytes!("../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf")
-            }
-            "bevel-mono.bvf" => include_bytes!("../../../crates/bevel-fonts/fonts/bevel-mono.bvf"),
-            _ => return None,
-        };
-        Font::from_bytes(bytes).ok()
-    }
-
-    pub fn register<M: Send + 'static>(ui: &mut bevel::Ui<M>) -> Vec<&'static str> {
-        for (family, file) in [
-            ("bevel XP Sans", "bevel-xp-sans.bvf"),
-            ("bevel UI Sans", "bevel-ui-sans.bvf"),
-            ("bevel Vista UI Sans", "bevel-vista-sans.bvf"),
-            ("bevel Caption Sans", "bevel-caption-sans.bvf"),
-        ] {
-            if let Some(font) = load(file) {
-                ui.set_theme_font(family, font);
-            }
-        }
-        Vec::new()
     }
 }
 
@@ -351,18 +257,6 @@ impl Application for Spy {
     type Message = Msg;
 
     fn init(ui: &mut Ui<Msg>) -> Self {
-        ui.set_font(Font::from_bytes(FONT).expect("the bundled font is valid"));
-        let missing = theme_fonts::register(ui);
-        if !missing.is_empty() {
-            log::warn!(
-                "theme fonts not found ({}); falling back to MS Sans Serif",
-                missing.join(", ")
-            );
-        }
-        let mono = theme_fonts::load(MONO_FILE);
-        if mono.is_none() {
-            log::warn!("{MONO_FILE} not found; the message log uses the UI face");
-        }
         let theme = initial_theme();
         ui.set_theme(theme.build());
 
@@ -913,16 +807,13 @@ impl Spy {
                 Content::Tree(tree)
             }
             ChildKind::Messages => {
-                let mut memo = Memo::new("")
+                let memo = Memo::new("")
                     .align(Align::Client)
                     .read_only(true)
                     .window_background(true)
                     .with_scroll_bars(ScrollBars::Both)
                     .word_wrap(false)
                     .line_numbers(self.output_line_numbers);
-                if let Some(font) = theme_fonts::load(MONO_FILE) {
-                    memo = memo.font(font);
-                }
                 let log = ui.add(panel, memo);
                 Content::Log(log)
             }
