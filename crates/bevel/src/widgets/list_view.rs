@@ -376,7 +376,7 @@ impl<M: 'static> ListView<M> {
     /// # fn build(ui: &mut Ui<()>) {
     /// ui.form().add(
     ///     ListView::new()
-    ///         .column(Column::new("Name").width(160))
+    ///         .column(Column::new("Name").with_width(160))
     ///         .column(Column::new("Size"))
     ///         .items([ListItem::new("readme.txt").subitem("1 KB")]),
     /// );

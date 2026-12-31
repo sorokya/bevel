@@ -41,7 +41,7 @@ impl<M: 'static> ScrollBar<M> {
     /// ```no_run
     /// # use bevel::{ScrollBar, Ui};
     /// # fn build(ui: &mut Ui<()>) {
-    /// ui.form().add(ScrollBar::vertical().range(0, 500).position(0));
+    /// ui.form().add(ScrollBar::vertical().range(500, 50).with_position(0));
     /// # }
     /// ```
     pub fn vertical() -> Self {

@@ -691,7 +691,7 @@ mod tests {
 
         fn init(ui: &mut Ui<()>) -> Self {
             ui.set_theme(theme());
-            let mut form = ui.form().caption("Parts").position(4, 4).size(100, 100);
+            let mut form = ui.form().caption("").position(4, 4).size(100, 100);
             form.add(PartView::new(Rect::new(10, 10, 70, 60)));
             Parts
         }

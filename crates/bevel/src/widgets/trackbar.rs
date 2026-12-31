@@ -99,7 +99,7 @@ impl<M: 'static> TrackBar<M> {
     /// ```no_run
     /// # use bevel::{TrackBar, Ui};
     /// # fn build(ui: &mut Ui<()>) {
-    /// ui.form().add(TrackBar::horizontal().range(0, 100).position(50));
+    /// ui.form().add(TrackBar::horizontal().with_range(0, 100).with_position(50));
     /// # }
     /// ```
     pub fn horizontal() -> Self {

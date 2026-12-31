@@ -63,8 +63,6 @@ pub enum TooltipImagePosition {
 
 /// The content of a tooltip: text lines with an optional picture.
 ///
-/// The content of a tooltip: text lines with an optional picture.
-///
 /// A widget's plain hint is a text-only tooltip; give a widget
 /// [`tooltip`](crate::widgets::Label::tooltip) (or a tree node / list row its own) for a rich one:
 ///
@@ -73,7 +71,7 @@ pub enum TooltipImagePosition {
 /// # fn content(icon: Image) {
 /// let tip = Tooltip::new("readme.txt")
 ///     .line("1 KB · Text Document")
-///     .image(icon)
+///     .with_image(icon)
 ///     .image_position(TooltipImagePosition::Left);
 /// # let _ = tip;
 /// # }
