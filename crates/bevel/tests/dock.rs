@@ -2262,7 +2262,7 @@ fn reset_flyout_panes(h: &mut Harness<FlyoutPanesApp>) {
     let host = h.app().host;
     let form = h.ui().form_of(host).expect("the host has a form");
     h.ui()
-        .set_form_size(form, FLYOUT_PANES_WIDTH, FLYOUT_PANES_HEIGHT);
+        .set_form_bounds(form, 0, 0, FLYOUT_PANES_WIDTH, FLYOUT_PANES_HEIGHT);
     for side in FLYOUT_PANES_SIDES {
         let id = flyout_side_id(side);
         let panel = h.app().panel(side);
@@ -2344,7 +2344,8 @@ fn pinned_panes_do_not_draw_over_an_open_flyout() {
                     // origins.
                     let form = h.ui().form_of(host).expect("the host has a form");
                     let width = FLYOUT_PANES_WIDTH - host_rect.width + docked_rect.width;
-                    h.ui().set_form_size(form, width, FLYOUT_PANES_HEIGHT);
+                    h.ui()
+                        .set_form_bounds(form, 0, 0, width, FLYOUT_PANES_HEIGHT);
                     h.paint();
                 }
                 let (plain_image, plain_rect) = hover_flyout(&mut h, side);

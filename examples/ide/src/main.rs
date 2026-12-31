@@ -4604,7 +4604,7 @@ impl Ide {
             DesignSurface::new()
                 .auto_size(true)
                 .form_caption("DataModule2")
-                .form_size(280, 160)
+                .form_bounds(280, 160)
                 .with_grid(Some(8))
                 .snap(true)
                 .guides(false)
@@ -4645,7 +4645,7 @@ impl Ide {
             DesignSurface::new()
                 .auto_size(true)
                 .form_caption(caption.clone())
-                .form_size(560, 360)
+                .form_bounds(560, 360)
                 .with_grid(Some(8))
                 .snap(true)
                 .guides(false)
@@ -4794,7 +4794,7 @@ impl Ide {
             items.push(item);
         }
         ui[self.surface].set_form_caption(form.display_caption());
-        ui[self.surface].set_form_size(form.width, form.height);
+        ui[self.surface].set_form_bounds(form.width, form.height);
         ui[self.surface].set_form_color(Some(form.color));
         ui[self.surface].set_items(items);
         if self
@@ -4814,7 +4814,7 @@ impl Ide {
         self.sync_selection(ui);
         if let Some(kind) = self.pending {
             let size = Component::default_size(kind);
-            ui[self.surface].set_creation_size(size.width, size.height);
+            ui[self.surface].set_creation_bounds(size.width, size.height);
         }
         ui[self.surface].set_creating(self.pending.is_some());
     }
@@ -5834,7 +5834,7 @@ impl Application for Ide {
             DesignSurface::new()
                 .auto_size(true)
                 .form_caption("Form1")
-                .form_size(420, 220)
+                .form_bounds(420, 220)
                 .with_grid(Some(8))
                 .snap(true)
                 .guides(false)

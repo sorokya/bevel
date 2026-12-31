@@ -2958,7 +2958,7 @@ fn a_palette_hint_reaches_the_tooltip() {
 fn palette_scroll_arrows_at_a_narrow_width() {
     let mut h = harness();
     let (form, palette) = (h.app().form, h.app().palette);
-    h.ui().set_form_size(form, 300, 600);
+    h.ui().set_form_bounds(form, 0, 0, 300, 600);
     h.render();
     let rect = h.widget_rect(palette).expect("the palette is laid out");
     assert!(rect.width < 300);
@@ -2979,7 +2979,7 @@ fn palette_scroll_arrows_at_a_narrow_width() {
 fn palette_tab_arrows_at_a_width_the_strip_fits() {
     let mut h = harness();
     let (form, palette) = (h.app().form, h.app().palette);
-    h.ui().set_form_size(form, 400, 600);
+    h.ui().set_form_bounds(form, 0, 0, 400, 600);
     h.render();
     let rect = h.widget_rect(palette).expect("the palette is laid out");
     // The strip fits (no strip arrows), so the tab row scrolls alone.
@@ -2996,7 +2996,7 @@ fn palette_tab_arrows_at_a_width_the_strip_fits() {
 fn palette_rows_wrap_and_hide_from_the_menu() {
     let mut h = harness();
     let (form, palette) = (h.app().form, h.app().palette);
-    h.ui().set_form_size(form, 300, 600);
+    h.ui().set_form_bounds(form, 0, 0, 300, 600);
     let mut layout = h.ui()[palette].layout();
     layout.rows = 2;
     h.send(Msg::PaletteLayoutChanged(layout.clone()));

@@ -346,6 +346,8 @@ pub struct ComponentPalette<M> {
     rows: i32,
     auto_rows: bool,
     show_hints: bool,
+    /// The arrangement first shown, for [`reset_layout`](Self::reset_layout).
+    initial: Option<PaletteLayout>,
     hovered: Option<Hit>,
     pressed: Option<Hit>,
     focused: bool,
@@ -389,6 +391,7 @@ impl<M: 'static> ComponentPalette<M> {
             rows: 1,
             auto_rows: true,
             show_hints: true,
+            initial: None,
             hovered: None,
             pressed: None,
             focused: false,
@@ -701,8 +704,13 @@ impl<M: 'static> ComponentPalette<M> {
         }
     }
 
-    /// Applies a saved arrangement without sending messages.
-    pub fn set_layout(&mut self, layout: &PaletteLayout) {
+    /// Applies a saved arrangement without sending messages. Returns whether anything
+    /// changed.
+    pub fn apply_layout(&mut self, layout: &PaletteLayout) -> bool {
+        if self.initial.is_none() {
+            self.initial = Some(self.layout());
+        }
+        let before = self.layout();
         self.pages = layout.pages.clone();
         self.rows = layout.rows.clamp(1, 8);
         self.auto_rows = false;
@@ -714,6 +722,15 @@ impl<M: 'static> ComponentPalette<M> {
         self.first = 0;
         self.cursor = None;
         self.sync_tabs();
+        self.layout() != before
+    }
+
+    /// Restores the arrangement the palette first had. Returns whether anything changed.
+    pub fn reset_layout(&mut self) -> bool {
+        let Some(initial) = self.initial.clone() else {
+            return false;
+        };
+        self.apply_layout(&initial)
     }
 
     fn visible_pages(&self) -> Vec<usize> {
@@ -1594,7 +1611,7 @@ mod tests {
         let mut layout = p.layout();
         assert!(layout.hide_component(0, 1, true));
         assert!(layout.hide_page(1, true));
-        p.set_layout(&layout);
+        assert!(p.apply_layout(&layout));
         assert_eq!(p.tabs.captions, vec!["Page 0".to_owned()]);
         assert_eq!(p.selected_index(), 0);
         assert_eq!(p.visible_items().len(), 2);

@@ -172,7 +172,7 @@ impl Application for ReviewApp {
             DesignSurface::new()
                 .bounds(10, 10, 470, 340)
                 .bare(true)
-                .form_size(100, 75)
+                .form_bounds(100, 75)
                 .background(picture_background())
                 .with_zoom(4)
                 .on_event(|_| ()),

@@ -530,8 +530,10 @@ impl<M: 'static> ToolBand<M> {
     }
 
     /// Applies a saved arrangement silently. Floating bands are moved to tool windows and
-    /// docked bands back, once the UI processes the queued actions.
-    pub fn apply_layout(&mut self, layout: &ToolBandLayout) {
+    /// docked bands back, once the UI processes the queued actions. Returns whether
+    /// anything changed.
+    pub fn apply_layout(&mut self, layout: &ToolBandLayout) -> bool {
+        let before = self.layout();
         for entry in &layout.bands {
             let Some(band) = self.bands.iter_mut().find(|band| band.band_id == entry.id) else {
                 continue;
@@ -559,17 +561,18 @@ impl<M: 'static> ToolBand<M> {
                 }
             }
         }
+        self.layout() != before
     }
 
     /// Restores the arrangement at the first layout. Silent, but floating bands return to
-    /// their rows asynchronously.
-    pub fn reset_layout(&mut self) {
+    /// their rows asynchronously. Returns whether anything changed.
+    pub fn reset_layout(&mut self) -> bool {
         let layout = self.initial.clone().unwrap_or_else(|| self.layout());
         let mut reset = layout;
         for band in &mut reset.bands {
             band.floating = None;
         }
-        self.apply_layout(&reset);
+        self.apply_layout(&reset)
     }
 
     pub(crate) fn set_band_visible_by_widget(&mut self, band: WidgetId, visible: bool) {

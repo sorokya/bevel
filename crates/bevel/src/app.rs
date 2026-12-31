@@ -650,11 +650,14 @@ impl<M: Send + 'static> Ui<M> {
         }
     }
 
-    /// Resizes a form's outer rectangle and lays it out again, as a window resize does.
-    pub fn set_form_size(&mut self, form: FormId, width: i32, height: i32) {
-        let size = Size::new(width.max(80), height.max(60));
+    /// Moves and resizes a form's outer rectangle and lays it out again, as a window
+    /// move/resize does.
+    pub fn set_form_bounds(&mut self, form: FormId, x: i32, y: i32, width: i32, height: i32) {
+        let bounds =
+            Rect::from_origin_size(Point::new(x, y), Size::new(width.max(80), height.max(60)));
         if let Some(f) = self.forms.get_mut(form) {
-            f.bounds = Rect::from_origin_size(f.bounds.origin(), size);
+            f.bounds = bounds;
+            f.positioned = true;
             self.invalidate(form);
             self.dirty = true;
         }
@@ -2044,10 +2047,10 @@ impl<M: Send + 'static> Ui<M> {
         &mut self,
         host: Handle<crate::DockHost<M>>,
         layout: &crate::DockLayout,
-    ) {
-        self.with_dock(host, |host| {
-            host.apply_layout(layout);
-        });
+    ) -> bool {
+        let changed = self
+            .with_dock(host, |host| host.apply_layout(layout))
+            .unwrap_or(false);
         let flags = self
             .widgets
             .get(host.id)
@@ -2064,6 +2067,7 @@ impl<M: Send + 'static> Ui<M> {
                 }
             }
         }
+        changed
     }
 
     /// The host's arrangement as RON (see [`DockLayout::save`](crate::DockLayout::save)).
@@ -2071,11 +2075,11 @@ impl<M: Send + 'static> Ui<M> {
         self.dock_layout(host).map(|layout| layout.save())
     }
 
-    /// Restores the arrangement at the host's first layout. Silent.
-    pub fn reset_dock_layout(&mut self, host: Handle<crate::DockHost<M>>) {
-        self.with_dock(host, |host| {
-            host.reset_layout();
-        });
+    /// Restores the arrangement at the host's first layout. Silent. Returns whether
+    /// anything changed.
+    pub fn reset_dock_layout(&mut self, host: Handle<crate::DockHost<M>>) -> bool {
+        self.with_dock(host, |host| host.reset_layout())
+            .unwrap_or(false)
     }
 
     /// The band host's current arrangement.
@@ -2087,18 +2091,19 @@ impl<M: Send + 'static> Ui<M> {
         downcast_ref::<M, crate::ToolBand<M>>(&*entry.widget).map(crate::ToolBand::layout)
     }
 
-    /// Applies a saved band arrangement. Silent.
+    /// Applies a saved band arrangement. Silent. Returns whether anything changed.
     pub fn apply_tool_band_layout(
         &mut self,
         host: Handle<crate::ToolBand<M>>,
         layout: &crate::ToolBandLayout,
-    ) {
+    ) -> bool {
         let form = self.widgets.get(host.id).map(|entry| entry.form);
         let Some(entry) = self.widgets.get_mut(host.id) else {
-            return;
+            return false;
         };
+        let mut changed = false;
         if let Some(host) = downcast_mut::<M, crate::ToolBand<M>>(&mut *entry.widget) {
-            host.apply_layout(layout);
+            changed = host.apply_layout(layout);
         }
         // Push the saved flags into the toolbars (the host cannot see their buttons).
         for saved in &layout.bands {
@@ -2125,6 +2130,7 @@ impl<M: Send + 'static> Ui<M> {
         if let Some(form) = form {
             self.invalidate(form);
         }
+        changed
     }
 
     /// The band host's arrangement as RON.
@@ -2132,18 +2138,19 @@ impl<M: Send + 'static> Ui<M> {
         self.tool_band_layout(host).map(|layout| layout.save())
     }
 
-    /// Restores the band arrangement at the host's first layout. Silent.
-    pub fn reset_tool_band_layout(&mut self, host: Handle<crate::ToolBand<M>>) {
+    /// Restores the band arrangement at the host's first layout. Silent. Returns whether
+    /// anything changed.
+    pub fn reset_tool_band_layout(&mut self, host: Handle<crate::ToolBand<M>>) -> bool {
         let form = self.widgets.get(host.id).map(|entry| entry.form);
         let Some(entry) = self.widgets.get_mut(host.id) else {
-            return;
+            return false;
         };
-        if let Some(host) = downcast_mut::<M, crate::ToolBand<M>>(&mut *entry.widget) {
-            host.reset_layout();
-        }
+        let changed = downcast_mut::<M, crate::ToolBand<M>>(&mut *entry.widget)
+            .is_some_and(crate::ToolBand::reset_layout);
         if let Some(form) = form {
             self.invalidate(form);
         }
+        changed
     }
 
     /// Shows or hides a band and keeps the host's layout in step.
@@ -2223,22 +2230,37 @@ impl<M: Send + 'static> Ui<M> {
         downcast_ref::<M, crate::ComponentPalette<M>>(&*entry.widget).map(|p| p.layout())
     }
 
-    /// Applies a saved palette arrangement. Silent.
+    /// Applies a saved palette arrangement. Silent. Returns whether anything changed.
     pub fn apply_palette_layout(
         &mut self,
         palette: Handle<crate::ComponentPalette<M>>,
         layout: &crate::PaletteLayout,
-    ) {
+    ) -> bool {
         let form = self.widgets.get(palette.id).map(|entry| entry.form);
         let Some(entry) = self.widgets.get_mut(palette.id) else {
-            return;
+            return false;
         };
-        if let Some(palette) = downcast_mut::<M, crate::ComponentPalette<M>>(&mut *entry.widget) {
-            palette.set_layout(layout);
-        }
+        let changed = downcast_mut::<M, crate::ComponentPalette<M>>(&mut *entry.widget)
+            .is_some_and(|palette| palette.apply_layout(layout));
         if let Some(form) = form {
             self.invalidate(form);
         }
+        changed
+    }
+
+    /// Restores the palette arrangement it first had. Silent. Returns whether anything
+    /// changed.
+    pub fn reset_palette_layout(&mut self, palette: Handle<crate::ComponentPalette<M>>) -> bool {
+        let form = self.widgets.get(palette.id).map(|entry| entry.form);
+        let Some(entry) = self.widgets.get_mut(palette.id) else {
+            return false;
+        };
+        let changed = downcast_mut::<M, crate::ComponentPalette<M>>(&mut *entry.widget)
+            .is_some_and(crate::ComponentPalette::reset_layout);
+        if let Some(form) = form {
+            self.invalidate(form);
+        }
+        changed
     }
 
     /// The palette's arrangement as RON (see [`PaletteLayout::save`](crate::PaletteLayout::save)).
@@ -3056,7 +3078,11 @@ impl<M: Send + 'static> Ui<M> {
     /// bounds laid out inside it.
     pub fn set_form_client_size(&mut self, form: FormId, width: i32, height: i32) {
         let (outer_w, outer_h) = self.outer_size_for_client(form, width, height);
-        self.set_form_size(form, outer_w, outer_h);
+        let origin = self
+            .forms
+            .get(form)
+            .map_or(Point::default(), |f| f.bounds.origin());
+        self.set_form_bounds(form, origin.x, origin.y, outer_w, outer_h);
         self.relayout(form);
     }
 
@@ -4820,6 +4846,25 @@ impl<M: Send + 'static> FormBuilder<'_, M> {
     /// restore and close for a maximized MDI child).
     pub fn menu_bar_buttons(self, buttons: Vec<crate::menu::MenuBarButton<M>>) -> Self {
         self.ui.forms[self.id].menu_bar_buttons = buttons;
+        self
+    }
+
+    /// The form's outer rectangle (position and size) in logical pixels. The rectangle
+    /// API; [`position`](Self::position) and [`size`](Self::size) are shorthands for its
+    /// two halves.
+    pub fn bounds(mut self, x: i32, y: i32, width: i32, height: i32) -> Self {
+        let size = Size::new(width, height);
+        let bounds = Rect::from_origin_size(Point::new(x, y), size);
+        let form = self.form();
+        form.bounds = bounds;
+        form.design_size = size;
+        form.positioned = true;
+        form.laid_out = None;
+        for entry in self.ui.widgets.values_mut() {
+            if entry.form == self.id {
+                entry.widget.base_mut().design_parent = None;
+            }
+        }
         self
     }
 
