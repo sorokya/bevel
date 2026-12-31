@@ -513,6 +513,7 @@ impl Application for DataDesk {
             sql_page,
             Memo::new(SQL_START)
                 .align(Align::Client)
+                .monospace(true)
                 .want_return(true)
                 .with_scroll_bars(bevel::ScrollBars::Both)
                 .highlighter(sql_highlighter),

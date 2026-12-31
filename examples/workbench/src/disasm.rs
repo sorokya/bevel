@@ -14,8 +14,8 @@ use std::sync::{Arc, Mutex};
 
 use bevel::DockHost;
 use bevel::{
-    Align, Bevel, Button, Color, ComboBox, ComboStyle, Edit, Font, FormBuilder, FormId, Handle,
-    Label, Memo, Menu, MenuItem, ModalResult, Panel, Point, ScrollBars, Span, Ui,
+    Align, Bevel, Button, Color, ComboBox, ComboStyle, Edit, FormBuilder, FormId, Handle, Label,
+    Memo, Menu, MenuItem, ModalResult, Panel, Point, ScrollBars, Span, Ui,
 };
 
 use crate::Msg;
@@ -77,11 +77,7 @@ pub struct CpuWindows {
 
 impl CpuWindows {
     /// Adds the Disassembly document and the two bottom tool tabs to the dock host.
-    pub fn build(
-        form: &mut FormBuilder<'_, Msg>,
-        outer: Handle<DockHost<Msg>>,
-        mono: Option<&Font>,
-    ) -> Self {
+    pub fn build(form: &mut FormBuilder<'_, Msg>, outer: Handle<DockHost<Msg>>) -> Self {
         let paint = Arc::new(Mutex::new(Vec::new()));
         let addresses: Vec<String> = (0..cpu::STEP_COUNT)
             .map(|step| format!("{:08X}", cpu::step_address(step)))
@@ -113,6 +109,7 @@ impl CpuWindows {
             body,
             Memo::new("")
                 .align(Align::Client)
+                .monospace(true)
                 .read_only(true)
                 .window_background(true)
                 .word_wrap(false)
@@ -127,6 +124,7 @@ impl CpuWindows {
             bevel::DockPanel::new("Registers").id("registers"),
             bevel::DockSide::Bottom,
             Memo::new("")
+                .monospace(true)
                 .read_only(true)
                 .window_background(true)
                 .word_wrap(true)
@@ -176,18 +174,13 @@ impl CpuWindows {
             memory_body,
             Memo::new("")
                 .align(Align::Client)
+                .monospace(true)
                 .read_only(true)
                 .window_background(true)
                 .word_wrap(false)
                 .with_scroll_bars(ScrollBars::Both),
         );
 
-        if let Some(font) = mono {
-            for handle in [disassembly, registers.1, memory] {
-                form.ui()[handle].set_font(font.clone());
-                form.ui()[handle].set_font_size(10);
-            }
-        }
         {
             let ui = form.ui();
             let memo = &mut ui[disassembly];

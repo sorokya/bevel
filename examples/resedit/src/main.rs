@@ -536,6 +536,7 @@ fn build_document(
                 body,
                 Memo::new(tree.dump())
                     .align(Align::Client)
+                    .monospace(true)
                     .read_only(true)
                     .with_scroll_bars(bevel::ScrollBars::Both),
             );

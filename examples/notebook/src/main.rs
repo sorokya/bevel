@@ -470,6 +470,7 @@ impl Notebook {
             self.host,
             MdiChild::new(title),
             Memo::new(text)
+                .monospace(true)
                 .with_scroll_bars(ScrollBars::Both)
                 .on_files_dropped(|files| Some(Msg::FilesDropped(files.to_vec()))),
         );

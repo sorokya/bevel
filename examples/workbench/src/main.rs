@@ -943,8 +943,6 @@ pub struct Workbench {
     /// The toolbar band arrangement at the first layout.
     default_bands: Option<ToolBandLayout>,
     /// What the gutter last drew, for the harness: its first display line and row count.
-    /// The code editor's fixed-width face from bevel's bundled faces.
-    mono_font: Option<Font>,
     find: Option<FindDialog<Msg>>,
     replace: Option<FindDialog<Msg>>,
     file: Option<FileDialog<Msg>>,
@@ -4800,6 +4798,7 @@ impl Workbench {
             Memo::new(text)
                 .read_only(true)
                 .align(Align::Client)
+                .monospace(true)
                 .word_wrap(false)
                 .with_scroll_bars(ScrollBars::Both)
                 .want_tab(true),
@@ -5159,12 +5158,7 @@ impl Workbench {
         {
             return;
         }
-        self.options = Some(OptionsDialog::show(
-            ui,
-            self.form,
-            &self.options_state,
-            self.mono_font.clone(),
-        ));
+        self.options = Some(OptionsDialog::show(ui, self.form, &self.options_state));
     }
 
     /// Opens the Color dialog for the selected element's foreground or background.
@@ -5263,15 +5257,13 @@ impl Workbench {
             DockPanel::new(file.to_owned()).id(id),
             Panel::new().bevel_outer(Bevel::None),
         );
-        let mut editor = Memo::new(source.to_owned())
+        let editor = Memo::new(source.to_owned())
             .align(Align::Client)
+            .monospace(true)
             .word_wrap(false)
             .with_scroll_bars(ScrollBars::Both)
             .want_tab(true)
             .highlighter(cs_highlighter);
-        if let Some(font) = &self.mono_font {
-            editor = editor.font(font.clone()).font_size(10);
-        }
         ui.add(page, editor);
         self.created_docs.push(doc);
         ui.activate_panel(doc);
@@ -5972,11 +5964,6 @@ impl Application for Workbench {
     type Message = Msg;
 
     fn init(ui: &mut Ui<Msg>) -> Self {
-        let mono = ui
-            .font_families()
-            .into_iter()
-            .find(|family| family.name == "bevel Mono")
-            .map(|family| family.font);
         let theme = initial_theme();
         ui.set_theme(theme.build());
         let images = glyphs::images();
@@ -6438,8 +6425,9 @@ impl Application for Workbench {
         let hover_values: std::sync::Arc<std::sync::Mutex<Vec<(String, String)>>> =
             std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let hover = hover_values.clone();
-        let mut editor = Memo::new(code_text)
+        let editor = Memo::new(code_text)
             .align(Align::Client)
+            .monospace(true)
             .word_wrap(false)
             .mark_margin(20)
             .line_numbers(true)
@@ -6455,9 +6443,6 @@ impl Application for Workbench {
             .completion_style(CompletionStyle::IntelliSense)
             .completion_source(cs_completion)
             .signature_source(cs_signatures);
-        if let Some(font) = &mono {
-            editor = editor.font(font.clone()).font_size(10);
-        }
         let code = form.add_to(code_page, editor);
 
         // Right top: Solution Explorer (with its toolbar) and Class View.
@@ -6651,6 +6636,7 @@ impl Application for Workbench {
             DockSide::Bottom,
             Memo::new("")
                 .read_only(true)
+                .monospace(true)
                 .with_scroll_bars(ScrollBars::Both)
                 .word_wrap(false),
         );
@@ -6748,9 +6734,9 @@ impl Application for Workbench {
             DockSide::Bottom,
             breakpoints_grid,
         );
-        let cpu = disasm::CpuWindows::build(&mut form, outer, mono.as_ref());
+        let cpu = disasm::CpuWindows::build(&mut form, outer);
         // The Command Window is another bottom tool tab, next to Output and the debug panes.
-        let command = command_window::CommandWindow::build(&mut form, outer, mono.as_ref());
+        let command = command_window::CommandWindow::build(&mut form, outer);
 
         let mut components = vec![
             Component::new(Kind::Form, "Form1", "Form1", 0, 0, 460, 300).with_id(0),
@@ -6903,7 +6889,6 @@ impl Application for Workbench {
             current_error: None,
             default_outer: None,
             default_bands: None,
-            mono_font: mono,
             find: None,
             replace: None,
             file: None,

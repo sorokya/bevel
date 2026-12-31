@@ -809,6 +809,7 @@ impl Spy {
             ChildKind::Messages => {
                 let memo = Memo::new("")
                     .align(Align::Client)
+                    .monospace(true)
                     .read_only(true)
                     .window_background(true)
                     .with_scroll_bars(ScrollBars::Both)

@@ -577,6 +577,7 @@ impl Application for HelpViewer {
         for _ in 0..4 {
             let memo = Memo::new("")
                 .bounds(8, 0, 100, 60)
+                .monospace(true)
                 .read_only(true)
                 .word_wrap(false)
                 .with_scroll_bars(ScrollBars::None)

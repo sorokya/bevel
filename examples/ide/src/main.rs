@@ -872,9 +872,6 @@ pub struct Ide {
     current_error: Option<usize>,
     /// The editor line carrying the last jump's red build-error highlight.
     build_highlight: Option<usize>,
-    /// The code editor's fixed-width face from bevel's bundled faces; the gutter measures
-    /// its numbers with the same face.
-    mono_font: Option<Font>,
     /// The modeless Find Text dialog, the Replace dialog and the modal file dialog.
     find_text: Option<FindTextDialog>,
     replace: Option<FindDialog<Msg>>,
@@ -4364,7 +4361,6 @@ impl Ide {
             ui,
             self.form,
             &self.editor_state,
-            self.mono_font.clone(),
         ));
     }
 
@@ -4426,15 +4422,13 @@ impl Ide {
             DockPanel::new(cpp.clone()).id(cpp_id.clone()),
             Panel::new().bevel_outer(Bevel::None),
         );
-        let mut cpp_editor = Memo::new(source)
+        let cpp_editor = Memo::new(source)
             .align(Align::Client)
+            .monospace(true)
             .word_wrap(false)
             .with_scroll_bars(ScrollBars::Both)
             .want_tab(true)
             .highlighter(cpp_highlighter);
-        if let Some(font) = &self.mono_font {
-            cpp_editor = cpp_editor.font(font.clone()).font_size(10);
-        }
         let cpp_memo = ui.add(cpp_page, cpp_editor);
 
         let (header_doc, header_page) = ui.dock_document(
@@ -4442,7 +4436,7 @@ impl Ide {
             DockPanel::new(header.clone()).id(header_id.clone()),
             Panel::new().bevel_outer(Bevel::None),
         );
-        let mut header_editor = Memo::new(format!(
+        let header_editor = Memo::new(format!(
             "//---------------------------------------------------------------------------\r\n\
              #ifndef {header_id}_H\r\n\
              #define {header_id}_H\r\n\
@@ -4450,13 +4444,11 @@ impl Ide {
              #endif\r\n"
         ))
         .align(Align::Client)
+        .monospace(true)
         .word_wrap(false)
         .with_scroll_bars(ScrollBars::Both)
         .want_tab(true)
         .highlighter(cpp_highlighter);
-        if let Some(font) = &self.mono_font {
-            header_editor = header_editor.font(font.clone()).font_size(10);
-        }
         let header_memo = ui.add(header_page, header_editor);
         self.search_docs.push(SearchDoc {
             name: cpp.clone(),
@@ -5250,11 +5242,6 @@ impl Application for Ide {
     type Message = Msg;
 
     fn init(ui: &mut Ui<Msg>) -> Self {
-        let mono = ui
-            .font_families()
-            .into_iter()
-            .find(|family| family.name == "bevel Mono")
-            .map(|family| family.font);
         let theme = initial_theme();
         ui.set_theme(theme.build());
         let images = glyphs::images();
@@ -5757,8 +5744,9 @@ impl Application for Ide {
             Panel::new().bevel_outer(Bevel::None),
         );
         let hover = hover_values.clone();
-        let mut editor = Memo::new(CPP_SOURCE.join("\r\n"))
+        let editor = Memo::new(CPP_SOURCE.join("\r\n"))
             .align(Align::Client)
+            .monospace(true)
             .word_wrap(false)
             .mark_margin(26)
             .line_numbers(false)
@@ -5774,9 +5762,6 @@ impl Application for Ide {
             .completion_style(CompletionStyle::CodeInsight)
             .completion_source(cpp_completion)
             .signature_source(cpp_signatures);
-        if let Some(font) = &mono {
-            editor = editor.font(font.clone()).font_size(10);
-        }
         let code_cpp = form.add_to(cpp_page, editor);
 
         let (header_doc, header_page) = form.ui().dock_document(
@@ -5784,8 +5769,9 @@ impl Application for Ide {
             DockPanel::new("Unit1.h").id("header"),
             Panel::new().bevel_outer(Bevel::None),
         );
-        let mut editor = Memo::new(HEADER_SOURCE.join("\r\n"))
+        let editor = Memo::new(HEADER_SOURCE.join("\r\n"))
             .align(Align::Client)
+            .monospace(true)
             .word_wrap(false)
             .mark_margin(26)
             .line_numbers(false)
@@ -5804,9 +5790,6 @@ impl Application for Ide {
             .completion_style(CompletionStyle::CodeInsight)
             .completion_source(cpp_completion)
             .signature_source(cpp_signatures);
-        if let Some(font) = &mono {
-            editor = editor.font(font.clone()).font_size(10);
-        }
         let code_h = form.add_to(header_page, editor);
         let form_id = form.id();
         for memo in [code_cpp, code_h] {
@@ -5951,7 +5934,6 @@ impl Application for Ide {
             build_timer: None,
             current_error: None,
             build_highlight: None,
-            mono_font: mono,
             find_text: None,
             replace: None,
             file: None,
@@ -6296,13 +6278,7 @@ impl Application for Ide {
                 ui[self.status].set_text(3, "Program reset");
             }
             Msg::ShowCpu => {
-                cpu_view::open(
-                    ui,
-                    &mut self.cpu,
-                    self.form,
-                    self.mono_font.as_ref(),
-                    &self.debugger,
-                );
+                cpu_view::open(ui, &mut self.cpu, self.form, &self.debugger);
                 ui[self.status].set_text(3, "CPU");
             }
             Msg::CpuContext(point) => {
