@@ -244,6 +244,27 @@ fn the_drop_down_closes_without_changing_on_escape() {
 }
 
 #[test]
+fn app_date_change_while_open_survives_escape() {
+    let mut h = harness();
+    let short = h.app().short;
+    h.focus_widget(short);
+    h.press_key(Key::F(4), Modifiers::NONE);
+    assert!(h.ui()[short].is_dropped_down());
+    // Moving the calendar highlight does not commit the value before the picker closes.
+    h.press_key(Key::Right, Modifiers::NONE);
+    assert_eq!(h.ui()[short].get_date(), Some(today()));
+    // The app changes the committed date while the calendar is open; it must not move
+    // the highlight, and Esc leaves the app's value in place.
+    let app_date = Date::new(2026, 12, 20);
+    h.ui()[short].set_date(Some(app_date));
+    assert_eq!(h.ui()[short].get_date(), Some(app_date));
+    h.press_key(Key::Escape, Modifiers::NONE);
+    assert!(!h.ui()[short].is_dropped_down());
+    assert_eq!(h.ui()[short].get_date(), Some(app_date));
+    assert!(h.app().log.is_empty());
+}
+
+#[test]
 fn time_fields_edit_with_the_keyboard() {
     let mut h = harness();
     let time = h.app().time;

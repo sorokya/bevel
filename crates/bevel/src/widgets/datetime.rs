@@ -799,8 +799,6 @@ pub struct DateTimePicker<M> {
     /// The drop-down calendar's state.
     calendar: MonthCalendar<M>,
     open: bool,
-    /// The date when the drop-down opened, restored by Esc.
-    before: Date,
     on_change: Option<Box<dyn Fn(DateTimeValue) -> M>>,
 }
 
@@ -850,7 +848,6 @@ impl<M: 'static> DateTimePicker<M> {
             hover_check: false,
             calendar,
             open: false,
-            before: today,
             on_change: None,
         }
     }
@@ -910,7 +907,8 @@ impl<M: 'static> DateTimePicker<M> {
         }
     }
 
-    /// Sets the date silently and checks a `DTS_SHOWNONE` box.
+    /// Sets the date silently and checks a `DTS_SHOWNONE` box. An open drop-down keeps
+    /// its calendar highlight.
     pub fn set_date(&mut self, date: Option<Date>) {
         match date {
             Some(date) => {
@@ -919,7 +917,9 @@ impl<M: 'static> DateTimePicker<M> {
             }
             None => self.checked = false,
         }
-        self.calendar.set_date(self.date);
+        if !self.open {
+            self.calendar.set_date(self.date);
+        }
     }
 
     /// Sets the time silently and checks a `DTS_SHOWNONE` box.
@@ -1078,7 +1078,6 @@ impl<M: 'static> DateTimePicker<M> {
         }
         let metrics = cx.metrics;
         let size = Size::new(metrics.calendar_width, metrics.calendar_height);
-        self.before = self.date;
         self.calendar.set_date(self.date);
         self.open = true;
         let anchor = Rect::from_origin_size(Point::default(), self.base.size());
@@ -1095,14 +1094,15 @@ impl<M: 'static> DateTimePicker<M> {
         cx.close_popup();
         if commit {
             let date = self.calendar.date;
+            let changed = date != self.date;
             self.date = date;
             self.checked = true;
-            if date != self.before {
+            if changed {
                 self.report(cx);
             }
         } else {
-            self.calendar.set_date(self.before);
-            self.date = self.before;
+            // Esc restores the committed date, including one the app changed while open.
+            self.calendar.set_date(self.date);
         }
         cx.request_redraw();
     }
@@ -1519,12 +1519,7 @@ impl<M: 'static> WidgetImpl<M> for DateTimePicker<M> {
         let size = Size::new(metrics.calendar_width, metrics.calendar_height);
         let rect = Rect::from_origin_size(Point::default(), size);
         self.calendar.pointer_in(rect, event, cx);
-        let changed = self.calendar.date != self.before;
-        if changed {
-            self.date = self.calendar.date;
-            self.checked = true;
-            cx.request_redraw();
-        }
+        let changed = self.calendar.date != self.date;
         cx.redraw_popup();
         let on_day = event.kind == PointerKind::Up
             && self
@@ -1541,8 +1536,7 @@ impl<M: 'static> WidgetImpl<M> for DateTimePicker<M> {
         if self.open {
             self.open = false;
             self.drop_pushed = false;
-            self.calendar.set_date(self.before);
-            self.date = self.before;
+            self.calendar.set_date(self.date);
             cx.request_redraw();
         }
     }
@@ -1585,12 +1579,7 @@ impl<M: 'static> WidgetImpl<M> for DateTimePicker<M> {
                     }
                     _ => {}
                 }
-                let before = self.calendar.date;
                 let handled = self.calendar.key(event, cx);
-                if self.calendar.date != before {
-                    self.date = self.calendar.date;
-                    self.checked = true;
-                }
                 if handled {
                     cx.redraw_popup();
                     cx.request_redraw();
