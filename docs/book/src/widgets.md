@@ -28,7 +28,10 @@ the image. `Edit` is a single-line text field with selection, clipboard and IME 
 banner painted in the scheme's `gray_text` color inside the empty box, with the same
 padding as normal text; unlike Win32's default `EM_SETCUEBANNER` it stays visible while the
 box is focused and empty, and it is never part of `text()`. `PickList` passes `.with_placeholder(…)`
-to its filter box. `Memo` is the multiline editor.
+to its filter box. `Memo` is the multiline editor; it uses the UI font by default, like a
+VCL `TMemo` on a form, and `.monospace(true)` (`is_monospace()`/`set_monospace()`) chooses
+the bundled fixed-width face at 10 pt for code, logs or disassembly (an explicit widget font
+still wins).
 
 ```rust,ignore
 let label = form.add(Label::new("&Name:").bounds(10, 12, 60, 14));

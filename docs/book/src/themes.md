@@ -107,12 +107,13 @@ uses; the palette is recolored once per resolved palette and cached.
 
 By default (`bundled-fonts`) bevel embeds the free faces of the compiled-in themes from the
 `bevel-fonts` crate, so an app that sets no font draws text in Classic, XP and Vista and
-follows runtime `set_theme` switches. The UI, caption, menu and monospace (Memo) roles pick
-the face for the active theme: the free `bevel Classic Sans` in Classic (and XP's `MS Sans
-Serif` role), `bevel XP Sans` and `bevel Caption Sans` in XP, and `bevel Vista UI Sans`,
-`bevel UI Sans` and `bevel Mono Smooth` in Vista. `bevel Mono` is the classic/XP fixed-width
-face. Only the faces of compiled-in themes are linked, so a Classic-only app does not embed
-the XP or Vista data.
+follows runtime `set_theme` switches. The UI, caption, menu and monospace roles pick the face
+for the active theme: the free `bevel Classic Sans` in Classic (and XP's `MS Sans Serif`
+role), `bevel XP Sans` and `bevel Caption Sans` in XP, and `bevel Vista UI Sans`, `bevel UI
+Sans` and `bevel Mono Smooth` in Vista. `bevel Mono` is the classic/XP fixed-width face. A
+`Memo` uses the UI face by default; `.monospace(true)` selects the fixed-width face at 10 pt
+(with no app font set), and an explicit widget font wins over both. Only the faces of
+compiled-in themes are linked, so a Classic-only app does not embed the XP or Vista data.
 
 An app can still supply `.bvf` strikes itself. Calling `set_font` or `set_theme_font` keeps
 the historical behaviour: the app's faces are used and the bundled defaults stay out of the

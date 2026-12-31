@@ -79,14 +79,16 @@ mask rows before storing it; `.bvf` bitmaps are top-down in every strike, matchi
 `--patch <file>` applies a 1-bit glyph patch after rasterizing. A patch file selects
 strikes with `@<weight> <scale> [<point_size>] [derive]` sections (for example `@400 1 8`),
 then lists each glyph as `'c'` (or `U+XXXX`) with optional `advance=N`, `top=N` and
-`left=N`, followed by its rows of `.` (empty) and `#` (ink). A section marked `derive`
-rebuilds each patch-touched glyph of its strike from the 400-weight strike of the same size
-and scale: the regular pixels OR the same pixels moved one column right, one column wider,
-with the advance raised by one; glyphs listed in the derive section then replace those
-derived bitmaps. It is used for the hand-tuned 1× regular strike of
+`left=N`, followed by its rows of `.` (empty) and `#` (ink). A glyph line with metric
+overrides but no rows (for example `'x' advance=3 left=-1`) keeps its existing bitmap and
+only adjusts the metrics. A section marked `derive` rebuilds each glyph with pixel rows from
+the 400-weight strike of the same size and scale: the regular pixels OR the same pixels moved
+one column right, one column wider, with the advance raised by one; glyphs listed in the
+derive section then replace those derived bitmaps, while metric-only glyphs keep their
+rasterized bold bitmaps. It is used for the metrics and hand-drawn 1× regular strike of
 `bevel-classic-sans.bvf` (`crates/bevel-fonts/fonts/bevel-classic-sans.patch`); its 1× bold
-strike follows by derivation (with widened corrections for `M`, `W`, `@` and `#`) and 2×
-strikes are left as rasterized.
+strike follows by derivation, with separated umlaut dots and tilde waves, and the 2× strikes
+keep their rasterized smooth outlines with metric-only advances.
 
 Run `cargo run -p fontgen -- --help` for the full option list. Every shipped `.bvf` below
 records the exact command that rebuilds it.
@@ -151,28 +153,35 @@ x-height as the Wine reference and covers all 650 WGL4 characters.
   Liberation Sans matched the Wine face's compact dialog texture most closely; Droid Sans
   read more like Tahoma and would duplicate the XP face, and Selawik has a 15 px cell and
   only 324 WGL4 glyphs. Liberation Sans was chosen.
-- **Modifications (2026-12-31, glyph patch added 2026-12-31, round-3 bearings and
-  derived bold):** subset to WGL4, rasterized by `tools/fontgen` at ppem 11 and 22 with the
-  mono hinting target and 1-bit thresholding, and the family name changed from "Liberation
-  Sans" to "bevel Classic Sans". The 1× regular strike is then patched with
-  `crates/bevel-fonts/fonts/bevel-classic-sans.patch`: 202 regular entries (200 hand-drawn
-  1-bit glyph grids covering printable ASCII, Latin-1 and the Polish WGL4 letters, plus the
-  two space advances; the complex ½ ¼ ¾ © ® stay rasterized because the redrawn versions
-  were worse), fixing the broken Liberation hinting and giving every letter fixed bearings
-  (left 1; right 1, or 0 on round sides and after r/f/t) with tight bitmaps. The 1× bold
+- **Modifications (2026-12-31; glyph patch added 2026-12-31; round-3 derived bold;
+  round-4 spacing/accents; round-5 MS Sans Serif metrics):** subset to WGL4, rasterized by
+  `tools/fontgen` at ppem 11 and 22 with the mono hinting target and 1-bit thresholding, and
+  the family name changed from "Liberation Sans" to "bevel Classic Sans". The 1× regular
+  strike is then patched with `crates/bevel-fonts/fonts/bevel-classic-sans.patch`: 216
+  regular entries (214 hand-drawn 1-bit glyph grids covering printable ASCII, Latin-1, the
+  Polish WGL4 letters and the extended punctuation and fractions, plus the two space
+  advances) plus metric-only lines for rasterized glyphs (extended shared symbols and
+  non-Wine Greek, Cyrillic and other letters). Advance widths of the 1× regular strike equal
+  the metric-compatible Wine MS Sans Serif face for every character both have (217
+  characters); space is 3 px, and bearings follow one column (left 0 or 1, right the rest;
+  zero-gap pairs only where the Wine face has them). Narrower drawings keep that rhythm
+  (`s`/`x`/`y`/`z` 4 px, `t`/`f` 2 px, wider `W`/`B`/`D`/`K`/`P`, narrower `O`/`Q`/`S`/`G`,
+  redrawn `@`, `%`, parentheses and dashes). Accented letters take their base letter's
+  advance; non-Wine Greek and Cyrillic letters use the same one-column rule. The 1× bold
   strike is derived by `fontgen` from the finished regular glyphs (OR with the glyph moved
-  one column right, one column wider, advance + 1). M, W, @ and # are widened by one
-  further column to keep a hole open; bold umlauts use two 2px dots with an empty column
-  between (1px dots for the narrow ï/Ï), bold tildes keep the 1px wave, the quotation mark
-  has two 2px marks with an empty column (both weights), and the space/no-break space
-  advance 4 regular and 5 bold. The grids are original pixel drawings derived from the
-  Liberation proportions and advances, not traced from any bitmap face; the 2× strikes
-  are left as rasterized. The spacing test in `crates/bevel/src/text/font.rs` prints the
-  bearing table and checks every letter pair's ink gap is 1 or 2 columns for both weights,
-  plus the space advances and separate accent dots. `tools/fontgen --patch` parses
-  the patch, replaces regular glyphs and derives bold sections. OFL-1.1 §3 forbids a
-  Modified Version from using the Reserved Font Name "Liberation"; the new name also avoids
-  using the Arial trademark as branding. The outlines are not retained.
+  one column right, one column wider, advance + 1), with separated bold umlaut dots (1px
+  for the narrow ï/Ï), 1px tilde waves, two-mark quotation marks and space/no-break space
+  advance 3 regular and 4 bold. The 2× strikes keep their rasterized smooth Liberation
+  outlines; metric-only lines set their advances to exactly twice the 1× advance where the
+  outline fits without touching, and only slightly wider where it does not. The grids are
+  original pixel drawings derived from measured proportions, not traced from any bitmap
+  face. The tests in `crates/bevel/src/text/font.rs` check the checked-in 217-character
+  advance table, twenty caption sums, the 0/1 bearings and space advances, separate accent
+  dots, every ASCII letter pair's gap against the Wine face (at most one column different;
+  zero gaps only where Wine has them) and the 2× advances. `tools/fontgen --patch` parses
+  the patch, replaces regular glyphs, applies metric-only lines and derives bold sections.
+  OFL-1.1 §3 forbids a Modified Version from using the Reserved Font Name "Liberation"; the
+  new name also avoids using the Arial trademark as branding. The outlines are not retained.
 - **Rebuild:**
   ```sh
   cargo run -p fontgen -- ttf --family "bevel Classic Sans" --size 8 --scales 1,2 \
@@ -181,13 +190,16 @@ x-height as the Wine reference and covers all 650 WGL4 characters.
       LiberationSans-Regular.ttf LiberationSans-Bold.ttf \
       -o crates/bevel-fonts/fonts/bevel-classic-sans.bvf
   ```
-  Output SHA-256 `16be80443068a6aed415e5c1094bb21ed4c345e886cd66367180ba3d61ec5bb4`
-  (97,384 bytes). Each of the four strikes has all 650 WGL4 characters and no kerning
+  Output SHA-256 `3a395fc0236c126d327cac1f3784da5221443c5a952f2564bee0f6a3a2283e76`
+  (97,284 bytes). Each of the four strikes has all 650 WGL4 characters and no kerning
   pairs.
 - **Measured 1× regular:** 13 px cell, 10 px ascent, cap height 8 px, x-height 6 px, 1 px
-  stems. Advances are File 16, Edit 17, Format 33, View 26, Help 21 px; bold has 2 px stems.
-  The 2× strikes are drawn at ppem 22. Compared with the Wine face's compact 11 px ascent,
-  the 10 px ascent sits one pixel higher in the cell.
+  stems. Advances match the Wine MS Sans Serif face: File 16, Edit 18, Format 32, View 23,
+  Help 22 px (bold 20/22/38/27/26); classic captions measure Object Inspector 78 (bold 94),
+  Project Manager 78 (93), Code Explorer 66 (79), Windows Standard 90 (106) and The quick
+  brown fox jumps over the lazy dog 211 (254) px. The 2× strikes are drawn at ppem 22.
+  Compared with the Wine face's compact 11 px ascent, the 10 px ascent sits one pixel higher
+  in the cell.
 
 ## bevel-xp-sans.bvf
 

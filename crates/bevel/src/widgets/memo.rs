@@ -1783,10 +1783,7 @@ impl<M: 'static> Memo<M> {
         let mut hscroll = Scroll::new(Orientation::Horizontal);
         hscroll.line = 8;
         Self {
-            base: Base {
-                monospace: true,
-                ..Base::with_size(185, 89)
-            },
+            base: Base::with_size(185, 89),
             text,
             read_only: false,
             window_background: false,
@@ -1862,6 +1859,28 @@ impl<M: 'static> Memo<M> {
     }
 
     common_widget_methods!();
+
+    /// Draws the memo in the bundled fixed-width face at 10 pt (Courier New metrics)
+    /// instead of the UI face when the app set no font of its own. Off by default: a memo
+    /// uses the UI face, as a VCL `TMemo` on a form does. An explicit widget font
+    /// ([`font`](Self::font) or [`set_font`](Self::set_font)) still wins.
+    pub fn monospace(mut self, monospace: bool) -> Self {
+        self.base.monospace = monospace;
+        self
+    }
+
+    /// [`monospace`](Self::monospace) without a builder.
+    pub fn set_monospace(&mut self, monospace: bool) {
+        if self.base.monospace != monospace {
+            self.base.monospace = monospace;
+            self.caret_dirty.set(true);
+        }
+    }
+
+    /// Whether the memo asks for the bundled fixed-width face.
+    pub fn is_monospace(&self) -> bool {
+        self.base.monospace
+    }
 
     /// Breaks lines at spaces to fit the width. On by default, as VCL's `TMemo.WordWrap`.
     /// With wrap on, a horizontal scroll bar is not shown and is not used.
@@ -5610,6 +5629,26 @@ mod tests {
             size: 10,
             ..TextStyle::default()
         }
+    }
+
+    #[test]
+    fn monospace_is_opt_in_and_does_not_override_an_explicit_font() {
+        let mut memo = Memo::<()>::new("text");
+        assert!(!memo.is_monospace(), "the UI face is the default");
+        memo.set_monospace(true);
+        assert!(memo.is_monospace());
+        memo.set_monospace(false);
+        assert!(!memo.is_monospace());
+        let memo = Memo::<()>::new("text").monospace(true);
+        assert!(memo.is_monospace());
+        let font = mono();
+        let memo = Memo::<()>::new("text")
+            .monospace(true)
+            .font(font.clone())
+            .font_size(10);
+        assert!(memo.is_monospace());
+        assert_eq!(memo.base.font.as_ref().map(|f| f.name()), Some(font.name()));
+        assert_eq!(memo.base.font_size, Some(10));
     }
 
     #[test]

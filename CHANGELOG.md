@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `Memo` now uses the UI font by default (as VCL's `TMemo` on a form does). Add
+  `Memo::monospace(bool)`, `Memo::is_monospace()` and `Memo::set_monospace(bool)` to opt into
+  the bundled fixed-width face at 10 pt when the app sets no font; an explicit widget font
+  still wins.
+- `bevel Classic Sans` now uses the metric-compatible Wine MS Sans Serif advance widths for
+  all 217 shared characters, with one-column pair spacing and bold advances = regular + 1;
+  the 2× strikes follow twice the 1× advances where the smooth outline fits.
+
 People who used the repository before 0.1.0 will find the public API renamed as follows;
 these are hard renames with no deprecated aliases.
 
