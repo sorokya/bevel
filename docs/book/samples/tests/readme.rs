@@ -7,10 +7,7 @@ fn root() -> PathBuf {
 }
 
 fn first_rust_block(markdown: &str) -> &str {
-    let start = markdown
-        .find("```rust\n")
-        .expect("a rust code block")
-        + "```rust\n".len();
+    let start = markdown.find("```rust\n").expect("a rust code block") + "```rust\n".len();
     let rest = &markdown[start..];
     let end = rest.find("```").expect("the closing fence");
     &rest[..end]
@@ -28,8 +25,8 @@ fn readme_hello_is_the_hello_example() {
 
 #[test]
 fn crate_readme_uses_absolute_links_and_pictures() {
-    let readme = std::fs::read_to_string(root().join("crates/bevel/README.md"))
-        .expect("crate README");
+    let readme =
+        std::fs::read_to_string(root().join("crates/bevel/README.md")).expect("crate README");
     let mut targets = Vec::new();
     let mut rest = readme.as_str();
     while let Some(start) = rest.find("](") {
@@ -45,9 +42,9 @@ fn crate_readme_uses_absolute_links_and_pictures() {
             "relative link in crates/bevel/README.md: {target}"
         );
     }
-    assert!(
-        readme.contains("https://raw.githubusercontent.com/sorokya/bevel/master/docs/book/src/images/hello.png")
-    );
+    assert!(readme.contains(
+        "https://raw.githubusercontent.com/sorokya/bevel/master/docs/book/src/images/hello.png"
+    ));
     assert!(
         readme.contains("https://raw.githubusercontent.com/sorokya/bevel/master/docs/book/src/images/reading-list.png")
     );

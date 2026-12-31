@@ -35,6 +35,24 @@ pub struct App {
     status: Handle<StatusBar<Msg>>,
 }
 
+fn client_point(
+    ui: &Ui<Msg>,
+    form: FormId,
+    list: Handle<ListView<Msg>>,
+    point: bevel::Point,
+) -> bevel::Point {
+    let widget = ui
+        .widget_rect(list)
+        .map(|rect| rect.origin())
+        .unwrap_or_default();
+    let frame = ui
+        .form_client_origin(form)
+        .zip(ui.form_rect(form))
+        .map(|(client, outer)| client - outer.origin())
+        .unwrap_or_default();
+    widget + point - frame
+}
+
 impl App {
     fn refresh(&mut self, ui: &mut Ui<Msg>) {
         let needle = self.filter.to_lowercase();
@@ -203,6 +221,7 @@ impl Application for App {
                 }
             }
             Msg::ContextMenu(row, point) => {
+                let point = client_point(ui, self.form, self.list, point);
                 let menu = Menu::new()
                     .item(MenuItem::new("&Toggle read").on_click(Msg::ToggleRead(row)))
                     .item(MenuItem::new("&Open").on_click(Msg::Open(row)));

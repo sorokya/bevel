@@ -1,76 +1,78 @@
-# Translation and locale
+# Translation
 
-Apps translate their own captions, labels and messages. bevel also draws a small amount of
-built-in interface text — the window system menu, the Edit/Memo context menu, message box
-buttons, the file/find/font/color common dialogs, the MDI and toolbar menus, and the
-Palette Properties dialog — and the date controls format month and weekday names and short
-dates. Those built-ins are reachable through one replaceable string table and a locale.
+Apps translate their own captions. bevel also draws a small amount of built-in interface text:
+the window system menu, the Edit/Memo context menu, message box buttons, the file, folder,
+find, font and color dialogs, MDI and toolbar menus, the Palette Properties dialog and date
+controls. Those built-ins come from one replaceable string table, `Strings`, and a `Locale`.
+
+![The Translation sample: a header label, a January 2026 month calendar starting on Monday with the month named janvier, a short date 15.1.2026, and a time field.](images/translation.png)
+
+```rust
+{{#include ../samples/src/bin/translation.rs}}
+```
 
 ## Built-in strings
 
-`Strings` groups the built-in text into fields such as `buttons`, `system_menu`,
-`edit_menu`, `file_dialog`, `find_dialog`, `font_dialog`, `color_dialog`, `mdi`,
-`customize`, `palette` and `calendar`. Every field defaults to bevel's current English
-text, including `&` mnemonic markers, so an app that never installs a table is unchanged.
+`Strings` groups the built-in text into fields: `buttons`, `system_menu`, `edit_menu`,
+`file_dialog`, `find_dialog`, `font_dialog`, `color_dialog`, `mdi`, `customize`, `palette`,
+`calendar`, `colors`, `property_grid` and `menu_designer`. Every field defaults to bevel's
+current English text, including `&` mnemonic markers.
+
 Start from `Strings::default()` and change what you translate:
 
-```rust,ignore
-let mut strings = Strings::default();
-strings.system_menu.close = "&Fermer".into();
-strings.edit_menu.copy = "&Copier".into();
-strings.buttons.ok = "Valider".into();
-strings.file_dialog.open_button = "&Ouvrir".into();
-strings.calendar.months[0] = "janvier".into();
-ui.set_strings(strings);
-```
+- `strings.system_menu.close = "&Fermer".into();`
+- `strings.edit_menu.copy = "&Copier".into();`
+- `strings.buttons.ok = "Valider".into();`
+- `strings.file_dialog.open_button = "&Ouvrir".into();`
+- `strings.calendar.months[0] = "janvier".into();`
 
-`Ui::strings()` returns the active table. `Ui::set_strings` relayouts and repaints every
-form, like `set_scheme`; widgets that paint their own dialogs read the new table on the next
-frame, and dialogs opened afterwards use it for their captions and labels. Strings that
-contain `{}` are templates: the file dialog's overwrite prompt and numbered New Folder name,
-the Customize dialog's new band name and the Palette Properties page name fill the hole at
-run time.
+Then install the table with `ui.set_strings(strings)`. `Ui::strings()` returns the active
+table. `set_strings` relayouts and repaints every form; widgets that paint their own dialogs
+read the table on the next frame, and dialogs opened later use it for their captions and
+labels. Strings containing `{}` are templates: the file dialog's overwrite prompt and
+numbered New Folder name, the Customize dialog's new band name, and the Palette Properties
+page name fill the hole at run time.
 
-The system menu, edit context menu and message box captions are translated too, so tests
-can assert translated text through `Harness::menu_items()` and button captions without
-pixel comparisons.
+`Strings` and its section structs are `#[non_exhaustive]`; build them from `Default` and
+assign fields instead of using struct literals.
 
 ## Date controls and locale
 
-The `MonthCalendar` and `DateTimePicker` read month and weekday names from
-`Strings::calendar`: `months`, `weekdays` (full names), `weekday_short` (two-letter Vista
-headers) and `weekday_narrow` (one-letter Classic/XP headers), plus `am`/`pm` and the
-`Today:` footer label.
+`MonthCalendar` and `DateTimePicker` read month and weekday names from `Strings::calendar`:
+`months`, `weekdays` (full names), `weekday_short` (two-letter headers) and `weekday_narrow`
+(one-letter headers), plus `am`, `pm` and `today`.
 
-`Locale` controls the layout and format of those controls:
+`Locale` sets layout and format:
 
-- `first_weekday: Weekday` (Sunday by default). `MonthCalendar`'s grid and weekday header
-  start on this day; Monday-first shifts the first of the month into the correct column.
-- `date_order: DateOrder` (`Mdy`, `Dmy`, `Ymd`) and `date_separator` (`/` by default) for
-  the `DateTimePicker`'s short date. The default is `M/D/YYYY`.
+- `first_weekday: Weekday` (Sunday by default): the month grid and header start on this
+  day; Monday-first moves the first of the month into the correct column.
+- `date_order: DateOrder` (`Mdy`, `Dmy`, `Ymd`) and `date_separator` (`/` by default) for the
+  `DateTimePicker` short date.
 - `hour_24: bool` (false by default): when true the time picker shows `HH:mm:ss` and edits
   without an AM/PM segment.
 
-```rust,ignore
-ui.set_locale(
-    Locale::default()
-        .first_weekday(Weekday::Monday)
-        .date_order(DateOrder::Dmy)
-        .date_separator("."),
-);
-```
-
-`Ui::locale()` reads the active locale; `Ui::set_locale` relayouts and redraws like
-`Ui::set_strings`. Month and day names still come from `Strings`, so translate both for a
-complete language.
+Install it with `ui.set_locale(Locale::default().first_weekday(Weekday::Monday)
+.date_order(DateOrder::Dmy).date_separator("."))`. `Ui::locale()` reads the active locale;
+`set_locale` relayouts and repaints every form. Month and day names still come from
+`Strings`, so translate both for a complete language.
 
 ## Language scope
 
-The bundled fonts are subset to **WGL4**: Western and Central European Latin, Greek,
-Cyrillic and Turkish. bevel does not add fonts or scripts and does no bidirectional text
-layout or complex shaping. CJK (Chinese, Japanese, Korean), Arabic, Hebrew and other
-non-WGL4 scripts are out of scope; an app that needs them must supply its own fonts and
-rendering and cannot rely on the bundled strikes. The string table and locale cover the
-text bevel itself draws, not the app's own captions.
+The bundled fonts cover **WGL4**: Western and Central European Latin, Greek, Cyrillic and
+Turkish. bevel adds no fonts or scripts and does no bidirectional text layout or complex
+shaping. CJK, Arabic, Hebrew and other non-WGL4 scripts are out of scope; an app that needs
+them must supply its own fonts and rendering and cannot rely on the bundled strikes. The
+string table and locale cover the text bevel itself draws, not the app's own captions.
 
-Next: [testing apps](testing.md).
+## Traps
+
+- `set_strings` and `set_locale` relayout every form. Install them before adding widgets when
+  possible, or before showing dialogs.
+- `Strings` fields are public, but the structs are non-exhaustive; create with `Default` and
+  mutate fields rather than naming every field in a literal.
+- A translated string that contains `&` still marks a mnemonic; keep the marker letter unique
+  within its menu or form.
+- `DateOrder::Dmy` changes order only; the separator comes from `date_separator`.
+- The locale's first weekday affects `MonthCalendar`, not `Date` arithmetic.
+
+Next: [testing](testing.md).
