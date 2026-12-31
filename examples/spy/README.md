@@ -74,4 +74,3 @@ stopping, the message-group filter, raw output and line numbers, Clear, the keyb
 and Classic/XP/Vista snapshots of the frame plus the finder mid-drag and Message Options.
 `cargo xtask web-test` runs the browser spec.
 
-See `GAPS.md` for what the demo cannot express yet.

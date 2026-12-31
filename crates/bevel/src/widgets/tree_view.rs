@@ -59,10 +59,10 @@ const INDENT: i32 = 19;
 /// The label starts this far after the image's left edge.
 const IMAGE_STEP: i32 = 19;
 const LABEL_TEXT: i32 = 2;
-/// Space between a node's caption and its grey detail text.
+/// Space between a node's caption and its gray detail text.
 const DETAIL_GAP: i32 = 4;
 
-/// Cuts a row's grey detail off with an ellipsis when it crosses the tree's
+/// Cuts a row's gray detail off with an ellipsis when it crosses the tree's
 /// right edge, as Win32 tree labels do.
 fn ellipsize_detail<'t>(
     font: Option<&Font>,
@@ -120,7 +120,7 @@ impl TreeNode {
         }
     }
 
-    /// A grey secondary caption drawn after the main caption, for example "Gold" + `"#1"`.
+    /// A gray secondary caption drawn after the main caption, for example "Gold" + `"#1"`.
     /// It is part of the row's label for selection, hit testing and horizontal scrolling.
     pub fn detail(mut self, detail: impl Into<String>) -> Self {
         self.detail = detail.into();
@@ -266,7 +266,7 @@ pub struct TreeView<M> {
     /// Evaluates a node's tooltip on hover, so the app can build rich content lazily or
     /// supply it dynamically.
     tooltip_for: Option<Box<dyn Fn(NodeId) -> Option<Tooltip>>>,
-    /// The node under a dragged payload, highlighted in the selection colour.
+    /// The node under a dragged payload, highlighted in the selection color.
     drop_target: Option<NodeId>,
     /// Where a drop on that node would go.
     drop_position: DropPosition,
@@ -479,7 +479,7 @@ impl<M: 'static> TreeView<M> {
     /// to ignore the drop; the payload's own type is downcast from
     /// [`DragData::custom`](crate::DragData::custom) when the app put one there.
     ///
-    /// While the pointer is over a node the node is highlighted in the selection colour; the
+    /// While the pointer is over a node the node is highlighted in the selection color; the
     /// position is [`DropPosition::Before`] or [`DropPosition::After`] in a row's top or
     /// bottom quarter (reordering) and [`DropPosition::On`] in the middle (moving into a folder).
     pub fn on_drop(
@@ -702,12 +702,12 @@ impl<M: 'static> TreeView<M> {
         }
     }
 
-    /// A node's grey detail text, if it has one.
+    /// A node's gray detail text, if it has one.
     pub fn detail(&self, id: NodeId) -> Option<&str> {
         self.nodes.get(id).map(|node| node.data.detail.as_str())
     }
 
-    /// Sets or clears a node's grey detail text, silently.
+    /// Sets or clears a node's gray detail text, silently.
     pub fn set_detail(&mut self, id: NodeId, detail: impl Into<String>) {
         if let Some(node) = self.nodes.get_mut(id) {
             node.data.detail = detail.into();
@@ -1344,7 +1344,7 @@ impl<M: 'static> TreeView<M> {
             let hovered = has_hot && !selected && !drop_here && self.hovered == Some(row.id);
             let hot_text = cx.text_color_named("TreeView.Item.Hot", s.window_text);
             // XP Explorer's tree hot state is a link (navy and underlined); Vista's is
-            // a pale blue rounded box with the normal text colour.
+            // a pale blue rounded box with the normal text color.
             let hot_link = hot_text != s.window_text;
             let (image, label) = self.parts(row, y, height, font);
             let label = label.translate(Point::new(x0, 0));

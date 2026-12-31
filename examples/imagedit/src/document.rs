@@ -82,7 +82,7 @@ impl Bitmap {
         }
     }
 
-    /// A square brush centred on `at` (VCL's `Canvas.Brush` with a square shape).
+    /// A square brush centered on `at` (VCL's `Canvas.Brush` with a square shape).
     pub fn brush(&mut self, at: (i32, i32), size: i32, color: Color) {
         let size = size.max(1);
         let offset = (size - 1) / 2;
@@ -161,7 +161,7 @@ impl Bitmap {
     }
 
     /// A four-connected flood fill from `at` (Win32's bucket tool). Drawing stops at every
-    /// pixel whose colour differs from the seed, so a bordered region fills exactly.
+    /// pixel whose color differs from the seed, so a bordered region fills exactly.
     pub fn flood_fill(&mut self, at: (i32, i32), color: Color) {
         let target = self.pixel(at.0, at.1);
         if target == color || self.index(at.0, at.1).is_none() {
@@ -237,8 +237,8 @@ impl Bitmap {
         self.height = width;
     }
 
-    /// Nearest-neighbour scaling (Image → Resize): each destination pixel takes the colour of
-    /// the source pixel under its centre.
+    /// Nearest-neighbor scaling (Image → Resize): each destination pixel takes the color of
+    /// the source pixel under its center.
     pub fn resized(&self, width: i32, height: i32) -> Self {
         let width = width.max(1);
         let height = height.max(1);

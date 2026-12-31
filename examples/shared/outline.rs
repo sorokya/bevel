@@ -1,7 +1,7 @@
 #![allow(dead_code)]
 //! A small, honest outline scanner for the two demo IDEs.
 //!
-//! This is deliberately not a parser. It recognises the shapes a 2002 code browser needs
+//! This is deliberately not a parser. It recognizes the shapes a 2002 code browser needs
 //! from the demo sources — includes/usings, namespaces, classes, methods, fields, properties
 //! and events, with their access and line — by looking at one line at a time and following
 //! brace depth. The demo sources are simple and consistent enough for that, and a real

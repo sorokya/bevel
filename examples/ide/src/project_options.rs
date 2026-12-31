@@ -146,7 +146,7 @@ impl ProjectOptionsDialog {
                 .items(state.available.clone())
                 .bounds(242, 50, 176, 258),
         );
-        // The four mover buttons, centred between the lists.
+        // The four mover buttons, centered between the lists.
         let (x, w) = (205, 26);
         form.add_to(
             page,

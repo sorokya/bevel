@@ -3,7 +3,7 @@
 //!
 //! Both the standalone help viewer and the workbench's topic tabs include this file. The
 //! parser takes a resolver so each app maps `[[id|label]]` links to its own topic table
-//! without this module knowing either catalogue.
+//! without this module knowing either catalog.
 
 use bevel::Rect;
 

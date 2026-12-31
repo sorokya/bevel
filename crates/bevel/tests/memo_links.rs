@@ -129,7 +129,7 @@ fn ctrl_hover_underlines_links_and_ctrl_click_reports_the_byte_offset() {
     assert_eq!(
         (pixel[0], pixel[1], pixel[2]),
         (blue.r, blue.g, blue.b),
-        "Ctrl+hover underlines the link in the link colour"
+        "Ctrl+hover underlines the link in the link color"
     );
 
     h.hold(Modifiers::NONE);

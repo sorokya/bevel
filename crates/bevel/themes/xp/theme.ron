@@ -1,8 +1,8 @@
-// XP Luna (M4). Part names follow the uxtheme model from DESIGN.md §7.2:
+// XP Luna. Part names follow the uxtheme model from DESIGN.md §7.2:
 // `Class.Part.State`. The state segment is the last dot-separated piece and may be a
 // combined name such as `UncheckedHot` when one part covers two dimensions.
 //
-// M1 controls in this pass:
+// Core controls:
 //   Window.Frame.{Resizable,Fixed}
 //   Window.Caption.{Active,Inactive}, Window.CaptionFixed.{Active,Inactive}
 //   Window.{Minimize,Maximize,Restore,Close,Help}Button.{Normal,Hot,Pressed,Disabled}
@@ -13,7 +13,7 @@
 //   Button.GroupBox.Normal
 //   Edit.Field.{Normal,Disabled,ReadOnly}
 //
-// M2/M3 controls in this pass: Menu.*, ScrollBar.*, ToolBar.*, StatusBar.*,
+// App and rendering controls: Menu.*, ScrollBar.*, ToolBar.*, StatusBar.*,
 // ListBox/ListView/TreeView field and selection, Header.*, TreeView.Glyph.*, ComboBox.*,
 // Tab.*, Splitter.*, Progress.* and TrackBar.*. MessageBox composes Window/Button art.
 ThemeManifest(
@@ -433,7 +433,7 @@ ThemeManifest(
             content: (left: 8, top: 8, right: 8, bottom: 7),
             text: "caption_inactive_text",
         ),
-        // M5: the small tool-window caption and its 15x15 close button (Derived, not seen:
+        // The small tool-window caption and its 15x15 close button (Derived, not seen:
         // no XP VM capture includes a floating tool window).
         "Window.SmallCaption.Active": (
             rect: (x: 164, y: 195, width: 64, height: 17),
@@ -747,9 +747,9 @@ ThemeManifest(
             content: (left: 4, top: 3, right: 4, bottom: 3),
             text: "chrome_text",
         ),
-        // M6: the tooltip box. XP keeps the Classic #ffffe1 face with a black frame and the
+        // The tooltip box. XP keeps the Classic #ffffe1 face with a black frame and the
         // shared soft shadow (47-wordpad-tooltip-new/save); Vista Basic draws its light rounded
-        // gradient with a grey frame.
+        // gradient with a gray frame.
         "ToolTip.Background.Normal": (
             rect: (x: 359, y: 97, width: 16, height: 16),
             margins: (left: 4, top: 4, right: 4, bottom: 4),

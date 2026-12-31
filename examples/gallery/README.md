@@ -1,6 +1,6 @@
 # Gallery
 
-Every M1 widget and a small multiline `Memo` on one form, with a scheme and theme switcher.
+Every core widget and a small multiline `Memo` on one form, with a scheme and theme switcher.
 
 ```sh
 cargo run -p gallery

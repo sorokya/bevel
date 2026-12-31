@@ -53,7 +53,7 @@ validation, drop-down lists, nested rows, the divider, scrolling, silent setters
 accessibility and the Classic/XP/Vista/2× snapshots), `design_surface.rs` (the form-design
 surface: click/Shift+click/marquee selection, grid snap and Alt bypass, every resize handle
 with its minimum size, keyboard nudges, delete, palette creation, tray layout, filled
-scrolling, the face-coloured client and black dots, and Classic/XP/Vista snapshots), `command_bars.rs` (the opt-in flat
+scrolling, the face-colored client and black dots, and Classic/XP/Vista snapshots), `command_bars.rs` (the opt-in flat
 command-bar style: an open menu with icons, checks, radios and disabled items in Classic,
 Luna and Vista, at 1× and 2×, plus a flat toolbar's hot, pressed and checked buttons), and the
 tests in `examples/hello`, `examples/gallery`, `examples/explorer`, `examples/appearance`,
@@ -78,7 +78,7 @@ stopping, the message filter and Clear, and the frame/finder/options snapshots),
 the menu bar and restoring, minimized icon bars, Ctrl+F4, the Window list check and More
 Windows, caption consistency against the main window, and cascaded/maximized/tiled/minimized
 snapshots), and `examples/setup` (the
-page flow and skipped Custom page, the licence gate, feature-menu state and required space, the
+page flow and skipped Custom page, the license gate, feature-menu state and required space, the
 folder and disk-space dialogs, the install timer stopping, cancel confirmation, Enter/Esc, the
 hidden theme accelerator, and Welcome/Custom Setup/Installing/Disk Space snapshots), and
 `examples/mail` (folder filtering and the folder bar, sorting, the read timer, reply
@@ -136,6 +136,9 @@ with more than eight stops. CI runs both, plus clippy and the tests for bevel wi
 (Classic-only) features and with `--all-features`, on native and for
 `wasm32-unknown-unknown`.
 
+CI also runs `cargo xtask check-links`, which checks relative links between repository Markdown
+files.
+
 Release builds must also be warning-free. Code used only by `debug_assertions` checks (the
 theme-atlas stretch guard, for one) disappears in release, which turns it into dead code
 there while debug builds stay quiet. CI's `release-warnings` job builds with `-D warnings`:
@@ -178,7 +181,7 @@ and:
 
 On X11 the root window is set to `#008080` with `xsetroot`; after the gallery switches to XP
 and Vista, the smoke test samples the window's top-corner pixels and fails unless they show
-that desktop colour (not black), proving the SHAPE bounding region matches the rounded
+that desktop color (not black), proving the SHAPE bounding region matches the rounded
 caption art. Switching back to Classic checks that the shape was cleared so the corner is
 window pixels again.
 
@@ -212,7 +215,7 @@ covers this with `Harness::pointer_enter` in `crates/bevel/tests/lists.rs`.
 
 Then the ide example (`Bevel Studio`): View → Float Active Pane (Ctrl+Shift+F on X11; the
 menu on Wayland) opens a native floating tool window. On X11 the smoke drags its title bar
-over the main window's centre and waits for the pane to re-dock, then pins/hovers the edge
+over the main window's center and waits for the pane to re-dock, then pins/hovers the edge
 tab. On Wayland it double-clicks the in-client title bar and uses the same pin/flyout path,
 as DESIGN.md §5.4 describes. It runs the ide with `BEVEL_DOCK_PIN=1`, clicks the pushpin at
 the window point the ide logs and waits for its `auto-hidden` log line, so the step fails
@@ -250,8 +253,8 @@ process is still running, the map state of any windows with the title (an existi
 Each `wtype` run creates a new virtual keyboard. After sway switches to it, the app never
 sees its first key press: sway re-enters the window with that key already held, and winit
 treats it as already down. `smoke.sh` therefore starts each run with a throwaway Shift tap,
-then waits 100 ms for sway to finish switching keyboards: without the pause a real key was
-now and then lost instead. A real keyboard doesn't do this.
+then waits 100 ms for sway to finish switching keyboards: without the pause an occasional real
+key was lost instead. A real keyboard doesn't do this.
 
 `RUST_LOG=bevel::input=trace` logs every key event as winit delivers it.
 
@@ -279,13 +282,13 @@ resedit, spy, notebook, setup, mail and reports examples for the web, serves the
 `tests/web/*.spec.ts` in three projects: Chromium (WebGL2), Chromium with WebGPU enabled, and
 `chromium-2x`, which runs only `gallery-2x.spec.ts`. That project sets `deviceScaleFactor: 2`
 and captures `gallery-2x.png` at device resolution (1080×840 rather than 540×420 CSS pixels) to
-cover the 2× browser case from M4 item 13. The canvas's backing store must be
+cover the 2× browser case. The canvas's backing store must be
 `CSS size × ui_scale` (the web platform derives it itself; Chromium's
 `devicePixelContentBoxSize` reports CSS pixels), its CSS size stays `100%`, and
 `image-rendering: pixelated` keeps fractional DPRs nearest. The spec checks that sizing and
 decodes the committed PNG to assert every 2×2 block is uniform (±2 per channel), so a blurry
 1×-canvas upscale fails. A second test opens contexts at DPR 1/1.25/1.5/2 and checks the 125%
-1× backing and 150% 2× backing (and that fractional screenshots invent no new colours).
+1× backing and 150% 2× backing (and that fractional screenshots invent no new colors).
 Run just that case with `cargo xtask web-test --project=chromium-2x`.
 
 `gallery.spec.ts` types, copies and pastes through the browser's Clipboard API (the test
@@ -301,7 +304,7 @@ frame waits are the app's repaint: the editor shows the whole scheme as RON in o
 edit box, which is about 10,000 characters for the XP and Vista schemes, and an edit box
 needs a caret x for every character. Measuring each prefix made that quadratic: a theme
 switch took 11 s to present its frame in a dev WASM build, so the spec ran 18–29 s and its
-frame waits timed out when the machine was busy. `text::prefix_widths` now walks the text
+frame waits timed out when the machine was busy. `text::prefix_widths` walks the text
 once, and each step is a frame behind the click in tens of milliseconds (the whole spec takes
 about a second; 1.0–1.7 s with six of eight cores busy). If it ever times out in `andFrame`
 again, look at what the app paints before raising the timeout: the wait measures the repaint,
@@ -315,7 +318,7 @@ the Start Page, selects a control, switches to XP and back, and runs Build → B
 capturing the Start Page, designer, selection, XP and build frames.
 `datadesk.spec.ts` moves to the next record through the navigator, sorts by the Name header
 and opens the SQL page, capturing each frame at the form's 980×610 size. `imagedit.spec.ts`
-picks a palette colour and paints on the canvas, then zooms in and hides the pixel grid,
+picks a palette color and paints on the canvas, then zooms in and hides the pixel grid,
 capturing the opening window, a stroke, the zoom and the grid-off frame. `helpview.spec.ts`
 clicks a Contents book, the opening page, the first link and Back, capturing the window,
 Contents, the linked page and the return. `resedit.spec.ts` opens the string table from the
@@ -324,7 +327,7 @@ Resource View tree and captures the dialog editor and the table at the form's 90
 drags the finder over its preview, capturing the frame, the expanded tree, the log and the
 finder mid-drag. `writepad.spec.ts` opens the Classic word processor, cycles to XP with the
 demo's Ctrl+Shift+T, and captures both frames at 611×430. `notebook.spec.ts` captures the cascaded MDI children and clicks a child's
-caption to activate and raise it. `setup.spec.ts` clicks Next on Welcome, accepts the licence and clicks Next
+caption to activate and raise it. `setup.spec.ts` clicks Next on Welcome, accepts the license and clicks Next
 again, capturing Welcome, License Agreement and Customer Information. `mail.spec.ts`
 captures the three-pane main window at 920×620 in Classic and after the same Ctrl+Shift+T
 cycle in XP. `reports.spec.ts` opens
@@ -363,7 +366,7 @@ store at 2× and a fractional browser zoom.
 ## 4. Your Windows and macOS machines
 
 `cargo xtask remote <host> -- <command>` copies the working tree (tracked and new files, not
-ignored ones) to `~/bevel` on the host over SSH, runs the command there, and streams its
+ignored ones) to a `bevel` directory in the remote home folder over SSH, runs the command there, and streams its
 output back. `--fetch <path>` copies files back into `target/remote/<host>/` afterwards.
 
 Programs started over SSH can't open windows on macOS or Windows: they aren't part of the
@@ -442,13 +445,13 @@ keep the approval.
 cargo xtask remote mac -- cargo test --workspace
 cargo xtask remote win --fetch crates/bevel/tests/snapshots -- cargo test --workspace
 
-# Startup, memory and idle CPU, and sizes (docs/measurements.md).
+# Startup, memory and idle CPU, and sizes (docs/performance.md).
 cargo xtask remote mac -- cargo xtask gui-run -- cargo xtask measure
 cargo xtask remote win -- cargo xtask size --no-web
 cargo xtask remote mac -- cargo xtask gui-run -- cargo xtask measure --example gallery,appearance
 cargo xtask remote win -- cargo xtask gui-run -- cargo xtask measure --example gallery,appearance
 
-# Theme switching with real OS input on both machines (item 16).
+# Theme switching with real OS input on both machines.
 cargo xtask remote mac --fetch target/desktop-drive -- cargo xtask desktop-test themes
 cargo xtask remote win --fetch target/desktop-drive -- cargo xtask desktop-test themes
 
@@ -468,8 +471,8 @@ cargo xtask remote mac --fetch target/shots -- \
 Every `gui-run` logs to its own directory, `target/gui-run/run-<pid>/`, with `output.log`
 (the command's stdout and stderr, plus the launcher's own diagnostics) and `exit-code`. A
 fresh directory per run means a nested `cargo xtask gui-run -- cargo xtask desktop-test …`
-no longer overwrites the outer run's launcher script while a shell is reading it; that race
-used to appear as a bare `127` on macOS and as cmd's `3` (ERROR_PATH_NOT_FOUND) on Windows.
+does not overwrite the outer run's launcher script while a shell is reading it; without it
+that race appears as a bare `127` on macOS and as cmd's `3` (ERROR_PATH_NOT_FOUND) on Windows.
 Nesting works, but it is unnecessary: `desktop-test` and `measure` already start their
 commands in the desktop session.
 
@@ -504,7 +507,7 @@ elevated prompt, move the session to the console with `tscon <id> /dest:console`
 `schtasks /query /tn bevel-gui-run-<pid> /v /fo LIST` while it exists; `gui-run` deletes the
 task when the run ends.
 
-On **macOS** the launcher script (`run-<pid>/BevelGuiRun.app/Contents/MacOS/run`) now sends
+On **macOS** the launcher script (`run-<pid>/BevelGuiRun.app/Contents/MacOS/run`) sends
 its own stdout and stderr to `output.log` too. A failed `cd`, a shell error after the command
 returns, or a missing executable therefore has a message next to its exit code instead of a
 bare `127`. If no app starts at all, LaunchServices could not open the bundle: someone must
@@ -514,7 +517,7 @@ panics, the relaunch wrapper) also write to the log; a signal death is named.
 
 The IDE example logs every handled message at debug; the explicit lines the tests read
 (`Pane floated`, `dock pane …`, `dock pin …`) stay at info. The gutter's layout-driven
-`EditorScrolled` sync therefore no longer floods the `desktop-test` log, which runs at info
+`EditorScrolled` sync therefore does not flood the `desktop-test` log, which runs at info
 unless `RUST_LOG` says otherwise.
 
 ### One-time setup
@@ -525,7 +528,7 @@ Tools it asks for) and Git. Then:
 **macOS**
 
 1. System Settings → General → Sharing → turn on **Remote Login**. Allow your user.
-2. From the Linux machine: `ssh-copy-id you@macbook.local` (or append your public key to
+2. From the Linux machine: `ssh-copy-id <user>@<mac-host>` (or append your public key to
    `~/.ssh/authorized_keys` on the Mac).
 3. The first `desktop-test` asks for the Accessibility and Screen Recording permissions for
    `desktop-drive` (see above); allow both.
@@ -537,7 +540,7 @@ Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0
 Set-Service sshd -StartupType Automatic; Start-Service sshd
 ```
 
-Then put your public key in `C:\Users\<you>\.ssh\authorized_keys`. If your account is an
+Then put your public key in `%USERPROFILE%\.ssh\authorized_keys`. If your account is an
 administrator, OpenSSH reads `C:\ProgramData\ssh\administrators_authorized_keys` instead; that
 file must be readable only by Administrators and SYSTEM:
 
@@ -551,13 +554,14 @@ Keep the default shell (`cmd.exe`).
 
 ```text
 Host mac
-    HostName macbook.local
-    User you
+    HostName <mac-host>
+    User <user>
 Host win
-    HostName windows-laptop.local
-    User you
+    HostName <win-host>
+    User <user>
 ```
 
+Use your own user name and host names in place of `<user>`, `<mac-host>` and `<win-host>`.
 Check with `ssh mac true` and `ssh win ver`.
 
 ## 5. Reference VMs (Windows XP and Vista)
@@ -566,28 +570,29 @@ The XP and Vista themes are measured against the real operating systems. `cargo 
 creates local QEMU/KVM guests, boots the owner's own installation ISO, takes lossless
 screenshots of the guest framebuffer, and scripts pointer and keyboard input so a reference
 state (a hover, a pressed button, an open menu) can be reproduced. This is a measurement source,
-not a fifth CI layer: it needs the owner's Windows ISOs and is never run in CI.
+not a fifth CI layer: it needs the owner's Windows ISOs and is never run in CI. Theme
+measurements and method are described in `docs/themes.md`; appearance parity is in
+`docs/parity.md`.
 
 bevel never downloads Windows and never asks for or stores a product key. The installation ISO
 path is recorded only in `target/vm/<guest>/config`, which is inside the git-ignored `target/`.
 Screenshots belong in `target/reference/{xp,vista}/` and are never committed: they are
-Microsoft's pixels, and M4's Original art decision allows them for measurement only.
+Microsoft's pixels, and the original-art rule allows them for measurement only.
 
 Requirements: Linux with KVM (`/dev/kvm`), `qemu-desktop` (`qemu-system-i386`, `qemu-img`), and
 your own **Windows XP SP3** and/or **Windows Vista SP2 32-bit** ISO. `vm driver` also needs
 `unzip` (or `bsdtar`) and `curl`. The VM directory defaults to `target/vm/`; `BEVEL_VM_DIR`
-overrides it (useful for a scratch run, or for VMs kept outside the repository, e.g.
-`BEVEL_VM_DIR=~/VMs/bevel`).
+overrides it (useful for a scratch run, or for VMs kept outside the repository).
 
 ### Creating and installing
 
 ```sh
 # XP (16 GB sparse qcow2)
-cargo xtask vm create xp --iso ~/isos/en_windows_xp_professional_with_service_pack_3_x86.iso
+cargo xtask vm create xp --iso /path/to/windows-xp.iso
 cargo xtask vm start xp --install
 
 # Vista (40 GB sparse qcow2)
-cargo xtask vm create vista --iso ~/isos/en_windows_vista_with_sp2_x86_dvd.iso
+cargo xtask vm create vista --iso /path/to/windows-vista.iso
 cargo xtask vm start vista --install
 
 # At the "Press any key to boot from CD..." prompt, press a key in the QEMU window.
@@ -621,7 +626,7 @@ cargo xtask vm stop xp --timeout 1
 ### Display adapter and the one-time driver step
 
 Both guests use QEMU's **QXL** adapter (`-vga qxl`) together with the **SPICE QXL XPDM driver**.
-That is the only combination here that gives true 32-bit colour at 96 DPI on both XP and Vista:
+That is the only combination here that gives true 32-bit color at 96 DPI on both XP and Vista:
 
 | Adapter | XP | Vista | Verdict |
 | --- | --- | --- | --- |
@@ -689,7 +694,7 @@ cargo xtask vm start xp --vga cirrus
 
 It gives an 8-bit-per-channel mode (24-bit, or 32-bit if the driver offers it) at 1024×768 with
 4 MiB of VRAM. It is an XP-only fallback — XP is the last Windows with an in-box Cirrus driver —
-and QXL remains the default because it gives 32-bit colour at larger modes and works for Vista
+and QXL remains the default because it gives 32-bit color at larger modes and works for Vista
 too. Select the `True Color (24 bit)` or `True Color (32 bit)` mode in Display Properties when
 using it.
 
@@ -697,7 +702,7 @@ using it.
 
 **Windows XP**
 
-- Display Properties → Settings: **1024×768** (or larger), **Highest (32-bit)** colour,
+- Display Properties → Settings: **1024×768** (or larger), **Highest (32-bit)** color,
   **96 DPI** (Normal size). QXL offers larger modes after the driver is installed. With
   `--vga cirrus`, choose **True Color (24 bit)** (or 32-bit if offered) instead; both have
   8 bits per channel and are therefore exact for gradients.
@@ -716,8 +721,8 @@ using it.
   Window Color and Appearance should offer Basic/Standard/Classic, not Aero Glass.
 - **1024×768** or larger, **32-bit**, **96 DPI** (default).
 - Vista enables **ClearType** by default; leave it on to match bevel's 8-bit Vista strikes.
-- Use the default Aero Basic colour scheme: M4 ships only that scheme and Vista Basic has no
-  alternates.
+- Use the default Aero Basic color scheme: only that scheme is defined, and Vista Basic has no
+  alternatives.
 
 ### Windows Classic style references
 
@@ -734,7 +739,7 @@ colors, so `setup_classic_vm` takes the capture's scheme name directly. The `loo
 
 `vm shot` uses QMP `screendump` with `format: png`, which is a lossless 8-bit-per-channel
 screenshot of the guest framebuffer (QEMU's PNG is 8-bit RGB; the guest's 32-bit mode is what
-matters for colour). On QEMU versions without PNG screendump it falls back to QEMU's P6 PPM and
+matters for color). On QEMU versions without PNG screendump it falls back to QEMU's P6 PPM and
 converts it with a small built-in encoder. The screenshot is the framebuffer, not the scaled GTK
 window, so window scaling cannot blur it.
 
@@ -753,9 +758,8 @@ text quoted if it contains spaces. Actions can be chained in one command
 when a menu animates.
 
 Keep an untracked `target/reference/INDEX.md` beside the images saying what each shot covers
-(Start menu, Display Properties, Explorer, Notepad, a message box, …), as M4 does with its
-archived references. Then compare the theme's output with those images side by side; the images
-themselves stay out of git.
+(Start menu, Display Properties, Explorer, Notepad, a message box, …). Then compare the
+theme's output with those images side by side; the images themselves stay out of git.
 
 ### The exclusive session lock
 
@@ -767,12 +771,12 @@ lock. Read-only commands (`help`, `status`, `list`, `lock-status`) do not. The l
 owner, the UTC time it was taken and the host.
 
 ```sh
-BEVEL_VM_DIR=~/VMs/bevel cargo xtask vm lock <owner> --wait 1800
-BEVEL_VM_DIR=~/VMs/bevel BEVEL_VM_OWNER=<owner> cargo xtask vm start xp
+BEVEL_VM_DIR=/path/to/bevel-vms cargo xtask vm lock <owner> --wait 1800
+BEVEL_VM_DIR=/path/to/bevel-vms BEVEL_VM_OWNER=<owner> cargo xtask vm start xp
 # ... vm shot / vm input ...
 # restore the guest to how you found it (below)
-BEVEL_VM_DIR=~/VMs/bevel BEVEL_VM_OWNER=<owner> cargo xtask vm suspend xp
-BEVEL_VM_DIR=~/VMs/bevel cargo xtask vm unlock <owner>
+BEVEL_VM_DIR=/path/to/bevel-vms BEVEL_VM_OWNER=<owner> cargo xtask vm suspend xp
+BEVEL_VM_DIR=/path/to/bevel-vms cargo xtask vm unlock <owner>
 ```
 
 `lock <owner> [--wait <secs>]` waits for the holder for up to `--wait` seconds (default 0) and
@@ -843,5 +847,5 @@ found it (close every window they opened, put the scheme back to the default Lun
 Basic) → `cargo xtask vm suspend <vm>` → `cargo xtask vm unlock <owner>`. Never leave a guest
 running or modified, and never unlock before the guest is suspended and restored. When the VMs
 live outside the repository, set `BEVEL_VM_DIR`, e.g.
-`BEVEL_VM_DIR=~/VMs/bevel cargo xtask vm suspend xp`; `cargo xtask vm …` works the same way
-with it set.
+`BEVEL_VM_DIR=/path/to/bevel-vms cargo xtask vm suspend xp`; `cargo xtask vm …` works the same
+way with it set.

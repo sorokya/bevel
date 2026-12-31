@@ -1,4 +1,4 @@
-//! Every M1 widget in each of its states, in both built-in schemes, plus layout (Align,
+//! Every core widget in each of its states, in both built-in schemes, plus layout (Align,
 //! AutoSize) through the real renderer.
 
 #![cfg(not(target_arch = "wasm32"))]

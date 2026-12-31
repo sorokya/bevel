@@ -111,7 +111,7 @@ pub struct Strings {
     pub palette: PaletteStrings,
     /// The MonthCalendar and DateTimePicker month and day names.
     pub calendar: CalendarStrings,
-    /// The sixteen VGA colour names used by the font dialog and property grid.
+    /// The sixteen VGA color names used by the font dialog and property grid.
     pub colors: ColorStrings,
     /// The PropertyGrid's boolean and category text.
     pub property_grid: PropertyGridStrings,
@@ -452,7 +452,7 @@ pub struct FontDialogStrings {
     pub ok: Cow<'static, str>,
     /// The Cancel button.
     pub cancel: Cow<'static, str>,
-    /// The colour field's fallback when no named colour matches.
+    /// The color field's fallback when no named color matches.
     pub custom_color: Cow<'static, str>,
 }
 
@@ -540,10 +540,10 @@ impl Default for ColorDialogStrings {
     }
 }
 
-/// The sixteen VGA colour names.
+/// The sixteen VGA color names.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ColorStrings {
-    /// The colour names, in the order of the standard VGA palette (Black through White).
+    /// The color names, in the order of the standard VGA palette (Black through White).
     pub names: [Cow<'static, str>; 16],
 }
 
@@ -754,7 +754,7 @@ pub struct PropertyGridStrings {
     pub misc: Cow<'static, str>,
     /// The value shown when selected items differ.
     pub different: Cow<'static, str>,
-    /// The colour drop-down entry that opens the colour dialog.
+    /// The color drop-down entry that opens the color dialog.
     pub other_color: Cow<'static, str>,
     /// The context-menu command that resets a changed row to its default.
     pub reset: Cow<'static, str>,

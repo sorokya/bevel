@@ -1,4 +1,4 @@
-//! Feature-combination checks for the built-in theme data (M4 item 2/4/9).
+//! Feature-combination checks for the built-in theme data.
 //!
 //! The compile checks are run by CI and by the commands in `docs/testing.md`:
 //!

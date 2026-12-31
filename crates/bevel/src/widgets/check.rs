@@ -591,7 +591,7 @@ fn paint_caption(cx: &mut PaintCx<'_>, caption: &str, enabled: bool, part_name: 
     };
     let size = cx.measure(&text, cx.ui_style());
     // Classic Windows places a 17 px check box's 13 px text cell one pixel above the box's
-    // centre. Themed check boxes keep the cell centred: measured on the XP VM, the box and
+    // center. Themed check boxes keep the cell centered: measured on the XP VM, the box and
     // the caption's glyph cells share the same rows (the dotted focus rectangle is the thing
     // one pixel above them). The horizontal gap comes from the part's content margin.
     let y = if themed {

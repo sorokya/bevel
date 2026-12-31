@@ -10,8 +10,8 @@
 //!
 //! Two looks are available. [`CompletionStyle::CodeInsight`] is the 2002 Borland list: a
 //! plain white list with a right-hand kind word ("procedure", "property", …) in the kind's
-//! colour. [`CompletionStyle::IntelliSense`] is the VS.NET list: a 16×16 original kind
-//! glyph, the name, and an optional grey detail column (the member's type).
+//! color. [`CompletionStyle::IntelliSense`] is the VS.NET list: a 16×16 original kind
+//! glyph, the name, and an optional gray detail column (the member's type).
 
 use crate::{
     color::Color,
@@ -22,7 +22,7 @@ use crate::{
     text::{Font, TextStyle, measure},
 };
 
-/// The kind of a completion item: it chooses the kind word and colour in the Borland look,
+/// The kind of a completion item: it chooses the kind word and color in the Borland look,
 /// and the 16×16 glyph in the VS.NET look.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CompletionKind {
@@ -55,9 +55,9 @@ impl CompletionKind {
         }
     }
 
-    /// The colour of the kind word. **Derived** from the documented 2002 ide defaults:
+    /// The color of the kind word. **Derived** from the documented 2002 ide defaults:
     /// procedures/properties teal, keywords navy, field and type names in the editor's
-    /// normal colours, templates the code-template purple. The scheme's code colours carry
+    /// normal colors, templates the code-template purple. The scheme's code colors carry
     /// these defaults and adapt to dark schemes.
     fn color(self, scheme: &crate::theme::classic::Scheme) -> Color {
         match self {
@@ -218,10 +218,10 @@ pub struct CompletionContext<'a> {
 /// A completion list's look.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum CompletionStyle {
-    /// C++Builder 5's Code Insight: a plain list with a coloured kind word on the right.
+    /// C++Builder 5's Code Insight: a plain list with a colored kind word on the right.
     #[default]
     CodeInsight,
-    /// VS.NET 2002's IntelliSense: a 16×16 kind glyph, the name and a grey detail column.
+    /// VS.NET 2002's IntelliSense: a 16×16 kind glyph, the name and a gray detail column.
     IntelliSense,
 }
 
@@ -701,7 +701,7 @@ pub(crate) fn paint_completion(state: &CompletionState, cx: &mut PaintCx<'_>) {
     }
 }
 
-/// Draws one original 16×16 kind glyph: a coloured badge with a white letter, or a small
+/// Draws one original 16×16 kind glyph: a colored badge with a white letter, or a small
 /// page for a template. Painted from rectangles and text, not copied from any product art.
 fn paint_glyph(cx: &mut PaintCx<'_>, rect: Rect, kind: CompletionKind) {
     let scheme = cx.scheme;

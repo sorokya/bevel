@@ -1558,7 +1558,7 @@ impl<A: Application> Runner<A> {
                 // `create_hosts` sets `WM_TRANSIENT_FOR` before showing this window instead.
             }
             // macOS: winit adds the window as a child window ordered above its owner. (Other
-            // X11 Unix targets keep the previous parent handle behaviour.)
+            // X11 Unix targets keep the previous parent handle behavior.)
             #[cfg(all(not(windows), not(target_os = "linux")))]
             {
                 // SAFETY: `handle` is the owner's live window handle. The owner form outlives
@@ -3337,7 +3337,7 @@ impl<A: Application> Runner<A> {
                     }
                 }
                 // Keyboard Move/Size are not implemented yet: the items stay enabled and
-                // do nothing, as recorded in M6's notes.
+                // do nothing; keyboard move and size are not implemented.
                 crate::frame::SystemMenuItem::Move | crate::frame::SystemMenuItem::Size => {}
             }
         }
@@ -3732,7 +3732,7 @@ impl<A: Application> Runner<A> {
             // A native framed window asks its compositor for an alpha-capable surface; the
             // pixels outside XP/Vista's rounded frame stay transparent so the desktop or the
             // window behind shows through. Platforms that only offer an opaque surface (or a
-            // compositor without alpha support) fall back to the border colour, which keeps
+            // compositor without alpha support) fall back to the border color, which keeps
             // the corners as square as they were before transparency. Virtual windows already
             // show the desktop through the atlas alpha.
             HostKind::Native(_) => {

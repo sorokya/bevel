@@ -1,5 +1,5 @@
 //! Tooltips: Win32 timing, placement, dismissal, look in every theme and the toolbar-button
-//! hints the examples use (M6).
+//! hints the examples use.
 
 #![cfg(not(target_arch = "wasm32"))]
 

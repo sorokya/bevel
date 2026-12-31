@@ -26,7 +26,7 @@ use crate::{
 /// How the designer draws its empty slots.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum MenuPreviewStyle {
-    /// VS.NET 2002: a grey-bordered "Type Here" box after the last item and beside each item.
+    /// VS.NET 2002: a gray-bordered "Type Here" box after the last item and beside each item.
     #[default]
     Windows,
     /// C++Builder 5: a dotted empty slot at the end of each list.
@@ -1197,7 +1197,7 @@ mod tests {
         let layout = preview.layout(300, Some(&font), style, &metrics);
         let panel = layout.panels.first().expect("File's drop panel");
         assert_eq!(panel.parent, vec![0]);
-        // The item starts at the popup frame, not centred in the panel.
+        // The item starts at the popup frame, not centered in the panel.
         assert_eq!(
             panel.item_rects[0].x,
             panel.rect.x + command_bar::POPUP_BORDER

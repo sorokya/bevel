@@ -1,4 +1,4 @@
-//! A test hook that records the theme parts widgets ask for (M4 item 16).
+//! A test hook that records the theme parts widgets ask for.
 //!
 //! The part-coverage test renders the widget set under XP and Vista and checks that every
 //! full `Class.Part.State` name a widget requested exists in both themes. A name that only

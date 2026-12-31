@@ -1,4 +1,4 @@
-//! The made-up catalogue the Data Desk browses: customers, orders and parts, generated from
+//! The made-up catalog the Data Desk browses: customers, orders and parts, generated from
 //! a fixed seed so every run and every platform shows the same rows.
 
 use bevel::Alignment;

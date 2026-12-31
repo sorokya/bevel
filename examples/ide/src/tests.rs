@@ -16,7 +16,7 @@ fn harness() -> Harness<Ide> {
     Harness::new(WINDOW.0 as u32 + 20, WINDOW.1 as u32 + 20).expect("a GPU adapter")
 }
 
-/// A point in the design surface at the centre of component `index`.
+/// A point in the design surface at the center of component `index`.
 fn design_point(h: &mut Harness<Ide>, index: usize) -> Point {
     let handle = h.app().surface;
     let surface = h.widget_rect(handle).expect("the designer is laid out");
@@ -664,7 +664,7 @@ fn the_form_color_is_clbtnface_and_follows_the_theme() {
     assert_eq!(
         h.ui()[properties].value(super::prop::COLOR),
         Some(&bevel::Value::Color(face)),
-        "the default form colour follows the theme"
+        "the default form color follows the theme"
     );
 
     let custom = bevel::Color::rgb(0x123456);
@@ -778,7 +778,7 @@ fn new_items_dialog_switches_pages_views_and_radio_access() {
     let dialog = h.app().new_items.as_ref().expect("the dialog is open");
     let radios = dialog.radios();
     let views = dialog.views().to_vec();
-    // The New page applies Copy automatically: all three choices are greyed.
+    // The New page applies Copy automatically: all three choices are grayed.
     assert!(!h.ui()[radios[0]].is_enabled());
     assert!(!h.ui()[radios[1]].is_enabled());
     assert!(!h.ui()[radios[2]].is_enabled());
@@ -970,7 +970,7 @@ fn editor_options_pick_colours_and_apply_on_ok() {
     ));
     let elements = h.app().editor_options.as_ref().unwrap().elements();
     assert_eq!(h.ui()[elements].selection(), Some(1));
-    // Click the tenth swatch in the foreground row: the grid reports its colour index.
+    // Click the tenth swatch in the foreground row: the grid reports its color index.
     let grid = h.app().editor_options.as_ref().unwrap().grid();
     let rect = h.widget_rect(grid).expect("the swatch grid is laid out");
     h.click(Point::new(rect.x + 2 + 9 * 15 + 6, rect.y + 2 + 8));
@@ -1166,7 +1166,7 @@ fn run_stops_at_the_breakpoint_and_steps_update_the_locals() {
             super::debug::EXEC_BG.g,
             super::debug::EXEC_BG.b
         ),
-        "the execution row colour takes precedence"
+        "the execution row color takes precedence"
     );
 
     h.press_key(Key::F(8), Modifiers::NONE);
@@ -1182,7 +1182,7 @@ fn run_stops_at_the_breakpoint_and_steps_update_the_locals() {
             super::debug::EXEC_BG.g,
             super::debug::EXEC_BG.b
         ),
-        "a stepped-to line without a breakpoint uses the execution colour"
+        "a stepped-to line without a breakpoint uses the execution color"
     );
 
     h.press_key(Key::F(2), Modifiers::CTRL);
@@ -1215,7 +1215,7 @@ fn the_breakpoint_list_jumps_and_deletes() {
     let rect = h
         .widget_rect(grid)
         .expect("the breakpoint grid is laid out");
-    // The header row is one 24 px row; row 0's cell centre is below it.
+    // The header row is one 24 px row; row 0's cell center is below it.
     h.double_click(Point::new(rect.x + 2 + 18 + 30, rect.y + 2 + 24 + 12));
     let memo = h.app().code_cpp;
     let text = h.ui()[memo].text().to_owned();
@@ -1397,7 +1397,7 @@ fn cpu_window_paused_in_every_theme() {
     h.press_key(Key::F(5), Modifiers::NONE);
     h.press_key(Key::F(9), Modifiers::NONE);
     // Step off the breakpoint so the current instruction (not the breakpoint) is the row
-    // drawn with the selection colour; the red breakpoint row stays visible above it.
+    // drawn with the selection color; the red breakpoint row stays visible above it.
     h.press_key(Key::F(8), Modifiers::NONE);
     h.send(Msg::ShowCpu);
     h.render();
@@ -2724,7 +2724,7 @@ fn non_visual_component_captions_do_not_overlap() {
         ) {
             continue;
         }
-        // The surface centres the caption under the 32×32 glyph. Seven px per character is
+        // The surface centers the caption under the 32×32 glyph. Seven px per character is
         // wider than the 8 pt face draws, so this is a conservative overlap test.
         let width = component.name.chars().count() as i32 * 7;
         let icon = component.rect();
@@ -2888,7 +2888,7 @@ fn the_fields_editor_and_add_fields_dialog_snapshot() {
     h.assert_snapshot("ide_fields_add");
 }
 
-/// A point at the centre of a palette component button (page, component in the layout).
+/// A point at the center of a palette component button (page, component in the layout).
 fn palette_point(h: &mut Harness<Ide>, component: usize) -> Point {
     let palette = h.app().palette;
     let rect = h.widget_rect(palette).expect("the palette is laid out");

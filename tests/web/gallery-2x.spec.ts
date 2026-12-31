@@ -67,7 +67,7 @@ function decodePng(buffer: Buffer): DecodedPng {
   }
   const channels = colorType === 6 ? 4 : colorType === 2 ? 3 : 0;
   if (bitDepth !== 8 || channels === 0) {
-    throw new Error(`unsupported PNG (depth ${bitDepth}, colour type ${colorType})`);
+    throw new Error(`unsupported PNG (depth ${bitDepth}, color type ${colorType})`);
   }
 
   const raw = zlib.inflateSync(Buffer.concat(idat));
@@ -116,7 +116,7 @@ function decodePng(buffer: Buffer): DecodedPng {
 }
 
 /**
- * Every device pixel must be one of a 2×2 block of identical colours: the browser may not
+ * Every device pixel must be one of a 2×2 block of identical colors: the browser may not
  * resample bevel's 2× backing store (that is what bilinear CSS upscaling of a 1× canvas looks
  * like). A ±2 channel allowance covers the GPU interpolating the few gradient quads, the same
  * tolerance the in-process snapshot harness uses.
@@ -148,7 +148,7 @@ function assertTwoTimesBlocks(png: DecodedPng) {
   expect(differing, `blurred; first at ${first}`).toBe(0);
 }
 
-/** How many distinct colours a screenshot has (a bilinear scale invents many new ones). */
+/** How many distinct colors a screenshot has (a bilinear scale invents many new ones). */
 function uniqueColours(png: DecodedPng): number {
   const { channels, pixels } = png;
   const seen = new Set<number>();
@@ -158,7 +158,7 @@ function uniqueColours(png: DecodedPng): number {
   return seen.size;
 }
 
-// M4 item 13: the gallery at a 2× device scale factor, in Chromium only. Its project
+// The gallery at a 2× device scale factor, in Chromium only. Its project
 // (`chromium-2x` in playwright.config.ts) sets deviceScaleFactor: 2 and the other projects
 // ignore this spec. The screenshot is taken at device resolution, so the committed image is
 // 1480×840 rather than the 740×420 CSS pixels: it proves bevel drew 2× pixels instead of a
@@ -204,7 +204,7 @@ test("gallery: theme at device scale factor 2", async ({ page }, info) => {
 // Fractional DPR (Windows' 125% and 150%). 125% rounds to ui_scale 1, so the canvas stays
 // CSS-sized and `image-rendering: pixelated` lets the browser nearest-upscale it. 150% rounds
 // to 2×, so the backing store is CSS×2; the browser's 1.5× display then samples that down to
-// the 810×630 device area (documented in the M4 notes). A DPR change on a live page goes
+// the 810×630 device area (documented in docs/themes.md). A DPR change on a live page goes
 // through the same `ScaleFactorChanged` path (winit's media-query listener); Playwright's CDP
 // device-metrics override updates `matchMedia` but does not dispatch its change event, so the
 // runtime switch cannot be automated here and the two starting DPRs are used instead.
@@ -227,7 +227,7 @@ test("gallery: fractional device scale factor sizes the backing store", async ({
   };
 
   // 125%: 1× backing, nearest-upscaled by the browser. A bilinear scale would invent hundreds
-  // of intermediate colours; nearest only reuses the 1× palette.
+  // of intermediate colors; nearest only reuses the 1× palette.
   const one = await capture(1);
   const quarter = await capture(1.25);
   expect(quarter.sizing.imageRendering).toBe("pixelated");
@@ -237,7 +237,7 @@ test("gallery: fractional device scale factor sizes the backing store", async ({
   ]);
   expect(uniqueColours(quarter.png)).toBeLessThanOrEqual(uniqueColours(one.png) + 8);
 
-  // 150%: 2× backing, sampled down to the 1.5× device area. It still uses only 2× colours.
+  // 150%: 2× backing, sampled down to the 1.5× device area. It still uses only 2× colors.
   const two = await capture(2);
   const half = await capture(1.5);
   expect(half.sizing.imageRendering).toBe("pixelated");

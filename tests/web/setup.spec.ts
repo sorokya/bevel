@@ -17,10 +17,10 @@ test.use({ viewport: { width: 523, height: 405 } });
 // The 503×385 dialog opens at (8, 8), as in the harness. The Classic client starts at
 // (11, 30); the navigation row's Next button is at client (331, 329), 75×23.
 const NEXT = { x: 379, y: 370 };
-/** The "I accept" radio on the licence page: client (16, 278). */
+/** The "I accept" radio on the license page: client (16, 278). */
 const ACCEPT = { x: 40, y: 316 };
 
-test("setup: welcome, licence and customer pages", async ({ page }) => {
+test("setup: welcome, license and customer pages", async ({ page }) => {
   const problems: string[] = [];
   page.on("pageerror", (error) => problems.push(`page error: ${error.message}`));
   page.on("console", (message) => {

@@ -21,7 +21,7 @@
 #[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 const GALLERY_WIDTH: i32 = 720;
 
-/// Parses the ide example's `dock pin <id> <x> <y>` line: a docked pane's pushpin centre in
+/// Parses the ide example's `dock pin <id> <x> <y>` line: a docked pane's pushpin center in
 /// window logical pixels, logged when `BEVEL_DOCK_PIN` is set (examples/ide). The driver
 /// clicks that instead of guessing where the caption's buttons are.
 #[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
@@ -616,12 +616,12 @@ mod drive {
         }
     }
 
-    /// Captures the monitor in sRGB, like a screenshot tool with colour management.
+    /// Captures the monitor in sRGB, like a screenshot tool with color management.
     ///
     /// xcap reads `CGWindowListCreateImage`'s bitmap bytes directly, which on a P3 display are
     /// Display-P3-encoded (so an sRGB window's exact (212,208,200) face reads back as
     /// (211,208,201), and the Classic calendar's navy (10,36,106) as (17,35,102)). Copying the
-    /// image into the sRGB colour space first makes the PNG pixel values match what bevel
+    /// image into the sRGB color space first makes the PNG pixel values match what bevel
     /// rendered on every platform.
     #[cfg(target_os = "macos")]
     #[allow(unsafe_code)] // Reads the static kCGColorSpaceSRGB CoreGraphics constant.
@@ -1251,7 +1251,7 @@ mod drive {
         println!("ok: double-clicking the floating title bar docked the pane");
 
         // The pane is docked again; re-read the main window in case floating it moved or
-        // resized anything, and pin the active left pane. The ide logs the pin's real centre
+        // resized anything, and pin the active left pane. The ide logs the pin's real center
         // (`BEVEL_DOCK_PIN`), so this follows the layout, the caption metrics, the theme and
         // the scale factor instead of a guessed point.
         //

@@ -16,11 +16,11 @@ cargo run -p reports -- --theme=xp
   toolbar (New, Open, Save, Print, Preview, Cut, Copy, Paste, Undo, Redo), a component toolbar
   (Pointer, Label, DB Field, Expression, System Data, Shape, Image, Rich Text, Child Band,
   Group Band), a report tree at the left with the Object Inspector under it, the design page
-  in the centre and a three-panel status bar.
+  in the center and a three-panel status bar.
 - **The design page**: a white A4 page at 96 DPI on a `#808080` workspace with a drop shadow,
   centimetre or inch rulers, dotted page-margin guides and seven stacked bands: Page Header,
   Title, Column Header, Detail, Group Footer, Summary and Page Footer. Every band has a
-  coloured two-letter label tab at its left edge, an 8 px dotted grid and a three-pixel
+  colored two-letter label tab at its left edge, an 8 px dotted grid and a three-pixel
   splitter at its bottom edge.
 - **Components**: choose a component-toolbar button, then click a band to place it. Click to
   select (eight 5×5 black handles), drag to move, drag a handle to resize; Alt bypasses the
@@ -67,7 +67,7 @@ the strikes from `assets/fonts/` (`bevel-xp-sans.bvf`, `bevel-ui-sans.bvf`,
 current directory's `assets/fonts/`, the workspace's `assets/fonts/`, and the executable's
 `assets/fonts/` or `fonts/`; a missing family falls back to MS Sans Serif and is logged. The
 browser build embeds the same strikes. **Distribution:** shipping the app means shipping the
-strikes' licences (Apache-2.0 for the XP face, OFL-1.1 for the Vista and caption faces); see
+strikes' licenses (Apache-2.0 for the XP face, OFL-1.1 for the Vista and caption faces); see
 `assets/fonts/README.md`.
 
 The View → Theme submenu cycles Classic → XP → Vista, or pick a start-up theme with
@@ -82,7 +82,7 @@ grid and snap, the 5×5 solid handles, the rubber-band-style dots and Alt to byp
 
 The Columns setting draws the column guides on the page; detail rows stay in the first column.
 Font family, size and italic are recorded and shown in the Object Inspector, but the raster
-uses one face and only realises bold. Child Band and Group Band are placeholders on the page;
+uses one face and only realizes bold. Child Band and Group Band are placeholders on the page;
 the demo's grouping is fixed to Customer.
 
 The preview's offscreen raster uses two small additions to bevel: `Font::line_size` and

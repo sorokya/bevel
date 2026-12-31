@@ -1,8 +1,8 @@
-// Vista Aero Basic drawing recipe (M4 item 9a). Every rectangle and 9-slice
+// Vista Aero Basic drawing recipe. Every rectangle and 9-slice
 // margin lives in theme.ron; primitives draw inside the part rectangle in
 // part-local coordinates and are supersampled 4x4 by tools/atlas-gen.
 //
-// The gradients reproduce measured rows: one stop per output row centre.
+// The gradients reproduce measured rows: one stop per output row center.
 // Opaque pixels only; the faked "glass" is a light-to-dark gradient with a
 // bright bottom highlight, never transparency (Decisions: "Vista look").
 AtlasRecipe(
@@ -656,7 +656,7 @@ Arc(
                 rect: (x: 2, y: 2, width: 6, height: 6),
                 start: 180.0, end: 270.0, width: 1.0, paint: (role: "cap_corner_hi"),
             ),
-// Top-left highlight: the greys measured inside the 343434 rim.
+// Top-left highlight: the grays measured inside the 343434 rim.
             Pattern(
                 at: (2, 1),
                 rows: ["ab"],
@@ -733,7 +733,7 @@ Gradient(
                     (at: 1.0000, role: "frame_glow_right"),
                 ],
             ),
-// The face-coloured bottom row stops at the frame's inner edge: the frame's outer
+// The face-colored bottom row stops at the frame's inner edge: the frame's outer
             // outline and second column (dark, white / glow, dark) run through the caption's
             // last row, as the Vista VM's Notepad seam does. A full-width line notched the
             // outline at x 0-1 and x 94-95 (measured: #343434/#ffffff and #41cff2/#343434
@@ -816,7 +816,7 @@ Gradient(
                     (at: 1.0000, role: "frame_glow_right"),
                 ],
             ),
-// The face-coloured bottom row stops at the frame's inner edge: the frame's outer
+// The face-colored bottom row stops at the frame's inner edge: the frame's outer
             // outline and second column (dark, white / glow, dark) run through the caption's
             // last row, as the Vista VM's Notepad seam does. A full-width line notched the
             // outline at x 0-1 and x 94-95 (measured: #343434/#ffffff and #41cff2/#343434
@@ -911,7 +911,7 @@ Gradient(
                     (at: 1.0000, role: "frame_glow_right"),
                 ],
             ),
-// The face-coloured bottom row stops at the frame's inner edge: the frame's outer
+// The face-colored bottom row stops at the frame's inner edge: the frame's outer
             // outline and second column (dark, white / glow, dark) run through the caption's
             // last row, as the Vista VM's Notepad seam does. A full-width line notched the
             // outline at x 0-1 and x 94-95 (measured: #343434/#ffffff and #41cff2/#343434
@@ -1006,7 +1006,7 @@ Gradient(
                     (at: 1.0000, role: "frame_glow_right"),
                 ],
             ),
-// The face-coloured bottom row stops at the frame's inner edge: the frame's outer
+// The face-colored bottom row stops at the frame's inner edge: the frame's outer
             // outline and second column (dark, white / glow, dark) run through the caption's
             // last row, as the Vista VM's Notepad seam does. A full-width line notched the
             // outline at x 0-1 and x 94-95 (measured: #343434/#ffffff and #41cff2/#343434
@@ -2703,7 +2703,7 @@ RoundedRect(
             ,
         ],
         "Menu.BarItem.Hot": [
-            // Measured on 17's File item: a grey ramp (9fa0a2 -> c8cad0 -> d5d9e9) with a
+            // Measured on 17's File item: a gray ramp (9fa0a2 -> c8cad0 -> d5d9e9) with a
             // dark #4b4d53 1 px outline; the bar's own blue ramp is not used for hover.
             RoundedRect(
                 rect: (x: 0, y: 0, width: 16, height: 18),
@@ -3973,7 +3973,7 @@ RoundedRect(
         ],
         "ComboBox.Field.Normal": [
             // Measured on the Vista VM (WordPad's font combo): a white field with a
-            // 1 px #abadb3 top line, light grey side lines and the #b7d9ed bottom line.
+            // 1 px #abadb3 top line, light gray side lines and the #b7d9ed bottom line.
             RoundedRect(
                 rect: (x: 0, y: 0, width: 24, height: 22),
                 fill: Solid((role: "combo_face", shade: 255)),
@@ -5183,7 +5183,7 @@ RoundedRect(
                 fill: Solid((role: "prog_border")),
             ),
         ],
-        // M5: the small Aero Basic tool-window caption and close button. Derived from the
+        // The small Aero Basic tool-window caption and close button. Derived from the
         // measured main caption and close ramp; no Vista VM capture shows a tool window.
         "Window.SmallCaption.Active": [
             RoundedRect(
@@ -5459,7 +5459,7 @@ RoundedRect(
             Pattern(at: (6, 3), rows: ["#####", ".###.", "..#.."],
                 colors: { "#": (role: "cb_disabled_glyph") }),
         ],
-        // The Vista month calendar (13-date-and-time-change): a one-pixel grey frame,
+        // The Vista month calendar (13-date-and-time-change): a one-pixel gray frame,
         // white bands, a pale rule under the weekday names, a rounded light-blue today
         // box and black arrows.
         "MonthCalendar.Field.Normal": [

@@ -1,5 +1,5 @@
-// XP Luna Blue scheme (M4). Values measured from the archived XP screenshots
-// are recorded in docs/milestones/M4-measurements.md; the comment on a role names
+// XP Luna Blue scheme. Values measured from the archived XP screenshots
+// are recorded in docs/themes.md; the comment on a role names
 // its source. Roles marked `derived` were not visible in the reference set.
 Scheme(
     name: "Luna Blue",
@@ -279,7 +279,7 @@ Scheme(
         "edge_right_2": "#000e7d",
         "edge_right_3": "#00138b",
         "edge_right_4": "#001592",
-        // The classic month calendar drawn over Luna (measured in 24-date-and-time): a grey
+        // The classic month calendar drawn over Luna (measured in 24-date-and-time): a gray
         // outer and dark inner top/left edge with a cream bottom/right, the periwinkle
         // header and the #0054e3 selected day.
         "calendar_title": "#7a96df",

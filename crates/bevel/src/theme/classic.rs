@@ -69,19 +69,19 @@ pub struct Scheme {
     pub highlight_text: Color,
     /// `COLOR_HOTLIGHT`: hot-tracked items.
     pub hot_light: Color,
-    /// The hyperlink colour used by [`LinkLabel`](crate::LinkLabel). Win32 has no system
+    /// The hyperlink color used by [`LinkLabel`](crate::LinkLabel). Win32 has no system
     /// color for it; this is the scheme's link role with a sensible default per scheme.
     #[serde(default = "default_link")]
     pub link: Color,
-    /// The validation/error text colour (red by default). Win32 has no system color for it;
+    /// The validation/error text color (red by default). Win32 has no system color for it;
     /// [`Label`](crate::Label), [`LinkLabel`](crate::LinkLabel) and [`Grid`](crate::Grid)
     /// cells can select it with [`TextColor::Role`](crate::TextColor::Role) and
     /// [`ColorRole::ErrorText`](crate::ColorRole::ErrorText). Old scheme files without the
     /// field load with the default red `#cc0000`.
     #[serde(default = "default_error_text")]
     pub error_text: Color,
-    /// Secondary text: de-emphasized labels, hints and neighbouring month days. Defaults to
-    /// the measured Vista grey `#646464`.
+    /// Secondary text: de-emphasized labels, hints and neighboring month days. Defaults to
+    /// the measured Vista gray `#646464`.
     #[serde(default = "default_secondary_text")]
     pub secondary_text: Color,
     /// Warning accents (badge borders, warning icons).
@@ -90,19 +90,19 @@ pub struct Scheme {
     /// Text on warning accents.
     #[serde(default = "default_warning_text")]
     pub warning_text: Color,
-    /// Code colour for keywords and identifiers in code-insight lists.
+    /// Code color for keywords and identifiers in code-insight lists.
     #[serde(default = "default_code_keyword")]
     pub code_keyword: Color,
-    /// Code colour for type names.
+    /// Code color for type names.
     #[serde(default = "default_code_type")]
     pub code_type: Color,
-    /// Code colour for procedures and functions.
+    /// Code color for procedures and functions.
     #[serde(default = "default_code_function")]
     pub code_function: Color,
-    /// Code colour for code templates.
+    /// Code color for code templates.
     #[serde(default = "default_code_template")]
     pub code_template: Color,
-    /// Muted code colour (the template page outline).
+    /// Muted code color (the template page outline).
     #[serde(default = "default_code_muted")]
     pub code_muted: Color,
     /// Letter ink on a completion kind badge.
@@ -438,13 +438,13 @@ impl Scheme {
         }
     }
 
-    /// Whether this is a dark scheme, judged by the HSL lightness of its `window` colour.
+    /// Whether this is a dark scheme, judged by the HSL lightness of its `window` color.
     pub fn is_dark(&self) -> bool {
         crate::color::color_to_hsl(self.window).2 < 0.5
     }
 
     /// The second gray of a pressed/checked Classic button's 50% dither. Dark
-    /// schemes use a near neighbour of the face so the pattern stays calm and
+    /// schemes use a near neighbor of the face so the pattern stays calm and
     /// the caption keeps its contrast.
     pub(crate) fn pressed_dither(&self) -> Color {
         if self.is_dark() {

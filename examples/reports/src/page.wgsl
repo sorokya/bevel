@@ -1,5 +1,5 @@
 // A full-screen triangle sampling the 100% page image with a linear sampler. At 100% the
-// viewport's texture and the image are the same size, so sampling lands on texel centres and
+// viewport's texture and the image are the same size, so sampling lands on texel centers and
 // the page is pixel-identical; Fit and Zoom width sample it linearly.
 
 struct VertexOut {

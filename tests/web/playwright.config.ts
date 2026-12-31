@@ -70,7 +70,7 @@ export default defineConfig({
       },
     },
     {
-      // HiDPI (M4 item 13): the gallery at a 2× device scale factor, Chromium only. The other
+      // HiDPI: the gallery at a 2× device scale factor, Chromium only. The other
       // projects ignore this spec (see testIgnore above); its own testMatch keeps this project
       // to that one spec. The screenshot is captured at device resolution (`scale: "device"`),
       // so it proves the browser build renders 2× pixels, not a downsampled 1× frame.

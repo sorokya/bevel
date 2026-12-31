@@ -20,7 +20,7 @@ the harness test checks. Start in another theme with `cargo run -p ide -- --them
 The toolbar, menus, palette, dock host, Object Inspector, project tree, message list, status
 bar, splitters and the two code pages are real bevel widgets. The panes live in a
 `DockHost`: Object Inspector and Project Manager share the bottom-tabbed left zone, Messages
-is in the bottom zone, and Form1, Unit1.cpp and Unit1.h are document tabs in the centre. Drag
+is in the bottom zone, and Form1, Unit1.cpp and Unit1.h are document tabs in the center. Drag
 a pane's caption or tab to re-dock it; drop it outside the host to float it as its own tool
 window, double-click a caption or a floating title bar to toggle, pin a pane to collapse it to
 an edge tab (hover for the flyout), and use View → Float/Dock Active Pane or View → Reset
@@ -48,7 +48,7 @@ Layout resets the bands with the panes, and `BEVEL_DUMP_LAYOUT` logs the band RO
   component box follows, and its Properties page is a real `PropertyGrid`
   with no column header: the selected row's value cell is a white editor and the others are
   plain values. Click a value to edit text and numbers in place, use the drop-down for
-  booleans, `Align`/`Cursor` enums and colours (it appears on the selected row), double-click
+  booleans, `Align`/`Cursor` enums and colors (it appears on the selected row), double-click
   a boolean or enum to toggle/cycle, drag the divider, and expand the Font row for its nested
   Name/Size/Style rows. Values commit on Enter and revert on Escape; the designer repaints
   from the committed values. The Font row's ellipsis reports that it would open a font
@@ -63,7 +63,7 @@ Layout resets the bands with the panes, and `BEVEL_DUMP_LAYOUT` logs the band RO
   Visible show in the Object Inspector, and Unit1.h gains `TMenuItem *File1;` declarations.
 - **Component editors**: double-click the `ImageList1` or `ActionList1` glyph (or choose its
   editor verb in the designer's context menu). The ImageList editor is the fixed
-  `Form1->ImageList1 ImageList` dialog: a selected-image preview with Transparent/Fill colour
+  `Form1->ImageList1 ImageList` dialog: a selected-image preview with Transparent/Fill color
   combos and Crop/Stretch/Center, the image strip with indexes, Add…/Delete/Clear/Export… and
   OK/Cancel/Apply/Help. Add… uses bevel's fake-file-system Open dialog and generates an
   original 16×16 picture. The ActionList editor is the resizable
@@ -75,7 +75,7 @@ Layout resets the bands with the panes, and `BEVEL_DUMP_LAYOUT` logs the band RO
   OnExecute. Every control has an Action combo; assigning Button1's action copies the
   action's Caption/Enabled/Hint. The models and dialogs are `src/comp_editors.rs`; the
   layout is measured where an archived CB5 screenshot showed it, with derived details noted
-  in [docs/milestones/M6.md](../../docs/milestones/M6.md).
+  in [docs/themes.md](../../docs/themes.md).
 - **Data access at design time**: the **Data Access** page carries DataSource, Table and Query,
   and the new **Data Controls** page DBGrid, DBNavigator, DBEdit and DBText, each with an
   original 16×16 glyph. Form1 starts with Table1, DataSource1, DBGrid1, DBNavigator1,
@@ -93,12 +93,12 @@ Layout resets the bands with the panes, and `BEVEL_DUMP_LAYOUT` logs the band RO
   non-visual component glyphs and captions, its own document tab and a Project Manager entry.
   The model, dialogs and running form live in `src/data_access.rs`.
 - **Unit1.cpp / Unit1.h**: live [`Memo`] widgets with the sample source, a C++Builder-style
-  face-coloured breakpoint margin (`Memo::mark_margin`) and no line numbers by default; the
+  face-colored breakpoint margin (`Memo::mark_margin`) and no line numbers by default; the
   margin follows their scroll position through the Memo's user-action `on_scroll`
   message. They edit, select, scroll and undo like a Win32 multiline edit, use 10 pt bevel
-  Mono (a fixed-width strike with Courier New metrics), and colour C++ keywords, comments
+  Mono (a fixed-width strike with Courier New metrics), and color C++ keywords, comments
   and strings through `Memo::highlighter`. They also have 2002 Code Insight: `.`/`->` and
-  Ctrl+Space list members from a fake symbol table (with CB5's coloured kind column), Ctrl+J
+  Ctrl+Space list members from a fake symbol table (with CB5's colored kind column), Ctrl+J
   inserts for/if/try templates, `(` shows the parameter list with the current argument bold,
   and the Ln/Col status follows the caret through `Memo::on_caret`. Search → Find (Ctrl+F)
   opens the tabbed Find Text dialog; its Find in Files page searches Unit1.cpp,
@@ -112,7 +112,7 @@ Layout resets the bands with the panes, and `BEVEL_DUMP_LAYOUT` logs the band RO
   250 ms idle timer rescans after typing, so a new method or field appears when you pause.
   Right-click offers New Method (adds a declaration and an empty body to both files), Rename
   (a small modal that rewrites the identifier in both files) and Refresh. The outline scanner
-  is the shared `examples/shared/outline.rs`; it is a small line recogniser, not a parser.
+  is the shared `examples/shared/outline.rs`; it is a small line recognizer, not a parser.
   The 16×16 class/method/field/property/event/namespace glyphs and their public/protected/
   private badges are original drawings in `src/glyphs.rs`.
 - **Debugging** is a scripted simulation over the same Unit1.cpp text. F5 or a gutter click
@@ -125,7 +125,7 @@ Layout resets the bands with the panes, and `BEVEL_DUMP_LAYOUT` logs the band RO
   dock tabs. Ctrl+F5 opens an Add Watch dialog; the Breakpoints grid has enabled check boxes,
   jumps on a double-click and deletes the selected row with Edit → Delete. Run →
   Evaluate/Modify (Ctrl+F7) opens the modeless CB5 window: an expression combo with history, a
-  read-only grey Result memo, a New value field and Evaluate / Modify / Watch / Inspect / Help.
+  read-only gray Result memo, a New value field and Evaluate / Modify / Watch / Inspect / Help.
   Modify updates Local Variables, the Watch List and the editor tips; Inspect (Alt+F5) opens a
   narrow Debug Inspector tool window per object with a read-only `Edit1: TEdit $00A3F2C0`
   combo, Data/Methods/Properties tabs and its type in a status line, and double-clicking an
@@ -163,7 +163,7 @@ Layout resets the bands with the panes, and `BEVEL_DUMP_LAYOUT` logs the band RO
   `DesignSurface` document, Unit/Data Module/Thread Object add a `UnitN.cpp`/`UnitN.h` pair,
   and both add their Project Manager nodes; the wizards only report a status line. The
   measurements and the details derived from the archived screenshots are in
-  [docs/milestones/M6.md](../../docs/milestones/M6.md).
+  [docs/themes.md](../../docs/themes.md).
 
 - **Project Manager** is a model-driven `TreeView` (`src/project.rs`) with CB5's shape:
   `ProjectGroup1 → Project1.exe → Unit1.cpp`, with `Unit1.h` and `Form1` under the unit and
@@ -185,14 +185,14 @@ Layout resets the bands with the panes, and `BEVEL_DUMP_LAYOUT` logs the band RO
 - **Tools → Environment Options…** opens the Editor page with Display and Colors tabs. Display
   chooses the editor face and size, the line-number gutter and a right-margin guide. Colors
   edits seven elements (Whitespace, Comment, Reserved word, String, Number, Symbol, Plain
-  text) through the element list, a 16-colour foreground/background grid, and Bold/Italic/
+  text) through the element list, a 16-color foreground/background grid, and Bold/Italic/
   Underline checks, with a live sample Memo. OK applies the face, size, gutter and element
-  colours to both real code Memos and their highlighter; Cancel leaves them alone.
+  colors to both real code Memos and their highlighter; Cancel leaves them alone.
 
-`GAPS.md` lists everything the real tools do that this demo cannot, with an API suggestion
-for each: document tab reordering, property grouping and sorting, modal font/colour pickers, a
-real code editor, toolbar customization, palette packages and large icons, designer
-zoom/rulers, and so on.
+The demo stops at a flat Object Inspector, one document group, a scripted debugger and a
+small line-based outline scanner; `README.md` describes what it does. The missing pieces are
+document tab groups, grouped property sorting, modal font/color pickers, a real code model,
+palette packages and large icons, and designer zoom and rulers.
 
 ## Theme fonts
 

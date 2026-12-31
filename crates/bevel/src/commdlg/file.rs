@@ -5,7 +5,7 @@
 //! 100 px places column, the Look in row at y 6, the file list from (103, 33) and the file
 //! name and filter rows anchored above the bottom edge. Vista's real Notepad uses the newer
 //! shell file dialog; bevel keeps this layout in the Vista theme and uses the Vista atlas for
-//! its widgets (recorded as Derived in docs/milestones/M6.md).
+//! its widgets (recorded as Derived in docs/themes.md).
 
 use std::rc::Rc;
 
@@ -237,7 +237,7 @@ pub enum FileDialogResult {
         /// The filter that was selected.
         filter: usize,
     },
-    /// The dialog was cancelled or closed.
+    /// The dialog was canceled or closed.
     Cancelled,
     /// The picker could not give a usable answer (for example a path that is not valid
     /// Unicode), or the system picker failed. Cancel is separate.

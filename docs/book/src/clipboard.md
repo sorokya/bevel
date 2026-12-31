@@ -156,7 +156,7 @@ let list = form.add(
 
 `on_drop` receives the node under the pointer and a `DropPosition`: `Before` or `After` in a
 row's top or bottom quarter (reordering among siblings), `On` in the middle (moving into a
-folder). The target node is highlighted in the selection colour while the payload is over it.
+folder). The target node is highlighted in the selection color while the payload is over it.
 The app owns the model: in `update` it downcasts its own ids from the row indices and moves
 them, then rebuilds the tree and list. Nothing moves automatically.
 

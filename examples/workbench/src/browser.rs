@@ -1,11 +1,11 @@
-//! The Object Browser's hand-written catalogue.
+//! The Object Browser's hand-written catalog.
 //!
 //! These are original type and member descriptions for the demo, not a reflection of the
 //! real framework: the names a 2002 .NET IDE would show, with summaries written for this
 //! project. Three assemblies are enough to exercise the tree, the member list and the
 //! description pane.
 
-/// One member of a catalogued type.
+/// One member of a cataloged type.
 pub struct Member {
     pub name: &'static str,
     /// The declaration line shown in bold in the description pane.

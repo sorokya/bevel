@@ -1,4 +1,4 @@
-//! Popups: menus and dropdown lists (DESIGN.md §5.2, docs/milestones/M2.md item 1).
+//! Popups: menus and dropdown lists (DESIGN.md §5.2).
 //!
 //! The `Ui` keeps one stack of open popups for the whole app, as Win32 runs one menu loop at a
 //! time. Each popup hangs from an anchor rectangle in its parent's coordinates (the owner

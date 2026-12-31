@@ -252,7 +252,7 @@ impl MacroExplorer {
     pub fn command(&mut self, ui: &mut Ui<Msg>, command: Command, key: &str) -> Option<String> {
         match command {
             Command::Run => None,
-            Command::Edit => Some(format!("Macro {key}: the editor is not modelled")),
+            Command::Edit => Some(format!("Macro {key}: the editor is not modeled")),
             Command::Rename => {
                 let node = ui[self.tree].find(key)?;
                 if ui[self.tree].begin_edit(node) {

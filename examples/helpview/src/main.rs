@@ -824,7 +824,7 @@ impl Application for HelpViewer {
             Msg::About => {
                 ui.message_box(
                     self.main,
-                    "Bevel Help Viewer\nAn original compiled-help demo built with bevel.\n\nEvery topic, icon and colour is original.",
+                    "Bevel Help Viewer\nAn original compiled-help demo built with bevel.\n\nEvery topic, icon and color is original.",
                     "About Bevel Help",
                     MessageIcon::Information,
                     MessageButtons::Ok,

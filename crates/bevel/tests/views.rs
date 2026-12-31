@@ -487,7 +487,7 @@ fn subitem_icons_centre_alone_and_keep_their_pixels_with_text() {
         assert_eq!(
             min_x as i32,
             cell_x + ((width - 16) / 2).max(0),
-            "the icon is centred in the {width} px column"
+            "the icon is centered in the {width} px column"
         );
         assert_eq!(max_x - min_x + 1, 16);
         assert_eq!(max_y - min_y + 1, 16);

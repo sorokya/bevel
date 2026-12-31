@@ -3,7 +3,7 @@
 //! Controls.
 //!
 //! The primary selection (the last control clicked) is the reference, as in VS: Align and
-//! Make Same Size copy its edge, centre or size to the other selected controls. Spacing
+//! Make Same Size copy its edge, center or size to the other selected controls. Spacing
 //! commands order the controls by position and keep the first one still. Order moves the
 //! selection to the end (front) or just behind the form (back) of the paint list. Every
 //! command works on the app's [`Component`] model and leaves [`apply`] to report whether

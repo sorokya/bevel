@@ -31,7 +31,7 @@ const DEFAULT_ROWS: usize = 8;
 pub struct PickRow {
     /// The primary text, also searched by the built-in substring filter.
     pub text: String,
-    /// Optional detail text shown right-aligned in the row's grey column and searched too.
+    /// Optional detail text shown right-aligned in the row's gray column and searched too.
     pub detail: Option<String>,
     /// Optional picture drawn in the row's image slot at its own size (normally 16×16, or
     /// 32×32 when the list's image size is 32).
@@ -139,13 +139,13 @@ impl<M: 'static> PickList<M> {
     ///
     /// ```no_run
     /// # use bevel::{PickList, PickRow, Ui};
-    /// # #[derive(Clone)] enum Msg { Picked(usize), Cancelled }
+    /// # #[derive(Clone)] enum Msg { Picked(usize), Canceled }
     /// # fn build(ui: &mut Ui<Msg>) {
     /// let pick = ui.form().add(
     ///     PickList::new()
     ///         .rows([PickRow::new("Wooden sword").detail("Weapon")])
     ///         .on_pick(Msg::Picked)
-    ///         .on_cancel(Msg::Cancelled),
+    ///         .on_cancel(Msg::Canceled),
     /// );
     /// ui.open_pick_list(pick, bevel::Rect::new(10, 40, 160, 21));
     /// # }

@@ -1,6 +1,6 @@
-//! Bevel Data Desk: a 2002-era table browser built from the M6 data grid.
+//! Bevel Data Desk: a 2002-era table browser built from the `Grid` widget.
 //!
-//! An alias tree on the left lists a made-up catalogue (Customers, Orders, Parts, a few
+//! An alias tree on the left lists a made-up catalog (Customers, Orders, Parts, a few
 //! thousand generated rows); the main area shows the table in a `Grid` with a DB-grid
 //! indicator column, a DBNavigator-style toolbar whose buttons follow the browse/edit/insert
 //! mode, field properties in a `PropertyGrid`, a status bar with the record count, and a SQL
@@ -720,7 +720,7 @@ impl Application for DataDesk {
             Msg::About => {
                 ui.message_box(
                     self.main,
-                    "Bevel Data Desk\nA browser for the demo catalogue.\n\nAll names and numbers are made up.",
+                    "Bevel Data Desk\nA browser for the demo catalog.\n\nAll names and numbers are made up.",
                     "About Data Desk",
                     MessageIcon::Information,
                     MessageButtons::Ok,
@@ -903,7 +903,7 @@ impl DataDesk {
                     }
                     self.inserted = None;
                     self.mode = Mode::Browse;
-                    self.message = "Insert cancelled".to_owned();
+                    self.message = "Insert canceled".to_owned();
                     self.refresh(ui, row.saturating_sub(1));
                 } else if self.mode == Mode::Edit {
                     if let (Some(snapshot), Some(index)) = (self.snapshot.take(), self.current(ui))
@@ -912,7 +912,7 @@ impl DataDesk {
                         *record = snapshot;
                     }
                     self.mode = Mode::Browse;
-                    self.message = "Edit cancelled".to_owned();
+                    self.message = "Edit canceled".to_owned();
                     self.refresh(ui, row);
                 } else {
                     self.message = "Nothing to cancel".to_owned();

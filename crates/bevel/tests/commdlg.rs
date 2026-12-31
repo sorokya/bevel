@@ -258,7 +258,7 @@ macro_rules! dialog_app {
                         dialogs.messages.push(match &result {
                             FileDialogResult::Open { path, .. } => format!("open {path}"),
                             FileDialogResult::Save { path, .. } => format!("save {path}"),
-                            FileDialogResult::Cancelled => "cancelled".to_owned(),
+                            FileDialogResult::Cancelled => "canceled".to_owned(),
                             FileDialogResult::Failed { message } => format!("failed {message}"),
                         });
                         dialogs.results.push(result);
@@ -275,7 +275,7 @@ macro_rules! dialog_app {
                     Msg::FolderResult(result) => {
                         dialogs.messages.push(match &result {
                             FolderDialogResult::Folder { path } => format!("folder {path}"),
-                            FolderDialogResult::Cancelled => "cancelled".to_owned(),
+                            FolderDialogResult::Cancelled => "canceled".to_owned(),
                             FolderDialogResult::Failed { message } => format!("failed {message}"),
                         });
                         dialogs.folder_results.push(result);

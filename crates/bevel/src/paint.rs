@@ -146,14 +146,14 @@ impl<'a> PaintCx<'a> {
         self.styles.caption
     }
 
-    /// The colour a theme text role names in the active scheme, or `classic`.
+    /// The color a theme text role names in the active scheme, or `classic`.
     pub(crate) fn text_role_color(&self, role: TextRole, classic: Color) -> Color {
         self.theme
             .and_then(|theme| theme.text_color(role, self.scheme))
             .unwrap_or(classic)
     }
 
-    /// The colour the scheme gives the role `name`, or `None` when it does not have it.
+    /// The color the scheme gives the role `name`, or `None` when it does not have it.
     pub(crate) fn role_color(&self, name: &str) -> Option<Color> {
         self.theme
             .and_then(|theme| theme.scheme_role(self.scheme, name))
@@ -459,7 +459,7 @@ impl<'a> PaintCx<'a> {
     }
 
     /// Draws a theme part, either 9-sliced/stretched or, for a TrueSize glyph, at its native
-    /// size centred on integer coordinates and clipped to `dest`.
+    /// size centered on integer coordinates and clipped to `dest`.
     fn draw_theme_part(&mut self, part: &ThemePart, dest: Rect) {
         self.check_part_scale(part, dest);
         let source = part.rect();
@@ -590,7 +590,7 @@ mod tests {
     const SCHEME: &str = include_str!("../tests/fixtures/tiny/schemes/tiny.ron");
 
     /// The tiny fixture's atlas and role map, with a part sliced by one-texel margins. The
-    /// fixture's own parts have no margins, so this shows corners, edges and the centre.
+    /// fixture's own parts have no margins, so this shows corners, edges and the center.
     const MANIFEST: &str = r##"ThemeManifest(
         name: "Tiny Slice",
         default_scheme: "Tiny Blue",
@@ -708,7 +708,7 @@ mod tests {
             .expect("the part view is there");
         let rect = harness.widget_rect(view).expect("the view is shown");
         // The corners take their atlas texel exactly, the edges stretch one texel and the
-        // centre stretches the middle. The tiny scheme recolors the fixture: role 1 (caption
+        // center stretches the middle. The tiny scheme recolors the fixture: role 1 (caption
         // #0054e3) to role 2 (face #ece9d8) at blend 128 for the first two columns, face
         // alone for the last two, each multiplied by the neutral shade.
         assert_eq!(image.pixel(rect.x as u32, rect.y as u32), [30, 40, 55, 255]);
@@ -832,7 +832,7 @@ mod tests {
     }
 }
 
-/// M4 item 4a visual review: renders the XP atlas parts through the real nine-slice path
+/// Visual review: renders the XP atlas parts through the real nine-slice path
 /// and writes sheets and mock window captions to `target/atlas-gen-review/` (not committed).
 ///
 /// Run with the XP data enabled:
@@ -1365,7 +1365,7 @@ mod xp_review {
             save(&mut harness, &format!("xp-{slug}-sheet-1x"));
         }
 
-        // A 2× sheet for the default scheme proves the nearest-neighbour path.
+        // A 2× sheet for the default scheme proves the nearest-neighbor path.
         let mut harness = Harness::<SheetApp>::with_scale(960, 600, 2).expect("a GPU adapter");
         save(&mut harness, "xp-blue-sheet-2x");
 
@@ -1403,7 +1403,7 @@ mod xp_review {
     }
 }
 
-/// M4 XP fidelity review (the "XP fidelity pass"): renders real bevel windows at the reference
+/// XP fidelity review: renders real bevel windows at the reference
 /// sizes plus a sheet of control parts, compares named regions with the untracked GUIdebook
 /// crops, and writes a per-region error table (mean and max per channel) and ×4 side-by-side
 /// images to `$CARGO_TARGET_DIR/m4-review/xpfix/`. Text is masked in the push-button regions.
@@ -1885,7 +1885,7 @@ mod xp_fidelity {
         println!("worst mean: {worst:.2}");
     }
 
-    /// Push buttons: mask the centred text so only the border and face bands are compared.
+    /// Push buttons: mask the centered text so only the border and face bands are compared.
     fn button_mask(rect: Rect) -> Option<Rect> {
         Some(Rect::new(
             rect.x + 8,
@@ -1896,8 +1896,8 @@ mod xp_fidelity {
     }
 
     /// The four rounded-corner blends of a caption button. The reference's gloss is a
-    /// radial gradient that the atlas's linear primitives cannot represent (see the M4
-    /// notes); the corner pixels are excluded from the numeric comparison.
+    /// radial gradient that the atlas's linear primitives cannot represent (see
+    /// docs/themes.md); the corner pixels are excluded from the numeric comparison.
     fn button_corners(rect: Rect) -> Vec<Rect> {
         let (w, h) = (6.min(rect.width), 6.min(rect.height));
         vec![
@@ -2166,7 +2166,7 @@ mod xp_fidelity {
     }
 }
 
-/// M4 item 9 Vista Aero Basic fidelity review: renders real bevel windows and measured control
+/// Vista Aero Basic fidelity review: renders real bevel windows and measured control
 /// parts and compares named regions with the untracked Vista Aero Basic screenshots.
 ///
 /// ```sh
