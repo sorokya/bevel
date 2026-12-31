@@ -3550,9 +3550,10 @@ impl<M: Send + 'static> Ui<M> {
 
     /// Asks to close `form`: sends its close message if it has one, otherwise closes it.
     pub(crate) fn request_close(&mut self, id: FormId) {
+        // A form waiting for a system picker abandons it rather than becoming a dead end.
         #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
         if self.native_picker_blocks(id) {
-            return;
+            self.cancel_native_picker(id);
         }
         let Some(form) = self.forms.get(id) else {
             return;
@@ -3648,10 +3649,6 @@ impl<M: Send + 'static> Ui<M> {
     /// The modal form that blocks `form`'s input: the innermost one if modal forms are
     /// stacked.
     pub(crate) fn modal_for(&self, form: FormId) -> Option<FormId> {
-        #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
-        if self.native_picker_blocks(form) {
-            return Some(form);
-        }
         let modal = self.order.iter().copied().find(|id| {
             *id != form
                 && self

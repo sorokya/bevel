@@ -548,6 +548,9 @@ struct Runner<A: Application> {
     atlas: Atlas,
     glyphs: GlyphCache,
     clipboard: Rc<RefCell<Clipboard>>,
+    /// Wayland: app windows were made click-through while a system picker is open.
+    #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+    picker_input_disabled: bool,
     #[cfg(target_arch = "wasm32")]
     paste_slot: web::PasteSlot,
     /// Web: dropped files wait here for the event loop.
@@ -607,6 +610,8 @@ impl<A: Application> Runner<A> {
             atlas: Atlas::new(),
             glyphs: GlyphCache::default(),
             clipboard,
+            #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+            picker_input_disabled: false,
             #[cfg(target_arch = "wasm32")]
             paste_slot: Default::default(),
             #[cfg(target_arch = "wasm32")]
@@ -700,6 +705,8 @@ impl<A: Application> Runner<A> {
         }
         self.create_surfaces(event_loop);
         self.apply_window_moves();
+        #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+        self.sync_picker_input();
         #[cfg(target_os = "linux")]
         self.sync_native_parents();
         #[cfg(target_os = "linux")]
@@ -1200,6 +1207,10 @@ impl<A: Application> Runner<A> {
     /// virtual one raised. A form blocked by a modal one activates that instead.
     fn activate_form(&mut self, form: FormId) {
         let form = self.ui.modal_for(form).unwrap_or(form);
+        // A form waiting for a system picker must not be activated over the picker: on
+        // Wayland its activation would raise it above a picker the portal left unparented.
+        #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+        let picker_waiting = self.ui.native_picker_blocks(form);
         for host in self.hosts.values_mut() {
             match &mut host.kind {
                 HostKind::Native(id) if *id == form => {
@@ -1207,6 +1218,10 @@ impl<A: Application> Runner<A> {
                         window.focus_window();
                         #[cfg(target_os = "linux")]
                         if is_wayland_window(window.as_ref()) {
+                            #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+                            if picker_waiting {
+                                continue;
+                            }
                             window.request_user_attention(Some(
                                 winit::window::UserAttentionType::Critical,
                             ));
@@ -1248,6 +1263,40 @@ impl<A: Application> Runner<A> {
                     host.window.request_redraw();
                 }
                 _ => {}
+            }
+        }
+    }
+
+    /// On Wayland desktops whose portal backend ignores `parent_window` (seen with
+    /// xdg-desktop-portal-kde 6.8.4, which never imports the xdg-foreign handle), the system
+    /// picker is an ordinary toplevel. Clicking one of our windows then raises it above the
+    /// picker and hides the dialog that owns the keyboard. While a system picker is waiting,
+    /// make our native windows click-through so those clicks cannot raise them; closing the
+    /// picker or abandoning it restores normal hit testing.
+    #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+    fn sync_picker_input(&mut self) {
+        #[cfg(target_os = "linux")]
+        let want = self.ui.has_active_native_picker()
+            && self.hosts.values().any(|host| {
+                matches!(host.kind, HostKind::Native(_))
+                    && host
+                        .window
+                        .winit()
+                        .is_some_and(|window| is_wayland_window(window.as_ref()))
+            });
+        #[cfg(not(target_os = "linux"))]
+        let want = false;
+        if want == self.picker_input_disabled {
+            return;
+        }
+        self.picker_input_disabled = want;
+        for host in self.hosts.values() {
+            if !matches!(host.kind, HostKind::Native(_)) {
+                continue;
+            }
+            if let Some(window) = host.window.winit() {
+                let _ = window.set_cursor_hittest(!want);
+                window.request_redraw();
             }
         }
     }
@@ -1339,6 +1388,10 @@ impl<A: Application> Runner<A> {
                     // Show the window only after its owner relationship is in place, so a
                     // compositor or window manager never sees an unowned dialog first.
                     if let Some(window) = host.window.winit() {
+                        #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+                        if self.picker_input_disabled {
+                            let _ = window.set_cursor_hittest(false);
+                        }
                         window.set_visible(true);
                     }
                     self.hosts.insert(host.window.id(), host);
@@ -3024,6 +3077,11 @@ impl<A: Application> Runner<A> {
         let Some((id, layout, part)) = hit_test(&self.ui, host, point) else {
             return;
         };
+        // Clicks wait while a system picker belonging to this form is open.
+        #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+        if self.ui.native_picker_blocks(id) {
+            return;
+        }
         // A click on a form blocked by a modal one brings the modal form forward instead.
         if self.ui.modal_for(id).is_some() {
             self.activate_form(id);

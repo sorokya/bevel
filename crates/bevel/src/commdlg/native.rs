@@ -669,12 +669,39 @@ impl<M: Send + 'static> Ui<M> {
         });
     }
 
-    /// Whether a system picker is open on `form`.
+    /// Whether a system picker is waiting on `form`.
     pub(crate) fn native_picker_blocks(&self, form: FormId) -> bool {
         self.native_pickers
             .active
             .as_ref()
             .is_some_and(|active| active.owner == form && self.form_is_open(form))
+    }
+
+    /// Whether any system picker is waiting for an answer.
+    pub(crate) fn has_active_native_picker(&self) -> bool {
+        self.native_pickers.active.is_some()
+    }
+
+    /// Abandons the system picker waiting on `form`, delivering `Cancelled` to its result
+    /// callback and ignoring the picker's late answer. Returns whether one was waiting.
+    pub(crate) fn cancel_native_picker(&mut self, form: FormId) -> bool {
+        let Some(active) = self.native_pickers.active.take() else {
+            return false;
+        };
+        if active.owner != form {
+            self.native_pickers.active = Some(active);
+            return false;
+        }
+        let token = active.token;
+        match active.state {
+            NativePickerState::File(state) => {
+                self.finish_native_file(token, &state, FileDialogResult::Cancelled);
+            }
+            NativePickerState::Folder(state) => {
+                self.finish_native_folder(token, &state, FolderDialogResult::Cancelled);
+            }
+        }
+        true
     }
 
     fn form_is_open(&self, form: FormId) -> bool {
