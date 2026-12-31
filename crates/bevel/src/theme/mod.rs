@@ -1,4 +1,4 @@
-//! Themes and color schemes (DESIGN.md §7).
+//! Themes and color schemes.
 //!
 //! [`classic`] draws the Windows 98/2000 look in code from system colors and metrics. A
 //! [`Theme`] is the data-driven model for XP and Vista: a `theme.ron` manifest, one neutral

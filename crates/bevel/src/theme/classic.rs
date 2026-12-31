@@ -1,8 +1,8 @@
-//! The Classic theme: drawn in code from system colors and metrics (DESIGN.md §7.3).
+//! The Classic theme: drawn in code from system colors and metrics.
 //!
 //! A [`Scheme`] is the Windows 98/2000 "Appearance" table: system colors and a few sizes. The
 //! built-in schemes are defined here in Rust; others load from RON files
-//! ([`Scheme::from_ron`]), such as those in the repository's `assets/schemes/`.
+//! ([`Scheme::from_ron`]), such as schemes saved by the appearance editor example.
 
 use std::collections::BTreeMap;
 
@@ -145,9 +145,9 @@ pub struct Scheme {
     pub info_background: Color,
     /// `COLOR_INFOTEXT`: tooltip text.
     pub info_text: Color,
-    /// Named colors a data-driven theme's atlas is recolored from (DESIGN.md §7.3). Classic
-    /// schemes leave this empty; XP and Vista schemes fill in names the theme declares in its
-    /// manifest. The name is the role's name, not an index.
+    /// Named colors a data-driven theme's atlas is recolored from. Classic schemes leave this
+    /// empty; XP and Vista schemes fill in names the theme declares in its manifest. The name
+    /// is the role's name, not an index.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub roles: BTreeMap<String, Color>,
     /// The sizes the scheme's windows use.
@@ -563,6 +563,7 @@ mod tests {
     use super::*;
 
     /// Writes the built-in schemes to `assets/schemes` (run with `--ignored`).
+    #[cfg(bevel_repo_tests)]
     #[test]
     #[ignore]
     fn write_scheme_files() {
@@ -728,6 +729,7 @@ mod tests {
         assert_eq!(Scheme::from_ron(&text).unwrap(), scheme);
     }
 
+    #[cfg(bevel_repo_tests)]
     #[test]
     fn shipped_scheme_files_match_the_built_in_schemes() {
         let files = [

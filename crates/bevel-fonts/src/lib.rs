@@ -3,11 +3,11 @@
 //! Each face is a separate Cargo feature so an app embeds only the bytes it draws with.
 //! No face here is the LGPL Wine bitmap face: Classic and XP's "MS Sans Serif" dialogs use
 //! the free `CLASSIC_SANS` replacement derived from Liberation Sans. The provenance,
-//! source hashes and exact `tools/fontgen` rebuild commands are in the workspace's
-//! `assets/fonts/README.md`.
+//! source hashes and rebuild commands are in the repository's
+//! [font documentation](https://github.com/sorokya/bevel/blob/master/assets/fonts/README.md).
 //!
 //! This crate has no dependency on `bevel`; the constants are plain `&'static [u8]` ready
-//! for `Font::from_bytes` (bevel) or any other `.bvf` reader.
+//! for `bevel::Font::from_bytes` or any other `.bvf` reader.
 //!
 //! ```no_run
 //! for face in bevel_fonts::compiled_faces() {
@@ -31,18 +31,22 @@
 //! }
 //! ```
 
+#![cfg_attr(docsrs, feature(doc_cfg))]
 #![warn(missing_docs)]
 
 #[cfg(feature = "classic-sans")]
+#[cfg_attr(docsrs, doc(cfg(feature = "classic-sans")))]
 /// The Classic UI face: "bevel Classic Sans", 8 pt at 96 DPI, regular and bold, 1×/2×,
 /// 1-bit. A free stand-in for MS Sans Serif in Classic dialogs and XP's `MS Shell Dlg`
-/// controls (97,262 bytes, 4 strikes, all 650 WGL4 glyphs; the 1x regular strike is hand-tuned
-/// through `fonts/bevel-classic-sans.patch` to the Wine MS Sans Serif advances and 1x bold is derived from it). Derived from Liberation Sans
-/// 2.1.5 under OFL-1.1; the family was renamed from the Reserved Font Name "Liberation".
+/// controls (97,262 bytes, 4 strikes, all 650 WGL4 glyphs). The 1× regular strike is
+/// hand-tuned through `fonts/bevel-classic-sans.patch` to the Wine MS Sans Serif advances,
+/// and the 1× bold strike is derived from it. Derived from Liberation Sans 2.1.5 under
+/// OFL-1.1; the family was renamed from the Reserved Font Name "Liberation".
 /// License: [`LICENSE_OFL_1_1_LIBERATION`].
 pub const CLASSIC_SANS: &[u8] = include_bytes!("../fonts/bevel-classic-sans.bvf");
 
 #[cfg(feature = "xp-sans")]
+#[cfg_attr(docsrs, doc(cfg(feature = "xp-sans")))]
 /// The XP UI face: "bevel XP Sans", 8 pt at 96 DPI, regular and bold, 1×/2×, 1-bit
 /// (84,441 bytes, 4 strikes, 560 WGL4 glyphs). Used for XP menus and inherited UI text.
 /// Derived from Droid Sans (`android-4.4_r1`) under Apache-2.0.
@@ -50,6 +54,7 @@ pub const CLASSIC_SANS: &[u8] = include_bytes!("../fonts/bevel-classic-sans.bvf"
 pub const XP_SANS: &[u8] = include_bytes!("../fonts/bevel-xp-sans.bvf");
 
 #[cfg(feature = "caption-sans")]
+#[cfg_attr(docsrs, doc(cfg(feature = "caption-sans")))]
 /// The XP caption face: "bevel Caption Sans", 10 pt at 96 DPI, bold only, 1×/2×, 8-bit
 /// coverage (217,574 bytes, 2 strikes, 556 WGL4 glyphs). XP window captions, a stand-in for
 /// Trebuchet MS Bold. Derived from Fira Sans Bold v4.203 under OFL-1.1.
@@ -57,6 +62,7 @@ pub const XP_SANS: &[u8] = include_bytes!("../fonts/bevel-xp-sans.bvf");
 pub const CAPTION_SANS: &[u8] = include_bytes!("../fonts/bevel-caption-sans.bvf");
 
 #[cfg(feature = "vista-sans")]
+#[cfg_attr(docsrs, doc(cfg(feature = "vista-sans")))]
 /// The Vista dialog and control face: "bevel Vista UI Sans", 8 pt at 96 DPI, regular and
 /// bold, 1×/2×, 8-bit grayscale coverage (319,022 bytes, 4 strikes, 560 WGL4 glyphs).
 /// Derived from Droid Sans (`android-4.4_r1`) under Apache-2.0.
@@ -64,6 +70,7 @@ pub const CAPTION_SANS: &[u8] = include_bytes!("../fonts/bevel-caption-sans.bvf"
 pub const VISTA_SANS: &[u8] = include_bytes!("../fonts/bevel-vista-sans.bvf");
 
 #[cfg(feature = "ui-sans")]
+#[cfg_attr(docsrs, doc(cfg(feature = "ui-sans")))]
 /// The Vista UI, caption and menu face: "bevel UI Sans", 9 pt at 96 DPI, regular and bold,
 /// 1×/2×, 8-bit grayscale coverage (207,450 bytes, 4 strikes, 324 WGL4 glyphs). Derived
 /// from Selawik 1.01 under OFL-1.1; renamed from the Reserved Font Name "Selawik".
@@ -71,6 +78,7 @@ pub const VISTA_SANS: &[u8] = include_bytes!("../fonts/bevel-vista-sans.bvf");
 pub const UI_SANS: &[u8] = include_bytes!("../fonts/bevel-ui-sans.bvf");
 
 #[cfg(feature = "arial-metric")]
+#[cfg_attr(docsrs, doc(cfg(feature = "arial-metric")))]
 /// The Arial-metric client face: "bevel Metric Sans", 6, 7, 8, 9, 10, 16 and 20 pt at
 /// 96 DPI, regular and bold, 1×, 1-bit (316,507 bytes, 14 strikes, all 650 WGL4 glyphs).
 /// Derived from Liberation Sans 2.1.5 under OFL-1.1; renamed from the Reserved Font Name
@@ -78,6 +86,7 @@ pub const UI_SANS: &[u8] = include_bytes!("../fonts/bevel-ui-sans.bvf");
 pub const ARIAL_METRIC: &[u8] = include_bytes!("../fonts/bevel-arial-metric.bvf");
 
 #[cfg(feature = "mono")]
+#[cfg_attr(docsrs, doc(cfg(feature = "mono")))]
 /// The fixed-width document and editor face: "bevel Mono", 8 and 10 pt at 96 DPI, regular
 /// and bold, 1×/2×, 1-bit (199,359 bytes, 8 strikes, all 650 WGL4 glyphs). Courier New
 /// metrics from Cousine under OFL-1.1; renamed from the trademark "Cousine".
@@ -85,6 +94,7 @@ pub const ARIAL_METRIC: &[u8] = include_bytes!("../fonts/bevel-arial-metric.bvf"
 pub const MONO: &[u8] = include_bytes!("../fonts/bevel-mono.bvf");
 
 #[cfg(feature = "mono-smooth")]
+#[cfg_attr(docsrs, doc(cfg(feature = "mono-smooth")))]
 /// The Vista fixed-width face: "bevel Mono Smooth", the same Cousine strikes with unhinted
 /// 8-bit grayscale coverage and the Vista curve (804,140 bytes, 8 strikes, all 650 WGL4
 /// glyphs). License: [`LICENSE_OFL_1_1_COUSINE`].

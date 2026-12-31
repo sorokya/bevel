@@ -503,7 +503,7 @@ macro_rules! common_widget_methods {
 
         /// Draws this widget's text with `font` instead of the app/theme UI face, for
         /// example a fixed-width face in a code editor. The app supplies and licenses the
-        /// font (DESIGN.md §9.2).
+        /// font.
         pub fn font(mut self, font: $crate::Font) -> Self {
             self.base.font = Some(font);
             self
@@ -947,7 +947,7 @@ pub enum Mnemonic {
     FocusNext,
 }
 
-/// What a widget is, for accessibility (DESIGN.md §11) and for finding widgets in tests.
+/// What a widget is, for accessibility and for finding widgets in tests.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Role {

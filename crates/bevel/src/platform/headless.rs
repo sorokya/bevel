@@ -72,7 +72,7 @@ impl<A: Application> Harness<A> {
     }
 
     /// Starts the app on a `width × height` logical-pixel desktop drawn at a whole-number
-    /// `scale` (DESIGN.md §8).
+    /// `scale`.
     pub fn scaled(width: u32, height: u32, scale: u32) -> Result<Self, Error> {
         let scale = scale.max(1);
         let mut runner = Runner::<A>::new(None, Mode::Headless, Rc::new(RefCell::new(None)));
@@ -108,9 +108,9 @@ impl<A: Application> Harness<A> {
     /// logical desktop size (as `WindowEvent::ScaleFactorChanged` does for a window whose
     /// logical size doesn't change).
     ///
-    /// The whole-number rule from DESIGN.md §8 applies: 1.25 stays 1×, 1.5 and 2 become 2×, and
-    /// there is no app-level override. Layout is measured in logical pixels, so widget bounds
-    /// don't move; the next frame repaints every quad and glyph at the new device scale.
+    /// Scales are rounded to whole numbers: 1.25 stays 1×, 1.5 and 2 become 2×, and there is
+    /// no app-level override. Layout is measured in logical pixels, so widget bounds don't
+    /// move; the next frame repaints every quad and glyph at the new device scale.
     pub fn set_scale_factor(&mut self, scale_factor: f64) {
         let scale = super::ui_scale(scale_factor);
         let Some(host) = self.runner.hosts.get_mut(&self.window) else {
@@ -172,12 +172,14 @@ impl<A: Application> Harness<A> {
 
     /// Replaces the native file picker backend, for tests that must not open real dialogs.
     #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+    #[cfg_attr(docsrs, doc(cfg(feature = "native-dialogs")))]
     pub fn set_native_picker(&mut self, picker: Box<dyn crate::commdlg::native::PickerBackend>) {
         self.runner.ui.set_native_picker(picker);
     }
 
     /// Restores the default system picker backend.
     #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+    #[cfg_attr(docsrs, doc(cfg(feature = "native-dialogs")))]
     pub fn clear_native_picker(&mut self) {
         self.runner.ui.clear_native_picker();
     }
@@ -603,6 +605,7 @@ impl<A: Application> Harness<A> {
 
     /// Simulates the keyboard focus returning to `form` while a system picker is pending.
     #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+    #[cfg_attr(docsrs, doc(cfg(feature = "native-dialogs")))]
     pub fn form_focus_returned(&mut self, form: FormId) {
         self.runner.ui.native_picker_focus_returned(form);
         self.settle();
@@ -610,6 +613,7 @@ impl<A: Application> Harness<A> {
 
     /// Simulates `form` losing the keyboard focus while a system picker is pending.
     #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+    #[cfg_attr(docsrs, doc(cfg(feature = "native-dialogs")))]
     pub fn form_focus_lost(&mut self, form: FormId) {
         self.runner.ui.native_picker_focus_lost(form);
         self.settle();
@@ -656,6 +660,7 @@ impl<A: Application> Harness<A> {
     /// Builds a complete AccessKit tree for the harness's desktop. Useful in tests without
     /// an OS accessibility adapter; the app's own state and widget tree supply the nodes.
     #[cfg(all(feature = "accessibility", not(target_arch = "wasm32")))]
+    #[cfg_attr(docsrs, doc(cfg(feature = "accessibility")))]
     pub fn accessibility_tree(&self) -> Option<accesskit::TreeUpdate> {
         let host = self.runner.hosts.get(&self.window)?;
         Some(super::a11y::full_tree_update(
@@ -668,6 +673,7 @@ impl<A: Application> Harness<A> {
     /// Returns the next incremental accessibility update, if the tree changed since the
     /// last call. Idle frames produce `None`.
     #[cfg(all(feature = "accessibility", not(target_arch = "wasm32")))]
+    #[cfg_attr(docsrs, doc(cfg(feature = "accessibility")))]
     pub fn accessibility_update(&mut self) -> Option<accesskit::TreeUpdate> {
         let host = self.runner.hosts.get_mut(&self.window)?;
         let mut a11y = std::mem::take(&mut host.a11y);
@@ -679,6 +685,7 @@ impl<A: Application> Harness<A> {
     /// Routes an AccessKit action to the last built tree's node, as the platform adapter
     /// does. Returns whether the action changed something.
     #[cfg(all(feature = "accessibility", not(target_arch = "wasm32")))]
+    #[cfg_attr(docsrs, doc(cfg(feature = "accessibility")))]
     pub fn accessibility_action(&mut self, request: &accesskit::ActionRequest) -> bool {
         let Some(target) = self
             .runner

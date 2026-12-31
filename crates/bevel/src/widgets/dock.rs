@@ -1526,8 +1526,7 @@ impl<M: 'static> DockHost<M> {
         self
     }
 
-    /// Closes a tab on a middle-click. VS2003 and later behavior, and off by default.
-    /// Derived, not seen: no reference capture of a VS2002 middle-click exists.
+    /// Closes a tab on a middle-click, off by default.
     pub fn middle_click_closes(mut self, closes: bool) -> Self {
         self.middle_click_closes = closes;
         self
@@ -6946,6 +6945,7 @@ mod tests {
         assert_eq!(error.kind(), crate::ErrorKind::Layout);
     }
 
+    #[cfg(bevel_repo_tests)]
     #[test]
     fn narrow_tab_titles_keep_their_first_letters_without_dots() {
         let font = Font::from_bytes(include_bytes!(
